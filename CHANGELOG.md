@@ -29,8 +29,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
     database this version opens could have shown it.
   - **Old homes are refused.** The daemon will not start in a home made by
     0.4 or earlier (an Ed25519 `identity.key`, or a database written
-    before version 3). It prints one line saying to move the home aside
-    and changes nothing in it; it is never deleted or converted. Rooms
+    before version 3, read from its WAL too through a connection that never
+    checkpoints). It prints one line saying to move the home aside and
+    leaves the database and its WAL unchanged; it is never deleted or
+    converted. Rooms
     are made or joined again, with new invites (78 characters now).
   - **`sha384` replaces `sha256` in every name a person or agent sees.**
     Kept files are listed as `sha384:<hex>`, the JSON field is `sha384`,
@@ -67,6 +69,29 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   names an agent (a tool, or the CLI acting as it) records the time, at
   most once a minute per agent, so a lead can tell a working label from
   one that only registered (D77). Schema version 16.
+
+### Security
+
+- **Failed handshakes are budgeted (D79).** A v3 handshake and session
+  proof cost several times what a v2 handshake did, so each source group
+  and the machine as a whole have a budget of failed handshakes, and of
+  completed ones from a key that is a member of no room here. A source
+  that has spent its budget is closed before any TLS work. Members'
+  successful connections are never charged. A source a member recently
+  connected from skips the shared IPv6 /56 and /48 budgets.
+- **A stranger's log entries are charged per entry, not per request,**
+  and every such request at least 8. A batch of a non-member's entries
+  is verified under the lock all rooms share, so 256 signatures a request
+  at four requests a second could hold it most of the time. A batch whose
+  new entries all lack a known key is refused without replaying the room.
+- **A pull's detail lists are checked in linear time.** A stranger's 4 MiB
+  request could make the check that `w` is within `nb` run for many
+  seconds, before membership was checked.
+- **The scrub also runs at start,** not only every minute: expired invite
+  secrets are cleared and the WAL, which can still hold withdrawn or
+  expired text, is truncated before the daemon serves. A WAL that SQLite
+  could not truncate because it was busy is reported and tried again on
+  the next tick; any other error stops the start.
 
 ### Fixed
 
