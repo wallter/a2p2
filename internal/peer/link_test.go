@@ -3,16 +3,20 @@ package peer
 import (
 	"bytes"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/asn1"
 	"errors"
 	"math/big"
 	"net"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -30,33 +34,73 @@ func mustCert(t *testing.T, id *Identity) tls.Certificate {
 	return c
 }
 
-// machineCert is an ML-DSA-87 certificate signed by id's key with the
-// given CN (empty: id's node id) and URI (empty: id's P-384 key; "-": none).
-func machineCert(t *testing.T, id *Identity, cn, uri string) tls.Certificate {
+// certParts are the parts of a machine certificate a test may change
+// before it is made (forgedCert).
+type certParts struct {
+	tmpl    *x509.Certificate
+	tlsKey  *mldsa.PrivateKey // signs the certificate and the handshake
+	bind    binding           // the binding extension's value
+	extras  []pkix.Extension  // replaces the binding extension when set
+	noBind  bool              // no binding extension at all
+	carried *core.PublicKey   // when set, the binding names this key
+}
+
+// forgedCert is id's machine certificate as selfSigned makes it, with
+// change applied to its parts first.
+func forgedCert(t *testing.T, id *Identity, change func(*certParts)) tls.Certificate {
 	t.Helper()
-	if cn == "" {
-		cn = id.NodeID()
-	}
-	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: cn},
-		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour)}
-	switch uri {
-	case "":
-		uri = p384URIPrefix + hexOf(id.Key.Public().P384Bytes())
-		fallthrough
-	default:
-		u, err := url.Parse(uri)
-		if err != nil {
-			t.Fatal(err)
-		}
-		tmpl.URIs = []*url.URL{u}
-	case "-":
-	}
-	ml := id.Key.MLDSA()
-	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, ml.Public(), ml)
+	tlsKey, err := mldsa.GenerateKey(mldsa.MLDSA87())
 	if err != nil {
 		t.Fatal(err)
 	}
-	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: ml}
+	p := &certParts{tlsKey: tlsKey, tmpl: &x509.Certificate{SerialNumber: big.NewInt(1),
+		Subject: pkix.Name{CommonName: id.NodeID()}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour)}}
+	sign := func() {
+		sig, err := id.Key.Sign(bindingDomain, p.tlsKey.PublicKey().Bytes())
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.bind = binding{Key: id.Key.Public().Bytes(), Sig: sig}
+	}
+	sign()
+	if change != nil {
+		change(p)
+	}
+	if p.carried != nil {
+		p.bind.Key = p.carried.Bytes()
+	}
+	ext, err := asn1.Marshal(p.bind)
+	if err != nil {
+		t.Fatal(err)
+	}
+	switch {
+	case p.extras != nil:
+		p.tmpl.ExtraExtensions = p.extras
+	case !p.noBind:
+		p.tmpl.ExtraExtensions = []pkix.Extension{{Id: bindingOID, Value: ext}}
+	}
+	der, err := x509.CreateCertificate(rand.Reader, p.tmpl, p.tmpl, p.tlsKey.PublicKey(), p.tlsKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: p.tlsKey}
+}
+
+// componentCert is the certificate of the first draft of wire v3: the
+// identity's own ML-DSA-87 half as the TLS key, with a binding the
+// identity really signed (both halves), so that the only thing wrong with
+// it is the reuse of the component.
+func componentCert(t *testing.T, id *Identity) tls.Certificate {
+	t.Helper()
+	ml := id.Key.MLDSA()
+	return forgedCert(t, id, func(p *certParts) {
+		p.tlsKey = ml
+		sig, err := id.Key.Sign(bindingDomain, ml.PublicKey().Bytes())
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.bind.Sig = sig
+	})
 }
 
 func hexOf(b []byte) string {
@@ -226,12 +270,30 @@ func TestAnEd25519PeerCertificateIsRefused(t *testing.T) {
 	}
 	// Forms of a machine certificate that are not one.
 	id, other := newID(t), newID(t)
+	bindOf := func(p *certParts) []byte { b, _ := asn1.Marshal(p.bind); return b }
 	for name, cert := range map[string]tls.Certificate{
-		"CN of another node":    machineCert(t, id, other.NodeID(), ""),
-		"no P-384 key":          machineCert(t, id, "", "-"),
-		"another P-384 key":     machineCert(t, id, "", p384URIPrefix+hexOf(other.Key.Public().P384Bytes())),
-		"P-384 key in capitals": machineCert(t, id, "", p384URIPrefix+strings.ToUpper(hexOf(id.Key.Public().P384Bytes()))),
-		"P-384 key not a point": machineCert(t, id, "", p384URIPrefix+"04"+strings.Repeat("00", 96)),
+		"CN of another node": forgedCert(t, id, func(p *certParts) { p.tmpl.Subject.CommonName = other.NodeID() }),
+		"no binding":         forgedCert(t, id, func(p *certParts) { p.noBind = true }),
+		"two bindings": forgedCert(t, id, func(p *certParts) {
+			p.extras = []pkix.Extension{{Id: bindingOID, Value: bindOf(p)}, {Id: append(asn1.ObjectIdentifier{}, bindingOID...), Value: bindOf(p)}}
+		}),
+		"a binding naming another key": forgedCert(t, id, func(p *certParts) { p.carried = other.Key.Public() }),
+		"a binding of another TLS key": forgedCert(t, id, func(p *certParts) {
+			k, _ := mldsa.GenerateKey(mldsa.MLDSA87())
+			p.tlsKey = k
+		}),
+		"a binding signed by another identity": forgedCert(t, id, func(p *certParts) {
+			p.bind.Sig, _ = other.Key.Sign(bindingDomain, p.tlsKey.PublicKey().Bytes())
+		}),
+		"a binding under another domain": forgedCert(t, id, func(p *certParts) {
+			p.bind.Sig, _ = id.Key.Sign(sessionDomain, p.tlsKey.PublicKey().Bytes())
+		}),
+		"a binding with a short signature": forgedCert(t, id, func(p *certParts) { p.bind.Sig = p.bind.Sig[:100] }),
+		"a URI besides": forgedCert(t, id, func(p *certParts) {
+			u, _ := url.Parse("a2p2:p384:" + hexOf(id.Key.Public().P384Bytes()))
+			p.tmpl.URIs = []*url.URL{u}
+		}),
+		"the identity's ML-DSA half as the TLS key": componentCert(t, id),
 	} {
 		if _, err := certNode(cert.Certificate); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -242,17 +304,33 @@ func TestAnEd25519PeerCertificateIsRefused(t *testing.T) {
 	}
 }
 
-// The node id a connection proves is the hash of both halves of the key:
-// the certificate's ML-DSA-87 key and the P-384 key it names.
+// The certificate's TLS key is a key of its own, not a component of the
+// identity (RFC 10073 section 9.3): fresh per process, shared by the
+// process's clients and listener, and bound to the identity by the
+// identity's composite signature, which certKey checks. The node id the
+// binding names is the hash of both halves of the identity.
 // Requirements: T2, D75
-func TestTheConnectionProvesBothHalvesOfTheKey(t *testing.T) {
+func TestTheTLSKeyIsNotAComponentOfTheIdentity(t *testing.T) {
 	id := newID(t)
-	cert := mustCert(t, id)
+	cert, err := id.linkCert()
+	if err != nil {
+		t.Fatal(err)
+	}
 	c, err := x509.ParseCertificate(cert.Certificate[0])
 	if err != nil {
 		t.Fatal(err)
 	}
-	k, err := certKey(c)
+	tlsPub := c.PublicKey.(*mldsa.PublicKey).Bytes()
+	if bytes.Equal(tlsPub, id.Key.Public().MLDSABytes()) {
+		t.Fatal("the TLS key is the identity's ML-DSA-87 half")
+	}
+	if again, _ := id.linkCert(); !bytes.Equal(again.Certificate[0], cert.Certificate[0]) {
+		t.Fatal("a second use made another certificate in the same process")
+	}
+	if other := mustCert(t, id); bytes.Equal(other.Certificate[0], cert.Certificate[0]) {
+		t.Fatal("selfSigned reused a TLS key")
+	}
+	k, err := certKey(c, true)
 	if err != nil || !k.Equal(id.Key.Public()) || k.NodeID() != id.NodeID() {
 		t.Fatalf("certKey: %v", err)
 	}
@@ -320,5 +398,68 @@ func TestTheIdentityFileHoldsBothHalvesPrivately(t *testing.T) {
 	}
 	if _, err := LoadIdentity(dir); err == nil || errors.Is(err, ErrOldHome) {
 		t.Fatalf("a damaged key: %v", err)
+	}
+}
+
+// The server's choice of suite does not depend on the client sharing this
+// process's override: a client built apart (testdata/suiteclient, no
+// internal/peer in it) offering Go's own list, AES-128-GCM first, still
+// gets TLS_AES_256_GCM_SHA384 and the hybrid group from an a2p2 server,
+// and one that offers no AES-256 suite gets no handshake.
+// Requirements: D75 (default 5)
+func TestTheServerChoosesAES256ForAnIndependentClient(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds a helper program")
+	}
+	goTool := filepath.Join(runtime.GOROOT(), "bin", "go")
+	bin := filepath.Join(t.TempDir(), "suiteclient")
+	build := exec.Command(goTool, "build", "-o", bin, "./testdata/suiteclient")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("building the helper: %v\n%s", err, out)
+	}
+	addr := serve(t, newID(t), &countH{}, nil)
+	run := func(mode string) (string, error) {
+		cmd := exec.Command(bin, addr, mode)
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		out, err := cmd.Output()
+		t.Logf("%s: %s %s", mode, strings.TrimSpace(stderr.String()), strings.TrimSpace(string(out)))
+		return strings.TrimSpace(string(out)), err
+	}
+	got, err := run("default")
+	if err != nil || got != "TLS_AES_256_GCM_SHA384 SecP384r1MLKEM1024" {
+		t.Fatalf("a client offering Go's defaults got %q (%v)", got, err)
+	}
+	if got, err := run("no-aes256"); err == nil || !strings.HasPrefix(got, "error:") {
+		t.Fatalf("a client offering no AES-256 suite got %q", got)
+	}
+}
+
+// A certificate whose TLS key is the identity's own ML-DSA-87 half is
+// refused even with a binding its owner validly signed: the component is
+// never used alone (RFC 10073 section 9.3). The same certificate with a
+// separate TLS key is accepted, so the reuse alone is what is refused.
+// Requirements: T2, D75
+func TestACertificateReusingTheIdentitysMLDSAHalfIsRefused(t *testing.T) {
+	id := newID(t)
+	reuse := componentCert(t, id)
+	c, err := x509.ParseCertificate(reuse.Certificate[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b binding
+	for _, e := range c.Extensions {
+		if e.Id.Equal(bindingOID) {
+			_, _ = asn1.Unmarshal(e.Value, &b)
+		}
+	}
+	if !id.Key.Public().Verify(bindingDomain, c.PublicKey.(*mldsa.PublicKey).Bytes(), b.Sig) {
+		t.Fatal("the fixture's binding does not verify: it would not isolate the reuse")
+	}
+	if _, err := certNode(reuse.Certificate); err == nil || !strings.Contains(err.Error(), "component") {
+		t.Fatalf("reuse of the ML-DSA half: %v", err)
+	}
+	if got, err := certNode(forgedCert(t, id, nil).Certificate); err != nil || got != id.NodeID() {
+		t.Fatalf("the same certificate with a TLS key of its own: %q %v", got, err)
 	}
 }

@@ -20,7 +20,7 @@ implementation. The design cites these sections as "PROTOCOL n".
 | Key fingerprint | the node id's 32 bytes |
 | Record id, entry id | 64 lowercase hex: the first 32 bytes of SHA-384(domain ‖ `0x00` ‖ signed bytes exactly as received) |
 | Hash | 96 lowercase hex: SHA-384 of the bytes named (bodies, files, manifests, digests, sums, terms, invite secrets) |
-| Domains | `a2p2 record v3` for records, `a2p2 entry v3` for entries, `a2p2 node v3` for node ids (ASCII, no terminator) |
+| Domains | ASCII, no terminator: `a2p2 record v3` (14 bytes) for records, `a2p2 entry v3` (13) for entries, `a2p2 node v3` (12) for node ids, `a2p2 tls key v3` (15) for the certificate binding and `a2p2 session v3` (15) for the session proof (peer link, below) |
 | Signature | 4,723 bytes: composite, below |
 | Room id | `r_` + 32 lowercase hex (random) |
 | Epoch | 16 lowercase hex, not all zeros |
@@ -47,7 +47,8 @@ Headers, entries, bodies and all peer requests and responses use
 **Composite signature.** RFC 10073 (draft-ietf-lamps-pq-composite-sigs),
 combination MLDSA87-ECDSA-P384-SHA512, with the ECDSA half in a fixed
 encoding. To sign message M (the header bytes) under domain D (`a2p2
-record v3` or `a2p2 entry v3`, 14 bytes):
+record v3`, 14 bytes, or `a2p2 entry v3`, 13 bytes; the link's two
+domains below are 15 bytes each):
 
 1. M' = `CompositeAlgorithmSignatures2025` (32 ASCII bytes) ‖
    `COMPSIG-MLDSA87-ECDSA-P384-SHA512` (33 ASCII bytes) ‖ one byte, the
@@ -74,28 +75,62 @@ target's, each checked to hash to that node id (section 3). A key that
 hashes to a node id is that node's key, wherever it was read, so a
 verifier may build its lookup from every entry it holds or is checking,
 verified or not, and use each key for its own node id only. A machine
-also learns a key from a verified TLS handshake: the certificate's
-ML-DSA-87 key and the P-384 key it names, which hash to the node id the
-connection proves. An admin's machine learns a joiner's key that way and
+also learns a key from a link whose session proof it checked (peer link,
+below): the machine key the certificate binds, which hashes to the node
+id the connection proves. An admin's machine learns a joiner's key that way and
 carries it in the `add` it signs. A record or entry whose author's key is
 not known when it is checked is refused `unknown_key` (G1).
 
 **Peer link.** TLS 1.3 only. Key exchange SecP384r1MLKEM1024 only
 (IANA group 4589), offered and accepted by both sides, with no other
-group and no fallback. Cipher suite `TLS_AES_256_GCM_SHA384` only. Each
-side presents one certificate: X.509 v3, self-signed with ML-DSA-87 by
-the machine's ML-DSA-87 key, subject CN = the node id, and exactly one
-subject alternative name, a URI `a2p2:p384:` followed by the P-384 public
-key point in 194 lowercase hex (no other alternative name). The
-handshake's CertificateVerify is signed with ML-DSA-87 (scheme
-`mldsa87`, 0x0906). A receiver accepts the certificate only if it is the
-one certificate sent, its key is ML-DSA-87, it is signed by that key,
-its URI is well formed and the point is on P-384, and its CN is the node
-id of the two keys; it then checks, after the handshake, that the
-version, suite and group are those above. The node id so proven is the
-requester's identity for every route; nothing in a request names it.
-Validity dates are not checked. The handshake proves possession of the
-ML-DSA-87 half only (D75, open items).
+group and no fallback. Cipher suite `TLS_AES_256_GCM_SHA384` only.
+
+*Certificate.* Each side presents one certificate: X.509 v3, self-signed
+with ML-DSA-87 by a **TLS key**, an ML-DSA-87 key that is not a component
+of the machine key (RFC 10073 section 9.3 forbids using a composite's
+component alone). a2p2 makes a new TLS key for each process and never
+writes it down. The certificate's subject CN is the node id; it has no
+subject alternative name. One non-critical extension, OID
+`2.25.1937246109`, binds the TLS key to the machine key: its value is the
+DER of `SEQUENCE { key OCTET STRING, sig OCTET STRING }`, `key` the
+machine's public key (2,689 bytes) and `sig` its composite signature
+(4,723 bytes) under domain `a2p2 tls key v3` of the certificate's
+ML-DSA-87 public key (2,592 bytes, FIPS 204 encoding). The handshake's
+CertificateVerify is signed by the TLS key (scheme `mldsa87`, 0x0906). A
+receiver accepts the certificate, during the handshake, only if it is
+the one certificate sent, its key is ML-DSA-87 and signs it, it has
+exactly one binding extension and no alternative name, the binding's key
+is a valid machine key whose ML-DSA-87 half is not the TLS key, its
+signature verifies, and the CN is that key's node id. The node id so named is what a dialler checks against the peer
+it meant (its pin) inside the handshake. After the handshake each side
+checks the version, suite and group are those above.
+
+*Session proof.* The handshake proves only the TLS key. Before any HTTP,
+each side proves it holds the whole machine key for this TLS session,
+in one round trip, inside the TLS stream:
+
+| Step | Bytes | Content |
+|---|---|---|
+| client → server | 4,724 | `0x03`, then the client's proof |
+| server → client | 4,724 | `0x00`, then the server's proof |
+| or server → client | 1 | a refusal, then the connection is closed: `0x01` the first byte was not `0x03` (no proof, for example an HTTP request); `0x02` the proof does not verify |
+
+A proof is the composite signature (4,723 bytes), domain `a2p2 session
+v3`, of 113 bytes: the role (`0x01` client, `0x02` server) ‖ the
+signer's node id (32 bytes) ‖ the other side's node id (32 bytes) ‖ the
+TLS exporter of the connection (RFC 8446 section 7.5, label
+`EXPORTER-a2p2 session v3`, empty context, 48 bytes). Each proof is
+checked under the machine key the other side's certificate binds. The
+server reads and checks the client's proof before it signs its own; the
+client checks the server's before it writes anything else. A proof made
+for another connection, for the other role, naming another machine, or
+by another key fails. The whole exchange shares the handshake's limit
+(5 s on the server, section 4.6); a server that answers neither way is a
+transport failure to the client, like a refusal. A connection whose
+client sent no good proof is never given to a route and never counts as
+a member's (4.6). The node id so proven is the requester's identity for
+every route; nothing in a request names it. Validity dates are not
+checked.
 
 Peer routes are `/p/v3/join`, `/p/v3/pull`, `/p/v3/dialback` and
 `/p/v3/file/`. A machine of wire version 2 fails the handshake.
@@ -296,10 +331,13 @@ is where the new machine's agents start reading; `history` decides only
 whether text at or before it is readable. On an `admin` whose target was
 already a member in the signer's view, `history` and `from` are ignored:
 promotion does not change a permission. A grant that would need more than
-16 heads for one author is refused by the writer, naming the author. Entry ≤ 32,768 bytes
-(v2: 16,384; the `key` takes 3,588 and 64-hex ids double what `from`
-takes, so a grant naming 25 authors of 16 heads fits as before). Wire object
-`{"h": …, "s": …}` (no `b`).
+16 heads for one author is refused by the writer, naming the author. Entry
+header ≤ 81,920 bytes (v2: 16,384), so every grant the counts allow fits:
+the largest, an `admin` with 64 parents, `from` at 64 authors of 16 heads
+(73,025 bytes), the `key` (3,590), `seq` 2^53−1 and a 64-byte `name`, is
+81,371 bytes. Wire object `{"h": …, "s": …}` (no `b`): at most 115,543
+bytes (109,228 Base64 characters of header, 6,300 of signature, and the
+framing); the enclosing request or page bounds it (4.6).
 
 Receiving an entry, in order:
 
@@ -580,7 +618,7 @@ Error body: `{"error":"<code>","detail":"<≤ 200 bytes>"}`.
 | Requester spins | an exchange that gave the server nothing new, stored nothing on the requester's side and did not wait (`same` well before its wait, or a round that was not clean) counts as a failure for back-off. One that offered records or log entries changed since the last exchange and stored nothing on the requester's side neither counts nor ends the count; the budget bounds those while the room changes, the back-off once it is quiet |
 | Inbound connections | 256 of members of a room held here, at most 16 of one key; 32 of other keys ("strangers"); 64 still in the TLS handshake, and 16 more for source groups (IPv4 address or IPv6 /64) that completed a member's handshake in the last 24 h, at most 4 of them for one group |
 | Per source, outside the members' pool | 8 per IPv4 address or IPv6 /64, 16 per /56, 32 per /48, in the shared handshake slots or of strangers; a connection with no slot is closed at once. The 16 kept slots are not counted here; one there that does not prove a member's key is closed and its group is no longer known |
-| Server TLS handshake | 5 s for the handshake and the membership lookup after it; the pool is chosen once the handshake has finished, and a full pool closes the connection |
+| Server TLS handshake | 5 s for the handshake, the session proof (section 0) and the membership lookup after them; the pool is chosen once the session proof has been checked, and a full pool closes the connection |
 | Connection of a stranger | one request at a time (a second one at once is refused 429 before its body is read); closed after each answer (HTTP/1.1 `Connection: close`, HTTP/2 GOAWAY) and after 15 s at most; its rate buckets are separate from members' |
 
 A key is a member here when a room this machine holds lists it now,
@@ -649,8 +687,10 @@ Responder, in order:
    IPv6 address checked, the asker sends the request over IPv6.
 6. The addresses left are dialled at once, all within 3 seconds together:
    a TCP connection, then a TLS 1.3 handshake in which the responder
-   presents its own certificate and accepts only the asker's key. The
-   connection is then closed; no HTTP request is sent on it. Unless every
+   presents its own certificate and accepts only the asker's key, then
+   the session proof (section 0): an address is reached only if the asker
+   proved its machine key there. The connection is then closed; no HTTP
+   request is sent on it. Unless every
    address dialled was reached, the answer waits for the 3 seconds.
 
 A machine that does not know the route answers 404; the asker reports
@@ -693,7 +733,7 @@ is non-empty `state` is `yes` and `why` says which member connected in
 and that this proves only the address it used. `net/check` (new; request `{}`) tries now every known address
 of every other member of every room (one probe per node and address, at
 most 64, 8 at a time; each a TCP connection within 3 s and a pinned
-handshake within 5 s, then closed) and, if one was reached and this
+handshake and session proof within 5 s, then closed) and, if one was reached and this
 machine listens, asks the members reached to dial back, without the
 hourly limit. It answers `{"state","listening","listen"?,"fault"?,
 "ipv4_only"?,"advertised":[…],"not_advertised"?,"members":[{"room","room_label","node",
@@ -721,8 +761,9 @@ answered goes first, as after a pull).
 and `a2p2 net check --invite [TOKEN]` (the token as the argument or on
 stdin) run in the CLI process, not the daemon: a DNS lookup if HOST is a
 name, a TCP connection, then a TLS handshake that presents a certificate
-of a fresh throwaway key once the server's certificate is accepted, then
-close, with no HTTP request. The other side learns the source address
+of a fresh throwaway key once the server's certificate is accepted, and
+the session proof under that throwaway key, then close, with no HTTP
+request; a machine is reported as answering only if it proved its key. The other side learns the source address
 and that throwaway certificate; never the token, which stays unused, nor
 this machine's key. The forms report whether an a2p2 machine answered and
 its key, and for an invite whether that key matches the invite's
@@ -1369,7 +1410,7 @@ Linux the daemon writes no key and ignores the header (D47).
 | `requests` (new) | `{}` | `{"requests":[{"id","kind","action","room","room_label","node","fingerprint","name","role","history","seconding","created","deadline","text"}]}`; `kind` `network` is a recorded decision about networking |
 | `confirm` (new) | `{"id","approve":bool,"not_caught_up_ok"?:true}` | `{"id","state":"approved"\|"declined"\|"failed","reason"?,"entries"?,"effect"?}`; `reason` `not_caught_up` means this machine has not checked the room's log with another member since it started (DESIGN 3); the surface shows the warning and may repeat with `not_caught_up_ok`, which is recorded |
 | `net` (changed) | `{"state":"off"\|"outbound"\|"on","listen"?}` | `{"state","listen","request","text","applies"}`; a person's decision with the same authority as `confirm`, recorded as a decided request. The daemon applies it at once, without a restart; `applies` is `"now: the daemon applies it at once"` |
-| `status` (changed) | `{"show_notice"?,"notice_shown"?,"agent"?}`; `agent`: the caller, whose last-active time the call refreshes (D77); `show_notice`: a person will be shown this status, so the one-time notice is returned while it has not been recorded as shown (returning it records nothing); `notice_shown`: the caller printed or drew the notice, which is recorded as shown before the status is read | machine, version, `network {state, listen, request, applied?, reason?}`, rooms (as in `room/list`, each also with `agents`: `[{"agent","last_seen"}]`, the agents of members seen writing there, newest first), agents (each with `last_seen` and `last_active`, the time a call last named it, zero when none was recorded), `levels` (`[{"agent","room","level"}]`, every local agent's level that is not `all`), `waiting` (requests for a person), and `notice` until it is recorded as shown. `network` is the latest decision; `applied` and `reason` appear only when what runs differs from it: while a decision is being applied (`applied` is the state still running, `reason` `being applied`), or when `on` cannot listen (`applied` `outbound`, `reason` the listener's error). `quarantined`: `[{"id","label","reason"}]`, the rooms set aside because their stored log does not load in this version (DESIGN section 5), absent when there are none; such a room is not in `rooms`, and a write to it is refused with `not_allowed`. `features` (0.2.4 and later): what this daemon does that a client must know before it asks; `inbox_max_bytes`: `inbox` takes `max_bytes` and `level` (D70); `inbox_ceiling`: `inbox` takes `ceiling` (D74) |
+| `status` (changed) | `{"agent"?}`; `agent`: the caller, whose last-active time the call refreshes (D77). (`show_notice` and `notice_shown`, of the one-time v0.2 notice, are gone with it in wire version 3, D75; a request that still sends them is answered as without them) | machine, version, `network {state, listen, request, applied?, reason?}`, rooms (as in `room/list`, each also with `agents`: `[{"agent","last_seen"}]`, the agents of members seen writing there, newest first), agents (each with `last_seen` and `last_active`, the time a call last named it, zero when none was recorded), `levels` (`[{"agent","room","level"}]`, every local agent's level that is not `all`), `waiting` (requests for a person). `network` is the latest decision; `applied` and `reason` appear only when what runs differs from it: while a decision is being applied (`applied` is the state still running, `reason` `being applied`), or when `on` cannot listen (`applied` `outbound`, `reason` the listener's error). `quarantined`: `[{"id","label","reason"}]`, the rooms set aside because their stored log does not load in this version (DESIGN section 5), absent when there are none; such a room is not in `rooms`, and a write to it is refused with `not_allowed`. `features` (0.2.4 and later): what this daemon does that a client must know before it asks; `inbox_max_bytes`: `inbox` takes `max_bytes` and `level` (D70); `inbox_ceiling`: `inbox` takes `ceiling` (D74) |
 | `room/invite` (changed) | `{"room","history"?,"role"?}` | `{"token","expires","room"}`; refused while networking is off |
 | `room/join` (changed) | `{"token"}` | the previewed answer of 5.3 plus `preview`, the preview's identifier; refused while networking is off |
 | `room/join/accept` (new) | `{"token","preview","wait_ms"?}` | `{"state":"accepted"\|"signed"\|"refused"\|"expired"\|"removed","room"?,"reason"?,"role"?,"history"?,"note"?}`; `role` and `history` are what the joiner's own log shows, `note` says if they differ from the preview |
@@ -1407,9 +1448,8 @@ as a bearer token, and every answer to one carries the session's run in
 the `A2P2-Run` header: `GET /api/state` (which also carries `run`, the
 value given with the presenting session; each session has its own), `/api/history`, `/api/thread` and
 `/api/trace`, and `POST /api/send`, `/api/seen`, `/api/ack`,
-`/api/confirm` and `/api/notice-shown`. `GET /api/state` reads the status
-as shown to a person, so it carries the one-time `notice` until the page
-reports with `POST /api/notice-shown` (answer `{}`) that it drew it. Questions and the person's unread messages come back without being
+and `/api/confirm`. `GET /api/state` reads the status as shown to a
+person. Questions and the person's unread messages come back without being
 marked seen; the page confirms what it showed.
 
 `Entry`: `{"key","version","edited"?,"kind":"message"|"withdrawn"|"replaced"|"expired"|"voided","id","room","room_label","from","from_node","from_this_machine","id_shared"?,"author_removed","to","parent","thread","parent_state":"here"|"missing"|"expired"|"withdrawn","late","created","text","choices","ask_handled"?,"skipped"?}`. `edited` (omitted when false): a message shown with its author's replacement text, so `version` is not `id`, and every `replaced` notice. A notice's `from` is the message's author as the message gives it, whichever agent of that machine wrote the replace or withdraw. `changed_by` (omitted when it would equal `from`'s agent): the agent of the author's machine that wrote the replacement shown, or the notice's replace or withdraw, written like `from`. `ask_handled` (omitted when false): a room-wide post asking for handled reports. `skipped` (omitted when false): in `history` for an agent, its level kept this one out. `text_cut` (omitted when 0): in an `inbox` page with `max_bytes`, `text` is cut to fit, and this many bytes of the MCP tool's rendering of it were left out (D70). `from_this_machine` (always present): `from_node` is this machine's key. `id_shared` (omitted when false): the author's or an addressee's short id is another known machine's too, so `from` and `to` name it by its full key. `room_label` is the label as shown (section 6): only the local room is `local`. `unread` first lines carry `from_this_machine` too; `status` marks such machines `id_shared` in members and peers, sets `id_shared` when this machine's own short id is shared, and then gives `human` with the full key. A `"human"` addressee is this machine's person by its full key. An addressee whose short id names two members is refused. `room/list` marks members `id_shared` the same way. An agent id may name this machine by its short id or its full key. The ids `send` returns are written as entries write them; reading the memberships for that never turns a committed send into an error. Every list is in place order (created, author, position, id).
@@ -1476,7 +1516,7 @@ Migration 13 adds the tables for attachments; they are in
 | `room_invites` (named apart from v0.2's `invites`, which migration 10 dropped) | `secret_hash`, `room`, `role`, `history`, `created_at`, `expires_at`, `bound_key`, `name`, `addrs`, `state` (`issued`, `previewed`, `accepted`, `expired`, `revoked`; signed and declined are read from the request), `request`, `reason`, `shown_member`, `shown_role`, `shown_history` (the terms the last preview showed); migration 17 (D78): `secret` (hex, only while the invite can be opened, cleared at accept, revoke or expiry) and `bound_pub` (the bound key's composite public key, from its TLS handshake) | `secret_hash` |
 | `joins` (joiner side) | `invite` (SHA-384 of the secret), `room`, `label`, `create_id`, `role`, `history`, `member`, `admin` (full key), `addrs`, `gen`, `expires_at`, `state`, `reason`, `created_at`, `updated_at`, `admin_name` (migration 17: the admin machine's name from the preview, display only); written before `accept` is sent and kept afterwards, so an invite is used once | `invite` |
 | `requests` | `id`, `kind`, `not_caught_up` (the person approved although this machine had not checked the room's log with another member since starting), `action` (admit, admit as admin, promote, remove, second, rejoin), `room`, `node`, `name`, `role`, `history`, `created_at`, `state`, `decided_at`, `entries`, `admins` (how many admins the room had when a request that makes an admin was raised; if that has changed at approval the request fails) | `id` |
-| `meta` | `key`, `value`; `v02_removed`: migration 10 removed v0.2 messages or rooms; `v02_dropped_notice`: a person has been shown the notice saying so | `key` |
+| `meta` | `key`, `value`; `v02_removed`: migration 10 removed v0.2 messages or rooms (never set in a version 3 database, which is always new; nothing reads it) | `key` |
 
 Migration 4 adds `observed` and `refusals`, migration 5 `streams.known_from`
 (step 5a); migration 6 `room_invites`, `joins` and `requests.admins`, and
@@ -1499,9 +1539,7 @@ addressed to it among the newest 10,000 records this machine holds (by
 rowid, the order it stored them), with `early` there and `start` at the
 stream's end; a
 message above `early` and at or below `start` is in the agent's time only
-if it is addressed to it. While `v02_removed` is set and `v02_dropped_notice` is
-not, `status` with `show_notice` and the page return the notice (section
-7). Per room at most 32 requests this machine started wait (proposals,
+if it is addressed to it. Per room at most 32 requests this machine started wait (proposals,
 invite accepts, sends with files; a removal of an admin passes it once
 per target), and requests raised to second another admin's entry wait at
 most 32 in all, 4 per signing admin unless the place is spare, the first

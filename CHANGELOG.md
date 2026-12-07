@@ -20,8 +20,13 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
     SHA-384 hash of both public keys, 64 hex characters. The ECDSA half
     is the fixed 96 bytes `r || s`.
   - **Link.** TLS 1.3 only, with the hybrid key exchange
-    SecP384r1MLKEM1024, AES-256-GCM only and ML-DSA-87 certificates. The
-    paths are `/p/v3/...`.
+    SecP384r1MLKEM1024, AES-256-GCM only and ML-DSA-87 certificates of a
+    per-process TLS key that the identity signs. After the handshake each
+    side proves both halves of its identity for that connection (one
+    round trip) before any request, so holding the ML-DSA half alone gets
+    a handshake and nothing more. The paths are `/p/v3/...`.
+  - **The v0.2 upgrade notice is gone** from `status` and the page: no
+    database this version opens could have shown it.
   - **Old homes are refused.** The daemon will not start in a home made by
     0.4 or earlier (an Ed25519 `identity.key`, or a database written
     before version 3). It prints one line saying to move the home aside

@@ -223,10 +223,11 @@ func testConn(t *testing.T, pool connPool, member func(string) bool) *limitConn 
 	t.Cleanup(func() { a.Close(); b.Close() })
 	l := &limitListener{member: member, perKey: map[string]int{}, per: map[string]int{}, knownPer: map[string]int{},
 		recent: node.NewRecent[time.Time](4)}
-	c := &limitConn{Conn: a, l: l, srcs: sourceCounts("198.51.100.7:1"), key: "k", pool: pool}
+	k := newTestKey().Public()
+	c := &limitConn{Conn: a, l: l, srcs: sourceCounts("198.51.100.7:1"), key: k.NodeID(), proven: k, pool: pool}
 	switch pool {
 	case poolMember:
-		l.members, l.perKey["k"] = 1, 1
+		l.members, l.perKey[k.NodeID()] = 1, 1
 	case poolStranger:
 		l.strangers, l.per["198.51.100.7"] = 1, 1
 	}

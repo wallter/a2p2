@@ -2,7 +2,6 @@ package store
 
 import (
 	"bytes"
-	"context"
 	"database/sql"
 	"errors"
 	"os"
@@ -57,7 +56,6 @@ func tables(t *testing.T, s *Store) []string {
 // are refused with ErrOldDatabase, byte for byte unchanged. A new
 // database is made, with no v0.2 data pending.
 func TestADatabaseFromBeforeVersion3IsRefusedAndLeftAsItWas(t *testing.T) {
-	ctx := context.Background()
 	v04 := func(t *testing.T) string {
 		path := filepath.Join(t.TempDir(), "a2p2.db")
 		s, err := Open(path)
@@ -95,8 +93,9 @@ func TestADatabaseFromBeforeVersion3IsRefusedAndLeftAsItWas(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if p, _ := s.V02Pending(ctx); p {
-		t.Fatal("pending on a new database")
+	var removed int
+	if err := s.db.QueryRow(`SELECT count(*) FROM meta WHERE key = 'v02_removed'`).Scan(&removed); err != nil || removed != 0 {
+		t.Fatalf("migration 10 marked v0.2 rows removed on a new database: %d %v", removed, err)
 	}
 	if ts := tables(t, s); slices.Contains(ts, "messages") || !slices.Contains(ts, "agents") || !slices.Contains(ts, "meta") {
 		t.Fatalf("tables of a new database: %v", ts)

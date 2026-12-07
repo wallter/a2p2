@@ -163,7 +163,7 @@ func (s *Surface) NetCheck(ctx context.Context) (NetCheck, error) {
 		nc.Advice = Advice(nc)
 		return nc, nil
 	}
-	st, err := s.Status(ctx, false)
+	st, err := s.Status(ctx)
 	if err != nil {
 		return NetCheck{}, err
 	}

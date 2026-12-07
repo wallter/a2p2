@@ -121,8 +121,9 @@ func (k *PrivateKey) Public() *PublicKey { return k.pub }
 // NodeID is the key's node id (PROTOCOL section 0).
 func (k *PrivateKey) NodeID() string { return k.pub.node }
 
-// MLDSA is the ML-DSA-87 half, which signs the TLS certificate and the
-// handshake (PROTOCOL section 0, peer link).
+// MLDSA is the ML-DSA-87 half. Never use it on its own (RFC 10073
+// section 9.3): the peer link has a TLS key of its own. Tests use it to
+// play someone who holds this half alone.
 func (k *PrivateKey) MLDSA() *mldsa.PrivateKey { return k.ml }
 
 // ParsePublicKey decodes a composite public key: PublicKeySize bytes,
@@ -233,9 +234,17 @@ func (p *PublicKey) verify(ctx string, msg, sig []byte) bool {
 	d := sha512.Sum384(m)
 	r := new(big.Int).SetBytes(sig[MLDSASignatureSize : MLDSASignatureSize+P384ScalarSize])
 	s := new(big.Int).SetBytes(sig[MLDSASignatureSize+P384ScalarSize:])
+	// 1 ≤ r, s < n, checked here rather than left to ecdsa.Verify alone.
+	inRange := scalarInRange(r) && scalarInRange(s)
 	ecOK := ecdsa.Verify(p.ec, d[:], r, s)
-	return mlOK && ecOK
+	return mlOK && inRange && ecOK
 }
+
+// p384N is the order of the P-384 group.
+var p384N = elliptic.P384().Params().N
+
+// scalarInRange reports 1 ≤ x < n for the P-384 order n.
+func scalarInRange(x *big.Int) bool { return x.Sign() > 0 && x.Cmp(p384N) < 0 }
 
 // Sign and Verify expose the composite signature for other a2p2 domains
 // (none yet besides records and entries; tests use them).

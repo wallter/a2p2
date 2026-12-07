@@ -539,7 +539,7 @@ func TestStatusListsARoomSetAside(t *testing.T) {
 	}
 	db.Close()
 	e.open()
-	st, err := e.s.Status(ctx, false)
+	st, err := e.s.Status(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -27,7 +27,9 @@ can connect out only (N1).
 One daemon runs per machine. The socket sets the local trust boundary.
 A machine has one identity of two keys, ML-DSA-87 and ECDSA P-384, and
 signs with both. Machines use pinned mutual TLS 1.3 (hybrid key exchange
-SecP384r1MLKEM1024, AES-256-GCM only, ML-DSA-87 certificates) and HTTP+JSON. The
+SecP384r1MLKEM1024, AES-256-GCM only, ML-DSA-87 certificates of a
+per-process TLS key the identity signs), then a session proof of the whole
+identity on each connection, and HTTP+JSON. The
 stateless MCP shim, CLI and socket offer the same operations (A1).
 Peer text is data (T8). The system provides hooks, a loopback UI and the
 `local` room. Logs omit message bodies.
@@ -153,12 +155,32 @@ and terms hashes 96 hex).
   bytes, so records carry the author's node id only. The `create` entry
   carries its creator's key and every `add` and `admin` its target's; a key
   must hash to the node id it is given for. An admin also keeps the key a
-  joiner's verified TLS handshake proved, with the invite that joiner
+  joiner's link proved (its session proof), with the invite that joiner
   opened with a valid proof, in the database (how it learns a joiner's key
   before signing its `add`, across a restart; D78). A refused join request
   keeps nothing. A signature by a node whose key no entry gave is
   refused `unknown_key`, so the room's log is fetched again, not a forgery
   reported.
+- **The link proves the whole identity.** Go's TLS cannot carry a
+  composite certificate, and RFC 10073 forbids using a composite's
+  component key alone, so the certificate's key is a separate ML-DSA-87
+  TLS key, made fresh by each process and never stored, and an extension
+  carries the identity's public key and its composite signature of the
+  TLS key. That binding is checked during the handshake, so a dialler
+  still pins the node id before it sends anything. The handshake proves
+  only the TLS key, so each connection then runs one round trip of
+  session proofs (PROTOCOL section 0): each side signs, with both halves
+  of its identity, the TLS exporter, both node ids and its role. The
+  server checks the client's proof before signing its own; the client
+  checks the server's before it writes a request. Someone with only the
+  ML-DSA half (an ML-DSA break, or that half stolen) gets a handshake and
+  nothing more, in either direction. A per-process TLS key was chosen over
+  a stored one because the proof shows the identity on every connection
+  anyway: a stored TLS key would add a file and a rotation question and
+  gain nothing, and one in memory ends with the process. Its cost is one
+  ML-DSA-87 key and one composite signature at start, and per new
+  connection two composite operations on each side and the round trip
+  (measured in D75).
 - **Cost.** Measured by stage 1 on a MacBook (Apple silicon): composite
   sign about 0.96 ms and verify about 0.74 ms per record or entry. A record is now about 4.7 KB larger
   on the wire and in the database (the signature), and a header carries
@@ -597,7 +619,8 @@ starting together could still draw a 429 `concurrent`. Messages of one author ar
 authors no order is promised (D2).
 
 **Inbound connections.** A listener cannot know who connects until the TLS
-handshake proves the client's key, and any key completes one. So it does
+handshake and the session proof prove the client's key, and any key
+completes them. So it does
 each handshake itself and counts connections in three pools. A
 connection in its handshake takes one of 64 shared slots and a slot of
 each group of its source: 8 for an IPv4 address or an IPv6 /64, 16 for a
@@ -606,9 +629,9 @@ that completed a member's handshake here in the last 24 hours may use 16
 slots kept for such groups, at most 4 at once, whatever its /56 and /48
 hold. A connection there that does not prove a member's key is closed,
 and its group is no longer known. A connection with no slot is closed at
-once, and one whose handshake and membership lookup have not finished
-after 5 s is closed. Only once the handshake has finished,
-signature included, does the key move the connection to the members'
+once, and one whose handshake, session proof and membership lookup have
+not finished after 5 s is closed. Only once the session proof has been
+checked does the key move the connection to the members'
 pool (256, at most 16 of one key), when it is a member of a room held
 here, or to the strangers' pool (32, still counted against its source).
 With no room there the connection is closed. Membership is checked again
@@ -643,8 +666,11 @@ anchor load, and N1 behind a relay.
 ## 5. Storage
 
 **Not modelled: schema** (PROTOCOL 8). Migrations 2 to 9 and 11 create the
-tables; migration 10 removes the tables of the earlier v0.2 daemon, and if
-they held messages or rooms the daemon tells the person once. In stage 1,
+tables; migration 10 removes the tables of the earlier v0.2 daemon. Wire
+version 3 refuses at start every database made before it (and an older
+home's key), saying to move the home aside and changing nothing, so every
+database it migrates is new: the one-time notice of what migration 10
+removed is gone, since it could never be shown (D75). In stage 1,
 the machine keeps signed headers and read state for the room's life.
 `DECISIONS.md` entries justify the tables.
 

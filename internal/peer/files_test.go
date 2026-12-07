@@ -2,9 +2,6 @@ package peer
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
-	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -138,21 +135,7 @@ func TestAnAuthorThatTakesNoConnectionsUploadsWhatItsPullAnswerWants(t *testing.
 // rawFile sends one request on the file route as from, over pinned TLS.
 func rawFile(t *testing.T, from *Identity, to *pm, method, path, rng string) (int, string, []byte) {
 	t.Helper()
-	cert, err := selfSigned(from)
-	if err != nil {
-		t.Fatal(err)
-	}
-	protos := new(http.Protocols)
-	protos.SetHTTP2(true)
-	tr := &http.Transport{Protocols: protos, TLSClientConfig: &tls.Config{
-		MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}, InsecureSkipVerify: true,
-		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
-			got, err := certNode(raw)
-			if err == nil && got != to.node() {
-				err = errors.New("wrong key")
-			}
-			return err
-		}}}
+	tr := linkClient(t, from, true).Transport.(*http.Transport)
 	defer tr.CloseIdleConnections()
 	req, err := http.NewRequestWithContext(bg, method, "https://"+to.addr+path, nil)
 	if err != nil {

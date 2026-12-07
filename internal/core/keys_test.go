@@ -207,3 +207,23 @@ func BenchmarkParsePublicKey(b *testing.B) {
 		}
 	}
 }
+
+// r and s are range-checked (1 ≤ r, s < n) before ECDSA verification, so
+// a P-384 half outside the group is refused by a2p2 itself, whatever the
+// library would do with it.
+// Requirements: PROTOCOL section 2 G1
+func TestAP384ScalarOutsideOneToNIsOutOfRange(t *testing.T) {
+	n := p384N
+	for name, c := range map[string]struct {
+		x    *big.Int
+		want bool
+	}{
+		"0": {big.NewInt(0), false}, "1": {big.NewInt(1), true},
+		"n-1": {new(big.Int).Sub(n, big.NewInt(1)), true}, "n": {new(big.Int).Set(n), false},
+		"2^384-1": {new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 384), big.NewInt(1)), false},
+	} {
+		if scalarInRange(c.x) != c.want {
+			t.Errorf("scalarInRange(%s) = %v", name, !c.want)
+		}
+	}
+}

@@ -3902,13 +3902,58 @@ failure. a2p2 has no users; breaking changes are approved (owner,
    are always a2p2, so there is no fallback group: `CurvePreferences` has
    that one group on both sides and a peer offering anything else gets
    no handshake.
-3. **TLS machine certificates: ML-DSA-87.** Go's TLS cannot carry a
-   composite certificate. The certificate is self-signed by the ML-DSA-87
-   half, which also signs the handshake, and its one URI subject
-   alternative name `a2p2:p384:<194 lowercase hex>` names the P-384 half,
-   inside the signed part. The node id is the hash of both, so it is
-   still worked out from the connection, never from a request field.
-
+3. **TLS machine certificates: ML-DSA-87, and a session proof of the
+   whole identity (amended 2026-12-07 after review).** Go's TLS cannot
+   carry a composite certificate. The first draft self-signed the
+   certificate with the identity's own ML-DSA-87 half, which also signed
+   the handshake, and named the P-384 half in a URI. Two reviews (GPT and
+   Opus 4.6) found what that left: the handshake proved the ML-DSA half
+   only, so an ML-DSA break, or theft of that half alone, gave member
+   access over the link (pull, files, dial-back); and RFC 10073 section
+   9.3 forbids using a composite's component key on its own. The owner's
+   rule is that a2p2 stays safe if either mathematics falls, so:
+   - **A separate TLS key.** The certificate's key is an ML-DSA-87 key of
+     its own, made by each process and never written down; an extension
+     (OID `2.25.1937246109`) carries the identity's public key and its
+     composite signature, domain `a2p2 tls key v3`, of the TLS key. The
+     binding is checked during the handshake, so a dialler still pins the
+     node id before it sends anything. Per process, not stored: the
+     session proof below shows the identity on every connection anyway,
+     so a stored TLS key would add a file, a mode check and a rotation
+     question for nothing; one in memory ends with the process. The OID
+     is an arc under 2.25 (no registration) with a random 31-bit number,
+     not a UUID, because crypto/x509 refuses arcs of 2^31 or more.
+   - **A session proof.** After the handshake and before any HTTP, the
+     client sends `0x03` and its composite signature (domain
+     `a2p2 session v3`) of role ‖ its node id ‖ the server's ‖ a 48-byte
+     TLS exporter (`EXPORTER-a2p2 session v3`); the server checks it
+     under the identity the certificate binds, and only then answers
+     `0x00` and its own (role server), or one refusal byte and closes.
+     The client checks the server's proof before it writes a request.
+     The connection's identity is the one proven, kept with the
+     connection (the listener's per-connection state, read through the
+     HTTP server's connection context); nothing in a request names it.
+     One round trip per new connection; a connection that never proves
+     its key holds a handshake slot until the 5 s limit, as a slow
+     handshake did. Probes (dial-back, `net check`) run it too, so
+     `reached` means the identity answered.
+   The node id is the hash of both public keys, as before, worked out
+   from the connection, never from a request field.
+   **Cost** (Apple M5 Pro, Go 1.27.4, `go test -bench` in
+   `internal/peer`): a side's share of the proof, one composite sign and
+   one verify, is 0.85 ms; a new connection on loopback, connect to
+   proven, takes 4.85 ms against 2.0 ms for the first draft's handshake
+   (2.7 ms of it the handshake with both bindings checked, the rest the
+   proof's round trip and four composite operations). It is paid once
+   per connection: pulls to a peer share one HTTP/2 connection
+   (`TestPullsAtOnceShareOneProvenConnection`), so a lone message on an
+   open link pays nothing more. One M9 run each, back to back on a
+   machine under other load, gave medians within each other's noise
+   (5.0 to 7.7 ms against 4.6 to 6.7 ms; the CLI cases, which use no
+   link, moved as much), so no effect on a lone message was measured.
+   The binding check runs before the client has proved its TLS key: a
+   stranger can make a listener spend one composite verification per
+   handshake, within the handshake slots (PROTOCOL 4.6).
 **Defaults chosen here (each the agent's, recorded for review).**
 
 4. **SHA-384 for every protocol hash.** Content hashes are full SHA-384,
@@ -3952,10 +3997,10 @@ failure. a2p2 has no users; breaking changes are approved (owner,
    the node id it hashes to, a key read from any entry, even one not yet
    verified, can be trusted for that node and no other; a verifier builds
    its lookup from all of them. An admin also keeps the key a joiner's
-   verified TLS handshake proved (the certificate's two halves), with the
-   invite the joiner opened with a valid proof (D78): that is how it
-   learns the key of a joiner it has never seen in a log, which its `add`
-   must carry. A key unknown when it is needed is refused
+   link proved (the key the certificate binds, shown by the session
+   proof), with the invite the joiner opened with a valid proof (D78):
+   that is how it learns the key of a joiner it has never seen in a log,
+   which its `add` must carry. A key unknown when it is needed is refused
    `unknown_key` (G1), not `bad_signature`. `remove` carries no key.
 7. **The invite token keeps a 128-bit secret and gets a 256-bit
    fingerprint.** The secret is checked online only, by the admin's
@@ -3998,7 +4043,7 @@ failure. a2p2 has no users; breaking changes are approved (owner,
 | Key fingerprint (token) | 128 bits | 256 bits (the node id) |
 | Token code | 52 characters | 78 characters |
 | Header limit | 4,096 B; 8,192 at `seq` 1 | 4,608 B; 12,288 at `seq` 1 |
-| Entry limit | 16,384 B | 32,768 B |
+| Entry limit | 16,384 B | 81,920 B (header) |
 | Pull request / response | 1 MiB / 4 MiB | 4 MiB / 8 MiB |
 | Join page / answer read | 3 MiB / 8 MiB | 8 MiB / 12 MiB |
 | Smallest record on the wire | about 0.5 KB | about 7 KB |
@@ -4007,9 +4052,16 @@ The header limits grow by what the longer ids take: `prev`, `ref`,
 `parent`, `thread` and each link id are 32 hex longer, `body` and `files`
 32 longer; 512 bytes cover a reply with a file, and 100 links of
 `{"epoch","seq","id"}` at 115 bytes each fit 12,288. The entry limit
-keeps v2's capacity: an `add` with `from` at 25 authors of 16 heads
-filled 16,384 bytes at 32-hex ids; at 64-hex ids that is 28,500 bytes,
-plus the 3,588-byte key and the fixed fields. A typical record's wire
+is worked out from the whole header at the counts' maximum, so a writer
+never refuses a grant the counts allow: 64 parents (4,289 bytes of
+array), `from` at 64 authors of 16 heads (73,025), the 3,588-character
+key, `seq` 2^53−1, a 64-byte `name` and the fixed fields make 81,371
+bytes; the limit is 81,920. (A first draft kept v2's capacity of 25
+authors at 32,768 bytes, and so refused a grant the counts allowed;
+review, 2026-12-07. `TestAnEntryAtTheMaximumGrantSizeFits` builds that
+entry and fails if the limit leaves more than 1 KiB unused.) The wire
+object is then at most 115,543 bytes, which the pull and join limits
+below bound by bytes as before. A typical record's wire
 object is about 7.5 KB (a 700-byte header and 200 bytes of text, in
 Base64, and the 6,300-character signature), so 512 of them, a full page
 or offer, are about 3.8 MB: a request of 4 MiB carries a full offer, a
@@ -4023,6 +4075,23 @@ about 9 µs. Ed25519 took tens of microseconds for each. A pull page of
 512 records now costs about 0.4 s of verification; a send about 1 ms of
 signing. The P-384 half is most of the cost.
 
+**A shipped migration edited, and why that is safe here.** Migration
+13's backfill of `file_sets` (`internal/store/files.go`, `schemaFiles`)
+now matches a 96-hex manifest hash where it matched 64. AGENTS.md says a
+shipped migration is never edited, because a database that already ran
+it would differ from one that runs the new text. No version 3 database
+ever ran the old text: version 3 refuses every database made before it
+at open (`store.checkNotOld`, the SQLite header's application id, set
+only by version 3 when it makes a database), so every database migration
+13 runs in under version 3 is new and empty, and the backfill selects
+nothing either way. The edit keeps the migration's meaning for the hash
+length version 3 writes. The same reasoning removed the one-time v0.2
+notice (`NoticeV02`, `store.V02Pending`, `V02Shown`, the `status` fields
+`show_notice`, `notice_shown` and `notice`, and the page's
+`/api/notice-shown`): migration 10 only sets `v02_removed` when it finds
+v0.2 rows, which a new database never has, so the notice could not be
+shown. Migration 10 itself is unchanged.
+
 **What is not changed, and why.** Room ids stay 128 random bits and
 epochs 64: they are names, not pins, and collisions are checked where it
 matters. The invite secret stays 128 bits (default 7). The manifest's
@@ -4035,12 +4104,11 @@ for strength.
 
 **Open items.**
 
-- The link authenticates with ML-DSA-87 alone: the handshake does not
-  prove possession of the P-384 half, which the certificate only names.
-  A break of ML-DSA alone would let an attacker pass a victim's node id
-  on the link (but not forge its records or entries, which need both
-  halves). A channel-bound P-384 signature over a TLS exporter value, in
-  the first request, would close this; not built.
+- Closed (amended 2026-12-07): the link now proves the whole identity
+  (decision 3). Still open: the binding OID should move to an arc of a
+  registered enterprise number before a release; ECDSA r and s are now
+  range-checked (1 ≤ r, s < n) by a2p2 before verification, not left to
+  the library alone.
 - Keys learned from join handshakes were kept in memory only, at most
   4,096, emptied when full; D78 keeps them with the invite instead. A
   per-room key cache instead of rebuilding the lookup from the log for

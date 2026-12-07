@@ -129,7 +129,7 @@ func TestJoinRouteRefusesOversizeBodies(t *testing.T) {
 	id := newID(t)
 	h := &joinH{js: node.NewJoinServer(machine(t, id))}
 	addr := serve(t, id, h, nil)
-	c := rawClient(mustCert(t, newID(t)))
+	c := keyClient(t, newID(t))
 	big := `{"secret":"` + strings.Repeat("a", int(maxJoinV2Body)) + `"}`
 	if code, err := post(c, addr, pathJoinV3, big); err != nil || code != 413 {
 		t.Fatalf("oversize join: %d %v", code, err)
@@ -151,7 +151,7 @@ func TestJoinRouteLimitsEachSourceAddressBeforeReadingTheBody(t *testing.T) {
 	h := &joinH{js: node.NewJoinServer(machine(t, id))}
 	addr := serve(t, id, h, nil)
 	for i := 0; i <= node.OpensPerMinute; i++ {
-		c := rawClient(mustCert(t, newID(t)))
+		c := keyClient(t, newID(t))
 		code, err := post(c, addr, pathJoinV3, `{"v":3,"op":"open"}`)
 		want := 400
 		if i == node.OpensPerMinute {
@@ -208,7 +208,7 @@ func TestJoinRouteRefusedRequestsReachNoHandler(t *testing.T) {
 	id := newID(t)
 	h := &joinH{js: node.NewJoinServer(machine(t, id))}
 	addr := serve(t, id, h, nil)
-	c := rawClient(mustCert(t, newID(t)))
+	c := keyClient(t, newID(t)) // a real dialler: certificate, then its session proof
 	big := `{"v":3,"op":"open","name":"` + strings.Repeat("a", int(maxJoinV2Body)) + `"}`
 	if code, err := post(c, addr, pathJoinV3, big); err != nil || code != 413 {
 		t.Fatalf("oversized: %d %v", code, err)

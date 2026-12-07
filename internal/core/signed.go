@@ -111,7 +111,7 @@ const (
 	maxHeader      = 4608  // 4,096 of v2 and 512 for the longer ids and hashes
 	maxFirstHeader = 12288 // a record with seq 1: 100 links of 64-hex ids
 	maxBody        = 16384
-	maxEntry       = 32768 // the 3,588-byte key and from's heads of 64-hex ids
+	maxEntry       = 81920 // the largest grant (81,371 bytes): 64 parents, from at 64 authors of 16 heads, the key (PROTOCOL 3)
 	sigSize        = SignatureSize
 	maxTo          = MaxTo
 	maxLinks       = 100

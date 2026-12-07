@@ -158,7 +158,7 @@ func TestAnAuthorSharingThisMachinesShortIDIsNeverShownAsWrittenHere(t *testing.
 func TestAnAgentIDWithThisMachinesFullKeyIsAccepted(t *testing.T) {
 	ctx := context.Background()
 	_, victim, s, _, agent := twinRoom(t)
-	sv, err := s.Status(ctx, false)
+	sv, err := s.Status(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -64,7 +64,6 @@ func Handler(s *node.Surface, ss *Sessions) http.Handler {
 	mux.HandleFunc("POST /api/seen", sv.api(sv.seen))
 	mux.HandleFunc("POST /api/ack", sv.api(sv.ack))
 	mux.HandleFunc("POST /api/confirm", sv.api(sv.confirm))
-	mux.HandleFunc("POST /api/notice-shown", sv.api(sv.noticeShown))
 	mux.HandleFunc("GET /api/file", sv.raw(sv.file))
 	mux.HandleFunc("POST /api/room-files", sv.api(sv.roomFiles))
 	return sv.guard(mux)
@@ -209,11 +208,10 @@ func entries(es []node.Entry, err error) (any, error) {
 // and the questions waiting for the person are read without marking
 // anything seen, and without keeping a receipt: the page polls this in
 // the background and before each change, and may not draw what it gets
-// (seen keeps the receipts of what it drew). A one-time notice comes back
-// until the page reports it drew it (notice-shown).
+// (seen keeps the receipts of what it drew).
 func (sv *server) state(r *http.Request) (any, error) {
 	ctx := r.Context()
-	st, err := sv.s.Status(ctx, true)
+	st, err := sv.s.Status(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -255,11 +253,6 @@ func (sv *server) state(r *http.Request) (any, error) {
 	}
 	out["questions"] = asked
 	return out, nil
-}
-
-// noticeShown records that the page drew the one-time notice.
-func (sv *server) noticeShown(r *http.Request) (any, error) {
-	return map[string]any{}, sv.s.NoticeShown(r.Context())
 }
 
 func (sv *server) history(r *http.Request) (any, error) {

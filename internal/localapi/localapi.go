@@ -569,12 +569,6 @@ type (
 		// Agent is the caller, when it is an agent: the call counts as its
 		// activity (D77).
 		Agent string `json:"agent,omitempty"`
-		// ShowNotice: a person is shown this status, so a one-time notice
-		// still to be shown is returned (not recorded as shown).
-		ShowNotice bool `json:"show_notice,omitempty"`
-		// NoticeShown: the caller printed or drew the notice; it is
-		// recorded as shown before the status is read.
-		NoticeShown bool `json:"notice_shown,omitempty"`
 	}
 	RoomListReq struct {
 		Room string `json:"room,omitempty"`
@@ -708,7 +702,6 @@ type (
 		UI       string        `json:"ui"`      // URL of the web page with a one-time code (internal/web, session.go)
 		Version  string        `json:"version"`
 		PID      int           `json:"pid"`
-		Notice   string        `json:"notice,omitempty"`
 		// Levels are the local agents' reading levels other than the
 		// default: an agent and room not listed is at "all".
 		Levels []store.AgentLevel `json:"levels"`
@@ -1027,7 +1020,7 @@ func PreviewOf(p node.Preview) PreviewResp {
 // StatusOf renders the machine at a glance.
 func StatusOf(st node.StatusView, listen []string, info Info) Status {
 	out := Status{Node: st.Node, Name: st.Name, Human: st.Human, Local: st.Local, IDShared: st.Shared[st.Node], Rooms: roomsOf(st.Rooms),
-		Agents: st.Agents, Peers: []Peer{}, Listen: listen, Version: info.Version, PID: info.PID, Notice: st.Notice, Features: []string{FeatureInboxMaxBytes, FeatureInboxCeiling, FeatureInboxSeen},
+		Agents: st.Agents, Peers: []Peer{}, Listen: listen, Version: info.Version, PID: info.PID, Features: []string{FeatureInboxMaxBytes, FeatureInboxCeiling, FeatureInboxSeen},
 		Network: statusNetwork(st), Waiting: st.Waiting, Levels: st.Levels, Reach: st.Reach,
 		Mapping: st.Mapping}
 	if out.Levels == nil {
@@ -1314,12 +1307,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		return out, err
 	})
 	handle(mux, "status", func(ctx context.Context, r StatusReq) (Status, error) {
-		if r.NoticeShown {
-			if err := s.NoticeShown(ctx); err != nil {
-				return Status{}, err
-			}
-		}
-		st, err := s.Status(ctx, r.ShowNotice)
+		st, err := s.Status(ctx)
 		out := StatusOf(st, s.Addrs(), info)
 		out.Unattended = info.Uses.get()
 		return out, err

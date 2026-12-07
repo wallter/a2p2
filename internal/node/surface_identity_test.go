@@ -168,7 +168,7 @@ func TestAMachineSharingThisMachinesShortIDIsShownInFull(t *testing.T) {
 			t.Errorf("addressee shown as %v, want human@<full key>", e.ToIDs)
 		}
 	}
-	sv, err := s.Status(ctx, false)
+	sv, err := s.Status(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

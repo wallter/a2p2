@@ -46,13 +46,6 @@ const (
 	maxFirstLines     = 10
 )
 
-// NoticeV02 is shown to a person once ever, after the upgrade removed the
-// v0.2 messages and rooms the database held (migration 10; PROTOCOL
-// section 8).
-const NoticeV02 = "This upgrade removed the messages and rooms this machine held from the earlier version of " +
-	"a2p2 (v0.2); they cannot be read any more. Make your rooms again with a2p2 room create, and pair your " +
-	"machines again with a2p2 room invite."
-
 // SurfaceOpts configures a Surface.
 type SurfaceOpts struct {
 	Name   string          // this machine's label
@@ -193,29 +186,6 @@ func (s *Surface) LocalRoom() string { return s.local }
 
 // HumanID is the agent id of this machine's person.
 func (s *Surface) HumanID() string { return s.agentID(HumanLabel, s.m.ID) }
-
-// Notice returns the v0.2 notice while it has not been shown, for a
-// person (show: status at the CLI, the page) and never for an agent tool.
-// Reading it records nothing: the surface that printed or drew it calls
-// NoticeShown afterwards, so a failed request or an unrendered page does
-// not use it up.
-func (s *Surface) Notice(ctx context.Context, show bool) (string, error) {
-	if !show {
-		return "", nil
-	}
-	pending, err := s.m.st.V02Pending(ctx)
-	if err != nil || !pending {
-		return "", err
-	}
-	return NoticeV02, nil
-}
-
-// NoticeShown records that a person was shown the notice: it is not
-// returned again.
-func (s *Surface) NoticeShown(ctx context.Context) error {
-	_, err := s.m.st.V02Shown(ctx)
-	return err
-}
 
 // Addrs are where other machines reach this one; empty when networking is off.
 func (s *Surface) Addrs() []string { return s.addrs() }
@@ -1741,7 +1711,6 @@ type StatusView struct {
 	Network Network
 	Decided Network
 	Fault   string
-	Notice  string
 	// Writers is, per room id, the agents of current members seen writing
 	// messages there, newest first: whom an agent can address.
 	Writers map[string][]WriterView
@@ -1794,9 +1763,8 @@ func (s *Surface) writers(ctx context.Context, rooms []RoomInfo, x idForms) (map
 	return out, err
 }
 
-// Status gathers rooms, agents and peers. show is Notice's: true only when
-// a person is shown the result.
-func (s *Surface) Status(ctx context.Context, show bool) (StatusView, error) {
+// Status gathers rooms, agents and peers.
+func (s *Surface) Status(ctx context.Context) (StatusView, error) {
 	rooms, err := s.r.List(ctx)
 	if err != nil {
 		return StatusView{}, err
@@ -1819,10 +1787,6 @@ func (s *Surface) Status(ctx context.Context, show bool) (StatusView, error) {
 	if err != nil {
 		return StatusView{}, err
 	}
-	notice, err := s.Notice(ctx, show)
-	if err != nil {
-		return StatusView{}, err
-	}
 	waiting := 0
 	for _, r := range rooms {
 		waiting += len(r.Requests)
@@ -1840,7 +1804,7 @@ func (s *Surface) Status(ctx context.Context, show bool) (StatusView, error) {
 		return StatusView{}, err
 	}
 	return StatusView{Node: s.m.ID, Name: s.name, Human: ids.agent(HumanLabel, s.m.ID), Shared: ids.shared, Local: s.local, Rooms: rooms, Agents: agents,
-		Peers: peers, Waiting: waiting, Network: s.net, Decided: decided, Fault: s.fault(), Notice: notice, Writers: writers,
+		Peers: peers, Waiting: waiting, Network: s.net, Decided: decided, Fault: s.fault(), Writers: writers,
 		Levels: levels, Reach: s.ReachNow(), Mapping: s.MappingNow(), Files: files, RoomFiles: roomFiles,
 		Quarantined: s.r.Quarantined()}, nil
 }

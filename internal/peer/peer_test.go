@@ -127,7 +127,7 @@ func TestFromNodeComesFromTLS(t *testing.T) {
 	addr := serve(t, newID(t), h, nil)
 	for i := 0; i < 2; i++ {
 		nid := newID(t)
-		c := rawClient(mustCert(t, nid))
+		c := keyClient(t, nid)
 		if code, err := post(c, addr, pathPullV3, string(mustBody(t, opening()))); err != nil || code != 200 {
 			t.Fatalf("pull: %d %v", code, err)
 		}
@@ -176,9 +176,10 @@ func TestServerRejectsBadClientCerts(t *testing.T) {
 		"rsa":               rawClient(certFor(t, &rk.PublicKey, rk, "x")),
 		"ecdsa":             rawClient(certFor(t, &ek.PublicKey, ek, "x")),
 		"ed25519 (wire v2)": rawClient(certFor(t, edPub, edPriv, hex.EncodeToString(edPub))),
-		"cn mismatch":       rawClient(machineCert(t, newID(t), newID(t).NodeID(), "")),
-		"no P-384 key":      rawClient(machineCert(t, newID(t), "", "-")),
-		"another P-384 key": rawClient(machineCert(t, newID(t), "", p384URIPrefix+hex.EncodeToString(newID(t).Key.Public().P384Bytes()))),
+		"cn mismatch":       rawClient(forgedCert(t, newID(t), func(p *certParts) { p.tmpl.Subject.CommonName = newID(t).NodeID() })),
+		"no binding":        rawClient(forgedCert(t, newID(t), func(p *certParts) { p.noBind = true })),
+		"another identity":  rawClient(forgedCert(t, newID(t), func(p *certParts) { p.carried = newID(t).Key.Public() })),
+		"ML-DSA half alone": rawClient(componentCert(t, newID(t))),
 		"no cert":           rawClient(),
 	} {
 		for _, path := range []string{pathPullV3, pathJoinV3} {
@@ -190,9 +191,11 @@ func TestServerRejectsBadClientCerts(t *testing.T) {
 	if h.calls.Load() != 0 {
 		t.Fatal("a rejected client reached the handler")
 	}
-	good := rawClient(mustCert(t, newID(t)))
-	if code, err := post(good, addr, pathPullV3, body); err != nil || code != 200 {
-		t.Fatalf("valid node cert refused: %d %v", code, err)
+	if code, err := post(rawClient(mustCert(t, newID(t))), addr, pathPullV3, body); err == nil {
+		t.Fatalf("a valid certificate without the session proof was served: %d", code)
+	}
+	if code, err := post(keyClient(t, newID(t)), addr, pathPullV3, body); err != nil || code != 200 {
+		t.Fatalf("valid node cert and proof refused: %d %v", code, err)
 	}
 }
 
@@ -203,7 +206,7 @@ func TestServerRefusesOversizeAndBadRoutes(t *testing.T) {
 	h := &countH{}
 	addr := serve(t, newID(t), h, nil)
 	nid := newID(t)
-	c := rawClient(mustCert(t, nid))
+	c := keyClient(t, nid)
 	for _, path := range []string{pathPullV3, pathJoinV3} {
 		resp, err := c.Get("https://" + addr + path)
 		if err != nil || resp.StatusCode == 200 {
@@ -342,7 +345,7 @@ func TestConnectionLimit(t *testing.T) {
 		idle = append(idle, c) // never handshakes: holds a slot until the server times it out
 	}
 	nid := newID(t)
-	c := rawClient(mustCert(t, nid))
+	c := keyClient(t, nid)
 	c.Timeout = 700 * time.Millisecond
 	body := string(mustBody(t, opening()))
 	if code, err := post(c, addr, pathPullV3, body); err == nil {
@@ -367,7 +370,7 @@ func TestConnectionLimit(t *testing.T) {
 func TestRateLimitTripsAndRecovers(t *testing.T) {
 	addr := serve(t, newID(t), &countH{}, nil)
 	client := func() *http.Client {
-		return rawClient(mustCert(t, newID(t)))
+		return keyClient(t, newID(t))
 	}
 	c, body := client(), string(mustBody(t, opening()))
 	tripped := false

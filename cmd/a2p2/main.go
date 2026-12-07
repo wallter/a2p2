@@ -689,12 +689,6 @@ func addressText(addr string) string {
 
 func status(c *cmd) error {
 	var st localapi.Status
-	defer func() {
-		// Printed (as text or JSON): a person has seen the notice.
-		if st.Notice != "" && c.cl != nil {
-			_ = c.cl.Call(c.ctx, "status", localapi.StatusReq{NoticeShown: true}, nil)
-		}
-	}()
 	if *c.json {
 		// Without the page's address: it carries a code that opens the
 		// page as the person, and agents run status --json into their
@@ -704,7 +698,7 @@ func status(c *cmd) error {
 		if err != nil {
 			return err
 		}
-		raw, err := cl.CallRaw(c.ctx, "status", localapi.StatusReq{ShowNotice: true}, &st)
+		raw, err := cl.CallRaw(c.ctx, "status", localapi.StatusReq{}, &st)
 		if err != nil {
 			return err
 		}
@@ -714,10 +708,7 @@ func status(c *cmd) error {
 		_, err = os.Stdout.Write(raw)
 		return err
 	}
-	return c.call("status", localapi.StatusReq{ShowNotice: true}, &st, func() {
-		if st.Notice != "" {
-			fmt.Println("NOTICE   " + st.Notice)
-		}
+	return c.call("status", localapi.StatusReq{}, &st, func() {
 		fmt.Printf("machine  %s (%s)  a2p2 %s  pid %d\n", node.EscapeDisplay(st.Name), short(st.Node), st.Version, st.PID)
 		if _, line := daemonVersionNote(st.Version, version); line != "" {
 			fmt.Println("         " + line)

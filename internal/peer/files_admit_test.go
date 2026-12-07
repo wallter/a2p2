@@ -2,8 +2,6 @@ package peer
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -37,14 +35,10 @@ func TestFileRequestsDoNotSpendThePullExchangesAdmission(t *testing.T) {
 	mux.Handle(pathFileV3, fileRoute(notHeld{}))
 	mux.HandleFunc("POST "+pathPullV3, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	h := guard(limiters{member: lim, stranger: newLimiter()}, mux, nil)
-	leaf, err := x509.ParseCertificate(mustCert(t, newID(t)).Certificate[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	state := &tls.ConnectionState{PeerCertificates: []*x509.Certificate{leaf}}
+	lc := testConn(t, poolMember, func(string) bool { return true }) // a member's proven connection
 	do := func(method, path string) int {
 		r := httptest.NewRequest(method, path, nil)
-		r.TLS = state
+		r = r.WithContext(context.WithValue(r.Context(), connKey{}, lc))
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		return w.Code

@@ -657,7 +657,7 @@ func TestWritersRefuseRatherThanDrop(t *testing.T) {
 		from[nodeOf(testKey(fmt.Sprint(i)))] = ids
 	}
 	ef := EntryFields{Room: vRoom, Seq: 1, Parents: []string{fakeID("x")}, Kind: EntryAdd, Target: nodeB, TargetKey: keyB.Public(), Name: "n", From: from, Created: vCreated}
-	if _, err := NewEntry(keyA, ef); err == nil || err.Error() != "too_large: header size" {
+	if _, err := NewEntry(keyA, ef); err != nil { // the counts' maximum fits (TestAnEntryAtTheMaximumGrantSizeFits)
 		t.Errorf("64 x 16 heads: %v", err)
 	}
 	from[nodeA] = append(from[nodeOf(testKey("0"))], fakeID("one more"))
