@@ -275,6 +275,13 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		}
 	}()
 	switch name {
+	case "help", "-h", "--help", "version", "--version":
+	default:
+		if err := daemon.CheckHomeEnv(); err != nil {
+			return err
+		}
+	}
+	switch name {
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 		return nil
