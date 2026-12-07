@@ -8,6 +8,36 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Breaking
+
+- **Wire version 3: post-quantum identity and signatures (D75).** Every
+  machine, record, log entry and link changes, so a machine on this
+  version cannot talk to one on 0.4 or earlier, and an old home cannot be
+  continued.
+  - **New identity.** A machine has two keys, ML-DSA-87 and ECDSA P-384.
+    Records and log entries carry a composite signature of both (RFC
+    10073; both halves must verify) in place of Ed25519. The node id is a
+    SHA-384 hash of both public keys, 64 hex characters. The ECDSA half
+    is the fixed 96 bytes `r || s`.
+  - **Link.** TLS 1.3 only, with the hybrid key exchange
+    SecP384r1MLKEM1024, AES-256-GCM only and ML-DSA-87 certificates. The
+    paths are `/p/v3/...`.
+  - **Old homes are refused.** The daemon will not start in a home made by
+    0.4 or earlier (an Ed25519 `identity.key`, or a database written
+    before version 3). It prints one line saying to move the home aside
+    and changes nothing in it; it is never deleted or converted. Rooms
+    are made or joined again, with new invites (78 characters now).
+  - **`sha384` replaces `sha256` in every name a person or agent sees.**
+    Kept files are listed as `sha384:<hex>`, the JSON field is `sha384`,
+    `a2p2 fetch SHA384` takes 96 hex characters, and the MCP tool
+    descriptions say so. Content hashes are SHA-384 (96 hex) and ids 64
+    hex. Database column names are unchanged.
+  - **Bigger records.** A signature is 4,723 bytes and a public key
+    2,689; keys travel in the room log (`create`, `add` and `admin`
+    entries), not in record headers. A signature by a node whose key no
+    entry gave is refused `unknown_key`. Signing takes about 0.96 ms and
+    verifying about 0.74 ms per record.
+
 ### Changed
 
 - **Dependencies and CI actions upgraded.** The MCP SDK 1.8.0 to 1.9.0, modernc.org/sqlite 1.63.0 to 1.64.0, golang.org/x/sys 0.50.0, actions/checkout 7.0.1, actions/setup-go 7.1.0, the chaos image busybox 1.38.0 and the bench image alpine 3.25; Go stays at 1.27.4, staticcheck 0.8.2 and govulncheck 1.10.0, the latest releases.

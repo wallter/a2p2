@@ -25,7 +25,9 @@ its own cursors [R7]. A person confirms short invites (T3, P3). Machines
 can connect out only (N1).
 
 One daemon runs per machine. The socket sets the local trust boundary.
-Machines use Ed25519 keys, pinned mutual TLS 1.3 and HTTP+JSON. The
+A machine has one identity of two keys, ML-DSA-87 and ECDSA P-384, and
+signs with both. Machines use pinned mutual TLS 1.3 (hybrid key exchange
+SecP384r1MLKEM1024, AES-256-GCM only, ML-DSA-87 certificates) and HTTP+JSON. The
 stateless MCP shim, CLI and socket offer the same operations (A1).
 Peer text is data (T8). The system provides hooks, a loopback UI and the
 `local` room. Logs omit message bodies.
@@ -133,6 +135,41 @@ if the machine re-enters `Admitted`. The delivery model drops them [RM1].
 **Not modelled: too many heads.** Repeated restores without catching up can
 leave more heads than a first record's header can hold. The machine refuses
 to write and says why. The person re-adds it under a new key.
+
+**Identity, signatures and sizes (wire version 3, D75).** A machine's
+identity is a pair of keys, ML-DSA-87 (post-quantum, lattice) and ECDSA
+P-384 (elliptic curve), so that a break of either mathematics alone does
+not let anyone forge a record. Its node id is the first 32 bytes of
+SHA-384 of a domain and both public keys: 64 hex, worked out from the keys
+and never taken from a field. A record or log-entry signature is the
+composite of RFC 10073 (ML-DSA-87 and ECDSA P-384 over the same message,
+the ECDSA half as 96 bytes `r || s`), always 4,723 bytes, and **both
+halves must verify**: a signature with one bad half is refused
+`bad_signature`, and both are always checked. Ids and content hashes are
+SHA-384 (record, entry and node ids 64 hex; body, file, manifest, digest
+and terms hashes 96 hex).
+
+- **Keys travel in the log, not in headers.** A public key is 2,689
+  bytes, so records carry the author's node id only. The `create` entry
+  carries its creator's key and every `add` and `admin` its target's; a key
+  must hash to the node id it is given for. A machine also learns a key
+  from a verified TLS handshake (how an admin learns a joiner's key before
+  signing its `add`). A signature by a node whose key no entry gave is
+  refused `unknown_key`, so the room's log is fetched again, not a forgery
+  reported.
+- **Cost.** Measured by stage 1 on a MacBook (Apple silicon): composite
+  sign about 0.96 ms and verify about 0.74 ms per record or entry. A record is now about 4.7 KB larger
+  on the wire and in the database (the signature), and a header carries
+  64-hex ids (twice the old size); the header limit grew from 4,096 to
+  4,608 bytes. A first pull of a long log pays the verify time per record
+  and the keys once per member. A lone message's cost is in the
+  changelog.
+- **Old homes.** A home made by a2p2 0.4 or earlier (an Ed25519 identity
+  file, or a database written before version 3) is refused at the start
+  with a line saying to move it aside. Nothing in it is changed, deleted
+  or converted, and no key is made beside it. A database of version 3
+  carries its own application id in the SQLite header; one without it is
+  an old one.
 
 ## 3. Room log
 
@@ -1584,8 +1621,8 @@ How a message carries files (requirement L1), added in 0.2.0. **[F1]** to
 
 1. **The header says only that there are files.** A `message` or `replace`
    with files has one optional top-level header field, `files`: the
-   SHA-256 of its manifest. Nothing else, not even a count. The manifest
-   (a random salt, then name, size, SHA-256 and media type of each file)
+   SHA-384 of its manifest. Nothing else, not even a count. The manifest
+   (a random salt, then name, size, SHA-384 and media type of each file)
    is content, like the text. Why: a machine admitted without history
    holds earlier headers, and headers outlive a withdrawal, so names,
    sizes and hashes in a header would reach machines that may not read
@@ -1674,7 +1711,7 @@ How a message carries files (requirement L1), added in 0.2.0. **[F1]** to
    change at a terminal, as for any decision of the person.
 6. **Nothing unverified is exposed [F3].** The declared total must equal
    the manifest's size (at most 16 KiB for a manifest) before a byte is
-   taken; a partial download is hidden; the whole must match the SHA-256,
+   taken; a partial download is hidden; the whole must match the SHA-384,
    or it is discarded and the peer counted (`bad_file`). Permission and
    "shown this version" are checked again before a copy is written for an
    agent.
@@ -1686,7 +1723,7 @@ How a message carries files (requirement L1), added in 0.2.0. **[F1]** to
    Tool results say a file is data from another machine.
 8. **A person confirms the exact bytes [F6, F11].** `send` with `files`
    is refused while the room's requests are full, or while any entry is
-   malformed (a `sha256:` entry the replaced version does not list, a
+   malformed (a `sha384:` entry the replaced version does not list, a
    relative path), before any path is touched. A refusal after the paths
    are opened and before a byte is copied (unreadable, too large, over
    the budget) comes only after every path was opened and the budget
@@ -1708,7 +1745,7 @@ How a message carries files (requirement L1), added in 0.2.0. **[F1]** to
    stage files at a time. The request shows each path as resolved from the opened file, in full,
    with control, bidirectional and invisible characters escaped
    (`EscapeDisplay`, PROTOCOL 10.8), its size and
-   SHA-256, the room, the recipients, and for a replacement which message
+   SHA-384, the room, the recipients, and for a replacement which message
    it replaces. A file with several names on disk is said to have them:
    the path shown is only the name opened. The CLI and the page show the whole text, every line
    escaped, and send back the terms digest they showed; an approval

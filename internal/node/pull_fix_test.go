@@ -145,8 +145,11 @@ func TestALeaveAndRejoinBetweenBuildAndReleaseReleasesNothingOfTheOldGeneration(
 
 // ---- item 2: a restored server and a requester's admission ----
 
-// junkNode is a valid node id that no machine holds.
-func junkNode(i int) string { return fmt.Sprintf("%064x", 0xa2b2c3d400+i) }
+// junkNode is a valid node id that no machine holds: the id of a key made
+// for it, so that an add naming it can carry its key (S7).
+func junkNode(i int) string {
+	return derive([]byte(fmt.Sprintf("junk node %d", i))).NodeID()
+}
 
 // [T4, 4.5; stated limit] A server that knows the room only as it was
 // before a peer's admission, more than 256 entries ago (restored from an
