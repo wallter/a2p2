@@ -398,6 +398,7 @@ Rows marked "model" include tests of the rules in `internal/members` or
 | A client completes TLS and fails the session proof | The next connection from its address is closed before any TLS work | `TestAFailedSessionProofIsChargedAndTheNextAttemptNeverReachesTLS` |
 | A source completes handshakes under keys of no room here | They spend its budget; the next connection is closed before TLS | `TestStrangerHandshakesAreChargedToTheSourceBudget` |
 | A reader holds an older snapshot while the store is scrubbed | `Scrub` reports the log was not truncated, and succeeds once the reader ends | `TestScrubReportsAWriteAheadLogThatAReaderKeptFromTruncating` |
+| The startup scrub finds the log held by a reader, or fails otherwise | A busy log is logged and passed over; any other error stops the start | `TestStartupPassesOverABusyLogButAnyOtherScrubErrorStopsTheStart` |
 | A stranger's pull whose detail holds 250,000 positions in nb and in w | `checkDetail` answers in well under a second; w not a subset of nb, w unordered and w longer than nb are refused | `TestAHugeDetailListIsCheckedInLinearTime` |
 | Many /64s of one IPv6 /56, or many /56s of one /48, open connections | The /56 or /48 keeps exactly its share | `TestOneIPv6Slash56OrSlash48HoldsNoMoreThanItsShare` |
 | A host in another /64 of a known member's /56 fills the /56's share | The member's new connections are served through the kept slots | `TestAStrangerInTheSameSlash56CannotKeepAKnownMemberOut` |

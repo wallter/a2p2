@@ -661,7 +661,7 @@ pool, a removed key is served as a stranger from then on, and a key
 added back is a member's again. A stranger's connection serves one
 request at a time, every answer to a stranger closes its connection, and
 one lasts 15 s at most. A handshake or session proof that fails, and a handshake that proves
-the key of a machine in no room here, is charged to token buckets: one
+the key of a machine in no room here (or whose membership lookup failed), is charged to token buckets: one
 per source group (burst 16 and 2 a second for an IPv4 address or IPv6
 /64, twice that for a /56 and four times for a /48) and one for all
 sources (burst 64, 16 a second, never below zero). A source with none

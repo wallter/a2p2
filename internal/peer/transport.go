@@ -441,6 +441,7 @@ var (
 	failAllBurst, failAllPerSec = 64.0, 16.0
 	maxFailSources              = 4096
 	failClock                   = time.Now
+	failCharged                 func() // a test's hook: called after each charge
 )
 
 type failBucket struct {
@@ -502,6 +503,9 @@ func (l *limitListener) throttled(srcs []srcCount) bool {
 // that proved the key of a machine in no room here, to c's source groups
 // and to all sources.
 func (l *limitListener) failed(c *limitConn) {
+	if failCharged != nil {
+		defer failCharged()
+	}
 	l.failMu.Lock()
 	defer l.failMu.Unlock()
 	now := failClock()
@@ -692,6 +696,7 @@ func (l *limitListener) handshake(c *limitConn) {
 	key := proven.NodeID()
 	member, ok := l.isMember(key, deadline)
 	if !ok {
+		l.failed(c) // the work was done, and no member is shown
 		l.refused("the membership lookup did not finish within the handshake deadline")
 		drop()
 		return

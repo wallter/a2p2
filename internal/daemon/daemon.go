@@ -430,9 +430,8 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	}
 	// An expired invite secret does not outlive a crash by the minute
 	// before the first tick.
-	// A log still held by a reader is not fatal: the ticker tries again.
-	if err := m.Scrub(parent); err != nil && parent.Err() == nil {
-		slog.Warn("scrubbing at startup", "err", err)
+	if err := startupScrub(m.Scrub(parent)); err != nil {
+		return false, err
 	}
 	// Networking is what a person last decided (a2p2 net, recorded in
 	// requests); with no decision it is off. The config file's listen
@@ -837,4 +836,15 @@ func ping(ctx context.Context, c *localapi.Client) error {
 func Running(ctx context.Context, home string) (*localapi.Client, bool) {
 	c := Client(home)
 	return c, CheckHome(home) == nil && ping(ctx, c) == nil
+}
+
+// startupScrub decides what the startup scrub's error means: a log still
+// held by a reader (store.ErrScrubIncomplete) is logged and passed over,
+// since the minute ticker tries again; any other error stops the start.
+func startupScrub(err error) error {
+	if errors.Is(err, store.ErrScrubIncomplete) {
+		slog.Warn("scrubbing at startup", "err", err)
+		return nil
+	}
+	return err
 }

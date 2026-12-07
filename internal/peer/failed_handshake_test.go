@@ -78,24 +78,32 @@ func TestSuccessfulConnectionsAreNeverThrottled(t *testing.T) {
 	}
 }
 
-// closedSoon says whether the server closes a new connection to addr
-// before any TLS work: a connection it serves waits for a hello and is
-// still open when the read times out. It polls up to 3 s, since a
-// charge is made in the server's goroutine just after the client is done.
-func closedSoon(t *testing.T, addr string) bool {
+// charges counts the charges the listener has made, through its test
+// hook, so a test probes only once the server's accounting is done.
+func charges(t *testing.T) *atomic.Int64 {
 	t.Helper()
-	for end := time.Now().Add(3 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
-		c, err := net.DialTimeout("tcp", addr, time.Second)
-		if err != nil {
-			t.Fatal(err)
-		}
-		held := open(c)
-		c.Close()
-		if !held {
-			return true
+	var n atomic.Int64
+	set(t, &failCharged, func() { n.Add(1) })
+	return &n
+}
+
+// closedAfter waits until the server has made want charges, then makes
+// exactly one probe, and says whether the server closed it before any TLS
+// work: a connection it serves waits for a hello and is still open when
+// the read times out.
+func closedAfter(t *testing.T, n *atomic.Int64, want int64, addr string) bool {
+	t.Helper()
+	for end := time.Now().Add(5 * time.Second); n.Load() < want; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("the server made %d charges, want %d", n.Load(), want)
 		}
 	}
-	return false
+	c, err := net.DialTimeout("tcp", addr, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	return !open(c)
 }
 
 // Several sources fail enough handshakes to empty the global budget: a
@@ -111,6 +119,7 @@ func TestAnEmptyGlobalFailureBudgetClosesUnfamiliarSourcesButNotKnownMembers(t *
 	set(t, &failBurst, 100.0)
 	set(t, &failAllBurst, 3.0)
 	set(t, &failAllPerSec, 1.0)
+	n := charges(t)
 	h := &memberH{}
 	addrs := serveFrom(t, newID(t), h, "198.51.100.1", "198.51.100.2", "198.51.100.3", "198.51.100.4", "198.51.100.5")
 	id := h.add(newID(t))
@@ -118,13 +127,14 @@ func TestAnEmptyGlobalFailureBudgetClosesUnfamiliarSourcesButNotKnownMembers(t *
 	for _, a := range addrs[:3] {
 		junk(t, a)
 	}
-	if !closedSoon(t, addrs[4]) {
+	junk(t, addrs[3]) // a known source fails at zero: the balance is not overdrawn
+	if !closedAfter(t, n, 4, addrs[4]) {
 		t.Fatal("a source never seen was not closed with the global budget spent")
 	}
 	if !served(t, addrs[3], id) {
 		t.Fatal("a source a member connected from was refused with the global budget spent")
 	}
-	shift.Add(int64(1100 * time.Millisecond))
+	shift.Add(int64(1100 * time.Millisecond)) // one token refilled, none owed
 	if !served(t, addrs[4], id) {
 		t.Fatal("the unfamiliar source was still refused after a token refilled")
 	}
@@ -175,6 +185,7 @@ func TestAPartlySpentIPv6BucketSurvivesAFullTableAndKnownMembersSkipTheAggregate
 func TestAFailedSessionProofIsChargedAndTheNextAttemptNeverReachesTLS(t *testing.T) {
 	set(t, &failClock, time.Now)
 	set(t, &failBurst, 1.0)
+	n := charges(t)
 	h := &memberH{}
 	addrs := serveFrom(t, newID(t), h, "198.51.100.1")
 	addr := addrs[0]
@@ -194,7 +205,7 @@ func TestAFailedSessionProofIsChargedAndTheNextAttemptNeverReachesTLS(t *testing
 	}
 	_, _ = tc.Write([]byte("not a session proof"))
 	tc.Close()
-	if !closedSoon(t, addr) {
+	if !closedAfter(t, n, 1, addr) {
 		t.Fatal("a source that failed its session proof was not closed before TLS on its next attempt")
 	}
 }
@@ -207,6 +218,7 @@ func TestStrangerHandshakesAreChargedToTheSourceBudget(t *testing.T) {
 	set(t, &failClock, time.Now)
 	set(t, &failBurst, 2.0)
 	set(t, &failPerSec, 0.001)
+	n := charges(t)
 	h := &memberH{}
 	addrs := serveFrom(t, newID(t), h, "198.51.100.1")
 	for i := 0; i < 2; i++ {
@@ -214,7 +226,7 @@ func TestStrangerHandshakesAreChargedToTheSourceBudget(t *testing.T) {
 			t.Fatalf("stranger handshake %d within the budget failed", i)
 		}
 	}
-	if !closedSoon(t, addrs[0]) {
+	if !closedAfter(t, n, 2, addrs[0]) {
 		t.Fatal("a source whose strangers' handshakes spent its budget was not closed before TLS")
 	}
 }
