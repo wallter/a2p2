@@ -10,6 +10,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -122,6 +123,9 @@ func (s *Store) Changes() int64 { return s.changes.Load() }
 // Open opens (creating and migrating if needed) the database at path.
 func Open(path string) (*Store, error) {
 	if err := checkMisplaced(path); err != nil {
+		return nil, err
+	}
+	if err := checkNotOld(path); err != nil {
 		return nil, err
 	}
 	dsn := fileURI(path) + "?_txlock=immediate" +
@@ -290,10 +294,57 @@ func (s *Store) Scrub(ctx context.Context) error {
 	return err
 }
 
+// appID is stored in the database header (PRAGMA application_id) by every
+// database made by wire version 3, "a2p3" in ASCII. A database with a
+// schema version and no appID was made by a2p2 0.4 or earlier.
+const appID = 0x61327033
+
+// ErrOldDatabase is Open's refusal of a database made by a2p2 0.4 or
+// earlier: its signed log holds Ed25519 signatures and SHA-256 ids that
+// wire version 3 cannot check or continue. Nothing in it is changed.
+var ErrOldDatabase = errors.New("this a2p2 database was made by a2p2 0.4 or earlier, whose Ed25519 key and wire " +
+	"version 2 this version cannot use; nothing in it was changed. Stop any a2p2 daemon using it, move the " +
+	"home aside (for example: mv ~/.a2p2 ~/.a2p2-v2) and start again: rooms are joined again with new invites")
+
+// checkNotOld looks at an existing database read-only, before the real
+// open switches it to write-ahead logging, so that a refused database is
+// left byte for byte as it was.
+func checkNotOld(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	head := make([]byte, 100)
+	_, err = io.ReadFull(f, head)
+	f.Close()
+	if err != nil || string(head[:16]) != "SQLite format 3\x00" {
+		return nil
+	}
+	// The header holds the schema version at byte 60 and the application
+	// id at byte 68, big-endian (sqlite.org/fileformat2.html).
+	v := binary.BigEndian.Uint32(head[60:64])
+	app := binary.BigEndian.Uint32(head[68:72])
+	if v > 0 && app != appID {
+		return fmt.Errorf("%s: %w", path, ErrOldDatabase)
+	}
+	return nil
+}
+
 func (s *Store) migrate() error {
-	var v int
+	var v, app int
 	if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil {
 		return err
+	}
+	if err := s.db.QueryRow(`PRAGMA application_id`).Scan(&app); err != nil {
+		return err
+	}
+	if v > 0 && app != appID {
+		return ErrOldDatabase
+	}
+	if v == 0 && app == 0 {
+		if _, err := s.db.Exec(fmt.Sprintf(`PRAGMA application_id = %d`, appID)); err != nil {
+			return err
+		}
 	}
 	if v > len(migrations) {
 		return fmt.Errorf("database is version %d, this binary understands %d: upgrade a2p2", v, len(migrations))

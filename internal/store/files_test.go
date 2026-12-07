@@ -86,7 +86,7 @@ func TestMigration13FillsFileSetsFromRecordsAlreadyHeld(t *testing.T) {
 	if err := s.AddRoom(context.Background(), testRoom, "team", "", t0); err != nil {
 		t.Fatal(err)
 	}
-	good := mk(t, fileKey, core.RecordFields{Files: strings.Repeat("ab", 32)})
+	good := mk(t, fileKey, core.RecordFields{Files: strings.Repeat("ab", 48)})
 	for _, r := range []*core.VerifiedRecord{good} {
 		f := r.Fields()
 		if _, err := s.db.Exec(`INSERT INTO records (room, id, author, epoch, seq, kind, ref, parent, thread, agent, created, hdr, sig, body, reason, effect)
@@ -105,7 +105,7 @@ func TestMigration13FillsFileSetsFromRecordsAlreadyHeld(t *testing.T) {
 	if err := s.View(context.Background(), func(rd *Reader) (err error) {
 		man, _, err = rd.FileSet(testRoom, good.ID())
 		return err
-	}); err != nil || man != strings.Repeat("ab", 32) {
+	}); err != nil || man != strings.Repeat("ab", 48) {
 		t.Fatalf("file set %q %v", man, err)
 	}
 }
@@ -122,9 +122,9 @@ func TestAStartRemovesTemporaryFilesAndFilesWithoutRows(t *testing.T) {
 	receive(t, s, tf.msg.ID(), tf.sha, tf.data, nil)
 	root := s.FileRoot()
 	stray := []string{
-		filepath.Join(root, "blobs", testRoom, strings.Repeat("e", 64)),
+		filepath.Join(root, "blobs", testRoom, strings.Repeat("e", 96)),
 		filepath.Join(root, "blobs", testRoom, tmpName()), // exactly a name a2p2 generates (F4)
-		filepath.Join(root, "blobs", testRoom, "part", strings.Repeat("1", 32), strings.Repeat("f", 64)),
+		filepath.Join(root, "blobs", testRoom, "part", strings.Repeat("1", 64), strings.Repeat("f", 96)),
 		filepath.Join(root, "blobs", ".staging", "q_"+strings.Repeat("2", 32), "0"),
 	}
 	// under files/ only what a row proves is a2p2's goes (finding 4)
@@ -346,7 +346,7 @@ func TestAFetchOverTheRoomsBudgetIsRefusedBeforeAnythingMoves(t *testing.T) {
 	if _, err := s.ReservePart(ctx, testRoom, tf.msg.ID(), tf.sha, 16, t0); err != nil {
 		t.Fatal(err)
 	}
-	other := strings.Repeat("9", 64)
+	other := strings.Repeat("9", 96)
 	if _, err := s.ReservePart(ctx, testRoom, tf.msg.ID(), other, 8, t0); !errors.Is(err, ErrNoSpace) {
 		t.Fatalf("over budget: %v", err)
 	}

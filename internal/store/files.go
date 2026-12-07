@@ -88,7 +88,7 @@ INSERT INTO file_sets (room, record, manifest)
   SELECT room, id, json_extract(CAST(hdr AS TEXT), '$.files') FROM records
   WHERE kind IN ('message', 'replace') AND json_valid(CAST(hdr AS TEXT))
     AND json_type(CAST(hdr AS TEXT), '$.files') = 'text'
-    AND length(json_extract(CAST(hdr AS TEXT), '$.files')) = 64
+    AND length(json_extract(CAST(hdr AS TEXT), '$.files')) = 96
     AND NOT json_extract(CAST(hdr AS TEXT), '$.files') GLOB '*[^0-9a-f]*';
 `
 

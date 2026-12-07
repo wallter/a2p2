@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -16,7 +17,7 @@ import (
 func TestAStartRemovesOnlyFilesWithNamesA2p2Generates(t *testing.T) {
 	s, _ := openTest(t)
 	base := filepath.Join(s.FileRoot(), "blobs")
-	sha := "a000000000000000000000000000000000000000000000000000000000000000"
+	sha := "a" + strings.Repeat("0", 95)
 	keep := []string{
 		filepath.Join(base, testRoom, "notes.txt"),
 		filepath.Join(base, "README"),
@@ -24,7 +25,7 @@ func TestAStartRemovesOnlyFilesWithNamesA2p2Generates(t *testing.T) {
 	}
 	gone := []string{
 		s.blobPath(testRoom, sha),
-		s.abs(partRel(testRoom, "0123456789abcdef0123456789abcdef", sha)),
+		s.abs(partRel(testRoom, strings.Repeat("0123456789abcdef", 4), sha)),
 	}
 	for _, p := range append(append([]string{}, keep...), gone...) {
 		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {

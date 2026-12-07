@@ -47,8 +47,8 @@ func TestOneAuthorsUnansweredWantsReserveAtMostAQuarterOfTheRoomBudget(t *testin
 	s.SetFileBudgets(400, 4000)
 	author, other := strings.Repeat("a", 64), strings.Repeat("b", 64)
 	want := func(msg, sha, by string, size int64, capped bool) error {
-		_, err := s.IssueWant(ctx, FileWant{Room: testRoom, Msg: strings.Repeat(msg, 32), Version: strings.Repeat(msg, 32),
-			SHA384: strings.Repeat(sha, 64), Author: by, Size: size, At: time.Unix(0, 0), Capped: capped})
+		_, err := s.IssueWant(ctx, FileWant{Room: testRoom, Msg: strings.Repeat(msg, 64), Version: strings.Repeat(msg, 64),
+			SHA384: strings.Repeat(sha, 96), Author: by, Size: size, At: time.Unix(0, 0), Capped: capped})
 		return err
 	}
 	if err := want("1", "1", author, 100, true); err != nil {
@@ -87,8 +87,8 @@ func TestWantsAnOlderBinaryReservedOverTheAuthorsShareStillLoadAndLapse(t *testi
 	author := strings.Repeat("a", 64)
 	at := time.Unix(1000, 0)
 	for _, x := range []string{"1", "2", "3"} {
-		if _, err := s.IssueWant(ctx, FileWant{Room: testRoom, Msg: strings.Repeat(x, 32), Version: strings.Repeat(x, 32),
-			SHA384: strings.Repeat(x, 64), Author: author, Size: 100, At: at}); err != nil {
+		if _, err := s.IssueWant(ctx, FileWant{Room: testRoom, Msg: strings.Repeat(x, 64), Version: strings.Repeat(x, 64),
+			SHA384: strings.Repeat(x, 96), Author: author, Size: 100, At: at}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -103,11 +103,11 @@ func TestWantsAnOlderBinaryReservedOverTheAuthorsShareStillLoadAndLapse(t *testi
 	if err := s.View(ctx, func(rd *Reader) (err error) { ws, err = rd.FileWants(testRoom); return err }); err != nil || len(ws) != 3 {
 		t.Fatalf("wants %d %v", len(ws), err)
 	}
-	if _, err := s.IssueWant(ctx, FileWant{Room: testRoom, Msg: strings.Repeat("4", 32), Version: strings.Repeat("4", 32),
-		SHA384: strings.Repeat("4", 64), Author: author, Size: 1, At: at, Capped: true}); !errors.Is(err, ErrNoSpace) {
+	if _, err := s.IssueWant(ctx, FileWant{Room: testRoom, Msg: strings.Repeat("4", 64), Version: strings.Repeat("4", 64),
+		SHA384: strings.Repeat("4", 96), Author: author, Size: 1, At: at, Capped: true}); !errors.Is(err, ErrNoSpace) {
 		t.Fatalf("a new carry job: %v", err)
 	}
-	if _, err := s.SweepFiles(ctx, testRoom, strings.Repeat("c", 64), at.Add(core.WantLife)); err != nil {
+	if _, err := s.SweepFiles(ctx, testRoom, strings.Repeat("c", 96), at.Add(core.WantLife)); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.View(ctx, func(rd *Reader) (err error) { ws, err = rd.FileWants(testRoom); return err }); err != nil || len(ws) != 0 {
@@ -131,7 +131,7 @@ func TestAnAuthorsUnfinishedUploadsStillCountTheirWholeSizeInItsShare(t *testing
 	author := strings.Repeat("a", 64)
 	key := func(i int) (string, string) {
 		x := string(rune('0' + i))
-		return strings.Repeat(x, 32), strings.Repeat(x, 64)
+		return strings.Repeat(x, 64), strings.Repeat(x, 96)
 	}
 	want := func(i int, size int64) error {
 		msg, sha := key(i)
