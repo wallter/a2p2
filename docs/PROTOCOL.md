@@ -852,9 +852,13 @@ invite is single use and expires 30 minutes after creation. The
 admin's machine names it by SHA-384(secret), its id, and keeps the
 secret itself only while the invite can be opened (until it is accepted,
 revoked or expired, D78); the joiner never stores it, and no request
-carries it (5.2). The secret stays 128 bits: it is checked
-online only, by the admin's machine, under the rate limits of 5.3, once,
-within 30 minutes (D75). Spellings: surrounding whitespace is ignored;
+carries it (5.2). The secret stays 128 bits. The invite id and the
+proof of 5.2 cross the wire, so someone who reads a request can test
+guesses at the secret offline, without the admin and its rate limits:
+security rests on the secret being 128 random bits, which is
+infeasible to search classically (2^128) and, with Grover, still about
+2^64 serial evaluations within the invite's 30 minutes (D75, D78).
+Spellings: surrounding whitespace is ignored;
 `a2p2:` in any case; a port is decimal, 1 to 65535, without leading zeros;
 a host is DNS labels without a trailing dot, an IPv4 address, or a
 bracketed IPv6 address without a zone.
@@ -893,7 +897,10 @@ handshake already matched. The server recomputes it with the secret it
 holds for the invite and the requester's authenticated node id, and
 compares in constant time. A request carries no secret. Someone who
 reads a request learns the invite id and a proof that holds for that
-joiner and that admin only: it cannot open the invite for another key.
+joiner and that admin only: it cannot open the invite for another key
+(it can test guesses at the secret offline; 5.1 says why that is
+infeasible). An invite still issued or previewed whose secret the server
+no longer holds takes no proof at all.
 Example: secret `9e79a293708ab158c435626815ee52c4`, joiner 31 zero bytes
 and `01`, admin the fingerprint of 5.1 give
 `ffbefaa52cb2251c672c1757dfbf2f3105ce50a029cf08e367cb86f548469a94f74bd850a584e1ea6c4624937b254306`.

@@ -3962,7 +3962,9 @@ failure. a2p2 has no users; breaking changes are approved (owner,
    machine, under a rate limit, is used once and expires in 30 minutes:
    an attacker has at most a few thousand guesses at 2^128, and a quantum
    computer cannot run Grover against a remote rate-limited oracle any
-   faster than a classical one. The fingerprint pins the admin's key
+   faster than a classical one. (D78 amends this: the invite id and
+   the join proof on the wire give an offline verifier, so the 128 random
+   bits themselves, not the rate limit, carry the security.) The fingerprint pins the admin's key
    offline, where a 128-bit second preimage would fall to Grover in
    2^64; it is now the admin's whole node id (which is already a
    domain-separated SHA-384 of its key), 256 bits. The token grows from
@@ -4189,7 +4191,16 @@ makes one of them a takeover.
    the ids as their 32 raw bytes (PROTOCOL 5.2). The admin checks it in
    constant time against the secret of the live invite. A captured proof
    is bound to the joiner's key and the admin's: another key cannot use
-   it, and without the secret cannot make one. `bad_secret` keeps its
+   it, and without the secret cannot make one. **The wire now gives an
+   offline verifier:** the invite id (SHA-384 of the secret) and the
+   proof let someone who reads a request test guesses at the secret
+   without asking the admin, so the online rate limits no longer bound
+   guessing (D75 point 7 argued from them). Security rests on the secret
+   being 128 random bits: 2^128 guesses classically, and about 2^64
+   quantum evaluations of SHA-384 or HMAC with Grover, each a long serial
+   computation that must finish within the invite's 30 minutes; both are
+   infeasible. Recorded as a limit; lengthening the secret would lengthen
+   the token. `bad_secret` keeps its
    name and now also means a wrong proof. Breaking only within the
    unreleased wire v3.
 2. **Where the admin keeps the secret: the database, while the invite
@@ -4204,9 +4215,14 @@ makes one of them a takeover.
    (updates, sleep) and the window is short, and we clear it at the
    earliest point: when the invite is accepted (only the bound key is
    heard after that, so the secret is no longer needed), revoked or
-   expired, and by a sweep every minute (`Machine.Scrub`) once its
-   expiry passes; `secure_delete` and the WAL checkpoint that follows
-   take it out of the files. Someone who can read the database can
+   expired, and by a sweep every minute (`Machine.Scrub`) that expires
+   every undecided invite past its expiry in the same transaction that
+   clears its secret, so no invite that can still be opened or accepted
+   is ever without its secret; `secure_delete` and the WAL checkpoint
+   that follows take it out of the files. An invite still issued or
+   previewed whose secret is gone takes no proof at all (none is
+   computed under an empty key), and `open` judges expiry by the clock
+   read inside its transaction. Someone who can read the database can
    already read every room; a live secret adds one invite, for minutes.
 3. **The joiner's key did not survive a restart.** It was learned into
    memory from the join connection, so an admin who restarted after the
@@ -4236,6 +4252,12 @@ Also:
   removal group by 8 bytes of SHA-384; two groups with the same 8 bytes
   shared an entry in its table. It now uses 32 bytes, like an id (D75),
   in the resolver and its reference model.
+
+**Migration.** Migration 17 leaves invites made before it without a
+secret or a stored key. No such invite exists outside development: every
+database a v3 build opens was made by an unreleased v3 build (v3 refuses
+all databases from before version 3), so stranded schema-16 invites are
+not handled.
 
 **Does not do.** The proof does not hide the invite id or the joiner's
 name and addresses from an inspector; it does not protect an invite whose

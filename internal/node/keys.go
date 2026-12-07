@@ -47,7 +47,8 @@ func (r *Rooms) keysOf(rl *roomLog, extra ...*core.Entry) core.Keys {
 // maxLearned bounds the keys given to LearnKey; past it a new key is
 // not kept. Nothing a peer sends reaches LearnKey (D78): a joiner's key is
 // kept with the invite it opened (store.Invite.BoundPub), one per invite.
-const maxLearned = 4096
+// A variable so tests can lower it.
+var maxLearned = 4096
 
 // LearnKey keeps a composite key for the node id it hashes to (PROTOCOL
 // section 3, keys), for a grant this machine may sign for a machine it

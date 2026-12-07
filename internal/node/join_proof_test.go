@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/store"
 )
 
 // The joiner's key survives a restart of the admin machine (D78): the
@@ -175,9 +176,8 @@ func TestJoinSecretNeverAppearsInAnyRequestBody(t *testing.T) {
 }
 
 // Refused join traffic retains nothing, and a flood cannot push out a
-// pending joiner's key (D78, review F8): after b accepts, more requests
-// than the old learned-key set held keys, from many keys, send opens
-// naming no invite, a wrong proof, or b's own proof; every one is
+// pending joiner's key (D78, review F8): after b accepts, more distinct
+// keys than the learned-key set holds send opens naming no invite, a wrong proof, or b's own proof; every one is
 // refused, no key is kept, and the admin still signs b's grant with the key stored with b's invite.
 //
 // Requirements: T3
@@ -196,18 +196,16 @@ func TestJoinFloodOfRefusedRequestsKeepsNoKeyAndDoesNotEvictAPendingJoiner(t *te
 	s := NewJoinServer(a.r)
 	ctx := context.Background()
 	captured := []byte(`{"v":3,"op":"accept",` + cred(tok, b.id) + `,"name":"b","terms":"` + strings.Repeat("0", 96) + `"}`)
-	// More requests than the old set held, from a pool of keys (making
-	// thousands of ML-DSA keys would take minutes under the race detector).
-	pool := make([]*core.PublicKey, 64)
-	for i := range pool {
-		pool[i] = newTestKey().Public()
-	}
-	n := maxLearned + 8
-	if testing.Short() {
-		n = 300
-	}
+	// Distinct valid keys, more than the learned-key set holds (lowered
+	// here: making thousands of ML-DSA keys under the race detector takes
+	// minutes), each of which a peer layer that learned every join
+	// connection's key would have added.
+	saved := maxLearned
+	maxLearned = 24
+	t.Cleanup(func() { maxLearned = saved })
+	n := 3 * (maxLearned + 4)
 	for i := 0; i < n; i++ {
-		k := pool[i%len(pool)]
+		k := newTestKey().Public()
 		var body []byte
 		switch i % 3 {
 		case 0: // an invite not held here
@@ -283,5 +281,53 @@ func TestJoinRecordsTheAdminMachinesNameForStatus(t *testing.T) {
 	p, err := answerPreview(rp, an, a.id)
 	if err != nil || p.AdminName != "" {
 		t.Fatalf("an invalid name is kept: %q %v", p.AdminName, err)
+	}
+}
+
+// A swept invite cannot be accepted without a proof, even if the admin's
+// clock goes back (D78, review): the sweep expires a previewed invite in
+// the transaction that clears its secret, and a proof is never accepted
+// for an issued or previewed invite whose secret is gone. With the clock
+// moved back before the expiry, an accept with the right terms and an
+// invalid proof raises no request.
+//
+// Requirements: T3
+func TestJoinSweptInviteRaisesNothingAfterTheClockGoesBack(t *testing.T) {
+	clock := lclock()
+	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
+	room := a.create("team")
+	ctx := context.Background()
+	s := NewJoinServer(a.r)
+	tok := mustToken(t, a.invite(room, RoleMember, false))
+	rp := learnHandle(s, ctx, b, "x", []byte(`{"v":3,"op":"open",`+cred(tok, b.id)+`,"name":"b"}`))
+	var p JoinAnswer
+	if err := json.Unmarshal(rp.Body, &p); err != nil || rp.Status != http.StatusOK {
+		t.Fatalf("open: %d", rp.Status)
+	}
+	terms := previewID(answerToPreview(t, p))
+	start := *clock
+	*clock = start.Add(JoinInviteTTL)
+	if err := a.m.Scrub(ctx); err != nil {
+		t.Fatal(err)
+	}
+	inv, err := a.st.GetInvite(ctx, secretHash(tok.Secret))
+	if err != nil || inv.Secret != "" || inv.State != store.InviteExpired {
+		t.Fatalf("after the sweep: state %s, secret kept %t, %v", inv.State, inv.Secret != "", err)
+	}
+	*clock = start.Add(time.Minute) // the clock goes back
+	for _, proof := range []string{strings.Repeat("0", 96), cred(tok, b.id)[len(cred(tok, b.id))-97 : len(cred(tok, b.id))-1]} {
+		body := fmt.Sprintf(`{"v":3,"op":"accept","invite":%q,"proof":%q,"name":"b","terms":%q}`,
+			secretHash(tok.Secret), proof, terms)
+		if rp := learnHandle(s, ctx, b, "x", []byte(body)); rp.Status != http.StatusForbidden || !jsonHas(rp.Body, CodeExpired) {
+			t.Fatalf("accept after the sweep: %d %s", rp.Status, rp.Body)
+		}
+	}
+	if qs, err := a.r.Requests(ctx); err != nil || len(qs) != 0 {
+		t.Fatalf("requests raised: %+v %v", qs, err)
+	}
+	// And the server alone refuses a previewed invite without its secret.
+	inv.State = store.InvitePreviewed
+	if s.proved(inv, b.id, strings.Repeat("0", 96)) {
+		t.Fatal("a previewed invite without its secret took a proof")
 	}
 }

@@ -75,7 +75,7 @@ CREATE INDEX log_arrival_position ON log (room, arrival);
 // secret (hex) while the invite can still be opened or accepted, because
 // a join request no longer carries it, only a proof made with it
 // (PROTOCOL 5.2); it is cleared when the invite is accepted, revoked or
-// expired, and by SweepInviteSecrets once its expiry passes. bound_pub
+// expired (SweepInviteSecrets expires it once its expiry passes). bound_pub
 // is the composite public key the bound joiner proved in its TLS
 // handshake, written by the open that binds the invite and again by the
 // accept, so that the grant can be signed after a restart. joins gains
@@ -256,13 +256,15 @@ func (s *Store) ExpireInvite(ctx context.Context, hash string, now time.Time) (i
 // expired (ErrInviteExpired). shown, computed by the caller from the
 // room's state, is recorded as what this preview showed, and pub, key's
 // composite public key, is kept with the binding, unless the invite is
-// accepted or decided already. It returns the invite after.
-func (s *Store) OpenInvite(ctx context.Context, hash, key string, pub []byte, name string, addrs []string, shown Terms, now time.Time) (inv Invite, err error) {
+// accepted or decided already. Expiry is judged by clock, read inside
+// the transaction. It returns the invite after.
+func (s *Store) OpenInvite(ctx context.Context, hash, key string, pub []byte, name string, addrs []string, shown Terms, clock func() time.Time) (inv Invite, err error) {
 	expired := false
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		if inv, err = getInvite(tx, `i.secret_hash = ?`, hash); err != nil {
 			return err
 		}
+		now := clock()
 		if inv.BoundKey != "" && inv.BoundKey != key {
 			return ErrInviteBound
 		}
@@ -359,63 +361,77 @@ func (s *Store) RevokeInvite(ctx context.Context, hash, reason string) error {
 // transaction; a declined, failed or approved one is never touched. It
 // returns how many invites expired.
 func (s *Store) ExpireInvites(ctx context.Context, now time.Time) (int, error) {
-	const due = `SELECT ` + inviteCols + ` FROM room_invites i LEFT JOIN requests q ON q.id = i.request
-		WHERE i.expires_at <= ? AND i.state IN (?, ?, ?) AND coalesce(q.state, '') IN ('', ?)`
 	var any int
 	// Most calls find nothing: look first, outside a write transaction.
-	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM (`+due+`)`, ms(now), InviteIssued, InvitePreviewed,
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM (`+dueInvites+`)`, ms(now), InviteIssued, InvitePreviewed,
 		InviteAccepted, RequestPending).Scan(&any); err != nil || any == 0 {
 		return 0, err
 	}
 	var n int
-	err := s.tx(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.Query(due, ms(now), InviteIssued, InvitePreviewed, InviteAccepted, RequestPending)
-		if err != nil {
-			return err
-		}
-		var invs []Invite
-		for rows.Next() {
-			inv, err := scanInvite(rows)
-			if err != nil {
-				rows.Close()
-				return err
-			}
-			invs = append(invs, inv)
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return err
-		}
-		for _, inv := range invs {
-			done, err := expireRow(tx, inv, now)
-			if err != nil {
-				return err
-			}
-			if done {
-				n++
-			}
-		}
-		return nil
+	err := s.tx(ctx, func(tx *sql.Tx) (err error) {
+		n, err = expireDue(tx, now)
+		return err
 	})
 	return n, err
 }
 
-// SweepInviteSecrets clears, in one transaction, the secret of every
-// invite past its expiry or no longer issued or previewed, and returns
-// how many it cleared. The expiry of the invites themselves is left to
-// ExpireInvites, which also fails their requests.
-func (s *Store) SweepInviteSecrets(ctx context.Context, now time.Time) (int, error) {
-	var n int64
-	err := s.tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.Exec(`UPDATE room_invites SET secret = '' WHERE secret != '' AND (expires_at <= ? OR state NOT IN (?, ?))`,
-			ms(now), InviteIssued, InvitePreviewed)
+// dueInvites selects the undecided invites past their expiry.
+const dueInvites = `SELECT ` + inviteCols + ` FROM room_invites i LEFT JOIN requests q ON q.id = i.request
+	WHERE i.expires_at <= ? AND i.state IN (?, ?, ?) AND coalesce(q.state, '') IN ('', ?)`
+
+// expireDue is ExpireInvites inside tx.
+func expireDue(tx *sql.Tx, now time.Time) (int, error) {
+	rows, err := tx.Query(dueInvites, ms(now), InviteIssued, InvitePreviewed, InviteAccepted, RequestPending)
+	if err != nil {
+		return 0, err
+	}
+	var invs []Invite
+	for rows.Next() {
+		inv, err := scanInvite(rows)
 		if err != nil {
+			rows.Close()
+			return 0, err
+		}
+		invs = append(invs, inv)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, inv := range invs {
+		done, err := expireRow(tx, inv, now)
+		if err != nil {
+			return n, err
+		}
+		if done {
+			n++
+		}
+	}
+	return n, nil
+}
+
+// SweepInviteSecrets, in one transaction, expires every undecided invite
+// past its expiry (failing its pending request, as ExpireInvites does)
+// and clears the secret of every invite that is no longer issued or
+// previewed, so a secret is never gone from an invite that could still
+// be opened or accepted. It returns how many secrets it cleared.
+func (s *Store) SweepInviteSecrets(ctx context.Context, now time.Time) (int, error) {
+	var before, after int
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRow(`SELECT count(*) FROM room_invites WHERE secret != ''`).Scan(&before); err != nil {
 			return err
 		}
-		n, err = res.RowsAffected()
-		return err
+		if _, err := expireDue(tx, now); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE room_invites SET secret = '' WHERE secret != '' AND state NOT IN (?, ?)`,
+			InviteIssued, InvitePreviewed); err != nil {
+			return err
+		}
+		return tx.QueryRow(`SELECT count(*) FROM room_invites WHERE secret != ''`).Scan(&after)
 	})
-	return int(n), err
+	return before - after, err
 }
 
 // inviteDeadline fails an approval (in applyLog) of a request whose invite

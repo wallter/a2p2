@@ -417,11 +417,14 @@ func (s *JoinServer) Handle(ctx context.Context, key *core.PublicKey, source str
 }
 
 // proved reports whether proof is the join proof of inv's secret for the
-// joiner from and this machine. With the secret gone (accepted, revoked or
-// expired), only the bound key is heard, and it needs no proof.
+// joiner from and this machine. With the secret gone, no proof is
+// computed or compared: an invite past accept (accepted, decided, revoked
+// or expired) hears its bound key alone, which needs no proof, and one
+// still issued or previewed refuses outright.
 func (s *JoinServer) proved(inv store.Invite, from, proof string) bool {
 	if inv.Secret == "" {
-		return inv.BoundKey != "" && inv.BoundKey == from
+		return inv.State != store.InviteIssued && inv.State != store.InvitePreviewed &&
+			inv.BoundKey != "" && inv.BoundKey == from
 	}
 	b, err := hex.DecodeString(inv.Secret)
 	if err != nil || len(b) != core.TokenSecretBytes {
@@ -485,11 +488,11 @@ func (s *JoinServer) serve(ctx context.Context, key *core.PublicKey, group strin
 		case JoinAccept:
 			return badJoin("accept needs a preview: open the invite first"), nil
 		}
-		return s.open(ctx, inv, key, q, now)
+		return s.open(ctx, inv, key, q)
 	case store.InvitePreviewed:
 		switch q.Op {
 		case JoinOpen:
-			return s.open(ctx, inv, key, q, now)
+			return s.open(ctx, inv, key, q)
 		case JoinAccept:
 			return s.accept(ctx, h, key, q, now)
 		}
@@ -546,8 +549,9 @@ func effectiveTerms(st members.State, role string, history bool, key string) sto
 	return t
 }
 
-// open binds and previews, recording the terms shown and the key.
-func (s *JoinServer) open(ctx context.Context, inv store.Invite, key *core.PublicKey, q JoinRequest, now time.Time) (JoinReply, error) {
+// open binds and previews, recording the terms shown and the key; the
+// store reads the clock inside its transaction.
+func (s *JoinServer) open(ctx context.Context, inv store.Invite, key *core.PublicKey, q JoinRequest) (JoinReply, error) {
 	r, from := s.r, key.NodeID()
 	r.mu.Lock()
 	rl := r.rooms[inv.Room]
@@ -559,7 +563,7 @@ func (s *JoinServer) open(ctx context.Context, inv store.Invite, key *core.Publi
 	if rl == nil {
 		return joinRefusal(CodeRevoked), nil
 	}
-	inv, err := r.m.st.OpenInvite(ctx, inv.SecretHash, from, key.Bytes(), q.Name, q.Addrs, terms, now)
+	inv, err := r.m.st.OpenInvite(ctx, inv.SecretHash, from, key.Bytes(), q.Name, q.Addrs, terms, r.m.now)
 	switch {
 	case errors.Is(err, store.ErrInviteBound):
 		return joinRefusal(CodeBadSecret), nil
