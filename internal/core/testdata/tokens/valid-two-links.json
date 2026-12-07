@@ -1,0 +1,14 @@
+{
+  "note": "valid-two-links",
+  "token": "a2p2:0CA2-ADJ7-B1MQ-N2WW-NPZC-ZR7H-08SB-WFFY-2WMF-V320-X61T-X1YB-W19A-D41R-Z71X-MVD0-5HJ1-XXJZ-FYJB-20@a.example:1,https://hub.example:8443,https://[2001:db8::7]/x",
+  "secret": "031425364758697a8b9cadbecfe0f102",
+  "fingerprint": "caf8f7f85ca3f63103a60eba1f2f814a9a40e3e70f69b680b1907bd97dfe92c4",
+  "addrs": [
+    "a.example:1"
+  ],
+  "links": [
+    "https://hub.example:8443",
+    "https://[2001:db8::7]/x"
+  ],
+  "canonical": "a2p2:0CA2-ADJ7-B1MQ-N2WW-NPZC-ZR7H-08SB-WFFY-2WMF-V320-X61T-X1YB-W19A-D41R-Z71X-MVD0-5HJ1-XXJZ-FYJB-20@a.example:1,https://hub.example:8443,https://[2001:db8::7]/x"
+}

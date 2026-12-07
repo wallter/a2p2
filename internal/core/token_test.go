@@ -23,13 +23,14 @@ type tokenVector struct {
 	Secret      string   `json:"secret,omitempty"`      // hex, when valid
 	Fingerprint string   `json:"fingerprint,omitempty"` // hex, when valid
 	Addrs       []string `json:"addrs,omitempty"`
+	Links       []string `json:"links,omitempty"`
 	Canonical   string   `json:"canonical,omitempty"` // EncodeToken of the decoded token
 	Error       string   `json:"error,omitempty"`     // the refusal, when invalid
 }
 
 var tokenErrs = map[string]error{
 	"prefix": ErrTokenPrefix, "chars": ErrTokenChars, "length": ErrTokenLength,
-	"pad_bits": ErrTokenPadBits, "addrs": ErrTokenAddrs, "addr": ErrTokenAddr,
+	"pad_bits": ErrTokenPadBits, "addrs": ErrTokenAddrs, "addr": ErrTokenAddr, "links": ErrTokenLinks,
 }
 
 func tokenErrName(err error) string {
@@ -77,6 +78,13 @@ func tokenVectors(t *testing.T) map[string]string {
 		}
 		return s
 	}
+	encL := func(addrs []string, links ...string) string {
+		s, err := EncodeToken(Token{Secret: vSecret(), Fingerprint: fp, Addrs: addrs, Links: links})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
 	one := enc("203.0.113.7:7443")
 	code := one[len(TokenPrefix):strings.IndexByte(one, '@')]
 	folded := strings.NewReplacer("-", "", "1", "l", "0", "O").Replace(strings.ToLower(code))
@@ -89,6 +97,13 @@ func tokenVectors(t *testing.T) map[string]string {
 		"valid-eight-addresses":    enc("a.example:1", "b.example:2", "10.0.0.1:65535", "[::1]:3", "e:4", "f-g.h:5", "i:6", "j:7"),
 		"valid-folded":             TokenPrefix + folded + "@203.0.113.7:7443",
 		"valid-whitespace-around":  "  " + one + "\n",
+		"valid-address-and-link":   encL([]string{"203.0.113.7:7443"}, "https://hub.example/a2p2"),
+		"valid-link-only":          encL(nil, "https://hub.example"),
+		"valid-two-links":          encL([]string{"a.example:1"}, "https://hub.example:8443", "https://[2001:db8::7]/x"),
+		"bad-three-links":          one[:strings.IndexByte(one, '@')+1] + "a.example:1,https://a.example,https://b.example,https://c.example",
+		"bad-link-http-to-a-name":  one[:strings.IndexByte(one, '@')+1] + "a.example:1,http://hub.example:8080",
+		"bad-link-user-info":       one[:strings.IndexByte(one, '@')+1] + "a.example:1,https://user@hub.example",
+		"bad-link-port-80":         one[:strings.IndexByte(one, '@')+1] + "https://hub.example:80",
 		"bad-prefix":               "a2p3:" + one[len(TokenPrefix):],
 		"bad-char-u":               setChar(one, 3, 'U'),
 		"bad-char-symbol":          setChar(one, 30, '*'),
@@ -114,7 +129,7 @@ func vectorOf(name, tok string) tokenVector {
 		v.Error = tokenErrName(err)
 		return v
 	}
-	v.Secret, v.Fingerprint, v.Addrs = hex.EncodeToString(got.Secret[:]), hex.EncodeToString(got.Fingerprint[:]), got.Addrs
+	v.Secret, v.Fingerprint, v.Addrs, v.Links = hex.EncodeToString(got.Secret[:]), hex.EncodeToString(got.Fingerprint[:]), got.Addrs, got.Links
 	v.Canonical, _ = EncodeToken(got)
 	return v
 }
@@ -162,7 +177,7 @@ func TestTokenVectors(t *testing.T) {
 
 func equalVector(a, b tokenVector) bool {
 	return a.Token == b.Token && a.Secret == b.Secret && a.Fingerprint == b.Fingerprint &&
-		slices.Equal(a.Addrs, b.Addrs) && a.Canonical == b.Canonical && a.Error == b.Error
+		slices.Equal(a.Addrs, b.Addrs) && slices.Equal(a.Links, b.Links) && a.Canonical == b.Canonical && a.Error == b.Error
 }
 
 // Every refusal of PROTOCOL 5.1, and the folding of I, L, O and case.

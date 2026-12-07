@@ -52,6 +52,10 @@ type SurfaceOpts struct {
 	Joiner *Joiner         // nil: joining is unavailable
 	Book   *AddrBook       // where peers' addresses are learned; nil: none
 	Addrs  func() []string // where joiners and peers reach this machine; empty: no listener
+	// Links are this machine's own link URLs (config.json link_advertise,
+	// only while networking is on): they go into the invites it makes
+	// (core.TokenMaxLinks at most). Pulls carry them through ExchangeOpts.
+	Links []string
 	// Network is the networking state this run applies (zero: off).
 	Network Network
 	// NetworkFault, if set, says why networking on does not listen (the
@@ -108,6 +112,7 @@ type Surface struct {
 	resolve Resolver
 	mapping func() *PortMapping
 	notAdv  []string
+	links   []string // this machine's link URLs, for its invites
 	extra   func() []string
 	// waiting, if set (tests), is called each time Inbox starts to wait:
 	// a readiness barrier.
@@ -127,7 +132,7 @@ type Surface struct {
 func OpenSurface(ctx context.Context, m *Machine, r *Rooms, o SurfaceOpts) (*Surface, error) {
 	s := &Surface{m: m, r: r, j: o.Joiner, book: o.Book, name: o.Name, addrs: o.Addrs, local: localRoomID(m.ID),
 		net: o.Network, fault: o.NetworkFault, onNet: o.OnNetwork, notMb: o.NotMember,
-		probe: o.Probe, reach: o.Reach, resolve: o.Resolve, mapping: o.Mapping, notAdv: o.NotAdvertised, extra: o.InviteExtra}
+		probe: o.Probe, reach: o.Reach, resolve: o.Resolve, mapping: o.Mapping, notAdv: o.NotAdvertised, extra: o.InviteExtra, links: ownLinks(o.Links)}
 	if s.fault == nil {
 		s.fault = func() string { return "" }
 	}
@@ -328,6 +333,13 @@ func (s *Surface) Invite(ctx context.Context, room, role string, history bool) (
 		return Invitation{}, codedErr(ErrorNotAllowed, "the local room is this machine only; create a room to share: a2p2 room create LABEL")
 	}
 	addrs := s.addrs()
+	// An invite needs a host:port address to be usable: a joiner dials only
+	// those until link joins exist (units L3 and L4), so a link URL alone
+	// would make a token nobody can preview.
+	if len(addrs) == 0 && len(s.links) > 0 {
+		return Invitation{}, codedErr(ErrorNetworkingOff, "this machine advertises only an https:// link address, and an invite needs at least one host:port address "+
+			"until joining over the link is supported; a joiner dials only host:port addresses")
+	}
 	if len(addrs) == 0 {
 		return Invitation{}, codedErr(ErrorNetworkingOff, "networking is %s here, so no machine could reach this one to join; "+
 			"a person can turn the listener on at a terminal: a2p2 net on", s.net.State)
@@ -337,10 +349,24 @@ func (s *Surface) Invite(ctx context.Context, room, role string, history bool) (
 	if s.extra != nil {
 		addrs = inviteAddrs(s.extra(), addrs)
 	}
-	if len(addrs) > MaxAddrs {
-		addrs = addrs[:MaxAddrs]
+	// At most MaxAddrs in all: the link URLs keep their places, and the
+	// cap cuts the last host:port address.
+	if room := MaxAddrs - len(s.links); len(addrs) > room {
+		addrs = addrs[:room]
 	}
-	return s.r.Invite(ctx, id, role, history, addrs)
+	return s.r.Invite(ctx, id, role, history, append(addrs, s.links...))
+}
+
+// ownLinks keeps the valid link URLs of a machine's own advertisement, at
+// most core.TokenMaxLinks, without repeats.
+func ownLinks(in []string) []string {
+	var out []string
+	for _, u := range in {
+		if core.ValidLinkURL(u) && !slices.Contains(out, u) && len(out) < core.TokenMaxLinks {
+			out = append(out, u)
+		}
+	}
+	return out
 }
 
 // inviteAddrs puts extra before the advertised addresses, without

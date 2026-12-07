@@ -91,8 +91,8 @@ type Invitation struct {
 // (DESIGN section 7, T9), so while the room has fewer than three
 // members the invite is for an admin. Without history the joiner may not
 // read what was said before its grant. addrs are where joiners reach this
-// machine (1 to 8 host:port, given by the caller, which knows whether
-// networking is on). The secret is stored, beside its SHA-384 (the
+// machine (1 to 8 host:port and, among them, at most 2 https:// link URLs,
+// given by the caller, which knows whether networking is on). The secret is stored, beside its SHA-384 (the
 // invite's id), only while the invite can be opened (D78): requests carry
 // a proof made with it, which the admin must check.
 func (r *Rooms) Invite(ctx context.Context, room, role string, history bool, addrs []string) (Invitation, error) {
@@ -116,7 +116,8 @@ func (r *Rooms) Invite(ctx context.Context, room, role string, history bool, add
 		return Invitation{}, userErr("role is member or admin")
 	}
 	fp, _ := core.KeyFingerprint(r.m.ID)
-	tok := core.Token{Fingerprint: fp, Addrs: addrs}
+	tok := core.Token{Fingerprint: fp}
+	tok.Addrs, tok.Links = core.SplitAddrs(addrs)
 	r.m.rand(tok.Secret[:])
 	text, err := core.EncodeToken(tok)
 	if err != nil {

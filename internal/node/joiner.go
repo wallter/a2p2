@@ -36,6 +36,7 @@ var (
 	ErrRoomChanged    = &UserError{Msg: "the room was left or joined here since the preview; preview the invite again"}
 	ErrTermsChanged   = &UserError{Msg: "the admin machine now shows different terms from those approved here; ask for a new invite"}
 	ErrNoRecord       = &UserError{Msg: "the invite was accepted before, but this machine has no record of approving it; ask for a new invite"}
+	ErrLinksChanged   = &UserError{Msg: "the invite's https:// link addresses are not the ones shown in the preview; preview the invite again"}
 	ErrPreviewChanged = &UserError{Msg: "the invite was previewed again since the preview you approved; approve the latest preview"}
 )
 
@@ -347,6 +348,12 @@ func (j *Joiner) JoinPreview(ctx context.Context, token string) (Preview, error)
 	return p, nil
 }
 
+// sameLinks reports whether the record holds the link URLs of tok.
+func sameLinks(rec store.Join, tok core.Token) bool {
+	_, links := core.SplitAddrs(rec.Addrs)
+	return slices.Equal(links, tok.Links)
+}
+
 func sameTerms(rec store.Join, p Preview) bool { return recordPreview(rec).ID == p.ID }
 
 // recordPreview is the preview a recorded join was approved on.
@@ -471,6 +478,10 @@ func (j *Joiner) JoinAccept(ctx context.Context, token, preview string, wait tim
 	j.mu.Lock()
 	pv := j.previews[h]
 	j.mu.Unlock()
+	var shown []string // the link URLs of the preview the person saw
+	if pv != nil {
+		shown = pv.tok.Links
+	}
 	if pv == nil {
 		// Accepted before (its answer lost, or a restart since): the
 		// record holds the terms approved.
@@ -484,10 +495,17 @@ func (j *Joiner) JoinAccept(ctx context.Context, token, preview string, wait tim
 			return JoinOutcome{}, ErrInviteUsed
 		}
 		pv = &previewed{tok: tok, gen: rec.Gen, preview: recordPreview(rec)}
+		_, shown = core.SplitAddrs(rec.Addrs)
 	}
 	p := pv.preview
 	if p.ID != preview {
 		return JoinOutcome{}, ErrPreviewChanged
+	}
+	// The preview shows the link URLs of the token it was made from: a
+	// token with others is not what the person approved, and nothing of it
+	// is recorded or given to the address book.
+	if !slices.Equal(tok.Links, shown) {
+		return JoinOutcome{}, ErrLinksChanged
 	}
 	if gen, _, err := j.r.m.st.RoomGen(ctx, p.Room); err != nil {
 		return JoinOutcome{}, err
@@ -496,13 +514,15 @@ func (j *Joiner) JoinAccept(ctx context.Context, token, preview string, wait tim
 	}
 	now := j.r.m.now()
 	rec, _, err := j.r.m.st.AddJoin(ctx, store.Join{Invite: h, Room: p.Room, Label: p.Label, CreateID: p.Create,
-		Role: p.Role, History: p.History, Member: p.Member, Admin: p.Admin, AdminName: p.AdminName, Addrs: tok.Addrs, Gen: pv.gen,
+		Role: p.Role, History: p.History, Member: p.Member, Admin: p.Admin, AdminName: p.AdminName, Addrs: slices.Concat(tok.Addrs, tok.Links), Gen: pv.gen,
 		Expires: p.Expires, Created: now})
 	switch {
 	case err != nil:
 		return JoinOutcome{}, err
 	case rec.State != store.JoinAccepted:
 		return JoinOutcome{}, ErrInviteUsed
+	case !sameLinks(rec, tok):
+		return JoinOutcome{}, ErrLinksChanged
 	case !sameTerms(rec, p):
 		return JoinOutcome{}, ErrTermsChanged
 	}
@@ -684,7 +704,8 @@ func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.D
 			return left, err
 		}
 		sent := j.r.m.now()
-		rp, a, err := j.call(ctx, jn.Addrs, check, JoinRequest{Op: JoinPoll, Invite: jn.Invite, After: pg.after})
+		pinned, _ := core.SplitAddrs(jn.Addrs) // a link URL is not dialled here (L4)
+		rp, a, err := j.call(ctx, pinned, check, JoinRequest{Op: JoinPoll, Invite: jn.Invite, After: pg.after})
 		var pause time.Duration
 		switch {
 		case errors.Is(err, ErrWrongKey):
