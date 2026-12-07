@@ -144,7 +144,7 @@ func epochAuthors(t *testing.T, a *pnode, room string, counts ...int) [][]string
 // alone cannot fit is counted too_large and skipped.
 func TestServerDetailThatDoesNotFitIsAskedAgainAndTooLargeIsSkipped(t *testing.T) {
 	a, b, net, room := pairWithHistory(t)
-	counts := []int{400} // its detail alone, about 45 bytes a stream, is over the limit
+	counts := []int{700} // its detail alone, about 45 bytes a stream, is over the limit
 	for i := 0; i < 16; i++ {
 		counts = append(counts, 10)
 	}
@@ -156,7 +156,7 @@ func TestServerDetailThatDoesNotFitIsAskedAgainAndTooLargeIsSkipped(t *testing.T
 	}
 	b.pull(room, a.lnode)
 	defer func(v int) { maxResponseBytes = v }(maxResponseBytes)
-	maxResponseBytes = 12 << 10 // a record is about 6 KB (D75): one fits with some detail
+	maxResponseBytes = 24 << 10 // a record is about 6 KB (D75): a page of one fits beside the detail
 	defer func(v int) { pullMaxRequests = v }(pullMaxRequests)
 	pullMaxRequests = 1000
 	l := capture(net)
@@ -195,9 +195,9 @@ func TestServerDetailThatDoesNotFitIsAskedAgainAndTooLargeIsSkipped(t *testing.T
 // too large, and every record is taken.
 func TestAfterARotatedStartACutDetailAnswerAsksAgainForExactlyTheAuthorsLeftOut(t *testing.T) {
 	a, b, net, room := pairWithHistory(t)
-	counts := make([]int, 16)
+	counts := make([]int, 12)
 	for i := range counts {
-		counts[i] = 20 // twenty streams each: their detail together is over the limit
+		counts[i] = 40 // forty streams each: their detail together is over half the limit
 	}
 	byAuthor := epochAuthors(t, a, room, counts...)
 	var authors []string
@@ -208,7 +208,7 @@ func TestAfterARotatedStartACutDetailAnswerAsksAgainForExactlyTheAuthorsLeftOut(
 	slices.Sort(authors)
 	b.pull(room, a.lnode)
 	defer func(v int) { maxResponseBytes = v }(maxResponseBytes)
-	maxResponseBytes = 12 << 10 // a record is about 6 KB (D75)
+	maxResponseBytes = 20 << 10 // a record is about 6 KB (D75): a page of one fits beside the detail
 	defer func(v int) { pullMaxRequests = v }(pullMaxRequests)
 	pullMaxRequests = 1000
 	b.x.setResume(room, a.id, authors[9]) // a cut exchange stopped here

@@ -11,6 +11,7 @@ package node
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"fmt"
 	"math"
@@ -595,7 +596,7 @@ func TestAPeerThatAlwaysSaysMoreGetsNoMoreThanTheBudget(t *testing.T) {
 			resp.More = true
 			return
 		}
-		sum := sha256.Sum256(fmt.Appendf(nil, "digest %d", k.Add(1)))
+		sum := sha512.Sum384(fmt.Appendf(nil, "digest %d", k.Add(1)))
 		resp.Same = false
 		if len(resp.Authors) == 0 {
 			resp.Authors = []string{"00"}
@@ -717,7 +718,7 @@ func TestAPeerWhoseDigestsKeepChangingAfterAnOfferDoesNotHoldAnExchangeInALoop(t
 				return // a continuation's answer: as it is
 			}
 			k++
-			sum := sha256.Sum256(fmt.Appendf(nil, "digest %d", k))
+			sum := sha512.Sum384(fmt.Appendf(nil, "digest %d", k))
 			resp.Same, resp.Authors = false, []string{b.id}
 			resp.Digests = map[string]string{b.id: hex.EncodeToString(sum[:])}
 			resp.Sum, resp.Log.More = sumOf(resp.Digests), true
@@ -1022,7 +1023,7 @@ func TestAPeerThatClaimsToHoldNothingAfterEveryOfferIsBackedOffAfterOneWrite(t *
 				return
 			}
 			k++
-			sum := sha256.Sum256(fmt.Appendf(nil, "digest %d", k))
+			sum := sha512.Sum384(fmt.Appendf(nil, "digest %d", k))
 			resp.Same, resp.Authors = false, []string{b.id}
 			resp.Digests = map[string]string{b.id: hex.EncodeToString(sum[:])}
 			resp.Sum = sumOf(resp.Digests)
