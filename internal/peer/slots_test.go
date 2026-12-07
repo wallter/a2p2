@@ -536,6 +536,10 @@ func TestRefusedPeerRequestsDoNotGrowLog(t *testing.T) {
 	set(t, &rateBurst, 2.0)
 	set(t, &ratePerSec, 1e-6)
 	set(t, &maxPerSource, 2)
+	// Each stranger dial here proves a key; the failed-handshake budget is
+	// not what this test is about.
+	set(t, &failBurst, 1e9)
+	set(t, &failAllBurst, 1e9)
 	h := &memberH{}
 	addr := serveFrom(t, newID(t), h, "198.51.100.7")[0]
 	stranger := keyClient(t, newID(t))

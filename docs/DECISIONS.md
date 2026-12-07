@@ -4347,8 +4347,12 @@ enough that memory-only storage costs nothing.
    with a burst of 64 and 16 a second. A source whose bucket is empty has
    its new connections accepted and closed at once, before any TLS work.
    While the global bucket is empty the same happens to every source
-   except one a member's handshake completed from lately. Successful
-   connections are never charged.
+   except one a member's handshake completed from lately, and such a
+   known source skips the /56 and /48 buckets and keeps its own /64's.
+   A handshake that proves the key of a machine in no room here costs a
+   token too, since it costs the same work; a joiner makes a few, which
+   the burst covers. The global balance never goes below zero. A
+   member's successful connection is never charged.
 2. The session binding certificate extension keeps OID `2.25.1937246109`
    for wire v3.
 
@@ -4365,6 +4369,10 @@ cannot forge a binding. Go's `asn1.ObjectIdentifier` cannot carry a full
 128-bit UUID arc, so the number stays a random 31-bit one under 2.25. If a
 later wire version must change it, an IANA Private Enterprise Number is
 the way. This closes the open item in D75.
+
+**Shared addresses.** Machines sharing one address share its failure
+budget, so a 0.4 machine retrying behind a NAT can delay a v3 neighbour's
+new connections; old clients back off, so we accept it.
 
 **Does not do.** The budget does not stop a source with many addresses
 from spending the global budget; it limits what one can cost, and members

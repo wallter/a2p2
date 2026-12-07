@@ -290,9 +290,21 @@ func (s *Store) Close() error { return s.db.Close() }
 // forensic guarantee: blocks the operating system has freed are its own.
 // The daemon calls it every minute and it is cheap when little was written.
 func (s *Store) Scrub(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`)
-	return err
+	// The pragma answers busy=1 in its row, not with an error, when a
+	// reader holding an older snapshot kept it from truncating the log.
+	var busy, logFrames, moved int
+	if err := s.db.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logFrames, &moved); err != nil {
+		return err
+	}
+	if busy != 0 {
+		return ErrScrubIncomplete
+	}
+	return nil
 }
+
+// ErrScrubIncomplete is Scrub's answer when the write-ahead log could not
+// be truncated because a reader held it; a later Scrub tries again.
+var ErrScrubIncomplete = errors.New("store: the write-ahead log was not truncated: a reader holds it")
 
 // appID is stored in the database header (PRAGMA application_id) by every
 // database made by wire version 3, "a2p3" in ASCII. A database with a
