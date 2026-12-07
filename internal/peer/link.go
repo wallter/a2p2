@@ -146,12 +146,11 @@ type KeyLearner interface {
 	LearnKey(k *core.PublicKey)
 }
 
-// learnKey hands the key the connection's session proof proved to kl,
-// then serves next.
+// learnKey hands the connection's proven key to kl, then serves next.
 func learnKey(kl KeyLearner, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if k := requestKey(r); k != nil {
-			kl.LearnKey(k)
+		if r.TLS != nil {
+			kl.LearnKey(PeerKey(*r.TLS))
 		}
 		next.ServeHTTP(w, r)
 	})

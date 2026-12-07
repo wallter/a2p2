@@ -3939,6 +3939,21 @@ failure. a2p2 has no users; breaking changes are approved (owner,
      `reached` means the identity answered.
    The node id is the hash of both public keys, as before, worked out
    from the connection, never from a request field.
+   **Cost** (Apple M5 Pro, Go 1.27.4, `go test -bench` in
+   `internal/peer`): a side's share of the proof, one composite sign and
+   one verify, is 0.85 ms; a new connection on loopback, connect to
+   proven, takes 4.85 ms against 2.0 ms for the first draft's handshake
+   (2.7 ms of it the handshake with both bindings checked, the rest the
+   proof's round trip and four composite operations). It is paid once
+   per connection: pulls to a peer share one HTTP/2 connection
+   (`TestPullsAtOnceShareOneProvenConnection`), so a lone message on an
+   open link pays nothing more. One M9 run each, back to back on a
+   machine under other load, gave medians within each other's noise
+   (5.0 to 7.7 ms against 4.6 to 6.7 ms; the CLI cases, which use no
+   link, moved as much), so no effect on a lone message was measured.
+   The binding check runs before the client has proved its TLS key: a
+   stranger can make a listener spend one composite verification per
+   handshake, within the handshake slots (PROTOCOL 4.6).
 **Defaults chosen here (each the agent's, recorded for review).**
 
 4. **SHA-384 for every protocol hash.** Content hashes are full SHA-384,
