@@ -95,7 +95,7 @@ func tokenVectors(t *testing.T) map[string]string {
 		"bad-length-short":         strings.Replace(one, code, code[:len(code)-1], 1),
 		"bad-length-long":          strings.Replace(one, code, code+"0", 1),
 		"bad-pad-bits-secret":      setChar(one, 25, crockford[crockValue(charAt(one, 25))|1]),
-		"bad-pad-bits-fingerprint": setChar(one, 51, crockford[crockValue(charAt(one, 51))|2]),
+		"bad-pad-bits-fingerprint": setChar(one, 77, crockford[crockValue(charAt(one, 77))|2]),
 		"bad-no-at":                one[:strings.IndexByte(one, '@')],
 		"bad-no-addresses":         one[:strings.IndexByte(one, '@')+1],
 		"bad-nine-addresses":       one[:strings.IndexByte(one, '@')+1] + strings.Join(nine, ","),
@@ -170,7 +170,7 @@ func equalVector(a, b tokenVector) bool {
 // Requirements: T3
 // protocolExample is the token PROTOCOL 5.1 shows, as text; its
 // bytes below were computed apart from this package's decoder.
-const protocolExample = "a2p2:KSWT-54VG-HARN-HH1N-C9M1-BVJJ-RG88-Z3MN-VR9J-9VFZ-RQP1-ADMA-BM38@203.0.113.7:7443,[2001:db8::7]:7443"
+const protocolExample = "a2p2:KSWT-54VG-HARN-HH1N-C9M1-BVJJ-RG88-Z3MN-VR9J-9VFZ-RQP1-ADMA-BM39-E0ZZ-Q1BE-JYQ8-8W1Q-PAFW-0DQA-Z0@203.0.113.7:7443,[2001:db8::7]:7443"
 
 // The example token of PROTOCOL 5.1 decodes to the bytes worked out
 // independently of this decoder.
@@ -182,7 +182,7 @@ func TestTokenProtocolExampleDecodesToItsBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 	if hex.EncodeToString(tok.Secret[:]) != "9e79a293708ab158c435626815ee52c4" ||
-		hex.EncodeToString(tok.Fingerprint[:]) != "423e3a57784c93b7ff17b054da29741a" ||
+		hex.EncodeToString(tok.Fingerprint[:]) != "423e3a57784c93b7ff17b054da29741a5c0ffee15ba5eba11c0deca7f00dbabe" ||
 		len(tok.Addrs) != 2 || tok.Addrs[0] != "203.0.113.7:7443" || tok.Addrs[1] != "[2001:db8::7]:7443" {
 		t.Fatalf("decoded: %x %x %v", tok.Secret, tok.Fingerprint, tok.Addrs)
 	}

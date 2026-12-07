@@ -2,8 +2,7 @@ package core
 
 import (
 	"bytes"
-	"crypto/ed25519"
-	"encoding/hex"
+	"encoding/base64"
 	"slices"
 	"time"
 	"unicode/utf8"
@@ -33,6 +32,10 @@ type EntryFields struct {
 	// From is the signer's heads per author: node id to record ids.
 	From    map[string][]string
 	Created time.Time
+	// TargetKey is the target's composite public key, which add and
+	// admin carry (PROTOCOL section 3); Target, if empty, is taken from
+	// it. The writer of a create carries its own key; this is ignored.
+	TargetKey *PublicKey
 }
 
 func (f EntryFields) clone() EntryFields {
@@ -54,6 +57,7 @@ type Entry struct {
 	f      EntryFields
 	v      int64
 	author string
+	key    *PublicKey // the key the entry carries: the author's on create, the target's on add and admin
 	id     string
 	header []byte
 	sig    []byte
@@ -65,18 +69,50 @@ func (e *Entry) Author() string      { return e.author }
 func (e *Entry) Header() []byte      { return bytes.Clone(e.header) }
 func (e *Entry) Sig() []byte         { return bytes.Clone(e.sig) }
 
+// Key is the composite public key the entry carries, nil on remove: the
+// author's own on create, the target's on add and admin. It is checked to
+// hash to that node id on parse, so it may be used before the signature is.
+func (e *Entry) Key() *PublicKey { return e.key }
+
 // Wire returns the wire object {"h","s"}.
 func (e *Entry) Wire() []byte { return encodeWire(e.header, e.sig, nil) }
 
-// VerifySignature is G1: the Ed25519 signature by the author over the header.
-func (e *Entry) VerifySignature() error { return verifySig(e.author, e.header, e.sig) }
+// VerifySignature is G1: the composite signature by the author over the
+// header. A create entry is checked under the key it carries; any other
+// under the author's key as keys gives it (PROTOCOL section 3).
+func (e *Entry) VerifySignature(keys Keys) error {
+	var own *PublicKey
+	if e.f.Kind == EntryCreate {
+		own = e.key
+	}
+	return verifySig(entryDomain, e.author, own, keys, e.header, e.sig)
+}
 
 // NewEntry encodes f once, signs it with key and returns the entry as a
 // receiver would parse it. Parents and each From list are sorted for the
 // caller; nothing is dropped to fit. A count over its limit is refused with
 // CodeBadField naming the field, an entry over 16,384 bytes with
 // CodeTooLarge ("header size").
-func NewEntry(key ed25519.PrivateKey, f EntryFields) (*Entry, error) {
+func NewEntry(key *PrivateKey, f EntryFields) (*Entry, error) {
+	if key == nil {
+		return nil, refuseWrite(CodeBadField, "key")
+	}
+	var carried *PublicKey
+	switch f.Kind {
+	case EntryCreate:
+		carried = key.Public()
+	case EntryAdd, EntryAdmin:
+		if f.TargetKey == nil {
+			return nil, refuseWrite(CodeBadField, "key")
+		}
+		if f.Target == "" {
+			f.Target = f.TargetKey.NodeID()
+		}
+		if !KeyMatchesNode(f.TargetKey, f.Target) {
+			return nil, refuseWrite(CodeBadField, "key hash")
+		}
+		carried = f.TargetKey
+	}
 	if f.Created.IsZero() {
 		return nil, refuseWrite(CodeBadField, "created")
 	}
@@ -97,7 +133,7 @@ func NewEntry(key ed25519.PrivateKey, f EntryFields) (*Entry, error) {
 	var w jwriter
 	w.int("v", WireVersion)
 	w.str("room", f.Room)
-	w.str("author", hex.EncodeToString(key.Public().(ed25519.PublicKey)))
+	w.str("author", key.NodeID())
 	w.int("seq", f.Seq)
 	w.str("prev", f.Prev)
 	w.strs("parents", sorted(f.Parents))
@@ -115,11 +151,18 @@ func NewEntry(key ed25519.PrivateKey, f EntryFields) (*Entry, error) {
 		w.raw("from", fw.end())
 	}
 	w.str("created", formatTime(f.Created))
+	if carried != nil {
+		w.str("key", base64.StdEncoding.EncodeToString(carried.raw))
+	}
 	header := w.end()
 	if len(header) > maxEntry {
 		return nil, refuseWrite(CodeTooLarge, "header size")
 	}
-	return EntryFromParts(header, ed25519.Sign(key, header))
+	sig, err := key.sign(entryDomain, header)
+	if err != nil {
+		return nil, err
+	}
+	return EntryFromParts(header, sig)
 }
 
 // ParseEntry decodes a received wire object and runs S1 to S7 and V1 of
@@ -241,6 +284,8 @@ func entryFields(top jvalue, stored bool) (*Entry, *Refusal) {
 			if s, ok = strOf(v, func(string) bool { return true }); ok {
 				f.Created, ok = parseTime(s)
 			}
+		case "key":
+			e.key, ok = decodeKey(v)
 		default:
 			// Unknown top-level field: any value but null (section 1).
 			if !v.noNull() {
@@ -269,15 +314,15 @@ func entryFields(top jvalue, stored bool) (*Entry, *Refusal) {
 		if f.Seq != 1 {
 			return nil, refuse("S7", "seq")
 		}
-		required = []string{"label"}
+		required = []string{"label", "key"}
 	case EntryAdd:
-		required, optional = []string{"parents", "target", "name"}, []string{"history", "from"}
+		required, optional = []string{"parents", "target", "name", "key"}, []string{"history", "from"}
 	case EntryRemove:
 		required = []string{"parents", "target"}
 	case EntryAdmin:
-		required, optional = []string{"parents", "target"}, []string{"name", "history", "from"}
+		required, optional = []string{"parents", "target", "key"}, []string{"name", "history", "from"}
 	}
-	for _, k := range []string{"parents", "target", "label", "name", "history", "from"} {
+	for _, k := range []string{"parents", "target", "label", "name", "history", "from", "key"} {
 		in, opt := slices.Contains(required, k), slices.Contains(optional, k)
 		if has[k] && !in && !opt || !has[k] && in {
 			return nil, refuse("S7", k)
@@ -285,6 +330,21 @@ func entryFields(top jvalue, stored bool) (*Entry, *Refusal) {
 	}
 	if has["prev"] && !slices.Contains(f.Parents, f.Prev) {
 		return nil, refuse("S7", "parents")
+	}
+	// The key must hash to the node it is for: the author on create, the
+	// target on add and admin.
+	if e.key != nil {
+		owner := f.Target
+		if f.Kind == EntryCreate {
+			owner = e.author
+		}
+		if !KeyMatchesNode(e.key, owner) {
+			return nil, refuse("S7", "key hash")
+		}
+		f.TargetKey = nil
+		if f.Kind != EntryCreate {
+			f.TargetKey = e.key
+		}
 	}
 	return e, nil
 }
@@ -332,4 +392,24 @@ func mapKeys(m map[string][]string) []string {
 		out = append(out, k)
 	}
 	return out
+}
+
+// decodeKey reads a key field: Base64 (section 0) of a composite public key.
+func decodeKey(v jvalue) (*PublicKey, bool) {
+	if v.kind != jString {
+		return nil, false
+	}
+	n, ok := base64Len([]byte(v.str))
+	if !ok || n != PublicKeySize {
+		return nil, false
+	}
+	b, ok := decodeBase64([]byte(v.str))
+	if !ok {
+		return nil, false
+	}
+	p, err := ParsePublicKey(b)
+	if err != nil {
+		return nil, false
+	}
+	return p, true
 }

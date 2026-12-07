@@ -1,7 +1,7 @@
 {
   "type": "manifest",
-  "note": "a manifest with one file: its id is its SHA-256, the value of a header's files",
+  "note": "a manifest with one file: its id is its SHA-384, the value of a header's files",
   "room": "r_00112233445566778899aabbccddeeff",
-  "wire": "{\"v\":1,\"salt\":\"000102030405060708090a0b0c0d0e0f\",\"files\":[{\"name\":\"build.log\",\"size\":14,\"sha256\":\"34f48d9460852dd25a8df37a526da93ba597b0e2e4ec7674dc93e107c09146c9\",\"type\":\"text/plain\"}]}",
-  "id": "97bc53c26d7f87011616d94023ec4c9575788c30f443d404e8fe65f4e1c1b7d4"
+  "wire": "{\"v\":1,\"salt\":\"000102030405060708090a0b0c0d0e0f\",\"files\":[{\"name\":\"build.log\",\"size\":14,\"sha384\":\"2ec6d5505d345cee564f7c60c3a2c00cad199e6b3f29f7ff0b6772d85cd9a726937e0dc4069be4db62c9a5738a089dc8\",\"type\":\"text/plain\"}]}",
+  "id": "1ad4266ac35c84733f77f6a33a93d03958a9e90a7e28a76c7d314ac7a30c5332dce229f7cd3dfda259961b25d42206ac"
 }

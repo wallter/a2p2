@@ -2,7 +2,7 @@ package core
 
 import (
 	"bytes"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -50,8 +50,8 @@ func independentParts(t *testing.T, wire []byte) (h, s, b []byte) {
 }
 
 func independentID(domain string, h []byte) string {
-	sum := sha256.Sum256(append(append([]byte(domain), 0), h...))
-	return hex.EncodeToString(sum[:16])
+	sum := sha512.Sum384(append(append([]byte(domain), 0), h...))
+	return hex.EncodeToString(sum[:32])
 }
 
 // FuzzParseRecord: no input panics; whatever is accepted holds exactly the
@@ -88,7 +88,7 @@ func FuzzParseRecord(f *testing.F) {
 		if err != nil {
 			t.Fatalf("NewRecord refused well-formed fields: %v", err)
 		}
-		if err := r.VerifySignature(); err != nil {
+		if err := r.VerifySignature(testKeys()); err != nil {
 			t.Fatalf("NewRecord output does not verify: %v", err)
 		}
 		checkRecord(t, r.Wire(), true)
@@ -108,7 +108,7 @@ func checkRecord(t *testing.T, wire []byte, signedByA bool) {
 	if !bytes.Equal(r.Header(), h) || !bytes.Equal(r.Sig(), s) || !bytes.Equal(r.Body(), b) {
 		t.Fatal("accepted parts differ from the input's")
 	}
-	if r.ID() != independentID("a2p2 record v2", h) {
+	if r.ID() != independentID("a2p2 record v3", h) {
 		t.Fatal("id is not the section 0 formula")
 	}
 	again, err := ParseRecord(r.Wire())
@@ -119,7 +119,7 @@ func checkRecord(t *testing.T, wire []byte, signedByA bool) {
 		t.Fatal("round trip changed the record")
 	}
 	if signedByA && r.Author() == nodeA {
-		if err := r.VerifySignature(); err != nil {
+		if err := r.VerifySignature(testKeys()); err != nil {
 			t.Fatalf("record signed by its author does not verify: %v", err)
 		}
 	}
@@ -137,12 +137,12 @@ func FuzzParseEntry(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, wire, header []byte, label string, seq uint16, kind uint8) {
 		checkEntry(t, wire, false)
-		checkEntry(t, []byte(signWire(keyA, header, nil)), true)
+		checkEntry(t, []byte(signWireIn(entryDomain, keyA, header, nil)), true)
 
 		if !utf8.ValidString(label) || len(label) == 0 || len(label) > maxRoomLabel {
 			return
 		}
-		fields := EntryFields{Room: vRoom, Seq: int64(seq) + 1, Target: nodeB, Parents: []string{fakeID(label)}, Created: vCreated}
+		fields := EntryFields{Room: vRoom, Seq: int64(seq) + 1, Target: nodeB, TargetKey: keyB.Public(), Parents: []string{fakeID(label)}, Created: vCreated}
 		if fields.Seq > 1 {
 			fields.Prev = fields.Parents[0]
 		}
@@ -160,7 +160,7 @@ func FuzzParseEntry(f *testing.F) {
 		if err != nil {
 			t.Fatalf("NewEntry refused well-formed fields: %v", err)
 		}
-		if err := e.VerifySignature(); err != nil {
+		if err := e.VerifySignature(testKeys()); err != nil {
 			t.Fatalf("NewEntry output does not verify: %v", err)
 		}
 		checkEntry(t, e.Wire(), true)
@@ -180,7 +180,7 @@ func checkEntry(t *testing.T, wire []byte, signedByA bool) {
 	if !bytes.Equal(e.Header(), h) || !bytes.Equal(e.Sig(), s) {
 		t.Fatal("accepted parts differ from the input's")
 	}
-	if e.ID() != independentID("a2p2 entry v2", h) {
+	if e.ID() != independentID("a2p2 entry v3", h) {
 		t.Fatal("id is not the section 0 formula")
 	}
 	again, err := ParseEntry(e.Wire())
@@ -191,7 +191,7 @@ func checkEntry(t *testing.T, wire []byte, signedByA bool) {
 		t.Fatal("round trip changed the entry")
 	}
 	if signedByA && e.Author() == nodeA {
-		if err := e.VerifySignature(); err != nil {
+		if err := e.VerifySignature(testKeys()); err != nil {
 			t.Fatalf("entry signed by its author does not verify: %v", err)
 		}
 	}

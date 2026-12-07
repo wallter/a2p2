@@ -11,9 +11,10 @@ package core
 // VerifiedRecord is a record whose signature by its author has been checked.
 type VerifiedRecord struct{ r *Record }
 
-// Verified checks the signature (G1) and returns the record as verified.
-func (r *Record) Verified() (*VerifiedRecord, error) {
-	if err := r.VerifySignature(); err != nil {
+// Verified checks the signature (G1) under the author's key as keys gives
+// it and returns the record as verified.
+func (r *Record) Verified(keys Keys) (*VerifiedRecord, error) {
+	if err := r.VerifySignature(keys); err != nil {
 		return nil, err
 	}
 	return &VerifiedRecord{r}, nil
@@ -99,9 +100,11 @@ func (v *VerifiedRecord) Wire() []byte {
 // checked.
 type VerifiedEntry struct{ e *Entry }
 
-// Verified checks the signature (G1) and returns the entry as verified.
-func (e *Entry) Verified() (*VerifiedEntry, error) {
-	if err := e.VerifySignature(); err != nil {
+// Verified checks the signature (G1) and returns the entry as verified. A
+// create entry carries its signer's key; any other is checked under the
+// author's key as keys gives it.
+func (e *Entry) Verified(keys Keys) (*VerifiedEntry, error) {
+	if err := e.VerifySignature(keys); err != nil {
 		return nil, err
 	}
 	return &VerifiedEntry{e}, nil
@@ -128,6 +131,14 @@ func (v *VerifiedEntry) Author() string {
 		return ""
 	}
 	return v.e.Author()
+}
+
+// Key is the key the entry carries (Entry.Key), nil for the zero value.
+func (v *VerifiedEntry) Key() *PublicKey {
+	if !v.ok() {
+		return nil
+	}
+	return v.e.Key()
 }
 
 func (v *VerifiedEntry) Header() []byte {

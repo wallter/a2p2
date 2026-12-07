@@ -5,7 +5,7 @@ package core
 // surfaces all read and write, like ids and records.
 
 import (
-	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net"
 	"strconv"
@@ -18,11 +18,12 @@ const TokenPrefix = "a2p2:"
 // Token limits (PROTOCOL 5.1).
 const (
 	TokenSecretBytes = 16 // 128-bit secret
-	TokenFPBytes     = 16 // first 16 bytes of SHA-256 of the admin's key
+	TokenFPBytes     = 32 // the admin's node id: 256 bits of SHA-384 of its key
 	TokenMaxAddrs    = 8
 	TokenMaxAddr     = 255 // bytes in one host:port
 	tokenFieldChars  = 26  // 128 bits and 2 zero pad bits in Crockford base32
-	tokenChars       = 2 * tokenFieldChars
+	tokenFPChars     = 52  // 256 bits and 4 zero pad bits
+	tokenChars       = tokenFieldChars + tokenFPChars
 )
 
 // Token is a decoded invite token: the secret, the fingerprint of the
@@ -61,80 +62,79 @@ func crockValue(c byte) int {
 	return strings.IndexByte(crockford, c)
 }
 
-// KeyFingerprint is the first 16 bytes of SHA-256 of a node id's public
-// key (PROTOCOL section 0). ok is false for a malformed node id.
+// KeyFingerprint is the key fingerprint of section 0: the node id's 32
+// bytes, which are already SHA-384 of the composite key with domain
+// separation. ok is false for a malformed node id.
 func KeyFingerprint(node string) (fp [TokenFPBytes]byte, ok bool) {
 	if !isNode(node) {
 		return fp, false
 	}
-	var pub [32]byte
-	for i := range pub {
-		pub[i] = hexNibble(node[2*i])<<4 | hexNibble(node[2*i+1])
+	b, err := hex.DecodeString(node)
+	if err != nil || len(b) != TokenFPBytes {
+		return fp, false
 	}
-	sum := sha256.Sum256(pub[:])
-	copy(fp[:], sum[:TokenFPBytes])
+	copy(fp[:], b)
 	return fp, true
 }
 
-func hexNibble(c byte) byte {
-	if c >= 'a' {
-		return c - 'a' + 10
-	}
-	return c - '0'
-}
-
-// encodeField writes 16 bytes as 26 base32 characters, the last 2 bits zero.
-func encodeField(b [16]byte) string {
-	var out [tokenFieldChars]byte
-	acc, n, j := uint32(0), 0, 0
+// encodeBits writes b as Crockford base32, big-endian, the last character
+// padded with zero bits.
+func encodeBits(b []byte) string {
+	out := make([]byte, 0, (len(b)*8+4)/5)
+	acc, n := uint32(0), 0
 	for _, x := range b {
 		acc = acc<<8 | uint32(x)
 		n += 8
 		for n >= 5 {
 			n -= 5
-			out[j] = crockford[(acc>>n)&31]
-			j++
+			out = append(out, crockford[(acc>>n)&31])
 		}
 	}
-	out[j] = crockford[(acc<<(5-n))&31] // n is 3: 3 bits and 2 zero pad bits
-	return string(out[:])
+	if n > 0 {
+		out = append(out, crockford[(acc<<(5-n))&31])
+	}
+	return string(out)
 }
 
-// decodeField reads 26 values back into 16 bytes, refusing non-zero pad bits.
-func decodeField(v []int) ([16]byte, error) {
-	var out [16]byte
+// decodeBits reads base32 values back into len(out) bytes, refusing a
+// wrong count or non-zero pad bits.
+func decodeBits(v []int, out []byte) error {
+	if len(v) != (len(out)*8+4)/5 {
+		return ErrTokenLength
+	}
 	acc, n, j := uint32(0), 0, 0
 	for _, x := range v {
 		acc = acc<<5 | uint32(x)
 		n += 5
 		if n >= 8 {
 			n -= 8
-			if j < len(out) {
-				out[j] = byte(acc >> n)
-			}
+			out[j] = byte(acc >> n)
 			j++
 		}
 	}
-	if n != 2 || acc&3 != 0 {
-		return out, ErrTokenPadBits
+	if acc&(1<<n-1) != 0 {
+		return ErrTokenPadBits
 	}
-	return out, nil
+	return nil
 }
 
-// EncodeToken writes t as PROTOCOL 5.1 shows it: the prefix, 52
-// upper-case characters in groups of four, then @ and the addresses.
+func encodeField(b [TokenSecretBytes]byte) string { return encodeBits(b[:]) }
+
+// EncodeToken writes t as PROTOCOL 5.1 shows it: the prefix, 78
+// upper-case characters in groups of four (the last of two), then @ and
+// the addresses.
 func EncodeToken(t Token) (string, error) {
 	if err := checkAddrs(t.Addrs); err != nil {
 		return "", err
 	}
-	code := encodeField(t.Secret) + encodeField(t.Fingerprint)
+	code := encodeBits(t.Secret[:]) + encodeBits(t.Fingerprint[:])
 	var b strings.Builder
 	b.WriteString(TokenPrefix)
 	for i := 0; i < len(code); i += 4 {
 		if i > 0 {
 			b.WriteByte('-')
 		}
-		b.WriteString(code[i : i+4])
+		b.WriteString(code[i:min(i+4, len(code))])
 	}
 	b.WriteByte('@')
 	b.WriteString(strings.Join(t.Addrs, ","))
@@ -143,7 +143,7 @@ func EncodeToken(t Token) (string, error) {
 
 // DecodeToken reads a token. Surrounding white space is ignored (a pasted
 // token often has some); in the code, so are '-' and case, and I, L and O
-// read as 1, 1 and 0. It refuses non-zero pad bits, a code that is not 52
+// read as 1, 1 and 0. It refuses non-zero pad bits, a code that is not 78
 // characters, and anything but 1 to 8 addresses.
 func DecodeToken(s string) (Token, error) {
 	s = strings.TrimSpace(s)
@@ -175,10 +175,10 @@ func DecodeToken(s string) (Token, error) {
 	}
 	var t Token
 	var err error
-	if t.Secret, err = decodeField(vals[:tokenFieldChars]); err != nil {
+	if err = decodeBits(vals[:tokenFieldChars], t.Secret[:]); err != nil {
 		return Token{}, err
 	}
-	if t.Fingerprint, err = decodeField(vals[tokenFieldChars:]); err != nil {
+	if err = decodeBits(vals[tokenFieldChars:], t.Fingerprint[:]); err != nil {
 		return Token{}, err
 	}
 	t.Addrs = strings.Split(addrs, ",")
@@ -203,7 +203,9 @@ func DecodeSecret(s string) ([TokenSecretBytes]byte, error) {
 			return [16]byte{}, ErrTokenChars
 		}
 	}
-	return decodeField(vals)
+	var out [TokenSecretBytes]byte
+	err := decodeBits(vals, out[:])
+	return out, err
 }
 
 func checkAddrs(addrs []string) error {

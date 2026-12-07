@@ -2,9 +2,6 @@ package core
 
 import (
 	"bytes"
-	"crypto/ed25519"
-	"crypto/sha256"
-	"encoding/hex"
 	"slices"
 	"strings"
 	"time"
@@ -50,7 +47,7 @@ type RecordFields struct {
 	Parent     string
 	Thread     string
 	Created    time.Time
-	// Files is the SHA-256 of the manifest of a message or replacement
+	// Files is the SHA-384 of the manifest of a message or replacement
 	// with files (PROTOCOL 10.1), or empty. From a parsed record it is set
 	// only when the field is well formed on a kind that may carry it.
 	Files string
@@ -109,8 +106,11 @@ func (r *Record) WithoutBody() *Record {
 // Wire returns the wire object {"h","s"[,"b"]}.
 func (r *Record) Wire() []byte { return encodeWire(r.header, r.sig, r.body) }
 
-// VerifySignature is G1: the Ed25519 signature by the author over the header.
-func (r *Record) VerifySignature() error { return verifySig(r.author, r.header, r.sig) }
+// VerifySignature is G1: the composite signature by the author over the
+// header, under the author's key as keys gives it (PROTOCOL section 2).
+func (r *Record) VerifySignature(keys Keys) error {
+	return verifySig(recordDomain, r.author, nil, keys, r.header, r.sig)
+}
 
 // NewRecord encodes f once, signs it with key and returns the record as a
 // receiver would parse it. It never drops addressees or links to fit: a
@@ -118,7 +118,10 @@ func (r *Record) VerifySignature() error { return verifySig(r.author, r.header, 
 // CodeTooManyHeads, any other header over 4,096 bytes with CodeTooLarge
 // ("header size"), and a count over its limit with CodeBadField naming the
 // field.
-func NewRecord(key ed25519.PrivateKey, f RecordFields) (*Record, error) {
+func NewRecord(key *PrivateKey, f RecordFields) (*Record, error) {
+	if key == nil {
+		return nil, refuseWrite(CodeBadField, "key")
+	}
 	if f.Created.IsZero() {
 		return nil, refuseWrite(CodeBadField, "created")
 	}
@@ -135,7 +138,7 @@ func NewRecord(key ed25519.PrivateKey, f RecordFields) (*Record, error) {
 		return nil, refuseWrite(CodeTooManyHeads, "links")
 	case len(f.To) > maxTo:
 		return nil, refuseWrite(CodeBadField, "to")
-	case f.Files != "" && (f.Kind != KindMessage && f.Kind != KindReplace || !isHex(f.Files, 64)):
+	case f.Files != "" && (f.Kind != KindMessage && f.Kind != KindReplace || !isHash(f.Files)):
 		return nil, refuseWrite(CodeBadField, "files")
 	}
 	var body []byte
@@ -145,7 +148,6 @@ func NewRecord(key ed25519.PrivateKey, f RecordFields) (*Record, error) {
 		bw.strs("choices", f.Choices)
 		body = bw.end()
 	}
-	sum := sha256.Sum256(body)
 
 	to := slices.Clone(f.To)
 	slices.SortFunc(to, func(a, b Addressee) int {
@@ -160,7 +162,7 @@ func NewRecord(key ed25519.PrivateKey, f RecordFields) (*Record, error) {
 	var w jwriter
 	w.int("v", WireVersion)
 	w.str("room", f.Room)
-	w.str("author", hex.EncodeToString(key.Public().(ed25519.PublicKey)))
+	w.str("author", key.NodeID())
 	w.str("epoch", f.Epoch)
 	w.int("seq", f.Seq)
 	w.str("prev", f.Prev)
@@ -199,7 +201,7 @@ func NewRecord(key ed25519.PrivateKey, f RecordFields) (*Record, error) {
 	w.str("parent", f.Parent)
 	w.str("thread", f.Thread)
 	w.str("created", formatTime(f.Created))
-	w.str("body", hex.EncodeToString(sum[:]))
+	w.str("body", HashHex(body))
 	w.int("size", int64(len(body)))
 	w.str("files", f.Files)
 	header := w.end()
@@ -209,7 +211,11 @@ func NewRecord(key ed25519.PrivateKey, f RecordFields) (*Record, error) {
 	case f.Seq != 1 && len(header) > maxHeader:
 		return nil, refuseWrite(CodeTooLarge, "header size")
 	}
-	return RecordFromParts(header, ed25519.Sign(key, header), body)
+	sig, err := key.sign(recordDomain, header)
+	if err != nil {
+		return nil, err
+	}
+	return RecordFromParts(header, sig, body)
 }
 
 // ParseRecord decodes a received wire object and runs the syntax checks of
@@ -345,7 +351,7 @@ func recordFields(top jvalue) (*Record, *Refusal) {
 				f.Created, ok = parseTime(s)
 			}
 		case "body":
-			r.bodyHash, ok = strOf(v, func(s string) bool { return isHex(s, 64) })
+			r.bodyHash, ok = strOf(v, isHash)
 		case "size":
 			r.size, ok = posInt(v)
 		default:
@@ -425,7 +431,7 @@ func recordFields(top jvalue) (*Record, *Refusal) {
 		at[p] = true
 	}
 	if files != nil {
-		if (f.Kind == KindMessage || f.Kind == KindReplace) && files.kind == jString && isHex(files.str, 64) {
+		if (f.Kind == KindMessage || f.Kind == KindReplace) && files.kind == jString && isHash(files.str) {
 			f.Files = files.str
 		} else {
 			r.filesBad = true
@@ -513,7 +519,7 @@ func (r *Record) checkBody(b []byte, hasB bool) *Refusal {
 	if int64(len(b)) != r.size {
 		return refuse("S9", "size")
 	}
-	if sum := sha256.Sum256(b); hex.EncodeToString(sum[:]) != r.bodyHash {
+	if HashHex(b) != r.bodyHash {
 		return refuse("S9", "hash")
 	}
 	text, choices, ok := decodeBody(r.f.Kind, b)

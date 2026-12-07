@@ -2,6 +2,6 @@
   "type": "manifest",
   "note": "an unknown key in a manifest and in a file is ignored",
   "room": "r_00112233445566778899aabbccddeeff",
-  "wire": "{\"v\":1,\"salt\":\"000102030405060708090a0b0c0d0e0f\",\"files\":[{\"name\":\"a b.txt\",\"size\":1,\"sha256\":\"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881\",\"later\":[1]}],\"later\":{\"k\":\"v\"}}",
-  "id": "a3112706307b3f02a6fcdde7690e36227c7eb2c40f759448f8141a6205d83594"
+  "wire": "{\"v\":1,\"salt\":\"000102030405060708090a0b0c0d0e0f\",\"files\":[{\"name\":\"a b.txt\",\"size\":1,\"sha384\":\"d752c2c51fba0e29aa190570a9d4253e44077a058d3297fa3a5630d5bd012622f97c28acaed313b5c83bb990caa7da85\",\"later\":[1]}],\"later\":{\"k\":\"v\"}}",
+  "id": "930a5887a741de9bba9a4721b916b4d9f69b8b09276f6d782e96b41de41d98c8870bd4f0b3185bc9a1e8475f758b10db"
 }
