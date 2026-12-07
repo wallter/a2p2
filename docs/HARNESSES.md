@@ -11,6 +11,13 @@ the earlier version of the daemon and its tools. They show how each harness
 treats a stdio MCP server and a hook; they do not show that the current code
 works.
 
+## Verified on 2026-12-07, main after the v3 merge (wire v3, unreleased)
+
+`scripts/e2e/run.sh claude` on build `v0.4.0-76-g223de6e` (v3 with the join
+proof, the session proof and the review fixes), Claude Code 2.1.337,
+`--model sonnet`, one run: 6 of 6 passed (outbound, registration, inbound,
+D76a token returned, D76b continued session, hook notice).
+
 ## Verified on 2026-12-07, a2p2 build pqc-v3 (wire v3, unreleased): the D76 seen token
 
 `scripts/e2e/run.sh` with two new scenarios per harness. Build
