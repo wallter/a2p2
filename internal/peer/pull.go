@@ -262,6 +262,11 @@ type PullClient struct {
 	// Resolve looks up a name another machine gave (node.DialTargets); nil:
 	// the system's resolver. Set before use.
 	Resolve node.Resolver
+	// Proxy, if set, carries the dials it applies to through an HTTP proxy
+	// a person named; nothing else sets it. A name another machine gave is
+	// never dialled through it (the proxy would resolve it, out of reach of
+	// the address rule). Set before use.
+	Proxy *ProxyDialer
 
 	mu      sync.Mutex
 	clients map[string]*http.Client
@@ -332,6 +337,21 @@ func (c *PullClient) client(peer string) *http.Client {
 		}
 		_, perr := netip.ParseAddrPort(addr)
 		name := perr != nil
+		// Decided on the address as given, once: a name that NO_PROXY
+		// names is dialled directly at every address it resolves to.
+		viaProxy := c.Proxy.Applies(addr)
+		if viaProxy {
+			if name && !given {
+				return nil, node.ErrAddrRefused
+			}
+			if name {
+				// The proxy looks the name up: charged once, as a lookup.
+				if !c.charge(peer) {
+					return nil, errDialBudget
+				}
+				return c.Proxy.DialContext(ctx, addr)
+			}
+		}
 		if name && !c.charge(peer) {
 			return nil, errDialBudget
 		}
@@ -348,7 +368,13 @@ func (c *PullClient) client(peer string) *http.Client {
 				}
 				return nil, last
 			}
-			conn, err := dialer.DialContext(ctx, network, t)
+			var conn net.Conn
+			var err error
+			if viaProxy {
+				conn, err = c.Proxy.DialContext(ctx, t)
+			} else {
+				conn, err = dialer.DialContext(ctx, network, t)
+			}
 			if err == nil {
 				return conn, nil
 			}
@@ -406,7 +432,24 @@ func (c *PullClient) dialled(peer, addr string) bool {
 		c.book.Failed(peer, addr, time.Now())
 		return false
 	}
-	return true
+	// A name the proxy would have to resolve is skipped here, before an
+	// attempt is counted or a body made, so that a usable address after
+	// it is still tried. Not a fault of the address: nothing is noted.
+	return !c.proxyRefuses(peer, addr)
+}
+
+// proxyRefuses says whether addr of peer would be refused at the dial
+// because a proxy applies and addr is a name another machine gave: the
+// proxy would look it up, out of reach of the address rule.
+func (c *PullClient) proxyRefuses(peer, addr string) bool {
+	if !c.Proxy.Applies(addr) {
+		return false
+	}
+	if _, err := netip.ParseAddrPort(addr); err == nil {
+		return false
+	}
+	given, _ := c.book.Rule(peer, addr)
+	return !given
 }
 
 // errDialBudget: the daemon's budget of dials to unverified addresses is

@@ -1603,6 +1603,23 @@ widen who can be reached, none of them a service run by anyone else.
   address as the pulls dial it and reports one they would not as not
   tried, with why; an address a person types for `net check HOST:PORT`
   is dialled as typed.
+- **A proxy can be supplied to the dialers; nothing sets it yet.**
+  `peer.ProxyDialer` (`internal/peer/proxy.go`) reaches an address with
+  `CONNECT host:port` through an `http://` proxy, with Basic credentials
+  from the URL if it has any, and returns the raw connection; the pinned
+  mutual TLS and the session proof run inside the tunnel, so the proxy
+  sees addresses, sizes and timing, never content. The answer is read to a
+  fixed size and only a 2xx passes; a 407 and other codes are errors that
+  never hold the credentials. A `NO_PROXY` list (hosts, suffixes, IP
+  literals, CIDRs) is matched as `httpproxy` does, except that loopback is
+  not exempt unless listed. `PullClient`, `JoinClient` and `Prober` take
+  one in their `Proxy` field, used by pulls and file fetches, joins and
+  probes, never by dial-back answers; a name another machine gave is
+  refused rather than handed to the proxy to resolve, since the address
+  rule could not check it. With the field unset, dialling is as before.
+  Nothing in the daemon, the configuration or the CLI sets it: that is
+  unit L6, and the proxy will be the choice of a person, never of the
+  daemon's environment.
 - **The address others see is shown, never advertised.** The dial-back
   answer carries the IP address the responder saw the request come from
   (`saw`). `net check` shows it ("members see this machine as") and

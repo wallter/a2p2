@@ -148,6 +148,9 @@ type Prober struct {
 	// Usable, if set, says whether an address is worth dialling from here
 	// (PullClient.Usable); set before use.
 	Usable func(addr string) bool
+	// Proxy, if set, carries the probes it applies to through an HTTP proxy
+	// a person named; nothing else sets it. Set before use.
+	Proxy *ProxyDialer
 }
 
 var (
@@ -174,18 +177,24 @@ func NewThrowawayProber() (*Prober, error) {
 
 // Probe tries addr expecting key (node.Prober).
 func (p *Prober) Probe(ctx context.Context, key, addr string) node.AddrCheck {
-	return p.ProbeWith(ctx, addr, func(got string) error {
+	return p.probeWith(ctx, addr, keyCheck(key), p.Proxy)
+}
+
+func keyCheck(key string) func(string) error {
+	return func(got string) error {
 		if got != key {
 			return errWrongKey
 		}
 		return nil
-	})
+	}
 }
 
 // Handshake reports whether key completed the handshake at addr
 // (node.Handshaker).
 func (p *Prober) Handshake(ctx context.Context, addr, key string) bool {
-	return p.Probe(ctx, key, addr).Result == node.ProbeReached
+	// Always direct: the question is whether the asker can be reached from
+	// here, which a proxy's route would answer for the wrong path.
+	return p.probeWith(ctx, addr, keyCheck(key), nil).Result == node.ProbeReached
 }
 
 var errWrongKey = errors.New("peer: certificate key mismatch")
@@ -201,6 +210,11 @@ var errWrongKey = errors.New("peer: certificate key mismatch")
 // --invite). A certificate naming another key is reported before the
 // server proved it holds that key: a mismatch, not an identification.
 func (p *Prober) ProbeWith(ctx context.Context, addr string, check func(node string) error) node.AddrCheck {
+	return p.probeWith(ctx, addr, check, p.Proxy)
+}
+
+// probeWith is ProbeWith through proxy, if not nil.
+func (p *Prober) probeWith(ctx context.Context, addr string, check func(node string) error, proxy *ProxyDialer) node.AddrCheck {
 	out := node.AddrCheck{Addr: addr}
 	start := time.Now()
 	done := func(result, detail string) node.AddrCheck {
@@ -217,8 +231,18 @@ func (p *Prober) ProbeWith(ctx context.Context, addr string, check func(node str
 		return done(node.ProbeNotTried, "a unique-local address of another site, which cannot be routed from here")
 	}
 	dctx, cancel := context.WithTimeout(ctx, probeDialTimeout)
-	raw, err := (&net.Dialer{}).DialContext(dctx, "tcp", addr)
+	var raw net.Conn
+	var err error
+	if proxy.Applies(addr) {
+		raw, err = proxy.DialContext(dctx, addr)
+	} else {
+		raw, err = (&net.Dialer{}).DialContext(dctx, "tcp", addr)
+	}
 	cancel()
+	if err != nil && proxy.Applies(addr) {
+		// Which hop failed is not told apart by the system's error codes.
+		return done(node.ProbeUnreachable, "through the proxy "+proxy.String()+": "+dialText(err))
+	}
 	if err != nil {
 		switch {
 		case isRefused(err):
