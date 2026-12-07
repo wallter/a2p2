@@ -388,7 +388,7 @@ func TestJoinUnknownPollsFullQueueAndRefusalText(t *testing.T) {
 	}
 
 	for i := 0; i < MaxPendingRequests; i++ {
-		a.propose(room, Change{Kind: core.EntryAdd, Target: fakeNode(i+1), Name: "m"})
+		a.propose(room, Change{Kind: core.EntryAdd, Target: fakeNode(i + 1), Name: "m"})
 	}
 	tok := mustToken(t, a.invite(room, RoleMember, false))
 	accept := openForAccept(t, s, b, tok)

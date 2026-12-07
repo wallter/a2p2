@@ -362,7 +362,7 @@ func TestJoinConcurrentAcceptsForTheLastRequestSlot(t *testing.T) {
 	room := a.create("team")
 	ctx := context.Background()
 	for i := 0; i < MaxPendingRequests-1; i++ {
-		if _, err := proposeAnyKnown(a.r, ctx, room, Change{Kind: core.EntryAdd, Target: fakeNode(i+1), Name: "m"}); err != nil {
+		if _, err := proposeAnyKnown(a.r, ctx, room, Change{Kind: core.EntryAdd, Target: fakeNode(i + 1), Name: "m"}); err != nil {
 			t.Fatal(err)
 		}
 	}
