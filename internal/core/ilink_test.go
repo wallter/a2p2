@@ -398,6 +398,54 @@ func TestILinkAuthStrict(t *testing.T) {
 	if _, err := ReadILinkHead(bufio.NewReader(strings.NewReader(`{"auth":` + s + `,"sig":"` + sig + `","body":{}}`))); err != nil {
 		t.Errorf("6300 characters: %v", err)
 	}
+
+	// The same strict-JSON refusals on a response AUTH, and its own fields.
+	hk := ILinkKey(ilServer.Public())
+	rgood := `{"v":3,"r":"hello","node":"` + ilServer.NodeID() + `","rh":"` + emptyHash + `","st":200,"t":"` + ilTime + `","run":"` + ilRun + `","h":"` + emptyHash + `","key":"` + hk + `"}`
+	if _, err := ParseILinkResponseAuth([]byte(rgood)); err != nil {
+		t.Fatal(err)
+	}
+	rrepl := func(old, new string) string { return strings.Replace(rgood, old, new, 1) }
+	pull503 := `{"v":3,"r":"pull","node":"` + ilServer.NodeID() + `","aud":"` + ilClient.NodeID() + `","rh":"` + emptyHash + `","st":503,"t":"` + ilTime + `","run":"` + ilRun + `","h":"` + emptyHash + `","ra":5}`
+	if _, err := ParseILinkResponseAuth([]byte(pull503)); err != nil {
+		t.Fatal(err)
+	}
+	for name, in := range map[string]string{
+		"duplicate key":          rgood[:len(rgood)-1] + `,"run":"` + ilRun + `"}`,
+		"duplicate after escape": rgood[:len(rgood)-1] + `,"\u0072un":"` + ilRun + `"}`,
+		"invalid utf-8":          rrepl(`"hello"`, "\"hel\xffo\""),
+		"lone surrogate":         rrepl(ilRun, `\udc00`+ilRun[6:]),
+		"null":                   rrepl(`"st":200`, `"st":null`),
+		"st 200.0":               rrepl(`"st":200`, `"st":200.0`),
+		"st string":              rrepl(`"st":200`, `"st":"200"`),
+		"uppercase hex":          rrepl(ilRun, strings.ToUpper(ilRun)),
+		"trailing data":          rgood + " x",
+		"key not node":           rrepl(hk, ILinkKey(ilOther.Public())),
+		"key of the client":      rrepl(hk, ILinkKey(ilClient.Public())),
+		"ra string":              strings.Replace(pull503, `"ra":5`, `"ra":"5"`, 1),
+		"ra 5.0":                 strings.Replace(pull503, `"ra":5`, `"ra":5.0`, 1),
+		"unknown field":          rgood[:len(rgood)-1] + `,"n":"` + ilNonce(1) + `"}`,
+	} {
+		if _, err := ParseILinkResponseAuth([]byte(in)); !errors.Is(err, ErrILinkMalformed) {
+			t.Errorf("response %s: %v, want a refusal", name, err)
+		}
+	}
+	// A key with non-zero pad bits, of another length, or with a newline.
+	if k, err := ParseILinkKey(hk); err != nil || !k.Equal(ilServer.Public()) {
+		t.Fatalf("key: %v", err)
+	}
+	if !strings.HasSuffix(hk, "=") {
+		t.Fatal("the key's Base64 needs padding for the pad-bit case")
+	}
+	last := strings.TrimRight(hk, "=")
+	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+	c := strings.IndexByte(alphabet, last[len(last)-1])
+	flipped := last[:len(last)-1] + string(alphabet[c^1]) + hk[len(last):] // same length, a pad bit set
+	for name, k := range map[string]string{"pad bits": flipped, "short": hk[:len(hk)-4], "long": hk + "AAAA", "newline": hk[:10] + "\n" + hk[11:]} {
+		if _, err := ParseILinkKey(k); err == nil {
+			t.Errorf("key %s accepted", name)
+		}
+	}
 }
 
 // TestILinkLimits: every limit of PROTOCOL 11.3, 11.4, 11.7 and 11.8 at
@@ -504,7 +552,7 @@ func TestILinkLimits(t *testing.T) {
 	// CHUNK of 1 MiB and one byte more.
 	for _, n := range []int{ILinkChunkMax, ILinkChunkMax + 1} {
 		c := bytes.Repeat([]byte{0xff}, n)
-		got, sum, err := ReadILinkChunk(bufio.NewReader(bytes.NewReader(c)))
+		got, sum, err := ReadILinkChunk(bufio.NewReader(bytes.NewReader(c)), ILinkChunkMax)
 		if n == ILinkChunkMax && (err != nil || len(got) != n || sum != sha384Hex(c)) {
 			t.Errorf("chunk %d: %v", n, err)
 		}
@@ -711,7 +759,7 @@ func TestILinkFileParamsLeaveChunkIntact(t *testing.T) {
 				if err != nil || !bytes.Equal(p, params) || sum != sha384Hex(params) {
 					t.Fatalf("params: %v", err)
 				}
-				got, csum, err := ReadILinkChunk(r)
+				got, csum, err := ReadILinkChunk(r, int64(len(chunk)))
 				if err != nil || !bytes.Equal(got, chunk) || csum != sha384Hex(chunk) {
 					t.Fatalf("chunk of %d, buffer %d, %s: got %d bytes, %v", len(chunk), size, mode, len(got), err)
 				}
@@ -730,6 +778,48 @@ func TestILinkFileParamsLeaveChunkIntact(t *testing.T) {
 	// Params not followed by the envelope's `}` are refused.
 	if _, _, err := ReadILinkFileParams(bufio.NewReader(strings.NewReader(`{"op":"get"}x`))); !errors.Is(err, ErrILinkMalformed) {
 		t.Fatalf("missing brace: %v", err)
+	}
+	// Params that are not an object, or start with whitespace, are refused.
+	for _, bad := range []string{`[{"op":"get"}]}`, ` {"op":"get"}}`, `"x"}`} {
+		if _, _, err := ReadILinkFileParams(bufio.NewReader(strings.NewReader(bad))); !errors.Is(err, ErrILinkMalformed) {
+			t.Errorf("%s: %v", bad, err)
+		}
+	}
+	// A cut anywhere, inside the object or before the envelope's `}`, is
+	// reported cut short.
+	whole := `{"op":"get","x":"}\"{"}}`
+	for i := 0; i < len(whole); i++ {
+		if _, _, err := ReadILinkFileParams(bufio.NewReader(strings.NewReader(whole[:i]))); !errors.Is(err, ErrILinkTruncated) {
+			t.Errorf("cut at %d: %v", i, err)
+		}
+	}
+	// Endless params stop at ILinkFileParamsMax consumed bytes.
+	endless := append([]byte(`{"op":"get"`), bytes.Repeat([]byte(" "), 1<<20)...)
+	cr := &countingReader{r: bytes.NewReader(endless)}
+	br := bufio.NewReaderSize(cr, 16)
+	if _, _, err := ReadILinkFileParams(br); !errors.Is(err, ErrILinkTooLarge) {
+		t.Fatalf("endless params: %v", err)
+	}
+	if consumed := cr.n - br.Buffered(); consumed > ILinkFileParamsMax {
+		t.Fatalf("endless params consumed %d bytes", consumed)
+	}
+	// The chunk reader stops at its limit, the signed cl: 0 for a message
+	// with no chunk, 10 for a small one; a negative limit is 0 and one past
+	// ILinkChunkMax is ILinkChunkMax.
+	for _, c := range []struct{ limit, eff int64 }{{0, 0}, {10, 10}, {-5, 0}, {ILinkChunkMax + 7, ILinkChunkMax}} {
+		stream := bytes.Repeat([]byte("c"), ILinkChunkMax+64)
+		cr := &countingReader{r: bytes.NewReader(stream)}
+		br := bufio.NewReaderSize(cr, 16)
+		if _, _, err := ReadILinkChunk(br, c.limit); !errors.Is(err, ErrILinkTooLarge) {
+			t.Errorf("limit %d over a longer stream: %v", c.limit, err)
+		}
+		if consumed := int64(cr.n - br.Buffered()); consumed > c.eff+1 {
+			t.Errorf("limit %d consumed %d bytes", c.limit, consumed)
+		}
+		got, _, err := ReadILinkChunk(bufio.NewReader(bytes.NewReader(stream[:c.eff])), c.limit)
+		if err != nil || int64(len(got)) != c.eff {
+			t.Errorf("limit %d, chunk of exactly %d: %d %v", c.limit, c.eff, len(got), err)
+		}
 	}
 }
 
@@ -865,6 +955,20 @@ func TestILinkCrossContextRefused(t *testing.T) {
 	if VerifyILinkResponse(nil, rAuth, rSig) {
 		t.Error("verified with no key")
 	}
+	// One bit flipped in only the ML-DSA-87 half or only the P-384 half
+	// fails both link verifiers.
+	for _, at := range []int{0, MLDSASignatureSize - 1, MLDSASignatureSize, SignatureSize - 1} {
+		bad := bytes.Clone(sig)
+		bad[at] ^= 1
+		if VerifyILinkRequest(ilClient.Public(), auth, bad) {
+			t.Errorf("a request signature with byte %d flipped verified", at)
+		}
+		bad = bytes.Clone(rSig)
+		bad[at] ^= 1
+		if VerifyILinkResponse(ilServer.Public(), rAuth, bad) {
+			t.Errorf("a response signature with byte %d flipped verified", at)
+		}
+	}
 }
 
 // TestILinkEncodeRefusesWhatParseRefuses: the encoders never emit an AUTH,
@@ -901,5 +1005,51 @@ func TestILinkEncodeRefusesWhatParseRefuses(t *testing.T) {
 	}
 	if tm, ok := ParseILinkTime(ilTime); !ok || !tm.Equal(vCreated) {
 		t.Fatal("time round trip")
+	}
+	// File answers: a field forbidden for the (op, status) and invalid
+	// UTF-8 in a detail are refused, never dropped or replaced.
+	for _, c := range []struct {
+		a  ILinkFileAnswer
+		op string
+		st int
+	}{
+		{ILinkFileAnswer{Total: 10, Offset: 5, Have: 5}, ILinkPut, 200},
+		{ILinkFileAnswer{Total: 10, Have: 5}, ILinkPut, 200},
+		{ILinkFileAnswer{Offset: 5, Have: 5}, ILinkPut, 200},
+		{ILinkFileAnswer{Total: 10, State: "not_yet"}, ILinkGet, 202},
+		{ILinkFileAnswer{Total: 10, Offset: 5, Error: "not_held"}, ILinkGet, 404},
+		{ILinkFileAnswer{Offset: 5, Error: "unavailable"}, ILinkGet, 503},
+		{ILinkFileAnswer{Have: 5, Total: 10}, ILinkGet, 200},
+		{ILinkFileAnswer{Error: "unavailable", Detail: "\xff"}, ILinkGet, 503},
+		{ILinkFileAnswer{State: "not_yet"}, ILinkPut, 202},
+		{ILinkFileAnswer{Have: 5}, "del", 200},
+	} {
+		if out, err := c.a.Encode(c.op, c.st); err == nil {
+			t.Errorf("encoded %+v as %s %d: %s", c.a, c.op, c.st, out)
+		}
+	}
+	if out, err := (ILinkFileAnswer{Error: "unavailable", Detail: "caf\u00e9"}).Encode(ILinkGet, 503); err != nil || !strings.Contains(string(out), "caf\u00e9") {
+		t.Errorf("a valid UTF-8 detail: %s %v", out, err)
+	}
+	// The writers refuse what the readers would.
+	for _, c := range []struct {
+		auth, body []byte
+	}{{[]byte("{} "), []byte("{}")}, {[]byte("{"), []byte("{}")}, {[]byte("{}"), nil}, {[]byte("{}"), []byte{}}} {
+		if err := WriteILinkEnvelope(io.Discard, c.auth, nil, c.body, nil); err == nil {
+			t.Errorf("wrote AUTH %q with BODY %q", c.auth, c.body)
+		}
+	}
+	// The pairing checks refuse an unknown op or (op, status).
+	if CheckILinkFileRequest(ILinkRequestAuth{Route: ILinkFile}, ILinkFileParams{}) == nil ||
+		CheckILinkFileRequest(ILinkRequestAuth{Route: ILinkFile}, ILinkFileParams{Op: "del"}) == nil {
+		t.Error("a file request with no known op passed")
+	}
+	for _, c := range []struct {
+		op string
+		st int
+	}{{"put", 202}, {"del", 200}, {"", 404}, {"get", 204}, {"put", 206}} {
+		if CheckILinkFileAnswer(c.op, ILinkResponseAuth{Route: ILinkFile, Status: c.st}, ILinkFileAnswer{}) == nil {
+			t.Errorf("file answer %q %d passed", c.op, c.st)
+		}
 	}
 }

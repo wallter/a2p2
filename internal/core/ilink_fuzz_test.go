@@ -36,11 +36,11 @@ func ilinkSeeds(t testing.TB) (envs, auths, bodies [][]byte) {
 func FuzzILinkEnvelope(f *testing.F) {
 	envs, _, _ := ilinkSeeds(f)
 	for _, e := range envs {
-		f.Add(e, false, uint16(0))
-		f.Add(e, true, uint16(17))
+		f.Add(e, false, uint16(0), uint32(ILinkChunkMax))
+		f.Add(e, true, uint16(17), uint32(64))
 	}
-	f.Add([]byte(`{"auth":{"a":"}\"{"},"sig":"","body":{"x":"}"}}}{`), true, uint16(1))
-	f.Fuzz(func(t *testing.T, data []byte, file bool, size uint16) {
+	f.Add([]byte(`{"auth":{"a":"}\"{"},"sig":"","body":{"x":"}"}}}{`), true, uint16(1), uint32(0))
+	f.Fuzz(func(t *testing.T, data []byte, file bool, size uint16, cl uint32) {
 		src := bytes.NewReader(data)
 		r := bufio.NewReaderSize(src, 16+int(size)%(16<<10))
 		consumed := func() int { return len(data) - src.Len() - r.Buffered() }
@@ -89,9 +89,14 @@ func FuzzILinkEnvelope(f *testing.F) {
 		if string(data[start:mid]) != string(params)+"}" || sum != sha384Hex(params) || params[0] != '{' {
 			t.Fatal("params are not the input's bytes")
 		}
-		chunk, csum, err := ReadILinkChunk(r)
+		limit := int64(cl) % (ILinkChunkMax + 2) // ILinkChunkMax+1 tests the clamp
+		eff := min(limit, ILinkChunkMax)
+		chunk, csum, err := ReadILinkChunk(r, limit)
+		if int64(consumed()-mid) > eff+1 {
+			t.Fatalf("chunk consumed %d bytes with limit %d", consumed()-mid, limit)
+		}
 		if err != nil {
-			if len(data)-mid <= ILinkChunkMax {
+			if int64(len(data)-mid) <= eff {
 				t.Fatalf("a chunk within the limit refused: %v", err)
 			}
 			return
