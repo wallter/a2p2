@@ -76,7 +76,7 @@ def build(log, owned, out):
         args = ["docker", "build", "-q", "--label", owned.label, "-t", tag]
         rc, o, e = sh(args + [ctx], timeout=900)
         if rc != 0:  # no network for the pinned base: the newest local alpine
-            log("docker build with alpine:3.24 failed (%s); trying alpine:latest" % e.strip()[-200:])
+            log("docker build with alpine:3.25 failed (%s); trying alpine:latest" % e.strip()[-200:])
             rc, o, e = sh(args + ["--build-arg", "BASE=alpine:latest", ctx], timeout=900)
         if rc != 0:
             raise RuntimeError("docker build: " + e.strip())
