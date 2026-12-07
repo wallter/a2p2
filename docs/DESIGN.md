@@ -944,7 +944,7 @@ machines and the agents seen writing there; `ask_human` sending to `human`.
 Each tool carries annotations: `whoami` and `peers` are read-only; `send`
 is destructive, since `replaces` rewrites or withdraws a message; `ack` is
 idempotent. The inbox tool waits at most 30 seconds (the CLI and the local
-API allow 120), says when a wait ended with nothing, and a cancelled wait
+API allow 120; Codex ends a tool call after 60 seconds by default, so a longer wait would be cut off), says when a wait ended with nothing, and a cancelled wait
 marks nothing seen. Results are compact JSON with `<`, `>` and `&` as
 written. Copy and handled reports stay in `a2p2 trace` and the page.
 

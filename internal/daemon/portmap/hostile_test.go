@@ -83,7 +83,13 @@ func TestADowngradeKeepsThePCPHandleForDeletion(t *testing.T) {
 		}
 	})
 	rec := record(t)
-	if _, err := client(gw).Map(context.Background(), 7423, time.Hour, nil, noteTo(rec)); err == nil {
+	// The version answer is held until the tries run out, and a try that
+	// ends before the fake's goroutine has answered counts as no answer at
+	// all, which lets the handle go. Waits well past testTry keep a loaded
+	// machine from losing both tries.
+	c := client(gw)
+	c.Try = 4 * testTry
+	if _, err := c.Map(context.Background(), 7423, time.Hour, nil, noteTo(rec)); err == nil {
 		t.Fatal("mapped")
 	}
 	if held := get(t, rec); len(held) != 1 || held[0].Protocol != PCP {
