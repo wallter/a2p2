@@ -111,8 +111,9 @@ func LoadIdentity(home string) (*Identity, error) {
 // os.CreateTemp adds digits.
 const identityTemp = ".identity.key-new-"
 
-// identityLock is held while an identity is published by rename, where
-// the file system has no hard links.
+// identityLock is the file locked (flock, LockFileEx) while an identity
+// is published by rename, where the file system has no hard links. It
+// stays in the home once made.
 const identityLock = ".identity.key-lock"
 
 // linkFile is os.Link; tests replace it to play a file system without
@@ -194,31 +195,32 @@ func publishIdentity(home, path string, key *core.PrivateKey) (won bool, err err
 	return true, nil
 }
 
-// renameIdentity publishes tmp as path by rename, under identityLock, if
-// path does not exist. A lock older than a minute was left by a start
-// that stopped; it is taken over.
+// renameIdentity publishes tmp as path by rename, if path does not exist,
+// holding an exclusive lock on identityLock around the check and the
+// rename. The lock file stays in place and is never removed (removing it
+// would let two starts lock two different files); the system drops the
+// lock when its holder closes the file or stops, so a crashed start
+// leaves nothing to take over. A lock file left by an earlier version is
+// just locked again.
 func renameIdentity(home, tmp, path string) (won bool, err error) {
 	lock := filepath.Join(home, identityLock)
+	l, err := os.OpenFile(lock, os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return false, err
+	}
+	defer l.Close()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		l, err := os.OpenFile(lock, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		err := tryLockFile(l)
 		if err == nil {
-			l.Close()
 			break
 		}
-		if !errors.Is(err, os.ErrExist) {
-			return false, err
-		}
-		if st, serr := os.Lstat(lock); serr == nil && time.Since(st.ModTime()) > time.Minute {
-			_ = os.Remove(lock)
-			continue
-		}
 		if time.Now().After(deadline) {
-			return false, fmt.Errorf("%s is held by another start", lock)
+			return false, fmt.Errorf("%s is held by another start: %w", lock, err)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	defer os.Remove(lock)
+	defer unlockFile(l)
 	if _, err := os.Lstat(path); err == nil {
 		return false, nil
 	} else if !errors.Is(err, os.ErrNotExist) {
