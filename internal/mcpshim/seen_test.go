@@ -233,3 +233,60 @@ func TestATokenSurvivesADaemonRestartButNotAServerRestart(t *testing.T) {
 		t.Fatalf("after the daemon restarted: %+v", q)
 	}
 }
+
+// [D76] A server holds its last maxPending pages: of nine pages never
+// confirmed, the first token is forgotten and confirms nothing, while a
+// token still held confirms its own page; no token is given twice.
+func TestTheNinthUnconfirmedPageForgetsTheFirstToken(t *testing.T) {
+	c := startDaemon(t)
+	a := connect(t, c, "alice")
+	agentID(t, a)
+	bob := newWriter(t, c, "bob")
+	id := bob.send(localapi.SendReq{Text: "one"})
+	var toks []string
+	for range maxPending + 1 {
+		p, _ := readHeld(t, a, "")
+		if !slices.Equal(ids(p), []string{id}) || slices.Contains(toks, p.Seen) {
+			t.Fatalf("page %d: %+v (tokens so far %v)", len(toks), p, toks)
+		}
+		toks = append(toks, p.Seen)
+	}
+	if p, _ := readHeld(t, a, toks[1]); len(p.Messages) != 0 || p.Note != "" {
+		t.Fatalf("a token still held: %+v", p)
+	}
+	if p, _ := readHeld(t, a, toks[0]); p.Note != unknownSeenNote || len(p.Messages) != 0 {
+		t.Fatalf("the evicted token: %+v", p)
+	}
+	sh := &shim{}
+	seen := map[string]bool{}
+	for range 10000 {
+		tok := sh.hold(nil)
+		if seen[tok] || !seenToken.MatchString(tok) {
+			t.Fatalf("token %q given twice or malformed", tok)
+		}
+		seen[tok] = true
+	}
+}
+
+// [D76] A call refused for its arguments does not use the seen it
+// carries: the token still confirms its page afterwards.
+func TestARefusedCallKeepsItsSeenToken(t *testing.T) {
+	c := startDaemon(t)
+	a := connect(t, c, "alice")
+	agentID(t, a)
+	bob := newWriter(t, c, "bob")
+	bob.send(localapi.SendReq{Text: "one"})
+	p, _ := readHeld(t, a, "")
+	for _, args := range []map[string]any{
+		{"seen": p.Seen, "fetch": strings.Repeat("a", 64), "peek": true},
+		{"seen": p.Seen, "wait_seconds": 31},
+		{"seen": p.Seen, "max_bytes": 100},
+	} {
+		if _, isErr := call(t, a, "inbox", args); !isErr {
+			t.Fatalf("%v was not refused", args)
+		}
+	}
+	if q, _ := readHeld(t, a, p.Seen); len(q.Messages) != 0 || q.Note != "" {
+		t.Fatalf("the token after refused calls: %+v", q)
+	}
+}

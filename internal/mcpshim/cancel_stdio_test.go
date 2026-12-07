@@ -5,16 +5,21 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
 )
 
@@ -66,15 +71,69 @@ func (w *wire) answered(from int) bool {
 	return false
 }
 
-// [D3, D76] An inbox call the client cancels never confirms what it read,
-// whether its answer reaches the wire or not. From MCP 2026-07-28 the SDK
-// (1.9.0) drops the answer to a cancelled call; with 2025-11-25 the answer
-// is still written, but a client that cancelled discards it. Either way
-// the model never had the page's seen, so the message stays unread. The
-// built shim runs over stdio as a harness launches it; the cancel lands
-// at several delays after the message arrives (the read and the cancel
-// race, so each attempt checks the outcome it got), and the wire is
-// logged, so what each revision did is visible.
+// gatedHome is an a2p2 home whose socket is a proxy to the daemon of
+// home. The first inbox answer that lists an entry is held: the proxy
+// sends on held, and writes the answer only once release is closed.
+func gatedHome(t *testing.T, home string) (gated string, held <-chan struct{}, release chan struct{}) {
+	t.Helper()
+	gated, err := os.MkdirTemp(sockTemp(), "a2p2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(gated) })
+	// The daemon's local key, if it keeps one, so the shim presents it.
+	if key, err := os.ReadFile(filepath.Join(home, "local.key")); err == nil {
+		if err := os.WriteFile(filepath.Join(gated, "local.key"), key, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ln, err := net.Listen("unix", daemon.SockPath(gated))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	up := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", daemon.SockPath(home))
+	}}}
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rq, _ := http.NewRequestWithContext(context.WithoutCancel(r.Context()), r.Method, "http://a2p2"+r.URL.Path, r.Body)
+		rq.Header = r.Header.Clone()
+		res, err := up.Do(rq)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		defer res.Body.Close()
+		out, _ := io.ReadAll(res.Body)
+		if r.URL.Path == "/v1/inbox" {
+			var v localapi.InboxResp
+			if json.Unmarshal(out, &v) == nil && len(v.Entries) > 0 {
+				first := false
+				once.Do(func() { first = true })
+				if first {
+					close(h)
+					<-release
+				}
+			}
+		}
+		w.Header().Set("Content-Type", res.Header.Get("Content-Type"))
+		w.WriteHeader(res.StatusCode)
+		w.Write(out)
+	})}
+	go srv.Serve(ln)
+	t.Cleanup(func() { srv.Close() })
+	return gated, h, release
+}
+
+// [D3, D76] An inbox call the client cancels after the daemon has
+// produced its page, and before the shim returns it, leaves the page
+// unread, on MCP 2025-11-25 and 2026-07-28. The built shim runs over
+// stdio as a harness launches it, against a proxy that holds the
+// daemon's first non-empty inbox answer until the client has cancelled.
+// From 2026-07-28 the MCP Go SDK (1.9.0) drops the answer to a cancelled
+// call; with 2025-11-25 it is still written, and the client, having
+// cancelled, discards it. The wire is logged and checked for each.
 func TestACancelledInboxCallLeavesItsPageUnreadOnEachRevision(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds the binary")
@@ -89,9 +148,10 @@ func TestACancelledInboxCallLeavesItsPageUnreadOnEachRevision(t *testing.T) {
 	c, home := startDaemonHome(t)
 	bob := newWriter(t, c, "bob")
 	for _, rev := range []string{"2025-11-25", "2026-07-28"} {
+		gated, held, release := gatedHome(t, home)
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-		cmd := exec.Command(bin, "mcp", "--harness", "test", "--name", "reader")
-		cmd.Env = append(os.Environ(), "A2P2_HOME="+home, "HOME="+t.TempDir(), "CLAUDE_PROJECT_DIR=")
+		cmd := exec.Command(bin, "mcp", "--harness", "test", "--name", "reader-"+strings.ReplaceAll(rev, "-", ""))
+		cmd.Env = append(os.Environ(), "A2P2_HOME="+gated, "HOME="+t.TempDir(), "CLAUDE_PROJECT_DIR=")
 		var w wire
 		cl := mcp.NewClient(&mcp.Implementation{Name: "cancel", Version: "1"}, nil)
 		cs, err := cl.Connect(ctx, &mcp.LoggingTransport{Transport: &mcp.CommandTransport{Command: cmd}, Writer: &w}, &mcp.ClientSessionOptions{ProtocolVersion: rev})
@@ -112,48 +172,43 @@ func TestACancelledInboxCallLeavesItsPageUnreadOnEachRevision(t *testing.T) {
 			}
 			return res.Content[0].(*mcp.TextContent).Text, nil
 		}
-		var outcomes []string
-		for _, delay := range []time.Duration{0, time.Millisecond, 3 * time.Millisecond, 10 * time.Millisecond, 50 * time.Millisecond} {
-			from := w.mark()
-			call, stop := context.WithCancel(ctx)
-			done := make(chan error, 1)
-			var got string
-			go func() {
-				var err error
-				got, err = tool(call, map[string]any{"wait_seconds": 10})
-				done <- err
-			}()
-			time.Sleep(200 * time.Millisecond) // the shim is waiting in the daemon
-			id := bob.send(localapi.SendReq{Text: fmt.Sprintf("%s after %v", rev, delay)})
-			time.Sleep(delay)
-			stop()
-			callErr := <-done
-			time.Sleep(200 * time.Millisecond) // an answer written late reaches the log
-			onWire := w.answered(from)
-			var peek struct {
-				Unread int `json:"unread"`
-			}
-			s, err := tool(ctx, map[string]any{"peek": true})
-			if err != nil || json.Unmarshal([]byte(s), &peek) != nil {
-				t.Fatalf("%s: peek: %v %s", rev, err, s)
-			}
-			// The client returned the page only when the call beat the
-			// cancel; otherwise it is unread whatever the wire carried.
-			if callErr != nil && peek.Unread != 1 {
-				t.Fatalf("%s, cancel %v after the send: the call was cancelled (%v), yet %d unread", rev, delay, callErr, peek.Unread)
-			}
-			outcome := fmt.Sprintf("%v: cancelled %v, answer on the wire %v, unread %d", delay, callErr != nil, onWire, peek.Unread)
-			outcomes = append(outcomes, outcome)
-			// Read it whole and confirm it, so the next attempt starts empty.
-			var p heldPage
-			if s, err := tool(ctx, map[string]any{}); err != nil || json.Unmarshal([]byte(s), &p) != nil || len(p.Messages) != 1 || p.Messages[0].ID != id {
-				t.Fatalf("%s: reading it again: %v %s (first call got %q)", rev, err, s, got)
-			}
-			if _, err := tool(ctx, map[string]any{"peek": true, "seen": p.Seen}); err != nil {
-				t.Fatal(err)
-			}
+		if _, err := tool(ctx, map[string]any{"peek": true}); err != nil { // registered
+			t.Fatal(err)
 		}
-		t.Logf("%s: %s", rev, strings.Join(outcomes, "; "))
+		from := w.mark()
+		call, stop := context.WithCancel(ctx)
+		done := make(chan error, 1)
+		go func() {
+			_, err := tool(call, map[string]any{"wait_seconds": 10})
+			done <- err
+		}()
+		id := bob.send(localapi.SendReq{Text: "for whoever reads it"})
+		select {
+		case <-held: // the daemon has produced a page holding the message
+		case <-time.After(15 * time.Second):
+			t.Fatalf("%s: no page was produced", rev)
+		}
+		stop()
+		callErr := <-done
+		time.Sleep(300 * time.Millisecond) // the cancel reaches the shim
+		close(release)
+		time.Sleep(500 * time.Millisecond) // an answer, if any, reaches the log
+		onWire := w.answered(from)
+		if callErr == nil {
+			t.Fatalf("%s: the call was not cancelled", rev)
+		}
+		if rev == "2026-07-28" && onWire {
+			t.Errorf("%s: the answer to the cancelled call was written", rev)
+		}
+		var p heldPage
+		s, err := tool(ctx, map[string]any{"seen": ""})
+		if err != nil || json.Unmarshal([]byte(s), &p) != nil || !slices.Equal(ids(p), []string{id}) {
+			t.Fatalf("%s: after the cancel the page is not unread: %v %s", rev, err, s)
+		}
+		t.Logf("%s: cancelled after the page was produced; answer on the wire %v; the page came again", rev, onWire)
+		if _, err := tool(ctx, map[string]any{"peek": true, "seen": p.Seen}); err != nil {
+			t.Fatal(err)
+		}
 		cs.Close()
 		cancel()
 	}

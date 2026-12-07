@@ -255,6 +255,11 @@ type (
 		Levels   []RoomLevel `json:"levels,omitempty"`
 		// Ceiling: the ceiling applied, as asked (InboxReq.Ceiling).
 		Ceiling int `json:"ceiling,omitempty"`
+		// SeenToken: this page was measured with room for a seen token
+		// (ToolInbox.Seen, D76), so the shim may hold its confirmation
+		// until the model passes the token back. Absent from a daemon
+		// before inbox_seen, whose page the shim confirms as returned.
+		SeenToken bool `json:"seen_token,omitempty"`
 	}
 	Entries struct {
 		Entries []Entry `json:"entries"`
@@ -1112,6 +1117,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			out.MaxBytes = r.MaxBytes
 			if r.MaxBytes != 0 {
 				out.Ceiling = r.Ceiling // applied only with a budget
+				out.SeenToken = true    // ToolInboxSize counts the token
 			}
 		}
 		for _, w := range v.Waiting {

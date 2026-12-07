@@ -8,7 +8,7 @@ package mcpshim
 import (
 	"context"
 	"crypto/rand"
-	"encoding/hex"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -61,13 +61,13 @@ type shim struct {
 	// when not known (inlineCap); floored: its limit is below the floor.
 	inline  int
 	floored bool
-	// seenTok: the daemon listed inbox_seen (seenDaemon). pending holds
-	// the pages returned and not yet confirmed, by seen token, oldest
-	// first in order (D76).
-	seenTok bool
+	// pending holds the pages returned and not yet confirmed, by seen
+	// token, oldest first in order; tokens counts up from a random start,
+	// so no token is given twice in a process (D76).
 	pendMu  sync.Mutex
 	pending map[string][]localapi.SeenEntry
 	order   []string
+	tokens  uint64
 }
 
 // personHarness refuses the harness name of the person's own path: an
@@ -898,13 +898,22 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 	if in.Seen != "" && !seenToken.MatchString(in.Seen) {
 		return "", inputError("seen is the seen of an earlier inbox result, as it was given")
 	}
+	if in.Fetch != "" && (in.Thread != "" || in.Recent > 0 || in.Skipped || in.Peek || in.Level != "") {
+		return "", inputError("fetch goes alone, or with room and wait_seconds")
+	}
 	// The model passed back a page's token: it read that result to its
-	// end, so the page is confirmed now, before anything else is read.
-	unknown := in.Seen != "" && !sh.confirm(ctx, in.Seen)
-	if in.Fetch != "" {
-		if in.Thread != "" || in.Recent > 0 || in.Skipped || in.Peek || in.Level != "" {
-			return "", inputError("fetch goes alone, or with room and wait_seconds")
+	// end, so the page is confirmed now, once every argument has been
+	// checked and before anything else is read. A confirmation that
+	// fails refuses the call and keeps the token for a retry.
+	unknown := false
+	if in.Seen != "" {
+		known, err := sh.confirm(ctx, in.Seen)
+		if err != nil {
+			return "", err
 		}
+		unknown = !known
+	}
+	if in.Fetch != "" {
 		return sh.fetch(ctx, in.Room, in.Fetch, in.WaitSeconds)
 	}
 	// A read sets its level in the daemon's inbox call, which checks the
@@ -1197,10 +1206,11 @@ func (sh *shim) read(ctx context.Context, in inboxIn, levels []localapi.RoomLeve
 	for _, e := range res.Entries {
 		page = append(page, localapi.SeenEntry{Key: e.Key, Version: e.Version})
 	}
-	if len(page) > 0 && !old && sh.seenDaemon(ctx) {
+	if len(page) > 0 && res.SeenToken {
 		// Held until the model passes the token back (D76): a result the
 		// harness cuts, sets aside or drops is not confirmed, and its
-		// messages come again. The daemon measured the page with a token.
+		// messages come again. The daemon said it measured this page
+		// with a token, so the token never takes it over its budget.
 		again := sh.offeredBefore(page)
 		out.Seen = sh.hold(page)
 		switch {
@@ -1211,8 +1221,8 @@ func (sh *shim) read(ctx context.Context, in inboxIn, levels []localapi.RoomLeve
 			note = fmt.Sprintf(againNote, again)
 		}
 	} else if len(page) > 0 {
-		// A daemon that does not measure the token: confirmed as it is
-		// returned, as before D76.
+		// A daemon whose answer does not say it measured the token
+		// (before inbox_seen): confirmed as it is returned, as before D76.
 		seen := localapi.SeenReq{Agent: agent, Entries: page}
 		confirmed := 0
 		var sr localapi.SeenResp
@@ -1301,40 +1311,21 @@ const maxPending = 8
 // seenToken is the form of a seen token (hold).
 var seenToken = regexp.MustCompile(`^[0-9a-f]{10}$`)
 
-// seenDaemon says whether the daemon measures an inbox page with its seen
-// token (localapi.FeatureInboxSeen), as ceilingDaemon does for the
-// ceiling. Without it a page is confirmed as it is returned, as before
-// D76, so that the token never takes a result over its budget.
-func (sh *shim) seenDaemon(ctx context.Context) bool {
-	sh.selfMu.Lock()
-	ok := sh.seenTok
-	sh.selfMu.Unlock()
-	if ok {
-		return true
-	}
-	st, err := sh.status(ctx)
-	if err != nil {
-		slog.Warn("reading the daemon's features failed; confirming the page as it is returned", "err", err)
-		return false
-	}
-	ok = slices.Contains(st.Features, localapi.FeatureInboxSeen)
-	sh.selfMu.Lock()
-	sh.seenTok = ok
-	sh.selfMu.Unlock()
-	return ok
-}
-
 // hold remembers page, the keys and versions an inbox result listed, and
 // returns the token that confirms it (localapi.ToolSeenLen characters).
 func (sh *shim) hold(page []localapi.SeenEntry) string {
-	b := make([]byte, localapi.ToolSeenLen/2)
-	_, _ = rand.Read(b)
-	tok := hex.EncodeToString(b)
 	sh.pendMu.Lock()
 	defer sh.pendMu.Unlock()
 	if sh.pending == nil {
 		sh.pending = map[string][]localapi.SeenEntry{}
+		var b [8]byte
+		_, _ = rand.Read(b[:])
+		sh.tokens = binary.BigEndian.Uint64(b[:])
 	}
+	// ToolSeenLen hex digits: a counter, so that no two pages of this
+	// process share a token (it wraps only after 2^40 pages).
+	sh.tokens++
+	tok := fmt.Sprintf("%0*x", localapi.ToolSeenLen, sh.tokens&(1<<(4*localapi.ToolSeenLen)-1))
 	sh.pending[tok] = page
 	sh.order = append(sh.order, tok)
 	for len(sh.order) > maxPending {
@@ -1364,28 +1355,28 @@ func (sh *shim) offeredBefore(page []localapi.SeenEntry) int {
 	return n
 }
 
-// confirm marks seen the page tok stands for, and forgets it. It reports
+// confirm marks seen the page tok stands for, and forgets it. known is
 // false when tok is not a page this server holds. What the daemon does
 // not confirm (a version changed since, a room set aside) stays unread
-// and comes again; a page whose confirmation failed is kept, so that the
-// token can be passed again.
-func (sh *shim) confirm(ctx context.Context, tok string) bool {
+// and comes again. When the confirmation fails the page is kept, so that
+// the token can be passed again, and the error is returned.
+func (sh *shim) confirm(ctx context.Context, tok string) (known bool, err error) {
 	sh.pendMu.Lock()
 	page, ok := sh.pending[tok]
 	sh.pendMu.Unlock()
 	if !ok {
-		return false
+		return false, nil
 	}
-	err := sh.call(ctx, func(agent string) error {
+	err = sh.call(ctx, func(agent string) error {
 		return sh.c.Call(ctx, "seen", localapi.SeenReq{Agent: agent, Entries: page}, nil)
 	})
 	if err != nil {
 		slog.Warn("marking messages seen failed", "err", err)
-		return true
+		return true, err
 	}
 	sh.pendMu.Lock()
 	defer sh.pendMu.Unlock()
 	delete(sh.pending, tok)
 	sh.order = slices.DeleteFunc(sh.order, func(t string) bool { return t == tok })
-	return true
+	return true, nil
 }

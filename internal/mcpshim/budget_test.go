@@ -710,14 +710,17 @@ func TestMoreCountsEveryEntryTheReadLeavesUnread(t *testing.T) {
 		return status, b
 	})
 	f := connect(t, failing, "alice")
+	// The page's seen is passed back and fails: the call is refused, the
+	// page stays unread, and the token is kept, so a retry may pass it
+	// again (more counts one of bob's, and alice's last decision, whose
+	// page a has not confirmed yet).
+	p, _ := readPage(t, f, map[string]any{"limit": 2, "seen": ""})
+	if len(p.Messages) != 2 || p.MarkedSeen || p.More != 2 || p.Seen == "" {
+		t.Fatalf("a page held for its seen: %d, marked %v, more %d", len(p.Messages), p.MarkedSeen, p.More)
+	}
 	for range 2 {
-		// The second read passes the first's seen, which fails: the page
-		// comes again whole, and more still counts what it left out (one
-		// of bob's, and alice's last decision, whose page a has not
-		// confirmed yet).
-		p, _ := readPage(t, f, map[string]any{"limit": 2})
-		if len(p.Messages) != 2 || p.MarkedSeen || p.More != 2 || p.Seen == "" {
-			t.Fatalf("a page whose seen failed: %d, marked %v, more %d", len(p.Messages), p.MarkedSeen, p.More)
+		if r := refusal(t, f, "inbox", map[string]any{"limit": 2, "seen": p.Seen}); !strings.Contains(r.Error, "injected") {
+			t.Fatalf("a seen that failed: %+v", r)
 		}
 	}
 	for want := 1; want >= 0; want-- {

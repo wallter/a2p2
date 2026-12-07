@@ -3885,10 +3885,13 @@ fixed now.
   and `thread` (PROTOCOL section 6).
 - **Sizes still hold.** The daemon measures a page with a token
   placeholder of the same length (`localapi.ToolInboxSize`), so D70's
-  budget and D74's cap count the token, and lists `inbox_seen` in its
-  status. Against a daemon without it (0.4.0 and earlier) the server
-  confirms as it returns, as before, until `a2p2 stop` starts the new
-  daemon: there the token would take a result over its budget.
+  budget and D74's cap count the token, and says so in each inbox answer
+  (`seen_token`; status lists `inbox_seen` too). The server chooses per
+  answer, never from a cached capability or a status lookup: an answer
+  without it (0.4.0 and earlier, or a daemon replaced by one mid-session)
+  is confirmed as it returns, as before, since there the token would take
+  a result over its budget. (Changed in review: the first version asked
+  status, and confirmed eagerly when status could not be read.)
 - **Mechanism, not policy.** The daemon is unchanged: Seen was always a
   separate step, and a page not confirmed was always offered again. Only
   when the server calls Seen changes, so the delivery model needs no
@@ -3905,7 +3908,10 @@ fixed now.
 - **Restarts and sessions.** The tokens live in the server process. A
   daemon restart keeps the receipts a token needs, so the token still
   confirms. A server restart (a new or resumed harness session) forgets
-  its tokens; what they stood for comes again, once, with a note. Two
+  its tokens: what they stood for stays unread until a later page is
+  confirmed, and may come more than once. The new server cannot tell it
+  is a repeat; its note that a token is unknown comes only when the old
+  token is passed and the note fits. Two
   sessions of one label share one reading state but hold their own
   tokens: each is shown a page neither confirmed, and once one confirms
   it the other is not shown it again. A server holds its last 8

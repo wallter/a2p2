@@ -475,6 +475,9 @@ func TestUnderClaudeCodeADaemonWithoutTheCeilingReadsAsToday(t *testing.T) {
 		}
 		return b
 	}, func(path string, status int, b []byte) (int, []byte) {
+		if status == http.StatusOK && path == "/v1/inbox" {
+			b = strip(b, "seen_token") // 0.3.0 does not measure the token (D76)
+		}
 		if status == http.StatusOK && path == "/v1/status" {
 			var m map[string]any
 			json.Unmarshal(b, &m)
@@ -503,6 +506,9 @@ func downgradable(t *testing.T, home string, down *atomic.Bool) *localapi.Client
 		}
 		return b
 	}, func(path string, status int, b []byte) (int, []byte) {
+		if down.Load() && status == http.StatusOK && path == "/v1/inbox" {
+			b = strip(b, "seen_token") // 0.3.0 does not measure the token (D76)
+		}
 		if down.Load() && status == http.StatusOK && path == "/v1/status" {
 			var m map[string]any
 			json.Unmarshal(b, &m)

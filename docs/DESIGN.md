@@ -863,9 +863,14 @@ it. So a result the harness cuts (the token is the last field), sets
 aside in a file the model does not read, or drops, a call the client
 cancelled, a server killed after the read, and a model that never reads
 the result all leave the messages unread. The daemon measures a page
-with a token placeholder (`localapi.ToolInboxSize`) and lists
-`inbox_seen` in its status; against a daemon without it the server
-confirms as before, so the token never takes a result over its budget.
+with a token placeholder (`localapi.ToolInboxSize`) and says so in each
+inbox answer (`seen_token`); the server holds a page only on that answer,
+never on a cached capability, so a daemon replaced by an older one
+mid-session gets its pages confirmed as before and the token never takes
+a result over its budget. A call whose arguments are refused does not use
+its token; a confirmation that fails refuses the call and keeps the token
+for a retry; tokens count up from a random start, so none is given twice
+in a process.
 A cancelled call is covered on both MCP revisions: from 2026-07-28 the
 MCP Go SDK (1.9.0) drops the answer to a call the client cancelled, and
 with 2025-11-25 it still writes it, but a client that cancelled
@@ -881,7 +886,9 @@ confirms only the version shown. Two sessions of one label each hold
 their own tokens over the one reading state: both are shown a page
 neither confirmed, and once one confirms it the other is not shown it
 again. A daemon restart keeps the receipts a token needs; a server
-restart forgets its tokens, and what they stood for comes again.
+restart forgets its tokens: what they stood for stays unread until a
+read is confirmed, and may come more than once; the note that a token is
+unknown comes only when the old token is passed and the note fits.
 
 A level change runs in one transaction: every message held then that the
 old level kept out and the new one lets in, and that the agent has not
