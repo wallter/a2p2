@@ -3841,3 +3841,214 @@ environment whether it was set in the shell or in the project's
 **Revisit if** a result is measured at more tokens than bytes, Claude
 Code changes its limit or how it counts, another harness's limit becomes
 known, or the acknowledgement token is built.
+
+## D75. Wire version 3: composite post-quantum signatures, a hybrid key exchange and SHA-384 (2026-12-07)
+
+Until now a machine's identity was one Ed25519 key: the node id was its
+public key, it signed every record and log entry, and it was the TLS
+certificate key. Ids, digests and file hashes were SHA-256, ids cut to
+16 bytes. TLS 1.3 took Go's defaults: X25519MLKEM768 first, and
+AES-128-GCM where the hardware has AES.
+
+**The threat.** A quantum computer able to run Shor's algorithm would
+forge every Ed25519 signature and recover every X25519 key. Signed logs
+are kept and passed on for as long as a room lives, and recorded traffic
+can be decrypted later ("harvest now, decrypt later"), so the time to
+move is before such a machine exists.
+
+**What prompted it.** On 2026-12-02 the NSA published advisory
+PP-26-4956, "Immediate Actions to Push Toward Post-Quantum", pointing at
+CNSA 2.0: ML-KEM-1024 for key establishment, ML-DSA-87 for signatures,
+AES-256, SHA-384 or SHA-512. It lists EdDSA among the algorithms to
+retire and allows a hybrid TLS key exchange per the IETF hybrid design
+(SecP384r1MLKEM1024). Separately, on 2026-11-30, lattice cryptanalysis
+papers gave a quantum attack on Module-LWE, the problem under both ML-KEM
+and ML-DSA. The attack is far from practical ("galactic"), but a
+cryptographers' review group expects improvements and recommends hybrids
+whose halves rest on different mathematics. No comparable result exists
+against elliptic curves, SHA-2 or AES. So neither a lattice scheme alone
+nor an elliptic curve alone is enough: each half covers the other's
+failure. a2p2 has no users; breaking changes are approved (owner,
+2026-11-27), and this one breaks every machine.
+
+**The owner's decisions (2026-12-07).**
+
+1. **Record and log-entry signatures are composite: ML-DSA-87 and ECDSA
+   P-384, both required.** A signature with one good half and one bad
+   half is refused `bad_signature`. Built on Go 1.27's `crypto/mldsa`
+   and `crypto/ecdsa`: no new dependency. The construction is RFC 10073
+   (formerly draft-ietf-lamps-pq-composite-sigs, confirmed at version 19
+   and its RFC on 2026-12-07), combination MLDSA87-ECDSA-P384-SHA512:
+   M' = `"CompositeAlgorithmSignatures2025"` ‖ `"COMPSIG-MLDSA87-ECDSA-P384-SHA512"`
+   ‖ len(ctx) ‖ ctx ‖ SHA-512(message); ML-DSA-87 signs M' with the label
+   as its context string; ECDSA P-384 signs SHA-384(M'). a2p2 passes its
+   domain (`a2p2 record v3`, `a2p2 entry v3`) as ctx, so a record's
+   signature can never stand for an entry's. **One deviation**, as the
+   owner asked: the ECDSA half is the fixed 96 bytes r ‖ s, not DER, so a
+   signature is always 4,723 bytes and S3 checks an exact length. The
+   public key is RFC 10073's: ML-DSA-87 key ‖ uncompressed P-384 point.
+   Both halves are always computed and checked; there is no early exit
+   that would show which half failed. The two halves are not bound to
+   each other beyond signing the same M': two valid signatures of one
+   header can trade halves and still verify (vector
+   `record-signature-halves-mixed`). That is RFC 10073's property too; it
+   gives an attacker nothing, since ids hash the header, not the
+   signature, and each half needs its private key.
+2. **TLS key exchange: SecP384r1MLKEM1024 only, TLS 1.3 only.** Both ends
+   are always a2p2, so there is no fallback group: `CurvePreferences` has
+   that one group on both sides and a peer offering anything else gets
+   no handshake.
+3. **TLS machine certificates: ML-DSA-87.** Go's TLS cannot carry a
+   composite certificate. The certificate is self-signed by the ML-DSA-87
+   half, which also signs the handshake, and its one URI subject
+   alternative name `a2p2:p384:<194 lowercase hex>` names the P-384 half,
+   inside the signed part. The node id is the hash of both, so it is
+   still worked out from the connection, never from a request field.
+
+**Defaults chosen here (each the agent's, recorded for review).**
+
+4. **SHA-384 for every protocol hash.** Content hashes are full SHA-384,
+   96 hex: a body, a file, a manifest, a digest, a sum, a join preview's
+   terms, the invite secret's hash, the send terms. Ids that were cut
+   become 32 bytes of SHA-384 with a domain, 64 hex, so every pin and id
+   has 256-bit second-preimage resistance, about 128 bits against a
+   quantum (Grover) search, where v2's 128-bit ids left 64: node id,
+   record id, entry id. The node id
+   is the first 32 bytes of SHA-384(`"a2p2 node v3"` ‖ 0x00 ‖ ML-DSA-87
+   key (2,592 bytes) ‖ P-384 point (97 bytes)); both lengths are fixed,
+   so the encoding is unambiguous. It keeps its 64-hex form, so every
+   field, path and display that holds one keeps its length. The room id
+   stays 128 random bits (a name, not a pin) and the epoch 64.
+5. **AES-256-GCM only on the peer link.** crypto/tls offers no setting
+   for TLS 1.3 suites. Its two default lists, `defaultCipherSuitesTLS13`
+   and `defaultCipherSuitesTLS13NoAES`, carry push `go:linkname` markers
+   (go.dev/issue/67401); `internal/peer` pulls both and sets each to
+   `TLS_AES_256_GCM_SHA384` in `init`. **This works on Go 1.27.4**:
+   `TestTheLinkNegotiatesAES256AndTheHybridKEM` checks the two variables,
+   then a real handshake, and also that a client left at Go's defaults
+   gets only AES-256-GCM from an a2p2 server. Every handshake is checked
+   again on both sides in `VerifyConnection` (`checkLink`): TLS 1.3,
+   `TLS_AES_256_GCM_SHA384`, `SecP384r1MLKEM1024`, an ML-DSA-87 peer key;
+   anything else fails the handshake. So if a Go release ignores the
+   override, links fail closed and the test says why, rather than falling
+   back to AES-128. The override is process-wide: any other TLS 1.3
+   connection the binary makes offers AES-256-GCM only, which every
+   mainstream TLS 1.3 server supports. Under a FIPS 140-3 mode Go uses
+   its own FIPS list instead; not supported here.
+6. **Keys travel in the log, not in headers.** An ML-DSA-87 key is 2,592
+   bytes and a signature 4,627; a key in every record header would more
+   than double each record. Records and entries carry the author's node
+   id only. The `create` entry carries its creator's composite key, and
+   every `add` and `admin` carries its target's (field `key`), checked on
+   parse to hash to that node id (S7). Every member was admitted by a
+   grant or created the room, so the room's log holds every key a record
+   check needs; an entry is checked under the key its author was given in
+   an earlier entry of the same log, which log order (causal) delivers
+   first, or, for a create, its own. Because a key is checked against
+   the node id it hashes to, a key read from any entry, even one not yet
+   verified, can be trusted for that node and no other; a verifier builds
+   its lookup from all of them. A machine also learns a key from a
+   verified TLS handshake (the certificate's two halves): that is how an
+   admin learns the key of a joiner it has never seen in a log, which its
+   `add` must carry. A key unknown when it is needed is refused
+   `unknown_key` (G1), not `bad_signature`. `remove` carries no key.
+7. **The invite token keeps a 128-bit secret and gets a 256-bit
+   fingerprint.** The secret is checked online only, by the admin's
+   machine, under a rate limit, is used once and expires in 30 minutes:
+   an attacker has at most a few thousand guesses at 2^128, and a quantum
+   computer cannot run Grover against a remote rate-limited oracle any
+   faster than a classical one. The fingerprint pins the admin's key
+   offline, where a 128-bit second preimage would fall to Grover in
+   2^64; it is now the admin's whole node id (which is already a
+   domain-separated SHA-384 of its key), 256 bits. The token grows from
+   52 to 78 code characters (26 + 52, the fingerprint's last character
+   holding 4 zero pad bits), in groups of four with a last group of two.
+8. **Wire version 3.** `v` is 3 in records, entries, pulls, joins and
+   dial-backs; the domains are `a2p2 record v3`, `a2p2 entry v3`,
+   `a2p2 node v3`, `a2p2 digest v3`, `a2p2 sum v3`, `a2p2 join preview 3`;
+   the peer paths are `/p/v3/join`, `/p/v3/pull`, `/p/v3/dialback` and
+   `/p/v3/file/`. A version 2 machine fails the handshake (Ed25519
+   certificate, X25519MLKEM768) and never reaches a route. A home made
+   by a2p2 0.4 or earlier is refused at start with a message saying to
+   move it aside, and nothing in it is changed: an `identity.key` that
+   holds a 64-hex Ed25519 seed, or an `a2p2.db` with no `identity.key`.
+   Nothing is converted: an Ed25519 key cannot sign v3 records, and the
+   signed logs of a v2 room cannot be re-signed by anyone but their
+   authors.
+9. **Limits recomputed.** See the table below; PROTOCOL 1, 2, 3, 4.6 and
+   5.3 carry the arithmetic.
+
+**Sizes.**
+
+| Item | v2 | v3 |
+|---|---|---|
+| Public key | 32 B | 2,689 B (ML-DSA-87 2,592 + P-384 97); 3,588 Base64 characters |
+| Signature | 64 B | 4,723 B (4,627 + 96); 6,300 Base64 characters |
+| Private key file | 64 hex | header line and 160 hex (32-byte ML-DSA seed, 48-byte P-384 scalar) |
+| Node id | 64 hex (the key) | 64 hex (32 bytes of SHA-384) |
+| Record and entry id | 32 hex | 64 hex |
+| Body, file, manifest hash | 64 hex | 96 hex |
+| Key fingerprint (token) | 128 bits | 256 bits (the node id) |
+| Token code | 52 characters | 78 characters |
+| Header limit | 4,096 B; 8,192 at `seq` 1 | 4,608 B; 12,288 at `seq` 1 |
+| Entry limit | 16,384 B | 32,768 B |
+| Pull request / response | 1 MiB / 4 MiB | 4 MiB / 8 MiB |
+| Join page / answer read | 3 MiB / 8 MiB | 8 MiB / 12 MiB |
+| Smallest record on the wire | about 0.5 KB | about 7 KB |
+
+The header limits grow by what the longer ids take: `prev`, `ref`,
+`parent`, `thread` and each link id are 32 hex longer, `body` and `files`
+32 longer; 512 bytes cover a reply with a file, and 100 links of
+`{"epoch","seq","id"}` at 115 bytes each fit 12,288. The entry limit
+keeps v2's capacity: an `add` with `from` at 25 authors of 16 heads
+filled 16,384 bytes at 32-hex ids; at 64-hex ids that is 28,500 bytes,
+plus the 3,588-byte key and the fixed fields. A typical record's wire
+object is about 7.5 KB (a 700-byte header and 200 bytes of text, in
+Base64, and the 6,300-character signature), so 512 of them, a full page
+or offer, are about 3.8 MB: a request of 4 MiB carries a full offer, a
+response of 8 MiB a full page with its detail and log. Records at the
+section 1 limits (44.6 KB each) are cut by bytes, as before.
+
+**Speed.** Measured with `go test -bench` in `internal/core` on the
+development machine (Apple silicon, darwin/arm64, Go 1.27.4): signing a
+record about 0.96 ms, verifying one about 0.74 ms, parsing a public key
+about 9 µs. Ed25519 took tens of microseconds for each. A pull page of
+512 records now costs about 0.4 s of verification; a send about 1 ms of
+signing. The P-384 half is most of the cost.
+
+**What is not changed, and why.** Room ids stay 128 random bits and
+epochs 64: they are names, not pins, and collisions are checked where it
+matters. The invite secret stays 128 bits (default 7). The manifest's
+`salt` stays 16 random bytes: it hides a list of files from guessing,
+which Grover does not help with at that size against SHA-384. The local
+API and its socket are unchanged: they never leave the machine. The web
+page's session code and the CLI's login use SHA-256 today (`internal/web`)
+for local, short-lived values; stage 2 moves them for uniformity, not
+for strength.
+
+**Open items.**
+
+- The link authenticates with ML-DSA-87 alone: the handshake does not
+  prove possession of the P-384 half, which the certificate only names.
+  A break of ML-DSA alone would let an attacker pass a victim's node id
+  on the link (but not forge its records or entries, which need both
+  halves). A channel-bound P-384 signature over a TLS exporter value, in
+  the first request, would close this; not built.
+- Keys learned from join handshakes are kept in memory only, at most
+  4,096; a keys table (an appended migration) is stage 2's choice, as is
+  a per-room key cache instead of rebuilding the lookup from the log for
+  each batch.
+- The stored log and records are re-verified at load from the log in
+  memory; a store-level check that refuses a v2 database by its schema
+  (rather than by the key file beside it) is stage 2's.
+- ECDSA signatures are accepted with high or low s; both halves are
+  randomized (hedged), so signatures are not unique anyway and no id
+  depends on them.
+- Stage 2 finishes the change: `internal/node` behaviour and tests,
+  `store`, `localapi`, `mcpshim`, `web`, the CLI, the user-visible
+  `sha256` names, and the other documents (DESIGN, TESTING, TRACE,
+  CHANGELOG, README, the delivery model).
+
+**Revisit if** Go adds a TLS 1.3 cipher suite setting or composite
+certificates, the lattice result improves, or RFC 10073 changes its
+encoding of the ECDSA half.
