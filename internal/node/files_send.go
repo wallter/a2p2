@@ -9,7 +9,7 @@ package node
 
 import (
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -149,7 +149,7 @@ func (f *Files) RequestSend(ctx context.Context, s FileSend) (FileSendResult, er
 	for _, p := range s.Files {
 		if strings.HasPrefix(p, KeptPrefix) {
 			sha := strings.TrimPrefix(p, KeptPrefix)
-			if mf == nil || !core.ValidSHA256(sha) {
+			if mf == nil || !core.ValidSHA384(sha) {
 				return res, badFile("sha256:<hex> keeps a file of the version replaced")
 			}
 			if _, isList, ok := mf.Listed(sha); !ok || isList {
@@ -258,7 +258,7 @@ func (f *Files) RequestSend(ctx context.Context, s FileSend) (FileSendResult, er
 		if !core.ValidFileName(name) {
 			name = store.SafeName(name)
 		}
-		x := store.DraftFile{StagedFile: store.StagedFile{N: i, SHA256: placeholderSHA(i + 1), Size: sizes[i]}, Name: name}
+		x := store.DraftFile{StagedFile: store.StagedFile{N: i, SHA384: placeholderSHA(i + 1), Size: sizes[i]}, Name: name}
 		if strings.HasPrefix(p, KeptPrefix) {
 			var ref core.FileRef
 			var isList, ok bool
@@ -291,14 +291,14 @@ func (f *Files) RequestSend(ctx context.Context, s FileSend) (FileSendResult, er
 		var df store.DraftFile
 		if strings.HasPrefix(p, KeptPrefix) {
 			sha := strings.TrimPrefix(p, KeptPrefix)
-			if mf == nil || !core.ValidSHA256(sha) {
+			if mf == nil || !core.ValidSHA384(sha) {
 				return fail(badFile("sha256:<hex> keeps a file of the version replaced"))
 			}
 			ref, isList, ok := mf.Listed(sha)
 			if !ok || isList {
 				return fail(badFile("the version replaced does not list " + sha))
 			}
-			df = store.DraftFile{StagedFile: store.StagedFile{N: i, SHA256: sha, Size: ref.Size, Kept: true}, Name: ref.Name, Type: ref.Type}
+			df = store.DraftFile{StagedFile: store.StagedFile{N: i, SHA384: sha, Size: ref.Size, Kept: true}, Name: ref.Name, Type: ref.Type}
 		} else {
 			if !filepath.IsAbs(p) {
 				return fail(badFile("a file is an absolute path"))
@@ -314,10 +314,10 @@ func (f *Files) RequestSend(ctx context.Context, s FileSend) (FileSendResult, er
 			if !core.ValidFileName(name) {
 				name = store.SafeName(name)
 			}
-			df = store.DraftFile{StagedFile: store.StagedFile{N: i, SHA256: sf.SHA256, Size: sf.Size}, Path: sf.Path, Name: name,
+			df = store.DraftFile{StagedFile: store.StagedFile{N: i, SHA384: sf.SHA384, Size: sf.Size}, Path: sf.Path, Name: name,
 				Links: sf.Links}
 		}
-		if seen[df.SHA256] {
+		if seen[df.SHA384] {
 			// The same bytes again are listed once: a manifest lists each
 			// hash once, and a refusal here would tell an agent that two
 			// files it may not read are equal (F35).
@@ -329,7 +329,7 @@ func (f *Files) RequestSend(ctx context.Context, s FileSend) (FileSendResult, er
 			}
 			continue
 		}
-		seen[df.SHA256] = true
+		seen[df.SHA384] = true
 		d.Files = append(d.Files, df)
 		staged = append(staged, df.StagedFile)
 	}
@@ -357,7 +357,7 @@ func (f *Files) RequestSend(ctx context.Context, s FileSend) (FileSendResult, er
 	}
 	res = FileSendResult{Request: id, State: "waiting", Room: s.Room, To: s.To, Replaces: s.Replaces, Draft: d, Terms: q.Terms}
 	for _, x := range d.Files {
-		res.Files = append(res.Files, core.FileRef{Name: x.Name, Size: x.Size, SHA256: x.SHA256, Type: x.Type})
+		res.Files = append(res.Files, core.FileRef{Name: x.Name, Size: x.Size, SHA384: x.SHA384, Type: x.Type})
 	}
 	return res, nil
 }
@@ -365,7 +365,7 @@ func (f *Files) RequestSend(ctx context.Context, s FileSend) (FileSendResult, er
 func draftManifest(d store.SendDraft, salt string) core.Manifest {
 	m := core.Manifest{Salt: salt}
 	for _, x := range d.Files {
-		m.Files = append(m.Files, core.FileRef{Name: x.Name, Size: x.Size, SHA256: x.SHA256, Type: x.Type})
+		m.Files = append(m.Files, core.FileRef{Name: x.Name, Size: x.Size, SHA384: x.SHA384, Type: x.Type})
 	}
 	return m
 }
@@ -397,7 +397,7 @@ func memberSet(rd *store.Reader, room string) (int, string, error) {
 		}
 	}
 	sort.Strings(keys)
-	h := sha256.New()
+	h := sha512.New384()
 	h.Write([]byte("a2p2 members 1\n"))
 	for _, k := range keys {
 		h.Write([]byte(k + "\n"))
@@ -413,7 +413,7 @@ func memberSet(rd *store.Reader, room string) (int, string, error) {
 // SHA-256 [fix-files-b 5, L2]. A replacement's recipients are those of
 // the message it replaces.
 func SendTerms(room string, d store.SendDraft) string {
-	h := sha256.New()
+	h := sha512.New384()
 	put := func(s string) { h.Write([]byte(strconv.Itoa(len(s)) + ":" + s + "\n")) }
 	put("a2p2 send files 3")
 	put(room)
@@ -429,15 +429,15 @@ func SendTerms(room string, d store.SendDraft) string {
 	put(d.Parent)
 	put(d.Replaces)
 	put(d.Base)
-	put(core.SHA256Hex([]byte(d.Text)))
+	put(core.SHA384Hex([]byte(d.Text)))
 	for _, x := range d.Files {
 		path := x.Path
 		if x.Kept {
-			path = KeptPrefix + x.SHA256
+			path = KeptPrefix + x.SHA384
 		}
 		put(path)
 		put(strconv.FormatInt(x.Size, 10))
-		put(x.SHA256)
+		put(x.SHA384)
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
@@ -492,12 +492,12 @@ func (f *Files) confirmSend(ctx context.Context, q store.Request, approve bool) 
 		return decide(store.RequestFailed, "the request's terms do not match what was staged")
 	}
 	for _, x := range d.Files {
-		if !x.Kept && f.m.st.CheckStaged(q.ID, x.N, x.SHA256, x.Size) != nil {
+		if !x.Kept && f.m.st.CheckStaged(q.ID, x.N, x.SHA384, x.Size) != nil {
 			return decide(store.RequestFailed, store.ReasonSendChanged)
 		}
 		// a request staged before staging refused a2p2's own files (an
 		// older binary, up to a day before) is checked again here (F33)
-		if !x.Kept && f.m.st.StagedHomeFile(x.Path, x.SHA256) {
+		if !x.Kept && f.m.st.StagedHomeFile(x.Path, x.SHA384) {
 			return decide(store.RequestFailed, store.ReasonSendHomeFile)
 		}
 	}
@@ -527,7 +527,7 @@ func (f *Files) confirmSend(ctx context.Context, q store.Request, approve bool) 
 	for _, x := range d.Files {
 		sf.Files = append(sf.Files, x.StagedFile)
 	}
-	decideAll := f.publishDecide(q.Room, d, core.SHA256Hex(sf.Manifest))
+	decideAll := f.publishDecide(q.Room, d, core.SHA384Hex(sf.Manifest))
 	// The whole record is built and checked before a byte is copied: a
 	// send that cannot be published copies nothing [L3].
 	switch err := f.m.checkWrite(ctx, q.Room, d.Agent, decideAll); {

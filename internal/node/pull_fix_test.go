@@ -8,9 +8,7 @@ package node
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -269,7 +267,7 @@ func TestABlockedStreamDoesNotHoldBackTheOthersInItsChunk(t *testing.T) {
 	name := ""
 	for i := 0; name == ""; i++ {
 		seed := sha256.Sum256([]byte(fmt.Sprintf("rooms test c%d", i)))
-		if hex.EncodeToString(ed25519.NewKeyFromSeed(seed[:]).Public().(ed25519.PublicKey)) < a.id {
+		if derive(seed[:]).NodeID() < a.id {
 			name = fmt.Sprintf("c%d", i)
 		}
 	}
@@ -673,7 +671,7 @@ func TestKnownGapForkedStreamsLookEqualAndGiveAWrongCopyReport(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		v, err := fr.Verified()
+		v, err := fr.Verified(testKeys)
 		if err != nil {
 			t.Fatal(err)
 		}

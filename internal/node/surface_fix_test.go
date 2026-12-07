@@ -6,7 +6,6 @@ package node
 
 import (
 	"context"
-	"crypto/ed25519"
 	"database/sql"
 	"errors"
 	"os"
@@ -24,9 +23,9 @@ import (
 
 func newSurfKey(t *testing.T, b byte, net Network, tr JoinTransport, addrs []string) *surfEnv {
 	t.Helper()
-	seed := make([]byte, ed25519.SeedSize)
+	seed := make([]byte, 32)
 	seed[0] = b
-	e := &surfEnv{t: t, path: filepath.Join(t.TempDir(), "a2p2.db"), key: ed25519.NewKeyFromSeed(seed),
+	e := &surfEnv{t: t, path: filepath.Join(t.TempDir(), "a2p2.db"), key: derive(seed),
 		net: net, tr: tr, addrs: addrs}
 	e.open()
 	return e
@@ -170,8 +169,8 @@ func loadV02(t *testing.T) string {
 
 func TestV02NoticeFromASchemaOneDatabaseIsShownToAPersonOnceEver(t *testing.T) {
 	ctx := context.Background()
-	seed := make([]byte, ed25519.SeedSize)
-	e := &surfEnv{t: t, path: loadV02(t), key: ed25519.NewKeyFromSeed(seed)}
+	seed := make([]byte, 32)
+	e := &surfEnv{t: t, path: loadV02(t), key: derive(seed)}
 	e.open()
 	// An agent's status does not carry it; a person's status carries it,
 	// however often and across restarts, until a surface reports that it
@@ -266,7 +265,7 @@ func putHeaderOnly(t *testing.T, e *surfEnv, created time.Time) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, err := rec.WithoutBody().Verified()
+	v, err := rec.WithoutBody().Verified(testKeys)
 	if err != nil {
 		t.Fatal(err)
 	}

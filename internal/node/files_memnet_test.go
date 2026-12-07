@@ -50,7 +50,7 @@ func (l memFileLink) server(peer string) *Files {
 
 func (l memFileLink) GetFile(ctx context.Context, peer string, q FileGet) (*FileReply, error) {
 	l.n.mu.Lock()
-	l.n.asked = append(l.n.asked, [3]string{l.from, peer, q.SHA256})
+	l.n.asked = append(l.n.asked, [3]string{l.from, peer, q.SHA384})
 	l.n.mu.Unlock()
 	s := l.server(peer)
 	if s == nil || !l.CanDial(peer) {
@@ -74,7 +74,7 @@ func (l memFileLink) GetFile(ctx context.Context, peer string, q FileGet) (*File
 		return nil, err
 	}
 	l.n.mu.Lock()
-	l.n.served = append(l.n.served, [3]string{peer, l.from, q.SHA256})
+	l.n.served = append(l.n.served, [3]string{peer, l.from, q.SHA384})
 	l.n.mu.Unlock()
 	return &FileReply{Status: fs.Status, Total: fs.Total, Offset: fs.Offset, Length: int64(len(b)),
 		Body: io.NopCloser(bytes.NewReader(b))}, nil
@@ -95,7 +95,7 @@ func (l memFileLink) PutFile(ctx context.Context, peer string, q FilePut, body i
 		return 0, 0, err
 	}
 	l.n.mu.Lock()
-	l.n.puts = append(l.n.puts, [3]string{l.from, peer, q.SHA256})
+	l.n.puts = append(l.n.puts, [3]string{l.from, peer, q.SHA384})
 	l.n.mu.Unlock()
 	return 200, have, nil
 }
@@ -145,7 +145,7 @@ func (n *fnode) fetch(room, agent, sha string) (FetchResult, error) {
 	// Fetch returns as soon as its download ends (done, refused, or no
 	// holder to dial); the wait is the longest the local API allows, which
 	// only a real hang reaches, so a loaded machine never cuts a download.
-	r, err := n.f.Fetch(context.Background(), FetchOpts{Agent: agent, Room: room, SHA256: sha,
+	r, err := n.f.Fetch(context.Background(), FetchOpts{Agent: agent, Room: room, SHA384: sha,
 		Wait: time.Duration(core.MaxFetchWaitMS) * time.Millisecond})
 	n.f.Wait()
 	return r, err

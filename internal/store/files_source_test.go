@@ -48,7 +48,7 @@ func TestOneAuthorsUnansweredWantsReserveAtMostAQuarterOfTheRoomBudget(t *testin
 	author, other := strings.Repeat("a", 64), strings.Repeat("b", 64)
 	want := func(msg, sha, by string, size int64, capped bool) error {
 		_, err := s.IssueWant(ctx, FileWant{Room: testRoom, Msg: strings.Repeat(msg, 32), Version: strings.Repeat(msg, 32),
-			SHA256: strings.Repeat(sha, 64), Author: by, Size: size, At: time.Unix(0, 0), Capped: capped})
+			SHA384: strings.Repeat(sha, 64), Author: by, Size: size, At: time.Unix(0, 0), Capped: capped})
 		return err
 	}
 	if err := want("1", "1", author, 100, true); err != nil {
@@ -88,7 +88,7 @@ func TestWantsAnOlderBinaryReservedOverTheAuthorsShareStillLoadAndLapse(t *testi
 	at := time.Unix(1000, 0)
 	for _, x := range []string{"1", "2", "3"} {
 		if _, err := s.IssueWant(ctx, FileWant{Room: testRoom, Msg: strings.Repeat(x, 32), Version: strings.Repeat(x, 32),
-			SHA256: strings.Repeat(x, 64), Author: author, Size: 100, At: at}); err != nil {
+			SHA384: strings.Repeat(x, 64), Author: author, Size: 100, At: at}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -104,7 +104,7 @@ func TestWantsAnOlderBinaryReservedOverTheAuthorsShareStillLoadAndLapse(t *testi
 		t.Fatalf("wants %d %v", len(ws), err)
 	}
 	if _, err := s.IssueWant(ctx, FileWant{Room: testRoom, Msg: strings.Repeat("4", 32), Version: strings.Repeat("4", 32),
-		SHA256: strings.Repeat("4", 64), Author: author, Size: 1, At: at, Capped: true}); !errors.Is(err, ErrNoSpace) {
+		SHA384: strings.Repeat("4", 64), Author: author, Size: 1, At: at, Capped: true}); !errors.Is(err, ErrNoSpace) {
 		t.Fatalf("a new carry job: %v", err)
 	}
 	if _, err := s.SweepFiles(ctx, testRoom, strings.Repeat("c", 64), at.Add(core.WantLife)); err != nil {
@@ -135,7 +135,7 @@ func TestAnAuthorsUnfinishedUploadsStillCountTheirWholeSizeInItsShare(t *testing
 	}
 	want := func(i int, size int64) error {
 		msg, sha := key(i)
-		_, err := s.IssueWant(ctx, FileWant{Room: testRoom, Msg: msg, Version: msg, SHA256: sha, Author: author,
+		_, err := s.IssueWant(ctx, FileWant{Room: testRoom, Msg: msg, Version: msg, SHA384: sha, Author: author,
 			Size: size, At: time.Unix(0, 0), Capped: true})
 		return err
 	}
@@ -166,7 +166,7 @@ func TestAnAuthorsUnfinishedUploadsStillCountTheirWholeSizeInItsShare(t *testing
 		go func() {
 			defer wg.Done()
 			m, h := key(i)
-			_, _ = s.IssueWant(ctx, FileWant{Room: testRoom, Msg: m, Version: m, SHA256: h, Author: other,
+			_, _ = s.IssueWant(ctx, FileWant{Room: testRoom, Msg: m, Version: m, SHA384: h, Author: other,
 				Size: 300, At: time.Unix(0, 0), Capped: true})
 		}()
 	}
@@ -224,7 +224,7 @@ func TestAStagedFileFromTheHomeIsKnownByItsPathOrItsKeyBytes(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(home, "local.key"), []byte("local key bytes"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	other := core.SHA256Hex([]byte("other"))
+	other := core.SHA384Hex([]byte("other"))
 	for p, want := range map[string]bool{
 		dbPath:                                         true,
 		filepath.Join(home, "identity.key"):            true,
@@ -238,7 +238,7 @@ func TestAStagedFileFromTheHomeIsKnownByItsPathOrItsKeyBytes(t *testing.T) {
 			t.Errorf("StagedHomeFile(%q) = %v, want %v", p, got, want)
 		}
 	}
-	if !s.StagedHomeFile(filepath.Join(t.TempDir(), "copy.bin"), core.SHA256Hex([]byte("local key bytes"))) {
+	if !s.StagedHomeFile(filepath.Join(t.TempDir(), "copy.bin"), core.SHA384Hex([]byte("local key bytes"))) {
 		t.Error("the local key's bytes from another path were not known")
 	}
 }

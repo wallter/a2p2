@@ -9,9 +9,7 @@ package node
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -110,12 +108,12 @@ func TestTextThatExpiresBetweenBuildAndReleaseIsNotSent(t *testing.T) {
 // by author.
 func epochAuthors(t *testing.T, a *pnode, room string, counts ...int) [][]string {
 	t.Helper()
-	var keys []ed25519.PrivateKey
+	var keys []*core.PrivateKey
 	for i := range counts {
 		seed := sha256.Sum256([]byte(fmt.Sprintf("fix3 %d", i)))
-		k := ed25519.NewKeyFromSeed(seed[:])
+		k := derive(seed[:])
 		keys = append(keys, k)
-		a.change(room, Change{Kind: core.EntryAdd, Target: hex.EncodeToString(k.Public().(ed25519.PublicKey)),
+		a.change(room, Change{Kind: core.EntryAdd, Target: k.NodeID(),
 			Name: fmt.Sprintf("e%02d", i), History: true})
 	}
 	out := make([][]string, len(counts))
@@ -127,7 +125,7 @@ func epochAuthors(t *testing.T, a *pnode, room string, counts ...int) [][]string
 			if err != nil {
 				t.Fatal(err)
 			}
-			v, err := r.Verified()
+			v, err := r.Verified(testKeys)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -203,7 +201,7 @@ func TestAfterARotatedStartACutDetailAnswerAsksAgainForExactlyTheAuthorsLeftOut(
 	var authors []string
 	for i := range counts {
 		seed := sha256.Sum256([]byte(fmt.Sprintf("fix3 %d", i)))
-		authors = append(authors, hex.EncodeToString(ed25519.NewKeyFromSeed(seed[:]).Public().(ed25519.PublicKey)))
+		authors = append(authors, derive(seed[:]).NodeID())
 	}
 	slices.Sort(authors)
 	b.pull(room, a.lnode)
@@ -262,8 +260,8 @@ func TestAfterARotatedStartACutDetailAnswerAsksAgainForExactlyTheAuthorsLeftOut(
 func TestABlockedStreamDoesNotHoldBackTheSameAuthorsOtherStream(t *testing.T) {
 	a, b, _, room, aclock, _ := pairWithClocks(t)
 	seed := sha256.Sum256([]byte("fix3 two streams"))
-	k := ed25519.NewKeyFromSeed(seed[:])
-	a.change(room, Change{Kind: core.EntryAdd, Target: hex.EncodeToString(k.Public().(ed25519.PublicKey)), Name: "two", History: true})
+	k := derive(seed[:])
+	a.change(room, Change{Kind: core.EntryAdd, Target: k.NodeID(), Name: "two", History: true})
 	b.pull(room, a.lnode)
 	start := *aclock
 	*aclock = start.Add(30 * time.Hour)
@@ -274,7 +272,7 @@ func TestABlockedStreamDoesNotHoldBackTheSameAuthorsOtherStream(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		v, err := r.Verified()
+		v, err := r.Verified(testKeys)
 		if err != nil {
 			t.Fatal(err)
 		}

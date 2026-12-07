@@ -109,27 +109,27 @@ func (s *Store) gated(ctx context.Context, prepare func() Gate, fn func(*sql.Tx)
 // bytes moved for it unless a live row names them: ErrNotFound for a
 // refusal [B3].
 func (s *Store) CommitPart(ctx context.Context, p FilePart, how string, items *core.Manifest, now time.Time, gate func() Gate) error {
-	if !checkIDs(p.Room, p.Msg, p.SHA256) {
+	if !checkIDs(p.Room, p.Msg, p.SHA384) {
 		return ErrBadPath
 	}
 	s.fileMu.Lock()
 	defer s.fileMu.Unlock()
-	blob := s.blobPath(p.Room, p.SHA256)
+	blob := s.blobPath(p.Room, p.SHA384)
 	if err := s.mkdirSynced(filepath.Dir(blob)); err != nil {
 		return fileErr("write", err)
 	}
-	part := s.abs(partRel(p.Room, p.Msg, p.SHA256))
+	part := s.abs(partRel(p.Room, p.Msg, p.SHA384))
 	moved := false
 	err := s.gated(ctx, gate, func(tx *sql.Tx) error {
 		var size, have int64
 		if err := tx.QueryRow(`SELECT size, have FROM file_parts WHERE room = ? AND msg = ? AND sha256 = ?`,
-			p.Room, p.Msg, p.SHA256).Scan(&size, &have); err != nil || size != p.Size || have != p.Size {
+			p.Room, p.Msg, p.SHA384).Scan(&size, &have); err != nil || size != p.Size || have != p.Size {
 			return ErrNotFound
 		}
 		// valid: now the bytes move, then the rows that make them live. A
 		// file already at the blob's path is the blob only if it hashes to
 		// it; anything else there is replaced by the verified part [K2].
-		if blobVerified(blob, p.SHA256, p.Size) {
+		if blobVerified(blob, p.SHA384, p.Size) {
 			if err := os.Remove(part); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return fileErr("write", err)
 			}
@@ -141,14 +141,14 @@ func (s *Store) CommitPart(ctx context.Context, p FilePart, how string, items *c
 		if err := syncDir(filepath.Dir(blob)); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`DELETE FROM file_parts WHERE room = ? AND msg = ? AND sha256 = ?`, p.Room, p.Msg, p.SHA256); err != nil {
+		if _, err := tx.Exec(`DELETE FROM file_parts WHERE room = ? AND msg = ? AND sha256 = ?`, p.Room, p.Msg, p.SHA384); err != nil {
 			return err
 		}
-		if err := holdTx(tx, p.Room, p.SHA256, p.Msg, how, p.Size); err != nil {
+		if err := holdTx(tx, p.Room, p.SHA384, p.Msg, how, p.Size); err != nil {
 			return err
 		}
 		if items != nil {
-			return listTx(tx, p.Room, p.Msg, p.SHA256, *items)
+			return listTx(tx, p.Room, p.Msg, p.SHA384, *items)
 		}
 		return nil
 	})
@@ -157,14 +157,14 @@ func (s *Store) CommitPart(ctx context.Context, p FilePart, how string, items *c
 			err = ErrNotFound
 		}
 		_ = s.tx(context.WithoutCancel(ctx), func(tx *sql.Tx) error {
-			if _, err := tx.Exec(`DELETE FROM file_parts WHERE room = ? AND msg = ? AND sha256 = ?`, p.Room, p.Msg, p.SHA256); err != nil {
+			if _, err := tx.Exec(`DELETE FROM file_parts WHERE room = ? AND msg = ? AND sha256 = ?`, p.Room, p.Msg, p.SHA384); err != nil {
 				return err
 			}
-			if err := trash(tx, partRel(p.Room, p.Msg, p.SHA256), "part", p.Room, p.Msg, p.SHA256, 0, "", now); err != nil {
+			if err := trash(tx, partRel(p.Room, p.Msg, p.SHA384), "part", p.Room, p.Msg, p.SHA384, 0, "", now); err != nil {
 				return err
 			}
 			if moved {
-				return trash(tx, blobRel(p.Room, p.SHA256), "blob", p.Room, "", p.SHA256, p.Size, "", now) // counted until removed
+				return trash(tx, blobRel(p.Room, p.SHA384), "blob", p.Room, "", p.SHA384, p.Size, "", now) // counted until removed
 			}
 			return nil
 		})
@@ -178,7 +178,7 @@ func (s *Store) CommitPart(ctx context.Context, p FilePart, how string, items *c
 // CopyReq names a copy of sha for msg to write for agent, named after
 // name (sanitised) under files/<room>/.
 type CopyReq struct {
-	Room, Msg, SHA256, Agent, Name string
+	Room, Msg, SHA384, Agent, Name string
 	Size                           int64
 }
 
@@ -201,7 +201,7 @@ type CopyReq struct {
 //
 // If the gate says no: ErrCopyRefused, and nothing of the copy is left.
 func (s *Store) PublishCopy(ctx context.Context, q CopyReq, gate func() Gate, live func() bool) (FileCopy, error) {
-	if !checkIDs(q.Room, q.Msg, q.SHA256) || q.Size < 1 {
+	if !checkIDs(q.Room, q.Msg, q.SHA384) || q.Size < 1 {
 		return FileCopy{}, ErrBadPath
 	}
 	s.fileMu.Lock()
@@ -213,7 +213,7 @@ func (s *Store) PublishCopy(ctx context.Context, q CopyReq, gate func() Gate, li
 	defer root.Close()
 	dir := s.abs(copyDirRel(q.Room))
 	tmp := tmpName()
-	c := FileCopy{Room: q.Room, Msg: q.Msg, SHA256: q.SHA256, Agent: q.Agent, State: "writing", Size: q.Size}
+	c := FileCopy{Room: q.Room, Msg: q.Msg, SHA384: q.SHA384, Agent: q.Agent, State: "writing", Size: q.Size}
 	reserved := false
 	err = s.gated(ctx, gate, func(tx *sql.Tx) error {
 		ok, err := s.fits(tx, q.Room, q.Size)
@@ -239,7 +239,7 @@ func (s *Store) PublishCopy(ctx context.Context, q CopyReq, gate func() Gate, li
 			}
 			c.Path = rel
 			_, err := tx.Exec(`INSERT INTO file_copies (room, msg, sha256, agent, path, state, size, tmp) VALUES (?,?,?,?,?,?,?,?)`,
-				q.Room, q.Msg, q.SHA256, q.Agent, rel, c.State, q.Size, tmp)
+				q.Room, q.Msg, q.SHA384, q.Agent, rel, c.State, q.Size, tmp)
 			reserved = err == nil
 			return err
 		}
@@ -296,7 +296,7 @@ func (s *Store) PublishCopy(ctx context.Context, q CopyReq, gate func() Gate, li
 		}
 		// the agent's earlier copies of this file are not handed out again
 		rows, err := tx.Query(`SELECT path, size, ident FROM file_copies WHERE room = ? AND msg = ? AND sha256 = ? AND agent = ?
-			AND state = 'done' AND path != ?`, c.Room, c.Msg, c.SHA256, c.Agent, c.Path)
+			AND state = 'done' AND path != ?`, c.Room, c.Msg, c.SHA384, c.Agent, c.Path)
 		if err != nil {
 			return err
 		}
@@ -311,7 +311,7 @@ func (s *Store) PublishCopy(ctx context.Context, q CopyReq, gate func() Gate, li
 		}
 		rows.Close()
 		for _, t := range olds {
-			if err := trash(tx, t.path, "copy", c.Room, c.Msg, c.SHA256, t.size, t.ident, time.Now()); err != nil {
+			if err := trash(tx, t.path, "copy", c.Room, c.Msg, c.SHA384, t.size, t.ident, time.Now()); err != nil {
 				return err
 			}
 			if _, err := tx.Exec(`DELETE FROM file_copies WHERE room = ? AND path = ?`, c.Room, t.path); err != nil {
@@ -331,7 +331,7 @@ func (s *Store) PublishCopy(ctx context.Context, q CopyReq, gate func() Gate, li
 // writeCopy copies the room's blob to tmp in root, asking live before
 // every read of at most 64 KiB, synced and checked against size and hash.
 func (s *Store) writeCopy(root *os.Root, tmp string, q CopyReq, live func() bool) error {
-	src, err := s.OpenBlob(q.Room, q.SHA256)
+	src, err := s.OpenBlob(q.Room, q.SHA384)
 	if err != nil {
 		return err
 	}
@@ -348,7 +348,7 @@ func (s *Store) writeCopy(root *os.Root, tmp string, q CopyReq, live func() bool
 	if cerr := out.Close(); err == nil {
 		err = cerr
 	}
-	if err == nil && (n != q.Size || hex.EncodeToString(h.Sum(nil)) != q.SHA256) {
+	if err == nil && (n != q.Size || hex.EncodeToString(h.Sum(nil)) != q.SHA384) {
 		err = ErrBadBytes
 	}
 	return err
@@ -725,7 +725,7 @@ func (s *Store) ReconcileFiles(ctx context.Context) error {
 		var ps []FilePart
 		for rows.Next() {
 			var p FilePart
-			if err := rows.Scan(&p.Room, &p.Msg, &p.SHA256); err != nil {
+			if err := rows.Scan(&p.Room, &p.Msg, &p.SHA384); err != nil {
 				rows.Close()
 				return err
 			}
@@ -733,10 +733,10 @@ func (s *Store) ReconcileFiles(ctx context.Context) error {
 		}
 		rows.Close()
 		for _, p := range ps {
-			if _, err := tx.Exec(`DELETE FROM file_parts WHERE room = ? AND msg = ? AND sha256 = ?`, p.Room, p.Msg, p.SHA256); err != nil {
+			if _, err := tx.Exec(`DELETE FROM file_parts WHERE room = ? AND msg = ? AND sha256 = ?`, p.Room, p.Msg, p.SHA384); err != nil {
 				return err
 			}
-			if err := trash(tx, partRel(p.Room, p.Msg, p.SHA256), "part", p.Room, p.Msg, p.SHA256, 0, "", time.Now()); err != nil {
+			if err := trash(tx, partRel(p.Room, p.Msg, p.SHA384), "part", p.Room, p.Msg, p.SHA384, 0, "", time.Now()); err != nil {
 				return err
 			}
 		}
@@ -780,7 +780,7 @@ func (s *Store) reconcileCopies(ctx context.Context) error {
 		defer rows.Close()
 		for rows.Next() {
 			var c row
-			if err := rows.Scan(&c.Room, &c.Msg, &c.SHA256, &c.Agent, &c.Path, &c.State, &c.Size, &c.tmp, &c.ident); err != nil {
+			if err := rows.Scan(&c.Room, &c.Msg, &c.SHA384, &c.Agent, &c.Path, &c.State, &c.Size, &c.tmp, &c.ident); err != nil {
 				return err
 			}
 			all = append(all, c)
@@ -936,7 +936,7 @@ func (s *Store) reconcileBlobs(ctx context.Context) error {
 	}
 	s.unverifiedReset()
 	for _, k := range ks {
-		if !validRoomID(k.room) || !core.ValidSHA256(k.sha) {
+		if !validRoomID(k.room) || !core.ValidSHA384(k.sha) {
 			continue
 		}
 		root, err := s.openDir(false, "blobs", k.room)
@@ -1033,11 +1033,11 @@ func (s *Store) removeUnnamed(ctx context.Context) error {
 		}
 		var t trashRow
 		switch {
-		case len(parts) == 3 && validRoomID(parts[1]) && core.ValidSHA256(parts[2]):
+		case len(parts) == 3 && validRoomID(parts[1]) && core.ValidSHA384(parts[2]):
 			t = trashRow{kind: "blob", room: parts[1], sha: parts[2]}
 		case len(parts) == 4 && parts[1] == ".staging" && validReqID(parts[2]):
 			return nil // within a live staging directory
-		case len(parts) == 5 && validRoomID(parts[1]) && parts[2] == "part" && validMsgID(parts[3]) && core.ValidSHA256(parts[4]):
+		case len(parts) == 5 && validRoomID(parts[1]) && parts[2] == "part" && validMsgID(parts[3]) && core.ValidSHA384(parts[4]):
 			if d.Type().IsRegular() {
 				_ = os.Remove(p) // a part: none outlives a start
 			}

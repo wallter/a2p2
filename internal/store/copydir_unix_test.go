@@ -151,7 +151,7 @@ func TestACopyIsNeverWrittenThroughALinkInTheFilesDirectory(t *testing.T) {
 			if err := os.Symlink(outside, link); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := s.PublishCopy(ctx, CopyReq{Room: testRoom, Msg: tf.msg.ID(), SHA256: tf.sha, Agent: "alice", Name: "a.txt",
+			if _, err := s.PublishCopy(ctx, CopyReq{Room: testRoom, Msg: tf.msg.ID(), SHA384: tf.sha, Agent: "alice", Name: "a.txt",
 				Size: int64(len(tf.data))}, nil, nil); !errors.Is(err, ErrBadPath) {
 				t.Fatalf("through a link: %v", err)
 			}

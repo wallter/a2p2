@@ -8,7 +8,6 @@ package surfacetest
 
 import (
 	"context"
-	"crypto/ed25519"
 	"errors"
 	"net"
 	"net/http"
@@ -17,6 +16,7 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
@@ -72,7 +72,13 @@ func start(t *testing.T, seed byte, admin **Machine) *Machine {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	m := node.NewMachine(st, ed25519.NewKeyFromSeed(append([]byte{seed}, make([]byte, 31)...)), node.MachineOpts{})
+	kb := make([]byte, core.PrivateKeySize) // a fixed key per seed: ML-DSA seed, then a small P-384 scalar
+	kb[0], kb[32], kb[len(kb)-1] = seed, seed, 1
+	key, err := core.NewPrivateKey(kb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := node.NewMachine(st, key, node.MachineOpts{})
 	rooms, err := node.OpenRooms(ctx, m)
 	if err != nil {
 		t.Fatal(err)

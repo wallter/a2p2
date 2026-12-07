@@ -148,10 +148,10 @@ func (mf *MessageFiles) Listed(sha string) (core.FileRef, bool, bool) {
 		return core.FileRef{}, false, false
 	}
 	if sha == v.Manifest {
-		return core.FileRef{SHA256: sha}, true, true
+		return core.FileRef{SHA384: sha}, true, true
 	}
 	for _, f := range v.Items {
-		if f.SHA256 == sha {
+		if f.SHA384 == sha {
 			return f, false, true
 		}
 	}
@@ -170,7 +170,7 @@ func (mf *MessageFiles) earlierLists(sha string) bool {
 			return true
 		}
 		for _, f := range e.Items {
-			if f.SHA256 == sha {
+			if f.SHA384 == sha {
 				return true
 			}
 		}
@@ -230,7 +230,7 @@ type DraftFile struct {
 func (d DraftFile) MarshalJSON() ([]byte, error) {
 	type flat struct {
 		N      int    `json:"n"`
-		SHA256 string `json:"sha256"`
+		SHA384 string `json:"sha256"`
 		Size   int64  `json:"size"`
 		Kept   bool   `json:"kept,omitempty"`
 		Path   string `json:"path,omitempty"`
@@ -238,14 +238,14 @@ func (d DraftFile) MarshalJSON() ([]byte, error) {
 		Type   string `json:"type,omitempty"`
 		Links  int    `json:"links,omitempty"`
 	}
-	return json.Marshal(flat{d.N, d.SHA256, d.Size, d.Kept, d.Path, d.Name, d.Type, d.Links})
+	return json.Marshal(flat{d.N, d.SHA384, d.Size, d.Kept, d.Path, d.Name, d.Type, d.Links})
 }
 
 // UnmarshalJSON reads the flat form.
 func (d *DraftFile) UnmarshalJSON(b []byte) error {
 	var f struct {
 		N      int    `json:"n"`
-		SHA256 string `json:"sha256"`
+		SHA384 string `json:"sha256"`
 		Size   int64  `json:"size"`
 		Kept   bool   `json:"kept"`
 		Path   string `json:"path"`
@@ -256,7 +256,7 @@ func (d *DraftFile) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &f); err != nil {
 		return err
 	}
-	*d = DraftFile{StagedFile: StagedFile{N: f.N, SHA256: f.SHA256, Size: f.Size, Kept: f.Kept}, Path: f.Path, Name: f.Name, Type: f.Type,
+	*d = DraftFile{StagedFile: StagedFile{N: f.N, SHA384: f.SHA384, Size: f.Size, Kept: f.Kept}, Path: f.Path, Name: f.Name, Type: f.Type,
 		Links: f.Links}
 	return nil
 }
@@ -279,8 +279,8 @@ func StillReplaceable(rd *Reader, room, self string, d SendDraft, now time.Time)
 		if !f.Kept {
 			continue
 		}
-		_, isList, ok := mf.Listed(f.SHA256)
-		how, err := rd.HeldFor(room, f.SHA256, d.Replaces)
+		_, isList, ok := mf.Listed(f.SHA384)
+		how, err := rd.HeldFor(room, f.SHA384, d.Replaces)
 		if err != nil {
 			return false, err
 		}
@@ -492,29 +492,29 @@ func sweepTx(tx *sql.Tx, room, self string, now time.Time, aside bool) (int, err
 		if err != nil {
 			return 0, err
 		}
-		_, _, listed := mf.Listed(w.SHA256)
+		_, _, listed := mf.Listed(w.SHA384)
 		switch {
 		case !listed || mf.Winner.ID != w.Version:
 			// An edit: the want goes, and so does what an upload against it
 			// left, or the part would hold its size with no want left to
 			// count it or finish it (F10).
-			err = exec(`DELETE FROM file_wants WHERE room = ? AND msg = ? AND sha256 = ?`, room, w.Msg, w.SHA256)
+			err = exec(`DELETE FROM file_wants WHERE room = ? AND msg = ? AND sha256 = ?`, room, w.Msg, w.SHA384)
 			if err == nil {
-				err = dropPartFrom(tx, room, w.Msg, w.SHA256, w.Lapsed, now)
+				err = dropPartFrom(tx, room, w.Msg, w.SHA384, w.Lapsed, now)
 			}
 		case !w.Lapsed.IsZero() && !now.Before(w.Lapsed.Add(core.GaveUpLife)):
-			err = exec(`DELETE FROM file_wants WHERE room = ? AND msg = ? AND sha256 = ?`, room, w.Msg, w.SHA256)
+			err = exec(`DELETE FROM file_wants WHERE room = ? AND msg = ? AND sha256 = ?`, room, w.Msg, w.SHA384)
 			if err == nil {
-				err = dropPartFrom(tx, room, w.Msg, w.SHA256, w.Lapsed, now)
+				err = dropPartFrom(tx, room, w.Msg, w.SHA384, w.Lapsed, now)
 			}
 		case w.Lapsed.IsZero() && (!now.Before(w.At.Add(core.WantLife)) || w.Tries >= core.WantTries):
-			err = exec(`UPDATE file_wants SET lapsed_at = ? WHERE room = ? AND msg = ? AND sha256 = ?`, ms(now), room, w.Msg, w.SHA256)
+			err = exec(`UPDATE file_wants SET lapsed_at = ? WHERE room = ? AND msg = ? AND sha256 = ?`, ms(now), room, w.Msg, w.SHA384)
 			if err == nil {
-				err = dropLapsedPart(tx, room, w.Msg, w.SHA256, now)
+				err = dropLapsedPart(tx, room, w.Msg, w.SHA384, now)
 			}
 		case !w.Lapsed.IsZero():
 			// lapsed by a 0.2.3 binary, which kept the part (F10)
-			err = dropPartFrom(tx, room, w.Msg, w.SHA256, w.Lapsed, now)
+			err = dropPartFrom(tx, room, w.Msg, w.SHA384, w.Lapsed, now)
 		}
 		if err != nil {
 			return 0, err

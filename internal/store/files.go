@@ -138,7 +138,7 @@ var (
 
 // FilePart is a download in progress for one message.
 type FilePart struct {
-	Room, Msg, SHA256 string
+	Room, Msg, SHA384 string
 	Size, Have        int64
 }
 
@@ -151,7 +151,7 @@ type FileObs struct {
 
 // FileWant is one want, or carry job (PROTOCOL 10.4, 10.5).
 type FileWant struct {
-	Room, Msg, Version, SHA256, Author string
+	Room, Msg, Version, SHA384, Author string
 	Size                               int64 // reserved; a manifest's is 0
 	List                               bool  // the want is for the version's manifest
 	At                                 time.Time
@@ -175,7 +175,7 @@ type FileList struct {
 
 // FileCopy is a copy written for an agent.
 type FileCopy struct {
-	Room, Msg, SHA256, Agent, Path, State string
+	Room, Msg, SHA384, Agent, Path, State string
 	Size                                  int64
 }
 
@@ -184,7 +184,7 @@ type FileCopy struct {
 // being replaced.
 type StagedFile struct {
 	N      int    `json:"n"`
-	SHA256 string `json:"sha256"`
+	SHA384 string `json:"sha256"`
 	Size   int64  `json:"size"`
 	Kept   bool   `json:"kept,omitempty"`
 }
@@ -220,7 +220,7 @@ func tmpName() string {
 	return tmpPrefix + hex.EncodeToString(b[:])
 }
 func checkIDs(room, msg, sha string) bool {
-	return validRoomID(room) && validMsgID(msg) && core.ValidSHA256(sha)
+	return validRoomID(room) && validMsgID(msg) && core.ValidSHA384(sha)
 }
 func (s *Store) blobPath(room, sha string) string { return s.abs(blobRel(room, sha)) }
 
@@ -315,7 +315,7 @@ func (rd *Reader) FileItems(room, record string) ([]core.FileRef, error) {
 	var out []core.FileRef
 	for rows.Next() {
 		var f core.FileRef
-		if err := rows.Scan(&f.SHA256, &f.Name, &f.Size, &f.Type); err != nil {
+		if err := rows.Scan(&f.SHA384, &f.Name, &f.Size, &f.Type); err != nil {
 			return nil, err
 		}
 		out = append(out, f)
@@ -355,7 +355,7 @@ func (rd *Reader) Held(room, sha string) (int64, bool, error) {
 
 // FilePart returns the download in progress of sha for msg.
 func (rd *Reader) FilePart(room, msg, sha string) (FilePart, bool, error) {
-	p := FilePart{Room: room, Msg: msg, SHA256: sha}
+	p := FilePart{Room: room, Msg: msg, SHA384: sha}
 	err := rd.tx.QueryRow(`SELECT size, have FROM file_parts WHERE room = ? AND msg = ? AND sha256 = ?`, room, msg, sha).Scan(&p.Size, &p.Have)
 	if errors.Is(err, sql.ErrNoRows) {
 		return FilePart{}, false, nil
@@ -388,7 +388,7 @@ const wantCols = `room, msg, version, sha256, author, size, list, at, tries, lap
 func scanWant(sc interface{ Scan(...any) error }) (FileWant, error) {
 	var w FileWant
 	var at, lapsed, sent int64
-	if err := sc.Scan(&w.Room, &w.Msg, &w.Version, &w.SHA256, &w.Author, &w.Size, &w.List, &at, &w.Tries, &lapsed, &sent); err != nil {
+	if err := sc.Scan(&w.Room, &w.Msg, &w.Version, &w.SHA384, &w.Author, &w.Size, &w.List, &at, &w.Tries, &lapsed, &sent); err != nil {
 		return FileWant{}, err
 	}
 	w.At = fromMS(at)
@@ -444,7 +444,7 @@ func (rd *Reader) FileList(room, record string) (FileList, bool, error) {
 
 // FileCopy returns the copy of sha for msg written for agent, if done.
 func (rd *Reader) FileCopy(room, msg, sha, agent string) (FileCopy, bool, error) {
-	c := FileCopy{Room: room, Msg: msg, SHA256: sha, Agent: agent}
+	c := FileCopy{Room: room, Msg: msg, SHA384: sha, Agent: agent}
 	err := rd.tx.QueryRow(`SELECT path, state, size FROM file_copies WHERE room = ? AND msg = ? AND sha256 = ? AND agent = ?
 		AND state = 'done' LIMIT 1`, room, msg, sha, agent).Scan(&c.Path, &c.State, &c.Size)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -576,14 +576,14 @@ func (s *Store) NoteFileObs(ctx context.Context, room, msg, sha, peer, answer st
 // lives or lapsed for the same file of the message. It reports whether
 // one was issued; ErrNoSpace if its size does not fit.
 func (s *Store) IssueWant(ctx context.Context, w FileWant) (bool, error) {
-	if !checkIDs(w.Room, w.Msg, w.SHA256) || !validMsgID(w.Version) || !core.ValidNode(w.Author) {
+	if !checkIDs(w.Room, w.Msg, w.SHA384) || !validMsgID(w.Version) || !core.ValidNode(w.Author) {
 		return false, ErrBadPath
 	}
 	issued := false
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		var n int
 		if err := tx.QueryRow(`SELECT count(*) FROM file_wants WHERE room = ? AND msg = ? AND sha256 = ?`,
-			w.Room, w.Msg, w.SHA256).Scan(&n); err != nil || n > 0 {
+			w.Room, w.Msg, w.SHA384).Scan(&n); err != nil || n > 0 {
 			return err
 		}
 		if w.Size > 0 {
@@ -611,7 +611,7 @@ func (s *Store) IssueWant(ctx context.Context, w FileWant) (bool, error) {
 			}
 		}
 		_, err := tx.Exec(`INSERT INTO file_wants (room, msg, version, sha256, author, size, list, at) VALUES (?,?,?,?,?,?,?,?)`,
-			w.Room, w.Msg, w.Version, w.SHA256, w.Author, w.Size, w.List, ms(w.At))
+			w.Room, w.Msg, w.Version, w.SHA384, w.Author, w.Size, w.List, ms(w.At))
 		issued = err == nil
 		return err
 	})
@@ -702,16 +702,16 @@ func (s *Store) WantsToSend(ctx context.Context, room, author string, clock func
 			}
 			if tries >= core.WantTries {
 				if _, err := tx.Exec(`UPDATE file_wants SET tries = ?, lapsed_at = ? WHERE room = ? AND msg = ? AND sha256 = ?`,
-					tries, ms(now), room, w.Msg, w.SHA256); err != nil {
+					tries, ms(now), room, w.Msg, w.SHA384); err != nil {
 					return err
 				}
-				if err := dropLapsedPart(tx, room, w.Msg, w.SHA256, now); err != nil {
+				if err := dropLapsedPart(tx, room, w.Msg, w.SHA384, now); err != nil {
 					return err
 				}
 				continue
 			}
 			if _, err := tx.Exec(`UPDATE file_wants SET tries = ?, sent_at = ? WHERE room = ? AND msg = ? AND sha256 = ?`,
-				tries, ms(now), room, w.Msg, w.SHA256); err != nil {
+				tries, ms(now), room, w.Msg, w.SHA384); err != nil {
 				return err
 			}
 			w.Tries, w.Sent = tries, now
@@ -839,7 +839,7 @@ func (s *Store) ReservePart(ctx context.Context, room, msg, sha string, size int
 	if !checkIDs(room, msg, sha) || size < 1 {
 		return FilePart{}, ErrBadPath
 	}
-	p := FilePart{Room: room, Msg: msg, SHA256: sha, Size: size}
+	p := FilePart{Room: room, Msg: msg, SHA384: sha, Size: size}
 	// Under fileMu: the queue's unlink of this part's path cannot run
 	// between its liveness check and the removal (finding 5).
 	s.fileMu.Lock()
@@ -877,10 +877,10 @@ func (s *Store) ReservePart(ctx context.Context, room, msg, sha string, size int
 // OpenPart opens the part file of p for writing at offset have, cutting
 // whatever is past it (bytes written after the last row are not counted).
 func (s *Store) OpenPart(p FilePart, have int64) (*os.File, error) {
-	if !checkIDs(p.Room, p.Msg, p.SHA256) || have < 0 || have > p.Size {
+	if !checkIDs(p.Room, p.Msg, p.SHA384) || have < 0 || have > p.Size {
 		return nil, ErrBadPath
 	}
-	path := s.abs(partRel(p.Room, p.Msg, p.SHA256))
+	path := s.abs(partRel(p.Room, p.Msg, p.SHA384))
 	if err := s.mkdirSynced(filepath.Dir(path)); err != nil {
 		return nil, err
 	}
@@ -910,7 +910,7 @@ func (s *Store) OpenPart(p FilePart, have int64) (*os.File, error) {
 func (s *Store) PartHave(ctx context.Context, p FilePart, have int64) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.Exec(`UPDATE file_parts SET have = ? WHERE room = ? AND msg = ? AND sha256 = ? AND size >= ?`,
-			have, p.Room, p.Msg, p.SHA256, have)
+			have, p.Room, p.Msg, p.SHA384, have)
 		if err != nil {
 			return err
 		}
@@ -923,10 +923,10 @@ func (s *Store) PartHave(ctx context.Context, p FilePart, have int64) error {
 
 // PartBytes reads a whole part (used for a manifest, at most 16 KiB).
 func (s *Store) PartBytes(p FilePart, max int64) ([]byte, error) {
-	if !checkIDs(p.Room, p.Msg, p.SHA256) {
+	if !checkIDs(p.Room, p.Msg, p.SHA384) {
 		return nil, ErrBadPath
 	}
-	f, err := os.Open(s.abs(partRel(p.Room, p.Msg, p.SHA256)))
+	f, err := os.Open(s.abs(partRel(p.Room, p.Msg, p.SHA384)))
 	if err != nil {
 		return nil, err
 	}
@@ -936,10 +936,10 @@ func (s *Store) PartBytes(p FilePart, max int64) ([]byte, error) {
 
 // PartSHA256 hashes the first have bytes of a part.
 func (s *Store) PartSHA256(p FilePart) (string, error) {
-	if !checkIDs(p.Room, p.Msg, p.SHA256) {
+	if !checkIDs(p.Room, p.Msg, p.SHA384) {
 		return "", ErrBadPath
 	}
-	f, err := os.Open(s.abs(partRel(p.Room, p.Msg, p.SHA256)))
+	f, err := os.Open(s.abs(partRel(p.Room, p.Msg, p.SHA384)))
 	if err != nil {
 		return "", err
 	}
@@ -1048,7 +1048,7 @@ func listTx(tx *sql.Tx, room, msg, sha string, m core.Manifest) error {
 	for _, r := range recs {
 		for i, f := range m.Files {
 			if _, err := tx.Exec(`INSERT INTO file_items (room, record, n, sha256, name, size, type) VALUES (?,?,?,?,?,?,?)
-				ON CONFLICT DO NOTHING`, room, r, i, f.SHA256, f.Name, f.Size, f.Type); err != nil {
+				ON CONFLICT DO NOTHING`, room, r, i, f.SHA384, f.Name, f.Size, f.Type); err != nil {
 				return err
 			}
 		}
@@ -1078,7 +1078,7 @@ func (s *Store) UseHeld(ctx context.Context, room, sha, msg string) error {
 
 // OpenBlob opens verified bytes sha of room for reading.
 func (s *Store) OpenBlob(room, sha string) (*os.File, error) {
-	if !validRoomID(room) || !core.ValidSHA256(sha) {
+	if !validRoomID(room) || !core.ValidSHA384(sha) {
 		return nil, ErrBadPath
 	}
 	f, err := os.Open(s.blobPath(room, sha))
@@ -1168,7 +1168,7 @@ func numbered(name string, i int) string {
 type Staged struct {
 	Path   string // as resolved from the opened file
 	Size   int64
-	SHA256 string
+	SHA384 string
 	Links  int // names the file has on disk, when more than one
 }
 
@@ -1318,7 +1318,7 @@ func (s *Store) stageCopy(req string, n int, f *os.File, max int64) (Staged, err
 		_ = os.Remove(tmp)
 		return Staged{}, fileErr("write", err)
 	}
-	return Staged{Size: size, SHA256: hex.EncodeToString(h.Sum(nil))}, nil
+	return Staged{Size: size, SHA384: hex.EncodeToString(h.Sum(nil))}, nil
 }
 
 // ErrTooLarge: a file over the size limit.
@@ -1435,7 +1435,7 @@ func (s *Store) WriteWithFiles(ctx context.Context, now time.Time, sf SendFiles,
 	if err := s.View(ctx, func(rd *Reader) error { return sendLive(rd.tx, sf, now) }); err != nil {
 		return nil, err
 	}
-	msha := core.SHA256Hex(sf.Manifest)
+	msha := core.SHA384Hex(sf.Manifest)
 	dir := s.abs("blobs/" + sf.Room)
 	if err := s.mkdirSynced(dir); err != nil { // each new directory synced into its parent [B5]
 		return nil, fileErr("write", err) // an operation and a code, never a path [S3]
@@ -1459,8 +1459,8 @@ func (s *Store) WriteWithFiles(ctx context.Context, now time.Time, sf SendFiles,
 		// A fresh private copy, hashed as it is written, put in place only
 		// if its size and digest are the approved ones; staging is read
 		// once, here, and never linked [fix-files-b 3].
-		wrote = append(wrote, s.willPut(sf.Room, f.SHA256, f.Size))
-		if err := s.copyApproved(sf.Room, stageRel(sf.Request, f.N), f.SHA256, f.Size); err != nil {
+		wrote = append(wrote, s.willPut(sf.Room, f.SHA384, f.Size))
+		if err := s.copyApproved(sf.Room, stageRel(sf.Request, f.N), f.SHA384, f.Size); err != nil {
 			return failed(err)
 		}
 	}
@@ -1497,7 +1497,7 @@ func (s *Store) WriteWithFiles(ctx context.Context, now time.Time, sf SendFiles,
 			return err
 		}
 		for _, x := range sf.Files {
-			if err := holdTx(tx, sf.Room, x.SHA256, msg, HowSent, x.Size); err != nil {
+			if err := holdTx(tx, sf.Room, x.SHA384, msg, HowSent, x.Size); err != nil {
 				return err
 			}
 		}

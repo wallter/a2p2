@@ -2,10 +2,8 @@ package node
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -100,8 +98,8 @@ func openReleaseMachine(t *testing.T, dir, name string, clock *time.Time) (*lnod
 		t.Fatal(err)
 	}
 	seed := sha256.Sum256([]byte("rooms test " + name))
-	key := ed25519.NewKeyFromSeed(seed[:])
-	n := &lnode{t: t, name: name, key: key, id: hex.EncodeToString(key.Public().(ed25519.PublicKey)),
+	key := derive(seed[:])
+	n := &lnode{t: t, name: name, key: key, id: key.NodeID(),
 		path: path, clock: clock,
 		// The test's random bytes are a counter; start it past every value
 		// the release's run used, as real random bytes would be, so a new

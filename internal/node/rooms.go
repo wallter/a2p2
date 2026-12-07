@@ -93,6 +93,9 @@ func hookAt(point string) error {
 // Rooms holds the membership of every room with a log on this machine.
 type Rooms struct {
 	m *Machine
+	// lmu guards learned, the keys learned from join connections (LearnKey).
+	lmu     sync.Mutex
+	learned core.KeySet
 	// mu serialises every change to membership, every decision on a
 	// request and every record placed through ReceiveRecord, so that what
 	// a room's machine decided and what the store holds never diverge.
@@ -280,14 +283,19 @@ func (r *Rooms) load(ctx context.Context, lr store.LogRoom) (*roomLog, error) {
 	}
 	rl := &roomLog{id: lr.ID, label: lr.Label, createID: lr.CreateID, gen: lr.Gen,
 		ents: map[string]*core.VerifiedEntry{}, state: map[string]store.LogRow{}}
-	for _, row := range rows {
+	parsed := make([]*core.Entry, len(rows))
+	for i, row := range rows {
 		// Checked on receipt already: only its form and signature now, so
 		// that a stricter receipt rule does not reject a stored log.
 		e, err := core.StoredEntryFromParts(row.Header, row.Sig)
 		if err != nil {
 			return nil, faultf("stored entry %s does not parse: %s", short(row.ID), refusalCode(err))
 		}
-		v, err := e.Verified()
+		parsed[i] = e
+	}
+	keys := r.keysOf(nil, parsed...)
+	for i, row := range rows {
+		v, err := parsed[i].Verified(keys)
 		if err != nil {
 			return nil, faultf("stored entry %s does not verify", short(row.ID))
 		}
@@ -565,7 +573,7 @@ func (r *Rooms) CreateRoom(ctx context.Context, label string) (string, error) {
 	if err != nil {
 		return "", userErr("cannot create the room: %v", err)
 	}
-	v, err := e.Verified()
+	v, err := e.Verified(nil) // a create entry carries its own key
 	if err != nil {
 		return "", err
 	}
@@ -596,7 +604,7 @@ func (r *Rooms) PinRoom(ctx context.Context, createWire []byte) (string, error) 
 	if e.Fields().Kind != core.EntryCreate {
 		return "", userErr("not a create entry")
 	}
-	v, err := e.Verified()
+	v, err := e.Verified(nil) // a create entry carries its own key
 	if err != nil {
 		return "", userErr("create entry: %s", CodeBadSignature)
 	}
@@ -710,7 +718,7 @@ func (r *Rooms) pinJoin(ctx context.Context, createWire []byte, invite string, g
 	if err != nil || e.Fields().Kind != core.EntryCreate {
 		return 0, userErr("bad create entry")
 	}
-	v, err := e.Verified()
+	v, err := e.Verified(nil) // a create entry carries its own key
 	if err != nil {
 		return 0, userErr("create entry: %s", CodeBadSignature)
 	}
@@ -1006,6 +1014,11 @@ func (r *Rooms) ingestWith(ctx context.Context, rl *roomLog, gen int64, wires []
 	idx := make([]string, len(wires)) // the verified entry of each wire
 	var fresh []*core.VerifiedEntry
 	seen := map[string]bool{}
+	parsed := make([]*core.Entry, len(wires))
+	for i, w := range wires {
+		parsed[i], _ = core.ParseEntry(w)
+	}
+	keys := r.keysOf(rl, parsed...)
 	for i, w := range wires {
 		e, err := core.ParseEntry(w)
 		if err != nil {
@@ -1022,9 +1035,9 @@ func (r *Rooms) ingestWith(ctx context.Context, rl *roomLog, gen int64, wires []
 			out[i].Disposition, out[i].Reason = members.Invalid, CodeSecondCreate
 			continue
 		}
-		v, err := e.Verified()
+		v, err := e.Verified(keys)
 		if err != nil {
-			out[i].Disposition, out[i].Reason = members.Invalid, CodeBadSignature
+			out[i].Disposition, out[i].Reason = members.Invalid, refusalCodeOr(err, CodeBadSignature)
 			continue
 		}
 		idx[i] = v.ID()

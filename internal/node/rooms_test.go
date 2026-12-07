@@ -2,11 +2,9 @@ package node
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
-	"encoding/hex"
 	"errors"
 	"path/filepath"
 	"reflect"
@@ -26,7 +24,7 @@ import (
 type lnode struct {
 	t     *testing.T
 	name  string
-	key   ed25519.PrivateKey
+	key   *core.PrivateKey
 	id    string
 	path  string
 	st    *store.Store
@@ -46,8 +44,8 @@ func newLNode(t *testing.T, name string, clock *time.Time) *lnode {
 func newLNodeAs(t *testing.T, name, keyName string, clock *time.Time) *lnode {
 	t.Helper()
 	seed := sha256.Sum256([]byte("rooms test " + keyName))
-	key := ed25519.NewKeyFromSeed(seed[:])
-	n := &lnode{t: t, name: name, key: key, id: hex.EncodeToString(key.Public().(ed25519.PublicKey)),
+	key := derive(seed[:])
+	n := &lnode{t: t, name: name, key: key, id: key.NodeID(),
 		path: filepath.Join(t.TempDir(), "a2p2.db"), clock: clock}
 	n.open()
 	t.Cleanup(func() { n.st.Close() })
@@ -193,7 +191,7 @@ func (n *lnode) records(room string) []*core.VerifiedRecord {
 				return err
 			}
 			for _, h := range hs {
-				v, err := h.Record.Verified()
+				v, err := h.Record.Verified(testKeys)
 				if err != nil {
 					return err
 				}

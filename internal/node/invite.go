@@ -12,7 +12,7 @@ package node
 
 import (
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -29,7 +29,7 @@ import (
 )
 
 // JoinVersion is the protocol version of a join request.
-const JoinVersion = 2
+const JoinVersion = 3
 
 // Join limits and timing (PROTOCOL 5.1 to 5.3).
 const (
@@ -46,7 +46,7 @@ const (
 
 // maxJoinPageBytes bounds the entries of one signed answer, so 256 entries
 // near the entry size limit still fit a response; tests lower it.
-var maxJoinPageBytes = 3 << 20
+var maxJoinPageBytes = 8 << 20
 
 // Operations, states and refusal codes of PROTOCOL 5.2 and 5.3.
 const (
@@ -131,7 +131,7 @@ func (r *Rooms) Invite(ctx context.Context, room, role string, history bool, add
 
 // secretHash is how both sides name an invite: hex SHA-256 of the secret.
 func secretHash(secret [core.TokenSecretBytes]byte) string {
-	h := sha256.Sum256(secret[:])
+	h := sha512.Sum384(secret[:])
 	return hex.EncodeToString(h[:])
 }
 
@@ -213,8 +213,8 @@ var joinAnswerFields = []string{"state", "room", "role", "history", "member", "a
 // the lines below, each ending in a newline. A person approves exactly
 // this, and accept carries it.
 func previewID(p Preview) string {
-	h := sha256.New()
-	for _, l := range []string{"a2p2 join preview 1", p.Room, p.Label, p.Create, p.Role,
+	h := sha512.New384()
+	for _, l := range []string{"a2p2 join preview 3", p.Room, p.Label, p.Create, p.Role,
 		strconv.FormatBool(p.History), strconv.FormatBool(p.Member), p.Admin, joinTime(p.Expires)} {
 		h.Write([]byte(l + "\n"))
 	}

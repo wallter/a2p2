@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"math/rand"
@@ -79,7 +78,7 @@ func summaryCacheSchedule(t *testing.T, seed int64, steps int) {
 	}
 	rooms := []string{testRoom, room2}
 	left := map[string]bool{}
-	keys := []ed25519.PrivateKey{testKey("a"), testKey("b"), testKey("c")}
+	keys := []*core.PrivateKey{testKey("a"), testKey("b"), testKey("c")}
 	epochs := []string{"00000000000000e1", "00000000000000e2"}
 	type sk struct {
 		room string

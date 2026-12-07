@@ -59,7 +59,7 @@ func TestARemovalNotKnownDurableLeavesTheQueueWhenAStartFindsItGone(t *testing.T
 		tf := newTestFiles(t, s, 1, "", "the same bytes")
 		receive(t, s, tf.msg.ID(), tf.msha, tf.man, &tf.m)
 		receive(t, s, tf.msg.ID(), tf.sha, tf.data, nil)
-		c, err := s.PublishCopy(ctx, CopyReq{Room: testRoom, Msg: tf.msg.ID(), SHA256: tf.sha, Agent: "alice", Name: "a.txt",
+		c, err := s.PublishCopy(ctx, CopyReq{Room: testRoom, Msg: tf.msg.ID(), SHA384: tf.sha, Agent: "alice", Name: "a.txt",
 			Size: int64(len(tf.data))}, nil, nil)
 		if err != nil {
 			t.Fatal(err)

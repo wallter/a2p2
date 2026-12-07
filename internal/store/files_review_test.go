@@ -28,7 +28,7 @@ func TestACopyIsNotPublishedWhenItsPermissionEndsWhileItIsWritten(t *testing.T) 
 	gate := func() Gate {
 		return func(*Reader) (bool, error) { calls++; return calls == 1, nil }
 	}
-	_, err := s.PublishCopy(ctx, CopyReq{Room: testRoom, Msg: tf.msg.ID(), SHA256: tf.sha, Agent: "alice", Name: "a.txt",
+	_, err := s.PublishCopy(ctx, CopyReq{Room: testRoom, Msg: tf.msg.ID(), SHA384: tf.sha, Agent: "alice", Name: "a.txt",
 		Size: int64(len(tf.data))}, gate, nil)
 	if !errors.Is(err, ErrCopyRefused) || calls != 2 {
 		t.Fatalf("publish: %v after %d asks", err, calls)

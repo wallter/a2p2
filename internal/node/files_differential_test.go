@@ -66,9 +66,9 @@ func newFileDiff(t *testing.T) *fileDiff {
 	if d.mMsg, err = d.w.Decide("A", k, true); err != nil {
 		t.Fatal(err)
 	}
-	d.mHash = core.SHA256Hex([]byte(data))
+	d.mHash = core.SHA384Hex([]byte(data))
 	msg, res := a.sendFiles(d.room, "agent-A", "with a file", writeSource(t, "f.txt", data))
-	d.nMsg, d.nHash = msg, res.Files[0].SHA256
+	d.nMsg, d.nHash = msg, res.Files[0].SHA384
 	return d
 }
 
@@ -196,7 +196,7 @@ func (d *fileDiff) compare() {
 			data, _ := io.ReadAll(b)
 			b.Close()
 			want, _ := d.w.FileBytes(n, d.mHash)
-			if core.SHA256Hex(data) != d.nHash || string(data) != want {
+			if core.SHA384Hex(data) != d.nHash || string(data) != want {
 				d.t.Fatalf("%v\n%s would serve %q, the model holds %q", d.log, n, data, want)
 			}
 		}
@@ -205,7 +205,7 @@ func (d *fileDiff) compare() {
 		}
 		if copied {
 			data, err := os.ReadFile(fn.st.CopyPath(cp.Path))
-			if err != nil || core.SHA256Hex(data) != d.nHash {
+			if err != nil || core.SHA384Hex(data) != d.nHash {
 				d.t.Fatalf("%v\n%s's copy holds %q %v", d.log, n, data, err)
 			}
 		}

@@ -28,7 +28,7 @@ import (
 
 // FileGet asks a peer for bytes of one file of one message, from Offset.
 type FileGet struct {
-	Room, Msg, SHA256 string
+	Room, Msg, SHA384 string
 	Offset            int64
 }
 
@@ -46,7 +46,7 @@ type FileReply struct {
 
 // FilePut is one chunk of an upload: Length bytes at Offset of Total.
 type FilePut struct {
-	Room, Msg, SHA256     string
+	Room, Msg, SHA384     string
 	Offset, Length, Total int64
 }
 
@@ -239,7 +239,7 @@ func (f *Files) ServeGet(ctx context.Context, peer string, q FileGet) (*FileServ
 			release()
 		}
 	}()
-	c, err := f.check(ctx, q.Room, q.Msg, q.SHA256, peer)
+	c, err := f.check(ctx, q.Room, q.Msg, q.SHA384, peer)
 	if err != nil {
 		return nil, unavailable(err)
 	}
@@ -253,11 +253,11 @@ func (f *Files) ServeGet(ctx context.Context, peer string, q FileGet) (*FileServ
 	case q.Offset < 0 || q.Offset >= c.size:
 		return nil, &PullError{Status: 416, Code: CodeBadRange}
 	}
-	l, err := f.grant(ctx, q.Room, f.serveRule(q.Msg, q.SHA256, peer))
+	l, err := f.grant(ctx, q.Room, f.serveRule(q.Msg, q.SHA384, peer))
 	if err != nil {
 		return nil, ErrNotHeldFile
 	}
-	b, err := f.m.st.OpenBlob(q.Room, q.SHA256)
+	b, err := f.m.st.OpenBlob(q.Room, q.SHA384)
 	if err != nil {
 		l.end()
 		return nil, unavailable(err)
@@ -344,7 +344,7 @@ func (f *Files) carry(ctx context.Context, peer string, q FileGet, c fileCheck) 
 	case !c.fits:
 		return nil, ErrNotHeldFile
 	}
-	_, err := f.issueWant(ctx, store.FileWant{Room: q.Room, Msg: q.Msg, Version: c.mf.Winner.ID, SHA256: q.SHA256,
+	_, err := f.issueWant(ctx, store.FileWant{Room: q.Room, Msg: q.Msg, Version: c.mf.Winner.ID, SHA384: q.SHA384,
 		Author: c.mf.Author, Size: c.ref.Size, At: f.m.now(), Capped: true})
 	if errors.Is(err, store.ErrNoSpace) {
 		return nil, ErrNotHeldFile
@@ -372,7 +372,7 @@ func (f *Files) ServePut(ctx context.Context, peer string, q FilePut, body io.Re
 		return 0, busy(err)
 	}
 	defer release()
-	c, err := f.check(ctx, q.Room, q.Msg, q.SHA256, peer)
+	c, err := f.check(ctx, q.Room, q.Msg, q.SHA384, peer)
 	if err != nil {
 		return 0, unavailable(err)
 	}
@@ -390,24 +390,24 @@ func (f *Files) ServePut(ctx context.Context, peer string, q FilePut, body io.Re
 	case q.Offset != have && q.Offset != 0 || q.Length < 1 || !c.isList && q.Length > f.chunk || q.Offset+q.Length > q.Total:
 		return 0, ErrNotHeldFile
 	}
-	unlock, ok := f.writer(q.Room, q.Msg, q.SHA256)
+	unlock, ok := f.writer(q.Room, q.Msg, q.SHA384)
 	if !ok {
 		return 0, ErrNotHeldFile
 	}
 	defer unlock()
 	if q.Offset == 0 && have > 0 {
 		// an upload that starts again starts from zero
-		if err := f.m.st.DropPart(ctx, q.Room, q.Msg, q.SHA256, f.m.now()); err != nil {
+		if err := f.m.st.DropPart(ctx, q.Room, q.Msg, q.SHA384, f.m.now()); err != nil {
 			return 0, unavailable(err)
 		}
 	}
-	r := f.putRule(q.Msg, q.SHA256, peer)
+	r := f.putRule(q.Msg, q.SHA384, peer)
 	l, err := f.grant(ctx, q.Room, r)
 	if err != nil {
 		return 0, ErrNotHeldFile
 	}
 	defer l.end()
-	got, err := f.receive(peer, q.Room, q.Msg, q.SHA256, q.Total, q.Offset, q.Length, c.isList, body, l, r)
+	got, err := f.receive(peer, q.Room, q.Msg, q.SHA384, q.Total, q.Offset, q.Length, c.isList, body, l, r)
 	if err != nil {
 		return got, ErrNotHeldFile
 	}

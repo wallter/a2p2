@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"crypto/ed25519"
 	"encoding/json"
 	"net/http/httptest"
 	"os"
@@ -63,7 +62,7 @@ func openWithRooms(t *testing.T) (*env, *node.Rooms) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	m := node.NewMachine(st, ed25519.NewKeyFromSeed(append([]byte{1}, make([]byte, 31)...)), node.MachineOpts{})
+	m := node.NewMachine(st, derive(append([]byte{1}, make([]byte, 31)...)), node.MachineOpts{})
 	rooms, err := node.OpenRooms(ctx, m)
 	if err != nil {
 		t.Fatal(err)

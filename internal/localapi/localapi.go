@@ -81,7 +81,7 @@ type (
 	FileInfo struct {
 		Name   string `json:"name"`
 		Size   int64  `json:"size"`
-		SHA256 string `json:"sha256"`
+		SHA384 string `json:"sha256"`
 		Type   string `json:"type,omitempty"`
 	}
 	// FetchReq asks for the bytes of one file of a message this agent was
@@ -89,7 +89,7 @@ type (
 	FetchReq struct {
 		Agent   string `json:"agent"`
 		Room    string `json:"room,omitempty"`
-		SHA256  string `json:"sha256"`
+		SHA384  string `json:"sha256"`
 		Message string `json:"message,omitempty"`
 		WaitMS  int64  `json:"wait_ms,omitempty"`
 	}
@@ -228,7 +228,7 @@ type (
 		Reason  string `json:"reason,omitempty"`
 	}
 	EntryFile struct {
-		SHA256 string `json:"sha256"`
+		SHA384 string `json:"sha256"`
 		Name   string `json:"name"`
 		Size   int64  `json:"size"`
 		Type   string `json:"type,omitempty"`
@@ -365,7 +365,7 @@ type (
 		Files []TraceFile `json:"files,omitempty"`
 	}
 	TraceFile struct {
-		SHA256  string   `json:"sha256"`
+		SHA384  string   `json:"sha256"`
 		Name    string   `json:"name"`
 		Size    int64    `json:"size"`
 		State   string   `json:"state"`
@@ -439,7 +439,7 @@ type (
 		Path   string `json:"path"`
 		Name   string `json:"name"`
 		Size   int64  `json:"size"`
-		SHA256 string `json:"sha256"`
+		SHA384 string `json:"sha256"`
 		Type   string `json:"type,omitempty"`
 		// Kept: kept from the version replaced (path is sha256:<hex>).
 		Kept bool `json:"kept,omitempty"`
@@ -859,7 +859,7 @@ func EntryOf(e node.Entry) Entry {
 		}
 	}
 	for _, f := range e.Files {
-		out.Files = append(out.Files, EntryFile{SHA256: f.SHA256, Name: f.Name, Size: f.Size, Type: f.Type, State: f.State})
+		out.Files = append(out.Files, EntryFile{SHA384: f.SHA384, Name: f.Name, Size: f.Size, Type: f.Type, State: f.State})
 	}
 	return out
 }
@@ -947,7 +947,7 @@ func RequestOf(q node.RequestView) Request {
 			out.Replaces = &Replaced{ID: s.Replaces, Version: s.Base, Line: s.ReplacesLine}
 		}
 		for _, f := range s.Files {
-			out.Files = append(out.Files, RequestFile{Path: f.Path, Name: f.Name, Size: f.Size, SHA256: f.SHA256, Type: f.Type, Kept: f.Kept})
+			out.Files = append(out.Files, RequestFile{Path: f.Path, Name: f.Name, Size: f.Size, SHA384: f.SHA384, Type: f.Type, Kept: f.Kept})
 		}
 	}
 	return out
@@ -975,7 +975,7 @@ func TraceOf(t node.TraceView) TraceResp {
 		out.Handled = append(out.Handled, Handled{Agent: h.Agent, Node: h.Node, FromThisMachine: h.Here, IDShared: h.IDShared, At: Time(h.At)})
 	}
 	for _, f := range t.Files {
-		tf := TraceFile{SHA256: f.SHA256, Name: f.Name, Size: f.Size, State: f.State, Holders: []Holder{}}
+		tf := TraceFile{SHA384: f.SHA384, Name: f.Name, Size: f.Size, State: f.State, Holders: []Holder{}}
 		for _, h := range f.Holders {
 			tf.Holders = append(tf.Holders, Holder{Node: h.Node, At: h.At, Answer: h.Answer})
 		}
@@ -1085,7 +1085,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		if r.WaitMS < 0 || r.WaitMS > core.MaxFetchWaitMS {
 			return FetchResp{}, userErr("wait_ms is 0 to 120000")
 		}
-		res, err := s.Fetch(ctx, r.Agent, r.Room, r.SHA256, r.Message, time.Duration(r.WaitMS)*time.Millisecond)
+		res, err := s.Fetch(ctx, r.Agent, r.Room, r.SHA384, r.Message, time.Duration(r.WaitMS)*time.Millisecond)
 		return FetchOf(res), err
 	})
 	// room/files is a person's setting for a room's files: off, carry or

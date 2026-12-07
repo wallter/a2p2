@@ -3,7 +3,6 @@ package localapi
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -34,7 +33,7 @@ func newFilesMachine(t *testing.T) *filesMachine {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	key := ed25519.NewKeyFromSeed(append([]byte{7}, make([]byte, 31)...))
+	key := derive(append([]byte{7}, make([]byte, 31)...))
 	mach := node.NewMachine(st, key, node.MachineOpts{})
 	rooms, err := node.OpenRooms(ctx, mach)
 	if err != nil {
@@ -158,7 +157,7 @@ func TestASendWithAFileWaitsForThePersonAndTheReaderFetchesIt(t *testing.T) {
 		t.Fatalf("request = %+v", q)
 	}
 	if f := q.Files[0]; !strings.HasSuffix(f.Path, string(filepath.Separator)+"build.log") || !filepath.IsAbs(f.Path) ||
-		f.Size != int64(len(body)) || f.SHA256 != sha(body) {
+		f.Size != int64(len(body)) || f.SHA384 != sha(body) {
 		t.Fatalf("request file = %+v", f)
 	}
 	c := call[ConfirmResp](t, m.c, "confirm", ConfirmReq{ID: q.ID, Approve: true, Terms: q.Terms})
@@ -169,13 +168,13 @@ func TestASendWithAFileWaitsForThePersonAndTheReaderFetchesIt(t *testing.T) {
 	if len(in.Entries) != 1 || in.Entries[0].ID != c.Effect || len(in.Entries[0].Files) != 1 {
 		t.Fatalf("inbox = %+v", in.Entries)
 	}
-	if f := in.Entries[0].Files[0]; f.Name != "build.log" || f.SHA256 != sha(body) || f.State != node.FileStateHere {
+	if f := in.Entries[0].Files[0]; f.Name != "build.log" || f.SHA384 != sha(body) || f.State != node.FileStateHere {
 		t.Fatalf("entry file = %+v", f)
 	}
-	userError(t, m.c, "fetch", FetchReq{Agent: m.bob, SHA256: "nothex"})
-	userError(t, m.c, "fetch", FetchReq{Agent: m.bob, SHA256: sha(body), WaitMS: 200000})
-	userError(t, m.c, "fetch", FetchReq{Agent: m.bob, SHA256: sha("not listed")})
-	fr := call[FetchResp](t, m.c, "fetch", FetchReq{Agent: m.bob, Room: "team", SHA256: sha(body)})
+	userError(t, m.c, "fetch", FetchReq{Agent: m.bob, SHA384: "nothex"})
+	userError(t, m.c, "fetch", FetchReq{Agent: m.bob, SHA384: sha(body), WaitMS: 200000})
+	userError(t, m.c, "fetch", FetchReq{Agent: m.bob, SHA384: sha("not listed")})
+	fr := call[FetchResp](t, m.c, "fetch", FetchReq{Agent: m.bob, Room: "team", SHA384: sha(body)})
 	if fr.State != node.FetchHere || fr.Size != int64(len(body)) || fr.Message != c.Effect {
 		t.Fatalf("fetch = %+v", fr)
 	}
@@ -183,7 +182,7 @@ func TestASendWithAFileWaitsForThePersonAndTheReaderFetchesIt(t *testing.T) {
 		t.Fatalf("fetched copy %s: %q, %v", fr.Path, got, err)
 	}
 	tr := call[TraceResp](t, m.c, "trace", IDReq{ID: c.Effect})
-	if len(tr.Files) != 1 || tr.Files[0].SHA256 != sha(body) || tr.Files[0].State != node.FileStateHere || tr.Files[0].Holders == nil {
+	if len(tr.Files) != 1 || tr.Files[0].SHA384 != sha(body) || tr.Files[0].State != node.FileStateHere || tr.Files[0].Holders == nil {
 		t.Fatalf("trace files = %+v", tr.Files)
 	}
 	// the agent that asked is told, once confirmed
@@ -217,7 +216,7 @@ func TestAFileShownInHistoryMayBeFetchedButNotReportedHandled(t *testing.T) {
 	if len(h.Entries) != 1 || len(h.Entries[0].Files) != 1 {
 		t.Fatalf("history = %+v", h.Entries)
 	}
-	if fr := call[FetchResp](t, m.c, "fetch", FetchReq{Agent: m.bob, SHA256: sha("abc")}); fr.State != node.FetchHere {
+	if fr := call[FetchResp](t, m.c, "fetch", FetchReq{Agent: m.bob, SHA384: sha("abc")}); fr.State != node.FetchHere {
 		t.Fatalf("fetch after history = %+v", fr)
 	}
 	userError(t, m.c, "ack", AckReq{Agent: m.bob, ID: c.Effect})
@@ -302,7 +301,7 @@ func TestASendListingTheSameBytesTwiceRaisesOneRequestWithOneFile(t *testing.T) 
 	b := writeFile(t, "b.txt", "abc")
 	w := call[SendFilesResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "x", Files: []string{a, b}})
 	qs := call[RequestsResp](t, m.c, "requests", Empty{}).Requests
-	if len(qs) != 1 || qs[0].ID != w.Request || len(qs[0].Files) != 1 || qs[0].Files[0].SHA256 != sha("abc") ||
+	if len(qs) != 1 || qs[0].ID != w.Request || len(qs[0].Files) != 1 || qs[0].Files[0].SHA384 != sha("abc") ||
 		qs[0].Files[0].Size != 3 {
 		t.Fatalf("requests = %+v", qs)
 	}

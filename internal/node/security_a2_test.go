@@ -6,7 +6,6 @@ package node
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"database/sql"
 	"errors"
@@ -24,7 +23,7 @@ import (
 
 // signAt signs, with key, an add entry in room at seq after prev with
 // parents, for a made-up target.
-func signAt(t *testing.T, key ed25519.PrivateKey, room string, seq int64, prev string, parents []string, target int, at time.Time) *core.Entry {
+func signAt(t *testing.T, key *core.PrivateKey, room string, seq int64, prev string, parents []string, target int, at time.Time) *core.Entry {
 	t.Helper()
 	e, err := core.NewEntry(key, core.EntryFields{Room: room, Seq: seq, Prev: prev, Parents: parents,
 		Kind: core.EntryAdd, Target: fakeNode(target), Name: "x", Created: at})
@@ -34,9 +33,9 @@ func signAt(t *testing.T, key ed25519.PrivateKey, room string, seq int64, prev s
 	return e
 }
 
-func keyOf(name string) ed25519.PrivateKey {
+func keyOf(name string) *core.PrivateKey {
 	seed := sha256.Sum256([]byte("security a2 " + name))
-	return ed25519.NewKeyFromSeed(seed[:])
+	return derive(seed[:])
 }
 
 // A refused entry whose fork is settled becomes held when it also waits
@@ -405,7 +404,7 @@ func TestTheFileSweepOfARoomSetAsideDropsOnlyWhatRetentionRequires(t *testing.T)
 			a, b := ns[0], ns[1]
 			room := fileRoom(t, a, b)
 			msg, res := a.sendFiles(room, "alice", "see the file", writeSource(t, "x.txt", "the bytes"))
-			sha := res.Files[0].SHA256
+			sha := res.Files[0].SHA384
 			b.pullAll(room, a)
 			b.tickFiles()
 			b.inbox(room, "agent-b")

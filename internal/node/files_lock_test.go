@@ -44,7 +44,7 @@ func TestAPromotionAndALeaveAtTheSameTimeBothFinish(t *testing.T) {
 			t.Fatal("the list did not come by upload")
 		}
 		b.inbox(room, "agent-b")
-		if r, err := b.fetch(room, "agent-b", res.Files[0].SHA256); err != nil || r.State != FetchComing {
+		if r, err := b.fetch(room, "agent-b", res.Files[0].SHA384); err != nil || r.State != FetchComing {
 			t.Fatalf("first fetch %+v %v", r, err)
 		}
 		left := make(chan error, 1)
@@ -69,7 +69,7 @@ func TestAPromotionAndALeaveAtTheSameTimeBothFinish(t *testing.T) {
 		case <-time.After(20 * time.Second):
 			t.Fatalf("run %d: the leave did not finish", i)
 		}
-		if how := heldFor(t, b, room, res.Files[0].SHA256, msg); how == "" {
+		if how := heldFor(t, b, room, res.Files[0].SHA384, msg); how == "" {
 			t.Fatalf("run %d: the upload was not promoted", i)
 		}
 		b.send(room, "agent-b", "pulls go on")

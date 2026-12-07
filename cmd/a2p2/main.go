@@ -624,7 +624,7 @@ func printFiles(w io.Writer, e localapi.Entry) {
 		if state == "" {
 			state = f.State
 		}
-		fmt.Fprintf(w, "    file %s  %s  %s\n         sha256 %s\n", node.EscapeDisplay(f.Name), sizeText(f.Size), state, f.SHA256)
+		fmt.Fprintf(w, "    file %s  %s  %s\n         sha256 %s\n", node.EscapeDisplay(f.Name), sizeText(f.Size), state, f.SHA384)
 	}
 	if e.FilesPending {
 		fmt.Fprintln(w, "    files: has files; their list is not here yet")
@@ -876,7 +876,7 @@ func printTrace(w io.Writer, t localapi.TraceResp) {
 		fmt.Fprintln(w, "files (what this machine holds; each member's last answer, as this machine observed it):")
 	}
 	for _, f := range t.Files {
-		fmt.Fprintf(w, "  %s  %s  %s  sha256 %s\n", node.EscapeDisplay(f.Name), sizeText(f.Size), node.EscapeDisplay(f.State), node.EscapeDisplay(f.SHA256))
+		fmt.Fprintf(w, "  %s  %s  %s  sha256 %s\n", node.EscapeDisplay(f.Name), sizeText(f.Size), node.EscapeDisplay(f.State), node.EscapeDisplay(f.SHA384))
 		for _, h := range f.Holders {
 			fmt.Fprintf(w, "    %s answered %s at %s\n", short(h.Node), node.EscapeDisplay(h.Answer), clock(h.At))
 		}
@@ -1155,7 +1155,7 @@ func printSendTerms(w io.Writer, q localapi.Request) {
 		if f.Kept {
 			kept = ", kept from the message replaced"
 		}
-		fmt.Fprintf(w, "            %s, %s, sha256 %s%s\n", f.Name, sizeText(f.Size), f.SHA256, kept)
+		fmt.Fprintf(w, "            %s, %s, sha256 %s%s\n", f.Name, sizeText(f.Size), f.SHA384, kept)
 	}
 	fmt.Fprintf(w, "  terms     %s\n", q.Terms)
 	if q.Deadline != "" {
@@ -1727,7 +1727,7 @@ func fetch(c *cmd, args []string) error {
 	if err != nil {
 		return err
 	}
-	req := localapi.FetchReq{Agent: me, Room: *roomName, SHA256: c.fs.Arg(0), Message: *msg, WaitMS: waitMS}
+	req := localapi.FetchReq{Agent: me, Room: *roomName, SHA384: c.fs.Arg(0), Message: *msg, WaitMS: waitMS}
 	var r localapi.FetchResp
 	return c.call("fetch", req, &r, func() { printFetch(os.Stdout, os.Stderr, r) })
 }

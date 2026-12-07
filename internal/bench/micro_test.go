@@ -9,7 +9,6 @@ package bench
 
 import (
 	"context"
-	"crypto/ed25519"
 	"database/sql"
 	"fmt"
 	"net"
@@ -30,8 +29,8 @@ import (
 
 var sizes = []int{200, 4096, 16300}
 
-func benchKey() ed25519.PrivateKey {
-	return ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
+func benchKey() *core.PrivateKey {
+	return derive(make([]byte, 32))
 }
 
 func fields(size int) core.RecordFields {
@@ -41,24 +40,26 @@ func fields(size int) core.RecordFields {
 
 // ---- signing and the record encoding ----
 
-func BenchmarkEd25519Sign(b *testing.B) {
+func BenchmarkCompositeSign(b *testing.B) {
 	k := benchKey()
 	r, _ := core.NewRecord(k, fields(200))
 	h := r.Header()
 	b.SetBytes(int64(len(h)))
 	b.ReportMetric(float64(len(h)), "header-bytes")
 	for b.Loop() {
-		ed25519.Sign(k, h)
+		if _, err := k.Sign("a2p2 record v3", h); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
 
-func BenchmarkEd25519Verify(b *testing.B) {
+func BenchmarkCompositeVerify(b *testing.B) {
 	k := benchKey()
 	r, _ := core.NewRecord(k, fields(200))
 	h, sig := r.Header(), r.Sig()
-	pub := k.Public().(ed25519.PublicKey)
+	pub := k.Public()
 	for b.Loop() {
-		if !ed25519.Verify(pub, h, sig) {
+		if !pub.Verify("a2p2 record v3", h, sig) {
 			b.Fatal("bad")
 		}
 	}
@@ -76,7 +77,7 @@ func BenchmarkRecordNewAndVerified(b *testing.B) {
 				if err != nil {
 					b.Fatal(err)
 				}
-				if _, err := r.Verified(); err != nil {
+				if _, err := r.Verified(testKeys); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -201,7 +202,7 @@ func newInproc(b testing.TB) *inproc {
 	}
 	b.Cleanup(func() { st.Close() })
 	x.st = st
-	_, key, _ := ed25519.GenerateKey(nil)
+	key := newTestKey()
 	m := node.NewMachine(st, key, node.MachineOpts{})
 	rooms, err := node.OpenRooms(ctx, m)
 	if err != nil {

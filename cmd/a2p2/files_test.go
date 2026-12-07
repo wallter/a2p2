@@ -21,8 +21,8 @@ func TestConfirmShowsEveryTermOfASendWithFiles(t *testing.T) {
 		TextLine: "new text", Body: "new text\nsecond \\u{202e}line", Terms: strings.Repeat("cd", 32), Deadline: "2026-11-25T12:00:00Z",
 		Text: "replace message m1 in room team (r_1), by agent bot@1a2b3c4d, with new text and 2 files (2062 bytes)",
 		Files: []localapi.RequestFile{
-			{Path: `/home/me/report\u{202e}txt.exe`, Name: `report\u{202e}txt.exe`, Size: 2048, SHA256: sha},
-			{Path: "sha256:" + sha, Name: "kept.log", Size: 14, SHA256: sha, Kept: true},
+			{Path: `/home/me/report\u{202e}txt.exe`, Name: `report\u{202e}txt.exe`, Size: 2048, SHA384: sha},
+			{Path: "sha256:" + sha, Name: "kept.log", Size: 14, SHA384: sha, Kept: true},
 		}}
 	var out bytes.Buffer
 	printTerms(&out, q)
@@ -44,7 +44,7 @@ func TestConfirmShowsEveryTermOfASendWithFiles(t *testing.T) {
 func TestInboxShowsFilesAndWhatBecameOfASendWithFiles(t *testing.T) {
 	var out bytes.Buffer
 	printEntry(&out, localapi.Entry{Kind: "message", ID: "m1", From: "bot@1a2b3c4d", Created: "2026-11-24T10:00:00.000Z",
-		Text: "the log", Files: []localapi.EntryFile{{Name: "a\u202eb.log", Size: 14, SHA256: "ff", State: node.FileStateNotFetched}},
+		Text: "the log", Files: []localapi.EntryFile{{Name: "a\u202eb.log", Size: 14, SHA384: "ff", State: node.FileStateNotFetched}},
 		FilesNote: node.FilesNoteInvalid})
 	printEntry(&out, localapi.Entry{Kind: "message", ID: "m2", From: "bot@1a2b3c4d", FilesPending: true})
 	printEntry(&out, localapi.Entry{Kind: node.EntryRequest, ID: "m3", Request: "q_1", State: node.RequestSent})

@@ -24,7 +24,7 @@ func TestAResponseInProgressStopsWhenItsTextExpiresByTheClock(t *testing.T) {
 	room := fileRoom(t, a, b)
 	msg, res := a.sendFiles(room, "alice", "x", writeSource(t, "x.txt", "a file that expires mid-way"))
 	b.pullAll(room, a)
-	fs, err := a.f.ServeGet(context.Background(), b.id, FileGet{Room: room, Msg: msg, SHA256: res.Files[0].SHA256})
+	fs, err := a.f.ServeGet(context.Background(), b.id, FileGet{Room: room, Msg: msg, SHA384: res.Files[0].SHA384})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,8 +59,8 @@ func TestAnUploadInProgressStopsWhenTheWantEnds(t *testing.T) {
 	})
 	man := a.manifestBytes(room, msg)
 	// the want ends (here: it is dropped) after the upload's headers were checked
-	body := &hookReader{data: man, before: func() { _ = b.st.DropWant(context.Background(), room, msg, w.SHA256) }}
-	if _, err := b.f.ServePut(context.Background(), a.id, FilePut{Room: room, Msg: msg, SHA256: w.SHA256,
+	body := &hookReader{data: man, before: func() { _ = b.st.DropWant(context.Background(), room, msg, w.SHA384) }}
+	if _, err := b.f.ServePut(context.Background(), a.id, FilePut{Room: room, Msg: msg, SHA384: w.SHA384,
 		Length: int64(len(man)), Total: int64(len(man))}, body); err != ErrNotHeldFile {
 		t.Fatalf("an upload whose want ended: %v", err)
 	}
@@ -110,7 +110,7 @@ func TestARefusalOfAMessageThePeerMayNotReadLooksUpNoAttachment(t *testing.T) {
 	msg, res := a.sendFiles(room, "alice", "before c", writeSource(t, "x.txt", "history"))
 	a.change(room, Change{Kind: core.EntryAdd, Target: c.id, Name: "c"})
 	for _, m := range []string{msg, strings.Repeat("1", 32)} {
-		ck, err := a.f.check(context.Background(), room, m, res.Files[0].SHA256, c.id)
+		ck, err := a.f.check(context.Background(), room, m, res.Files[0].SHA384, c.id)
 		if err != nil {
 			t.Fatal(err)
 		}

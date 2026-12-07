@@ -104,7 +104,7 @@ func TestARecordWithFilesIsStoredAndRelayedByteForByteByAnOldVersionNode(t *test
 	net.down[a.id] = false
 	c.tickFiles()
 	c.inbox(room, "agent-c")
-	if r, err := c.fetch(room, "agent-c", res.Files[0].SHA256); err != nil || r.State != FetchHere {
+	if r, err := c.fetch(room, "agent-c", res.Files[0].SHA384); err != nil || r.State != FetchHere {
 		t.Fatalf("%+v %v", r, err)
 	}
 }

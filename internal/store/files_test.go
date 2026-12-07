@@ -28,13 +28,13 @@ type testFiles struct {
 
 func newTestFiles(t *testing.T, s *Store, seq int64, prev string, data string) testFiles {
 	t.Helper()
-	tf := testFiles{data: []byte(data), sha: core.SHA256Hex([]byte(data)), authorN: nodeOf(fileKey)}
-	tf.m = core.Manifest{Salt: strings.Repeat("0a", 16), Files: []core.FileRef{{Name: "a.txt", Size: int64(len(data)), SHA256: tf.sha}}}
+	tf := testFiles{data: []byte(data), sha: core.SHA384Hex([]byte(data)), authorN: nodeOf(fileKey)}
+	tf.m = core.Manifest{Salt: strings.Repeat("0a", 16), Files: []core.FileRef{{Name: "a.txt", Size: int64(len(data)), SHA384: tf.sha}}}
 	var err error
 	if tf.man, err = core.EncodeManifest(tf.m); err != nil {
 		t.Fatal(err)
 	}
-	tf.msha = core.SHA256Hex(tf.man)
+	tf.msha = core.SHA384Hex(tf.man)
 	tf.msg = mk(t, fileKey, core.RecordFields{Seq: seq, Prev: prev, Files: tf.msha})
 	wantOutcome(t, put(t, s, tf.msg, t0), OutcomeStored)
 	return tf
@@ -140,9 +140,9 @@ func TestAStartRemovesTemporaryFilesAndFilesWithoutRows(t *testing.T) {
 	// a copy that crashed between its link and its commit: the row names
 	// its temporary file, and the final name is the same file
 	writing := func(agent, name, tmp string) FileCopy {
-		c := FileCopy{Room: testRoom, Msg: tf.msg.ID(), SHA256: tf.sha, Agent: agent, Path: copyRel(testRoom, name), Size: int64(len(tf.data))}
+		c := FileCopy{Room: testRoom, Msg: tf.msg.ID(), SHA384: tf.sha, Agent: agent, Path: copyRel(testRoom, name), Size: int64(len(tf.data))}
 		if _, err := s.db.Exec(`INSERT INTO file_copies (room, msg, sha256, agent, path, state, size, tmp) VALUES (?,?,?,?,?,'writing',?,?)`,
-			c.Room, c.Msg, c.SHA256, c.Agent, c.Path, c.Size, tmp); err != nil {
+			c.Room, c.Msg, c.SHA384, c.Agent, c.Path, c.Size, tmp); err != nil {
 			t.Fatal(err)
 		}
 		return c
@@ -304,7 +304,7 @@ func TestAFetchedNameCannotLeaveTheRoomsDirectoryOrOverwrite(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("mine"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	c, err := s.PublishCopy(ctx, CopyReq{Room: testRoom, Msg: tf.msg.ID(), SHA256: tf.sha, Agent: "alice", Name: "../a.txt",
+	c, err := s.PublishCopy(ctx, CopyReq{Room: testRoom, Msg: tf.msg.ID(), SHA384: tf.sha, Agent: "alice", Name: "../a.txt",
 		Size: int64(len(tf.data))}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -320,7 +320,7 @@ func TestAFetchedNameCannotLeaveTheRoomsDirectoryOrOverwrite(t *testing.T) {
 	}
 	// a name that appears while the copy is written is never replaced
 	appeared := filepath.Join(dir, "b.txt")
-	_, err = s.PublishCopy(ctx, CopyReq{Room: testRoom, Msg: tf.msg.ID(), SHA256: tf.sha, Agent: "bob", Name: "b.txt",
+	_, err = s.PublishCopy(ctx, CopyReq{Room: testRoom, Msg: tf.msg.ID(), SHA384: tf.sha, Agent: "bob", Name: "b.txt",
 		Size: int64(len(tf.data))}, nil, func() bool {
 		if !exists(appeared) {
 			_ = os.WriteFile(appeared, []byte("someone else's"), 0o600)
@@ -365,7 +365,7 @@ func TestWithdrawDropsTheFilesOfTheMessageInTheSweep(t *testing.T) {
 	tf := newTestFiles(t, s, 1, "", "withdrawn bytes")
 	receive(t, s, tf.msg.ID(), tf.msha, tf.man, &tf.m)
 	receive(t, s, tf.msg.ID(), tf.sha, tf.data, nil)
-	c, err := s.PublishCopy(ctx, CopyReq{Room: testRoom, Msg: tf.msg.ID(), SHA256: tf.sha, Agent: "alice", Name: "a.txt",
+	c, err := s.PublishCopy(ctx, CopyReq{Room: testRoom, Msg: tf.msg.ID(), SHA384: tf.sha, Agent: "alice", Name: "a.txt",
 		Size: int64(len(tf.data))}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -405,7 +405,7 @@ func TestADeletionRemovesOnlyTheCopyItPublishedNeverAByteIdenticalFileAtItsName(
 	tf := newTestFiles(t, s, 1, "", "the same bytes")
 	receive(t, s, tf.msg.ID(), tf.msha, tf.man, &tf.m)
 	receive(t, s, tf.msg.ID(), tf.sha, tf.data, nil)
-	q := CopyReq{Room: testRoom, Msg: tf.msg.ID(), SHA256: tf.sha, Agent: "alice", Name: "a.txt", Size: int64(len(tf.data))}
+	q := CopyReq{Room: testRoom, Msg: tf.msg.ID(), SHA384: tf.sha, Agent: "alice", Name: "a.txt", Size: int64(len(tf.data))}
 	c, err := s.PublishCopy(ctx, q, nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -453,7 +453,7 @@ func TestPublishingAgainHandsOutANewCopyAndQueuesTheOldOne(t *testing.T) {
 	ctx := context.Background()
 	tf := newTestFiles(t, s, 1, "", "copied twice")
 	receive(t, s, tf.msg.ID(), tf.sha, tf.data, nil)
-	q := CopyReq{Room: testRoom, Msg: tf.msg.ID(), SHA256: tf.sha, Agent: "alice", Name: "a.txt", Size: int64(len(tf.data))}
+	q := CopyReq{Room: testRoom, Msg: tf.msg.ID(), SHA384: tf.sha, Agent: "alice", Name: "a.txt", Size: int64(len(tf.data))}
 	c1, err := s.PublishCopy(ctx, q, nil, nil)
 	if err != nil {
 		t.Fatal(err)

@@ -9,7 +9,7 @@ package node
 
 import (
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"errors"
 	"maps"
@@ -164,7 +164,7 @@ func OpenSurface(ctx context.Context, m *Machine, r *Rooms, o SurfaceOpts) (*Sur
 // localRoomID is the local room's id: fixed per machine, so it is found
 // again without being stored, and of the form of PROTOCOL section 0.
 func localRoomID(node string) string {
-	h := sha256.Sum256([]byte("a2p2 local room\x00" + node))
+	h := sha512.Sum384([]byte("a2p2 local room\x00" + node))
 	return "r_" + hex.EncodeToString(h[:16])
 }
 
@@ -175,7 +175,7 @@ func (s *Surface) createLocal(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	v, err := e.Verified()
+	v, err := e.Verified(nil) // a create entry carries its own key
 	if err != nil {
 		return err
 	}

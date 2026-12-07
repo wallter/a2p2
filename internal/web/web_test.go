@@ -3,7 +3,6 @@ package web
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -80,7 +79,7 @@ func (e *env) restart(t *testing.T) *env { return openOn(t, e.st, e.seed, e.peer
 func openOn(t *testing.T, st *store.Store, seed byte, peer *env) *env {
 	t.Helper()
 	ctx := context.Background()
-	m := node.NewMachine(st, ed25519.NewKeyFromSeed(append([]byte{seed}, make([]byte, 31)...)), node.MachineOpts{})
+	m := node.NewMachine(st, derive(append([]byte{seed}, make([]byte, 31)...)), node.MachineOpts{})
 	rooms, err := node.OpenRooms(ctx, m)
 	if err != nil {
 		t.Fatal(err)
@@ -113,7 +112,7 @@ func setupFiles(t *testing.T) (*env, string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	m := node.NewMachine(st, ed25519.NewKeyFromSeed(append([]byte{9}, make([]byte, 31)...)), node.MachineOpts{})
+	m := node.NewMachine(st, derive(append([]byte{9}, make([]byte, 31)...)), node.MachineOpts{})
 	rooms, err := node.OpenRooms(ctx, m)
 	if err != nil {
 		t.Fatal(err)
@@ -692,7 +691,7 @@ func TestThePageListsASendWithFilesWithEveryTermAndApprovesIt(t *testing.T) {
 		t.Fatalf("request = %+v", q)
 	}
 	if f := q.Files[0]; !filepath.IsAbs(f.Path) || !strings.HasSuffix(f.Path, "build.log") || f.Name != "build.log" ||
-		f.Size != int64(len(body)) || f.SHA256 != shaOf(body) {
+		f.Size != int64(len(body)) || f.SHA384 != shaOf(body) {
 		t.Fatalf("request file = %+v", f)
 	}
 	msg := e.approve(t, q)
@@ -704,7 +703,7 @@ func TestThePageListsASendWithFilesWithEveryTermAndApprovesIt(t *testing.T) {
 	if err := json.Unmarshal(hb, &h); err != nil || len(h.Entries) != 1 || h.Entries[0].ID != msg || len(h.Entries[0].Files) != 1 {
 		t.Fatalf("history: %v %s", err, hb)
 	}
-	if f := h.Entries[0].Files[0]; f.Name != "build.log" || f.Size != int64(len(body)) || f.SHA256 != shaOf(body) || f.State != node.FileStateHere {
+	if f := h.Entries[0].Files[0]; f.Name != "build.log" || f.Size != int64(len(body)) || f.SHA384 != shaOf(body) || f.State != node.FileStateHere {
 		t.Fatalf("history file = %+v", f)
 	}
 	// The page shows the same terms as a2p2 confirm (cmd/a2p2 printSendTerms).

@@ -145,19 +145,19 @@ func TestAnAuthorCannotMakeACarrierReserveItsOwnFile(t *testing.T) {
 	a, b, c := ns[0], ns[1], ns[2]
 	room := carryRoom(t, a, b, c)
 	msg, res := a.sendFiles(room, "alice", "big", writeSource(t, "big.bin", "author's bytes"))
-	sha := res.Files[0].SHA256
+	sha := res.Files[0].SHA384
 	a.pullAll(room, b)
 	b.tickFiles()
 	a.pullAll(room, b) // b has the list
 	ctx := context.Background()
 	before := usage(t, b, room)
-	if _, err := b.f.ServeGet(ctx, a.id, FileGet{Room: room, Msg: msg, SHA256: sha}); !errors.Is(err, ErrNotHeldFile) {
+	if _, err := b.f.ServeGet(ctx, a.id, FileGet{Room: room, Msg: msg, SHA384: sha}); !errors.Is(err, ErrNotHeldFile) {
 		t.Fatalf("the author's own ask: %v", err)
 	}
 	if got := usage(t, b, room); got != before {
 		t.Fatalf("reserved %d for the author", got-before)
 	}
-	fs, err := b.f.ServeGet(ctx, c.id, FileGet{Room: room, Msg: msg, SHA256: sha})
+	fs, err := b.f.ServeGet(ctx, c.id, FileGet{Room: room, Msg: msg, SHA384: sha})
 	if err != nil || fs.Status != 202 || fs.State != FileNotYet {
 		t.Fatalf("another member's ask: %+v %v", fs, err)
 	}
@@ -196,7 +196,7 @@ func TestOneAuthorsUnansweredWantsDoNotStopThisMachinesOwnSendsWithFiles(t *test
 	ctx := context.Background()
 	carried := 0
 	for _, f := range res.Files {
-		fs, err := b.f.ServeGet(ctx, c.id, FileGet{Room: room, Msg: msg, SHA256: f.SHA256})
+		fs, err := b.f.ServeGet(ctx, c.id, FileGet{Room: room, Msg: msg, SHA384: f.SHA384})
 		if err == nil && fs.Status == 202 {
 			carried++
 		}
@@ -232,12 +232,12 @@ func TestAnAuthorCannotHoldACarriersBudgetWithOneByteOfEachFile(t *testing.T) {
 	ctx := context.Background()
 	carried := 0
 	for _, f := range res.Files {
-		fs, err := b.f.ServeGet(ctx, c.id, FileGet{Room: room, Msg: msg, SHA256: f.SHA256})
+		fs, err := b.f.ServeGet(ctx, c.id, FileGet{Room: room, Msg: msg, SHA384: f.SHA384})
 		if err != nil || fs.Status != 202 {
 			continue
 		}
 		carried++
-		if got, err := b.f.ServePut(ctx, a.id, FilePut{Room: room, Msg: msg, SHA256: f.SHA256, Offset: 0, Length: 1, Total: f.Size},
+		if got, err := b.f.ServePut(ctx, a.id, FilePut{Room: room, Msg: msg, SHA384: f.SHA384, Offset: 0, Length: 1, Total: f.Size},
 			strings.NewReader("x")); err != nil || got != 1 {
 			t.Fatalf("one byte: %d, %v", got, err)
 		}
@@ -289,14 +289,14 @@ func carryOneByte(t *testing.T, a, b, c *fnode, room, msg string, res FileSendRe
 	ctx := context.Background()
 	n := 0
 	for _, f := range res.Files {
-		if b.hasPart(room, msg, f.SHA256) {
+		if b.hasPart(room, msg, f.SHA384) {
 			continue
 		}
-		fs, err := b.f.ServeGet(ctx, c.id, FileGet{Room: room, Msg: msg, SHA256: f.SHA256})
+		fs, err := b.f.ServeGet(ctx, c.id, FileGet{Room: room, Msg: msg, SHA384: f.SHA384})
 		if err != nil || fs.Status != 202 {
 			continue
 		}
-		if got, err := b.f.ServePut(ctx, a.id, FilePut{Room: room, Msg: msg, SHA256: f.SHA256, Length: 1, Total: f.Size},
+		if got, err := b.f.ServePut(ctx, a.id, FilePut{Room: room, Msg: msg, SHA384: f.SHA384, Length: 1, Total: f.Size},
 			strings.NewReader("x")); err == nil && got == 1 {
 			n++
 		}
@@ -316,7 +316,7 @@ func TestAnEditDoesNotLeaveACarriersPartHoldingItsBudget(t *testing.T) {
 	ctx := context.Background()
 	var kept []string
 	for _, f := range res.Files {
-		kept = append(kept, KeptPrefix+f.SHA256)
+		kept = append(kept, KeptPrefix+f.SHA384)
 	}
 	for i := 0; i < 4; i++ {
 		if n := carryOneByte(t, a, b, c, room, msg, res); n > 1 {
@@ -333,7 +333,7 @@ func TestAnEditDoesNotLeaveACarriersPartHoldingItsBudget(t *testing.T) {
 		a.pullAll(room, b)
 		b.tickFiles()
 		for _, f := range res.Files {
-			if b.hasPart(room, msg, f.SHA256) {
+			if b.hasPart(room, msg, f.SHA384) {
 				t.Fatalf("round %d: a part of %s outlived the version its want was for", i, f.Name)
 			}
 		}
@@ -357,7 +357,7 @@ func TestAPartAnOlderBinaryLeftUnderALapsedWantGoes(t *testing.T) {
 	}
 	var held, other core.FileRef
 	for _, f := range res.Files {
-		if b.hasPart(room, msg, f.SHA256) {
+		if b.hasPart(room, msg, f.SHA384) {
 			held = f
 		} else {
 			other = f
@@ -371,24 +371,24 @@ func TestAPartAnOlderBinaryLeftUnderALapsedWantGoes(t *testing.T) {
 	}
 	defer db.Close()
 	if _, err := db.Exec(`UPDATE file_wants SET lapsed_at = ? WHERE room = ? AND msg = ? AND sha256 = ?`,
-		lapsed.UnixMilli(), room, msg, held.SHA256); err != nil {
+		lapsed.UnixMilli(), room, msg, held.SHA384); err != nil {
 		t.Fatal(err)
 	}
 	// a fetch in progress for another file under a lapsed want: reserved later
 	if _, err := db.Exec(`INSERT INTO file_wants (room, msg, version, sha256, author, size, at, lapsed_at) VALUES (?,?,?,?,?,?,?,?)`,
-		room, msg, msg, other.SHA256, a.id, other.Size, b.clock.UnixMilli(), lapsed.UnixMilli()); err != nil {
+		room, msg, msg, other.SHA384, a.id, other.Size, b.clock.UnixMilli(), lapsed.UnixMilli()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`INSERT INTO file_parts (room, msg, sha256, size, have, at) VALUES (?,?,?,?,0,?)`,
-		room, msg, other.SHA256, other.Size, lapsed.Add(time.Second).UnixMilli()); err != nil {
+		room, msg, other.SHA384, other.Size, lapsed.Add(time.Second).UnixMilli()); err != nil {
 		t.Fatal(err)
 	}
 	*b.clock = lapsed.Add(2 * time.Minute)
 	b.tickFiles()
-	if b.hasPart(room, msg, held.SHA256) {
+	if b.hasPart(room, msg, held.SHA384) {
 		t.Fatal("the part an older binary left under a lapsed want is still held")
 	}
-	if !b.hasPart(room, msg, other.SHA256) {
+	if !b.hasPart(room, msg, other.SHA384) {
 		t.Fatal("a part reserved after its want lapsed was dropped")
 	}
 	if u := usage(t, b, room); u != before+other.Size {
@@ -418,30 +418,30 @@ func TestLiveWantsAnOlderBinaryIssuedOverTheAuthorsShareStillWorkAndLapse(t *tes
 	ctx := context.Background()
 	before := usage(t, b, room)       // the manifest
 	for _, f := range res.Files[:3] { // 1350 bytes for one author: over its quarter
-		if ok, err := b.st.IssueWant(ctx, store.FileWant{Room: room, Msg: msg, Version: msg, SHA256: f.SHA256,
+		if ok, err := b.st.IssueWant(ctx, store.FileWant{Room: room, Msg: msg, Version: msg, SHA384: f.SHA384,
 			Author: a.id, Size: f.Size, At: *b.clock}); err != nil || !ok {
 			t.Fatalf("an older binary's want: %v %v", ok, err)
 		}
 	}
 	b.tickFiles()
 	for _, f := range res.Files[:3] {
-		if fs, err := b.f.ServeGet(ctx, c.id, FileGet{Room: room, Msg: msg, SHA256: f.SHA256}); err != nil ||
+		if fs, err := b.f.ServeGet(ctx, c.id, FileGet{Room: room, Msg: msg, SHA384: f.SHA384}); err != nil ||
 			fs.Status != 202 || fs.State != FileNotYet {
 			t.Fatalf("an older want, asked: %+v %v", fs, err)
 		}
 	}
-	if fs, err := b.f.ServeGet(ctx, c.id, FileGet{Room: room, Msg: msg, SHA256: res.Files[3].SHA256}); !errors.Is(err, ErrNotHeldFile) {
+	if fs, err := b.f.ServeGet(ctx, c.id, FileGet{Room: room, Msg: msg, SHA384: res.Files[3].SHA384}); !errors.Is(err, ErrNotHeldFile) {
 		t.Fatalf("a new carry job past the share: %+v %v", fs, err)
 	}
 	f0 := res.Files[0]
-	if got, err := b.f.ServePut(ctx, a.id, FilePut{Room: room, Msg: msg, SHA256: f0.SHA256, Length: 1, Total: f0.Size},
+	if got, err := b.f.ServePut(ctx, a.id, FilePut{Room: room, Msg: msg, SHA384: f0.SHA384, Length: 1, Total: f0.Size},
 		strings.NewReader("0")); err != nil || got != 1 {
 		t.Fatalf("an upload against an older want: %d %v", got, err)
 	}
 	*b.clock = b.clock.Add(core.WantLife + time.Minute)
 	b.tickFiles()
 	for _, f := range res.Files[:3] {
-		if fs, err := b.f.ServeGet(ctx, c.id, FileGet{Room: room, Msg: msg, SHA256: f.SHA256}); err != nil ||
+		if fs, err := b.f.ServeGet(ctx, c.id, FileGet{Room: room, Msg: msg, SHA384: f.SHA384}); err != nil ||
 			fs.Status != 202 || fs.State != FileGaveUp {
 			t.Fatalf("an older want after its life: %+v %v", fs, err)
 		}

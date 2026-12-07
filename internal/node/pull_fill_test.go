@@ -5,9 +5,7 @@ package node
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"strings"
 	"testing"
@@ -19,7 +17,7 @@ import (
 
 // benchAuthors are the synthetic writers of the room.
 type benchAuthors struct {
-	keys  []ed25519.PrivateKey
+	keys  []*core.PrivateKey
 	ids   []string
 	epoch []string
 	last  []*core.VerifiedRecord
@@ -30,9 +28,9 @@ func newBenchAuthors(n int) *benchAuthors {
 	b := &benchAuthors{}
 	for i := 0; i < n; i++ {
 		seed := sha256.Sum256([]byte(fmt.Sprintf("bench author %d", i)))
-		k := ed25519.NewKeyFromSeed(seed[:])
+		k := derive(seed[:])
 		b.keys = append(b.keys, k)
-		b.ids = append(b.ids, hex.EncodeToString(k.Public().(ed25519.PublicKey)))
+		b.ids = append(b.ids, k.NodeID())
 		b.epoch = append(b.epoch, fmt.Sprintf("%016x", 0xbe00+i))
 		b.last = append(b.last, nil)
 		b.seq = append(b.seq, 0)
@@ -52,7 +50,7 @@ func (b *benchAuthors) next(t testing.TB, room string, i int, at time.Time) *cor
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, err := r.Verified()
+	v, err := r.Verified(testKeys)
 	if err != nil {
 		t.Fatal(err)
 	}

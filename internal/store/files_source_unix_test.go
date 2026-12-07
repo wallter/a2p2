@@ -153,7 +153,7 @@ func TestStagingNeverFollowsALinkAtTheLastComponentWhenItOpens(t *testing.T) {
 	req := "q_" + strings.Repeat("9", 32)
 	st, err := s.StageFile(req, 0, link, core.MaxFileSize)
 	want, _ := filepath.EvalSymlinks(real)
-	if err != nil || st.Path != want || st.SHA256 != core.SHA256Hex([]byte("bytes")) {
+	if err != nil || st.Path != want || st.SHA384 != core.SHA384Hex([]byte("bytes")) {
 		t.Fatalf("staged %+v %v, want %q", st, err, want)
 	}
 	for i, swap := range []func(p string) error{
@@ -268,7 +268,7 @@ func TestALinkSwappedInAfterTheLookIsNeverOpened(t *testing.T) {
 		t.Fatal(err)
 	}
 	if st, err := s.StageFile("q_"+strings.Repeat("4", 32), 7, filepath.Join(dir, "via.txt"), core.MaxFileSize); err != nil ||
-		st.SHA256 != core.SHA256Hex([]byte("plain")) {
+		st.SHA384 != core.SHA384Hex([]byte("plain")) {
 		t.Fatalf("a link there before the look: %+v %v", st, err)
 	}
 }

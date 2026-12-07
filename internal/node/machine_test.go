@@ -2,7 +2,6 @@ package node
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"database/sql"
 	"errors"
@@ -22,7 +21,7 @@ const mRoom = "r_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 type rig struct {
 	t    *testing.T
 	path string
-	key  ed25519.PrivateKey
+	key  *core.PrivateKey
 	st   *store.Store
 	m    *Machine
 	now  time.Time
@@ -31,7 +30,7 @@ type rig struct {
 
 func newRig(t *testing.T) *rig {
 	seed := sha256.Sum256([]byte("machine test"))
-	r := &rig{t: t, path: filepath.Join(t.TempDir(), "a2p2.db"), key: ed25519.NewKeyFromSeed(seed[:]),
+	r := &rig{t: t, path: filepath.Join(t.TempDir(), "a2p2.db"), key: derive(seed[:]),
 		now: time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)}
 	r.open()
 	if err := r.st.AddRoom(context.Background(), mRoom, "team", "", r.now); err != nil {
@@ -137,7 +136,7 @@ func (r *rig) putOwn(f core.RecordFields) *core.VerifiedRecord {
 	return r.put(r.key, f)
 }
 
-func (r *rig) put(k ed25519.PrivateKey, f core.RecordFields) *core.VerifiedRecord {
+func (r *rig) put(k *core.PrivateKey, f core.RecordFields) *core.VerifiedRecord {
 	r.t.Helper()
 	if f.Room == "" {
 		f.Room = mRoom
@@ -152,7 +151,7 @@ func (r *rig) put(k ed25519.PrivateKey, f core.RecordFields) *core.VerifiedRecor
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	v, err := rec.Verified()
+	v, err := rec.Verified(testKeys)
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -169,7 +168,7 @@ func (r *rig) putHeader(f core.RecordFields) *core.VerifiedRecord {
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	v, err := rec.WithoutBody().Verified()
+	v, err := rec.WithoutBody().Verified(testKeys)
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -243,7 +242,7 @@ func TestEveryStartWritesANewStreamLinkedToEveryHeadHeld(t *testing.T) {
 
 	// Restore the copy taken before c: the next start links b again, in a
 	// third stream, and nothing forks.
-	c2, err := r.record(c).Record.Verified()
+	c2, err := r.record(c).Record.Verified(testKeys)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -355,7 +354,7 @@ func TestReplaceAndWithdrawOnlyOfThisMachinesOwnMessages(t *testing.T) {
 	}
 
 	seed := sha256.Sum256([]byte("someone else"))
-	other := r.put(ed25519.NewKeyFromSeed(seed[:]), core.RecordFields{Epoch: "00000000000000aa",
+	other := r.put(derive(seed[:]), core.RecordFields{Epoch: "00000000000000aa",
 		Kind: core.KindMessage, Agent: "zed", Text: "theirs"})
 	if _, err := r.m.Withdraw(ctx, mRoom, "alice", other.ID()); !errors.Is(err, ErrNotAllowed) {
 		t.Fatalf("withdraw of another machine's message: %v", err)

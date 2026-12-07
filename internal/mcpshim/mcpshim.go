@@ -649,7 +649,7 @@ func (sh *shim) sendFiles(ctx context.Context, req localapi.SendReq, files []str
 func (sh *shim) fetch(ctx context.Context, room, sha string, wait int) (string, error) {
 	var r localapi.FetchResp
 	err := sh.call(ctx, func(agent string) error {
-		return sh.c.Call(ctx, "fetch", localapi.FetchReq{Agent: agent, Room: room, SHA256: sha, WaitMS: int64(wait) * 1000}, &r)
+		return sh.c.Call(ctx, "fetch", localapi.FetchReq{Agent: agent, Room: room, SHA384: sha, WaitMS: int64(wait) * 1000}, &r)
 	})
 	if err != nil {
 		return "", err

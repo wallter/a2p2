@@ -2,7 +2,6 @@ package localapi
 
 import (
 	"context"
-	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"net"
@@ -66,7 +65,7 @@ func newPairSeeds(t *testing.T, seedA, seedB []byte) (*machine, *machine) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { st.Close() })
-		key := ed25519.NewKeyFromSeed(keySeed)
+		key := derive(keySeed)
 		mach := node.NewMachine(st, key, node.MachineOpts{})
 		m.st = st
 		m.id = mach.ID
@@ -307,7 +306,7 @@ func TestConfirmBeforeCatchingUpAnswersNotCaughtUpAndSignsOnlyWithTheOverride(t 
 	}
 
 	// a restarts: the same store and key, a new machine and socket.
-	mach := node.NewMachine(a.st, ed25519.NewKeyFromSeed(append([]byte{1}, make([]byte, 31)...)), node.MachineOpts{})
+	mach := node.NewMachine(a.st, derive(append([]byte{1}, make([]byte, 31)...)), node.MachineOpts{})
 	rooms, err := node.OpenRooms(ctx, mach)
 	if err != nil {
 		t.Fatal(err)

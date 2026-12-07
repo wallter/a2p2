@@ -69,7 +69,7 @@ const (
 // can lower them.
 var (
 	maxJoinPending      = 4 * MaxJoinEntries
-	maxJoinPendingBytes = 4 << 20
+	maxJoinPendingBytes = 16 << 20
 )
 
 // The bounds of one join's signed answer, whatever the admin machine
@@ -82,7 +82,7 @@ var (
 // (ReasonJoinTooLong). Variables so tests can lower them.
 var (
 	maxJoinPages  = 256
-	maxJoinBytes  = 64 << 20
+	maxJoinBytes  = 256 << 20
 	joinPagingMax = 15 * time.Minute
 	joinStallMax  = 2 * time.Minute
 )
@@ -422,7 +422,7 @@ func (r *Rooms) unheld(room string, wires [][]byte) (out [][]byte, ids []string,
 }
 
 func validJoinRoom(r *JoinRoom) bool {
-	return r != nil && core.ValidRoom(r.ID) && len(r.Create) == 32 && isLowerHex(r.Create)
+	return r != nil && core.ValidRoom(r.ID) && len(r.Create) == core.IDHexLen && isLowerHex(r.Create)
 }
 
 // JoinAccept accepts the invite in token on the preview preview (its ID),

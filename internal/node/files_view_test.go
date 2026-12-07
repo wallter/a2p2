@@ -55,7 +55,7 @@ func TestARemovalCommittedBetweenTheMembershipAndTheRowsIsSeen(t *testing.T) {
 		return nil
 	}
 	defer func() { testHook = nil }()
-	fs, err := a.f.ServeGet(context.Background(), b.id, FileGet{Room: room, Msg: msg, SHA256: res.Files[0].SHA256})
+	fs, err := a.f.ServeGet(context.Background(), b.id, FileGet{Room: room, Msg: msg, SHA384: res.Files[0].SHA384})
 	if !removed {
 		t.Fatal("the hook did not run")
 	}
@@ -74,7 +74,7 @@ func TestAnUndecidedGrantIsARefusal(t *testing.T) {
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
 	msg, res := a.sendFiles(room, "alice", "x", writeSource(t, "x.txt", "decided or not"))
-	sha := res.Files[0].SHA256
+	sha := res.Files[0].SHA384
 	b.pullAll(room, a)
 	b.tickFiles()
 	b.inbox(room, "agent-b")
@@ -121,7 +121,7 @@ func TestAResponseBlockedOnTheNetworkIsCutWhenItsPermissionEnds(t *testing.T) {
 	room := fileRoom(t, a, b)
 	msg, res := a.sendFiles(room, "alice", "x", writeSource(t, "x.txt", "a reader that stopped reading"))
 	b.pullAll(room, a)
-	fs, err := a.f.ServeGet(context.Background(), b.id, FileGet{Room: room, Msg: msg, SHA256: res.Files[0].SHA256})
+	fs, err := a.f.ServeGet(context.Background(), b.id, FileGet{Room: room, Msg: msg, SHA384: res.Files[0].SHA384})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +157,7 @@ func TestAnUploadBlockedOnTheNetworkIsCutWhenTheWantEnds(t *testing.T) {
 	body := &stallingReader{blockingReader: blockingReader{data: man[:5], done: make(chan struct{})}, stalled: make(chan struct{})}
 	done := make(chan error, 1)
 	go func() {
-		_, err := b.f.ServePut(context.Background(), a.id, FilePut{Room: room, Msg: msg, SHA256: w.SHA256,
+		_, err := b.f.ServePut(context.Background(), a.id, FilePut{Room: room, Msg: msg, SHA384: w.SHA384,
 			Length: int64(len(man)), Total: int64(len(man))}, body)
 		done <- err
 	}()
@@ -167,7 +167,7 @@ func TestAnUploadBlockedOnTheNetworkIsCutWhenTheWantEnds(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the body was never read past its bytes")
 	}
-	if err := b.st.DropWant(context.Background(), room, msg, w.SHA256); err != nil {
+	if err := b.st.DropWant(context.Background(), room, msg, w.SHA384); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -179,7 +179,7 @@ func TestAnUploadBlockedOnTheNetworkIsCutWhenTheWantEnds(t *testing.T) {
 		body.Close()
 		t.Fatal("an upload blocked on the network went on after its want ended")
 	}
-	if listHere(t, b, room, msg) || b.hasPart(room, msg, w.SHA256) {
+	if listHere(t, b, room, msg) || b.hasPart(room, msg, w.SHA384) {
 		t.Fatal("bytes nobody wants any more were kept")
 	}
 }
@@ -202,7 +202,7 @@ func TestTheDatabaseIsFreeWhileATransferWaitsOnTheNetwork(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, _ = b.f.ServePut(context.Background(), a.id, FilePut{Room: room, Msg: msg, SHA256: w.SHA256,
+		_, _ = b.f.ServePut(context.Background(), a.id, FilePut{Room: room, Msg: msg, SHA384: w.SHA384,
 			Length: int64(len(man)), Total: int64(len(man))}, body)
 	}()
 	defer func() { body.Close(); <-done }()
@@ -267,20 +267,20 @@ func TestAnUploadWhoseWantEndsJustBeforeItGoesLiveIsNotPromoted(t *testing.T) {
 	man := a.manifestBytes(room, msg)
 	testHook = func(p string) error {
 		if p == "files:commit" {
-			_ = b.st.DropWant(context.Background(), room, msg, w.SHA256)
+			_ = b.st.DropWant(context.Background(), room, msg, w.SHA384)
 		}
 		return nil
 	}
 	defer func() { testHook = nil }()
-	_, err := b.f.ServePut(context.Background(), a.id, FilePut{Room: room, Msg: msg, SHA256: w.SHA256,
+	_, err := b.f.ServePut(context.Background(), a.id, FilePut{Room: room, Msg: msg, SHA384: w.SHA384,
 		Length: int64(len(man)), Total: int64(len(man))}, strings.NewReader(string(man)))
 	if err != ErrNotHeldFile {
 		t.Fatalf("promoted after the want ended: %v", err)
 	}
-	if listHere(t, b, room, msg) || heldFor(t, b, room, w.SHA256, msg) != "" || b.hasPart(room, msg, w.SHA256) {
+	if listHere(t, b, room, msg) || heldFor(t, b, room, w.SHA384, msg) != "" || b.hasPart(room, msg, w.SHA384) {
 		t.Fatal("the bytes went live, or their part stayed")
 	}
-	if _, err := os.Stat(b.st.FileRoot() + "/blobs/" + room + "/" + w.SHA256); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(b.st.FileRoot() + "/blobs/" + room + "/" + w.SHA384); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the blob is on disk: %v", err)
 	}
 }
@@ -347,12 +347,12 @@ func TestAPromotionReadsTheClockInsideItsTransaction(t *testing.T) {
 		return nil
 	}
 	t.Cleanup(func() { testHook = nil })
-	_, err := b.f.ServePut(context.Background(), a.id, FilePut{Room: room, Msg: msg, SHA256: w.SHA256,
+	_, err := b.f.ServePut(context.Background(), a.id, FilePut{Room: room, Msg: msg, SHA384: w.SHA384,
 		Length: int64(len(man)), Total: int64(len(man))}, strings.NewReader(string(man)))
 	if err != ErrNotHeldFile {
 		t.Fatalf("promoted after the want's life ended: %v", err)
 	}
-	if listHere(t, b, room, msg) || heldFor(t, b, room, w.SHA256, msg) != "" {
+	if listHere(t, b, room, msg) || heldFor(t, b, room, w.SHA384, msg) != "" {
 		t.Fatal("the bytes went live")
 	}
 }
@@ -366,7 +366,7 @@ func TestAFetchAfterTheAgentEditedItsCopyGetsVerifiedBytes(t *testing.T) {
 	room := fileRoom(t, a, b)
 	data := "the bytes the author sent"
 	_, res := a.sendFiles(room, "alice", "x", writeSource(t, "x.txt", data))
-	sha := res.Files[0].SHA256
+	sha := res.Files[0].SHA384
 	b.pullAll(room, a)
 	b.tickFiles()
 	b.inbox(room, "agent-b")
@@ -449,7 +449,7 @@ func TestAnApprovalOfStagingChangedAfterItWasShownPublishesNothing(t *testing.T)
 	if len(a.records(room)) != 0 {
 		t.Fatal("changed staging was published")
 	}
-	if _, err := os.Stat(filepath.Join(a.st.FileRoot(), "blobs", room, res.Files[0].SHA256)); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(a.st.FileRoot(), "blobs", room, res.Files[0].SHA384)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("a blob is at the approved digest: %v", err)
 	}
 }
@@ -463,7 +463,7 @@ func TestOnTheAuthorsMachineOnlyTheSendingAgentMayFetchWithoutBeingShown(t *test
 	a := ns[0]
 	room := fileRoom(t, a, ns[1])
 	msg, res := a.sendFiles(room, "alice", "mine", writeSource(t, "x.txt", "sent by alice"))
-	sha := res.Files[0].SHA256
+	sha := res.Files[0].SHA384
 	if r, err := a.fetch(room, "alice", sha); err != nil || r.State != FetchHere {
 		t.Fatalf("the sending agent: %+v %v", r, err)
 	}
@@ -493,7 +493,7 @@ func TestTheExemptionFromShownIsForTheWriterOfTheVersionFetched(t *testing.T) {
 	a := ns[0]
 	room := fileRoom(t, a, ns[1])
 	msg, res := a.sendFiles(room, "alice", "mine", writeSource(t, "x.txt", "sent by alice"))
-	sha := res.Files[0].SHA256
+	sha := res.Files[0].SHA384
 	a.register("carol")
 	a.tick()
 	r2, err := a.f.RequestSend(context.Background(), FileSend{Draft: Draft{Room: room, Agent: "carol", Text: "carol's version"},
@@ -519,7 +519,7 @@ func TestTheExemptionFromShownIsForTheWriterOfTheVersionFetched(t *testing.T) {
 // Requirements: L1, P3
 func TestTheApprovedTermsCoverEveryEffectiveTermAndAStaleDigestIsRefused(t *testing.T) {
 	base := store.SendDraft{Agent: "alice", Text: "line one\nline two", Everyone: true, Members: 3,
-		Files: []store.DraftFile{{StagedFile: store.StagedFile{SHA256: strings.Repeat("a", 64), Size: 4}, Path: "/x"}}}
+		Files: []store.DraftFile{{StagedFile: store.StagedFile{SHA384: strings.Repeat("a", 64), Size: 4}, Path: "/x"}}}
 	t0 := SendTerms("r", base)
 	for name, change := range map[string]func(*store.SendDraft){
 		"parent":  func(d *store.SendDraft) { d.Parent = strings.Repeat("1", 32) },
@@ -568,22 +568,22 @@ func TestTwoTransfersOfTheSameFileNeverWriteTheSamePart(t *testing.T) {
 	b.tickFiles()
 	w := wantOf(t, b, room)
 	man := a.manifestBytes(room, msg)
-	unlock, ok := b.f.writer(room, msg, w.SHA256) // a transfer in progress
+	unlock, ok := b.f.writer(room, msg, w.SHA384) // a transfer in progress
 	if !ok {
 		t.Fatal("no writer")
 	}
-	if done, err := b.f.getFrom(context.Background(), room, msg, w.SHA256, c.id); done || !errors.Is(err, errWriting) {
+	if done, err := b.f.getFrom(context.Background(), room, msg, w.SHA384, c.id); done || !errors.Is(err, errWriting) {
 		t.Fatalf("a second download of the same file: %v %v", done, err)
 	}
-	if _, err := b.f.ServePut(context.Background(), a.id, FilePut{Room: room, Msg: msg, SHA256: w.SHA256,
+	if _, err := b.f.ServePut(context.Background(), a.id, FilePut{Room: room, Msg: msg, SHA384: w.SHA384,
 		Length: int64(len(man)), Total: int64(len(man))}, strings.NewReader(string(man))); err != ErrNotHeldFile {
 		t.Fatalf("an upload of the same file: %v", err)
 	}
-	if b.hasPart(room, msg, w.SHA256) {
+	if b.hasPart(room, msg, w.SHA384) {
 		t.Fatal("a second writer wrote a part")
 	}
 	unlock()
-	if _, err := b.f.ServePut(context.Background(), a.id, FilePut{Room: room, Msg: msg, SHA256: w.SHA256,
+	if _, err := b.f.ServePut(context.Background(), a.id, FilePut{Room: room, Msg: msg, SHA384: w.SHA384,
 		Length: int64(len(man)), Total: int64(len(man))}, strings.NewReader(string(man))); err != nil {
 		t.Fatalf("after the first ended: %v", err)
 	}

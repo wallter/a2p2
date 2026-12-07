@@ -593,6 +593,7 @@ type placed struct {
 func (r *Rooms) place(tx *store.Tx, rl *roomLog, st members.State, look func(string) *core.VerifiedEntry,
 	wires []json.RawMessage, refused map[string]int, now time.Time) (placed, error) {
 	p := placed{blocked: map[streamKey]bool{}}
+	keys := r.keysOf(rl)
 	for _, w := range wires {
 		rec, err := core.ParseRecord(w)
 		if err != nil {
@@ -609,9 +610,9 @@ func (r *Rooms) place(tx *store.Tx, rl *roomLog, st members.State, look func(str
 			refused[string(store.OutcomeAuthorNotAdmitted)]++
 			continue
 		}
-		v, err := rec.Verified()
+		v, err := rec.Verified(keys)
 		if err != nil {
-			refused[CodeBadSignature]++
+			refused[refusalCodeOr(err, CodeBadSignature)]++
 			p.blocked[k] = true
 			continue
 		}
@@ -2280,7 +2281,7 @@ func checkResponse(resp *PullResponse, q *PullRequest) error {
 			return bad("authors")
 		}
 		for a, d := range resp.Digests {
-			if !slices.Contains(resp.Authors, a) || len(d) != 64 || !isLowerHex(d) {
+			if !slices.Contains(resp.Authors, a) || len(d) != core.HashHexLen || !isLowerHex(d) {
 				return bad("digests")
 			}
 		}

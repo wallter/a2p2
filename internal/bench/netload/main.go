@@ -802,11 +802,11 @@ func sendFile() (any, error) {
 		return out, nil
 	}
 	out.Visible = a.at.Sub(tc).Seconds()
-	sha := q.Files[0].SHA256
+	sha := q.Files[0].SHA384
 	for time.Now().Before(deadline) {
 		wait := min(time.Until(deadline), 120*time.Second)
 		out.Fetches++
-		fr, err := call[localapi.FetchResp](to.fresh(), "fetch", localapi.FetchReq{Agent: to.Agent, Room: sp.Room, SHA256: sha,
+		fr, err := call[localapi.FetchResp](to.fresh(), "fetch", localapi.FetchReq{Agent: to.Agent, Room: sp.Room, SHA384: sha,
 			Message: a.id, WaitMS: wait.Milliseconds()})
 		if err != nil {
 			out.State = err.Error()

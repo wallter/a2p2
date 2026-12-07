@@ -144,7 +144,7 @@ func TestAnApprovalWhoseRecordCannotBeWrittenCopiesNothing(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		x := store.DraftFile{StagedFile: store.StagedFile{N: i, SHA256: sf.SHA256, Size: sf.Size}, Path: p, Name: filepath.Base(p)}
+		x := store.DraftFile{StagedFile: store.StagedFile{N: i, SHA384: sf.SHA384, Size: sf.Size}, Path: p, Name: filepath.Base(p)}
 		d.Files = append(d.Files, x)
 		staged = append(staged, x.StagedFile)
 	}
@@ -235,7 +235,7 @@ func TestAReplacementsEligibilityIsDecidedByTheClockInsideThePublication(t *test
 	*a.clock = a.clock.Add(store.Retention - time.Hour)
 	a.tick()
 	r, err := a.f.RequestSend(ctx, FileSend{Draft: Draft{Room: room, Agent: "alice", Text: "second"}, Replaces: msg,
-		Files: []string{KeptPrefix + res.Files[0].SHA256}})
+		Files: []string{KeptPrefix + res.Files[0].SHA384}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -296,7 +296,7 @@ func TestAFormerHoldersNotYetDoesNotKeepAFetchComing(t *testing.T) {
 	room := fileRoom(t, a, b, c)
 	ctx := context.Background()
 	msg, res := a.sendFiles(room, "alice", "x", writeSource(t, "x.txt", "never held by c"))
-	sha := res.Files[0].SHA256
+	sha := res.Files[0].SHA384
 	b.pullAll(room, a)
 	b.tickFiles()
 	if err := b.st.NoteFileObs(ctx, room, msg, sha, c.id, store.AnswerNotYet, *b.clock); err != nil {
@@ -331,7 +331,7 @@ type beforeGet struct {
 func (l *beforeGet) GetFile(ctx context.Context, peer string, q FileGet) (*FileReply, error) {
 	if peer == l.peer && l.before != nil {
 		l.memFileLink.n.mu.Lock()
-		l.memFileLink.n.asked = append(l.memFileLink.n.asked, [3]string{l.from, peer, q.SHA256})
+		l.memFileLink.n.asked = append(l.memFileLink.n.asked, [3]string{l.from, peer, q.SHA384})
 		l.memFileLink.n.mu.Unlock()
 		l.before()
 		l.before = nil
@@ -350,7 +350,7 @@ func TestAMemberRemovedWhileAnEarlierCandidateIsAskedIsNeverAsked(t *testing.T) 
 	a, b, c := ns[0], ns[1], ns[2]
 	room := fileRoom(t, a, b, c)
 	msg, res := a.sendFiles(room, "alice", "for b and c", writeSource(t, "x.txt", "members only"))
-	sha := res.Files[0].SHA256
+	sha := res.Files[0].SHA384
 	b.pullAll(room, a)
 	b.tickFiles()
 	if !listHere(t, b, room, msg) {
@@ -395,7 +395,7 @@ func TestAGetBetweenARemovalsCommitAndItsPublicationIsRefused(t *testing.T) {
 	testHook = func(p string) error {
 		if p == "ingest:publish" && armed.CompareAndSwap(true, false) {
 			go func() {
-				fs, err := a.f.ServeGet(context.Background(), b.id, FileGet{Room: room, Msg: msg, SHA256: res.Files[0].SHA256})
+				fs, err := a.f.ServeGet(context.Background(), b.id, FileGet{Room: room, Msg: msg, SHA384: res.Files[0].SHA384})
 				if err != nil {
 					out <- got{err: err}
 					return

@@ -12,7 +12,6 @@ package node
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -243,10 +242,10 @@ type MachineOpts struct {
 
 // Machine writes and reads records for this machine's agents.
 type Machine struct {
-	ID string // node id: the hex Ed25519 public key
+	ID string // node id: 64 hex, SHA-384 of the composite public key (PROTOCOL section 0)
 
 	st   *store.Store
-	key  ed25519.PrivateKey
+	key  *core.PrivateKey
 	now  func() time.Time
 	rand func([]byte)
 
@@ -367,8 +366,8 @@ func headsMissing(rd *store.Reader, room, author string, heads []string) (bool, 
 
 // NewMachine returns the record behaviour over st for the node whose key is
 // key. The daemon calls Prune once at start.
-func NewMachine(st *store.Store, key ed25519.PrivateKey, o MachineOpts) *Machine {
-	m := &Machine{ID: hex.EncodeToString(key.Public().(ed25519.PublicKey)), st: st, key: key,
+func NewMachine(st *store.Store, key *core.PrivateKey, o MachineOpts) *Machine {
+	m := &Machine{ID: key.NodeID(), st: st, key: key,
 		now: o.Now, rand: o.Rand, out: map[string]string{}}
 	if m.now == nil {
 		m.now = time.Now
@@ -777,7 +776,7 @@ func (m *Machine) buildRecord(rd *store.Reader, room, agent string, now time.Tim
 	if err != nil {
 		return nil, "", writeErr(err)
 	}
-	vr, err := rec.Verified()
+	vr, err := rec.Verified(m.ownKeys())
 	return vr, epoch, err
 }
 

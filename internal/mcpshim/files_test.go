@@ -57,7 +57,7 @@ func TestASendWithFilesWaitsForThePersonAndFetchReturnsAPathNotBytes(t *testing.
 		t.Fatalf("confirm: %+v %v", cr, err)
 	}
 	es := parseEntries(t, ok(t, b, "inbox", nil))
-	if len(es) != 1 || es[0].ID != cr.Effect || len(es[0].Files) != 1 || es[0].Files[0].SHA256 != sha || es[0].Files[0].Name != "build.log" {
+	if len(es) != 1 || es[0].ID != cr.Effect || len(es[0].Files) != 1 || es[0].Files[0].SHA384 != sha || es[0].Files[0].Name != "build.log" {
 		t.Fatalf("inbox = %+v", es)
 	}
 	var f struct {

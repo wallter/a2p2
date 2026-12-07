@@ -48,7 +48,7 @@ func sendFile(t *testing.T, m *machine, agent, room, name, data string) (string,
 			if c.State != store.RequestApproved || c.Effect == "" {
 				t.Fatalf("confirm = %+v", c)
 			}
-			return c.Effect, core.SHA256Hex([]byte(data))
+			return c.Effect, core.SHA384Hex([]byte(data))
 		}
 	}
 	t.Fatalf("no request %s", w.Request)
@@ -75,10 +75,10 @@ func listArrives(t *testing.T, reader *machine, agent, room, msg, sha, data stri
 	within(t, fileDeadline, "the file list on "+reader.node[:8], func() bool {
 		h := call[localapi.Entries](reader, "history", localapi.HistoryReq{Room: room, Agent: agent})
 		i := slices.IndexFunc(h.Entries, func(e localapi.Entry) bool { return e.ID == msg })
-		return i >= 0 && !h.Entries[i].FilesPending && len(h.Entries[i].Files) == 1 && h.Entries[i].Files[0].SHA256 == sha
+		return i >= 0 && !h.Entries[i].FilesPending && len(h.Entries[i].Files) == 1 && h.Entries[i].Files[0].SHA384 == sha
 	})
 	left := fileDeadline - time.Since(start)
-	fr := call[localapi.FetchResp](reader, "fetch", localapi.FetchReq{Agent: agent, Room: room, SHA256: sha, WaitMS: left.Milliseconds()})
+	fr := call[localapi.FetchResp](reader, "fetch", localapi.FetchReq{Agent: agent, Room: room, SHA384: sha, WaitMS: left.Milliseconds()})
 	if fr.State != node.FetchHere {
 		t.Fatalf("fetch after %s = %+v", time.Since(start), fr)
 	}

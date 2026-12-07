@@ -6,7 +6,6 @@ package node
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -151,8 +150,8 @@ func TestANewWorkerAtAddressedReadsItsBriefAndAtNoneFindsItInSkipped(t *testing.
 func TestABriefFromAnotherMachineCountsAndOneToTheSameLabelElsewhereDoesNot(t *testing.T) {
 	r := newRig(t)
 	seed := sha256.Sum256([]byte("prereg peer"))
-	peer := ed25519.NewKeyFromSeed(seed[:])
-	peerNode := fmt.Sprintf("%x", []byte(peer.Public().(ed25519.PublicKey)))
+	peer := derive(seed[:])
+	peerNode := peer.NodeID()
 	first := r.put(peer, core.RecordFields{Epoch: "00000000000000f1", Kind: core.KindMessage, Agent: "lead",
 		Text: "remote brief", To: []core.Addressee{{Node: r.m.ID, Agent: "w1"}}})
 	r.put(peer, core.RecordFields{Epoch: "00000000000000f1", Seq: 2, Prev: first.ID(), Kind: core.KindMessage, Agent: "lead",

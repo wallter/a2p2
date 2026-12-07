@@ -5,9 +5,7 @@ package node
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"os"
 	"slices"
@@ -196,19 +194,19 @@ func TestPullSizesInASixtyFourMachineRoomAfterThirtyDaysOfDailyRestarts(t *testi
 	a.change(room, Change{Kind: core.EntryAdd, Target: b.id, Name: "bee", History: true})
 	b.pin(room, a.lnode)
 	b.pull(room, a.lnode)
-	var authors []ed25519.PrivateKey
+	var authors []*core.PrivateKey
 	for i := 0; i < 62; i++ {
 		seed := sha256.Sum256([]byte(fmt.Sprintf("sizes %d", i)))
-		k := ed25519.NewKeyFromSeed(seed[:])
+		k := derive(seed[:])
 		authors = append(authors, k)
-		a.change(room, Change{Kind: core.EntryAdd, Target: hex.EncodeToString(k.Public().(ed25519.PublicKey)),
+		a.change(room, Change{Kind: core.EntryAdd, Target: k.NodeID(),
 			Name: fmt.Sprintf("m%02d", i), History: true})
 	}
 	b.pull(room, a.lnode)
 	start := *clock
 	*clock = start.Add(30*24*time.Hour + time.Hour)
-	write := func(k ed25519.PrivateKey, day int, prev *core.VerifiedRecord) *core.VerifiedRecord {
-		f := core.RecordFields{Room: room, Epoch: fmt.Sprintf("%016x", 1+day*1000+int(k[0])), Seq: 1,
+	write := func(k *core.PrivateKey, day int, prev *core.VerifiedRecord) *core.VerifiedRecord {
+		f := core.RecordFields{Room: room, Epoch: fmt.Sprintf("%016x", 1+day*1000+int(k.NodeID()[0])), Seq: 1,
 			Kind: core.KindMessage, Agent: "agent", Text: "a short message of about sixty bytes, as most are.",
 			Created: start.Add(time.Duration(day) * 24 * time.Hour)}
 		if prev != nil {
@@ -219,7 +217,7 @@ func TestPullSizesInASixtyFourMachineRoomAfterThirtyDaysOfDailyRestarts(t *testi
 		if err != nil {
 			t.Fatal(err)
 		}
-		v, err := r.Verified()
+		v, err := r.Verified(testKeys)
 		if err != nil {
 			t.Fatal(err)
 		}

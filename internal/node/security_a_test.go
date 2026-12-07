@@ -9,7 +9,6 @@ package node
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -374,7 +373,7 @@ func TestAnEntryStoredBeforeAStricterRuleDoesNotStopTheDaemon(t *testing.T) {
 	if bytes.Equal(lax, h) {
 		t.Fatalf("header has no name: %s", h)
 	}
-	sig := ed25519.Sign(a.key, lax)
+	sig, _ := a.key.Sign("a2p2 record v3", lax)
 	if _, err := core.EntryFromParts(lax, sig); err == nil {
 		t.Fatal("today's rule accepts the name: the test proves nothing")
 	}
