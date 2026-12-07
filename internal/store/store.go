@@ -308,7 +308,12 @@ var ErrOldDatabase = errors.New("this a2p2 database was made by a2p2 0.4 or earl
 
 // checkNotOld looks at an existing database read-only, before the real
 // open switches it to write-ahead logging, so that a refused database is
-// left byte for byte as it was.
+// left byte for byte as it was. It reads the schema version and the
+// application id through a read-only SQLite connection, so a version that
+// is still only in an uncheckpointed write-ahead log (a legacy daemon that
+// stopped before checkpointing) counts; a read-only connection never
+// checkpoints, so neither the database nor its log is written. Only the
+// shared-memory index (-shm) may be made, as for any reader.
 func checkNotOld(path string) error {
 	f, err := os.Open(path)
 	if err != nil {
@@ -321,10 +326,27 @@ func checkNotOld(path string) error {
 		return nil
 	}
 	// The header holds the schema version at byte 60 and the application
-	// id at byte 68, big-endian (sqlite.org/fileformat2.html).
+	// id at byte 68, big-endian (sqlite.org/fileformat2.html): a committed
+	// and checkpointed old database is refused without opening it.
 	v := binary.BigEndian.Uint32(head[60:64])
 	app := binary.BigEndian.Uint32(head[68:72])
 	if v > 0 && app != appID {
+		return fmt.Errorf("%s: %w", path, ErrOldDatabase)
+	}
+	db, err := sql.Open("sqlite", fileURI(path)+"?mode=ro&_pragma=busy_timeout(5000)")
+	if err != nil {
+		return fmt.Errorf("%s: read its version: %w", path, err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	var ev, eapp int64
+	if err := db.QueryRow(`PRAGMA user_version`).Scan(&ev); err != nil {
+		return fmt.Errorf("%s: read its version: %w", path, err)
+	}
+	if err := db.QueryRow(`PRAGMA application_id`).Scan(&eapp); err != nil {
+		return fmt.Errorf("%s: read its version: %w", path, err)
+	}
+	if ev > 0 && uint32(eapp) != appID {
 		return fmt.Errorf("%s: %w", path, ErrOldDatabase)
 	}
 	return nil
