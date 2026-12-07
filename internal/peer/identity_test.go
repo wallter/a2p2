@@ -9,6 +9,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/wallter/a2p2/internal/core"
 )
 
 // A start that stopped while writing its new key (out of disk space, a
@@ -104,8 +106,82 @@ func TestANewIdentityIsPublishedWhereHardLinksAreRefused(t *testing.T) {
 		}
 	}
 	left, _ := filepath.Glob(filepath.Join(dir, ".identity.key-*"))
-	if len(left) != 0 {
+	if len(left) != 1 || filepath.Base(left[0]) != identityLock {
 		t.Fatalf("left behind: %v", left)
+	}
+}
+
+// Where hard links are refused, two starts that find a stale lock file
+// (left by a start that stopped) cannot both pass the absence check: the
+// lock is the system's, released on crash, so the lock file's presence or
+// age means nothing. Exactly one key is published, never replaced, and
+// every start ends with it.
+//
+// Requirements: D1
+func TestFallbackPublishersAfterAStaleLockEndWithOneIdentity(t *testing.T) {
+	old := linkFile
+	linkFile = func(string, string) error { return &os.LinkError{Op: "link", Err: syscall.EPERM} }
+	t.Cleanup(func() { linkFile = old })
+	for round := 0; round < 10; round++ {
+		dir := t.TempDir()
+		lock := filepath.Join(dir, identityLock)
+		if err := os.WriteFile(lock, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		stale := time.Now().Add(-time.Hour)
+		if err := os.Chtimes(lock, stale, stale); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, "identity.key")
+		const n = 4
+		keys := make([]*core.PrivateKey, n)
+		wins := make([]bool, n)
+		var wg sync.WaitGroup
+		for i := range n {
+			k, err := core.GenerateKey()
+			if err != nil {
+				t.Fatal(err)
+			}
+			keys[i] = k
+			wg.Go(func() {
+				won, err := publishIdentity(dir, path, keys[i])
+				if err != nil {
+					t.Error(err)
+				}
+				wins[i] = won
+			})
+		}
+		wg.Wait()
+		winner := -1
+		for i, w := range wins {
+			if w {
+				if winner >= 0 {
+					t.Fatalf("round %d: publishers %d and %d both published", round, winner, i)
+				}
+				winner = i
+			}
+		}
+		if winner < 0 {
+			t.Fatalf("round %d: no publisher won", round)
+		}
+		ids := make([]string, n)
+		for i := range ids {
+			wg.Go(func() {
+				id, err := LoadIdentity(dir)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				ids[i] = id.NodeID()
+			})
+		}
+		wg.Wait()
+		want := (&Identity{Key: keys[winner]}).NodeID()
+		for _, id := range ids {
+			if id != want {
+				t.Fatalf("round %d: a start got %s, the published key is %s", round, id, want)
+			}
+		}
 	}
 }
 

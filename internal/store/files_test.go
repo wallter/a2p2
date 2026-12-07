@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -71,8 +72,12 @@ func receive(t *testing.T, s *Store, msg, sha string, data []byte, items *core.M
 
 func exists(p string) bool { _, err := os.Lstat(p); return err == nil }
 
-// TestMigration13FillsFileSetsFromRecordsAlreadyHeld: a record with files
-// held before the upgrade gets its file_sets row; a malformed one does not.
+// TestMigration13FillsFileSetsFromRecordsAlreadyHeld: migration 13, as
+// shipped, gives a record held before it a file_sets row when its header
+// names a 64-hex manifest (what 0.4 and earlier wrote), and none for any
+// other value. Version 3 never runs it on a database with records (it
+// refuses every older database, checkNotOld), so the headers here are
+// written as 0.4 held them, not signed by version 3.
 // Requirements: L1, AGENTS.md rule 5
 func TestMigration13FillsFileSetsFromRecordsAlreadyHeld(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "a2p2.db")
@@ -86,12 +91,17 @@ func TestMigration13FillsFileSetsFromRecordsAlreadyHeld(t *testing.T) {
 	if err := s.AddRoom(context.Background(), testRoom, "team", "", t0); err != nil {
 		t.Fatal(err)
 	}
-	good := mk(t, fileKey, core.RecordFields{Files: strings.Repeat("ab", 48)})
-	for _, r := range []*core.VerifiedRecord{good} {
+	old, v3 := strings.Repeat("ab", 32), strings.Repeat("cd", 48)
+	ids := map[string]string{}
+	for i, man := range []string{old, v3} {
+		r := mk(t, fileKey, core.RecordFields{Text: "x"})
 		f := r.Fields()
+		id := fmt.Sprintf("%064x", i+1)
+		ids[man] = id
+		hdr := fmt.Sprintf(`{"files":%q}`, man)
 		if _, err := s.db.Exec(`INSERT INTO records (room, id, author, epoch, seq, kind, ref, parent, thread, agent, created, hdr, sig, body, reason, effect)
-			VALUES (?,?,?,?,?,?,'','','',?,?,?,?,?,'live','ok')`, f.Room, r.ID(), r.Author(), f.Epoch, f.Seq, string(f.Kind), f.Agent,
-			ms(f.Created), r.Header(), r.Sig(), r.Body()); err != nil {
+			VALUES (?,?,?,?,?,?,'','','',?,?,?,?,?,'live','ok')`, f.Room, id, r.Author(), f.Epoch, f.Seq+int64(i), string(f.Kind), f.Agent,
+			ms(f.Created), []byte(hdr), r.Sig(), r.Body()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -101,12 +111,14 @@ func TestMigration13FillsFileSetsFromRecordsAlreadyHeld(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	var man string
-	if err := s.View(context.Background(), func(rd *Reader) (err error) {
-		man, _, err = rd.FileSet(testRoom, good.ID())
-		return err
-	}); err != nil || man != strings.Repeat("ab", 48) {
-		t.Fatalf("file set %q %v", man, err)
+	for man, want := range map[string]string{old: old, v3: ""} {
+		var got string
+		if err := s.View(context.Background(), func(rd *Reader) (err error) {
+			got, _, err = rd.FileSet(testRoom, ids[man])
+			return err
+		}); err != nil || got != want {
+			t.Fatalf("file set of %d-hex manifest: %q %v", len(man), got, err)
+		}
 	}
 }
 

@@ -301,14 +301,21 @@ const appID = 0x61327033
 
 // ErrOldDatabase is Open's refusal of a database made by a2p2 0.4 or
 // earlier: its signed log holds Ed25519 signatures and SHA-384 ids that
-// wire version 3 cannot check or continue. Nothing in it is changed.
+// wire version 3 cannot check or continue. The database and its
+// write-ahead log are left unchanged.
 var ErrOldDatabase = errors.New("this a2p2 database was made by a2p2 0.4 or earlier, whose Ed25519 key and wire " +
-	"version 2 this version cannot use; nothing in it was changed. Stop any a2p2 daemon using it, move the " +
+	"version 2 this version cannot use; neither it nor its write-ahead log was changed. Stop any a2p2 daemon using it, move the " +
 	"home aside (for example: mv ~/.a2p2 ~/.a2p2-v2) and start again: rooms are joined again with new invites")
 
 // checkNotOld looks at an existing database read-only, before the real
-// open switches it to write-ahead logging, so that a refused database is
-// left byte for byte as it was.
+// open switches it to write-ahead logging, so that a refused database and
+// its write-ahead log are left byte for byte as they were. It reads the schema version and the
+// application id through a read-only SQLite connection, so a version that
+// is still only in an uncheckpointed write-ahead log (a legacy daemon that
+// stopped before checkpointing) counts; a read-only connection never
+// checkpoints, so neither the database nor its log is written. The
+// shared-memory index (-shm), which SQLite derives from the log, may be
+// made, as for any reader: the home is not otherwise changed.
 func checkNotOld(path string) error {
 	f, err := os.Open(path)
 	if err != nil {
@@ -321,10 +328,27 @@ func checkNotOld(path string) error {
 		return nil
 	}
 	// The header holds the schema version at byte 60 and the application
-	// id at byte 68, big-endian (sqlite.org/fileformat2.html).
+	// id at byte 68, big-endian (sqlite.org/fileformat2.html): a committed
+	// and checkpointed old database is refused without opening it.
 	v := binary.BigEndian.Uint32(head[60:64])
 	app := binary.BigEndian.Uint32(head[68:72])
 	if v > 0 && app != appID {
+		return fmt.Errorf("%s: %w", path, ErrOldDatabase)
+	}
+	db, err := sql.Open("sqlite", fileURI(path)+"?mode=ro&_pragma=busy_timeout(5000)")
+	if err != nil {
+		return fmt.Errorf("%s: read its version: %w", path, err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	var ev, eapp int64
+	if err := db.QueryRow(`PRAGMA user_version`).Scan(&ev); err != nil {
+		return fmt.Errorf("%s: read its version: %w", path, err)
+	}
+	if err := db.QueryRow(`PRAGMA application_id`).Scan(&eapp); err != nil {
+		return fmt.Errorf("%s: read its version: %w", path, err)
+	}
+	if ev > 0 && uint32(eapp) != appID {
 		return fmt.Errorf("%s: %w", path, ErrOldDatabase)
 	}
 	return nil

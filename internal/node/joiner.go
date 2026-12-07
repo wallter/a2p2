@@ -61,7 +61,7 @@ const (
 	// without a page that brought an entry this machine lacks. What
 	// earlier pages committed stays; nothing more is read.
 	ReasonJoinTooLong = "the admin machine's signed answer went past what one join reads " +
-		"(256 pages, 64 MiB, 15 minutes, or 2 minutes without an entry this machine lacks)"
+		"(256 pages, 256 MiB, 15 minutes, or 2 minutes without an entry this machine lacks)"
 )
 
 // maxJoinPending and maxJoinPendingBytes bound the entries a join keeps

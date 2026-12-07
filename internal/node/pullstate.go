@@ -56,32 +56,52 @@ func sourceGroup(ctx context.Context) string {
 }
 
 // Requests with log entries for a room held here from keys that are not
-// members of it: they are verified under the rooms lock, and only a
-// machine admitted by entries it carries itself sends one honestly. For
-// the whole machine, a token bucket (8 at once after a quiet spell, 4 a
-// second sustained) and at most 2 served at a time; each source group
-// (an IPv4 address or IPv6 /64, as the listener counts connections) has a
-// share of it (2 at once, one a second), so a hostile host takes at most
-// that share from an honest joiner at another address. Past it: 429 with
-// Retry-After.
+// members of it: they are verified under the rooms lock (a composite
+// signature costs about 0.75 ms), and only a machine admitted by entries
+// it carries itself sends one honestly. So the budget is counted in
+// entries, not requests: for the whole machine a token bucket of 1,024
+// entries (four full batches after a quiet spell) refilled at 32 a
+// second, so strangers hold the lock a few percent of the time at most,
+// and at most 2 such requests served at a time. Each source group (an
+// IPv4 address or IPv6 /64, as the listener counts connections) has a
+// share of it, two full batches (a first attempt and, refused, the whole
+// log at once) refilled at 8 a second, so a hostile host takes at most
+// half and an honest joiner at another address still finds its two.
+// Past it: 429 with Retry-After.
 const (
-	strangerEntriesBurst    = 8
-	strangerEntriesEvery    = 250 * time.Millisecond // 4 a second
+	strangerEntriesBurst    = 4 * MaxLogEntries
+	strangerEntriesEvery    = time.Second / 32
 	strangerEntriesInFlight = 2
-	strangerSourceBurst     = 2
-	strangerSourceEvery     = time.Second
+	strangerSourceBurst     = 2 * MaxLogEntries
+	strangerSourceEvery     = time.Second / 8
 	maxStrangerSources      = 1024
+	// strangerMinCost is the least a request is charged, whatever few
+	// entries it carries: deciding even one entry may replay the room
+	// under the lock, so such requests stay at most 4 a second for the
+	// machine, as when the budget counted requests.
+	strangerMinCost = 8
 )
 
-// strangerEntries admits one such request from source, returning the
-// function to call when it is served; nil and how long to wait when it is
-// not admitted. A refusal spends nothing.
-func (x *Exchange) strangerEntries(source string) (done func(), wait time.Duration) {
+// strangerEntries admits one such request from source carrying n log
+// entries, charging n (at least strangerMinCost) to the source's share
+// and to the machine's budget, and returns the function to call when it
+// is served; nil and how long to wait when it is not admitted: the longer
+// of the two buckets' waits, so a retry after it finds both. A refusal
+// spends nothing.
+func (x *Exchange) strangerEntries(source string, n int) (done func(), wait time.Duration) {
+	cost := float64(min(max(n, strangerMinCost), MaxLogEntries))
 	now := x.r.m.now()
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	if x.strangerBusy >= strangerEntriesInFlight {
-		return nil, strangerEntriesEvery
+		// Full: the longest of the in-flight delay and both buckets'
+		// waits, so a retry after it is not refused by a bucket.
+		w := max(time.Duration(cost)*strangerEntriesEvery,
+			x.strangers.waitN(now, cost, strangerEntriesBurst, strangerEntriesEvery))
+		if src := x.strangerBy[source]; src != nil {
+			w = max(w, src.waitN(now, cost, strangerSourceBurst, strangerSourceEvery))
+		}
+		return nil, w
 	}
 	src := x.strangerBy[source]
 	if src == nil {
@@ -100,14 +120,12 @@ func (x *Exchange) strangerEntries(source string) (done func(), wait time.Durati
 			x.strangerBy[source] = src
 		}
 	}
-	if w := src.wait(now, strangerSourceBurst, strangerSourceEvery); w > 0 {
+	if w := max(src.waitN(now, cost, strangerSourceBurst, strangerSourceEvery),
+		x.strangers.waitN(now, cost, strangerEntriesBurst, strangerEntriesEvery)); w > 0 {
 		return nil, w
 	}
-	if w := x.strangers.wait(now, strangerEntriesBurst, strangerEntriesEvery); w > 0 {
-		return nil, w
-	}
-	src.take(now, strangerSourceBurst, strangerSourceEvery)
-	x.strangers.take(now, strangerEntriesBurst, strangerEntriesEvery)
+	src.takeN(now, cost, strangerSourceBurst, strangerSourceEvery)
+	x.strangers.takeN(now, cost, strangerEntriesBurst, strangerEntriesEvery)
 	x.strangerBusy++
 	return func() {
 		x.mu.Lock()

@@ -201,7 +201,8 @@ func holdTLS(t *testing.T, addr string) net.Conn {
 		return nil
 	}
 	c := tls.Client(raw, cfg)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	// As long as the server waits for a handshake (a test may lengthen it).
+	ctx, cancel := context.WithTimeout(context.Background(), max(5*time.Second, handshakeTimeout))
 	defer cancel()
 	if err := dialLink(ctx, c, id); err != nil {
 		t.Logf("holdTLS: %v", err)
@@ -289,6 +290,10 @@ func TestStrangersFromManySourcesCannotTakeMembersSlots(t *testing.T) {
 	set(t, &maxStrangerConns, 4)
 	set(t, &maxPerSource, 8)
 	set(t, &strangerLife, time.Minute)
+	// Eight handshakes at once from each source must finish within the
+	// server's deadline on a loaded machine, or none is held to count.
+	lt := linkTime(t)
+	set(t, &handshakeTimeout, atLeast(handshakeTimeout, 2*maxPerSource, lt))
 	h := &memberH{}
 	addrs := serveFrom(t, newID(t), h, "198.51.100.1", "198.51.100.2", "198.51.100.3", "198.51.100.4", "203.0.113.5")
 	var held []net.Conn
@@ -297,7 +302,7 @@ func TestStrangersFromManySourcesCannotTakeMembersSlots(t *testing.T) {
 	}
 	for i := 0; i < maxConns; i++ { // every member slot can be used
 		c := keyClient(t, h.add(newID(t)))
-		c.Timeout = time.Second
+		c.Timeout = atLeast(time.Second, 10, lt)
 		if code, err := post(c, addrs[4], pathPullV3, string(mustBody(t, opening()))); err != nil || code != http.StatusOK {
 			t.Fatalf("member %d was not served while strangers held their pool: %d %v", i, code, err)
 		}
@@ -535,6 +540,10 @@ func TestRefusedPeerRequestsDoNotGrowLog(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(prev) })
 	set(t, &rateBurst, 2.0)
 	set(t, &ratePerSec, 1e-6)
+	// The log budget refills at 0.1 a second; a loaded machine takes long
+	// enough over these 400 requests to refill some. The burst, the bound
+	// asserted, is the product's.
+	set(t, &logRatePerSec, 1e-6)
 	set(t, &maxPerSource, 2)
 	h := &memberH{}
 	addr := serveFrom(t, newID(t), h, "198.51.100.7")[0]

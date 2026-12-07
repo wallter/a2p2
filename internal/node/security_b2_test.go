@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/netip"
 	"strings"
 	"testing"
@@ -65,10 +66,10 @@ func TestRequestsWithEntriesFromKeysThatAreNotMembersAreCappedInFlight(t *testin
 // Admission under a flood: one hostile source sends request after
 // request that carries entries, each one served before the next (so the
 // cap on requests in flight never stops it), with the clock still. It
-// takes its source's share (2) and no more. Without the share it would
-// take the whole machine's budget (8) and the machine that its own
-// entries admit, at another address, would be refused 429; with it, that
-// machine is served at once.
+// takes its source's share (two full batches of entries) and no more.
+// Without the share it would take the whole machine's budget and the
+// machine that its own entries admit, at another address, would be
+// refused 429; with it, that machine is served at once.
 func TestAFloodFromOneSourceDoesNotKeepOutAMachineItsOwnEntriesAdmit(t *testing.T) {
 	ctx := context.Background()
 	a, b, net, room := pairWithHistory(t)
@@ -78,7 +79,7 @@ func TestAFloodFromOneSourceDoesNotKeepOutAMachineItsOwnEntriesAdmit(t *testing.
 		t.Fatal(err)
 	}
 	served := 0
-	for i := range 4 * strangerEntriesBurst {
+	for i := range 2 * strangerSourceBurst {
 		q := strangerOpening(room, heads)
 		q.Log.Entries = []json.RawMessage{json.RawMessage(ws[0])}
 		if _, err := b.x.Serve(WithSource(ctx, "203.0.113.5:5000"), junkNode(i), q); isNotMember(err) {
@@ -87,8 +88,8 @@ func TestAFloodFromOneSourceDoesNotKeepOutAMachineItsOwnEntriesAdmit(t *testing.
 			t.Fatalf("request %d: %v", i, err)
 		}
 	}
-	if served != strangerSourceBurst {
-		t.Fatalf("one source had %d requests with entries checked, its share is %d", served, strangerSourceBurst)
+	if share := strangerSourceBurst / strangerMinCost; served != share { // one entry each, charged the least
+		t.Fatalf("one source had %d requests with entries checked, its share is %d", served, share)
 	}
 	c := newPNode(t, net, "c", newLNode(t, "c", a.clock))
 	a.change(room, Change{Kind: core.EntryAdd, Target: c.id, Name: "cee", History: true})
@@ -197,5 +198,153 @@ func TestNetCheckProbesMembersOnlyWhereThePullsWouldDial(t *testing.T) {
 	}
 	if lookups != 1 {
 		t.Errorf("%d lookups, want 1", lookups)
+	}
+}
+
+// A stranger's requests with log entries are charged per entry, since
+// each entry is a signature checked under the rooms lock: two full
+// batches (MaxLogEntries each: a first attempt and the whole log) are
+// admitted from a quiet source, and then that source is refused 429 even
+// for one entry; another source still gets two, the machine's budget
+// holding four; a third is refused. The clock is still, so nothing
+// refills.
+func TestAStrangersEntriesAreChargedPerEntryAndAFullBatchIsAdmitted(t *testing.T) {
+	ctx := context.Background()
+	_, b, _, room := pairWithHistory(t)
+	heads, _ := b.r.rooms[room].logHeads()
+	ws, err := b.r.Offer(room)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := make([]json.RawMessage, MaxLogEntries)
+	for i := range full {
+		full[i] = json.RawMessage(ws[i%len(ws)])
+	}
+	ask := func(i int, src string, entries []json.RawMessage) error {
+		q := strangerOpening(room, heads)
+		q.Log.Entries = entries
+		_, err := b.x.Serve(WithSource(ctx, src), junkNode(i), q)
+		return err
+	}
+	limited := func(err error) bool {
+		var pe *PullError
+		return errors.As(err, &pe) && pe.Code == CodeRateLimited && pe.RetryAfter > 0
+	}
+	for i, src := range []string{"198.51.100.1:5000", "198.51.100.2:5000"} {
+		for j := range 2 {
+			if err := ask(10*i+j, src, full); !isNotMember(err) {
+				t.Fatalf("full batch %d from source %d: %v", j+1, i+1, err)
+			}
+		}
+		if err := ask(10*i+2, src, full[:1]); !limited(err) {
+			t.Fatalf("one more entry from source %d: %v", i+1, err)
+		}
+	}
+	if err := ask(30, "198.51.100.3:5000", full[:1]); !limited(err) {
+		t.Fatalf("a third source past the machine's budget: %v", err)
+	}
+}
+
+// A 429 to a stranger's entries names the longer of its two waits: here
+// the source is one second short of a full batch and the machine about
+// eight, so Retry-After is the machine's, not the source's, and a retry
+// after that long is admitted. With the in-flight cap full, it is the
+// longest of the in-flight delay and both waits. Nothing is spent by a
+// refusal.
+func TestAStrangersRetryAfterIsTheLongerOfTheSourceAndMachineWaits(t *testing.T) {
+	ctx := context.Background()
+	_, b, _, room := pairWithHistory(t)
+	heads, _ := b.r.rooms[room].logHeads()
+	ws, err := b.r.Offer(room)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := make([]json.RawMessage, MaxLogEntries)
+	for i := range full {
+		full[i] = json.RawMessage(ws[i%len(ws)])
+	}
+	n := 0
+	ask := func(src string, entries []json.RawMessage) error {
+		n++
+		q := strangerOpening(room, heads)
+		q.Log.Entries = entries
+		_, err := b.x.Serve(WithSource(ctx, src), junkNode(n), q)
+		return err
+	}
+	const a, c, d = "198.51.100.1:5000", "198.51.100.2:5000", "198.51.100.3:5000"
+	// a takes its share (512), c 264 (248 left of its share) and d 248:
+	// the machine's 1,024 are spent.
+	for _, step := range []struct {
+		src     string
+		entries []json.RawMessage
+	}{{a, full}, {a, full}, {c, full}, {c, full[:strangerMinCost]}, {d, full[:MaxLogEntries-strangerMinCost]}} {
+		if err := ask(step.src, step.entries); !isNotMember(err) {
+			t.Fatalf("%s with %d entries: %v", step.src, len(step.entries), err)
+		}
+	}
+	// c asks a full batch: its source is 8 entries short (1 s at 8 a
+	// second), the machine 256 short (8 s at 32 a second).
+	err = ask(c, full)
+	var pe *PullError
+	if !errors.As(err, &pe) || pe.Code != CodeRateLimited {
+		t.Fatalf("a full batch past both budgets: %v", err)
+	}
+	if pe.RetryAfter < 7*time.Second {
+		t.Fatalf("Retry-After %v: the source's wait, not the machine's", pe.RetryAfter)
+	}
+	// With the in-flight cap full, a's full batch is told the longest
+	// wait: its source's share is empty (32 s at 8 a second), longer than
+	// the in-flight delay or the machine's wait (8 s each).
+	b.x.mu.Lock()
+	b.x.strangerBusy = strangerEntriesInFlight
+	b.x.mu.Unlock()
+	err = ask(a, full)
+	b.x.mu.Lock()
+	b.x.strangerBusy = 0
+	b.x.mu.Unlock()
+	if !errors.As(err, &pe) || pe.Code != CodeRateLimited || pe.RetryAfter < 31*time.Second {
+		t.Fatalf("in flight full, a source 32 s short: %v", err)
+	}
+	*b.clock = b.clock.Add(8 * time.Second)
+	if err := ask(c, full); !isNotMember(err) {
+		t.Fatalf("the retry after Retry-After: %v", err)
+	}
+}
+
+// Requests from strangers that each carry one entry are charged
+// strangerMinCost entries apiece, since deciding even one may cost a
+// replay under the rooms lock: from as many sources, the machine admits
+// 1,024 / 8 = 128 after a quiet spell and then 4 a second, as when the
+// budget counted requests.
+func TestOneEntryRequestsFromStrangersAreAdmittedAtMostFourASecond(t *testing.T) {
+	ctx := context.Background()
+	_, b, _, room := pairWithHistory(t)
+	heads, _ := b.r.rooms[room].logHeads()
+	ws, err := b.r.Offer(room)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	admitted := func(tries int) int {
+		got := 0
+		for range tries {
+			n++
+			q := strangerOpening(room, heads)
+			q.Log.Entries = []json.RawMessage{json.RawMessage(ws[0])}
+			src := fmt.Sprintf("10.%d.%d.1:5000", n/256, n%256)
+			if _, err := b.x.Serve(WithSource(ctx, src), junkNode(n), q); isNotMember(err) {
+				got++
+			} else if pe := (*PullError)(nil); !errors.As(err, &pe) || pe.Code != CodeRateLimited {
+				t.Fatalf("request %d: %v", n, err)
+			}
+		}
+		return got
+	}
+	if got, want := admitted(200), strangerEntriesBurst/strangerMinCost; got != want {
+		t.Fatalf("after a quiet spell %d admitted, want %d", got, want)
+	}
+	*b.clock = b.clock.Add(time.Second)
+	if got := admitted(20); got != 4 {
+		t.Fatalf("in the next second %d admitted, want 4", got)
 	}
 }

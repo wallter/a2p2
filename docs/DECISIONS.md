@@ -4022,7 +4022,9 @@ failure. a2p2 has no users; breaking changes are approved (owner,
    `/p/v3/file/`. A version 2 machine fails the handshake (Ed25519
    certificate, X25519MLKEM768) and never reaches a route. A home made
    by a2p2 0.4 or earlier is refused at start with a message saying to
-   move it aside, and nothing in it is changed: an `identity.key` that
+   move it aside, and the identity file, the database and its
+   write-ahead log are left unchanged (reading may make SQLite's `-shm`
+   index): an `identity.key` that
    holds a 64-hex Ed25519 seed, or an `a2p2.db` with no `identity.key`.
    Nothing is converted: an Ed25519 key cannot sign v3 records, and the
    signed logs of a v2 room cannot be re-signed by anyone but their
@@ -4075,17 +4077,11 @@ about 9 µs. Ed25519 took tens of microseconds for each. A pull page of
 512 records now costs about 0.4 s of verification; a send about 1 ms of
 signing. The P-384 half is most of the cost.
 
-**A shipped migration edited, and why that is safe here.** Migration
-13's backfill of `file_sets` (`internal/store/files.go`, `schemaFiles`)
-now matches a 96-hex manifest hash where it matched 64. AGENTS.md says a
-shipped migration is never edited, because a database that already ran
-it would differ from one that runs the new text. No version 3 database
-ever ran the old text: version 3 refuses every database made before it
-at open (`store.checkNotOld`, the SQLite header's application id, set
-only by version 3 when it makes a database), so every database migration
-13 runs in under version 3 is new and empty, and the backfill selects
-nothing either way. The edit keeps the migration's meaning for the hash
-length version 3 writes. The same reasoning removed the one-time v0.2
+**Migration 13 is unchanged.** Its backfill of `file_sets` still matches
+a 64-hex manifest hash, which is safe because version 3 refuses every
+database made before it (`store.checkNotOld`), so migration 13 only ever
+runs on a new, empty database, where the backfill selects nothing.
+The same reasoning removed the one-time v0.2
 notice (`NoticeV02`, `store.V02Pending`, `V02Shown`, the `status` fields
 `show_notice`, `notice_shown` and `notice`, and the page's
 `/api/notice-shown`): migration 10 only sets `v02_removed` when it finds

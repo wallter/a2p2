@@ -101,3 +101,64 @@ func TestADatabaseFromBeforeVersion3IsRefusedAndLeftAsItWas(t *testing.T) {
 		t.Fatalf("tables of a new database: %v", ts)
 	}
 }
+
+// TestALegacyDatabaseWhoseVersionIsOnlyInItsWALIsRefusedUnchanged: a
+// daemon of 0.4 or earlier that stopped before checkpointing leaves its
+// schema version only in the write-ahead log; the header says version 0.
+// Open still refuses it, and neither the database nor its log changes.
+func TestALegacyDatabaseWhoseVersionIsOnlyInItsWALIsRefusedUnchanged(t *testing.T) {
+	src := filepath.Join(t.TempDir(), "legacy.db")
+	db, err := sql.Open("sqlite", fileURI(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	for _, q := range []string{
+		`PRAGMA journal_mode = WAL`,
+		`PRAGMA wal_autocheckpoint = 0`,
+		`CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)`,
+		`CREATE TABLE rooms (id TEXT PRIMARY KEY)`,
+		`CREATE TABLE agents (label TEXT PRIMARY KEY)`,
+		`PRAGMA user_version = 16`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	// Copy the database and its log while the connection is open, as a
+	// crash would leave them: no checkpoint has run.
+	dir := t.TempDir()
+	path := filepath.Join(dir, "a2p2.db")
+	for _, sfx := range []string{"", "-wal"} {
+		b, err := os.ReadFile(src + sfx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path+sfx, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dbBefore, _ := os.ReadFile(path)
+	walBefore, _ := os.ReadFile(path + "-wal")
+	if len(dbBefore) < 100 || len(walBefore) == 0 {
+		t.Fatalf("setup: db %d bytes, wal %d bytes", len(dbBefore), len(walBefore))
+	}
+	if v := dbBefore[60:64]; !bytes.Equal(v, []byte{0, 0, 0, 0}) {
+		t.Fatalf("setup: the header already holds the version %x", v)
+	}
+	s, err := Open(path)
+	if err == nil {
+		s.Close()
+		t.Fatal("a legacy database with its version only in the WAL was opened")
+	}
+	if !errors.Is(err, ErrOldDatabase) {
+		t.Fatalf("got %v", err)
+	}
+	if after, _ := os.ReadFile(path); !bytes.Equal(dbBefore, after) {
+		t.Fatal("the database was changed")
+	}
+	if after, err := os.ReadFile(path + "-wal"); err != nil || !bytes.Equal(walBefore, after) {
+		t.Fatalf("the WAL was changed (%v)", err)
+	}
+}

@@ -161,6 +161,13 @@ and terms hashes 96 hex).
   keeps nothing. A signature by a node whose key no entry gave is
   refused `unknown_key`, so the room's log is fetched again, not a forgery
   reported.
+  A batch of log entries never keeps an entry whose author's key the log
+  it leaves would not carry (its only key source was refused in the same
+  batch, or leaves the log): that entry is dropped `unknown_key`, to be
+  received again once its key is held, so a start can verify every kept
+  entry. Records placed in the transaction that applies a batch are
+  checked under the keys of the log as that batch leaves it, so a new
+  author's grant and its first record commit together.
 - **The link proves the whole identity.** Go's TLS cannot carry a
   composite certificate, and RFC 10073 forbids using a composite's
   component key alone, so the certificate's key is a separate ML-DSA-87
@@ -190,10 +197,17 @@ and terms hashes 96 hex).
   changelog.
 - **Old homes.** A home made by a2p2 0.4 or earlier (an Ed25519 identity
   file, or a database written before version 3) is refused at the start
-  with a line saying to move it aside. Nothing in it is changed, deleted
+  with a line saying to move it aside. The identity file, the database
+  and its write-ahead log are left unchanged; nothing is deleted
   or converted, and no key is made beside it. A database of version 3
   carries its own application id in the SQLite header; one without it is
-  an old one.
+  an old one. The schema version and application id are read through a
+  read-only connection before any writable open, so a version still only
+  in an uncheckpointed write-ahead log counts, and refusing writes neither
+  the database nor its log (SQLite may make its shared-memory index,
+  `-shm`, which it derives from the log). Where the file system has no
+  hard links, a new identity file is published by rename under a system file lock
+  (flock, LockFileEx) that a crash releases.
 
 ## 3. Room log
 
@@ -420,9 +434,16 @@ of the room by the membership last published (`Rooms.State`, a leaf
 lock) and that carries no log entries, is refused `not_member` before
 the rooms lock and before anything is kept of it. One with log entries,
 which only a machine those entries admit sends honestly (T4), is decided
-under the lock, admitted from a token bucket for the machine (burst 8,
-4 a second), at most 2 at a time, with a share for each source group (2
-at once, one a second), so a flood from one source does not keep out a
+under the lock, admitted from a token bucket for the machine counted in
+entries, each a composite signature checked under the lock (burst
+1,024, 32 a second, so strangers hold the lock a few percent of the time
+at most), at most 2 requests at a time, with a share for each source
+group (two full batches, 512 entries: a first attempt and the whole log
+after a refusal; 8 a second). A request is charged at least 8 entries,
+since deciding even one may replay the room, so such requests stay at
+most 4 a second; a refusal spends nothing and names the longer of the
+two buckets' waits. A batch whose fresh entries all lack a key that the
+log or the batch carries is answered without deciding anything. So a flood from one source does not keep out a
 joining machine at another (`strangerEntries`). `SharesRoom`, which
 the listener asks per handshake and per request, reads the same
 published membership. The exchange keeps its per-peer state (heads
@@ -668,7 +689,9 @@ anchor load, and N1 behind a relay.
 **Not modelled: schema** (PROTOCOL 8). Migrations 2 to 9 and 11 create the
 tables; migration 10 removes the tables of the earlier v0.2 daemon. Wire
 version 3 refuses at start every database made before it (and an older
-home's key), saying to move the home aside and changing nothing, so every
+home's key), saying to move the home aside; the identity file, the
+database and its write-ahead log are left unchanged (SQLite may make its
+`-shm` index, derived from the log), so every
 database it migrates is new: the one-time notice of what migration 10
 removed is gone, since it could never be shown (D75). In stage 1,
 the machine keeps signed headers and read state for the room's life.
@@ -1184,13 +1207,13 @@ same holds for a join that pinned the room in an earlier run once this
 machine is a member, and a join recorded by an older version under a
 label other than the one held is refused, the room kept. Pages are kept
 in memory until they make the admin machine a member, up to 1,024
-entries or 4 MiB that this machine does not hold; otherwise nothing is
+entries or 16 MiB that this machine does not hold; otherwise nothing is
 stored and the join is refused. Kept entries are given again once 64
 more are kept, on the last page, or before a limit ends the join, so a
 page of one entry does not check them all again. A page with more than
 256 entries or 3 MiB, or one marked `more` that does not move past the
 last, ends the join, and so does a join that reads more than 256 pages
-or 64 MiB, or pages for 15 minutes, or for 2 minutes without an entry
+or 256 MiB, or pages for 15 minutes, or for 2 minutes without an entry
 this machine lacks (`ReasonJoinTooLong`). These bounds, the cursor and
 the kept entries carry over the join's runs in memory until it ends or
 the daemon restarts; the next run goes on from the last page read. Results show a room's label through `Rooms.ShownLabel`: room
