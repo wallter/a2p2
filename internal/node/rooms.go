@@ -1231,14 +1231,14 @@ func (r *Rooms) overBounds(rl *roomLog, batch []*core.VerifiedEntry, final map[s
 	return over
 }
 
-// stage works out what a decided batch writes, and returns the batch and
-// the function that publishes it to rl once committed; a nil batch means
-// nothing kept changed.
 // keptDisposition says whether an entry so decided is stored in the log.
 func keptDisposition(d members.Disposition) bool {
 	return d == members.Accepted || d == members.Held || d == members.Refused || d == members.Invalid
 }
 
+// stage works out what a decided batch writes, and returns the batch and
+// the function that publishes it to rl once committed; a nil batch means
+// nothing kept changed.
 func (r *Rooms) stage(ctx context.Context, rl *roomLog, gen int64, batch []*core.VerifiedEntry,
 	final map[string]members.Result, done *completion) (*store.LogBatch, func(int64), error) {
 	kept := keptDisposition
