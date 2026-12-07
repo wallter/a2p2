@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"encoding/hex"
 	"sync"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -37,12 +38,10 @@ func testKeys(node string) *core.PublicKey {
 	return nil
 }
 
-// learnHandle is s.Handle as a join request from the machine from: the
-// key its TLS handshake would have proved is learned first, as the peer
-// layer does (Rooms.LearnKey).
+// learnHandle is s.Handle as a join request from the machine from, with
+// the key its TLS handshake would have proved, as the peer layer passes it.
 func learnHandle(s *JoinServer, ctx context.Context, from *lnode, addr string, body []byte) JoinReply {
-	s.LearnKey(from.key.Public())
-	return s.Handle(ctx, from.id, addr, body)
+	return s.Handle(ctx, from.key.Public(), addr, body)
 }
 
 // proposeAnyKnown is r.proposeAny for a change whose target's key the
@@ -60,4 +59,14 @@ func proposeKnown(r *Rooms, ctx context.Context, room string, c Change) (store.R
 		r.LearnKey(k)
 	}
 	return r.Propose(ctx, room, c)
+}
+
+// cred is the invite id and proof that an open or accept from the machine
+// joiner carries for tok (PROTOCOL 5.2), as JSON members without braces.
+func cred(tok core.Token, joiner string) string {
+	p, err := core.JoinProof(tok.Secret, joiner, hex.EncodeToString(tok.Fingerprint[:]))
+	if err != nil {
+		panic(err)
+	}
+	return `"invite":"` + secretHash(tok.Secret) + `","proof":"` + hex.EncodeToString(p[:]) + `"`
 }

@@ -231,11 +231,7 @@ func Serve(ctx context.Context, ln net.Listener, id *Identity, h Handler) error 
 		return err
 	}
 	mux := http.NewServeMux()
-	join := joinV3Route(h)
-	if kl, ok := h.(KeyLearner); ok {
-		join = learnKey(kl, join)
-	}
-	mux.Handle("POST "+pathJoinV3, join)
+	mux.Handle("POST "+pathJoinV3, joinV3Route(h))
 	mux.Handle("POST "+pathPullV3, newPullServer(ctx, h))
 	if d, ok := h.(DialBackHandler); ok { // PROTOCOL 4.7; without it, 404 as on an older machine
 		mux.Handle("POST "+pathDialBackV3, dialBackRoute(d))

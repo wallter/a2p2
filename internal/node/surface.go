@@ -323,7 +323,7 @@ func (s *Surface) CreateRoom(ctx context.Context, label string) (RoomInfo, error
 		return RoomInfo{}, err
 	}
 	info, err := s.r.Info(ctx, id)
-	s.named([]RoomInfo{info})
+	s.named(ctx, []RoomInfo{info})
 	return info, err
 }
 
@@ -331,7 +331,7 @@ func (s *Surface) CreateRoom(ctx context.Context, label string) (RoomInfo, error
 func (s *Surface) RoomList(ctx context.Context, room string) ([]RoomInfo, error) {
 	if room == "" {
 		rs, err := s.r.List(ctx)
-		s.named(rs)
+		s.named(ctx, rs)
 		return rs, err
 	}
 	id, err := s.ResolveRoom(ctx, room)
@@ -342,7 +342,7 @@ func (s *Surface) RoomList(ctx context.Context, room string) ([]RoomInfo, error)
 	if err != nil {
 		return nil, err
 	}
-	s.named([]RoomInfo{info})
+	s.named(ctx, []RoomInfo{info})
 	return []RoomInfo{info}, nil
 }
 
@@ -1801,7 +1801,7 @@ func (s *Surface) Status(ctx context.Context, show bool) (StatusView, error) {
 	if err != nil {
 		return StatusView{}, err
 	}
-	s.named(rooms)
+	s.named(ctx, rooms)
 	sort.SliceStable(rooms, func(i, j int) bool { return rooms[i].ID == s.local && rooms[j].ID != s.local })
 	ids, err := s.ids(ctx, nil)
 	if err != nil {
@@ -1866,13 +1866,28 @@ func (s *Surface) mayBeRemoved(r RoomInfo) bool {
 }
 
 // named fills in this machine's own name where a room lists it without
-// one (its create entry names nobody).
-func (s *Surface) named(rooms []RoomInfo) {
+// one (its create entry names nobody), and, likewise, the name an admin
+// machine gave itself in the preview of a join made here (display only,
+// PROTOCOL 5.3): the creator of a room joined by invite is named nowhere
+// else.
+func (s *Surface) named(ctx context.Context, rooms []RoomInfo) {
+	var admins map[string]string
 	for i := range rooms {
 		rooms[i].MayBeRemoved = s.mayBeRemoved(rooms[i])
 		for k := range rooms[i].Members {
-			if m := &rooms[i].Members[k]; m.Node == s.m.ID && m.Name == "" {
+			m := &rooms[i].Members[k]
+			switch {
+			case m.Name != "":
+			case m.Node == s.m.ID:
 				m.Name = s.name
+			default:
+				if admins == nil {
+					admins, _ = s.m.st.AdminNames(ctx)
+					if admins == nil {
+						admins = map[string]string{}
+					}
+				}
+				m.Name = admins[m.Node]
 			}
 		}
 	}

@@ -439,8 +439,16 @@ func (m *Machine) PruneDue() bool { return m.pruneDue.Load() }
 // pruneIfDue runs Prune before a write or a confirmation when a read asked
 // for it, so what was shown as expired is durably expired before anything
 // acts on it.
-// Scrub removes dropped text from the store's log file (store.Scrub).
-func (m *Machine) Scrub(ctx context.Context) error { return m.st.Scrub(ctx) }
+// Scrub clears the secrets of invites past their expiry
+// (store.SweepInviteSecrets, D78), then removes dropped text and cleared
+// secrets from the store's log file (store.Scrub). The daemon runs it
+// every minute.
+func (m *Machine) Scrub(ctx context.Context) error {
+	if _, err := m.st.SweepInviteSecrets(ctx, m.now()); err != nil {
+		return err
+	}
+	return m.st.Scrub(ctx)
+}
 
 func (m *Machine) pruneIfDue(ctx context.Context) error {
 	if m.pruneDue.Load() {

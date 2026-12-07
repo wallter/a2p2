@@ -332,7 +332,7 @@ func (rs *refResolver) resolve(ids []string) *State {
 		vs := groups[k]
 		target := rs.e[vs[0]].Target
 		sum := sha512.Sum384([]byte(k))
-		ev := &refRemovalEvent{key: "r" + hex.EncodeToString(sum[:8]), target: target, admin: true, votes: vs, kept: map[string]bool{}, forkKey: k}
+		ev := &refRemovalEvent{key: "r" + hex.EncodeToString(sum[:32]), target: target, admin: true, votes: vs, kept: map[string]bool{}, forkKey: k}
 		if !refEvQuorum(rs, ev, vs, thr, forkFrom(k) > 0) {
 			for _, v := range vs {
 				st.Effects[v] = Effect{Reason: ReasonNeedsSecond}

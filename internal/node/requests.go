@@ -551,8 +551,8 @@ func (r *Rooms) sign(ctx context.Context, rl *roomLog, q store.Request, before .
 		Seq: 1, Created: r.m.now()}
 	if f.Kind == core.EntryAdd || f.Kind == core.EntryAdmin {
 		// The grant carries the target's key (PROTOCOL section 3).
-		if f.TargetKey = r.keyFor(rl, q.Node, before); f.TargetKey == nil {
-			return nil, userErr("cannot sign the change: the key of %s is not known here; it is learned when that machine connects with its invite", short(q.Node))
+		if f.TargetKey = r.keyFor(ctx, rl, q, before); f.TargetKey == nil {
+			return nil, userErr("cannot sign the change: the key of %s is not known here; it is kept when that machine opens its invite", short(q.Node))
 		}
 	}
 	parentOf := map[string]bool{}

@@ -159,7 +159,7 @@ func TestAnAcceptAnswered429IsSentAgainAfterTheStatedDelay(t *testing.T) {
 	jn.mu.Lock()
 	s := jn.srv[a.r]
 	jn.mu.Unlock()
-	open := []byte(`{"v":3,"op":"open","name":"b","secret":"` + mustToken(t, tok).SecretText() + `"}`)
+	open := []byte(`{"v":3,"op":"open","name":"b",` + cred(mustToken(t, tok), b.id) + `}`)
 	for i := 1; i < OpensPerMinute; i++ { // the preview spent one
 		if rp := learnHandle(s, ctx, b, "src-b", open); rp.Status != http.StatusOK {
 			t.Fatalf("open %d: %d %s", i, rp.Status, rp.Body)

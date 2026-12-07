@@ -35,8 +35,7 @@ func (n joinNet) Join(ctx context.Context, _ []string, check func(string) error,
 	if err := check(*n.admin); err != nil {
 		return node.JoinReply{}, err
 	}
-	(*n.server).LearnKey(n.key)
-	return (*n.server).Handle(ctx, n.from, "127.0.0.1", body), nil
+	return (*n.server).Handle(ctx, n.key, "127.0.0.1", body), nil
 }
 
 type machine struct {

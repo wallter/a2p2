@@ -5,6 +5,8 @@ package core
 // surfaces all read and write, like ids and records.
 
 import (
+	"crypto/hmac"
+	"crypto/sha512"
 	"encoding/hex"
 	"errors"
 	"net"
@@ -188,8 +190,8 @@ func DecodeToken(s string) (Token, error) {
 	return t, nil
 }
 
-// SecretText is the secret as a join request carries it: its 26 base32
-// characters (PROTOCOL 5.2).
+// SecretText is the secret as 26 base32 characters, as the token spells
+// it. No join request carries it (PROTOCOL 5.2): they carry JoinProof.
 func (t Token) SecretText() string { return encodeField(t.Secret) }
 
 // DecodeSecret reads a join request's secret, with DecodeToken's rules.
@@ -257,4 +259,47 @@ func ValidAddr(a string) bool {
 		}
 	}
 	return true
+}
+
+// joinProofDomain separates the join proof from any other use of the
+// invite secret (PROTOCOL 5.2).
+const joinProofDomain = "a2p2 join proof v3"
+
+// JoinProofBytes is the size of a join proof: HMAC-SHA-384.
+const JoinProofBytes = sha512.Size384
+
+// JoinProof is what an open or accept carries instead of the invite
+// secret (PROTOCOL 5.2): HMAC-SHA-384 keyed by the 16 secret bytes over
+// "a2p2 join proof v3", one zero byte, then the joiner's node id and the
+// admin's node id, each as its 32 raw bytes (not hex). Someone who reads
+// the request learns a proof bound to that joiner's key, which opens the
+// invite for no other key. It fails if either id is not a node id.
+func JoinProof(secret [TokenSecretBytes]byte, joiner, admin string) ([JoinProofBytes]byte, error) {
+	var out [JoinProofBytes]byte
+	j, okj := KeyFingerprint(joiner)
+	a, oka := KeyFingerprint(admin)
+	if !okj || !oka {
+		return out, errors.New("join proof: not a node id")
+	}
+	m := hmac.New(sha512.New384, secret[:])
+	m.Write([]byte(joinProofDomain))
+	m.Write([]byte{0})
+	m.Write(j[:])
+	m.Write(a[:])
+	copy(out[:], m.Sum(nil))
+	return out, nil
+}
+
+// CheckJoinProof reports whether proof, 96 lowercase hex, is
+// JoinProof(secret, joiner, admin), comparing in constant time.
+func CheckJoinProof(secret [TokenSecretBytes]byte, joiner, admin, proof string) bool {
+	if !isHex(proof, 2*JoinProofBytes) {
+		return false
+	}
+	got, err := hex.DecodeString(proof)
+	if err != nil {
+		return false
+	}
+	want, err := JoinProof(secret, joiner, admin)
+	return err == nil && hmac.Equal(got, want[:])
 }

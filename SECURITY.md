@@ -12,7 +12,9 @@ reports.
 - A machine has one identity of two keys, ML-DSA-87 and ECDSA P-384 (its node id
   is a SHA-384 hash of both), and signs records with both. Room traffic uses mutually authenticated
   TLS 1.3 (hybrid SecP384r1MLKEM1024 key exchange, AES-256-GCM only) with pinned peer keys. A joining machine checks the admin's key
-  against the fingerprint in the invite before sending the invite secret.
+  against the fingerprint in the invite before sending anything, and never
+  sends the invite secret: it sends a proof bound to its own key and the
+  admin's, which no other key can use.
 - A machine serves room data according to its current membership log and
   the requesting machine's history permissions. Until a removal reaches a
   member, that member may still serve the removed machine. Copies already

@@ -152,9 +152,11 @@ and terms hashes 96 hex).
 - **Keys travel in the log, not in headers.** A public key is 2,689
   bytes, so records carry the author's node id only. The `create` entry
   carries its creator's key and every `add` and `admin` its target's; a key
-  must hash to the node id it is given for. A machine also learns a key
-  from a verified TLS handshake (how an admin learns a joiner's key before
-  signing its `add`). A signature by a node whose key no entry gave is
+  must hash to the node id it is given for. An admin also keeps the key a
+  joiner's verified TLS handshake proved, with the invite that joiner
+  opened with a valid proof, in the database (how it learns a joiner's key
+  before signing its `add`, across a restart; D78). A refused join request
+  keeps nothing. A signature by a node whose key no entry gave is
   refused `unknown_key`, so the room's log is fetched again, not a forgery
   reported.
 - **Cost.** Measured by stage 1 on a MacBook (Apple silicon): composite
@@ -1123,9 +1125,14 @@ calls end and held pulls are released before the store closes.
 
 **Not modelled: join (T3).** The token holds a secret, the admin key's
 fingerprint and addresses (PROTOCOL 5). The joiner checks the admin's TLS
-key against the fingerprint and stops on a mismatch; sends the secret; the
-admin machine binds the invite to the joiner's key (single use) and answers
-with a preview of room, role and history; a person on the joiner confirms
+key against the fingerprint and stops on a mismatch; sends the invite's id
+and a proof made with the secret for its own key and the admin's, never
+the secret itself, so a reader of the traffic cannot use the invite for
+another key (D78); the admin machine, which keeps the secret only while the
+invite can be opened, checks the proof, binds the invite to the joiner's
+key (single use), keeps that key with it, and answers with a preview of
+room, role, history and its own name (display only, which the joiner
+records so status names the room's creator); a person on the joiner confirms
 and the joiner accepts; the admin machine raises a request naming the
 joiner's fingerprint, label, role and history; a person confirms; the
 daemon revalidates, then stores the approval and the signed grant in one

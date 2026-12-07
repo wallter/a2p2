@@ -19,7 +19,7 @@ import (
 // far as a request.
 type refuseAll struct{}
 
-func (refuseAll) Handle(context.Context, string, string, []byte) node.JoinReply {
+func (refuseAll) Handle(context.Context, *core.PublicKey, string, []byte) node.JoinReply {
 	return node.JoinReply{}
 }
 func (refuseAll) Serve(context.Context, string, *node.PullRequest) (*node.PullResponse, error) {

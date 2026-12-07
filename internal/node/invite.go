@@ -92,7 +92,9 @@ type Invitation struct {
 // members the invite is for an admin. Without history the joiner may not
 // read what was said before its grant. addrs are where joiners reach this
 // machine (1 to 8 host:port, given by the caller, which knows whether
-// networking is on). Only SHA-384 of the secret is stored.
+// networking is on). The secret is stored, beside its SHA-384 (the
+// invite's id), only while the invite can be opened (D78): requests carry
+// a proof made with it, which the admin must check.
 func (r *Rooms) Invite(ctx context.Context, room, role string, history bool, addrs []string) (Invitation, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -121,8 +123,8 @@ func (r *Rooms) Invite(ctx context.Context, room, role string, history bool, add
 		return Invitation{}, userErr("cannot make the invite: %v", err)
 	}
 	now := r.m.now()
-	inv := store.Invite{SecretHash: secretHash(tok.Secret), Room: room, Role: role, History: history,
-		Created: now, Expires: now.Add(JoinInviteTTL)}
+	inv := store.Invite{SecretHash: secretHash(tok.Secret), Secret: hex.EncodeToString(tok.Secret[:]), Room: room,
+		Role: role, History: history, Created: now, Expires: now.Add(JoinInviteTTL)}
 	if err := r.m.st.CreateInvite(ctx, inv); err != nil {
 		return Invitation{}, err
 	}
@@ -156,15 +158,16 @@ func (r *Rooms) inviteOf(ctx context.Context, q store.Request, now time.Time) (i
 
 // ---- the wire ----
 
-// JoinRequest is the body of POST /p/v3/join (PROTOCOL 5.2). Invite
-// is this implementation's reading for a joiner that restarted: poll may
-// name the invite by its hash instead of the secret, which is never stored
-// (see JoinServer.Handle).
+// JoinRequest is the body of POST /p/v3/join (PROTOCOL 5.2). Every
+// request names the invite by its id, the hex SHA-384 of the secret; open
+// and accept also carry Proof, core.JoinProof of the secret, this
+// machine's node id and the admin's, in hex. The secret itself is never
+// sent.
 type JoinRequest struct {
 	V      int      `json:"v"`
 	Op     string   `json:"op"`
-	Secret string   `json:"secret,omitempty"`
 	Invite string   `json:"invite,omitempty"`
+	Proof  string   `json:"proof,omitempty"`
 	Name   string   `json:"name,omitempty"`
 	Addrs  []string `json:"addrs,omitempty"`
 	After  int64    `json:"after,omitempty"`
@@ -173,7 +176,7 @@ type JoinRequest struct {
 	Terms string `json:"terms,omitempty"`
 }
 
-var joinRequestFields = []string{"v", "op", "secret", "invite", "name", "addrs", "after", "terms"}
+var joinRequestFields = []string{"v", "op", "invite", "proof", "name", "addrs", "after", "terms"}
 
 // JoinRoom is the room as a preview and a signed answer name it.
 type JoinRoom struct {
@@ -192,12 +195,15 @@ type JoinAnswer struct {
 	// Member (a reading of 5.3): the joiner is a member already; role and
 	// history are what it has, and approval returns the log and changes
 	// nothing.
-	Member  bool              `json:"member,omitempty"`
-	Admin   string            `json:"admin,omitempty"`
-	Expires string            `json:"expires,omitempty"`
-	RetryMS int64             `json:"retry_ms,omitempty"`
-	Entries []json.RawMessage `json:"entries,omitempty"`
-	More    bool              `json:"more,omitempty"`
+	Member bool   `json:"member,omitempty"`
+	Admin  string `json:"admin,omitempty"`
+	// AdminName, in a preview: the admin machine's name, display only
+	// (a label, core.ValidLabel); the joiner records it for status.
+	AdminName string            `json:"admin_name,omitempty"`
+	Expires   string            `json:"expires,omitempty"`
+	RetryMS   int64             `json:"retry_ms,omitempty"`
+	Entries   []json.RawMessage `json:"entries,omitempty"`
+	More      bool              `json:"more,omitempty"`
 	// Next is the position of the page's last entry, which the joiner
 	// sends back as after; Heads, on the last page only, are the server's
 	// accepted heads, which the joiner must end up accepting.
@@ -206,7 +212,7 @@ type JoinAnswer struct {
 	Error string   `json:"error,omitempty"`
 }
 
-var joinAnswerFields = []string{"state", "room", "role", "history", "member", "admin", "expires", "retry_ms", "entries",
+var joinAnswerFields = []string{"state", "room", "role", "history", "member", "admin", "admin_name", "expires", "retry_ms", "entries",
 	"more", "next", "heads", "error"}
 
 // previewID identifies everything a preview showed: the hex SHA-384 of
@@ -269,14 +275,16 @@ func decodeJoinRequest(body []byte) (JoinRequest, string) {
 		return q, "v"
 	case q.Op != JoinOpen && q.Op != JoinAccept && q.Op != JoinPoll:
 		return q, "op"
-	case q.Op != JoinPoll && (q.Secret == "" || q.Invite != "" || q.After != 0):
-		return q, "open and accept carry the secret and no after"
+	case !hash(q.Invite) || q.Invite == "":
+		return q, "invite"
+	case q.Op != JoinPoll && (q.Proof == "" || q.After != 0):
+		return q, "open and accept carry the proof and no after"
+	case q.Op == JoinPoll && q.Proof != "":
+		return q, "poll carries no proof"
+	case q.Proof != "" && !isLowerHex(q.Proof) || q.Proof != "" && len(q.Proof) != 2*core.JoinProofBytes:
+		return q, "proof"
 	case (q.Op == JoinAccept) != (q.Terms != ""), !hash(q.Terms):
 		return q, "accept, and only accept, carries terms"
-	case q.Op == JoinPoll && (q.Secret == "") == (q.Invite == ""):
-		return q, "poll carries the secret or the invite"
-	case q.Invite != "" && !hash(q.Invite):
-		return q, "invite"
 	case q.Op != JoinPoll && !core.ValidLabel(q.Name), q.Name != "" && !core.ValidLabel(q.Name):
 		return q, "name"
 	case len(q.Addrs) > core.TokenMaxAddrs:
@@ -294,15 +302,12 @@ func decodeJoinRequest(body []byte) (JoinRequest, string) {
 
 // ---- the server ----
 
-// LearnKey keeps the key a join request's TLS handshake proved
-// (Rooms.LearnKey).
-func (s *JoinServer) LearnKey(k *core.PublicKey) { s.r.LearnKey(k) }
-
 // JoinServer answers POST /p/v3/join for a machine's rooms.
 type JoinServer struct {
 	r       *Rooms
+	name    string // this machine's name, given in previews (SetName)
 	mu      sync.Mutex
-	opens   map[string][]time.Time // per key that presented a valid secret, its requests in the last minute
+	opens   map[string][]time.Time // per key that presented a valid proof, its requests in the last minute
 	unknown *Recent[[]time.Time]   // per source group, polls by hash charged in the last minute
 	// getInvite looks an invite up by its hash; a field only so that a
 	// test can hold lookups in flight.
@@ -315,11 +320,22 @@ func NewJoinServer(r *Rooms) *JoinServer {
 		getInvite: r.m.st.GetInvite}
 }
 
+// SetName sets the name previews give for this machine (display only);
+// one that is not a valid label is not given.
+func (s *JoinServer) SetName(name string) {
+	if !core.ValidLabel(name) {
+		name = ""
+	}
+	s.mu.Lock()
+	s.name = name
+	s.mu.Unlock()
+}
+
 func lastMinute(ts []time.Time, now time.Time) []time.Time {
 	return slices.DeleteFunc(ts, func(t time.Time) bool { return !now.Before(t.Add(time.Minute)) })
 }
 
-// allow counts a request from key, which presented a valid secret; at
+// allow counts a request from key, which presented a valid proof; at
 // OpensPerMinute in the last minute it refuses and says when the oldest
 // leaves the window. While the table is full, a key not in it is refused,
 // so new keys never push out live ones.
@@ -365,34 +381,58 @@ func (s *JoinServer) takeUnknown(group string, now time.Time) bool {
 	return true
 }
 
-// Handle answers one join request. from is the requester's node id as the
-// transport authenticated it (never a field of the request); source is its
-// network address (the peer layer limits requests by its group,
-// SourceGroup). The secret never appears in what is logged, stored or
-// answered.
+// Handle answers one join request. key is the requester's composite key
+// as the transport authenticated it in the TLS handshake (never a field of
+// the request); its node id is the requester. source is its network
+// address (the peer layer limits requests by its group, SourceGroup).
+// Neither the secret nor the proof appears in what is logged or answered.
 //
-// Readings (PROTOCOL 5.2): poll may carry, instead of the secret,
-// "invite": the hex SHA-384 of the secret, accepted only from the key the
-// invite is bound to, so a joiner that restarted can resume polling
-// although it never stores the secret; polls naming an unknown invite
-// from one source group share one budget, charged after the lookup, and
-// once it is spent they are answered 429 instead of bad_secret. A key
-// that presented a valid secret is limited to 10 requests a minute.
-// Accept needs a preview: it carries terms, the preview's identifier.
-func (s *JoinServer) Handle(ctx context.Context, from, source string, body []byte) JoinReply {
+// Every request names the invite by its id. Open and accept carry a proof
+// (core.JoinProof) that is checked, in constant time, against the secret
+// held for the invite; once the invite is accepted, revoked or expired,
+// the secret is gone and only the key the invite is bound to is heard.
+// Poll carries no proof and is accepted only from the bound key; polls
+// naming an unknown invite from one source group share one budget,
+// charged after the lookup, and once it is spent they are answered 429
+// instead of bad_secret. A key that presented a valid proof is limited to
+// 10 requests a minute. Accept needs a preview: it carries terms, the
+// preview's identifier.
+//
+// The requester's key is kept only with an invite it opened or accepted
+// with a valid proof, bound to it (D78): refused requests retain nothing.
+func (s *JoinServer) Handle(ctx context.Context, key *core.PublicKey, source string, body []byte) JoinReply {
 	q, bad := decodeJoinRequest(body)
 	if bad != "" {
 		return badJoin(bad)
 	}
-	if !core.ValidNode(from) {
+	if key == nil || !core.ValidNode(key.NodeID()) {
 		return joinRefusal(CodeBadSecret)
 	}
 	now, group := s.r.m.now(), SourceGroup(source)
-	rp, err := s.serve(ctx, from, group, q, now)
+	rp, err := s.serve(ctx, key, group, q, now)
 	if err != nil {
 		return limited(http.StatusServiceUnavailable, CodeUnavailable, JoinRetry)
 	}
 	return rp
+}
+
+// proved reports whether proof is the join proof of inv's secret for the
+// joiner from and this machine. With the secret gone, no proof is
+// computed or compared: an invite past accept (accepted, decided, revoked
+// or expired) hears its bound key alone, which needs no proof, and one
+// still issued or previewed refuses outright.
+func (s *JoinServer) proved(inv store.Invite, from, proof string) bool {
+	if inv.Secret == "" {
+		return inv.State != store.InviteIssued && inv.State != store.InvitePreviewed &&
+			inv.BoundKey != "" && inv.BoundKey == from
+	}
+	b, err := hex.DecodeString(inv.Secret)
+	if err != nil || len(b) != core.TokenSecretBytes {
+		return false
+	}
+	var secret [core.TokenSecretBytes]byte
+	copy(secret[:], b)
+	return core.CheckJoinProof(secret, from, s.r.m.ID, proof)
 }
 
 func limited(status int, code string, wait time.Duration) JoinReply {
@@ -401,24 +441,17 @@ func limited(status int, code string, wait time.Duration) JoinReply {
 	return rp
 }
 
-func (s *JoinServer) serve(ctx context.Context, from, group string, q JoinRequest, now time.Time) (JoinReply, error) {
+func (s *JoinServer) serve(ctx context.Context, key *core.PublicKey, group string, q JoinRequest, now time.Time) (JoinReply, error) {
 	st := s.r.m.st
-	h := q.Invite
-	if q.Secret != "" {
-		secret, err := core.DecodeSecret(q.Secret)
-		if err != nil {
-			return joinRefusal(CodeBadSecret), nil
-		}
-		h = secretHash(secret)
-	}
+	from, h := key.NodeID(), q.Invite
 	// The credential first: nothing is written for one not held here.
-	// A poll by hash is looked up before its group's budget for unknown
+	// A poll is looked up before its group's budget for unknown
 	// invites is charged, so a joiner resuming a held invite is never
 	// refused by what others in its group spent (the peer layer bounds
 	// the lookups of each source).
 	inv, err := s.getInvite(ctx, h)
 	switch {
-	case errors.Is(err, store.ErrNotFound) && q.Invite != "" && !s.takeUnknown(group, now):
+	case errors.Is(err, store.ErrNotFound) && q.Op == JoinPoll && !s.takeUnknown(group, now):
 		return limited(http.StatusTooManyRequests, CodeRateLimited, time.Minute), nil
 	case errors.Is(err, store.ErrNotFound):
 		return joinRefusal(CodeBadSecret), nil
@@ -427,8 +460,16 @@ func (s *JoinServer) serve(ctx context.Context, from, group string, q JoinReques
 	case inv.BoundKey != "" && inv.BoundKey != from, inv.BoundKey == "" && q.Op == JoinPoll:
 		return joinRefusal(CodeBadSecret), nil
 	}
-	if q.Secret != "" {
-		// The key presented a valid secret: only such keys enter this
+	if q.Op != JoinPoll {
+		if !s.proved(inv, from, q.Proof) {
+			// An unbound invite whose secret is gone has expired (or
+			// been swept at expiry): say so, as to its holder before.
+			if inv.Secret == "" && inv.BoundKey == "" && (inv.State == store.InviteExpired || !now.Before(inv.Expires)) {
+				return joinRefusal(CodeExpired), nil
+			}
+			return joinRefusal(CodeBadSecret), nil
+		}
+		// The key presented a valid proof: only such keys enter this
 		// table (the peer layer limits every request by source address).
 		if ok, wait := s.allow(from, now); !ok {
 			return limited(http.StatusTooManyRequests, CodeRateLimited, wait), nil
@@ -447,13 +488,13 @@ func (s *JoinServer) serve(ctx context.Context, from, group string, q JoinReques
 		case JoinAccept:
 			return badJoin("accept needs a preview: open the invite first"), nil
 		}
-		return s.open(ctx, inv, from, q, now)
+		return s.open(ctx, inv, key, q)
 	case store.InvitePreviewed:
 		switch q.Op {
 		case JoinOpen:
-			return s.open(ctx, inv, from, q, now)
+			return s.open(ctx, inv, key, q)
 		case JoinAccept:
-			return s.accept(ctx, h, from, q, now)
+			return s.accept(ctx, h, key, q, now)
 		}
 		return s.preview(inv, inv.Shown), nil
 	}
@@ -508,9 +549,10 @@ func effectiveTerms(st members.State, role string, history bool, key string) sto
 	return t
 }
 
-// open binds and previews, recording the terms shown.
-func (s *JoinServer) open(ctx context.Context, inv store.Invite, from string, q JoinRequest, now time.Time) (JoinReply, error) {
-	r := s.r
+// open binds and previews, recording the terms shown and the key; the
+// store reads the clock inside its transaction.
+func (s *JoinServer) open(ctx context.Context, inv store.Invite, key *core.PublicKey, q JoinRequest) (JoinReply, error) {
+	r, from := s.r, key.NodeID()
 	r.mu.Lock()
 	rl := r.rooms[inv.Room]
 	var terms store.Terms
@@ -521,7 +563,7 @@ func (s *JoinServer) open(ctx context.Context, inv store.Invite, from string, q 
 	if rl == nil {
 		return joinRefusal(CodeRevoked), nil
 	}
-	inv, err := r.m.st.OpenInvite(ctx, inv.SecretHash, from, q.Name, q.Addrs, terms, now)
+	inv, err := r.m.st.OpenInvite(ctx, inv.SecretHash, from, key.Bytes(), q.Name, q.Addrs, terms, r.m.now)
 	switch {
 	case errors.Is(err, store.ErrInviteBound):
 		return joinRefusal(CodeBadSecret), nil
@@ -537,6 +579,9 @@ func (s *JoinServer) open(ctx context.Context, inv store.Invite, from string, q 
 
 func (s *JoinServer) preview(inv store.Invite, t store.Terms) JoinReply {
 	r := s.r
+	s.mu.Lock()
+	name := s.name
+	s.mu.Unlock()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	rl := r.rooms[inv.Room]
@@ -545,7 +590,7 @@ func (s *JoinServer) preview(inv store.Invite, t store.Terms) JoinReply {
 	}
 	return joinReply(http.StatusOK, JoinAnswer{State: JoinStatePreviewed,
 		Room: &JoinRoom{ID: rl.id, Label: rl.label, Create: rl.createID},
-		Role: t.Role, History: t.History, Member: t.Member, Admin: r.m.ID, Expires: joinTime(inv.Expires)})
+		Role: t.Role, History: t.History, Member: t.Member, Admin: r.m.ID, AdminName: name, Expires: joinTime(inv.Expires)})
 }
 
 // Reasons an accept revokes an invite.
@@ -567,8 +612,8 @@ func (r *Rooms) shownID(rl *roomLog, inv store.Invite) string {
 // the terms it showed still hold. An invite accepted or decided meanwhile
 // is answered as it now stands. Expiry is judged by the clock read inside
 // that transaction.
-func (s *JoinServer) accept(ctx context.Context, h, from string, q JoinRequest, now time.Time) (JoinReply, error) {
-	r := s.r
+func (s *JoinServer) accept(ctx context.Context, h string, key *core.PublicKey, q JoinRequest, now time.Time) (JoinReply, error) {
+	r, from := s.r, key.NodeID()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err := hookAt("join:accept"); err != nil { // tests: time passes while the accept waited for the room
@@ -630,7 +675,7 @@ func (s *JoinServer) accept(ctx context.Context, h, from string, q JoinRequest, 
 	case err != nil:
 		return JoinReply{}, err
 	}
-	err = st.AcceptInvite(ctx, h, from, q.Name, q.Addrs, terms, req, r.m.now)
+	err = st.AcceptInvite(ctx, h, from, key.Bytes(), q.Name, q.Addrs, terms, req, r.m.now)
 	switch {
 	case errors.Is(err, store.ErrTooManyPending):
 		// Filled meanwhile, by a send with files (prepared's budget).

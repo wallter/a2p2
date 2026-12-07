@@ -300,7 +300,7 @@ func TestJoinExpiryAtWriteTimeAndConcurrentAccepts(t *testing.T) {
 	if slices.Contains(a.state(room).Members, b.id) {
 		t.Fatal("an approval after expiry admitted the joiner")
 	}
-	poll := fmt.Sprintf(`{"v":3,"op":"poll","secret":%q}`, tok.SecretText())
+	poll := fmt.Sprintf(`{"v":3,"op":"poll","invite":%q}`, secretHash(tok.Secret))
 	if rp := learnHandle(s, ctx, b, "s9", []byte(poll)); rp.Status != http.StatusForbidden || !jsonHas(rp.Body, CodeExpired) {
 		t.Fatalf("poll after expiry: %d", rp.Status)
 	}
@@ -310,13 +310,13 @@ func TestJoinExpiryAtWriteTimeAndConcurrentAccepts(t *testing.T) {
 // preview it was shown.
 func openForAccept(t *testing.T, s *JoinServer, n *lnode, tok core.Token) string {
 	t.Helper()
-	rp := learnHandle(s, context.Background(), n, "s0", []byte(fmt.Sprintf(`{"v":3,"op":"open","secret":%q,"name":%q}`,
-		tok.SecretText(), n.name)))
+	rp := learnHandle(s, context.Background(), n, "s0", []byte(fmt.Sprintf(`{"v":3,"op":"open",%s,"name":%q}`,
+		cred(tok, n.id), n.name)))
 	var p JoinAnswer
 	if err := json.Unmarshal(rp.Body, &p); err != nil || rp.Status != http.StatusOK {
 		t.Fatalf("open: %d", rp.Status)
 	}
-	return fmt.Sprintf(`{"v":3,"op":"accept","secret":%q,"name":%q,"terms":%q}`, tok.SecretText(), n.name,
+	return fmt.Sprintf(`{"v":3,"op":"accept",%s,"name":%q,"terms":%q}`, cred(tok, n.id), n.name,
 		previewID(answerToPreview(t, p)))
 }
 

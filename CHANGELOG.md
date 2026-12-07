@@ -44,6 +44,17 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
     difference of about 2 ms as indicative, not as the signature's cost
     alone); a ping-pong round is 14.0 to
     15.5 ms against 9.7 to 9.8.
+  - **Joins prove the invite secret instead of sending it (D78).**
+    `open` and `accept` carry the invite's id and an HMAC-SHA-384 proof
+    bound to the joiner's and the admin's node ids, so someone who reads
+    the traffic cannot use the invite with another key. The admin keeps
+    the secret only while the invite can be opened (cleared at accept,
+    revoke or expiry, and swept every minute). The joiner's key is kept
+    with the invite, so an admin that restarts before approving can still
+    sign the grant, and refused join requests keep nothing. A preview
+    carries the admin machine's name, which `status` now shows for a
+    room's creator instead of nothing. Removal groups in the membership
+    resolver are named by 32 bytes, not 8. Schema version 17.
 
 ### Added
 

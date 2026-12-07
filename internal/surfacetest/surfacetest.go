@@ -52,8 +52,7 @@ func (n joinNet) Join(ctx context.Context, _ []string, check func(string) error,
 	if err := check(a.ID); err != nil {
 		return node.JoinReply{}, err
 	}
-	a.js.LearnKey(n.key)
-	return a.js.Handle(ctx, n.from, "127.0.0.1", body), nil
+	return a.js.Handle(ctx, n.key, "127.0.0.1", body), nil
 }
 
 // pullNet hands a pull request to the exchange of the machine it names.

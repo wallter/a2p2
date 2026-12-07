@@ -91,13 +91,13 @@ func TestJoinAcceptNeedsTheApprovedPreviewIdentifier(t *testing.T) {
 	s := NewJoinServer(a.r)
 	t2 := mustToken(t, a.invite(room, RoleMember, false))
 	accept := func(terms string) JoinReply {
-		return learnHandle(s, ctx, c, "x", []byte(fmt.Sprintf(`{"v":3,"op":"accept","secret":%q,"name":"c","terms":%q}`,
-			t2.SecretText(), terms)))
+		return learnHandle(s, ctx, c, "x", []byte(fmt.Sprintf(`{"v":3,"op":"accept",%s,"name":"c","terms":%q}`,
+			cred(t2, c.id), terms)))
 	}
 	if rp := accept(fmt.Sprintf("%096x", 1)); rp.Status != http.StatusBadRequest {
 		t.Fatalf("accept of an invite never opened: %d", rp.Status)
 	}
-	if rp := learnHandle(s, ctx, c, "x", []byte(fmt.Sprintf(`{"v":3,"op":"open","secret":%q,"name":"c"}`, t2.SecretText()))); rp.Status != http.StatusOK {
+	if rp := learnHandle(s, ctx, c, "x", []byte(fmt.Sprintf(`{"v":3,"op":"open",%s,"name":"c"}`, cred(t2, c.id)))); rp.Status != http.StatusOK {
 		t.Fatalf("open: %d", rp.Status)
 	}
 	if rp := accept(fmt.Sprintf("%096x", 1)); rp.Status != http.StatusForbidden || !jsonHas(rp.Body, CodeRevoked) {
@@ -248,7 +248,7 @@ func TestJoinExpiryClockIsReadInsideTheWrite(t *testing.T) {
 	ctx := context.Background()
 	s := NewJoinServer(a.r)
 	tok := mustToken(t, a.invite(room, RoleMember, false))
-	rp := learnHandle(s, ctx, b, "x", []byte(fmt.Sprintf(`{"v":3,"op":"open","secret":%q,"name":"b"}`, tok.SecretText())))
+	rp := learnHandle(s, ctx, b, "x", []byte(fmt.Sprintf(`{"v":3,"op":"open",%s,"name":"b"}`, cred(tok, b.id))))
 	var p JoinAnswer
 	if err := jsonDecode(rp.Body, &p); err != nil || rp.Status != http.StatusOK {
 		t.Fatalf("open: %d", rp.Status)
@@ -261,8 +261,8 @@ func TestJoinExpiryClockIsReadInsideTheWrite(t *testing.T) {
 		}
 		return nil
 	}
-	rp = learnHandle(s, ctx, b, "x", []byte(fmt.Sprintf(`{"v":3,"op":"accept","secret":%q,"name":"b","terms":%q}`,
-		tok.SecretText(), terms)))
+	rp = learnHandle(s, ctx, b, "x", []byte(fmt.Sprintf(`{"v":3,"op":"accept",%s,"name":"b","terms":%q}`,
+		cred(tok, b.id), terms)))
 	testHook = nil
 	if rp.Status != http.StatusForbidden || !jsonHas(rp.Body, CodeExpired) {
 		t.Fatalf("accept that waited past the expiry: %d", rp.Status)
@@ -371,12 +371,12 @@ func TestJoinConcurrentAcceptsForTheLastRequestSlot(t *testing.T) {
 	var wg sync.WaitGroup
 	for i, n := range []*lnode{b, c} {
 		tok := mustToken(t, a.invite(room, RoleMember, false))
-		rp := learnHandle(s, ctx, n, "x", []byte(fmt.Sprintf(`{"v":3,"op":"open","secret":%q,"name":%q}`, tok.SecretText(), n.name)))
+		rp := learnHandle(s, ctx, n, "x", []byte(fmt.Sprintf(`{"v":3,"op":"open",%s,"name":%q}`, cred(tok, n.id), n.name)))
 		var p JoinAnswer
 		if err := jsonDecode(rp.Body, &p); err != nil {
 			t.Fatal(err)
 		}
-		body := fmt.Sprintf(`{"v":3,"op":"accept","secret":%q,"name":%q,"terms":%q}`, tok.SecretText(), n.name,
+		body := fmt.Sprintf(`{"v":3,"op":"accept",%s,"name":%q,"terms":%q}`, cred(tok, n.id), n.name,
 			previewID(answerToPreview(t, p)))
 		wg.Add(1)
 		go func() {

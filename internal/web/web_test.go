@@ -39,8 +39,7 @@ func (n joinNet) Join(ctx context.Context, _ []string, check func(string) error,
 	if err := check(*n.id); err != nil {
 		return node.JoinReply{}, err
 	}
-	(*n.admin).LearnKey(n.key)
-	return (*n.admin).Handle(ctx, n.from, "127.0.0.1", body), nil
+	return (*n.admin).Handle(ctx, n.key, "127.0.0.1", body), nil
 }
 
 type env struct {
