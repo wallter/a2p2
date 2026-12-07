@@ -1077,6 +1077,43 @@ func (r *Rooms) ingestWith(ctx context.Context, rl *roomLog, gen int64, wires []
 		return out, nil
 	}
 
+	// keyless are the fresh entries whose author's key neither the stored
+	// log nor another fresh entry carries (its only carrier was refused on
+	// arrival): this batch can never keep them, so they are left out
+	// before anything is decided. A batch of nothing else costs no replay
+	// of the room under the lock.
+	have := core.KeySet{}
+	have.Add(r.m.key.Public())
+	for _, e := range rl.ents {
+		have.Add(e.Key())
+	}
+	for _, v := range fresh {
+		have.Add(v.Key())
+	}
+	keyless := map[string]bool{}
+	for _, v := range fresh {
+		if v.Fields().Kind != core.EntryCreate && have.Lookup(v.Author()) == nil {
+			keyless[v.ID()] = true
+		}
+	}
+	unkeyedResult := func(id string) members.Result {
+		return members.Result{ID: id, Disposition: members.Dropped, Reason: core.CodeUnknownKey}
+	}
+	if len(keyless) == len(fresh) {
+		final = map[string]members.Result{}
+		for id := range keyless {
+			final[id] = unkeyedResult(id)
+		}
+		fill() // nothing to decide: none can be kept
+		if commit != nil {
+			if _, err := commit(ctx, nil, rl.st, rl.lookup(nil), r.keysOf(rl)); err != nil {
+				return nil, err
+			}
+		}
+		r.raiseIfDue(ctx, rl)
+		return out, nil
+	}
+
 	excluded := map[string]bool{}
 	// deferred are entries whose author's key the log the batch leaves
 	// would not carry (unkeyed): not kept, so a start never meets an entry
@@ -1086,7 +1123,7 @@ func (r *Rooms) ingestWith(ctx context.Context, rl *roomLog, gen int64, wires []
 	for {
 		var batch []*core.VerifiedEntry
 		for _, v := range fresh {
-			if !excluded[v.ID()] {
+			if !excluded[v.ID()] && !keyless[v.ID()] {
 				batch = append(batch, v)
 			}
 		}
@@ -1097,7 +1134,7 @@ func (r *Rooms) ingestWith(ctx context.Context, rl *roomLog, gen int64, wires []
 			}
 		}
 		for id := range deferred {
-			final[id] = members.Result{ID: id, Disposition: members.Dropped, Reason: core.CodeUnknownKey}
+			final[id] = unkeyedResult(id)
 		}
 		settled, err := r.settleDrops(rl, batch, final)
 		if err != nil {
@@ -1107,6 +1144,9 @@ func (r *Rooms) ingestWith(ctx context.Context, rl *roomLog, gen int64, wires []
 		final = settled
 		for id := range excluded {
 			final[id] = members.Result{ID: id, Disposition: members.Dropped, Reason: ReasonOverLimit}
+		}
+		for id := range keyless {
+			final[id] = unkeyedResult(id)
 		}
 		if over := r.overBounds(rl, batch, final); len(over) > 0 {
 			// Undo and decide the batch again without them.

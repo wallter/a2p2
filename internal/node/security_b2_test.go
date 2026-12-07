@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/netip"
 	"strings"
 	"testing"
@@ -87,8 +88,8 @@ func TestAFloodFromOneSourceDoesNotKeepOutAMachineItsOwnEntriesAdmit(t *testing.
 			t.Fatalf("request %d: %v", i, err)
 		}
 	}
-	if served != strangerSourceBurst {
-		t.Fatalf("one source had %d requests with entries checked, its share is %d", served, strangerSourceBurst)
+	if share := strangerSourceBurst / strangerMinCost; served != share { // one entry each, charged the least
+		t.Fatalf("one source had %d requests with entries checked, its share is %d", served, share)
 	}
 	c := newPNode(t, net, "c", newLNode(t, "c", a.clock))
 	a.change(room, Change{Kind: core.EntryAdd, Target: c.id, Name: "cee", History: true})
@@ -241,5 +242,94 @@ func TestAStrangersEntriesAreChargedPerEntryAndAFullBatchIsAdmitted(t *testing.T
 	}
 	if err := ask(30, "198.51.100.3:5000", full[:1]); !limited(err) {
 		t.Fatalf("a third source past the machine's budget: %v", err)
+	}
+}
+
+// A 429 to a stranger's entries names the longer of its two waits: here
+// the source is one second short of a full batch and the machine about
+// eight, so Retry-After is the machine's, not the source's, and a retry
+// after exactly that long is admitted. Nothing is spent by the refusal.
+func TestAStrangersRetryAfterIsTheLongerOfTheSourceAndMachineWaits(t *testing.T) {
+	ctx := context.Background()
+	_, b, _, room := pairWithHistory(t)
+	heads, _ := b.r.rooms[room].logHeads()
+	ws, err := b.r.Offer(room)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := make([]json.RawMessage, MaxLogEntries)
+	for i := range full {
+		full[i] = json.RawMessage(ws[i%len(ws)])
+	}
+	n := 0
+	ask := func(src string, entries []json.RawMessage) error {
+		n++
+		q := strangerOpening(room, heads)
+		q.Log.Entries = entries
+		_, err := b.x.Serve(WithSource(ctx, src), junkNode(n), q)
+		return err
+	}
+	const a, c, d = "198.51.100.1:5000", "198.51.100.2:5000", "198.51.100.3:5000"
+	// a takes its share (512), c 264 (248 left of its share) and d 248:
+	// the machine's 1,024 are spent.
+	for _, step := range []struct {
+		src     string
+		entries []json.RawMessage
+	}{{a, full}, {a, full}, {c, full}, {c, full[:strangerMinCost]}, {d, full[:MaxLogEntries-strangerMinCost]}} {
+		if err := ask(step.src, step.entries); !isNotMember(err) {
+			t.Fatalf("%s with %d entries: %v", step.src, len(step.entries), err)
+		}
+	}
+	// c asks a full batch: its source is 8 entries short (1 s at 8 a
+	// second), the machine 256 short (8 s at 32 a second).
+	err = ask(c, full)
+	var pe *PullError
+	if !errors.As(err, &pe) || pe.Code != CodeRateLimited {
+		t.Fatalf("a full batch past both budgets: %v", err)
+	}
+	if pe.RetryAfter < 7*time.Second {
+		t.Fatalf("Retry-After %v: the source's wait, not the machine's", pe.RetryAfter)
+	}
+	*b.clock = b.clock.Add(pe.RetryAfter)
+	if err := ask(c, full); !isNotMember(err) {
+		t.Fatalf("the retry after Retry-After: %v", err)
+	}
+}
+
+// Requests from strangers that each carry one entry are charged
+// strangerMinCost entries apiece, since deciding even one may cost a
+// replay under the rooms lock: from as many sources, the machine admits
+// 1,024 / 8 = 128 after a quiet spell and then 4 a second, as when the
+// budget counted requests.
+func TestOneEntryRequestsFromStrangersAreAdmittedAtMostFourASecond(t *testing.T) {
+	ctx := context.Background()
+	_, b, _, room := pairWithHistory(t)
+	heads, _ := b.r.rooms[room].logHeads()
+	ws, err := b.r.Offer(room)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	admitted := func(tries int) int {
+		got := 0
+		for range tries {
+			n++
+			q := strangerOpening(room, heads)
+			q.Log.Entries = []json.RawMessage{json.RawMessage(ws[0])}
+			src := fmt.Sprintf("10.%d.%d.1:5000", n/256, n%256)
+			if _, err := b.x.Serve(WithSource(ctx, src), junkNode(n), q); isNotMember(err) {
+				got++
+			} else if pe := (*PullError)(nil); !errors.As(err, &pe) || pe.Code != CodeRateLimited {
+				t.Fatalf("request %d: %v", n, err)
+			}
+		}
+		return got
+	}
+	if got, want := admitted(200), strangerEntriesBurst/strangerMinCost; got != want {
+		t.Fatalf("after a quiet spell %d admitted, want %d", got, want)
+	}
+	*b.clock = b.clock.Add(time.Second)
+	if got := admitted(20); got != 4 {
+		t.Fatalf("in the next second %d admitted, want 4", got)
 	}
 }

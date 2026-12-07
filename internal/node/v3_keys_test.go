@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -68,6 +69,128 @@ func TestAnEntryWhoseOnlyKeySourceIsRefusedInItsBatchIsDeferredAndTheRoomReopens
 	}
 }
 
+// keylessSetup: obs holds a's room before n's grant; it returns n's add
+// in the room (its key only in that grant) and n's create entry of
+// another room (carrying n's key, wrong_room here).
+func keylessSetup(t *testing.T) (a, obs *lnode, room string, add, carrier []byte) {
+	t.Helper()
+	clock := lclock()
+	a, n, c := newLNode(t, "a", clock), newLNode(t, "n", clock), newLNode(t, "c", clock)
+	obs = newLNode(t, "obs", clock)
+	room = a.create("team")
+	obs.pin(room, a)
+	obs.pull(room, a)
+	a.change(room, Change{Kind: core.EntryAdmin, Target: n.id, Name: "enn", History: true})
+	n.pin(room, a)
+	n.pull(room, a)
+	n.change(room, Change{Kind: core.EntryAdd, Target: c.id, Name: "cee", History: true})
+	for _, v := range n.r.rooms[room].ents {
+		if v.Author() == n.id && v.Fields().Kind == core.EntryAdd {
+			add = v.Wire()
+		}
+	}
+	other := n.create("own")
+	return a, obs, room, add, n.r.rooms[other].ents[n.r.rooms[other].createID].Wire()
+}
+
+// A small batch (as a stranger's request may carry) whose only fresh
+// entry has no key anywhere, its carrier refused on arrival, is answered
+// without deciding anything: no replay of the room under the rooms lock,
+// the room's machine untouched, nothing written.
+//
+// Requirements: G1; F3
+func TestABatchOfOnlyKeylessEntriesIsRefusedWithoutAReplay(t *testing.T) {
+	_, obs, room, add, carrier := keylessSetup(t)
+	mach, changes := obs.r.rooms[room].mach, obs.st.Changes()
+	res, err := obs.r.Receive(context.Background(), room, 0, carrier, add)
+	if err != nil || res[1].Disposition != members.Dropped || res[1].Reason != core.CodeUnknownKey {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if obs.r.rooms[room].mach != mach {
+		t.Fatal("the room was replayed for a batch that could keep nothing")
+	}
+	if obs.st.Changes() != changes {
+		t.Fatal("a batch that could keep nothing wrote")
+	}
+}
+
+// A stored held grant carries the only copy of n's key, and n's entry
+// waiting for it is stored too. A later batch evicts the grant (the held
+// bound drops the oldest); the entry it carried the key for leaves with it
+// (dropped, unknown_key), so the room reopens available.
+//
+// Requirements: G1; DESIGN section 5 (a start decides the stored log as before)
+func TestEvictingTheStoredCarrierOfAnAuthorsOnlyKeyDropsItsEntryAndTheRoomReopens(t *testing.T) {
+	ctx := context.Background()
+	clock := lclock()
+	a, n, obs := newLNode(t, "a", clock), newLNode(t, "n", clock), newLNode(t, "obs", clock)
+	room := a.create("team")
+	obs.pin(room, a)
+	obs.pull(room, a)
+	sign := func(key *core.PrivateKey, f core.EntryFields) *core.Entry {
+		t.Helper()
+		f.Room, f.Created = room, *clock
+		e, err := core.NewEntry(key, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	missing := func(i int) string { return fmt.Sprintf("%064x", 0xfeed0000+i) }
+	// a's grant of n waits for an entry obs never got: held, stored.
+	grant := sign(a.key, core.EntryFields{Seq: 2, Prev: missing(0), Parents: []string{missing(0)},
+		Kind: core.EntryAdmin, Target: n.id, TargetKey: n.key.Public(), Name: "enn", History: true})
+	// n's add waits for the grant: held, stored, its key only in the grant.
+	add := sign(n.key, core.EntryFields{Seq: 1, Parents: []string{grant.ID()}, Kind: core.EntryAdd,
+		Target: junkNode(1), TargetKey: derive([]byte("junk node 1")).Public(), Name: "j", History: true})
+	for _, w := range [][]byte{grant.Wire(), add.Wire()} {
+		res, err := obs.r.Receive(ctx, room, 0, w)
+		if err != nil || res[0].Disposition != members.Held {
+			t.Fatalf("held: %+v %v", res, err)
+		}
+	}
+	// More held entries by a, until the held bytes (header and signature
+	// of each) are just past the bound of 4 MiB: the oldest, the grant, is
+	// dropped, and nothing else (a's entries are smaller than the grant,
+	// which carries a key).
+	held := 0
+	for _, e := range []*core.Entry{grant, add} {
+		v, err := e.Verified(core.KeySet{a.key.Public().NodeID(): a.key.Public(), n.id: n.key.Public()}.Lookup)
+		if err != nil {
+			t.Fatal(err)
+		}
+		held += len(v.Header()) + len(v.Sig())
+	}
+	var flood [][]byte
+	for i := 1; held <= 4<<20; i++ {
+		e := sign(a.key, core.EntryFields{Seq: int64(10 + i), Prev: missing(i),
+			Parents: []string{missing(i)}, Kind: core.EntryRemove, Target: junkNode(2)})
+		v, err := e.Verified(core.KeySet{a.key.Public().NodeID(): a.key.Public()}.Lookup)
+		if err != nil {
+			t.Fatal(err)
+		}
+		held += len(v.Header()) + len(v.Sig())
+		flood = append(flood, e.Wire())
+	}
+	if _, err := obs.r.Receive(ctx, room, 0, flood...); err != nil {
+		t.Fatal(err)
+	}
+	st := obs.r.rooms[room].state
+	if _, ok := st[grant.ID()]; ok {
+		t.Fatal("the grant was not evicted; the test needs it gone")
+	}
+	if _, ok := st[add.ID()]; ok {
+		t.Fatal("n's add was kept without the only entry carrying its key")
+	}
+	obs.restart()
+	if obs.r.isQuarantined(room) || obs.r.rooms[room] == nil {
+		t.Fatal("the room was set aside on reopening")
+	}
+	if _, err := obs.st.Log(ctx, room); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // newAuthorRoom: a admits c, then n; n pins and pulls, registers and
 // sends one message, which a takes. c has not heard of n.
 func newAuthorRoom(t *testing.T) (a, c, n *pnode, room string) {
@@ -129,8 +252,8 @@ func firstRecordWire(t *testing.T, n *pnode, room string) json.RawMessage {
 // A new author's grant and first record arriving in one response are
 // committed together, on the page that carries them: the record verifies
 // under the key the staged grant carries. A requester asks detail only of
-// authors it admits, so the response is applied directly, as one from a
-// server whose page answers detail asked for n would be.
+// authors it admits, so the request and response are built here, with n
+// in both details, checked by checkResponse, then applied.
 //
 // Requirements: G1; R4
 func TestANewAuthorsGrantAndFirstRecordInOneResponseCommitOnTheFirstPull(t *testing.T) {
@@ -141,10 +264,20 @@ func TestANewAuthorsGrantAndFirstRecordInOneResponseCommitOnTheFirstPull(t *test
 			gid = id
 		}
 	}
-	p := prepared{req: &PullRequest{V: PullVersion, Room: room, Snap: strings.Repeat("0", core.HashHexLen)},
-		at: *c.clock, order: c.x.next()}
+	// The request asks detail of n (c holds nothing of it), and the
+	// response gives n's detail with its page, as checkResponse requires.
+	own, err := n.x.ownSummary(context.Background(), room, n.r.rooms[room].gen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := prepared{req: &PullRequest{V: PullVersion, Room: room, Snap: strings.Repeat("0", core.HashHexLen),
+		Detail: map[string][]store.StreamDetail{n.id: {}}}, at: *c.clock, order: c.x.next()}
 	resp := &PullResponse{V: PullVersion, Log: PullLog{Heads: []string{gid}, Entries: []json.RawMessage{grant}},
-		Page: []json.RawMessage{firstRecordWire(t, n, room)}}
+		Detail: map[string][]store.StreamDetail{n.id: own.detailOf(n.id)},
+		Page:   []json.RawMessage{firstRecordWire(t, n, room)}}
+	if err := checkResponse(resp, p.req); err != nil {
+		t.Fatalf("the fixture is not a response the pull path accepts: %v", err)
+	}
 	got, err := c.x.apply(context.Background(), room, a.id, c.r.rooms[room].gen, p, resp)
 	if err != nil {
 		t.Fatal(err)

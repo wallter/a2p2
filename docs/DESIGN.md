@@ -197,14 +197,16 @@ and terms hashes 96 hex).
   changelog.
 - **Old homes.** A home made by a2p2 0.4 or earlier (an Ed25519 identity
   file, or a database written before version 3) is refused at the start
-  with a line saying to move it aside. Nothing in it is changed, deleted
+  with a line saying to move it aside. The identity file, the database
+  and its write-ahead log are left unchanged; nothing is deleted
   or converted, and no key is made beside it. A database of version 3
   carries its own application id in the SQLite header; one without it is
   an old one. The schema version and application id are read through a
   read-only connection before any writable open, so a version still only
   in an uncheckpointed write-ahead log counts, and refusing writes neither
-  the database nor its log. Where the file system has no hard links, a
-  new identity file is published by rename under a system file lock
+  the database nor its log (SQLite may make its shared-memory index,
+  `-shm`, which it derives from the log). Where the file system has no
+  hard links, a new identity file is published by rename under a system file lock
   (flock, LockFileEx) that a crash releases.
 
 ## 3. Room log
@@ -437,7 +439,11 @@ entries, each a composite signature checked under the lock (burst
 1,024, 32 a second, so strangers hold the lock a few percent of the time
 at most), at most 2 requests at a time, with a share for each source
 group (two full batches, 512 entries: a first attempt and the whole log
-after a refusal; 8 a second), so a flood from one source does not keep out a
+after a refusal; 8 a second). A request is charged at least 8 entries,
+since deciding even one may replay the room, so such requests stay at
+most 4 a second; a refusal spends nothing and names the longer of the
+two buckets' waits. A batch whose fresh entries all lack a key that the
+log or the batch carries is answered without deciding anything. So a flood from one source does not keep out a
 joining machine at another (`strangerEntries`). `SharesRoom`, which
 the listener asks per handshake and per request, reads the same
 published membership. The exchange keeps its per-peer state (heads

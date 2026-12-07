@@ -75,14 +75,21 @@ const (
 	strangerSourceBurst     = 2 * MaxLogEntries
 	strangerSourceEvery     = time.Second / 8
 	maxStrangerSources      = 1024
+	// strangerMinCost is the least a request is charged, whatever few
+	// entries it carries: deciding even one entry may replay the room
+	// under the lock, so such requests stay at most 4 a second for the
+	// machine, as when the budget counted requests.
+	strangerMinCost = 8
 )
 
 // strangerEntries admits one such request from source carrying n log
-// entries, charging n to the source's share and to the machine's budget,
-// and returns the function to call when it is served; nil and how long to
-// wait when it is not admitted. A refusal spends nothing.
+// entries, charging n (at least strangerMinCost) to the source's share
+// and to the machine's budget, and returns the function to call when it
+// is served; nil and how long to wait when it is not admitted: the longer
+// of the two buckets' waits, so a retry after it finds both. A refusal
+// spends nothing.
 func (x *Exchange) strangerEntries(source string, n int) (done func(), wait time.Duration) {
-	cost := float64(min(max(n, 1), MaxLogEntries))
+	cost := float64(min(max(n, strangerMinCost), MaxLogEntries))
 	now := x.r.m.now()
 	x.mu.Lock()
 	defer x.mu.Unlock()
@@ -106,10 +113,8 @@ func (x *Exchange) strangerEntries(source string, n int) (done func(), wait time
 			x.strangerBy[source] = src
 		}
 	}
-	if w := src.waitN(now, cost, strangerSourceBurst, strangerSourceEvery); w > 0 {
-		return nil, w
-	}
-	if w := x.strangers.waitN(now, cost, strangerEntriesBurst, strangerEntriesEvery); w > 0 {
+	if w := max(src.waitN(now, cost, strangerSourceBurst, strangerSourceEvery),
+		x.strangers.waitN(now, cost, strangerEntriesBurst, strangerEntriesEvery)); w > 0 {
 		return nil, w
 	}
 	src.takeN(now, cost, strangerSourceBurst, strangerSourceEvery)

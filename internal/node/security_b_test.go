@@ -127,7 +127,7 @@ func TestRequestsWithEntriesFromKeysThatAreNotMembersShareOneBudgetAndLeaveNothi
 		}
 	}
 	refused, limited := 0, 0
-	admitted := strangerEntriesBurst / len(entries) // each request costs its entries
+	admitted := strangerEntriesBurst / max(len(entries), strangerMinCost) // each request costs its entries, at least strangerMinCost
 	for i := range 3 * admitted {
 		q := strangerOpening(room, heads)
 		q.Log.Entries = entries

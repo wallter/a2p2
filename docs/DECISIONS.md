@@ -4022,7 +4022,9 @@ failure. a2p2 has no users; breaking changes are approved (owner,
    `/p/v3/file/`. A version 2 machine fails the handshake (Ed25519
    certificate, X25519MLKEM768) and never reaches a route. A home made
    by a2p2 0.4 or earlier is refused at start with a message saying to
-   move it aside, and nothing in it is changed: an `identity.key` that
+   move it aside, and the identity file, the database and its
+   write-ahead log are left unchanged (reading may make SQLite's `-shm`
+   index): an `identity.key` that
    holds a 64-hex Ed25519 seed, or an `a2p2.db` with no `identity.key`.
    Nothing is converted: an Ed25519 key cannot sign v3 records, and the
    signed logs of a v2 room cannot be re-signed by anyone but their

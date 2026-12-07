@@ -301,19 +301,21 @@ const appID = 0x61327033
 
 // ErrOldDatabase is Open's refusal of a database made by a2p2 0.4 or
 // earlier: its signed log holds Ed25519 signatures and SHA-384 ids that
-// wire version 3 cannot check or continue. Nothing in it is changed.
+// wire version 3 cannot check or continue. The database and its
+// write-ahead log are left unchanged.
 var ErrOldDatabase = errors.New("this a2p2 database was made by a2p2 0.4 or earlier, whose Ed25519 key and wire " +
-	"version 2 this version cannot use; nothing in it was changed. Stop any a2p2 daemon using it, move the " +
+	"version 2 this version cannot use; neither it nor its write-ahead log was changed. Stop any a2p2 daemon using it, move the " +
 	"home aside (for example: mv ~/.a2p2 ~/.a2p2-v2) and start again: rooms are joined again with new invites")
 
 // checkNotOld looks at an existing database read-only, before the real
-// open switches it to write-ahead logging, so that a refused database is
-// left byte for byte as it was. It reads the schema version and the
+// open switches it to write-ahead logging, so that a refused database and
+// its write-ahead log are left byte for byte as they were. It reads the schema version and the
 // application id through a read-only SQLite connection, so a version that
 // is still only in an uncheckpointed write-ahead log (a legacy daemon that
 // stopped before checkpointing) counts; a read-only connection never
-// checkpoints, so neither the database nor its log is written. Only the
-// shared-memory index (-shm) may be made, as for any reader.
+// checkpoints, so neither the database nor its log is written. The
+// shared-memory index (-shm), which SQLite derives from the log, may be
+// made, as for any reader: the home is not otherwise changed.
 func checkNotOld(path string) error {
 	f, err := os.Open(path)
 	if err != nil {
