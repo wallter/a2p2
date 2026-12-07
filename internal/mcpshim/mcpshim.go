@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/wallter/a2p2/internal/core"
@@ -470,10 +471,14 @@ func localID(id string, st localapi.Status) string {
 }
 
 func (sh *shim) peers(ctx context.Context, _ none) (string, error) {
-	if _, err := sh.agent(ctx, false); err != nil {
+	id, err := sh.agent(ctx, false)
+	if err != nil {
 		return "", err
 	}
-	st, err := sh.status(ctx)
+	// The call names the caller, so a session that only polls peers counts
+	// as active (D77).
+	var st localapi.Status
+	err = sh.c.Call(ctx, "status", localapi.StatusReq{Agent: id}, &st)
 	if err != nil {
 		return "", err
 	}
@@ -526,10 +531,18 @@ func (sh *shim) peers(ctx context.Context, _ none) (string, error) {
 	type agent struct {
 		Agent   string `json:"agent"`
 		Harness string `json:"harness"`
+		// LastActive is when a call last named this agent; empty when
+		// none was recorded. A label that registered but is not active
+		// may be dead (D77).
+		LastActive string `json:"last_active,omitempty"`
 	}
 	local := []agent{}
 	for _, a := range agents {
-		local = append(local, agent{localID(a.ID, st), clip(a.Harness, 64)})
+		active := ""
+		if !a.LastActive.IsZero() {
+			active = a.LastActive.UTC().Format(time.RFC3339)
+		}
+		local = append(local, agent{localID(a.ID, st), clip(a.Harness, 64), active})
 	}
 	type peer struct {
 		Machine  string `json:"machine"`

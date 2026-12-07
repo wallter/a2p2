@@ -3928,3 +3928,36 @@ fixed now.
 **Revisit if** a harness is seen cutting the middle of MCP results, models
 often fail to pass the token back, or MCP gains a way for a client to
 acknowledge a result.
+
+## D77. Agents record when they were last active; the hook sends its session's name (2026-12-07)
+
+A lead cannot tell a working label from a dead one: `agents.last_seen_at`
+is written at registration, which a tool call after the first does not
+refresh. And the unread hook sends only a harness and a directory, so two
+sessions of one harness in one directory (issue 9) are told apart only by
+which registered last.
+
+- **Last active.** Migration 16 adds `agents.last_active_at`
+  (`INTEGER NOT NULL DEFAULT 0`; 0 means none recorded). The local API
+  server notes the `agent` field of each matched route's decoded request
+  (the id may use the short or the full machine key), and writes the time
+  only if this process has not written it in the last minute: otherwise one
+  background write, bounded to half a second, so a read never waits for the
+  write lock. Registration sets it on insert and moves it forward only past
+  the same minute, so it never goes back. The CLI `status` and the API's
+  `status` show it; the MCP tool `peers` shows `last_active` in
+  `local_agents` (25 entries, by registration), and its status call names
+  the caller. No new tool, command or key.
+- **Hook name.** `UnreadReq` gains `label`; the hook fills it from
+  `A2P2_NAME`. With a label the daemon matches only the agent of that
+  label; one that does not exist matches nobody (no notice rather than
+  another session's count). An old hook sends none and behaves as before.
+- **Last brief.** No code: `recent` and `a2p2 history` already list a
+  room's last messages with addressees, read or not, marking nothing seen.
+  DESIGN section 6 says so.
+
+**Does not do.** It does not say a label is dead, only when a call last
+named it; a session named by `--name` alone is still not known to its hook.
+
+**Revisit if** a write once a minute per agent shows in a measurement, or
+the harnesses pass a session name to hooks.

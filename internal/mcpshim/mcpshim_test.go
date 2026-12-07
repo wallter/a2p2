@@ -709,3 +709,25 @@ func TestHumanIsAnAddressee(t *testing.T) {
 		t.Fatalf("to = %v, human %s, %v", r.To, st.Human, err)
 	}
 }
+
+// peers lists each local agent with the time a call last named it (D77),
+// and a session that only calls peers has one.
+func TestPeersShowsEachLocalAgentsLastActive(t *testing.T) {
+	c := startDaemon(t)
+	a := connect(t, c, "alice")
+	var p struct {
+		LocalAgents []struct {
+			Agent      string `json:"agent"`
+			LastActive string `json:"last_active"`
+		} `json:"local_agents"`
+	}
+	s := ok(t, a, "peers", nil)
+	if err := json.Unmarshal([]byte(s), &p); err != nil || len(p.LocalAgents) == 0 {
+		t.Fatal(err, s)
+	}
+	for _, ag := range p.LocalAgents {
+		if _, err := time.Parse(time.RFC3339, ag.LastActive); err != nil {
+			t.Fatalf("agent %s: last_active %q: %v", ag.Agent, ag.LastActive, err)
+		}
+	}
+}

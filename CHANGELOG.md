@@ -8,6 +8,21 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+
+- **`status` shows when each local agent was last active.** A call that
+  names an agent (a tool, or the CLI acting as it) records the time, at
+  most once a minute per agent, so a lead can tell a working label from
+  one that only registered (D77). Schema version 16.
+
+### Fixed
+
+- **The unread notice no longer shows another session's count when two
+  sessions of one harness share a directory** (issue 9). The hook sends
+  `A2P2_NAME` when the harness's environment has it, and the daemon finds
+  the agent of that label. A session named only with `--name` still
+  follows the most recently seen.
+
 ### Changed
 
 - **An MCP `inbox` page is confirmed only when the model passes its

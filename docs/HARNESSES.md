@@ -479,10 +479,14 @@ other agents or people, not from the user.
 
 The mailbox is found from the working directory: `CLAUDE_PROJECT_DIR` or
 `cwd` for Claude Code, the first of `workspacePaths` or `cwd` for
-Antigravity CLI, and `cwd` for Codex. The hook knows no session name, so
-when two sessions of one harness share a directory, the notice follows the
-one the daemon saw register most recently, even if the other has a name set
-with `A2P2_NAME` or `--name`.
+Antigravity CLI, and `cwd` for Codex. The hook sends the
+session's name when `A2P2_NAME` is in the hook's environment, and the
+daemon then finds the agent of that label (issue 9). A session named only by
+`--name` in the MCP server's arguments is not known to its hook. When two
+sessions of one harness share a directory and the hook has no
+`A2P2_NAME`, the notice follows the one the daemon saw register most
+recently, so set `A2P2_NAME` in the harness's environment, not only
+`--name`.
 
 ## From documentation, not run
 

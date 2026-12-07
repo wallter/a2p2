@@ -244,7 +244,9 @@ by default. Set `A2P2_HOME` to use another directory.
 A session's agent ID is its harness and directory name, so Claude Code
 and Codex in one directory get different IDs, such as
 `claude-myproject@1f646db7` and `codex-myproject@1f646db7`. Sessions of
-the same harness in the same directory share a mailbox. For a two-session
+the same harness in the same directory share a mailbox. To tell two such
+sessions apart, set `A2P2_NAME` in each one's environment: the unread
+notice then follows its own label. For a two-session
 test, open fresh sessions in different harnesses or directories and call
 `whoami` in each. A session appears in `peers` once its harness has
 started the a2p2 MCP server. In one session, call `send` with

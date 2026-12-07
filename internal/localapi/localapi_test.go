@@ -10,7 +10,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
@@ -43,7 +45,12 @@ type machine struct {
 	human string
 	st    *store.Store
 	rooms *node.Rooms
+	db    string       // the database file
+	skew  atomic.Int64 // nanoseconds the machine's clock is ahead
 }
+
+// ahead moves the machine's clock forward.
+func (m *machine) ahead(d time.Duration) { m.skew.Add(int64(d)) }
 
 // newPair starts two machines with local APIs; b joins through a.
 func newPair(t *testing.T) (*machine, *machine) {
@@ -61,13 +68,14 @@ func newPairSeeds(t *testing.T, seedA, seedB []byte) (*machine, *machine) {
 			keySeed = seedB
 		}
 		ctx := context.Background()
-		st, err := store.Open(filepath.Join(t.TempDir(), "a2p2.db"))
+		m.db = filepath.Join(t.TempDir(), "a2p2.db")
+		st, err := store.Open(m.db)
 		if err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { st.Close() })
 		key := ed25519.NewKeyFromSeed(keySeed)
-		mach := node.NewMachine(st, key, node.MachineOpts{})
+		mach := node.NewMachine(st, key, node.MachineOpts{Now: func() time.Time { return time.Now().Add(time.Duration(m.skew.Load())) }})
 		m.st = st
 		m.id = mach.ID
 		rooms, err := node.OpenRooms(ctx, mach)
