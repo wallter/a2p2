@@ -438,7 +438,7 @@ const fileWait = 10 * time.Second
 // sanitised. Any other state is answered 409 with the fetch's JSON
 // (localapi.FetchResp without a path), so the page can say why. What is
 // served is a private snapshot of the copy (snapshot), checked against the
-// file's size and SHA-256 before a byte is sent, since a copy under files/
+// file's size and SHA-384 before a byte is sent, since a copy under files/
 // is one a person or program may change; a copy that fails is answered 404.
 func (sv *server) file(w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
@@ -487,7 +487,7 @@ var fileHook = func(stage, path string) {}
 // opened once, without following a link and without blocking on a FIFO;
 // it must be a regular file of exactly size bytes (checked on the open
 // handle); at most size+1 bytes are copied into a new private file made by
-// create, while they are hashed. Only a copy of size bytes whose SHA-256
+// create, while they are hashed. Only a copy of size bytes whose SHA-384
 // is sha is returned, rewound; anything else is removed. Since the bytes
 // served are the snapshot's, a change to path after this cannot reach the
 // response. A snapshot never outlives the next start: create puts it

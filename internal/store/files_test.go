@@ -61,7 +61,7 @@ func receive(t *testing.T, s *Store, msg, sha string, data []byte, items *core.M
 	if err := s.PartHave(ctx, p, int64(len(data))); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := s.PartSHA256(p); err != nil || got != sha {
+	if got, err := s.PartSHA384(p); err != nil || got != sha {
 		t.Fatalf("part hash %s %v", got, err)
 	}
 	if err := s.CommitPart(ctx, p, HowReceived, items, t0, nil); err != nil {

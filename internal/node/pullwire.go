@@ -53,7 +53,7 @@ var (
 	maxLogExtra      = MaxLogExtra
 )
 
-// PullRequest is the body of POST /p/v2/pull (PROTOCOL 4.1): the
+// PullRequest is the body of POST /p/v3/pull (PROTOCOL 4.1): the
 // opening request of a round carries sum (and seen), a continuing request
 // snap and detail. Fields whose value would be zero or empty are omitted,
 // as section 0 requires.
@@ -148,7 +148,7 @@ func badRequest(format string, a ...any) *PullError {
 // non-member learns nothing of the room or its log.
 func notMember() *PullError { return pullErr(403, CodeNotMember, "") }
 
-// digestOf is an author's digest: SHA-256 of the domain, a zero byte and
+// digestOf is an author's digest: SHA-384 of the domain, a zero byte and
 // one line per stream, in epoch order (PROTOCOL 4.3).
 func digestOf(d []store.StreamDetail) string {
 	h := sha512.New384()
@@ -315,7 +315,7 @@ func (q *PullRequest) validate() *PullError {
 	return nil
 }
 
-// hash reports whether s is empty or a SHA-256 in lowercase hex.
+// hash reports whether s is empty or a SHA-384 in lowercase hex.
 func hash(s string) bool { return s == "" || len(s) == core.HashHexLen && isLowerHex(s) }
 
 func isLowerHex(s string) bool {

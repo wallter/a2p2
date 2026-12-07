@@ -48,7 +48,7 @@ func TestEntriesSayWhetherThisMachineWroteThemAndWriteASharedShortIDInFull(t *te
 // accepted back as this machine's agent. The seeds were found by a
 // birthday search (node's surface_twin_test.go uses the same pair).
 func TestTwoMachinesSharingAShortIDAreMarkedThroughTheLocalAPI(t *testing.T) {
-	sa, sb := sha256.Sum256([]byte("rooms test twin-41883")), sha256.Sum256([]byte("rooms test twin-74347"))
+	sa, sb := sha256.Sum256([]byte("rooms test twin-111341")), sha256.Sum256([]byte("rooms test twin-23537"))
 	a, b := newPairSeeds(t, sa[:], sb[:])
 	if a.id == b.id || a.id[:8] != b.id[:8] {
 		t.Fatalf("keys %s %s", a.id, b.id)

@@ -1,6 +1,7 @@
 package node
 
 import (
+	"context"
 	"sync"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -33,4 +34,12 @@ func testKeys(node string) *core.PublicKey {
 		return k.(*core.PublicKey)
 	}
 	return nil
+}
+
+// learnHandle is s.Handle as a join request from the machine from: the
+// key its TLS handshake would have proved is learned first, as the peer
+// layer does (Rooms.LearnKey).
+func learnHandle(s *JoinServer, ctx context.Context, from *lnode, addr string, body []byte) JoinReply {
+	s.LearnKey(from.key.Public())
+	return s.Handle(ctx, from.id, addr, body)
 }

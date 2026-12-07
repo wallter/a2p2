@@ -27,7 +27,7 @@ import (
 
 // FileSend is an agent's send with files: a message (Draft), or with
 // Replaces new text for one of this machine's messages. Files are
-// absolute paths, or "sha256:<hex>" for a file the replaced version lists
+// absolute paths, or "sha384:<hex>" for a file the replaced version lists
 // and this machine holds, kept by listing it again.
 type FileSend struct {
 	Draft
@@ -49,7 +49,7 @@ type FileSendResult struct {
 }
 
 // KeptPrefix marks a file kept from the replaced version.
-const KeptPrefix = "sha256:"
+const KeptPrefix = "sha384:"
 
 func badFile(msg string) error { return &UserError{Code: ErrorInvalid, Msg: msg} }
 
@@ -150,7 +150,7 @@ func (f *Files) RequestSend(ctx context.Context, s FileSend) (FileSendResult, er
 		if strings.HasPrefix(p, KeptPrefix) {
 			sha := strings.TrimPrefix(p, KeptPrefix)
 			if mf == nil || !core.ValidSHA384(sha) {
-				return res, badFile("sha256:<hex> keeps a file of the version replaced")
+				return res, badFile("sha384:<hex> keeps a file of the version replaced")
 			}
 			if _, isList, ok := mf.Listed(sha); !ok || isList {
 				return res, badFile("the version replaced does not list " + sha)
@@ -292,7 +292,7 @@ func (f *Files) RequestSend(ctx context.Context, s FileSend) (FileSendResult, er
 		if strings.HasPrefix(p, KeptPrefix) {
 			sha := strings.TrimPrefix(p, KeptPrefix)
 			if mf == nil || !core.ValidSHA384(sha) {
-				return fail(badFile("sha256:<hex> keeps a file of the version replaced"))
+				return fail(badFile("sha384:<hex> keeps a file of the version replaced"))
 			}
 			ref, isList, ok := mf.Listed(sha)
 			if !ok || isList {
@@ -384,7 +384,7 @@ func replacedAudience(v *roomView, ref string) ([]core.Addressee, error) {
 }
 
 // memberSet is the room's members as committed in rd's transaction: how
-// many, and the SHA-256 over "a2p2 members 1" and their sorted keys.
+// many, and the SHA-384 over "a2p2 members 1" and their sorted keys.
 func memberSet(rd *store.Reader, room string) (int, string, error) {
 	ms, err := rd.RoomMembers(room)
 	if err != nil {
@@ -405,12 +405,12 @@ func memberSet(rd *store.Reader, room string) (int, string, error) {
 	return len(keys), hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// SendTerms is what a person approves (PROTOCOL 10.6): the SHA-256 over
+// SendTerms is what a person approves (PROTOCOL 10.6): the SHA-384 over
 // "a2p2 send files 3", the room, the agent, the effective recipients
 // (each one, or everyone with the member count and the digest of the
 // member set), the thread parent, the message replaced and the version of
 // it replaced, the whole text's hash and each file's path, size and
-// SHA-256 [fix-files-b 5, L2]. A replacement's recipients are those of
+// SHA-384 [fix-files-b 5, L2]. A replacement's recipients are those of
 // the message it replaces.
 func SendTerms(room string, d store.SendDraft) string {
 	h := sha512.New384()

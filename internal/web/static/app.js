@@ -531,7 +531,7 @@ function sendTerms(r) {
   // the whole text, each line escaped by the daemon; shown as text, never markup
   row("text", el("pre", "body", r.body || r.text_line || ""));
   (r.files || []).forEach((f, i) => row("file " + (i + 1), el("div", "path", f.path),
-    el("div", "sub", f.name + ", " + sizeText(f.size) + ", sha256 " + f.sha256 + (f.kept ? ", kept from the message replaced" : ""))));
+    el("div", "sub", f.name + ", " + sizeText(f.size) + ", sha384 " + f.sha384 + (f.kept ? ", kept from the message replaced" : ""))));
   row("terms", r.terms || "");
   return t;
 }
@@ -750,7 +750,7 @@ const FETCH_STATES = {
   gone: "gone", too_large: "too large for this machine's file budget", changed: "this machine's copy changed; it is not served",
 };
 // fileNotes: what the last download of a file answered, keyed message and
-// sha256, so a redraw keeps it.
+// sha384, so a redraw keeps it.
 const fileNotes = new Map();
 // redraw draws the view the files are in again (the stream by default).
 function filesOf(m, redraw) {
@@ -758,7 +758,7 @@ function filesOf(m, redraw) {
   const box = el("ul", "files");
   box.setAttribute("aria-label", "Files");
   for (const f of m.files || []) {
-    const key = m.id + "/" + f.sha256;
+    const key = m.id + "/" + f.sha384;
     const li = el("li", "", el("span", "fname", escapeDisplay(f.name)), " ",
       el("span", "sub", sizeText(f.size) + ", " + (FILE_STATES[f.state] || f.state)));
     if (f.state === "here") li.append(" ", btn("Download", "link", () => download(m, f, redraw), "Save " + escapeDisplay(f.name) + " to this computer"));
@@ -775,11 +775,11 @@ function filesOf(m, redraw) {
 // through a blob URL and the download attribute; nothing is opened.
 async function download(m, f, redraw) {
   const again = redraw || (() => renderStream(true));
-  const key = m.id + "/" + f.sha256;
+  const key = m.id + "/" + f.sha384;
   fileNotes.set(key, "Getting the file...");
   again();
   try {
-    const q = "room=" + encodeURIComponent(m.room) + "&msg=" + encodeURIComponent(m.id) + "&sha=" + encodeURIComponent(f.sha256);
+    const q = "room=" + encodeURIComponent(m.room) + "&msg=" + encodeURIComponent(m.id) + "&sha=" + encodeURIComponent(f.sha384);
     await checkRun(true);
     const r = await fetch("/api/file?" + q, { headers: { Authorization: "Bearer " + token } });
     if (r.status === 401) { showAuthFail(); return; }

@@ -27,7 +27,7 @@ func countHooks(t *testing.T) map[string]int {
 
 // TestAnInvalidEntryBesideAPathIsRefusedBeforeAnyPathIsOpened (D63, after
 // the second review): a send naming a readable file beside an entry that
-// can never be staged (a sha256: entry with nothing replaced, an unlisted
+// can never be staged (a sha384: entry with nothing replaced, an unlisted
 // hash, a relative path) used to open, size, copy and hash the file
 // before it was refused, with no request raised, so an agent could learn
 // whether a path was readable and how large it was. It is now refused

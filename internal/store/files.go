@@ -133,7 +133,7 @@ const RequestSendFiles = "send_files"
 var (
 	ErrNoSpace  = errors.New("files: the room's or the machine's file budget would be exceeded")
 	ErrBadPath  = errors.New("files: not a path a2p2 writes")
-	ErrBadBytes = errors.New("files: the bytes do not match their SHA-256")
+	ErrBadBytes = errors.New("files: the bytes do not match their SHA-384")
 )
 
 // FilePart is a download in progress for one message.
@@ -184,7 +184,7 @@ type FileCopy struct {
 // being replaced.
 type StagedFile struct {
 	N      int    `json:"n"`
-	SHA384 string `json:"sha256"`
+	SHA384 string `json:"sha384"`
 	Size   int64  `json:"size"`
 	Kept   bool   `json:"kept,omitempty"`
 }
@@ -936,8 +936,8 @@ func (s *Store) PartBytes(p FilePart, max int64) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(f, max+1))
 }
 
-// PartSHA256 hashes the first have bytes of a part.
-func (s *Store) PartSHA256(p FilePart) (string, error) {
+// PartSHA384 hashes the first have bytes of a part.
+func (s *Store) PartSHA384(p FilePart) (string, error) {
 	if !checkIDs(p.Room, p.Msg, p.SHA384) {
 		return "", ErrBadPath
 	}
@@ -1101,7 +1101,7 @@ func (s *Store) OpenBlob(room, sha string) (*os.File, error) {
 	return f, nil
 }
 
-func fileSHA256(p string) (string, error) {
+func fileSHA384(p string) (string, error) {
 	f, err := os.Open(p)
 	if err != nil {
 		return "", err
@@ -1351,7 +1351,7 @@ func (s *Store) CheckStaged(req string, n int, sha string, size int64) error {
 	if err != nil || !st.Mode().IsRegular() || st.Size() != size {
 		return ErrBadBytes
 	}
-	if got, err := fileSHA256(p); err != nil || got != sha {
+	if got, err := fileSHA384(p); err != nil || got != sha {
 		return ErrBadBytes
 	}
 	return nil

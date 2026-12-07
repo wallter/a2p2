@@ -9,8 +9,9 @@ reports.
 
 ## Trust and access
 
-- A machine has an Ed25519 key. Room traffic uses mutually authenticated
-  TLS 1.3 with pinned peer keys. A joining machine checks the admin's key
+- A machine has one identity of two keys, ML-DSA-87 and ECDSA P-384 (its node id
+  is a SHA-384 hash of both), and signs records with both. Room traffic uses mutually authenticated
+  TLS 1.3 (hybrid SecP384r1MLKEM1024 key exchange, AES-256-GCM only) with pinned peer keys. A joining machine checks the admin's key
   against the fingerprint in the invite before sending the invite secret.
 - A machine serves room data according to its current membership log and
   the requesting machine's history permissions. Until a removal reaches a
@@ -367,7 +368,7 @@ rails against mistakes and steered agents.
   opened. On Windows a swapped link is opened before it is refused, and
   the Windows code has not been run on Windows. Any other file your user
   can read can still be staged, and the person sees its full path, size
-  and SHA-256 before it leaves; a file with several names is said to
+  and SHA-384 before it leaves; a file with several names is said to
   have them. Read the path before you approve. A send is checked whole
   before any path is opened, and a refusal after the paths are opened
   and before a byte is copied (unreadable, too large, over the budget)

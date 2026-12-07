@@ -223,7 +223,7 @@ const (
 // one status, one body, decided from rows (PROTOCOL 10.3).
 var ErrNotHeldFile = &PullError{Status: 404, Code: CodeNotHeld}
 
-// ServeGet answers GET /p/v2/file/<room>/<msg>/<sha256> from peer, the
+// ServeGet answers GET /p/v3/file/<room>/<msg>/<sha384> from peer, the
 // node id the transport authenticated, in the order of PROTOCOL 10.3.
 // Every refusal of a member is the same 404, decided from rows before any
 // file is opened. The response holds a lease on the decision [F2, B2]:
@@ -474,7 +474,7 @@ func (f *Files) receive(peer, room, msg, sha string, total, offset, length int64
 		return have, nil
 	}
 	p.Have = have
-	got, err := f.m.st.PartSHA256(p)
+	got, err := f.m.st.PartSHA384(p)
 	if err != nil {
 		return have, err
 	}

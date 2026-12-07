@@ -54,7 +54,7 @@ export A2P2_HOME=$(mktemp -d) && bin/a2p2 status && bin/a2p2 send --as alice hi
 | `internal/members` | Who is a member and an admin of a room, from signed log entries; pure |
 | `internal/store` | SQLite: records, room logs, requests, invites, peers and read state |
 | `internal/node` | Behaviour: `Machine`, `Rooms`, `Joiner`, `JoinServer`, `Exchange`, `Scheduler` and `Surface` |
-| `internal/peer` | Machine key and pinned mutual TLS serving `/p/v2/join` and `/p/v2/pull` |
+| `internal/peer` | Machine key and pinned mutual TLS serving `/p/v3/join` and `/p/v3/pull` |
 | `internal/localapi` | JSON over HTTP over the Unix socket, server and client |
 | `internal/mcpshim` | Stdio MCP server backed by the local API |
 | `internal/harness` | Install, uninstall, hook output and doctor for each harness |

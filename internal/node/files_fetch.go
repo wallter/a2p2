@@ -622,7 +622,7 @@ var errNotShownFile = &UserError{Code: ErrorNotShown, Msg: "no message shown to 
 // are never opened (PROTOCOL 10.6, 10.8).
 func (f *Files) Fetch(ctx context.Context, o FetchOpts) (FetchResult, error) {
 	if !core.ValidSHA384(o.SHA384) || o.Message != "" && !validRecordID(o.Message) || o.Room != "" && !core.ValidRoom(o.Room) {
-		return FetchResult{}, &UserError{Code: ErrorInvalid, Msg: "fetch needs a sha256 of 64 lowercase hex, and a valid message and room if given"}
+		return FetchResult{}, &UserError{Code: ErrorInvalid, Msg: "fetch needs a sha384 of 96 lowercase hex, and a valid message and room if given"}
 	}
 	rooms := []string{o.Room}
 	if o.Room == "" {

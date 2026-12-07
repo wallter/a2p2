@@ -132,7 +132,7 @@ type Request struct {
 	// (filled by the node; not stored with the request).
 	Deadline time.Time
 	// Draft and Terms, for a send with files (kind RequestSendFiles): the
-	// stored SendDraft, as JSON, and the SHA-256 of what the person
+	// stored SendDraft, as JSON, and the SHA-384 of what the person
 	// approves (PROTOCOL 10.6).
 	Draft string
 	Terms string

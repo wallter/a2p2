@@ -3,10 +3,9 @@ package localapi
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/wallter/a2p2/internal/core"
 	"net"
 	"net/http"
 	"os"
@@ -77,8 +76,7 @@ func writeFile(t *testing.T, name, body string) string {
 }
 
 func sha(body string) string {
-	h := sha256.Sum256([]byte(body))
-	return hex.EncodeToString(h[:])
+	return core.SHA384Hex([]byte(body))
 }
 
 // requestEntry is the request entry of inbox, or nil.
@@ -110,7 +108,7 @@ func TestAnApprovalWithoutTheTermsShownIsRefused(t *testing.T) {
 	m := newFilesMachine(t)
 	w := call[SendFilesResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "x", Files: []string{writeFile(t, "a.txt", "abc")}})
 	q := call[RequestsResp](t, m.c, "requests", Empty{}).Requests[0]
-	for _, terms := range []string{"", strings.Repeat("0", 64), strings.ToUpper(q.Terms)} {
+	for _, terms := range []string{"", strings.Repeat("0", 96), strings.ToUpper(q.Terms)} {
 		err := m.c.Call(context.Background(), "confirm", ConfirmReq{ID: w.Request, Approve: true, Terms: terms}, nil)
 		if r := RefusalOf(err); r.Code != node.ErrorTermsChanged || r.Retryable {
 			t.Fatalf("terms %q: %+v", terms, r)
@@ -153,7 +151,7 @@ func TestASendWithAFileWaitsForThePersonAndTheReaderFetchesIt(t *testing.T) {
 	}
 	q := qs.Requests[0]
 	if q.Kind != store.RequestSendFiles || q.Agent != m.alice || q.TextLine != "the log" || len(q.To) != 1 || q.To[0] != "everyone" ||
-		q.Members != 1 || len(q.Terms) != 64 || len(q.Files) != 1 || q.Deadline == "" || !strings.Contains(q.Text, "1 file") {
+		q.Members != 1 || len(q.Terms) != 96 || len(q.Files) != 1 || q.Deadline == "" || !strings.Contains(q.Text, "1 file") {
 		t.Fatalf("request = %+v", q)
 	}
 	if f := q.Files[0]; !strings.HasSuffix(f.Path, string(filepath.Separator)+"build.log") || !filepath.IsAbs(f.Path) ||
@@ -329,7 +327,7 @@ func TestTheRequestEscapesBidiCharactersInThePathAndNamesTheReplacedMessage(t *t
 	// "report\u202etxt.exe" shows as "reportexe.txt" unescaped
 	p := writeFile(t, "report\u202etxt.exe", "b")
 	w := call[SendFilesResp](t, m.c, "send", SendReq{Agent: m.alice, Text: "second", Replaces: c.Effect,
-		Files: []string{p, "sha256:" + sha("a")}})
+		Files: []string{p, "sha384:" + sha("a")}})
 	q := call[RequestsResp](t, m.c, "requests", Empty{}).Requests[0]
 	if q.ID != w.Request {
 		t.Fatalf("request %s, send answered %s", q.ID, w.Request)
@@ -343,7 +341,7 @@ func TestTheRequestEscapesBidiCharactersInThePathAndNamesTheReplacedMessage(t *t
 		strings.ContainsRune(f.Name, 0x202e) {
 		t.Fatalf("path not escaped: %q, name %q", f.Path, f.Name)
 	}
-	if k := q.Files[1]; !k.Kept || k.Path != "sha256:"+sha("a") || k.Name != "a.txt" {
+	if k := q.Files[1]; !k.Kept || k.Path != "sha384:"+sha("a") || k.Name != "a.txt" {
 		t.Fatalf("kept file = %+v", k)
 	}
 }

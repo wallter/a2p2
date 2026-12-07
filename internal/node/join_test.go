@@ -76,7 +76,7 @@ func (l joinLink) Join(ctx context.Context, addrs []string, check func(string) e
 		_ = json.Unmarshal(body, &q)
 		jn.heard = append(jn.heard, q)
 		jn.mu.Unlock()
-		return s.Handle(ctx, l.from.id, "src-"+l.from.name, slices.Clone(body)), nil
+		return learnHandle(s, ctx, l.from, "src-"+l.from.name, slices.Clone(body)), nil
 	}
 	return JoinReply{}, errUnreachable
 }
@@ -356,7 +356,7 @@ func TestJoinSecretPresentedByASecondKeyIsRefused(t *testing.T) {
 	}
 	// Nor can it poll by the invite's hash.
 	body, _ := json.Marshal(JoinRequest{V: JoinVersion, Op: JoinPoll, Invite: secretHash(mustToken(t, tok).Secret)})
-	if rp := NewJoinServer(a.r).Handle(context.Background(), c.id, "x", body); rp.Status != 403 || !strings.Contains(string(rp.Body), CodeBadSecret) {
+	if rp := learnHandle(NewJoinServer(a.r), context.Background(), c, "x", body); rp.Status != 403 || !strings.Contains(string(rp.Body), CodeBadSecret) {
 		t.Fatalf("poll by another key: %d", rp.Status)
 	}
 	wantNodes(t, "members", a.state(room).Members, a.id, b.id)
@@ -727,25 +727,25 @@ func TestJoinRequestsAreStrictAndOpensAreRateLimited(t *testing.T) {
 		{"trailing data", `{"v":2,"op":"open","secret":"` + secret + `","name":"b"} x`},
 	} {
 		// The case's name only: bodies carry the secret and never go in output.
-		if rp := s.Handle(ctx, b.id, "src", []byte(c.body)); rp.Status != http.StatusBadRequest {
+		if rp := learnHandle(s, ctx, b, "src", []byte(c.body)); rp.Status != http.StatusBadRequest {
 			t.Fatalf("%s: %d", c.name, rp.Status)
 		}
 	}
 	ok := fmt.Sprintf(`{"v":2,"op":"open","secret":%q,"name":"b","unknown":[1]}`, strings.ToLower(secret))
 	for i := 0; i < OpensPerMinute; i++ {
-		if rp := s.Handle(ctx, b.id, "src", []byte(ok)); rp.Status != http.StatusOK {
+		if rp := learnHandle(s, ctx, b, "src", []byte(ok)); rp.Status != http.StatusOK {
 			t.Fatalf("open %d: %d", i, rp.Status)
 		}
 	}
-	rp := s.Handle(ctx, b.id, "src", []byte(ok))
+	rp := learnHandle(s, ctx, b, "src", []byte(ok))
 	if rp.Status != http.StatusTooManyRequests || rp.RetryAfter <= 0 || rp.RetryAfter > time.Minute {
 		t.Fatalf("eleventh open: %d %v", rp.Status, rp.RetryAfter)
 	}
-	if rp := s.Handle(ctx, b.id, "other", []byte(ok)); rp.Status != http.StatusTooManyRequests {
+	if rp := learnHandle(s, ctx, b, "other", []byte(ok)); rp.Status != http.StatusTooManyRequests {
 		t.Fatalf("another source, same key: %d", rp.Status)
 	}
 	*clock = clock.Add(time.Minute)
-	if rp := s.Handle(ctx, b.id, "src", []byte(ok)); rp.Status != http.StatusOK {
+	if rp := learnHandle(s, ctx, b, "src", []byte(ok)); rp.Status != http.StatusOK {
 		t.Fatalf("a minute later: %d", rp.Status)
 	}
 	if strings.Contains(string(rp.Body), secret) {

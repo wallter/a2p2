@@ -300,7 +300,7 @@ func (s *Store) Scrub(ctx context.Context) error {
 const appID = 0x61327033
 
 // ErrOldDatabase is Open's refusal of a database made by a2p2 0.4 or
-// earlier: its signed log holds Ed25519 signatures and SHA-256 ids that
+// earlier: its signed log holds Ed25519 signatures and SHA-384 ids that
 // wire version 3 cannot check or continue. Nothing in it is changed.
 var ErrOldDatabase = errors.New("this a2p2 database was made by a2p2 0.4 or earlier, whose Ed25519 key and wire " +
 	"version 2 this version cannot use; nothing in it was changed. Stop any a2p2 daemon using it, move the " +

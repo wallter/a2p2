@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -20,6 +21,7 @@ import (
 // the joiner's node id is the server's to learn.
 type joinNet struct {
 	from   string
+	key    *core.PublicKey // what the TLS handshake would prove to the admin
 	server **node.JoinServer
 	admin  *string
 }
@@ -31,6 +33,7 @@ func (n joinNet) Join(ctx context.Context, _ []string, check func(string) error,
 	if err := check(*n.admin); err != nil {
 		return node.JoinReply{}, err
 	}
+	(*n.server).LearnKey(n.key)
 	return (*n.server).Handle(ctx, n.from, "127.0.0.1", body), nil
 }
 
@@ -75,7 +78,7 @@ func newPairSeeds(t *testing.T, seedA, seedB []byte) (*machine, *machine) {
 		}
 		m.rooms = rooms
 		m.js = node.NewJoinServer(rooms)
-		j := node.NewJoiner(rooms, joinNet{from: mach.ID, server: &peer.js, admin: &peer.id}, node.JoinerOpts{Name: "m" + string('0'+seed)})
+		j := node.NewJoiner(rooms, joinNet{from: mach.ID, key: key.Public(), server: &peer.js, admin: &peer.id}, node.JoinerOpts{Name: "m" + string('0'+seed)})
 		m.s, err = node.OpenSurface(ctx, mach, rooms, node.SurfaceOpts{Name: "m", Joiner: j, Book: node.NewAddrBook(),
 			Addrs: func() []string { return []string{"127.0.0.1:7443"} }, Network: node.Network{State: node.NetworkOn, Listen: "127.0.0.1:7443"}})
 		if err != nil {

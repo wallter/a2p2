@@ -40,6 +40,7 @@ type Pair struct {
 // joinNet carries a join request straight to the admin's join server.
 type joinNet struct {
 	from  string
+	key   *core.PublicKey // what the TLS handshake would prove to the admin
 	admin **Machine
 }
 
@@ -51,6 +52,7 @@ func (n joinNet) Join(ctx context.Context, _ []string, check func(string) error,
 	if err := check(a.ID); err != nil {
 		return node.JoinReply{}, err
 	}
+	a.js.LearnKey(n.key)
 	return a.js.Handle(ctx, n.from, "127.0.0.1", body), nil
 }
 
@@ -87,7 +89,7 @@ func start(t *testing.T, seed byte, admin **Machine) *Machine {
 	opts := node.SurfaceOpts{Name: "m" + string('0'+seed), Book: node.NewAddrBook(),
 		Addrs: func() []string { return []string{"127.0.0.1:7443"} }, Network: node.Network{State: node.NetworkOn, Listen: "127.0.0.1:7443"}}
 	if admin != nil {
-		opts.Joiner = node.NewJoiner(rooms, joinNet{from: m.ID, admin: admin}, node.JoinerOpts{Name: opts.Name})
+		opts.Joiner = node.NewJoiner(rooms, joinNet{from: m.ID, key: key.Public(), admin: admin}, node.JoinerOpts{Name: opts.Name})
 	}
 	if x.S, err = node.OpenSurface(ctx, m, rooms, opts); err != nil {
 		t.Fatal(err)

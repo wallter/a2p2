@@ -833,7 +833,7 @@ func (s *Store) reconcileCopies(ctx context.Context) error {
 }
 
 // blobVerified reports whether path is a regular file (its last element
-// not followed) of size bytes (size < 0: any) whose SHA-256 is sha.
+// not followed) of size bytes (size < 0: any) whose SHA-384 is sha.
 func blobVerified(path, sha string, size int64) bool {
 	f, err := os.OpenFile(path, os.O_RDONLY|oNoFollow, 0)
 	if err != nil {

@@ -634,7 +634,7 @@ func TestInboxEntriesAreCompact(t *testing.T) {
 			t.Errorf("entry has %s: %s", k, out)
 		}
 	}
-	if strings.Count(out, id) != 1 || strings.Contains(out, "\n ") || len(out) > 400 {
+	if strings.Count(out, id) != 1 || strings.Contains(out, "\n ") || len(out) > 432 {
 		t.Errorf("%d bytes: %s", len(out), out)
 	}
 	t.Logf("one entry: %d bytes", len(out))

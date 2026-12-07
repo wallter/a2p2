@@ -359,7 +359,7 @@ func (s *Store) linkedHomeFile(st os.FileInfo, links int) bool {
 var homeEntryInfo = func(d fs.DirEntry) (fs.FileInfo, error) { return d.Info() }
 
 // StagedHomeFile reports whether a file staged for request req, as a
-// draft records it (path shown, SHA-256), looks like one of a2p2's own
+// draft records it (path shown, SHA-384), looks like one of a2p2's own
 // files: its path is under the home but outside files/ (by name, ignoring
 // case), or its bytes are those of a small file directly in the home (the
 // machine key, the local key). Approval refuses such a file, so a request
@@ -390,7 +390,7 @@ func (s *Store) StagedHomeFile(path, sha string) bool {
 		if err != nil || !fi.Mode().IsRegular() || fi.Size() > homeKeyMax {
 			continue
 		}
-		if got, err := fileSHA256(filepath.Join(s.root, e.Name())); err == nil && got == sha {
+		if got, err := fileSHA384(filepath.Join(s.root, e.Name())); err == nil && got == sha {
 			return true
 		}
 	}

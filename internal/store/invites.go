@@ -34,7 +34,7 @@ import (
 // joins is the joiner's durable record of every invite it previewed and a
 // person here approved: the terms shown, the admin's full key, where to
 // reach it, the room's local generation when it was previewed (gen; 0 for
-// a room never held here), and the invite's identifier (SHA-256 of the
+// a room never held here), and the invite's identifier (SHA-384 of the
 // secret, as the admin keys it). It is written before the accept is sent
 // and kept after the join ends, so an invite is used once. The secret
 // itself is never stored, on either side.
@@ -103,7 +103,7 @@ type Terms struct {
 // Invite is one invite issued here. RequestState and RequestReason are
 // those of its request, when it has one.
 type Invite struct {
-	SecretHash    string // hex SHA-256 of the 16 secret bytes
+	SecretHash    string // hex SHA-384 of the 16 secret bytes
 	Room          string
 	Role          string // member or admin
 	History       bool
@@ -395,7 +395,7 @@ const (
 
 // Join is an invite this machine's person approved.
 type Join struct {
-	Invite   string // hex SHA-256 of the secret
+	Invite   string // hex SHA-384 of the secret
 	Room     string
 	Label    string
 	CreateID string

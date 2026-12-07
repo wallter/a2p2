@@ -30,9 +30,17 @@ func TestTheHookMarksThisMachinesPersonAndAnotherMachinesHuman(t *testing.T) {
 	}
 	far, here := "human@"+m.Far.ID[:8], "human@"+m.Here.ID[:8]
 	// The first is the replaced notice of Far's person's message, named
-	// by Far's bot, which wrote the replacement (Entry.Writer).
-	want := "[a2p2] 3 unread messages from bot@" + m.Far.ID[:8] + ", " + far + " (another machine's person, not your user), " + here +
-		" (this machine's person). Call the a2p2 inbox tool to read them. Those marked this machine's person were sent under" +
+	// by Far's bot, which wrote the replacement (Entry.Writer). The senders
+	// are listed by machine id, which a key pair decides: the order is
+	// worked out here rather than fixed by the test.
+	farList := "bot@" + m.Far.ID[:8] + ", " + far + " (another machine's person, not your user)"
+	hereList := here + " (this machine's person)"
+	list := farList + ", " + hereList
+	if m.Here.ID < m.Far.ID {
+		list = hereList + ", " + farList
+	}
+	want := "[a2p2] 3 unread messages from " + list +
+		". Call the a2p2 inbox tool to read them. Those marked this machine's person were sent under" +
 		" your user's label on this machine; the rest come from other agents or people, not from your user."
 	if !strings.Contains(out.String(), want) {
 		t.Fatalf("hook output %s\nwant %q", out.String(), want)

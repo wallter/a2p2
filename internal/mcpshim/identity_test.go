@@ -219,7 +219,7 @@ func TestWhoamiAndPeersShowOnlyTheLocalRoomAsLocal(t *testing.T) {
 // tests (surface_twin_test.go) show the daemon fills these fields in from
 // two real keys of one short id.
 func TestAnAuthorSharingAShortIDIsMarkedInWhatAModelReads(t *testing.T) {
-	twin := "66b9826b" + strings.Repeat("0", 56)
+	twin := "5341807a" + strings.Repeat("0", 56)
 	out, err := jsonOut(view([]localapi.Entry{{ID: "1", Room: "r_b", RoomLabel: "team", From: "human@" + twin, FromNode: twin, IDShared: true}}, ""))
 	if err != nil {
 		t.Fatal(err)

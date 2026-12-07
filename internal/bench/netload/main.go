@@ -740,7 +740,7 @@ type FileOut struct {
 	Visible  float64 `json:"visible_secs"`   // from the approval to the message in the receiver's inbox
 	Fetched  float64 `json:"fetched_secs"`   // from the approval to a verified copy on the receiver
 	Rate     float64 `json:"mb_per_s"`       // size / fetched, MB = 1e6 bytes
-	Verified bool    `json:"verified"`       // the copy's SHA-256 checked here as well
+	Verified bool    `json:"verified"`       // the copy's SHA-384 checked here as well
 	State    string  `json:"state"`
 	Fetches  int     `json:"fetch_calls"`
 	TimedOut bool    `json:"timed_out"`

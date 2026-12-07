@@ -38,7 +38,7 @@ var (
 	dialBackConcurrent = 4
 )
 
-// DialBackRequest is the body of POST /p/v2/dialback.
+// DialBackRequest is the body of POST /p/v3/dialback.
 type DialBackRequest struct {
 	V     int      `json:"v"`
 	Addrs []string `json:"addrs"`

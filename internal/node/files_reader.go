@@ -7,7 +7,7 @@ import "github.com/wallter/a2p2/internal/store"
 
 // EntryFile is one file of a version shown (PROTOCOL 10.6).
 type EntryFile struct {
-	SHA384 string `json:"sha256"`
+	SHA384 string `json:"sha384"`
 	Name   string `json:"name"`
 	Size   int64  `json:"size"`
 	Type   string `json:"type,omitempty"`

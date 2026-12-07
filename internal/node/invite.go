@@ -92,7 +92,7 @@ type Invitation struct {
 // members the invite is for an admin. Without history the joiner may not
 // read what was said before its grant. addrs are where joiners reach this
 // machine (1 to 8 host:port, given by the caller, which knows whether
-// networking is on). Only SHA-256 of the secret is stored.
+// networking is on). Only SHA-384 of the secret is stored.
 func (r *Rooms) Invite(ctx context.Context, room, role string, history bool, addrs []string) (Invitation, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -129,7 +129,7 @@ func (r *Rooms) Invite(ctx context.Context, room, role string, history bool, add
 	return Invitation{Token: text, Expires: inv.Expires, Room: room, Role: role, History: history}, nil
 }
 
-// secretHash is how both sides name an invite: hex SHA-256 of the secret.
+// secretHash is how both sides name an invite: hex SHA-384 of the secret.
 func secretHash(secret [core.TokenSecretBytes]byte) string {
 	h := sha512.Sum384(secret[:])
 	return hex.EncodeToString(h[:])
@@ -156,7 +156,7 @@ func (r *Rooms) inviteOf(ctx context.Context, q store.Request, now time.Time) (i
 
 // ---- the wire ----
 
-// JoinRequest is the body of POST /p/v2/join (PROTOCOL 5.2). Invite
+// JoinRequest is the body of POST /p/v3/join (PROTOCOL 5.2). Invite
 // is this implementation's reading for a joiner that restarted: poll may
 // name the invite by its hash instead of the secret, which is never stored
 // (see JoinServer.Handle).
@@ -209,7 +209,7 @@ type JoinAnswer struct {
 var joinAnswerFields = []string{"state", "room", "role", "history", "member", "admin", "expires", "retry_ms", "entries",
 	"more", "next", "heads", "error"}
 
-// previewID identifies everything a preview showed: the hex SHA-256 of
+// previewID identifies everything a preview showed: the hex SHA-384 of
 // the lines below, each ending in a newline. A person approves exactly
 // this, and accept carries it.
 func previewID(p Preview) string {
@@ -372,7 +372,7 @@ func (s *JoinServer) takeUnknown(group string, now time.Time) bool {
 // answered.
 //
 // Readings (PROTOCOL 5.2): poll may carry, instead of the secret,
-// "invite": the hex SHA-256 of the secret, accepted only from the key the
+// "invite": the hex SHA-384 of the secret, accepted only from the key the
 // invite is bound to, so a joiner that restarted can resume polling
 // although it never stores the secret; polls naming an unknown invite
 // from one source group share one budget, charged after the lookup, and

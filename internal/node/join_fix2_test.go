@@ -91,13 +91,13 @@ func TestJoinAcceptNeedsTheApprovedPreviewIdentifier(t *testing.T) {
 	s := NewJoinServer(a.r)
 	t2 := mustToken(t, a.invite(room, RoleMember, false))
 	accept := func(terms string) JoinReply {
-		return s.Handle(ctx, c.id, "x", []byte(fmt.Sprintf(`{"v":2,"op":"accept","secret":%q,"name":"c","terms":%q}`,
+		return learnHandle(s, ctx, c, "x", []byte(fmt.Sprintf(`{"v":2,"op":"accept","secret":%q,"name":"c","terms":%q}`,
 			t2.SecretText(), terms)))
 	}
 	if rp := accept(fmt.Sprintf("%064x", 1)); rp.Status != http.StatusBadRequest {
 		t.Fatalf("accept of an invite never opened: %d", rp.Status)
 	}
-	if rp := s.Handle(ctx, c.id, "x", []byte(fmt.Sprintf(`{"v":2,"op":"open","secret":%q,"name":"c"}`, t2.SecretText()))); rp.Status != http.StatusOK {
+	if rp := learnHandle(s, ctx, c, "x", []byte(fmt.Sprintf(`{"v":2,"op":"open","secret":%q,"name":"c"}`, t2.SecretText()))); rp.Status != http.StatusOK {
 		t.Fatalf("open: %d", rp.Status)
 	}
 	if rp := accept(fmt.Sprintf("%064x", 1)); rp.Status != http.StatusForbidden || !jsonHas(rp.Body, CodeRevoked) {
@@ -248,7 +248,7 @@ func TestJoinExpiryClockIsReadInsideTheWrite(t *testing.T) {
 	ctx := context.Background()
 	s := NewJoinServer(a.r)
 	tok := mustToken(t, a.invite(room, RoleMember, false))
-	rp := s.Handle(ctx, b.id, "x", []byte(fmt.Sprintf(`{"v":2,"op":"open","secret":%q,"name":"b"}`, tok.SecretText())))
+	rp := learnHandle(s, ctx, b, "x", []byte(fmt.Sprintf(`{"v":2,"op":"open","secret":%q,"name":"b"}`, tok.SecretText())))
 	var p JoinAnswer
 	if err := jsonDecode(rp.Body, &p); err != nil || rp.Status != http.StatusOK {
 		t.Fatalf("open: %d", rp.Status)
@@ -261,7 +261,7 @@ func TestJoinExpiryClockIsReadInsideTheWrite(t *testing.T) {
 		}
 		return nil
 	}
-	rp = s.Handle(ctx, b.id, "x", []byte(fmt.Sprintf(`{"v":2,"op":"accept","secret":%q,"name":"b","terms":%q}`,
+	rp = learnHandle(s, ctx, b, "x", []byte(fmt.Sprintf(`{"v":2,"op":"accept","secret":%q,"name":"b","terms":%q}`,
 		tok.SecretText(), terms)))
 	testHook = nil
 	if rp.Status != http.StatusForbidden || !jsonHas(rp.Body, CodeExpired) {
@@ -299,13 +299,13 @@ func TestJoinUnknownPollBudgetRefusesOnlyInvitesNotHeld(t *testing.T) {
 	b.accept(j, tok, 0)
 	s := jn.srv[a.r]
 	for i := 0; i < unknownPolls; i++ {
-		s.Handle(ctx, b.id, "x", []byte(fmt.Sprintf(`{"v":2,"op":"poll","invite":"%064x"}`, i+1)))
+		learnHandle(s, ctx, b, "x", []byte(fmt.Sprintf(`{"v":2,"op":"poll","invite":"%064x"}`, i+1)))
 	}
-	if rp := s.Handle(ctx, b.id, "x", []byte(fmt.Sprintf(`{"v":2,"op":"poll","invite":"%064x"}`, unknownPolls+1))); rp.Status != http.StatusTooManyRequests {
+	if rp := learnHandle(s, ctx, b, "x", []byte(fmt.Sprintf(`{"v":2,"op":"poll","invite":"%064x"}`, unknownPolls+1))); rp.Status != http.StatusTooManyRequests {
 		t.Fatalf("a poll naming an unknown invite while the budget is spent: %d", rp.Status)
 	}
 	h := secretHash(mustToken(t, tok).Secret)
-	if rp := s.Handle(ctx, b.id, "x", []byte(`{"v":2,"op":"poll","invite":"`+h+`"}`)); rp.Status != http.StatusAccepted {
+	if rp := learnHandle(s, ctx, b, "x", []byte(`{"v":2,"op":"poll","invite":"`+h+`"}`)); rp.Status != http.StatusAccepted {
 		t.Fatalf("a poll naming an invite held here while the budget is spent: %d", rp.Status)
 	}
 }
@@ -371,7 +371,7 @@ func TestJoinConcurrentAcceptsForTheLastRequestSlot(t *testing.T) {
 	var wg sync.WaitGroup
 	for i, n := range []*lnode{b, c} {
 		tok := mustToken(t, a.invite(room, RoleMember, false))
-		rp := s.Handle(ctx, n.id, "x", []byte(fmt.Sprintf(`{"v":2,"op":"open","secret":%q,"name":%q}`, tok.SecretText(), n.name)))
+		rp := learnHandle(s, ctx, n, "x", []byte(fmt.Sprintf(`{"v":2,"op":"open","secret":%q,"name":%q}`, tok.SecretText(), n.name)))
 		var p JoinAnswer
 		if err := jsonDecode(rp.Body, &p); err != nil {
 			t.Fatal(err)
@@ -381,7 +381,7 @@ func TestJoinConcurrentAcceptsForTheLastRequestSlot(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			codes[i] = s.Handle(ctx, n.id, "x", []byte(body)).Status
+			codes[i] = learnHandle(s, ctx, n, "x", []byte(body)).Status
 		}()
 	}
 	wg.Wait()

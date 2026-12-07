@@ -626,7 +626,7 @@ func TestAManifestThatMatchesItsHashButIsInvalidIsInvalidForGoodAndNothingIsFetc
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
 	// a record whose committed manifest breaks a rule (a name with a slash)
-	bad := []byte(`{"v":1,"salt":"` + strings.Repeat("0a", 16) + `","files":[{"name":"a/b","size":1,"sha256":"` + strings.Repeat("a", 64) + `"}]}`)
+	bad := []byte(`{"v":1,"salt":"` + strings.Repeat("0a", 16) + `","files":[{"name":"a/b","size":1,"sha384":"` + strings.Repeat("a", 96) + `"}]}`)
 	msha := core.SHA384Hex(bad)
 	msg := a.sendWithManifest(room, "alice", "bad list", msha, bad)
 	b.pullAll(room, a)

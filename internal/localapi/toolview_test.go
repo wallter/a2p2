@@ -87,7 +87,7 @@ func TestAnEntryAtItsLargestBesidesItsTextFitsTheCeiling(t *testing.T) {
 	}
 	id := func(s string) string { return strings.Repeat(s, 32) }
 	f := core.RecordFields{Room: "r_" + id("0"), Epoch: strings.Repeat("1", 16), Seq: 1, Kind: core.KindMessage, Agent: label,
-		Parent: id("2"), Thread: id("3"), Created: time.Date(2026, 11, 27, 0, 0, 0, 0, time.UTC), Text: "t", Files: strings.Repeat("4", 64)}
+		Parent: id("2")+id("2"), Thread: id("3")+id("3"), Created: time.Date(2026, 11, 27, 0, 0, 0, 0, time.UTC), Text: "t", Files: strings.Repeat("4", 96)}
 	for i := range 32 { // core.MaxTo
 		f.To = append(f.To, core.Addressee{Node: full, Agent: label[:len(label)-2] + string(rune('a'+i/26)) + string(rune('a'+i%26))})
 	}
@@ -106,7 +106,7 @@ func TestAnEntryAtItsLargestBesidesItsTextFitsTheCeiling(t *testing.T) {
 	name := longestName()
 	m := core.Manifest{Salt: strings.Repeat("5", 32)}
 	for i := range core.MaxFiles {
-		m.Files = append(m.Files, core.FileRef{Name: name, Size: 1 << 28, SHA384: strings.Repeat(string("89abcdef"[i]), 64), Type: strings.Repeat("a", 50) + "/" + strings.Repeat("b", 49)})
+		m.Files = append(m.Files, core.FileRef{Name: name, Size: 1 << 28, SHA384: strings.Repeat(string("89abcdef"[i]), 96), Type: strings.Repeat("a", 50) + "/" + strings.Repeat("b", 49)})
 	}
 	b, err := core.EncodeManifest(m)
 	if err != nil {

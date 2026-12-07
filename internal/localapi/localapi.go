@@ -63,7 +63,7 @@ type (
 		// (an entry's version). The reply is refused if the message has
 		// newer text since. Older daemons ignore it.
 		ReplyVersion string `json:"reply_version,omitempty"`
-		// Files (1 to 8): absolute paths, or "sha256:<hex>" for a file of
+		// Files (1 to 8): absolute paths, or "sha384:<hex>" for a file of
 		// the version replaced, kept by listing it again. With files
 		// nothing is written: a request waits for this machine's person
 		// and the answer is a SendFilesResp (PROTOCOL 10.6). With
@@ -81,7 +81,7 @@ type (
 	FileInfo struct {
 		Name   string `json:"name"`
 		Size   int64  `json:"size"`
-		SHA384 string `json:"sha256"`
+		SHA384 string `json:"sha384"`
 		Type   string `json:"type,omitempty"`
 	}
 	// FetchReq asks for the bytes of one file of a message this agent was
@@ -89,7 +89,7 @@ type (
 	FetchReq struct {
 		Agent   string `json:"agent"`
 		Room    string `json:"room,omitempty"`
-		SHA384  string `json:"sha256"`
+		SHA384  string `json:"sha384"`
 		Message string `json:"message,omitempty"`
 		WaitMS  int64  `json:"wait_ms,omitempty"`
 	}
@@ -228,7 +228,7 @@ type (
 		Reason  string `json:"reason,omitempty"`
 	}
 	EntryFile struct {
-		SHA384 string `json:"sha256"`
+		SHA384 string `json:"sha384"`
 		Name   string `json:"name"`
 		Size   int64  `json:"size"`
 		Type   string `json:"type,omitempty"`
@@ -365,7 +365,7 @@ type (
 		Files []TraceFile `json:"files,omitempty"`
 	}
 	TraceFile struct {
-		SHA384  string   `json:"sha256"`
+		SHA384  string   `json:"sha384"`
 		Name    string   `json:"name"`
 		Size    int64    `json:"size"`
 		State   string   `json:"state"`
@@ -417,7 +417,7 @@ type (
 		// parent and, for a reply to its author, that author, the message
 		// and version replaced, the first line and the whole text (body,
 		// each line escaped), the files with each path as resolved from
-		// the file opened and escaped (10.8), and terms, the SHA-256 the
+		// the file opened and escaped (10.8), and terms, the SHA-384 the
 		// approval covers, which confirm must send back.
 		Agent       string        `json:"agent,omitempty"`
 		To          []string      `json:"to,omitempty"`
@@ -439,9 +439,9 @@ type (
 		Path   string `json:"path"`
 		Name   string `json:"name"`
 		Size   int64  `json:"size"`
-		SHA384 string `json:"sha256"`
+		SHA384 string `json:"sha384"`
 		Type   string `json:"type,omitempty"`
-		// Kept: kept from the version replaced (path is sha256:<hex>).
+		// Kept: kept from the version replaced (path is sha384:<hex>).
 		Kept bool `json:"kept,omitempty"`
 	}
 	RequestsResp struct {

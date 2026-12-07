@@ -1044,7 +1044,7 @@ left out of the list (section 10.7).
           "type": "string"
         },
         "fetch": {
-          "description": "file sha256: download, verified",
+          "description": "file sha384: download, verified",
           "type": "string"
         },
         "level": {

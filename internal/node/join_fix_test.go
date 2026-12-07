@@ -278,7 +278,7 @@ func TestJoinExpiryAtWriteTimeAndConcurrentAccepts(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			codes[i] = s.Handle(ctx, b.id, fmt.Sprintf("s%d", i+1), []byte(accept)).Status
+			codes[i] = learnHandle(s, ctx, b, fmt.Sprintf("s%d", i+1), []byte(accept)).Status
 		}()
 	}
 	wg.Wait()
@@ -301,7 +301,7 @@ func TestJoinExpiryAtWriteTimeAndConcurrentAccepts(t *testing.T) {
 		t.Fatal("an approval after expiry admitted the joiner")
 	}
 	poll := fmt.Sprintf(`{"v":2,"op":"poll","secret":%q}`, tok.SecretText())
-	if rp := s.Handle(ctx, b.id, "s9", []byte(poll)); rp.Status != http.StatusForbidden || !jsonHas(rp.Body, CodeExpired) {
+	if rp := learnHandle(s, ctx, b, "s9", []byte(poll)); rp.Status != http.StatusForbidden || !jsonHas(rp.Body, CodeExpired) {
 		t.Fatalf("poll after expiry: %d", rp.Status)
 	}
 }
@@ -310,7 +310,7 @@ func TestJoinExpiryAtWriteTimeAndConcurrentAccepts(t *testing.T) {
 // preview it was shown.
 func openForAccept(t *testing.T, s *JoinServer, n *lnode, tok core.Token) string {
 	t.Helper()
-	rp := s.Handle(context.Background(), n.id, "s0", []byte(fmt.Sprintf(`{"v":2,"op":"open","secret":%q,"name":%q}`,
+	rp := learnHandle(s, context.Background(), n, "s0", []byte(fmt.Sprintf(`{"v":2,"op":"open","secret":%q,"name":%q}`,
 		tok.SecretText(), n.name)))
 	var p JoinAnswer
 	if err := json.Unmarshal(rp.Body, &p); err != nil || rp.Status != http.StatusOK {
@@ -377,7 +377,7 @@ func TestJoinUnknownPollsFullQueueAndRefusalText(t *testing.T) {
 	s := NewJoinServer(a.r)
 	for i := 0; i <= unknownPolls; i++ {
 		body := fmt.Sprintf(`{"v":2,"op":"poll","invite":"%064x"}`, i+1)
-		rp := s.Handle(ctx, b.id, "198.51.100.7:4000", []byte(body))
+		rp := learnHandle(s, ctx, b, "198.51.100.7:4000", []byte(body))
 		want := http.StatusForbidden
 		if i == unknownPolls {
 			want = http.StatusTooManyRequests
@@ -392,7 +392,7 @@ func TestJoinUnknownPollsFullQueueAndRefusalText(t *testing.T) {
 	}
 	tok := mustToken(t, a.invite(room, RoleMember, false))
 	accept := openForAccept(t, s, b, tok)
-	if rp := s.Handle(ctx, b.id, "q", []byte(accept)); rp.Status != http.StatusServiceUnavailable || rp.RetryAfter <= 0 {
+	if rp := learnHandle(s, ctx, b, "q", []byte(accept)); rp.Status != http.StatusServiceUnavailable || rp.RetryAfter <= 0 {
 		t.Fatalf("accept with a full queue: %d %v", rp.Status, rp.RetryAfter)
 	}
 

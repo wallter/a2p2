@@ -230,7 +230,7 @@ type DraftFile struct {
 func (d DraftFile) MarshalJSON() ([]byte, error) {
 	type flat struct {
 		N      int    `json:"n"`
-		SHA384 string `json:"sha256"`
+		SHA384 string `json:"sha384"`
 		Size   int64  `json:"size"`
 		Kept   bool   `json:"kept,omitempty"`
 		Path   string `json:"path,omitempty"`
@@ -245,7 +245,7 @@ func (d DraftFile) MarshalJSON() ([]byte, error) {
 func (d *DraftFile) UnmarshalJSON(b []byte) error {
 	var f struct {
 		N      int    `json:"n"`
-		SHA384 string `json:"sha256"`
+		SHA384 string `json:"sha384"`
 		Size   int64  `json:"size"`
 		Kept   bool   `json:"kept"`
 		Path   string `json:"path"`
