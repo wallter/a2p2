@@ -190,18 +190,6 @@ func (t *tokens) take(now time.Time, burst float64, every time.Duration) (bool, 
 	return true, 0
 }
 
-// wait is how long until a token is there, without taking it (0: now).
-func (t *tokens) wait(now time.Time, burst float64, every time.Duration) time.Duration {
-	n := burst
-	if !t.last.IsZero() {
-		n = min(burst, t.n+float64(now.Sub(t.last))/float64(every))
-	}
-	if n >= 1 {
-		return 0
-	}
-	return time.Duration((1 - n) * float64(every))
-}
-
 // waitN is how long until n tokens are there, without taking them (0:
 // now). n is at most burst.
 func (t *tokens) waitN(now time.Time, n, burst float64, every time.Duration) time.Duration {

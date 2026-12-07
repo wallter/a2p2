@@ -16,7 +16,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -411,7 +410,10 @@ func TestTheServerChoosesAES256ForAnIndependentClient(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds a helper program")
 	}
-	goTool := filepath.Join(runtime.GOROOT(), "bin", "go")
+	goTool, err := exec.LookPath("go")
+	if err != nil {
+		t.Skip("no go tool on PATH to build the helper")
+	}
 	bin := filepath.Join(t.TempDir(), "suiteclient")
 	build := exec.Command(goTool, "build", "-o", bin, "./testdata/suiteclient")
 	if out, err := build.CombinedOutput(); err != nil {

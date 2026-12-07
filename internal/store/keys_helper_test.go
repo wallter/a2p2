@@ -18,15 +18,6 @@ func remember(k *core.PrivateKey) *core.PrivateKey {
 // derive is the fixed test key of seed.
 func derive(seed []byte) *core.PrivateKey { return remember(core.DeriveKey(seed)) }
 
-// newTestKey is a fresh random key.
-func newTestKey() *core.PrivateKey {
-	k, err := core.GenerateKey()
-	if err != nil {
-		panic(err)
-	}
-	return remember(k)
-}
-
 // testKeys looks up the keys of every test key made in this package.
 func testKeys(node string) *core.PublicKey {
 	if k, ok := testKeySet.Load(node); ok {
