@@ -723,8 +723,7 @@ func (g *graph) resolve(in bitset, top bool) (*pstate, *State) {
 	for _, k := range groupOrder {
 		vs := groups[k]
 		t := g.target[vs[0]]
-		sum := sha512.Sum384([]byte(k))
-		ev := &removalEvent{key: "r" + hex.EncodeToString(sum[:8]), target: t, admin: true, votes: vs, kept: map[int]bool{}, forkKey: k}
+		ev := &removalEvent{key: removalKey(k), target: t, admin: true, votes: vs, kept: map[int]bool{}, forkKey: k}
 		if !g.evQuorum(ev, vs, forkQ[k] > 0) {
 			for _, v := range vs {
 				why[v] = ReasonNeedsSecond
@@ -1072,4 +1071,13 @@ func roomOf(es []entry, root string) string {
 		}
 	}
 	return ""
+}
+
+// removalKey names the removal group k (a fork key: the target and the
+// period the removal ends) in byKey, apart from entry ids by its "r":
+// "r" and the first 32 bytes of SHA-384(k), as wide as an id (D75), so
+// two groups never share a name (D78; it was 8 bytes).
+func removalKey(k string) string {
+	sum := sha512.Sum384([]byte(k))
+	return "r" + hex.EncodeToString(sum[:32])
 }
