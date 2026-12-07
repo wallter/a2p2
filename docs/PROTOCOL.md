@@ -75,28 +75,62 @@ target's, each checked to hash to that node id (section 3). A key that
 hashes to a node id is that node's key, wherever it was read, so a
 verifier may build its lookup from every entry it holds or is checking,
 verified or not, and use each key for its own node id only. A machine
-also learns a key from a verified TLS handshake: the certificate's
-ML-DSA-87 key and the P-384 key it names, which hash to the node id the
-connection proves. An admin's machine learns a joiner's key that way and
+also learns a key from a link whose session proof it checked (peer link,
+below): the machine key the certificate binds, which hashes to the node
+id the connection proves. An admin's machine learns a joiner's key that way and
 carries it in the `add` it signs. A record or entry whose author's key is
 not known when it is checked is refused `unknown_key` (G1).
 
 **Peer link.** TLS 1.3 only. Key exchange SecP384r1MLKEM1024 only
 (IANA group 4589), offered and accepted by both sides, with no other
-group and no fallback. Cipher suite `TLS_AES_256_GCM_SHA384` only. Each
-side presents one certificate: X.509 v3, self-signed with ML-DSA-87 by
-the machine's ML-DSA-87 key, subject CN = the node id, and exactly one
-subject alternative name, a URI `a2p2:p384:` followed by the P-384 public
-key point in 194 lowercase hex (no other alternative name). The
-handshake's CertificateVerify is signed with ML-DSA-87 (scheme
-`mldsa87`, 0x0906). A receiver accepts the certificate only if it is the
-one certificate sent, its key is ML-DSA-87, it is signed by that key,
-its URI is well formed and the point is on P-384, and its CN is the node
-id of the two keys; it then checks, after the handshake, that the
-version, suite and group are those above. The node id so proven is the
-requester's identity for every route; nothing in a request names it.
-Validity dates are not checked. The handshake proves possession of the
-ML-DSA-87 half only (D75, open items).
+group and no fallback. Cipher suite `TLS_AES_256_GCM_SHA384` only.
+
+*Certificate.* Each side presents one certificate: X.509 v3, self-signed
+with ML-DSA-87 by a **TLS key**, an ML-DSA-87 key that is not a component
+of the machine key (RFC 10073 section 9.3 forbids using a composite's
+component alone). a2p2 makes a new TLS key for each process and never
+writes it down. The certificate's subject CN is the node id; it has no
+subject alternative name. One non-critical extension, OID
+`2.25.1937246109`, binds the TLS key to the machine key: its value is the
+DER of `SEQUENCE { key OCTET STRING, sig OCTET STRING }`, `key` the
+machine's public key (2,689 bytes) and `sig` its composite signature
+(4,723 bytes) under domain `a2p2 tls key v3` of the certificate's
+ML-DSA-87 public key (2,592 bytes, FIPS 204 encoding). The handshake's
+CertificateVerify is signed by the TLS key (scheme `mldsa87`, 0x0906). A
+receiver accepts the certificate, during the handshake, only if it is
+the one certificate sent, its key is ML-DSA-87 and signs it, it has
+exactly one binding extension and no alternative name, the binding's key
+is a valid machine key, its signature verifies, and the CN is that key's
+node id. The node id so named is what a dialler checks against the peer
+it meant (its pin) inside the handshake. After the handshake each side
+checks the version, suite and group are those above.
+
+*Session proof.* The handshake proves only the TLS key. Before any HTTP,
+each side proves it holds the whole machine key for this TLS session,
+in one round trip, inside the TLS stream:
+
+| Step | Bytes | Content |
+|---|---|---|
+| client → server | 4,724 | `0x03`, then the client's proof |
+| server → client | 4,724 | `0x00`, then the server's proof |
+| or server → client | 1 | a refusal, then the connection is closed: `0x01` the first byte was not `0x03` (no proof, for example an HTTP request); `0x02` the proof does not verify |
+
+A proof is the composite signature (4,723 bytes), domain `a2p2 session
+v3`, of 113 bytes: the role (`0x01` client, `0x02` server) ‖ the
+signer's node id (32 bytes) ‖ the other side's node id (32 bytes) ‖ the
+TLS exporter of the connection (RFC 8446 section 7.5, label
+`EXPORTER-a2p2 session v3`, empty context, 48 bytes). Each proof is
+checked under the machine key the other side's certificate binds. The
+server reads and checks the client's proof before it signs its own; the
+client checks the server's before it writes anything else. A proof made
+for another connection, for the other role, naming another machine, or
+by another key fails. The whole exchange shares the handshake's limit
+(5 s on the server, section 4.6); a server that answers neither way is a
+transport failure to the client, like a refusal. A connection whose
+client sent no good proof is never given to a route and never counts as
+a member's (4.6). The node id so proven is the requester's identity for
+every route; nothing in a request names it. Validity dates are not
+checked.
 
 Peer routes are `/p/v3/join`, `/p/v3/pull`, `/p/v3/dialback` and
 `/p/v3/file/`. A machine of wire version 2 fails the handshake.
@@ -584,7 +618,7 @@ Error body: `{"error":"<code>","detail":"<≤ 200 bytes>"}`.
 | Requester spins | an exchange that gave the server nothing new, stored nothing on the requester's side and did not wait (`same` well before its wait, or a round that was not clean) counts as a failure for back-off. One that offered records or log entries changed since the last exchange and stored nothing on the requester's side neither counts nor ends the count; the budget bounds those while the room changes, the back-off once it is quiet |
 | Inbound connections | 256 of members of a room held here, at most 16 of one key; 32 of other keys ("strangers"); 64 still in the TLS handshake, and 16 more for source groups (IPv4 address or IPv6 /64) that completed a member's handshake in the last 24 h, at most 4 of them for one group |
 | Per source, outside the members' pool | 8 per IPv4 address or IPv6 /64, 16 per /56, 32 per /48, in the shared handshake slots or of strangers; a connection with no slot is closed at once. The 16 kept slots are not counted here; one there that does not prove a member's key is closed and its group is no longer known |
-| Server TLS handshake | 5 s for the handshake and the membership lookup after it; the pool is chosen once the handshake has finished, and a full pool closes the connection |
+| Server TLS handshake | 5 s for the handshake, the session proof (section 0) and the membership lookup after them; the pool is chosen once the session proof has been checked, and a full pool closes the connection |
 | Connection of a stranger | one request at a time (a second one at once is refused 429 before its body is read); closed after each answer (HTTP/1.1 `Connection: close`, HTTP/2 GOAWAY) and after 15 s at most; its rate buckets are separate from members' |
 
 A key is a member here when a room this machine holds lists it now,
@@ -653,8 +687,10 @@ Responder, in order:
    IPv6 address checked, the asker sends the request over IPv6.
 6. The addresses left are dialled at once, all within 3 seconds together:
    a TCP connection, then a TLS 1.3 handshake in which the responder
-   presents its own certificate and accepts only the asker's key. The
-   connection is then closed; no HTTP request is sent on it. Unless every
+   presents its own certificate and accepts only the asker's key, then
+   the session proof (section 0): an address is reached only if the asker
+   proved its machine key there. The connection is then closed; no HTTP
+   request is sent on it. Unless every
    address dialled was reached, the answer waits for the 3 seconds.
 
 A machine that does not know the route answers 404; the asker reports
@@ -697,7 +733,7 @@ is non-empty `state` is `yes` and `why` says which member connected in
 and that this proves only the address it used. `net/check` (new; request `{}`) tries now every known address
 of every other member of every room (one probe per node and address, at
 most 64, 8 at a time; each a TCP connection within 3 s and a pinned
-handshake within 5 s, then closed) and, if one was reached and this
+handshake and session proof within 5 s, then closed) and, if one was reached and this
 machine listens, asks the members reached to dial back, without the
 hourly limit. It answers `{"state","listening","listen"?,"fault"?,
 "ipv4_only"?,"advertised":[…],"not_advertised"?,"members":[{"room","room_label","node",
@@ -725,8 +761,9 @@ answered goes first, as after a pull).
 and `a2p2 net check --invite [TOKEN]` (the token as the argument or on
 stdin) run in the CLI process, not the daemon: a DNS lookup if HOST is a
 name, a TCP connection, then a TLS handshake that presents a certificate
-of a fresh throwaway key once the server's certificate is accepted, then
-close, with no HTTP request. The other side learns the source address
+of a fresh throwaway key once the server's certificate is accepted, and
+the session proof under that throwaway key, then close, with no HTTP
+request; a machine is reported as answering only if it proved its key. The other side learns the source address
 and that throwaway certificate; never the token, which stays unused, nor
 this machine's key. The forms report whether an a2p2 machine answered and
 its key, and for an invite whether that key matches the invite's

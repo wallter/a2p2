@@ -121,8 +121,9 @@ func (k *PrivateKey) Public() *PublicKey { return k.pub }
 // NodeID is the key's node id (PROTOCOL section 0).
 func (k *PrivateKey) NodeID() string { return k.pub.node }
 
-// MLDSA is the ML-DSA-87 half, which signs the TLS certificate and the
-// handshake (PROTOCOL section 0, peer link).
+// MLDSA is the ML-DSA-87 half. Never use it on its own (RFC 10073
+// section 9.3): the peer link has a TLS key of its own. Tests use it to
+// play someone who holds this half alone.
 func (k *PrivateKey) MLDSA() *mldsa.PrivateKey { return k.ml }
 
 // ParsePublicKey decodes a composite public key: PublicKeySize bytes,

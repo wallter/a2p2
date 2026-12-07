@@ -2,18 +2,18 @@ package peer
 
 // The peer link's cryptography (PROTOCOL section 0, "Peer link"; D75):
 // TLS 1.3 only, key exchange SecP384r1MLKEM1024 only, AES-256-GCM only,
-// and a self-signed ML-DSA-87 certificate that names the machine's
-// P-384 key too, so the node id is worked out from the connection alone.
+// a self-signed certificate of a per-process ML-DSA-87 TLS key that the
+// machine's composite identity signed, so the node id is pinned during the
+// handshake; then the session proof (session.go) of the identity itself.
 
 import (
 	"crypto/mldsa"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/hex"
+	"encoding/asn1"
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 	_ "unsafe" // go:linkname, below
 
 	"github.com/wallter/a2p2/internal/core"
@@ -45,9 +45,23 @@ func init() {
 	defaultCipherSuitesTLS13NoAES = []uint16{LinkCipherSuite}
 }
 
-// p384URIPrefix starts the one URI subject alternative name of a machine
-// certificate: the P-384 public key, uncompressed, in lowercase hex.
-const p384URIPrefix = "a2p2:p384:"
+// bindingOID names the certificate extension that binds the TLS key to
+// the machine's identity (PROTOCOL section 0): an arc under 2.25, which
+// needs no registration, with a random 31-bit number in place of a UUID,
+// since crypto/x509 refuses arcs of 2^31 or more (D75: to be replaced by
+// an arc of a registered enterprise number before a release).
+var bindingOID = asn1.ObjectIdentifier{2, 25, 1937246109}
+
+// bindingDomain is the composite signature's domain for the binding.
+const bindingDomain = "a2p2 tls key v3"
+
+// binding is the extension's value: the identity's composite public key
+// and its signature, under bindingDomain, of the certificate's ML-DSA-87
+// public key.
+type binding struct {
+	Key []byte // core.PublicKeySize bytes
+	Sig []byte // core.SignatureSize bytes
+}
 
 // linkTLS is the TLS configuration both ends of every link start from;
 // callers add certificates and their own peer check.
@@ -84,29 +98,43 @@ func checkLink(cs tls.ConnectionState) error {
 	return nil
 }
 
-// certKey is the composite key a machine certificate names: its ML-DSA-87
-// public key and the P-384 key of its one a2p2:p384: URI. It checks the
-// form only; who signed the certificate is ownCert's concern.
-func certKey(c *x509.Certificate) (*core.PublicKey, error) {
+// certKey is the identity a machine certificate names: the composite key
+// of its binding extension, whose signature of the certificate's ML-DSA-87
+// key is checked when verify is set. It checks the form only; who signed
+// the certificate is ownCert's concern.
+func certKey(c *x509.Certificate, verify bool) (*core.PublicKey, error) {
 	ml, ok := c.PublicKey.(*mldsa.PublicKey)
 	if !ok || ml.Parameters() != mldsa.MLDSA87() {
 		return nil, errors.New("peer: certificate key is not ML-DSA-87")
 	}
-	if len(c.URIs) != 1 || len(c.DNSNames)+len(c.EmailAddresses)+len(c.IPAddresses) != 0 {
-		return nil, errors.New("peer: certificate does not name exactly one P-384 key")
+	if len(c.URIs)+len(c.DNSNames)+len(c.EmailAddresses)+len(c.IPAddresses) != 0 {
+		return nil, errors.New("peer: certificate names more than a machine")
 	}
-	s := c.URIs[0].String()
-	h, ok := strings.CutPrefix(s, p384URIPrefix)
-	if !ok || len(h) != 2*core.P384PublicKeySize || strings.ToLower(h) != h {
-		return nil, errors.New("peer: certificate does not name exactly one P-384 key")
+	var raw []byte
+	for _, e := range c.Extensions {
+		if e.Id.Equal(bindingOID) {
+			if raw != nil {
+				return nil, errors.New("peer: certificate binds two identities")
+			}
+			raw = e.Value
+		}
 	}
-	p384, err := hex.DecodeString(h)
+	if raw == nil {
+		return nil, errors.New("peer: certificate binds no identity")
+	}
+	var b binding
+	if rest, err := asn1.Unmarshal(raw, &b); err != nil || len(rest) != 0 {
+		return nil, errors.New("peer: certificate binding is malformed")
+	}
+	key, err := core.ParsePublicKey(b.Key)
 	if err != nil {
-		return nil, errors.New("peer: certificate does not name exactly one P-384 key")
+		return nil, errors.New("peer: certificate binding names no valid key")
 	}
-	key, err := core.ParsePublicKey(append(ml.Bytes(), p384...))
-	if err != nil {
-		return nil, errors.New("peer: certificate keys are not valid")
+	if verify && !key.Verify(bindingDomain, ml.Bytes(), b.Sig) {
+		return nil, errors.New("peer: certificate key is not bound to the identity it names")
+	}
+	if len(b.Sig) != core.SignatureSize {
+		return nil, errors.New("peer: certificate binding is malformed")
 	}
 	return key, nil
 }
@@ -118,26 +146,38 @@ type KeyLearner interface {
 	LearnKey(k *core.PublicKey)
 }
 
-// learnKey hands the connection's proven key to kl, then serves next.
+// learnKey hands the key the connection's session proof proved to kl,
+// then serves next.
 func learnKey(kl KeyLearner, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.TLS != nil {
-			kl.LearnKey(PeerKey(*r.TLS))
+		if k := requestKey(r); k != nil {
+			kl.LearnKey(k)
 		}
 		next.ServeHTTP(w, r)
 	})
 }
 
-// PeerKey is the composite key a finished handshake proved, or nil: the
-// leaf certificate ownCert accepted. A machine may keep it for the node
-// id it hashes to (PROTOCOL section 3, keys).
+// PeerKey is the identity a finished handshake's certificate names, or
+// nil: the key of the binding ownCert accepted during the handshake (not
+// checked again here). Only the session proof shows the peer holds it
+// (session.go); on the server, a request's proven key is requestKey's.
 func PeerKey(cs tls.ConnectionState) *core.PublicKey {
 	if len(cs.PeerCertificates) == 0 {
 		return nil
 	}
-	k, err := certKey(cs.PeerCertificates[0])
+	k, err := certKey(cs.PeerCertificates[0], false)
 	if err != nil {
 		return nil
 	}
 	return k
+}
+
+// linkCert is the certificate this process presents for id: a fresh
+// ML-DSA-87 TLS key, made once per process and never written down, that
+// is not a component of the identity (RFC 10073 section 9.3 forbids using
+// a composite's component alone), self-signed, with the identity's
+// binding of it (PROTOCOL section 0).
+func (id *Identity) linkCert() (tls.Certificate, error) {
+	id.once.Do(func() { id.cert, id.certErr = selfSigned(id) })
+	return id.cert, id.certErr
 }

@@ -301,7 +301,12 @@ func TestAProbeShowsOnlyAThrowawayCertificateAndNoneToAWrongKey(t *testing.T) {
 			}
 			go func() {
 				defer c.Close()
-				_ = c.(*tls.Conn).Handshake()
+				if c.(*tls.Conn).Handshake() != nil {
+					return
+				}
+				if _, err := serverHello(c.(*tls.Conn), srvID); err != nil {
+					return
+				}
 				buf := make([]byte, 1)
 				if n, _ := c.Read(buf); n > 0 {
 					mu.Lock()

@@ -202,6 +202,7 @@ func joinV3Route(j JoinHandler) http.Handler {
 // node certificate, and the server's key handed to the joiner's check
 // inside the handshake, before any request byte is written.
 type JoinClient struct {
+	id   *Identity
 	cert tls.Certificate
 	err  error
 	// Usable, if set, says whether an address is worth dialling from here
@@ -213,8 +214,8 @@ var _ node.JoinTransport = (*JoinClient)(nil)
 
 // NewJoinClient joins as id.
 func NewJoinClient(id *Identity) *JoinClient {
-	cert, err := selfSigned(id)
-	return &JoinClient{cert: cert, err: err}
+	cert, err := id.linkCert()
+	return &JoinClient{id: id, cert: cert, err: err}
 }
 
 // Join tries addrs in order. A key check that fails stops it at once:
@@ -244,10 +245,23 @@ func (c *JoinClient) Join(ctx context.Context, addrs []string, check func(string
 			}
 			return nil
 		})
+		dialer := &net.Dialer{Timeout: dialTimeout}
 		tr := &http.Transport{
-			DialContext:           (&net.Dialer{Timeout: dialTimeout}).DialContext,
-			TLSClientConfig:       cfg,
-			TLSHandshakeTimeout:   5 * time.Second,
+			// The handshake, then the session proof: the admin's machine
+			// proves its identity before the request is written.
+			DialTLSContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+				raw, err := dialer.DialContext(ctx, network, addr)
+				if err != nil {
+					return nil, err
+				}
+				tc := tls.Client(raw, cfg)
+				hctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+				defer cancel()
+				if err := dialLink(hctx, tc, c.id); err != nil {
+					return nil, err
+				}
+				return tc, nil
+			},
 			ResponseHeaderTimeout: requestTimeout,
 			DisableKeepAlives:     true,
 			Proxy:                 nil,

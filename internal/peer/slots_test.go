@@ -124,29 +124,49 @@ func (h *memberH) SharesRoom(n string) bool { _, ok := h.members.Load(n); return
 
 func (h *memberH) add(id *Identity) *Identity { h.members.Store(id.NodeID(), true); return id }
 
-// keyClient is an HTTP/1.1 client presenting id's certificate.
+// keyClient is an HTTP/1.1 client presenting id's certificate and its
+// session proof.
 func keyClient(t *testing.T, id *Identity) *http.Client {
 	t.Helper()
-	cert, err := selfSigned(id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c := rawClient(cert)
-	t.Cleanup(c.CloseIdleConnections)
-	return c
+	return linkClient(t, id, false)
 }
 
-// h2KeyClient is an HTTP/2 client presenting id's certificate.
+// h2KeyClient is an HTTP/2 client presenting id's certificate and its
+// session proof.
 func h2KeyClient(t *testing.T, id *Identity) *http.Client {
 	t.Helper()
-	cert, err := selfSigned(id)
+	return linkClient(t, id, true)
+}
+
+// linkClient is a client of any a2p2 server as id: its certificate, then
+// its session proof; HTTP/2 if h2, else HTTP/1.1.
+func linkClient(t *testing.T, id *Identity, h2 bool) *http.Client {
+	t.Helper()
+	cert, err := id.linkCert()
 	if err != nil {
 		t.Fatal(err)
 	}
+	cfg := clientTLS(cert, func(raw [][]byte) error { _, err := certNode(raw); return err })
 	protos := new(http.Protocols)
-	protos.SetHTTP2(true)
-	tr := &http.Transport{Protocols: protos, TLSClientConfig: &tls.Config{
-		MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}, InsecureSkipVerify: true}}
+	if h2 {
+		protos.SetHTTP2(true)
+		cfg.NextProtos = []string{"h2"}
+	} else {
+		protos.SetHTTP1(true)
+		cfg.NextProtos = []string{"http/1.1"}
+	}
+	tr := &http.Transport{Protocols: protos, TLSClientConfig: cfg,
+		DialTLSContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			raw, err := (&net.Dialer{Timeout: time.Second}).DialContext(ctx, network, addr)
+			if err != nil {
+				return nil, err
+			}
+			tc := tls.Client(raw, cfg.Clone())
+			if err := dialLink(ctx, tc, id); err != nil {
+				return nil, err
+			}
+			return tc, nil
+		}}
 	t.Cleanup(tr.CloseIdleConnections)
 	return &http.Client{Timeout: 5 * time.Second, Transport: tr}
 }
@@ -163,19 +183,27 @@ func open(c net.Conn) bool {
 	return errors.As(err, &ne) && ne.Timeout()
 }
 
-// holdTLS completes a TLS handshake under a fresh key and sends nothing,
-// as an attacker holding a slot does. nil if the handshake failed on the
-// client side.
+// holdTLS completes a TLS handshake and the session proof under a fresh
+// key and sends nothing more, as an attacker holding a slot does. nil if
+// either failed on the client side.
 func holdTLS(t *testing.T, addr string) net.Conn {
 	t.Helper()
-	cert, err := selfSigned(newID(t))
+	id := newID(t)
+	cert, err := id.linkCert()
 	if err != nil {
 		t.Fatal(err)
 	}
 	cfg := linkTLS()
 	cfg.Certificates, cfg.InsecureSkipVerify = []tls.Certificate{cert}, true
-	c, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp", addr, cfg)
+	raw, err := net.DialTimeout("tcp", addr, time.Second)
 	if err != nil {
+		t.Logf("holdTLS: %v", err)
+		return nil
+	}
+	c := tls.Client(raw, cfg)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := dialLink(ctx, c, id); err != nil {
 		t.Logf("holdTLS: %v", err)
 		return nil
 	}
@@ -360,30 +388,36 @@ func TestRateLimiterFullOfStrangersStillServesMembers(t *testing.T) {
 }
 
 // alertBlockConn is a server-side connection whose writes block until
-// release is closed once the server has sent its handshake flight and read
-// again (so any later write, such as a close alert, which TLS 1.3 sends as an
-// application-data record), as a write to a peer that never reads does once
-// its buffers are full; it records its close.
+// release is closed once the server has sent its handshake flight, read
+// the client's session proof and written its own (so any later write, such
+// as a close alert, which TLS 1.3 sends as an application-data record), as
+// a write to a peer that never reads does once its buffers are full; it
+// records its close.
 type alertBlockConn struct {
 	net.Conn
 	release chan struct{}
 	closed  atomic.Bool
+	read    atomic.Int64 // bytes read after the server's first write
 	wrote   atomic.Bool
-	armed   atomic.Bool
+	hello   atomic.Bool // the server's session proof was written
 }
 
 func (c *alertBlockConn) Read(b []byte) (int, error) {
+	n, err := c.Conn.Read(b)
 	if c.wrote.Load() {
-		c.armed.Store(true)
+		c.read.Add(int64(n))
 	}
-	return c.Conn.Read(b)
+	return n, err
 }
 
 func (c *alertBlockConn) Write(b []byte) (int, error) {
-	if c.armed.Load() {
-		<-c.release
-	} else {
+	switch {
+	case c.read.Load() < helloSize:
 		c.wrote.Store(true)
+	case c.hello.Load():
+		<-c.release
+	case len(b) >= helloSize: // the record of the server's session proof
+		c.hello.Store(true)
 	}
 	return c.Conn.Write(b)
 }
@@ -933,16 +967,24 @@ func TestOneIPv6Slash56OrSlash48HoldsNoMoreThanItsShare(t *testing.T) {
 	}
 }
 
-// holdKey completes a handshake under id's key and sends nothing.
+// holdKey completes a handshake and the session proof under id's key and
+// sends nothing more.
 func holdKey(t *testing.T, addr string, id *Identity) net.Conn {
 	t.Helper()
-	cert, err := selfSigned(id)
+	cert, err := id.linkCert()
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp", addr, &tls.Config{MinVersion: tls.VersionTLS13,
-		Certificates: []tls.Certificate{cert}, InsecureSkipVerify: true, NextProtos: []string{"http/1.1"}})
+	raw, err := net.DialTimeout("tcp", addr, time.Second)
 	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := linkTLS()
+	cfg.Certificates, cfg.InsecureSkipVerify, cfg.NextProtos = []tls.Certificate{cert}, true, []string{"http/1.1"}
+	c := tls.Client(raw, cfg)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := dialLink(ctx, c, id); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { c.Close() })

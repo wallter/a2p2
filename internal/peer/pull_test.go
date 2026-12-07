@@ -3,8 +3,6 @@ package peer
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -402,21 +400,7 @@ func mustBody(t *testing.T, q *node.PullRequest) []byte {
 // then a lazy reader of that many bytes, counting what was read.
 func rawPost(t *testing.T, from *Identity, to *pm, body []byte, size int64) (int, []byte, http.Header) {
 	t.Helper()
-	cert, err := selfSigned(from)
-	if err != nil {
-		t.Fatal(err)
-	}
-	protos := new(http.Protocols)
-	protos.SetHTTP2(true)
-	tr := &http.Transport{Protocols: protos, TLSClientConfig: &tls.Config{
-		MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}, InsecureSkipVerify: true,
-		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
-			got, err := certNode(raw)
-			if err == nil && got != to.node() {
-				err = errors.New("wrong key")
-			}
-			return err
-		}}}
+	tr := linkClient(t, from, true).Transport.(*http.Transport)
 	defer tr.CloseIdleConnections()
 	var rd io.Reader = bytes.NewReader(body)
 	if size >= 0 {
@@ -445,21 +429,7 @@ func rawPost(t *testing.T, from *Identity, to *pm, body []byte, size int64) (int
 // and returns the first 429 answer, if any. Requests that fail are skipped.
 func rawBurst(t *testing.T, from *Identity, to *pm, body []byte, n int) (int, []byte, http.Header, bool) {
 	t.Helper()
-	cert, err := selfSigned(from)
-	if err != nil {
-		t.Fatal(err)
-	}
-	protos := new(http.Protocols)
-	protos.SetHTTP2(true)
-	tr := &http.Transport{Protocols: protos, TLSClientConfig: &tls.Config{
-		MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}, InsecureSkipVerify: true,
-		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
-			got, err := certNode(raw)
-			if err == nil && got != to.node() {
-				err = errors.New("wrong key")
-			}
-			return err
-		}}}
+	tr := linkClient(t, from, true).Transport.(*http.Transport)
 	defer tr.CloseIdleConnections()
 	cl := &http.Client{Transport: tr}
 	type answer struct {

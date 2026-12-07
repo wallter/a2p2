@@ -7,7 +7,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
-	"encoding/hex"
+	"encoding/asn1"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,7 +16,6 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
-	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -61,38 +60,46 @@ var (
 
 // ---- certificates ----
 
-// selfSigned makes an in-memory certificate for the node key. There is no CA:
-// the certificate is only a container that lets TLS carry the public key, and
-// the key itself is the identity. It is ML-DSA-87, signed by its own key,
-// which also signs the handshake; its one URI names the P-384 half
-// (a2p2:p384:<hex>), so that both halves, and so the node id, come from the
-// connection (PROTOCOL section 0). Validity dates are not checked by either
-// side; they are set wide so ordinary TLS stacks do not choke on them.
+// selfSigned makes an in-memory certificate for the node: a new ML-DSA-87
+// TLS key, which signs the certificate and the handshake, and the binding
+// extension, the identity's composite signature of that key. There is no
+// CA: the certificate is only a container that lets TLS carry the binding,
+// and the identity is the key. Subject CN is the node id, for a person
+// reading a capture. Validity dates are not checked by either side; they
+// are set wide so ordinary TLS stacks do not choke on them. Callers use
+// Identity.linkCert, which makes one per process.
 func selfSigned(id *Identity) (tls.Certificate, error) {
+	tlsKey, err := mldsa.GenerateKey(mldsa.MLDSA87())
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+	sig, err := id.Key.Sign(bindingDomain, tlsKey.PublicKey().Bytes())
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+	ext, err := asn1.Marshal(binding{Key: id.Key.Public().Bytes(), Sig: sig})
+	if err != nil {
+		return tls.Certificate{}, err
+	}
 	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 120))
 	if err != nil {
 		return tls.Certificate{}, err
 	}
 	now := time.Now()
 	tmpl := &x509.Certificate{
-		SerialNumber: serial,
-		Subject:      pkix.Name{CommonName: id.NodeID()},
-		NotBefore:    now.Add(-24 * time.Hour),
-		NotAfter:     now.Add(10 * 365 * 24 * time.Hour),
-		KeyUsage:     x509.KeyUsageDigitalSignature,
-		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
+		SerialNumber:    serial,
+		Subject:         pkix.Name{CommonName: id.NodeID()},
+		NotBefore:       now.Add(-24 * time.Hour),
+		NotAfter:        now.Add(10 * 365 * 24 * time.Hour),
+		KeyUsage:        x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:     []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
+		ExtraExtensions: []pkix.Extension{{Id: bindingOID, Value: ext}},
 	}
-	u, err := url.Parse(p384URIPrefix + hex.EncodeToString(id.Key.Public().P384Bytes()))
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, tlsKey.PublicKey(), tlsKey)
 	if err != nil {
 		return tls.Certificate{}, err
 	}
-	tmpl.URIs = []*url.URL{u}
-	ml := id.Key.MLDSA()
-	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, ml.Public(), ml)
-	if err != nil {
-		return tls.Certificate{}, err
-	}
-	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: ml}, nil
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: tlsKey}, nil
 }
 
 // Intercepted is the certificate check's refusal when the far end is not
@@ -145,11 +152,11 @@ func issuerText(c *x509.Certificate) string {
 }
 
 // certNode checks that the peer presented exactly one self-signed
-// ML-DSA-87 certificate naming one P-384 key, whose CN is the node id of
-// the two keys, and returns that node id.
-// crypto/tls has already checked, separately, that the peer holds the private
-// key (the CertificateVerify signature), so a valid result here proves the
-// peer is that node. What is accepted is ownCert's rule alone; a refusal is
+// ML-DSA-87 certificate whose key its binding extension's identity signed,
+// whose CN is that identity's node id, and returns that node id. crypto/tls
+// checks, separately, that the peer holds the TLS key (CertificateVerify);
+// the session proof after the handshake shows it holds the identity. What
+// is accepted is ownCert's rule alone; a refusal is
 // then named *Intercepted when it looks re-signed, which changes only what
 // the person is told.
 func certNode(rawCerts [][]byte) (string, error) {
@@ -172,7 +179,7 @@ func ownCert(rawCerts [][]byte) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("peer: bad certificate: %w", err)
 	}
-	key, err := certKey(c)
+	key, err := certKey(c, true)
 	if err != nil {
 		return "", err
 	}
@@ -225,7 +232,7 @@ func validAddr(a string) bool {
 // Serve accepts peer connections on ln until ctx ends: /p/v3/join and
 // /p/v3/pull, both answered by h.
 func Serve(ctx context.Context, ln net.Listener, id *Identity, h Handler) error {
-	cert, err := selfSigned(id)
+	cert, err := id.linkCert()
 	if err != nil {
 		ln.Close()
 		return err
@@ -258,7 +265,7 @@ func Serve(ctx context.Context, ln net.Listener, id *Identity, h Handler) error 
 	// The listener completes each TLS handshake itself, so that a
 	// connection is placed in a pool only once the client has proved its
 	// key; the server is handed connections ready to serve.
-	lln := newLimitListener(ln, tlsCfg, member)
+	lln := newLimitListener(ln, tlsCfg, id, member)
 	srv := &http.Server{
 		Handler:           guard(newLimiters(), mux, in),
 		Protocols:         protos,
@@ -274,7 +281,8 @@ func Serve(ctx context.Context, ln net.Listener, id *Identity, h Handler) error 
 	}
 	// Requests end when ctx does, so that held (waiting) calls return.
 	srv.BaseContext = func(net.Listener) context.Context { return ctx }
-	// Each request can tell which pool its connection is in.
+	// Each request can tell which pool its connection is in, and the
+	// identity its session proof proved (requestNode, requestKey).
 	srv.ConnContext = func(ctx context.Context, c net.Conn) context.Context {
 		if tc, ok := c.(*tls.Conn); ok {
 			if lc, ok := tc.NetConn().(*limitConn); ok {
@@ -401,6 +409,7 @@ func sourceCounts(addr string) []srcCount {
 type limitListener struct {
 	raw    net.Listener
 	cfg    *tls.Config
+	id     *Identity // signs the server's session proof
 	member func(string) bool
 	ready  chan net.Conn
 	errc   chan error
@@ -419,9 +428,9 @@ type limitListener struct {
 	said               atomic.Int64 // unix nanoseconds of the last Info line about a refusal
 }
 
-func newLimitListener(ln net.Listener, cfg *tls.Config, member func(string) bool) *limitListener {
+func newLimitListener(ln net.Listener, cfg *tls.Config, id *Identity, member func(string) bool) *limitListener {
 	ctx, stop := context.WithCancel(context.Background())
-	l := &limitListener{raw: ln, cfg: cfg, member: member, ready: make(chan net.Conn), errc: make(chan error, 1),
+	l := &limitListener{raw: ln, cfg: cfg, id: id, member: member, ready: make(chan net.Conn), errc: make(chan error, 1),
 		ctx: ctx, stop: stop, perKey: map[string]int{}, per: map[string]int{}, knownPer: map[string]int{},
 		recent: node.NewRecent[time.Time](maxKnownSources)}
 	l.wg.Go(l.run)
@@ -538,9 +547,11 @@ func (l *limitListener) knownSource(group string) bool {
 	return t != nil && time.Since(*t) < knownSourceLife
 }
 
-// handshake completes c's TLS handshake and the membership lookup of its
-// key, both within handshakeTimeout, and places it in its pool; Accept
-// then returns it.
+// handshake completes c's TLS handshake, the session proof (serverHello)
+// and the membership lookup of the key proven, all within
+// handshakeTimeout, and places it in its pool; Accept then returns it. A
+// connection whose client does not prove its identity key never reaches
+// a pool or a route.
 func (l *limitListener) handshake(c *limitConn) {
 	tc := tls.Server(c, l.cfg)
 	// A connection refused here is closed through c: its slot is given
@@ -562,14 +573,20 @@ func (l *limitListener) handshake(c *limitConn) {
 		drop()
 		return
 	}
-	key := connNode(tc.ConnectionState())
+	proven, err := serverHello(tc, l.id) // under c's deadline
+	if err != nil {
+		l.refused("no session proof of the certificate's identity")
+		drop()
+		return
+	}
+	key := proven.NodeID()
 	member, ok := l.isMember(key, deadline)
 	if !ok {
 		l.refused("the membership lookup did not finish within the handshake deadline")
 		drop()
 		return
 	}
-	if err := c.enter(key, member); err != nil {
+	if err := c.enter(proven, member); err != nil {
 		switch {
 		case errors.Is(err, errNotMember):
 			l.refused("a key that shares no room took a slot kept for members' sources; that source is no longer known")
@@ -623,14 +640,6 @@ func (l *limitListener) isMember(key string, deadline time.Time) (member, ok boo
 	case <-l.ctx.Done():
 	}
 	return false, false
-}
-
-// connNode is the key a finished handshake proved.
-func connNode(cs tls.ConnectionState) string {
-	if k := PeerKey(cs); k != nil {
-		return k.NodeID()
-	}
-	return ""
 }
 
 // unsource gives back c's slot of each of its source's groups; l.mu is
@@ -694,25 +703,27 @@ type limitConn struct {
 	knownSlot bool // its pending slot is one of those kept for known member sources
 
 	mu       sync.Mutex
-	key      string // set once, by enter
-	member   bool   // set with key: the rooms named key a member's
+	key      string          // set once, by enter: the node id proven
+	proven   *core.PublicKey // set with key: the identity the session proof proved
+	member   bool            // set with key: the rooms named key a member's
 	pool     connPool
 	revoked  bool        // a member's connection whose key is no longer a member: served as a stranger's
 	timer    *time.Timer // a stranger's (or revoked member's) end of life; set and stopped under mu
 	inflight int         // requests on it being served
 }
 
-// enter moves c out of the handshake into the pool of key, which the
-// finished handshake proved. A full pool refuses it, and so does a slot
-// kept for known member sources when key is not a member's (Close then
-// gives the slot back).
-func (c *limitConn) enter(key string, member bool) error {
+// enter moves c out of the handshake into the pool of proven, the
+// identity its session proof proved. A full pool refuses it, and so does
+// a slot kept for known member sources when the key is not a member's
+// (Close then gives the slot back).
+func (c *limitConn) enter(proven *core.PublicKey, member bool) error {
+	key := proven.NodeID()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.pool != poolPending {
 		return net.ErrClosed
 	}
-	c.key, c.member = key, member
+	c.key, c.proven, c.member = key, proven, member
 	l := c.l
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -850,13 +861,25 @@ func strangerRequest(r *http.Request) bool {
 	return ok && lc.stranger()
 }
 
-// requestNode is the authenticated node id: the key in the TLS client
-// certificate that certNode accepted. Nothing in the request can change it.
-func requestNode(r *http.Request) string {
-	if r.TLS == nil {
-		return ""
+// requestKey is the identity r's connection proved in its session proof,
+// kept with the connection (Serve's ConnContext); nil on a connection that
+// proved none. Nothing in the request can change it.
+func requestKey(r *http.Request) *core.PublicKey {
+	lc, ok := r.Context().Value(connKey{}).(*limitConn)
+	if !ok {
+		return nil
 	}
-	return connNode(*r.TLS)
+	lc.mu.Lock()
+	defer lc.mu.Unlock()
+	return lc.proven
+}
+
+// requestNode is the authenticated node id: requestKey's, "" if none.
+func requestNode(r *http.Request) string {
+	if k := requestKey(r); k != nil {
+		return k.NodeID()
+	}
+	return ""
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {

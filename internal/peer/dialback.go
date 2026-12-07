@@ -1,8 +1,8 @@
 package peer
 
 // POST /p/v3/dialback (PROTOCOL 4.7) and the probes of a2p2 net check:
-// a TCP connection, then the TLS handshake pinned to the key expected,
-// and nothing else. The rules of who may ask and which addresses are
+// a TCP connection, then the TLS handshake pinned to the key expected and
+// the session proof, and nothing else. The rules of who may ask and which addresses are
 // dialled are internal/node's (DialBackServer); here are the size limit,
 // the transport and the handshake.
 
@@ -142,6 +142,7 @@ func readDialBack(resp *http.Response, asked []string) (*node.DialBackResponse, 
 // Prober tries addresses as this machine: node.Prober for a2p2 net check
 // and node.Handshaker for the dial-back.
 type Prober struct {
+	id   *Identity
 	cert tls.Certificate
 	err  error
 	// Usable, if set, says whether an address is worth dialling from here
@@ -156,8 +157,8 @@ var (
 
 // NewProber presents id's certificate.
 func NewProber(id *Identity) *Prober {
-	cert, err := selfSigned(id)
-	return &Prober{cert: cert, err: err}
+	cert, err := id.linkCert()
+	return &Prober{id: id, cert: cert, err: err}
 }
 
 // NewThrowawayProber presents a fresh key made for this one use, so that
@@ -191,9 +192,10 @@ var errWrongKey = errors.New("peer: certificate key mismatch")
 
 // ProbeWith connects to addr and starts a TLS 1.3 handshake, presenting
 // p's certificate, and accepts the server whose certificate names the
-// node check accepts (nil: any a2p2 node). It then closes the connection:
-// no HTTP request is sent, so nothing of an invite or a room reaches the
-// other side. What the other side does learn: this machine's source
+// node check accepts (nil: any a2p2 node); then the session proof, so that
+// reached means that node proved its identity. It then closes the
+// connection: no HTTP request is sent, so nothing of an invite or a room
+// reaches the other side. What the other side does learn: this machine's source
 // address, a TLS ClientHello and, once its own certificate has been
 // accepted, p's certificate (a throwaway one for net check HOST:PORT and
 // --invite). A certificate naming another key is reported before the
@@ -250,6 +252,13 @@ func (p *Prober) ProbeWith(ctx context.Context, addr string, check func(node str
 	tc := tls.Client(raw, cfg)
 	hctx, cancel := context.WithTimeout(ctx, probeTLSTimeout)
 	err = tc.HandshakeContext(hctx)
+	if err == nil && checkErr == nil {
+		// Reached means the identity proved itself for this session, not
+		// only that a certificate naming it answered.
+		if herr := clientHello(hctx, tc, p.id); herr != nil {
+			err = fmt.Errorf("no session proof: %w", herr)
+		}
+	}
 	cancel()
 	out.Node = got
 	switch {

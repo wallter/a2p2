@@ -3902,13 +3902,43 @@ failure. a2p2 has no users; breaking changes are approved (owner,
    are always a2p2, so there is no fallback group: `CurvePreferences` has
    that one group on both sides and a peer offering anything else gets
    no handshake.
-3. **TLS machine certificates: ML-DSA-87.** Go's TLS cannot carry a
-   composite certificate. The certificate is self-signed by the ML-DSA-87
-   half, which also signs the handshake, and its one URI subject
-   alternative name `a2p2:p384:<194 lowercase hex>` names the P-384 half,
-   inside the signed part. The node id is the hash of both, so it is
-   still worked out from the connection, never from a request field.
-
+3. **TLS machine certificates: ML-DSA-87, and a session proof of the
+   whole identity (amended 2026-12-07 after review).** Go's TLS cannot
+   carry a composite certificate. The first draft self-signed the
+   certificate with the identity's own ML-DSA-87 half, which also signed
+   the handshake, and named the P-384 half in a URI. Two reviews (GPT and
+   Opus 4.6) found what that left: the handshake proved the ML-DSA half
+   only, so an ML-DSA break, or theft of that half alone, gave member
+   access over the link (pull, files, dial-back); and RFC 10073 section
+   9.3 forbids using a composite's component key on its own. The owner's
+   rule is that a2p2 stays safe if either mathematics falls, so:
+   - **A separate TLS key.** The certificate's key is an ML-DSA-87 key of
+     its own, made by each process and never written down; an extension
+     (OID `2.25.1937246109`) carries the identity's public key and its
+     composite signature, domain `a2p2 tls key v3`, of the TLS key. The
+     binding is checked during the handshake, so a dialler still pins the
+     node id before it sends anything. Per process, not stored: the
+     session proof below shows the identity on every connection anyway,
+     so a stored TLS key would add a file, a mode check and a rotation
+     question for nothing; one in memory ends with the process. The OID
+     is an arc under 2.25 (no registration) with a random 31-bit number,
+     not a UUID, because crypto/x509 refuses arcs of 2^31 or more.
+   - **A session proof.** After the handshake and before any HTTP, the
+     client sends `0x03` and its composite signature (domain
+     `a2p2 session v3`) of role ‖ its node id ‖ the server's ‖ a 48-byte
+     TLS exporter (`EXPORTER-a2p2 session v3`); the server checks it
+     under the identity the certificate binds, and only then answers
+     `0x00` and its own (role server), or one refusal byte and closes.
+     The client checks the server's proof before it writes a request.
+     The connection's identity is the one proven, kept with the
+     connection (the listener's per-connection state, read through the
+     HTTP server's connection context); nothing in a request names it.
+     One round trip per new connection; a connection that never proves
+     its key holds a handshake slot until the 5 s limit, as a slow
+     handshake did. Probes (dial-back, `net check`) run it too, so
+     `reached` means the identity answered.
+   The node id is the hash of both public keys, as before, worked out
+   from the connection, never from a request field.
 **Defaults chosen here (each the agent's, recorded for review).**
 
 4. **SHA-384 for every protocol hash.** Content hashes are full SHA-384,
@@ -3951,8 +3981,8 @@ failure. a2p2 has no users; breaking changes are approved (owner,
    first, or, for a create, its own. Because a key is checked against
    the node id it hashes to, a key read from any entry, even one not yet
    verified, can be trusted for that node and no other; a verifier builds
-   its lookup from all of them. A machine also learns a key from a
-   verified TLS handshake (the certificate's two halves): that is how an
+   its lookup from all of them. A machine also learns a key from a link
+   whose session proof it checked (the key the certificate binds): that is how an
    admin learns the key of a joiner it has never seen in a log, which its
    `add` must carry. A key unknown when it is needed is refused
    `unknown_key` (G1), not `bad_signature`. `remove` carries no key.
@@ -4056,12 +4086,11 @@ for strength.
 
 **Open items.**
 
-- The link authenticates with ML-DSA-87 alone: the handshake does not
-  prove possession of the P-384 half, which the certificate only names.
-  A break of ML-DSA alone would let an attacker pass a victim's node id
-  on the link (but not forge its records or entries, which need both
-  halves). A channel-bound P-384 signature over a TLS exporter value, in
-  the first request, would close this; not built.
+- Closed (amended 2026-12-07): the link now proves the whole identity
+  (decision 3). Still open: the binding OID should move to an arc of a
+  registered enterprise number before a release; ECDSA r and s are now
+  range-checked (1 ≤ r, s < n) by a2p2 before verification, not left to
+  the library alone.
 - Keys learned from join handshakes are kept in memory only, at most
   4,096; a keys table (an appended migration) is stage 2's choice, as is
   a per-room key cache instead of rebuilding the lookup from the log for

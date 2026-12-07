@@ -5,12 +5,14 @@ package peer
 
 import (
 	"bytes"
+	"crypto/tls"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -20,6 +22,10 @@ import (
 // P-384 (PROTOCOL section 0). The node id is the hash of both public keys.
 type Identity struct {
 	Key *core.PrivateKey
+
+	once    sync.Once // linkCert
+	cert    tls.Certificate
+	certErr error
 }
 
 // NodeID is the node id: 64 lowercase hex.
