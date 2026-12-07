@@ -496,7 +496,7 @@ func (j *Joiner) JoinAccept(ctx context.Context, token, preview string, wait tim
 	}
 	now := j.r.m.now()
 	rec, _, err := j.r.m.st.AddJoin(ctx, store.Join{Invite: h, Room: p.Room, Label: p.Label, CreateID: p.Create,
-		Role: p.Role, History: p.History, Member: p.Member, Admin: p.Admin, AdminName: p.AdminName, Addrs: tok.Addrs, Gen: pv.gen,
+		Role: p.Role, History: p.History, Member: p.Member, Admin: p.Admin, AdminName: p.AdminName, Addrs: slices.Concat(tok.Addrs, tok.Links), Gen: pv.gen,
 		Expires: p.Expires, Created: now})
 	switch {
 	case err != nil:
@@ -684,7 +684,8 @@ func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.D
 			return left, err
 		}
 		sent := j.r.m.now()
-		rp, a, err := j.call(ctx, jn.Addrs, check, JoinRequest{Op: JoinPoll, Invite: jn.Invite, After: pg.after})
+		pinned, _ := core.SplitAddrs(jn.Addrs) // a link URL is not dialled here (L4)
+		rp, a, err := j.call(ctx, pinned, check, JoinRequest{Op: JoinPoll, Invite: jn.Invite, After: pg.after})
 		var pause time.Duration
 		switch {
 		case errors.Is(err, ErrWrongKey):

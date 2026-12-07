@@ -145,6 +145,12 @@ attempts is dropped. Dials to addresses that have never completed a pinned
 handshake share one budget for the daemon (2 a second, burst 8), and each
 peer has a share of it (one every 2 s, burst 4).
 
+A link URL (5.1) in a peer's `addrs` or in `peers` is held (at most 2 per
+node, in memory) and never dialled: it is shown, and a person adopts it
+with `link_peers`. A machine puts its own `link_advertise` URL in its
+`addrs` while networking is on, within the 8; the rule below is for
+host:port addresses.
+
 An address in a peer's `addrs` or in `peers` is kept and dialled only if
 it is `host:port` as in a token, with a port of 1024 or more or 443, and
 its host is either an IP address that is not loopback, unspecified, in
@@ -904,6 +910,20 @@ Spellings: surrounding whitespace is ignored;
 `a2p2:` in any case; a port is decimal, 1 to 65535, without leading zeros;
 a host is DNS labels without a trailing dot, an IPv4 address, or a
 bracketed IPv6 address without a zone.
+
+An entry that starts with `https://` (or `http://`, loopback only) is a
+link URL of the inspectable link, not a host:port address; a token may
+hold up to 2 among its 8 entries, written after the host:port ones, and
+at least one entry of either kind. A link URL is
+`https://host[:port][/prefix]`: host as above, port absent (443), 443 or
+1024 to 65535, prefix empty or `/` and at most 128 characters of
+`A-Za-z0-9._~/-` with no empty, `.` or `..` segment and not ending in
+`/`, no user info, query, fragment, comma or white space, at most 255
+bytes in all; `http://` only to a loopback address with a port written
+out. The 78-character code is as it was, so a token with no link URL is
+the token of before and every one still decodes; a decoder from before
+links refuses a token that has one. A join dials only the host:port
+entries; a link URL is dialled only by a person's decision (DESIGN 11).
 
 ### 5.2 Requests
 

@@ -1620,6 +1620,38 @@ widen who can be reached, none of them a service run by anyone else.
   Nothing in the daemon, the configuration or the CLI sets it: that is
   unit L6, and the proxy will be the choice of a person, never of the
   daemon's environment.
+- **Link URLs are an address kind of their own; nothing dials them yet.**
+  A link URL (`https://host[:port][/prefix]`, PROTOCOL 11.1; `core.ParseLinkURL`)
+  is the address of the inspectable link and is kept apart from host:port
+  addresses: in a token (the 78-character code is unchanged; after the
+  `@`, at most 8 entries, at most 2 of them links, the host:port ones
+  first), in `core.Token.Links` beside `Addrs`, and in the address book in
+  a list per node that never mixes with the pinned list or takes one of
+  its 8 slots. Only a person's word makes one dialable: an invite they
+  accepted (the join record keeps it and `SeedBook` gives it again at each
+  start; it is stored in `peer_addrs`, where the `https://` prefix is the
+  kind, and is held, not given, until `SeedBook` runs) or `config.json`
+  `link_peers` (node id to URL, applied with `AddrBook.SetLinkPeers` at
+  each start and kept apart so that `Keep` does not drop it before the
+  node is a member). `AddrBook.LinkURLs` returns those, `link_peers`
+  first. A link URL another member gives (in its `addrs`, or in the
+  `peers` of a response) is held in memory, at most 2 per node, shown by
+  `OfferedLinks` ("offered by the member, not dialled") and never
+  dialled, because a machine behind a proxy cannot check where a name
+  resolves and members do not choose what it dials (D71); a member's own
+  held URL is passed on in `peers`, one a person gave here is not.
+  `config.json` `link_advertise` is this machine's own URL: while
+  networking is on it goes into the `addrs` of its pulls and into its
+  invites, beside the host:port ones (8 in all, so the cap cuts the last
+  host:port address); a value that is not a link URL is left out and
+  listed with the addresses not advertised. A join dials only the
+  host:port addresses of a token. `AddrBook.PinnedFailing(peer)` is the one
+  predicate for moving a peer to its link (units L3 and L4): failing only
+  if the peer has a pinned address that is dialled (an address the rule
+  refuses never is) and every such address, good or never verified, has
+  failed since it last worked, with the earliest first failure as the time;
+  only `Failed` counts (transport failures), never an authenticated refusal,
+  a skipped dial or a link URL.
 - **The address others see is shown, never advertised.** The dial-back
   answer carries the IP address the responder saw the request come from
   (`saw`). `net check` shows it ("members see this machine as") and

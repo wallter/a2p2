@@ -23,6 +23,16 @@ package node
 // (Surface.SeedBook, at start), however often it completed a pinned
 // handshake; so one a past version kept that the rule refuses is held,
 // not dialled (Held says why), and ages out as a failing address does.
+//
+// Link URLs (https://, PROTOCOL 11.1) are a different kind and live in a
+// list of their own per node, never among the host:port addresses. A
+// person gives one through an invite (Learn, Replace, and SeedBook from
+// the recorded join; kept in peer_addrs, where the https:// prefix is the
+// kind) or through config.json link_peers (SetLinkPeers); only those are
+// returned by LinkURLs. One another member lists (Heard, Listed) is held
+// in memory, at most MaxHeldLinks per node, shown by OfferedLinks and
+// never dialled: a machine behind a proxy cannot check where a name
+// resolves, so it must not dial names on another machine's word (D71).
 
 import (
 	"context"
@@ -30,12 +40,20 @@ import (
 	"sync"
 	"time"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
 )
 
 // maxBookNodes bounds the book; beyond it the node heard of longest ago
 // is dropped.
 const maxBookNodes = 4096
+
+// Link URLs per node: those a person gave (an invite), and those other
+// members offered, which are held and never dialled.
+const (
+	MaxGivenLinks = core.TokenMaxLinks
+	MaxHeldLinks  = 2
+)
 
 // Address ageing.
 const (
@@ -50,7 +68,29 @@ type AddrBook struct {
 	mu sync.Mutex
 	m  map[string]*bookEntry
 	st *store.Store // nil: in memory only
+	// cfg is config.json link_peers: node id to the URL a person gave. It
+	// is not part of the entries, so Keep does not drop it.
+	cfg map[string]string
 }
+
+// LinkBook is what the link client reads of the address book (L4, in
+// peer): a person's link URLs for a peer, and whether pinned dialling to
+// it is failing.
+type LinkBook interface {
+	// LinkURLs are peer's link URLs that a person gave, in the order to
+	// try them: link_peers first, then those of accepted invites. Never
+	// one that another member listed.
+	LinkURLs(peer string) []string
+	// PinnedFailing reports failing only if peer has at least one pinned
+	// (host:port) address that is dialled, and every one of them, good or
+	// never verified, has failed since it last worked; since is the
+	// earliest first failure among them. Only what Failed records counts
+	// (transport failures); an authenticated refusal or an attempt a dial
+	// budget skipped never reaches it. Link URLs never count.
+	PinnedFailing(peer string) (since time.Time, failing bool)
+}
+
+var _ LinkBook = (*AddrBook)(nil)
 
 type bookEntry struct {
 	addrs []store.PeerAddr // in the order they are tried
@@ -58,6 +98,29 @@ type bookEntry struct {
 	// given are the addresses this machine's person gave (Learn,
 	// Replace). In memory only.
 	given map[string]bool
+	// links are the node's link URLs, given ones first.
+	links []linkAddr
+}
+
+// linkAddr is one link URL of a node. given: a person gave it. self: the
+// node itself listed it (Heard), not a third party.
+type linkAddr struct {
+	url   string
+	given bool
+	self  bool
+	seen  time.Time
+}
+
+// rows is what is stored for the node: its addresses, then the link URLs
+// a person gave.
+func (e *bookEntry) rows(node string) []store.PeerAddr {
+	out := slices.Clone(e.addrs)
+	for _, l := range e.links {
+		if l.given {
+			out = append(out, store.PeerAddr{Node: node, Addr: l.url, Source: store.AddrPeer, Seen: l.seen})
+		}
+	}
+	return out
 }
 
 // DialAddr is one address to try, and whether it ever completed a pinned
@@ -82,6 +145,13 @@ func LoadAddrBook(ctx context.Context, st *store.Store) (*AddrBook, error) {
 		if e == nil {
 			e = &bookEntry{}
 			b.m[a.Node] = e
+		}
+		if core.IsLinkURL(a.Addr) {
+			// Stored as given by a person; held until SeedBook gives it again.
+			if len(e.links) < MaxGivenLinks+MaxHeldLinks && core.ValidLinkURL(a.Addr) {
+				e.links = append(e.links, linkAddr{url: a.Addr, seen: a.Seen})
+			}
+			continue
 		}
 		e.addrs = append(e.addrs, a)
 		if a.Seen.After(e.seen) {
@@ -164,10 +234,16 @@ func (b *AddrBook) Listed(node string, addrs []string, seen time.Time) {
 	b.add(node, remoteAddrs(addrs), store.AddrPeer, seen, false, false)
 }
 
+// remoteAddrs keeps the addresses RemoteAddrOK accepts, and the link URLs
+// that parse (held, never dialled, by add).
 func remoteAddrs(addrs []string) []string {
 	var out []string
 	for _, a := range addrs {
-		if RemoteAddrOK(a) {
+		if core.IsLinkURL(a) {
+			if core.ValidLinkURL(a) {
+				out = append(out, a)
+			}
+		} else if RemoteAddrOK(a) {
 			out = append(out, a)
 		}
 	}
@@ -224,6 +300,10 @@ func (b *AddrBook) Held(node string) []HeldAddr {
 // add puts addrs for node from source; given marks them as this
 // machine's person's. empty: an empty addrs still replaces node's own.
 func (b *AddrBook) add(node string, addrs []string, source string, seen time.Time, given, empty bool) {
+	if pinned, links := core.SplitAddrs(addrs); len(links) > 0 {
+		b.addLinks(node, links, source, seen, given, empty)
+		addrs = pinned
+	}
 	if len(addrs) == 0 && !empty {
 		return
 	}
@@ -286,7 +366,7 @@ func (b *AddrBook) add(node string, addrs []string, source string, seen time.Tim
 	changed := !slices.EqualFunc(before, e.addrs, func(x, y store.PeerAddr) bool {
 		return x.Addr == y.Addr && x.Source == y.Source
 	})
-	rows := slices.Clone(e.addrs)
+	rows := e.rows(node)
 	b.mu.Unlock()
 	if changed {
 		b.save(node, rows)
@@ -354,7 +434,7 @@ func (b *AddrBook) Worked(node, addr string) {
 	a := e.addrs[i]
 	a.Good, a.Fails, a.Failed = true, 0, time.Time{}
 	e.addrs = slices.Insert(slices.Delete(e.addrs, i, i+1), 0, a)
-	rows := slices.Clone(e.addrs)
+	rows := e.rows(node)
 	b.mu.Unlock()
 	b.save(node, rows)
 }
@@ -386,7 +466,7 @@ func (b *AddrBook) Failed(node, addr string, at time.Time) {
 	}
 	order(e.addrs)
 	e.trim()
-	rows := slices.Clone(e.addrs)
+	rows := e.rows(node)
 	b.mu.Unlock()
 	b.save(node, rows)
 }
@@ -410,13 +490,20 @@ func (b *AddrBook) peers(members []string) []PullPeer {
 	var at []time.Time
 	for _, n := range members {
 		e := b.m[n]
-		if e == nil || len(e.addrs) == 0 {
+		if e == nil {
 			continue
 		}
 		p := PullPeer{Node: n}
 		for _, a := range e.addrs {
 			if RemoteAddrOK(a.Addr) { // what the asker would keep (Listed)
 				p.Addrs = append(p.Addrs, a.Addr)
+			}
+		}
+		// The link URL the node itself listed, held here, goes on as the
+		// node's word; one a person gave here does not (it is theirs).
+		for _, l := range e.links {
+			if l.self && !l.given && len(p.Addrs) < MaxAddrs {
+				p.Addrs = append(p.Addrs, l.url)
 			}
 		}
 		if len(p.Addrs) == 0 {
@@ -444,3 +531,162 @@ func (b *AddrBook) peers(members []string) []PullPeer {
 
 // timeFormat is the time format of PROTOCOL section 0.
 const timeFormat = "2006-01-02T15:04:05.000Z"
+
+// ---- link URLs ----
+
+// addLinks puts link URLs for node. given: a person gave them (an invite;
+// at most MaxGivenLinks, extra ones are ignored). Otherwise another
+// member listed them: they are held (at most MaxHeldLinks); its own word
+// takes a slot before a third party's, and replaces its own earlier word
+// when replaceSelf.
+func (b *AddrBook) addLinks(node string, links []string, source string, seen time.Time, given, replaceSelf bool) {
+	b.mu.Lock()
+	e := b.m[node]
+	if e == nil {
+		if len(b.m) >= maxBookNodes {
+			b.evict()
+		}
+		e = &bookEntry{}
+		b.m[node] = e
+	}
+	if seen.After(e.seen) {
+		e.seen = seen
+	}
+	self := source == store.AddrSelf
+	persist := false
+	if replaceSelf && self && !given {
+		e.links = slices.DeleteFunc(e.links, func(l linkAddr) bool {
+			return l.self && !l.given && !slices.Contains(links, l.url)
+		})
+	}
+	count := func(g bool) (n int) {
+		for _, l := range e.links {
+			if l.given == g {
+				n++
+			}
+		}
+		return n
+	}
+	for _, u := range links {
+		if !core.ValidLinkURL(u) {
+			continue
+		}
+		i := slices.IndexFunc(e.links, func(l linkAddr) bool { return l.url == u })
+		switch {
+		case given && i >= 0 && e.links[i].given:
+			// already given
+		case given && count(true) < MaxGivenLinks:
+			if i >= 0 {
+				e.links = slices.Delete(e.links, i, i+1) // held until now
+			}
+			e.links = slices.Insert(e.links, count(true), linkAddr{url: u, given: true, seen: seen})
+			persist = true
+		case given:
+			// full: the person's earlier ones stand
+		case i >= 0:
+			e.links[i].self = e.links[i].self || self
+			if seen.After(e.links[i].seen) {
+				e.links[i].seen = seen
+			}
+		case count(false) < MaxHeldLinks:
+			e.links = append(e.links, linkAddr{url: u, self: self, seen: seen})
+		case self:
+			// its own word pushes out the last third-party one
+			for j := len(e.links) - 1; j >= 0; j-- {
+				if !e.links[j].given && !e.links[j].self {
+					e.links[j] = linkAddr{url: u, self: true, seen: seen}
+					break
+				}
+			}
+		}
+	}
+	rows := e.rows(node)
+	b.mu.Unlock()
+	if persist {
+		b.save(node, rows)
+	}
+}
+
+// SetLinkPeers sets the link URLs from config.json link_peers, node id to
+// URL, replacing the earlier set; they are a person's word and are
+// dialled. It returns the node ids whose entry is not a node id or not a
+// link URL, which it leaves out.
+func (b *AddrBook) SetLinkPeers(peers map[string]string) (rejected []string) {
+	cfg := map[string]string{}
+	for n, u := range peers {
+		if !core.ValidNode(n) || !core.ValidLinkURL(u) {
+			rejected = append(rejected, n)
+			continue
+		}
+		cfg[n] = u
+	}
+	slices.Sort(rejected)
+	b.mu.Lock()
+	b.cfg = cfg
+	b.mu.Unlock()
+	return rejected
+}
+
+// LinkURLs are node's link URLs that a person gave, in the order to try
+// them: link_peers, then those of accepted invites. A link URL another
+// member listed is never among them (OfferedLinks).
+func (b *AddrBook) LinkURLs(node string) []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var out []string
+	if u := b.cfg[node]; u != "" {
+		out = append(out, u)
+	}
+	if e := b.m[node]; e != nil {
+		for _, l := range e.links {
+			if l.given && !slices.Contains(out, l.url) {
+				out = append(out, l.url)
+			}
+		}
+	}
+	return out
+}
+
+// OfferedLinks are the link URLs other members listed for node that are
+// held and not dialled, for status and net check: "offered by the member,
+// not dialled; add it to link_peers to use it". One a person gave is not
+// among them.
+func (b *AddrBook) OfferedLinks(node string) []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	e := b.m[node]
+	if e == nil {
+		return nil
+	}
+	var out []string
+	for _, l := range e.links {
+		if !l.given && b.cfg[node] != l.url {
+			out = append(out, l.url)
+		}
+	}
+	return out
+}
+
+// PinnedFailing is LinkBook's: see there.
+func (b *AddrBook) PinnedFailing(node string) (since time.Time, failing bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	e := b.m[node]
+	if e == nil {
+		return time.Time{}, false
+	}
+	n := 0
+	for _, a := range e.addrs {
+		if _, why := b.rule(node, a.Addr); why != "" {
+			continue // held, never dialled, so it never fails
+		}
+		if a.Fails == 0 {
+			return time.Time{}, false
+		}
+		n++
+		if !a.Failed.IsZero() && (since.IsZero() || a.Failed.Before(since)) {
+			since = a.Failed
+		}
+	}
+	return since, n > 0
+}

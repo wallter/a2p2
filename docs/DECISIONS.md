@@ -4384,3 +4384,147 @@ known by their source keep connecting.
 
 **Revisit if** measurements show legitimate failures (clock skew, proxies
 that break handshakes) reaching the budget.
+
+## D80. Peer dials can go through an HTTP proxy that a person names (2026-12-07)
+
+Networks that require an HTTP proxy for outbound traffic gave a2p2 no
+path at all: peer dials never used a proxy.
+
+**Decision.** A networking decision with `--outbound-only` may name an
+`http://` proxy: `--proxy URL`, or `--proxy env`, which reads
+`HTTPS_PROXY` and `NO_PROXY` from the person's terminal at decision time.
+Before the `yes` the prompt shows the proxy's host and port, whether it
+has credentials, and the `NO_PROXY` list. Pulls, file transfers, joins
+and `net check` probes then open `CONNECT host:port` through it, and the
+pinned mutual TLS and the session proof (D75) run inside the tunnel, so
+the proxy sees addresses, sizes and timing, never content, and a proxy
+that re-signs is reported `intercepted` as before. Basic credentials from
+the URL are sent as `Proxy-Authorization`; they are kept in
+`proxy-credentials` in the home (mode 0600), never in the decision
+record, `status`, an error or a log. `NO_PROXY` (hosts, suffixes, IP
+literals, CIDRs, ports, `*`) is honoured; loopback is not exempt unless
+listed. A name another machine gave is never sent through the proxy,
+which would resolve it out of reach of the address rule (D71); only
+literal addresses that pass the rule and names a person gave are. A
+decision that adds or changes a proxy raises a `network` alert for 24
+hours.
+
+**Why the daemon's environment is not read.** The daemon is often
+started by a process an agent launched; a `HTTPS_PROXY` set there must
+not redirect peer traffic. The proxy is the person's decision, like
+networking itself.
+
+**New.** CLI flag `--proxy` on `net on`; decision role word `proxy`; the
+`proxy-credentials` file. No config key, table or protocol message. D11
+gains a case: connections to the proxy a person named.
+
+**Does not do.** NTLM, Kerberos or PAC: a person can run a local helper
+that speaks them and name it. `https://` proxies (TLS to the proxy) and
+SOCKS are refused. A proxy cannot be named for a machine that listens,
+since dial-back answers go to the asker's source address.
+
+**Revisit if** a network that needs an `https://` proxy or PAC is seen.
+
+## D81. An inspectable link: HTTPS that an intermediary can read, every message signed by machine keys (2026-12-07)
+
+Some networks inspect all TLS and re-sign it with their own certificate
+authority, so pinned connections to anything outside fail (`intercepted`);
+some hosting platforms terminate TLS at their ingress, so a member hosted
+there sees only plain HTTP. Neither can carry pinned mutual TLS, and a2p2
+must not hide its traffic from a network's own controls: no obfuscation
+and no opaque tunnel inside inspected TLS.
+
+**Decision.** A member can serve, and another can use, an HTTPS path that
+the intermediary can read (PROTOCOL 11). Bodies are the same JSON as on
+the pinned routes. Each request and each response is signed with the
+sender's composite machine key, bound to the receiving machine, the
+request (for a response), a time, a nonce, the server's run and the
+bytes carried. An intermediary can read, keep, delay and drop traffic; it
+cannot forge or replay a message, move a requester's clock, open an
+invite it saw (D78), or make a machine dial a URL nobody named.
+
+- **Opt-in on both sides.** A client uses the link only after a
+  person's networking decision says `link` (`a2p2 net on
+  --outbound-only --link [--link-only]`), whose prompt says the network's
+  operator will be able to read room text, and only to URLs a person gave
+  (an accepted invite, after the join prompt names the URL, or
+  `link_peers`). A URL another member advertises is shown, never dialled.
+  A server serves it only with `link_listen` set, on loopback unless
+  `link_listen_public` is true.
+- **Pinned first.** Without `--link-only`, a peer falls back to the
+  link only while every one of its pinned addresses, verified or not,
+  has failed at the transport (one rule for pulls, files, joins and
+  restart; authenticated refusals and skipped dials do not count). In
+  fallback every pinned address is probed again every 15 minutes and the
+  peer returns on the first success. A `network` alert lasts the whole
+  fallback, and `status` shows each peer's transport and, separately,
+  whether it is reachable, with an alert when it is not, in every mode.
+- **Nothing before verification, on either side.** The server verifies
+  the signature before it reads any body byte, stores anything or
+  touches the database, and signs nothing for a request it has not
+  verified except a `hello` answer; the client verifies a response's
+  signature before it reads the body. Behind an ingress there is no
+  source address to limit by, so the limits of D79 become connection
+  and header admission, an early-failure budget, a budget per claimed
+  current member, a stranger-verification budget early failures cannot
+  spend, a global verification budget and a failure budget, then body
+  slots for verified requests (PROTOCOL 11.6).
+- **Replay.** Requests name the server's run, 128 random bits drawn at
+  start; a request from before a restart is refused whatever its time.
+  Within a run, a nonce is claimed atomically after verification, on a
+  clock that never goes back, with a 120 s window. Every retry is a new
+  attempt with a new nonce; a response is taken only for its live
+  attempt.
+- **Unsigned answers** are never data or refusals: a skew, stale-run or
+  unknown-key hint allows one recovery per call; everything else,
+  including a 413, is a transport failure. Content coding is identity
+  only and every limit is enforced while reading.
+- **Clock.** A requester learns a server's clock only from a signed
+  answer to its live `hello`, per URL, with a round trip of at most 10 s,
+  at the midpoint.
+- **Files** cross in chunks of at most 1 MiB, each hashed in the signed
+  auth with its range, so a chunk changed on the way is refused alone and
+  the holder is not blamed.
+- **Waiting pulls** hold 25 s at first over the link and adapt, per URL
+  and for an hour at a time, to an intermediary that cuts idle requests.
+- **One boundary per machine.** Signatures bind the server's node id
+  and run, not its URL: URLs reaching the same listener are one
+  boundary; two boundaries need two machines.
+
+**Cost, and why no session.** A v3 composite signature is 4,723 bytes
+(6,300 Base64) and costs about 0.96 ms to make and 0.74 ms to check
+(D75). A round trip carries about 13.5 KB of authentication and costs
+each side about 1.7 ms (the server's own cost: measured when the link server lands (unit L3)). An idle waiting pull is about
+14 KB per room every 25 s, 0.56 KB/s; a peer at the requester budget's
+15 requests a second costs a server about 25 ms of CPU a second. A
+session with MAC keys would need a key exchange the intermediary cannot
+read, a new cryptographic construction inside inspected traffic, to save
+those bytes; not worth it at this scale, and every message on the link
+stays self-authenticating for anyone who reads it.
+
+**New.** Routes `/l/v3/hello`, `/l/v3/pull`, `/l/v3/join`, `/l/v3/file`
+with the envelope and auth of PROTOCOL 11 (protocol messages); signing
+domains `a2p2 link request v3` and `a2p2 link response v3`; config keys
+`link_listen`, `link_listen_public`, `link_advertise`, `link_peers`; CLI
+flags `--link` and `--link-only` on `net on` and `--link` on `net check
+--invite`; decision role words `link` and `link_only`; link URLs as a
+kind of address in invites and `addrs`. No table: the run, the nonce
+caches and the buckets are in memory, and the per-peer choice is derived
+from `peer_addrs`. D11 gains a case: connections to link URLs a person
+gave, through the proxy of D80 if one applies.
+
+**Does not do.** Hide anything from the intermediary: it reads room
+text, membership, keys and addresses, and a person is told so. Protect
+against an intermediary that drops traffic. Limit by source behind an
+ingress: a flood that claims a member's node id can delay that member,
+so the link gives no availability guarantee against anyone who can
+reach its URL (an ingress admission policy can narrow that). Adapt to an
+ingress whose size limits are below the protocol's: the recipe sets
+them and `net check` reports one that cuts (`ingress_limit`).
+Choose the outer TLS: the client uses the system's roots and its TLS
+offers only AES-256-GCM in TLS 1.3 (D75 point 5).
+
+**Revisit if** a hosted member serves more than about 50 idle
+laptop-rooms (about 28 KB/s of authentication), link authentication
+exceeds 10 % of a core in a measurement, or an intermediary is seen that
+rewrites JSON bodies.

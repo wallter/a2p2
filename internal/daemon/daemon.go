@@ -39,6 +39,15 @@ type Config struct {
 	Listen    string   `json:"listen,omitempty"`    // peer listener, e.g. "0.0.0.0:7423"; empty = networking off
 	Advertise []string `json:"advertise,omitempty"` // addresses to give peers instead of detected ones
 	UI        string   `json:"ui,omitempty"`        // web UI address; default 127.0.0.1:7422
+	// LinkAdvertise is this machine's own link URL (https://host[:port][/prefix],
+	// PROTOCOL 11.1), given to peers in the addrs of its pulls and in its
+	// invites while networking is on. Nothing here serves it yet: the link
+	// listener is separate.
+	LinkAdvertise string `json:"link_advertise,omitempty"`
+	// LinkPeers are link URLs a person gives for peers, node id to URL:
+	// the only link URLs this machine may dial besides those of invites it
+	// accepted. A URL another member lists is held, never dialled.
+	LinkPeers map[string]string `json:"link_peers,omitempty"`
 }
 
 const (
@@ -175,6 +184,13 @@ func advertised(cfg Config, ln net.Listener, ipv4Only bool) (addrs, dropped []st
 	// Unspecified: one dual-stack socket; IPv4 and global IPv6 addresses
 	// (DESIGN 11).
 	return advertisable(localAddrs(), tcp.Port, ipv4Only), nil
+}
+
+// checkLinkAdvertise says why u cannot be advertised as this machine's link
+// URL; the reason never holds the URL.
+func checkLinkAdvertise(u string) error {
+	_, err := core.ParseLinkURL(u)
+	return err
 }
 
 // advert is what this run advertises: the router's mapped address while
@@ -466,6 +482,14 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		}
 	}()
 	addrs, dropped := advertised(r.cfg, peerLn, netw.IPv4Only)
+	var linkAdv []string
+	if u := r.cfg.LinkAdvertise; u != "" && netw.State == node.NetworkOn {
+		if err := checkLinkAdvertise(u); err != nil {
+			dropped = append(dropped, "link_advertise ("+err.Error()+")")
+		} else {
+			linkAdv = []string{u}
+		}
+	}
 	if len(dropped) > 0 {
 		slog.Warn("not advertised", "addrs", strings.Join(dropped, "; "))
 	}
@@ -478,6 +502,9 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	book, err := node.LoadAddrBook(parent, st)
 	if err != nil {
 		return false, err
+	}
+	for _, n := range book.SetLinkPeers(r.cfg.LinkPeers) {
+		slog.Warn("link_peers: an entry is not a node id and a link URL; left out", "node", n)
 	}
 	usable := liveUsable() // unique-local IPv6 only within its own site, on every dial path
 	pulls := peer.NewPullClient(r.id, book)
@@ -492,7 +519,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		}
 	})
 	adv := &advert{base: addrs}
-	x := node.NewExchange(rooms, pulls, node.ExchangeOpts{Book: book, Addrs: addrs, AddrsNow: adv.now})
+	x := node.NewExchange(rooms, pulls, node.ExchangeOpts{Book: book, Addrs: addrs, AddrsNow: adv.now, Links: linkAdv})
 	files := node.NewFiles(rooms, peer.NewFileClient(pulls), node.FilesOpts{})
 	x.UseFiles(files)
 	if err := files.Start(parent); err != nil {
@@ -517,8 +544,8 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	surf, err := node.OpenSurface(parent, m, rooms, node.SurfaceOpts{Name: r.cfg.Name, Joiner: joiner, Book: book,
 		Addrs: adv.now, Network: netw, NetworkFault: r.getFault, NotMember: x.NotMemberSince,
 		Probe: prober, Reach: reach, Mapping: func() *node.PortMapping { return mappingView(keeper, mapErr) },
-		NotAdvertised: dropped,
-		InviteExtra:   func() []string { return mappedAddr(keeper) },
+		NotAdvertised: dropped, Links: linkAdv,
+		InviteExtra: func() []string { return mappedAddr(keeper) },
 		OnNetwork: func(node.Network) {
 			select {
 			case r.restart <- struct{}{}:

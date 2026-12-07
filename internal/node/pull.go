@@ -48,6 +48,10 @@ type ExchangeOpts struct {
 	// AddrsNow, if set, replaces Addrs: the addresses as they are at each
 	// request (verified external ones come and go, DESIGN 11).
 	AddrsNow func() []string
+	// Links are this machine's own link URLs (link_advertise, while
+	// networking is on), sent in addrs beside Addrs, at most
+	// core.TokenMaxLinks and MaxAddrs in all.
+	Links []string
 	// After is the timer of a held response; nil: time.After.
 	After func(time.Duration) <-chan time.Time
 }
@@ -61,6 +65,7 @@ type Exchange struct {
 	book       *AddrBook
 	addrs      []string
 	addrsNow   func() []string
+	links      []string
 	after      func(time.Duration) <-chan time.Time
 	files      *Files      // set by UseFiles: wants in answers, files after pulls
 	budget     *pullBudget // the requester's tokens per peer (budget.go)
@@ -123,7 +128,7 @@ func NewExchange(r *Rooms, t PullTransport, o ExchangeOpts) *Exchange {
 	x := &Exchange{r: r, t: t, pageLimit: o.PageLimit, offerLimit: o.OfferLimit, refused: map[[2]string]*refusal{},
 		heard: map[[2]string][]string{}, seen: map[[2]string]seenSums{}, resume: map[[2]string]string{}, carries: map[[2]string]carried{}, latest: map[[2]string]int64{},
 		evidence: map[[2]string]map[string]bool{}, pages: map[[2]string]*pageMemory{},
-		book: o.Book, addrs: slices.Clone(o.Addrs), addrsNow: o.AddrsNow, after: o.After, waiting: map[[2]string]chan struct{}{},
+		book: o.Book, addrs: slices.Clone(o.Addrs), addrsNow: o.AddrsNow, links: ownLinks(o.Links), after: o.After, waiting: map[[2]string]chan struct{}{},
 		asked: map[[2]string]time.Time{}, nextHold: map[[2]string][]chan struct{}{}, closed: make(chan struct{}),
 		budget: newPullBudget(PullBudgetRate, PullBudgetBurst), lastEx: map[[2]string]time.Time{}, strangerBy: map[string]*tokens{}}
 	r.reached = x.exchangedIn
@@ -1467,9 +1472,12 @@ func (x *Exchange) prepare(ctx context.Context, room, peer string, gen int64, ch
 			q.Addrs = x.addrs
 			if x.addrsNow != nil {
 				q.Addrs = x.addrsNow()
-				if len(q.Addrs) > MaxAddrs {
-					q.Addrs = q.Addrs[:MaxAddrs]
-				}
+			}
+			if room := MaxAddrs - len(x.links); len(q.Addrs) > room {
+				q.Addrs = q.Addrs[:room]
+			}
+			if len(x.links) > 0 {
+				q.Addrs = append(slices.Clone(q.Addrs), x.links...)
 			}
 			q.Peers = x.wantPeers(rl, peer, p.at)
 		} else {
