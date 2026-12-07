@@ -432,9 +432,12 @@ of the room by the membership last published (`Rooms.State`, a leaf
 lock) and that carries no log entries, is refused `not_member` before
 the rooms lock and before anything is kept of it. One with log entries,
 which only a machine those entries admit sends honestly (T4), is decided
-under the lock, admitted from a token bucket for the machine (burst 8,
-4 a second), at most 2 at a time, with a share for each source group (2
-at once, one a second), so a flood from one source does not keep out a
+under the lock, admitted from a token bucket for the machine counted in
+entries, each a composite signature checked under the lock (burst
+1,024, 32 a second, so strangers hold the lock a few percent of the time
+at most), at most 2 requests at a time, with a share for each source
+group (two full batches, 512 entries: a first attempt and the whole log
+after a refusal; 8 a second), so a flood from one source does not keep out a
 joining machine at another (`strangerEntries`). `SharesRoom`, which
 the listener asks per handshake and per request, reads the same
 published membership. The exchange keeps its per-peer state (heads

@@ -104,8 +104,9 @@ func TestPullsFromKeysThatAreNotMembersKeepNoStateAndDoNotWaitForTheRoomsLock(t 
 
 // F3: a key that is not a member and carries log entries (honestly, only
 // a machine its own entries admit) is checked under the rooms lock, so
-// such requests share a token bucket for the whole machine (8 after a
-// quiet spell, 4 a second); entries that are garbage or do not admit it
+// such requests share a token bucket for the whole machine, counted in
+// entries (512 after a quiet spell, 32 a second); entries that are
+// garbage or do not admit it
 // leave nothing, refusal counts included. Requests for rooms not held
 // here spend none of it.
 func TestRequestsWithEntriesFromKeysThatAreNotMembersShareOneBudgetAndLeaveNothing(t *testing.T) {
@@ -126,10 +127,11 @@ func TestRequestsWithEntriesFromKeysThatAreNotMembersShareOneBudgetAndLeaveNothi
 		}
 	}
 	refused, limited := 0, 0
-	for i := range 3 * strangerEntriesBurst {
+	admitted := strangerEntriesBurst / len(entries) // each request costs its entries
+	for i := range 3 * admitted {
 		q := strangerOpening(room, heads)
 		q.Log.Entries = entries
-		src := fmt.Sprintf("198.51.100.%d:5000", 10+i) // a source each, so only the machine's bucket binds
+		src := fmt.Sprintf("10.%d.%d.1:5000", i/256, i%256) // a source each, so only the machine's bucket binds
 		_, err := a.x.Serve(WithSource(ctx, src), junkNode(i), q)
 		var pe *PullError
 		switch {
@@ -141,8 +143,8 @@ func TestRequestsWithEntriesFromKeysThatAreNotMembersShareOneBudgetAndLeaveNothi
 			t.Fatalf("stranger %d: %v", i, err)
 		}
 	}
-	if refused != strangerEntriesBurst || limited != 2*strangerEntriesBurst {
-		t.Fatalf("%d refused, %d rate limited; want %d and %d", refused, limited, strangerEntriesBurst, 2*strangerEntriesBurst)
+	if refused != admitted || limited != 2*admitted {
+		t.Fatalf("%d refused, %d rate limited; want %d and %d", refused, limited, admitted, 2*admitted)
 	}
 	if after := exchangeSizes(a.x); after != before {
 		t.Fatalf("strangers with entries changed what the exchange keeps from %v to %v", before, after)

@@ -918,7 +918,7 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 		if !held || len(q.Log.Entries) == 0 {
 			return nil, notMember()
 		}
-		done, wait := x.strangerEntries(sourceGroup(ctx))
+		done, wait := x.strangerEntries(sourceGroup(ctx), len(q.Log.Entries))
 		if done == nil {
 			e := pullErr(429, CodeRateLimited, "")
 			e.RetryAfter = wait

@@ -65,10 +65,10 @@ func TestRequestsWithEntriesFromKeysThatAreNotMembersAreCappedInFlight(t *testin
 // Admission under a flood: one hostile source sends request after
 // request that carries entries, each one served before the next (so the
 // cap on requests in flight never stops it), with the clock still. It
-// takes its source's share (2) and no more. Without the share it would
-// take the whole machine's budget (8) and the machine that its own
-// entries admit, at another address, would be refused 429; with it, that
-// machine is served at once.
+// takes its source's share (two full batches of entries) and no more.
+// Without the share it would take the whole machine's budget and the
+// machine that its own entries admit, at another address, would be
+// refused 429; with it, that machine is served at once.
 func TestAFloodFromOneSourceDoesNotKeepOutAMachineItsOwnEntriesAdmit(t *testing.T) {
 	ctx := context.Background()
 	a, b, net, room := pairWithHistory(t)
@@ -78,7 +78,7 @@ func TestAFloodFromOneSourceDoesNotKeepOutAMachineItsOwnEntriesAdmit(t *testing.
 		t.Fatal(err)
 	}
 	served := 0
-	for i := range 4 * strangerEntriesBurst {
+	for i := range 2 * strangerSourceBurst {
 		q := strangerOpening(room, heads)
 		q.Log.Entries = []json.RawMessage{json.RawMessage(ws[0])}
 		if _, err := b.x.Serve(WithSource(ctx, "203.0.113.5:5000"), junkNode(i), q); isNotMember(err) {
@@ -197,5 +197,49 @@ func TestNetCheckProbesMembersOnlyWhereThePullsWouldDial(t *testing.T) {
 	}
 	if lookups != 1 {
 		t.Errorf("%d lookups, want 1", lookups)
+	}
+}
+
+// A stranger's requests with log entries are charged per entry, since
+// each entry is a signature checked under the rooms lock: two full
+// batches (MaxLogEntries each: a first attempt and the whole log) are
+// admitted from a quiet source, and then that source is refused 429 even
+// for one entry; another source still gets two, the machine's budget
+// holding four; a third is refused. The clock is still, so nothing
+// refills.
+func TestAStrangersEntriesAreChargedPerEntryAndAFullBatchIsAdmitted(t *testing.T) {
+	ctx := context.Background()
+	_, b, _, room := pairWithHistory(t)
+	heads, _ := b.r.rooms[room].logHeads()
+	ws, err := b.r.Offer(room)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := make([]json.RawMessage, MaxLogEntries)
+	for i := range full {
+		full[i] = json.RawMessage(ws[i%len(ws)])
+	}
+	ask := func(i int, src string, entries []json.RawMessage) error {
+		q := strangerOpening(room, heads)
+		q.Log.Entries = entries
+		_, err := b.x.Serve(WithSource(ctx, src), junkNode(i), q)
+		return err
+	}
+	limited := func(err error) bool {
+		var pe *PullError
+		return errors.As(err, &pe) && pe.Code == CodeRateLimited && pe.RetryAfter > 0
+	}
+	for i, src := range []string{"198.51.100.1:5000", "198.51.100.2:5000"} {
+		for j := range 2 {
+			if err := ask(10*i+j, src, full); !isNotMember(err) {
+				t.Fatalf("full batch %d from source %d: %v", j+1, i+1, err)
+			}
+		}
+		if err := ask(10*i+2, src, full[:1]); !limited(err) {
+			t.Fatalf("one more entry from source %d: %v", i+1, err)
+		}
+	}
+	if err := ask(30, "198.51.100.3:5000", full[:1]); !limited(err) {
+		t.Fatalf("a third source past the machine's budget: %v", err)
 	}
 }

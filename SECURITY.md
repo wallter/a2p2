@@ -561,9 +561,11 @@ refused without waiting for any room. So is one for a room this machine
 does not hold. One for a room held here that carries log entries (only
 a machine those entries admit sends one honestly) is checked under the
 rooms lock and stores nothing unless they admit it. Those are admitted
-from a token bucket for the whole machine (8 after a quiet spell, 4 a
-second after that), at most 2 at a time, and each source (an IPv4
-address or an IPv6 /64) has a share of 2 at once and one a second; past
+from a token bucket for the whole machine counted in entries, since each
+is a signature checked under the lock (1,024 after a quiet spell, 32 a
+second after that), at most 2 requests at a time, and each source (an
+IPv4 address or an IPv6 /64) has a share of two full batches (512
+entries: a first attempt and the whole log) refilled at 8 a second; past
 that they are refused 429 with a time to retry. A host at one source
 therefore cannot keep out a joining machine at another; hosts at four
 or more sources can keep the machine's bucket empty and so delay one for

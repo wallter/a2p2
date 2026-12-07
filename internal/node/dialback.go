@@ -202,6 +202,29 @@ func (t *tokens) wait(now time.Time, burst float64, every time.Duration) time.Du
 	return time.Duration((1 - n) * float64(every))
 }
 
+// waitN is how long until n tokens are there, without taking them (0:
+// now). n is at most burst.
+func (t *tokens) waitN(now time.Time, n, burst float64, every time.Duration) time.Duration {
+	have := burst
+	if !t.last.IsZero() {
+		have = min(burst, t.n+float64(now.Sub(t.last))/float64(every))
+	}
+	if have >= n {
+		return 0
+	}
+	return time.Duration((n - have) * float64(every))
+}
+
+// takeN takes n tokens, which waitN said are there.
+func (t *tokens) takeN(now time.Time, n, burst float64, every time.Duration) {
+	if t.last.IsZero() {
+		t.n, t.last = burst, now
+	}
+	t.n = min(burst, t.n+float64(now.Sub(t.last))/float64(every))
+	t.last = now
+	t.n -= n
+}
+
 // full says whether the bucket is full again at now.
 func (t *tokens) full(now time.Time, burst float64, every time.Duration) bool {
 	return t.last.IsZero() || t.n+float64(now.Sub(t.last))/float64(every) >= burst

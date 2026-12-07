@@ -582,9 +582,9 @@ A server checks membership before it keeps anything of a request: one
 for a room it does not hold, or from a key that is not a member of the
 room without `log.entries`, is answered 403 at step 4 at once, by the
 membership as last decided; one with `log.entries` goes through step 4,
-admitted from a token bucket for the whole server (burst 8, 4 a second),
-at most 2 at a time, with a share per source IPv4 address or IPv6 /64
-(2 at once, one a second); past it, 429 `rate_limited` with
+admitted from a token bucket for the whole server counted in entries
+(burst 1,024, 32 a second), at most 2 requests at a time, with a share
+per source IPv4 address or IPv6 /64 (512 entries, 8 a second); past it, 429 `rate_limited` with
 `Retry-After`. Nothing of either is kept: not its heads, its addresses or
 a refusal count.
 
