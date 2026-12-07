@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/members"
 	"github.com/wallter/a2p2/internal/store"
 )
 
@@ -105,4 +106,80 @@ func (r *Rooms) keyFor(ctx context.Context, rl *roomLog, q store.Request, before
 	r.lmu.Lock()
 	defer r.lmu.Unlock()
 	return r.learned[node]
+}
+
+// retainedKeys is the key set of the log a decided batch leaves: this
+// machine's key and the keys carried by rl's kept entries that final does
+// not take out of the log, and by the batch's entries final keeps. It is
+// what a start will build from the stored rows (load), so an entry it
+// cannot verify must not be kept (unkeyed).
+func (r *Rooms) retainedKeys(rl *roomLog, batch []*core.VerifiedEntry, final map[string]members.Result) core.KeySet {
+	ks := core.KeySet{}
+	ks.Add(r.m.key.Public())
+	for id, e := range rl.ents {
+		if x, ok := final[id]; ok && !keptDisposition(x.Disposition) {
+			continue
+		}
+		ks.Add(e.Key())
+	}
+	for _, v := range batch {
+		if x, ok := final[v.ID()]; ok && keptDisposition(x.Disposition) {
+			ks.Add(v.Key())
+		}
+	}
+	return ks
+}
+
+// unkeyed returns the entries, kept before or kept by this batch, whose
+// author's key ks lacks: an entry rejected in the same batch was the only
+// one carrying it, or the only kept one carrying it leaves the log. Kept,
+// such an entry would fail its signature check at the next start and set
+// the room aside.
+func (r *Rooms) unkeyed(rl *roomLog, batch []*core.VerifiedEntry, final map[string]members.Result, ks core.KeySet) []string {
+	var out []string
+	check := func(id string, v *core.VerifiedEntry) {
+		if v.Fields().Kind != core.EntryCreate && ks.Lookup(v.Author()) == nil {
+			out = append(out, id)
+		}
+	}
+	for _, id := range sortedIDs(rl.ents) {
+		if x, ok := final[id]; ok && !keptDisposition(x.Disposition) {
+			continue
+		}
+		check(id, rl.ents[id])
+	}
+	for _, v := range batch {
+		if x, ok := final[v.ID()]; ok && keptDisposition(x.Disposition) {
+			if _, old := rl.ents[v.ID()]; !old {
+				check(v.ID(), v)
+			}
+		}
+	}
+	return out
+}
+
+// stagedKeys is the key lookup of the log as batch b leaves it, for
+// checking records placed in the same transaction: a record whose author's
+// grant is in b is verified under the key that grant carries.
+func (r *Rooms) stagedKeys(rl *roomLog, b *store.LogBatch, byID map[string]*core.VerifiedEntry) core.Keys {
+	if b == nil {
+		return r.keysOf(rl)
+	}
+	gone := map[string]bool{}
+	for _, id := range b.Gone {
+		gone[id] = true
+	}
+	ks := core.KeySet{}
+	ks.Add(r.m.key.Public())
+	for id, e := range rl.ents {
+		if !gone[id] {
+			ks.Add(e.Key())
+		}
+	}
+	for _, row := range b.New {
+		if v := byID[row.ID]; v != nil {
+			ks.Add(v.Key())
+		}
+	}
+	return ks.Lookup
 }

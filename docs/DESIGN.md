@@ -161,6 +161,13 @@ and terms hashes 96 hex).
   keeps nothing. A signature by a node whose key no entry gave is
   refused `unknown_key`, so the room's log is fetched again, not a forgery
   reported.
+  A batch of log entries never keeps an entry whose author's key the log
+  it leaves would not carry (its only key source was refused in the same
+  batch, or leaves the log): that entry is dropped `unknown_key`, to be
+  received again once its key is held, so a start can verify every kept
+  entry. Records placed in the transaction that applies a batch are
+  checked under the keys of the log as that batch leaves it, so a new
+  author's grant and its first record commit together.
 - **The link proves the whole identity.** Go's TLS cannot carry a
   composite certificate, and RFC 10073 forbids using a composite's
   component key alone, so the certificate's key is a separate ML-DSA-87
@@ -193,7 +200,12 @@ and terms hashes 96 hex).
   with a line saying to move it aside. Nothing in it is changed, deleted
   or converted, and no key is made beside it. A database of version 3
   carries its own application id in the SQLite header; one without it is
-  an old one.
+  an old one. The schema version and application id are read through a
+  read-only connection before any writable open, so a version still only
+  in an uncheckpointed write-ahead log counts, and refusing writes neither
+  the database nor its log. Where the file system has no hard links, a
+  new identity file is published by rename under a system file lock
+  (flock, LockFileEx) that a crash releases.
 
 ## 3. Room log
 
@@ -1184,13 +1196,13 @@ same holds for a join that pinned the room in an earlier run once this
 machine is a member, and a join recorded by an older version under a
 label other than the one held is refused, the room kept. Pages are kept
 in memory until they make the admin machine a member, up to 1,024
-entries or 4 MiB that this machine does not hold; otherwise nothing is
+entries or 16 MiB that this machine does not hold; otherwise nothing is
 stored and the join is refused. Kept entries are given again once 64
 more are kept, on the last page, or before a limit ends the join, so a
 page of one entry does not check them all again. A page with more than
 256 entries or 3 MiB, or one marked `more` that does not move past the
 last, ends the join, and so does a join that reads more than 256 pages
-or 64 MiB, or pages for 15 minutes, or for 2 minutes without an entry
+or 256 MiB, or pages for 15 minutes, or for 2 minutes without an entry
 this machine lacks (`ReasonJoinTooLong`). These bounds, the cursor and
 the kept entries carry over the join's runs in memory until it ends or
 the daemon restarts; the next run goes on from the last page read. Results show a room's label through `Rooms.ShownLabel`: room

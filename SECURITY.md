@@ -77,8 +77,8 @@ an invite.
   member here and its heads are the heads of the log here. A machine
   that holds the room and has not heard of a newer admin can join
   through it only if that admin's log shows its admission within 1,024
-  entries (4 MiB) that this machine lacks. One join reads at most 256
-  pages or 64 MiB, for at most 15 minutes of reading, and 2 minutes
+  entries (16 MiB) that this machine lacks. One join reads at most 256
+  pages or 256 MiB, for at most 15 minutes of reading, and 2 minutes
   without an entry this machine lacks; past that the join is refused.
   These count over all the join's runs until the daemon restarts.
   Joins still resume one at a time, so a hostile admin machine can delay
