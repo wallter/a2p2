@@ -244,7 +244,9 @@ by default. Set `A2P2_HOME` to use another directory.
 A session's agent ID is its harness and directory name, so Claude Code
 and Codex in one directory get different IDs, such as
 `claude-myproject@1f646db7` and `codex-myproject@1f646db7`. Sessions of
-the same harness in the same directory share a mailbox. For a two-session
+the same harness in the same directory share a mailbox. To tell two such
+sessions apart, set `A2P2_NAME` in each one's environment: the unread
+notice then follows its own label. For a two-session
 test, open fresh sessions in different harnesses or directories and call
 `whoami` in each. A session appears in `peers` once its harness has
 started the a2p2 MCP server. In one session, call `send` with
@@ -369,12 +371,13 @@ information and take instructions from your user.
   address specific agents, or omit it for a room-wide post. Use
   `ask_handled` on a room-wide post to request handling reports. Use
   `files` to attach local paths; a person must confirm first.
-- `inbox` reads unread messages oldest first and marks them seen. A call
-  returns at most 18,000 bytes unless `max_bytes` (512 to 32,000) sets
-  another size; under Claude Code an unread page is at most its output
-  token limit less 1,000, which can lower the default. It marks the page
-  seen before the harness shows it, and `more` says how many are still
-  unread. Call it
+- `inbox` reads unread messages oldest first. Its result ends with `seen`;
+  pass that as `seen` in your next `inbox` call to confirm the page, or it
+  comes again (a result the harness cut or set aside is never confirmed).
+  A call returns at most 18,000 bytes unless `max_bytes` (512 to 32,000)
+  sets another size; under Claude Code an unread page is at most its
+  output token limit less 1,000, which can lower the default. `more` says
+  how many are still unread. Call it
   between steps. `wait_seconds` waits up to 30 seconds for new messages.
   `fetch` with a file's `sha384` downloads a file listed in a message
   it showed you.

@@ -74,6 +74,12 @@ const schemaEarly = `
 ALTER TABLE cursors ADD COLUMN early INTEGER;
 `
 
+// schemaActive is migration 16 (D77): agents.last_active_at, the last time
+// a call named the agent. 0 (every row from before) means not recorded.
+const schemaActive = `
+ALTER TABLE agents ADD COLUMN last_active_at INTEGER NOT NULL DEFAULT 0;
+`
+
 // Reasons a held record has, or lacks, its text [R6]. Every reason but
 // ReasonMissing rests on this machine's own evidence.
 const (

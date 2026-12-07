@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"reflect"
 	"sync"
 	"time"
 
@@ -255,6 +256,11 @@ type (
 		Levels   []RoomLevel `json:"levels,omitempty"`
 		// Ceiling: the ceiling applied, as asked (InboxReq.Ceiling).
 		Ceiling int `json:"ceiling,omitempty"`
+		// SeenToken: this page was measured with room for a seen token
+		// (ToolInbox.Seen, D76), so the shim may hold its confirmation
+		// until the model passes the token back. Absent from a daemon
+		// before inbox_seen, whose page the shim confirms as returned.
+		SeenToken bool `json:"seen_token,omitempty"`
 	}
 	Entries struct {
 		Entries []Entry `json:"entries"`
@@ -560,6 +566,9 @@ type (
 		Applies string `json:"applies"`
 	}
 	StatusReq struct {
+		// Agent is the caller, when it is an agent: the call counts as its
+		// activity (D77).
+		Agent string `json:"agent,omitempty"`
 		// ShowNotice: a person is shown this status, so a one-time notice
 		// still to be shown is returned (not recorded as shown).
 		ShowNotice bool `json:"show_notice,omitempty"`
@@ -632,6 +641,9 @@ type (
 		Cwd     string `json:"cwd"`
 		Lines   bool   `json:"lines,omitempty"`
 		Agent   string `json:"agent,omitempty"`
+		// Label is the hook's session name (A2P2_NAME), when it has one:
+		// the hook then finds the agent of that label (issue 9).
+		Label string `json:"label,omitempty"`
 		// Room: only this room (label or id).
 		Room string `json:"room,omitempty"`
 	}
@@ -783,13 +795,35 @@ type apiError struct {
 
 func refusal(msg, code string) apiError { return apiError{msg, code, node.Retryable(code)} }
 
-func handle[Req, Resp any](mux *http.ServeMux, name string, fn func(context.Context, Req) (Resp, error)) {
+// route is the mux a handler is added to, with what it does for a request
+// that names an agent: the call is the agent's activity (D77).
+type route struct {
+	*http.ServeMux
+	active func(agent string)
+}
+
+// agentOf is the value of req's string field Agent, if it has one.
+func agentOf(req any) string {
+	v := reflect.ValueOf(req)
+	if v.Kind() != reflect.Struct {
+		return ""
+	}
+	if f := v.FieldByName("Agent"); f.IsValid() && f.Kind() == reflect.String {
+		return f.String()
+	}
+	return ""
+}
+
+func handle[Req, Resp any](mux *route, name string, fn func(context.Context, Req) (Resp, error)) {
 	mux.HandleFunc("POST /v1/"+name, func(w http.ResponseWriter, r *http.Request) {
 		var req Req
 		body := http.MaxBytesReader(w, r.Body, maxBody)
 		if err := json.NewDecoder(body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
 			writeJSON(w, http.StatusBadRequest, refusal("bad request: "+err.Error(), node.ErrorInvalid))
 			return
+		}
+		if who := agentOf(req); who != "" && mux.active != nil {
+			mux.active(who)
 		}
 		resp, err := fn(r.Context(), req)
 		var ue *node.UserError
@@ -993,7 +1027,7 @@ func PreviewOf(p node.Preview) PreviewResp {
 // StatusOf renders the machine at a glance.
 func StatusOf(st node.StatusView, listen []string, info Info) Status {
 	out := Status{Node: st.Node, Name: st.Name, Human: st.Human, Local: st.Local, IDShared: st.Shared[st.Node], Rooms: roomsOf(st.Rooms),
-		Agents: st.Agents, Peers: []Peer{}, Listen: listen, Version: info.Version, PID: info.PID, Notice: st.Notice, Features: []string{FeatureInboxMaxBytes, FeatureInboxCeiling},
+		Agents: st.Agents, Peers: []Peer{}, Listen: listen, Version: info.Version, PID: info.PID, Notice: st.Notice, Features: []string{FeatureInboxMaxBytes, FeatureInboxCeiling, FeatureInboxSeen},
 		Network: statusNetwork(st), Waiting: st.Waiting, Levels: st.Levels, Reach: st.Reach,
 		Mapping: st.Mapping}
 	if out.Levels == nil {
@@ -1046,7 +1080,7 @@ func statusNetwork(st node.StatusView) Network {
 
 // Handler serves the local API over s.
 func Handler(s *node.Surface, info Info) http.Handler {
-	mux := http.NewServeMux()
+	mux := &route{http.NewServeMux(), s.MarkActive}
 	if info.Uses == nil {
 		info.Uses = &PersonUses{}
 	}
@@ -1112,6 +1146,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			out.MaxBytes = r.MaxBytes
 			if r.MaxBytes != 0 {
 				out.Ceiling = r.Ceiling // applied only with a budget
+				out.SeenToken = true    // ToolInboxSize counts the token
 			}
 		}
 		for _, w := range v.Waiting {
@@ -1262,7 +1297,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	handle(mux, "unread", func(ctx context.Context, r UnreadReq) (Unread, error) {
 		id := r.Agent
 		if id == "" {
-			a, ok, err := s.AgentFor(ctx, core.CleanLabel(r.Harness), r.Cwd)
+			a, ok, err := s.AgentFor(ctx, core.CleanLabel(r.Harness), r.Label, r.Cwd)
 			if err != nil || !ok {
 				return Unread{}, err
 			}
@@ -1310,7 +1345,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		}
 		return Empty{}, nil
 	})
-	return mux
+	return mux.ServeMux
 }
 
 // Client talks to a daemon over its Unix socket.

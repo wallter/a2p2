@@ -70,7 +70,7 @@ func Hook(ctx context.Context, c *localapi.Client, name, event string, stdin io.
 		return nil
 	}
 	var u localapi.Unread
-	if err := c.Call(ctx, "unread", localapi.UnreadReq{Harness: name, Cwd: cwd}, &u); err != nil || u.Count == 0 || u.Agent == "" {
+	if err := c.Call(ctx, "unread", localapi.UnreadReq{Harness: name, Label: os.Getenv("A2P2_NAME"), Cwd: cwd}, &u); err != nil || u.Count == 0 || u.Agent == "" {
 		return nil
 	}
 	notice := notice(u)

@@ -653,3 +653,26 @@ func TestHookStdinAbandonedOnCancel(t *testing.T) {
 		t.Fatalf("printed %q", out.String())
 	}
 }
+
+// The hook sends its session's name (A2P2_NAME), so a session named for a
+// label no agent has is told nothing, and one named for its own label is
+// told its own count (issue 9).
+func TestHookSendsItsSessionNameSoSessionsSharingADirectoryAreTold(t *testing.T) {
+	t.Setenv("CLAUDE_PROJECT_DIR", "")
+	c, send, _ := hookEnv(t)
+	send()
+	run := func(name string) string {
+		t.Setenv("A2P2_NAME", name)
+		var out bytes.Buffer
+		if err := Hook(context.Background(), c, "codex", "UserPromptSubmit", strings.NewReader(`{"cwd":"/work/proj"}`), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	if got := run("codex-web"); !strings.Contains(got, "unread") {
+		t.Fatalf("own label: %q", got)
+	}
+	if got := run("someone-else"); got != "" {
+		t.Fatalf("another session's label was shown a count: %q", got)
+	}
+}

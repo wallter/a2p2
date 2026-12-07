@@ -703,6 +703,29 @@ room's last messages through `history`. None of these three marks anything
 seen. A reply goes to its
 parent's author unless the sender names addressees (D10).
 
+**Finding the last brief again (D77).** An agent that restarts under its
+label reads `recent` on the inbox tool, or `a2p2 history --as LABEL`: the
+room's last messages, read or not, each shown with its addressees, marking
+nothing seen. No other command is needed; it is the mechanism, and what a
+lead tells a worker to do after a restart is policy.
+
+**Who is working (D77).** An agent's `last_seen` is when it registered. Its
+`last_active` is when a call last named it: any local API request that
+carries the agent, whether a tool or the CLI acting as it, and the MCP
+`peers` call, which names its caller. Registration sets it and never moves
+it backward. The daemon keeps when it last wrote each agent's time and,
+within a minute of that, does nothing; otherwise it writes in the
+background, for at most half a second, so a read never waits for the
+database's write lock, and a write that fails is tried again by the next
+call. An agent's id may be written with the short or the full machine key.
+The `peers` tool lists each local agent's `last_active` in `local_agents`
+(the 25 most recently registered), and the CLI `status` and the local API's
+`status` show it too; a label that registered long ago and is not active
+may be dead, which `last_seen` alone could not say. The unread hook sends
+`A2P2_NAME` so that sessions sharing a harness and a directory are told
+apart; a name no agent has matches nobody, and without one the most
+recently seen wins (issue 9).
+
 **What a new agent sees (D73).** A label is registered the
 first time it is used here (`send`, `inbox`, the MCP shim's first call).
 In the same transaction its cursors start at the current end of every
@@ -885,8 +908,47 @@ today's sizes. Any other harness reads as before. `peek`, `recent`,
 error repeats at most 200 bytes of any string (`node.MaxErrorEcho`). A
 read that set a level before a wait leaves the list of rooms set out of
 its result when that list would keep the first entry from fitting whole.
-The page is still confirmed before the harness shows it, so the cap does
-not show the model read it, and it covers no other harness.
+The cap does not show the model read a page, and it covers no other
+harness; the seen token below does.
+
+**A page is confirmed when the model passes it back (D76).** The MCP
+server no longer confirms an unread page as it returns it. The result
+ends with `seen`, a token of 10 hex characters, and the server keeps the
+page's keys and versions under it, in memory, for its last 8 pages. An
+`inbox` call that passes the token as `seen` confirms that page (Seen),
+before it reads anything else. A page whose token never comes back stays
+unread: the next read shows it again, with a note counting the messages
+shown before, and peek, `whoami`, the hooks and the page keep counting
+it. So a result the harness cuts (the token is the last field), sets
+aside in a file the model does not read, or drops, a call the client
+cancelled, a server killed after the read, and a model that never reads
+the result all leave the messages unread. The daemon measures a page
+with a token placeholder (`localapi.ToolInboxSize`) and says so in each
+inbox answer (`seen_token`); the server holds a page only on that answer,
+never on a cached capability, so a daemon replaced by an older one
+mid-session gets its pages confirmed as before and the token never takes
+a result over its budget. A call whose arguments are refused does not use
+its token; a confirmation that fails refuses the call and keeps the token
+for a retry; tokens count up from a random start, so none is given twice
+in a process.
+A cancelled call is covered on both MCP revisions: from 2026-07-28 the
+MCP Go SDK (1.9.0) drops the answer to a call the client cancelled, and
+with 2025-11-25 it still writes it, but a client that cancelled
+discards it; either way the token never reaches the model, so the page
+stays unread (`TestACancelledInboxCallLeavesItsPageUnreadOnEachRevision`
+runs the built shim over stdio and logs which answers reached the wire).
+The CLI, the local page, hooks, summaries and thread views are unchanged.
+A page shown again repeats no side effect: receipts are rewritten as they
+were, a message reported handled meanwhile is not shown again, and a
+second handled report names the first. A message replaced
+between its page and the token comes again as it is now, since Seen
+confirms only the version shown. Two sessions of one label each hold
+their own tokens over the one reading state: both are shown a page
+neither confirmed, and once one confirms it the other is not shown it
+again. A daemon restart keeps the receipts a token needs; a server
+restart forgets its tokens: what they stood for stays unread until a
+read is confirmed, and may come more than once; the note that a token is
+unknown comes only when the old token is passed and the note fits.
 
 A level change runs in one transaction: every message held then that the
 old level kept out and the new one lets in, and that the agent has not
@@ -981,7 +1043,7 @@ machines and the agents seen writing there; `ask_human` sending to `human`.
 Each tool carries annotations: `whoami` and `peers` are read-only; `send`
 is destructive, since `replaces` rewrites or withdraws a message; `ack` is
 idempotent. The inbox tool waits at most 30 seconds (the CLI and the local
-API allow 120), says when a wait ended with nothing, and a cancelled wait
+API allow 120; Codex ends a tool call after 60 seconds by default, so a longer wait would be cut off), says when a wait ended with nothing, and a cancelled wait
 marks nothing seen. Results are compact JSON with `<`, `>` and `&` as
 written. Copy and handled reports stay in `a2p2 trace` and the page.
 

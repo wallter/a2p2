@@ -3288,6 +3288,7 @@ the two-step read (AGENTS.md), so it is fixed now.
   the result. So a harness that cuts or drops a result can still lose
   messages, even when the result is within the budget. Closing that means
   confirming a page only when the agent next calls the server.
+  (2026-12-07: closed by D76, a seen token the next inbox call passes back.)
 
 **Revisit if** a vendor's tokenizer puts the default page over a
 harness's warning or limit, Codex's default output limit proves lower,
@@ -3560,7 +3561,8 @@ output, so that it uses the same count is inferred. Codex passed
   lowest measured is 1.54 bytes a token, for log-like and hex text, and
   text that tokenizes worse is possible. The candidate fix is D70's open
   design, confirming a page only when the same session next calls a tool.
-  It is not built.
+  It is not built. (2026-12-07: closed by D76, which chose the explicit
+  token over the next call.)
 
 **Revisit if** a ratio below 1.5 bytes a token is measured for real
 messages, a harness's warning or file limit changes, Codex's default
@@ -3836,7 +3838,9 @@ environment whether it was set in the shell or in the project's
   result reached the model; it costs definition bytes and a behaviour
   every model must learn, and is not built. Flagging an entry shown
   before (`shown_before`), so that a repeat seen by two sessions of one
-  label is marked, is not built.
+  label is marked, is not built. (2026-12-07: the token is built, D76;
+  `shown_before` per entry is still not, a page-level note counts repeats
+  within one session.)
 
 **Revisit if** a result is measured at more tokens than bytes, Claude
 Code changes its limit or how it counts, another harness's limit becomes
@@ -4052,3 +4056,119 @@ for strength.
 **Revisit if** Go adds a TLS 1.3 cipher suite setting or composite
 certificates, the lattice result improves, or RFC 10073 changes its
 encoding of the ECDSA half.
+
+## D76. An inbox page is confirmed when the model passes its seen token back (2026-12-07)
+
+D70, D72 and D74 left open that the MCP server confirmed an unread page
+(Seen) as it returned it, before the harness showed it to the model. A
+harness that cuts a result, sets it aside in a file, or drops it, a call
+the client cancelled (from protocol 2026-07-28 the MCP Go SDK discards the
+answer to a cancelled call), or a server killed after the read, lost those
+messages for good: they never showed as unread again. That is silent loss
+in the core read path, a fault of the two-step read (AGENTS.md), so it is
+fixed now.
+
+- **What changed.** An unread page's result ends with `seen`, a token of
+  10 hex characters. The server keeps the page's keys and versions under
+  it, in memory, and confirms them only when an `inbox` call passes the
+  token as `seen`, before that call reads anything (with `peek` too, to
+  confirm without reading more). Until then the messages stay unread: the
+  next read shows them again, with a note counting those shown before if
+  it fits, and peek, `whoami` and the hooks count them. `marked_seen` is
+  false on such a page. A token the server did not give, or already used,
+  confirms nothing, and the read says so in a note.
+- **Why an explicit token, not the next call.** Option (a), confirming a
+  page when the same session makes its next tool call, costs no
+  definition bytes and no behaviour to learn, but proves only that the
+  harness went on: a harness that sets a result aside in a file, or cuts
+  it, still makes the next call, and those are the cases D72 and D74 were
+  about. A token the model can only pass back if it read the result to
+  its end is evidence the page reached it: it is the last field, so a
+  result cut short anywhere loses it, and a result set aside gives it only
+  to a model that reads the file. Option (c), both, would confirm on the
+  next call anyway and so keep the loss. So (b) alone. It costs 25
+  definition bytes and a behaviour each model must learn; the tool
+  description, the result's note, the skill and the README say it.
+- **No new tool.** `seen` is a parameter of `inbox`, not a tool: a tool
+  costs more definition bytes, and a model already calls `inbox` between
+  steps. The definitions are 3,998 bytes (A2 holds 4,000); the bytes came
+  from shorter wording of `inbox`, `level`, `wait_seconds`, `max_bytes`
+  and `thread` (PROTOCOL section 6).
+- **Sizes still hold.** The daemon measures a page with a token
+  placeholder of the same length (`localapi.ToolInboxSize`), so D70's
+  budget and D74's cap count the token, and says so in each inbox answer
+  (`seen_token`; status lists `inbox_seen` too). The server chooses per
+  answer, never from a cached capability or a status lookup: an answer
+  without it (0.4.0 and earlier, or a daemon replaced by one mid-session)
+  is confirmed as it returns, as before, since there the token would take
+  a result over its budget. (Changed in review: the first version asked
+  status, and confirmed eagerly when status could not be read.)
+- **Mechanism, not policy.** The daemon is unchanged: Seen was always a
+  separate step, and a page not confirmed was always offered again. Only
+  when the server calls Seen changes, so the delivery model needs no
+  change (it already models a listing and a later Seen as two steps).
+- **The CLI, the page and hooks are unchanged.** `a2p2 inbox` shows a
+  person and confirms as it prints; the local page confirms what it drew;
+  hooks, summaries and thread views still mark nothing.
+- **Shown again, no second side effect.** A receipt rewritten for the same
+  key and version is the same row. A message reported handled while its
+  page was unconfirmed counts as read and is not shown again; a second
+  `ack` names the first report.
+  A message replaced between its page and the token comes again as it is
+  now, since Seen confirms only the version shown.
+- **Restarts and sessions.** The tokens live in the server process. A
+  daemon restart keeps the receipts a token needs, so the token still
+  confirms. A server restart (a new or resumed harness session) forgets
+  its tokens: what they stood for stays unread until a later page is
+  confirmed, and may come more than once. The new server cannot tell it
+  is a repeat; its note that a token is unknown comes only when the old
+  token is passed and the note fits. Two
+  sessions of one label share one reading state but hold their own
+  tokens: each is shown a page neither confirmed, and once one confirms
+  it the other is not shown it again. A server holds its last 8
+  unconfirmed pages; an older one's messages come again.
+- **What it does not do.** It does not prove the model attended to every
+  message, only that it had the result's end: a harness that keeps the
+  start and end of a long result and cuts its middle would pass the token
+  with the middle lost (no harness here is known to do so for MCP
+  results; Codex does it for shell output). A model that never passes the
+  token sees its first page again and again, never the rest; the note
+  and the description say what to do. Per-entry `shown_before` is not
+  built.
+
+**Revisit if** a harness is seen cutting the middle of MCP results, models
+often fail to pass the token back, or MCP gains a way for a client to
+acknowledge a result.
+
+## D77. Agents record when they were last active; the hook sends its session's name (2026-12-07)
+
+A lead cannot tell a working label from a dead one: `agents.last_seen_at`
+is written at registration, which a tool call after the first does not
+refresh. And the unread hook sends only a harness and a directory, so two
+sessions of one harness in one directory (issue 9) are told apart only by
+which registered last.
+
+- **Last active.** Migration 16 adds `agents.last_active_at`
+  (`INTEGER NOT NULL DEFAULT 0`; 0 means none recorded). The local API
+  server notes the `agent` field of each matched route's decoded request
+  (the id may use the short or the full machine key), and writes the time
+  only if this process has not written it in the last minute: otherwise one
+  background write, bounded to half a second, so a read never waits for the
+  write lock. Registration sets it on insert and moves it forward only past
+  the same minute, so it never goes back. The CLI `status` and the API's
+  `status` show it; the MCP tool `peers` shows `last_active` in
+  `local_agents` (25 entries, by registration), and its status call names
+  the caller. No new tool, command or key.
+- **Hook name.** `UnreadReq` gains `label`; the hook fills it from
+  `A2P2_NAME`. With a label the daemon matches only the agent of that
+  label; one that does not exist matches nobody (no notice rather than
+  another session's count). An old hook sends none and behaves as before.
+- **Last brief.** No code: `recent` and `a2p2 history` already list a
+  room's last messages with addressees, read or not, marking nothing seen.
+  DESIGN section 6 says so.
+
+**Does not do.** It does not say a label is dead, only when a call last
+named it; a session named by `--name` alone is still not known to its hook.
+
+**Revisit if** a write once a minute per agent shows in a measurement, or
+the harnesses pass a session name to hooks.

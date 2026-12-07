@@ -34,6 +34,7 @@ class MCP:
              "--name", os.environ["TEAM_LABEL"]],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         self.n = 0
+        self.seen = ""  # the last inbox page's token, passed back next call (D76)
         self.rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
                                 "clientInfo": {"name": "fake-harness", "version": "0"}})
         self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
@@ -54,10 +55,15 @@ class MCP:
                 return msg
 
     def tool(self, name, **args):
+        if name == "inbox" and self.seen:
+            args["seen"], self.seen = self.seen, ""
         r = self.rpc("tools/call", {"name": name, "arguments": args})["result"]
         text = r["content"][0]["text"]
         print(f"{name} -> {text}", flush=True)  # the harness's log, as a real one would show
-        return json.loads(text), r.get("isError", False)
+        out = json.loads(text)
+        if name == "inbox" and not r.get("isError") and out.get("seen"):
+            self.seen = out["seen"]
+        return out, r.get("isError", False)
 
     def close(self):
         self.p.stdin.close()

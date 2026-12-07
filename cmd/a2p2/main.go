@@ -803,7 +803,11 @@ func status(c *cmd) error {
 			fmt.Println("  none registered")
 		}
 		for _, a := range st.Agents {
-			fmt.Printf("  %-32s %-8s last seen %s\n", a.ID, a.Harness, a.LastSeen.Local().Format("Jan 02 15:04"))
+			active := "no calls recorded"
+			if !a.LastActive.IsZero() {
+				active = a.LastActive.Local().Format("Jan 02 15:04")
+			}
+			fmt.Printf("  %-32s %-8s last seen %s, last active %s\n", a.ID, a.Harness, a.LastSeen.Local().Format("Jan 02 15:04"), active)
 		}
 		if len(st.Peers) > 0 {
 			fmt.Println("other machines")
