@@ -461,10 +461,14 @@ func localID(id string, st localapi.Status) string {
 }
 
 func (sh *shim) peers(ctx context.Context, _ none) (string, error) {
-	if _, err := sh.agent(ctx, false); err != nil {
+	id, err := sh.agent(ctx, false)
+	if err != nil {
 		return "", err
 	}
-	st, err := sh.status(ctx)
+	// The call names the caller, so a session that only polls peers counts
+	// as active (D77).
+	var st localapi.Status
+	err = sh.c.Call(ctx, "status", localapi.StatusReq{Agent: id}, &st)
 	if err != nil {
 		return "", err
 	}

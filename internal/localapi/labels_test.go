@@ -2,6 +2,7 @@ package localapi
 
 import (
 	"context"
+	"database/sql"
 	"testing"
 	"time"
 
@@ -9,11 +10,12 @@ import (
 )
 
 // Two sessions of one harness in one directory, one with a name: the hook
-// of each finds its own agent when it sends its session's name (issue 9),
-// and with no name it still finds the most recently seen, as before.
+// of each finds its own agent when it sends its session's name (issue 9);
+// with no name it finds the most recently registered, as before.
 func TestHookWithSessionNameFindsItsOwnAgentWhenTwoSessionsShareADirectory(t *testing.T) {
 	a, _ := newPair(t)
 	plain := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Cwd: "/w/shared"}).ID
+	a.ahead(time.Second)
 	named := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "worker2", Cwd: "/w/shared"}).ID
 	sender := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "other", Label: "boss", Cwd: "/w/boss"}).ID
 	call[SendResp](t, a.c, "send", SendReq{Agent: sender, Text: "for plain", To: []string{plain}})
@@ -30,61 +32,138 @@ func TestHookWithSessionNameFindsItsOwnAgentWhenTwoSessionsShareADirectory(t *te
 	if u := got("nobody"); u.Agent != "" {
 		t.Fatalf("a label no agent has must match nobody, got %+v", u)
 	}
+	// A hook with no name follows the most recently registered session.
+	if u := got(""); u.Agent != named {
+		t.Fatalf("hook with no name = %+v, want the most recent, %s", u, named)
+	}
+}
+
+func lastActive(t *testing.T, m *machine, id string) time.Time {
+	t.Helper()
+	for _, ag := range call[Status](t, m.c, "status", Empty{}).Agents {
+		if ag.ID == id {
+			return ag.LastActive
+		}
+	}
+	t.Fatal("agent not listed")
+	return time.Time{}
+}
+
+// waitActive polls until the agent's last-active time is after t: the
+// write is made in the background.
+func waitActive(t *testing.T, m *machine, id string, after time.Time) time.Time {
+	t.Helper()
+	for i := 0; i < 200; i++ {
+		if v := lastActive(t, m, id); v.After(after) {
+			return v
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("last active did not move past %v", after)
+	return time.Time{}
 }
 
 // A call that names an agent records its last-active time, at most once a
-// minute, and status lists it (D77).
+// minute, whether it writes the agent's id with the short or the full
+// machine key; a call that names nobody, or a route that does not exist,
+// records nothing (D77).
 func TestACallNamingAnAgentRecordsLastActiveOncePerMinute(t *testing.T) {
 	a, _ := newPair(t)
-	ctx := context.Background()
 	id := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "w", Cwd: "/w/w"}).ID
-	old := time.Now().Add(-time.Hour)
-	if err := a.st.TouchAgent(ctx, store.Agent{ID: id, Label: "w", Harness: "test", Cwd: "/w/w"}, old); err != nil {
-		t.Fatal(err)
+	r0 := lastActive(t, a, id)
+	if r0.IsZero() {
+		t.Fatal("registration left last active unset")
 	}
-	active := func() time.Time {
-		for _, ag := range call[Status](t, a.c, "status", Empty{}).Agents {
-			if ag.ID == id {
-				return ag.LastActive
-			}
-		}
-		t.Fatal("agent not listed")
-		return time.Time{}
-	}
-	if got := active(); got.After(old.Add(time.Second)) {
-		t.Fatalf("last active %v before any call, want %v", got, old)
-	}
+
+	a.ahead(2 * time.Minute)
 	call[Unread](t, a.c, "unread", UnreadReq{Agent: id})
-	first := active()
-	if time.Since(first) > time.Minute {
-		t.Fatalf("last active %v after a call that names the agent", first)
-	}
-	time.Sleep(5 * time.Millisecond)
+	first := waitActive(t, a, id, r0)
+
+	a.ahead(10 * time.Second)
 	call[Unread](t, a.c, "unread", UnreadReq{Agent: id})
-	if again := active(); !again.Equal(first) {
+	time.Sleep(100 * time.Millisecond)
+	if again := lastActive(t, a, id); !again.Equal(first) {
 		t.Fatalf("a second call within a minute rewrote last active: %v then %v", first, again)
+	}
+
+	a.ahead(2 * time.Minute)
+	full := "w@" + a.id
+	call[Unread](t, a.c, "unread", UnreadReq{Agent: full})
+	second := waitActive(t, a, id, first)
+
+	a.ahead(2 * time.Minute)
+	call[Unread](t, a.c, "unread", UnreadReq{Harness: "test", Cwd: "/w/w"}) // a hook names no agent id
+	time.Sleep(100 * time.Millisecond)
+	if v := lastActive(t, a, id); !v.Equal(second) {
+		t.Fatalf("a hook call moved last active: %v then %v", second, v)
 	}
 }
 
-func TestMarkActiveWritesOnlyWhenOlderThanTheInterval(t *testing.T) {
-	st, err := store.Open(t.TempDir() + "/a2p2.db")
+// Another connection holds the database's write lock: a call from an agent
+// whose last-active time is fresh does not wait for it, and one whose time
+// is stale still returns its answer.
+func TestActivityTrackingNeverWaitsForTheWriteLockOnAFreshRead(t *testing.T) {
+	a, _ := newPair(t)
+	id := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "w", Cwd: "/w/w"}).ID
+	db, err := sql.Open("sqlite", store.FileURI(a.db)+"?_pragma=busy_timeout(5000)")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
-	ctx := context.Background()
-	t0 := time.Now().Truncate(time.Millisecond)
-	if err := st.TouchAgent(ctx, store.Agent{ID: "x", Label: "x"}, t0); err != nil {
+	defer db.Close()
+	conn, err := db.Conn(context.Background())
+	if err != nil {
 		t.Fatal(err)
 	}
-	read := func() time.Time { as, _ := st.Agents(ctx); return as[0].LastActive }
-	st.MarkActive(ctx, "x", t0.Add(30*time.Second), time.Minute)
-	if !read().Equal(t0) {
-		t.Fatalf("written within the interval: %v", read())
+	defer conn.Close()
+	if _, err := conn.ExecContext(context.Background(), `BEGIN IMMEDIATE`); err != nil {
+		t.Fatal(err)
 	}
-	st.MarkActive(ctx, "x", t0.Add(2*time.Minute), time.Minute)
-	if !read().Equal(t0.Add(2 * time.Minute)) {
-		t.Fatalf("not written after the interval: %v", read())
+	locked := true
+	defer func() {
+		if locked {
+			conn.ExecContext(context.Background(), `ROLLBACK`)
+		}
+	}()
+
+	start := time.Now()
+	call[Unread](t, a.c, "unread", UnreadReq{Agent: id})
+	if d := time.Since(start); d > 400*time.Millisecond {
+		t.Fatalf("a fresh read waited %v for the write lock", d)
 	}
-	st.MarkActive(ctx, "nobody", t0.Add(5*time.Minute), time.Minute) // no row, no error
+	a.ahead(2 * time.Minute)
+	start = time.Now()
+	call[Unread](t, a.c, "unread", UnreadReq{Agent: id})
+	if d := time.Since(start); d > 3*time.Second {
+		t.Fatalf("a stale read waited %v for the write lock", d)
+	}
+	if _, err := conn.ExecContext(context.Background(), `ROLLBACK`); err != nil {
+		t.Fatal(err)
+	}
+	locked = false
+	// The write that could not be made is made by the next call.
+	r0 := lastActive(t, a, id)
+	time.Sleep(700 * time.Millisecond)
+	call[Unread](t, a.c, "unread", UnreadReq{Agent: id})
+	waitActive(t, a, id, r0)
+}
+
+// A CLI call acting as the same label registers it again each time: two
+// registrations inside the window leave last active where it was, a third
+// after the window moves it, and register returns what is stored.
+func TestTwoRegistrationsInsideTheWindowLeaveLastActiveAndRegisterReturnsTheStoredValue(t *testing.T) {
+	a, _ := newPair(t)
+	r1 := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "w", Cwd: "/w/w"})
+	a.ahead(10 * time.Second)
+	r2 := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "w", Cwd: "/w/w"})
+	if r1.LastActive.IsZero() || !r2.LastActive.Equal(r1.LastActive) {
+		t.Fatalf("registrations inside the window: %v then %v", r1.LastActive, r2.LastActive)
+	}
+	if v := lastActive(t, a, r1.ID); !v.Equal(r1.LastActive) {
+		t.Fatalf("status shows %v, register returned %v", v, r1.LastActive)
+	}
+	a.ahead(2 * time.Minute)
+	r3 := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "w", Cwd: "/w/w"})
+	if !r3.LastActive.After(r2.LastActive) {
+		t.Fatalf("a registration after the window left %v", r3.LastActive)
+	}
 }

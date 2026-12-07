@@ -17,6 +17,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -98,6 +99,7 @@ const MaybeRemovedText = "this machine may have been removed from this room; ask
 // Surface serves the surfaces of one machine.
 type Surface struct {
 	m       *Machine
+	act     activeMarks
 	r       *Rooms
 	j       *Joiner
 	book    *AddrBook
@@ -605,9 +607,12 @@ func (s *Surface) Register(ctx context.Context, harness, label, cwd string) (sto
 			}
 		}
 	}
-	if err := s.m.st.TouchAgent(ctx, a, now); err != nil {
+	active, err := s.m.st.TouchAgent(ctx, a, now)
+	if err != nil {
 		return store.Agent{}, err
 	}
+	a.LastActive = active
+	s.act.set(a.ID, now)
 	if _, err := s.m.Register(ctx, label); err != nil {
 		return store.Agent{}, err
 	}
@@ -627,14 +632,60 @@ func cleanDir(dir string) string {
 	return filepath.Clean(dir)
 }
 
-// activeEvery is how stale an agent's last-active time may be before a call
-// that names it writes a new one (D77).
-const activeEvery = time.Minute
+// activeMarks remembers, per agent id as stored, when its last-active time
+// was last written by this process, so a call within a minute of that costs
+// no database access at all (D77).
+type activeMarks struct {
+	mu   sync.Mutex
+	at   map[string]time.Time
+	busy chan struct{} // one write at a time; a call that finds it taken skips
+	once sync.Once
+}
 
-// MarkActive records that a call named agent id (D77). It writes at most
-// once a minute per agent, so reading does not cost a write each time.
-func (s *Surface) MarkActive(ctx context.Context, id string) error {
-	return s.m.st.MarkActive(ctx, id, s.m.now(), activeEvery)
+const maxActiveMarks = 1024
+
+func (a *activeMarks) set(id string, t time.Time) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.at == nil || len(a.at) >= maxActiveMarks {
+		a.at = map[string]time.Time{}
+	}
+	a.at[id] = t
+}
+
+// MarkActive records that a call named agent id (D77). A fresh mark in
+// memory ends it at once. Otherwise one write goes out in the background,
+// bounded to a second, so a read never waits for the database's write
+// lock; a failed or skipped write is tried again by the next call. The id
+// may be written with the short or the full machine key.
+func (s *Surface) MarkActive(id string) {
+	label, err := s.label(id)
+	if err != nil {
+		return
+	}
+	id = s.agentID(label, s.m.ID)
+	now := s.m.now()
+	a := &s.act
+	a.once.Do(func() { a.busy = make(chan struct{}, 1) })
+	a.mu.Lock()
+	if last, ok := a.at[id]; ok && now.Sub(last) < store.ActiveEvery {
+		a.mu.Unlock()
+		return
+	}
+	a.mu.Unlock()
+	select {
+	case a.busy <- struct{}{}:
+	default:
+		return
+	}
+	go func() {
+		defer func() { <-a.busy }()
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		if err := s.m.st.MarkActive(ctx, id, now, store.ActiveEvery); err == nil {
+			a.set(id, now)
+		}
+	}()
 }
 
 // Agents lists local agents, most recently seen first.

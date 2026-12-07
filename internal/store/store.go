@@ -382,15 +382,25 @@ type Agent struct {
 	LastActive time.Time `json:"last_active"`
 }
 
+// ActiveEvery is how stale an agent's last-active time may be before a
+// registration or a call that names it writes a new one (D77).
+const ActiveEvery = time.Minute
+
 // TouchAgent registers an agent or refreshes its last-seen time. A new agent
 // starts with an empty inbox: history before it first appeared is not unread.
-func (s *Store) TouchAgent(ctx context.Context, a Agent, now time.Time) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO agents (id, label, harness, cwd, first_seen_at, last_seen_at, last_active_at)
+// Its last-active time is set on insert and moved forward on a later
+// registration only when the stored one is older than ActiveEvery, so
+// registering never moves it backward or rewrites it in a burst. It returns
+// the last-active time as stored.
+func (s *Store) TouchAgent(ctx context.Context, a Agent, now time.Time) (time.Time, error) {
+	var active int64
+	err := s.db.QueryRowContext(ctx, `INSERT INTO agents (id, label, harness, cwd, first_seen_at, last_seen_at, last_active_at)
 		VALUES (?,?,?,?,?,?,?)
 		ON CONFLICT (id) DO UPDATE SET harness = excluded.harness, cwd = excluded.cwd, last_seen_at = excluded.last_seen_at,
-			last_active_at = excluded.last_active_at`,
-		a.ID, a.Label, a.Harness, a.Cwd, ms(now), ms(now), ms(now))
-	return err
+			last_active_at = CASE WHEN last_active_at < excluded.last_active_at - ? THEN excluded.last_active_at ELSE last_active_at END
+		RETURNING last_active_at`,
+		a.ID, a.Label, a.Harness, a.Cwd, ms(now), ms(now), ms(now), ActiveEvery.Milliseconds()).Scan(&active)
+	return fromMS(active), err
 }
 
 // MarkActive records that a call named the agent id (D77), only when the

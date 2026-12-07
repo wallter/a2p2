@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"reflect"
 	"sync"
 	"time"
 
@@ -560,6 +561,9 @@ type (
 		Applies string `json:"applies"`
 	}
 	StatusReq struct {
+		// Agent is the caller, when it is an agent: the call counts as its
+		// activity (D77).
+		Agent string `json:"agent,omitempty"`
 		// ShowNotice: a person is shown this status, so a one-time notice
 		// still to be shown is returned (not recorded as shown).
 		ShowNotice bool `json:"show_notice,omitempty"`
@@ -786,13 +790,35 @@ type apiError struct {
 
 func refusal(msg, code string) apiError { return apiError{msg, code, node.Retryable(code)} }
 
-func handle[Req, Resp any](mux *http.ServeMux, name string, fn func(context.Context, Req) (Resp, error)) {
+// route is the mux a handler is added to, with what it does for a request
+// that names an agent: the call is the agent's activity (D77).
+type route struct {
+	*http.ServeMux
+	active func(agent string)
+}
+
+// agentOf is the value of req's string field Agent, if it has one.
+func agentOf(req any) string {
+	v := reflect.ValueOf(req)
+	if v.Kind() != reflect.Struct {
+		return ""
+	}
+	if f := v.FieldByName("Agent"); f.IsValid() && f.Kind() == reflect.String {
+		return f.String()
+	}
+	return ""
+}
+
+func handle[Req, Resp any](mux *route, name string, fn func(context.Context, Req) (Resp, error)) {
 	mux.HandleFunc("POST /v1/"+name, func(w http.ResponseWriter, r *http.Request) {
 		var req Req
 		body := http.MaxBytesReader(w, r.Body, maxBody)
 		if err := json.NewDecoder(body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
 			writeJSON(w, http.StatusBadRequest, refusal("bad request: "+err.Error(), node.ErrorInvalid))
 			return
+		}
+		if who := agentOf(req); who != "" && mux.active != nil {
+			mux.active(who)
 		}
 		resp, err := fn(r.Context(), req)
 		var ue *node.UserError
@@ -1049,7 +1075,7 @@ func statusNetwork(st node.StatusView) Network {
 
 // Handler serves the local API over s.
 func Handler(s *node.Surface, info Info) http.Handler {
-	mux := http.NewServeMux()
+	mux := &route{http.NewServeMux(), s.MarkActive}
 	if info.Uses == nil {
 		info.Uses = &PersonUses{}
 	}
@@ -1313,32 +1339,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		}
 		return Empty{}, nil
 	})
-	return activity(s, mux)
-}
-
-// activity records that a call named an agent (D77): any call whose body
-// has an "agent" field naming a registered agent. It reads the body, puts
-// it back, and writes at most once a minute per agent. A failure to record
-// never fails the call.
-func activity(s *node.Surface, next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost && r.Body != nil {
-			b, _ := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
-			r.Body = struct {
-				io.Reader
-				io.Closer
-			}{io.MultiReader(bytes.NewReader(b), r.Body), r.Body}
-			if len(b) <= maxBody {
-				var who struct {
-					Agent string `json:"agent"`
-				}
-				if json.Unmarshal(b, &who) == nil && who.Agent != "" {
-					_ = s.MarkActive(r.Context(), who.Agent)
-				}
-			}
-		}
-		next.ServeHTTP(w, r)
-	})
+	return mux.ServeMux
 }
 
 // Client talks to a daemon over its Unix socket.

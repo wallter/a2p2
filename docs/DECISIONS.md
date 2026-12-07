@@ -3852,11 +3852,15 @@ which registered last.
 
 - **Last active.** Migration 16 adds `agents.last_active_at`
   (`INTEGER NOT NULL DEFAULT 0`; 0 means none recorded). The local API
-  server notes the `agent` field of any request body, and writes the time
-  only if the stored one is more than a minute old, so a read costs a write
-  at most once a minute per agent. Registration also sets it. `status`
-  shows it in the CLI and as `last_active` in the MCP tool and the API.
-  No new tool, command or key.
+  server notes the `agent` field of each matched route's decoded request
+  (the id may use the short or the full machine key), and writes the time
+  only if this process has not written it in the last minute: otherwise one
+  background write, bounded to half a second, so a read never waits for the
+  write lock. Registration sets it on insert and moves it forward only past
+  the same minute, so it never goes back. The CLI `status` and the API's
+  `status` show it; the MCP tool `peers` shows `last_active` in
+  `local_agents` (25 entries, by registration), and its status call names
+  the caller. No new tool, command or key.
 - **Hook name.** `UnreadReq` gains `label`; the hook fills it from
   `A2P2_NAME`. With a label the daemon matches only the agent of that
   label; one that does not exist matches nobody (no notice rather than
