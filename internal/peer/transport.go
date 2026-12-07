@@ -2,7 +2,7 @@ package peer
 
 import (
 	"context"
-	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -62,8 +63,11 @@ var (
 
 // selfSigned makes an in-memory certificate for the node key. There is no CA:
 // the certificate is only a container that lets TLS carry the public key, and
-// the key itself is the identity. Validity dates are therefore not checked by
-// either side; they are set wide so ordinary TLS stacks do not choke on them.
+// the key itself is the identity. It is ML-DSA-87, signed by its own key,
+// which also signs the handshake; its one URI names the P-384 half
+// (a2p2:p384:<hex>), so that both halves, and so the node id, come from the
+// connection (PROTOCOL section 0). Validity dates are not checked by either
+// side; they are set wide so ordinary TLS stacks do not choke on them.
 func selfSigned(id *Identity) (tls.Certificate, error) {
 	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 120))
 	if err != nil {
@@ -78,11 +82,17 @@ func selfSigned(id *Identity) (tls.Certificate, error) {
 		KeyUsage:     x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
 	}
-	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, id.Key.Public(), id.Key)
+	u, err := url.Parse(p384URIPrefix + hex.EncodeToString(id.Key.Public().P384Bytes()))
 	if err != nil {
 		return tls.Certificate{}, err
 	}
-	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: id.Key}, nil
+	tmpl.URIs = []*url.URL{u}
+	ml := id.Key.MLDSA()
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, ml.Public(), ml)
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: ml}, nil
 }
 
 // Intercepted is the certificate check's refusal when the far end is not
@@ -134,8 +144,9 @@ func issuerText(c *x509.Certificate) string {
 	return node.EscapeDisplay(s)
 }
 
-// certNode checks that the peer presented exactly one self-signed Ed25519
-// certificate whose CN is its own public key, and returns that node id.
+// certNode checks that the peer presented exactly one self-signed
+// ML-DSA-87 certificate naming one P-384 key, whose CN is the node id of
+// the two keys, and returns that node id.
 // crypto/tls has already checked, separately, that the peer holds the private
 // key (the CertificateVerify signature), so a valid result here proves the
 // peer is that node. What is accepted is ownCert's rule alone; a refusal is
@@ -161,14 +172,17 @@ func ownCert(rawCerts [][]byte) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("peer: bad certificate: %w", err)
 	}
-	pub, ok := c.PublicKey.(ed25519.PublicKey)
-	if !ok {
-		return "", errors.New("peer: certificate key is not Ed25519")
+	key, err := certKey(c)
+	if err != nil {
+		return "", err
+	}
+	if c.SignatureAlgorithm != x509.MLDSA87 {
+		return "", errors.New("peer: certificate is not signed with ML-DSA-87")
 	}
 	if err := c.CheckSignature(c.SignatureAlgorithm, c.RawTBSCertificate, c.Signature); err != nil {
 		return "", errors.New("peer: certificate is not self-signed by its key")
 	}
-	id := hex.EncodeToString(pub)
+	id := key.NodeID()
 	if c.Subject.CommonName != id {
 		return "", errors.New("peer: certificate CN does not match its key")
 	}
@@ -189,7 +203,7 @@ func resigned(rawCerts [][]byte) *Intercepted {
 	if err != nil || !core.ValidNode(c.Subject.CommonName) {
 		return nil
 	}
-	if _, ok := c.PublicKey.(ed25519.PublicKey); ok && len(rawCerts) == 1 &&
+	if _, ok := c.PublicKey.(*mldsa.PublicKey); ok && len(rawCerts) == 1 &&
 		c.CheckSignature(c.SignatureAlgorithm, c.RawTBSCertificate, c.Signature) == nil {
 		return nil
 	}
@@ -208,8 +222,8 @@ func validAddr(a string) bool {
 
 // ---- server ----
 
-// Serve accepts peer connections on ln until ctx ends: /p/v2/join and
-// /p/v2/pull, both answered by h.
+// Serve accepts peer connections on ln until ctx ends: /p/v3/join and
+// /p/v3/pull, both answered by h.
 func Serve(ctx context.Context, ln net.Listener, id *Identity, h Handler) error {
 	cert, err := selfSigned(id)
 	if err != nil {
@@ -217,13 +231,17 @@ func Serve(ctx context.Context, ln net.Listener, id *Identity, h Handler) error 
 		return err
 	}
 	mux := http.NewServeMux()
-	mux.Handle("POST "+pathJoinV2, joinV2Route(h))
-	mux.Handle("POST "+pathPullV2, newPullServer(ctx, h))
+	join := joinV3Route(h)
+	if kl, ok := h.(KeyLearner); ok {
+		join = learnKey(kl, join)
+	}
+	mux.Handle("POST "+pathJoinV3, join)
+	mux.Handle("POST "+pathPullV3, newPullServer(ctx, h))
 	if d, ok := h.(DialBackHandler); ok { // PROTOCOL 4.7; without it, 404 as on an older machine
-		mux.Handle("POST "+pathDialBackV2, dialBackRoute(d))
+		mux.Handle("POST "+pathDialBackV3, dialBackRoute(d))
 	}
 	if fh, ok := h.(FileHandler); ok {
-		mux.Handle(pathFileV2, fileRoute(fh)) // GET and PUT, with their own limits (PROTOCOL 10.3)
+		mux.Handle(pathFileV3, fileRoute(fh)) // GET and PUT, with their own limits (PROTOCOL 10.3)
 	}
 	protos := new(http.Protocols)
 	protos.SetHTTP1(true) // the join exchange: HTTP/1.1, one request per connection
@@ -300,22 +318,33 @@ func Serve(ctx context.Context, ln net.Listener, id *Identity, h Handler) error 
 // well-formed node certificate. Whether that node may do anything is
 // decided by internal/node.
 func serverTLS(cert tls.Certificate) *tls.Config {
-	return &tls.Config{
-		MinVersion:   tls.VersionTLS13,
-		Certificates: []tls.Certificate{cert},
-		ClientAuth:   tls.RequireAnyClientCert,
-		// HTTP/2 for pulls, HTTP/1.1 for joins.
-		NextProtos: []string{"h2", "http/1.1"},
-		// A resumed session presents no certificate of its own. No a2p2
-		// client resumes one; a client that tries gets a full handshake.
-		SessionTicketsDisabled: true,
-		// Called before crypto/tls checks the client's signature, so it
-		// only checks the form; the pool is chosen after the handshake.
-		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
-			_, err := certNode(raw)
-			return err
-		},
+	cfg := linkTLS()
+	cfg.Certificates = []tls.Certificate{cert}
+	cfg.ClientAuth = tls.RequireAnyClientCert
+	// HTTP/2 for pulls, HTTP/1.1 for joins.
+	cfg.NextProtos = []string{"h2", "http/1.1"}
+	// A resumed session presents no certificate of its own. No a2p2
+	// client resumes one; a client that tries gets a full handshake.
+	cfg.SessionTicketsDisabled = true
+	// Called before crypto/tls checks the client's signature, so it
+	// only checks the form; the pool is chosen after the handshake.
+	cfg.VerifyPeerCertificate = func(raw [][]byte, _ [][]*x509.Certificate) error {
+		_, err := certNode(raw)
+		return err
 	}
+	return cfg
+}
+
+// clientTLS is a dialling side's configuration: cert presented, and the
+// server's certificate checked by check (certNode's form, then the
+// caller's pin) inside the handshake, before any request byte is written.
+// There is no CA, so chain verification is replaced by that check.
+func clientTLS(cert tls.Certificate, check func(raw [][]byte) error) *tls.Config {
+	cfg := linkTLS()
+	cfg.Certificates = []tls.Certificate{cert}
+	cfg.InsecureSkipVerify = true
+	cfg.VerifyPeerCertificate = func(raw [][]byte, _ [][]*x509.Certificate) error { return check(raw) }
+	return cfg
 }
 
 // MemberHandler, if the handler has it, says whether a key is now a
@@ -598,14 +627,10 @@ func (l *limitListener) isMember(key string, deadline time.Time) (member, ok boo
 
 // connNode is the key a finished handshake proved.
 func connNode(cs tls.ConnectionState) string {
-	if len(cs.PeerCertificates) == 0 {
-		return ""
+	if k := PeerKey(cs); k != nil {
+		return k.NodeID()
 	}
-	pub, ok := cs.PeerCertificates[0].PublicKey.(ed25519.PublicKey)
-	if !ok {
-		return ""
-	}
-	return hex.EncodeToString(pub)
+	return ""
 }
 
 // unsource gives back c's slot of each of its source's groups; l.mu is
@@ -828,14 +853,10 @@ func strangerRequest(r *http.Request) bool {
 // requestNode is the authenticated node id: the key in the TLS client
 // certificate that certNode accepted. Nothing in the request can change it.
 func requestNode(r *http.Request) string {
-	if r.TLS == nil || len(r.TLS.PeerCertificates) == 0 {
+	if r.TLS == nil {
 		return ""
 	}
-	pub, ok := r.TLS.PeerCertificates[0].PublicKey.(ed25519.PublicKey)
-	if !ok {
-		return ""
-	}
-	return hex.EncodeToString(pub)
+	return connNode(*r.TLS)
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -887,20 +908,20 @@ func guard(lims limiters, next http.Handler, in func(from, local string)) http.H
 		}
 		sw := &statusWriter{ResponseWriter: w, code: http.StatusOK}
 		switch {
-		case from == "" && r.URL.Path == pathPullV2:
+		case from == "" && r.URL.Path == pathPullV3:
 			pullRefuse(sw, &node.PullError{Status: http.StatusForbidden, Code: node.CodeNotMember})
 		case from == "": // unreachable with RequireAnyClientCert; refuse rather than trust
 			http.Error(sw, "no client identity", http.StatusForbidden)
 		case busy: // a second request at once on a stranger's connection, refused before its body is read
-			if r.URL.Path == pathPullV2 {
+			if r.URL.Path == pathPullV3 {
 				pullRefuse(sw, &node.PullError{Status: http.StatusTooManyRequests, Code: node.CodeRateLimited,
 					Detail: "concurrent", RetryAfter: time.Second})
 			} else {
 				w.Header().Set("Retry-After", "1")
 				http.Error(sw, "one request at a time", http.StatusTooManyRequests)
 			}
-		case r.URL.Path != pathJoinV2 && !isFileRoute(r.URL.Path) && !lim.allow(from): // join: by source address; files: their own bucket
-			if r.URL.Path == pathPullV2 { // the pull exchange's refusals are its own (PROTOCOL 4.5)
+		case r.URL.Path != pathJoinV3 && !isFileRoute(r.URL.Path) && !lim.allow(from): // join: by source address; files: their own bucket
+			if r.URL.Path == pathPullV3 { // the pull exchange's refusals are its own (PROTOCOL 4.5)
 				pullRefuse(sw, &node.PullError{Status: http.StatusTooManyRequests, Code: node.CodeRateLimited,
 					RetryAfter: time.Second})
 			} else {

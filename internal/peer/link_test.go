@@ -1,0 +1,324 @@
+package peer
+
+import (
+	"bytes"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"errors"
+	"math/big"
+	"net"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/wallter/a2p2/internal/core"
+)
+
+// mustCert is id's own machine certificate.
+func mustCert(t *testing.T, id *Identity) tls.Certificate {
+	t.Helper()
+	c, err := selfSigned(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// machineCert is an ML-DSA-87 certificate signed by id's key with the
+// given CN (empty: id's node id) and URI (empty: id's P-384 key; "-": none).
+func machineCert(t *testing.T, id *Identity, cn, uri string) tls.Certificate {
+	t.Helper()
+	if cn == "" {
+		cn = id.NodeID()
+	}
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: cn},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour)}
+	switch uri {
+	case "":
+		uri = p384URIPrefix + hexOf(id.Key.Public().P384Bytes())
+		fallthrough
+	default:
+		u, err := url.Parse(uri)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tmpl.URIs = []*url.URL{u}
+	case "-":
+	}
+	ml := id.Key.MLDSA()
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, ml.Public(), ml)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: ml}
+}
+
+func hexOf(b []byte) string {
+	const digits = "0123456789abcdef"
+	out := make([]byte, 2*len(b))
+	for i, x := range b {
+		out[2*i], out[2*i+1] = digits[x>>4], digits[x&15]
+	}
+	return string(out)
+}
+
+// handshake dials addr with cfg and returns the finished state.
+func handshake(t *testing.T, addr string, cfg *tls.Config) (tls.ConnectionState, error) {
+	t.Helper()
+	raw, err := net.DialTimeout("tcp", addr, 3*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	_ = raw.SetDeadline(time.Now().Add(5 * time.Second))
+	c := tls.Client(raw, cfg)
+	if err := c.Handshake(); err != nil {
+		return tls.ConnectionState{}, err
+	}
+	// A TLS 1.3 server reports a refused client certificate only on the
+	// first read.
+	_, _ = c.Write([]byte("GET / HTTP/1.1\r\nHost: x\r\n\r\n"))
+	if _, err := c.Read(make([]byte, 1)); err != nil && !errors.Is(err, os.ErrDeadlineExceeded) &&
+		(strings.Contains(err.Error(), "certificate") || strings.Contains(err.Error(), "handshake")) {
+		return tls.ConnectionState{}, err
+	}
+	return c.ConnectionState(), nil
+}
+
+// A real a2p2 handshake negotiates exactly TLS 1.3, AES-256-GCM and
+// SecP384r1MLKEM1024, and proves the server's composite key. If a Go
+// release stops honouring the cipher-suite override this fails loudly:
+// the link would otherwise quietly use AES-128-GCM.
+// Requirements: D75 (CNSA 2.0 suite on the peer link)
+func TestTheLinkNegotiatesAES256AndTheHybridKEM(t *testing.T) {
+	if len(defaultCipherSuitesTLS13) != 1 || defaultCipherSuitesTLS13[0] != tls.TLS_AES_256_GCM_SHA384 ||
+		len(defaultCipherSuitesTLS13NoAES) != 1 || defaultCipherSuitesTLS13NoAES[0] != tls.TLS_AES_256_GCM_SHA384 {
+		t.Fatalf("crypto/tls defaults not overridden: %v %v", defaultCipherSuitesTLS13, defaultCipherSuitesTLS13NoAES)
+	}
+	srv := newID(t)
+	addr := serve(t, srv, &countH{}, nil)
+	cli := newID(t)
+	var proven string
+	cfg := clientTLS(mustCert(t, cli), func(raw [][]byte) error {
+		n, err := certNode(raw)
+		proven = n
+		return err
+	})
+	cs, err := handshake(t, addr, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cs.Version != tls.VersionTLS13 || cs.CipherSuite != tls.TLS_AES_256_GCM_SHA384 || cs.CurveID != tls.SecP384r1MLKEM1024 {
+		t.Fatalf("negotiated version %x, %s, %s; want TLS 1.3, TLS_AES_256_GCM_SHA384, SecP384r1MLKEM1024",
+			cs.Version, tls.CipherSuiteName(cs.CipherSuite), cs.CurveID)
+	}
+	if proven != srv.NodeID() || !PeerKey(cs).Equal(srv.Key.Public()) {
+		t.Fatal("the server's composite key was not proven")
+	}
+	// A client with Go's defaults (every suite and group it offers) still
+	// gets only AES-256-GCM and the hybrid group from an a2p2 server.
+	plain := &tls.Config{InsecureSkipVerify: true, Certificates: []tls.Certificate{mustCert(t, newID(t))}}
+	cs, err = handshake(t, addr, plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cs.CipherSuite != tls.TLS_AES_256_GCM_SHA384 || cs.CurveID != tls.SecP384r1MLKEM1024 {
+		t.Fatalf("a default client got %s and %s", tls.CipherSuiteName(cs.CipherSuite), cs.CurveID)
+	}
+	// checkLink refuses anything else, whichever side negotiated it.
+	for name, bad := range map[string]tls.ConnectionState{
+		"AES-128-GCM": {Version: tls.VersionTLS13, CipherSuite: tls.TLS_AES_128_GCM_SHA256, CurveID: tls.SecP384r1MLKEM1024},
+		"ChaCha20":    {Version: tls.VersionTLS13, CipherSuite: tls.TLS_CHACHA20_POLY1305_SHA256, CurveID: tls.SecP384r1MLKEM1024},
+		"X25519":      {Version: tls.VersionTLS13, CipherSuite: tls.TLS_AES_256_GCM_SHA384, CurveID: tls.X25519},
+		"TLS 1.2":     {Version: tls.VersionTLS12, CipherSuite: tls.TLS_AES_256_GCM_SHA384, CurveID: tls.SecP384r1MLKEM1024},
+	} {
+		if checkLink(bad) == nil {
+			t.Errorf("checkLink accepted %s", name)
+		}
+	}
+}
+
+// Both ends offer and accept SecP384r1MLKEM1024 only: a peer that offers
+// only a classical or another hybrid group gets no handshake, as client or
+// as server.
+// Requirements: D75 (owner decision 2)
+func TestAPeerOfferingOnlyX25519IsRefused(t *testing.T) {
+	addr := serve(t, newID(t), &countH{}, nil)
+	for _, groups := range [][]tls.CurveID{{tls.X25519}, {tls.X25519MLKEM768}, {tls.CurveP384}, {tls.SecP256r1MLKEM768}} {
+		cfg := &tls.Config{InsecureSkipVerify: true, Certificates: []tls.Certificate{mustCert(t, newID(t))},
+			CurvePreferences: groups, MinVersion: tls.VersionTLS13}
+		if _, err := handshake(t, addr, cfg); err == nil {
+			t.Errorf("a client offering only %v was served", groups)
+		}
+	}
+	// A server that offers only X25519 is refused by an a2p2 client.
+	srvID := newID(t)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	scfg := &tls.Config{Certificates: []tls.Certificate{mustCert(t, srvID)}, CurvePreferences: []tls.CurveID{tls.X25519},
+		ClientAuth: tls.RequireAnyClientCert}
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() { defer c.Close(); _ = tls.Server(c, scfg).Handshake() }()
+		}
+	}()
+	cfg := clientTLS(mustCert(t, newID(t)), func(raw [][]byte) error { _, err := certNode(raw); return err })
+	if _, err := handshake(t, ln.Addr().String(), cfg); err == nil {
+		t.Fatal("an a2p2 client completed a handshake with an X25519-only server")
+	}
+}
+
+// An Ed25519 certificate (the identity of wire version 2) is refused, as
+// a client's and as a server's, and so is any certificate whose two keys
+// are not those of its CN.
+// Requirements: D75 (owner decision 3), T7
+func TestAnEd25519PeerCertificateIsRefused(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edCert := certFor(t, pub, priv, hexOf(pub))
+	if _, err := certNode(edCert.Certificate); err == nil {
+		t.Fatal("certNode accepted an Ed25519 certificate")
+	}
+	// As a client.
+	h := &countH{}
+	addr := serve(t, newID(t), h, nil)
+	c := rawClient(edCert)
+	if code, err := post(c, addr, pathPullV3, string(mustBody(t, opening()))); err == nil {
+		t.Fatalf("an Ed25519 client was served: %d", code)
+	}
+	if h.calls.Load() != 0 {
+		t.Fatal("an Ed25519 client reached the handler")
+	}
+	// As a server.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	scfg := &tls.Config{Certificates: []tls.Certificate{edCert}, ClientAuth: tls.RequireAnyClientCert}
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() { defer c.Close(); _ = tls.Server(c, scfg).Handshake() }()
+		}
+	}()
+	cfg := clientTLS(mustCert(t, newID(t)), func(raw [][]byte) error { _, err := certNode(raw); return err })
+	if _, err := handshake(t, ln.Addr().String(), cfg); err == nil {
+		t.Fatal("an a2p2 client accepted an Ed25519 server")
+	}
+	// Forms of a machine certificate that are not one.
+	id, other := newID(t), newID(t)
+	for name, cert := range map[string]tls.Certificate{
+		"CN of another node":    machineCert(t, id, other.NodeID(), ""),
+		"no P-384 key":          machineCert(t, id, "", "-"),
+		"another P-384 key":     machineCert(t, id, "", p384URIPrefix+hexOf(other.Key.Public().P384Bytes())),
+		"P-384 key in capitals": machineCert(t, id, "", p384URIPrefix+strings.ToUpper(hexOf(id.Key.Public().P384Bytes()))),
+		"P-384 key not a point": machineCert(t, id, "", p384URIPrefix+"04"+strings.Repeat("00", 96)),
+	} {
+		if _, err := certNode(cert.Certificate); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if got, err := certNode(mustCert(t, id).Certificate); err != nil || got != id.NodeID() {
+		t.Fatalf("own certificate: %s %v", got, err)
+	}
+}
+
+// The node id a connection proves is the hash of both halves of the key:
+// the certificate's ML-DSA-87 key and the P-384 key it names.
+// Requirements: T2, D75
+func TestTheConnectionProvesBothHalvesOfTheKey(t *testing.T) {
+	id := newID(t)
+	cert := mustCert(t, id)
+	c, err := x509.ParseCertificate(cert.Certificate[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	k, err := certKey(c)
+	if err != nil || !k.Equal(id.Key.Public()) || k.NodeID() != id.NodeID() {
+		t.Fatalf("certKey: %v", err)
+	}
+	if want, _ := core.NodeIDOf(id.Key.Public().MLDSABytes(), id.Key.Public().P384Bytes()); want != id.NodeID() {
+		t.Fatal("node id is not the hash of both halves")
+	}
+}
+
+// A home made by a2p2 0.4 or earlier is refused with a message saying
+// what to do, and nothing in it is changed or deleted.
+// Requirements: D75 (default 8)
+func TestAHomeFromVersion04IsRefusedWithAClearMessage(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "identity.key")
+	old := []byte(strings.Repeat("ab", 32) + "\n") // an Ed25519 seed in hex, as 0.4 wrote it
+	if err := os.WriteFile(path, old, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := LoadIdentity(dir)
+	if !errors.Is(err, ErrOldHome) {
+		t.Fatalf("got %v, want ErrOldHome", err)
+	}
+	for _, want := range []string{"0.4 or earlier", "move the home aside", "nothing in it was changed"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("message lacks %q: %s", want, err)
+		}
+	}
+	if b, _ := os.ReadFile(path); !bytes.Equal(b, old) {
+		t.Fatal("the old key file was changed")
+	}
+	// A database without a key is not given a new key either.
+	dir2 := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir2, "a2p2.db"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadIdentity(dir2); !errors.Is(err, ErrOldHome) {
+		t.Fatalf("database without key: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir2, "identity.key")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("a key was made beside an old database")
+	}
+}
+
+// The key file is version 3's: a header line and the 80-byte private key
+// in hex, mode 0600, and it loads to the same node id.
+func TestTheIdentityFileHoldsBothHalvesPrivately(t *testing.T) {
+	dir := t.TempDir()
+	a, err := LoadIdentity(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "identity.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	if len(lines) != 2 || lines[0] != identityHeader || len(lines[1]) != 2*core.PrivateKeySize {
+		t.Fatalf("file form: %d lines", len(lines))
+	}
+	if c, err := LoadIdentity(dir); err != nil || c.NodeID() != a.NodeID() {
+		t.Fatalf("reload: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "identity.key"), []byte(identityHeader+"\nzz\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadIdentity(dir); err == nil || errors.Is(err, ErrOldHome) {
+		t.Fatalf("a damaged key: %v", err)
+	}
+}

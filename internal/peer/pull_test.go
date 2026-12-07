@@ -421,7 +421,7 @@ func rawPost(t *testing.T, from *Identity, to *pm, body []byte, size int64) (int
 	if size >= 0 {
 		rd = io.LimitReader(zeros{}, size)
 	}
-	req, err := http.NewRequestWithContext(bg, http.MethodPost, "https://"+to.addr+pathPullV2, rd)
+	req, err := http.NewRequestWithContext(bg, http.MethodPost, "https://"+to.addr+pathPullV3, rd)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -472,7 +472,7 @@ func rawBurst(t *testing.T, from *Identity, to *pm, body []byte, n int) (int, []
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			req, err := http.NewRequestWithContext(bg, http.MethodPost, "https://"+to.addr+pathPullV2, bytes.NewReader(body))
+			req, err := http.NewRequestWithContext(bg, http.MethodPost, "https://"+to.addr+pathPullV3, bytes.NewReader(body))
 			if err != nil {
 				return
 			}

@@ -1,7 +1,7 @@
 package peer
 
 // The file route (PROTOCOL 10.3, 10.5): GET and PUT
-// /p/v2/file/<room>/<message>/<sha256> over the pinned mutual TLS of the
+// /p/v3/file/<room>/<message>/<sha256> over the pinned mutual TLS of the
 // pull exchange. The requesting machine is the TLS peer key; every
 // decision is the node's (node.Files). Its limits are separate from the
 // pull route's so files never delay pulls.
@@ -22,7 +22,7 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-const pathFileV2 = "/p/v2/file/"
+const pathFileV3 = "/p/v3/file/"
 
 // FileHandler is what the file route needs from the node (node.Files).
 type FileHandler interface {
@@ -35,7 +35,7 @@ type FileHandler interface {
 var fileDeadline = core.FileResponseMax + 5*time.Second
 
 // fileRoute serves the file route with h.
-func isFileRoute(p string) bool { return strings.HasPrefix(p, pathFileV2) }
+func isFileRoute(p string) bool { return strings.HasPrefix(p, pathFileV3) }
 
 // File requests are admitted by their own bucket per machine, so file
 // traffic never spends the pull exchange's (B7).
@@ -62,7 +62,7 @@ func fileRoute(h FileHandler) http.Handler {
 				pullRefuse(w, &node.PullError{Status: http.StatusRequestedRangeNotSatisfiable, Code: node.CodeBadRange})
 				return
 			}
-			serveGet(w, r, h, from, node.FileGet{Room: room, Msg: msg, SHA256: sha, Offset: off})
+			serveGet(w, r, h, from, node.FileGet{Room: room, Msg: msg, SHA384: sha, Offset: off})
 		case http.MethodPut:
 			if !ok {
 				pullRefuse(w, node.ErrNotHeldFile)
@@ -73,7 +73,7 @@ func fileRoute(h FileHandler) http.Handler {
 				pullRefuse(w, node.ErrNotHeldFile)
 				return
 			}
-			have, err := h.ServePut(r.Context(), from, node.FilePut{Room: room, Msg: msg, SHA256: sha, Offset: n, Length: m - n + 1, Total: total},
+			have, err := h.ServePut(r.Context(), from, node.FilePut{Room: room, Msg: msg, SHA384: sha, Offset: n, Length: m - n + 1, Total: total},
 				http.MaxBytesReader(w, r.Body, m-n+1))
 			if err != nil {
 				refuseFile(w, err)
@@ -156,14 +156,14 @@ func refuseFile(w http.ResponseWriter, err error) {
 	pullRefuse(w, &node.PullError{Status: http.StatusServiceUnavailable, Code: node.CodeUnavailable, RetryAfter: time.Second})
 }
 
-// filePath splits /p/v2/file/<room>/<msg>/<sha256>.
+// filePath splits /p/v3/file/<room>/<msg>/<sha256>.
 func filePath(p string) (room, msg, sha string, ok bool) {
-	rest, found := strings.CutPrefix(p, pathFileV2)
+	rest, found := strings.CutPrefix(p, pathFileV3)
 	if !found {
 		return "", "", "", false
 	}
 	parts := strings.Split(rest, "/")
-	if len(parts) != 3 || !core.ValidRoom(parts[0]) || len(parts[1]) != 32 || !isHex(parts[1]) || !core.ValidSHA256(parts[2]) {
+	if len(parts) != 3 || !core.ValidRoom(parts[0]) || len(parts[1]) != 32 || !isHex(parts[1]) || !core.ValidSHA384(parts[2]) {
 		return "", "", "", false
 	}
 	return parts[0], parts[1], parts[2], true
@@ -285,7 +285,7 @@ func (c *FileClient) do(ctx context.Context, peer, method, path string, hdr http
 	return nil, lastErr
 }
 
-func filePathOf(room, msg, sha string) string { return pathFileV2 + room + "/" + msg + "/" + sha }
+func filePathOf(room, msg, sha string) string { return pathFileV3 + room + "/" + msg + "/" + sha }
 
 // GetFile asks peer for the bytes of q from q.Offset. A body returned is
 // the caller's to close; its length is checked by the node.
@@ -295,7 +295,7 @@ func (c *FileClient) GetFile(ctx context.Context, peer string, q node.FileGet) (
 	if q.Offset > 0 {
 		hdr.Set("Range", "bytes="+core.FormatOffset(q.Offset)+"-")
 	}
-	resp, err := c.do(ctx, peer, http.MethodGet, filePathOf(q.Room, q.Msg, q.SHA256), hdr, nil, 0)
+	resp, err := c.do(ctx, peer, http.MethodGet, filePathOf(q.Room, q.Msg, q.SHA384), hdr, nil, 0)
 	if err != nil {
 		cancel()
 		return nil, err
@@ -358,7 +358,7 @@ func (c *FileClient) PutFile(ctx context.Context, peer string, q node.FilePut, b
 	hdr := http.Header{}
 	hdr.Set("Content-Type", "application/octet-stream")
 	hdr.Set("Content-Range", "bytes "+core.FormatOffset(q.Offset)+"-"+core.FormatOffset(q.Offset+q.Length-1)+"/"+core.FormatOffset(q.Total))
-	resp, err := c.do(ctx, peer, http.MethodPut, filePathOf(q.Room, q.Msg, q.SHA256), hdr, func() io.Reader { return body }, q.Length)
+	resp, err := c.do(ctx, peer, http.MethodPut, filePathOf(q.Room, q.Msg, q.SHA384), hdr, func() io.Reader { return body }, q.Length)
 	if err != nil {
 		return 0, 0, err
 	}

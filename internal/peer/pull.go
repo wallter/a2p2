@@ -1,7 +1,7 @@
 package peer
 
-// POST /p/v2/pull (PROTOCOL section 4): the pull exchange on the
-// peer listener, beside /p/v2/join. The requester's node id comes from
+// POST /p/v3/pull (PROTOCOL section 4): the pull exchange on the
+// peer listener, beside /p/v3/join. The requester's node id comes from
 // the TLS certificate only; the body is size-checked before it is read and
 // strict JSON (checked by internal/node); the per-peer rate and concurrency
 // limits and the deadlines are those of 4.6; refusals carry the statuses
@@ -13,7 +13,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -31,7 +30,7 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-const pathPullV2 = "/p/v2/pull"
+const pathPullV3 = "/p/v3/pull"
 
 // Limits and deadlines of PROTOCOL 4.6. Variables so tests can
 // shorten them.
@@ -54,7 +53,7 @@ var (
 	pullPeerDialBurst = 4.0
 )
 
-// PullHandler serves the pull exchange (node.Exchange) on /p/v2/pull.
+// PullHandler serves the pull exchange (node.Exchange) on /p/v3/pull.
 type PullHandler interface {
 	Serve(ctx context.Context, from string, q *node.PullRequest) (*node.PullResponse, error)
 }
@@ -298,24 +297,18 @@ func (c *PullClient) client(peer string) *http.Client {
 			break
 		}
 	}
-	cfg := &tls.Config{
-		MinVersion:   tls.VersionTLS13,
-		Certificates: []tls.Certificate{c.cert},
-		// As in Transport.client: no CA, so chain verification is replaced
-		// by the check of the key itself, inside the handshake, before any
-		// request byte is written.
-		InsecureSkipVerify: true,
-		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
-			got, err := certNode(raw)
-			if err != nil {
-				return err
-			}
-			if got != peer {
-				return fmt.Errorf("peer: expected node %s, server is %s", core.ShortNode(peer), core.ShortNode(got))
-			}
-			return nil
-		},
-	}
+	// No CA, so chain verification is replaced by the check of the key
+	// itself, inside the handshake, before any request byte is written.
+	cfg := clientTLS(c.cert, func(raw [][]byte) error {
+		got, err := certNode(raw)
+		if err != nil {
+			return err
+		}
+		if got != peer {
+			return fmt.Errorf("peer: expected node %s, server is %s", core.ShortNode(peer), core.ShortNode(got))
+		}
+		return nil
+	})
 	protos := new(http.Protocols)
 	protos.SetHTTP2(true)
 	dialer := &net.Dialer{Timeout: dialTimeout, KeepAlive: 30 * time.Second}
@@ -464,7 +457,7 @@ func (c *PullClient) Pull(ctx context.Context, peer string, req *node.PullReques
 			}
 		}
 		tried = true
-		u := url.URL{Scheme: "https", Host: addr, Path: pathPullV2}
+		u := url.URL{Scheme: "https", Host: addr, Path: pathPullV3}
 		hr, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(payload))
 		if err != nil {
 			continue

@@ -145,7 +145,7 @@ func TestTheDialRefusesAnAddressTheRuleRefusesForAnyRequest(t *testing.T) {
 	}
 	cl := NewPullClient(newID(t), book)
 	t.Cleanup(cl.Close)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://"+addr+pathPullV2, bytes.NewReader(nil))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://"+addr+pathPullV3, bytes.NewReader(nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +184,7 @@ func TestTheDialRefusesARefusedNameBeforeItChargesTheBudgets(t *testing.T) {
 		t.Error("a refused name was looked up")
 		return nil, errors.New("no lookups in this test")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://"+name+pathPullV2, bytes.NewReader(nil))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://"+name+pathPullV3, bytes.NewReader(nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +232,7 @@ func TestAVerifiedNameIsChargedToTheDialBudgets(t *testing.T) {
 			break
 		}
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://"+name+pathPullV2, bytes.NewReader(nil))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://"+name+pathPullV3, bytes.NewReader(nil))
 	if err != nil {
 		t.Fatal(err)
 	}

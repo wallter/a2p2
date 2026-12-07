@@ -4,34 +4,52 @@
 package peer
 
 import (
-	"crypto/ed25519"
-	"crypto/rand"
+	"bytes"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+
+	"github.com/wallter/a2p2/internal/core"
 )
 
-// Identity is a node's long-lived Ed25519 key. The node id is the public key.
+// Identity is a node's long-lived composite key: ML-DSA-87 and ECDSA
+// P-384 (PROTOCOL section 0). The node id is the hash of both public keys.
 type Identity struct {
-	Key ed25519.PrivateKey
+	Key *core.PrivateKey
 }
 
-// NodeID is the lowercase hex public key (64 characters).
-func (i *Identity) NodeID() string {
-	return hex.EncodeToString(i.Key.Public().(ed25519.PublicKey))
-}
+// NodeID is the node id: 64 lowercase hex.
+func (i *Identity) NodeID() string { return i.Key.NodeID() }
+
+// identityHeader is the first line of a version 3 identity file; the second
+// is the hex of core.PrivateKey.Bytes (160 characters).
+const identityHeader = "a2p2 identity v3"
+
+// ErrOldHome is LoadIdentity's refusal of a home made by a2p2 0.4 or
+// earlier: an Ed25519 key, which version 3 cannot use.
+var ErrOldHome = errors.New("this a2p2 home was made by a2p2 0.4 or earlier, whose Ed25519 key and wire " +
+	"version 2 this version cannot use; nothing in it was changed. Stop any a2p2 daemon using it, move the " +
+	"home aside (for example: mv ~/.a2p2 ~/.a2p2-v2) and start again: a new key is made and rooms are joined again " +
+	"with new invites")
 
 // LoadIdentity reads home/identity.key, creating it on first use. The file
-// holds the 32-byte seed in hex and must be readable only by its owner.
+// must be readable only by its owner. A home made by a2p2 0.4 or earlier
+// (an Ed25519 seed in identity.key, or a database without a key) is refused
+// with ErrOldHome and left as it is.
 func LoadIdentity(home string) (*Identity, error) {
 	path := filepath.Join(home, "identity.key")
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		seed := make([]byte, ed25519.SeedSize)
-		if _, err := rand.Read(seed); err != nil {
+		// A database with no key: an earlier home whose key was lost or
+		// moved, whose signed log no new key could continue.
+		if _, err := os.Stat(filepath.Join(home, "a2p2.db")); err == nil {
+			return nil, fmt.Errorf("%s: %w", home, ErrOldHome)
+		}
+		key, err := core.GenerateKey()
+		if err != nil {
 			return nil, err
 		}
 		// O_EXCL: never overwrite a key that appeared in the meantime.
@@ -39,14 +57,18 @@ func LoadIdentity(home string) (*Identity, error) {
 		if err != nil {
 			return nil, err
 		}
-		if _, err := f.WriteString(hex.EncodeToString(seed) + "\n"); err != nil {
+		if _, err := f.WriteString(identityHeader + "\n" + hex.EncodeToString(key.Bytes()) + "\n"); err != nil {
+			f.Close()
+			return nil, err
+		}
+		if err := f.Sync(); err != nil {
 			f.Close()
 			return nil, err
 		}
 		if err := f.Close(); err != nil {
 			return nil, err
 		}
-		return &Identity{Key: ed25519.NewKeyFromSeed(seed)}, nil
+		return &Identity{Key: key}, nil
 	}
 	if err != nil {
 		return nil, err
@@ -60,11 +82,24 @@ func LoadIdentity(home string) (*Identity, error) {
 	if runtime.GOOS != "windows" && st.Mode().Perm()&0o077 != 0 {
 		return nil, fmt.Errorf("%s is readable by other users (mode %o); run: chmod 600 %s", path, st.Mode().Perm(), path)
 	}
-	seed, err := hex.DecodeString(string(trimSpace(b)))
-	if err != nil || len(seed) != ed25519.SeedSize {
+	head, rest, _ := bytes.Cut(b, []byte("\n"))
+	if string(trimSpace(head)) != identityHeader {
+		// 0.4 and earlier wrote one line: the 32-byte Ed25519 seed in hex.
+		if seed, err := hex.DecodeString(string(trimSpace(head))); err == nil && len(seed) == 32 && len(trimSpace(rest)) == 0 {
+			return nil, fmt.Errorf("%s: %w", home, ErrOldHome)
+		}
 		return nil, fmt.Errorf("%s is not a valid a2p2 key", path)
 	}
-	return &Identity{Key: ed25519.NewKeyFromSeed(seed)}, nil
+	raw, err := hex.DecodeString(string(trimSpace(rest)))
+	if err != nil {
+		return nil, fmt.Errorf("%s is not a valid a2p2 key", path)
+	}
+	key, err := core.NewPrivateKey(raw)
+	clear(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%s is not a valid a2p2 key", path)
+	}
+	return &Identity{Key: key}, nil
 }
 
 func trimSpace(b []byte) []byte {

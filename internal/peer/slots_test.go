@@ -5,11 +5,11 @@ import (
 	"bytes"
 	"context"
 	"crypto"
-	"crypto/ed25519"
 	"crypto/tls"
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"github.com/wallter/a2p2/internal/core"
 	"io"
 	"log/slog"
 	"net"
@@ -241,7 +241,7 @@ func TestOneSourceCannotHoldAllInboundSlots(t *testing.T) {
 	held = append(held, holdMany(t, attacker, 2*maxConns, false)...) // raw TCP, never a handshake
 	c := keyClient(t, h.add(newID(t)))
 	c.Timeout = time.Second
-	if code, err := post(c, member, pathPullV2, string(mustBody(t, opening()))); err != nil || code != http.StatusOK {
+	if code, err := post(c, member, pathPullV3, string(mustBody(t, opening()))); err != nil || code != http.StatusOK {
 		t.Fatalf("a member was not served while one source held what it could: %d %v", code, err)
 	}
 	if n := kept(held); n != maxPerSource {
@@ -268,7 +268,7 @@ func TestStrangersFromManySourcesCannotTakeMembersSlots(t *testing.T) {
 	for i := 0; i < maxConns; i++ { // every member slot can be used
 		c := keyClient(t, h.add(newID(t)))
 		c.Timeout = time.Second
-		if code, err := post(c, addrs[4], pathPullV2, string(mustBody(t, opening()))); err != nil || code != http.StatusOK {
+		if code, err := post(c, addrs[4], pathPullV3, string(mustBody(t, opening()))); err != nil || code != http.StatusOK {
 			t.Fatalf("member %d was not served while strangers held their pool: %d %v", i, code, err)
 		}
 	}
@@ -291,7 +291,7 @@ func TestAKeyThatSharesNoRoomIsDisconnectedAfterItsAnswer(t *testing.T) {
 		for i := 0; i < 2; i++ {
 			var got bool
 			ctx := httptrace.WithClientTrace(bg, &httptrace.ClientTrace{GotConn: func(ci httptrace.GotConnInfo) { got = ci.Reused }})
-			req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "https://"+addr+pathPullV2, strings.NewReader(body))
+			req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "https://"+addr+pathPullV3, strings.NewReader(body))
 			resp, err := c.Do(req)
 			if err != nil {
 				t.Fatal(err)
@@ -345,14 +345,14 @@ func TestRateLimiterFullOfStrangersStillServesMembers(t *testing.T) {
 	body := string(mustBody(t, opening()))
 	refused := 0
 	for i := 0; i < 3*rateMaxKeys; i++ {
-		if code, err := post(keyClient(t, newID(t)), addr, pathPullV2, body); err == nil && code == http.StatusTooManyRequests {
+		if code, err := post(keyClient(t, newID(t)), addr, pathPullV3, body); err == nil && code == http.StatusTooManyRequests {
 			refused++
 		}
 	}
 	if refused == 0 {
 		t.Fatal("the strangers' table never filled")
 	}
-	if code, err := post(keyClient(t, h.add(newID(t))), addr, pathPullV2, body); err != nil || code != http.StatusOK {
+	if code, err := post(keyClient(t, h.add(newID(t))), addr, pathPullV3, body); err != nil || code != http.StatusOK {
 		t.Fatalf("a member was refused while strangers filled their table: %d %v", code, err)
 	}
 }
@@ -547,7 +547,7 @@ func TestRefusedPeerRequestsDoNotGrowLog(t *testing.T) {
 	for i := 0; i < 200; i++ {
 		code, err := stranger1()
 		codes[fmt.Sprintf("stranger %d %v", code, err)]++
-		code, err = post(member, addr, pathPullV2, "{}")
+		code, err = post(member, addr, pathPullV3, "{}")
 		if err != nil {
 			t.Fatalf("request %d of a member got no answer: %v", i, err)
 		}
@@ -645,11 +645,11 @@ func TestOneAddressOfASharedSlash64KeepsItsOwnJoinBudget(t *testing.T) {
 //
 // Requirements: T3; PROTOCOL 5.3
 func TestJoinRouteReadsNoBodyOnceASourceSpentItsReads(t *testing.T) {
-	route := joinV2Route(&countH{})
+	route := joinV3Route(&countH{})
 	var read atomic.Int64
 	do := func(op string) int {
 		body := &countReader{r: strings.NewReader(`{"v":2,"op":"` + op + `","secret":"x"}`), n: &read}
-		r := httptest.NewRequest(http.MethodPost, pathJoinV2, body)
+		r := httptest.NewRequest(http.MethodPost, pathJoinV3, body)
 		r.RemoteAddr = "198.51.100.7:4000"
 		w := httptest.NewRecorder()
 		route.ServeHTTP(w, r)
@@ -708,10 +708,10 @@ func TestAFullJoinSourceTableForgetsTheOldestNotTheNewcomer(t *testing.T) {
 // Requirements: T3; PROTOCOL 5.3
 func TestJoinPollsAreNotRefusedByOpensFromTheSameSource(t *testing.T) {
 	h := &countH{}
-	route := joinV2Route(h)
+	route := joinV3Route(h)
 	do := func(op string) int {
 		body := `{"v":2,"op":"` + op + `","secret":"x"}`
-		r := httptest.NewRequest(http.MethodPost, pathJoinV2, bytes.NewReader([]byte(body)))
+		r := httptest.NewRequest(http.MethodPost, pathJoinV3, bytes.NewReader([]byte(body)))
 		r.RemoteAddr = "198.51.100.7:4000"
 		w := httptest.NewRecorder()
 		route.ServeHTTP(w, r)
@@ -792,11 +792,11 @@ func TestAJoinerThatSharesNoRoomYetJoinsThroughTheStrangersPool(t *testing.T) {
 
 // noKey signs with garbage: a client that copied a member's certificate
 // but does not hold its key.
-type noKey struct{ pub ed25519.PublicKey }
+type noKey struct{ pub crypto.PublicKey }
 
 func (k noKey) Public() crypto.PublicKey { return k.pub }
 func (noKey) Sign(io.Reader, []byte, crypto.SignerOpts) ([]byte, error) {
-	return make([]byte, ed25519.SignatureSize), nil
+	return make([]byte, core.MLDSASignatureSize), nil
 }
 
 // cutConn passes the client's first write (its hello), then of what
@@ -848,7 +848,7 @@ func TestACopiedMemberCertificateWithoutItsKeyTakesNoMemberSlot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	copied := tls.Certificate{Certificate: cert.Certificate, PrivateKey: noKey{victim.Key.Public().(ed25519.PublicKey)}}
+	copied := tls.Certificate{Certificate: cert.Certificate, PrivateKey: noKey{victim.Key.MLDSA().Public()}}
 	var raw []net.Conn
 	for i := 0; i < 4*maxPerSource; i++ {
 		d, err := net.DialTimeout("tcp", addr, time.Second)
@@ -882,7 +882,7 @@ func TestAHandshakeFloodFromManySourcesDoesNotKeepOutAKnownMember(t *testing.T) 
 	id := h.add(newID(t))
 	body := string(mustBody(t, opening()))
 	first := keyClient(t, id)
-	if code, err := post(first, addrs[4], pathPullV2, body); err != nil || code != http.StatusOK {
+	if code, err := post(first, addrs[4], pathPullV3, body); err != nil || code != http.StatusOK {
 		t.Fatalf("before the flood: %d %v", code, err)
 	}
 	first.CloseIdleConnections()
@@ -896,7 +896,7 @@ func TestAHandshakeFloodFromManySourcesDoesNotKeepOutAKnownMember(t *testing.T) 
 	for i := 0; i < 3; i++ { // each a new connection
 		c := keyClient(t, id)
 		c.Timeout = time.Second
-		if code, err := post(c, addrs[4], pathPullV2, body); err != nil || code != http.StatusOK {
+		if code, err := post(c, addrs[4], pathPullV3, body); err != nil || code != http.StatusOK {
 			t.Fatalf("a known member's new connection %d was not served during the flood: %d %v", i, code, err)
 		}
 		c.CloseIdleConnections()
@@ -966,7 +966,7 @@ func TestOneMemberKeyHoldsAtMostItsShareOfMemberSlots(t *testing.T) {
 	}
 	c := keyClient(t, h.add(newID(t)))
 	c.Timeout = time.Second
-	if code, err := post(c, addr, pathPullV2, string(mustBody(t, opening()))); err != nil || code != http.StatusOK {
+	if code, err := post(c, addr, pathPullV3, string(mustBody(t, opening()))); err != nil || code != http.StatusOK {
 		t.Fatalf("another member was not served: %d %v", code, err)
 	}
 }
@@ -974,7 +974,7 @@ func TestOneMemberKeyHoldsAtMostItsShareOfMemberSlots(t *testing.T) {
 // do sends one HTTP/1.1 pull over c and reads the answer.
 func do(t *testing.T, c net.Conn, br *bufio.Reader, body string) *http.Response {
 	t.Helper()
-	req, _ := http.NewRequest(http.MethodPost, "https://peer"+pathPullV2, strings.NewReader(body))
+	req, _ := http.NewRequest(http.MethodPost, "https://peer"+pathPullV3, strings.NewReader(body))
 	_ = c.SetDeadline(time.Now().Add(2 * time.Second))
 	if err := req.Write(c); err != nil {
 		t.Fatal(err)

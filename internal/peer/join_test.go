@@ -2,9 +2,6 @@ package peer
 
 import (
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"path/filepath"
 	"slices"
@@ -129,13 +126,12 @@ func TestJoinRouteRefusesOversizeBodies(t *testing.T) {
 	id := newID(t)
 	h := &joinH{js: node.NewJoinServer(machine(t, id))}
 	addr := serve(t, id, h, nil)
-	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
-	c := rawClient(certFor(t, pub, priv, hex.EncodeToString(pub)))
+	c := rawClient(mustCert(t, newID(t)))
 	big := `{"secret":"` + strings.Repeat("a", int(maxJoinV2Body)) + `"}`
-	if code, err := post(c, addr, pathJoinV2, big); err != nil || code != 413 {
+	if code, err := post(c, addr, pathJoinV3, big); err != nil || code != 413 {
 		t.Fatalf("oversize join: %d %v", code, err)
 	}
-	if code, err := post(c, addr, pathJoinV2, `{"v":2,"op":"open"}`); err != nil || code != 400 {
+	if code, err := post(c, addr, pathJoinV3, `{"v":2,"op":"open"}`); err != nil || code != 400 {
 		t.Fatalf("bad join: %d %v", code, err)
 	}
 	if h.bodies.Load() != 1 {
@@ -152,9 +148,8 @@ func TestJoinRouteLimitsEachSourceAddressBeforeReadingTheBody(t *testing.T) {
 	h := &joinH{js: node.NewJoinServer(machine(t, id))}
 	addr := serve(t, id, h, nil)
 	for i := 0; i <= node.OpensPerMinute; i++ {
-		pub, priv, _ := ed25519.GenerateKey(rand.Reader)
-		c := rawClient(certFor(t, pub, priv, hex.EncodeToString(pub)))
-		code, err := post(c, addr, pathJoinV2, `{"v":2,"op":"open"}`)
+		c := rawClient(mustCert(t, newID(t)))
+		code, err := post(c, addr, pathJoinV3, `{"v":2,"op":"open"}`)
 		want := 400
 		if i == node.OpensPerMinute {
 			want = 429

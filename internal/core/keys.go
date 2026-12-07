@@ -259,3 +259,16 @@ func (s KeySet) Add(p *PublicKey) {
 
 // Lookup is the Keys of s.
 func (s KeySet) Lookup(node string) *PublicKey { return s[node] }
+
+// DeriveKey is a fixed key derived from seed by SHA-512 and SHA-384: for
+// tests and fixtures that need the same key every run. A machine's own key
+// comes from GenerateKey.
+func DeriveKey(seed []byte) *PrivateKey {
+	a := sha512.Sum512(append([]byte("a2p2 test ml-dsa\x00"), seed...))
+	for i := byte(0); ; i++ {
+		b := sha512.Sum384(append([]byte{'a', '2', 'p', '2', ' ', 'p', '3', '8', '4', 0, i}, seed...))
+		if k, err := NewPrivateKey(append(a[:mldsa.PrivateKeySize:mldsa.PrivateKeySize], b[:]...)); err == nil {
+			return k
+		}
+	}
+}

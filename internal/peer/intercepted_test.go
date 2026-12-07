@@ -274,11 +274,9 @@ func TestAnInterfaceAddressWithoutAPlainMaskIsNotAnAttachedSubnet(t *testing.T) 
 // named Intercepted only for a leaf that names a machine's key yet was
 // re-signed. A proxy's leaf usually holds the proxy's own key, not Ed25519.
 func TestWhatIsAcceptedDidNotChangeAndOnlyAReSignedLeafIsCalledIntercepted(t *testing.T) {
-	pub, key, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	id := hex.EncodeToString(pub)
+	machine := newID(t)
+	id := machine.NodeID()
+	pub := machine.Key.MLDSA().Public()
 	mk := func(cn, issuer string, leafPub any, signer any) []byte {
 		t.Helper()
 		tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: cn},
@@ -298,8 +296,9 @@ func TestWhatIsAcceptedDidNotChangeAndOnlyAReSignedLeafIsCalledIntercepted(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherPub, otherKey, _ := ed25519.GenerateKey(rand.Reader)
-	own := mk(id, "", pub, key)
+	other := newID(t).Key.MLDSA()
+	otherPub, otherKey := other.Public(), other
+	own := mustCert(t, machine).Certificate[0]
 
 	if got, err := certNode([][]byte{own}); err != nil || got != id {
 		t.Fatalf("a machine's own certificate: %q, %v", got, err)

@@ -1,6 +1,6 @@
 package peer
 
-// POST /p/v2/dialback (PROTOCOL 4.7) and the probes of a2p2 net check:
+// POST /p/v3/dialback (PROTOCOL 4.7) and the probes of a2p2 net check:
 // a TCP connection, then the TLS handshake pinned to the key expected,
 // and nothing else. The rules of who may ask and which addresses are
 // dialled are internal/node's (DialBackServer); here are the size limit,
@@ -9,10 +9,7 @@ package peer
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
 	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -28,7 +25,7 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-const pathDialBackV2 = "/p/v2/dialback"
+const pathDialBackV3 = "/p/v3/dialback"
 
 // Timeouts of a probe: connect, then handshake. Variables for tests.
 var (
@@ -37,7 +34,7 @@ var (
 )
 
 // DialBackHandler answers the dial-back (node.DialBackServer). A Handler
-// that also implements it serves /p/v2/dialback; one that does not
+// that also implements it serves /p/v3/dialback; one that does not
 // answers 404, as an older machine does.
 type DialBackHandler interface {
 	DialBack(ctx context.Context, from, source string, q *node.DialBackRequest) (*node.DialBackResponse, *node.PullError)
@@ -103,7 +100,7 @@ func (c *PullClient) DialBack(ctx context.Context, peer string, addrs []string) 
 		if node.AddrFamily(addr) != fam || !c.dialled(peer, addr) {
 			continue
 		}
-		u := url.URL{Scheme: "https", Host: addr, Path: pathDialBackV2}
+		u := url.URL{Scheme: "https", Host: addr, Path: pathDialBackV3}
 		hr, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(payload))
 		if err != nil {
 			continue
@@ -167,7 +164,7 @@ func NewProber(id *Identity) *Prober {
 // testing an address before any invite tells the other side nothing about
 // this machine.
 func NewThrowawayProber() (*Prober, error) {
-	_, key, err := ed25519.GenerateKey(rand.Reader)
+	key, err := core.GenerateKey()
 	if err != nil {
 		return nil, err
 	}
@@ -236,25 +233,20 @@ func (p *Prober) ProbeWith(ctx context.Context, addr string, check func(node str
 	var got string
 	var checkErr error
 	var icpt *Intercepted
-	cfg := &tls.Config{
-		MinVersion:   tls.VersionTLS13,
-		Certificates: []tls.Certificate{p.cert},
-		NextProtos:   []string{"h2"},
-		// No CA: the key is checked inside the handshake, as for pulls.
-		InsecureSkipVerify: true,
-		VerifyPeerCertificate: func(rawCerts [][]byte, _ [][]*x509.Certificate) error {
-			n, err := certNode(rawCerts)
-			if err != nil {
-				errors.As(err, &icpt)
-				return err
-			}
-			got = n
-			if check != nil {
-				checkErr = check(n)
-			}
-			return checkErr
-		},
-	}
+	// No CA: the key is checked inside the handshake, as for pulls.
+	cfg := clientTLS(p.cert, func(rawCerts [][]byte) error {
+		n, err := certNode(rawCerts)
+		if err != nil {
+			errors.As(err, &icpt)
+			return err
+		}
+		got = n
+		if check != nil {
+			checkErr = check(n)
+		}
+		return checkErr
+	})
+	cfg.NextProtos = []string{"h2"}
 	tc := tls.Client(raw, cfg)
 	hctx, cancel := context.WithTimeout(ctx, probeTLSTimeout)
 	err = tc.HandshakeContext(hctx)

@@ -32,11 +32,7 @@ var bg = context.Background()
 
 func newID(t *testing.T) *Identity {
 	t.Helper()
-	_, k, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return &Identity{Key: k}
+	return &Identity{Key: newTestKey()}
 }
 
 // serve runs Serve on a loopback listener (optionally wrapped) until the test ends.
@@ -126,12 +122,12 @@ func TestFromNodeComesFromTLS(t *testing.T) {
 	h := &countH{}
 	addr := serve(t, newID(t), h, nil)
 	for i := 0; i < 2; i++ {
-		pub, priv, _ := ed25519.GenerateKey(rand.Reader)
-		c := rawClient(certFor(t, pub, priv, hex.EncodeToString(pub)))
-		if code, err := post(c, addr, pathPullV2, string(mustBody(t, opening()))); err != nil || code != 200 {
+		nid := newID(t)
+		c := rawClient(mustCert(t, nid))
+		if code, err := post(c, addr, pathPullV3, string(mustBody(t, opening()))); err != nil || code != 200 {
 			t.Fatalf("pull: %d %v", code, err)
 		}
-		if got := h.from.Load(); got != hex.EncodeToString(pub) {
+		if got := h.from.Load(); got != nid.NodeID() {
 			t.Fatalf("handler saw %v, want the certificate's key", got)
 		}
 	}
@@ -173,12 +169,15 @@ func TestServerRejectsBadClientCerts(t *testing.T) {
 	edPub, edPriv, _ := ed25519.GenerateKey(rand.Reader)
 	body := string(mustBody(t, opening()))
 	for name, c := range map[string]*http.Client{
-		"rsa":         rawClient(certFor(t, &rk.PublicKey, rk, "x")),
-		"ecdsa":       rawClient(certFor(t, &ek.PublicKey, ek, "x")),
-		"cn mismatch": rawClient(certFor(t, edPub, edPriv, newID(t).NodeID())),
-		"no cert":     rawClient(),
+		"rsa":               rawClient(certFor(t, &rk.PublicKey, rk, "x")),
+		"ecdsa":             rawClient(certFor(t, &ek.PublicKey, ek, "x")),
+		"ed25519 (wire v2)": rawClient(certFor(t, edPub, edPriv, hex.EncodeToString(edPub))),
+		"cn mismatch":       rawClient(machineCert(t, newID(t), newID(t).NodeID(), "")),
+		"no P-384 key":      rawClient(machineCert(t, newID(t), "", "-")),
+		"another P-384 key": rawClient(machineCert(t, newID(t), "", p384URIPrefix+hex.EncodeToString(newID(t).Key.Public().P384Bytes()))),
+		"no cert":           rawClient(),
 	} {
-		for _, path := range []string{pathPullV2, pathJoinV2} {
+		for _, path := range []string{pathPullV3, pathJoinV3} {
 			if code, err := post(c, addr, path, body); err == nil {
 				t.Errorf("%s on %s: accepted with status %d", name, path, code)
 			}
@@ -187,8 +186,8 @@ func TestServerRejectsBadClientCerts(t *testing.T) {
 	if h.calls.Load() != 0 {
 		t.Fatal("a rejected client reached the handler")
 	}
-	good := rawClient(certFor(t, edPub, edPriv, hex.EncodeToString(edPub)))
-	if code, err := post(good, addr, pathPullV2, body); err != nil || code != 200 {
+	good := rawClient(mustCert(t, newID(t)))
+	if code, err := post(good, addr, pathPullV3, body); err != nil || code != 200 {
 		t.Fatalf("valid node cert refused: %d %v", code, err)
 	}
 }
@@ -199,9 +198,9 @@ func TestServerRejectsBadClientCerts(t *testing.T) {
 func TestServerRefusesOversizeAndBadRoutes(t *testing.T) {
 	h := &countH{}
 	addr := serve(t, newID(t), h, nil)
-	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
-	c := rawClient(certFor(t, pub, priv, hex.EncodeToString(pub)))
-	for _, path := range []string{pathPullV2, pathJoinV2} {
+	nid := newID(t)
+	c := rawClient(mustCert(t, nid))
+	for _, path := range []string{pathPullV3, pathJoinV3} {
 		resp, err := c.Get("https://" + addr + path)
 		if err != nil || resp.StatusCode == 200 {
 			t.Errorf("GET %s accepted: %v", path, err)
@@ -209,13 +208,13 @@ func TestServerRefusesOversizeAndBadRoutes(t *testing.T) {
 			resp.Body.Close()
 		}
 	}
-	for _, path := range []string{"/p/v1/deliver", "/p/v1/join", "/p/v1/room", "/p/v2/nope"} {
+	for _, path := range []string{"/p/v1/deliver", "/p/v1/join", "/p/v1/room", "/p/v3/nope"} {
 		if code, err := post(c, addr, path, `{}`); err != nil || code != 404 {
 			t.Errorf("%s: %d %v", path, code, err)
 		}
 	}
 	big := `{"v":2,"room":"` + strings.Repeat("a", int(maxPullBody)) + `"}`
-	if code, err := post(c, addr, pathPullV2, big); err != nil || code != 413 {
+	if code, err := post(c, addr, pathPullV3, big); err != nil || code != 413 {
 		t.Errorf("oversize pull: %d %v", code, err)
 	}
 	if h.calls.Load() != 0 {
@@ -338,11 +337,11 @@ func TestConnectionLimit(t *testing.T) {
 		}
 		idle = append(idle, c) // never handshakes: holds a slot until the server times it out
 	}
-	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
-	c := rawClient(certFor(t, pub, priv, hex.EncodeToString(pub)))
+	nid := newID(t)
+	c := rawClient(mustCert(t, nid))
 	c.Timeout = 700 * time.Millisecond
 	body := string(mustBody(t, opening()))
-	if code, err := post(c, addr, pathPullV2, body); err == nil {
+	if code, err := post(c, addr, pathPullV3, body); err == nil {
 		t.Fatalf("served while at the connection limit: %d", code)
 	}
 	for _, ic := range idle {
@@ -350,7 +349,7 @@ func TestConnectionLimit(t *testing.T) {
 	}
 	c.Timeout = 5 * time.Second
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		if code, err := post(c, addr, pathPullV2, body); err == nil && code == 200 {
+		if code, err := post(c, addr, pathPullV3, body); err == nil && code == 200 {
 			break
 		}
 		if time.Now().After(deadline) {
@@ -364,23 +363,22 @@ func TestConnectionLimit(t *testing.T) {
 func TestRateLimitTripsAndRecovers(t *testing.T) {
 	addr := serve(t, newID(t), &countH{}, nil)
 	client := func() *http.Client {
-		pub, priv, _ := ed25519.GenerateKey(rand.Reader)
-		return rawClient(certFor(t, pub, priv, hex.EncodeToString(pub)))
+		return rawClient(mustCert(t, newID(t)))
 	}
 	c, body := client(), string(mustBody(t, opening()))
 	tripped := false
 	for i := 0; i < 2000 && !tripped; i++ {
-		code, err := post(c, addr, pathPullV2, body)
+		code, err := post(c, addr, pathPullV3, body)
 		tripped = err == nil && code == 429
 	}
 	if !tripped {
 		t.Fatal("burst never hit the rate limit")
 	}
 	time.Sleep(200 * time.Millisecond) // a few tokens at 20 a second
-	if code, err := post(c, addr, pathPullV2, body); err != nil || code != 200 {
+	if code, err := post(c, addr, pathPullV3, body); err != nil || code != 200 {
 		t.Fatalf("did not recover: %d %v", code, err)
 	}
-	if code, err := post(client(), addr, pathPullV2, body); err != nil || code != 200 {
+	if code, err := post(client(), addr, pathPullV3, body); err != nil || code != 200 {
 		t.Fatalf("limit leaked across nodes: %d %v", code, err)
 	}
 }

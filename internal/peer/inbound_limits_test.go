@@ -23,7 +23,7 @@ import (
 func warm(t *testing.T, addr string, id *Identity) {
 	t.Helper()
 	c := keyClient(t, id)
-	if code, err := post(c, addr, pathPullV2, string(mustBody(t, opening()))); err != nil || code != http.StatusOK {
+	if code, err := post(c, addr, pathPullV3, string(mustBody(t, opening()))); err != nil || code != http.StatusOK {
 		t.Fatalf("a member before the flood: %d %v", code, err)
 	}
 	c.CloseIdleConnections()
@@ -34,7 +34,7 @@ func served(t *testing.T, addr string, id *Identity) bool {
 	t.Helper()
 	c := keyClient(t, id)
 	c.Timeout = time.Second
-	code, err := post(c, addr, pathPullV2, string(mustBody(t, opening())))
+	code, err := post(c, addr, pathPullV3, string(mustBody(t, opening())))
 	c.CloseIdleConnections()
 	return err == nil && code == http.StatusOK
 }
@@ -290,7 +290,7 @@ func TestAStrangersConnectionServesOneRequestAtATime(t *testing.T) {
 			}), nil)
 			var read atomic.Int64
 			req := func() *http.Request {
-				r := httptest.NewRequest(http.MethodPost, "/p/v2/other", &countReader{r: strings.NewReader("body"), n: &read})
+				r := httptest.NewRequest(http.MethodPost, "/p/v3/other", &countReader{r: strings.NewReader("body"), n: &read})
 				r.TLS = &tls.ConnectionState{PeerCertificates: []*x509.Certificate{leaf}}
 				return r.WithContext(context.WithValue(r.Context(), connKey{}, lc))
 			}
