@@ -91,7 +91,7 @@ func (e *Entry) VerifySignature(keys Keys) error {
 // NewEntry encodes f once, signs it with key and returns the entry as a
 // receiver would parse it. Parents and each From list are sorted for the
 // caller; nothing is dropped to fit. A count over its limit is refused with
-// CodeBadField naming the field, an entry over 16,384 bytes with
+// CodeBadField naming the field, an entry over 81,920 bytes with
 // CodeTooLarge ("header size").
 func NewEntry(key *PrivateKey, f EntryFields) (*Entry, error) {
 	if key == nil {

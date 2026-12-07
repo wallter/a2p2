@@ -3995,7 +3995,7 @@ failure. a2p2 has no users; breaking changes are approved (owner,
 | Key fingerprint (token) | 128 bits | 256 bits (the node id) |
 | Token code | 52 characters | 78 characters |
 | Header limit | 4,096 B; 8,192 at `seq` 1 | 4,608 B; 12,288 at `seq` 1 |
-| Entry limit | 16,384 B | 32,768 B |
+| Entry limit | 16,384 B | 81,920 B (header) |
 | Pull request / response | 1 MiB / 4 MiB | 4 MiB / 8 MiB |
 | Join page / answer read | 3 MiB / 8 MiB | 8 MiB / 12 MiB |
 | Smallest record on the wire | about 0.5 KB | about 7 KB |
@@ -4004,9 +4004,16 @@ The header limits grow by what the longer ids take: `prev`, `ref`,
 `parent`, `thread` and each link id are 32 hex longer, `body` and `files`
 32 longer; 512 bytes cover a reply with a file, and 100 links of
 `{"epoch","seq","id"}` at 115 bytes each fit 12,288. The entry limit
-keeps v2's capacity: an `add` with `from` at 25 authors of 16 heads
-filled 16,384 bytes at 32-hex ids; at 64-hex ids that is 28,500 bytes,
-plus the 3,588-byte key and the fixed fields. A typical record's wire
+is worked out from the whole header at the counts' maximum, so a writer
+never refuses a grant the counts allow: 64 parents (4,289 bytes of
+array), `from` at 64 authors of 16 heads (73,025), the 3,588-character
+key, `seq` 2^53−1, a 64-byte `name` and the fixed fields make 81,371
+bytes; the limit is 81,920. (A first draft kept v2's capacity of 25
+authors at 32,768 bytes, and so refused a grant the counts allowed;
+review, 2026-12-07. `TestAnEntryAtTheMaximumGrantSizeFits` builds that
+entry and fails if the limit leaves more than 1 KiB unused.) The wire
+object is then at most 115,543 bytes, which the pull and join limits
+below bound by bytes as before. A typical record's wire
 object is about 7.5 KB (a 700-byte header and 200 bytes of text, in
 Base64, and the 6,300-character signature), so 512 of them, a full page
 or offer, are about 3.8 MB: a request of 4 MiB carries a full offer, a

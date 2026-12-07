@@ -20,7 +20,7 @@ implementation. The design cites these sections as "PROTOCOL n".
 | Key fingerprint | the node id's 32 bytes |
 | Record id, entry id | 64 lowercase hex: the first 32 bytes of SHA-384(domain ‖ `0x00` ‖ signed bytes exactly as received) |
 | Hash | 96 lowercase hex: SHA-384 of the bytes named (bodies, files, manifests, digests, sums, terms, invite secrets) |
-| Domains | `a2p2 record v3` for records, `a2p2 entry v3` for entries, `a2p2 node v3` for node ids (ASCII, no terminator) |
+| Domains | ASCII, no terminator: `a2p2 record v3` (14 bytes) for records, `a2p2 entry v3` (13) for entries, `a2p2 node v3` (12) for node ids, `a2p2 tls key v3` (15) for the certificate binding and `a2p2 session v3` (15) for the session proof (peer link, below) |
 | Signature | 4,723 bytes: composite, below |
 | Room id | `r_` + 32 lowercase hex (random) |
 | Epoch | 16 lowercase hex, not all zeros |
@@ -47,7 +47,8 @@ Headers, entries, bodies and all peer requests and responses use
 **Composite signature.** RFC 10073 (draft-ietf-lamps-pq-composite-sigs),
 combination MLDSA87-ECDSA-P384-SHA512, with the ECDSA half in a fixed
 encoding. To sign message M (the header bytes) under domain D (`a2p2
-record v3` or `a2p2 entry v3`, 14 bytes):
+record v3`, 14 bytes, or `a2p2 entry v3`, 13 bytes; the link's two
+domains below are 15 bytes each):
 
 1. M' = `CompositeAlgorithmSignatures2025` (32 ASCII bytes) ‖
    `COMPSIG-MLDSA87-ECDSA-P384-SHA512` (33 ASCII bytes) ‖ one byte, the
@@ -296,10 +297,13 @@ is where the new machine's agents start reading; `history` decides only
 whether text at or before it is readable. On an `admin` whose target was
 already a member in the signer's view, `history` and `from` are ignored:
 promotion does not change a permission. A grant that would need more than
-16 heads for one author is refused by the writer, naming the author. Entry ≤ 32,768 bytes
-(v2: 16,384; the `key` takes 3,588 and 64-hex ids double what `from`
-takes, so a grant naming 25 authors of 16 heads fits as before). Wire object
-`{"h": …, "s": …}` (no `b`).
+16 heads for one author is refused by the writer, naming the author. Entry
+header ≤ 81,920 bytes (v2: 16,384), so every grant the counts allow fits:
+the largest, an `admin` with 64 parents, `from` at 64 authors of 16 heads
+(73,025 bytes), the `key` (3,590), `seq` 2^53−1 and a 64-byte `name`, is
+81,371 bytes. Wire object `{"h": …, "s": …}` (no `b`): at most 115,543
+bytes (109,228 Base64 characters of header, 6,300 of signature, and the
+framing); the enclosing request or page bounds it (4.6).
 
 Receiving an entry, in order:
 
