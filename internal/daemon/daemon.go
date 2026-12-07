@@ -428,6 +428,12 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	if err := m.Prune(parent); err != nil {
 		return false, err
 	}
+	// An expired invite secret does not outlive a crash by the minute
+	// before the first tick.
+	// A log still held by a reader is not fatal: the ticker tries again.
+	if err := m.Scrub(parent); err != nil && parent.Err() == nil {
+		slog.Warn("scrubbing at startup", "err", err)
+	}
 	// Networking is what a person last decided (a2p2 net, recorded in
 	// requests); with no decision it is off. The config file's listen
 	// address is only the default a2p2 net on offers. An address that

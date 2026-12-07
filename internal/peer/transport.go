@@ -179,12 +179,15 @@ func ownCert(rawCerts [][]byte) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("peer: bad certificate: %w", err)
 	}
+	if c.SignatureAlgorithm != x509.MLDSA87 {
+		return "", errors.New("peer: certificate is not signed with ML-DSA-87")
+	}
+	if !core.ValidNode(c.Subject.CommonName) {
+		return "", errors.New("peer: certificate CN does not match its key")
+	}
 	key, err := certKey(c, true)
 	if err != nil {
 		return "", err
-	}
-	if c.SignatureAlgorithm != x509.MLDSA87 {
-		return "", errors.New("peer: certificate is not signed with ML-DSA-87")
 	}
 	if err := c.CheckSignature(c.SignatureAlgorithm, c.RawTBSCertificate, c.Signature); err != nil {
 		return "", errors.New("peer: certificate is not self-signed by its key")
@@ -422,6 +425,110 @@ type limitListener struct {
 	knownPer           map[string]int // handshakes in the kept slots per source group
 	recent             *node.Recent[time.Time]
 	said               atomic.Int64 // unix nanoseconds of the last Info line about a refusal
+	failMu             sync.Mutex
+	failSrc            map[string]*failBucket // failed handshakes charged per source group
+	failAll            failBucket             // and all sources together
+}
+
+// A failed handshake or session proof costs the listener an ML-KEM-1024
+// exchange, an ML-DSA-87 signature and a composite verification, so a
+// source that loops them is cut off by a token bucket charged only on a
+// failure: a source's own (per group), and one for all sources. Successful
+// connections are never charged, so many machines behind one address
+// are not throttled by each other's successes.
+var (
+	failBurst, failPerSec       = 16.0, 2.0
+	failAllBurst, failAllPerSec = 64.0, 16.0
+	maxFailSources              = 4096
+	failClock                   = time.Now
+)
+
+type failBucket struct {
+	tokens float64
+	at     time.Time
+	scale  float64 // times the base burst and rate; 0 means 1
+}
+
+func (b *failBucket) burst(base float64) float64 { return base * max(b.scale, 1) }
+
+// level refills b to now and returns its tokens; the first call fills it.
+// Another call with an earlier time refills nothing.
+func (b *failBucket) level(now time.Time, burst, rate float64) float64 {
+	if b.at.IsZero() {
+		b.tokens = burst
+		b.at = now
+	} else if d := now.Sub(b.at).Seconds(); d > 0 {
+		b.tokens = min(burst, b.tokens+d*rate)
+		b.at = now
+	}
+	return b.tokens
+}
+
+// failScale is how many times a group's budget the group of max slots
+// gets: a /56 or a /48 holds several /64s.
+func failScale(max int) float64 { return max2(1, float64(max)/float64(maxPerSource)) }
+
+func max2(a, b float64) float64 {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+// throttled says whether a new connection from srcs is to be closed at
+// once: a group of its source has no token left, or the global bucket is
+// empty and the source is not one a member's handshake completed from. A
+// known source is held only to its own /64's budget, not to the /56's or
+// /48's, which a neighbour's failures can spend.
+func (l *limitListener) throttled(srcs []srcCount) bool {
+	l.mu.Lock()
+	known := l.knownSource(srcs[0].key)
+	l.mu.Unlock()
+	l.failMu.Lock()
+	defer l.failMu.Unlock()
+	now := failClock()
+	for i, s := range srcs {
+		if i > 0 && known {
+			break
+		}
+		if b := l.failSrc[s.key]; b != nil && b.level(now, b.burst(failBurst), failPerSec*max(b.scale, 1)) < 1 {
+			return true
+		}
+	}
+	return l.failAll.level(now, failAllBurst, failAllPerSec) < 1 && !known
+}
+
+// failed charges one failed handshake or session proof, or one handshake
+// that proved the key of a machine in no room here, to c's source groups
+// and to all sources.
+func (l *limitListener) failed(c *limitConn) {
+	l.failMu.Lock()
+	defer l.failMu.Unlock()
+	now := failClock()
+	if l.failSrc == nil {
+		l.failSrc = map[string]*failBucket{}
+	}
+	if len(l.failSrc) >= maxFailSources {
+		for k, b := range l.failSrc { // refilled buckets carry no debt
+			if b.level(now, b.burst(failBurst), failPerSec*max(b.scale, 1)) >= b.burst(failBurst) {
+				delete(l.failSrc, k)
+			}
+		}
+	}
+	for _, s := range c.srcs {
+		b := l.failSrc[s.key]
+		if b == nil {
+			if len(l.failSrc) >= maxFailSources {
+				continue // the global bucket still counts it
+			}
+			b = &failBucket{scale: failScale(s.max)}
+			l.failSrc[s.key] = b
+		}
+		b.level(now, b.burst(failBurst), failPerSec*b.scale)
+		b.tokens--
+	}
+	l.failAll.level(now, failAllBurst, failAllPerSec)
+	l.failAll.tokens = max(l.failAll.tokens-1, 0) // no debt: it clears at the refill rate
 }
 
 func newLimitListener(ln net.Listener, cfg *tls.Config, id *Identity, member func(string) bool) *limitListener {
@@ -479,6 +586,11 @@ func (l *limitListener) run() {
 			return
 		}
 		delay = 0
+		if l.throttled(sourceCounts(c.RemoteAddr().String())) {
+			c.Close()
+			l.refused("a source that failed too many handshakes, or too many sources failing")
+			continue
+		}
 		lc, why := l.take(c)
 		if lc == nil {
 			c.Close()
@@ -566,11 +678,13 @@ func (l *limitListener) handshake(c *limitConn) {
 	err := tc.HandshakeContext(ctx)
 	cancel()
 	if err != nil {
+		l.failed(c)
 		drop()
 		return
 	}
 	proven, err := serverHello(tc, l.id) // under c's deadline
 	if err != nil {
+		l.failed(c)
 		l.refused("no session proof of the certificate's identity")
 		drop()
 		return
@@ -581,6 +695,10 @@ func (l *limitListener) handshake(c *limitConn) {
 		l.refused("the membership lookup did not finish within the handshake deadline")
 		drop()
 		return
+	}
+	if !member {
+		// A stranger's handshake costs as much as a failed one.
+		l.failed(c)
 	}
 	if err := c.enter(proven, member); err != nil {
 		switch {
