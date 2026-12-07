@@ -4105,8 +4105,8 @@ for strength.
 **Open items.**
 
 - Closed (amended 2026-12-07): the link now proves the whole identity
-  (decision 3). Still open: the binding OID should move to an arc of a
-  registered enterprise number before a release; ECDSA r and s are now
+  (decision 3). The binding OID question is closed by D79: it stays
+  fixed for wire v3. ECDSA r and s are now
   range-checked (1 ≤ r, s < n) by a2p2 before verification, not left to
   the library alone.
 - Keys learned from join handshakes were kept in memory only, at most
@@ -4335,3 +4335,40 @@ during an invite's 30 minutes holds its secret.
 **Revisit if** invites get longer lives, backups of a live home become a
 common practice, or a restart during a pending invite turns out rare
 enough that memory-only storage costs nothing.
+
+## D79. A budget of failed handshakes per source; the binding extension's OID stays fixed (2026-12-07)
+
+**Decision.**
+
+1. The peer listener charges a token bucket only when a connection's TLS
+   handshake or session proof fails: per source group (the groups its
+   connection limits already use; a /56 and a /48 get two and four times
+   the budget) with a burst of 16 and 2 a second, and for all sources
+   with a burst of 64 and 16 a second. A source whose bucket is empty has
+   its new connections accepted and closed at once, before any TLS work.
+   While the global bucket is empty the same happens to every source
+   except one a member's handshake completed from lately. Successful
+   connections are never charged.
+2. The session binding certificate extension keeps OID `2.25.1937246109`
+   for wire v3.
+
+**Why now.** A handshake in v3 costs an ML-KEM-1024 exchange, an
+ML-DSA-87 signature and a composite verification, about 1 to 3 ms of CPU,
+several times a v2 handshake. The connection limits count held
+connections, not work, so a source could loop failed handshakes and spend
+a core. Legitimate peers almost never fail, and many machines share one
+address on a corporate network, so only failures are charged.
+
+**Why the OID stays.** Only a2p2 peers read the extension. Its content
+carries a composite signature, so a foreign extension with the same number
+cannot forge a binding. Go's `asn1.ObjectIdentifier` cannot carry a full
+128-bit UUID arc, so the number stays a random 31-bit one under 2.25. If a
+later wire version must change it, an IANA Private Enterprise Number is
+the way. This closes the open item in D75.
+
+**Does not do.** The budget does not stop a source with many addresses
+from spending the global budget; it limits what one can cost, and members
+known by their source keep connecting.
+
+**Revisit if** measurements show legitimate failures (clock skew, proxies
+that break handshakes) reaching the budget.

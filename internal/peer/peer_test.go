@@ -166,6 +166,9 @@ func post(c *http.Client, addr, path, body string) (int, error) {
 
 // Requirements: T7
 func TestServerRejectsBadClientCerts(t *testing.T) {
+	// Sixteen refusals from one address are the failed-handshake budget;
+	// this test is about the refusals, not that budget.
+	set(t, &failBurst, 1000.0)
 	h := &countH{}
 	addr := serve(t, newID(t), h, nil)
 	rk, _ := rsa.GenerateKey(rand.Reader, 2048)

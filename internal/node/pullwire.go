@@ -216,14 +216,19 @@ func checkDetail(d []store.StreamDetail) error {
 			}
 			last = n
 		}
-		for _, n := range s.W {
-			if !slices.Contains(s.NB, n) {
-				return fmt.Errorf("detail w")
-			}
-		}
 		for i := 1; i < len(s.W); i++ {
 			if s.W[i] <= s.W[i-1] {
 				return fmt.Errorf("detail w order")
+			}
+		}
+		// Both lists ascend: w is a subset of nb if a merge finds each.
+		j := 0
+		for _, n := range s.W {
+			for j < len(s.NB) && s.NB[j] < n {
+				j++
+			}
+			if j == len(s.NB) || s.NB[j] != n {
+				return fmt.Errorf("detail w")
 			}
 		}
 	}

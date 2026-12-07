@@ -639,7 +639,11 @@ for every request: a key that became a member moves to the members'
 pool, a removed key is served as a stranger from then on, and a key
 added back is a member's again. A stranger's connection serves one
 request at a time, every answer to a stranger closes its connection, and
-one lasts 15 s at most.
+one lasts 15 s at most. A handshake or session proof that fails is
+charged to token buckets (per source group, burst 16 and 2 a second; for
+all sources, burst 64 and 16 a second); a source with none left is closed
+at once, before any TLS work, and a successful connection is never charged
+(D79).
 Strangers have rate buckets of their own, so they cannot fill the
 members' table, and their refused requests are logged at Debug; a
 member's are logged at Info 5 at once, then one per 10 s
