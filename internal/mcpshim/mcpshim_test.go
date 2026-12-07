@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"flag"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -80,8 +81,26 @@ func connect(t *testing.T, c *localapi.Client, label string) *mcp.ClientSession 
 	return cs
 }
 
+// lastSeen is, by session, the seen token of its last inbox result not
+// yet passed back (D76).
+var lastSeen sync.Map
+
+// call calls tool as a model that reads every result to its end would:
+// an inbox call carries the seen of the session's last inbox result, so
+// that page is confirmed. A test that passes "seen" itself ("" for none)
+// handles its tokens: call neither adds one nor keeps the result's.
 func call(t *testing.T, cs *mcp.ClientSession, tool string, args map[string]any) (string, bool) {
 	t.Helper()
+	_, given := args["seen"]
+	if tool == "inbox" && !given {
+		if tok, ok := lastSeen.LoadAndDelete(cs); ok {
+			args = maps.Clone(args)
+			if args == nil {
+				args = map[string]any{}
+			}
+			args["seen"] = tok
+		}
+	}
 	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tool, Arguments: args})
 	if err != nil {
 		t.Fatal(err)
@@ -89,6 +108,14 @@ func call(t *testing.T, cs *mcp.ClientSession, tool string, args map[string]any)
 	var b strings.Builder
 	for _, c := range res.Content {
 		b.WriteString(c.(*mcp.TextContent).Text)
+	}
+	if tool == "inbox" && !given && !res.IsError {
+		var r struct {
+			Seen string `json:"seen"`
+		}
+		if json.Unmarshal([]byte(b.String()), &r) == nil && r.Seen != "" {
+			lastSeen.Store(cs, r.Seen)
+		}
 	}
 	return b.String(), res.IsError
 }
@@ -624,9 +651,9 @@ func TestInboxEntriesAreCompact(t *testing.T) {
 	var m struct {
 		Messages []map[string]any `json:"messages"`
 		Rooms    []map[string]any `json:"rooms"`
-		Seen     bool             `json:"marked_seen"`
+		Seen     string           `json:"seen"`
 	}
-	if err := json.Unmarshal([]byte(out), &m); err != nil || len(m.Messages) != 1 || !m.Seen || len(m.Rooms) != 1 {
+	if err := json.Unmarshal([]byte(out), &m); err != nil || len(m.Messages) != 1 || m.Seen == "" || len(m.Rooms) != 1 {
 		t.Fatal(err, out)
 	}
 	for _, k := range []string{"key", "version", "kind", "room", "from_node", "thread", "parent_state"} {
@@ -634,7 +661,7 @@ func TestInboxEntriesAreCompact(t *testing.T) {
 			t.Errorf("entry has %s: %s", k, out)
 		}
 	}
-	if strings.Count(out, id) != 1 || strings.Contains(out, "\n ") || len(out) > 400 {
+	if strings.Count(out, id) != 1 || strings.Contains(out, "\n ") || len(out) > 420 { // 400 before the seen token (D76)
 		t.Errorf("%d bytes: %s", len(out), out)
 	}
 	t.Logf("one entry: %d bytes", len(out))

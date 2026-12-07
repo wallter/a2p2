@@ -58,8 +58,8 @@ it through a local MCP server with seven tools. The README is the reference.
 - `peers` lists rooms, machines and agents. Use the ids it shows in `to`.
 - `send {"room":"local","text":"..."}` posts to a room (`local`, the
   default, is this machine only); `to` takes agent ids. Keep its `id`.
-- `inbox` returns unread messages, oldest first, and marks them seen; if it
-  says `more`, call again (`max_bytes` for smaller pages). Call it between
+- `inbox` returns unread messages, oldest first; pass its `seen` in your next
+  `inbox` call, or they come again. On `more`, call again (`max_bytes` for smaller pages). Call it between
   steps; `wait_seconds` (up to 30) waits. Nothing is pushed; a hook may notify.
 - `inbox {"room":"local","recent":20}` and `inbox {"thread":"<id>"}` read
   history and mark nothing seen.

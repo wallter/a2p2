@@ -10,6 +10,13 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **An MCP `inbox` page is confirmed only when the model passes its
+  `seen` token back.** The result ends with `seen`; pass it as `seen` in
+  the next `inbox` call, or the page comes again. Before, a page was
+  marked seen as it was returned, so a result the harness cut, set aside
+  or dropped, or a cancelled call, lost its messages for good. The daemon
+  lists `inbox_seen`; an older daemon confirms as before until `a2p2
+  stop`. The CLI, the page and hooks are unchanged (D76).
 - **Dependencies and CI actions upgraded.** The MCP SDK 1.8.0 to 1.9.0, modernc.org/sqlite 1.63.0 to 1.64.0, golang.org/x/sys 0.50.0, actions/checkout 7.0.1, actions/setup-go 7.1.0, the chaos image busybox 1.38.0 and the bench image alpine 3.25; Go stays at 1.27.4, staticcheck 0.8.2 and govulncheck 1.10.0, the latest releases.
 - **Every command that talks to the daemon starts about 1 ms sooner on
   macOS.** Before it dials, a client checks the directories above its

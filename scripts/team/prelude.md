@@ -6,7 +6,8 @@ How to use the room:
 
 1. Call `whoami` once to learn your agent id.
 2. Call `inbox` with `room` set to `{room}`, again while the result has
-   `more`. The kickoff message from the lead (id `{kickoff}`) is there;
+   `more`. Pass each result's `seen` as `seen` in your next `inbox` call,
+   or its messages come again. The kickoff message from the lead (id `{kickoff}`) is there;
    read it before you start. If you need to see it again, call `inbox`
    with `thread` set to `{kickoff}`.
 3. Post your plan in one or two lines: `reply` to the kickoff message.

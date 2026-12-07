@@ -1,0 +1,292 @@
+package mcpshim
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/wallter/a2p2/internal/daemon"
+	"github.com/wallter/a2p2/internal/localapi"
+)
+
+// A page is confirmed only when the model passes its seen token back
+// (D76). These tests pass "seen" themselves, so call adds none.
+
+// heldPage is an inbox result with its seen token and note.
+type heldPage struct {
+	Messages []struct {
+		ID   string `json:"id"`
+		Text string `json:"text"`
+	} `json:"messages"`
+	MarkedSeen bool   `json:"marked_seen"`
+	More       int    `json:"more"`
+	Note       string `json:"note"`
+	Seen       string `json:"seen"`
+}
+
+func readHeld(t *testing.T, cs *mcp.ClientSession, seen string) (heldPage, string) {
+	t.Helper()
+	s := ok(t, cs, "inbox", map[string]any{"seen": seen})
+	var p heldPage
+	if err := json.Unmarshal([]byte(s), &p); err != nil {
+		t.Fatalf("%v: %s", err, s)
+	}
+	return p, s
+}
+
+func ids(p heldPage) []string {
+	var out []string
+	for _, m := range p.Messages {
+		out = append(out, m.ID)
+	}
+	return out
+}
+
+// [R7, D76] A page whose seen never comes back (the harness cut the
+// result, set it aside, or dropped it, or the call was cancelled after
+// the page was read) stays unread: the next read shows it again, saying
+// so, and peek still counts it.
+func TestAnInboxPageTheModelNeverReceivedIsShownAgain(t *testing.T) {
+	c := startDaemon(t)
+	a := connect(t, c, "alice")
+	agentID(t, a)
+	bob := newWriter(t, c, "bob")
+	sent := []string{bob.send(localapi.SendReq{Text: "one"}), bob.send(localapi.SendReq{Text: "two"})}
+
+	first, _ := readHeld(t, a, "")
+	if !slices.Equal(ids(first), sent) || first.MarkedSeen || first.Seen == "" || first.Note != "" {
+		t.Fatalf("first read: %+v", first)
+	}
+	if n := unread(t, a); n != 2 {
+		t.Fatalf("after a page never confirmed, peek counts %d, want 2", n)
+	}
+	again, _ := readHeld(t, a, "")
+	if !slices.Equal(ids(again), sent) || again.Seen == "" || again.Seen == first.Seen || again.Note != "2 of these came before and were not confirmed: pass seen to confirm." {
+		t.Fatalf("second read: %+v", again)
+	}
+	// Either token confirms what it stood for.
+	if p, _ := readHeld(t, a, first.Seen); len(p.Messages) != 0 {
+		t.Fatalf("after confirming: %+v", p)
+	}
+}
+
+// [R7, D76] A page whose seen is passed back is confirmed before the read
+// that carries it, and never comes again; a token passed twice is not
+// known the second time, and confirms nothing more.
+func TestAConfirmedPageIsNotShownTwice(t *testing.T) {
+	c := startDaemon(t)
+	a := connect(t, c, "alice")
+	agentID(t, a)
+	bob := newWriter(t, c, "bob")
+	first := bob.send(localapi.SendReq{Text: "one"})
+
+	p, _ := readHeld(t, a, "")
+	if !slices.Equal(ids(p), []string{first}) {
+		t.Fatalf("first read: %+v", p)
+	}
+	second := bob.send(localapi.SendReq{Text: "two"})
+	q, _ := readHeld(t, a, p.Seen)
+	if !slices.Equal(ids(q), []string{second}) || q.Note != "" {
+		t.Fatalf("read passing the first page's seen: %+v", q)
+	}
+	r, _ := readHeld(t, a, q.Seen)
+	if len(r.Messages) != 0 || r.Seen != "" {
+		t.Fatalf("after both confirmed: %+v", r)
+	}
+	// Passed again: not known any more, and nothing comes back.
+	if r, _ := readHeld(t, a, q.Seen); len(r.Messages) != 0 || r.Note != unknownSeenNote {
+		t.Fatalf("a token passed twice: %+v", r)
+	}
+	// A seen passed with peek confirms too, and peek counts what is left.
+	bob.send(localapi.SendReq{Text: "three"})
+	s, _ := readHeld(t, a, "")
+	ok(t, a, "inbox", map[string]any{"peek": true, "seen": s.Seen})
+	if n := parseLevels(t, ok(t, a, "inbox", map[string]any{"peek": true, "seen": ""})).Unread; n != 0 {
+		t.Fatalf("after a peek passed the seen, %d unread", n)
+	}
+	if r := refusal(t, a, "inbox", map[string]any{"seen": "not a token"}); !strings.Contains(r.Error, "seen") {
+		t.Fatalf("a malformed seen: %+v", r)
+	}
+}
+
+// [D76] The token is the last field of the result, so a result cut short
+// anywhere before its end carries no token, and cannot be confirmed.
+func TestTheSeenTokenEndsTheResult(t *testing.T) {
+	c := startDaemon(t)
+	a := connect(t, c, "alice")
+	agentID(t, a)
+	bob := newWriter(t, c, "bob")
+	bob.send(localapi.SendReq{Text: strings.Repeat("x", 500)})
+	_, s := readHeld(t, a, "")
+	if !regexp.MustCompile(`,"seen":"[0-9a-f]{10}"}$`).MatchString(s) {
+		t.Fatalf("result does not end with its seen: %s", s[max(0, len(s)-80):])
+	}
+}
+
+// [D76] A page shown again has no second side effect. A message the
+// model reported handled while its page was unconfirmed counts as read
+// and is not shown again; the rest of the page is; a second report of
+// the handled one names the first.
+func TestAPageShownAgainDoesNotRepeatAHandledReport(t *testing.T) {
+	c := startDaemon(t)
+	a := connect(t, c, "alice")
+	alice := agentID(t, a)
+	bob := newWriter(t, c, "bob")
+	id := bob.send(localapi.SendReq{Text: "do this", To: []string{alice}})
+	other := bob.send(localapi.SendReq{Text: "for the room"})
+	if p, _ := readHeld(t, a, ""); !slices.Equal(ids(p), []string{id, other}) {
+		t.Fatalf("first read: %+v", p)
+	}
+	var first, second ackOut
+	json.Unmarshal([]byte(ok(t, a, "ack", map[string]any{"id": id})), &first)
+	if p, _ := readHeld(t, a, ""); !slices.Equal(ids(p), []string{other}) {
+		t.Fatalf("shown again: %+v", p)
+	}
+	json.Unmarshal([]byte(ok(t, a, "ack", map[string]any{"id": id})), &second)
+	if first.Report == "" || first.Already || !second.Already || second.Report != first.Report {
+		t.Fatalf("reports: first %+v, second %+v", first, second)
+	}
+}
+
+// [D76] Two sessions of one label share what is confirmed: both are shown
+// a page neither confirmed; once one confirms it, the other's token
+// confirms nothing more and the other is not shown it again.
+func TestTwoSessionsOfOneLabelEachSeeAPageUntilOneConfirmsIt(t *testing.T) {
+	c := startDaemon(t)
+	a1, a2 := connect(t, c, "alice"), connect(t, c, "alice")
+	agentID(t, a1)
+	agentID(t, a2)
+	bob := newWriter(t, c, "bob")
+	id := bob.send(localapi.SendReq{Text: "for alice"})
+	p1, _ := readHeld(t, a1, "")
+	p2, _ := readHeld(t, a2, "")
+	if !slices.Equal(ids(p1), []string{id}) || !slices.Equal(ids(p2), []string{id}) {
+		t.Fatalf("sessions: %+v, %+v", p1, p2)
+	}
+	if p, _ := readHeld(t, a1, p1.Seen); len(p.Messages) != 0 {
+		t.Fatalf("after the first session confirmed: %+v", p)
+	}
+	if p, _ := readHeld(t, a2, p2.Seen); len(p.Messages) != 0 || p.Note != "" {
+		t.Fatalf("the second session after the first confirmed: %+v", p)
+	}
+}
+
+// [D76] A server started again (a new session, or a harness resumed) does
+// not know an earlier server's token: what it stood for stays unread and
+// comes again, with a note. A daemon restarted under a running server
+// keeps the receipts the token needs, so the token still confirms.
+func TestATokenSurvivesADaemonRestartButNotAServerRestart(t *testing.T) {
+	home, err := os.MkdirTemp(sockTemp(), "a2p2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(home) })
+	if err := daemon.SaveConfig(home, daemon.Config{Name: "testbox", UI: "127.0.0.1:0"}); err != nil {
+		t.Fatal(err)
+	}
+	run := func() func() {
+		ctx, cancel := context.WithCancel(context.Background())
+		done, ready := make(chan error, 1), make(chan struct{})
+		go func() {
+			done <- daemon.RunWith(ctx, home, "test", daemon.RunOpts{Ready: func() { close(ready) }})
+		}()
+		select {
+		case <-ready:
+		case err := <-done:
+			t.Fatalf("daemon did not start: %v", err)
+		case <-time.After(10 * time.Second):
+			t.Fatal("daemon did not start")
+		}
+		return func() {
+			cancel()
+			select {
+			case <-done:
+			case <-time.After(10 * time.Second):
+				t.Fatal("daemon did not stop")
+			}
+		}
+	}
+	stop := run()
+	c := daemon.Client(home)
+	a := connect(t, c, "alice")
+	agentID(t, a)
+	bob := newWriter(t, c, "bob")
+	id := bob.send(localapi.SendReq{Text: "before the restart"})
+
+	// A new server: the first one's token means nothing to it.
+	p, _ := readHeld(t, a, "")
+	b := connect(t, c, "alice")
+	if q, _ := readHeld(t, b, p.Seen); !slices.Equal(ids(q), []string{id}) || q.Note != unknownSeenNote {
+		t.Fatalf("a new server given an old token: %+v", q)
+	}
+	// The daemon restarts under the first server: its token still holds.
+	stop()
+	stop = run()
+	defer stop()
+	if q, _ := readHeld(t, a, p.Seen); len(q.Messages) != 0 || q.Note != "" {
+		t.Fatalf("after the daemon restarted: %+v", q)
+	}
+}
+
+// [D76] A server holds its last maxPending pages: of nine pages never
+// confirmed, the first token is forgotten and confirms nothing, while a
+// token still held confirms its own page; no token is given twice.
+func TestTheNinthUnconfirmedPageForgetsTheFirstToken(t *testing.T) {
+	c := startDaemon(t)
+	a := connect(t, c, "alice")
+	agentID(t, a)
+	bob := newWriter(t, c, "bob")
+	id := bob.send(localapi.SendReq{Text: "one"})
+	var toks []string
+	for range maxPending + 1 {
+		p, _ := readHeld(t, a, "")
+		if !slices.Equal(ids(p), []string{id}) || slices.Contains(toks, p.Seen) {
+			t.Fatalf("page %d: %+v (tokens so far %v)", len(toks), p, toks)
+		}
+		toks = append(toks, p.Seen)
+	}
+	if p, _ := readHeld(t, a, toks[1]); len(p.Messages) != 0 || p.Note != "" {
+		t.Fatalf("a token still held: %+v", p)
+	}
+	if p, _ := readHeld(t, a, toks[0]); p.Note != unknownSeenNote || len(p.Messages) != 0 {
+		t.Fatalf("the evicted token: %+v", p)
+	}
+	sh := &shim{}
+	seen := map[string]bool{}
+	for range 10000 {
+		tok := sh.hold(nil)
+		if seen[tok] || !seenToken.MatchString(tok) {
+			t.Fatalf("token %q given twice or malformed", tok)
+		}
+		seen[tok] = true
+	}
+}
+
+// [D76] A call refused for its arguments does not use the seen it
+// carries: the token still confirms its page afterwards.
+func TestARefusedCallKeepsItsSeenToken(t *testing.T) {
+	c := startDaemon(t)
+	a := connect(t, c, "alice")
+	agentID(t, a)
+	bob := newWriter(t, c, "bob")
+	bob.send(localapi.SendReq{Text: "one"})
+	p, _ := readHeld(t, a, "")
+	for _, args := range []map[string]any{
+		{"seen": p.Seen, "fetch": strings.Repeat("a", 64), "peek": true},
+		{"seen": p.Seen, "wait_seconds": 31},
+		{"seen": p.Seen, "max_bytes": 100},
+	} {
+		if _, isErr := call(t, a, "inbox", args); !isErr {
+			t.Fatalf("%v was not refused", args)
+		}
+	}
+	if q, _ := readHeld(t, a, p.Seen); len(q.Messages) != 0 || q.Note != "" {
+		t.Fatalf("the token after refused calls: %+v", q)
+	}
+}
