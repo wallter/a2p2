@@ -248,7 +248,9 @@ func TestAStrangersEntriesAreChargedPerEntryAndAFullBatchIsAdmitted(t *testing.T
 // A 429 to a stranger's entries names the longer of its two waits: here
 // the source is one second short of a full batch and the machine about
 // eight, so Retry-After is the machine's, not the source's, and a retry
-// after exactly that long is admitted. Nothing is spent by the refusal.
+// after that long is admitted. With the in-flight cap full, it is the
+// longest of the in-flight delay and both waits. Nothing is spent by a
+// refusal.
 func TestAStrangersRetryAfterIsTheLongerOfTheSourceAndMachineWaits(t *testing.T) {
 	ctx := context.Background()
 	_, b, _, room := pairWithHistory(t)
@@ -290,7 +292,20 @@ func TestAStrangersRetryAfterIsTheLongerOfTheSourceAndMachineWaits(t *testing.T)
 	if pe.RetryAfter < 7*time.Second {
 		t.Fatalf("Retry-After %v: the source's wait, not the machine's", pe.RetryAfter)
 	}
-	*b.clock = b.clock.Add(pe.RetryAfter)
+	// With the in-flight cap full, a's full batch is told the longest
+	// wait: its source's share is empty (32 s at 8 a second), longer than
+	// the in-flight delay or the machine's wait (8 s each).
+	b.x.mu.Lock()
+	b.x.strangerBusy = strangerEntriesInFlight
+	b.x.mu.Unlock()
+	err = ask(a, full)
+	b.x.mu.Lock()
+	b.x.strangerBusy = 0
+	b.x.mu.Unlock()
+	if !errors.As(err, &pe) || pe.Code != CodeRateLimited || pe.RetryAfter < 31*time.Second {
+		t.Fatalf("in flight full, a source 32 s short: %v", err)
+	}
+	*b.clock = b.clock.Add(8 * time.Second)
 	if err := ask(c, full); !isNotMember(err) {
 		t.Fatalf("the retry after Retry-After: %v", err)
 	}

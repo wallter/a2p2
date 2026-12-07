@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/members"
@@ -314,5 +315,99 @@ func TestANewAuthorsGrantAndFirstRecordInOneOfferCommitOnTheFirstExchange(t *tes
 	noUnknownKey(t, c, room)
 	if es := c.inbox(room, "carl"); len(es) != 1 || es[0].Text != "first from n" {
 		t.Fatalf("carl: %+v", es)
+	}
+}
+
+// strangerEntry is an add in room signed by a machine the room's log has
+// not heard of, and that machine's create entry of another room: sent
+// together, the create carries the key (so the add verifies) but is
+// refused wrong_room, so the add is keyless.
+func strangerEntry(t *testing.T, room string, clock *time.Time, parent string) (add, carrier []byte) {
+	t.Helper()
+	z := derive([]byte("keyless stranger"))
+	e, err := core.NewEntry(z, core.EntryFields{Room: room, Seq: 1, Parents: []string{parent}, Kind: core.EntryAdd,
+		Target: junkNode(7), TargetKey: derive([]byte("junk node 7")).Public(), Name: "z", History: true, Created: *clock})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := core.NewEntry(z, core.EntryFields{Room: "r_" + strings.Repeat("7", 32), Seq: 1, Kind: core.EntryCreate,
+		Label: "z", Created: *clock})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e.Wire(), c.Wire()
+}
+
+// A member's request carries a log batch of only keyless entries and a
+// valid record offer: served through Exchange.Serve, the offer commits
+// and the room log is unchanged.
+//
+// Requirements: G1; D2
+func TestAMembersOfferCommitsBesideAnAllKeylessLogBatch(t *testing.T) {
+	a, _, n, room := newAuthorRoom(t)
+	rows := a.logRows(room)
+	gid := ""
+	for id, v := range a.r.rooms[room].ents {
+		if v.Fields().Kind == core.EntryAdd && v.Fields().Target == n.id {
+			gid = id
+		}
+	}
+	add, carrier := strangerEntry(t, room, a.clock, gid)
+	q := &PullRequest{V: PullVersion, Room: room, Sum: strings.Repeat("0", core.HashHexLen),
+		Log:   PullLog{Heads: []string{gid}, Entries: []json.RawMessage{carrier, add}},
+		Offer: []json.RawMessage{firstRecordWire(t, n, room)}}
+	for _, r := range a.records(room) {
+		if r.Author() == n.id {
+			t.Fatal("the test needs a to lack n's record")
+		}
+	}
+	if _, err := a.x.Serve(context.Background(), n.id, q); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.logRows(room); got != rows {
+		t.Fatalf("the log went from %d rows to %d", rows, got)
+	}
+	held := false
+	for _, r := range a.records(room) {
+		held = held || r.Author() == n.id
+	}
+	if !held {
+		t.Fatal("the offered record was not stored")
+	}
+}
+
+// A batch of one keyless entry and one valid membership entry: the valid
+// one is decided and kept, the keyless one is reported unknown_key and
+// not kept.
+//
+// Requirements: G1
+func TestAKeylessEntryBesideAValidOneLeavesTheValidOneCommitted(t *testing.T) {
+	clock := lclock()
+	a, obs := newLNode(t, "a", clock), newLNode(t, "obs", clock)
+	room := a.create("team")
+	obs.pin(room, a)
+	obs.pull(room, a)
+	a.change(room, Change{Kind: core.EntryAdd, Target: junkNode(3), Name: "j", History: true})
+	var valid []byte
+	for _, v := range a.r.rooms[room].ents {
+		if v.Fields().Kind == core.EntryAdd {
+			valid = v.Wire()
+		}
+	}
+	keyless, carrier := strangerEntry(t, room, clock, a.r.rooms[room].createID)
+	res, err := obs.r.Receive(context.Background(), room, 0, carrier, keyless, valid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res = res[1:]
+	if res[0].Disposition != members.Dropped || res[0].Reason != core.CodeUnknownKey {
+		t.Fatalf("keyless: %+v", res[0])
+	}
+	if res[1].Disposition != members.Accepted {
+		t.Fatalf("valid: %+v", res[1])
+	}
+	st := obs.r.rooms[room].state
+	if _, ok := st[res[0].ID]; ok || st[res[1].ID].State != store.LogAccepted {
+		t.Fatalf("stored: keyless %v, valid %+v", ok, st[res[1].ID])
 	}
 }

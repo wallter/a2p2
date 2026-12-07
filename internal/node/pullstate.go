@@ -94,7 +94,14 @@ func (x *Exchange) strangerEntries(source string, n int) (done func(), wait time
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	if x.strangerBusy >= strangerEntriesInFlight {
-		return nil, time.Duration(cost) * strangerEntriesEvery
+		// Full: the longest of the in-flight delay and both buckets'
+		// waits, so a retry after it is not refused by a bucket.
+		w := max(time.Duration(cost)*strangerEntriesEvery,
+			x.strangers.waitN(now, cost, strangerEntriesBurst, strangerEntriesEvery))
+		if src := x.strangerBy[source]; src != nil {
+			w = max(w, src.waitN(now, cost, strangerSourceBurst, strangerSourceEvery))
+		}
+		return nil, w
 	}
 	src := x.strangerBy[source]
 	if src == nil {

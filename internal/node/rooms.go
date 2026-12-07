@@ -1050,7 +1050,37 @@ func (r *Rooms) ingestWith(ctx context.Context, rl *roomLog, gen int64, wires []
 		}
 		seen[v.ID()] = true
 	}
+	// keyless are the fresh entries whose author's key neither the stored
+	// log nor another fresh entry carries (its only carrier was refused on
+	// arrival): this batch can never keep them, so they are reported
+	// unknown_key and left out before anything is decided. A batch of
+	// nothing else takes the path of a batch with nothing new: no replay
+	// of the room under the lock.
+	have := core.KeySet{}
+	have.Add(r.m.key.Public())
+	for _, e := range rl.ents {
+		have.Add(e.Key())
+	}
+	for _, v := range fresh {
+		have.Add(v.Key())
+	}
+	keyless := map[string]bool{}
+	keyed := fresh[:0:0]
+	for _, v := range fresh {
+		if v.Fields().Kind != core.EntryCreate && have.Lookup(v.Author()) == nil {
+			keyless[v.ID()] = true
+		} else {
+			keyed = append(keyed, v)
+		}
+	}
+	fresh = keyed
+	unkeyedResult := func(id string) members.Result {
+		return members.Result{ID: id, Disposition: members.Dropped, Reason: core.CodeUnknownKey}
+	}
 	final := map[string]members.Result{}
+	for id := range keyless {
+		final[id] = unkeyedResult(id)
+	}
 	fill := func() {
 		for i, id := range idx {
 			switch x, ok := final[id]; {
@@ -1067,44 +1097,7 @@ func (r *Rooms) ingestWith(ctx context.Context, rl *roomLog, gen int64, wires []
 		}
 	}
 	if len(fresh) == 0 {
-		fill() // nothing new: nothing to decide or write
-		if commit != nil {
-			if _, err := commit(ctx, nil, rl.st, rl.lookup(nil), r.keysOf(rl)); err != nil {
-				return nil, err
-			}
-		}
-		r.raiseIfDue(ctx, rl)
-		return out, nil
-	}
-
-	// keyless are the fresh entries whose author's key neither the stored
-	// log nor another fresh entry carries (its only carrier was refused on
-	// arrival): this batch can never keep them, so they are left out
-	// before anything is decided. A batch of nothing else costs no replay
-	// of the room under the lock.
-	have := core.KeySet{}
-	have.Add(r.m.key.Public())
-	for _, e := range rl.ents {
-		have.Add(e.Key())
-	}
-	for _, v := range fresh {
-		have.Add(v.Key())
-	}
-	keyless := map[string]bool{}
-	for _, v := range fresh {
-		if v.Fields().Kind != core.EntryCreate && have.Lookup(v.Author()) == nil {
-			keyless[v.ID()] = true
-		}
-	}
-	unkeyedResult := func(id string) members.Result {
-		return members.Result{ID: id, Disposition: members.Dropped, Reason: core.CodeUnknownKey}
-	}
-	if len(keyless) == len(fresh) {
-		final = map[string]members.Result{}
-		for id := range keyless {
-			final[id] = unkeyedResult(id)
-		}
-		fill() // nothing to decide: none can be kept
+		fill() // nothing new that could be kept: nothing to decide or write
 		if commit != nil {
 			if _, err := commit(ctx, nil, rl.st, rl.lookup(nil), r.keysOf(rl)); err != nil {
 				return nil, err
@@ -1123,7 +1116,7 @@ func (r *Rooms) ingestWith(ctx context.Context, rl *roomLog, gen int64, wires []
 	for {
 		var batch []*core.VerifiedEntry
 		for _, v := range fresh {
-			if !excluded[v.ID()] && !keyless[v.ID()] {
+			if !excluded[v.ID()] {
 				batch = append(batch, v)
 			}
 		}
