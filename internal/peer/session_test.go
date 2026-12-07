@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"errors"
 	"io"
 	"net"
 	"strings"
@@ -102,7 +103,9 @@ func TestAPeerHoldingOnlyTheMLDSAHalfCannotPull(t *testing.T) {
 }
 
 // fakeServer serves TLS with cert and answers every session proof with
-// reply(state), then records what the client sends after it.
+// reply(state), then records what the client sends after it until the
+// client closes. after waits (5 s at most) until every connection accepted
+// so far has ended, then returns what was recorded.
 func fakeServer(t *testing.T, cert tls.Certificate, reply func(cs tls.ConnectionState) []byte) (addr string, after func() []byte) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -112,6 +115,7 @@ func fakeServer(t *testing.T, cert tls.Certificate, reply func(cs tls.Connection
 	t.Cleanup(func() { ln.Close() })
 	var mu sync.Mutex
 	var got []byte
+	var conns sync.WaitGroup
 	cfg := linkTLS()
 	cfg.Certificates, cfg.ClientAuth, cfg.NextProtos = []tls.Certificate{cert}, tls.RequireAnyClientCert, []string{"h2", "http/1.1"}
 	go func() {
@@ -120,7 +124,9 @@ func fakeServer(t *testing.T, cert tls.Certificate, reply func(cs tls.Connection
 			if err != nil {
 				return
 			}
+			conns.Add(1)
 			go func() {
+				defer conns.Done()
 				defer raw.Close()
 				c := tls.Server(raw, cfg)
 				_ = c.SetDeadline(time.Now().Add(5 * time.Second))
@@ -139,7 +145,18 @@ func fakeServer(t *testing.T, cert tls.Certificate, reply func(cs tls.Connection
 			}()
 		}
 	}()
-	return ln.Addr().String(), func() []byte { mu.Lock(); defer mu.Unlock(); return bytes.Clone(got) }
+	return ln.Addr().String(), func() []byte {
+		done := make(chan struct{})
+		go func() { conns.Wait(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Error("a connection to the fake server did not end within 5 s")
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		return bytes.Clone(got)
+	}
 }
 
 // A server that presents a member's certificate and TLS key but cannot
@@ -191,7 +208,6 @@ func TestTheClientSendsNothingBeforeTheServerProvedItsSession(t *testing.T) {
 				t.Fatal("pulled from a server that did not prove its session")
 			}
 			cl.Close()
-			time.Sleep(50 * time.Millisecond)
 			if b := after(); len(b) != 0 {
 				t.Fatalf("the client sent %d bytes after the session proof", len(b))
 			}
@@ -407,5 +423,38 @@ func TestPullsAtOnceShareOneProvenConnection(t *testing.T) {
 	wg.Wait()
 	if got := n.Load(); got != 1 {
 		t.Fatalf("five pulls, four at once, took %d connections; HTTP/2 shares one", got)
+	}
+}
+
+// A joiner pinned to the admin's machine sends its join request (and so
+// the invite's secret) only after the server proved its identity: a
+// server with the admin's certificate and TLS key but a bad proof gets
+// the joiner's session proof and no HTTP byte.
+//
+// Requirements: T2; D75
+func TestAJoinerSendsNoSecretBeforeTheServerProvedItsSession(t *testing.T) {
+	admin := newID(t)
+	cert, err := admin.linkCert()
+	if err != nil {
+		t.Fatal(err)
+	}
+	joiner := newID(t)
+	addr, after := fakeServer(t, cert, func(cs tls.ConnectionState) []byte {
+		sig, _ := signSession(cs, admin, roleServer, joiner.NodeID())
+		clear(sig[core.MLDSASignatureSize:]) // the ML-DSA half alone
+		return append([]byte{helloOK}, sig...)
+	})
+	jc := NewJoinClient(joiner)
+	pin := func(got string) error {
+		if got != admin.NodeID() {
+			return errors.New("not the admin")
+		}
+		return nil
+	}
+	if _, err := jc.Join(bg, []string{addr}, pin, []byte(`{"secret":"must not leave"}`)); err == nil {
+		t.Fatal("joined through a server that did not prove its session")
+	}
+	if b := after(); len(b) != 0 {
+		t.Fatalf("the joiner sent %d bytes after the session proof", len(b))
 	}
 }

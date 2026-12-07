@@ -79,3 +79,25 @@ func TestAnEntryOneByteOverTheLimitIsRefused(t *testing.T) {
 		t.Fatalf("a wire object whose header is one byte over the limit: %v", err)
 	}
 }
+
+// The writer itself refuses a header one byte over the limit, before
+// signing ("header size", not the reader's S3 refusal of what it would
+// have signed). A create's label is bounded only by the receipt rules,
+// which run after the size check, so it pads the header to the byte.
+//
+// Requirements: D1; PROTOCOL 3
+func TestTheWriterRefusesAnEntryOneByteOverTheLimit(t *testing.T) {
+	f := EntryFields{Room: vRoom, Seq: 1, Kind: EntryCreate, Created: vCreated, Label: "x"}
+	e, err := NewEntry(keyA, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Label = strings.Repeat("x", 2+maxEntry-len(e.Header())) // header of maxEntry+1 bytes
+	if _, err := NewEntry(keyA, f); err == nil || err.Error() != "too_large: header size" {
+		t.Fatalf("a header one byte over the limit: %v, want the writer's too_large: header size", err)
+	}
+	f.Label = f.Label[1:] // exactly the limit: past the writer's size check, refused only for the label
+	if _, err := NewEntry(keyA, f); RefusalCode(err) == CodeTooLarge {
+		t.Fatalf("a header of exactly the limit was refused for its size: %v", err)
+	}
+}

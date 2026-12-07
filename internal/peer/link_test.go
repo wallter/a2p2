@@ -87,14 +87,19 @@ func forgedCert(t *testing.T, id *Identity, change func(*certParts)) tls.Certifi
 }
 
 // componentCert is the certificate of the first draft of wire v3: the
-// identity's own ML-DSA-87 half as the TLS key, with a binding to itself.
-// It is what a holder of that half alone can present.
+// identity's own ML-DSA-87 half as the TLS key, with a binding the
+// identity really signed (both halves), so that the only thing wrong with
+// it is the reuse of the component.
 func componentCert(t *testing.T, id *Identity) tls.Certificate {
 	t.Helper()
 	ml := id.Key.MLDSA()
 	return forgedCert(t, id, func(p *certParts) {
 		p.tlsKey = ml
-		p.bind.Sig = make([]byte, core.SignatureSize) // the P-384 half cannot be made without its key
+		sig, err := id.Key.Sign(bindingDomain, ml.PublicKey().Bytes())
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.bind.Sig = sig
 	})
 }
 
@@ -427,5 +432,34 @@ func TestTheServerChoosesAES256ForAnIndependentClient(t *testing.T) {
 	}
 	if got, err := run("no-aes256"); err == nil || !strings.HasPrefix(got, "error:") {
 		t.Fatalf("a client offering no AES-256 suite got %q", got)
+	}
+}
+
+// A certificate whose TLS key is the identity's own ML-DSA-87 half is
+// refused even with a binding its owner validly signed: the component is
+// never used alone (RFC 10073 section 9.3). The same certificate with a
+// separate TLS key is accepted, so the reuse alone is what is refused.
+// Requirements: T2, D75
+func TestACertificateReusingTheIdentitysMLDSAHalfIsRefused(t *testing.T) {
+	id := newID(t)
+	reuse := componentCert(t, id)
+	c, err := x509.ParseCertificate(reuse.Certificate[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b binding
+	for _, e := range c.Extensions {
+		if e.Id.Equal(bindingOID) {
+			_, _ = asn1.Unmarshal(e.Value, &b)
+		}
+	}
+	if !id.Key.Public().Verify(bindingDomain, c.PublicKey.(*mldsa.PublicKey).Bytes(), b.Sig) {
+		t.Fatal("the fixture's binding does not verify: it would not isolate the reuse")
+	}
+	if _, err := certNode(reuse.Certificate); err == nil || !strings.Contains(err.Error(), "component") {
+		t.Fatalf("reuse of the ML-DSA half: %v", err)
+	}
+	if got, err := certNode(forgedCert(t, id, nil).Certificate); err != nil || got != id.NodeID() {
+		t.Fatalf("the same certificate with a TLS key of its own: %q %v", got, err)
 	}
 }

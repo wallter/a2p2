@@ -664,8 +664,11 @@ anchor load, and N1 behind a relay.
 ## 5. Storage
 
 **Not modelled: schema** (PROTOCOL 8). Migrations 2 to 9 and 11 create the
-tables; migration 10 removes the tables of the earlier v0.2 daemon, and if
-they held messages or rooms the daemon tells the person once. In stage 1,
+tables; migration 10 removes the tables of the earlier v0.2 daemon. Wire
+version 3 refuses at start every database made before it (and an older
+home's key), saying to move the home aside and changing nothing, so every
+database it migrates is new: the one-time notice of what migration 10
+removed is gone, since it could never be shown (D75). In stage 1,
 the machine keeps signed headers and read state for the room's life.
 `DECISIONS.md` entries justify the tables.
 

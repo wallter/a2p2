@@ -8,6 +8,7 @@ package peer
 
 import (
 	"crypto/mldsa"
+	"crypto/subtle"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/asn1"
@@ -129,6 +130,11 @@ func certKey(c *x509.Certificate, verify bool) (*core.PublicKey, error) {
 	key, err := core.ParsePublicKey(b.Key)
 	if err != nil {
 		return nil, errors.New("peer: certificate binding names no valid key")
+	}
+	if subtle.ConstantTimeCompare(ml.Bytes(), b.Key[:core.MLDSAPublicKeySize]) == 1 {
+		// RFC 10073 section 9.3: a composite's component is never a key
+		// on its own, even when its owner signed the binding.
+		return nil, errors.New("peer: certificate key is a component of the identity")
 	}
 	if verify && !key.Verify(bindingDomain, ml.Bytes(), b.Sig) {
 		return nil, errors.New("peer: certificate key is not bound to the identity it names")

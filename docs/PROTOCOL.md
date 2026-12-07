@@ -100,8 +100,8 @@ CertificateVerify is signed by the TLS key (scheme `mldsa87`, 0x0906). A
 receiver accepts the certificate, during the handshake, only if it is
 the one certificate sent, its key is ML-DSA-87 and signs it, it has
 exactly one binding extension and no alternative name, the binding's key
-is a valid machine key, its signature verifies, and the CN is that key's
-node id. The node id so named is what a dialler checks against the peer
+is a valid machine key whose ML-DSA-87 half is not the TLS key, its
+signature verifies, and the CN is that key's node id. The node id so named is what a dialler checks against the peer
 it meant (its pin) inside the handshake. After the handshake each side
 checks the version, suite and group are those above.
 
