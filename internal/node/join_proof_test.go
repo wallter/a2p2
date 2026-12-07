@@ -177,8 +177,8 @@ func TestJoinSecretNeverAppearsInAnyRequestBody(t *testing.T) {
 // Refused join traffic retains nothing, and a flood cannot push out a
 // pending joiner's key (D78, review F8): after b accepts, more requests
 // than the old learned-key set held keys, from many keys, send opens
-// naming no invite, a wrong proof, or b's own proof; every one is refused, no key is kept, and the
-// admin still signs b's grant with the key stored with b's invite.
+// naming no invite, a wrong proof, or b's own proof; every one is
+// refused, no key is kept, and the admin still signs b's grant with the key stored with b's invite.
 //
 // Requirements: T3
 func TestJoinFloodOfRefusedRequestsKeepsNoKeyAndDoesNotEvictAPendingJoiner(t *testing.T) {
