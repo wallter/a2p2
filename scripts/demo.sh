@@ -243,7 +243,7 @@ do_ beta 3 inbox --level all --room design-review --as reviewer
 
 step "7. The planner on alpha asks for a handled report"
 do_ alpha 3 send --as planner --room design-review --ask-handled "Is the migration finished?"
-MID=$(printf '%s\n' "$OUT" | grep -Eo '^[0-9a-f]{32}$' | head -n 1)
+MID=$(printf '%s\n' "$OUT" | grep -Eo '^[0-9a-f]{64}$' | head -n 1)
 [ -n "$MID" ] || die "no message id"
 
 step "8. The reviewer on beta reads, replies and acks"
@@ -270,15 +270,15 @@ if [ "$withfile" = 1 ]; then
   FQID=$(printf '%s\n' "$OUT" | sed -n 's/^request \(q_[0-9a-f]*\) waiting.*/\1/p' | head -n 1)
   [ -n "$FQID" ] || die "no request for the file"
   do_pty alpha 12 confirm "$FQID"
-  FMID=$(printf '%s\n' "$OUT" | sed -n 's/^.*approved (\([0-9a-f]\{32\}\)).*/\1/p' | head -n 1)
+  FMID=$(printf '%s\n' "$OUT" | sed -n 's/^.*approved (\([0-9a-f]\{64\}\)).*/\1/p' | head -n 1)
   [ -n "$FMID" ] || die "no message id for the file"
   # The message can arrive before its file list does, and a plain inbox would
   # mark it seen without the list; --peek leaves it unread until it is whole.
   show beta "inbox --peek --as reviewer --room design-review    (repeated until the file list arrives)"
-  poll beta 'sha256' 40 inbox --peek --as reviewer --room design-review || { emit "$OUT"; die "beta never received the file message"; }
+  poll beta 'sha384' 40 inbox --peek --as reviewer --room design-review || { emit "$OUT"; die "beta never received the file message"; }
   emit "$OUT"
-  SHA=$(printf '%s\n' "$OUT" | sed -n 's/^ *sha256 \([0-9a-f]\{64\}\)$/\1/p' | head -n 1)
-  [ -n "$SHA" ] || die "no sha256 in the inbox"
+  SHA=$(printf '%s\n' "$OUT" | sed -n 's/^ *sha384 \([0-9a-f]\{96\}\)$/\1/p' | head -n 1)
+  [ -n "$SHA" ] || die "no sha384 in the inbox"
   do_ beta 3 fetch "$SHA" --as reviewer --room design-review --message "$FMID" --wait 20
   GOT=$(printf '%s\n' "$OUT" | sed -n 's/^\(\/.*\)$/\1/p' | head -n 1)
   [ -f "$GOT" ] || die "fetch printed no file path"
