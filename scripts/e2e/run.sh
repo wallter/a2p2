@@ -102,7 +102,9 @@ d76() {
   if [ $said = 1 ] && ! echo "$n" | grep -q unread; then ok "D76a token returned: both words reported, nothing left unread"
   elif [ $said = 1 ]; then bad "D76a words reported but still unread (model never passed the token): $n" "$out"
   else bad "D76a words missing from the model's answer (unread: ${n:-none})" "$out"; fi
-  # b. continued session
+  # b. continued session (claude --continue, codex exec resume; agy has no
+  # way to continue a headless session here, so it is reported, not run)
+  if [ "$h" = agy ]; then echo "  SKIP  D76b continued session: not supported for agy"; return; fi
   "$bin" inbox --as "$h-proj" >/dev/null 2>&1
   w1="fern$RANDOM"; w2="moth$RANDOM"
   "$bin" send --as tester --to "$agent" "Code word one: $w1." >/dev/null
