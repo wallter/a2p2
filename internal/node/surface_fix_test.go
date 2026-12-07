@@ -168,11 +168,10 @@ func loadV02(t *testing.T) string {
 	return path
 }
 
-func TestADatabaseOfV02IsRefusedAtOpenAndANewOneHasNoNotice(t *testing.T) {
+func TestADatabaseOfV02IsRefusedAtOpen(t *testing.T) {
 	// Wire version 3 (D75) refuses every database made before it, so the
-	// notice of what the upgrade from 0.2 removed can no longer be reached:
-	// the open itself fails, naming the remedy, with the file as it was.
-	ctx := context.Background()
+	// notice of what the upgrade from 0.2 removed is gone: the open itself
+	// fails, naming the remedy, with the file as it was.
 	path := loadV02(t)
 	before, err := os.ReadFile(path)
 	if err != nil {
@@ -186,10 +185,6 @@ func TestADatabaseOfV02IsRefusedAtOpenAndANewOneHasNoNotice(t *testing.T) {
 	}
 	if after, _ := os.ReadFile(path); !bytes.Equal(before, after) {
 		t.Fatal("the old database was changed")
-	}
-	fresh := newSurf(t)
-	if st, _ := fresh.s.Status(ctx, true); st.Notice != "" {
-		t.Fatal("notice on an empty database")
 	}
 }
 

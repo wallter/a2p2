@@ -1,10 +1,9 @@
 "use strict";
 // All peer-supplied text is rendered with textContent only; never markup.
 const $ = (id) => document.getElementById(id);
-// notice: the one-time upgrade notice, kept for the life of the page because
-// the server returns it only once. onscreen: key -> version of every entry as
+// onscreen: key -> version of every entry as
 // rendered; only that is ever confirmed. qShown: the same for question cards.
-const S = { st: null, unread: [], questions: [], qKeys: new Set(), waiting: 0, alerts: [], requests: [], room: null, msgs: [], older: [], notes: [], more: true, reply: null, sigs: {}, toSig: "", gen: 0, shown: null, toRoom: null, outcome: "", notice: "", risky: new Set(), onscreen: new Map(), qShown: new Map(), notesShown: new Map(), boundary: "", toChosen: "" };
+const S = { st: null, unread: [], questions: [], qKeys: new Set(), waiting: 0, alerts: [], requests: [], room: null, msgs: [], older: [], notes: [], more: true, reply: null, sigs: {}, toSig: "", gen: 0, shown: null, toRoom: null, outcome: "", risky: new Set(), onscreen: new Map(), qShown: new Map(), notesShown: new Map(), boundary: "", toChosen: "" };
 // Sign-in (PROTOCOL 7). The address a2p2 ui opens carries a one-time code
 // (#c=...), which works once and for 30 seconds; the page trades it for a
 // session, kept in this tab only. run is a random value the daemon keeps
@@ -468,24 +467,7 @@ async function setRoomFiles(rid, mode) {
   await refresh(true);
 }
 
-// ---- banner and needs you ----
-// The notice is reported shown only once it is drawn; it stays on screen
-// for the life of the page, since the server stops returning it then.
-let noticeAcked = false;
-function renderNotice() {
-  if (S.st.notice) S.notice = S.st.notice;
-  const n = $("notice");
-  if (n.dataset.t !== S.notice) {
-    n.dataset.t = S.notice;
-    n.replaceChildren();
-    n.hidden = !S.notice;
-    if (S.notice) n.append(el("span", "", S.notice));
-  }
-  if (S.notice && !noticeAcked && !n.hidden && n.isConnected) {
-    noticeAcked = true;
-    requestAnimationFrame(() => api("/api/notice-shown", {}).catch(() => { noticeAcked = false; }));
-  }
-}
+// ---- needs you ----
 function requestCard(r, row) {
   // These are the exact terms compared by the daemon when the person decides.
   // The daemon escaped every remote string in the text; escaping it again
@@ -954,7 +936,7 @@ async function refresh(force) {
     $("app").hidden = false; $("authfail").hidden = true;
     if (!room()) switchTo((rooms().find((r) => r.id === S.st.local) || rooms()[0] || {}).id || null);
     const gen = S.gen, rid = S.room;
-    renderNotice(); renderNeeds();
+    renderNeeds();
     if (rid) {
       const h = await loadHistory(rid);
       if (gen !== S.gen) { again = true; return; } // room changed while loading: drop it
@@ -991,7 +973,7 @@ async function refresh(force) {
         if (gen !== S.gen) { again = true; return; }
       }
     }
-    renderNotice(); renderSide(); renderRoomFiles(); renderNeeds(); renderHead(); renderStream(force);
+    renderSide(); renderRoomFiles(); renderNeeds(); renderHead(); renderStream(force);
     $("connection").hidden = true;
   } catch (e) {
     if (e.message !== "unauthorized" && !signedOut) {

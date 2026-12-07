@@ -4027,6 +4027,23 @@ about 9 µs. Ed25519 took tens of microseconds for each. A pull page of
 512 records now costs about 0.4 s of verification; a send about 1 ms of
 signing. The P-384 half is most of the cost.
 
+**A shipped migration edited, and why that is safe here.** Migration
+13's backfill of `file_sets` (`internal/store/files.go`, `schemaFiles`)
+now matches a 96-hex manifest hash where it matched 64. AGENTS.md says a
+shipped migration is never edited, because a database that already ran
+it would differ from one that runs the new text. No version 3 database
+ever ran the old text: version 3 refuses every database made before it
+at open (`store.checkNotOld`, the SQLite header's application id, set
+only by version 3 when it makes a database), so every database migration
+13 runs in under version 3 is new and empty, and the backfill selects
+nothing either way. The edit keeps the migration's meaning for the hash
+length version 3 writes. The same reasoning removed the one-time v0.2
+notice (`NoticeV02`, `store.V02Pending`, `V02Shown`, the `status` fields
+`show_notice`, `notice_shown` and `notice`, and the page's
+`/api/notice-shown`): migration 10 only sets `v02_removed` when it finds
+v0.2 rows, which a new database never has, so the notice could not be
+shown. Migration 10 itself is unchanged.
+
 **What is not changed, and why.** Room ids stay 128 random bits and
 epochs 64: they are names, not pins, and collisions are checked where it
 matters. The invite secret stays 128 bits (default 7). The manifest's
