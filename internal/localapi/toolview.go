@@ -23,6 +23,15 @@ const FeatureInboxMaxBytes = "inbox_max_bytes"
 // (InboxReq, D74).
 const FeatureInboxCeiling = "inbox_ceiling"
 
+// FeatureInboxSeen, in Status.Features: a budgeted inbox page is measured
+// with its seen token (ToolInbox.Seen, D76), so the shim may hold its
+// confirmation until the model passes the token back.
+const FeatureInboxSeen = "inbox_seen"
+
+// ToolSeenLen is the length of a seen token (ToolInbox.Seen): every token
+// has it, so a page measured with a placeholder fits with the real one.
+const ToolSeenLen = 10
+
 // MaxToolLevels is how many rooms a result's levels list names; the rest
 // are counted in levels_unlisted, so that setting a level in every room
 // stays a small result.
@@ -189,6 +198,12 @@ type ToolInbox struct {
 	// applied; or max_bytes was above the ceiling and was read as it
 	// (the shim's read).
 	Note string `json:"note,omitempty"`
+	// Seen: the token that confirms this page when the model passes it
+	// back in its next inbox call (D76); until then the page's messages
+	// stay unread and come again. Last, so that a result cut short loses
+	// it and is not confirmed. Omitted on a page with no messages and on
+	// views that mark nothing.
+	Seen string `json:"seen,omitempty"`
 }
 
 // ToolCut is what an entry whose text was cut to fit a page says (D70):
@@ -258,10 +273,14 @@ func ToolInboxOf(page []Entry, waiting, more int, levels []RoomLevel, local stri
 
 // ToolInboxSize is the bytes of ToolInboxOf's result: what the tool's
 // max_bytes counts. It is measured with marked_seen false, a byte longer
-// than true, and with waited when page is empty, as either may be.
+// than true, with waited when page is empty, as either may be, and with a
+// seen token when it is not (FeatureInboxSeen).
 func ToolInboxSize(page []Entry, waiting, more int, levels []RoomLevel, local string) int {
 	out := ToolInboxOf(page, waiting, more, levels, local)
 	out.Waited = len(page) == 0
+	if len(page) > 0 {
+		out.Seen = strings.Repeat("0", ToolSeenLen)
+	}
 	s, _ := ToolJSON(out)
 	return len(s)
 }

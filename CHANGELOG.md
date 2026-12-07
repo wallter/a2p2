@@ -10,6 +10,13 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **An MCP `inbox` page is confirmed only when the model passes its
+  `seen` token back.** The result ends with `seen`; pass it as `seen` in
+  the next `inbox` call, or the page comes again. Before, a page was
+  marked seen as it was returned, so a result the harness cut, set aside
+  or dropped, or a cancelled call, lost its messages for good. The daemon
+  lists `inbox_seen`; an older daemon confirms as before until `a2p2
+  stop`. The CLI, the page and hooks are unchanged (D76).
 - **Every command that talks to the daemon starts about 1 ms sooner on
   macOS.** Before it dials, a client checks the directories above its
   home, and that check asked the system's user database whether the

@@ -133,7 +133,7 @@ func TestUnderClaudeCodeARequestAboveTheCapIsReadAtTheCapAndALowCapLowersTheDefa
 			}
 			left := 120
 			p, s := readCapped(t, a, nil)
-			if len(s) > c.deflt || len(s) < c.deflt-1500 || p.Note != "" || !p.MarkedSeen {
+			if len(s) > c.deflt || len(s) < c.deflt-1500 || p.Note != "" || p.Seen == "" {
 				t.Fatalf("default: %d bytes, note %q", len(s), p.Note)
 			}
 			left -= len(p.Messages)
@@ -142,7 +142,7 @@ func TestUnderClaudeCodeARequestAboveTheCapIsReadAtTheCapAndALowCapLowersTheDefa
 			}
 			for _, max := range c.aboveTheCaps {
 				p, s := readCapped(t, a, map[string]any{"max_bytes": max})
-				if len(s) > c.cap || len(s) < c.cap-1500 || p.Note != capNote(c.cap) || !p.MarkedSeen {
+				if len(s) > c.cap || len(s) < c.cap-1500 || p.Note != capNote(c.cap) || p.Seen == "" {
 					t.Fatalf("max_bytes %d: %d bytes, note %q", max, len(s), p.Note)
 				}
 				left -= len(p.Messages)
@@ -246,7 +246,7 @@ func TestUnderClaudeCodeAnEntryThatFitsTheCeilingButNotTheCapComesCutAtTheCap(t 
 	}
 	p, s := readCapped(t, a, map[string]any{"max_bytes": 24000})
 	if len(s) > 24000 || len(p.Messages) != 1 || p.Messages[0].ID != big || p.Messages[0].TextCut == "" || p.Messages[0].Text == "" ||
-		!p.MarkedSeen || p.More != 1 || p.Note != "" {
+		p.Seen == "" || p.More != 1 || p.Note != "" {
 		t.Fatalf("at the cap: %d bytes: %+v", len(s), p)
 	}
 	if n := unread(t, a); n != 1 {
@@ -264,7 +264,7 @@ func TestUnderClaudeCodeAnEntryThatFitsTheCeilingButNotTheCapComesCutAtTheCap(t 
 	for len(p.Messages) > 0 && p.Messages[0].ID != id {
 		p, s = readCapped(t, b, nil) // what was sent before carol registered is not hers
 	}
-	if len(s) > 7000 || len(p.Messages) != 1 || p.Messages[0].TextCut == "" || !p.MarkedSeen {
+	if len(s) > 7000 || len(p.Messages) != 1 || p.Messages[0].TextCut == "" || p.Seen == "" {
 		t.Fatalf("control text at a cap of 7,000: %d bytes: %+v", len(s), p)
 	}
 	t.Logf("control text: %d bytes sent, %d rendered; result %d", len(ctrl), len(shown), len(s))
@@ -336,7 +336,7 @@ func TestUnderClaudeCodeAnEntryWhoseFieldsPassTheCapIsStillDeliveredAlone(t *tes
 		}
 		if len(s) > 1500 {
 			if len(p.Messages) != 1 || p.Messages[0].ID != wide || p.Messages[0].Text != "" || p.Messages[0].TextCut == "" || p.Note != overNote ||
-				!p.MarkedSeen || len(s) > node.MaxInboxBytes {
+				p.Seen == "" || len(s) > node.MaxInboxBytes {
 				t.Fatalf("a result of %d bytes over the cap: %s", len(s), s)
 			}
 			over = true
@@ -368,7 +368,7 @@ func TestUnderClaudeCodeBelowTheFloorEveryEntryIsStillDelivered(t *testing.T) {
 	}
 	for i, id := range sent {
 		p, s := readCapped(t, a, nil)
-		if len(p.Messages) != 1 || p.Messages[0].ID != id || p.Messages[0].TextCut == "" || p.Note != overNote || !p.MarkedSeen || p.More != len(sent)-i-1 {
+		if len(p.Messages) != 1 || p.Messages[0].ID != id || p.Messages[0].TextCut == "" || p.Note != overNote || p.Seen == "" || p.More != len(sent)-i-1 {
 			t.Fatalf("entry %d: %s", i, s)
 		}
 	}
@@ -623,7 +623,7 @@ func TestUnderClaudeCodeAnEntryArrivingDuringALevelReadsWaitComesWhole(t *testin
 	}()
 	p, s := readCapped(t, a, map[string]any{"level": "addressed", "wait_seconds": 5})
 	id := <-done
-	if len(p.Messages) != 1 || p.Messages[0].ID != id || p.Messages[0].Text != text || p.Messages[0].TextCut != "" || len(p.Levels) != 0 || len(s) > 1500 || !p.MarkedSeen {
+	if len(p.Messages) != 1 || p.Messages[0].ID != id || p.Messages[0].Text != text || p.Messages[0].TextCut != "" || len(p.Levels) != 0 || len(s) > 1500 || p.Seen == "" {
 		t.Fatalf("%d bytes: %s", len(s), s)
 	}
 	if p.Note != "" && p.Note != levelsNotNote {

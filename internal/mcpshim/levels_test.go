@@ -6,8 +6,9 @@ import (
 )
 
 type levelsResult struct {
-	MarkedSeen bool `json:"marked_seen"`
-	Unread     int  `json:"unread"`
+	MarkedSeen bool   `json:"marked_seen"`
+	Seen       string `json:"seen"`
+	Unread     int    `json:"unread"`
 	Rooms      []struct {
 		Room   string `json:"room_label"`
 		Level  string `json:"level"`
@@ -65,7 +66,7 @@ func TestAnAgentControlsItsLevelAndReadsCheaplyThroughTheTools(t *testing.T) {
 		t.Fatalf("skipped: %+v", s)
 	}
 	in := parseLevels(t, ok(t, b, "inbox", nil))
-	if !in.MarkedSeen || len(in.Messages) != 1 || in.Messages[0].Text != "for you\nmore" {
+	if in.Seen == "" || len(in.Messages) != 1 || in.Messages[0].Text != "for you\nmore" {
 		t.Fatalf("inbox: %+v", in)
 	}
 	if s := parseLevels(t, ok(t, b, "inbox", map[string]any{"skipped": true})); len(s.Messages) != 1 {
