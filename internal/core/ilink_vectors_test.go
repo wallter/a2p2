@@ -435,7 +435,16 @@ func checkILinkVector(t *testing.T, v ilinkVector, byName map[string]ilinkVector
 	route := strings.SplitN(strings.TrimPrefix(v.Name, v.Kind+"-"), "-", 2)[0]
 	if route == ILinkFile {
 		if body, sum, err = ReadILinkFileParams(r); err == nil {
-			gotChunk, _, err = ReadILinkChunk(r)
+			// The limit is the signed cl (0 when the message has none).
+			var cl int64
+			if v.Kind == "request" {
+				a, _ := ParseILinkRequestAuth(head.Auth)
+				cl = a.ChunkLen
+			} else {
+				a, _ := ParseILinkResponseAuth(head.Auth)
+				cl = a.ChunkLen
+			}
+			gotChunk, _, err = ReadILinkChunk(r, cl)
 		}
 	} else {
 		body, sum, err = ReadILinkJSONBody(r, ILinkBodyMax(route, v.Kind == "response"))
