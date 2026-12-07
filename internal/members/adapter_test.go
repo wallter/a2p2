@@ -1,9 +1,9 @@
 package members
 
 import (
-	"crypto/ed25519"
-	"encoding/hex"
+	"crypto/sha512"
 	"reflect"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,23 +13,38 @@ import (
 const (
 	testRoom   = "r_0123456789abcdef0123456789abcdef"
 	testRoom2  = "r_fedcba9876543210fedcba9876543210"
-	testRecord = "00112233445566778899aabbccddeeff" // a record id, A's head
+	testRecord = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff" // a record id, A's head
 )
 
 // signer signs real core entries with a test key.
 type signer struct {
 	t    *testing.T
-	key  ed25519.PrivateKey
+	key  *core.PrivateKey
 	id   string
 	seq  int64
 	last string
 }
 
+// testKeys holds the public key of every signer made, as a room's log
+// would carry them.
+var testKeys sync.Map // node id -> *core.PublicKey
+
+func keyOf(node string) *core.PublicKey {
+	if k, ok := testKeys.Load(node); ok {
+		return k.(*core.PublicKey)
+	}
+	return nil
+}
+
 func newSigner(t *testing.T, n byte) *signer {
-	seed := make([]byte, ed25519.SeedSize)
-	seed[0] = n
-	key := ed25519.NewKeyFromSeed(seed)
-	return &signer{t: t, key: key, id: hex.EncodeToString(key.Public().(ed25519.PublicKey))}
+	a := sha512.Sum512([]byte{'m', n})
+	b := sha512.Sum384([]byte{'p', n})
+	key, err := core.NewPrivateKey(append(a[:32], b[:]...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	testKeys.Store(key.NodeID(), key.Public())
+	return &signer{t: t, key: key, id: key.NodeID()}
 }
 
 // sign signs the signer's next entry; at reuses a position (a restored
@@ -39,6 +54,9 @@ func (s *signer) sign(kind core.EntryKind, target string, f core.EntryFields, pa
 		f.Room = testRoom
 	}
 	f.Kind, f.Target = kind, target
+	if kind == core.EntryAdd || kind == core.EntryAdmin {
+		f.TargetKey = keyOf(target)
+	}
 	f.Created = time.Date(2026, 11, 23, 0, 0, 0, 0, time.UTC)
 	if f.Seq == 0 {
 		f.Seq, f.Prev = s.seq+1, s.last
@@ -61,7 +79,7 @@ func (s *signer) sign(kind core.EntryKind, target string, f core.EntryFields, pa
 	if err != nil {
 		s.t.Fatal(err)
 	}
-	e, err := u.Verified()
+	e, err := u.Verified(keyOf)
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -323,7 +341,7 @@ func TestSignedIngressChecksRoomPinAndSignature(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v, err := bad.Verified(); err == nil || v != nil {
+	if v, err := bad.Verified(keyOf); err == nil || v != nil {
 		t.Fatal("a corrupted signature verified")
 	}
 	// From the wire.
@@ -333,7 +351,7 @@ func TestSignedIngressChecksRoomPinAndSignature(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		v, err := p.Verified()
+		v, err := p.Verified(keyOf)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -296,7 +296,7 @@ type fileCheck struct {
 // receiving sha of msg needs, for peer (empty: no peer).
 func (f *Files) check(ctx context.Context, room, msg, sha, peer string) (fileCheck, error) {
 	var c fileCheck
-	if !core.ValidRoom(room) || !validRecordID(msg) || !core.ValidSHA256(sha) {
+	if !core.ValidRoom(room) || !validRecordID(msg) || !core.ValidSHA384(sha) {
 		return c, nil
 	}
 	err := f.within(ctx, room, f.m.now(), func(v *roomView, st members.State, _ int64) (err error) {
@@ -411,7 +411,7 @@ func (f *Files) decide(v *roomView, st members.State, msg, sha, peer string) (fi
 	return c, nil
 }
 
-func validRecordID(s string) bool { return len(s) == 32 && isLowerHex(s) }
+func validRecordID(s string) bool { return len(s) == core.IDHexLen && isLowerHex(s) }
 
 // servable is F2: the peer is a member now, the winning version lists sha
 // and may be kept, the peer may read it, and the bytes are held here for

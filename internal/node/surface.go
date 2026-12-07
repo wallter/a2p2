@@ -9,7 +9,7 @@ package node
 
 import (
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"errors"
 	"maps"
@@ -45,13 +45,6 @@ const (
 	firstLineRunes    = 80
 	maxFirstLines     = 10
 )
-
-// NoticeV02 is shown to a person once ever, after the upgrade removed the
-// v0.2 messages and rooms the database held (migration 10; PROTOCOL
-// section 8).
-const NoticeV02 = "This upgrade removed the messages and rooms this machine held from the earlier version of " +
-	"a2p2 (v0.2); they cannot be read any more. Make your rooms again with a2p2 room create, and pair your " +
-	"machines again with a2p2 room invite."
 
 // SurfaceOpts configures a Surface.
 type SurfaceOpts struct {
@@ -166,7 +159,7 @@ func OpenSurface(ctx context.Context, m *Machine, r *Rooms, o SurfaceOpts) (*Sur
 // localRoomID is the local room's id: fixed per machine, so it is found
 // again without being stored, and of the form of PROTOCOL section 0.
 func localRoomID(node string) string {
-	h := sha256.Sum256([]byte("a2p2 local room\x00" + node))
+	h := sha512.Sum384([]byte("a2p2 local room\x00" + node))
 	return "r_" + hex.EncodeToString(h[:16])
 }
 
@@ -177,7 +170,7 @@ func (s *Surface) createLocal(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	v, err := e.Verified()
+	v, err := e.Verified(nil) // a create entry carries its own key
 	if err != nil {
 		return err
 	}
@@ -193,29 +186,6 @@ func (s *Surface) LocalRoom() string { return s.local }
 
 // HumanID is the agent id of this machine's person.
 func (s *Surface) HumanID() string { return s.agentID(HumanLabel, s.m.ID) }
-
-// Notice returns the v0.2 notice while it has not been shown, for a
-// person (show: status at the CLI, the page) and never for an agent tool.
-// Reading it records nothing: the surface that printed or drew it calls
-// NoticeShown afterwards, so a failed request or an unrendered page does
-// not use it up.
-func (s *Surface) Notice(ctx context.Context, show bool) (string, error) {
-	if !show {
-		return "", nil
-	}
-	pending, err := s.m.st.V02Pending(ctx)
-	if err != nil || !pending {
-		return "", err
-	}
-	return NoticeV02, nil
-}
-
-// NoticeShown records that a person was shown the notice: it is not
-// returned again.
-func (s *Surface) NoticeShown(ctx context.Context) error {
-	_, err := s.m.st.V02Shown(ctx)
-	return err
-}
 
 // Addrs are where other machines reach this one; empty when networking is off.
 func (s *Surface) Addrs() []string { return s.addrs() }
@@ -323,7 +293,7 @@ func (s *Surface) CreateRoom(ctx context.Context, label string) (RoomInfo, error
 		return RoomInfo{}, err
 	}
 	info, err := s.r.Info(ctx, id)
-	s.named([]RoomInfo{info})
+	s.named(ctx, []RoomInfo{info})
 	return info, err
 }
 
@@ -331,7 +301,7 @@ func (s *Surface) CreateRoom(ctx context.Context, label string) (RoomInfo, error
 func (s *Surface) RoomList(ctx context.Context, room string) ([]RoomInfo, error) {
 	if room == "" {
 		rs, err := s.r.List(ctx)
-		s.named(rs)
+		s.named(ctx, rs)
 		return rs, err
 	}
 	id, err := s.ResolveRoom(ctx, room)
@@ -342,7 +312,7 @@ func (s *Surface) RoomList(ctx context.Context, room string) ([]RoomInfo, error)
 	if err != nil {
 		return nil, err
 	}
-	s.named([]RoomInfo{info})
+	s.named(ctx, []RoomInfo{info})
 	return []RoomInfo{info}, nil
 }
 
@@ -1741,7 +1711,6 @@ type StatusView struct {
 	Network Network
 	Decided Network
 	Fault   string
-	Notice  string
 	// Writers is, per room id, the agents of current members seen writing
 	// messages there, newest first: whom an agent can address.
 	Writers map[string][]WriterView
@@ -1794,14 +1763,13 @@ func (s *Surface) writers(ctx context.Context, rooms []RoomInfo, x idForms) (map
 	return out, err
 }
 
-// Status gathers rooms, agents and peers. show is Notice's: true only when
-// a person is shown the result.
-func (s *Surface) Status(ctx context.Context, show bool) (StatusView, error) {
+// Status gathers rooms, agents and peers.
+func (s *Surface) Status(ctx context.Context) (StatusView, error) {
 	rooms, err := s.r.List(ctx)
 	if err != nil {
 		return StatusView{}, err
 	}
-	s.named(rooms)
+	s.named(ctx, rooms)
 	sort.SliceStable(rooms, func(i, j int) bool { return rooms[i].ID == s.local && rooms[j].ID != s.local })
 	ids, err := s.ids(ctx, nil)
 	if err != nil {
@@ -1816,10 +1784,6 @@ func (s *Surface) Status(ctx context.Context, show bool) (StatusView, error) {
 		return StatusView{}, err
 	}
 	writers, err := s.writers(ctx, rooms, ids)
-	if err != nil {
-		return StatusView{}, err
-	}
-	notice, err := s.Notice(ctx, show)
 	if err != nil {
 		return StatusView{}, err
 	}
@@ -1840,7 +1804,7 @@ func (s *Surface) Status(ctx context.Context, show bool) (StatusView, error) {
 		return StatusView{}, err
 	}
 	return StatusView{Node: s.m.ID, Name: s.name, Human: ids.agent(HumanLabel, s.m.ID), Shared: ids.shared, Local: s.local, Rooms: rooms, Agents: agents,
-		Peers: peers, Waiting: waiting, Network: s.net, Decided: decided, Fault: s.fault(), Notice: notice, Writers: writers,
+		Peers: peers, Waiting: waiting, Network: s.net, Decided: decided, Fault: s.fault(), Writers: writers,
 		Levels: levels, Reach: s.ReachNow(), Mapping: s.MappingNow(), Files: files, RoomFiles: roomFiles,
 		Quarantined: s.r.Quarantined()}, nil
 }
@@ -1866,13 +1830,28 @@ func (s *Surface) mayBeRemoved(r RoomInfo) bool {
 }
 
 // named fills in this machine's own name where a room lists it without
-// one (its create entry names nobody).
-func (s *Surface) named(rooms []RoomInfo) {
+// one (its create entry names nobody), and, likewise, the name an admin
+// machine gave itself in the preview of a join made here (display only,
+// PROTOCOL 5.3): the creator of a room joined by invite is named nowhere
+// else.
+func (s *Surface) named(ctx context.Context, rooms []RoomInfo) {
+	var admins map[string]string
 	for i := range rooms {
 		rooms[i].MayBeRemoved = s.mayBeRemoved(rooms[i])
 		for k := range rooms[i].Members {
-			if m := &rooms[i].Members[k]; m.Node == s.m.ID && m.Name == "" {
+			m := &rooms[i].Members[k]
+			switch {
+			case m.Name != "":
+			case m.Node == s.m.ID:
 				m.Name = s.name
+			default:
+				if admins == nil {
+					admins, _ = s.m.st.AdminNames(ctx)
+					if admins == nil {
+						admins = map[string]string{}
+					}
+				}
+				m.Name = admins[m.Node]
 			}
 		}
 	}

@@ -57,14 +57,14 @@ func TestStagingCopiesFromTheHandleItOpenedAndRefusesAFifo(t *testing.T) {
 		t.Fatal(err)
 	}
 	want, _ := filepath.EvalSymlinks(real)
-	if st.Path != want || st.Size != 9 || st.SHA256 != core.SHA256Hex([]byte("the bytes")) {
+	if st.Path != want || st.Size != 9 || st.SHA384 != core.SHA384Hex([]byte("the bytes")) {
 		t.Fatalf("staged %+v, want path %s", st, want)
 	}
 	// the source changing afterwards changes nothing staged
 	if err := os.WriteFile(real, []byte("other bytes"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CheckStaged(req, 1, st.SHA256, st.Size); err != nil {
+	if err := s.CheckStaged(req, 1, st.SHA384, st.Size); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.StageFile(req, 2, real, 3); !errors.Is(err, ErrTooLarge) {
@@ -94,7 +94,7 @@ func TestThePathShownIsTheOpenedFilesNotTheNameAskedFor(t *testing.T) {
 		t.Fatal(err)
 	}
 	want, _ := filepath.EvalSymlinks(moved)
-	if st.Path != want || st.SHA256 != core.SHA256Hex([]byte("opened bytes")) {
+	if st.Path != want || st.SHA384 != core.SHA384Hex([]byte("opened bytes")) {
 		t.Fatalf("staged %+v, want path %s", st, want)
 	}
 }

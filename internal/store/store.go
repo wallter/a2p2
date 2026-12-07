@@ -10,6 +10,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -68,7 +69,7 @@ CREATE TABLE marks (
 // of it the next version does not use.
 //
 // migrations[i] upgrades the schema from version i to i+1. Append only.
-var migrations = []string{schema, schemaRecords, schemaLog, schemaPull, schemaKnownFrom, schemaInvites, schemaJoinPaging, schemaPeerAddrs, schemaHistory, schemaDropV02, schemaLevels, schemaReading, schemaFiles, schemaFiles2, schemaEarly, schemaActive}
+var migrations = []string{schema, schemaRecords, schemaLog, schemaPull, schemaKnownFrom, schemaInvites, schemaJoinPaging, schemaPeerAddrs, schemaHistory, schemaDropV02, schemaLevels, schemaReading, schemaFiles, schemaFiles2, schemaEarly, schemaActive, schemaJoinProof}
 
 // Store wraps the database. Safe for concurrent use.
 type Store struct {
@@ -122,6 +123,9 @@ func (s *Store) Changes() int64 { return s.changes.Load() }
 // Open opens (creating and migrating if needed) the database at path.
 func Open(path string) (*Store, error) {
 	if err := checkMisplaced(path); err != nil {
+		return nil, err
+	}
+	if err := checkNotOld(path); err != nil {
 		return nil, err
 	}
 	dsn := fileURI(path) + "?_txlock=immediate" +
@@ -286,14 +290,98 @@ func (s *Store) Close() error { return s.db.Close() }
 // forensic guarantee: blocks the operating system has freed are its own.
 // The daemon calls it every minute and it is cheap when little was written.
 func (s *Store) Scrub(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`)
-	return err
+	// The pragma answers busy=1 in its row, not with an error, when a
+	// reader holding an older snapshot kept it from truncating the log.
+	var busy, logFrames, moved int
+	if err := s.db.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logFrames, &moved); err != nil {
+		return err
+	}
+	if busy != 0 {
+		return ErrScrubIncomplete
+	}
+	return nil
+}
+
+// ErrScrubIncomplete is Scrub's answer when SQLite could not truncate the
+// write-ahead log because it was busy (a reader held it); a later Scrub
+// tries again.
+var ErrScrubIncomplete = errors.New("store: SQLite could not truncate the write-ahead log because it was busy")
+
+// appID is stored in the database header (PRAGMA application_id) by every
+// database made by wire version 3, "a2p3" in ASCII. A database with a
+// schema version and no appID was made by a2p2 0.4 or earlier.
+const appID = 0x61327033
+
+// ErrOldDatabase is Open's refusal of a database made by a2p2 0.4 or
+// earlier: its signed log holds Ed25519 signatures and SHA-384 ids that
+// wire version 3 cannot check or continue. The database and its
+// write-ahead log are left unchanged.
+var ErrOldDatabase = errors.New("this a2p2 database was made by a2p2 0.4 or earlier, whose Ed25519 key and wire " +
+	"version 2 this version cannot use; neither it nor its write-ahead log was changed. Stop any a2p2 daemon using it, move the " +
+	"home aside (for example: mv ~/.a2p2 ~/.a2p2-v2) and start again: rooms are joined again with new invites")
+
+// checkNotOld looks at an existing database read-only, before the real
+// open switches it to write-ahead logging, so that a refused database and
+// its write-ahead log are left byte for byte as they were. It reads the schema version and the
+// application id through a read-only SQLite connection, so a version that
+// is still only in an uncheckpointed write-ahead log (a legacy daemon that
+// stopped before checkpointing) counts; a read-only connection never
+// checkpoints, so neither the database nor its log is written. The
+// shared-memory index (-shm), which SQLite derives from the log, may be
+// made, as for any reader: the home is not otherwise changed.
+func checkNotOld(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	head := make([]byte, 100)
+	_, err = io.ReadFull(f, head)
+	f.Close()
+	if err != nil || string(head[:16]) != "SQLite format 3\x00" {
+		return nil
+	}
+	// The header holds the schema version at byte 60 and the application
+	// id at byte 68, big-endian (sqlite.org/fileformat2.html): a committed
+	// and checkpointed old database is refused without opening it.
+	v := binary.BigEndian.Uint32(head[60:64])
+	app := binary.BigEndian.Uint32(head[68:72])
+	if v > 0 && app != appID {
+		return fmt.Errorf("%s: %w", path, ErrOldDatabase)
+	}
+	db, err := sql.Open("sqlite", fileURI(path)+"?mode=ro&_pragma=busy_timeout(5000)")
+	if err != nil {
+		return fmt.Errorf("%s: read its version: %w", path, err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	var ev, eapp int64
+	if err := db.QueryRow(`PRAGMA user_version`).Scan(&ev); err != nil {
+		return fmt.Errorf("%s: read its version: %w", path, err)
+	}
+	if err := db.QueryRow(`PRAGMA application_id`).Scan(&eapp); err != nil {
+		return fmt.Errorf("%s: read its version: %w", path, err)
+	}
+	if ev > 0 && uint32(eapp) != appID {
+		return fmt.Errorf("%s: %w", path, ErrOldDatabase)
+	}
+	return nil
 }
 
 func (s *Store) migrate() error {
-	var v int
+	var v, app int
 	if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil {
 		return err
+	}
+	if err := s.db.QueryRow(`PRAGMA application_id`).Scan(&app); err != nil {
+		return err
+	}
+	if v > 0 && app != appID {
+		return ErrOldDatabase
+	}
+	if v == 0 && app == 0 {
+		if _, err := s.db.Exec(fmt.Sprintf(`PRAGMA application_id = %d`, appID)); err != nil {
+			return err
+		}
 	}
 	if v > len(migrations) {
 		return fmt.Errorf("database is version %d, this binary understands %d: upgrade a2p2", v, len(migrations))

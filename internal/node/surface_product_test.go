@@ -100,7 +100,7 @@ func TestSurfaceStatusListsTheAgentsSeenWritingInEachRoom(t *testing.T) {
 	e.agent("quiet")
 	e.send(SendInput{Agent: alice, Text: "one"})
 	e.send(SendInput{Agent: bob, Text: "two"})
-	st, err := e.s.Status(ctx, false)
+	st, err := e.s.Status(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,7 +7,6 @@ package node
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"sync/atomic"
 	"testing"
@@ -17,14 +16,14 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-func preregPeer() ed25519.PrivateKey {
+func preregPeer() *core.PrivateKey {
 	seed := sha256.Sum256([]byte("prereg peer"))
-	return ed25519.NewKeyFromSeed(seed[:])
+	return derive(seed[:])
 }
 
 // chain puts records of peer's stream e1 from seq from to to, each with
 // the fields f gives it, and returns the id of the last.
-func (r *rig) chain(peer ed25519.PrivateKey, prev string, from, to int64, f func(n int64) core.RecordFields) string {
+func (r *rig) chain(peer *core.PrivateKey, prev string, from, to int64, f func(n int64) core.RecordFields) string {
 	r.t.Helper()
 	for n := from; n <= to; n++ {
 		x := f(n)
@@ -111,7 +110,7 @@ func TestABriefWhoseTextIsNotHereYetHoldsBackOnlyItsOwnStream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	header, err := full.WithoutBody().Verified()
+	header, err := full.WithoutBody().Verified(testKeys)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +130,7 @@ func TestABriefWhoseTextIsNotHereYetHoldsBackOnlyItsOwnStream(t *testing.T) {
 		t.Fatalf("waiting %+v", v.Waiting)
 	}
 	wantKinds(t, r.read("w1"), "message:local after")
-	body, err := full.Verified()
+	body, err := full.Verified(testKeys)
 	if err != nil {
 		t.Fatal(err)
 	}

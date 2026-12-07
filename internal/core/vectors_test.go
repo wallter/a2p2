@@ -2,10 +2,8 @@ package core
 
 import (
 	"bytes"
-	"crypto/ed25519"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -15,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/cryptotest"
 	"time"
 )
 
@@ -26,8 +25,10 @@ var update = flag.Bool("update", false, "rewrite testdata/vectors")
 
 const vectorDir = "testdata/vectors"
 
-// Fixed test keys: Ed25519 keys from fixed seeds, so signatures (which are
-// deterministic) and ids never change.
+// Fixed test keys: composite keys from fixed seeds, so node ids and ids
+// never change. Signatures are randomized (hedged ML-DSA, ECDSA); the
+// golden test fixes the random source with cryptotest.SetGlobalRandom so
+// that they are reproducible too.
 var (
 	keyA  = testKey("a2p2 test key A")
 	keyB  = testKey("a2p2 test key B")
@@ -41,18 +42,30 @@ var (
 	vCreated = time.Date(2026, 11, 23, 12, 0, 0, 0, time.UTC)
 )
 
-func testKey(seed string) ed25519.PrivateKey {
-	s := sha256.Sum256([]byte(seed))
-	return ed25519.NewKeyFromSeed(s[:])
+func testKey(seed string) *PrivateKey {
+	a := sha512.Sum512([]byte(seed))
+	b := sha512.Sum384([]byte("p384 " + seed))
+	k, err := NewPrivateKey(append(a[:32], b[:]...))
+	if err != nil {
+		panic(err)
+	}
+	return k
 }
 
-func nodeOf(k ed25519.PrivateKey) string { return hex.EncodeToString(k.Public().(ed25519.PublicKey)) }
+func nodeOf(k *PrivateKey) string { return k.NodeID() }
+
+// testKeys is the key lookup of the vectors: the keys of A, B and C, as
+// the room's log would give them.
+func testKeys() Keys {
+	ks := KeySet{}
+	for _, k := range []*PrivateKey{keyA, keyB, keyC} {
+		ks.Add(k.Public())
+	}
+	return ks.Lookup
+}
 
 // fakeID is a well-formed id for references the vectors do not need to hold.
-func fakeID(s string) string {
-	h := sha256.Sum256([]byte(s))
-	return hex.EncodeToString(h[:16])
-}
+func fakeID(s string) string { return HashHex([]byte(s))[:IDHexLen] }
 
 // vector is one file under testdata/vectors. Room is the room of the request
 // the wire object arrived in (R1); Create is the room's pinned create id (C1).
@@ -91,7 +104,7 @@ func outcome(v vector) (id, code, check string) {
 		case !admitted[r.Author()]:
 			return "", CodeAuthorNotAdmitted, "A1"
 		}
-		if err := r.VerifySignature(); err != nil {
+		if err := r.VerifySignature(testKeys()); err != nil {
 			return fail(err)
 		}
 		return r.ID(), "", ""
@@ -105,7 +118,7 @@ func outcome(v vector) (id, code, check string) {
 		case e.Fields().Kind == EntryCreate && e.ID() != v.Create:
 			return "", CodeSecondCreate, "C1"
 		}
-		if err := e.VerifySignature(); err != nil {
+		if err := e.VerifySignature(testKeys()); err != nil {
 			return fail(err)
 		}
 		return e.ID(), "", ""
@@ -117,7 +130,7 @@ func outcome(v vector) (id, code, check string) {
 			}
 			return "", code, manifestCheck(err)
 		}
-		return SHA256Hex(wire), "", ""
+		return SHA384Hex(wire), "", ""
 	}
 	return "", "unknown vector type", ""
 }
@@ -133,8 +146,16 @@ func manifestCheck(err error) string {
 	return "M3"
 }
 
-func signWire(k ed25519.PrivateKey, header, body []byte) string {
-	return string(encodeWire(header, ed25519.Sign(k, header), body))
+func signWire(k *PrivateKey, header, body []byte) string {
+	return signWireIn(recordDomain, k, header, body)
+}
+
+func signWireIn(domain string, k *PrivateKey, header, body []byte) string {
+	sig, err := k.sign(domain, header)
+	if err != nil {
+		panic(err)
+	}
+	return string(encodeWire(header, sig, body))
 }
 
 func wireOf(s, h, b string) string {
@@ -146,6 +167,13 @@ func wireOf(s, h, b string) string {
 }
 
 func b64(b []byte) string { return base64.StdEncoding.EncodeToString(b) }
+
+// flipAt returns a copy of b with one bit of byte i changed.
+func flipAt(b []byte, i int) []byte {
+	c := bytes.Clone(b)
+	c[i] ^= 1
+	return c
+}
 
 // edit replaces old with new in header exactly once, or panics: a vector
 // that silently stopped testing anything would be worse than none.
@@ -161,7 +189,7 @@ func insert(header []byte, member string) []byte {
 	return append([]byte("{"+member+","), header[1:]...)
 }
 
-func mustRecord(k ed25519.PrivateKey, f RecordFields) *Record {
+func mustRecord(k *PrivateKey, f RecordFields) *Record {
 	r, err := NewRecord(k, f)
 	if err != nil {
 		panic(err)
@@ -169,7 +197,7 @@ func mustRecord(k ed25519.PrivateKey, f RecordFields) *Record {
 	return r
 }
 
-func mustEntry(k ed25519.PrivateKey, f EntryFields) *Entry {
+func mustEntry(k *PrivateKey, f EntryFields) *Entry {
 	e, err := NewEntry(k, f)
 	if err != nil {
 		panic(err)
@@ -180,9 +208,8 @@ func mustEntry(k ed25519.PrivateKey, f EntryFields) *Entry {
 // messageHeader is a seq-2 message header by A with the given body, written
 // by hand so a vector can carry a body NewRecord would refuse.
 func messageHeader(prev string, body []byte) []byte {
-	sum := sha256.Sum256(body)
-	return fmt.Appendf(nil, `{"v":2,"room":%q,"author":%q,"epoch":%q,"seq":2,"prev":%q,"kind":"message","agent":"claude","created":"2026-11-23T12:00:00.000Z","body":%q,"size":%d}`,
-		vRoom, nodeA, vEpoch, prev, hex.EncodeToString(sum[:]), len(body))
+	return fmt.Appendf(nil, `{"v":3,"room":%q,"author":%q,"epoch":%q,"seq":2,"prev":%q,"kind":"message","agent":"claude","created":"2026-11-23T12:00:00.000Z","body":%q,"size":%d}`,
+		vRoom, nodeA, vEpoch, prev, HashHex(body), len(body))
 }
 
 type namedVector struct {
@@ -272,59 +299,68 @@ func buildVectors() []namedVector {
 	// Attachments (PROTOCOL 10.1, 10.2): a message and a replacement with
 	// the files field, a files field where it does not belong (stored, read
 	// as no files), and manifests.
-	man := []byte(`{"v":1,"salt":"000102030405060708090a0b0c0d0e0f","files":[{"name":"build.log","size":14,"sha256":"` +
-		SHA256Hex([]byte("build log text")) + `","type":"text/plain"}]}`)
+	man := []byte(`{"v":1,"salt":"000102030405060708090a0b0c0d0e0f","files":[{"name":"build.log","size":14,"sha384":"` +
+		SHA384Hex([]byte("build log text")) + `","type":"text/plain"}]}`)
 	mf := base
-	mf.Seq, mf.Prev, mf.Kind, mf.Text, mf.Files = 7, rr.ID(), KindMessage, "The log is attached.", SHA256Hex(man)
+	mf.Seq, mf.Prev, mf.Kind, mf.Text, mf.Files = 7, rr.ID(), KindMessage, "The log is attached.", SHA384Hex(man)
 	rmf := mustRecord(keyA, mf)
-	rec("record-message-files", "a message with files: the SHA-256 of its manifest (manifest-valid), nothing else about the files", "", string(rmf.Wire()))
+	rec("record-message-files", "a message with files: the SHA-384 of its manifest (manifest-valid), nothing else about the files", "", string(rmf.Wire()))
 	rpf := base
-	rpf.Seq, rpf.Prev, rpf.Kind, rpf.Ref, rpf.Version, rpf.Text, rpf.Files = 8, rmf.ID(), KindReplace, rmf.ID(), 1, "The log, again.", SHA256Hex(man)
+	rpf.Seq, rpf.Prev, rpf.Kind, rpf.Ref, rpf.Version, rpf.Text, rpf.Files = 8, rmf.ID(), KindReplace, rmf.ID(), 1, "The log, again.", SHA384Hex(man)
 	rrf := mustRecord(keyA, rpf)
 	rec("record-replace-files", "a replacement that lists the same manifest again", "", string(rrf.Wire()))
 	rec("record-files-on-handled", "files on a handled report: an unknown field there, stored and kept in the id, read as no files", "",
-		signWire(keyA, insert(rh.Header(), `"files":"`+SHA256Hex(man)+`"`), nil))
-	rec("record-files-malformed", "files that is not 64 lowercase hex: stored, kept in the id, read as no files", "",
-		signWire(keyA, insert(ra.Header(), `"files":"`+strings.ToUpper(SHA256Hex(man))+`"`), ra.Body()))
+		signWire(keyA, insert(rh.Header(), `"files":"`+SHA384Hex(man)+`"`), nil))
+	rec("record-files-malformed", "files that is not 96 lowercase hex: stored, kept in the id, read as no files", "",
+		signWire(keyA, insert(ra.Header(), `"files":"`+strings.ToUpper(SHA384Hex(man))+`"`), ra.Body()))
 	mfst := func(name, note, want string, b []byte) { add(name, "manifest", note, want, string(b)) }
-	mfst("manifest-valid", "a manifest with one file: its id is its SHA-256, the value of a header's files", "", man)
+	mfst("manifest-valid", "a manifest with one file: its id is its SHA-384, the value of a header's files", "", man)
 	mfst("manifest-unknown-key", "an unknown key in a manifest and in a file is ignored", "",
-		[]byte(`{"v":1,"salt":"000102030405060708090a0b0c0d0e0f","files":[{"name":"a b.txt","size":1,"sha256":"`+SHA256Hex([]byte("x"))+`","later":[1]}],"later":{"k":"v"}}`))
+		[]byte(`{"v":1,"salt":"000102030405060708090a0b0c0d0e0f","files":[{"name":"a b.txt","size":1,"sha384":"`+SHA384Hex([]byte("x"))+`","later":[1]}],"later":{"k":"v"}}`))
 	mfst("manifest-bad-json", "M1: a duplicate key", "invalid_manifest",
 		[]byte(`{"v":1,"v":1,"salt":"000102030405060708090a0b0c0d0e0f","files":[]}`))
 	mfst("manifest-version", "M2: v 2", "unsupported_manifest",
-		[]byte(`{"v":2,"salt":"000102030405060708090a0b0c0d0e0f","files":[{"name":"a","size":1,"sha256":"`+SHA256Hex([]byte("x"))+`"}]}`))
+		[]byte(`{"v":2,"salt":"000102030405060708090a0b0c0d0e0f","files":[{"name":"a","size":1,"sha384":"`+SHA384Hex([]byte("x"))+`"}]}`))
 	mfst("manifest-name-slash", "M3: a name with /", "invalid_manifest",
-		[]byte(`{"v":1,"salt":"000102030405060708090a0b0c0d0e0f","files":[{"name":"../a","size":1,"sha256":"`+SHA256Hex([]byte("x"))+`"}]}`))
-	mfst("manifest-duplicate-hash", "M3: the same sha256 twice", "invalid_manifest",
-		[]byte(`{"v":1,"salt":"000102030405060708090a0b0c0d0e0f","files":[{"name":"a","size":1,"sha256":"`+SHA256Hex([]byte("x"))+
-			`"},{"name":"b","size":1,"sha256":"`+SHA256Hex([]byte("x"))+`"}]}`))
+		[]byte(`{"v":1,"salt":"000102030405060708090a0b0c0d0e0f","files":[{"name":"../a","size":1,"sha384":"`+SHA384Hex([]byte("x"))+`"}]}`))
+	mfst("manifest-duplicate-hash", "M3: the same sha384 twice", "invalid_manifest",
+		[]byte(`{"v":1,"salt":"000102030405060708090a0b0c0d0e0f","files":[{"name":"a","size":1,"sha384":"`+SHA384Hex([]byte("x"))+
+			`"},{"name":"b","size":1,"sha384":"`+SHA384Hex([]byte("x"))+`"}]}`))
 	mfst("manifest-too-big", "M3: a size over 268,435,456", "invalid_manifest",
-		[]byte(`{"v":1,"salt":"000102030405060708090a0b0c0d0e0f","files":[{"name":"a","size":268435457,"sha256":"`+SHA256Hex([]byte("x"))+`"}]}`))
+		[]byte(`{"v":1,"salt":"000102030405060708090a0b0c0d0e0f","files":[{"name":"a","size":268435457,"sha384":"`+SHA384Hex([]byte("x"))+`"}]}`))
 
 	// Entries: one per kind, by A, in one chain.
 	ent := func(name, note, want string, e *Entry) { add(name, "entry", note, want, string(e.Wire())) }
 	ec := mustEntry(keyA, EntryFields{Room: vRoom, Seq: 1, Kind: EntryCreate, Label: "design review", Created: vCreated})
 	ent("entry-create", "create: seq 1, label", "", ec)
 	ea := mustEntry(keyA, EntryFields{Room: vRoom, Seq: 2, Prev: ec.ID(), Parents: []string{ec.ID()}, Kind: EntryAdd,
-		Target: nodeB, Name: "codex", History: true, Created: vCreated})
+		TargetKey: keyB.Public(), Name: "codex", History: true, Created: vCreated})
 	ent("entry-add", "add with history", "", ea)
 	eaf := mustEntry(keyA, EntryFields{Room: vRoom, Seq: 3, Prev: ea.ID(), Parents: []string{ea.ID()}, Kind: EntryAdd,
-		Target: nodeC, Name: "gemini", Created: vCreated,
+		TargetKey: keyC.Public(), Name: "gemini", Created: vCreated,
 		From: map[string][]string{nodeA: {rr.ID(), rfl.ID()}, nodeB: {fakeID("b head")}}})
 	ent("entry-add-from", "add without history: from with two authors", "", eaf)
 	er := mustEntry(keyA, EntryFields{Room: vRoom, Seq: 4, Prev: eaf.ID(), Parents: []string{eaf.ID()}, Kind: EntryRemove,
-		Target: nodeC, Created: vCreated})
+		Target: nodeC, TargetKey: keyC.Public(), Created: vCreated})
 	ent("entry-remove", "remove", "", er)
 	ead := mustEntry(keyA, EntryFields{Room: vRoom, Seq: 5, Prev: er.ID(), Parents: []string{er.ID()}, Kind: EntryAdmin,
-		Target: nodeB, Name: "codex", Created: vCreated})
+		TargetKey: keyB.Public(), Name: "codex", Created: vCreated})
 	ent("entry-admin", "admin of an existing member", "", ead)
 	eafh := mustEntry(keyA, EntryFields{Room: vRoom, Seq: 6, Prev: ead.ID(), Parents: []string{ead.ID()}, Kind: EntryAdd,
-		Target: nodeC, Name: "gemini", History: true, Created: vCreated,
+		TargetKey: keyC.Public(), Name: "gemini", History: true, Created: vCreated,
 		From: map[string][]string{nodeA: {rr.ID()}}})
 	ent("entry-add-from-history", "add with history and from: from is where reading starts, history whether earlier text is readable", "", eafh)
 	e2 := mustEntry(keyB, EntryFields{Room: vRoom, Seq: 1, Kind: EntryCreate, Label: "impostor", Created: vCreated})
 	ent("entry-second-create", "C1: a create entry that is not the room's pinned create", CodeSecondCreate, e2)
+	keyBText, keyCText := b64(keyB.Public().Bytes()), b64(keyC.Public().Bytes())
+	add("entry-key-not-target", "entry", "S7: an add whose key is C's while its target is B: the key does not hash to its node id", CodeBadField,
+		signWireIn(entryDomain, keyA, edit(ea.Header(), keyBText, keyCText), nil))
+	add("entry-bad-signature-p384-half", "entry", "G1: entry-add with a good ML-DSA-87 half and a bad P-384 half", CodeBadSignature,
+		string(encodeWire(ea.Header(), flipAt(ea.Sig(), MLDSASignatureSize+10), nil)))
+	keyD0 := testKey("a2p2 test key D, unknown")
+	eu := mustEntry(keyD0, EntryFields{Room: vRoom, Seq: 1, Prev: "", Parents: []string{ec.ID()}, Kind: EntryRemove,
+		Target: nodeC, TargetKey: keyC.Public(), Created: vCreated})
+	ent("entry-unknown-key", "G1: a remove by a machine whose key the log does not carry", CodeUnknownKey, eu)
 
 	// Refusals. Each changes one thing in record-message (or another valid
 	// record) and re-signs, so only the check named fails.
@@ -333,7 +369,7 @@ func buildVectors() []namedVector {
 
 	rec("bad-wire-extra-key", "S1: a key other than h, s, b", CodeBadWire, strings.TrimSuffix(wireOf(s, h, b), "}")+`,"x":"y"}`)
 	rec("bad-base64-unpadded", "S2: signature without its = padding", CodeBadBase64, wireOf(strings.TrimRight(s, "="), h, b))
-	padded := []byte(s) // 64 bytes: two pad characters, four pad bits in the last data character
+	padded := []byte(s) // 4,723 bytes: two pad characters, four pad bits in the last data character
 	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 	padded[len(padded)-3] = alphabet[strings.IndexByte(alphabet, padded[len(padded)-3])|1]
 	rec("bad-base64-pad-bits", "S2: non-zero pad bits", CodeBadBase64, wireOf(string(padded), h, b))
@@ -343,11 +379,11 @@ func buildVectors() []namedVector {
 	if len(big) != maxHeader+1 {
 		panic(len(big))
 	}
-	rec("too-large-header", "S3: 4,097-byte header with seq 2", CodeTooLarge, sign(big))
+	rec("too-large-header", "S3: 4,609-byte header with seq 2", CodeTooLarge, sign(big))
 	bigBody := []byte(`{"text":"` + strings.Repeat("a", maxBody-10) + `"}`)
 	rec("too-large-body", "S3: 16,385-byte body whose hash and size match", CodeTooLarge,
 		signWire(keyA, messageHeader(r1.ID(), bigBody), bigBody))
-	rec("bad-signature-length", "S3: 63-byte signature", CodeTooLarge, wireOf(b64(rm.Sig()[:63]), h, b))
+	rec("bad-signature-length", "S3: 4,722-byte signature", CodeTooLarge, wireOf(b64(rm.Sig()[:SignatureSize-1]), h, b))
 
 	rec("bad-utf8", "S4: a raw 0xFF byte in a header string", CodeBadUTF8, sign(insert(rm.Header(), "\"x\":\"\xff\"")))
 	rec("bad-utf8-lone-surrogate", `S4: \ud800 with no low surrogate`, CodeBadUTF8, sign(insert(rm.Header(), `"x":"\ud800"`)))
@@ -394,7 +430,7 @@ func buildVectors() []namedVector {
 	extra := []byte(`{"text":"hi","x":"y"}`)
 	rec("bad-body-unknown-field", "S9: a field other than text and choices", CodeBadBody, signWire(keyA, messageHeader(r1.ID(), extra), extra))
 
-	rec("bad-version", "V1: v 3", CodeBadVersion, sign(edit(rm.Header(), `"v":2,`, `"v":3,`)))
+	rec("bad-version", "V1: v 2", CodeBadVersion, sign(edit(rm.Header(), `"v":3,`, `"v":2,`)))
 	add("wrong-room", "record", "R1: record-message arriving in a request for another room", CodeWrongRoom, string(rm.Wire()))
 	out[len(out)-1].v.Room = "r_ffeeddccbbaa99887766554433221100"
 	keyD := testKey("a2p2 test key D, not admitted")
@@ -403,6 +439,14 @@ func buildVectors() []namedVector {
 	rec("author-not-admitted", "A1: a valid record whose author is not admitted (admitted here: keys A, B, C)", CodeAuthorNotAdmitted,
 		string(mustRecord(keyD, dm).Wire()))
 	rec("bad-signature", "G1: record-message signed by another key", CodeBadSignature, signWire(keyB, rm.Header(), rm.Body()))
+	rec("bad-signature-p384-half", "G1: record-message with its ML-DSA-87 half intact and its P-384 half changed", CodeBadSignature,
+		wireOf(b64(flipAt(rm.Sig(), SignatureSize-1)), h, b))
+	rec("bad-signature-mldsa-half", "G1: record-message with its P-384 half intact and its ML-DSA-87 half changed", CodeBadSignature,
+		wireOf(b64(flipAt(rm.Sig(), 100)), h, b))
+	other := mustRecord(keyA, ask) // the same header signed again: another valid signature
+	mixed := append(other.Sig()[:MLDSASignatureSize:MLDSASignatureSize], ra.Sig()[MLDSASignatureSize:]...)
+	rec("record-signature-halves-mixed", "G1: record-message-everyone-ask's ML-DSA-87 half from one signing, P-384 half from another: each half valid alone", "",
+		wireOf(b64(mixed), b64(ra.Header()), b64(ra.Body())))
 
 	for i := range out {
 		if out[i].v.Type == "entry" {
@@ -428,6 +472,7 @@ func encodeVector(v vector) []byte {
 // file byte for byte.
 // Requirements: D8, I5, P4
 func TestGoldenVectors(t *testing.T) {
+	cryptotest.SetGlobalRandom(t, 3) // reproducible signatures
 	vs := buildVectors()
 	if *update {
 		if err := os.RemoveAll(vectorDir); err != nil {

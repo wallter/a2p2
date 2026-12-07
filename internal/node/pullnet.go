@@ -1,6 +1,6 @@
 package node
 
-// Bodies of POST /p/v2/pull as the HTTP layer (internal/peer) carries
+// Bodies of POST /p/v3/pull as the HTTP layer (internal/peer) carries
 // them: strict JSON (PROTOCOL section 0) checked here, like the join
 // exchange's, so the rules of the wire live with the exchange.
 

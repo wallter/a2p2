@@ -12,7 +12,7 @@ import (
 )
 
 // DESIGN 12 item 8: confirm shows a send with files with every term: the
-// full path as the daemon escaped it, size, SHA-256, room, recipients and
+// full path as the daemon escaped it, size, SHA-384, room, recipients and
 // the message replaced.
 func TestConfirmShowsEveryTermOfASendWithFiles(t *testing.T) {
 	sha := strings.Repeat("ab", 32)
@@ -21,8 +21,8 @@ func TestConfirmShowsEveryTermOfASendWithFiles(t *testing.T) {
 		TextLine: "new text", Body: "new text\nsecond \\u{202e}line", Terms: strings.Repeat("cd", 32), Deadline: "2026-11-25T12:00:00Z",
 		Text: "replace message m1 in room team (r_1), by agent bot@1a2b3c4d, with new text and 2 files (2062 bytes)",
 		Files: []localapi.RequestFile{
-			{Path: `/home/me/report\u{202e}txt.exe`, Name: `report\u{202e}txt.exe`, Size: 2048, SHA256: sha},
-			{Path: "sha256:" + sha, Name: "kept.log", Size: 14, SHA256: sha, Kept: true},
+			{Path: `/home/me/report\u{202e}txt.exe`, Name: `report\u{202e}txt.exe`, Size: 2048, SHA384: sha},
+			{Path: "sha384:" + sha, Name: "kept.log", Size: 14, SHA384: sha, Kept: true},
 		}}
 	var out bytes.Buffer
 	printTerms(&out, q)
@@ -30,7 +30,7 @@ func TestConfirmShowsEveryTermOfASendWithFiles(t *testing.T) {
 	for _, want := range []string{q.Text, "bot@1a2b3c4d", "team (r_1)", "everyone in the room (3 members)",
 		`replaces  m1: "old \u{202e}line"`, "its version v2", "keeps its recipients and has only the files listed",
 		"text      | new text\n", "          | second \\u{202e}line\n",
-		`file 1    /home/me/report\u{202e}txt.exe`, "2.0 KiB (2048 bytes)", "sha256 " + sha, "14 bytes",
+		`file 1    /home/me/report\u{202e}txt.exe`, "2.0 KiB (2048 bytes)", "sha384 " + sha, "14 bytes",
 		"kept from the message replaced", "terms     " + q.Terms, "declined unless approved"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -44,13 +44,13 @@ func TestConfirmShowsEveryTermOfASendWithFiles(t *testing.T) {
 func TestInboxShowsFilesAndWhatBecameOfASendWithFiles(t *testing.T) {
 	var out bytes.Buffer
 	printEntry(&out, localapi.Entry{Kind: "message", ID: "m1", From: "bot@1a2b3c4d", Created: "2026-11-24T10:00:00.000Z",
-		Text: "the log", Files: []localapi.EntryFile{{Name: "a\u202eb.log", Size: 14, SHA256: "ff", State: node.FileStateNotFetched}},
+		Text: "the log", Files: []localapi.EntryFile{{Name: "a\u202eb.log", Size: 14, SHA384: "ff", State: node.FileStateNotFetched}},
 		FilesNote: node.FilesNoteInvalid})
 	printEntry(&out, localapi.Entry{Kind: "message", ID: "m2", From: "bot@1a2b3c4d", FilesPending: true})
 	printEntry(&out, localapi.Entry{Kind: node.EntryRequest, ID: "m3", Request: "q_1", State: node.RequestSent})
 	printEntry(&out, localapi.Entry{Kind: node.EntryRequest, ID: "q_2", Request: "q_2", State: node.RequestDeclined, Reason: "expired"})
 	got := out.String()
-	for _, want := range []string{`file a\u{202e}b.log  14 bytes  not fetched`, "sha256 ff", "files: invalid file list",
+	for _, want := range []string{`file a\u{202e}b.log  14 bytes  not fetched`, "sha384 ff", "files: invalid file list",
 		"their list is not here yet", "request q_1) was approved and sent", "request q_2) was declined: expired"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)

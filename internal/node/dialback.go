@@ -38,7 +38,7 @@ var (
 	dialBackConcurrent = 4
 )
 
-// DialBackRequest is the body of POST /p/v2/dialback.
+// DialBackRequest is the body of POST /p/v3/dialback.
 type DialBackRequest struct {
 	V     int      `json:"v"`
 	Addrs []string `json:"addrs"`
@@ -190,16 +190,27 @@ func (t *tokens) take(now time.Time, burst float64, every time.Duration) (bool, 
 	return true, 0
 }
 
-// wait is how long until a token is there, without taking it (0: now).
-func (t *tokens) wait(now time.Time, burst float64, every time.Duration) time.Duration {
-	n := burst
+// waitN is how long until n tokens are there, without taking them (0:
+// now). n is at most burst.
+func (t *tokens) waitN(now time.Time, n, burst float64, every time.Duration) time.Duration {
+	have := burst
 	if !t.last.IsZero() {
-		n = min(burst, t.n+float64(now.Sub(t.last))/float64(every))
+		have = min(burst, t.n+float64(now.Sub(t.last))/float64(every))
 	}
-	if n >= 1 {
+	if have >= n {
 		return 0
 	}
-	return time.Duration((1 - n) * float64(every))
+	return time.Duration((n - have) * float64(every))
+}
+
+// takeN takes n tokens, which waitN said are there.
+func (t *tokens) takeN(now time.Time, n, burst float64, every time.Duration) {
+	if t.last.IsZero() {
+		t.n, t.last = burst, now
+	}
+	t.n = min(burst, t.n+float64(now.Sub(t.last))/float64(every))
+	t.last = now
+	t.n -= n
 }
 
 // full says whether the bucket is full again at now.

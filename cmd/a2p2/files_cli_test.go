@@ -3,7 +3,6 @@ package main
 import (
 	"bufio"
 	"context"
-	"crypto/ed25519"
 	"io"
 	"net"
 	"net/http"
@@ -47,7 +46,7 @@ func newDaemonForCLIInfo(t *testing.T, wrap func(http.Handler) http.Handler, inf
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	m := node.NewMachine(st, ed25519.NewKeyFromSeed(append([]byte{5}, make([]byte, 31)...)), node.MachineOpts{})
+	m := node.NewMachine(st, derive(append([]byte{5}, make([]byte, 31)...)), node.MachineOpts{})
 	rooms, err := node.OpenRooms(ctx, m)
 	if err != nil {
 		t.Fatal(err)

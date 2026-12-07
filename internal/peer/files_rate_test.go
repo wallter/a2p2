@@ -59,7 +59,7 @@ func TestAnOutboundResponseToAReaderBelowTheMinimumRateIsCut(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	path := filePathOf("r_"+strings.Repeat("0", 32), strings.Repeat("1", 32), strings.Repeat("e", 64))
+	path := filePathOf("r_"+strings.Repeat("0", 32), strings.Repeat("1", 64), strings.Repeat("e", 96))
 	if _, err := io.WriteString(c, "GET "+path+" HTTP/1.1\r\nHost: x\r\n\r\n"); err != nil {
 		t.Fatal(err)
 	}

@@ -428,6 +428,11 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	if err := m.Prune(parent); err != nil {
 		return false, err
 	}
+	// An expired invite secret does not outlive a crash by the minute
+	// before the first tick.
+	if err := startupScrub(m.Scrub(parent)); err != nil {
+		return false, err
+	}
 	// Networking is what a person last decided (a2p2 net, recorded in
 	// requests); with no decision it is off. The config file's listen
 	// address is only the default a2p2 net on offers. An address that
@@ -554,7 +559,9 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	}()
 	keeping := false
 	if peerLn != nil {
-		h := filesPeerHandler{peerHandler{JoinServer: node.NewJoinServer(rooms), rooms: rooms, x: x, g: g, db: node.NewDialBackServer(rooms, prober), reach: reach}, files}
+		js := node.NewJoinServer(rooms)
+		js.SetName(r.cfg.Name) // previews give it, display only (PROTOCOL 5.3)
+		h := filesPeerHandler{peerHandler{JoinServer: js, rooms: rooms, x: x, g: g, db: node.NewDialBackServer(rooms, prober), reach: reach}, files}
 		ln := peerLn
 		peerLn = nil // Serve owns it now
 		lnCtx, lnStop := context.WithCancel(ctx)
@@ -694,7 +701,7 @@ func prune(ctx context.Context, m *node.Machine) {
 	}
 }
 
-// peerHandler serves the peer routes, /p/v2/join and /p/v2/pull, each
+// peerHandler serves the peer routes, /p/v3/join and /p/v3/pull, each
 // call inside the gate.
 type peerHandler struct {
 	*node.JoinServer
@@ -733,12 +740,12 @@ func (h peerHandler) Serve(ctx context.Context, from string, q *node.PullRequest
 	return h.x.Serve(ctx, from, q)
 }
 
-func (h peerHandler) Handle(ctx context.Context, from, source string, body []byte) node.JoinReply {
+func (h peerHandler) Handle(ctx context.Context, key *core.PublicKey, source string, body []byte) node.JoinReply {
 	if !h.g.enter() {
 		return node.JoinReply{Status: http.StatusServiceUnavailable, RetryAfter: node.JoinRetry}
 	}
 	defer h.g.leave()
-	return h.JoinServer.Handle(ctx, from, source, body)
+	return h.JoinServer.Handle(ctx, key, source, body)
 }
 
 // Connect returns a client for the daemon of home, starting the daemon in the
@@ -829,4 +836,15 @@ func ping(ctx context.Context, c *localapi.Client) error {
 func Running(ctx context.Context, home string) (*localapi.Client, bool) {
 	c := Client(home)
 	return c, CheckHome(home) == nil && ping(ctx, c) == nil
+}
+
+// startupScrub decides what the startup scrub's error means: a log still
+// held by a reader (store.ErrScrubIncomplete) is logged and passed over,
+// since the minute ticker tries again; any other error stops the start.
+func startupScrub(err error) error {
+	if errors.Is(err, store.ErrScrubIncomplete) {
+		slog.Warn("scrubbing at startup", "err", err)
+		return nil
+	}
+	return err
 }

@@ -31,7 +31,7 @@ func TestARoomLeftDuringAFetchEndsTheFetchWithAnAnswer(t *testing.T) {
 		return nil
 	}
 	t.Cleanup(func() { testHook = nil })
-	r, err := b.fetch(room, "agent-b", res.Files[0].SHA256)
+	r, err := b.fetch(room, "agent-b", res.Files[0].SHA384)
 	if err == nil && r.State == "" {
 		t.Fatalf("the fetch ended without a state or an error: %+v", r)
 	}

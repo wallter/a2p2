@@ -6,7 +6,6 @@ package node
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"database/sql"
 	"errors"
@@ -24,19 +23,34 @@ import (
 
 // signAt signs, with key, an add entry in room at seq after prev with
 // parents, for a made-up target.
-func signAt(t *testing.T, key ed25519.PrivateKey, room string, seq int64, prev string, parents []string, target int, at time.Time) *core.Entry {
+func signAt(t *testing.T, key *core.PrivateKey, room string, seq int64, prev string, parents []string, target int, at time.Time) *core.Entry {
 	t.Helper()
 	e, err := core.NewEntry(key, core.EntryFields{Room: room, Seq: seq, Prev: prev, Parents: parents,
-		Kind: core.EntryAdd, Target: fakeNode(target), Name: "x", Created: at})
+		Kind: core.EntryAdd, Target: fakeNode(target), TargetKey: testKeys(fakeNode(target)), Name: "x", Created: at})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return e
 }
 
-func keyOf(name string) ed25519.PrivateKey {
+// signStranger signs, with the key of a machine nobody in the room knows,
+// an entry adding itself: the entry carries its own author's key, so it
+// can be checked on its own (PROTOCOL section 3, G1), as a stranger's
+// entries can in v3. It is the only way a stranger's entry gets past the
+// key check, so the tests of what a flood of them does use it.
+func signStranger(t *testing.T, key *core.PrivateKey, room string, seq int64, prev string, parents []string, at time.Time) *core.Entry {
+	t.Helper()
+	e, err := core.NewEntry(key, core.EntryFields{Room: room, Seq: seq, Prev: prev, Parents: parents,
+		Kind: core.EntryAdd, Target: key.NodeID(), TargetKey: key.Public(), Name: "x", Created: at})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+func keyOf(name string) *core.PrivateKey {
 	seed := sha256.Sum256([]byte("security a2 " + name))
-	return ed25519.NewKeyFromSeed(seed[:])
+	return derive(seed[:])
 }
 
 // A refused entry whose fork is settled becomes held when it also waits
@@ -82,7 +96,7 @@ func TestASettledForkWhoseDependantIsDroppedStillReplays(t *testing.T) {
 	// A stranger's held entries push p out of the held bound.
 	var wires [][]byte
 	for i := 0; i < 1100; i++ {
-		wires = append(wires, signAt(t, keyOf(fmt.Sprint("stranger ", i)), room, 1, "", []string{missing.ID()}, 1000+i, *clock).Wire())
+		wires = append(wires, signStranger(t, keyOf(fmt.Sprint("stranger ", i)), room, 1, "", []string{missing.ID()}, *clock).Wire())
 	}
 	for i := 0; i < len(wires); i += 100 {
 		if _, err := b.r.Receive(ctx, room, 0, wires[i:min(i+100, len(wires))]...); err != nil {
@@ -143,7 +157,7 @@ func TestAHeldFloodWithoutAForkReplaysAsDecided(t *testing.T) {
 	missing := signAt(t, keyOf("absent"), room, 1, "", []string{b.r.rooms[room].createID}, 902, *clock)
 	var wires [][]byte
 	for i := 0; i < 1100; i++ {
-		wires = append(wires, signAt(t, keyOf(fmt.Sprint("stranger ", i)), room, 1, "", []string{missing.ID()}, 1000+i, *clock).Wire())
+		wires = append(wires, signStranger(t, keyOf(fmt.Sprint("stranger ", i)), room, 1, "", []string{missing.ID()}, *clock).Wire())
 	}
 	for i := 0; i < len(wires); i += 100 {
 		if _, err := b.r.Receive(ctx, room, 0, wires[i:min(i+100, len(wires))]...); err != nil {
@@ -154,14 +168,20 @@ func TestAHeldFloodWithoutAForkReplaysAsDecided(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	held := 0
+	held, heldBytes := 0, 0
 	for _, row := range rows {
 		if row.State == string(members.Held) {
 			held++
+			heldBytes += len(row.Header) + len(row.Sig)
 		}
 	}
-	if held != 1024 {
-		t.Fatalf("held: %d", held)
+	// The bound is 1,024 entries or 4 MiB of headers and signatures, whichever
+	// comes first. With v2's small entries the count came first; an entry
+	// that carries its own key (a stranger's must, v3) is about 9 KB with
+	// its signature, so the bytes come first and the held set stops just under
+	// 4 MiB, at most one entry short of it.
+	if held == 0 || held > 1024 || heldBytes > 4<<20 || (held < 1024 && heldBytes < 4<<20-8<<10) {
+		t.Fatalf("held: %d entries, %d bytes", held, heldBytes)
 	}
 	got := b.change(room, Change{Kind: core.EntryAdd, Target: fakeNode(1), Name: "x"})
 	if got.Effect != EffectApplied {
@@ -239,9 +259,8 @@ func randomIngress(t *testing.T, seed uint64) {
 	rng.Shuffle(len(pending), func(i, j int) { pending[i], pending[j] = pending[j], pending[i] })
 	ofA := len(pending) - rng.IntN(4)
 	for i := 0; i < 1060; i++ {
-		target++
-		pending = append(pending, signAt(t, keyOf(fmt.Sprint("stranger ", seed, i)), room, 1, "",
-			[]string{absent[rng.IntN(len(absent))]}, target, *clock).Wire())
+		pending = append(pending, signStranger(t, keyOf(fmt.Sprint("stranger ", seed, i)), room, 1, "",
+			[]string{absent[rng.IntN(len(absent))]}, *clock).Wire())
 	}
 	rest := pending[ofA:]
 	rng.Shuffle(len(rest), func(i, j int) { rest[i], rest[j] = rest[j], rest[i] })
@@ -405,7 +424,7 @@ func TestTheFileSweepOfARoomSetAsideDropsOnlyWhatRetentionRequires(t *testing.T)
 			a, b := ns[0], ns[1]
 			room := fileRoom(t, a, b)
 			msg, res := a.sendFiles(room, "alice", "see the file", writeSource(t, "x.txt", "the bytes"))
-			sha := res.Files[0].SHA256
+			sha := res.Files[0].SHA384
 			b.pullAll(room, a)
 			b.tickFiles()
 			b.inbox(room, "agent-b")
@@ -418,7 +437,7 @@ func TestTheFileSweepOfARoomSetAsideDropsOnlyWhatRetentionRequires(t *testing.T)
 			if aside {
 				create := b.r.rooms[room].createID
 				editLog(t, b.lnode, func(db *sql.DB) {
-					exec(t, db, `UPDATE log SET sig = ? WHERE room = ? AND id = ?`, make([]byte, 64), room, create)
+					exec(t, db, `UPDATE log SET sig = ? WHERE room = ? AND id = ?`, make([]byte, core.SignatureSize), room, create)
 					void(db)
 				})
 				if !b.r.isQuarantined(room) {

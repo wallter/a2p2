@@ -10,8 +10,8 @@
 # runs it with that release's own code. It writes
 # internal/node/testdata/releases/<tag>/: a.sql, b.sql, c.sql (three
 # machines of one room, as SQL text) and manifest.json. Commit them.
-# TestDatabasesFromEachReleaseOpenReplayAndKeepWorking then opens each with
-# the current code. Starts no daemon and touches no real state.
+# TestDatabasesFromEveryEarlierReleaseAreRefusedCleanlyAndLeftAsTheyWere
+# then opens each with the current code and expects a clean refusal (D75). Starts no daemon and touches no real state.
 set -eu
 cd "$(dirname "$0")/.."
 v=${1:?usage: release-db.sh vX.Y.Z}

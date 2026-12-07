@@ -7,7 +7,6 @@ package node
 import (
 	"context"
 	"errors"
-	"fmt"
 	"reflect"
 	"strings"
 	"sync"
@@ -207,6 +206,7 @@ func TestRestartJudgesDependantsOfAnInvalidEntryAsBefore(t *testing.T) {
 	}
 	sign := func(f core.EntryFields) *core.Entry {
 		f.Room, f.Kind, f.Target, f.Name, f.Created = room, core.EntryAdd, a.id, "x", *a.clock
+		f.TargetKey = testKeys(a.id)
 		e, err := core.NewEntry(b.key, f)
 		if err != nil {
 			t.Fatal(err)
@@ -438,11 +438,11 @@ func TestBoundsAndBatchesThatChangeNothing(t *testing.T) {
 	}
 
 	other := a.create("other")
-	target := func(i int) string { return strings.Repeat("0", 60) + fmt.Sprintf("%04x", i+1) }
+	target := fakeNode
 	for i := 0; i < MaxPendingRequests; i++ {
 		a.propose(other, Change{Kind: core.EntryAdd, Target: target(i), Name: "x"})
 	}
-	if _, err := a.r.proposeAny(context.Background(), other, Change{Kind: core.EntryAdd, Target: target(999), Name: "x"}); err == nil ||
+	if _, err := proposeAnyKnown(a.r, context.Background(), other, Change{Kind: core.EntryAdd, Target: target(999), Name: "x"}); err == nil ||
 		!strings.Contains(err.Error(), ReasonTooMany) {
 		t.Fatalf("over the request cap: %v", err)
 	}
@@ -458,7 +458,7 @@ func TestBoundsAndBatchesThatChangeNothing(t *testing.T) {
 	prev, parents := "", []string{coreID(t, fork)}
 	for i := 1; i <= MaxRefusedDependants+3; i++ {
 		e, err := core.NewEntry(d.key, core.EntryFields{Room: room, Seq: int64(i), Prev: prev, Parents: parents,
-			Kind: core.EntryAdd, Target: a.id, Name: "x", Created: *a.clock})
+			Kind: core.EntryAdd, Target: a.id, TargetKey: testKeys(a.id), Name: "x", Created: *a.clock})
 		if err != nil {
 			t.Fatal(err)
 		}

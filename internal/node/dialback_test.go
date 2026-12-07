@@ -137,7 +137,7 @@ func TestADialBackDialsOnlyTheSourceAddressOnAtMostTwoPorts(t *testing.T) {
 		t.Fatalf("took %s", d)
 	}
 	// The same endpoint twice, once written as IPv4-mapped IPv6, is a repeat.
-	if _, perr := DecodeDialBackRequest([]byte(`{"v":2,"addrs":["198.51.100.2:7423","[::ffff:198.51.100.2]:7423"]}`)); perr == nil {
+	if _, perr := DecodeDialBackRequest([]byte(`{"v":3,"addrs":["198.51.100.2:7423","[::ffff:198.51.100.2]:7423"]}`)); perr == nil {
 		t.Fatal("accepted a repeat written two ways")
 	}
 }
@@ -174,18 +174,18 @@ func TestDialBackAnswersAtTheDeadlineUnlessEveryAddressWasReached(t *testing.T) 
 func TestADialBackAnswerSaysOnlyAPlainIPAddressSeen(t *testing.T) {
 	asked := []string{"192.0.2.1:1", "192.0.2.1:2"}
 	for _, body := range []string{
-		`{"v":2,"saw":"\u001b[31m203.0.113.9"}`,
-		`{"v":2,"saw":"example.com"}`,
-		`{"v":2,"saw":"fe80::1%en0"}`,
-		`{"v":2,"saw":"203.0.113.9:7423"}`,
-		`{"v":2,"not_tried":["192.0.2.9:1"]}`,
-		`{"v":2,"reached":["192.0.2.1:1"],"not_tried":["192.0.2.1:1"]}`,
+		`{"v":3,"saw":"\u001b[31m203.0.113.9"}`,
+		`{"v":3,"saw":"example.com"}`,
+		`{"v":3,"saw":"fe80::1%en0"}`,
+		`{"v":3,"saw":"203.0.113.9:7423"}`,
+		`{"v":3,"not_tried":["192.0.2.9:1"]}`,
+		`{"v":3,"reached":["192.0.2.1:1"],"not_tried":["192.0.2.1:1"]}`,
 	} {
 		if _, err := DecodeDialBackResponse([]byte(body), asked); err == nil {
 			t.Errorf("accepted %s", body)
 		}
 	}
-	got, err := DecodeDialBackResponse([]byte(`{"v":2,"saw":"::ffff:203.0.113.9","not_tried":["192.0.2.1:2"]}`), asked)
+	got, err := DecodeDialBackResponse([]byte(`{"v":3,"saw":"::ffff:203.0.113.9","not_tried":["192.0.2.1:2"]}`), asked)
 	if err != nil || got.Saw != "203.0.113.9" {
 		t.Fatalf("%+v %v", got, err)
 	}
@@ -209,28 +209,28 @@ func TestDialBackRequestsAreStrictAndNameNoHosts(t *testing.T) {
 	nine := `"198.51.100.1:1","198.51.100.1:2","198.51.100.1:3","198.51.100.1:4","198.51.100.1:5",` +
 		`"198.51.100.1:6","198.51.100.1:7","198.51.100.1:8","198.51.100.1:9"`
 	for _, body := range []string{
-		`{"v":2,"addrs":["example.com:7423"]}`, // a name: the responder never looks one up
-		`{"v":2,"addrs":["[fe80::1%en0]:7423"]}`,
-		`{"v":2,"addrs":["198.51.100.1:0"]}`,
-		`{"v":2,"addrs":["198.51.100.1:07423"]}`,
-		`{"v":2,"addrs":["198.51.100.1:7423","198.51.100.1:7423"]}`,
-		`{"v":2,"addrs":[` + nine + `]}`,
-		`{"v":2,"addrs":[]}`,
-		`{"v":3,"addrs":["198.51.100.1:7423"]}`,
-		`{"v":2,"addrs":["198.51.100.1:7423"],"v":2}`,
-		`{"v":2,"Addrs":["198.51.100.1:7423"]}`,
-		`{"v":2,"addrs":null}`,
+		`{"v":3,"addrs":["example.com:7423"]}`, // a name: the responder never looks one up
+		`{"v":3,"addrs":["[fe80::1%en0]:7423"]}`,
+		`{"v":3,"addrs":["198.51.100.1:0"]}`,
+		`{"v":3,"addrs":["198.51.100.1:07423"]}`,
+		`{"v":3,"addrs":["198.51.100.1:7423","198.51.100.1:7423"]}`,
+		`{"v":3,"addrs":[` + nine + `]}`,
+		`{"v":3,"addrs":[]}`,
+		`{"v":2,"addrs":["198.51.100.1:7423"]}`, // the version before this one
+		`{"v":3,"addrs":["198.51.100.1:7423"],"v":3}`,
+		`{"v":3,"Addrs":["198.51.100.1:7423"]}`,
+		`{"v":3,"addrs":null}`,
 	} {
 		if _, perr := DecodeDialBackRequest([]byte(body)); perr == nil || perr.Status != 400 {
 			t.Errorf("accepted %s", body)
 		}
 	}
-	if q, perr := DecodeDialBackRequest([]byte(`{"v":2,"addrs":["198.51.100.1:7423","[2001:db8::1]:7423"],"x":1}`)); perr != nil ||
+	if q, perr := DecodeDialBackRequest([]byte(`{"v":3,"addrs":["198.51.100.1:7423","[2001:db8::1]:7423"],"x":1}`)); perr != nil ||
 		len(q.Addrs) != 2 {
 		t.Fatalf("refused a good request: %v", perr)
 	}
 	// A response may only name addresses that were asked.
-	if _, err := DecodeDialBackResponse([]byte(`{"v":2,"reached":["192.0.2.1:1"]}`), []string{"192.0.2.1:2"}); err == nil {
+	if _, err := DecodeDialBackResponse([]byte(`{"v":3,"reached":["192.0.2.1:1"]}`), []string{"192.0.2.1:2"}); err == nil {
 		t.Fatal("accepted a reached address that was not asked")
 	}
 }

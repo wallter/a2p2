@@ -6,9 +6,7 @@ package node
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"path/filepath"
 	"slices"
@@ -166,7 +164,7 @@ type snode struct {
 func newSNode(t *testing.T, name string, net *recNet) *snode {
 	t.Helper()
 	seed := sha256.Sum256([]byte("sched test " + name))
-	key := ed25519.NewKeyFromSeed(seed[:])
+	key := derive(seed[:])
 	st, err := store.Open(filepath.Join(t.TempDir(), "a2p2.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -177,7 +175,7 @@ func newSNode(t *testing.T, name string, net *recNet) *snode {
 	if err != nil {
 		t.Fatal(err)
 	}
-	n := &snode{t: t, name: name, id: hex.EncodeToString(key.Public().(ed25519.PublicKey)), st: st, m: m, r: r}
+	n := &snode{t: t, name: name, id: key.NodeID(), st: st, m: m, r: r}
 	n.x = NewExchange(r, net.link(n.id), ExchangeOpts{After: net.clock.After})
 	net.attach(n.id, n.x)
 	if _, err := m.Register(context.Background(), name); err != nil {
@@ -196,7 +194,7 @@ func sgroup(t *testing.T, admin *snode, others ...*snode) string {
 		t.Fatal(err)
 	}
 	for _, o := range others {
-		q, err := admin.r.proposeAny(ctx, room, Change{Kind: core.EntryAdd, Target: o.id, Name: o.name, History: true}) // test only: no join exchange
+		q, err := proposeAnyKnown(admin.r, ctx, room, Change{Kind: core.EntryAdd, Target: o.id, Name: o.name, History: true}) // test only: no join exchange
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -555,7 +553,7 @@ func TestTheSchedulerFollowsEachRefusalAsItsStatusSays(t *testing.T) {
 			t.Fatal("tried again after the second 403")
 		}
 		// The room log changes here: b is tried again.
-		q, err := a.r.Propose(context.Background(), room, Change{Kind: core.EntryAdmin, Target: c.id})
+		q, err := proposeKnown(a.r, context.Background(), room, Change{Kind: core.EntryAdmin, Target: c.id})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -8,9 +8,7 @@ package node
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -147,8 +145,11 @@ func TestALeaveAndRejoinBetweenBuildAndReleaseReleasesNothingOfTheOldGeneration(
 
 // ---- item 2: a restored server and a requester's admission ----
 
-// junkNode is a valid node id that no machine holds.
-func junkNode(i int) string { return fmt.Sprintf("%064x", 0xa2b2c3d400+i) }
+// junkNode is a valid node id that no machine holds: the id of a key made
+// for it, so that an add naming it can carry its key (S7).
+func junkNode(i int) string {
+	return derive([]byte(fmt.Sprintf("junk node %d", i))).NodeID()
+}
 
 // [T4, 4.5; stated limit] A server that knows the room only as it was
 // before a peer's admission, more than 256 entries ago (restored from an
@@ -212,7 +213,7 @@ func TestALogBatchIsCutByBytesAndContinued(t *testing.T) {
 		a.change(room, Change{Kind: core.EntryAdd, Target: junkNode(i), Name: "j", History: true})
 	}
 	defer func(v int) { maxResponseBytes = v }(maxResponseBytes)
-	maxResponseBytes = 8 << 10
+	maxResponseBytes = 64 << 10
 	l := capture(net)
 	b.mustPull(room, a, PullOpts{})
 	cut := false
@@ -269,7 +270,7 @@ func TestABlockedStreamDoesNotHoldBackTheOthersInItsChunk(t *testing.T) {
 	name := ""
 	for i := 0; name == ""; i++ {
 		seed := sha256.Sum256([]byte(fmt.Sprintf("rooms test c%d", i)))
-		if hex.EncodeToString(ed25519.NewKeyFromSeed(seed[:]).Public().(ed25519.PublicKey)) < a.id {
+		if derive(seed[:]).NodeID() < a.id {
 			name = fmt.Sprintf("c%d", i)
 		}
 	}
@@ -358,7 +359,7 @@ func TestAResponseThatDoesNotFitItsRequestIsRefusedBeforeAnythingIsApplied(t *te
 		},
 		"a sum that is not the digests' sum": func(q *PullRequest, r *PullResponse) {
 			if q.Sum != "" && !r.Same {
-				r.Sum = strings.Repeat("0", 64)
+				r.Sum = strings.Repeat("0", 96)
 			}
 		},
 		"a same with log entries": func(q *PullRequest, r *PullResponse) {
@@ -673,7 +674,7 @@ func TestKnownGapForkedStreamsLookEqualAndGiveAWrongCopyReport(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		v, err := fr.Verified()
+		v, err := fr.Verified(testKeys)
 		if err != nil {
 			t.Fatal(err)
 		}

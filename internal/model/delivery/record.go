@@ -7,8 +7,11 @@
 // rules in plain words and says which tests show them.
 package delivery
 
+// a2p2:legacy-crypto: the model's ids and stand-in signatures are not protocol hashes
+
 import (
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -122,7 +125,7 @@ type Record struct {
 	Thread     RecordID
 	Created    Time // by the author's clock
 	// Manifest, for a message or a replacement with files only, is the
-	// SHA-256 of its salted manifest (attach.go; 0.2 draft): all the header
+	// SHA-384 of its salted manifest (attach.go; 0.2 draft): all the header
 	// says about its files.
 	Manifest string
 
@@ -151,8 +154,10 @@ func (r *Record) preds() []Link {
 	return r.Links
 }
 
+// hashBody is the content hash, SHA-384 as in wire version 3 (D75), so that
+// the model and the code name a file by the same string.
 func hashBody(b string) string {
-	h := sha256.Sum256([]byte(b))
+	h := sha512.Sum384([]byte(b))
 	return hex.EncodeToString(h[:])
 }
 

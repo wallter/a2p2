@@ -234,7 +234,7 @@ func TestJoinWhoseHeadsAreOlderEntriesDoesNotCountAsCaughtUp(t *testing.T) {
 	jn.serve(a)
 	room := a.create("team")
 	joinRoom(t, jn, a, b, room, RoleMember, false)
-	a.change(room, Change{Kind: core.EntryAdd, Target: fmt.Sprintf("%064x", 5), Name: "later"})
+	a.change(room, Change{Kind: core.EntryAdd, Target: fakeNode(5), Name: "later"})
 	b.restart()
 	a.r.mu.Lock()
 	rl := a.r.rooms[room]
@@ -287,7 +287,7 @@ func TestPendingApprovalTextOfALegacyLocalRoomDoesNotChangeWhenAnotherRoomArrive
 	if err != nil {
 		t.Fatal(err)
 	}
-	q := b.propose(room, Change{Kind: core.EntryAdd, Target: fmt.Sprintf("%064x", 79), Name: "zed"})
+	q := b.propose(room, Change{Kind: core.EntryAdd, Target: fakeNode(79), Name: "zed"})
 	before, err := s.Describe(ctx, q)
 	if err != nil {
 		t.Fatal(err)

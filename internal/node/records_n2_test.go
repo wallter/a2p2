@@ -23,7 +23,7 @@ func (r *rig) putBackdated(msg, epoch string, v int64, text string, left time.Du
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	vr, err := rec.Verified()
+	vr, err := rec.Verified(testKeys)
 	if err != nil {
 		r.t.Fatal(err)
 	}

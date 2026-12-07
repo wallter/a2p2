@@ -27,10 +27,8 @@ package node
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/binary"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"math/rand/v2"
@@ -58,7 +56,7 @@ const lateAgent = "dave"
 type sim struct {
 	name   delivery.MachineID
 	agents []string // the agents; lateAgent only once registered here
-	key    ed25519.PrivateKey
+	key    *core.PrivateKey
 	path   string
 	st     *store.Store
 	m      *Machine
@@ -107,8 +105,8 @@ type harness struct {
 	w        *delivery.World
 	sims     map[delivery.MachineID]*sim
 	order    []delivery.MachineID
-	foreign  ed25519.PrivateKey // a key the model has never heard of
-	label    map[string]string  // model or implementation record id -> "#n"
+	foreign  *core.PrivateKey  // a key the model has never heard of
+	label    map[string]string // model or implementation record id -> "#n"
 	pair     map[delivery.RecordID]string
 	implPair map[string]delivery.RecordID
 	nodes    map[string]delivery.MachineID
@@ -132,14 +130,14 @@ type harness struct {
 
 // keys returns one key per name whose node ids sort as the names do, so
 // stream order, which sorts by author, is the same on both sides.
-func keys(names []delivery.MachineID) []ed25519.PrivateKey {
-	var out []ed25519.PrivateKey
+func keys(names []delivery.MachineID) []*core.PrivateKey {
+	var out []*core.PrivateKey
 	prev := ""
 	for _, n := range names {
 		for i := 0; ; i++ {
 			seed := sha256.Sum256([]byte(fmt.Sprintf("differential %s %d", n, i)))
-			k := ed25519.NewKeyFromSeed(seed[:])
-			id := hex.EncodeToString(k.Public().(ed25519.PublicKey))
+			k := derive(seed[:])
+			id := k.NodeID()
 			if id > prev {
 				out, prev = append(out, k), id
 				break
@@ -160,7 +158,7 @@ func newHarness(t testing.TB, machines map[delivery.MachineID][]string) *harness
 	}
 	slices.Sort(names)
 	seed := sha256.Sum256([]byte("differential foreign"))
-	h.foreign = ed25519.NewKeyFromSeed(seed[:])
+	h.foreign = derive(seed[:])
 	for i, k := range keys(names) {
 		n := names[i]
 		h.w.AddMachine(n, slices.DeleteFunc(slices.Clone(machines[n]), func(a string) bool { return a == lateAgent })...)
@@ -944,7 +942,7 @@ func (h *harness) pull(puller, server delivery.MachineID) {
 		if x.Reason != store.ReasonLive {
 			r = r.WithoutBody()
 		}
-		v, err := r.Verified()
+		v, err := r.Verified(testKeys)
 		if err != nil {
 			h.t.Fatal(err)
 		}
@@ -1129,7 +1127,7 @@ func (h *harness) inject(s *sim, o op) {
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	v, err := r.Verified()
+	v, err := r.Verified(testKeys)
 	if err != nil {
 		h.t.Fatal(err)
 	}

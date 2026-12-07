@@ -124,7 +124,7 @@ func TestEveryToolMakesOnlyAgentCalls(t *testing.T) {
 		// files: a send with files only raises a request; fetch never
 		// confirms, and nothing reaches the room's files setting
 		{"a", "send", map[string]any{"text": "the log", "files": []string{file}}},
-		{"a", "send", map[string]any{"text": "v3", "replaces": id, "files": []string{"sha256:" + sha}}},
+		{"a", "send", map[string]any{"text": "v3", "replaces": id, "files": []string{"sha384:" + sha}}},
 		{"a", "send", map[string]any{"text": "x", "files": []string{"relative"}}},
 		{"b", "inbox", map[string]any{"fetch": sha}},
 		{"b", "inbox", map[string]any{"fetch": sha, "room": "local", "wait_seconds": 1}},

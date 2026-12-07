@@ -8,7 +8,7 @@ package node
 // equal summaries.
 
 import (
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -22,7 +22,7 @@ import (
 )
 
 // PullVersion is the protocol version of a pull request and response.
-const PullVersion = 2
+const PullVersion = 3
 
 // Limits of PROTOCOL 4.1, 4.2 and 4.6.
 const (
@@ -36,12 +36,12 @@ const (
 	MaxAddrs          = 8
 	MaxAddrBytes      = 255
 	MaxWaitMS         = 60000
-	MaxRequestBytes   = 1 << 20
-	MaxResponseBytes  = 4 << 20
+	MaxRequestBytes   = 4 << 20
+	MaxResponseBytes  = 8 << 20
 	MaxPeersListed    = 64
 	maxErrorDetail    = 200
-	digestDomain      = "a2p2 digest v2"
-	sumDomain         = "a2p2 sum v2"
+	digestDomain      = "a2p2 digest v3"
+	sumDomain         = "a2p2 sum v3"
 	pullRoundsPerPull = 32 // a safety bound on rounds in one exchange
 )
 
@@ -53,7 +53,7 @@ var (
 	maxLogExtra      = MaxLogExtra
 )
 
-// PullRequest is the body of POST /p/v2/pull (PROTOCOL 4.1): the
+// PullRequest is the body of POST /p/v3/pull (PROTOCOL 4.1): the
 // opening request of a round carries sum (and seen), a continuing request
 // snap and detail. Fields whose value would be zero or empty are omitted,
 // as section 0 requires.
@@ -148,10 +148,10 @@ func badRequest(format string, a ...any) *PullError {
 // non-member learns nothing of the room or its log.
 func notMember() *PullError { return pullErr(403, CodeNotMember, "") }
 
-// digestOf is an author's digest: SHA-256 of the domain, a zero byte and
+// digestOf is an author's digest: SHA-384 of the domain, a zero byte and
 // one line per stream, in epoch order (PROTOCOL 4.3).
 func digestOf(d []store.StreamDetail) string {
-	h := sha256.New()
+	h := sha512.New384()
 	h.Write([]byte(digestDomain))
 	h.Write([]byte{0})
 	for _, s := range d {
@@ -163,7 +163,7 @@ func digestOf(d []store.StreamDetail) string {
 // sumOf is a summary's sum (and a round's snap) over the digests of the
 // authors held anything of (4.3).
 func sumOf(digests map[string]string) string {
-	h := sha256.New()
+	h := sha512.New384()
 	h.Write([]byte(sumDomain))
 	h.Write([]byte{0})
 	for _, a := range sortedIDs(digests) {
@@ -216,14 +216,19 @@ func checkDetail(d []store.StreamDetail) error {
 			}
 			last = n
 		}
-		for _, n := range s.W {
-			if !slices.Contains(s.NB, n) {
-				return fmt.Errorf("detail w")
-			}
-		}
 		for i := 1; i < len(s.W); i++ {
 			if s.W[i] <= s.W[i-1] {
 				return fmt.Errorf("detail w order")
+			}
+		}
+		// Both lists ascend: w is a subset of nb if a merge finds each.
+		j := 0
+		for _, n := range s.W {
+			for j < len(s.NB) && s.NB[j] < n {
+				j++
+			}
+			if j == len(s.NB) || s.NB[j] != n {
+				return fmt.Errorf("detail w")
 			}
 		}
 	}
@@ -256,7 +261,7 @@ func uniqueNodes(xs []string) bool {
 func uniqueIDs(xs []string) bool {
 	seen := map[string]bool{}
 	for _, x := range xs {
-		if len(x) != 32 || !isLowerHex(x) || seen[x] {
+		if len(x) != core.IDHexLen || !isLowerHex(x) || seen[x] {
 			return false
 		}
 		seen[x] = true
@@ -315,8 +320,8 @@ func (q *PullRequest) validate() *PullError {
 	return nil
 }
 
-// hash reports whether s is empty or a SHA-256 in lowercase hex.
-func hash(s string) bool { return s == "" || len(s) == 64 && isLowerHex(s) }
+// hash reports whether s is empty or a SHA-384 in lowercase hex.
+func hash(s string) bool { return s == "" || len(s) == core.HashHexLen && isLowerHex(s) }
 
 func isLowerHex(s string) bool {
 	for _, c := range s {

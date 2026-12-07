@@ -11,8 +11,7 @@
 package members
 
 import (
-	"crypto/sha256"
-
+	"crypto/sha512"
 	"encoding/hex"
 	"github.com/wallter/a2p2/internal/core"
 	"sort"
@@ -80,6 +79,6 @@ func (e entry) hash() string {
 		b.WriteByte(':')
 		b.WriteString(s)
 	}
-	sum := sha256.Sum256([]byte(b.String()))
+	sum := sha512.Sum384([]byte(b.String()))
 	return hex.EncodeToString(sum[:8])
 }

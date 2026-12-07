@@ -1,17 +1,18 @@
 package peer
 
-// POST /p/v2/join (PROTOCOL 5.2): the join exchange on the peer
-// listener, beside /p/v2/pull. It is reached by a key the server has not
+// POST /p/v3/join (PROTOCOL 5.2): the join exchange on the peer
+// listener, beside /p/v3/pull. It is reached by a key the server has not
 // pinned: the listener accepts any well-formed
 // node certificate, and the node decides. The body is strict JSON, checked
 // by internal/node; here only its size is bounded, before it is read, and
-// the requester's identity (from TLS) and source address are passed on.
+// the requester's key (from TLS) and source address are passed on. The
+// node keeps the key only with an invite the request proved it may open
+// (D78): nothing here retains anything of a request.
 
 import (
 	"bytes"
 	"context"
 	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"io"
@@ -24,20 +25,23 @@ import (
 	"sync"
 	"time"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/node"
 )
 
-const pathJoinV2 = "/p/v2/join"
+const pathJoinV3 = "/p/v3/join"
 
 // Limits of the join exchange. Variables so tests can shorten them.
 var (
 	maxJoinV2Body int64 = node.MaxJoinRequestSize
-	maxJoinV2Resp int64 = 8 << 20 // 256 log entries near their size limit, with framing
+	maxJoinV3Resp int64 = 12 << 20 // an 8 MiB page of log entries, with framing
 )
 
-// JoinHandler answers the join exchange (node.JoinServer) on /p/v2/join.
+// JoinHandler answers the join exchange (node.JoinServer) on /p/v3/join.
+// key is the composite key the requester's TLS handshake proved (PeerKey),
+// nil if none.
 type JoinHandler interface {
-	Handle(ctx context.Context, from, source string, body []byte) node.JoinReply
+	Handle(ctx context.Context, key *core.PublicKey, source string, body []byte) node.JoinReply
 }
 
 // sourceLimit counts join requests over the last minute per source
@@ -151,12 +155,12 @@ func joinOp(body []byte) string {
 	return q.Op
 }
 
-// joinV2Route serves /p/v2/join: each source address and /64 is limited
+// joinV3Route serves /p/v3/join: each source address and /64 is limited
 // before its body is read (bodies read), and again once the bounded body
 // is read (opens and accepts, or polls). The per-key limit of the other
 // routes does not apply here (guard), so keys that never presented a
-// valid secret take no room in it; the join server limits keys that did.
-func joinV2Route(j JoinHandler) http.Handler {
+// valid proof take no room in it; the join server limits keys that did.
+func joinV3Route(j JoinHandler) http.Handler {
 	lim := newSourceLimit()
 	limited := func(w http.ResponseWriter, wait time.Duration) {
 		w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
@@ -189,7 +193,9 @@ func joinV2Route(j JoinHandler) http.Handler {
 			limited(w, wait)
 			return
 		}
-		rp := j.Handle(r.Context(), requestNode(r), source, body)
+		// The key this connection's session proof showed, never the
+		// certificate's word alone: nil without a finished proof.
+		rp := j.Handle(r.Context(), requestKey(r), source, body)
 		w.Header().Set("Content-Type", "application/json")
 		if rp.RetryAfter > 0 {
 			w.Header().Set("Retry-After", strconv.Itoa(int((rp.RetryAfter+time.Second-1)/time.Second)))
@@ -203,6 +209,7 @@ func joinV2Route(j JoinHandler) http.Handler {
 // node certificate, and the server's key handed to the joiner's check
 // inside the handshake, before any request byte is written.
 type JoinClient struct {
+	id   *Identity
 	cert tls.Certificate
 	err  error
 	// Usable, if set, says whether an address is worth dialling from here
@@ -214,8 +221,8 @@ var _ node.JoinTransport = (*JoinClient)(nil)
 
 // NewJoinClient joins as id.
 func NewJoinClient(id *Identity) *JoinClient {
-	cert, err := selfSigned(id)
-	return &JoinClient{cert: cert, err: err}
+	cert, err := id.linkCert()
+	return &JoinClient{id: id, cert: cert, err: err}
 }
 
 // Join tries addrs in order. A key check that fails stops it at once:
@@ -232,28 +239,36 @@ func (c *JoinClient) Join(ctx context.Context, addrs []string, check func(string
 			continue
 		}
 		var checkErr error
-		cfg := &tls.Config{
-			MinVersion:   tls.VersionTLS13,
-			Certificates: []tls.Certificate{c.cert},
-			// No CA, so chain verification is replaced by the check of
-			// the key itself, inside the handshake (as in PullClient).
-			InsecureSkipVerify: true,
-			VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
-				got, err := certNode(raw)
-				if err != nil {
-					return err
-				}
-				if err := check(got); err != nil {
-					checkErr = err
-					return err
-				}
-				return nil
-			},
-		}
+		// No CA, so chain verification is replaced by the check of
+		// the key itself, inside the handshake (as in PullClient).
+		cfg := clientTLS(c.cert, func(raw [][]byte) error {
+			got, err := certNode(raw)
+			if err != nil {
+				return err
+			}
+			if err := check(got); err != nil {
+				checkErr = err
+				return err
+			}
+			return nil
+		})
+		dialer := &net.Dialer{Timeout: dialTimeout}
 		tr := &http.Transport{
-			DialContext:           (&net.Dialer{Timeout: dialTimeout}).DialContext,
-			TLSClientConfig:       cfg,
-			TLSHandshakeTimeout:   5 * time.Second,
+			// The handshake, then the session proof: the admin's machine
+			// proves its identity before the request is written.
+			DialTLSContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+				raw, err := dialer.DialContext(ctx, network, addr)
+				if err != nil {
+					return nil, err
+				}
+				tc := tls.Client(raw, cfg)
+				hctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+				defer cancel()
+				if err := dialLink(hctx, tc, c.id); err != nil {
+					return nil, err
+				}
+				return tc, nil
+			},
 			ResponseHeaderTimeout: requestTimeout,
 			DisableKeepAlives:     true,
 			Proxy:                 nil,
@@ -261,7 +276,7 @@ func (c *JoinClient) Join(ctx context.Context, addrs []string, check func(string
 		hc := &http.Client{Transport: tr, CheckRedirect: func(*http.Request, []*http.Request) error {
 			return errors.New("peer: redirects are not followed")
 		}}
-		u := url.URL{Scheme: "https", Host: addr, Path: pathJoinV2}
+		u := url.URL{Scheme: "https", Host: addr, Path: pathJoinV3}
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(body))
 		if err != nil {
 			continue
@@ -281,13 +296,13 @@ func (c *JoinClient) Join(ctx context.Context, addrs []string, check func(string
 			}
 			continue
 		}
-		b, err := io.ReadAll(io.LimitReader(resp.Body, maxJoinV2Resp+1))
+		b, err := io.ReadAll(io.LimitReader(resp.Body, maxJoinV3Resp+1))
 		resp.Body.Close()
 		tr.CloseIdleConnections()
 		if err != nil {
 			return node.JoinReply{}, err
 		}
-		if int64(len(b)) > maxJoinV2Resp {
+		if int64(len(b)) > maxJoinV3Resp {
 			return node.JoinReply{}, errors.New("peer: join answer too large")
 		}
 		rp := node.JoinReply{Status: resp.StatusCode, Body: b}

@@ -26,13 +26,13 @@ func TestAnAgentShownAFileInAThreadViewMayFetchItButNotReportItHandled(t *testin
 	if err != nil || len(es) != 1 || len(es[0].Files) != 1 {
 		t.Fatalf("thread = %+v %v", es, err)
 	}
-	if _, err := b.fetch(room, "agent-b", res.Files[0].SHA256); err == nil {
+	if _, err := b.fetch(room, "agent-b", res.Files[0].SHA384); err == nil {
 		t.Fatal("fetched before any view showed the message")
 	}
 	if err := b.m.Showed(ctx, room, "agent-b", es, false); err != nil {
 		t.Fatal(err)
 	}
-	r, err := b.fetch(room, "agent-b", res.Files[0].SHA256)
+	r, err := b.fetch(room, "agent-b", res.Files[0].SHA384)
 	if err != nil || r.State != FetchHere {
 		t.Fatalf("fetch after the thread view = %+v %v", r, err)
 	}
@@ -67,7 +67,7 @@ func TestOnAReadersMachineAFileShownInHistoryOrSkippedMayBeFetched(t *testing.T)
 				}
 			}
 			_, res := a.sendFiles(room, "alice", "for everyone", writeSource(t, "x.txt", "shown by "+view))
-			sha := res.Files[0].SHA256
+			sha := res.Files[0].SHA384
 			b.pullAll(room, a)
 			b.tickFiles()
 			if _, err := s.Fetch(ctx, agent, room, sha, "", time.Second); err == nil {
@@ -114,7 +114,7 @@ func TestAFetchAfterAWithdrawOfAMessageTheAgentConfirmedSaysGone(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.pullAll(room, a)
-	g, err := b.f.Fetch(ctx, FetchOpts{Agent: "agent-b", Room: room, SHA256: res.Files[0].SHA256, Message: msg})
+	g, err := b.f.Fetch(ctx, FetchOpts{Agent: "agent-b", Room: room, SHA384: res.Files[0].SHA384, Message: msg})
 	if err != nil || g.State != FetchGone || g.Reason != "withdrawn" {
 		t.Fatalf("after the withdraw: %+v %v", g, err)
 	}

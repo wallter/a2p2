@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -23,6 +24,7 @@ import (
 	"github.com/wallter/a2p2/internal/daemon/portmap"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/peer"
 	"github.com/wallter/a2p2/internal/store"
 	_ "modernc.org/sqlite"
 )
@@ -561,62 +563,48 @@ func loadV02(t *testing.T, home string) {
 	}
 }
 
-func TestV02NoticeFromASchemaOneFileIsShownOnceEverThroughStatus(t *testing.T) {
-	if st := call[localapi.Status](newMachineWith(t, "fresh", nil), "status", localapi.StatusReq{ShowNotice: true}); st.Notice != "" {
-		t.Fatalf("notice on a new home: %q", st.Notice)
+// A home that holds a database of a2p2 0.2 to 0.4 (D75) is refused at the
+// start, with the line that says to move it aside, whatever else is in it:
+// no key is made beside it, and nothing in it is changed. This replaces the
+// test of the v0.2 notice, which no start can reach any more.
+func TestAHomeWithAnOldDatabaseIsRefusedAtTheStartAndLeftAsItWas(t *testing.T) {
+	for name, withKey := range map[string]bool{"database only": false, "database and a version 3 key": true} {
+		t.Run(name, func(t *testing.T) {
+			home, err := os.MkdirTemp(sockTemp(), "a2p2")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { os.RemoveAll(home) })
+			if err := SaveConfig(home, Config{Name: "old", UI: "127.0.0.1:0"}); err != nil {
+				t.Fatal(err)
+			}
+			loadV02(t, home)
+			if withKey { // a key as version 3 writes it, made in another directory
+				other := t.TempDir()
+				if _, err := peer.LoadIdentity(other); err != nil {
+					t.Fatal(err)
+				}
+				kb, err := os.ReadFile(filepath.Join(other, "identity.key"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(home, "identity.key"), kb, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before, err := os.ReadFile(filepath.Join(home, "a2p2.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = RunWith(context.Background(), home, "test", RunOpts{})
+			if err == nil || !strings.Contains(err.Error(), "move the home aside") {
+				t.Fatalf("start: %v", err)
+			}
+			if after, _ := os.ReadFile(filepath.Join(home, "a2p2.db")); !bytes.Equal(before, after) {
+				t.Fatal("the old database was changed")
+			}
+		})
 	}
-	logs := captureLog(t)
-	m := newMachineWith(t, "old", func(home string) { loadV02(t, home) })
-	// An agent's status (whoami, peers) does not carry it. A person's
-	// status and the page's state return it, across a restart, until the
-	// CLI or the page reports that it printed or drew it.
-	if st := call[localapi.Status](m, "status", localapi.Empty{}); st.Notice != "" {
-		t.Fatalf("agent status: %q", st.Notice)
-	}
-	var page struct {
-		Status localapi.Status `json:"status"`
-	}
-	for i := 0; i < 2; i++ {
-		st := call[localapi.Status](m, "status", localapi.StatusReq{ShowNotice: true})
-		if st.Notice != node.NoticeV02 || len(st.Rooms) != 1 || st.Rooms[0].Label != node.LocalLabel {
-			t.Fatalf("not yet shown %d: notice %q rooms %+v", i, st.Notice, st.Rooms)
-		}
-		if code := m.ui("GET", "/api/state", nil, &page); code != 200 || page.Status.Notice != node.NoticeV02 {
-			t.Fatalf("page state %d: %d %q", i, code, page.Status.Notice)
-		}
-		m.stop()
-		m.start()
-	}
-	if code := m.ui("POST", "/api/notice-shown", map[string]any{}, nil); code != 200 {
-		t.Fatalf("notice-shown: %d", code)
-	}
-	if st := call[localapi.Status](m, "status", localapi.StatusReq{ShowNotice: true}); st.Notice != "" {
-		t.Fatalf("shown twice: %q", st.Notice)
-	}
-	if strings.Contains(logs.String(), "removed the messages") {
-		t.Fatal("the notice is written to the daemon's log")
-	}
-	if h := call[localapi.Entries](m, "history", localapi.HistoryReq{}); len(h.Entries) != 0 {
-		t.Fatalf("v0.2 messages shown: %+v", h)
-	}
-	m.stop()
-	m.start()
-	if st := call[localapi.Status](m, "status", localapi.StatusReq{ShowNotice: true}); st.Notice != "" {
-		t.Fatalf("after a restart: notice %q", st.Notice)
-	}
-	// The v0.2 data is gone from the file itself, the agent stays.
-	m.stop()
-	db, err := sql.Open("sqlite", store.FileURI(filepath.Join(m.home, "a2p2.db")))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var v02, agents int
-	if err := db.QueryRow(`SELECT (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('messages', 'members', 'deliveries', 'marks', 'invites')) +
-		(SELECT COUNT(*) FROM rooms WHERE id = 'r_v02shared'), (SELECT COUNT(*) FROM agents WHERE id = 'claude-x@abababab')`).Scan(&v02, &agents); err != nil || v02 != 0 || agents != 1 {
-		t.Fatalf("v0.2 tables and rooms left %d, agents %d: %v", v02, agents, err)
-	}
-	db.Close()
-	m.start() // and the daemon starts over the migrated file
 }
 
 func TestDaemonServesOnlyTheNewPath(t *testing.T) {

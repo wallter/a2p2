@@ -27,7 +27,7 @@ type PullWant struct {
 }
 
 // wantBytes bounds the wire size of one want entry.
-const wantBytes = 32 + 32 + 64 + 24
+const wantBytes = 64 + 64 + 96 + 24
 
 // wantsFor is the want field of an answer to puller's pull of room: only
 // when this machine cannot dial puller, only wants of puller's messages
@@ -50,10 +50,10 @@ func (f *Files) wantsFor(ctx context.Context, room, puller string, room0 int) []
 	out := make([]PullWant, 0, len(ws))
 	seen := map[[2]string]bool{}
 	for _, w := range ws {
-		k := [2]string{w.Msg, w.SHA256}
+		k := [2]string{w.Msg, w.SHA384}
 		if !seen[k] {
 			seen[k] = true
-			out = append(out, PullWant{M: w.Msg, V: w.Version, H: w.SHA256})
+			out = append(out, PullWant{M: w.Msg, V: w.Version, H: w.SHA384})
 		}
 	}
 	if len(out) == 0 {
@@ -71,7 +71,7 @@ func (f *Files) wantFor(room, puller string) func(*store.Reader, store.FileWant,
 		if err != nil {
 			return false, err
 		}
-		_, _, listed := mf.Listed(w.SHA256)
+		_, _, listed := mf.Listed(w.SHA384)
 		live := now.Before(w.At.Add(core.WantLife)) // past its life it is not advertised, swept or not [S6]
 		return live && listed && mf.Winner != nil && mf.Winner.ID == w.Version && mf.Author == puller, nil
 	}
@@ -127,7 +127,7 @@ func checkWants(ws []PullWant) bool {
 	seen := map[[2]string]bool{}
 	for _, w := range ws {
 		k := [2]string{w.M, w.H}
-		if !validRecordID(w.M) || !validRecordID(w.V) || !core.ValidSHA256(w.H) || seen[k] {
+		if !validRecordID(w.M) || !validRecordID(w.V) || !core.ValidSHA384(w.H) || seen[k] {
 			return false
 		}
 		seen[k] = true
@@ -191,7 +191,7 @@ func (f *Files) upload(ctx context.Context, room, peer string, w PullWant) error
 			b.Close()
 			return err
 		}
-		status, got, err := f.t.PutFile(l.ctx, peer, FilePut{Room: room, Msg: w.M, SHA256: w.H, Offset: have, Length: n, Total: c.size},
+		status, got, err := f.t.PutFile(l.ctx, peer, FilePut{Room: room, Msg: w.M, SHA384: w.H, Offset: have, Length: n, Total: c.size},
 			&leasedReader{r: io.LimitReader(b, n), l: l})
 		b.Close()
 		if err != nil || status != 200 || got <= have || !l.valid() {
@@ -359,7 +359,7 @@ func (f *Files) getFrom(ctx context.Context, room, msg, sha, peer string) (bool,
 		if !l.valid() {
 			return false, nil
 		}
-		rep, err := f.t.GetFile(l.ctx, peer, FileGet{Room: room, Msg: msg, SHA256: sha, Offset: offset})
+		rep, err := f.t.GetFile(l.ctx, peer, FileGet{Room: room, Msg: msg, SHA384: sha, Offset: offset})
 		if err != nil {
 			note(store.AnswerFailed)
 			return false, err
@@ -470,7 +470,7 @@ func (f *Files) tickRoom(ctx context.Context, room string) {
 	}
 	for _, w := range wants {
 		if w.Lapsed.IsZero() && f.t != nil && f.t.CanDial(w.Author) {
-			_, _ = f.download(ctx, room, w.Msg, w.SHA256, []string{w.Author})
+			_, _ = f.download(ctx, room, w.Msg, w.SHA384, []string{w.Author})
 		}
 	}
 	if mode == store.FilesKeep {
@@ -517,7 +517,7 @@ func (f *Files) fetchList(ctx context.Context, room string, fr store.FileRecord,
 		f.soonAfter(room, core.ListRetrySoon)
 	}
 	if c.mf.Author != f.m.ID && (f.t == nil || !f.t.CanDial(c.mf.Author)) {
-		_, _ = f.issueWant(ctx, store.FileWant{Room: room, Msg: fr.Msg, Version: fr.Record, SHA256: fr.Manifest,
+		_, _ = f.issueWant(ctx, store.FileWant{Room: room, Msg: fr.Msg, Version: fr.Record, SHA384: fr.Manifest,
 			Author: c.mf.Author, List: true, At: now})
 		if !c.wanting {
 			return // the first answer to a want is not a failed answer
@@ -544,12 +544,12 @@ func (f *Files) keep(ctx context.Context, room string, recs []store.FileRecord) 
 			return
 		}
 		for _, it := range items {
-			c, err := f.check(ctx, room, fr.Msg, it.SHA256, "")
+			c, err := f.check(ctx, room, fr.Msg, it.SHA384, "")
 			if err != nil || !c.listed || c.mf.Winner.ID != fr.Record || c.how != "" || c.wanting || c.lapsed || c.hasPart ||
 				!c.fits || c.selfAuth {
 				continue
 			}
-			_, _ = f.issueWant(ctx, store.FileWant{Room: room, Msg: fr.Msg, Version: fr.Record, SHA256: it.SHA256,
+			_, _ = f.issueWant(ctx, store.FileWant{Room: room, Msg: fr.Msg, Version: fr.Record, SHA384: it.SHA384,
 				Author: c.mf.Author, Size: it.Size, At: f.m.now(), Capped: true})
 		}
 	}
@@ -610,7 +610,7 @@ type FetchResult struct {
 
 // FetchOpts name the file an agent asks for.
 type FetchOpts struct {
-	Agent, Room, SHA256, Message string
+	Agent, Room, SHA384, Message string
 	Wait                         time.Duration
 }
 
@@ -621,8 +621,8 @@ var errNotShownFile = &UserError{Code: ErrorNotShown, Msg: "no message shown to 
 // bytes are verified, then copied under files/<room>/ for the agent; they
 // are never opened (PROTOCOL 10.6, 10.8).
 func (f *Files) Fetch(ctx context.Context, o FetchOpts) (FetchResult, error) {
-	if !core.ValidSHA256(o.SHA256) || o.Message != "" && !validRecordID(o.Message) || o.Room != "" && !core.ValidRoom(o.Room) {
-		return FetchResult{}, &UserError{Code: ErrorInvalid, Msg: "fetch needs a sha256 of 64 lowercase hex, and a valid message and room if given"}
+	if !core.ValidSHA384(o.SHA384) || o.Message != "" && !validRecordID(o.Message) || o.Room != "" && !core.ValidRoom(o.Room) {
+		return FetchResult{}, &UserError{Code: ErrorInvalid, Msg: "fetch needs a sha384 of 96 lowercase hex, and a valid message and room if given"}
 	}
 	rooms := []string{o.Room}
 	if o.Room == "" {
@@ -638,7 +638,7 @@ func (f *Files) Fetch(ctx context.Context, o FetchOpts) (FetchResult, error) {
 	for _, room := range rooms {
 		var msgs []string
 		if err := f.m.st.View(ctx, func(rd *store.Reader) (err error) {
-			msgs, err = rd.MessagesListing(room, o.SHA256)
+			msgs, err = rd.MessagesListing(room, o.SHA384)
 			return err
 		}); err != nil {
 			return FetchResult{}, err
@@ -647,7 +647,7 @@ func (f *Files) Fetch(ctx context.Context, o FetchOpts) (FetchResult, error) {
 			if o.Message != "" && msg != o.Message {
 				continue
 			}
-			c, err := f.check(ctx, room, msg, o.SHA256, "")
+			c, err := f.check(ctx, room, msg, o.SHA384, "")
 			if err != nil {
 				return FetchResult{}, err
 			}
@@ -672,7 +672,7 @@ func (f *Files) Fetch(ctx context.Context, o FetchOpts) (FetchResult, error) {
 		// A list no longer retained is forgotten with its names (finding
 		// 8): a message named, shown and gone is reported gone.
 		for _, room := range rooms {
-			c, err := f.check(ctx, room, o.Message, o.SHA256, "")
+			c, err := f.check(ctx, room, o.Message, o.SHA384, "")
 			if err != nil {
 				return FetchResult{}, err
 			}
@@ -754,7 +754,7 @@ func (f *Files) shownAny(ctx context.Context, agent, room string, c fileCheck) b
 func (f *Files) fetchOne(ctx context.Context, o FetchOpts, room, msg string, c fileCheck) (FetchResult, error) {
 	res := FetchResult{Room: room, Message: msg, Name: c.ref.Name, Size: c.ref.Size}
 	if c.how == "" && c.held {
-		if err := f.m.st.UseHeld(ctx, room, o.SHA256, msg); err != nil {
+		if err := f.m.st.UseHeld(ctx, room, o.SHA384, msg); err != nil {
 			return res, err
 		}
 		c.how = store.HowLocal
@@ -765,16 +765,16 @@ func (f *Files) fetchOne(ctx context.Context, o FetchOpts, room, msg string, c f
 			res.State = FetchTooLarge
 			return res, nil
 		}
-		hs, err := f.holders(ctx, room, msg, o.SHA256, c.mf.Author)
+		hs, err := f.holders(ctx, room, msg, o.SHA384, c.mf.Author)
 		if err != nil {
 			return res, err
 		}
 		wait := min(max(o.Wait, 0), time.Duration(core.MaxFetchWaitMS)*time.Millisecond)
 		dctx, cancel := context.WithTimeout(ctx, max(wait, time.Second))
-		from, _ = f.download(dctx, room, msg, o.SHA256, hs)
+		from, _ = f.download(dctx, room, msg, o.SHA384, hs)
 		cancel()
 		_ = hookAt("files:downloaded") // tests: the room left during the download [F1 of the fifth review]
-		if c, err = f.check(ctx, room, msg, o.SHA256, ""); err != nil {
+		if c, err = f.check(ctx, room, msg, o.SHA384, ""); err != nil {
 			return res, err
 		}
 		if !c.listed || c.mf == nil || c.mf.Winner == nil {
@@ -784,15 +784,15 @@ func (f *Files) fetchOne(ctx context.Context, o FetchOpts, room, msg string, c f
 			return res, errNotShownFile
 		}
 		if c.how == "" {
-			return f.notHere(ctx, res, room, msg, o.SHA256, c)
+			return f.notHere(ctx, res, room, msg, o.SHA384, c)
 		}
 	}
 	// A new copy every time, decided like the first [B3]: under a lease on
 	// the rule (the version shown still wins, lists the file and may be
 	// kept), asked again inside each transaction of the publication.
-	r := f.copyRule(msg, o.SHA256, o.Agent, c.mf.Winner.ID)
+	r := f.copyRule(msg, o.SHA384, o.Agent, c.mf.Winner.ID)
 	refused := func() (FetchResult, error) {
-		if c, cerr := f.check(ctx, room, msg, o.SHA256, ""); cerr == nil {
+		if c, cerr := f.check(ctx, room, msg, o.SHA384, ""); cerr == nil {
 			if g := goneResult(c, room, msg); g != nil {
 				return *g, nil
 			}
@@ -807,7 +807,7 @@ func (f *Files) fetchOne(ctx context.Context, o FetchOpts, room, msg string, c f
 		return res, err
 	}
 	defer l.end()
-	cp, err := f.m.st.PublishCopy(ctx, store.CopyReq{Room: room, Msg: msg, SHA256: o.SHA256, Agent: o.Agent, Name: c.ref.Name,
+	cp, err := f.m.st.PublishCopy(ctx, store.CopyReq{Room: room, Msg: msg, SHA384: o.SHA384, Agent: o.Agent, Name: c.ref.Name,
 		Size: c.ref.Size}, f.gate(room, r), l.valid)
 	switch {
 	case errors.Is(err, store.ErrCopyRefused):
@@ -866,7 +866,7 @@ func (f *Files) notHere(ctx context.Context, res FetchResult, room, msg, sha str
 	case c.wanting || notYet:
 		res.State = FetchComing
 	case !c.selfAuth && (f.t == nil || !f.t.CanDial(c.mf.Author)):
-		_, err := f.issueWant(ctx, store.FileWant{Room: room, Msg: msg, Version: c.mf.Winner.ID, SHA256: sha,
+		_, err := f.issueWant(ctx, store.FileWant{Room: room, Msg: msg, Version: c.mf.Winner.ID, SHA384: sha,
 			Author: c.mf.Author, Size: c.ref.Size, At: f.m.now()})
 		switch {
 		case errors.Is(err, store.ErrNoSpace):

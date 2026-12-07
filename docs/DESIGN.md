@@ -25,7 +25,11 @@ its own cursors [R7]. A person confirms short invites (T3, P3). Machines
 can connect out only (N1).
 
 One daemon runs per machine. The socket sets the local trust boundary.
-Machines use Ed25519 keys, pinned mutual TLS 1.3 and HTTP+JSON. The
+A machine has one identity of two keys, ML-DSA-87 and ECDSA P-384, and
+signs with both. Machines use pinned mutual TLS 1.3 (hybrid key exchange
+SecP384r1MLKEM1024, AES-256-GCM only, ML-DSA-87 certificates of a
+per-process TLS key the identity signs), then a session proof of the whole
+identity on each connection, and HTTP+JSON. The
 stateless MCP shim, CLI and socket offer the same operations (A1).
 Peer text is data (T8). The system provides hooks, a loopback UI and the
 `local` room. Logs omit message bodies.
@@ -133,6 +137,77 @@ if the machine re-enters `Admitted`. The delivery model drops them [RM1].
 **Not modelled: too many heads.** Repeated restores without catching up can
 leave more heads than a first record's header can hold. The machine refuses
 to write and says why. The person re-adds it under a new key.
+
+**Identity, signatures and sizes (wire version 3, D75).** A machine's
+identity is a pair of keys, ML-DSA-87 (post-quantum, lattice) and ECDSA
+P-384 (elliptic curve), so that a break of either mathematics alone does
+not let anyone forge a record. Its node id is the first 32 bytes of
+SHA-384 of a domain and both public keys: 64 hex, worked out from the keys
+and never taken from a field. A record or log-entry signature is the
+composite of RFC 10073 (ML-DSA-87 and ECDSA P-384 over the same message,
+the ECDSA half as 96 bytes `r || s`), always 4,723 bytes, and **both
+halves must verify**: a signature with one bad half is refused
+`bad_signature`, and both are always checked. Ids and content hashes are
+SHA-384 (record, entry and node ids 64 hex; body, file, manifest, digest
+and terms hashes 96 hex).
+
+- **Keys travel in the log, not in headers.** A public key is 2,689
+  bytes, so records carry the author's node id only. The `create` entry
+  carries its creator's key and every `add` and `admin` its target's; a key
+  must hash to the node id it is given for. An admin also keeps the key a
+  joiner's link proved (its session proof), with the invite that joiner
+  opened with a valid proof, in the database (how it learns a joiner's key
+  before signing its `add`, across a restart; D78). A refused join request
+  keeps nothing. A signature by a node whose key no entry gave is
+  refused `unknown_key`, so the room's log is fetched again, not a forgery
+  reported.
+  A batch of log entries never keeps an entry whose author's key the log
+  it leaves would not carry (its only key source was refused in the same
+  batch, or leaves the log): that entry is dropped `unknown_key`, to be
+  received again once its key is held, so a start can verify every kept
+  entry. Records placed in the transaction that applies a batch are
+  checked under the keys of the log as that batch leaves it, so a new
+  author's grant and its first record commit together.
+- **The link proves the whole identity.** Go's TLS cannot carry a
+  composite certificate, and RFC 10073 forbids using a composite's
+  component key alone, so the certificate's key is a separate ML-DSA-87
+  TLS key, made fresh by each process and never stored, and an extension
+  carries the identity's public key and its composite signature of the
+  TLS key. That binding is checked during the handshake, so a dialler
+  still pins the node id before it sends anything. The handshake proves
+  only the TLS key, so each connection then runs one round trip of
+  session proofs (PROTOCOL section 0): each side signs, with both halves
+  of its identity, the TLS exporter, both node ids and its role. The
+  server checks the client's proof before signing its own; the client
+  checks the server's before it writes a request. Someone with only the
+  ML-DSA half (an ML-DSA break, or that half stolen) gets a handshake and
+  nothing more, in either direction. A per-process TLS key was chosen over
+  a stored one because the proof shows the identity on every connection
+  anyway: a stored TLS key would add a file and a rotation question and
+  gain nothing, and one in memory ends with the process. Its cost is one
+  ML-DSA-87 key and one composite signature at start, and per new
+  connection two composite operations on each side and the round trip
+  (measured in D75).
+- **Cost.** Measured by stage 1 on a MacBook (Apple silicon): composite
+  sign about 0.96 ms and verify about 0.74 ms per record or entry. A record is now about 4.7 KB larger
+  on the wire and in the database (the signature), and a header carries
+  64-hex ids (twice the old size); the header limit grew from 4,096 to
+  4,608 bytes. A first pull of a long log pays the verify time per record
+  and the keys once per member. A lone message's cost is in the
+  changelog.
+- **Old homes.** A home made by a2p2 0.4 or earlier (an Ed25519 identity
+  file, or a database written before version 3) is refused at the start
+  with a line saying to move it aside. The identity file, the database
+  and its write-ahead log are left unchanged; nothing is deleted
+  or converted, and no key is made beside it. A database of version 3
+  carries its own application id in the SQLite header; one without it is
+  an old one. The schema version and application id are read through a
+  read-only connection before any writable open, so a version still only
+  in an uncheckpointed write-ahead log counts, and refusing writes neither
+  the database nor its log (SQLite may make its shared-memory index,
+  `-shm`, which it derives from the log). Where the file system has no
+  hard links, a new identity file is published by rename under a system file lock
+  (flock, LockFileEx) that a crash releases.
 
 ## 3. Room log
 
@@ -359,9 +434,16 @@ of the room by the membership last published (`Rooms.State`, a leaf
 lock) and that carries no log entries, is refused `not_member` before
 the rooms lock and before anything is kept of it. One with log entries,
 which only a machine those entries admit sends honestly (T4), is decided
-under the lock, admitted from a token bucket for the machine (burst 8,
-4 a second), at most 2 at a time, with a share for each source group (2
-at once, one a second), so a flood from one source does not keep out a
+under the lock, admitted from a token bucket for the machine counted in
+entries, each a composite signature checked under the lock (burst
+1,024, 32 a second, so strangers hold the lock a few percent of the time
+at most), at most 2 requests at a time, with a share for each source
+group (two full batches, 512 entries: a first attempt and the whole log
+after a refusal; 8 a second). A request is charged at least 8 entries,
+since deciding even one may replay the room, so such requests stay at
+most 4 a second; a refusal spends nothing and names the longer of the
+two buckets' waits. A batch whose fresh entries all lack a key that the
+log or the batch carries is answered without deciding anything. So a flood from one source does not keep out a
 joining machine at another (`strangerEntries`). `SharesRoom`, which
 the listener asks per handshake and per request, reads the same
 published membership. The exchange keeps its per-peer state (heads
@@ -558,7 +640,8 @@ starting together could still draw a 429 `concurrent`. Messages of one author ar
 authors no order is promised (D2).
 
 **Inbound connections.** A listener cannot know who connects until the TLS
-handshake proves the client's key, and any key completes one. So it does
+handshake and the session proof prove the client's key, and any key
+completes them. So it does
 each handshake itself and counts connections in three pools. A
 connection in its handshake takes one of 64 shared slots and a slot of
 each group of its source: 8 for an IPv4 address or an IPv6 /64, 16 for a
@@ -567,9 +650,9 @@ that completed a member's handshake here in the last 24 hours may use 16
 slots kept for such groups, at most 4 at once, whatever its /56 and /48
 hold. A connection there that does not prove a member's key is closed,
 and its group is no longer known. A connection with no slot is closed at
-once, and one whose handshake and membership lookup have not finished
-after 5 s is closed. Only once the handshake has finished,
-signature included, does the key move the connection to the members'
+once, and one whose handshake, session proof and membership lookup have
+not finished after 5 s is closed. Only once the session proof has been
+checked does the key move the connection to the members'
 pool (256, at most 16 of one key), when it is a member of a room held
 here, or to the strangers' pool (32, still counted against its source).
 With no room there the connection is closed. Membership is checked again
@@ -577,7 +660,16 @@ for every request: a key that became a member moves to the members'
 pool, a removed key is served as a stranger from then on, and a key
 added back is a member's again. A stranger's connection serves one
 request at a time, every answer to a stranger closes its connection, and
-one lasts 15 s at most.
+one lasts 15 s at most. A handshake or session proof that fails, and a handshake that proves
+the key of a machine in no room here (or whose membership lookup failed), is charged to token buckets: one
+per source group (burst 16 and 2 a second for an IPv4 address or IPv6
+/64, twice that for a /56 and four times for a /48) and one for all
+sources (burst 64, 16 a second, never below zero). A source with none
+left is closed at once, before any TLS work; while the global bucket is
+empty so is every source except one a member's handshake completed from
+lately, and such a known source is held only to its own /64's bucket,
+not to its /56's or /48's. A member's successful connection is never
+charged (D79).
 Strangers have rate buckets of their own, so they cannot fill the
 members' table, and their refused requests are logged at Debug; a
 member's are logged at Info 5 at once, then one per 10 s
@@ -604,8 +696,13 @@ anchor load, and N1 behind a relay.
 ## 5. Storage
 
 **Not modelled: schema** (PROTOCOL 8). Migrations 2 to 9 and 11 create the
-tables; migration 10 removes the tables of the earlier v0.2 daemon, and if
-they held messages or rooms the daemon tells the person once. In stage 1,
+tables; migration 10 removes the tables of the earlier v0.2 daemon. Wire
+version 3 refuses at start every database made before it (and an older
+home's key), saying to move the home aside; the identity file, the
+database and its write-ahead log are left unchanged (SQLite may make its
+`-shm` index, derived from the log), so every
+database it migrates is new: the one-time notice of what migration 10
+removed is gone, since it could never be shown (D75). In stage 1,
 the machine keeps signed headers and read state for the room's life.
 `DECISIONS.md` entries justify the tables.
 
@@ -1086,9 +1183,14 @@ calls end and held pulls are released before the store closes.
 
 **Not modelled: join (T3).** The token holds a secret, the admin key's
 fingerprint and addresses (PROTOCOL 5). The joiner checks the admin's TLS
-key against the fingerprint and stops on a mismatch; sends the secret; the
-admin machine binds the invite to the joiner's key (single use) and answers
-with a preview of room, role and history; a person on the joiner confirms
+key against the fingerprint and stops on a mismatch; sends the invite's id
+and a proof made with the secret for its own key and the admin's, never
+the secret itself, so a reader of the traffic cannot use the invite for
+another key (D78); the admin machine, which keeps the secret only while the
+invite can be opened, checks the proof, binds the invite to the joiner's
+key (single use), keeps that key with it, and answers with a preview of
+room, role, history and its own name (display only, which the joiner
+records so status names the room's creator); a person on the joiner confirms
 and the joiner accepts; the admin machine raises a request naming the
 joiner's fingerprint, label, role and history; a person confirms; the
 daemon revalidates, then stores the approval and the signed grant in one
@@ -1114,13 +1216,13 @@ same holds for a join that pinned the room in an earlier run once this
 machine is a member, and a join recorded by an older version under a
 label other than the one held is refused, the room kept. Pages are kept
 in memory until they make the admin machine a member, up to 1,024
-entries or 4 MiB that this machine does not hold; otherwise nothing is
+entries or 16 MiB that this machine does not hold; otherwise nothing is
 stored and the join is refused. Kept entries are given again once 64
 more are kept, on the last page, or before a limit ends the join, so a
 page of one entry does not check them all again. A page with more than
 256 entries or 3 MiB, or one marked `more` that does not move past the
 last, ends the join, and so does a join that reads more than 256 pages
-or 64 MiB, or pages for 15 minutes, or for 2 minutes without an entry
+or 256 MiB, or pages for 15 minutes, or for 2 minutes without an entry
 this machine lacks (`ReasonJoinTooLong`). These bounds, the cursor and
 the kept entries carry over the join's runs in memory until it ends or
 the daemon restarts; the next run goes on from the last page read. Results show a room's label through `Rooms.ShownLabel`: room
@@ -1646,8 +1748,8 @@ How a message carries files (requirement L1), added in 0.2.0. **[F1]** to
 
 1. **The header says only that there are files.** A `message` or `replace`
    with files has one optional top-level header field, `files`: the
-   SHA-256 of its manifest. Nothing else, not even a count. The manifest
-   (a random salt, then name, size, SHA-256 and media type of each file)
+   SHA-384 of its manifest. Nothing else, not even a count. The manifest
+   (a random salt, then name, size, SHA-384 and media type of each file)
    is content, like the text. Why: a machine admitted without history
    holds earlier headers, and headers outlive a withdrawal, so names,
    sizes and hashes in a header would reach machines that may not read
@@ -1736,7 +1838,7 @@ How a message carries files (requirement L1), added in 0.2.0. **[F1]** to
    change at a terminal, as for any decision of the person.
 6. **Nothing unverified is exposed [F3].** The declared total must equal
    the manifest's size (at most 16 KiB for a manifest) before a byte is
-   taken; a partial download is hidden; the whole must match the SHA-256,
+   taken; a partial download is hidden; the whole must match the SHA-384,
    or it is discarded and the peer counted (`bad_file`). Permission and
    "shown this version" are checked again before a copy is written for an
    agent.
@@ -1748,7 +1850,7 @@ How a message carries files (requirement L1), added in 0.2.0. **[F1]** to
    Tool results say a file is data from another machine.
 8. **A person confirms the exact bytes [F6, F11].** `send` with `files`
    is refused while the room's requests are full, or while any entry is
-   malformed (a `sha256:` entry the replaced version does not list, a
+   malformed (a `sha384:` entry the replaced version does not list, a
    relative path), before any path is touched. A refusal after the paths
    are opened and before a byte is copied (unreadable, too large, over
    the budget) comes only after every path was opened and the budget
@@ -1770,7 +1872,7 @@ How a message carries files (requirement L1), added in 0.2.0. **[F1]** to
    stage files at a time. The request shows each path as resolved from the opened file, in full,
    with control, bidirectional and invisible characters escaped
    (`EscapeDisplay`, PROTOCOL 10.8), its size and
-   SHA-256, the room, the recipients, and for a replacement which message
+   SHA-384, the room, the recipients, and for a replacement which message
    it replaces. A file with several names on disk is said to have them:
    the path shown is only the name opened. The CLI and the page show the whole text, every line
    escaped, and send back the terms digest they showed; an approval

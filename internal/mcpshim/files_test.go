@@ -2,9 +2,8 @@ package mcpshim
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
+	"github.com/wallter/a2p2/internal/core"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,8 +26,7 @@ func TestASendWithFilesWaitsForThePersonAndFetchReturnsAPathNotBytes(t *testing.
 	if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	h := sha256.Sum256([]byte(body))
-	sha := hex.EncodeToString(h[:])
+	sha := core.SHA384Hex([]byte(body))
 
 	var w struct {
 		Request string `json:"request"`
@@ -57,7 +55,7 @@ func TestASendWithFilesWaitsForThePersonAndFetchReturnsAPathNotBytes(t *testing.
 		t.Fatalf("confirm: %+v %v", cr, err)
 	}
 	es := parseEntries(t, ok(t, b, "inbox", nil))
-	if len(es) != 1 || es[0].ID != cr.Effect || len(es[0].Files) != 1 || es[0].Files[0].SHA256 != sha || es[0].Files[0].Name != "build.log" {
+	if len(es) != 1 || es[0].ID != cr.Effect || len(es[0].Files) != 1 || es[0].Files[0].SHA384 != sha || es[0].Files[0].Name != "build.log" {
 		t.Fatalf("inbox = %+v", es)
 	}
 	var f struct {

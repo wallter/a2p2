@@ -225,7 +225,7 @@ func TestJoinPagesInArrivalOrderAcrossAConcurrentEntryAndACrash(t *testing.T) {
 		if q.Op == JoinPoll && q.After == 0 && rp.Status == http.StatusOK {
 			once.Do(func() {
 				// Between the pages: a signs another change, and b crashes.
-				a.change(room, Change{Kind: core.EntryAdd, Target: fmt.Sprintf("%064x", 999), Name: "late"})
+				a.change(room, Change{Kind: core.EntryAdd, Target: fakeNode(999), Name: "late"})
 				cancel()
 			})
 		}
@@ -278,7 +278,7 @@ func TestJoinExpiryAtWriteTimeAndConcurrentAccepts(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			codes[i] = s.Handle(ctx, b.id, fmt.Sprintf("s%d", i+1), []byte(accept)).Status
+			codes[i] = learnHandle(s, ctx, b, fmt.Sprintf("s%d", i+1), []byte(accept)).Status
 		}()
 	}
 	wg.Wait()
@@ -300,8 +300,8 @@ func TestJoinExpiryAtWriteTimeAndConcurrentAccepts(t *testing.T) {
 	if slices.Contains(a.state(room).Members, b.id) {
 		t.Fatal("an approval after expiry admitted the joiner")
 	}
-	poll := fmt.Sprintf(`{"v":2,"op":"poll","secret":%q}`, tok.SecretText())
-	if rp := s.Handle(ctx, b.id, "s9", []byte(poll)); rp.Status != http.StatusForbidden || !jsonHas(rp.Body, CodeExpired) {
+	poll := fmt.Sprintf(`{"v":3,"op":"poll","invite":%q}`, secretHash(tok.Secret))
+	if rp := learnHandle(s, ctx, b, "s9", []byte(poll)); rp.Status != http.StatusForbidden || !jsonHas(rp.Body, CodeExpired) {
 		t.Fatalf("poll after expiry: %d", rp.Status)
 	}
 }
@@ -310,13 +310,13 @@ func TestJoinExpiryAtWriteTimeAndConcurrentAccepts(t *testing.T) {
 // preview it was shown.
 func openForAccept(t *testing.T, s *JoinServer, n *lnode, tok core.Token) string {
 	t.Helper()
-	rp := s.Handle(context.Background(), n.id, "s0", []byte(fmt.Sprintf(`{"v":2,"op":"open","secret":%q,"name":%q}`,
-		tok.SecretText(), n.name)))
+	rp := learnHandle(s, context.Background(), n, "s0", []byte(fmt.Sprintf(`{"v":3,"op":"open",%s,"name":%q}`,
+		cred(tok, n.id), n.name)))
 	var p JoinAnswer
 	if err := json.Unmarshal(rp.Body, &p); err != nil || rp.Status != http.StatusOK {
 		t.Fatalf("open: %d", rp.Status)
 	}
-	return fmt.Sprintf(`{"v":2,"op":"accept","secret":%q,"name":%q,"terms":%q}`, tok.SecretText(), n.name,
+	return fmt.Sprintf(`{"v":3,"op":"accept",%s,"name":%q,"terms":%q}`, cred(tok, n.id), n.name,
 		previewID(answerToPreview(t, p)))
 }
 
@@ -376,8 +376,8 @@ func TestJoinUnknownPollsFullQueueAndRefusalText(t *testing.T) {
 	ctx := context.Background()
 	s := NewJoinServer(a.r)
 	for i := 0; i <= unknownPolls; i++ {
-		body := fmt.Sprintf(`{"v":2,"op":"poll","invite":"%064x"}`, i+1)
-		rp := s.Handle(ctx, b.id, "198.51.100.7:4000", []byte(body))
+		body := fmt.Sprintf(`{"v":3,"op":"poll","invite":"%096x"}`, i+1)
+		rp := learnHandle(s, ctx, b, "198.51.100.7:4000", []byte(body))
 		want := http.StatusForbidden
 		if i == unknownPolls {
 			want = http.StatusTooManyRequests
@@ -388,11 +388,11 @@ func TestJoinUnknownPollsFullQueueAndRefusalText(t *testing.T) {
 	}
 
 	for i := 0; i < MaxPendingRequests; i++ {
-		a.propose(room, Change{Kind: core.EntryAdd, Target: fmt.Sprintf("%064x", i+1), Name: "m"})
+		a.propose(room, Change{Kind: core.EntryAdd, Target: fakeNode(i + 1), Name: "m"})
 	}
 	tok := mustToken(t, a.invite(room, RoleMember, false))
 	accept := openForAccept(t, s, b, tok)
-	if rp := s.Handle(ctx, b.id, "q", []byte(accept)); rp.Status != http.StatusServiceUnavailable || rp.RetryAfter <= 0 {
+	if rp := learnHandle(s, ctx, b, "q", []byte(accept)); rp.Status != http.StatusServiceUnavailable || rp.RetryAfter <= 0 {
 		t.Fatalf("accept with a full queue: %d %v", rp.Status, rp.RetryAfter)
 	}
 

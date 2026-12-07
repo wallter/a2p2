@@ -492,7 +492,7 @@ func TestAReplacementListsOnlyTheFilesItsWriterListsAgain(t *testing.T) {
 	must(fetch(w, "B", m, h, "A"))
 
 	// Keeping a file means listing it again, and a person confirms.
-	n := must(w.ReplaceWithFiles("A", "a", m, "v1, same file", "sha256:"+h))
+	n := must(w.ReplaceWithFiles("A", "a", m, "v1, same file", "sha384:"+h))
 	must(w.Decide("A", n, true))
 	pull(t, w, "B", "A")
 	es := shownTo(t, w, "B")
@@ -510,7 +510,7 @@ func TestAReplacementListsOnlyTheFilesItsWriterListsAgain(t *testing.T) {
 	if w.HoldsAnyOf("B", h) || w.HoldsAnyOf("A", h) {
 		t.Fatal("bytes of a file no version lists are kept")
 	}
-	if _, err := w.ReplaceWithFiles("A", "a", m, "v3", "sha256:"+h); !errors.Is(err, ErrNotHeld) {
+	if _, err := w.ReplaceWithFiles("A", "a", m, "v3", "sha384:"+h); !errors.Is(err, ErrNotHeld) {
 		t.Fatalf("a dropped file cannot be listed again by hash: %v", err)
 	}
 }
@@ -906,7 +906,7 @@ func TestAnEditDropsThePartOfACarryJobForTheVersionItReplaced(t *testing.T) {
 	}
 	f.partial[k] = &partHeld{data: "y", size: 3} // one byte of an upload
 	f.disk[partPath(k)] = true
-	n := must(w.ReplaceWithFiles("A", ag("A"), m, "y, edited", "sha256:"+h))
+	n := must(w.ReplaceWithFiles("A", ag("A"), m, "y, edited", "sha384:"+h))
 	must(w.Decide("A", n, true))
 	must(w.Pull("A", "S", PullOpt{Offer: true})) // A dials out; S takes the edit
 	if f.wanting(k) || f.partial[k] != nil {
@@ -986,7 +986,7 @@ func TestACrashWhileWritingAnAgentsCopyLeavesNoTemporaryFile(t *testing.T) {
 func TestKeepingAFileFailsIfTheReplacedVersionChangesBeforeApproval(t *testing.T) {
 	w := room("A", "B")
 	m, h := sendFile(t, w, "A", "B", "v0", "a.txt", "aaa")
-	n := must(w.ReplaceWithFiles("A", "a", m, "v1", "sha256:"+h))
+	n := must(w.ReplaceWithFiles("A", "a", m, "v1", "sha384:"+h))
 	must(w.Replace("A", "a", m, "v1 without files")) // the file is no longer listed
 	if w.Staged("A") || w.Waiting(n) {
 		t.Fatal("staging outlives the version it was asked against")
@@ -997,7 +997,7 @@ func TestKeepingAFileFailsIfTheReplacedVersionChangesBeforeApproval(t *testing.T
 	if w.HoldsAnyOf("A", h) {
 		t.Fatal("the dropped file's bytes are back")
 	}
-	if _, err := w.ReplaceWithFiles("A", "a", m, "v2", "sha256:"+h); !errors.Is(err, ErrNotHeld) {
+	if _, err := w.ReplaceWithFiles("A", "a", m, "v2", "sha384:"+h); !errors.Is(err, ErrNotHeld) {
 		t.Fatalf("keeping bytes not held for the version replaced: %v", err)
 	}
 }
@@ -1011,7 +1011,7 @@ func TestBytesKeptForAPendingReplacementEndWithTheOldVersionsExpiry(t *testing.T
 	shownTo(t, w, "B")
 	must(fetch(w, "B", m, h, "A"))
 	w.Advance(20 * Day)
-	n := must(w.ReplaceWithFiles("A", "a", m, "v1", "sha256:"+h))
+	n := must(w.ReplaceWithFiles("A", "a", m, "v1", "sha384:"+h))
 	must(w.Decide("A", n, true))
 	a := w.Machine("A")
 	v1 := a.winner(a.get(m)).rec.Manifest
@@ -1147,7 +1147,7 @@ func fileSchedule(seed int64, steps int) (fileStats, error) {
 				s := msgs[rng.Intn(len(msgs))]
 				if rng.Intn(2) == 0 {
 					w.Replace(s.from, ag(s.from), s.msg, "r")
-				} else if n, err := w.ReplaceWithFiles(s.from, ag(s.from), s.msg, "r", "sha256:"+s.hash); err == nil {
+				} else if n, err := w.ReplaceWithFiles(s.from, ag(s.from), s.msg, "r", "sha384:"+s.hash); err == nil {
 					w.Decide(s.from, n, true)
 				}
 			}

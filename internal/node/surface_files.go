@@ -100,7 +100,7 @@ func (s *Surface) SendFiles(ctx context.Context, in SendInput, files []string) (
 	}
 	for _, p := range files {
 		if !strings.HasPrefix(p, KeptPrefix) && !filepath.IsAbs(p) {
-			return FileSent{}, userErr("a file is an absolute path, or sha256:<hex> to keep one of the version replaced")
+			return FileSent{}, userErr("a file is an absolute path, or sha384:<hex> to keep one of the version replaced")
 		}
 	}
 	res, err := s.r.files.RequestSend(ctx, FileSend{Draft: d, Replaces: in.Replaces, Files: files})
@@ -170,10 +170,10 @@ func (s *Surface) Fetch(ctx context.Context, agent, room, sha, msg string, wait 
 	if wait < 0 || wait > time.Duration(core.MaxFetchWaitMS)*time.Millisecond {
 		return FetchResult{}, userErr("wait is 0 to 120 seconds")
 	}
-	if !core.ValidSHA256(sha) {
-		return FetchResult{}, userErr("sha256 is 64 lowercase hex: the file's sha256 as inbox shows it")
+	if !core.ValidSHA384(sha) {
+		return FetchResult{}, userErr("sha384 is 96 lowercase hex: the file's sha384 as inbox shows it")
 	}
-	return s.r.files.fetchWaiting(ctx, FetchOpts{Agent: label, Room: room, SHA256: sha, Message: msg, Wait: wait})
+	return s.r.files.fetchWaiting(ctx, FetchOpts{Agent: label, Room: room, SHA384: sha, Message: msg, Wait: wait})
 }
 
 // fetchPoll is how often a fetch that waits asks again while the file is
@@ -291,7 +291,7 @@ func (s *Surface) filesStatus(ctx context.Context, rooms []RoomInfo) (FilesUsage
 
 // TraceFile is one file of a message's winning version, as trace shows it.
 type TraceFile struct {
-	SHA256  string
+	SHA384  string
 	Name    string
 	Size    int64
 	State   string // as an entry's file state
@@ -308,8 +308,8 @@ func (s *Surface) traceFiles(ctx context.Context, room, msg string) ([]TraceFile
 			return err
 		}
 		for _, it := range mf.Winner.Items {
-			tf := TraceFile{SHA256: it.SHA256, Name: it.Name, Size: it.Size, State: itemState(rd, room, msg, it.SHA256)}
-			obs, err := rd.FileObs(room, msg, it.SHA256)
+			tf := TraceFile{SHA384: it.SHA384, Name: it.Name, Size: it.Size, State: itemState(rd, room, msg, it.SHA384)}
+			obs, err := rd.FileObs(room, msg, it.SHA384)
 			if err != nil {
 				return err
 			}
@@ -355,12 +355,12 @@ type SendView struct {
 }
 
 // SendFileView is one file of a send: Path as resolved from the opened
-// file, or "sha256:<hex>" for a file kept from the replaced version.
+// file, or "sha384:<hex>" for a file kept from the replaced version.
 type SendFileView struct {
 	Path   string
 	Name   string
 	Size   int64
-	SHA256 string
+	SHA384 string
 	Type   string
 	Kept   bool
 	Links  int // names the file had on disk when staged, when more than one
@@ -429,10 +429,10 @@ func (s *Surface) describeSend(ctx context.Context, q store.Request, v *RequestV
 	}
 	var total int64
 	for _, x := range d.Files {
-		f := SendFileView{Path: EscapeDisplay(x.Path), Name: EscapeDisplay(x.Name), Size: x.Size, SHA256: x.SHA256, Type: x.Type, Kept: x.Kept,
+		f := SendFileView{Path: EscapeDisplay(x.Path), Name: EscapeDisplay(x.Name), Size: x.Size, SHA384: x.SHA384, Type: x.Type, Kept: x.Kept,
 			Links: x.Links}
 		if x.Kept {
-			f.Path = KeptPrefix + x.SHA256
+			f.Path = KeptPrefix + x.SHA384
 		}
 		total += x.Size
 		sv.Files = append(sv.Files, f)

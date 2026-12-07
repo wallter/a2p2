@@ -1,7 +1,7 @@
 package peer
 
-// POST /p/v2/pull (PROTOCOL section 4): the pull exchange on the
-// peer listener, beside /p/v2/join. The requester's node id comes from
+// POST /p/v3/pull (PROTOCOL section 4): the pull exchange on the
+// peer listener, beside /p/v3/join. The requester's node id comes from
 // the TLS certificate only; the body is size-checked before it is read and
 // strict JSON (checked by internal/node); the per-peer rate and concurrency
 // limits and the deadlines are those of 4.6; refusals carry the statuses
@@ -13,7 +13,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -31,7 +30,7 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-const pathPullV2 = "/p/v2/pull"
+const pathPullV3 = "/p/v3/pull"
 
 // Limits and deadlines of PROTOCOL 4.6. Variables so tests can
 // shorten them.
@@ -54,7 +53,7 @@ var (
 	pullPeerDialBurst = 4.0
 )
 
-// PullHandler serves the pull exchange (node.Exchange) on /p/v2/pull.
+// PullHandler serves the pull exchange (node.Exchange) on /p/v3/pull.
 type PullHandler interface {
 	Serve(ctx context.Context, from string, q *node.PullRequest) (*node.PullResponse, error)
 }
@@ -250,6 +249,7 @@ func (l *pullLimiter) give(key string) {
 // HTTP/2: one transport per peer, so that its requests (waiting pulls of
 // several rooms among them) share one connection.
 type PullClient struct {
+	id    *Identity
 	cert  tls.Certificate
 	err   error
 	book  *node.AddrBook
@@ -271,8 +271,8 @@ var _ node.PullTransport = (*PullClient)(nil)
 
 // NewPullClient pulls as id, reaching peers at the addresses in book.
 func NewPullClient(id *Identity, book *node.AddrBook) *PullClient {
-	cert, err := selfSigned(id)
-	return &PullClient{cert: cert, err: err, book: book, dials: newPullLimiter(pullDialRate, pullDialBurst),
+	cert, err := id.linkCert()
+	return &PullClient{id: id, cert: cert, err: err, book: book, dials: newPullLimiter(pullDialRate, pullDialBurst),
 		peerDials: newPullLimiter(pullPeerDialRate, pullPeerDialBurst), clients: map[string]*http.Client{}}
 }
 
@@ -298,24 +298,21 @@ func (c *PullClient) client(peer string) *http.Client {
 			break
 		}
 	}
-	cfg := &tls.Config{
-		MinVersion:   tls.VersionTLS13,
-		Certificates: []tls.Certificate{c.cert},
-		// As in Transport.client: no CA, so chain verification is replaced
-		// by the check of the key itself, inside the handshake, before any
-		// request byte is written.
-		InsecureSkipVerify: true,
-		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
-			got, err := certNode(raw)
-			if err != nil {
-				return err
-			}
-			if got != peer {
-				return fmt.Errorf("peer: expected node %s, server is %s", core.ShortNode(peer), core.ShortNode(got))
-			}
-			return nil
-		},
-	}
+	// No CA, so chain verification is replaced by the check of the
+	// certificate's binding to peer's identity, inside the handshake, and
+	// then by peer's session proof (dialLink), before any request byte is
+	// written.
+	cfg := clientTLS(c.cert, func(raw [][]byte) error {
+		got, err := certNode(raw)
+		if err != nil {
+			return err
+		}
+		if got != peer {
+			return fmt.Errorf("peer: expected node %s, server is %s", core.ShortNode(peer), core.ShortNode(got))
+		}
+		return nil
+	})
+	cfg.NextProtos = []string{"h2"}
 	protos := new(http.Protocols)
 	protos.SetHTTP2(true)
 	dialer := &net.Dialer{Timeout: dialTimeout, KeepAlive: 30 * time.Second}
@@ -362,15 +359,27 @@ func (c *PullClient) client(peer string) *http.Client {
 		}
 		return nil, last
 	}
+	dialTLS := func(ctx context.Context, network, addr string) (net.Conn, error) {
+		raw, err := dial(ctx, network, addr)
+		if err != nil {
+			return nil, err
+		}
+		tc := tls.Client(raw, cfg.Clone())
+		hctx, cancel := context.WithTimeout(ctx, pullTLSTimeout)
+		defer cancel()
+		if err := dialLink(hctx, tc, c.id); err != nil {
+			return nil, err
+		}
+		return tc, nil
+	}
 	hc := &http.Client{
 		Transport: &http.Transport{
-			DialContext:         dial,
-			TLSClientConfig:     cfg,
-			TLSHandshakeTimeout: pullTLSTimeout,
-			IdleConnTimeout:     pullIdleTimeout,
-			Protocols:           protos,
-			HTTP2:               &http.HTTP2Config{SendPingTimeout: 30 * time.Second, PingTimeout: 15 * time.Second},
-			Proxy:               nil, // never route peer traffic through an HTTP proxy
+			DialTLSContext:  dialTLS,
+			TLSClientConfig: cfg, // for HTTP/2's protocol choice; dialTLS does the handshake
+			IdleConnTimeout: pullIdleTimeout,
+			Protocols:       protos,
+			HTTP2:           &http.HTTP2Config{SendPingTimeout: 30 * time.Second, PingTimeout: 15 * time.Second},
+			Proxy:           nil, // never route peer traffic through an HTTP proxy
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return errors.New("peer: redirects are not followed")
@@ -464,7 +473,7 @@ func (c *PullClient) Pull(ctx context.Context, peer string, req *node.PullReques
 			}
 		}
 		tried = true
-		u := url.URL{Scheme: "https", Host: addr, Path: pathPullV2}
+		u := url.URL{Scheme: "https", Host: addr, Path: pathPullV3}
 		hr, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(payload))
 		if err != nil {
 			continue

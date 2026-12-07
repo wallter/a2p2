@@ -2,10 +2,8 @@ package peer
 
 import (
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
+	"github.com/wallter/a2p2/internal/core"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -26,10 +24,12 @@ type joinH struct {
 	from   atomic.Value
 }
 
-func (h *joinH) Handle(ctx context.Context, from, source string, body []byte) node.JoinReply {
+func (h *joinH) Handle(ctx context.Context, key *core.PublicKey, source string, body []byte) node.JoinReply {
 	h.bodies.Add(1)
-	h.from.Store(from)
-	return h.js.Handle(ctx, from, source, body)
+	if key != nil {
+		h.from.Store(key.NodeID())
+	}
+	return h.js.Handle(ctx, key, source, body)
 }
 
 // machine is one next-version machine with its own store.
@@ -129,13 +129,12 @@ func TestJoinRouteRefusesOversizeBodies(t *testing.T) {
 	id := newID(t)
 	h := &joinH{js: node.NewJoinServer(machine(t, id))}
 	addr := serve(t, id, h, nil)
-	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
-	c := rawClient(certFor(t, pub, priv, hex.EncodeToString(pub)))
+	c := keyClient(t, newID(t))
 	big := `{"secret":"` + strings.Repeat("a", int(maxJoinV2Body)) + `"}`
-	if code, err := post(c, addr, pathJoinV2, big); err != nil || code != 413 {
+	if code, err := post(c, addr, pathJoinV3, big); err != nil || code != 413 {
 		t.Fatalf("oversize join: %d %v", code, err)
 	}
-	if code, err := post(c, addr, pathJoinV2, `{"v":2,"op":"open"}`); err != nil || code != 400 {
+	if code, err := post(c, addr, pathJoinV3, `{"v":3,"op":"open"}`); err != nil || code != 400 {
 		t.Fatalf("bad join: %d %v", code, err)
 	}
 	if h.bodies.Load() != 1 {
@@ -152,9 +151,8 @@ func TestJoinRouteLimitsEachSourceAddressBeforeReadingTheBody(t *testing.T) {
 	h := &joinH{js: node.NewJoinServer(machine(t, id))}
 	addr := serve(t, id, h, nil)
 	for i := 0; i <= node.OpensPerMinute; i++ {
-		pub, priv, _ := ed25519.GenerateKey(rand.Reader)
-		c := rawClient(certFor(t, pub, priv, hex.EncodeToString(pub)))
-		code, err := post(c, addr, pathJoinV2, `{"v":2,"op":"open"}`)
+		c := keyClient(t, newID(t))
+		code, err := post(c, addr, pathJoinV3, `{"v":3,"op":"open"}`)
 		want := 400
 		if i == node.OpensPerMinute {
 			want = 429
@@ -192,5 +190,40 @@ func TestLimiterRefusesNewKeysRatherThanEvictingLiveOnes(t *testing.T) {
 	}
 	if l.allow("newest") {
 		t.Fatal("a new key was let in while the table is full of live keys")
+	}
+}
+
+// Refused join traffic reaches nothing that could keep a key (D78): an
+// oversized body (413) and a request past its source's budget (429) are
+// answered before the join handler is called, and the peer layer itself
+// keeps no key; a well-formed request naming an invite not held here
+// reaches the join server, which refuses it bad_secret (it keeps a key
+// only with an invite the request proved, node tests).
+//
+// Requirements: T3; review of D75 (refused join traffic)
+func TestJoinRouteRefusedRequestsReachNoHandler(t *testing.T) {
+	saved := joinReads
+	joinReads = 3
+	t.Cleanup(func() { joinReads = saved })
+	id := newID(t)
+	h := &joinH{js: node.NewJoinServer(machine(t, id))}
+	addr := serve(t, id, h, nil)
+	c := keyClient(t, newID(t)) // a real dialler: certificate, then its session proof
+	big := `{"v":3,"op":"open","name":"` + strings.Repeat("a", int(maxJoinV2Body)) + `"}`
+	if code, err := post(c, addr, pathJoinV3, big); err != nil || code != 413 {
+		t.Fatalf("oversized: %d %v", code, err)
+	}
+	unknown := `{"v":3,"op":"open","invite":"` + strings.Repeat("1", 96) + `","proof":"` + strings.Repeat("2", 96) + `","name":"z"}`
+	if code, err := post(c, addr, pathJoinV3, unknown); err != nil || code != 403 {
+		t.Fatalf("unknown invite: %d %v", code, err)
+	}
+	if code, err := post(c, addr, pathJoinV3, unknown); err != nil || code != 403 {
+		t.Fatalf("unknown invite again: %d %v", code, err)
+	}
+	if code, err := post(c, addr, pathJoinV3, unknown); err != nil || code != 429 {
+		t.Fatalf("past the source's budget: %d %v", code, err)
+	}
+	if n := h.bodies.Load(); n != 2 {
+		t.Fatalf("bodies handed to the join server: %d, want the 2 unknown invites", n)
 	}
 }

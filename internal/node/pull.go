@@ -590,8 +590,10 @@ type placed struct {
 
 // place checks and places each received record wire (PROTOCOL
 // section 2) inside tx under membership st, counting refusals by code.
+// keys are those of the log as staged in tx, so a record whose author's
+// grant arrived in the same exchange verifies.
 func (r *Rooms) place(tx *store.Tx, rl *roomLog, st members.State, look func(string) *core.VerifiedEntry,
-	wires []json.RawMessage, refused map[string]int, now time.Time) (placed, error) {
+	keys core.Keys, wires []json.RawMessage, refused map[string]int, now time.Time) (placed, error) {
 	p := placed{blocked: map[streamKey]bool{}}
 	for _, w := range wires {
 		rec, err := core.ParseRecord(w)
@@ -609,9 +611,9 @@ func (r *Rooms) place(tx *store.Tx, rl *roomLog, st members.State, look func(str
 			refused[string(store.OutcomeAuthorNotAdmitted)]++
 			continue
 		}
-		v, err := rec.Verified()
+		v, err := rec.Verified(keys)
 		if err != nil {
-			refused[CodeBadSignature]++
+			refused[refusalCodeOr(err, CodeBadSignature)]++
 			p.blocked[k] = true
 			continue
 		}
@@ -916,7 +918,7 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 		if !held || len(q.Log.Entries) == 0 {
 			return nil, notMember()
 		}
-		done, wait := x.strangerEntries(sourceGroup(ctx))
+		done, wait := x.strangerEntries(sourceGroup(ctx), len(q.Log.Entries))
 		if done == nil {
 			e := pullErr(429, CodeRateLimited, "")
 			e.RetryAfter = wait
@@ -948,7 +950,7 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 	member := false
 	var sv served
 	refused := map[string]int{}
-	commit := func(ctx context.Context, b *store.LogBatch, st members.State, look func(string) *core.VerifiedEntry) (int64, error) {
+	commit := func(ctx context.Context, b *store.LogBatch, st members.State, look func(string) *core.VerifiedEntry, keys core.Keys) (int64, error) {
 		member = slices.Contains(st.Members, peer)
 		if !member && !wasMember {
 			return 0, notMember() // T4: a non-member's entries count only if they make it a member
@@ -964,7 +966,7 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 			if !member {
 				return nil
 			}
-			pl, err := r.place(tx, rl, st, look, q.Offer, refused, now)
+			pl, err := r.place(tx, rl, st, look, keys, q.Offer, refused, now)
 			if err != nil {
 				return err
 			}
@@ -2280,7 +2282,7 @@ func checkResponse(resp *PullResponse, q *PullRequest) error {
 			return bad("authors")
 		}
 		for a, d := range resp.Digests {
-			if !slices.Contains(resp.Authors, a) || len(d) != 64 || !isLowerHex(d) {
+			if !slices.Contains(resp.Authors, a) || len(d) != core.HashHexLen || !isLowerHex(d) {
 				return bad("digests")
 			}
 		}
@@ -2354,7 +2356,7 @@ func (x *Exchange) apply(ctx context.Context, room, peer string, gen int64, p pr
 	// One removed while its answer was on the way gets nothing stored: the
 	// batch is refused and the room's state rolls back.
 	wasMember := slices.Contains(rl.st.Members, peer)
-	commit := func(ctx context.Context, b *store.LogBatch, st members.State, look func(string) *core.VerifiedEntry) (int64, error) {
+	commit := func(ctx context.Context, b *store.LogBatch, st members.State, look func(string) *core.VerifiedEntry, keys core.Keys) (int64, error) {
 		if !wasMember && !slices.Contains(st.Members, peer) {
 			return 0, errPeerGone
 		}
@@ -2371,7 +2373,7 @@ func (x *Exchange) apply(ctx context.Context, room, peer string, gen int64, p pr
 				a.gone = true
 				return nil
 			}
-			pl, err := r.place(tx, rl, st, look, resp.Page, refused, now)
+			pl, err := r.place(tx, rl, st, look, keys, resp.Page, refused, now)
 			if err != nil {
 				return err
 			}

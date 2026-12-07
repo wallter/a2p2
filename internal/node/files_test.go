@@ -85,7 +85,7 @@ func TestAFileIsSentOnlyAfterAPersonApprovesTheBytesStagedWhenTheAgentAsked(t *t
 	if err != nil || c.State != store.RequestApproved {
 		t.Fatalf("%+v %v", c, err)
 	}
-	if how := heldFor(t, a, room, core.SHA256Hex([]byte("the first bytes")), c.Entry); how != store.HowSent {
+	if how := heldFor(t, a, room, core.SHA384Hex([]byte("the first bytes")), c.Entry); how != store.HowSent {
 		t.Fatalf("held %q", how)
 	}
 	rs := a.records(room)
@@ -114,7 +114,7 @@ func TestASendWithFilesIsApprovedOnlyWithTheTermsShown(t *testing.T) {
 	if _, err := a.r.Confirm(context.Background(), res.Request, true); !errors.As(err, &ue) || ue.Code != ErrorTermsChanged {
 		t.Fatalf("approved without terms: %v", err)
 	}
-	for _, terms := range []string{"", strings.Repeat("0", 64)} {
+	for _, terms := range []string{"", strings.Repeat("0", 96)} {
 		if _, err := a.f.ApproveSend(context.Background(), res.Request, terms); !errors.As(err, &ue) || ue.Code != ErrorTermsChanged {
 			t.Fatalf("approved with terms %q: %v", terms, err)
 		}
@@ -159,7 +159,7 @@ func TestAReaderGetsTheListAtOnceAndTheBytesOnlyWhenItsAgentAsks(t *testing.T) {
 	room := fileRoom(t, a, b)
 	data := "0123456789abcdef-file"
 	msg, res := a.sendFiles(room, "alice", "with a file", writeSource(t, "data.csv", data))
-	sha := res.Files[0].SHA256
+	sha := res.Files[0].SHA384
 	b.pullAll(room, a)
 	e := entryOf(t, b.inbox(room, "agent-b"), msg)
 	if !e.FilesPending {
@@ -173,7 +173,7 @@ func TestAReaderGetsTheListAtOnceAndTheBytesOnlyWhenItsAgentAsks(t *testing.T) {
 		t.Fatal("bytes came without an agent asking")
 	}
 	e = entryOf(t, b.inbox(room, "agent-b"), msg)
-	if len(e.Files) != 1 || e.Files[0].SHA256 != sha || e.Files[0].Name != "data.csv" || e.Files[0].State != FileStateNotFetched {
+	if len(e.Files) != 1 || e.Files[0].SHA384 != sha || e.Files[0].Name != "data.csv" || e.Files[0].State != FileStateNotFetched {
 		t.Fatalf("entry files %+v", e.Files)
 	}
 	r, err := b.fetch(room, "agent-b", sha)
@@ -200,7 +200,7 @@ func TestAnAgentMayNotFetchAFileItWasNotShown(t *testing.T) {
 	_, res := a.sendFiles(room, "alice", "with a file", writeSource(t, "x.txt", "secret-ish"))
 	b.pullAll(room, a)
 	b.tickFiles()
-	if _, err := b.fetch(room, "agent-b", res.Files[0].SHA256); err == nil {
+	if _, err := b.fetch(room, "agent-b", res.Files[0].SHA384); err == nil {
 		t.Fatal("fetched a file of a message the agent was not shown")
 	}
 }
@@ -211,7 +211,7 @@ func TestWithdrawDeletesAFileItsListAndAnyPartOrCopyOnEveryMachineThatLearnsOfIt
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
 	msg, res := a.sendFiles(room, "alice", "with a file", writeSource(t, "x.txt", "withdraw me"))
-	sha := res.Files[0].SHA256
+	sha := res.Files[0].SHA384
 	b.pullAll(room, a)
 	b.tickFiles()
 	b.inbox(room, "agent-b")
@@ -233,7 +233,7 @@ func TestWithdrawDeletesAFileItsListAndAnyPartOrCopyOnEveryMachineThatLearnsOfIt
 	if _, err := os.Stat(r.Path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("the agent's copy survived the withdraw")
 	}
-	g, err := b.f.Fetch(context.Background(), FetchOpts{Agent: "agent-b", Room: room, SHA256: sha, Message: msg})
+	g, err := b.f.Fetch(context.Background(), FetchOpts{Agent: "agent-b", Room: room, SHA384: sha, Message: msg})
 	if err != nil || g.State != FetchGone || g.Reason != "withdrawn" {
 		t.Fatalf("after withdraw %+v %v", g, err)
 	}
@@ -246,7 +246,7 @@ func TestAReaderThatListensGetsAFileFromAnOutboundOnlyAuthorByUpload(t *testing.
 	a.net.noInbound[a.id] = true
 	room := fileRoom(t, a, b)
 	msg, res := a.sendFiles(room, "alice", "from behind a wall", writeSource(t, "w.txt", "uploaded bytes"))
-	sha := res.Files[0].SHA256
+	sha := res.Files[0].SHA384
 	a.pullAll(room, b) // b gets the record by the offer
 	b.tickFiles()      // the list: the author cannot be dialled, so a want
 	a.pullAll(room, b) // the answer carries the want; a uploads the list
@@ -278,7 +278,7 @@ func TestInARoomWithOneListenerAFileFromAnOutboundOnlyAuthorReachesAnOutboundOnl
 	a.net.noInbound[c.id] = true
 	room := fileRoom(t, a, b, c)
 	_, res := a.sendFiles(room, "alice", "for c", writeSource(t, "c.txt", "carried bytes"))
-	sha := res.Files[0].SHA256
+	sha := res.Files[0].SHA384
 	a.pullAll(room, b)
 	b.tickFiles()
 	a.pullAll(room, b) // the list reaches b
@@ -313,12 +313,12 @@ func TestWithCarryOffTheListenerAnswersNotHeldAndTheFileStaysUnavailable(t *test
 	c.pullAll(room, b)
 	c.tickFiles()
 	c.inbox(room, "agent-c")
-	r, err := c.fetch(room, "agent-c", res.Files[0].SHA256)
+	r, err := c.fetch(room, "agent-c", res.Files[0].SHA384)
 	if err != nil || r.State == FetchHere || r.State == FetchComing && len(r.Holders) > 0 && r.Holders[0].Answer == store.AnswerNotYet {
 		t.Fatalf("c asks: %+v %v", r, err)
 	}
 	a.pullAll(room, b)
-	if heldFor(t, b, room, res.Files[0].SHA256, r.Message) != "" {
+	if heldFor(t, b, room, res.Files[0].SHA384, r.Message) != "" {
 		t.Fatal("a listener with carry off holds the file")
 	}
 }
@@ -330,8 +330,8 @@ func TestAnUploadNobodyAskedForIsRefused(t *testing.T) {
 	room := fileRoom(t, a, b)
 	msg, res := a.sendFiles(room, "alice", "x", writeSource(t, "x.txt", "unasked"))
 	b.pullAll(room, a)
-	sha := res.Files[0].SHA256
-	_, err := b.f.ServePut(context.Background(), a.id, FilePut{Room: room, Msg: msg, SHA256: sha, Offset: 0, Length: 4, Total: 7},
+	sha := res.Files[0].SHA384
+	_, err := b.f.ServePut(context.Background(), a.id, FilePut{Room: room, Msg: msg, SHA384: sha, Offset: 0, Length: 4, Total: 7},
 		strings.NewReader("unas"))
 	if err != ErrNotHeldFile {
 		t.Fatalf("an upload nobody asked for: %v", err)
@@ -362,7 +362,7 @@ func TestAnUploadFromAMachineThatIsNotTheAuthorIsRefused(t *testing.T) {
 		t.Fatalf("want %+v", w)
 	}
 	man := "{}"
-	if _, err := b.f.ServePut(context.Background(), c.id, FilePut{Room: room, Msg: msg, SHA256: w.SHA256, Length: int64(len(man)),
+	if _, err := b.f.ServePut(context.Background(), c.id, FilePut{Room: room, Msg: msg, SHA384: w.SHA384, Length: int64(len(man)),
 		Total: int64(len(man))}, strings.NewReader(man)); err != ErrNotHeldFile {
 		t.Fatalf("an upload from a member that is not the author: %v", err)
 	}
@@ -401,15 +401,15 @@ func TestEveryNotHeldAnswerIsTheSameBytes(t *testing.T) {
 	a, b, c := ns[0], ns[1], ns[2]
 	room := fileRoom(t, a, b, c)
 	msg, res := a.sendFiles(room, "alice", "x", writeSource(t, "x.txt", "only for b"))
-	sha := res.Files[0].SHA256
-	other := strings.Repeat("e", 64)
+	sha := res.Files[0].SHA384
+	other := strings.Repeat("e", 96)
 	ctx := context.Background()
 	// c holds nothing; b holds the record only
 	b.pullAll(room, a)
 	for name, q := range map[string]FileGet{
-		"unknown hash":    {Room: room, Msg: msg, SHA256: other},
-		"unknown message": {Room: room, Msg: strings.Repeat("1", 32), SHA256: sha},
-		"not held here":   {Room: room, Msg: msg, SHA256: sha},
+		"unknown hash":    {Room: room, Msg: msg, SHA384: other},
+		"unknown message": {Room: room, Msg: strings.Repeat("1", 64), SHA384: sha},
+		"not held here":   {Room: room, Msg: msg, SHA384: sha},
 	} {
 		srv := b.f
 		if name != "not held here" {
@@ -443,7 +443,7 @@ func TestARevocationStopsATransferInProgress(t *testing.T) {
 	msg, res := a.sendFiles(room, "alice", "x", writeSource(t, "x.txt", "a longer file, several chunks"))
 	b.pullAll(room, a)
 	ctx := context.Background()
-	fs, err := a.f.ServeGet(ctx, b.id, FileGet{Room: room, Msg: msg, SHA256: res.Files[0].SHA256})
+	fs, err := a.f.ServeGet(ctx, b.id, FileGet{Room: room, Msg: msg, SHA384: res.Files[0].SHA384})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -557,7 +557,7 @@ func TestAnOffsetPastTheSizeIsRefusedBeforeArithmetic(t *testing.T) {
 	msg, res := a.sendFiles(room, "alice", "x", writeSource(t, "x.txt", "ten bytes!"))
 	b.pullAll(room, a)
 	for _, off := range []int64{10, 1 << 62, -1} {
-		_, err := a.f.ServeGet(context.Background(), b.id, FileGet{Room: room, Msg: msg, SHA256: res.Files[0].SHA256, Offset: off})
+		_, err := a.f.ServeGet(context.Background(), b.id, FileGet{Room: room, Msg: msg, SHA384: res.Files[0].SHA384, Offset: off})
 		var pe *PullError
 		if !errors.As(err, &pe) || pe.Status != 416 {
 			t.Errorf("offset %d: %v", off, err)
@@ -574,7 +574,7 @@ func TestPullsAreAnsweredWhileFilesTransfer(t *testing.T) {
 	b.pullAll(room, a)
 	// every file slot of a in use
 	var bodies []io.Closer
-	fs, err := a.f.ServeGet(context.Background(), b.id, FileGet{Room: room, Msg: msg, SHA256: res.Files[0].SHA256})
+	fs, err := a.f.ServeGet(context.Background(), b.id, FileGet{Room: room, Msg: msg, SHA384: res.Files[0].SHA384})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -626,8 +626,8 @@ func TestAManifestThatMatchesItsHashButIsInvalidIsInvalidForGoodAndNothingIsFetc
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
 	// a record whose committed manifest breaks a rule (a name with a slash)
-	bad := []byte(`{"v":1,"salt":"` + strings.Repeat("0a", 16) + `","files":[{"name":"a/b","size":1,"sha256":"` + strings.Repeat("a", 64) + `"}]}`)
-	msha := core.SHA256Hex(bad)
+	bad := []byte(`{"v":1,"salt":"` + strings.Repeat("0a", 16) + `","files":[{"name":"a/b","size":1,"sha384":"` + strings.Repeat("a", 96) + `"}]}`)
+	msha := core.SHA384Hex(bad)
 	msg := a.sendWithManifest(room, "alice", "bad list", msha, bad)
 	b.pullAll(room, a)
 	b.tickFiles()
@@ -684,7 +684,7 @@ func TestAFileExpiresWithItsTextByEachHoldersClock(t *testing.T) {
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
 	msg, res := a.sendFiles(room, "alice", "x", writeSource(t, "x.txt", "short lived"))
-	sha := res.Files[0].SHA256
+	sha := res.Files[0].SHA384
 	b.pullAll(room, a)
 	b.tickFiles()
 	b.inbox(room, "agent-b")
@@ -706,7 +706,7 @@ func TestARemovedMachineIsNotServedAFile(t *testing.T) {
 	msg, res := a.sendFiles(room, "alice", "x", writeSource(t, "x.txt", "members only"))
 	b.pullAll(room, a)
 	a.change(room, Change{Kind: core.EntryRemove, Target: b.id})
-	_, err := a.f.ServeGet(context.Background(), b.id, FileGet{Room: room, Msg: msg, SHA256: res.Files[0].SHA256})
+	_, err := a.f.ServeGet(context.Background(), b.id, FileGet{Room: room, Msg: msg, SHA384: res.Files[0].SHA384})
 	var pe *PullError
 	if !errors.As(err, &pe) || pe.Code != CodeNotMember {
 		t.Fatalf("a removed machine: %v", err)
@@ -722,8 +722,8 @@ func TestANewcomerWithoutHistoryGetsNeitherTheListNorTheBytesOfAnEarlierFile(t *
 	b.pullAll(room, a)
 	a.change(room, Change{Kind: core.EntryAdd, Target: c.id, Name: "c"})
 	c.pin(room, a.lnode)
-	for _, sha := range []string{res.Files[0].SHA256, a.manifestOf(room, msg)} {
-		if _, err := a.f.ServeGet(context.Background(), c.id, FileGet{Room: room, Msg: msg, SHA256: sha}); err != ErrNotHeldFile {
+	for _, sha := range []string{res.Files[0].SHA384, a.manifestOf(room, msg)} {
+		if _, err := a.f.ServeGet(context.Background(), c.id, FileGet{Room: room, Msg: msg, SHA384: sha}); err != ErrNotHeldFile {
 			t.Fatalf("a newcomer without history was served %s: %v", sha, err)
 		}
 	}
@@ -744,7 +744,7 @@ func TestAReplacementListsOnlyTheFilesItsWriterListsAgain(t *testing.T) {
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
 	msg, res := a.sendFiles(room, "alice", "two files", writeSource(t, "keep.txt", "kept"), writeSource(t, "drop.txt", "dropped"))
-	keep, drop := res.Files[0].SHA256, res.Files[1].SHA256
+	keep, drop := res.Files[0].SHA384, res.Files[1].SHA384
 	a.tick()
 	r2, err := a.f.RequestSend(context.Background(), FileSend{Draft: Draft{Room: room, Agent: "alice", Text: "one file"}, Replaces: msg,
 		Files: []string{KeptPrefix + keep}})
@@ -766,7 +766,7 @@ func TestKeepingAFileFailsIfTheReplacedVersionChangesBeforeApproval(t *testing.T
 	room := fileRoom(t, a, b)
 	msg, res := a.sendFiles(room, "alice", "one", writeSource(t, "k.txt", "kept?"))
 	r2, err := a.f.RequestSend(context.Background(), FileSend{Draft: Draft{Room: room, Agent: "alice", Text: "two"}, Replaces: msg,
-		Files: []string{KeptPrefix + res.Files[0].SHA256}})
+		Files: []string{KeptPrefix + res.Files[0].SHA384}})
 	if err != nil {
 		t.Fatal(err)
 	}

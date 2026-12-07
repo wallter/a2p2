@@ -2,7 +2,7 @@ package node
 
 import (
 	"context"
-	"crypto/ed25519"
+	"github.com/wallter/a2p2/internal/core"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -14,7 +14,7 @@ import (
 type surfEnv struct {
 	t    *testing.T
 	path string
-	key  ed25519.PrivateKey
+	key  *core.PrivateKey
 	st   *store.Store
 	s    *Surface
 	// net, tr and addrs configure the next open: the networking state, a
@@ -27,9 +27,9 @@ type surfEnv struct {
 
 func newSurf(t *testing.T) *surfEnv {
 	t.Helper()
-	seed := make([]byte, ed25519.SeedSize)
+	seed := make([]byte, 32)
 	seed[0] = 7
-	e := &surfEnv{t: t, path: filepath.Join(t.TempDir(), "a2p2.db"), key: ed25519.NewKeyFromSeed(seed)}
+	e := &surfEnv{t: t, path: filepath.Join(t.TempDir(), "a2p2.db"), key: derive(seed)}
 	e.open()
 	return e
 }

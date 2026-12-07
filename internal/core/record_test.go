@@ -2,7 +2,7 @@ package core
 
 import (
 	"bytes"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -29,7 +29,7 @@ func accepted(wire []byte) (*Record, error) {
 	if err != nil {
 		return nil, err
 	}
-	return r, r.VerifySignature()
+	return r, r.VerifySignature(testKeys())
 }
 
 // TestRelayCannotAlterAnySignedField flips bits at every header byte and in
@@ -374,12 +374,12 @@ func TestRecordAndEntryCannotBeTakenForEachOther(t *testing.T) {
 	if RecordID(e.Header()) == EntryID(e.Header()) {
 		t.Error("record and entry ids of the same bytes are equal")
 	}
-	sum := sha256.Sum256(append([]byte("a2p2 entry v2\x00"), e.Header()...))
-	if e.ID() != hex.EncodeToString(sum[:16]) {
+	sum := sha512.Sum384(append([]byte("a2p2 entry v3\x00"), e.Header()...))
+	if e.ID() != hex.EncodeToString(sum[:32]) {
 		t.Errorf("entry id %s is not the section 0 formula", e.ID())
 	}
-	sum = sha256.Sum256(append([]byte("a2p2 record v2\x00"), h.Header()...))
-	if h.ID() != hex.EncodeToString(sum[:16]) {
+	sum = sha512.Sum384(append([]byte("a2p2 record v3\x00"), h.Header()...))
+	if h.ID() != hex.EncodeToString(sum[:32]) {
 		t.Errorf("record id %s is not the section 0 formula", h.ID())
 	}
 }
@@ -388,7 +388,7 @@ func TestRecordAndEntryCannotBeTakenForEachOther(t *testing.T) {
 // prev, and from allowed with or without history.
 // Requirements: T3, T5, U3
 func TestEntryFieldsPerKind(t *testing.T) {
-	base := EntryFields{Room: vRoom, Seq: 2, Prev: fakeID("prev"), Parents: []string{fakeID("prev")}, Target: nodeB, Created: vCreated}
+	base := EntryFields{Room: vRoom, Seq: 2, Prev: fakeID("prev"), Parents: []string{fakeID("prev")}, Target: nodeB, TargetKey: keyB.Public(), Created: vCreated}
 	heads := make([]string, maxFromHeads+1)
 	for i := range heads {
 		heads[i] = fakeID(fmt.Sprint(i))
@@ -406,7 +406,9 @@ func TestEntryFieldsPerKind(t *testing.T) {
 		"seq 2 without prev":      func(f *EntryFields) { f.Kind, f.Name, f.Prev = EntryAdd, "n", "" },
 		"remove with name":        func(f *EntryFields) { f.Kind, f.Name = EntryRemove, "n" },
 		"remove with history":     func(f *EntryFields) { f.Kind, f.History = EntryRemove, true },
-		"admin without target":    func(f *EntryFields) { f.Kind, f.Target = EntryAdmin, "" },
+		"admin without target":    func(f *EntryFields) { f.Kind, f.Target, f.TargetKey = EntryAdmin, "", nil },
+		"add without key":         func(f *EntryFields) { f.Kind, f.Name, f.TargetKey = EntryAdd, "n", nil },
+		"add with C's key for B":  func(f *EntryFields) { f.Kind, f.Name, f.TargetKey = EntryAdd, "n", keyC.Public() },
 		"17 heads for one author": func(f *EntryFields) { f.Kind, f.Name, f.From = EntryAdd, "n", map[string][]string{nodeA: heads} },
 		"from key not a node":     func(f *EntryFields) { f.Kind, f.Name, f.From = EntryAdd, "n", map[string][]string{"x": {fakeID("h")}} },
 		"duplicate parents": func(f *EntryFields) {
@@ -578,14 +580,14 @@ func TestVerifiedFieldsCannotBeChanged(t *testing.T) {
 	r.Header()[10] ^= 1
 	r.Body()[0] ^= 1
 	g := r.Fields()
-	if g.Room != vRoom || g.To[0].Node != nodeB || g.Choices[0] != "yes" || r.VerifySignature() != nil {
+	if g.Room != vRoom || g.To[0].Node != nodeB || g.Choices[0] != "yes" || r.VerifySignature(testKeys()) != nil {
 		t.Fatal("parsed record changed through a returned value")
 	}
 	if _, err := RecordFromParts(r.Header(), r.Sig(), r.Body()); err != nil {
 		t.Fatal(err)
 	}
 	e, err := NewEntry(keyA, EntryFields{Room: vRoom, Seq: 1, Parents: []string{fakeID("p")}, Kind: EntryAdd,
-		Target: nodeB, Name: "n", From: map[string][]string{nodeA: {fakeID("h")}}, Created: vCreated})
+		Target: nodeB, TargetKey: keyB.Public(), Name: "n", From: map[string][]string{nodeA: {fakeID("h")}}, Created: vCreated})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -654,8 +656,8 @@ func TestWritersRefuseRatherThanDrop(t *testing.T) {
 		}
 		from[nodeOf(testKey(fmt.Sprint(i)))] = ids
 	}
-	ef := EntryFields{Room: vRoom, Seq: 1, Parents: []string{fakeID("x")}, Kind: EntryAdd, Target: nodeB, Name: "n", From: from, Created: vCreated}
-	if _, err := NewEntry(keyA, ef); err == nil || err.Error() != "too_large: header size" {
+	ef := EntryFields{Room: vRoom, Seq: 1, Parents: []string{fakeID("x")}, Kind: EntryAdd, Target: nodeB, TargetKey: keyB.Public(), Name: "n", From: from, Created: vCreated}
+	if _, err := NewEntry(keyA, ef); err != nil { // the counts' maximum fits (TestAnEntryAtTheMaximumGrantSizeFits)
 		t.Errorf("64 x 16 heads: %v", err)
 	}
 	from[nodeA] = append(from[nodeOf(testKey("0"))], fakeID("one more"))

@@ -26,6 +26,10 @@ fmt:              ## fail if any file is not gofmt-clean
 vet:
 	$(GO) vet ./...
 
+.PHONY: crypto-imports
+crypto-imports:   ## D75: no file outside tests imports crypto/ed25519 or crypto/sha256 without a stated reason
+	scripts/crypto-imports.sh
+
 windows:          ## build and vet (test files included) for Windows on amd64 and arm64; running there is the dispatch-only CI job
 	GOOS=windows GOARCH=amd64 $(GO) build ./...
 	GOOS=windows GOARCH=amd64 $(GO) vet ./...
@@ -66,7 +70,7 @@ web-js:           ## the web page's script runs in Node against the real handler
 
 # The steps of check run at the same time (scripts/gate.sh): one line per
 # step with its time, then the full log of any step that failed.
-CHECK_STEPS := fmt vet windows licences trace recipes web-js install-test release-test demo-test test team-test
+CHECK_STEPS := fmt vet crypto-imports windows licences trace recipes web-js install-test release-test demo-test test team-test
 check:            ## everything CI runs except lint/vuln (which need network), steps at the same time
 	@scripts/gate.sh $(foreach s,$(CHECK_STEPS),$(s)='$(MAKE) --no-print-directory $(s)')
 

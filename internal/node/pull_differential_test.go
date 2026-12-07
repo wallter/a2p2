@@ -45,7 +45,6 @@ package node
 
 import (
 	"context"
-	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"maps"
@@ -149,7 +148,7 @@ type pxCounts struct {
 type pxState struct {
 	net       *memNet
 	admin     delivery.MachineID
-	keys      map[delivery.MachineID]ed25519.PrivateKey
+	keys      map[delivery.MachineID]*core.PrivateKey
 	later     map[delivery.MachineID][]string // agents of machines admitted later
 	create    []byte                          // the room's create entry
 	changes   []pxChange
@@ -323,7 +322,7 @@ func newPullHarness(t testing.TB, founders, later map[delivery.MachineID][]strin
 		label: map[string]string{}, pair: map[delivery.RecordID]string{}, implPair: map[string]delivery.RecordID{},
 		nodes: map[string]delivery.MachineID{}, shown: map[agentKey]listing{}, injected: map[string]bool{},
 		c: &counts{}}
-	p := &pxState{net: newMemNet(), keys: map[delivery.MachineID]ed25519.PrivateKey{}, later: later,
+	p := &pxState{net: newMemNet(), keys: map[delivery.MachineID]*core.PrivateKey{}, later: later,
 		known: map[delivery.MachineID]int{}, asleep: map[delivery.MachineID]bool{}, noInbound: map[delivery.MachineID]bool{},
 		withhold: map[delivery.MachineID]map[string]bool{}, skews: map[delivery.MachineID][]skewChange{},
 		partial: map[[2]delivery.MachineID]bool{}, lostAfter: map[[2]delivery.MachineID]bool{}, gapsUnknown: map[delivery.MachineID]bool{}, c: &pxCounts{}}
@@ -403,7 +402,7 @@ func (h *harness) change(c Change) {
 		rl.pulled = true
 	}
 	r.mu.Unlock()
-	q, err := r.proposeAny(context.Background(), diffRoom, c) // admits without the join exchange: test only
+	q, err := proposeAnyKnown(r, context.Background(), diffRoom, c) // admits without the join exchange: test only
 	if err != nil {
 		h.fail("propose %+v: %v", c, err)
 	}

@@ -10,7 +10,7 @@ import (
 // Requirements: D8, T3
 func TestVerifiedTypesNeedAGoodSignature(t *testing.T) {
 	r := testMessage(t)
-	if v, err := r.Verified(); err != nil || v.ID() != r.ID() || v.Author() != nodeA {
+	if v, err := r.Verified(testKeys()); err != nil || v.ID() != r.ID() || v.Author() != nodeA {
 		t.Fatalf("good record: %v", err)
 	}
 	sig := r.Sig()
@@ -19,7 +19,7 @@ func TestVerifiedTypesNeedAGoodSignature(t *testing.T) {
 	if err != nil {
 		t.Fatalf("corrupt signature should still parse: %v", err)
 	}
-	if v, err := bad.Verified(); v != nil || RefusalCode(err) != CodeBadSignature {
+	if v, err := bad.Verified(testKeys()); v != nil || RefusalCode(err) != CodeBadSignature {
 		t.Fatalf("record with corrupt signature verified: %v", err)
 	}
 
@@ -27,7 +27,7 @@ func TestVerifiedTypesNeedAGoodSignature(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v, err := e.Verified(); err != nil || v.ID() != e.ID() {
+	if v, err := e.Verified(testKeys()); err != nil || v.ID() != e.ID() {
 		t.Fatalf("good entry: %v", err)
 	}
 	esig := e.Sig()
@@ -36,7 +36,7 @@ func TestVerifiedTypesNeedAGoodSignature(t *testing.T) {
 	if err != nil {
 		t.Fatalf("corrupt signature should still parse: %v", err)
 	}
-	if v, err := badE.Verified(); v != nil || RefusalCode(err) != CodeBadSignature {
+	if v, err := badE.Verified(testKeys()); v != nil || RefusalCode(err) != CodeBadSignature {
 		t.Fatalf("entry with corrupt signature verified: %v", err)
 	}
 }
@@ -64,7 +64,7 @@ func TestZeroVerifiedValuesHoldNothing(t *testing.T) {
 // Requirements: D8
 func TestVerifiedAccessorsReturnCopies(t *testing.T) {
 	r := testMessage(t)
-	v, err := r.Verified()
+	v, err := r.Verified(testKeys())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestVerifiedAccessorsReturnCopies(t *testing.T) {
 	if g := v.Fields(); g.To[0].Node != nodeB || g.Choices[0] != "yes" {
 		t.Fatal("verified record fields changed through a returned value")
 	}
-	if !bytes.Equal(v.Wire(), r.Wire()) || r.VerifySignature() != nil {
+	if !bytes.Equal(v.Wire(), r.Wire()) || r.VerifySignature(testKeys()) != nil {
 		t.Fatal("verified record bytes changed through a returned value")
 	}
 	if bare := v.WithoutBody(); bare.ID() != v.ID() || bare.Body() != nil || v.Body() == nil {
@@ -84,11 +84,11 @@ func TestVerifiedAccessorsReturnCopies(t *testing.T) {
 	}
 
 	e, err := NewEntry(keyA, EntryFields{Room: vRoom, Seq: 1, Parents: []string{fakeID("p")}, Kind: EntryAdd,
-		Target: nodeB, Name: "n", From: map[string][]string{nodeA: {fakeID("h")}}, Created: vCreated})
+		Target: nodeB, TargetKey: keyB.Public(), Name: "n", From: map[string][]string{nodeA: {fakeID("h")}}, Created: vCreated})
 	if err != nil {
 		t.Fatal(err)
 	}
-	ve, err := e.Verified()
+	ve, err := e.Verified(testKeys())
 	if err != nil {
 		t.Fatal(err)
 	}

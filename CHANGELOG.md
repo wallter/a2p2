@@ -8,12 +8,90 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Breaking
+
+- **Wire version 3: post-quantum identity and signatures (D75).** Every
+  machine, record, log entry and link changes, so a machine on this
+  version cannot talk to one on 0.4 or earlier, and an old home cannot be
+  continued.
+  - **New identity.** A machine has two keys, ML-DSA-87 and ECDSA P-384.
+    Records and log entries carry a composite signature of both (RFC
+    10073; both halves must verify) in place of Ed25519. The node id is a
+    SHA-384 hash of both public keys, 64 hex characters. The ECDSA half
+    is the fixed 96 bytes `r || s`.
+  - **Link.** TLS 1.3 only, with the hybrid key exchange
+    SecP384r1MLKEM1024, AES-256-GCM only and ML-DSA-87 certificates of a
+    per-process TLS key that the identity signs. After the handshake each
+    side proves both halves of its identity for that connection (one
+    round trip) before any request, so holding the ML-DSA half alone gets
+    a handshake and nothing more. The paths are `/p/v3/...`.
+  - **The v0.2 upgrade notice is gone** from `status` and the page: no
+    database this version opens could have shown it.
+  - **Old homes are refused.** The daemon will not start in a home made by
+    0.4 or earlier (an Ed25519 `identity.key`, or a database written
+    before version 3, read from its WAL too through a connection that never
+    checkpoints). It prints one line saying to move the home aside and
+    leaves the database and its WAL unchanged; it is never deleted or
+    converted. Rooms
+    are made or joined again, with new invites (78 characters now).
+  - **`sha384` replaces `sha256` in every name a person or agent sees.**
+    Kept files are listed as `sha384:<hex>`, the JSON field is `sha384`,
+    `a2p2 fetch SHA384` takes 96 hex characters, and the MCP tool
+    descriptions say so. Content hashes are SHA-384 (96 hex) and ids 64
+    hex. Database column names are unchanged.
+  - **Bigger records.** A signature is 4,723 bytes and a public key
+    2,689; keys travel in the room log (`create`, `add` and `admin`
+    entries), not in record headers. A signature by a node whose key no
+    entry gave is refused `unknown_key`. Signing takes about 0.96 ms and
+    verifying about 0.74 ms per record. A lone message (M9, one run on an
+    Apple M5 Pro, medians, n=30) takes 9.0 ms pulled by an outbound-only
+    machine and 7.4 ms offered by it, 8.1 and 8.3 ms between two
+    listening ones, against 6.9, 5.3, 5.9 and 6.1 ms in 0.4.0 (the 0.4.0
+    figures were one run on a MacBook of unrecorded load, so read the
+    difference of about 2 ms as indicative, not as the signature's cost
+    alone); a ping-pong round is 14.0 to
+    15.5 ms against 9.7 to 9.8.
+  - **Joins prove the invite secret instead of sending it (D78).**
+    `open` and `accept` carry the invite's id and an HMAC-SHA-384 proof
+    bound to the joiner's and the admin's node ids, so someone who reads
+    the traffic cannot use the invite with another key. The admin keeps
+    the secret only while the invite can be opened (cleared at accept,
+    revoke or expiry, and swept every minute). The joiner's key is kept
+    with the invite, so an admin that restarts before approving can still
+    sign the grant, and refused join requests keep nothing. A preview
+    carries the admin machine's name, which `status` now shows for a
+    room's creator instead of nothing. Removal groups in the membership
+    resolver are named by 32 bytes, not 8. Schema version 17.
+
 ### Added
 
 - **`status` shows when each local agent was last active.** A call that
   names an agent (a tool, or the CLI acting as it) records the time, at
   most once a minute per agent, so a lead can tell a working label from
   one that only registered (D77). Schema version 16.
+
+### Security
+
+- **Failed handshakes are budgeted (D79).** A v3 handshake and session
+  proof cost several times what a v2 handshake did, so each source group
+  and the machine as a whole have a budget of failed handshakes, and of
+  completed ones from a key that is a member of no room here. A source
+  that has spent its budget is closed before any TLS work. Members'
+  successful connections are never charged. A source a member recently
+  connected from skips the shared IPv6 /56 and /48 budgets.
+- **A stranger's log entries are charged per entry, not per request,**
+  and every such request at least 8. A batch of a non-member's entries
+  is verified under the lock all rooms share, so 256 signatures a request
+  at four requests a second could hold it most of the time. A batch whose
+  new entries all lack a known key is refused without replaying the room.
+- **A pull's detail lists are checked in linear time.** A stranger's 4 MiB
+  request could make the check that `w` is within `nb` run for many
+  seconds, before membership was checked.
+- **The scrub also runs at start,** not only every minute: expired invite
+  secrets are cleared and the WAL, which can still hold withdrawn or
+  expired text, is truncated before the daemon serves. A WAL that SQLite
+  could not truncate because it was busy is reported and tried again on
+  the next tick; any other error stops the start.
 
 ### Fixed
 

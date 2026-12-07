@@ -1,10 +1,9 @@
 "use strict";
 // All peer-supplied text is rendered with textContent only; never markup.
 const $ = (id) => document.getElementById(id);
-// notice: the one-time upgrade notice, kept for the life of the page because
-// the server returns it only once. onscreen: key -> version of every entry as
+// onscreen: key -> version of every entry as
 // rendered; only that is ever confirmed. qShown: the same for question cards.
-const S = { st: null, unread: [], questions: [], qKeys: new Set(), waiting: 0, alerts: [], requests: [], room: null, msgs: [], older: [], notes: [], more: true, reply: null, sigs: {}, toSig: "", gen: 0, shown: null, toRoom: null, outcome: "", notice: "", risky: new Set(), onscreen: new Map(), qShown: new Map(), notesShown: new Map(), boundary: "", toChosen: "" };
+const S = { st: null, unread: [], questions: [], qKeys: new Set(), waiting: 0, alerts: [], requests: [], room: null, msgs: [], older: [], notes: [], more: true, reply: null, sigs: {}, toSig: "", gen: 0, shown: null, toRoom: null, outcome: "", risky: new Set(), onscreen: new Map(), qShown: new Map(), notesShown: new Map(), boundary: "", toChosen: "" };
 // Sign-in (PROTOCOL 7). The address a2p2 ui opens carries a one-time code
 // (#c=...), which works once and for 30 seconds; the page trades it for a
 // session, kept in this tab only. run is a random value the daemon keeps
@@ -468,24 +467,7 @@ async function setRoomFiles(rid, mode) {
   await refresh(true);
 }
 
-// ---- banner and needs you ----
-// The notice is reported shown only once it is drawn; it stays on screen
-// for the life of the page, since the server stops returning it then.
-let noticeAcked = false;
-function renderNotice() {
-  if (S.st.notice) S.notice = S.st.notice;
-  const n = $("notice");
-  if (n.dataset.t !== S.notice) {
-    n.dataset.t = S.notice;
-    n.replaceChildren();
-    n.hidden = !S.notice;
-    if (S.notice) n.append(el("span", "", S.notice));
-  }
-  if (S.notice && !noticeAcked && !n.hidden && n.isConnected) {
-    noticeAcked = true;
-    requestAnimationFrame(() => api("/api/notice-shown", {}).catch(() => { noticeAcked = false; }));
-  }
-}
+// ---- needs you ----
 function requestCard(r, row) {
   // These are the exact terms compared by the daemon when the person decides.
   // The daemon escaped every remote string in the text; escaping it again
@@ -531,7 +513,7 @@ function sendTerms(r) {
   // the whole text, each line escaped by the daemon; shown as text, never markup
   row("text", el("pre", "body", r.body || r.text_line || ""));
   (r.files || []).forEach((f, i) => row("file " + (i + 1), el("div", "path", f.path),
-    el("div", "sub", f.name + ", " + sizeText(f.size) + ", sha256 " + f.sha256 + (f.kept ? ", kept from the message replaced" : ""))));
+    el("div", "sub", f.name + ", " + sizeText(f.size) + ", sha384 " + f.sha384 + (f.kept ? ", kept from the message replaced" : ""))));
   row("terms", r.terms || "");
   return t;
 }
@@ -750,7 +732,7 @@ const FETCH_STATES = {
   gone: "gone", too_large: "too large for this machine's file budget", changed: "this machine's copy changed; it is not served",
 };
 // fileNotes: what the last download of a file answered, keyed message and
-// sha256, so a redraw keeps it.
+// sha384, so a redraw keeps it.
 const fileNotes = new Map();
 // redraw draws the view the files are in again (the stream by default).
 function filesOf(m, redraw) {
@@ -758,7 +740,7 @@ function filesOf(m, redraw) {
   const box = el("ul", "files");
   box.setAttribute("aria-label", "Files");
   for (const f of m.files || []) {
-    const key = m.id + "/" + f.sha256;
+    const key = m.id + "/" + f.sha384;
     const li = el("li", "", el("span", "fname", escapeDisplay(f.name)), " ",
       el("span", "sub", sizeText(f.size) + ", " + (FILE_STATES[f.state] || f.state)));
     if (f.state === "here") li.append(" ", btn("Download", "link", () => download(m, f, redraw), "Save " + escapeDisplay(f.name) + " to this computer"));
@@ -775,11 +757,11 @@ function filesOf(m, redraw) {
 // through a blob URL and the download attribute; nothing is opened.
 async function download(m, f, redraw) {
   const again = redraw || (() => renderStream(true));
-  const key = m.id + "/" + f.sha256;
+  const key = m.id + "/" + f.sha384;
   fileNotes.set(key, "Getting the file...");
   again();
   try {
-    const q = "room=" + encodeURIComponent(m.room) + "&msg=" + encodeURIComponent(m.id) + "&sha=" + encodeURIComponent(f.sha256);
+    const q = "room=" + encodeURIComponent(m.room) + "&msg=" + encodeURIComponent(m.id) + "&sha=" + encodeURIComponent(f.sha384);
     await checkRun(true);
     const r = await fetch("/api/file?" + q, { headers: { Authorization: "Bearer " + token } });
     if (r.status === 401) { showAuthFail(); return; }
@@ -954,7 +936,7 @@ async function refresh(force) {
     $("app").hidden = false; $("authfail").hidden = true;
     if (!room()) switchTo((rooms().find((r) => r.id === S.st.local) || rooms()[0] || {}).id || null);
     const gen = S.gen, rid = S.room;
-    renderNotice(); renderNeeds();
+    renderNeeds();
     if (rid) {
       const h = await loadHistory(rid);
       if (gen !== S.gen) { again = true; return; } // room changed while loading: drop it
@@ -991,7 +973,7 @@ async function refresh(force) {
         if (gen !== S.gen) { again = true; return; }
       }
     }
-    renderNotice(); renderSide(); renderRoomFiles(); renderNeeds(); renderHead(); renderStream(force);
+    renderSide(); renderRoomFiles(); renderNeeds(); renderHead(); renderStream(force);
     $("connection").hidden = true;
   } catch (e) {
     if (e.message !== "unauthorized" && !signedOut) {

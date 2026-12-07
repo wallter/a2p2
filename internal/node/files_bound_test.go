@@ -26,7 +26,7 @@ func TestACopiedCommitmentGetsNoListNoWantAndNoBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 	m1, res := a.sendFiles(room, "alice", "before c", writeSource(t, "secret.txt", "hidden from c"))
-	hidden := res.Files[0].SHA256
+	hidden := res.Files[0].SHA384
 	b.pullAll(room, a)
 	b.tickFiles() // b has m1's list and, keeping, its bytes
 	if !listHere(t, b, room, m1) {
@@ -76,7 +76,7 @@ func TestACopiedCommitmentGetsNoListNoWantAndNoBytes(t *testing.T) {
 	for _, srv := range []*fnode{a, b} {
 		for _, msg := range []string{m1, m2} {
 			for _, sha := range []string{hidden, h} {
-				fs, err := srv.f.ServeGet(ctx, c.id, FileGet{Room: room, Msg: msg, SHA256: sha})
+				fs, err := srv.f.ServeGet(ctx, c.id, FileGet{Room: room, Msg: msg, SHA384: sha})
 				if err == nil {
 					if fs.Body != nil {
 						fs.Body.Close()
@@ -97,8 +97,8 @@ func TestACopiedCommitmentGetsNoListNoWantAndNoBytes(t *testing.T) {
 	_ = b.st.View(ctx, func(rd *store.Reader) error {
 		ws, err := rd.FileWants(room)
 		for _, w := range ws {
-			if w.Author == c.id && w.SHA256 != h {
-				t.Errorf("b wants %s of c", w.SHA256[:8])
+			if w.Author == c.id && w.SHA384 != h {
+				t.Errorf("b wants %s of c", w.SHA384[:8])
 			}
 		}
 		return err

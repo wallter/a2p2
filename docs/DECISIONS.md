@@ -849,6 +849,11 @@ but requirement D9 says machines drop the withdrawn text.
 Cost: slightly more writing when text is dropped, and one cheap checkpoint a
 minute. Test: `TestWithdrawnTextIsInNoFileOfTheStoreAfterAScrub`.
 
+Note (2026-12-07): text leaves the log only after a successful
+checkpoint. A checkpoint SQLite reports as busy (a reader holds the log)
+returns `store.ErrScrubIncomplete`; the next minute's tick retries, and
+the startup scrub logs it and goes on. D79 is the reference.
+
 ## D44. OpenCode, Hermes Agent and Pi, for agents on local models (2026-11-24)
 
 People run agents on local models through harnesses other than the three
@@ -3846,6 +3851,284 @@ environment whether it was set in the shell or in the project's
 Code changes its limit or how it counts, another harness's limit becomes
 known, or the acknowledgement token is built.
 
+## D75. Wire version 3: composite post-quantum signatures, a hybrid key exchange and SHA-384 (2026-12-07)
+
+Until now a machine's identity was one Ed25519 key: the node id was its
+public key, it signed every record and log entry, and it was the TLS
+certificate key. Ids, digests and file hashes were SHA-256, ids cut to
+16 bytes. TLS 1.3 took Go's defaults: X25519MLKEM768 first, and
+AES-128-GCM where the hardware has AES.
+
+**The threat.** A quantum computer able to run Shor's algorithm would
+forge every Ed25519 signature and recover every X25519 key. Signed logs
+are kept and passed on for as long as a room lives, and recorded traffic
+can be decrypted later ("harvest now, decrypt later"), so the time to
+move is before such a machine exists.
+
+**What prompted it.** On 2026-12-02 the NSA published advisory
+PP-26-4956, "Immediate Actions to Push Toward Post-Quantum", pointing at
+CNSA 2.0: ML-KEM-1024 for key establishment, ML-DSA-87 for signatures,
+AES-256, SHA-384 or SHA-512. It lists EdDSA among the algorithms to
+retire and allows a hybrid TLS key exchange per the IETF hybrid design
+(SecP384r1MLKEM1024). Separately, on 2026-11-30, lattice cryptanalysis
+papers gave a quantum attack on Module-LWE, the problem under both ML-KEM
+and ML-DSA. The attack is far from practical ("galactic"), but a
+cryptographers' review group expects improvements and recommends hybrids
+whose halves rest on different mathematics. No comparable result exists
+against elliptic curves, SHA-2 or AES. So neither a lattice scheme alone
+nor an elliptic curve alone is enough: each half covers the other's
+failure. a2p2 has no users; breaking changes are approved (owner,
+2026-11-27), and this one breaks every machine.
+
+**The owner's decisions (2026-12-07).**
+
+1. **Record and log-entry signatures are composite: ML-DSA-87 and ECDSA
+   P-384, both required.** A signature with one good half and one bad
+   half is refused `bad_signature`. Built on Go 1.27's `crypto/mldsa`
+   and `crypto/ecdsa`: no new dependency. The construction is RFC 10073
+   (formerly draft-ietf-lamps-pq-composite-sigs, confirmed at version 19
+   and its RFC on 2026-12-07), combination MLDSA87-ECDSA-P384-SHA512:
+   M' = `"CompositeAlgorithmSignatures2025"` ‖ `"COMPSIG-MLDSA87-ECDSA-P384-SHA512"`
+   ‖ len(ctx) ‖ ctx ‖ SHA-512(message); ML-DSA-87 signs M' with the label
+   as its context string; ECDSA P-384 signs SHA-384(M'). a2p2 passes its
+   domain (`a2p2 record v3`, `a2p2 entry v3`) as ctx, so a record's
+   signature can never stand for an entry's. **One deviation**, as the
+   owner asked: the ECDSA half is the fixed 96 bytes r ‖ s, not DER, so a
+   signature is always 4,723 bytes and S3 checks an exact length. The
+   public key is RFC 10073's: ML-DSA-87 key ‖ uncompressed P-384 point.
+   Both halves are always computed and checked; there is no early exit
+   that would show which half failed. The two halves are not bound to
+   each other beyond signing the same M': two valid signatures of one
+   header can trade halves and still verify (vector
+   `record-signature-halves-mixed`). That is RFC 10073's property too; it
+   gives an attacker nothing, since ids hash the header, not the
+   signature, and each half needs its private key.
+2. **TLS key exchange: SecP384r1MLKEM1024 only, TLS 1.3 only.** Both ends
+   are always a2p2, so there is no fallback group: `CurvePreferences` has
+   that one group on both sides and a peer offering anything else gets
+   no handshake.
+3. **TLS machine certificates: ML-DSA-87, and a session proof of the
+   whole identity (amended 2026-12-07 after review).** Go's TLS cannot
+   carry a composite certificate. The first draft self-signed the
+   certificate with the identity's own ML-DSA-87 half, which also signed
+   the handshake, and named the P-384 half in a URI. Two reviews (GPT and
+   Opus 4.6) found what that left: the handshake proved the ML-DSA half
+   only, so an ML-DSA break, or theft of that half alone, gave member
+   access over the link (pull, files, dial-back); and RFC 10073 section
+   9.3 forbids using a composite's component key on its own. The owner's
+   rule is that a2p2 stays safe if either mathematics falls, so:
+   - **A separate TLS key.** The certificate's key is an ML-DSA-87 key of
+     its own, made by each process and never written down; an extension
+     (OID `2.25.1937246109`) carries the identity's public key and its
+     composite signature, domain `a2p2 tls key v3`, of the TLS key. The
+     binding is checked during the handshake, so a dialler still pins the
+     node id before it sends anything. Per process, not stored: the
+     session proof below shows the identity on every connection anyway,
+     so a stored TLS key would add a file, a mode check and a rotation
+     question for nothing; one in memory ends with the process. The OID
+     is an arc under 2.25 (no registration) with a random 31-bit number,
+     not a UUID, because crypto/x509 refuses arcs of 2^31 or more.
+   - **A session proof.** After the handshake and before any HTTP, the
+     client sends `0x03` and its composite signature (domain
+     `a2p2 session v3`) of role ‖ its node id ‖ the server's ‖ a 48-byte
+     TLS exporter (`EXPORTER-a2p2 session v3`); the server checks it
+     under the identity the certificate binds, and only then answers
+     `0x00` and its own (role server), or one refusal byte and closes.
+     The client checks the server's proof before it writes a request.
+     The connection's identity is the one proven, kept with the
+     connection (the listener's per-connection state, read through the
+     HTTP server's connection context); nothing in a request names it.
+     One round trip per new connection; a connection that never proves
+     its key holds a handshake slot until the 5 s limit, as a slow
+     handshake did. Probes (dial-back, `net check`) run it too, so
+     `reached` means the identity answered.
+   The node id is the hash of both public keys, as before, worked out
+   from the connection, never from a request field.
+   **Cost** (Apple M5 Pro, Go 1.27.4, `go test -bench` in
+   `internal/peer`): a side's share of the proof, one composite sign and
+   one verify, is 0.85 ms; a new connection on loopback, connect to
+   proven, takes 4.85 ms against 2.0 ms for the first draft's handshake
+   (2.7 ms of it the handshake with both bindings checked, the rest the
+   proof's round trip and four composite operations). It is paid once
+   per connection: pulls to a peer share one HTTP/2 connection
+   (`TestPullsAtOnceShareOneProvenConnection`), so a lone message on an
+   open link pays nothing more. One M9 run each, back to back on a
+   machine under other load, gave medians within each other's noise
+   (5.0 to 7.7 ms against 4.6 to 6.7 ms; the CLI cases, which use no
+   link, moved as much), so no effect on a lone message was measured.
+   The binding check runs before the client has proved its TLS key: a
+   stranger can make a listener spend one composite verification per
+   handshake, within the handshake slots (PROTOCOL 4.6).
+**Defaults chosen here (each the agent's, recorded for review).**
+
+4. **SHA-384 for every protocol hash.** Content hashes are full SHA-384,
+   96 hex: a body, a file, a manifest, a digest, a sum, a join preview's
+   terms, the invite secret's hash, the send terms. Ids that were cut
+   become 32 bytes of SHA-384 with a domain, 64 hex, so every pin and id
+   has 256-bit second-preimage resistance, about 128 bits against a
+   quantum (Grover) search, where v2's 128-bit ids left 64: node id,
+   record id, entry id. The node id
+   is the first 32 bytes of SHA-384(`"a2p2 node v3"` ‖ 0x00 ‖ ML-DSA-87
+   key (2,592 bytes) ‖ P-384 point (97 bytes)); both lengths are fixed,
+   so the encoding is unambiguous. It keeps its 64-hex form, so every
+   field, path and display that holds one keeps its length. The room id
+   stays 128 random bits (a name, not a pin) and the epoch 64.
+5. **AES-256-GCM only on the peer link.** crypto/tls offers no setting
+   for TLS 1.3 suites. Its two default lists, `defaultCipherSuitesTLS13`
+   and `defaultCipherSuitesTLS13NoAES`, carry push `go:linkname` markers
+   (go.dev/issue/67401); `internal/peer` pulls both and sets each to
+   `TLS_AES_256_GCM_SHA384` in `init`. **This works on Go 1.27.4**:
+   `TestTheLinkNegotiatesAES256AndTheHybridKEM` checks the two variables,
+   then a real handshake, and also that a client left at Go's defaults
+   gets only AES-256-GCM from an a2p2 server. Every handshake is checked
+   again on both sides in `VerifyConnection` (`checkLink`): TLS 1.3,
+   `TLS_AES_256_GCM_SHA384`, `SecP384r1MLKEM1024`, an ML-DSA-87 peer key;
+   anything else fails the handshake. So if a Go release ignores the
+   override, links fail closed and the test says why, rather than falling
+   back to AES-128. The override is process-wide: any other TLS 1.3
+   connection the binary makes offers AES-256-GCM only, which every
+   mainstream TLS 1.3 server supports. Under a FIPS 140-3 mode Go uses
+   its own FIPS list instead; not supported here.
+6. **Keys travel in the log, not in headers.** An ML-DSA-87 key is 2,592
+   bytes and a signature 4,627; a key in every record header would more
+   than double each record. Records and entries carry the author's node
+   id only. The `create` entry carries its creator's composite key, and
+   every `add` and `admin` carries its target's (field `key`), checked on
+   parse to hash to that node id (S7). Every member was admitted by a
+   grant or created the room, so the room's log holds every key a record
+   check needs; an entry is checked under the key its author was given in
+   an earlier entry of the same log, which log order (causal) delivers
+   first, or, for a create, its own. Because a key is checked against
+   the node id it hashes to, a key read from any entry, even one not yet
+   verified, can be trusted for that node and no other; a verifier builds
+   its lookup from all of them. An admin also keeps the key a joiner's
+   link proved (the key the certificate binds, shown by the session
+   proof), with the invite the joiner opened with a valid proof (D78):
+   that is how it learns the key of a joiner it has never seen in a log,
+   which its `add` must carry. A key unknown when it is needed is refused
+   `unknown_key` (G1), not `bad_signature`. `remove` carries no key.
+7. **The invite token keeps a 128-bit secret and gets a 256-bit
+   fingerprint.** The secret is checked online only, by the admin's
+   machine, under a rate limit, is used once and expires in 30 minutes:
+   an attacker has at most a few thousand guesses at 2^128, and a quantum
+   computer cannot run Grover against a remote rate-limited oracle any
+   faster than a classical one. (D78 amends this: the invite id and
+   the join proof on the wire give an offline verifier, so the 128 random
+   bits themselves, not the rate limit, carry the security.) The fingerprint pins the admin's key
+   offline, where a 128-bit second preimage would fall to Grover in
+   2^64; it is now the admin's whole node id (which is already a
+   domain-separated SHA-384 of its key), 256 bits. The token grows from
+   52 to 78 code characters (26 + 52, the fingerprint's last character
+   holding 4 zero pad bits), in groups of four with a last group of two.
+8. **Wire version 3.** `v` is 3 in records, entries, pulls, joins and
+   dial-backs; the domains are `a2p2 record v3`, `a2p2 entry v3`,
+   `a2p2 node v3`, `a2p2 digest v3`, `a2p2 sum v3`, `a2p2 join preview 3`;
+   the peer paths are `/p/v3/join`, `/p/v3/pull`, `/p/v3/dialback` and
+   `/p/v3/file/`. A version 2 machine fails the handshake (Ed25519
+   certificate, X25519MLKEM768) and never reaches a route. A home made
+   by a2p2 0.4 or earlier is refused at start with a message saying to
+   move it aside, and the identity file, the database and its
+   write-ahead log are left unchanged (reading may make SQLite's `-shm`
+   index): an `identity.key` that
+   holds a 64-hex Ed25519 seed, or an `a2p2.db` with no `identity.key`.
+   Nothing is converted: an Ed25519 key cannot sign v3 records, and the
+   signed logs of a v2 room cannot be re-signed by anyone but their
+   authors.
+9. **Limits recomputed.** See the table below; PROTOCOL 1, 2, 3, 4.6 and
+   5.3 carry the arithmetic.
+
+**Sizes.**
+
+| Item | v2 | v3 |
+|---|---|---|
+| Public key | 32 B | 2,689 B (ML-DSA-87 2,592 + P-384 97); 3,588 Base64 characters |
+| Signature | 64 B | 4,723 B (4,627 + 96); 6,300 Base64 characters |
+| Private key file | 64 hex | header line and 160 hex (32-byte ML-DSA seed, 48-byte P-384 scalar) |
+| Node id | 64 hex (the key) | 64 hex (32 bytes of SHA-384) |
+| Record and entry id | 32 hex | 64 hex |
+| Body, file, manifest hash | 64 hex | 96 hex |
+| Key fingerprint (token) | 128 bits | 256 bits (the node id) |
+| Token code | 52 characters | 78 characters |
+| Header limit | 4,096 B; 8,192 at `seq` 1 | 4,608 B; 12,288 at `seq` 1 |
+| Entry limit | 16,384 B | 81,920 B (header) |
+| Pull request / response | 1 MiB / 4 MiB | 4 MiB / 8 MiB |
+| Join page / answer read | 3 MiB / 8 MiB | 8 MiB / 12 MiB |
+| Smallest record on the wire | about 0.5 KB | about 7 KB |
+
+The header limits grow by what the longer ids take: `prev`, `ref`,
+`parent`, `thread` and each link id are 32 hex longer, `body` and `files`
+32 longer; 512 bytes cover a reply with a file, and 100 links of
+`{"epoch","seq","id"}` at 115 bytes each fit 12,288. The entry limit
+is worked out from the whole header at the counts' maximum, so a writer
+never refuses a grant the counts allow: 64 parents (4,289 bytes of
+array), `from` at 64 authors of 16 heads (73,025), the 3,588-character
+key, `seq` 2^53−1, a 64-byte `name` and the fixed fields make 81,371
+bytes; the limit is 81,920. (A first draft kept v2's capacity of 25
+authors at 32,768 bytes, and so refused a grant the counts allowed;
+review, 2026-12-07. `TestAnEntryAtTheMaximumGrantSizeFits` builds that
+entry and fails if the limit leaves more than 1 KiB unused.) The wire
+object is then at most 115,543 bytes, which the pull and join limits
+below bound by bytes as before. A typical record's wire
+object is about 7.5 KB (a 700-byte header and 200 bytes of text, in
+Base64, and the 6,300-character signature), so 512 of them, a full page
+or offer, are about 3.8 MB: a request of 4 MiB carries a full offer, a
+response of 8 MiB a full page with its detail and log. Records at the
+section 1 limits (44.6 KB each) are cut by bytes, as before.
+
+**Speed.** Measured with `go test -bench` in `internal/core` on the
+development machine (Apple silicon, darwin/arm64, Go 1.27.4): signing a
+record about 0.96 ms, verifying one about 0.74 ms, parsing a public key
+about 9 µs. Ed25519 took tens of microseconds for each. A pull page of
+512 records now costs about 0.4 s of verification; a send about 1 ms of
+signing. The P-384 half is most of the cost.
+
+**Migration 13 is unchanged.** Its backfill of `file_sets` still matches
+a 64-hex manifest hash, which is safe because version 3 refuses every
+database made before it (`store.checkNotOld`), so migration 13 only ever
+runs on a new, empty database, where the backfill selects nothing.
+The same reasoning removed the one-time v0.2
+notice (`NoticeV02`, `store.V02Pending`, `V02Shown`, the `status` fields
+`show_notice`, `notice_shown` and `notice`, and the page's
+`/api/notice-shown`): migration 10 only sets `v02_removed` when it finds
+v0.2 rows, which a new database never has, so the notice could not be
+shown. Migration 10 itself is unchanged.
+
+**What is not changed, and why.** Room ids stay 128 random bits and
+epochs 64: they are names, not pins, and collisions are checked where it
+matters. The invite secret stays 128 bits (default 7). The manifest's
+`salt` stays 16 random bytes: it hides a list of files from guessing,
+which Grover does not help with at that size against SHA-384. The local
+API and its socket are unchanged: they never leave the machine. The web
+page's session code and the CLI's login use SHA-256 today (`internal/web`)
+for local, short-lived values; stage 2 moves them for uniformity, not
+for strength.
+
+**Open items.**
+
+- Closed (amended 2026-12-07): the link now proves the whole identity
+  (decision 3). The binding OID question is closed by D79: it stays
+  fixed for wire v3. ECDSA r and s are now
+  range-checked (1 ≤ r, s < n) by a2p2 before verification, not left to
+  the library alone.
+- Keys learned from join handshakes were kept in memory only, at most
+  4,096, emptied when full; D78 keeps them with the invite instead. A
+  per-room key cache instead of rebuilding the lookup from the log for
+  each batch is stage 2's choice.
+- The stored log and records are re-verified at load from the log in
+  memory; a store-level check that refuses a v2 database by its schema
+  (rather than by the key file beside it) is stage 2's.
+- ECDSA signatures are accepted with high or low s; both halves are
+  randomized (hedged), so signatures are not unique anyway and no id
+  depends on them.
+- Stage 2 finishes the change: `internal/node` behaviour and tests,
+  `store`, `localapi`, `mcpshim`, `web`, the CLI, the user-visible
+  `sha256` names, and the other documents (DESIGN, TESTING, TRACE,
+  CHANGELOG, README, the delivery model).
+
+**Revisit if** Go adds a TLS 1.3 cipher suite setting or composite
+certificates, the lattice result improves, or RFC 10073 changes its
+encoding of the ECDSA half.
+
 ## D76. An inbox page is confirmed when the model passes its seen token back (2026-12-07)
 
 D70, D72 and D74 left open that the MCP server confirmed an unread page
@@ -3961,3 +4244,143 @@ named it; a session named by `--name` alone is still not known to its hook.
 
 **Revisit if** a write once a minute per agent shows in a measurement, or
 the harnesses pass a session name to hooks.
+
+## D78. The join proves the invite secret instead of sending it; the joiner's key is kept with its invite (2026-12-07)
+
+Reviews of D75 (stage 1) found four join problems, and a planned link
+that an on-path inspector can read (DESIGN draft, "join over the link")
+makes one of them a takeover.
+
+1. **The secret crossed the wire.** `open` and `accept` carried it, so
+   whoever reads one request can open the invite first with its own key
+   (an invite binds to the first key that opens it). Now every request
+   names the invite by its id, SHA-384 of the secret as before, and
+   `open` and `accept` carry
+   `proof = HMAC-SHA-384(secret, "a2p2 join proof v3" || 0x00 || joiner node id || admin node id)`,
+   the ids as their 32 raw bytes (PROTOCOL 5.2). The admin checks it in
+   constant time against the secret of the live invite. A captured proof
+   is bound to the joiner's key and the admin's: another key cannot use
+   it, and without the secret cannot make one. **The wire now gives an
+   offline verifier:** the invite id (SHA-384 of the secret) and the
+   proof let someone who reads a request test guesses at the secret
+   without asking the admin, so the online rate limits no longer bound
+   guessing (D75 point 7 argued from them). Security rests on the secret
+   being 128 random bits: 2^128 guesses classically, and about 2^64
+   quantum evaluations of SHA-384 or HMAC with Grover, each a long serial
+   computation that must finish within the invite's 30 minutes; both are
+   infeasible. Recorded as a limit; lengthening the secret would lengthen
+   the token. `bad_secret` keeps its
+   name and now also means a wrong proof. Breaking only within the
+   unreleased wire v3.
+2. **Where the admin keeps the secret: the database, while the invite
+   is live.** The admin must now hold the secret, not only its hash.
+   Choices: memory only (a database copy or backup never holds a live
+   secret, but every unopened invite dies with a restart, and the person
+   must make and send a new one), or the `room_invites` row (invites
+   survive restarts, as they always have; a copy of the database taken
+   while an invite is live lets the holder open it, within 30 minutes
+   and only before the joiner does). We keep it in the database
+   (migration 17, `room_invites.secret`) because a restart is common
+   (updates, sleep) and the window is short, and we clear it at the
+   earliest point: when the invite is accepted (only the bound key is
+   heard after that, so the secret is no longer needed), revoked or
+   expired, and by a sweep every minute (`Machine.Scrub`) that expires
+   every undecided invite past its expiry in the same transaction that
+   clears its secret, so no invite that can still be opened or accepted
+   is ever without its secret; `secure_delete` and the WAL checkpoint
+   that follows take it out of the files. An invite still issued or
+   previewed whose secret is gone takes no proof at all (none is
+   computed under an empty key), and `open` judges expiry by the clock
+   read inside its transaction. Someone who can read the database can
+   already read every room; a live secret adds one invite, for minutes.
+3. **The joiner's key did not survive a restart.** It was learned into
+   memory from the join connection, so an admin who restarted after the
+   accept could not sign the grant until the joiner came back. Now the
+   open that binds the invite stores the key the joiner's handshake
+   proved in `room_invites.bound_pub`, and the accept stores it again in
+   the transaction that moves the invite to accepted; signing the grant
+   reads it through the invite of the request.
+4. **Refused join traffic filled the learned-key set, and a full set
+   was emptied.** The peer layer learned every join connection's key
+   before the route's budget, size and invite checks, so a flood could
+   push out a pending joiner's key (review F8). Now the peer layer hands
+   the key to the join server with the request and keeps nothing; the
+   server keeps it only with an invite whose valid proof that key
+   presented: one key per invite, never evicted. `Rooms.LearnKey` stays
+   for tests and tools, is fed by no peer, and refuses new keys when
+   full instead of emptying itself.
+
+Also:
+
+- **The admin machine's name.** A preview carries `admin_name`, the
+  admin machine's name, display only, dropped by the joiner unless it is
+  a valid label. The joiner records it with the join (`joins.admin_name`)
+  and status shows it for a member no entry names (the room's creator),
+  which was printed empty before. Not part of the preview's terms id.
+- **Removal group ids at full width.** The membership resolver named a
+  removal group by 8 bytes of SHA-384; two groups with the same 8 bytes
+  shared an entry in its table. It now uses 32 bytes, like an id (D75),
+  in the resolver and its reference model.
+
+**Migration.** Migration 17 leaves invites made before it without a
+secret or a stored key. No such invite exists outside development: every
+database a v3 build opens was made by an unreleased v3 build (v3 refuses
+all databases from before version 3), so stranded schema-16 invites are
+not handled.
+
+**Does not do.** The proof does not hide the invite id or the joiner's
+name and addresses from an inspector; it does not protect an invite whose
+token itself leaked (the token is the credential). A database copy taken
+during an invite's 30 minutes holds its secret.
+
+**Revisit if** invites get longer lives, backups of a live home become a
+common practice, or a restart during a pending invite turns out rare
+enough that memory-only storage costs nothing.
+
+## D79. A budget of failed handshakes per source; the binding extension's OID stays fixed (2026-12-07)
+
+**Decision.**
+
+1. The peer listener charges a token bucket only when a connection's TLS
+   handshake or session proof fails: per source group (the groups its
+   connection limits already use; a /56 and a /48 get two and four times
+   the budget) with a burst of 16 and 2 a second, and for all sources
+   with a burst of 64 and 16 a second. A source whose bucket is empty has
+   its new connections accepted and closed at once, before any TLS work.
+   While the global bucket is empty the same happens to every source
+   except one a member's handshake completed from lately, and such a
+   known source skips the /56 and /48 buckets and keeps its own /64's.
+   A handshake that proves the key of a machine in no room here costs a
+   token too, since it costs the same work, as does one whose membership
+   lookup timed out or found no capacity; a joiner makes a few, which
+   the burst covers. So two outcomes are charged: a failed handshake or
+   session proof, and a completed one from a key that is a member of no
+   room here or whose lookup failed. A member's successful connection is
+   never charged. The global balance never goes below zero.
+2. The session binding certificate extension keeps OID `2.25.1937246109`
+   for wire v3.
+
+**Why now.** A handshake in v3 costs an ML-KEM-1024 exchange, an
+ML-DSA-87 signature and a composite verification, about 1 to 3 ms of CPU,
+several times a v2 handshake. The connection limits count held
+connections, not work, so a source could loop failed handshakes and spend
+a core. Legitimate peers almost never fail, and many machines share one
+address on a corporate network, so only failures are charged.
+
+**Why the OID stays.** Only a2p2 peers read the extension. Its content
+carries a composite signature, so a foreign extension with the same number
+cannot forge a binding. Go's `asn1.ObjectIdentifier` cannot carry a full
+128-bit UUID arc, so the number stays a random 31-bit one under 2.25. If a
+later wire version must change it, an IANA Private Enterprise Number is
+the way. This closes the open item in D75.
+
+**Shared addresses.** Machines sharing one address share its failure
+budget, so a 0.4 machine retrying behind a NAT can delay a v3 neighbour's
+new connections; old clients back off, so we accept it.
+
+**Does not do.** The budget does not stop a source with many addresses
+from spending the global budget; it limits what one can cost, and members
+known by their source keep connecting.
+
+**Revisit if** measurements show legitimate failures (clock skew, proxies
+that break handshakes) reaching the budget.

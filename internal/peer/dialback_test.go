@@ -219,7 +219,8 @@ func TestReachOverTLSIsYesThenNoWhenTheListenerGoes(t *testing.T) {
 func TestOverTLSACandidateIsVerifiedOnlyWhereTheAskersKeyAnswersAndIPv6Works(t *testing.T) {
 	a, b := dialBackPair(t)
 	defer func(d time.Duration) { node.DialBackTimeout = d }(node.DialBackTimeout)
-	node.DialBackTimeout = time.Second
+	// Each probe is a whole link setup, three of them at once.
+	node.DialBackTimeout = atLeast(time.Second, 20, linkTime(t))
 	second := serve(t, b.id, b.h, nil) // b's key on another port, as a router forwarding to it
 	other := newPM(t, "x", true)
 	cands := []string{second, other.addr}
@@ -301,7 +302,12 @@ func TestAProbeShowsOnlyAThrowawayCertificateAndNoneToAWrongKey(t *testing.T) {
 			}
 			go func() {
 				defer c.Close()
-				_ = c.(*tls.Conn).Handshake()
+				if c.(*tls.Conn).Handshake() != nil {
+					return
+				}
+				if _, err := serverHello(c.(*tls.Conn), srvID); err != nil {
+					return
+				}
 				buf := make([]byte, 1)
 				if n, _ := c.Read(buf); n > 0 {
 					mu.Lock()

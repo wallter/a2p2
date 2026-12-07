@@ -1,18 +1,15 @@
 package peer
 
-// POST /p/v2/dialback (PROTOCOL 4.7) and the probes of a2p2 net check:
-// a TCP connection, then the TLS handshake pinned to the key expected,
-// and nothing else. The rules of who may ask and which addresses are
+// POST /p/v3/dialback (PROTOCOL 4.7) and the probes of a2p2 net check:
+// a TCP connection, then the TLS handshake pinned to the key expected and
+// the session proof, and nothing else. The rules of who may ask and which addresses are
 // dialled are internal/node's (DialBackServer); here are the size limit,
 // the transport and the handshake.
 
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
 	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -28,7 +25,7 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-const pathDialBackV2 = "/p/v2/dialback"
+const pathDialBackV3 = "/p/v3/dialback"
 
 // Timeouts of a probe: connect, then handshake. Variables for tests.
 var (
@@ -37,7 +34,7 @@ var (
 )
 
 // DialBackHandler answers the dial-back (node.DialBackServer). A Handler
-// that also implements it serves /p/v2/dialback; one that does not
+// that also implements it serves /p/v3/dialback; one that does not
 // answers 404, as an older machine does.
 type DialBackHandler interface {
 	DialBack(ctx context.Context, from, source string, q *node.DialBackRequest) (*node.DialBackResponse, *node.PullError)
@@ -103,7 +100,7 @@ func (c *PullClient) DialBack(ctx context.Context, peer string, addrs []string) 
 		if node.AddrFamily(addr) != fam || !c.dialled(peer, addr) {
 			continue
 		}
-		u := url.URL{Scheme: "https", Host: addr, Path: pathDialBackV2}
+		u := url.URL{Scheme: "https", Host: addr, Path: pathDialBackV3}
 		hr, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(payload))
 		if err != nil {
 			continue
@@ -145,6 +142,7 @@ func readDialBack(resp *http.Response, asked []string) (*node.DialBackResponse, 
 // Prober tries addresses as this machine: node.Prober for a2p2 net check
 // and node.Handshaker for the dial-back.
 type Prober struct {
+	id   *Identity
 	cert tls.Certificate
 	err  error
 	// Usable, if set, says whether an address is worth dialling from here
@@ -159,15 +157,15 @@ var (
 
 // NewProber presents id's certificate.
 func NewProber(id *Identity) *Prober {
-	cert, err := selfSigned(id)
-	return &Prober{cert: cert, err: err}
+	cert, err := id.linkCert()
+	return &Prober{id: id, cert: cert, err: err}
 }
 
 // NewThrowawayProber presents a fresh key made for this one use, so that
 // testing an address before any invite tells the other side nothing about
 // this machine.
 func NewThrowawayProber() (*Prober, error) {
-	_, key, err := ed25519.GenerateKey(rand.Reader)
+	key, err := core.GenerateKey()
 	if err != nil {
 		return nil, err
 	}
@@ -194,9 +192,10 @@ var errWrongKey = errors.New("peer: certificate key mismatch")
 
 // ProbeWith connects to addr and starts a TLS 1.3 handshake, presenting
 // p's certificate, and accepts the server whose certificate names the
-// node check accepts (nil: any a2p2 node). It then closes the connection:
-// no HTTP request is sent, so nothing of an invite or a room reaches the
-// other side. What the other side does learn: this machine's source
+// node check accepts (nil: any a2p2 node); then the session proof, so that
+// reached means that node proved its identity. It then closes the
+// connection: no HTTP request is sent, so nothing of an invite or a room
+// reaches the other side. What the other side does learn: this machine's source
 // address, a TLS ClientHello and, once its own certificate has been
 // accepted, p's certificate (a throwaway one for net check HOST:PORT and
 // --invite). A certificate naming another key is reported before the
@@ -236,28 +235,30 @@ func (p *Prober) ProbeWith(ctx context.Context, addr string, check func(node str
 	var got string
 	var checkErr error
 	var icpt *Intercepted
-	cfg := &tls.Config{
-		MinVersion:   tls.VersionTLS13,
-		Certificates: []tls.Certificate{p.cert},
-		NextProtos:   []string{"h2"},
-		// No CA: the key is checked inside the handshake, as for pulls.
-		InsecureSkipVerify: true,
-		VerifyPeerCertificate: func(rawCerts [][]byte, _ [][]*x509.Certificate) error {
-			n, err := certNode(rawCerts)
-			if err != nil {
-				errors.As(err, &icpt)
-				return err
-			}
-			got = n
-			if check != nil {
-				checkErr = check(n)
-			}
-			return checkErr
-		},
-	}
+	// No CA: the key is checked inside the handshake, as for pulls.
+	cfg := clientTLS(p.cert, func(rawCerts [][]byte) error {
+		n, err := certNode(rawCerts)
+		if err != nil {
+			errors.As(err, &icpt)
+			return err
+		}
+		got = n
+		if check != nil {
+			checkErr = check(n)
+		}
+		return checkErr
+	})
+	cfg.NextProtos = []string{"h2"}
 	tc := tls.Client(raw, cfg)
 	hctx, cancel := context.WithTimeout(ctx, probeTLSTimeout)
 	err = tc.HandshakeContext(hctx)
+	if err == nil && checkErr == nil {
+		// Reached means the identity proved itself for this session, not
+		// only that a certificate naming it answered.
+		if herr := clientHello(hctx, tc, p.id); herr != nil {
+			err = fmt.Errorf("no session proof: %w", herr)
+		}
+	}
 	cancel()
 	out.Node = got
 	switch {

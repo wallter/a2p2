@@ -3,6 +3,8 @@ package store
 import (
 	"bytes"
 	"context"
+	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -52,4 +54,38 @@ func storeFilesContain(t *testing.T, dbPath, needle string) bool {
 		}
 	}
 	return false
+}
+
+// A reader holding an older snapshot keeps the write-ahead log from being
+// truncated; Scrub says so instead of reporting success, and succeeds
+// once the reader is gone.
+//
+// Requirements: D9
+func TestScrubReportsAWriteAheadLogThatAReaderKeptFromTruncating(t *testing.T) {
+	s, path := openTest(t)
+	ctx := context.Background()
+	rd, err := sql.Open("sqlite", fileURI(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rd.Close()
+	tx, err := rd.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	a := testKey("a")
+	wantOutcome(t, put(t, s, mk(t, a, core.RecordFields{Text: "written after the reader's snapshot"}), t0), OutcomeStored)
+	if err := s.Scrub(ctx); !errors.Is(err, ErrScrubIncomplete) {
+		t.Fatalf("Scrub with a reader holding the log = %v, want ErrScrubIncomplete", err)
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Scrub(ctx); err != nil {
+		t.Fatalf("Scrub after the reader ended: %v", err)
+	}
 }

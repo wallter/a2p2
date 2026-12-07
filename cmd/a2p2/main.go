@@ -55,8 +55,8 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   Empty text with --replaces ID withdraws your message.
   a2p2 send --file PATH [--file PATH]... [flags] TEXT
                                   attach up to 8 files; a person confirms on this machine before
-                                  anything is sent. With --replaces, list kept files as sha256:HEX.
-  a2p2 fetch SHA256 [--room R] [--message ID] [--wait SECONDS]
+                                  anything is sent. With --replaces, list kept files as sha384:HEX.
+  a2p2 fetch SHA384 [--room R] [--message ID] [--wait SECONDS]
                                   copy a verified file of a message you were shown; never opened
   a2p2 inbox [--room R] [--wait SECONDS] [--limit N] [--peek] [--thread ID]
                                   Read unread messages. Use --peek or --thread to leave seen status unchanged.
@@ -624,7 +624,7 @@ func printFiles(w io.Writer, e localapi.Entry) {
 		if state == "" {
 			state = f.State
 		}
-		fmt.Fprintf(w, "    file %s  %s  %s\n         sha256 %s\n", node.EscapeDisplay(f.Name), sizeText(f.Size), state, f.SHA256)
+		fmt.Fprintf(w, "    file %s  %s  %s\n         sha384 %s\n", node.EscapeDisplay(f.Name), sizeText(f.Size), state, f.SHA384)
 	}
 	if e.FilesPending {
 		fmt.Fprintln(w, "    files: has files; their list is not here yet")
@@ -689,12 +689,6 @@ func addressText(addr string) string {
 
 func status(c *cmd) error {
 	var st localapi.Status
-	defer func() {
-		// Printed (as text or JSON): a person has seen the notice.
-		if st.Notice != "" && c.cl != nil {
-			_ = c.cl.Call(c.ctx, "status", localapi.StatusReq{NoticeShown: true}, nil)
-		}
-	}()
 	if *c.json {
 		// Without the page's address: it carries a code that opens the
 		// page as the person, and agents run status --json into their
@@ -704,7 +698,7 @@ func status(c *cmd) error {
 		if err != nil {
 			return err
 		}
-		raw, err := cl.CallRaw(c.ctx, "status", localapi.StatusReq{ShowNotice: true}, &st)
+		raw, err := cl.CallRaw(c.ctx, "status", localapi.StatusReq{}, &st)
 		if err != nil {
 			return err
 		}
@@ -714,10 +708,7 @@ func status(c *cmd) error {
 		_, err = os.Stdout.Write(raw)
 		return err
 	}
-	return c.call("status", localapi.StatusReq{ShowNotice: true}, &st, func() {
-		if st.Notice != "" {
-			fmt.Println("NOTICE   " + st.Notice)
-		}
+	return c.call("status", localapi.StatusReq{}, &st, func() {
 		fmt.Printf("machine  %s (%s)  a2p2 %s  pid %d\n", node.EscapeDisplay(st.Name), short(st.Node), st.Version, st.PID)
 		if _, line := daemonVersionNote(st.Version, version); line != "" {
 			fmt.Println("         " + line)
@@ -880,7 +871,7 @@ func printTrace(w io.Writer, t localapi.TraceResp) {
 		fmt.Fprintln(w, "files (what this machine holds; each member's last answer, as this machine observed it):")
 	}
 	for _, f := range t.Files {
-		fmt.Fprintf(w, "  %s  %s  %s  sha256 %s\n", node.EscapeDisplay(f.Name), sizeText(f.Size), node.EscapeDisplay(f.State), node.EscapeDisplay(f.SHA256))
+		fmt.Fprintf(w, "  %s  %s  %s  sha384 %s\n", node.EscapeDisplay(f.Name), sizeText(f.Size), node.EscapeDisplay(f.State), node.EscapeDisplay(f.SHA384))
 		for _, h := range f.Holders {
 			fmt.Fprintf(w, "    %s answered %s at %s\n", short(h.Node), node.EscapeDisplay(h.Answer), clock(h.At))
 		}
@@ -1159,7 +1150,7 @@ func printSendTerms(w io.Writer, q localapi.Request) {
 		if f.Kept {
 			kept = ", kept from the message replaced"
 		}
-		fmt.Fprintf(w, "            %s, %s, sha256 %s%s\n", f.Name, sizeText(f.Size), f.SHA256, kept)
+		fmt.Fprintf(w, "            %s, %s, sha384 %s%s\n", f.Name, sizeText(f.Size), f.SHA384, kept)
 	}
 	fmt.Fprintf(w, "  terms     %s\n", q.Terms)
 	if q.Deadline != "" {
@@ -1621,7 +1612,7 @@ func send(c *cmd, args []string) error {
 	replaces := c.fs.String("replaces", "", "id of your own message: new text, or withdraw it with empty text")
 	var to, files multi
 	c.fs.Var(&to, "to", "agent ID such as human@1a2b3c4d, or everyone (repeatable)")
-	c.fs.Var(&files, "file", "attach this file (repeatable, at most 8); with --replaces, sha256:HEX keeps a file")
+	c.fs.Var(&files, "file", "attach this file (repeatable, at most 8); with --replaces, sha384:HEX keeps a file")
 	if err := c.fs.Parse(args); err != nil {
 		return errUsage
 	}
@@ -1721,7 +1712,7 @@ func fetch(c *cmd, args []string) error {
 	msg := c.fs.String("message", "", "id of the message that lists the file")
 	wait := c.fs.Int("wait", 0, "wait up to this many seconds (at most 120) for the bytes")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil || c.fs.NArg() != 1 {
-		return usagef("a2p2 fetch SHA256 [--room R] [--message ID] [--wait SECONDS]")
+		return usagef("a2p2 fetch SHA384 [--room R] [--message ID] [--wait SECONDS]")
 	}
 	waitMS, err := waitSeconds(*wait)
 	if err != nil {
@@ -1731,7 +1722,7 @@ func fetch(c *cmd, args []string) error {
 	if err != nil {
 		return err
 	}
-	req := localapi.FetchReq{Agent: me, Room: *roomName, SHA256: c.fs.Arg(0), Message: *msg, WaitMS: waitMS}
+	req := localapi.FetchReq{Agent: me, Room: *roomName, SHA384: c.fs.Arg(0), Message: *msg, WaitMS: waitMS}
 	var r localapi.FetchResp
 	return c.call("fetch", req, &r, func() { printFetch(os.Stdout, os.Stderr, r) })
 }

@@ -2,11 +2,9 @@ package node
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
-	"encoding/hex"
 	"errors"
 	"path/filepath"
 	"reflect"
@@ -26,7 +24,7 @@ import (
 type lnode struct {
 	t     *testing.T
 	name  string
-	key   ed25519.PrivateKey
+	key   *core.PrivateKey
 	id    string
 	path  string
 	st    *store.Store
@@ -46,8 +44,8 @@ func newLNode(t *testing.T, name string, clock *time.Time) *lnode {
 func newLNodeAs(t *testing.T, name, keyName string, clock *time.Time) *lnode {
 	t.Helper()
 	seed := sha256.Sum256([]byte("rooms test " + keyName))
-	key := ed25519.NewKeyFromSeed(seed[:])
-	n := &lnode{t: t, name: name, key: key, id: hex.EncodeToString(key.Public().(ed25519.PublicKey)),
+	key := derive(seed[:])
+	n := &lnode{t: t, name: name, key: key, id: key.NodeID(),
 		path: filepath.Join(t.TempDir(), "a2p2.db"), clock: clock}
 	n.open()
 	t.Cleanup(func() { n.st.Close() })
@@ -125,7 +123,10 @@ func (n *lnode) pull(room string, from *lnode) []EntryResult {
 func (n *lnode) propose(room string, c Change) store.Request {
 	n.t.Helper()
 	n.tick()
-	q, err := n.r.proposeAny(context.Background(), room, c) // admits without the join exchange: test only
+	if k := testKeys(c.Target); k != nil {
+		n.r.LearnKey(k) // what the target's join connection would have proved
+	}
+	q, err := proposeAnyKnown(n.r, context.Background(), room, c) // admits without the join exchange: test only
 	if err != nil {
 		n.t.Fatalf("%s propose %+v: %v", n.name, c, err)
 	}
@@ -193,7 +194,7 @@ func (n *lnode) records(room string) []*core.VerifiedRecord {
 				return err
 			}
 			for _, h := range hs {
-				v, err := h.Record.Verified()
+				v, err := h.Record.Verified(testKeys)
 				if err != nil {
 					return err
 				}
@@ -363,7 +364,11 @@ func TestBootstrapFirstThreeMachinesBecomeAdminsWithBothAdminsConfirmingTheThird
 		t.Fatalf("c's view: %+v", info)
 	}
 
-	// Every order of arrival, one entry at a time, gives the same state.
+	// Every order of arrival, one entry at a time, then the log asked for
+	// again, gives the same state. (Wire version 3: an entry whose author's
+	// key no earlier entry gave is refused unknown_key where v2 held it, so
+	// an order that brings a signer before its key needs the second look
+	// the protocol gives it, PROTOCOL section 3, G1; nothing else may differ.)
 	ws, _ := a.r.Offer(room)
 	want := a.state(room)
 	orders := 0
@@ -375,6 +380,9 @@ func TestBootstrapFirstThreeMachinesBecomeAdminsWithBothAdminsConfirmingTheThird
 			if _, err := x.r.Receive(context.Background(), room, 0, w); err != nil {
 				t.Fatal(err)
 			}
+		}
+		if _, err := x.r.Receive(context.Background(), room, 0, ws[1:]...); err != nil {
+			t.Fatal(err)
 		}
 		sameState(t, "order", want, x.state(room))
 	})
@@ -458,6 +466,9 @@ func signFork(t *testing.T, n *lnode, room, id, target string) []byte {
 	t.Helper()
 	f := n.r.rooms[room].ents[id].Fields()
 	f.Target, f.Name = target, "fork"
+	if f.Kind == core.EntryAdd || f.Kind == core.EntryAdmin {
+		f.TargetKey = testKeys(target)
+	}
 	f.Created = f.Created.Add(time.Millisecond)
 	e, err := core.NewEntry(n.key, f)
 	if err != nil {
@@ -715,7 +726,7 @@ func TestIngressRefusesWrongRoomSecondCreateAndBadSignature(t *testing.T) {
 		t.Fatal(err)
 	}
 	// An add for this room by b, carrying the signature of another entry.
-	add, err := core.NewEntry(b.key, core.EntryFields{Room: room, Seq: 1, Kind: core.EntryAdd, Target: b.id, Name: "bee",
+	add, err := core.NewEntry(b.key, core.EntryFields{Room: room, Seq: 1, Kind: core.EntryAdd, Target: b.id, TargetKey: testKeys(b.id), Name: "bee",
 		Parents: []string{a.r.rooms[room].createID}, Created: *clock})
 	if err != nil {
 		t.Fatal(err)

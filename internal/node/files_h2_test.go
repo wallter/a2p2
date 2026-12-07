@@ -27,7 +27,7 @@ func countHooks(t *testing.T) map[string]int {
 
 // TestAnInvalidEntryBesideAPathIsRefusedBeforeAnyPathIsOpened (D63, after
 // the second review): a send naming a readable file beside an entry that
-// can never be staged (a sha256: entry with nothing replaced, an unlisted
+// can never be staged (a sha384: entry with nothing replaced, an unlisted
 // hash, a relative path) used to open, size, copy and hash the file
 // before it was refused, with no request raised, so an agent could learn
 // whether a path was readable and how large it was. It is now refused
@@ -41,7 +41,7 @@ func TestAnInvalidEntryBesideAPathIsRefusedBeforeAnyPathIsOpened(t *testing.T) {
 	secret := writeSource(t, "secret.txt", strings.Repeat("s", 4096))
 	missing := filepath.Join(t.TempDir(), "missing.txt")
 	hits := countHooks(t)
-	for _, bad := range []string{KeptPrefix + strings.Repeat("0", 64), KeptPrefix + "not-a-hash", "relative.txt"} {
+	for _, bad := range []string{KeptPrefix + strings.Repeat("0", 96), KeptPrefix + "not-a-hash", "relative.txt"} {
 		paths := []string{secret, bad}
 		_, err := a.askSend(room, paths...)
 		var ue *UserError

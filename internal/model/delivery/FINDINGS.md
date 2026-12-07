@@ -74,7 +74,7 @@
 
 Added 2026-11-24 for requirement L1 and revised twice the same day after review
 (`attach.go`); the daemon was then built to these rules (decision D49). The signed header of a message or a replacement
-with files holds only the SHA-256 of a salted manifest (`Record.Manifest`).
+with files holds only the SHA-384 of a salted manifest (`Record.Manifest`).
 The manifest (salt; name, size and hash of each file) and the bytes are
 content: they travel apart, on request, under the text's permission.
 

@@ -23,7 +23,7 @@ import (
 func warm(t *testing.T, addr string, id *Identity) {
 	t.Helper()
 	c := keyClient(t, id)
-	if code, err := post(c, addr, pathPullV2, string(mustBody(t, opening()))); err != nil || code != http.StatusOK {
+	if code, err := post(c, addr, pathPullV3, string(mustBody(t, opening()))); err != nil || code != http.StatusOK {
 		t.Fatalf("a member before the flood: %d %v", code, err)
 	}
 	c.CloseIdleConnections()
@@ -34,7 +34,7 @@ func served(t *testing.T, addr string, id *Identity) bool {
 	t.Helper()
 	c := keyClient(t, id)
 	c.Timeout = time.Second
-	code, err := post(c, addr, pathPullV2, string(mustBody(t, opening())))
+	code, err := post(c, addr, pathPullV3, string(mustBody(t, opening())))
 	c.CloseIdleConnections()
 	return err == nil && code == http.StatusOK
 }
@@ -145,7 +145,9 @@ func (h slowMemberH) SharesRoom(n string) bool {
 //
 // Requirements: N1; PROTOCOL 4.6
 func TestASlowMembershipLookupIsCutAtTheHandshakeDeadline(t *testing.T) {
-	set(t, &handshakeTimeout, 300*time.Millisecond)
+	// The deadline must leave room for a member's whole handshake on a
+	// loaded machine, or the member is cut too and nothing is shown.
+	set(t, &handshakeTimeout, atLeast(300*time.Millisecond, 10, linkTime(t)))
 	set(t, &maxPendingConns, 1)
 	set(t, &maxKnownPending, 0)
 	slow := newID(t)
@@ -223,10 +225,11 @@ func testConn(t *testing.T, pool connPool, member func(string) bool) *limitConn 
 	t.Cleanup(func() { a.Close(); b.Close() })
 	l := &limitListener{member: member, perKey: map[string]int{}, per: map[string]int{}, knownPer: map[string]int{},
 		recent: node.NewRecent[time.Time](4)}
-	c := &limitConn{Conn: a, l: l, srcs: sourceCounts("198.51.100.7:1"), key: "k", pool: pool}
+	k := newTestKey().Public()
+	c := &limitConn{Conn: a, l: l, srcs: sourceCounts("198.51.100.7:1"), key: k.NodeID(), proven: k, pool: pool}
 	switch pool {
 	case poolMember:
-		l.members, l.perKey["k"] = 1, 1
+		l.members, l.perKey[k.NodeID()] = 1, 1
 	case poolStranger:
 		l.strangers, l.per["198.51.100.7"] = 1, 1
 	}
@@ -290,7 +293,7 @@ func TestAStrangersConnectionServesOneRequestAtATime(t *testing.T) {
 			}), nil)
 			var read atomic.Int64
 			req := func() *http.Request {
-				r := httptest.NewRequest(http.MethodPost, "/p/v2/other", &countReader{r: strings.NewReader("body"), n: &read})
+				r := httptest.NewRequest(http.MethodPost, "/p/v3/other", &countReader{r: strings.NewReader("body"), n: &read})
 				r.TLS = &tls.ConnectionState{PeerCertificates: []*x509.Certificate{leaf}}
 				return r.WithContext(context.WithValue(r.Context(), connKey{}, lc))
 			}

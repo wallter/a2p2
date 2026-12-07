@@ -22,7 +22,7 @@ func setAsideWhile(t *testing.T, n *lnode, room string, fn func()) {
 		if err := db.QueryRow(`SELECT sig FROM log WHERE room = ? AND id = ?`, room, create).Scan(&sig); err != nil {
 			t.Fatal(err)
 		}
-		exec(t, db, `UPDATE log SET sig = ? WHERE room = ? AND id = ?`, make([]byte, 64), room, create)
+		exec(t, db, `UPDATE log SET sig = ? WHERE room = ? AND id = ?`, make([]byte, core.SignatureSize), room, create)
 	})
 	if !n.r.isQuarantined(room) {
 		t.Fatal("room not set aside")

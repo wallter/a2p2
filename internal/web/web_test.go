@@ -3,9 +3,6 @@ package web
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -19,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
@@ -29,6 +27,7 @@ const tok = "test-token-123"
 // joinNet carries a join request straight to the admin's join server.
 type joinNet struct {
 	from  string
+	key   *core.PublicKey // what the TLS handshake would prove to the admin
 	admin **node.JoinServer
 	id    *string
 }
@@ -40,7 +39,7 @@ func (n joinNet) Join(ctx context.Context, _ []string, check func(string) error,
 	if err := check(*n.id); err != nil {
 		return node.JoinReply{}, err
 	}
-	return (*n.admin).Handle(ctx, n.from, "127.0.0.1", body), nil
+	return (*n.admin).Handle(ctx, n.key, "127.0.0.1", body), nil
 }
 
 type env struct {
@@ -80,7 +79,8 @@ func (e *env) restart(t *testing.T) *env { return openOn(t, e.st, e.seed, e.peer
 func openOn(t *testing.T, st *store.Store, seed byte, peer *env) *env {
 	t.Helper()
 	ctx := context.Background()
-	m := node.NewMachine(st, ed25519.NewKeyFromSeed(append([]byte{seed}, make([]byte, 31)...)), node.MachineOpts{})
+	k := derive(append([]byte{seed}, make([]byte, 31)...))
+	m := node.NewMachine(st, k, node.MachineOpts{})
 	rooms, err := node.OpenRooms(ctx, m)
 	if err != nil {
 		t.Fatal(err)
@@ -88,7 +88,7 @@ func openOn(t *testing.T, st *store.Store, seed byte, peer *env) *env {
 	e := &env{ctx: ctx, id: m.ID, js: node.NewJoinServer(rooms), peer: peer, st: st, seed: seed}
 	var j *node.Joiner
 	if peer != nil {
-		j = node.NewJoiner(rooms, joinNet{from: m.ID, admin: &peer.js, id: &peer.id}, node.JoinerOpts{Name: "joiner"})
+		j = node.NewJoiner(rooms, joinNet{from: m.ID, key: k.Public(), admin: &peer.js, id: &peer.id}, node.JoinerOpts{Name: "joiner"})
 	}
 	e.s, err = node.OpenSurface(ctx, m, rooms, node.SurfaceOpts{Name: "box", Joiner: j,
 		Addrs: func() []string { return []string{"127.0.0.1:7443"} }, Network: node.Network{State: node.NetworkOn, Listen: "127.0.0.1:7443"}})
@@ -113,7 +113,7 @@ func setupFiles(t *testing.T) (*env, string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	m := node.NewMachine(st, ed25519.NewKeyFromSeed(append([]byte{9}, make([]byte, 31)...)), node.MachineOpts{})
+	m := node.NewMachine(st, derive(append([]byte{9}, make([]byte, 31)...)), node.MachineOpts{})
 	rooms, err := node.OpenRooms(ctx, m)
 	if err != nil {
 		t.Fatal(err)
@@ -176,8 +176,7 @@ func (e *env) shown(t *testing.T) {
 }
 
 func shaOf(body string) string {
-	h := sha256.Sum256([]byte(body))
-	return hex.EncodeToString(h[:])
+	return core.SHA384Hex([]byte(body))
 }
 
 func (e *env) do(t *testing.T, method, path string, body any, mod func(*http.Request)) (int, []byte) {
@@ -688,11 +687,11 @@ func TestThePageListsASendWithFilesWithEveryTermAndApprovesIt(t *testing.T) {
 	body := "line one\nline two\n"
 	q := e.sendFile(t, alice, "build.log", body)
 	if q.Kind != store.RequestSendFiles || q.Agent != alice || q.RoomLabel != "team" || q.TextLine != "the log" ||
-		len(q.To) != 1 || q.To[0] != node.Everyone || q.Members != 1 || len(q.Terms) != 64 || len(q.Files) != 1 {
+		len(q.To) != 1 || q.To[0] != node.Everyone || q.Members != 1 || len(q.Terms) != 96 || len(q.Files) != 1 {
 		t.Fatalf("request = %+v", q)
 	}
 	if f := q.Files[0]; !filepath.IsAbs(f.Path) || !strings.HasSuffix(f.Path, "build.log") || f.Name != "build.log" ||
-		f.Size != int64(len(body)) || f.SHA256 != shaOf(body) {
+		f.Size != int64(len(body)) || f.SHA384 != shaOf(body) {
 		t.Fatalf("request file = %+v", f)
 	}
 	msg := e.approve(t, q)
@@ -704,13 +703,13 @@ func TestThePageListsASendWithFilesWithEveryTermAndApprovesIt(t *testing.T) {
 	if err := json.Unmarshal(hb, &h); err != nil || len(h.Entries) != 1 || h.Entries[0].ID != msg || len(h.Entries[0].Files) != 1 {
 		t.Fatalf("history: %v %s", err, hb)
 	}
-	if f := h.Entries[0].Files[0]; f.Name != "build.log" || f.Size != int64(len(body)) || f.SHA256 != shaOf(body) || f.State != node.FileStateHere {
+	if f := h.Entries[0].Files[0]; f.Name != "build.log" || f.Size != int64(len(body)) || f.SHA384 != shaOf(body) || f.State != node.FileStateHere {
 		t.Fatalf("history file = %+v", f)
 	}
 	// The page shows the same terms as a2p2 confirm (cmd/a2p2 printSendTerms).
 	js, _ := assets.ReadFile("static/app.js")
 	for _, want := range []string{`r.kind === "send_files"`, "everyone in the room (", "the author of message ",
-		"the replacement keeps its recipients and has only the files listed here", "r.body", "reply_author", "terms: r.terms", "kept from the message replaced", "r.terms", "f.path", "f.sha256",
+		"the replacement keeps its recipients and has only the files listed here", "r.body", "reply_author", "terms: r.terms", "kept from the message replaced", "r.terms", "f.path", "f.sha384",
 		"declined unless approved"} {
 		if !strings.Contains(string(js), want) {
 			t.Errorf("app.js lacks %q", want)
@@ -863,7 +862,7 @@ func TestThePageApprovesASendWithFilesOnlyWithTheTermsItShowed(t *testing.T) {
 	if q.Body != "the log\nmore" {
 		t.Fatalf("body = %q", q.Body)
 	}
-	for _, terms := range []string{"", strings.Repeat("0", 64)} {
+	for _, terms := range []string{"", strings.Repeat("0", 96)} {
 		if c, b := e.do(t, "POST", "/api/confirm", map[string]any{"id": q.ID, "approve": true, "text": q.Text, "terms": terms}, origin); c != 400 {
 			t.Fatalf("terms %q: %d %s", terms, c, b)
 		}

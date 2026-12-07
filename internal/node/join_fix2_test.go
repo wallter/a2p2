@@ -91,16 +91,16 @@ func TestJoinAcceptNeedsTheApprovedPreviewIdentifier(t *testing.T) {
 	s := NewJoinServer(a.r)
 	t2 := mustToken(t, a.invite(room, RoleMember, false))
 	accept := func(terms string) JoinReply {
-		return s.Handle(ctx, c.id, "x", []byte(fmt.Sprintf(`{"v":2,"op":"accept","secret":%q,"name":"c","terms":%q}`,
-			t2.SecretText(), terms)))
+		return learnHandle(s, ctx, c, "x", []byte(fmt.Sprintf(`{"v":3,"op":"accept",%s,"name":"c","terms":%q}`,
+			cred(t2, c.id), terms)))
 	}
-	if rp := accept(fmt.Sprintf("%064x", 1)); rp.Status != http.StatusBadRequest {
+	if rp := accept(fmt.Sprintf("%096x", 1)); rp.Status != http.StatusBadRequest {
 		t.Fatalf("accept of an invite never opened: %d", rp.Status)
 	}
-	if rp := s.Handle(ctx, c.id, "x", []byte(fmt.Sprintf(`{"v":2,"op":"open","secret":%q,"name":"c"}`, t2.SecretText()))); rp.Status != http.StatusOK {
+	if rp := learnHandle(s, ctx, c, "x", []byte(fmt.Sprintf(`{"v":3,"op":"open",%s,"name":"c"}`, cred(t2, c.id)))); rp.Status != http.StatusOK {
 		t.Fatalf("open: %d", rp.Status)
 	}
-	if rp := accept(fmt.Sprintf("%064x", 1)); rp.Status != http.StatusForbidden || !jsonHas(rp.Body, CodeRevoked) {
+	if rp := accept(fmt.Sprintf("%096x", 1)); rp.Status != http.StatusForbidden || !jsonHas(rp.Body, CodeRevoked) {
 		t.Fatalf("accept of terms never shown: %d", rp.Status)
 	}
 }
@@ -134,9 +134,9 @@ func heldWires(t *testing.T, a *lnode, room string, from, n int) [][]byte {
 	t.Helper()
 	var out [][]byte
 	for i := from; i < from+n; i++ {
-		missing := fmt.Sprintf("%032x", i+1)
+		missing := fmt.Sprintf("%064x", i+1)
 		e, err := core.NewEntry(a.key, core.EntryFields{Room: room, Seq: int64(5000 + i), Prev: missing,
-			Parents: []string{missing}, Kind: core.EntryAdd, Target: fmt.Sprintf("%064x", 7000+i), Name: "h", Created: *a.clock})
+			Parents: []string{missing}, Kind: core.EntryAdd, Target: fakeNode(7000 + i), TargetKey: testKeys(fakeNode(7000 + i)), Name: "h", Created: *a.clock})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -227,12 +227,12 @@ func TestProposeRefusesAdmissionWithoutAnInvite(t *testing.T) {
 		{Kind: core.EntryAdd, Target: b.id, Name: "b", Admin: true},
 		{Kind: core.EntryAdmin, Target: b.id, Name: "b"},
 	} {
-		if _, err := a.r.Propose(ctx, room, c); err == nil || err.Error() != ReasonNeedsInvite {
+		if _, err := proposeKnown(a.r, ctx, room, c); err == nil || err.Error() != ReasonNeedsInvite {
 			t.Fatalf("admission without an invite %+v: %v", c, err)
 		}
 	}
 	joinRoom(t, jn, a, b, room, RoleMember, false)
-	if _, err := a.r.Propose(ctx, room, Change{Kind: core.EntryAdmin, Target: b.id}); err != nil {
+	if _, err := proposeKnown(a.r, ctx, room, Change{Kind: core.EntryAdmin, Target: b.id}); err != nil {
 		t.Fatalf("promotion: %v", err)
 	}
 }
@@ -248,7 +248,7 @@ func TestJoinExpiryClockIsReadInsideTheWrite(t *testing.T) {
 	ctx := context.Background()
 	s := NewJoinServer(a.r)
 	tok := mustToken(t, a.invite(room, RoleMember, false))
-	rp := s.Handle(ctx, b.id, "x", []byte(fmt.Sprintf(`{"v":2,"op":"open","secret":%q,"name":"b"}`, tok.SecretText())))
+	rp := learnHandle(s, ctx, b, "x", []byte(fmt.Sprintf(`{"v":3,"op":"open",%s,"name":"b"}`, cred(tok, b.id))))
 	var p JoinAnswer
 	if err := jsonDecode(rp.Body, &p); err != nil || rp.Status != http.StatusOK {
 		t.Fatalf("open: %d", rp.Status)
@@ -261,8 +261,8 @@ func TestJoinExpiryClockIsReadInsideTheWrite(t *testing.T) {
 		}
 		return nil
 	}
-	rp = s.Handle(ctx, b.id, "x", []byte(fmt.Sprintf(`{"v":2,"op":"accept","secret":%q,"name":"b","terms":%q}`,
-		tok.SecretText(), terms)))
+	rp = learnHandle(s, ctx, b, "x", []byte(fmt.Sprintf(`{"v":3,"op":"accept",%s,"name":"b","terms":%q}`,
+		cred(tok, b.id), terms)))
 	testHook = nil
 	if rp.Status != http.StatusForbidden || !jsonHas(rp.Body, CodeExpired) {
 		t.Fatalf("accept that waited past the expiry: %d", rp.Status)
@@ -299,13 +299,13 @@ func TestJoinUnknownPollBudgetRefusesOnlyInvitesNotHeld(t *testing.T) {
 	b.accept(j, tok, 0)
 	s := jn.srv[a.r]
 	for i := 0; i < unknownPolls; i++ {
-		s.Handle(ctx, b.id, "x", []byte(fmt.Sprintf(`{"v":2,"op":"poll","invite":"%064x"}`, i+1)))
+		learnHandle(s, ctx, b, "x", []byte(fmt.Sprintf(`{"v":3,"op":"poll","invite":"%096x"}`, i+1)))
 	}
-	if rp := s.Handle(ctx, b.id, "x", []byte(fmt.Sprintf(`{"v":2,"op":"poll","invite":"%064x"}`, unknownPolls+1))); rp.Status != http.StatusTooManyRequests {
+	if rp := learnHandle(s, ctx, b, "x", []byte(fmt.Sprintf(`{"v":3,"op":"poll","invite":"%096x"}`, unknownPolls+1))); rp.Status != http.StatusTooManyRequests {
 		t.Fatalf("a poll naming an unknown invite while the budget is spent: %d", rp.Status)
 	}
 	h := secretHash(mustToken(t, tok).Secret)
-	if rp := s.Handle(ctx, b.id, "x", []byte(`{"v":2,"op":"poll","invite":"`+h+`"}`)); rp.Status != http.StatusAccepted {
+	if rp := learnHandle(s, ctx, b, "x", []byte(`{"v":3,"op":"poll","invite":"`+h+`"}`)); rp.Status != http.StatusAccepted {
 		t.Fatalf("a poll naming an invite held here while the budget is spent: %d", rp.Status)
 	}
 }
@@ -362,7 +362,7 @@ func TestJoinConcurrentAcceptsForTheLastRequestSlot(t *testing.T) {
 	room := a.create("team")
 	ctx := context.Background()
 	for i := 0; i < MaxPendingRequests-1; i++ {
-		if _, err := a.r.proposeAny(ctx, room, Change{Kind: core.EntryAdd, Target: fmt.Sprintf("%064x", i+1), Name: "m"}); err != nil {
+		if _, err := proposeAnyKnown(a.r, ctx, room, Change{Kind: core.EntryAdd, Target: fakeNode(i + 1), Name: "m"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -371,17 +371,17 @@ func TestJoinConcurrentAcceptsForTheLastRequestSlot(t *testing.T) {
 	var wg sync.WaitGroup
 	for i, n := range []*lnode{b, c} {
 		tok := mustToken(t, a.invite(room, RoleMember, false))
-		rp := s.Handle(ctx, n.id, "x", []byte(fmt.Sprintf(`{"v":2,"op":"open","secret":%q,"name":%q}`, tok.SecretText(), n.name)))
+		rp := learnHandle(s, ctx, n, "x", []byte(fmt.Sprintf(`{"v":3,"op":"open",%s,"name":%q}`, cred(tok, n.id), n.name)))
 		var p JoinAnswer
 		if err := jsonDecode(rp.Body, &p); err != nil {
 			t.Fatal(err)
 		}
-		body := fmt.Sprintf(`{"v":2,"op":"accept","secret":%q,"name":%q,"terms":%q}`, tok.SecretText(), n.name,
+		body := fmt.Sprintf(`{"v":3,"op":"accept",%s,"name":%q,"terms":%q}`, cred(tok, n.id), n.name,
 			previewID(answerToPreview(t, p)))
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			codes[i] = s.Handle(ctx, n.id, "x", []byte(body)).Status
+			codes[i] = learnHandle(s, ctx, n, "x", []byte(body)).Status
 		}()
 	}
 	wg.Wait()

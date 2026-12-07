@@ -46,7 +46,7 @@ func (h *stubPull) Serve(ctx context.Context, _ string, q *node.PullRequest) (*n
 
 var (
 	tRoom = "r_" + strings.Repeat("ab", 16)
-	tHead = strings.Repeat("1", 32)
+	tHead = strings.Repeat("1", 64)
 )
 
 func openingJSON(waitMS int64) []byte {
@@ -54,7 +54,7 @@ func openingJSON(waitMS int64) []byte {
 	if waitMS > 0 {
 		extra = fmt.Sprintf(`,"wait_ms":%d`, waitMS)
 	}
-	return []byte(fmt.Sprintf(`{"v":2,"room":%q,"sum":%q,"log":{"heads":[%q]}%s}`, tRoom, strings.Repeat("0", 64), tHead, extra))
+	return []byte(fmt.Sprintf(`{"v":3,"room":%q,"sum":%q,"log":{"heads":[%q]}%s}`, tRoom, strings.Repeat("0", 96), tHead, extra))
 }
 
 func wantPullError(t *testing.T, what string, status int, body []byte, h map[string][]string, code string) {
@@ -185,7 +185,11 @@ func TestOverTLSShuttingDownReleasesAHeldPullAtOnce(t *testing.T) {
 // [item 7] An address that accepts and then stalls costs one attempt:
 // the next one starts at the next address.
 func TestOverTLSAStalledFirstAddressGivesTheNextAttemptToTheSecond(t *testing.T) {
-	set(t, &pullTimeout, 300*time.Millisecond)
+	// The second attempt's whole pull, handshake included, must fit; the
+	// stalled handshake must outlast the first pull, or that pull moves on
+	// to the second address itself and nothing is shown.
+	set(t, &pullTimeout, atLeast(300*time.Millisecond, 20, linkTime(t)))
+	set(t, &pullTLSTimeout, max(pullTLSTimeout, 2*pullTimeout))
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
 	room := group(t, a, b)
 	stall, err := net.Listen("tcp", "127.0.0.1:0")
@@ -246,7 +250,7 @@ func TestOverTLSDialsToUnverifiedAddressesShareOneBudget(t *testing.T) {
 		b.book.Replace(peer, addrs, time.Now())
 	}
 	for _, p := range peers {
-		_, _ = b.cl.Pull(bg, p, &node.PullRequest{V: node.PullVersion, Room: tRoom, Sum: strings.Repeat("0", 64),
+		_, _ = b.cl.Pull(bg, p, &node.PullRequest{V: node.PullVersion, Room: tRoom, Sum: strings.Repeat("0", 96),
 			Log: node.PullLog{Heads: []string{tHead}}})
 	}
 	if n := accepted.Load(); n > 9 {

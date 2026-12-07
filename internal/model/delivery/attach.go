@@ -10,8 +10,8 @@ import (
 
 // Attachments (requirement L1). A message or a
 // replacement that has files carries in its signed header only a
-// commitment: the SHA-256 of a small salted manifest (Record.Manifest).
-// The manifest (salt, then name, size and SHA-256 of each file) and the
+// commitment: the SHA-384 of a small salted manifest (Record.Manifest).
+// The manifest (salt, then name, size and SHA-384 of each file) and the
 // files' bytes are content: they live beside the store, travel on the
 // file route on request, are served under exactly the text's permission
 // and are deleted with the text. FINDINGS.md, "Attachments", states the
@@ -99,7 +99,7 @@ const (
 type FileRef struct {
 	Name string
 	Size int
-	Hash string // SHA-256 of the bytes, hex
+	Hash string // SHA-384 of the bytes, hex
 }
 
 // FileMode is a machine's setting for the room's files (F9).
@@ -135,7 +135,7 @@ func parseManifest(data string) ([]FileRef, bool) {
 			return nil, false
 		}
 		n, err := strconv.Atoi(f[0])
-		if err != nil || n < 1 || n > MaxFileSize || len(f[1]) != 64 || seen[f[1]] ||
+		if err != nil || n < 1 || n > MaxFileSize || len(f[1]) != 96 || seen[f[1]] ||
 			f[2] == "" || len(f[2]) > 255 || strings.ContainsAny(f[2], "/\\") {
 			return nil, false
 		}
@@ -199,7 +199,7 @@ type stagedSend struct {
 	data    map[string]string // by hash: the bytes copied when the agent asked
 	replace RecordID          // for a replacement: the message
 	base    RecordID          // and its winning version when the agent asked
-	kept    []string          // hashes kept from that version ("sha256:")
+	kept    []string          // hashes kept from that version ("sha384:")
 }
 
 // wantJob is one want: bytes this machine asked a message's author to
@@ -899,7 +899,7 @@ func (w *World) SendFiles(id MachineID, agent string, msg Msg, paths ...string) 
 }
 
 // ReplaceWithFiles asks to replace one of this machine's messages with new
-// text and files. A path "sha256:<hash>" names a file the version being
+// text and files. A path "sha384:<hash>" names a file the version being
 // replaced lists, kept by listing it again (F8).
 func (w *World) ReplaceWithFiles(id MachineID, agent string, ref RecordID, text string, paths ...string) (int, error) {
 	return w.propose(id, agent, Msg{Body: text}, ref, paths)
@@ -925,7 +925,7 @@ func (w *World) propose(id MachineID, agent string, msg Msg, ref RecordID, paths
 	total := 0
 	for _, path := range paths {
 		var data, name string
-		if h, ok := strings.CutPrefix(path, "sha256:"); ok {
+		if h, ok := strings.CutPrefix(path, "sha384:"); ok {
 			t := m.get(ref)
 			if ref == "" || t == nil {
 				return 0, ErrNotHeld

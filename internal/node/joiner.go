@@ -7,10 +7,12 @@ package node
 // log through Receive. Before the accept is sent the approved preview is
 // recorded durably (the terms, the admin's full key, the room's local
 // generation), so a restart resumes polling and an invite is used once;
-// the secret is kept only in memory, between the preview and the accept.
+// the secret is kept only in memory, between the preview and the accept,
+// and never sent: open and accept carry a proof made with it (D78).
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -59,7 +61,7 @@ const (
 	// without a page that brought an entry this machine lacks. What
 	// earlier pages committed stays; nothing more is read.
 	ReasonJoinTooLong = "the admin machine's signed answer went past what one join reads " +
-		"(256 pages, 64 MiB, 15 minutes, or 2 minutes without an entry this machine lacks)"
+		"(256 pages, 256 MiB, 15 minutes, or 2 minutes without an entry this machine lacks)"
 )
 
 // maxJoinPending and maxJoinPendingBytes bound the entries a join keeps
@@ -69,7 +71,7 @@ const (
 // can lower them.
 var (
 	maxJoinPending      = 4 * MaxJoinEntries
-	maxJoinPendingBytes = 4 << 20
+	maxJoinPendingBytes = 16 << 20
 )
 
 // The bounds of one join's signed answer, whatever the admin machine
@@ -82,7 +84,7 @@ var (
 // (ReasonJoinTooLong). Variables so tests can lower them.
 var (
 	maxJoinPages  = 256
-	maxJoinBytes  = 64 << 20
+	maxJoinBytes  = 256 << 20
 	joinPagingMax = 15 * time.Minute
 	joinStallMax  = 2 * time.Minute
 )
@@ -169,9 +171,12 @@ type Preview struct {
 	History bool
 	// Member: this machine is a member already; role and history are
 	// what it has, and approval returns the log and changes nothing.
-	Member  bool
-	Admin   string // the admin's node id, checked against the token
-	Expires time.Time
+	Member bool
+	Admin  string // the admin's node id, checked against the token
+	// AdminName is the name the admin machine gave itself: display only,
+	// not part of ID, empty if it gave none or one that is not a label.
+	AdminName string
+	Expires   time.Time
 	// ID identifies everything above but State (previewID): JoinAccept
 	// takes it, so what is accepted is exactly what the person approved.
 	ID string
@@ -263,6 +268,17 @@ func (j *Joiner) call(ctx context.Context, addrs []string, check func(string) er
 	return rp, a, nil
 }
 
+// proof is what open and accept carry instead of the secret (PROTOCOL
+// 5.2): core.JoinProof for this machine and the admin the token names, in
+// hex. The transport sends nothing unless the server proves that key.
+func (j *Joiner) proof(tok core.Token) string {
+	p, err := core.JoinProof(tok.Secret, j.r.m.ID, hex.EncodeToString(tok.Fingerprint[:]))
+	if err != nil {
+		return ""
+	}
+	return hex.EncodeToString(p[:])
+}
+
 // fingerprintCheck accepts only the key the token names, and remembers it.
 func fingerprintCheck(tok core.Token, got *string) func(string) error {
 	return func(server string) error {
@@ -277,7 +293,7 @@ func fingerprintCheck(tok core.Token, got *string) func(string) error {
 
 // JoinPreview opens the invite in token: it checks the admin's key against
 // the token's fingerprint before sending anything (a mismatch stops with
-// ErrWrongKey), sends the secret, and returns the preview for a person to
+// ErrWrongKey), sends the invite id and a proof (never the secret), and returns the preview for a person to
 // confirm. The invite is now bound to this machine's key. An invite this
 // machine finished with is refused here (ErrInviteUsed); one it approved
 // and is still waiting on may be previewed again, but only on the terms
@@ -300,7 +316,7 @@ func (j *Joiner) JoinPreview(ctx context.Context, token string) (Preview, error)
 	}
 	recorded := err == nil
 	var server string
-	rp, a, err := j.call(ctx, tok.Addrs, fingerprintCheck(tok, &server), JoinRequest{Op: JoinOpen, Secret: tok.SecretText()})
+	rp, a, err := j.call(ctx, tok.Addrs, fingerprintCheck(tok, &server), JoinRequest{Op: JoinOpen, Invite: h, Proof: j.proof(tok)})
 	if err != nil {
 		return Preview{}, err
 	}
@@ -338,6 +354,7 @@ func recordPreview(rec store.Join) Preview {
 	p := Preview{State: JoinStatePreviewed, Room: rec.Room, Label: rec.Label, Create: rec.CreateID, Role: rec.Role,
 		History: rec.History, Member: rec.Member, Admin: rec.Admin, Expires: rec.Expires}
 	p.ID = previewID(p)
+	p.AdminName = rec.AdminName
 	return p
 }
 
@@ -361,6 +378,9 @@ func answerPreview(rp JoinReply, a JoinAnswer, server string) (Preview, error) {
 	p := Preview{State: JoinStatePreviewed, Room: a.Room.ID, Label: a.Room.Label, Create: a.Room.Create,
 		Role: a.Role, History: a.History, Member: a.Member, Admin: a.Admin, Expires: exp}
 	p.ID = previewID(p)
+	if core.ValidLabel(a.AdminName) {
+		p.AdminName = a.AdminName
+	}
 	return p, nil
 }
 
@@ -422,7 +442,7 @@ func (r *Rooms) unheld(room string, wires [][]byte) (out [][]byte, ids []string,
 }
 
 func validJoinRoom(r *JoinRoom) bool {
-	return r != nil && core.ValidRoom(r.ID) && len(r.Create) == 32 && isLowerHex(r.Create)
+	return r != nil && core.ValidRoom(r.ID) && len(r.Create) == core.IDHexLen && isLowerHex(r.Create)
 }
 
 // JoinAccept accepts the invite in token on the preview preview (its ID),
@@ -476,7 +496,7 @@ func (j *Joiner) JoinAccept(ctx context.Context, token, preview string, wait tim
 	}
 	now := j.r.m.now()
 	rec, _, err := j.r.m.st.AddJoin(ctx, store.Join{Invite: h, Room: p.Room, Label: p.Label, CreateID: p.Create,
-		Role: p.Role, History: p.History, Member: p.Member, Admin: p.Admin, Addrs: tok.Addrs, Gen: pv.gen,
+		Role: p.Role, History: p.History, Member: p.Member, Admin: p.Admin, AdminName: p.AdminName, Addrs: tok.Addrs, Gen: pv.gen,
 		Expires: p.Expires, Created: now})
 	switch {
 	case err != nil:
@@ -495,7 +515,7 @@ func (j *Joiner) JoinAccept(ctx context.Context, token, preview string, wait tim
 	var rp JoinReply
 	var a JoinAnswer
 	for try := 1; ; try++ {
-		rp, a, err = j.call(ctx, tok.Addrs, check, JoinRequest{Op: JoinAccept, Secret: tok.SecretText(), Terms: p.ID})
+		rp, a, err = j.call(ctx, tok.Addrs, check, JoinRequest{Op: JoinAccept, Invite: h, Proof: j.proof(tok), Terms: p.ID})
 		if err != nil {
 			return JoinOutcome{}, err // the record stays; JoinAccept again, or Resume, finds out
 		}

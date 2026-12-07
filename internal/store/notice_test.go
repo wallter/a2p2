@@ -1,11 +1,13 @@
 package store
 
 import (
-	"context"
+	"bytes"
 	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -48,73 +50,41 @@ func tables(t *testing.T, s *Store) []string {
 	return out
 }
 
-// TestMigrationTenRemovesTheV02DataAndTheNoticeIsShownOnceEver opens a real
-// schema-version-1 file holding v0.2 messages and rooms: migration 10
-// drops the v0.2 tables and rooms (the agents stay), the notice is due
-// once, and once shown never again, across a restart.
-func TestMigrationTenRemovesTheV02DataAndTheNoticeIsShownOnceEver(t *testing.T) {
-	ctx := context.Background()
-	for _, tc := range []struct {
-		name  string
-		strip string // v0.2 state removed before opening
-		due   bool
-	}{
-		{"messages and rooms", "", true},
-		{"rooms only", `DELETE FROM messages`, true},
-		{"messages only", `DELETE FROM members; DELETE FROM rooms`, true},
-		{"neither", `DELETE FROM messages; DELETE FROM members; DELETE FROM rooms`, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			path := loadV02(t)
-			if tc.strip != "" {
-				db, err := sql.Open("sqlite", fileURI(path))
-				if err != nil {
-					t.Fatal(err)
-				}
-				if _, err := db.Exec(tc.strip); err != nil {
-					t.Fatal(err)
-				}
-				db.Close()
-			}
-			s, err := Open(path) // migrates 1 -> current
+// TestADatabaseFromBeforeVersion3IsRefusedAndLeftAsItWas replaces the test
+// of migration 10: databases of a2p2 0.2 (a real schema-version-1 file)
+// and of 0.4 (the current schema without the version 3 application id)
+// are refused with ErrOldDatabase, byte for byte unchanged. A new
+// database is made, with no v0.2 data pending.
+func TestADatabaseFromBeforeVersion3IsRefusedAndLeftAsItWas(t *testing.T) {
+	v04 := func(t *testing.T) string {
+		path := filepath.Join(t.TempDir(), "a2p2.db")
+		s, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.db.Exec(`PRAGMA application_id = 0`); err != nil {
+			t.Fatal(err)
+		}
+		s.Close()
+		return path
+	}
+	for name, mk := range map[string]func(*testing.T) string{"0.2": loadV02, "0.4": v04} {
+		t.Run(name, func(t *testing.T) {
+			path := mk(t)
+			before, err := os.ReadFile(path)
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, gone := range []string{"messages", "deliveries", "marks", "members", "invites"} {
-				if slices.Contains(tables(t, s), gone) {
-					t.Fatalf("table %s is still there: %v", gone, tables(t, s))
-				}
-			}
-			var rooms, seq int
-			if err := s.db.QueryRow(`SELECT (SELECT COUNT(*) FROM rooms), (SELECT COUNT(*) FROM meta WHERE key = 'seq')`).Scan(&rooms, &seq); err != nil || rooms != 0 || seq != 0 {
-				t.Fatalf("v0.2 rooms %d, seq rows %d: %v", rooms, seq, err)
-			}
-			if as, err := s.Agents(ctx); err != nil || len(as) != 1 || as[0].ID != "claude-x@abababab" {
-				t.Fatalf("agents = %+v %v", as, err)
-			}
-			for i := 0; i < 2; i++ { // asking does not consume it
-				if p, err := s.V02Pending(ctx); err != nil || p != tc.due {
-					t.Fatalf("pending %d = %v, %v", i, p, err)
-				}
-			}
-			if !tc.due {
+			s, err := Open(path)
+			if err == nil {
 				s.Close()
-				return
+				t.Fatal("an old database was opened")
 			}
-			if first, err := s.V02Shown(ctx); err != nil || !first {
-				t.Fatalf("shown = %v, %v", first, err)
+			if !errors.Is(err, ErrOldDatabase) || !strings.Contains(err.Error(), "move the home aside") {
+				t.Fatalf("got %v", err)
 			}
-			if first, _ := s.V02Shown(ctx); first {
-				t.Fatal("shown twice")
-			}
-			s.Close()
-			s, err = Open(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer s.Close()
-			if p, _ := s.V02Pending(ctx); p {
-				t.Fatal("pending again after a restart")
+			if after, _ := os.ReadFile(path); !bytes.Equal(before, after) {
+				t.Fatal("the old database was changed")
 			}
 		})
 	}
@@ -123,10 +93,72 @@ func TestMigrationTenRemovesTheV02DataAndTheNoticeIsShownOnceEver(t *testing.T) 
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if p, _ := s.V02Pending(ctx); p {
-		t.Fatal("pending on a new database")
+	var removed int
+	if err := s.db.QueryRow(`SELECT count(*) FROM meta WHERE key = 'v02_removed'`).Scan(&removed); err != nil || removed != 0 {
+		t.Fatalf("migration 10 marked v0.2 rows removed on a new database: %d %v", removed, err)
 	}
 	if ts := tables(t, s); slices.Contains(ts, "messages") || !slices.Contains(ts, "agents") || !slices.Contains(ts, "meta") {
 		t.Fatalf("tables of a new database: %v", ts)
+	}
+}
+
+// TestALegacyDatabaseWhoseVersionIsOnlyInItsWALIsRefusedUnchanged: a
+// daemon of 0.4 or earlier that stopped before checkpointing leaves its
+// schema version only in the write-ahead log; the header says version 0.
+// Open still refuses it, and neither the database nor its log changes.
+func TestALegacyDatabaseWhoseVersionIsOnlyInItsWALIsRefusedUnchanged(t *testing.T) {
+	src := filepath.Join(t.TempDir(), "legacy.db")
+	db, err := sql.Open("sqlite", fileURI(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	for _, q := range []string{
+		`PRAGMA journal_mode = WAL`,
+		`PRAGMA wal_autocheckpoint = 0`,
+		`CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)`,
+		`CREATE TABLE rooms (id TEXT PRIMARY KEY)`,
+		`CREATE TABLE agents (label TEXT PRIMARY KEY)`,
+		`PRAGMA user_version = 16`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	// Copy the database and its log while the connection is open, as a
+	// crash would leave them: no checkpoint has run.
+	dir := t.TempDir()
+	path := filepath.Join(dir, "a2p2.db")
+	for _, sfx := range []string{"", "-wal"} {
+		b, err := os.ReadFile(src + sfx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path+sfx, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dbBefore, _ := os.ReadFile(path)
+	walBefore, _ := os.ReadFile(path + "-wal")
+	if len(dbBefore) < 100 || len(walBefore) == 0 {
+		t.Fatalf("setup: db %d bytes, wal %d bytes", len(dbBefore), len(walBefore))
+	}
+	if v := dbBefore[60:64]; !bytes.Equal(v, []byte{0, 0, 0, 0}) {
+		t.Fatalf("setup: the header already holds the version %x", v)
+	}
+	s, err := Open(path)
+	if err == nil {
+		s.Close()
+		t.Fatal("a legacy database with its version only in the WAL was opened")
+	}
+	if !errors.Is(err, ErrOldDatabase) {
+		t.Fatalf("got %v", err)
+	}
+	if after, _ := os.ReadFile(path); !bytes.Equal(dbBefore, after) {
+		t.Fatal("the database was changed")
+	}
+	if after, err := os.ReadFile(path + "-wal"); err != nil || !bytes.Equal(walBefore, after) {
+		t.Fatalf("the WAL was changed (%v)", err)
 	}
 }

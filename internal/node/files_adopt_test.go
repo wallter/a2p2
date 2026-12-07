@@ -14,7 +14,7 @@ func servedBy(t *testing.T, n *fnode, peer, room, msg, sha string) string {
 	t.Helper()
 	var out []byte
 	for {
-		fs, err := n.f.ServeGet(context.Background(), peer, FileGet{Room: room, Msg: msg, SHA256: sha, Offset: int64(len(out))})
+		fs, err := n.f.ServeGet(context.Background(), peer, FileGet{Room: room, Msg: msg, SHA384: sha, Offset: int64(len(out))})
 		if err != nil || fs.Body == nil {
 			return string(out)
 		}
@@ -41,7 +41,7 @@ func TestAFilePlantedAtTheBlobPathIsNeverTakenForTheBlob(t *testing.T) {
 	room := fileRoom(t, a, b)
 	data := "the verified bytes"
 	msg, res := a.sendFiles(room, "alice", "x", writeSource(t, "x.txt", data))
-	sha := res.Files[0].SHA256
+	sha := res.Files[0].SHA384
 	b.pullAll(room, a)
 	b.tickFiles()
 	b.inbox(room, "agent-b")

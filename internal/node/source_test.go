@@ -53,22 +53,22 @@ func TestUnknownHashPollsFromOneSlash64DoNotRefuseOtherJoiners(t *testing.T) {
 	s := jn.srv[a.r]
 	for i := 0; i < 5000; i++ {
 		src := fmt.Sprintf("[2001:db8:1:2::%x]:7423", i+1)
-		s.Handle(ctx, b.id, src, []byte(fmt.Sprintf(`{"v":2,"op":"poll","invite":"%064x"}`, i+1)))
+		learnHandle(s, ctx, b, src, []byte(fmt.Sprintf(`{"v":3,"op":"poll","invite":"%096x"}`, i+1)))
 	}
-	unknown := []byte(fmt.Sprintf(`{"v":2,"op":"poll","invite":"%064x"}`, 99999))
-	if rp := s.Handle(ctx, b.id, "[2001:db8:1:2::ffff]:7423", unknown); rp.Status != http.StatusTooManyRequests {
+	unknown := []byte(fmt.Sprintf(`{"v":3,"op":"poll","invite":"%096x"}`, 99999))
+	if rp := learnHandle(s, ctx, b, "[2001:db8:1:2::ffff]:7423", unknown); rp.Status != http.StatusTooManyRequests {
 		t.Fatalf("the /64 that spent its budget: %d", rp.Status)
 	}
-	poll := []byte(`{"v":2,"op":"poll","invite":"` + secretHash(mustToken(t, tok).Secret) + `"}`)
+	poll := []byte(`{"v":3,"op":"poll","invite":"` + secretHash(mustToken(t, tok).Secret) + `"}`)
 	for _, src := range []string{"198.51.100.9:7423", "[2001:db8:9::1]:7423"} {
-		if rp := s.Handle(ctx, b.id, src, poll); rp.Status != http.StatusAccepted || !strings.Contains(string(rp.Body), JoinStateAccepted) {
+		if rp := learnHandle(s, ctx, b, src, poll); rp.Status != http.StatusAccepted || !strings.Contains(string(rp.Body), JoinStateAccepted) {
 			t.Fatalf("an honest resume by hash from %s: %d %s", src, rp.Status, rp.Body)
 		}
 	}
 	// An honest resume is charged nothing: one source resumes more often
 	// than the budget of polls naming unknown invites.
 	for i := 0; i <= unknownPolls; i++ {
-		if rp := s.Handle(ctx, b.id, "198.51.100.10:7423", poll); rp.Status != http.StatusAccepted {
+		if rp := learnHandle(s, ctx, b, "198.51.100.10:7423", poll); rp.Status != http.StatusAccepted {
 			t.Fatalf("resume %d by hash: %d", i, rp.Status)
 		}
 	}
@@ -92,10 +92,10 @@ func TestAResumeByHashFromASlash64ThatSpentItsUnknownBudgetIsAnswered(t *testing
 	b.accept(j, tok, 0)
 	s := jn.srv[a.r]
 	for i := 0; i <= unknownPolls; i++ {
-		s.Handle(ctx, b.id, "[2001:db8:1:2::1]:7423", []byte(fmt.Sprintf(`{"v":2,"op":"poll","invite":"%064x"}`, i+1)))
+		learnHandle(s, ctx, b, "[2001:db8:1:2::1]:7423", []byte(fmt.Sprintf(`{"v":3,"op":"poll","invite":"%096x"}`, i+1)))
 	}
-	poll := []byte(`{"v":2,"op":"poll","invite":"` + secretHash(mustToken(t, tok).Secret) + `"}`)
-	if rp := s.Handle(ctx, b.id, "[2001:db8:1:2::2]:7423", poll); rp.Status != http.StatusAccepted {
+	poll := []byte(`{"v":3,"op":"poll","invite":"` + secretHash(mustToken(t, tok).Secret) + `"}`)
+	if rp := learnHandle(s, ctx, b, "[2001:db8:1:2::2]:7423", poll); rp.Status != http.StatusAccepted {
 		t.Fatalf("a resume by hash from the /64 that spent its budget: %d %s", rp.Status, rp.Body)
 	}
 }
@@ -129,7 +129,7 @@ func TestUnknownHashPollsInFlightTogetherSpendNoMoreThanTheBudget(t *testing.T) 
 	codes := map[int]int{}
 	for i := 0; i < n; i++ {
 		wg.Go(func() {
-			rp := s.Handle(context.Background(), b.id, "198.51.100.7:4000", []byte(fmt.Sprintf(`{"v":2,"op":"poll","invite":"%064x"}`, i+1)))
+			rp := learnHandle(s, context.Background(), b, "198.51.100.7:4000", []byte(fmt.Sprintf(`{"v":3,"op":"poll","invite":"%096x"}`, i+1)))
 			mu.Lock()
 			codes[rp.Status]++
 			mu.Unlock()
@@ -159,13 +159,13 @@ func TestAnAcceptAnswered429IsSentAgainAfterTheStatedDelay(t *testing.T) {
 	jn.mu.Lock()
 	s := jn.srv[a.r]
 	jn.mu.Unlock()
-	open := []byte(`{"v":2,"op":"open","name":"b","secret":"` + mustToken(t, tok).SecretText() + `"}`)
+	open := []byte(`{"v":3,"op":"open","name":"b",` + cred(mustToken(t, tok), b.id) + `}`)
 	for i := 1; i < OpensPerMinute; i++ { // the preview spent one
-		if rp := s.Handle(ctx, b.id, "src-b", open); rp.Status != http.StatusOK {
+		if rp := learnHandle(s, ctx, b, "src-b", open); rp.Status != http.StatusOK {
 			t.Fatalf("open %d: %d %s", i, rp.Status, rp.Body)
 		}
 	}
-	if rp := s.Handle(ctx, b.id, "src-b", open); rp.Status != http.StatusTooManyRequests {
+	if rp := learnHandle(s, ctx, b, "src-b", open); rp.Status != http.StatusTooManyRequests {
 		t.Fatalf("the key's budget is not spent: %d", rp.Status)
 	}
 	start := *clock

@@ -96,6 +96,9 @@ publish that commit untested. Do not tag by hand.
    `compatReleases` in `internal/node/release_compat_test.go`. It runs a
    generator with the tag's own code, in a copy of its source, and starts
    no daemon. It replaces the directory only with a complete new set.
+   (Since wire version 3 the test checks that every release before it is
+   refused cleanly, D75. The first release made by version 3 code needs the
+   old open-and-replay test again, for the schema that release writes.)
 6. For a release candidate (wire protocol or database changes only), do
    steps 3 to 5 with `vX.Y.Z-rc.N`, try the binaries, then tag the final
    version on the same commit: its stamp still holds.

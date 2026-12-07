@@ -93,6 +93,9 @@ func hookAt(point string) error {
 // Rooms holds the membership of every room with a log on this machine.
 type Rooms struct {
 	m *Machine
+	// lmu guards learned, the keys given to LearnKey (tests and tools; no peer).
+	lmu     sync.Mutex
+	learned core.KeySet
 	// mu serialises every change to membership, every decision on a
 	// request and every record placed through ReceiveRecord, so that what
 	// a room's machine decided and what the store holds never diverge.
@@ -280,14 +283,19 @@ func (r *Rooms) load(ctx context.Context, lr store.LogRoom) (*roomLog, error) {
 	}
 	rl := &roomLog{id: lr.ID, label: lr.Label, createID: lr.CreateID, gen: lr.Gen,
 		ents: map[string]*core.VerifiedEntry{}, state: map[string]store.LogRow{}}
-	for _, row := range rows {
+	parsed := make([]*core.Entry, len(rows))
+	for i, row := range rows {
 		// Checked on receipt already: only its form and signature now, so
 		// that a stricter receipt rule does not reject a stored log.
 		e, err := core.StoredEntryFromParts(row.Header, row.Sig)
 		if err != nil {
 			return nil, faultf("stored entry %s does not parse: %s", short(row.ID), refusalCode(err))
 		}
-		v, err := e.Verified()
+		parsed[i] = e
+	}
+	keys := r.keysOf(nil, parsed...)
+	for i, row := range rows {
+		v, err := parsed[i].Verified(keys)
 		if err != nil {
 			return nil, faultf("stored entry %s does not verify", short(row.ID))
 		}
@@ -565,7 +573,7 @@ func (r *Rooms) CreateRoom(ctx context.Context, label string) (string, error) {
 	if err != nil {
 		return "", userErr("cannot create the room: %v", err)
 	}
-	v, err := e.Verified()
+	v, err := e.Verified(nil) // a create entry carries its own key
 	if err != nil {
 		return "", err
 	}
@@ -596,7 +604,7 @@ func (r *Rooms) PinRoom(ctx context.Context, createWire []byte) (string, error) 
 	if e.Fields().Kind != core.EntryCreate {
 		return "", userErr("not a create entry")
 	}
-	v, err := e.Verified()
+	v, err := e.Verified(nil) // a create entry carries its own key
 	if err != nil {
 		return "", userErr("create entry: %s", CodeBadSignature)
 	}
@@ -680,7 +688,7 @@ func (r *Rooms) receiveJoin(ctx context.Context, room string, gen int64, server 
 		return r.ingest(ctx, rl, gen, wires, nil) // a room this join pinned, not yet joined: as Receive
 	}
 	was := slices.Contains(rl.st.Members, server)
-	commit := func(ctx context.Context, b *store.LogBatch, st members.State, _ func(string) *core.VerifiedEntry) (int64, error) {
+	commit := func(ctx context.Context, b *store.LogBatch, st members.State, _ func(string) *core.VerifiedEntry, _ core.Keys) (int64, error) {
 		if !was && !slices.Contains(st.Members, server) {
 			return 0, errServerNotMember
 		}
@@ -710,7 +718,7 @@ func (r *Rooms) pinJoin(ctx context.Context, createWire []byte, invite string, g
 	if err != nil || e.Fields().Kind != core.EntryCreate {
 		return 0, userErr("bad create entry")
 	}
-	v, err := e.Verified()
+	v, err := e.Verified(nil) // a create entry carries its own key
 	if err != nil {
 		return 0, userErr("create entry: %s", CodeBadSignature)
 	}
@@ -995,10 +1003,12 @@ func (r *Rooms) ingest(ctx context.Context, rl *roomLog, gen int64, wires [][]by
 
 // commitFn writes a decided batch (nil when no kept entry changed) together
 // with whatever else its caller writes in the same transaction (the pull
-// exchange: an offer or a page, and an observation). st and look are the
-// room's membership as the batch leaves it. It returns the batch number
-// the store gave. An error writes nothing and leaves the room as it was.
-type commitFn func(ctx context.Context, b *store.LogBatch, st members.State, look func(string) *core.VerifiedEntry) (int64, error)
+// exchange: an offer or a page, and an observation). st, look and keys are
+// the room's membership, entries and entry-carried keys as the batch
+// leaves it: a record by an author whose grant is in b verifies under
+// keys. It returns the batch number the store gave. An error writes
+// nothing and leaves the room as it was.
+type commitFn func(ctx context.Context, b *store.LogBatch, st members.State, look func(string) *core.VerifiedEntry, keys core.Keys) (int64, error)
 
 // ingestWith is ingest with the store write done by commit, if not nil.
 func (r *Rooms) ingestWith(ctx context.Context, rl *roomLog, gen int64, wires [][]byte, done *completion, commit commitFn) ([]EntryResult, error) {
@@ -1006,8 +1016,15 @@ func (r *Rooms) ingestWith(ctx context.Context, rl *roomLog, gen int64, wires []
 	idx := make([]string, len(wires)) // the verified entry of each wire
 	var fresh []*core.VerifiedEntry
 	seen := map[string]bool{}
+	// Parsed once: the entries, and why each that failed did.
+	parsed := make([]*core.Entry, len(wires))
+	perr := make([]error, len(wires))
 	for i, w := range wires {
-		e, err := core.ParseEntry(w)
+		parsed[i], perr[i] = core.ParseEntry(w)
+	}
+	keys := r.keysOf(rl, parsed...)
+	for i := range wires {
+		e, err := parsed[i], perr[i]
 		if err != nil {
 			out[i] = EntryResult{Disposition: members.Invalid, Reason: refusalCode(err)}
 			continue
@@ -1022,9 +1039,9 @@ func (r *Rooms) ingestWith(ctx context.Context, rl *roomLog, gen int64, wires []
 			out[i].Disposition, out[i].Reason = members.Invalid, CodeSecondCreate
 			continue
 		}
-		v, err := e.Verified()
+		v, err := e.Verified(keys)
 		if err != nil {
-			out[i].Disposition, out[i].Reason = members.Invalid, CodeBadSignature
+			out[i].Disposition, out[i].Reason = members.Invalid, refusalCodeOr(err, CodeBadSignature)
 			continue
 		}
 		idx[i] = v.ID()
@@ -1033,7 +1050,37 @@ func (r *Rooms) ingestWith(ctx context.Context, rl *roomLog, gen int64, wires []
 		}
 		seen[v.ID()] = true
 	}
+	// keyless are the fresh entries whose author's key neither the stored
+	// log nor another fresh entry carries (its only carrier was refused on
+	// arrival): this batch can never keep them, so they are reported
+	// unknown_key and left out before anything is decided. A batch of
+	// nothing else takes the path of a batch with nothing new: no replay
+	// of the room under the lock.
+	have := core.KeySet{}
+	have.Add(r.m.key.Public())
+	for _, e := range rl.ents {
+		have.Add(e.Key())
+	}
+	for _, v := range fresh {
+		have.Add(v.Key())
+	}
+	keyless := map[string]bool{}
+	keyed := fresh[:0:0]
+	for _, v := range fresh {
+		if v.Fields().Kind != core.EntryCreate && have.Lookup(v.Author()) == nil {
+			keyless[v.ID()] = true
+		} else {
+			keyed = append(keyed, v)
+		}
+	}
+	fresh = keyed
+	unkeyedResult := func(id string) members.Result {
+		return members.Result{ID: id, Disposition: members.Dropped, Reason: core.CodeUnknownKey}
+	}
 	final := map[string]members.Result{}
+	for id := range keyless {
+		final[id] = unkeyedResult(id)
+	}
 	fill := func() {
 		for i, id := range idx {
 			switch x, ok := final[id]; {
@@ -1050,9 +1097,9 @@ func (r *Rooms) ingestWith(ctx context.Context, rl *roomLog, gen int64, wires []
 		}
 	}
 	if len(fresh) == 0 {
-		fill() // nothing new: nothing to decide or write
+		fill() // nothing new that could be kept: nothing to decide or write
 		if commit != nil {
-			if _, err := commit(ctx, nil, rl.st, rl.lookup(nil)); err != nil {
+			if _, err := commit(ctx, nil, rl.st, rl.lookup(nil), r.keysOf(rl)); err != nil {
 				return nil, err
 			}
 		}
@@ -1061,6 +1108,11 @@ func (r *Rooms) ingestWith(ctx context.Context, rl *roomLog, gen int64, wires []
 	}
 
 	excluded := map[string]bool{}
+	// deferred are entries whose author's key the log the batch leaves
+	// would not carry (unkeyed): not kept, so a start never meets an entry
+	// it cannot verify. One of the batch may be received again once its
+	// key is held; one kept before leaves the log, as a dropped entry does.
+	deferred := map[string]bool{}
 	for {
 		var batch []*core.VerifiedEntry
 		for _, v := range fresh {
@@ -1074,6 +1126,9 @@ func (r *Rooms) ingestWith(ctx context.Context, rl *roomLog, gen int64, wires []
 				final[x.ID] = x
 			}
 		}
+		for id := range deferred {
+			final[id] = unkeyedResult(id)
+		}
 		settled, err := r.settleDrops(rl, batch, final)
 		if err != nil {
 			r.restore(rl)
@@ -1082,6 +1137,9 @@ func (r *Rooms) ingestWith(ctx context.Context, rl *roomLog, gen int64, wires []
 		final = settled
 		for id := range excluded {
 			final[id] = members.Result{ID: id, Disposition: members.Dropped, Reason: ReasonOverLimit}
+		}
+		for id := range keyless {
+			final[id] = unkeyedResult(id)
 		}
 		if over := r.overBounds(rl, batch, final); len(over) > 0 {
 			// Undo and decide the batch again without them.
@@ -1094,11 +1152,22 @@ func (r *Rooms) ingestWith(ctx context.Context, rl *roomLog, gen int64, wires []
 			}
 			continue
 		}
+		if orphans := r.unkeyed(rl, batch, final, r.retainedKeys(rl, batch, final)); len(orphans) > 0 {
+			// Decide the batch again with them out of the log.
+			r.restore(rl)
+			if r.rooms[rl.id] != rl {
+				return nil, errors.New("room could not be restored")
+			}
+			for _, id := range orphans {
+				deferred[id] = true
+			}
+			continue
+		}
 		b, publish, err := r.stage(ctx, rl, gen, batch, final, done)
 		if err == nil && b == nil {
 			fill() // decided, but nothing kept changed: the machine is as the store
 			if commit != nil {
-				if _, err := commit(ctx, nil, rl.st, rl.lookup(nil)); err != nil {
+				if _, err := commit(ctx, nil, rl.st, rl.lookup(nil), r.keysOf(rl)); err != nil {
 					return nil, err
 				}
 			}
@@ -1121,7 +1190,7 @@ func (r *Rooms) ingestWith(ctx context.Context, rl *roomLog, gen int64, wires []
 			for _, v := range batch {
 				byID[v.ID()] = v
 			}
-			n, err = commit(ctx, b, rl.mach.State(), rl.lookup(byID))
+			n, err = commit(ctx, b, rl.mach.State(), rl.lookup(byID), r.stagedKeys(rl, b, byID))
 		default:
 			n, err = r.m.st.ApplyLog(ctx, *b)
 		}
@@ -1195,14 +1264,17 @@ func (r *Rooms) overBounds(rl *roomLog, batch []*core.VerifiedEntry, final map[s
 	return over
 }
 
+// keptDisposition says whether an entry so decided is stored in the log.
+func keptDisposition(d members.Disposition) bool {
+	return d == members.Accepted || d == members.Held || d == members.Refused || d == members.Invalid
+}
+
 // stage works out what a decided batch writes, and returns the batch and
 // the function that publishes it to rl once committed; a nil batch means
 // nothing kept changed.
 func (r *Rooms) stage(ctx context.Context, rl *roomLog, gen int64, batch []*core.VerifiedEntry,
 	final map[string]members.Result, done *completion) (*store.LogBatch, func(int64), error) {
-	kept := func(d members.Disposition) bool {
-		return d == members.Accepted || d == members.Held || d == members.Refused || d == members.Invalid
-	}
+	kept := keptDisposition
 	b := &store.LogBatch{Room: rl.id, Gen: gen, Now: r.m.now()}
 	byID := map[string]*core.VerifiedEntry{}
 	fresh := map[string]int{} // position in this batch, for raise's order

@@ -661,7 +661,7 @@ func TestInboxEntriesAreCompact(t *testing.T) {
 			t.Errorf("entry has %s: %s", k, out)
 		}
 	}
-	if strings.Count(out, id) != 1 || strings.Contains(out, "\n ") || len(out) > 420 { // 400 before the seen token (D76)
+	if strings.Count(out, id) != 1 || strings.Contains(out, "\n ") || len(out) > 452 { // 400 at v2; +32 for v3 ids, +20 for the seen token (D76)
 		t.Errorf("%d bytes: %s", len(out), out)
 	}
 	t.Logf("one entry: %d bytes", len(out))

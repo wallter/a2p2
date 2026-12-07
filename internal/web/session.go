@@ -2,7 +2,7 @@ package web
 
 import (
 	"crypto/rand"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"log/slog"
 	"net/http"
@@ -73,7 +73,7 @@ func random(n int) string {
 }
 
 func hashOf(s string) string {
-	h := sha256.Sum256([]byte(s))
+	h := sha512.Sum384([]byte(s))
 	return hex.EncodeToString(h[:])
 }
 

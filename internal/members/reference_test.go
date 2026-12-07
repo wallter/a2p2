@@ -6,7 +6,7 @@ package members
 // It is the rule text in its most direct form.
 
 import (
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"reflect"
 	"sort"
@@ -331,8 +331,8 @@ func (rs *refResolver) resolve(ids []string) *State {
 	for _, k := range groupOrder {
 		vs := groups[k]
 		target := rs.e[vs[0]].Target
-		sum := sha256.Sum256([]byte(k))
-		ev := &refRemovalEvent{key: "r" + hex.EncodeToString(sum[:8]), target: target, admin: true, votes: vs, kept: map[string]bool{}, forkKey: k}
+		sum := sha512.Sum384([]byte(k))
+		ev := &refRemovalEvent{key: "r" + hex.EncodeToString(sum[:32]), target: target, admin: true, votes: vs, kept: map[string]bool{}, forkKey: k}
 		if !refEvQuorum(rs, ev, vs, thr, forkFrom(k) > 0) {
 			for _, v := range vs {
 				st.Effects[v] = Effect{Reason: ReasonNeedsSecond}

@@ -7,7 +7,7 @@ import "github.com/wallter/a2p2/internal/store"
 
 // EntryFile is one file of a version shown (PROTOCOL 10.6).
 type EntryFile struct {
-	SHA256 string `json:"sha256"`
+	SHA384 string `json:"sha384"`
 	Name   string `json:"name"`
 	Size   int64  `json:"size"`
 	Type   string `json:"type,omitempty"`
@@ -61,7 +61,7 @@ func (v *roomView) fileState(e *Entry, ver *rec) {
 		return
 	}
 	for _, it := range items {
-		ef := EntryFile{SHA256: it.SHA256, Name: it.Name, Size: it.Size, Type: it.Type, State: itemState(v.rd, v.room, e.ID, it.SHA256)}
+		ef := EntryFile{SHA384: it.SHA384, Name: it.Name, Size: it.Size, Type: it.Type, State: itemState(v.rd, v.room, e.ID, it.SHA384)}
 		e.Files = append(e.Files, ef)
 	}
 }

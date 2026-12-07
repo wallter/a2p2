@@ -21,7 +21,7 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -740,7 +740,7 @@ type FileOut struct {
 	Visible  float64 `json:"visible_secs"`   // from the approval to the message in the receiver's inbox
 	Fetched  float64 `json:"fetched_secs"`   // from the approval to a verified copy on the receiver
 	Rate     float64 `json:"mb_per_s"`       // size / fetched, MB = 1e6 bytes
-	Verified bool    `json:"verified"`       // the copy's SHA-256 checked here as well
+	Verified bool    `json:"verified"`       // the copy's SHA-384 checked here as well
 	State    string  `json:"state"`
 	Fetches  int     `json:"fetch_calls"`
 	TimedOut bool    `json:"timed_out"`
@@ -802,11 +802,11 @@ func sendFile() (any, error) {
 		return out, nil
 	}
 	out.Visible = a.at.Sub(tc).Seconds()
-	sha := q.Files[0].SHA256
+	sha := q.Files[0].SHA384
 	for time.Now().Before(deadline) {
 		wait := min(time.Until(deadline), 120*time.Second)
 		out.Fetches++
-		fr, err := call[localapi.FetchResp](to.fresh(), "fetch", localapi.FetchReq{Agent: to.Agent, Room: sp.Room, SHA256: sha,
+		fr, err := call[localapi.FetchResp](to.fresh(), "fetch", localapi.FetchReq{Agent: to.Agent, Room: sp.Room, SHA384: sha,
 			Message: a.id, WaitMS: wait.Milliseconds()})
 		if err != nil {
 			out.State = err.Error()
@@ -820,7 +820,7 @@ func sendFile() (any, error) {
 			// The path is the receiver's, under its home (/a2p2).
 			local := filepath.Join(to.Home, strings.TrimPrefix(fr.Path, "/a2p2/"))
 			if f, err := os.Open(local); err == nil {
-				h := sha256.New()
+				h := sha512.New384()
 				_, _ = io.Copy(h, f)
 				f.Close()
 				out.Verified = hex.EncodeToString(h.Sum(nil)) == sha

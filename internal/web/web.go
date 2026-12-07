@@ -8,7 +8,7 @@ package web
 
 import (
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"embed"
 	"encoding/hex"
 	"encoding/json"
@@ -64,7 +64,6 @@ func Handler(s *node.Surface, ss *Sessions) http.Handler {
 	mux.HandleFunc("POST /api/seen", sv.api(sv.seen))
 	mux.HandleFunc("POST /api/ack", sv.api(sv.ack))
 	mux.HandleFunc("POST /api/confirm", sv.api(sv.confirm))
-	mux.HandleFunc("POST /api/notice-shown", sv.api(sv.noticeShown))
 	mux.HandleFunc("GET /api/file", sv.raw(sv.file))
 	mux.HandleFunc("POST /api/room-files", sv.api(sv.roomFiles))
 	return sv.guard(mux)
@@ -209,11 +208,10 @@ func entries(es []node.Entry, err error) (any, error) {
 // and the questions waiting for the person are read without marking
 // anything seen, and without keeping a receipt: the page polls this in
 // the background and before each change, and may not draw what it gets
-// (seen keeps the receipts of what it drew). A one-time notice comes back
-// until the page reports it drew it (notice-shown).
+// (seen keeps the receipts of what it drew).
 func (sv *server) state(r *http.Request) (any, error) {
 	ctx := r.Context()
-	st, err := sv.s.Status(ctx, true)
+	st, err := sv.s.Status(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -255,11 +253,6 @@ func (sv *server) state(r *http.Request) (any, error) {
 	}
 	out["questions"] = asked
 	return out, nil
-}
-
-// noticeShown records that the page drew the one-time notice.
-func (sv *server) noticeShown(r *http.Request) (any, error) {
-	return map[string]any{}, sv.s.NoticeShown(r.Context())
 }
 
 func (sv *server) history(r *http.Request) (any, error) {
@@ -438,7 +431,7 @@ const fileWait = 10 * time.Second
 // sanitised. Any other state is answered 409 with the fetch's JSON
 // (localapi.FetchResp without a path), so the page can say why. What is
 // served is a private snapshot of the copy (snapshot), checked against the
-// file's size and SHA-256 before a byte is sent, since a copy under files/
+// file's size and SHA-384 before a byte is sent, since a copy under files/
 // is one a person or program may change; a copy that fails is answered 404.
 func (sv *server) file(w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
@@ -487,7 +480,7 @@ var fileHook = func(stage, path string) {}
 // opened once, without following a link and without blocking on a FIFO;
 // it must be a regular file of exactly size bytes (checked on the open
 // handle); at most size+1 bytes are copied into a new private file made by
-// create, while they are hashed. Only a copy of size bytes whose SHA-256
+// create, while they are hashed. Only a copy of size bytes whose SHA-384
 // is sha is returned, rewound; anything else is removed. Since the bytes
 // served are the snapshot's, a change to path after this cannot reach the
 // response. A snapshot never outlives the next start: create puts it
@@ -507,7 +500,7 @@ func snapshot(path string, size int64, sha string, create func() (*os.File, erro
 	if err != nil {
 		return nil, 0, false
 	}
-	h := sha256.New()
+	h := sha512.New384()
 	n, err := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(f, size+1))
 	if err == nil && n == size && hex.EncodeToString(h.Sum(nil)) == sha {
 		if _, err = tmp.Seek(0, io.SeekStart); err == nil {

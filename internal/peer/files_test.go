@@ -2,9 +2,6 @@ package peer
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
-	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -73,7 +70,7 @@ func sendFile(t *testing.T, p *pm, f *node.Files, room, name, data string) (stri
 	if err != nil || c.State != store.RequestApproved {
 		t.Fatalf("%+v %v", c, err)
 	}
-	return c.Entry, res.Files[0].SHA256
+	return c.Entry, res.Files[0].SHA384
 }
 
 func showAll(t *testing.T, p *pm, room string) {
@@ -101,7 +98,7 @@ func TestTheFileRouteServesAndResumesOverPinnedTLS(t *testing.T) {
 	b.mustPull(room, a, node.PullOpts{})
 	bf.Tick(bg)
 	showAll(t, b, room)
-	r, err := bf.Fetch(bg, node.FetchOpts{Agent: b.agent, Room: room, SHA256: sha, Wait: 10 * time.Second})
+	r, err := bf.Fetch(bg, node.FetchOpts{Agent: b.agent, Room: room, SHA384: sha, Wait: 10 * time.Second})
 	if err != nil || r.State != node.FetchHere || r.Message != msg {
 		t.Fatalf("fetch %+v %v", r, err)
 	}
@@ -123,13 +120,13 @@ func TestAnAuthorThatTakesNoConnectionsUploadsWhatItsPullAnswerWants(t *testing.
 	a.mustPull(room, b, node.PullOpts{})
 	af.Wait()
 	showAll(t, b, room)
-	r, err := bf.Fetch(bg, node.FetchOpts{Agent: b.agent, Room: room, SHA256: sha, Wait: time.Second})
+	r, err := bf.Fetch(bg, node.FetchOpts{Agent: b.agent, Room: room, SHA384: sha, Wait: time.Second})
 	if err != nil || r.State != node.FetchComing {
 		t.Fatalf("first fetch %+v %v", r, err)
 	}
 	a.mustPull(room, b, node.PullOpts{})
 	af.Wait()
-	r, err = bf.Fetch(bg, node.FetchOpts{Agent: b.agent, Room: room, SHA256: sha, Wait: time.Second})
+	r, err = bf.Fetch(bg, node.FetchOpts{Agent: b.agent, Room: room, SHA384: sha, Wait: time.Second})
 	if err != nil || r.State != node.FetchHere || r.Message != msg {
 		t.Fatalf("second fetch %+v %v", r, err)
 	}
@@ -138,21 +135,7 @@ func TestAnAuthorThatTakesNoConnectionsUploadsWhatItsPullAnswerWants(t *testing.
 // rawFile sends one request on the file route as from, over pinned TLS.
 func rawFile(t *testing.T, from *Identity, to *pm, method, path, rng string) (int, string, []byte) {
 	t.Helper()
-	cert, err := selfSigned(from)
-	if err != nil {
-		t.Fatal(err)
-	}
-	protos := new(http.Protocols)
-	protos.SetHTTP2(true)
-	tr := &http.Transport{Protocols: protos, TLSClientConfig: &tls.Config{
-		MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}, InsecureSkipVerify: true,
-		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
-			got, err := certNode(raw)
-			if err == nil && got != to.node() {
-				err = errors.New("wrong key")
-			}
-			return err
-		}}}
+	tr := linkClient(t, from, true).Transport.(*http.Transport)
 	defer tr.CloseIdleConnections()
 	req, err := http.NewRequestWithContext(bg, method, "https://"+to.addr+path, nil)
 	if err != nil {
@@ -191,9 +174,9 @@ func TestEveryNotHeldAnswerOnTheWireIsTheSameBytes(t *testing.T) {
 	}
 	want := ans{404, "application/json", `{"error":"not_held"}`}
 	paths := map[string]string{
-		"unknown hash":    filePathOf(room, msg, strings.Repeat("e", 64)),
-		"unknown message": filePathOf(room, strings.Repeat("1", 32), sha),
-		"malformed":       pathFileV2 + room + "/" + msg,
+		"unknown hash":    filePathOf(room, msg, strings.Repeat("e", 96)),
+		"unknown message": filePathOf(room, strings.Repeat("1", 64), sha),
+		"malformed":       pathFileV3 + room + "/" + msg,
 		"upper hex":       filePathOf(room, msg, strings.ToUpper(sha)),
 	}
 	start := time.Now()

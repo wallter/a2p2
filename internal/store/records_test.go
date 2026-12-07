@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"database/sql"
 	"errors"
@@ -21,13 +20,13 @@ const testRoom = "r_00112233445566778899aabbccddeeff"
 
 var t0 = time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
 
-func testKey(name string) ed25519.PrivateKey {
+func testKey(name string) *core.PrivateKey {
 	seed := sha256.Sum256([]byte("store test key " + name))
-	return ed25519.NewKeyFromSeed(seed[:])
+	return derive(seed[:])
 }
 
-func nodeOf(k ed25519.PrivateKey) string {
-	return fmt.Sprintf("%x", []byte(k.Public().(ed25519.PublicKey)))
+func nodeOf(k *core.PrivateKey) string {
+	return k.NodeID()
 }
 
 func openTest(t *testing.T) (*Store, string) {
@@ -45,7 +44,7 @@ func openTest(t *testing.T) (*Store, string) {
 }
 
 // mk signs a record; zero fields get test defaults.
-func mk(t *testing.T, k ed25519.PrivateKey, f core.RecordFields) *core.VerifiedRecord {
+func mk(t *testing.T, k *core.PrivateKey, f core.RecordFields) *core.VerifiedRecord {
 	t.Helper()
 	if f.Room == "" {
 		f.Room = testRoom
@@ -72,7 +71,7 @@ func mk(t *testing.T, k ed25519.PrivateKey, f core.RecordFields) *core.VerifiedR
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, err := r.Verified()
+	v, err := r.Verified(testKeys)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -591,7 +590,7 @@ func TestOnlyAVerifiedRecordCanBeStored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := bad.Verified(); err == nil {
+	if _, err := bad.Verified(testKeys); err == nil {
 		t.Fatal("a bad signature verified")
 	}
 	for _, v := range []*core.VerifiedRecord{nil, {}} {
@@ -669,7 +668,7 @@ func TestForkEvidenceIsKeptUpToTheLimitPerPosition(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := r.Verified(); err != nil || r.ID() != f.ID {
+		if _, err := r.Verified(testKeys); err != nil || r.ID() != f.ID {
 			t.Fatalf("evidence does not verify: %v", err)
 		}
 	}

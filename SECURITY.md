@@ -9,9 +9,12 @@ reports.
 
 ## Trust and access
 
-- A machine has an Ed25519 key. Room traffic uses mutually authenticated
-  TLS 1.3 with pinned peer keys. A joining machine checks the admin's key
-  against the fingerprint in the invite before sending the invite secret.
+- A machine has one identity of two keys, ML-DSA-87 and ECDSA P-384 (its node id
+  is a SHA-384 hash of both), and signs records with both. Room traffic uses mutually authenticated
+  TLS 1.3 (hybrid SecP384r1MLKEM1024 key exchange, AES-256-GCM only) with pinned peer keys. A joining machine checks the admin's key
+  against the fingerprint in the invite before sending anything, and never
+  sends the invite secret: it sends a proof bound to its own key and the
+  admin's, which no other key can use.
 - A machine serves room data according to its current membership log and
   the requesting machine's history permissions. Until a removal reaches a
   member, that member may still serve the removed machine. Copies already
@@ -74,8 +77,8 @@ an invite.
   member here and its heads are the heads of the log here. A machine
   that holds the room and has not heard of a newer admin can join
   through it only if that admin's log shows its admission within 1,024
-  entries (4 MiB) that this machine lacks. One join reads at most 256
-  pages or 64 MiB, for at most 15 minutes of reading, and 2 minutes
+  entries (16 MiB) that this machine lacks. One join reads at most 256
+  pages or 256 MiB, for at most 15 minutes of reading, and 2 minutes
   without an entry this machine lacks; past that the join is refused.
   These count over all the join's runs until the daemon restarts.
   Joins still resume one at a time, so a hostile admin machine can delay
@@ -367,7 +370,7 @@ rails against mistakes and steered agents.
   opened. On Windows a swapped link is opened before it is refused, and
   the Windows code has not been run on Windows. Any other file your user
   can read can still be staged, and the person sees its full path, size
-  and SHA-256 before it leaves; a file with several names is said to
+  and SHA-384 before it leaves; a file with several names is said to
   have them. Read the path before you approve. A send is checked whole
   before any path is opened, and a refusal after the paths are opened
   and before a byte is copied (unreadable, too large, over the budget)
@@ -558,9 +561,12 @@ refused without waiting for any room. So is one for a room this machine
 does not hold. One for a room held here that carries log entries (only
 a machine those entries admit sends one honestly) is checked under the
 rooms lock and stores nothing unless they admit it. Those are admitted
-from a token bucket for the whole machine (8 after a quiet spell, 4 a
-second after that), at most 2 at a time, and each source (an IPv4
-address or an IPv6 /64) has a share of 2 at once and one a second; past
+from a token bucket for the whole machine counted in entries, since each
+is a signature checked under the lock (1,024 after a quiet spell, 32 a
+second after that), at most 2 requests at a time, and each source (an
+IPv4 address or an IPv6 /64) has a share of two full batches (512
+entries: a first attempt and the whole log) refilled at 8 a second, each
+request charged at least 8 entries (so at most 4 a second); past
 that they are refused 429 with a time to retry. A host at one source
 therefore cannot keep out a joining machine at another; hosts at four
 or more sources can keep the machine's bucket empty and so delay one for

@@ -3,7 +3,6 @@ package harness
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -333,7 +332,7 @@ func hookEnv(t *testing.T) (c *localapi.Client, send func(), unread func() int) 
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	m := node.NewMachine(st, ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)), node.MachineOpts{})
+	m := node.NewMachine(st, derive(make([]byte, 32)), node.MachineOpts{})
 	rooms, err := node.OpenRooms(ctx, m)
 	if err != nil {
 		t.Fatal(err)

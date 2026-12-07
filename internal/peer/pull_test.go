@@ -3,8 +3,6 @@ package peer
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -153,14 +151,14 @@ func (p *pm) inboxText(room string) []string {
 type memJoin struct {
 	js     *node.JoinServer
 	server string
-	from   string
+	from   *core.PublicKey
 }
 
 func (l memJoin) Join(ctx context.Context, _ []string, check func(string) error, body []byte) (node.JoinReply, error) {
 	if err := check(l.server); err != nil {
 		return node.JoinReply{}, err
 	}
-	return l.js.Handle(ctx, l.from, l.from, body), nil
+	return l.js.Handle(ctx, l.from, l.from.NodeID(), body), nil
 }
 
 // group makes a room on admin and joins the others to it as members with
@@ -178,7 +176,7 @@ func group(t *testing.T, admin *pm, others ...*pm) string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		j := node.NewJoiner(o.r, memJoin{js: js, server: admin.node(), from: o.node()},
+		j := node.NewJoiner(o.r, memJoin{js: js, server: admin.node(), from: o.id.Key.Public()},
 			node.JoinerOpts{Name: o.name, Sleep: noSleep})
 		pv, err := j.JoinPreview(bg, inv.Token)
 		if err != nil {
@@ -372,8 +370,8 @@ func TestOverTLSAStrangersHandshakeFailsAndItsRequestIsRefused(t *testing.T) {
 	}
 	// The stranger asks a for the room with a well-formed request.
 	s.knows(a)
-	q := &node.PullRequest{V: node.PullVersion, Room: room, Sum: strings.Repeat("0", 64),
-		Log: node.PullLog{Heads: []string{strings.Repeat("1", 32)}}}
+	q := &node.PullRequest{V: node.PullVersion, Room: room, Sum: strings.Repeat("0", 96),
+		Log: node.PullLog{Heads: []string{strings.Repeat("1", 64)}}}
 	_, err = s.cl.Pull(bg, a.node(), q)
 	if !errors.As(err, &pe) || pe.Status != 403 || pe.Code != node.CodeNotMember || pe.Detail != "" {
 		t.Fatalf("want 403 not_member, got %v", err)
@@ -401,27 +399,13 @@ func mustBody(t *testing.T, q *node.PullRequest) []byte {
 // then a lazy reader of that many bytes, counting what was read.
 func rawPost(t *testing.T, from *Identity, to *pm, body []byte, size int64) (int, []byte, http.Header) {
 	t.Helper()
-	cert, err := selfSigned(from)
-	if err != nil {
-		t.Fatal(err)
-	}
-	protos := new(http.Protocols)
-	protos.SetHTTP2(true)
-	tr := &http.Transport{Protocols: protos, TLSClientConfig: &tls.Config{
-		MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}, InsecureSkipVerify: true,
-		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
-			got, err := certNode(raw)
-			if err == nil && got != to.node() {
-				err = errors.New("wrong key")
-			}
-			return err
-		}}}
+	tr := linkClient(t, from, true).Transport.(*http.Transport)
 	defer tr.CloseIdleConnections()
 	var rd io.Reader = bytes.NewReader(body)
 	if size >= 0 {
 		rd = io.LimitReader(zeros{}, size)
 	}
-	req, err := http.NewRequestWithContext(bg, http.MethodPost, "https://"+to.addr+pathPullV2, rd)
+	req, err := http.NewRequestWithContext(bg, http.MethodPost, "https://"+to.addr+pathPullV3, rd)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -444,21 +428,7 @@ func rawPost(t *testing.T, from *Identity, to *pm, body []byte, size int64) (int
 // and returns the first 429 answer, if any. Requests that fail are skipped.
 func rawBurst(t *testing.T, from *Identity, to *pm, body []byte, n int) (int, []byte, http.Header, bool) {
 	t.Helper()
-	cert, err := selfSigned(from)
-	if err != nil {
-		t.Fatal(err)
-	}
-	protos := new(http.Protocols)
-	protos.SetHTTP2(true)
-	tr := &http.Transport{Protocols: protos, TLSClientConfig: &tls.Config{
-		MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}, InsecureSkipVerify: true,
-		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
-			got, err := certNode(raw)
-			if err == nil && got != to.node() {
-				err = errors.New("wrong key")
-			}
-			return err
-		}}}
+	tr := linkClient(t, from, true).Transport.(*http.Transport)
 	defer tr.CloseIdleConnections()
 	cl := &http.Client{Transport: tr}
 	type answer struct {
@@ -472,7 +442,7 @@ func rawBurst(t *testing.T, from *Identity, to *pm, body []byte, n int) (int, []
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			req, err := http.NewRequestWithContext(bg, http.MethodPost, "https://"+to.addr+pathPullV2, bytes.NewReader(body))
+			req, err := http.NewRequestWithContext(bg, http.MethodPost, "https://"+to.addr+pathPullV3, bytes.NewReader(body))
 			if err != nil {
 				return
 			}
@@ -525,21 +495,21 @@ func TestOverTLSAnOversizedBodyGets413BeforeItIsRead(t *testing.T) {
 func TestOverTLSMalformedOrNonStrictJSONGets400(t *testing.T) {
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
 	room := group(t, a, b)
-	sum, head := strings.Repeat("0", 64), strings.Repeat("1", 32)
-	ok := fmt.Sprintf(`{"v":2,"room":%q,"sum":%q,"log":{"heads":[%q]}}`, room, sum, head)
+	sum, head := strings.Repeat("0", 96), strings.Repeat("1", 64)
+	ok := fmt.Sprintf(`{"v":3,"room":%q,"sum":%q,"log":{"heads":[%q]}}`, room, sum, head)
 	if status, _, _ := rawPost(t, b.id, a, []byte(ok), -1); status != 200 && status != 403 {
 		t.Fatalf("the well-formed request: %d", status)
 	}
 	for name, body := range map[string]string{
-		"not json":       `{"v":2,`,
-		"duplicate key":  fmt.Sprintf(`{"v":2,"v":2,"room":%q,"sum":%q,"log":{"heads":[%q]}}`, room, sum, head),
-		"null":           fmt.Sprintf(`{"v":2,"room":%q,"sum":%q,"seen":null,"log":{"heads":[%q]}}`, room, sum, head),
-		"present zero":   fmt.Sprintf(`{"v":2,"room":%q,"sum":%q,"wait_ms":0,"log":{"heads":[%q]}}`, room, sum, head),
-		"case of a key":  fmt.Sprintf(`{"v":2,"Room":%q,"sum":%q,"log":{"heads":[%q]}}`, room, sum, head),
+		"not json":       `{"v":3,`,
+		"duplicate key":  fmt.Sprintf(`{"v":3,"v":3,"room":%q,"sum":%q,"log":{"heads":[%q]}}`, room, sum, head),
+		"null":           fmt.Sprintf(`{"v":3,"room":%q,"sum":%q,"seen":null,"log":{"heads":[%q]}}`, room, sum, head),
+		"present zero":   fmt.Sprintf(`{"v":3,"room":%q,"sum":%q,"wait_ms":0,"log":{"heads":[%q]}}`, room, sum, head),
+		"case of a key":  fmt.Sprintf(`{"v":3,"Room":%q,"sum":%q,"log":{"heads":[%q]}}`, room, sum, head),
 		"trailing bytes": ok + `{}`,
-		"wrong version":  fmt.Sprintf(`{"v":3,"room":%q,"sum":%q,"log":{"heads":[%q]}}`, room, sum, head),
-		"bad utf-8":      fmt.Sprintf(`{"v":2,"room":%q,"sum":%q,"x":"\xff","log":{"heads":[%q]}}`, room, sum, head),
-		"wait too long":  fmt.Sprintf(`{"v":2,"room":%q,"sum":%q,"wait_ms":60001,"log":{"heads":[%q]}}`, room, sum, head),
+		"wrong version":  fmt.Sprintf(`{"v":2,"room":%q,"sum":%q,"log":{"heads":[%q]}}`, room, sum, head),
+		"bad utf-8":      fmt.Sprintf(`{"v":3,"room":%q,"sum":%q,"x":"\xff","log":{"heads":[%q]}}`, room, sum, head),
+		"wait too long":  fmt.Sprintf(`{"v":3,"room":%q,"sum":%q,"wait_ms":60001,"log":{"heads":[%q]}}`, room, sum, head),
 	} {
 		status, resp, _ := rawPost(t, b.id, a, []byte(body), -1)
 		if status != 400 || !strings.HasPrefix(string(resp), `{"error":"bad_request"`) {
@@ -555,11 +525,14 @@ func TestOverTLSMalformedOrNonStrictJSONGets400(t *testing.T) {
 func TestOverTLSTheRateLimitGives429WithRetryAfter(t *testing.T) {
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
 	room := group(t, a, b)
-	q := &node.PullRequest{V: node.PullVersion, Room: "r_" + strings.Repeat("ab", 16), Sum: strings.Repeat("0", 64),
-		Log: node.PullLog{Heads: []string{strings.Repeat("1", 32)}}}
+	q := &node.PullRequest{V: node.PullVersion, Room: "r_" + strings.Repeat("ab", 16), Sum: strings.Repeat("0", 96),
+		Log: node.PullLog{Heads: []string{strings.Repeat("1", 64)}}}
 	// Requests are sent at once, not one after another: the bucket holds
 	// 40 and refills at 20 a second, so a slow machine sending in sequence
-	// may never exceed it.
+	// may never exceed it. On a loaded machine 160 handshakes at once can
+	// take longer than the refill of 120, so the refill is slowed for the
+	// test: the burst, the limit asserted, is the product's.
+	set(t, &pullRatePerSec, 0.01)
 	const burst = 160
 	var mu sync.Mutex
 	var limited *node.PullError

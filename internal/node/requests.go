@@ -549,6 +549,12 @@ func (r *Rooms) check(rl *roomLog, q store.Request) string {
 func (r *Rooms) sign(ctx context.Context, rl *roomLog, q store.Request, before ...*core.VerifiedEntry) (*core.VerifiedEntry, error) {
 	f := core.EntryFields{Room: rl.id, Kind: core.EntryKind(q.Kind), Target: q.Node, Name: q.Name,
 		Seq: 1, Created: r.m.now()}
+	if f.Kind == core.EntryAdd || f.Kind == core.EntryAdmin {
+		// The grant carries the target's key (PROTOCOL section 3).
+		if f.TargetKey = r.keyFor(ctx, rl, q, before); f.TargetKey == nil {
+			return nil, userErr("cannot sign the change: the key of %s is not known here; it is kept when that machine opens its invite", short(q.Node))
+		}
+	}
 	parentOf := map[string]bool{}
 	var accepted []string
 	look := map[string]*core.VerifiedEntry{}
@@ -591,7 +597,7 @@ func (r *Rooms) sign(ctx context.Context, rl *roomLog, q store.Request, before .
 	if err != nil {
 		return nil, userErr("cannot sign the change: %v", err)
 	}
-	return e.Verified()
+	return e.Verified(r.m.ownKeys())
 }
 
 // heads are this machine's heads per author in room: the records held

@@ -24,7 +24,7 @@ func TestADeletionThatFailedIsCompletedByTheNextIdleTick(t *testing.T) {
 	b.pullAll(room, a)
 	b.tickFiles()
 	b.inbox(room, "agent-b")
-	r, err := b.fetch(room, "agent-b", res.Files[0].SHA256)
+	r, err := b.fetch(room, "agent-b", res.Files[0].SHA384)
 	if err != nil || r.State != FetchHere {
 		t.Fatalf("%+v %v", r, err)
 	}

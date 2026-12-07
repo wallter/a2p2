@@ -5,8 +5,8 @@ package node
 // and the missing alert.
 
 import (
+	"bytes"
 	"context"
-	"crypto/ed25519"
 	"database/sql"
 	"errors"
 	"os"
@@ -24,9 +24,9 @@ import (
 
 func newSurfKey(t *testing.T, b byte, net Network, tr JoinTransport, addrs []string) *surfEnv {
 	t.Helper()
-	seed := make([]byte, ed25519.SeedSize)
+	seed := make([]byte, 32)
 	seed[0] = b
-	e := &surfEnv{t: t, path: filepath.Join(t.TempDir(), "a2p2.db"), key: ed25519.NewKeyFromSeed(seed),
+	e := &surfEnv{t: t, path: filepath.Join(t.TempDir(), "a2p2.db"), key: derive(seed),
 		net: net, tr: tr, addrs: addrs}
 	e.open()
 	return e
@@ -168,45 +168,23 @@ func loadV02(t *testing.T) string {
 	return path
 }
 
-func TestV02NoticeFromASchemaOneDatabaseIsShownToAPersonOnceEver(t *testing.T) {
-	ctx := context.Background()
-	seed := make([]byte, ed25519.SeedSize)
-	e := &surfEnv{t: t, path: loadV02(t), key: ed25519.NewKeyFromSeed(seed)}
-	e.open()
-	// An agent's status does not carry it; a person's status carries it,
-	// however often and across restarts, until a surface reports that it
-	// was shown (printed by the CLI, drawn by the page).
-	if st, err := e.s.Status(ctx, false); err != nil || st.Notice != "" {
-		t.Fatalf("agent status: %q %v", st.Notice, err)
-	}
-	if !strings.Contains(NoticeV02, "removed the messages and rooms") || !strings.Contains(NoticeV02, "room create") {
-		t.Fatalf("notice wording: %q", NoticeV02)
-	}
-	for i := 0; i < 2; i++ {
-		if st, err := e.s.Status(ctx, true); err != nil || st.Notice != NoticeV02 {
-			t.Fatalf("for a person %d, not yet shown: %q %v", i, st.Notice, err)
-		}
-		e.restart()
-	}
-	if err := e.s.NoticeShown(ctx); err != nil {
+func TestADatabaseOfV02IsRefusedAtOpen(t *testing.T) {
+	// Wire version 3 (D75) refuses every database made before it, so the
+	// notice of what the upgrade from 0.2 removed is gone: the open itself
+	// fails, naming the remedy, with the file as it was.
+	path := loadV02(t)
+	before, err := os.ReadFile(path)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if st, _ := e.s.Status(ctx, true); st.Notice != "" {
-		t.Fatalf("after it was shown: %q", st.Notice)
+	if st, err := store.Open(path); err == nil {
+		st.Close()
+		t.Fatal("a database of 0.2 was opened")
+	} else if !errors.Is(err, store.ErrOldDatabase) {
+		t.Fatalf("open: %v", err)
 	}
-	e.restart()
-	if st, _ := e.s.Status(ctx, true); st.Notice != "" {
-		t.Fatalf("shown again after a restart: %q", st.Notice)
-	}
-	if hist, err := e.s.History(ctx, "", "", "", 0); err != nil || len(hist) != 0 {
-		t.Fatalf("v0.2 message shown: %+v %v", hist, err)
-	}
-	if rs, _ := e.s.RoomList(ctx, ""); len(rs) != 1 || rs[0].Label != LocalLabel {
-		t.Fatalf("v0.2 room listed: %+v", rs)
-	}
-	fresh := newSurf(t)
-	if st, _ := fresh.s.Status(ctx, true); st.Notice != "" {
-		t.Fatal("notice on an empty database")
+	if after, _ := os.ReadFile(path); !bytes.Equal(before, after) {
+		t.Fatal("the old database was changed")
 	}
 }
 
@@ -266,7 +244,7 @@ func putHeaderOnly(t *testing.T, e *surfEnv, created time.Time) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, err := rec.WithoutBody().Verified()
+	v, err := rec.WithoutBody().Verified(testKeys)
 	if err != nil {
 		t.Fatal(err)
 	}

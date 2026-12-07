@@ -247,7 +247,8 @@ func TestJoinOfARoomLabelledLocalOrWithControlsIsRefused(t *testing.T) {
 	room := a.create(LocalLabel)
 	tok := mustToken(t, a.invite(room, RoleMember, false))
 	var server string
-	rp, an, err := b.joiner(jn).call(ctx, tok.Addrs, fingerprintCheck(tok, &server), JoinRequest{Op: JoinOpen, Secret: tok.SecretText()})
+	j := b.joiner(jn)
+	rp, an, err := j.call(ctx, tok.Addrs, fingerprintCheck(tok, &server), JoinRequest{Op: JoinOpen, Invite: secretHash(tok.Secret), Proof: j.proof(tok)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,9 +261,8 @@ func TestJoinOfARoomLabelledLocalOrWithControlsIsRefused(t *testing.T) {
 		History: p.History, Admin: p.Admin, Addrs: tok.Addrs, Expires: p.Expires, Created: *clock}); err != nil {
 		t.Fatal(err)
 	}
-	j := b.joiner(jn)
 	if _, _, err := j.call(ctx, tok.Addrs, func(string) error { return nil },
-		JoinRequest{Op: JoinAccept, Secret: tok.SecretText(), Terms: p.ID}); err != nil {
+		JoinRequest{Op: JoinAccept, Invite: secretHash(tok.Secret), Proof: j.proof(tok), Terms: p.ID}); err != nil {
 		t.Fatal(err)
 	}
 	a.confirm(a.onlyRequest(room).ID)
@@ -356,7 +356,7 @@ func signChainAfter(t *testing.T, a *lnode, room string, n int) [][]byte {
 	var out [][]byte
 	for i := 0; i < n; i++ {
 		e, err := core.NewEntry(a.key, core.EntryFields{Room: room, Seq: seq + 1, Prev: prev, Parents: parents,
-			Kind: core.EntryAdd, Target: fmt.Sprintf("c%063x", len(a.name)<<20+i), Name: fmt.Sprintf("n%d", i), Created: *a.clock})
+			Kind: core.EntryAdd, Target: fakeNode(len(a.name)<<20 + i), TargetKey: testKeys(fakeNode(len(a.name)<<20 + i)), Name: fmt.Sprintf("n%d", i), Created: *a.clock})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -541,7 +541,7 @@ func legacyJoin(t *testing.T, jn *joinNet, a, b *lnode, room, label string, pin 
 	tok := mustToken(t, a.invite(room, RoleMember, false))
 	var server string
 	j := b.joiner(jn)
-	rp, an, err := j.call(ctx, tok.Addrs, fingerprintCheck(tok, &server), JoinRequest{Op: JoinOpen, Secret: tok.SecretText()})
+	rp, an, err := j.call(ctx, tok.Addrs, fingerprintCheck(tok, &server), JoinRequest{Op: JoinOpen, Invite: secretHash(tok.Secret), Proof: j.proof(tok)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -559,7 +559,7 @@ func legacyJoin(t *testing.T, jn *joinNet, a, b *lnode, room, label string, pin 
 		t.Fatal(err)
 	}
 	if _, _, err := j.call(ctx, tok.Addrs, func(string) error { return nil },
-		JoinRequest{Op: JoinAccept, Secret: tok.SecretText(), Terms: p.ID}); err != nil {
+		JoinRequest{Op: JoinAccept, Invite: secretHash(tok.Secret), Proof: j.proof(tok), Terms: p.ID}); err != nil {
 		t.Fatal(err)
 	}
 	if pin {
@@ -854,7 +854,7 @@ func TestLegacyRoomLabelledLocalIsShownWithItsIdEverywhere(t *testing.T) {
 	// A request waiting in the room: b is an admin there.
 	y.change(room, Change{Kind: core.EntryAdmin, Target: b.id})
 	b.mustPull(room, y, PullOpts{})
-	q := b.propose(room, Change{Kind: core.EntryAdd, Target: fmt.Sprintf("%064x", 77), Name: "zed"})
+	q := b.propose(room, Change{Kind: core.EntryAdd, Target: fakeNode(77), Name: "zed"})
 	v, err := s.Describe(ctx, q)
 	if err != nil {
 		t.Fatal(err)
@@ -942,7 +942,7 @@ func TestARoomLabelledLocalFromElsewhereIsShownOneWayEverywhere(t *testing.T) {
 	}
 	y.change(room, Change{Kind: core.EntryAdmin, Target: b.id})
 	b.mustPull(room, y, PullOpts{})
-	q := b.propose(room, Change{Kind: core.EntryAdd, Target: fmt.Sprintf("%064x", 78), Name: "zed"})
+	q := b.propose(room, Change{Kind: core.EntryAdd, Target: fakeNode(78), Name: "zed"})
 	d, err := s.Describe(ctx, q)
 	if err != nil {
 		t.Fatal(err)

@@ -183,7 +183,7 @@ func TestAHandledReportOrReplyWaitsForAReplacementWhoseTextIsMissingUntilItIsRep
 	if err != nil {
 		t.Fatal(err)
 	}
-	header, err := rec.WithoutBody().Verified()
+	header, err := rec.WithoutBody().Verified(testKeys)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +197,7 @@ func TestAHandledReportOrReplyWaitsForAReplacementWhoseTextIsMissingUntilItIsRep
 		t.Fatalf("reply while the replacement's text is missing: %v, want %v", err, ErrReplyTextPending)
 	}
 	// The text arrives: still refused until a read shows it.
-	full, err := rec.Verified()
+	full, err := rec.Verified(testKeys)
 	if err != nil {
 		t.Fatal(err)
 	}

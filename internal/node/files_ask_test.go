@@ -18,7 +18,7 @@ func TestAFetchIsNeverSentToAMemberThatMayNotReadTheMessage(t *testing.T) {
 	a, b, c := ns[0], ns[1], ns[2]
 	room := fileRoom(t, a, b)
 	msg, res := a.sendFiles(room, "alice", "before c", writeSource(t, "x.txt", "for b only"))
-	sha := res.Files[0].SHA256
+	sha := res.Files[0].SHA384
 	b.pullAll(room, a)
 	b.tickFiles()
 	if !listHere(t, b, room, msg) {

@@ -40,18 +40,20 @@ const (
 	PullBudgetSlots = 3
 	// pullAdmitAfter is how long a waiting pull keeps its slot at most.
 	pullAdmitAfter = time.Second
-	// pullMaxRequests bounds the requests of one exchange (Exchange.Pull):
-	// a catch-up of 16,000 log entries or 32,000 records at the page
-	// limits fits in one; a longer one ends Capped and, if it moved on,
-	// the next exchange goes on from where it stopped, paid for by the
-	// budget (Scheduler.anchor); if not, it is a spin.
-	pullMaxRequests = 64
 	// pullBudgetKeys bounds the buckets kept. Buckets are made only for
 	// peers this machine pulls from (members of rooms it holds); one full
 	// and unused is dropped to make room, and with none such, peers beyond
 	// the cap share one overflow bucket, its tokens and its slots.
 	pullBudgetKeys = 1024
 )
+
+// pullMaxRequests bounds the requests of one exchange (Exchange.Pull):
+// a catch-up of 16,000 log entries or 32,000 records at the page
+// limits fits in one; a longer one ends Capped and, if it moved on,
+// the next exchange goes on from where it stopped, paid for by the
+// budget (Scheduler.anchor); if not, it is a spin. A variable so that
+// tests of byte limits, whose records are about 6 KB each, can lift it.
+var pullMaxRequests = 64
 
 // pullBudget is the buckets of the peers this machine pulls from.
 type pullBudget struct {

@@ -27,7 +27,7 @@ func stagedSend(t *testing.T, s *Store, id, body string, created time.Time) Send
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := StagedFile{N: 0, SHA256: st.SHA256, Size: st.Size}
+	f := StagedFile{N: 0, SHA384: st.SHA384, Size: st.Size}
 	draft, _ := json.Marshal(draftFiles{Files: []StagedFile{f}})
 	q := Request{ID: id, Kind: RequestSendFiles, Room: testRoom, Created: created, State: RequestPending, Draft: string(draft)}
 	if err := s.CreateSendRequest(context.Background(), q, []StagedFile{f}, 0); err != nil {

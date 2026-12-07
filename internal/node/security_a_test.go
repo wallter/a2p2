@@ -9,7 +9,6 @@ package node
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -18,6 +17,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -46,7 +46,23 @@ func threeAdmins(t *testing.T) (a, b, c *lnode, room string) {
 	return a, b, c, room
 }
 
-func fakeNode(i int) string { return strings.Repeat("f", 60) + fmt.Sprintf("%04x", i+1) }
+var (
+	fakeMu    sync.Mutex
+	fakeNodes = map[int]string{}
+)
+
+// fakeNode is the id of a made-up machine, number i: the id of a key
+// made for it, so that an entry adding it can carry its key (S7).
+func fakeNode(i int) string {
+	fakeMu.Lock()
+	defer fakeMu.Unlock()
+	if id, ok := fakeNodes[i]; ok {
+		return id
+	}
+	id := derive([]byte(fmt.Sprintf("fake node %d", i))).NodeID()
+	fakeNodes[i] = id
+	return id
+}
 
 // flood has b sign n lone admin entries for made-up machines, each waiting
 // for a second admin, and returns them in the order signed.
@@ -97,7 +113,7 @@ func TestHostileAdminFloodingSecondRequestsCannotBlockItsRemoval(t *testing.T) {
 
 	// a proposes b's removal with b's requests still waiting.
 	a.tick()
-	q, err := a.r.proposeAny(ctx, room, Change{Kind: core.EntryRemove, Target: b.id})
+	q, err := proposeAnyKnown(a.r, ctx, room, Change{Kind: core.EntryRemove, Target: b.id})
 	if err != nil {
 		t.Fatalf("propose remove(b) on flooded a: %v", err)
 	}
@@ -239,7 +255,7 @@ func TestAPendingRemovalOfAnAdminTakesNoPlaceFromOtherRequests(t *testing.T) {
 		t.Fatalf("pending on c: %d", n)
 	}
 	b.tick()
-	q, err := b.r.proposeAny(ctx, room, Change{Kind: core.EntryRemove, Target: a.id})
+	q, err := proposeAnyKnown(b.r, ctx, room, Change{Kind: core.EntryRemove, Target: a.id})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -374,7 +390,7 @@ func TestAnEntryStoredBeforeAStricterRuleDoesNotStopTheDaemon(t *testing.T) {
 	if bytes.Equal(lax, h) {
 		t.Fatalf("header has no name: %s", h)
 	}
-	sig := ed25519.Sign(a.key, lax)
+	sig, _ := a.key.Sign("a2p2 entry v3", lax)
 	if _, err := core.EntryFromParts(lax, sig); err == nil {
 		t.Fatal("today's rule accepts the name: the test proves nothing")
 	}
@@ -448,7 +464,7 @@ func TestARoomWhoseLogDoesNotReplayIsSetAsideAndTheOthersOpen(t *testing.T) {
 	}
 	editLog(t, a, func(db *sql.DB) {
 		exec(t, db, `UPDATE log SET state = 'refused' WHERE room = ? AND id = ?`, bad, add.Entry)
-		exec(t, db, `UPDATE log SET sig = ? WHERE room = ? AND id = ?`, make([]byte, 64), broken, brokenCreate)
+		exec(t, db, `UPDATE log SET sig = ? WHERE room = ? AND id = ?`, make([]byte, core.SignatureSize), broken, brokenCreate)
 	})
 	q := a.r.Quarantined()
 	if len(q) != 2 || q[0].Room > q[1].Room {
@@ -514,7 +530,7 @@ func TestStatusListsARoomSetAside(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := db.Exec(`UPDATE log SET sig = ? WHERE room = ? AND batch = 0`, make([]byte, 64), local)
+	res, err := db.Exec(`UPDATE log SET sig = ? WHERE room = ? AND batch = 0`, make([]byte, core.SignatureSize), local)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -523,7 +539,7 @@ func TestStatusListsARoomSetAside(t *testing.T) {
 	}
 	db.Close()
 	e.open()
-	st, err := e.s.Status(ctx, false)
+	st, err := e.s.Status(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -633,7 +649,7 @@ func TestARemovalOfAnAdminIsRaisedPastAFullPerSignerBudget(t *testing.T) {
 		t.Fatalf("a's entries raised on c: %d", n)
 	}
 	a.tick()
-	q, err := a.r.proposeAny(ctx, room, Change{Kind: core.EntryRemove, Target: b.id})
+	q, err := proposeAnyKnown(a.r, ctx, room, Change{Kind: core.EntryRemove, Target: b.id})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -686,7 +702,7 @@ func TestTheRoomWideSecondingBudgetHoldsAndARemovalPassesIt(t *testing.T) {
 		t.Fatal("an ordinary entry was raised past the room-wide budget")
 	}
 	a.tick()
-	q, err := a.r.proposeAny(ctx, room, Change{Kind: core.EntryRemove, Target: b.id})
+	q, err := proposeAnyKnown(a.r, ctx, room, Change{Kind: core.EntryRemove, Target: b.id})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -813,13 +829,13 @@ func TestTheOwnBudgetIsCheckedOnInsertAndARemovalOfAnAdminPassesIt(t *testing.T)
 	if err := a.st.CreateRequest(ctx, late); !errors.Is(err, store.ErrTooManyPending) {
 		t.Fatalf("insert past the own budget: %v", err)
 	}
-	if _, err := a.r.proposeAny(ctx, room, Change{Kind: core.EntryAdd, Target: fakeNode(2), Name: "x"}); err == nil {
+	if _, err := proposeAnyKnown(a.r, ctx, room, Change{Kind: core.EntryAdd, Target: fakeNode(2), Name: "x"}); err == nil {
 		t.Fatal("an add was proposed past the own budget")
 	}
-	if _, err := a.r.proposeAny(ctx, room, Change{Kind: core.EntryRemove, Target: b.id}); err != nil {
+	if _, err := proposeAnyKnown(a.r, ctx, room, Change{Kind: core.EntryRemove, Target: b.id}); err != nil {
 		t.Fatalf("removal of an admin with the own budget full: %v", err)
 	}
-	if _, err := a.r.proposeAny(ctx, room, Change{Kind: core.EntryRemove, Target: b.id}); err == nil {
+	if _, err := proposeAnyKnown(a.r, ctx, room, Change{Kind: core.EntryRemove, Target: b.id}); err == nil {
 		t.Fatal("a second removal of the same admin passed the own budget")
 	}
 }
@@ -830,7 +846,7 @@ func quarantineBad(t *testing.T, n *lnode, room string) {
 	t.Helper()
 	create := n.r.rooms[room].createID
 	editLog(t, n, func(db *sql.DB) {
-		exec(t, db, `UPDATE log SET sig = ? WHERE room = ? AND id = ?`, make([]byte, 64), room, create)
+		exec(t, db, `UPDATE log SET sig = ? WHERE room = ? AND id = ?`, make([]byte, core.SignatureSize), room, create)
 	})
 	if !n.r.isQuarantined(room) {
 		t.Fatal("room not set aside")

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,13 +29,13 @@ type testFiles struct {
 
 func newTestFiles(t *testing.T, s *Store, seq int64, prev string, data string) testFiles {
 	t.Helper()
-	tf := testFiles{data: []byte(data), sha: core.SHA256Hex([]byte(data)), authorN: nodeOf(fileKey)}
-	tf.m = core.Manifest{Salt: strings.Repeat("0a", 16), Files: []core.FileRef{{Name: "a.txt", Size: int64(len(data)), SHA256: tf.sha}}}
+	tf := testFiles{data: []byte(data), sha: core.SHA384Hex([]byte(data)), authorN: nodeOf(fileKey)}
+	tf.m = core.Manifest{Salt: strings.Repeat("0a", 16), Files: []core.FileRef{{Name: "a.txt", Size: int64(len(data)), SHA384: tf.sha}}}
 	var err error
 	if tf.man, err = core.EncodeManifest(tf.m); err != nil {
 		t.Fatal(err)
 	}
-	tf.msha = core.SHA256Hex(tf.man)
+	tf.msha = core.SHA384Hex(tf.man)
 	tf.msg = mk(t, fileKey, core.RecordFields{Seq: seq, Prev: prev, Files: tf.msha})
 	wantOutcome(t, put(t, s, tf.msg, t0), OutcomeStored)
 	return tf
@@ -61,7 +62,7 @@ func receive(t *testing.T, s *Store, msg, sha string, data []byte, items *core.M
 	if err := s.PartHave(ctx, p, int64(len(data))); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := s.PartSHA256(p); err != nil || got != sha {
+	if got, err := s.PartSHA384(p); err != nil || got != sha {
 		t.Fatalf("part hash %s %v", got, err)
 	}
 	if err := s.CommitPart(ctx, p, HowReceived, items, t0, nil); err != nil {
@@ -71,8 +72,12 @@ func receive(t *testing.T, s *Store, msg, sha string, data []byte, items *core.M
 
 func exists(p string) bool { _, err := os.Lstat(p); return err == nil }
 
-// TestMigration13FillsFileSetsFromRecordsAlreadyHeld: a record with files
-// held before the upgrade gets its file_sets row; a malformed one does not.
+// TestMigration13FillsFileSetsFromRecordsAlreadyHeld: migration 13, as
+// shipped, gives a record held before it a file_sets row when its header
+// names a 64-hex manifest (what 0.4 and earlier wrote), and none for any
+// other value. Version 3 never runs it on a database with records (it
+// refuses every older database, checkNotOld), so the headers here are
+// written as 0.4 held them, not signed by version 3.
 // Requirements: L1, AGENTS.md rule 5
 func TestMigration13FillsFileSetsFromRecordsAlreadyHeld(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "a2p2.db")
@@ -86,12 +91,17 @@ func TestMigration13FillsFileSetsFromRecordsAlreadyHeld(t *testing.T) {
 	if err := s.AddRoom(context.Background(), testRoom, "team", "", t0); err != nil {
 		t.Fatal(err)
 	}
-	good := mk(t, fileKey, core.RecordFields{Files: strings.Repeat("ab", 32)})
-	for _, r := range []*core.VerifiedRecord{good} {
+	old, v3 := strings.Repeat("ab", 32), strings.Repeat("cd", 48)
+	ids := map[string]string{}
+	for i, man := range []string{old, v3} {
+		r := mk(t, fileKey, core.RecordFields{Text: "x"})
 		f := r.Fields()
+		id := fmt.Sprintf("%064x", i+1)
+		ids[man] = id
+		hdr := fmt.Sprintf(`{"files":%q}`, man)
 		if _, err := s.db.Exec(`INSERT INTO records (room, id, author, epoch, seq, kind, ref, parent, thread, agent, created, hdr, sig, body, reason, effect)
-			VALUES (?,?,?,?,?,?,'','','',?,?,?,?,?,'live','ok')`, f.Room, r.ID(), r.Author(), f.Epoch, f.Seq, string(f.Kind), f.Agent,
-			ms(f.Created), r.Header(), r.Sig(), r.Body()); err != nil {
+			VALUES (?,?,?,?,?,?,'','','',?,?,?,?,?,'live','ok')`, f.Room, id, r.Author(), f.Epoch, f.Seq+int64(i), string(f.Kind), f.Agent,
+			ms(f.Created), []byte(hdr), r.Sig(), r.Body()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -101,12 +111,14 @@ func TestMigration13FillsFileSetsFromRecordsAlreadyHeld(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	var man string
-	if err := s.View(context.Background(), func(rd *Reader) (err error) {
-		man, _, err = rd.FileSet(testRoom, good.ID())
-		return err
-	}); err != nil || man != strings.Repeat("ab", 32) {
-		t.Fatalf("file set %q %v", man, err)
+	for man, want := range map[string]string{old: old, v3: ""} {
+		var got string
+		if err := s.View(context.Background(), func(rd *Reader) (err error) {
+			got, _, err = rd.FileSet(testRoom, ids[man])
+			return err
+		}); err != nil || got != want {
+			t.Fatalf("file set of %d-hex manifest: %q %v", len(man), got, err)
+		}
 	}
 }
 
@@ -122,9 +134,9 @@ func TestAStartRemovesTemporaryFilesAndFilesWithoutRows(t *testing.T) {
 	receive(t, s, tf.msg.ID(), tf.sha, tf.data, nil)
 	root := s.FileRoot()
 	stray := []string{
-		filepath.Join(root, "blobs", testRoom, strings.Repeat("e", 64)),
+		filepath.Join(root, "blobs", testRoom, strings.Repeat("e", 96)),
 		filepath.Join(root, "blobs", testRoom, tmpName()), // exactly a name a2p2 generates (F4)
-		filepath.Join(root, "blobs", testRoom, "part", strings.Repeat("1", 32), strings.Repeat("f", 64)),
+		filepath.Join(root, "blobs", testRoom, "part", strings.Repeat("1", 64), strings.Repeat("f", 96)),
 		filepath.Join(root, "blobs", ".staging", "q_"+strings.Repeat("2", 32), "0"),
 	}
 	// under files/ only what a row proves is a2p2's goes (finding 4)
@@ -140,9 +152,9 @@ func TestAStartRemovesTemporaryFilesAndFilesWithoutRows(t *testing.T) {
 	// a copy that crashed between its link and its commit: the row names
 	// its temporary file, and the final name is the same file
 	writing := func(agent, name, tmp string) FileCopy {
-		c := FileCopy{Room: testRoom, Msg: tf.msg.ID(), SHA256: tf.sha, Agent: agent, Path: copyRel(testRoom, name), Size: int64(len(tf.data))}
+		c := FileCopy{Room: testRoom, Msg: tf.msg.ID(), SHA384: tf.sha, Agent: agent, Path: copyRel(testRoom, name), Size: int64(len(tf.data))}
 		if _, err := s.db.Exec(`INSERT INTO file_copies (room, msg, sha256, agent, path, state, size, tmp) VALUES (?,?,?,?,?,'writing',?,?)`,
-			c.Room, c.Msg, c.SHA256, c.Agent, c.Path, c.Size, tmp); err != nil {
+			c.Room, c.Msg, c.SHA384, c.Agent, c.Path, c.Size, tmp); err != nil {
 			t.Fatal(err)
 		}
 		return c
@@ -304,7 +316,7 @@ func TestAFetchedNameCannotLeaveTheRoomsDirectoryOrOverwrite(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("mine"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	c, err := s.PublishCopy(ctx, CopyReq{Room: testRoom, Msg: tf.msg.ID(), SHA256: tf.sha, Agent: "alice", Name: "../a.txt",
+	c, err := s.PublishCopy(ctx, CopyReq{Room: testRoom, Msg: tf.msg.ID(), SHA384: tf.sha, Agent: "alice", Name: "../a.txt",
 		Size: int64(len(tf.data))}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -320,7 +332,7 @@ func TestAFetchedNameCannotLeaveTheRoomsDirectoryOrOverwrite(t *testing.T) {
 	}
 	// a name that appears while the copy is written is never replaced
 	appeared := filepath.Join(dir, "b.txt")
-	_, err = s.PublishCopy(ctx, CopyReq{Room: testRoom, Msg: tf.msg.ID(), SHA256: tf.sha, Agent: "bob", Name: "b.txt",
+	_, err = s.PublishCopy(ctx, CopyReq{Room: testRoom, Msg: tf.msg.ID(), SHA384: tf.sha, Agent: "bob", Name: "b.txt",
 		Size: int64(len(tf.data))}, nil, func() bool {
 		if !exists(appeared) {
 			_ = os.WriteFile(appeared, []byte("someone else's"), 0o600)
@@ -346,7 +358,7 @@ func TestAFetchOverTheRoomsBudgetIsRefusedBeforeAnythingMoves(t *testing.T) {
 	if _, err := s.ReservePart(ctx, testRoom, tf.msg.ID(), tf.sha, 16, t0); err != nil {
 		t.Fatal(err)
 	}
-	other := strings.Repeat("9", 64)
+	other := strings.Repeat("9", 96)
 	if _, err := s.ReservePart(ctx, testRoom, tf.msg.ID(), other, 8, t0); !errors.Is(err, ErrNoSpace) {
 		t.Fatalf("over budget: %v", err)
 	}
@@ -365,7 +377,7 @@ func TestWithdrawDropsTheFilesOfTheMessageInTheSweep(t *testing.T) {
 	tf := newTestFiles(t, s, 1, "", "withdrawn bytes")
 	receive(t, s, tf.msg.ID(), tf.msha, tf.man, &tf.m)
 	receive(t, s, tf.msg.ID(), tf.sha, tf.data, nil)
-	c, err := s.PublishCopy(ctx, CopyReq{Room: testRoom, Msg: tf.msg.ID(), SHA256: tf.sha, Agent: "alice", Name: "a.txt",
+	c, err := s.PublishCopy(ctx, CopyReq{Room: testRoom, Msg: tf.msg.ID(), SHA384: tf.sha, Agent: "alice", Name: "a.txt",
 		Size: int64(len(tf.data))}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -405,7 +417,7 @@ func TestADeletionRemovesOnlyTheCopyItPublishedNeverAByteIdenticalFileAtItsName(
 	tf := newTestFiles(t, s, 1, "", "the same bytes")
 	receive(t, s, tf.msg.ID(), tf.msha, tf.man, &tf.m)
 	receive(t, s, tf.msg.ID(), tf.sha, tf.data, nil)
-	q := CopyReq{Room: testRoom, Msg: tf.msg.ID(), SHA256: tf.sha, Agent: "alice", Name: "a.txt", Size: int64(len(tf.data))}
+	q := CopyReq{Room: testRoom, Msg: tf.msg.ID(), SHA384: tf.sha, Agent: "alice", Name: "a.txt", Size: int64(len(tf.data))}
 	c, err := s.PublishCopy(ctx, q, nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -453,7 +465,7 @@ func TestPublishingAgainHandsOutANewCopyAndQueuesTheOldOne(t *testing.T) {
 	ctx := context.Background()
 	tf := newTestFiles(t, s, 1, "", "copied twice")
 	receive(t, s, tf.msg.ID(), tf.sha, tf.data, nil)
-	q := CopyReq{Room: testRoom, Msg: tf.msg.ID(), SHA256: tf.sha, Agent: "alice", Name: "a.txt", Size: int64(len(tf.data))}
+	q := CopyReq{Room: testRoom, Msg: tf.msg.ID(), SHA384: tf.sha, Agent: "alice", Name: "a.txt", Size: int64(len(tf.data))}
 	c1, err := s.PublishCopy(ctx, q, nil, nil)
 	if err != nil {
 		t.Fatal(err)

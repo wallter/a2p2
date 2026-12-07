@@ -8,7 +8,6 @@ package surfacetest
 
 import (
 	"context"
-	"crypto/ed25519"
 	"errors"
 	"net"
 	"net/http"
@@ -17,6 +16,7 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
@@ -40,6 +40,7 @@ type Pair struct {
 // joinNet carries a join request straight to the admin's join server.
 type joinNet struct {
 	from  string
+	key   *core.PublicKey // what the TLS handshake would prove to the admin
 	admin **Machine
 }
 
@@ -51,7 +52,7 @@ func (n joinNet) Join(ctx context.Context, _ []string, check func(string) error,
 	if err := check(a.ID); err != nil {
 		return node.JoinReply{}, err
 	}
-	return a.js.Handle(ctx, n.from, "127.0.0.1", body), nil
+	return a.js.Handle(ctx, n.key, "127.0.0.1", body), nil
 }
 
 // pullNet hands a pull request to the exchange of the machine it names.
@@ -72,7 +73,13 @@ func start(t *testing.T, seed byte, admin **Machine) *Machine {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	m := node.NewMachine(st, ed25519.NewKeyFromSeed(append([]byte{seed}, make([]byte, 31)...)), node.MachineOpts{})
+	kb := make([]byte, core.PrivateKeySize) // a fixed key per seed: ML-DSA seed, then a small P-384 scalar
+	kb[0], kb[32], kb[len(kb)-1] = seed, seed, 1
+	key, err := core.NewPrivateKey(kb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := node.NewMachine(st, key, node.MachineOpts{})
 	rooms, err := node.OpenRooms(ctx, m)
 	if err != nil {
 		t.Fatal(err)
@@ -81,7 +88,7 @@ func start(t *testing.T, seed byte, admin **Machine) *Machine {
 	opts := node.SurfaceOpts{Name: "m" + string('0'+seed), Book: node.NewAddrBook(),
 		Addrs: func() []string { return []string{"127.0.0.1:7443"} }, Network: node.Network{State: node.NetworkOn, Listen: "127.0.0.1:7443"}}
 	if admin != nil {
-		opts.Joiner = node.NewJoiner(rooms, joinNet{from: m.ID, admin: admin}, node.JoinerOpts{Name: opts.Name})
+		opts.Joiner = node.NewJoiner(rooms, joinNet{from: m.ID, key: key.Public(), admin: admin}, node.JoinerOpts{Name: opts.Name})
 	}
 	if x.S, err = node.OpenSurface(ctx, m, rooms, opts); err != nil {
 		t.Fatal(err)

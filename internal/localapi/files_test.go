@@ -3,11 +3,9 @@ package localapi
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/wallter/a2p2/internal/core"
 	"net"
 	"net/http"
 	"os"
@@ -34,7 +32,7 @@ func newFilesMachine(t *testing.T) *filesMachine {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	key := ed25519.NewKeyFromSeed(append([]byte{7}, make([]byte, 31)...))
+	key := derive(append([]byte{7}, make([]byte, 31)...))
 	mach := node.NewMachine(st, key, node.MachineOpts{})
 	rooms, err := node.OpenRooms(ctx, mach)
 	if err != nil {
@@ -78,8 +76,7 @@ func writeFile(t *testing.T, name, body string) string {
 }
 
 func sha(body string) string {
-	h := sha256.Sum256([]byte(body))
-	return hex.EncodeToString(h[:])
+	return core.SHA384Hex([]byte(body))
 }
 
 // requestEntry is the request entry of inbox, or nil.
@@ -111,7 +108,7 @@ func TestAnApprovalWithoutTheTermsShownIsRefused(t *testing.T) {
 	m := newFilesMachine(t)
 	w := call[SendFilesResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "x", Files: []string{writeFile(t, "a.txt", "abc")}})
 	q := call[RequestsResp](t, m.c, "requests", Empty{}).Requests[0]
-	for _, terms := range []string{"", strings.Repeat("0", 64), strings.ToUpper(q.Terms)} {
+	for _, terms := range []string{"", strings.Repeat("0", 96), strings.ToUpper(q.Terms)} {
 		err := m.c.Call(context.Background(), "confirm", ConfirmReq{ID: w.Request, Approve: true, Terms: terms}, nil)
 		if r := RefusalOf(err); r.Code != node.ErrorTermsChanged || r.Retryable {
 			t.Fatalf("terms %q: %+v", terms, r)
@@ -154,11 +151,11 @@ func TestASendWithAFileWaitsForThePersonAndTheReaderFetchesIt(t *testing.T) {
 	}
 	q := qs.Requests[0]
 	if q.Kind != store.RequestSendFiles || q.Agent != m.alice || q.TextLine != "the log" || len(q.To) != 1 || q.To[0] != "everyone" ||
-		q.Members != 1 || len(q.Terms) != 64 || len(q.Files) != 1 || q.Deadline == "" || !strings.Contains(q.Text, "1 file") {
+		q.Members != 1 || len(q.Terms) != 96 || len(q.Files) != 1 || q.Deadline == "" || !strings.Contains(q.Text, "1 file") {
 		t.Fatalf("request = %+v", q)
 	}
 	if f := q.Files[0]; !strings.HasSuffix(f.Path, string(filepath.Separator)+"build.log") || !filepath.IsAbs(f.Path) ||
-		f.Size != int64(len(body)) || f.SHA256 != sha(body) {
+		f.Size != int64(len(body)) || f.SHA384 != sha(body) {
 		t.Fatalf("request file = %+v", f)
 	}
 	c := call[ConfirmResp](t, m.c, "confirm", ConfirmReq{ID: q.ID, Approve: true, Terms: q.Terms})
@@ -169,13 +166,13 @@ func TestASendWithAFileWaitsForThePersonAndTheReaderFetchesIt(t *testing.T) {
 	if len(in.Entries) != 1 || in.Entries[0].ID != c.Effect || len(in.Entries[0].Files) != 1 {
 		t.Fatalf("inbox = %+v", in.Entries)
 	}
-	if f := in.Entries[0].Files[0]; f.Name != "build.log" || f.SHA256 != sha(body) || f.State != node.FileStateHere {
+	if f := in.Entries[0].Files[0]; f.Name != "build.log" || f.SHA384 != sha(body) || f.State != node.FileStateHere {
 		t.Fatalf("entry file = %+v", f)
 	}
-	userError(t, m.c, "fetch", FetchReq{Agent: m.bob, SHA256: "nothex"})
-	userError(t, m.c, "fetch", FetchReq{Agent: m.bob, SHA256: sha(body), WaitMS: 200000})
-	userError(t, m.c, "fetch", FetchReq{Agent: m.bob, SHA256: sha("not listed")})
-	fr := call[FetchResp](t, m.c, "fetch", FetchReq{Agent: m.bob, Room: "team", SHA256: sha(body)})
+	userError(t, m.c, "fetch", FetchReq{Agent: m.bob, SHA384: "nothex"})
+	userError(t, m.c, "fetch", FetchReq{Agent: m.bob, SHA384: sha(body), WaitMS: 200000})
+	userError(t, m.c, "fetch", FetchReq{Agent: m.bob, SHA384: sha("not listed")})
+	fr := call[FetchResp](t, m.c, "fetch", FetchReq{Agent: m.bob, Room: "team", SHA384: sha(body)})
 	if fr.State != node.FetchHere || fr.Size != int64(len(body)) || fr.Message != c.Effect {
 		t.Fatalf("fetch = %+v", fr)
 	}
@@ -183,7 +180,7 @@ func TestASendWithAFileWaitsForThePersonAndTheReaderFetchesIt(t *testing.T) {
 		t.Fatalf("fetched copy %s: %q, %v", fr.Path, got, err)
 	}
 	tr := call[TraceResp](t, m.c, "trace", IDReq{ID: c.Effect})
-	if len(tr.Files) != 1 || tr.Files[0].SHA256 != sha(body) || tr.Files[0].State != node.FileStateHere || tr.Files[0].Holders == nil {
+	if len(tr.Files) != 1 || tr.Files[0].SHA384 != sha(body) || tr.Files[0].State != node.FileStateHere || tr.Files[0].Holders == nil {
 		t.Fatalf("trace files = %+v", tr.Files)
 	}
 	// the agent that asked is told, once confirmed
@@ -217,7 +214,7 @@ func TestAFileShownInHistoryMayBeFetchedButNotReportedHandled(t *testing.T) {
 	if len(h.Entries) != 1 || len(h.Entries[0].Files) != 1 {
 		t.Fatalf("history = %+v", h.Entries)
 	}
-	if fr := call[FetchResp](t, m.c, "fetch", FetchReq{Agent: m.bob, SHA256: sha("abc")}); fr.State != node.FetchHere {
+	if fr := call[FetchResp](t, m.c, "fetch", FetchReq{Agent: m.bob, SHA384: sha("abc")}); fr.State != node.FetchHere {
 		t.Fatalf("fetch after history = %+v", fr)
 	}
 	userError(t, m.c, "ack", AckReq{Agent: m.bob, ID: c.Effect})
@@ -302,7 +299,7 @@ func TestASendListingTheSameBytesTwiceRaisesOneRequestWithOneFile(t *testing.T) 
 	b := writeFile(t, "b.txt", "abc")
 	w := call[SendFilesResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "x", Files: []string{a, b}})
 	qs := call[RequestsResp](t, m.c, "requests", Empty{}).Requests
-	if len(qs) != 1 || qs[0].ID != w.Request || len(qs[0].Files) != 1 || qs[0].Files[0].SHA256 != sha("abc") ||
+	if len(qs) != 1 || qs[0].ID != w.Request || len(qs[0].Files) != 1 || qs[0].Files[0].SHA384 != sha("abc") ||
 		qs[0].Files[0].Size != 3 {
 		t.Fatalf("requests = %+v", qs)
 	}
@@ -330,7 +327,7 @@ func TestTheRequestEscapesBidiCharactersInThePathAndNamesTheReplacedMessage(t *t
 	// "report\u202etxt.exe" shows as "reportexe.txt" unescaped
 	p := writeFile(t, "report\u202etxt.exe", "b")
 	w := call[SendFilesResp](t, m.c, "send", SendReq{Agent: m.alice, Text: "second", Replaces: c.Effect,
-		Files: []string{p, "sha256:" + sha("a")}})
+		Files: []string{p, "sha384:" + sha("a")}})
 	q := call[RequestsResp](t, m.c, "requests", Empty{}).Requests[0]
 	if q.ID != w.Request {
 		t.Fatalf("request %s, send answered %s", q.ID, w.Request)
@@ -344,7 +341,7 @@ func TestTheRequestEscapesBidiCharactersInThePathAndNamesTheReplacedMessage(t *t
 		strings.ContainsRune(f.Name, 0x202e) {
 		t.Fatalf("path not escaped: %q, name %q", f.Path, f.Name)
 	}
-	if k := q.Files[1]; !k.Kept || k.Path != "sha256:"+sha("a") || k.Name != "a.txt" {
+	if k := q.Files[1]; !k.Kept || k.Path != "sha384:"+sha("a") || k.Name != "a.txt" {
 		t.Fatalf("kept file = %+v", k)
 	}
 }

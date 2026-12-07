@@ -14,7 +14,7 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-const twinA, twinB = "twin-41883", "twin-74347" // both short id 66b9826b
+const twinA, twinB = "twin-111341", "twin-23537" // both short id 5341807a
 
 // twinRoom is sharedRoom with other and victim holding keys of the same
 // short id.
@@ -60,7 +60,7 @@ func TestAnAuthorSharingThisMachinesShortIDIsNeverShownAsWrittenHere(t *testing.
 		To: []core.Addressee{{Node: victim.id, Agent: HumanLabel}}}); err != nil {
 		t.Fatal(err)
 	}
-	// The other machine's human asks too. Its id is human@66b9826b, the
+	// The other machine's human asks too. Its id is human@5341807a, the
 	// same text as this machine's person's short id: comparing ids, not
 	// keys, would take it for this machine's person and hide the question.
 	other.tick()
@@ -158,7 +158,7 @@ func TestAnAuthorSharingThisMachinesShortIDIsNeverShownAsWrittenHere(t *testing.
 func TestAnAgentIDWithThisMachinesFullKeyIsAccepted(t *testing.T) {
 	ctx := context.Background()
 	_, victim, s, _, agent := twinRoom(t)
-	sv, err := s.Status(ctx, false)
+	sv, err := s.Status(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

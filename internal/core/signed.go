@@ -2,8 +2,7 @@ package core
 
 import (
 	"bytes"
-	"crypto/ed25519"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -14,7 +13,7 @@ import (
 )
 
 // WireVersion is the protocol version of records and log entries (field v).
-const WireVersion = 2
+const WireVersion = 3
 
 // Refusal codes, PROTOCOL sections 1 to 3. A refusal is counted per peer
 // and shown locally; nothing is sent back.
@@ -31,6 +30,7 @@ const (
 	CodeAuthorNotAdmitted = "author_not_admitted"
 	CodeBadSignature      = "bad_signature"
 	CodeSecondCreate      = "second_create"
+	CodeUnknownKey        = "unknown_key"    // G1: no key known for the signer
 	CodeTooManyHeads      = "too_many_heads" // writer only
 )
 
@@ -76,6 +76,7 @@ var reasons = map[string]bool{
 	"": true, "h": true, "s": true, "b": true, "json": true, "unknown key": true, "missing key": true,
 	"signature": true, "header": true, "header size": true, "body": true, "not empty": true,
 	"size": true, "hash": true, "content": true, "empty": true, "text": true, "choices": true,
+	"key": true, "key hash": true,
 }
 
 func refuse(check, field string) *Refusal {
@@ -92,7 +93,7 @@ func fieldName(k string) string {
 	switch k {
 	case "v", "room", "author", "epoch", "seq", "prev", "links", "version", "kind", "agent",
 		"to", "ask_handled", "ref", "parent", "thread", "created", "size",
-		"parents", "target", "label", "name", "history", "from", "files":
+		"parents", "target", "label", "name", "history", "from", "files", "key":
 		return k
 	}
 	if reasons[k] {
@@ -101,16 +102,17 @@ func fieldName(k string) string {
 	return "unknown field"
 }
 
-// Limits from PROTOCOL sections 1 and 3.
+// Limits from PROTOCOL sections 1 and 3, recomputed for v3 (D75): ids are
+// 64 hex and hashes 96 hex, and a signature is 4,723 bytes.
 // MaxTo is the most addressees a message names.
 const MaxTo = 32
 
 const (
-	maxHeader      = 4096
-	maxFirstHeader = 8192 // a record with seq 1
+	maxHeader      = 4608  // 4,096 of v2 and 512 for the longer ids and hashes
+	maxFirstHeader = 12288 // a record with seq 1: 100 links of 64-hex ids
 	maxBody        = 16384
-	maxEntry       = 16384
-	sigSize        = ed25519.SignatureSize
+	maxEntry       = 81920 // the largest grant (81,371 bytes): 64 parents, from at 64 authors of 16 heads, the key (PROTOCOL 3)
+	sigSize        = SignatureSize
 	maxTo          = MaxTo
 	maxLinks       = 100
 	maxParents     = 64
@@ -122,34 +124,52 @@ const (
 )
 
 const (
-	recordDomain = "a2p2 record v2"
-	entryDomain  = "a2p2 entry v2"
+	recordDomain = "a2p2 record v3"
+	entryDomain  = "a2p2 entry v3"
 	timeLayout   = "2006-01-02T15:04:05.000Z"
 )
 
-// emptyHash is the SHA-256 of zero bytes, the body field of handled and
+// emptyHash is the SHA-384 of zero bytes, the body field of handled and
 // withdraw records.
-const emptyHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+const emptyHash = "38b060a751ac96384cd9327eb1b1e36a21fdb71114be07434c0cc7bf63f6e1da274edebfe76f65fbd51ad2f14898b95b"
 
-// RecordID and EntryID are the ids of section 0: the first 16 bytes of
-// SHA-256(domain, one zero byte, the signed bytes exactly as received).
+// HashHexLen is the length of a content hash (SHA-384) in hex; IDHexLen
+// that of a node, record or entry id.
+const (
+	HashHexLen = 96
+	IDHexLen   = 64
+)
+
+// RecordID and EntryID are the ids of section 0: the first 32 bytes of
+// SHA-384(domain, one zero byte, the signed bytes exactly as received).
 func RecordID(header []byte) string { return signedID(recordDomain, header) }
 func EntryID(header []byte) string  { return signedID(entryDomain, header) }
 
 func signedID(domain string, signed []byte) string {
-	h := sha256.New()
+	h := sha512.New384()
 	h.Write([]byte(domain))
 	h.Write([]byte{0})
 	h.Write(signed)
-	return hex.EncodeToString(h.Sum(nil)[:16])
+	return hex.EncodeToString(h.Sum(nil)[:32])
 }
 
-// verifySig is G1. A node id is the hex Ed25519 public key (section 0), so
-// the author field is the key; no lookup is needed.
-func verifySig(author string, signed, sig []byte) error {
-	pub, err := hex.DecodeString(author)
-	if err != nil || len(pub) != ed25519.PublicKeySize || len(sig) != sigSize ||
-		!ed25519.Verify(ed25519.PublicKey(pub), signed, sig) {
+// HashHex is the lowercase hex SHA-384 of b: a body, file or manifest hash.
+func HashHex(b []byte) string {
+	s := sha512.Sum384(b)
+	return hex.EncodeToString(s[:])
+}
+
+// verifySig is G1: the author's key is found by keys (or is pub, when the
+// signed object carries its own), must hash to the author's node id, and
+// both halves of the composite signature must hold under domain.
+func verifySig(domain, author string, pub *PublicKey, keys Keys, signed, sig []byte) error {
+	if pub == nil && keys != nil {
+		pub = keys(author)
+	}
+	if pub == nil {
+		return &Refusal{Code: CodeUnknownKey, Check: "G1", Field: "key"}
+	}
+	if !KeyMatchesNode(pub, author) || !pub.verify(domain, signed, sig) {
 		return refuse("G1", "")
 	}
 	return nil
@@ -293,8 +313,9 @@ func isHex(s string, n int) bool {
 	return true
 }
 
-func isNode(s string) bool { return isHex(s, 64) }
-func isID(s string) bool   { return isHex(s, 32) }
+func isNode(s string) bool { return isHex(s, IDHexLen) }
+func isID(s string) bool   { return isHex(s, IDHexLen) }
+func isHash(s string) bool { return isHex(s, HashHexLen) }
 func isRoom(s string) bool { return len(s) == 34 && s[:2] == "r_" && isHex(s[2:], 32) }
 func isEpoch(s string) bool {
 	return isHex(s, 16) && s != "0000000000000000"

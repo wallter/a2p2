@@ -5,7 +5,6 @@ package core
 // file names and media types. No I/O here.
 
 import (
-	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"strconv"
@@ -51,20 +50,17 @@ const (
 	ListRetryMax    = time.Hour
 )
 
-// ValidSHA256 reports whether s is 64 lowercase hex.
-func ValidSHA256(s string) bool { return isHex(s, 64) }
+// ValidSHA384 reports whether s is 96 lowercase hex: a file or manifest hash.
+func ValidSHA384(s string) bool { return isHash(s) }
 
-// SHA256Hex is the lowercase hex SHA-256 of b.
-func SHA256Hex(b []byte) string {
-	s := sha256.Sum256(b)
-	return hex.EncodeToString(s[:])
-}
+// SHA384Hex is the lowercase hex SHA-384 of b.
+func SHA384Hex(b []byte) string { return HashHex(b) }
 
 // FileRef is one file of a manifest.
 type FileRef struct {
 	Name   string `json:"name"`
 	Size   int64  `json:"size"`
-	SHA256 string `json:"sha256"`
+	SHA384 string `json:"sha384"`
 	Type   string `json:"type,omitempty"`
 }
 
@@ -142,7 +138,7 @@ func EncodeManifest(m Manifest) ([]byte, error) {
 		var fw jwriter
 		fw.str("name", f.Name)
 		fw.int("size", f.Size)
-		fw.str("sha256", f.SHA256)
+		fw.str("sha384", f.SHA384)
 		fw.str("type", f.Type)
 		b = append(b, fw.end()...)
 	}
@@ -156,7 +152,7 @@ func EncodeManifest(m Manifest) ([]byte, error) {
 
 // ParseManifest checks a manifest's bytes against PROTOCOL 10.2: strict
 // JSON of at most 16,384 bytes; v 1; a salt of 32 lowercase hex; 1 to 8
-// files, each with a valid name, a size of 1 to 256 MiB, a SHA-256 unique
+// files, each with a valid name, a size of 1 to 256 MiB, a SHA-384 unique
 // in the list and an optional valid type. Unknown keys are ignored.
 func ParseManifest(b []byte) (Manifest, error) {
 	if len(b) > MaxManifestBytes {
@@ -214,11 +210,11 @@ func ParseManifest(b []byte) (Manifest, error) {
 					return Manifest{}, ErrManifestField
 				}
 				f.Size, hasSize = n, true
-			case "sha256":
-				if x.kind != jString || !isHex(x.str, 64) {
+			case "sha384":
+				if x.kind != jString || !isHash(x.str) {
 					return Manifest{}, ErrManifestField
 				}
-				f.SHA256 = x.str
+				f.SHA384 = x.str
 			case "type":
 				if x.kind != jString || !ValidFileType(x.str) {
 					return Manifest{}, ErrManifestField
@@ -226,10 +222,10 @@ func ParseManifest(b []byte) (Manifest, error) {
 				f.Type = x.str
 			}
 		}
-		if f.Name == "" || !hasSize || f.SHA256 == "" || seen[f.SHA256] {
+		if f.Name == "" || !hasSize || f.SHA384 == "" || seen[f.SHA384] {
 			return Manifest{}, ErrManifestField
 		}
-		seen[f.SHA256] = true
+		seen[f.SHA384] = true
 		m.Files = append(m.Files, f)
 	}
 	return m, nil

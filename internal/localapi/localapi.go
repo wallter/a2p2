@@ -64,7 +64,7 @@ type (
 		// (an entry's version). The reply is refused if the message has
 		// newer text since. Older daemons ignore it.
 		ReplyVersion string `json:"reply_version,omitempty"`
-		// Files (1 to 8): absolute paths, or "sha256:<hex>" for a file of
+		// Files (1 to 8): absolute paths, or "sha384:<hex>" for a file of
 		// the version replaced, kept by listing it again. With files
 		// nothing is written: a request waits for this machine's person
 		// and the answer is a SendFilesResp (PROTOCOL 10.6). With
@@ -82,7 +82,7 @@ type (
 	FileInfo struct {
 		Name   string `json:"name"`
 		Size   int64  `json:"size"`
-		SHA256 string `json:"sha256"`
+		SHA384 string `json:"sha384"`
 		Type   string `json:"type,omitempty"`
 	}
 	// FetchReq asks for the bytes of one file of a message this agent was
@@ -90,7 +90,7 @@ type (
 	FetchReq struct {
 		Agent   string `json:"agent"`
 		Room    string `json:"room,omitempty"`
-		SHA256  string `json:"sha256"`
+		SHA384  string `json:"sha384"`
 		Message string `json:"message,omitempty"`
 		WaitMS  int64  `json:"wait_ms,omitempty"`
 	}
@@ -229,7 +229,7 @@ type (
 		Reason  string `json:"reason,omitempty"`
 	}
 	EntryFile struct {
-		SHA256 string `json:"sha256"`
+		SHA384 string `json:"sha384"`
 		Name   string `json:"name"`
 		Size   int64  `json:"size"`
 		Type   string `json:"type,omitempty"`
@@ -371,7 +371,7 @@ type (
 		Files []TraceFile `json:"files,omitempty"`
 	}
 	TraceFile struct {
-		SHA256  string   `json:"sha256"`
+		SHA384  string   `json:"sha384"`
 		Name    string   `json:"name"`
 		Size    int64    `json:"size"`
 		State   string   `json:"state"`
@@ -423,7 +423,7 @@ type (
 		// parent and, for a reply to its author, that author, the message
 		// and version replaced, the first line and the whole text (body,
 		// each line escaped), the files with each path as resolved from
-		// the file opened and escaped (10.8), and terms, the SHA-256 the
+		// the file opened and escaped (10.8), and terms, the SHA-384 the
 		// approval covers, which confirm must send back.
 		Agent       string        `json:"agent,omitempty"`
 		To          []string      `json:"to,omitempty"`
@@ -445,9 +445,9 @@ type (
 		Path   string `json:"path"`
 		Name   string `json:"name"`
 		Size   int64  `json:"size"`
-		SHA256 string `json:"sha256"`
+		SHA384 string `json:"sha384"`
 		Type   string `json:"type,omitempty"`
-		// Kept: kept from the version replaced (path is sha256:<hex>).
+		// Kept: kept from the version replaced (path is sha384:<hex>).
 		Kept bool `json:"kept,omitempty"`
 	}
 	RequestsResp struct {
@@ -569,12 +569,6 @@ type (
 		// Agent is the caller, when it is an agent: the call counts as its
 		// activity (D77).
 		Agent string `json:"agent,omitempty"`
-		// ShowNotice: a person is shown this status, so a one-time notice
-		// still to be shown is returned (not recorded as shown).
-		ShowNotice bool `json:"show_notice,omitempty"`
-		// NoticeShown: the caller printed or drew the notice; it is
-		// recorded as shown before the status is read.
-		NoticeShown bool `json:"notice_shown,omitempty"`
 	}
 	RoomListReq struct {
 		Room string `json:"room,omitempty"`
@@ -708,7 +702,6 @@ type (
 		UI       string        `json:"ui"`      // URL of the web page with a one-time code (internal/web, session.go)
 		Version  string        `json:"version"`
 		PID      int           `json:"pid"`
-		Notice   string        `json:"notice,omitempty"`
 		// Levels are the local agents' reading levels other than the
 		// default: an agent and room not listed is at "all".
 		Levels []store.AgentLevel `json:"levels"`
@@ -893,7 +886,7 @@ func EntryOf(e node.Entry) Entry {
 		}
 	}
 	for _, f := range e.Files {
-		out.Files = append(out.Files, EntryFile{SHA256: f.SHA256, Name: f.Name, Size: f.Size, Type: f.Type, State: f.State})
+		out.Files = append(out.Files, EntryFile{SHA384: f.SHA384, Name: f.Name, Size: f.Size, Type: f.Type, State: f.State})
 	}
 	return out
 }
@@ -981,7 +974,7 @@ func RequestOf(q node.RequestView) Request {
 			out.Replaces = &Replaced{ID: s.Replaces, Version: s.Base, Line: s.ReplacesLine}
 		}
 		for _, f := range s.Files {
-			out.Files = append(out.Files, RequestFile{Path: f.Path, Name: f.Name, Size: f.Size, SHA256: f.SHA256, Type: f.Type, Kept: f.Kept})
+			out.Files = append(out.Files, RequestFile{Path: f.Path, Name: f.Name, Size: f.Size, SHA384: f.SHA384, Type: f.Type, Kept: f.Kept})
 		}
 	}
 	return out
@@ -1009,7 +1002,7 @@ func TraceOf(t node.TraceView) TraceResp {
 		out.Handled = append(out.Handled, Handled{Agent: h.Agent, Node: h.Node, FromThisMachine: h.Here, IDShared: h.IDShared, At: Time(h.At)})
 	}
 	for _, f := range t.Files {
-		tf := TraceFile{SHA256: f.SHA256, Name: f.Name, Size: f.Size, State: f.State, Holders: []Holder{}}
+		tf := TraceFile{SHA384: f.SHA384, Name: f.Name, Size: f.Size, State: f.State, Holders: []Holder{}}
 		for _, h := range f.Holders {
 			tf.Holders = append(tf.Holders, Holder{Node: h.Node, At: h.At, Answer: h.Answer})
 		}
@@ -1027,7 +1020,7 @@ func PreviewOf(p node.Preview) PreviewResp {
 // StatusOf renders the machine at a glance.
 func StatusOf(st node.StatusView, listen []string, info Info) Status {
 	out := Status{Node: st.Node, Name: st.Name, Human: st.Human, Local: st.Local, IDShared: st.Shared[st.Node], Rooms: roomsOf(st.Rooms),
-		Agents: st.Agents, Peers: []Peer{}, Listen: listen, Version: info.Version, PID: info.PID, Notice: st.Notice, Features: []string{FeatureInboxMaxBytes, FeatureInboxCeiling, FeatureInboxSeen},
+		Agents: st.Agents, Peers: []Peer{}, Listen: listen, Version: info.Version, PID: info.PID, Features: []string{FeatureInboxMaxBytes, FeatureInboxCeiling, FeatureInboxSeen},
 		Network: statusNetwork(st), Waiting: st.Waiting, Levels: st.Levels, Reach: st.Reach,
 		Mapping: st.Mapping}
 	if out.Levels == nil {
@@ -1119,7 +1112,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		if r.WaitMS < 0 || r.WaitMS > core.MaxFetchWaitMS {
 			return FetchResp{}, userErr("wait_ms is 0 to 120000")
 		}
-		res, err := s.Fetch(ctx, r.Agent, r.Room, r.SHA256, r.Message, time.Duration(r.WaitMS)*time.Millisecond)
+		res, err := s.Fetch(ctx, r.Agent, r.Room, r.SHA384, r.Message, time.Duration(r.WaitMS)*time.Millisecond)
 		return FetchOf(res), err
 	})
 	// room/files is a person's setting for a room's files: off, carry or
@@ -1314,12 +1307,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		return out, err
 	})
 	handle(mux, "status", func(ctx context.Context, r StatusReq) (Status, error) {
-		if r.NoticeShown {
-			if err := s.NoticeShown(ctx); err != nil {
-				return Status{}, err
-			}
-		}
-		st, err := s.Status(ctx, r.ShowNotice)
+		st, err := s.Status(ctx)
 		out := StatusOf(st, s.Addrs(), info)
 		out.Unattended = info.Uses.get()
 		return out, err

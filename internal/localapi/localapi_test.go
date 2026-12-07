@@ -2,7 +2,6 @@ package localapi
 
 import (
 	"context"
-	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"net"
@@ -14,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -23,6 +23,7 @@ import (
 // the joiner's node id is the server's to learn.
 type joinNet struct {
 	from   string
+	key    *core.PublicKey // what the TLS handshake would prove to the admin
 	server **node.JoinServer
 	admin  *string
 }
@@ -34,7 +35,7 @@ func (n joinNet) Join(ctx context.Context, _ []string, check func(string) error,
 	if err := check(*n.admin); err != nil {
 		return node.JoinReply{}, err
 	}
-	return (*n.server).Handle(ctx, n.from, "127.0.0.1", body), nil
+	return (*n.server).Handle(ctx, n.key, "127.0.0.1", body), nil
 }
 
 type machine struct {
@@ -74,7 +75,7 @@ func newPairSeeds(t *testing.T, seedA, seedB []byte) (*machine, *machine) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { st.Close() })
-		key := ed25519.NewKeyFromSeed(keySeed)
+		key := derive(keySeed)
 		mach := node.NewMachine(st, key, node.MachineOpts{Now: func() time.Time { return time.Now().Add(time.Duration(m.skew.Load())) }})
 		m.st = st
 		m.id = mach.ID
@@ -84,7 +85,7 @@ func newPairSeeds(t *testing.T, seedA, seedB []byte) (*machine, *machine) {
 		}
 		m.rooms = rooms
 		m.js = node.NewJoinServer(rooms)
-		j := node.NewJoiner(rooms, joinNet{from: mach.ID, server: &peer.js, admin: &peer.id}, node.JoinerOpts{Name: "m" + string('0'+seed)})
+		j := node.NewJoiner(rooms, joinNet{from: mach.ID, key: key.Public(), server: &peer.js, admin: &peer.id}, node.JoinerOpts{Name: "m" + string('0'+seed)})
 		m.s, err = node.OpenSurface(ctx, mach, rooms, node.SurfaceOpts{Name: "m", Joiner: j, Book: node.NewAddrBook(),
 			Addrs: func() []string { return []string{"127.0.0.1:7443"} }, Network: node.Network{State: node.NetworkOn, Listen: "127.0.0.1:7443"}})
 		if err != nil {
@@ -315,7 +316,7 @@ func TestConfirmBeforeCatchingUpAnswersNotCaughtUpAndSignsOnlyWithTheOverride(t 
 	}
 
 	// a restarts: the same store and key, a new machine and socket.
-	mach := node.NewMachine(a.st, ed25519.NewKeyFromSeed(append([]byte{1}, make([]byte, 31)...)), node.MachineOpts{})
+	mach := node.NewMachine(a.st, derive(append([]byte{1}, make([]byte, 31)...)), node.MachineOpts{})
 	rooms, err := node.OpenRooms(ctx, mach)
 	if err != nil {
 		t.Fatal(err)
