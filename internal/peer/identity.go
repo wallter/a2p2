@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 )
@@ -52,21 +53,12 @@ func LoadIdentity(home string) (*Identity, error) {
 		if err != nil {
 			return nil, err
 		}
-		// O_EXCL: never overwrite a key that appeared in the meantime.
-		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		won, err := publishIdentity(home, path, key)
 		if err != nil {
 			return nil, err
 		}
-		if _, err := f.WriteString(identityHeader + "\n" + hex.EncodeToString(key.Bytes()) + "\n"); err != nil {
-			f.Close()
-			return nil, err
-		}
-		if err := f.Sync(); err != nil {
-			f.Close()
-			return nil, err
-		}
-		if err := f.Close(); err != nil {
-			return nil, err
+		if !won { // another process made one first: use that one
+			return LoadIdentity(home)
 		}
 		return &Identity{Key: key}, nil
 	}
@@ -100,6 +92,65 @@ func LoadIdentity(home string) (*Identity, error) {
 		return nil, fmt.Errorf("%s is not a valid a2p2 key", path)
 	}
 	return &Identity{Key: key}, nil
+}
+
+// identityTemp starts the name of an identity file being written.
+const identityTemp = ".identity.key-new-"
+
+// publishIdentity writes key to a private temporary file in home, syncs
+// it, and links it in as path, which it never replaces: won is false if
+// path appeared in the meantime. A run that stops part way leaves at most
+// a temporary file, never a partial identity.key, so the next start makes
+// a key as if none had been tried. Temporary files older than a minute,
+// which no start still writing would leave, are removed.
+func publishIdentity(home, path string, key *core.PrivateKey) (won bool, err error) {
+	old, _ := filepath.Glob(filepath.Join(home, identityTemp+"*"))
+	for _, o := range old {
+		if st, err := os.Lstat(o); err == nil && time.Since(st.ModTime()) > time.Minute {
+			_ = os.Remove(o)
+		}
+	}
+	f, err := os.CreateTemp(home, identityTemp+"*") // mode 0600
+	if err != nil {
+		return false, err
+	}
+	tmp := f.Name()
+	defer os.Remove(tmp) // after the link, the key stays under path
+	raw := key.Bytes()
+	text := []byte(identityHeader + "\n" + hex.EncodeToString(raw) + "\n")
+	clear(raw)
+	_, err = f.Write(text)
+	clear(text)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return false, err
+	}
+	// A hard link publishes the whole file at once and, unlike a rename,
+	// fails rather than replace an identity that appeared meanwhile.
+	if err := os.Link(tmp, path); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return false, nil
+		}
+		return false, err
+	}
+	syncDir(home)
+	return true, nil
+}
+
+// syncDir makes a new name in dir durable, where the system allows it.
+func syncDir(dir string) {
+	if runtime.GOOS == "windows" {
+		return
+	}
+	if d, err := os.Open(dir); err == nil {
+		_ = d.Sync()
+		d.Close()
+	}
 }
 
 func trimSpace(b []byte) []byte {
