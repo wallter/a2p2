@@ -861,13 +861,17 @@ unread: the next read shows it again, with a note counting the messages
 shown before, and peek, `whoami`, the hooks and the page keep counting
 it. So a result the harness cuts (the token is the last field), sets
 aside in a file the model does not read, or drops, a call the client
-cancelled whose answer was never written (an SDK that discards the
-answer to a cancelled call, as the MCP SDK does from protocol 2026-07-28,
-included), a server killed after the read, and a model that never reads
+cancelled, a server killed after the read, and a model that never reads
 the result all leave the messages unread. The daemon measures a page
 with a token placeholder (`localapi.ToolInboxSize`) and lists
 `inbox_seen` in its status; against a daemon without it the server
 confirms as before, so the token never takes a result over its budget.
+A cancelled call is covered on both MCP revisions: from 2026-07-28 the
+MCP Go SDK (1.9.0) drops the answer to a call the client cancelled, and
+with 2025-11-25 it still writes it, but a client that cancelled
+discards it; either way the token never reaches the model, so the page
+stays unread (`TestACancelledInboxCallLeavesItsPageUnreadOnEachRevision`
+runs the built shim over stdio and logs which answers reached the wire).
 The CLI, the local page, hooks, summaries and thread views are unchanged.
 A page shown again repeats no side effect: receipts are rewritten as they
 were, a message reported handled meanwhile is not shown again, and a
