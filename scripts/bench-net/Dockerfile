@@ -4,7 +4,7 @@
 # built by bench_net.py: a2p2 (the CLI, ./cmd/a2p2), a2p2-netd (the same
 # daemon with its log at Debug, ./internal/bench/netd) and a2p2-netload
 # (the load driver, ./internal/bench/netload).
-ARG BASE=alpine:3.24
+ARG BASE=alpine:3.25
 FROM ${BASE}
 RUN apk add --no-cache iproute2-tc
 COPY a2p2 a2p2-netd a2p2-netload /usr/local/bin/
