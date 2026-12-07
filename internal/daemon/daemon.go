@@ -554,7 +554,9 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	}()
 	keeping := false
 	if peerLn != nil {
-		h := filesPeerHandler{peerHandler{JoinServer: node.NewJoinServer(rooms), rooms: rooms, x: x, g: g, db: node.NewDialBackServer(rooms, prober), reach: reach}, files}
+		js := node.NewJoinServer(rooms)
+		js.SetName(r.cfg.Name) // previews give it, display only (PROTOCOL 5.3)
+		h := filesPeerHandler{peerHandler{JoinServer: js, rooms: rooms, x: x, g: g, db: node.NewDialBackServer(rooms, prober), reach: reach}, files}
 		ln := peerLn
 		peerLn = nil // Serve owns it now
 		lnCtx, lnStop := context.WithCancel(ctx)
@@ -710,10 +712,6 @@ type peerHandler struct {
 // slots (peer.MemberHandler).
 func (h peerHandler) SharesRoom(n string) bool { return h.rooms.SharesRoom(n) }
 
-// LearnKey keeps the key a join connection's handshake proved, so that
-// the add this machine may sign carries it (peer.KeyLearner, D75).
-func (h peerHandler) LearnKey(k *core.PublicKey) { h.rooms.LearnKey(k) }
-
 // Inbound records a connection in for "reachable by peers" (DESIGN 11).
 func (h peerHandler) Inbound(from, local string) {
 	if h.reach != nil {
@@ -737,12 +735,12 @@ func (h peerHandler) Serve(ctx context.Context, from string, q *node.PullRequest
 	return h.x.Serve(ctx, from, q)
 }
 
-func (h peerHandler) Handle(ctx context.Context, from, source string, body []byte) node.JoinReply {
+func (h peerHandler) Handle(ctx context.Context, key *core.PublicKey, source string, body []byte) node.JoinReply {
 	if !h.g.enter() {
 		return node.JoinReply{Status: http.StatusServiceUnavailable, RetryAfter: node.JoinRetry}
 	}
 	defer h.g.leave()
-	return h.JoinServer.Handle(ctx, from, source, body)
+	return h.JoinServer.Handle(ctx, key, source, body)
 }
 
 // Connect returns a client for the daemon of home, starting the daemon in the

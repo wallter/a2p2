@@ -247,7 +247,8 @@ func TestJoinOfARoomLabelledLocalOrWithControlsIsRefused(t *testing.T) {
 	room := a.create(LocalLabel)
 	tok := mustToken(t, a.invite(room, RoleMember, false))
 	var server string
-	rp, an, err := b.joiner(jn).call(ctx, tok.Addrs, fingerprintCheck(tok, &server), JoinRequest{Op: JoinOpen, Secret: tok.SecretText()})
+	j := b.joiner(jn)
+	rp, an, err := j.call(ctx, tok.Addrs, fingerprintCheck(tok, &server), JoinRequest{Op: JoinOpen, Invite: secretHash(tok.Secret), Proof: j.proof(tok)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,9 +261,8 @@ func TestJoinOfARoomLabelledLocalOrWithControlsIsRefused(t *testing.T) {
 		History: p.History, Admin: p.Admin, Addrs: tok.Addrs, Expires: p.Expires, Created: *clock}); err != nil {
 		t.Fatal(err)
 	}
-	j := b.joiner(jn)
 	if _, _, err := j.call(ctx, tok.Addrs, func(string) error { return nil },
-		JoinRequest{Op: JoinAccept, Secret: tok.SecretText(), Terms: p.ID}); err != nil {
+		JoinRequest{Op: JoinAccept, Invite: secretHash(tok.Secret), Proof: j.proof(tok), Terms: p.ID}); err != nil {
 		t.Fatal(err)
 	}
 	a.confirm(a.onlyRequest(room).ID)
@@ -541,7 +541,7 @@ func legacyJoin(t *testing.T, jn *joinNet, a, b *lnode, room, label string, pin 
 	tok := mustToken(t, a.invite(room, RoleMember, false))
 	var server string
 	j := b.joiner(jn)
-	rp, an, err := j.call(ctx, tok.Addrs, fingerprintCheck(tok, &server), JoinRequest{Op: JoinOpen, Secret: tok.SecretText()})
+	rp, an, err := j.call(ctx, tok.Addrs, fingerprintCheck(tok, &server), JoinRequest{Op: JoinOpen, Invite: secretHash(tok.Secret), Proof: j.proof(tok)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -559,7 +559,7 @@ func legacyJoin(t *testing.T, jn *joinNet, a, b *lnode, room, label string, pin 
 		t.Fatal(err)
 	}
 	if _, _, err := j.call(ctx, tok.Addrs, func(string) error { return nil },
-		JoinRequest{Op: JoinAccept, Secret: tok.SecretText(), Terms: p.ID}); err != nil {
+		JoinRequest{Op: JoinAccept, Invite: secretHash(tok.Secret), Proof: j.proof(tok), Terms: p.ID}); err != nil {
 		t.Fatal(err)
 	}
 	if pin {

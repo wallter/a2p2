@@ -93,7 +93,7 @@ func hookAt(point string) error {
 // Rooms holds the membership of every room with a log on this machine.
 type Rooms struct {
 	m *Machine
-	// lmu guards learned, the keys learned from join connections (LearnKey).
+	// lmu guards learned, the keys given to LearnKey (tests and tools; no peer).
 	lmu     sync.Mutex
 	learned core.KeySet
 	// mu serialises every change to membership, every decision on a

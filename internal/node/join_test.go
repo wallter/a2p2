@@ -32,6 +32,7 @@ type joinNet struct {
 	bodies map[string]int
 	down   map[string]bool
 	heard  []JoinRequest
+	raw    [][]byte // every body, as sent
 }
 
 func newJoinNet() *joinNet {
@@ -70,8 +71,10 @@ func (l joinLink) Join(ctx context.Context, addrs []string, check func(string) e
 		s := jn.srv[n.r]
 		if s == nil {
 			s = NewJoinServer(n.r)
+			s.SetName(n.name)
 			jn.srv[n.r] = s
 		}
+		jn.raw = append(jn.raw, slices.Clone(body))
 		var q JoinRequest
 		_ = json.Unmarshal(body, &q)
 		jn.heard = append(jn.heard, q)
@@ -200,6 +203,7 @@ func TestJoinPreviewShowsTheRoomAndNothingIsSignedUntilTheAdminsPersonConfirms(t
 	want := Preview{State: JoinStatePreviewed, Room: room, Label: "team", Create: rl.createID, Role: RoleMember,
 		History: true, Admin: a.id, Expires: clock.Add(JoinInviteTTL)}
 	want.ID = previewID(want)
+	want.AdminName = "a" // display only: not part of the id
 	if p != want {
 		t.Fatalf("preview:\n%+v\nwant\n%+v", p, want)
 	}
@@ -234,9 +238,14 @@ func TestJoinPreviewShowsTheRoomAndNothingIsSignedUntilTheAdminsPersonConfirms(t
 	if js, _ := b.st.Joins(context.Background(), store.JoinSigned); len(js) != 1 || js[0].Room != room {
 		t.Fatalf("join record: %+v", js)
 	}
-	// Nothing of the secret is stored on either machine, only its hash.
+	// Nothing of the secret is stored on the joiner, only its hash; the
+	// admin kept it only until the accept (D78), and once the store's
+	// log is checkpointed it is in neither file.
 	sec := mustToken(t, tok).Secret
 	for _, n := range []*lnode{a, b} {
+		if err := n.st.Scrub(context.Background()); err != nil {
+			t.Fatal(err)
+		}
 		for _, suf := range []string{"", "-wal"} {
 			raw, _ := os.ReadFile(n.path + suf)
 			if bytes.Contains(raw, []byte(mustToken(t, tok).SecretText())) || bytes.Contains(raw, sec[:]) ||
@@ -702,7 +711,7 @@ func TestJoinBootstrapThreeMachinesFromNothingThenAFourthAsAMember(t *testing.T)
 }
 
 // Join requests are strict JSON with the fields each operation takes, and
-// a key that presented a valid secret is limited to 10 requests a minute,
+// a key that presented a valid proof is limited to 10 requests a minute,
 // whatever its source address (the peer layer limits each address).
 //
 // Requirements: T3; PROTOCOL sections 0 and 5.3
@@ -713,25 +722,30 @@ func TestJoinRequestsAreStrictAndOpensAreRateLimited(t *testing.T) {
 	tok := mustToken(t, a.invite(room, "", false))
 	s := NewJoinServer(a.r)
 	ctx := context.Background()
-	secret := tok.SecretText()
+	cr := cred(tok, b.id)
+	h := secretHash(tok.Secret)
 	for _, c := range []struct{ name, body string }{
-		{"duplicate key", `{"v":3,"op":"open","secret":"` + secret + `","name":"b","name":"c"}`},
-		{"case variant", `{"v":3,"op":"open","Secret":"` + secret + `","name":"b"}`},
-		{"null", `{"v":3,"op":"open","secret":"` + secret + `","name":"b","x":null}`},
-		{"after zero on open", `{"v":3,"op":"open","secret":"` + secret + `","name":"b","after":0}`},
-		{"after on open", `{"v":3,"op":"open","secret":"` + secret + `","name":"b","after":3}`},
-		{"empty addrs", `{"v":3,"op":"open","secret":"` + secret + `","name":"b","addrs":[]}`},
-		{"no name", `{"v":3,"op":"open","secret":"` + secret + `"}`},
-		{"version", `{"v":1,"op":"open","secret":"` + secret + `","name":"b"}`},
-		{"secret and invite", `{"v":3,"op":"poll","secret":"` + secret + `","invite":"` + strings.Repeat("a", 96) + `"}`},
-		{"trailing data", `{"v":3,"op":"open","secret":"` + secret + `","name":"b"} x`},
+		{"duplicate key", `{"v":3,"op":"open",` + cr + `,"name":"b","name":"c"}`},
+		{"case variant", `{"v":3,"op":"open",` + strings.Replace(cr, `"proof"`, `"Proof"`, 1) + `,"name":"b"}`},
+		{"null", `{"v":3,"op":"open",` + cr + `,"name":"b","x":null}`},
+		{"after zero on open", `{"v":3,"op":"open",` + cr + `,"name":"b","after":0}`},
+		{"after on open", `{"v":3,"op":"open",` + cr + `,"name":"b","after":3}`},
+		{"empty addrs", `{"v":3,"op":"open",` + cr + `,"name":"b","addrs":[]}`},
+		{"no name", `{"v":3,"op":"open",` + cr + `}`},
+		{"version", `{"v":1,"op":"open",` + cr + `,"name":"b"}`},
+		{"no proof", `{"v":3,"op":"open","invite":"` + h + `","name":"b"}`},
+		{"no invite", `{"v":3,"op":"open","proof":"` + strings.Repeat("a", 96) + `","name":"b"}`},
+		{"proof in upper case", `{"v":3,"op":"open",` + cr[:len(cr)-97] + strings.ToUpper(cr[len(cr)-97:len(cr)-1]) + `","name":"b"}`},
+		{"short proof", `{"v":3,"op":"open","invite":"` + h + `","proof":"` + strings.Repeat("a", 94) + `","name":"b"}`},
+		{"proof on poll", `{"v":3,"op":"poll",` + cr + `}`},
+		{"trailing data", `{"v":3,"op":"open",` + cr + `,"name":"b"} x`},
 	} {
-		// The case's name only: bodies carry the secret and never go in output.
+		// The case's name only: bodies carry the proof and never go in output.
 		if rp := learnHandle(s, ctx, b, "src", []byte(c.body)); rp.Status != http.StatusBadRequest {
 			t.Fatalf("%s: %d", c.name, rp.Status)
 		}
 	}
-	ok := fmt.Sprintf(`{"v":3,"op":"open","secret":%q,"name":"b","unknown":[1]}`, strings.ToLower(secret))
+	ok := `{"v":3,"op":"open",` + cr + `,"name":"b","unknown":[1]}`
 	for i := 0; i < OpensPerMinute; i++ {
 		if rp := learnHandle(s, ctx, b, "src", []byte(ok)); rp.Status != http.StatusOK {
 			t.Fatalf("open %d: %d", i, rp.Status)
@@ -748,8 +762,8 @@ func TestJoinRequestsAreStrictAndOpensAreRateLimited(t *testing.T) {
 	if rp := learnHandle(s, ctx, b, "src", []byte(ok)); rp.Status != http.StatusOK {
 		t.Fatalf("a minute later: %d", rp.Status)
 	}
-	if strings.Contains(string(rp.Body), secret) {
-		t.Fatal("an answer carries the secret")
+	if strings.Contains(string(rp.Body), cr[len(cr)-97:len(cr)-1]) || strings.Contains(string(rp.Body), tok.SecretText()) {
+		t.Fatal("an answer carries the proof or the secret")
 	}
 }
 

@@ -5,7 +5,9 @@ package peer
 // pinned: the listener accepts any well-formed
 // node certificate, and the node decides. The body is strict JSON, checked
 // by internal/node; here only its size is bounded, before it is read, and
-// the requester's identity (from TLS) and source address are passed on.
+// the requester's key (from TLS) and source address are passed on. The
+// node keeps the key only with an invite the request proved it may open
+// (D78): nothing here retains anything of a request.
 
 import (
 	"bytes"
@@ -23,6 +25,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/node"
 )
 
@@ -35,8 +38,10 @@ var (
 )
 
 // JoinHandler answers the join exchange (node.JoinServer) on /p/v3/join.
+// key is the composite key the requester's TLS handshake proved (PeerKey),
+// nil if none.
 type JoinHandler interface {
-	Handle(ctx context.Context, from, source string, body []byte) node.JoinReply
+	Handle(ctx context.Context, key *core.PublicKey, source string, body []byte) node.JoinReply
 }
 
 // sourceLimit counts join requests over the last minute per source
@@ -154,7 +159,7 @@ func joinOp(body []byte) string {
 // before its body is read (bodies read), and again once the bounded body
 // is read (opens and accepts, or polls). The per-key limit of the other
 // routes does not apply here (guard), so keys that never presented a
-// valid secret take no room in it; the join server limits keys that did.
+// valid proof take no room in it; the join server limits keys that did.
 func joinV3Route(j JoinHandler) http.Handler {
 	lim := newSourceLimit()
 	limited := func(w http.ResponseWriter, wait time.Duration) {
@@ -188,7 +193,11 @@ func joinV3Route(j JoinHandler) http.Handler {
 			limited(w, wait)
 			return
 		}
-		rp := j.Handle(r.Context(), requestNode(r), source, body)
+		var key *core.PublicKey
+		if r.TLS != nil {
+			key = PeerKey(*r.TLS)
+		}
+		rp := j.Handle(r.Context(), key, source, body)
 		w.Header().Set("Content-Type", "application/json")
 		if rp.RetryAfter > 0 {
 			w.Header().Set("Retry-After", strconv.Itoa(int((rp.RetryAfter+time.Second-1)/time.Second)))

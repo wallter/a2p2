@@ -3951,10 +3951,11 @@ failure. a2p2 has no users; breaking changes are approved (owner,
    first, or, for a create, its own. Because a key is checked against
    the node id it hashes to, a key read from any entry, even one not yet
    verified, can be trusted for that node and no other; a verifier builds
-   its lookup from all of them. A machine also learns a key from a
-   verified TLS handshake (the certificate's two halves): that is how an
-   admin learns the key of a joiner it has never seen in a log, which its
-   `add` must carry. A key unknown when it is needed is refused
+   its lookup from all of them. An admin also keeps the key a joiner's
+   verified TLS handshake proved (the certificate's two halves), with the
+   invite the joiner opened with a valid proof (D78): that is how it
+   learns the key of a joiner it has never seen in a log, which its `add`
+   must carry. A key unknown when it is needed is refused
    `unknown_key` (G1), not `bad_signature`. `remove` carries no key.
 7. **The invite token keeps a 128-bit secret and gets a 256-bit
    fingerprint.** The secret is checked online only, by the admin's
@@ -4038,10 +4039,10 @@ for strength.
   on the link (but not forge its records or entries, which need both
   halves). A channel-bound P-384 signature over a TLS exporter value, in
   the first request, would close this; not built.
-- Keys learned from join handshakes are kept in memory only, at most
-  4,096; a keys table (an appended migration) is stage 2's choice, as is
-  a per-room key cache instead of rebuilding the lookup from the log for
-  each batch.
+- Keys learned from join handshakes were kept in memory only, at most
+  4,096, emptied when full; D78 keeps them with the invite instead. A
+  per-room key cache instead of rebuilding the lookup from the log for
+  each batch is stage 2's choice.
 - The stored log and records are re-verified at load from the log in
   memory; a store-level check that refuses a v2 database by its schema
   (rather than by the key file beside it) is stage 2's.
@@ -4172,3 +4173,75 @@ named it; a session named by `--name` alone is still not known to its hook.
 
 **Revisit if** a write once a minute per agent shows in a measurement, or
 the harnesses pass a session name to hooks.
+
+## D78. The join proves the invite secret instead of sending it; the joiner's key is kept with its invite (2026-12-07)
+
+Reviews of D75 (stage 1) found four join problems, and a planned link
+that an on-path inspector can read (DESIGN draft, "join over the link")
+makes one of them a takeover.
+
+1. **The secret crossed the wire.** `open` and `accept` carried it, so
+   whoever reads one request can open the invite first with its own key
+   (an invite binds to the first key that opens it). Now every request
+   names the invite by its id, SHA-384 of the secret as before, and
+   `open` and `accept` carry
+   `proof = HMAC-SHA-384(secret, "a2p2 join proof v3" || 0x00 || joiner node id || admin node id)`,
+   the ids as their 32 raw bytes (PROTOCOL 5.2). The admin checks it in
+   constant time against the secret of the live invite. A captured proof
+   is bound to the joiner's key and the admin's: another key cannot use
+   it, and without the secret cannot make one. `bad_secret` keeps its
+   name and now also means a wrong proof. Breaking only within the
+   unreleased wire v3.
+2. **Where the admin keeps the secret: the database, while the invite
+   is live.** The admin must now hold the secret, not only its hash.
+   Choices: memory only (a database copy or backup never holds a live
+   secret, but every unopened invite dies with a restart, and the person
+   must make and send a new one), or the `room_invites` row (invites
+   survive restarts, as they always have; a copy of the database taken
+   while an invite is live lets the holder open it, within 30 minutes
+   and only before the joiner does). We keep it in the database
+   (migration 17, `room_invites.secret`) because a restart is common
+   (updates, sleep) and the window is short, and we clear it at the
+   earliest point: when the invite is accepted (only the bound key is
+   heard after that, so the secret is no longer needed), revoked or
+   expired, and by a sweep every minute (`Machine.Scrub`) once its
+   expiry passes; `secure_delete` and the WAL checkpoint that follows
+   take it out of the files. Someone who can read the database can
+   already read every room; a live secret adds one invite, for minutes.
+3. **The joiner's key did not survive a restart.** It was learned into
+   memory from the join connection, so an admin who restarted after the
+   accept could not sign the grant until the joiner came back. Now the
+   open that binds the invite stores the key the joiner's handshake
+   proved in `room_invites.bound_pub`, and the accept stores it again in
+   the transaction that moves the invite to accepted; signing the grant
+   reads it through the invite of the request.
+4. **Refused join traffic filled the learned-key set, and a full set
+   was emptied.** The peer layer learned every join connection's key
+   before the route's budget, size and invite checks, so a flood could
+   push out a pending joiner's key (review F8). Now the peer layer hands
+   the key to the join server with the request and keeps nothing; the
+   server keeps it only with an invite whose valid proof that key
+   presented: one key per invite, never evicted. `Rooms.LearnKey` stays
+   for tests and tools, is fed by no peer, and refuses new keys when
+   full instead of emptying itself.
+
+Also:
+
+- **The admin machine's name.** A preview carries `admin_name`, the
+  admin machine's name, display only, dropped by the joiner unless it is
+  a valid label. The joiner records it with the join (`joins.admin_name`)
+  and status shows it for a member no entry names (the room's creator),
+  which was printed empty before. Not part of the preview's terms id.
+- **Removal group ids at full width.** The membership resolver named a
+  removal group by 8 bytes of SHA-384; two groups with the same 8 bytes
+  shared an entry in its table. It now uses 32 bytes, like an id (D75),
+  in the resolver and its reference model.
+
+**Does not do.** The proof does not hide the invite id or the joiner's
+name and addresses from an inspector; it does not protect an invite whose
+token itself leaked (the token is the credential). A database copy taken
+during an invite's 30 minutes holds its secret.
+
+**Revisit if** invites get longer lives, backups of a live home become a
+common practice, or a restart during a pending invite turns out rare
+enough that memory-only storage costs nothing.

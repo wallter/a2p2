@@ -73,8 +73,12 @@ func (h *countH) Serve(_ context.Context, from string, q *node.PullRequest) (*no
 	return &node.PullResponse{V: node.PullVersion, Same: true, Log: node.PullLog{Heads: q.Log.Heads}}, nil
 }
 
-func (h *countH) Handle(_ context.Context, from, _ string, _ []byte) node.JoinReply {
+func (h *countH) Handle(_ context.Context, key *core.PublicKey, _ string, _ []byte) node.JoinReply {
 	h.calls.Add(1)
+	from := ""
+	if key != nil {
+		from = key.NodeID()
+	}
 	h.from.Store(from)
 	return node.JoinReply{Status: http.StatusOK, Body: []byte(`{}`)}
 }

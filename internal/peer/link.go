@@ -12,7 +12,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"net/http"
 	"strings"
 	_ "unsafe" // go:linkname, below
 
@@ -109,23 +108,6 @@ func certKey(c *x509.Certificate) (*core.PublicKey, error) {
 		return nil, errors.New("peer: certificate keys are not valid")
 	}
 	return key, nil
-}
-
-// KeyLearner, if the handler has it, keeps the key a join request's
-// handshake proved (node.Rooms.LearnKey): how an admin learns the key of a
-// machine it will admit.
-type KeyLearner interface {
-	LearnKey(k *core.PublicKey)
-}
-
-// learnKey hands the connection's proven key to kl, then serves next.
-func learnKey(kl KeyLearner, next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.TLS != nil {
-			kl.LearnKey(PeerKey(*r.TLS))
-		}
-		next.ServeHTTP(w, r)
-	})
 }
 
 // PeerKey is the composite key a finished handshake proved, or nil: the

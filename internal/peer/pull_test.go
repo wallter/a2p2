@@ -153,14 +153,14 @@ func (p *pm) inboxText(room string) []string {
 type memJoin struct {
 	js     *node.JoinServer
 	server string
-	from   string
+	from   *core.PublicKey
 }
 
 func (l memJoin) Join(ctx context.Context, _ []string, check func(string) error, body []byte) (node.JoinReply, error) {
 	if err := check(l.server); err != nil {
 		return node.JoinReply{}, err
 	}
-	return l.js.Handle(ctx, l.from, l.from, body), nil
+	return l.js.Handle(ctx, l.from, l.from.NodeID(), body), nil
 }
 
 // group makes a room on admin and joins the others to it as members with
@@ -178,8 +178,7 @@ func group(t *testing.T, admin *pm, others ...*pm) string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		admin.r.LearnKey(o.id.Key.Public()) // what the join's TLS handshake would prove
-		j := node.NewJoiner(o.r, memJoin{js: js, server: admin.node(), from: o.node()},
+		j := node.NewJoiner(o.r, memJoin{js: js, server: admin.node(), from: o.id.Key.Public()},
 			node.JoinerOpts{Name: o.name, Sleep: noSleep})
 		pv, err := j.JoinPreview(bg, inv.Token)
 		if err != nil {
