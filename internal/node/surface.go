@@ -627,13 +627,30 @@ func cleanDir(dir string) string {
 	return filepath.Clean(dir)
 }
 
+// activeEvery is how stale an agent's last-active time may be before a call
+// that names it writes a new one (D77).
+const activeEvery = time.Minute
+
+// MarkActive records that a call named agent id (D77). It writes at most
+// once a minute per agent, so reading does not cost a write each time.
+func (s *Surface) MarkActive(ctx context.Context, id string) error {
+	return s.m.st.MarkActive(ctx, id, s.m.now(), activeEvery)
+}
+
 // Agents lists local agents, most recently seen first.
 func (s *Surface) Agents(ctx context.Context) ([]store.Agent, error) { return s.m.st.Agents(ctx) }
 
 // AgentFor finds the agent a harness hook speaks for: same harness, and the
-// hook's directory is the agent's directory or inside it. Deepest wins.
-func (s *Surface) AgentFor(ctx context.Context, harness, cwd string) (store.Agent, bool, error) {
+// hook's directory is the agent's directory or inside it. Deepest wins. A
+// label, when the hook knows its session's name (A2P2_NAME), restricts the
+// match to the agent of that label: two sessions that share a harness and a
+// directory are told apart by it (issue 9). With no label, equal directories
+// keep the first in list order, the most recently seen.
+func (s *Surface) AgentFor(ctx context.Context, harness, label, cwd string) (store.Agent, bool, error) {
 	harness, cwd = core.CleanLabel(harness), cleanDir(cwd)
+	if label != "" {
+		label = core.CleanLabel(label)
+	}
 	agents, err := s.m.st.Agents(ctx)
 	if err != nil {
 		return store.Agent{}, false, err
@@ -641,7 +658,7 @@ func (s *Surface) AgentFor(ctx context.Context, harness, cwd string) (store.Agen
 	var best store.Agent
 	found := false
 	for _, a := range agents {
-		if a.Harness != harness || a.Cwd == "" {
+		if a.Harness != harness || a.Cwd == "" || label != "" && a.Label != label {
 			continue
 		}
 		sep := string(filepath.Separator) // "/", and on Windows "\"

@@ -68,7 +68,7 @@ CREATE TABLE marks (
 // of it the next version does not use.
 //
 // migrations[i] upgrades the schema from version i to i+1. Append only.
-var migrations = []string{schema, schemaRecords, schemaLog, schemaPull, schemaKnownFrom, schemaInvites, schemaJoinPaging, schemaPeerAddrs, schemaHistory, schemaDropV02, schemaLevels, schemaReading, schemaFiles, schemaFiles2, schemaEarly}
+var migrations = []string{schema, schemaRecords, schemaLog, schemaPull, schemaKnownFrom, schemaInvites, schemaJoinPaging, schemaPeerAddrs, schemaHistory, schemaDropV02, schemaLevels, schemaReading, schemaFiles, schemaFiles2, schemaEarly, schemaActive}
 
 // Store wraps the database. Safe for concurrent use.
 type Store struct {
@@ -377,21 +377,34 @@ type Agent struct {
 	Harness  string    `json:"harness"`
 	Cwd      string    `json:"cwd,omitempty"`
 	LastSeen time.Time `json:"last_seen"`
+	// LastActive is when a call last named this agent (D77): a tool or a
+	// CLI call made as it. Zero when none was recorded.
+	LastActive time.Time `json:"last_active"`
 }
 
 // TouchAgent registers an agent or refreshes its last-seen time. A new agent
 // starts with an empty inbox: history before it first appeared is not unread.
 func (s *Store) TouchAgent(ctx context.Context, a Agent, now time.Time) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO agents (id, label, harness, cwd, first_seen_at, last_seen_at)
-		VALUES (?,?,?,?,?,?)
-		ON CONFLICT (id) DO UPDATE SET harness = excluded.harness, cwd = excluded.cwd, last_seen_at = excluded.last_seen_at`,
-		a.ID, a.Label, a.Harness, a.Cwd, ms(now), ms(now))
+	_, err := s.db.ExecContext(ctx, `INSERT INTO agents (id, label, harness, cwd, first_seen_at, last_seen_at, last_active_at)
+		VALUES (?,?,?,?,?,?,?)
+		ON CONFLICT (id) DO UPDATE SET harness = excluded.harness, cwd = excluded.cwd, last_seen_at = excluded.last_seen_at,
+			last_active_at = excluded.last_active_at`,
+		a.ID, a.Label, a.Harness, a.Cwd, ms(now), ms(now), ms(now))
+	return err
+}
+
+// MarkActive records that a call named the agent id (D77), only when the
+// stored time is older than every, so a burst of calls is one write. An
+// unknown id changes nothing.
+func (s *Store) MarkActive(ctx context.Context, id string, now time.Time, every time.Duration) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE agents SET last_active_at = ? WHERE id = ? AND last_active_at < ?`,
+		ms(now), id, ms(now.Add(-every)))
 	return err
 }
 
 // Agents lists local agents, most recently seen first.
 func (s *Store) Agents(ctx context.Context) ([]Agent, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, label, harness, cwd, last_seen_at FROM agents ORDER BY last_seen_at DESC, id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, label, harness, cwd, last_seen_at, last_active_at FROM agents ORDER BY last_seen_at DESC, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -399,11 +412,14 @@ func (s *Store) Agents(ctx context.Context) ([]Agent, error) {
 	out := []Agent{}
 	for rows.Next() {
 		var a Agent
-		var seen int64
-		if err := rows.Scan(&a.ID, &a.Label, &a.Harness, &a.Cwd, &seen); err != nil {
+		var seen, active int64
+		if err := rows.Scan(&a.ID, &a.Label, &a.Harness, &a.Cwd, &seen, &active); err != nil {
 			return nil, err
 		}
 		a.LastSeen = fromMS(seen)
+		if active > 0 {
+			a.LastActive = fromMS(active)
+		}
 		out = append(out, a)
 	}
 	return out, rows.Err()

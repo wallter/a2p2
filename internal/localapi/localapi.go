@@ -632,6 +632,9 @@ type (
 		Cwd     string `json:"cwd"`
 		Lines   bool   `json:"lines,omitempty"`
 		Agent   string `json:"agent,omitempty"`
+		// Label is the hook's session name (A2P2_NAME), when it has one:
+		// the hook then finds the agent of that label (issue 9).
+		Label string `json:"label,omitempty"`
 		// Room: only this room (label or id).
 		Room string `json:"room,omitempty"`
 	}
@@ -1262,7 +1265,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	handle(mux, "unread", func(ctx context.Context, r UnreadReq) (Unread, error) {
 		id := r.Agent
 		if id == "" {
-			a, ok, err := s.AgentFor(ctx, core.CleanLabel(r.Harness), r.Cwd)
+			a, ok, err := s.AgentFor(ctx, core.CleanLabel(r.Harness), r.Label, r.Cwd)
 			if err != nil || !ok {
 				return Unread{}, err
 			}
@@ -1310,7 +1313,32 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		}
 		return Empty{}, nil
 	})
-	return mux
+	return activity(s, mux)
+}
+
+// activity records that a call named an agent (D77): any call whose body
+// has an "agent" field naming a registered agent. It reads the body, puts
+// it back, and writes at most once a minute per agent. A failure to record
+// never fails the call.
+func activity(s *node.Surface, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.Body != nil {
+			b, _ := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
+			r.Body = struct {
+				io.Reader
+				io.Closer
+			}{io.MultiReader(bytes.NewReader(b), r.Body), r.Body}
+			if len(b) <= maxBody {
+				var who struct {
+					Agent string `json:"agent"`
+				}
+				if json.Unmarshal(b, &who) == nil && who.Agent != "" {
+					_ = s.MarkActive(r.Context(), who.Agent)
+				}
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // Client talks to a daemon over its Unix socket.

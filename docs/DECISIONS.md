@@ -3841,3 +3841,32 @@ environment whether it was set in the shell or in the project's
 **Revisit if** a result is measured at more tokens than bytes, Claude
 Code changes its limit or how it counts, another harness's limit becomes
 known, or the acknowledgement token is built.
+
+## D77. Agents record when they were last active; the hook sends its session's name (2026-12-07)
+
+A lead cannot tell a working label from a dead one: `agents.last_seen_at`
+is written at registration, which a tool call after the first does not
+refresh. And the unread hook sends only a harness and a directory, so two
+sessions of one harness in one directory (issue 9) are told apart only by
+which registered last.
+
+- **Last active.** Migration 16 adds `agents.last_active_at`
+  (`INTEGER NOT NULL DEFAULT 0`; 0 means none recorded). The local API
+  server notes the `agent` field of any request body, and writes the time
+  only if the stored one is more than a minute old, so a read costs a write
+  at most once a minute per agent. Registration also sets it. `status`
+  shows it in the CLI and as `last_active` in the MCP tool and the API.
+  No new tool, command or key.
+- **Hook name.** `UnreadReq` gains `label`; the hook fills it from
+  `A2P2_NAME`. With a label the daemon matches only the agent of that
+  label; one that does not exist matches nobody (no notice rather than
+  another session's count). An old hook sends none and behaves as before.
+- **Last brief.** No code: `recent` and `a2p2 history` already list a
+  room's last messages with addressees, read or not, marking nothing seen.
+  DESIGN section 6 says so.
+
+**Does not do.** It does not say a label is dead, only when a call last
+named it; a session named by `--name` alone is still not known to its hook.
+
+**Revisit if** a write once a minute per agent shows in a measurement, or
+the harnesses pass a session name to hooks.

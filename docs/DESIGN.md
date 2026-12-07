@@ -666,6 +666,22 @@ room's last messages through `history`. None of these three marks anything
 seen. A reply goes to its
 parent's author unless the sender names addressees (D10).
 
+**Finding the last brief again (D77).** An agent that restarts under its
+label reads `recent` on the inbox tool, or `a2p2 history --as LABEL`: the
+room's last messages, read or not, each shown with its addressees, marking
+nothing seen. No other command is needed; it is the mechanism, and what a
+lead tells a worker to do after a restart is policy.
+
+**Who is working (D77).** An agent's `last_seen` is when it registered. Its
+`last_active` is when a call last named it: any local call that carries the
+agent, whether a tool or the CLI acting as it. The daemon writes it at most
+once a minute per agent and never for a call that names no registered
+agent. `status` (the MCP tool, the CLI and the local API) shows it for each
+local agent; a label that registered long ago and is not active may be
+dead, which `last_seen` alone could not say. The unread hook sends
+`A2P2_NAME` so that sessions sharing a harness and a directory are told
+apart; without it the most recently seen wins (issue 9).
+
 **What a new agent sees (D73).** A label is registered the
 first time it is used here (`send`, `inbox`, the MCP shim's first call).
 In the same transaction its cursors start at the current end of every
