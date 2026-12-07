@@ -172,9 +172,11 @@ func holdTLS(t *testing.T, addr string) net.Conn {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp", addr, &tls.Config{
-		MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}, InsecureSkipVerify: true})
+	cfg := linkTLS()
+	cfg.Certificates, cfg.InsecureSkipVerify = []tls.Certificate{cert}, true
+	c, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp", addr, cfg)
 	if err != nil {
+		t.Logf("holdTLS: %v", err)
 		return nil
 	}
 	t.Cleanup(func() { c.Close() })

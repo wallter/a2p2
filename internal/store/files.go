@@ -18,7 +18,7 @@ package store
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
+	"crypto/sha512"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
@@ -195,8 +195,10 @@ type draftFiles struct {
 }
 
 func validRoomID(s string) bool { return core.ValidRoom(s) }
-func validMsgID(s string) bool  { return len(s) == 32 && isLowerHex(s) }
-func validReqID(s string) bool  { return strings.HasPrefix(s, "q_") && validMsgID(s[2:]) }
+func validMsgID(s string) bool  { return len(s) == core.IDHexLen && isLowerHex(s) }
+func validReqID(s string) bool {
+	return strings.HasPrefix(s, "q_") && len(s) == 34 && isLowerHex(s[2:])
+}
 func isLowerHex(s string) bool {
 	for i := 0; i < len(s); i++ {
 		if c := s[i]; !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
@@ -944,7 +946,7 @@ func (s *Store) PartSHA256(p FilePart) (string, error) {
 		return "", err
 	}
 	defer f.Close()
-	h := sha256.New()
+	h := sha512.New384()
 	if _, err := io.Copy(h, io.LimitReader(f, p.Size)); err != nil {
 		return "", err
 	}
@@ -1105,7 +1107,7 @@ func fileSHA256(p string) (string, error) {
 		return "", err
 	}
 	defer f.Close()
-	h := sha256.New()
+	h := sha512.New384()
 	if _, err := io.Copy(h, f); err != nil {
 		return "", err
 	}
@@ -1294,7 +1296,7 @@ func (s *Store) stageCopy(req string, n int, f *os.File, max int64) (Staged, err
 	if err != nil {
 		return Staged{}, fileErr("write", err)
 	}
-	h := sha256.New()
+	h := sha512.New384()
 	size, err := io.Copy(io.MultiWriter(out, h), io.LimitReader(f, max+1))
 	if err == nil && size > max {
 		err = ErrTooLarge
@@ -1607,7 +1609,7 @@ func (s *Store) copyApproved(room, rel, sha string, size int64) error {
 	if err != nil {
 		return fileErr("write", err)
 	}
-	h := sha256.New()
+	h := sha512.New384()
 	n, err := io.Copy(io.MultiWriter(out, h), io.LimitReader(in, size+1))
 	if err == nil {
 		err = out.Sync()

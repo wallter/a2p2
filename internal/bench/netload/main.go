@@ -21,7 +21,7 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -820,7 +820,7 @@ func sendFile() (any, error) {
 			// The path is the receiver's, under its home (/a2p2).
 			local := filepath.Join(to.Home, strings.TrimPrefix(fr.Path, "/a2p2/"))
 			if f, err := os.Open(local); err == nil {
-				h := sha256.New()
+				h := sha512.New384()
 				_, _ = io.Copy(h, f)
 				f.Close()
 				out.Verified = hex.EncodeToString(h.Sum(nil)) == sha

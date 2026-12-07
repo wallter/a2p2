@@ -23,7 +23,7 @@ package store
 
 import (
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"database/sql"
 	"encoding/hex"
 	"errors"
@@ -340,7 +340,7 @@ func (s *Store) writeCopy(root *os.Root, tmp string, q CopyReq, live func() bool
 	if err != nil {
 		return err
 	}
-	h := sha256.New()
+	h := sha512.New384()
 	n, err := io.Copy(io.MultiWriter(out, h), &liveReader{r: src, live: live})
 	if err == nil {
 		err = out.Sync()
@@ -858,7 +858,7 @@ func handleHash(f *os.File, sha string, size int64) (bool, error) {
 	if !st.Mode().IsRegular() || size >= 0 && st.Size() != size {
 		return false, nil
 	}
-	h := sha256.New()
+	h := sha512.New384()
 	if _, err := io.Copy(h, f); err != nil {
 		return false, err
 	}

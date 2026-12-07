@@ -538,7 +538,7 @@ func TestOverTLSMalformedOrNonStrictJSONGets400(t *testing.T) {
 		"present zero":   fmt.Sprintf(`{"v":3,"room":%q,"sum":%q,"wait_ms":0,"log":{"heads":[%q]}}`, room, sum, head),
 		"case of a key":  fmt.Sprintf(`{"v":3,"Room":%q,"sum":%q,"log":{"heads":[%q]}}`, room, sum, head),
 		"trailing bytes": ok + `{}`,
-		"wrong version":  fmt.Sprintf(`{"v":3,"room":%q,"sum":%q,"log":{"heads":[%q]}}`, room, sum, head),
+		"wrong version":  fmt.Sprintf(`{"v":2,"room":%q,"sum":%q,"log":{"heads":[%q]}}`, room, sum, head),
 		"bad utf-8":      fmt.Sprintf(`{"v":3,"room":%q,"sum":%q,"x":"\xff","log":{"heads":[%q]}}`, room, sum, head),
 		"wait too long":  fmt.Sprintf(`{"v":3,"room":%q,"sum":%q,"wait_ms":60001,"log":{"heads":[%q]}}`, room, sum, head),
 	} {

@@ -8,7 +8,7 @@ package web
 
 import (
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"embed"
 	"encoding/hex"
 	"encoding/json"
@@ -507,7 +507,7 @@ func snapshot(path string, size int64, sha string, create func() (*os.File, erro
 	if err != nil {
 		return nil, 0, false
 	}
-	h := sha256.New()
+	h := sha512.New384()
 	n, err := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(f, size+1))
 	if err == nil && n == size && hex.EncodeToString(h.Sum(nil)) == sha {
 		if _, err = tmp.Seek(0, io.SeekStart); err == nil {

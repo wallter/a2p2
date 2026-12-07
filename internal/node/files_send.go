@@ -621,7 +621,7 @@ const ReasonSendUnwritable = "the message cannot be written: its text or recipie
 
 // placeholderSHA is a stand-in digest, distinct for each i, of the length
 // of a real one.
-func placeholderSHA(i int) string { return fmt.Sprintf("%064x", i) }
+func placeholderSHA(i int) string { return fmt.Sprintf("%096x", i) }
 
 // unwritable is a refusal of a send whose record cannot be written: its
 // own words reach the agent, since they are about the text or the

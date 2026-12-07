@@ -7,6 +7,8 @@
 // rules in plain words and says which tests show them.
 package delivery
 
+// a2p2:legacy-crypto: the model's ids and stand-in signatures are not protocol hashes
+
 import (
 	"crypto/sha256"
 	"encoding/hex"
