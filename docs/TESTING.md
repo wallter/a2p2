@@ -637,6 +637,17 @@ Rows marked "model" include tests of the rules in `internal/members` or
 | A name another machine gave, with a proxy configured | Not dialled and not looked up: the proxy would resolve it out of reach of the address rule; it is skipped before the attempt is counted, so a usable address after it is still tried, and `CanDial` agrees | `TestProxyNameFromAnotherMachineIsNotDialledThroughTheProxy`, `TestProxySkipsAPeerNameAndStillTriesTheAddressAfterIt` |
 | A name that NO_PROXY exempts resolves to an address | Dialled directly at every address it gives, never as an IP through the proxy | `TestProxyNoProxyHostnameStaysDirectAfterItIsResolved` |
 | The proxy forwards a join to another valid node | The handshake's key check stops the joiner; no request body reaches that node | `TestProxyJoinToTheWrongKeyThroughConnectSendsNothing` |
+| Inspectable link, core only (nothing serves it yet): the golden messages of each route, signed with fixed test keys | Each request and response AUTH parses, its signature verifies over its exact octets, `rh`, `h` and `ch` are SHA-384 of the exact AUTH, BODY and CHUNK octets, each envelope reads back to its parts, and each refusal vector is refused | `TestILinkVectors` |
+| A link AUTH with a duplicate key (also after unescaping), an unknown route or field, a field forbidden on its route, a `key` that does not hash to `node`, more than 6,144 bytes, null, a float or string version, uppercase hex, invalid UTF-8 or a lone surrogate; a SIG of 6,299 or 6,301 characters, with non-zero pad bits or a newline | Refused as malformed, and the refusal quotes none of the input | `TestILinkAuthStrict` |
+| Every field of a link request and response, by route, file operation and status, present where it is forbidden or absent where it is required; `ch` without `cl`; `ra` outside a 429, 503 or file 202; file parameters and answers with a missing, extra or zero field | Refused; `offset` 0 is the one zero accepted; a get with `ch`, a put without it, a get answer without `ch` or a put answer with it, a 200 that is not the whole file and a 206 that is are refused | `TestILinkFieldMatrix` |
+| Every link limit at its boundary and one past it: AUTH 6,144 bytes, `cl` 1 and 1,048,576, `ra` 1 and 60, `st` 200 and 599, nonce and run of 32 hex, each route's BODY in each direction, file parameters 1,024 bytes, CHUNK 1 MiB, error detail 200 bytes, hello answer 256 bytes | The boundary is accepted and one past it refused; the entity limits are PROTOCOL 11.3's numbers and hold the largest message of each kind | `TestILinkLimits` |
+| A link envelope read through buffers of 16 bytes to 16 KiB, one byte at a time; an endless AUTH or SIG; whitespace between the parts; a cut at every byte of the head | The head reader stops at BODY's first byte and consumes no more than 12,500 bytes; the rest is refused or reported cut short; another read error passes through | `TestILinkEnvelopeHeadReadsNoBody` |
+| File parameters followed by a CHUNK that holds braces, quotes and backslashes, read through any buffer size and reader shape | The chunk reader gets every byte after the parameters' `}`; parameters with a `}` inside a string end at the real `}` | `TestILinkFileParamsLeaveChunkIntact` |
+| A link AUTH with its fields reordered and whitespace inside, and a BODY with whitespace | It verifies and hashes over the received octets; its re-serialisation does not verify and has another `rh` | `TestILinkSignedBytesAreReceivedOctets` |
+| A request signature presented as a response's, a pull signed for one node presented to another, a hello signed as a pull, an answer presented for another request or checked under another server's key | Each refused: the domains, `aud`, `r` and `rh` are inside the signed octets | `TestILinkCrossContextRefused` |
+| A link AUTH, parameters or answer that breaks its rules given to an encoder | The encoder refuses it rather than emit what the parser would refuse | `TestILinkEncodeRefusesWhatParseRefuses` |
+| Arbitrary bytes as a link envelope, through any buffer size | No panic; what is accepted is the input's own bytes in order, no reader passes its cap, and the hashes are of those bytes | `FuzzILinkEnvelope` (60 s on 2026-12-07) |
+| Arbitrary bytes as a link AUTH, file parameters, file answer or hello answer | No panic; what is accepted is JSON to `encoding/json`, keeps the matrix, and encodes to bytes that parse to the same value | `FuzzILinkAuth` (60 s on 2026-12-07) |
 | A file is fetched with no warm connection and a proxy set | A fresh tunnel carries it; the copy holds the author's bytes and the proxy saw ciphertext | `TestProxyFileFetchThroughAFreshTunnelHoldsTheAuthorsBytes` |
 | A dial-back answer with a proxy set | Dialled directly, never through the proxy (the question is whether the asker is reachable from here) | `TestProxyIsNotUsedByTheDialBackAnswer` |
 | A proxy's first line is not `HTTP/1.x ddd`, then silence; a mapped IPv6 CIDR in NO_PROXY | Refused when the line arrives, not at a deadline; the CIDR exempts the IPv4 address | `TestProxyBogusStatusLineIsRefusedAtOnceAndMappedCIDRsMatch` |
@@ -883,8 +894,9 @@ containers through kills, pauses and network splits (see
   (`TestImplementationAgreesWithTheDeliveryModelOnRandomSchedules`) passed
   at seeds 1 to 12.
 - `go test ./internal/core -run '^$' -fuzz FuzzParseRecord -fuzztime 20s`
-  fuzzes the record parser. Use `FuzzParseEntry` for log entries or
-  `FuzzDecodeToken` for invite tokens.
+  fuzzes the record parser. Use `FuzzParseEntry` for log entries,
+  `FuzzDecodeToken` for invite tokens, or `FuzzILinkEnvelope` and
+  `FuzzILinkAuth` for the inspectable link's envelope scanner and AUTH.
 - `make e2e HARNESS=claude` uses a logged-in Claude Code CLI and spends model
   tokens. The end-to-end runner also accepts `codex`, `agy` or `all`. Its
   last recorded results predate the delivery rewrite; the
