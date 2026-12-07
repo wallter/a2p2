@@ -145,7 +145,9 @@ func (h slowMemberH) SharesRoom(n string) bool {
 //
 // Requirements: N1; PROTOCOL 4.6
 func TestASlowMembershipLookupIsCutAtTheHandshakeDeadline(t *testing.T) {
-	set(t, &handshakeTimeout, 300*time.Millisecond)
+	// The deadline must leave room for a member's whole handshake on a
+	// loaded machine, or the member is cut too and nothing is shown.
+	set(t, &handshakeTimeout, atLeast(300*time.Millisecond, 10, linkTime(t)))
 	set(t, &maxPendingConns, 1)
 	set(t, &maxKnownPending, 0)
 	slow := newID(t)

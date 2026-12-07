@@ -529,7 +529,10 @@ func TestOverTLSTheRateLimitGives429WithRetryAfter(t *testing.T) {
 		Log: node.PullLog{Heads: []string{strings.Repeat("1", 64)}}}
 	// Requests are sent at once, not one after another: the bucket holds
 	// 40 and refills at 20 a second, so a slow machine sending in sequence
-	// may never exceed it.
+	// may never exceed it. On a loaded machine 160 handshakes at once can
+	// take longer than the refill of 120, so the refill is slowed for the
+	// test: the burst, the limit asserted, is the product's.
+	set(t, &pullRatePerSec, 0.01)
 	const burst = 160
 	var mu sync.Mutex
 	var limited *node.PullError

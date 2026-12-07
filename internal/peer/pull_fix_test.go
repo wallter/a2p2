@@ -185,7 +185,8 @@ func TestOverTLSShuttingDownReleasesAHeldPullAtOnce(t *testing.T) {
 // [item 7] An address that accepts and then stalls costs one attempt:
 // the next one starts at the next address.
 func TestOverTLSAStalledFirstAddressGivesTheNextAttemptToTheSecond(t *testing.T) {
-	set(t, &pullTimeout, 300*time.Millisecond)
+	// The second attempt's whole pull, handshake included, must fit.
+	set(t, &pullTimeout, atLeast(300*time.Millisecond, 20, linkTime(t)))
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
 	room := group(t, a, b)
 	stall, err := net.Listen("tcp", "127.0.0.1:0")
