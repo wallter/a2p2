@@ -8,13 +8,6 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
-### Fixed
-
-- **A relative `A2P2_HOME` is refused.** It used to be accepted and put
-  the state, the socket and a daemon in whatever directory the command
-  ran from. Every command except `help` and `version` now stops with
-  `A2P2_HOME must be an absolute path` and says to give a full path.
-
 ### Changed
 
 - **Every command that talks to the daemon starts about 1 ms sooner on

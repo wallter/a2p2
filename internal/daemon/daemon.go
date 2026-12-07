@@ -19,7 +19,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -57,15 +56,6 @@ func Home() string {
 		return ".a2p2"
 	}
 	return filepath.Join(d, ".a2p2")
-}
-
-// CheckHomeEnv refuses a relative $A2P2_HOME: it would put the state, the
-// socket and a daemon in whatever directory the command ran from.
-func CheckHomeEnv() error {
-	if h := os.Getenv("A2P2_HOME"); h != "" && !filepath.IsAbs(h) {
-		return errors.New("A2P2_HOME must be an absolute path, not " + strconv.Quote(h) + ": set it to a full path such as /home/you/.a2p2")
-	}
-	return nil
 }
 
 // PrepareHome creates the state directory if needed and refuses to use one
