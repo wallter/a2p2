@@ -849,6 +849,11 @@ but requirement D9 says machines drop the withdrawn text.
 Cost: slightly more writing when text is dropped, and one cheap checkpoint a
 minute. Test: `TestWithdrawnTextIsInNoFileOfTheStoreAfterAScrub`.
 
+Note (2026-12-07): text leaves the log only after a successful
+checkpoint. A checkpoint SQLite reports as busy (a reader holds the log)
+returns `store.ErrScrubIncomplete`; the next minute's tick retries, and
+the startup scrub logs it and goes on. D79 is the reference.
+
 ## D44. OpenCode, Hermes Agent and Pi, for agents on local models (2026-11-24)
 
 People run agents on local models through harnesses other than the three
@@ -4350,9 +4355,12 @@ enough that memory-only storage costs nothing.
    except one a member's handshake completed from lately, and such a
    known source skips the /56 and /48 buckets and keeps its own /64's.
    A handshake that proves the key of a machine in no room here costs a
-   token too, since it costs the same work; a joiner makes a few, which
-   the burst covers. The global balance never goes below zero. A
-   member's successful connection is never charged.
+   token too, since it costs the same work, as does one whose membership
+   lookup timed out or found no capacity; a joiner makes a few, which
+   the burst covers. So two outcomes are charged: a failed handshake or
+   session proof, and a completed one from a key that is a member of no
+   room here or whose lookup failed. A member's successful connection is
+   never charged. The global balance never goes below zero.
 2. The session binding certificate extension keeps OID `2.25.1937246109`
    for wire v3.
 

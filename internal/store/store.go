@@ -302,9 +302,10 @@ func (s *Store) Scrub(ctx context.Context) error {
 	return nil
 }
 
-// ErrScrubIncomplete is Scrub's answer when the write-ahead log could not
-// be truncated because a reader held it; a later Scrub tries again.
-var ErrScrubIncomplete = errors.New("store: the write-ahead log was not truncated: a reader holds it")
+// ErrScrubIncomplete is Scrub's answer when SQLite could not truncate the
+// write-ahead log because it was busy (a reader held it); a later Scrub
+// tries again.
+var ErrScrubIncomplete = errors.New("store: SQLite could not truncate the write-ahead log because it was busy")
 
 // appID is stored in the database header (PRAGMA application_id) by every
 // database made by wire version 3, "a2p3" in ASCII. A database with a
