@@ -1,7 +1,7 @@
 package members
 
 import (
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"reflect"
 	"sort"
@@ -12,7 +12,7 @@ import (
 // same history gets ids in a different order.
 func salted(salt string) func(entry) string {
 	return func(e entry) string {
-		sum := sha256.Sum256([]byte(salt + e.hash()))
+		sum := sha512.Sum384([]byte(salt + e.hash()))
 		return hex.EncodeToString(sum[:8])
 	}
 }

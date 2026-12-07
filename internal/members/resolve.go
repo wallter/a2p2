@@ -1,7 +1,7 @@
 package members
 
 import (
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"math/bits"
 	"sort"
@@ -723,7 +723,7 @@ func (g *graph) resolve(in bitset, top bool) (*pstate, *State) {
 	for _, k := range groupOrder {
 		vs := groups[k]
 		t := g.target[vs[0]]
-		sum := sha256.Sum256([]byte(k))
+		sum := sha512.Sum384([]byte(k))
 		ev := &removalEvent{key: "r" + hex.EncodeToString(sum[:8]), target: t, admin: true, votes: vs, kept: map[int]bool{}, forkKey: k}
 		if !g.evQuorum(ev, vs, forkQ[k] > 0) {
 			for _, v := range vs {
