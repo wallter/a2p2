@@ -114,7 +114,7 @@ func TestASendWithFilesIsApprovedOnlyWithTheTermsShown(t *testing.T) {
 	if _, err := a.r.Confirm(context.Background(), res.Request, true); !errors.As(err, &ue) || ue.Code != ErrorTermsChanged {
 		t.Fatalf("approved without terms: %v", err)
 	}
-	for _, terms := range []string{"", strings.Repeat("0", 64)} {
+	for _, terms := range []string{"", strings.Repeat("0", 96)} {
 		if _, err := a.f.ApproveSend(context.Background(), res.Request, terms); !errors.As(err, &ue) || ue.Code != ErrorTermsChanged {
 			t.Fatalf("approved with terms %q: %v", terms, err)
 		}
@@ -402,13 +402,13 @@ func TestEveryNotHeldAnswerIsTheSameBytes(t *testing.T) {
 	room := fileRoom(t, a, b, c)
 	msg, res := a.sendFiles(room, "alice", "x", writeSource(t, "x.txt", "only for b"))
 	sha := res.Files[0].SHA384
-	other := strings.Repeat("e", 64)
+	other := strings.Repeat("e", 96)
 	ctx := context.Background()
 	// c holds nothing; b holds the record only
 	b.pullAll(room, a)
 	for name, q := range map[string]FileGet{
 		"unknown hash":    {Room: room, Msg: msg, SHA384: other},
-		"unknown message": {Room: room, Msg: strings.Repeat("1", 32), SHA384: sha},
+		"unknown message": {Room: room, Msg: strings.Repeat("1", 64), SHA384: sha},
 		"not held here":   {Room: room, Msg: msg, SHA384: sha},
 	} {
 		srv := b.f

@@ -220,7 +220,9 @@ func TestAnAuthorCannotHoldACarriersBudgetWithOneByteOfEachFile(t *testing.T) {
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
 	room := carryRoom(t, a, b, c)
-	b.st.SetFileBudgets(2000, 20000)
+	// The manifest of four files, which b holds too, is about 600 bytes with
+	// SHA-384 names (D75), so the room budget is 2200, not 2000.
+	b.st.SetFileBudgets(2200, 20000)
 	var paths []string
 	for i := 0; i < 4; i++ {
 		paths = append(paths, writeSource(t, "f"+strconv.Itoa(i), strings.Repeat(strconv.Itoa(i), 450)))
@@ -250,7 +252,7 @@ func TestAnAuthorCannotHoldACarriersBudgetWithOneByteOfEachFile(t *testing.T) {
 			Files: []string{writeSource(t, "mine.bin", strings.Repeat("m", 1500))}})
 		return err
 	}
-	// 450 held of 2000: 1500 more does not fit while the part lives
+	// the manifest and 450 held of 2200: 1500 more does not fit while the part lives
 	if err := own(); err == nil {
 		t.Fatal("a send over the budget was taken while the part held its size")
 	}

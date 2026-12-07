@@ -356,7 +356,7 @@ func signChainAfter(t *testing.T, a *lnode, room string, n int) [][]byte {
 	var out [][]byte
 	for i := 0; i < n; i++ {
 		e, err := core.NewEntry(a.key, core.EntryFields{Room: room, Seq: seq + 1, Prev: prev, Parents: parents,
-			Kind: core.EntryAdd, Target: fmt.Sprintf("c%063x", len(a.name)<<20+i), Name: fmt.Sprintf("n%d", i), Created: *a.clock})
+			Kind: core.EntryAdd, Target: fakeNode(len(a.name)<<20 + i), TargetKey: testKeys(fakeNode(len(a.name)<<20 + i)), Name: fmt.Sprintf("n%d", i), Created: *a.clock})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -854,7 +854,7 @@ func TestLegacyRoomLabelledLocalIsShownWithItsIdEverywhere(t *testing.T) {
 	// A request waiting in the room: b is an admin there.
 	y.change(room, Change{Kind: core.EntryAdmin, Target: b.id})
 	b.mustPull(room, y, PullOpts{})
-	q := b.propose(room, Change{Kind: core.EntryAdd, Target: fmt.Sprintf("%064x", 77), Name: "zed"})
+	q := b.propose(room, Change{Kind: core.EntryAdd, Target: fakeNode(77), Name: "zed"})
 	v, err := s.Describe(ctx, q)
 	if err != nil {
 		t.Fatal(err)
@@ -942,7 +942,7 @@ func TestARoomLabelledLocalFromElsewhereIsShownOneWayEverywhere(t *testing.T) {
 	}
 	y.change(room, Change{Kind: core.EntryAdmin, Target: b.id})
 	b.mustPull(room, y, PullOpts{})
-	q := b.propose(room, Change{Kind: core.EntryAdd, Target: fmt.Sprintf("%064x", 78), Name: "zed"})
+	q := b.propose(room, Change{Kind: core.EntryAdd, Target: fakeNode(78), Name: "zed"})
 	d, err := s.Describe(ctx, q)
 	if err != nil {
 		t.Fatal(err)

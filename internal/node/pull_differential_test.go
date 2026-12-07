@@ -402,7 +402,7 @@ func (h *harness) change(c Change) {
 		rl.pulled = true
 	}
 	r.mu.Unlock()
-	q, err := r.proposeAny(context.Background(), diffRoom, c) // admits without the join exchange: test only
+	q, err := proposeAnyKnown(r, context.Background(), diffRoom, c) // admits without the join exchange: test only
 	if err != nil {
 		h.fail("propose %+v: %v", c, err)
 	}

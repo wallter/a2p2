@@ -370,9 +370,9 @@ func signChain(t *testing.T, a *lnode, room string, n int) [][]byte {
 	prev, seq := rl.createID, int64(1)
 	var out [][]byte
 	for i := 0; i < n; i++ {
-		target := fmt.Sprintf("%064x", i+1)
+		target := fakeNode(i + 1)
 		e, err := core.NewEntry(a.key, core.EntryFields{Room: room, Seq: seq + 1, Prev: prev,
-			Parents: []string{prev}, Kind: core.EntryAdd, Target: target, Name: fmt.Sprintf("m%d", i), Created: *a.clock})
+			Parents: []string{prev}, Kind: core.EntryAdd, Target: target, TargetKey: testKeys(target), Name: fmt.Sprintf("m%d", i), Created: *a.clock})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -715,23 +715,23 @@ func TestJoinRequestsAreStrictAndOpensAreRateLimited(t *testing.T) {
 	ctx := context.Background()
 	secret := tok.SecretText()
 	for _, c := range []struct{ name, body string }{
-		{"duplicate key", `{"v":2,"op":"open","secret":"` + secret + `","name":"b","name":"c"}`},
-		{"case variant", `{"v":2,"op":"open","Secret":"` + secret + `","name":"b"}`},
-		{"null", `{"v":2,"op":"open","secret":"` + secret + `","name":"b","x":null}`},
-		{"after zero on open", `{"v":2,"op":"open","secret":"` + secret + `","name":"b","after":0}`},
-		{"after on open", `{"v":2,"op":"open","secret":"` + secret + `","name":"b","after":3}`},
-		{"empty addrs", `{"v":2,"op":"open","secret":"` + secret + `","name":"b","addrs":[]}`},
-		{"no name", `{"v":2,"op":"open","secret":"` + secret + `"}`},
+		{"duplicate key", `{"v":3,"op":"open","secret":"` + secret + `","name":"b","name":"c"}`},
+		{"case variant", `{"v":3,"op":"open","Secret":"` + secret + `","name":"b"}`},
+		{"null", `{"v":3,"op":"open","secret":"` + secret + `","name":"b","x":null}`},
+		{"after zero on open", `{"v":3,"op":"open","secret":"` + secret + `","name":"b","after":0}`},
+		{"after on open", `{"v":3,"op":"open","secret":"` + secret + `","name":"b","after":3}`},
+		{"empty addrs", `{"v":3,"op":"open","secret":"` + secret + `","name":"b","addrs":[]}`},
+		{"no name", `{"v":3,"op":"open","secret":"` + secret + `"}`},
 		{"version", `{"v":1,"op":"open","secret":"` + secret + `","name":"b"}`},
-		{"secret and invite", `{"v":2,"op":"poll","secret":"` + secret + `","invite":"` + strings.Repeat("a", 64) + `"}`},
-		{"trailing data", `{"v":2,"op":"open","secret":"` + secret + `","name":"b"} x`},
+		{"secret and invite", `{"v":3,"op":"poll","secret":"` + secret + `","invite":"` + strings.Repeat("a", 96) + `"}`},
+		{"trailing data", `{"v":3,"op":"open","secret":"` + secret + `","name":"b"} x`},
 	} {
 		// The case's name only: bodies carry the secret and never go in output.
 		if rp := learnHandle(s, ctx, b, "src", []byte(c.body)); rp.Status != http.StatusBadRequest {
 			t.Fatalf("%s: %d", c.name, rp.Status)
 		}
 	}
-	ok := fmt.Sprintf(`{"v":2,"op":"open","secret":%q,"name":"b","unknown":[1]}`, strings.ToLower(secret))
+	ok := fmt.Sprintf(`{"v":3,"op":"open","secret":%q,"name":"b","unknown":[1]}`, strings.ToLower(secret))
 	for i := 0; i < OpensPerMinute; i++ {
 		if rp := learnHandle(s, ctx, b, "src", []byte(ok)); rp.Status != http.StatusOK {
 			t.Fatalf("open %d: %d", i, rp.Status)

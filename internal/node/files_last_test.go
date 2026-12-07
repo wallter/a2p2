@@ -36,7 +36,7 @@ func TestApprovalForEveryoneBindsTheMemberSetNotItsSize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !all.Draft.Everyone || all.Draft.Members != 3 || len(all.Draft.MemberSet) != 64 {
+	if !all.Draft.Everyone || all.Draft.Members != 3 || len(all.Draft.MemberSet) != 96 {
 		t.Fatalf("the terms of everyone: %+v", all.Draft)
 	}
 	before := len(a.records(room))

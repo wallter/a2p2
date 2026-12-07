@@ -41,7 +41,7 @@ func TestAnInvalidEntryBesideAPathIsRefusedBeforeAnyPathIsOpened(t *testing.T) {
 	secret := writeSource(t, "secret.txt", strings.Repeat("s", 4096))
 	missing := filepath.Join(t.TempDir(), "missing.txt")
 	hits := countHooks(t)
-	for _, bad := range []string{KeptPrefix + strings.Repeat("0", 64), KeptPrefix + "not-a-hash", "relative.txt"} {
+	for _, bad := range []string{KeptPrefix + strings.Repeat("0", 96), KeptPrefix + "not-a-hash", "relative.txt"} {
 		paths := []string{secret, bad}
 		_, err := a.askSend(room, paths...)
 		var ue *UserError

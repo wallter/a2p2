@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/store"
 )
 
 // Test keys (wire v3, D75): every key a test makes is kept here, so that
@@ -42,4 +43,21 @@ func testKeys(node string) *core.PublicKey {
 func learnHandle(s *JoinServer, ctx context.Context, from *lnode, addr string, body []byte) JoinReply {
 	s.LearnKey(from.key.Public())
 	return s.Handle(ctx, from.id, addr, body)
+}
+
+// proposeAnyKnown is r.proposeAny for a change whose target's key the
+// admin has been given, as its join connection would have proved it.
+func proposeAnyKnown(r *Rooms, ctx context.Context, room string, c Change) (store.Request, error) {
+	if k := testKeys(c.Target); k != nil {
+		r.LearnKey(k)
+	}
+	return r.proposeAny(ctx, room, c)
+}
+
+// proposeKnown is r.Propose, likewise.
+func proposeKnown(r *Rooms, ctx context.Context, room string, c Change) (store.Request, error) {
+	if k := testKeys(c.Target); k != nil {
+		r.LearnKey(k)
+	}
+	return r.Propose(ctx, room, c)
 }

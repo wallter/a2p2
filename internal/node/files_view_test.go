@@ -519,7 +519,7 @@ func TestTheExemptionFromShownIsForTheWriterOfTheVersionFetched(t *testing.T) {
 // Requirements: L1, P3
 func TestTheApprovedTermsCoverEveryEffectiveTermAndAStaleDigestIsRefused(t *testing.T) {
 	base := store.SendDraft{Agent: "alice", Text: "line one\nline two", Everyone: true, Members: 3,
-		Files: []store.DraftFile{{StagedFile: store.StagedFile{SHA384: strings.Repeat("a", 64), Size: 4}, Path: "/x"}}}
+		Files: []store.DraftFile{{StagedFile: store.StagedFile{SHA384: strings.Repeat("a", 96), Size: 4}, Path: "/x"}}}
 	t0 := SendTerms("r", base)
 	for name, change := range map[string]func(*store.SendDraft){
 		"parent":  func(d *store.SendDraft) { d.Parent = strings.Repeat("1", 32) },
@@ -542,7 +542,7 @@ func TestTheApprovedTermsCoverEveryEffectiveTermAndAStaleDigestIsRefused(t *test
 		t.Fatal(err)
 	}
 	var ue *UserError
-	if _, err := a.f.ApproveSend(context.Background(), res.Request, strings.Repeat("0", 64)); !errors.As(err, &ue) ||
+	if _, err := a.f.ApproveSend(context.Background(), res.Request, strings.Repeat("0", 96)); !errors.As(err, &ue) ||
 		ue.CodeOf() != ErrorTermsChanged {
 		t.Fatalf("a stale digest: %v", err)
 	}

@@ -213,7 +213,7 @@ func TestALogBatchIsCutByBytesAndContinued(t *testing.T) {
 		a.change(room, Change{Kind: core.EntryAdd, Target: junkNode(i), Name: "j", History: true})
 	}
 	defer func(v int) { maxResponseBytes = v }(maxResponseBytes)
-	maxResponseBytes = 8 << 10
+	maxResponseBytes = 64 << 10
 	l := capture(net)
 	b.mustPull(room, a, PullOpts{})
 	cut := false
@@ -359,7 +359,7 @@ func TestAResponseThatDoesNotFitItsRequestIsRefusedBeforeAnythingIsApplied(t *te
 		},
 		"a sum that is not the digests' sum": func(q *PullRequest, r *PullResponse) {
 			if q.Sum != "" && !r.Same {
-				r.Sum = strings.Repeat("0", 64)
+				r.Sum = strings.Repeat("0", 96)
 			}
 		},
 		"a same with log entries": func(q *PullRequest, r *PullResponse) {

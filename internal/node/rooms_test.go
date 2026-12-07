@@ -126,7 +126,7 @@ func (n *lnode) propose(room string, c Change) store.Request {
 	if k := testKeys(c.Target); k != nil {
 		n.r.LearnKey(k) // what the target's join connection would have proved
 	}
-	q, err := n.r.proposeAny(context.Background(), room, c) // admits without the join exchange: test only
+	q, err := proposeAnyKnown(n.r, context.Background(), room, c) // admits without the join exchange: test only
 	if err != nil {
 		n.t.Fatalf("%s propose %+v: %v", n.name, c, err)
 	}
@@ -364,7 +364,11 @@ func TestBootstrapFirstThreeMachinesBecomeAdminsWithBothAdminsConfirmingTheThird
 		t.Fatalf("c's view: %+v", info)
 	}
 
-	// Every order of arrival, one entry at a time, gives the same state.
+	// Every order of arrival, one entry at a time, then the log asked for
+	// again, gives the same state. (Wire version 3: an entry whose author's
+	// key no earlier entry gave is refused unknown_key where v2 held it, so
+	// an order that brings a signer before its key needs the second look
+	// the protocol gives it, PROTOCOL section 3, G1; nothing else may differ.)
 	ws, _ := a.r.Offer(room)
 	want := a.state(room)
 	orders := 0
@@ -376,6 +380,9 @@ func TestBootstrapFirstThreeMachinesBecomeAdminsWithBothAdminsConfirmingTheThird
 			if _, err := x.r.Receive(context.Background(), room, 0, w); err != nil {
 				t.Fatal(err)
 			}
+		}
+		if _, err := x.r.Receive(context.Background(), room, 0, ws[1:]...); err != nil {
+			t.Fatal(err)
 		}
 		sameState(t, "order", want, x.state(room))
 	})
@@ -459,6 +466,9 @@ func signFork(t *testing.T, n *lnode, room, id, target string) []byte {
 	t.Helper()
 	f := n.r.rooms[room].ents[id].Fields()
 	f.Target, f.Name = target, "fork"
+	if f.Kind == core.EntryAdd || f.Kind == core.EntryAdmin {
+		f.TargetKey = testKeys(target)
+	}
 	f.Created = f.Created.Add(time.Millisecond)
 	e, err := core.NewEntry(n.key, f)
 	if err != nil {
@@ -716,7 +726,7 @@ func TestIngressRefusesWrongRoomSecondCreateAndBadSignature(t *testing.T) {
 		t.Fatal(err)
 	}
 	// An add for this room by b, carrying the signature of another entry.
-	add, err := core.NewEntry(b.key, core.EntryFields{Room: room, Seq: 1, Kind: core.EntryAdd, Target: b.id, Name: "bee",
+	add, err := core.NewEntry(b.key, core.EntryFields{Room: room, Seq: 1, Kind: core.EntryAdd, Target: b.id, TargetKey: testKeys(b.id), Name: "bee",
 		Parents: []string{a.r.rooms[room].createID}, Created: *clock})
 	if err != nil {
 		t.Fatal(err)

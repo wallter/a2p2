@@ -5,6 +5,7 @@ package node
 // and the missing alert.
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -167,41 +168,24 @@ func loadV02(t *testing.T) string {
 	return path
 }
 
-func TestV02NoticeFromASchemaOneDatabaseIsShownToAPersonOnceEver(t *testing.T) {
+func TestADatabaseOfV02IsRefusedAtOpenAndANewOneHasNoNotice(t *testing.T) {
+	// Wire version 3 (D75) refuses every database made before it, so the
+	// notice of what the upgrade from 0.2 removed can no longer be reached:
+	// the open itself fails, naming the remedy, with the file as it was.
 	ctx := context.Background()
-	seed := make([]byte, 32)
-	e := &surfEnv{t: t, path: loadV02(t), key: derive(seed)}
-	e.open()
-	// An agent's status does not carry it; a person's status carries it,
-	// however often and across restarts, until a surface reports that it
-	// was shown (printed by the CLI, drawn by the page).
-	if st, err := e.s.Status(ctx, false); err != nil || st.Notice != "" {
-		t.Fatalf("agent status: %q %v", st.Notice, err)
-	}
-	if !strings.Contains(NoticeV02, "removed the messages and rooms") || !strings.Contains(NoticeV02, "room create") {
-		t.Fatalf("notice wording: %q", NoticeV02)
-	}
-	for i := 0; i < 2; i++ {
-		if st, err := e.s.Status(ctx, true); err != nil || st.Notice != NoticeV02 {
-			t.Fatalf("for a person %d, not yet shown: %q %v", i, st.Notice, err)
-		}
-		e.restart()
-	}
-	if err := e.s.NoticeShown(ctx); err != nil {
+	path := loadV02(t)
+	before, err := os.ReadFile(path)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if st, _ := e.s.Status(ctx, true); st.Notice != "" {
-		t.Fatalf("after it was shown: %q", st.Notice)
+	if st, err := store.Open(path); err == nil {
+		st.Close()
+		t.Fatal("a database of 0.2 was opened")
+	} else if !errors.Is(err, store.ErrOldDatabase) {
+		t.Fatalf("open: %v", err)
 	}
-	e.restart()
-	if st, _ := e.s.Status(ctx, true); st.Notice != "" {
-		t.Fatalf("shown again after a restart: %q", st.Notice)
-	}
-	if hist, err := e.s.History(ctx, "", "", "", 0); err != nil || len(hist) != 0 {
-		t.Fatalf("v0.2 message shown: %+v %v", hist, err)
-	}
-	if rs, _ := e.s.RoomList(ctx, ""); len(rs) != 1 || rs[0].Label != LocalLabel {
-		t.Fatalf("v0.2 room listed: %+v", rs)
+	if after, _ := os.ReadFile(path); !bytes.Equal(before, after) {
+		t.Fatal("the old database was changed")
 	}
 	fresh := newSurf(t)
 	if st, _ := fresh.s.Status(ctx, true); st.Notice != "" {

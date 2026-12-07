@@ -22,7 +22,7 @@ var (
 // Requirements: L1, A2
 func TestAnOldVersionPullerIgnoresWant(t *testing.T) {
 	resp := PullResponse{V: PullVersion, Same: true, Log: PullLog{Heads: []string{strings.Repeat("a", 32)}},
-		Want: []PullWant{{M: strings.Repeat("1", 32), V: strings.Repeat("2", 32), H: strings.Repeat("3", 64)}}}
+		Want: []PullWant{{M: strings.Repeat("1", 64), V: strings.Repeat("2", 64), H: strings.Repeat("3", 96)}}}
 	b, err := json.Marshal(resp)
 	if err != nil {
 		t.Fatal(err)
@@ -52,7 +52,7 @@ func TestAnOldVersionPullerIgnoresWant(t *testing.T) {
 func TestWantsFitInsideTheAnswerSizeLimit(t *testing.T) {
 	ws := make([]PullWant, core.MaxWants)
 	for i := range ws {
-		ws[i] = PullWant{M: strings.Repeat("f", 32), V: strings.Repeat("f", 32), H: strings.Repeat("f", 64)}
+		ws[i] = PullWant{M: strings.Repeat("f", 64), V: strings.Repeat("f", 64), H: strings.Repeat("f", 96)}
 	}
 	if n := jsonSize(ws); n > core.MaxWants*wantBytes {
 		t.Fatalf("%d wants take %d bytes, over the %d reserved", core.MaxWants, n, core.MaxWants*wantBytes)

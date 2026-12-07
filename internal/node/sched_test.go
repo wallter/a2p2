@@ -194,7 +194,7 @@ func sgroup(t *testing.T, admin *snode, others ...*snode) string {
 		t.Fatal(err)
 	}
 	for _, o := range others {
-		q, err := admin.r.proposeAny(ctx, room, Change{Kind: core.EntryAdd, Target: o.id, Name: o.name, History: true}) // test only: no join exchange
+		q, err := proposeAnyKnown(admin.r, ctx, room, Change{Kind: core.EntryAdd, Target: o.id, Name: o.name, History: true}) // test only: no join exchange
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -553,7 +553,7 @@ func TestTheSchedulerFollowsEachRefusalAsItsStatusSays(t *testing.T) {
 			t.Fatal("tried again after the second 403")
 		}
 		// The room log changes here: b is tried again.
-		q, err := a.r.Propose(context.Background(), room, Change{Kind: core.EntryAdmin, Target: c.id})
+		q, err := proposeKnown(a.r, context.Background(), room, Change{Kind: core.EntryAdmin, Target: c.id})
 		if err != nil {
 			t.Fatal(err)
 		}

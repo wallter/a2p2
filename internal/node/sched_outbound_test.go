@@ -401,7 +401,7 @@ func TestAnOutboundOnlyAdminsMembershipChangesReachTheListenerAtOnce(t *testing.
 		ctx := context.Background()
 		for i := range 6 {
 			at := net.clock.Now()
-			q, err := b.r.proposeAny(ctx, room, Change{Kind: core.EntryAdd, Target: junkNode(i), Name: fmt.Sprintf("j%d", i), History: true})
+			q, err := proposeAnyKnown(b.r, ctx, room, Change{Kind: core.EntryAdd, Target: junkNode(i), Name: fmt.Sprintf("j%d", i), History: true})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -574,7 +574,7 @@ func TestAPeerThatAlwaysReportsProgressGetsNoMoreThanTheBudget(t *testing.T) {
 			resp.Sum = sumOf(resp.Digests)
 		}
 		sum := sha256.Sum256(fmt.Appendf(nil, "head %d", k.Add(1)))
-		resp.Log.Heads, resp.Log.More = []string{hex.EncodeToString(sum[:16])}, true
+		resp.Log.Heads, resp.Log.More = []string{hex.EncodeToString(sum[:])}, true
 	}
 	for _, gap := range []time.Duration{50 * time.Millisecond, 0} {
 		t.Run(fmt.Sprintf("changes every %v", gap), func(t *testing.T) {
@@ -624,7 +624,7 @@ func TestAfterARefusalAWholeLogResentDeliversTheNewEntry(t *testing.T) {
 		if err := b.x.answered(ctx, room, a.id, gen, &PullRequest{Room: room}, notMember()); err != nil {
 			t.Fatal(err)
 		}
-		q, err := b.r.proposeAny(ctx, room, Change{Kind: core.EntryAdd, Target: junkNode(1), Name: "j", History: true})
+		q, err := proposeAnyKnown(b.r, ctx, room, Change{Kind: core.EntryAdd, Target: junkNode(1), Name: "j", History: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -661,7 +661,7 @@ func TestAPeerThatKeepsAnsweringWithNewHeadsDoesNotHoldAnExchangeInALoop(t *test
 		if _, err := b.x.Pull(ctx, room, a.id, PullOpts{}); err != nil {
 			t.Fatal(err)
 		}
-		q, err := b.r.proposeAny(ctx, room, Change{Kind: core.EntryAdd, Target: junkNode(1), Name: "j", History: true})
+		q, err := proposeAnyKnown(b.r, ctx, room, Change{Kind: core.EntryAdd, Target: junkNode(1), Name: "j", History: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -677,7 +677,7 @@ func TestAPeerThatKeepsAnsweringWithNewHeadsDoesNotHoldAnExchangeInALoop(t *test
 			}
 			k++
 			sum := sha256.Sum256(fmt.Appendf(nil, "head %d", k))
-			resp.Log.Heads, resp.Log.More = []string{hex.EncodeToString(sum[:16])}, true
+			resp.Log.Heads, resp.Log.More = []string{hex.EncodeToString(sum[:])}, true
 		}
 		net.memNet.mu.Unlock()
 		n := len(net.sent())

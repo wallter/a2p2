@@ -22,7 +22,7 @@ import (
 func change(t *testing.T, admin *snode, room string, c Change) {
 	t.Helper()
 	ctx := context.Background()
-	q, err := admin.r.proposeAny(ctx, room, c)
+	q, err := proposeAnyKnown(admin.r, ctx, room, c)
 	if err != nil {
 		t.Fatal(err)
 	}

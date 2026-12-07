@@ -34,7 +34,7 @@ Measures a2p2 on this computer and prints one table per run:
      `a2p2 send` and `a2p2 inbox --wait` processes, process start included.
      A2P2_BENCH_LONE_PAUSES=5ms,50ms: other pauses (short pauses can
      exhaust the budget once the initial burst is spent)
-  micro: Ed25519, record encode/parse, raw SQLite commit and fsync, the
+  micro: the composite signature, record encode/parse, raw SQLite commit and fsync, the
      product's Surface.Send with and without the socket
   and a CPU profile of a serial 200 B send through the socket, in process.
 

@@ -144,7 +144,7 @@ func epochAuthors(t *testing.T, a *pnode, room string, counts ...int) [][]string
 // alone cannot fit is counted too_large and skipped.
 func TestServerDetailThatDoesNotFitIsAskedAgainAndTooLargeIsSkipped(t *testing.T) {
 	a, b, net, room := pairWithHistory(t)
-	counts := []int{120}
+	counts := []int{400} // its detail alone, about 45 bytes a stream, is over the limit
 	for i := 0; i < 16; i++ {
 		counts = append(counts, 10)
 	}
@@ -156,7 +156,9 @@ func TestServerDetailThatDoesNotFitIsAskedAgainAndTooLargeIsSkipped(t *testing.T
 	}
 	b.pull(room, a.lnode)
 	defer func(v int) { maxResponseBytes = v }(maxResponseBytes)
-	maxResponseBytes = 4 << 10
+	maxResponseBytes = 12 << 10 // a record is about 6 KB (D75): one fits with some detail
+	defer func(v int) { pullMaxRequests = v }(pullMaxRequests)
+	pullMaxRequests = 1000
 	l := capture(net)
 	st, err := b.pullFrom(room, a, PullOpts{})
 	if err != nil {
@@ -195,7 +197,7 @@ func TestAfterARotatedStartACutDetailAnswerAsksAgainForExactlyTheAuthorsLeftOut(
 	a, b, net, room := pairWithHistory(t)
 	counts := make([]int, 16)
 	for i := range counts {
-		counts[i] = 10
+		counts[i] = 20 // twenty streams each: their detail together is over the limit
 	}
 	byAuthor := epochAuthors(t, a, room, counts...)
 	var authors []string
@@ -206,7 +208,9 @@ func TestAfterARotatedStartACutDetailAnswerAsksAgainForExactlyTheAuthorsLeftOut(
 	slices.Sort(authors)
 	b.pull(room, a.lnode)
 	defer func(v int) { maxResponseBytes = v }(maxResponseBytes)
-	maxResponseBytes = 4 << 10
+	maxResponseBytes = 12 << 10 // a record is about 6 KB (D75)
+	defer func(v int) { pullMaxRequests = v }(pullMaxRequests)
+	pullMaxRequests = 1000
 	b.x.setResume(room, a.id, authors[9]) // a cut exchange stopped here
 	l := capture(net)
 	st, err := b.pullFrom(room, a, PullOpts{})
@@ -572,7 +576,7 @@ func TestAKnownPositionIsLoweredByTheSamePeersLaterReport(t *testing.T) {
 	}
 	report := func(c int64) {
 		dd := []store.StreamDetail{{E: d[0].E, C: c, X: 0}}
-		q := &PullRequest{V: PullVersion, Room: room, Snap: strings.Repeat("0", 64), Detail: map[string][]store.StreamDetail{b.id: dd}}
+		q := &PullRequest{V: PullVersion, Room: room, Snap: strings.Repeat("0", 96), Detail: map[string][]store.StreamDetail{b.id: dd}}
 		q.Log.Heads, q.Log.Extra = b.r.rooms[room].logHeads()
 		if _, err := a.x.Serve(ctx, b.id, q); err != nil {
 			t.Fatal(err)

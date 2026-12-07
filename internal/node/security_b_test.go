@@ -359,7 +359,7 @@ func TestRemovingTheOnlyMemberReachedLatelyIsWarnedOf(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	q, err := a.r.Propose(ctx, room, Change{Kind: core.EntryRemove, Target: b.id})
+	q, err := proposeKnown(a.r, ctx, room, Change{Kind: core.EntryRemove, Target: b.id})
 	if err != nil {
 		t.Fatal(err)
 	}
