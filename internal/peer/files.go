@@ -1,7 +1,7 @@
 package peer
 
 // The file route (PROTOCOL 10.3, 10.5): GET and PUT
-// /p/v3/file/<room>/<message>/<sha256> over the pinned mutual TLS of the
+// /p/v3/file/<room>/<message>/<sha384> over the pinned mutual TLS of the
 // pull exchange. The requesting machine is the TLS peer key; every
 // decision is the node's (node.Files). Its limits are separate from the
 // pull route's so files never delay pulls.
@@ -156,14 +156,14 @@ func refuseFile(w http.ResponseWriter, err error) {
 	pullRefuse(w, &node.PullError{Status: http.StatusServiceUnavailable, Code: node.CodeUnavailable, RetryAfter: time.Second})
 }
 
-// filePath splits /p/v3/file/<room>/<msg>/<sha256>.
+// filePath splits /p/v3/file/<room>/<msg>/<sha384>.
 func filePath(p string) (room, msg, sha string, ok bool) {
 	rest, found := strings.CutPrefix(p, pathFileV3)
 	if !found {
 		return "", "", "", false
 	}
 	parts := strings.Split(rest, "/")
-	if len(parts) != 3 || !core.ValidRoom(parts[0]) || len(parts[1]) != 32 || !isHex(parts[1]) || !core.ValidSHA384(parts[2]) {
+	if len(parts) != 3 || !core.ValidRoom(parts[0]) || len(parts[1]) != core.IDHexLen || !isHex(parts[1]) || !core.ValidSHA384(parts[2]) {
 		return "", "", "", false
 	}
 	return parts[0], parts[1], parts[2], true

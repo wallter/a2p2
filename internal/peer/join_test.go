@@ -3,6 +3,7 @@ package peer
 import (
 	"context"
 	"errors"
+	"github.com/wallter/a2p2/internal/core"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -22,6 +23,8 @@ type joinH struct {
 	bodies atomic.Int64
 	from   atomic.Value
 }
+
+func (h *joinH) LearnKey(k *core.PublicKey) { h.js.LearnKey(k) }
 
 func (h *joinH) Handle(ctx context.Context, from, source string, body []byte) node.JoinReply {
 	h.bodies.Add(1)
@@ -131,7 +134,7 @@ func TestJoinRouteRefusesOversizeBodies(t *testing.T) {
 	if code, err := post(c, addr, pathJoinV3, big); err != nil || code != 413 {
 		t.Fatalf("oversize join: %d %v", code, err)
 	}
-	if code, err := post(c, addr, pathJoinV3, `{"v":2,"op":"open"}`); err != nil || code != 400 {
+	if code, err := post(c, addr, pathJoinV3, `{"v":3,"op":"open"}`); err != nil || code != 400 {
 		t.Fatalf("bad join: %d %v", code, err)
 	}
 	if h.bodies.Load() != 1 {
@@ -149,7 +152,7 @@ func TestJoinRouteLimitsEachSourceAddressBeforeReadingTheBody(t *testing.T) {
 	addr := serve(t, id, h, nil)
 	for i := 0; i <= node.OpensPerMinute; i++ {
 		c := rawClient(mustCert(t, newID(t)))
-		code, err := post(c, addr, pathJoinV3, `{"v":2,"op":"open"}`)
+		code, err := post(c, addr, pathJoinV3, `{"v":3,"op":"open"}`)
 		want := 400
 		if i == node.OpensPerMinute {
 			want = 429

@@ -178,6 +178,7 @@ func group(t *testing.T, admin *pm, others ...*pm) string {
 		if err != nil {
 			t.Fatal(err)
 		}
+		admin.r.LearnKey(o.id.Key.Public()) // what the join's TLS handshake would prove
 		j := node.NewJoiner(o.r, memJoin{js: js, server: admin.node(), from: o.node()},
 			node.JoinerOpts{Name: o.name, Sleep: noSleep})
 		pv, err := j.JoinPreview(bg, inv.Token)
@@ -372,8 +373,8 @@ func TestOverTLSAStrangersHandshakeFailsAndItsRequestIsRefused(t *testing.T) {
 	}
 	// The stranger asks a for the room with a well-formed request.
 	s.knows(a)
-	q := &node.PullRequest{V: node.PullVersion, Room: room, Sum: strings.Repeat("0", 64),
-		Log: node.PullLog{Heads: []string{strings.Repeat("1", 32)}}}
+	q := &node.PullRequest{V: node.PullVersion, Room: room, Sum: strings.Repeat("0", 96),
+		Log: node.PullLog{Heads: []string{strings.Repeat("1", 64)}}}
 	_, err = s.cl.Pull(bg, a.node(), q)
 	if !errors.As(err, &pe) || pe.Status != 403 || pe.Code != node.CodeNotMember || pe.Detail != "" {
 		t.Fatalf("want 403 not_member, got %v", err)
@@ -525,21 +526,21 @@ func TestOverTLSAnOversizedBodyGets413BeforeItIsRead(t *testing.T) {
 func TestOverTLSMalformedOrNonStrictJSONGets400(t *testing.T) {
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
 	room := group(t, a, b)
-	sum, head := strings.Repeat("0", 64), strings.Repeat("1", 32)
-	ok := fmt.Sprintf(`{"v":2,"room":%q,"sum":%q,"log":{"heads":[%q]}}`, room, sum, head)
+	sum, head := strings.Repeat("0", 96), strings.Repeat("1", 64)
+	ok := fmt.Sprintf(`{"v":3,"room":%q,"sum":%q,"log":{"heads":[%q]}}`, room, sum, head)
 	if status, _, _ := rawPost(t, b.id, a, []byte(ok), -1); status != 200 && status != 403 {
 		t.Fatalf("the well-formed request: %d", status)
 	}
 	for name, body := range map[string]string{
-		"not json":       `{"v":2,`,
-		"duplicate key":  fmt.Sprintf(`{"v":2,"v":2,"room":%q,"sum":%q,"log":{"heads":[%q]}}`, room, sum, head),
-		"null":           fmt.Sprintf(`{"v":2,"room":%q,"sum":%q,"seen":null,"log":{"heads":[%q]}}`, room, sum, head),
-		"present zero":   fmt.Sprintf(`{"v":2,"room":%q,"sum":%q,"wait_ms":0,"log":{"heads":[%q]}}`, room, sum, head),
-		"case of a key":  fmt.Sprintf(`{"v":2,"Room":%q,"sum":%q,"log":{"heads":[%q]}}`, room, sum, head),
+		"not json":       `{"v":3,`,
+		"duplicate key":  fmt.Sprintf(`{"v":3,"v":3,"room":%q,"sum":%q,"log":{"heads":[%q]}}`, room, sum, head),
+		"null":           fmt.Sprintf(`{"v":3,"room":%q,"sum":%q,"seen":null,"log":{"heads":[%q]}}`, room, sum, head),
+		"present zero":   fmt.Sprintf(`{"v":3,"room":%q,"sum":%q,"wait_ms":0,"log":{"heads":[%q]}}`, room, sum, head),
+		"case of a key":  fmt.Sprintf(`{"v":3,"Room":%q,"sum":%q,"log":{"heads":[%q]}}`, room, sum, head),
 		"trailing bytes": ok + `{}`,
 		"wrong version":  fmt.Sprintf(`{"v":3,"room":%q,"sum":%q,"log":{"heads":[%q]}}`, room, sum, head),
-		"bad utf-8":      fmt.Sprintf(`{"v":2,"room":%q,"sum":%q,"x":"\xff","log":{"heads":[%q]}}`, room, sum, head),
-		"wait too long":  fmt.Sprintf(`{"v":2,"room":%q,"sum":%q,"wait_ms":60001,"log":{"heads":[%q]}}`, room, sum, head),
+		"bad utf-8":      fmt.Sprintf(`{"v":3,"room":%q,"sum":%q,"x":"\xff","log":{"heads":[%q]}}`, room, sum, head),
+		"wait too long":  fmt.Sprintf(`{"v":3,"room":%q,"sum":%q,"wait_ms":60001,"log":{"heads":[%q]}}`, room, sum, head),
 	} {
 		status, resp, _ := rawPost(t, b.id, a, []byte(body), -1)
 		if status != 400 || !strings.HasPrefix(string(resp), `{"error":"bad_request"`) {
@@ -555,8 +556,8 @@ func TestOverTLSMalformedOrNonStrictJSONGets400(t *testing.T) {
 func TestOverTLSTheRateLimitGives429WithRetryAfter(t *testing.T) {
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
 	room := group(t, a, b)
-	q := &node.PullRequest{V: node.PullVersion, Room: "r_" + strings.Repeat("ab", 16), Sum: strings.Repeat("0", 64),
-		Log: node.PullLog{Heads: []string{strings.Repeat("1", 32)}}}
+	q := &node.PullRequest{V: node.PullVersion, Room: "r_" + strings.Repeat("ab", 16), Sum: strings.Repeat("0", 96),
+		Log: node.PullLog{Heads: []string{strings.Repeat("1", 64)}}}
 	// Requests are sent at once, not one after another: the bucket holds
 	// 40 and refills at 20 a second, so a slow machine sending in sequence
 	// may never exceed it.

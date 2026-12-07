@@ -294,7 +294,11 @@ func decodeJoinRequest(body []byte) (JoinRequest, string) {
 
 // ---- the server ----
 
-// JoinServer answers POST /p/v2/join for a machine's rooms.
+// LearnKey keeps the key a join request's TLS handshake proved
+// (Rooms.LearnKey).
+func (s *JoinServer) LearnKey(k *core.PublicKey) { s.r.LearnKey(k) }
+
+// JoinServer answers POST /p/v3/join for a machine's rooms.
 type JoinServer struct {
 	r       *Rooms
 	mu      sync.Mutex

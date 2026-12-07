@@ -81,7 +81,7 @@ func (h *countH) Handle(_ context.Context, from, _ string, _ []byte) node.JoinRe
 
 // opening is a well-formed opening pull request for tRoom.
 func opening() *node.PullRequest {
-	return &node.PullRequest{V: node.PullVersion, Room: tRoom, Sum: strings.Repeat("0", 64), Log: node.PullLog{Heads: []string{tHead}}}
+	return &node.PullRequest{V: node.PullVersion, Room: tRoom, Sum: strings.Repeat("0", 96), Log: node.PullLog{Heads: []string{tHead}}}
 }
 
 // The requester pins the server's key: a server holding another key gets
@@ -213,7 +213,7 @@ func TestServerRefusesOversizeAndBadRoutes(t *testing.T) {
 			t.Errorf("%s: %d %v", path, code, err)
 		}
 	}
-	big := `{"v":2,"room":"` + strings.Repeat("a", int(maxPullBody)) + `"}`
+	big := `{"v":3,"room":"` + strings.Repeat("a", int(maxPullBody)) + `"}`
 	if code, err := post(c, addr, pathPullV3, big); err != nil || code != 413 {
 		t.Errorf("oversize pull: %d %v", code, err)
 	}

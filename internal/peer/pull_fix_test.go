@@ -46,7 +46,7 @@ func (h *stubPull) Serve(ctx context.Context, _ string, q *node.PullRequest) (*n
 
 var (
 	tRoom = "r_" + strings.Repeat("ab", 16)
-	tHead = strings.Repeat("1", 32)
+	tHead = strings.Repeat("1", 64)
 )
 
 func openingJSON(waitMS int64) []byte {
@@ -54,7 +54,7 @@ func openingJSON(waitMS int64) []byte {
 	if waitMS > 0 {
 		extra = fmt.Sprintf(`,"wait_ms":%d`, waitMS)
 	}
-	return []byte(fmt.Sprintf(`{"v":2,"room":%q,"sum":%q,"log":{"heads":[%q]}%s}`, tRoom, strings.Repeat("0", 64), tHead, extra))
+	return []byte(fmt.Sprintf(`{"v":3,"room":%q,"sum":%q,"log":{"heads":[%q]}%s}`, tRoom, strings.Repeat("0", 96), tHead, extra))
 }
 
 func wantPullError(t *testing.T, what string, status int, body []byte, h map[string][]string, code string) {
@@ -246,7 +246,7 @@ func TestOverTLSDialsToUnverifiedAddressesShareOneBudget(t *testing.T) {
 		b.book.Replace(peer, addrs, time.Now())
 	}
 	for _, p := range peers {
-		_, _ = b.cl.Pull(bg, p, &node.PullRequest{V: node.PullVersion, Room: tRoom, Sum: strings.Repeat("0", 64),
+		_, _ = b.cl.Pull(bg, p, &node.PullRequest{V: node.PullVersion, Room: tRoom, Sum: strings.Repeat("0", 96),
 			Log: node.PullLog{Heads: []string{tHead}}})
 	}
 	if n := accepted.Load(); n > 9 {

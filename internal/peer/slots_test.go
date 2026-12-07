@@ -648,7 +648,7 @@ func TestJoinRouteReadsNoBodyOnceASourceSpentItsReads(t *testing.T) {
 	route := joinV3Route(&countH{})
 	var read atomic.Int64
 	do := func(op string) int {
-		body := &countReader{r: strings.NewReader(`{"v":2,"op":"` + op + `","secret":"x"}`), n: &read}
+		body := &countReader{r: strings.NewReader(`{"v":3,"op":"` + op + `","secret":"x"}`), n: &read}
 		r := httptest.NewRequest(http.MethodPost, pathJoinV3, body)
 		r.RemoteAddr = "198.51.100.7:4000"
 		w := httptest.NewRecorder()
@@ -710,7 +710,7 @@ func TestJoinPollsAreNotRefusedByOpensFromTheSameSource(t *testing.T) {
 	h := &countH{}
 	route := joinV3Route(h)
 	do := func(op string) int {
-		body := `{"v":2,"op":"` + op + `","secret":"x"}`
+		body := `{"v":3,"op":"` + op + `","secret":"x"}`
 		r := httptest.NewRequest(http.MethodPost, pathJoinV3, bytes.NewReader([]byte(body)))
 		r.RemoteAddr = "198.51.100.7:4000"
 		w := httptest.NewRecorder()
@@ -1047,7 +1047,7 @@ func TestFileRateTableFullOfStrangersStillServesMembers(t *testing.T) {
 	h := memberFileH{m, &slowServe{size: 1, closed: make(chan struct{}),
 		limits: node.RateLimits{Total: time.Minute, Window: time.Second, MinRate: 1, Now: time.Now}}}
 	addr := serveFrom(t, newID(t), h, "198.51.100.7")[0]
-	url := "https://" + addr + filePathOf("r_"+strings.Repeat("0", 32), strings.Repeat("1", 32), strings.Repeat("e", 64))
+	url := "https://" + addr + filePathOf("r_"+strings.Repeat("0", 32), strings.Repeat("1", 64), strings.Repeat("e", 96))
 	get := func(c *http.Client) int {
 		resp, err := c.Get(url)
 		if err != nil {

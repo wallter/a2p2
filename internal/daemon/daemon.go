@@ -694,7 +694,7 @@ func prune(ctx context.Context, m *node.Machine) {
 	}
 }
 
-// peerHandler serves the peer routes, /p/v2/join and /p/v2/pull, each
+// peerHandler serves the peer routes, /p/v3/join and /p/v3/pull, each
 // call inside the gate.
 type peerHandler struct {
 	*node.JoinServer
@@ -709,6 +709,10 @@ type peerHandler struct {
 // share no room here get only their own small share of its connection
 // slots (peer.MemberHandler).
 func (h peerHandler) SharesRoom(n string) bool { return h.rooms.SharesRoom(n) }
+
+// LearnKey keeps the key a join connection's handshake proved, so that
+// the add this machine may sign carries it (peer.KeyLearner, D75).
+func (h peerHandler) LearnKey(k *core.PublicKey) { h.rooms.LearnKey(k) }
 
 // Inbound records a connection in for "reachable by peers" (DESIGN 11).
 func (h peerHandler) Inbound(from, local string) {

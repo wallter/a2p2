@@ -191,8 +191,8 @@ func TestEveryNotHeldAnswerOnTheWireIsTheSameBytes(t *testing.T) {
 	}
 	want := ans{404, "application/json", `{"error":"not_held"}`}
 	paths := map[string]string{
-		"unknown hash":    filePathOf(room, msg, strings.Repeat("e", 64)),
-		"unknown message": filePathOf(room, strings.Repeat("1", 32), sha),
+		"unknown hash":    filePathOf(room, msg, strings.Repeat("e", 96)),
+		"unknown message": filePathOf(room, strings.Repeat("1", 64), sha),
 		"malformed":       pathFileV3 + room + "/" + msg,
 		"upper hex":       filePathOf(room, msg, strings.ToUpper(sha)),
 	}
