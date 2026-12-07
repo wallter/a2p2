@@ -36,7 +36,13 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
     2,689; keys travel in the room log (`create`, `add` and `admin`
     entries), not in record headers. A signature by a node whose key no
     entry gave is refused `unknown_key`. Signing takes about 0.96 ms and
-    verifying about 0.74 ms per record.
+    verifying about 0.74 ms per record. A lone message (M9, one run on an
+    Apple M5 Pro, medians, n=30) takes 9.0 ms pulled by an outbound-only
+    machine and 7.4 ms offered by it, 8.1 and 8.3 ms between two
+    listening ones, against 6.9, 5.3, 5.9 and 6.1 ms in 0.4.0 (a different
+    machine and a busy one, so read the difference as about 2 ms, not as
+    a measurement of the signature alone); a ping-pong round is 14.0 to
+    15.5 ms against 9.7 to 9.8.
 
 ### Changed
 

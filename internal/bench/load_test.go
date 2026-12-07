@@ -5,7 +5,6 @@ package bench
 import (
 	"context"
 	"fmt"
-	"github.com/wallter/a2p2/internal/core"
 	"sync"
 	"testing"
 	"time"
