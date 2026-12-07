@@ -333,7 +333,14 @@ func (s *Surface) Invite(ctx context.Context, room, role string, history bool) (
 		return Invitation{}, codedErr(ErrorNotAllowed, "the local room is this machine only; create a room to share: a2p2 room create LABEL")
 	}
 	addrs := s.addrs()
-	if len(addrs) == 0 && len(s.links) == 0 {
+	// An invite needs a host:port address to be usable: a joiner dials only
+	// those until link joins exist (units L3 and L4), so a link URL alone
+	// would make a token nobody can preview.
+	if len(addrs) == 0 && len(s.links) > 0 {
+		return Invitation{}, codedErr(ErrorNetworkingOff, "this machine advertises only an https:// link address, and an invite needs at least one host:port address "+
+			"until joining over the link is supported; a joiner dials only host:port addresses")
+	}
+	if len(addrs) == 0 {
 		return Invitation{}, codedErr(ErrorNetworkingOff, "networking is %s here, so no machine could reach this one to join; "+
 			"a person can turn the listener on at a terminal: a2p2 net on", s.net.State)
 	}

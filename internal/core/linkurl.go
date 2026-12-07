@@ -1,6 +1,6 @@
 package core
 
-// The address of the inspectable link (PROTOCOL 11.1): an HTTPS URL, kept
+// The address of the inspectable link (PROTOCOL 5.1): an HTTPS URL, kept
 // in its own kind beside host:port. Pure text rules, no I/O and no name
 // lookup.
 

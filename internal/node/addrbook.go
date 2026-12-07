@@ -24,7 +24,7 @@ package node
 // handshake; so one a past version kept that the rule refuses is held,
 // not dialled (Held says why), and ages out as a failing address does.
 //
-// Link URLs (https://, PROTOCOL 11.1) are a different kind and live in a
+// Link URLs (https://, PROTOCOL 5.1) are a different kind and live in a
 // list of their own per node, never among the host:port addresses. A
 // person gives one through an invite (Learn, Replace, and SeedBook from
 // the recorded join; kept in peer_addrs, where the https:// prefix is the
@@ -300,11 +300,8 @@ func (b *AddrBook) Held(node string) []HeldAddr {
 // add puts addrs for node from source; given marks them as this
 // machine's person's. empty: an empty addrs still replaces node's own.
 func (b *AddrBook) add(node string, addrs []string, source string, seen time.Time, given, empty bool) {
-	if pinned, links := core.SplitAddrs(addrs); len(links) > 0 {
-		b.addLinks(node, links, source, seen, given, empty)
-		addrs = pinned
-	}
-	if len(addrs) == 0 && !empty {
+	addrs, links := core.SplitAddrs(addrs)
+	if len(addrs) == 0 && len(links) == 0 && !empty {
 		return
 	}
 	b.mu.Lock()
@@ -315,6 +312,21 @@ func (b *AddrBook) add(node string, addrs []string, source string, seen time.Tim
 		}
 		e = &bookEntry{}
 		b.m[node] = e
+	}
+	// Both kinds change under this one lock, from one advertisement, so no
+	// reader and no later request sees pinned addresses of one list and
+	// link URLs of another, and one snapshot is stored.
+	persist := e.setLinks(links, source, seen, given, empty)
+	if len(addrs) == 0 && !empty {
+		rows := e.rows(node)
+		if seen.After(e.seen) {
+			e.seen = seen
+		}
+		b.mu.Unlock()
+		if persist {
+			b.save(node, rows)
+		}
+		return
 	}
 	if given && e.given == nil {
 		e.given = map[string]bool{}
@@ -363,7 +375,7 @@ func (b *AddrBook) add(node string, addrs []string, source string, seen time.Tim
 	if seen.After(e.seen) {
 		e.seen = seen
 	}
-	changed := !slices.EqualFunc(before, e.addrs, func(x, y store.PeerAddr) bool {
+	changed := persist || !slices.EqualFunc(before, e.addrs, func(x, y store.PeerAddr) bool {
 		return x.Addr == y.Addr && x.Source == y.Source
 	})
 	rows := e.rows(node)
@@ -461,7 +473,12 @@ func (b *AddrBook) Failed(node, addr string, at time.Time) {
 		a.Failed = at
 	}
 	e.addrs = slices.Delete(e.addrs, i, i+1)
-	if !(a.Fails >= addrDropFails && at.Sub(a.Failed) >= addrDropAfter) {
+	// An address that has aged out is kept while it is the peer's last and
+	// the peer has a link URL a person gave: the peer's move to its link
+	// rests on its pinned addresses having failed, and the link probes them
+	// again until one answers.
+	last := len(e.addrs) == 0 && b.hasGivenLink(node, e)
+	if last || !(a.Fails >= addrDropFails && at.Sub(a.Failed) >= addrDropAfter) {
 		e.addrs = append(e.addrs, a)
 	}
 	order(e.addrs)
@@ -469,6 +486,15 @@ func (b *AddrBook) Failed(node, addr string, at time.Time) {
 	rows := e.rows(node)
 	b.mu.Unlock()
 	b.save(node, rows)
+}
+
+// hasGivenLink reports whether a person gave node a link URL. The caller
+// holds the lock.
+func (b *AddrBook) hasGivenLink(node string, e *bookEntry) bool {
+	if b.cfg[node] != "" {
+		return true
+	}
+	return slices.ContainsFunc(e.links, func(l linkAddr) bool { return l.given })
 }
 
 // trim forgets which addresses were given once they are no longer kept.
@@ -494,18 +520,21 @@ func (b *AddrBook) peers(members []string) []PullPeer {
 			continue
 		}
 		p := PullPeer{Node: n}
+		// The link URLs the node itself listed, held here, go on as the
+		// node's word (one a person gave here does not: it is theirs); their
+		// room is kept before the pinned addresses are capped.
+		var links []string
+		for _, l := range e.links {
+			if l.self && !l.given {
+				links = append(links, l.url)
+			}
+		}
 		for _, a := range e.addrs {
-			if RemoteAddrOK(a.Addr) { // what the asker would keep (Listed)
+			if RemoteAddrOK(a.Addr) && len(p.Addrs) < MaxAddrs-len(links) { // what the asker would keep (Listed)
 				p.Addrs = append(p.Addrs, a.Addr)
 			}
 		}
-		// The link URL the node itself listed, held here, goes on as the
-		// node's word; one a person gave here does not (it is theirs).
-		for _, l := range e.links {
-			if l.self && !l.given && len(p.Addrs) < MaxAddrs {
-				p.Addrs = append(p.Addrs, l.url)
-			}
-		}
+		p.Addrs = append(p.Addrs, links...)
 		if len(p.Addrs) == 0 {
 			continue
 		}
@@ -534,26 +563,15 @@ const timeFormat = "2006-01-02T15:04:05.000Z"
 
 // ---- link URLs ----
 
-// addLinks puts link URLs for node. given: a person gave them (an invite;
-// at most MaxGivenLinks, extra ones are ignored). Otherwise another
-// member listed them: they are held (at most MaxHeldLinks); its own word
-// takes a slot before a third party's, and replaces its own earlier word
-// when replaceSelf.
-func (b *AddrBook) addLinks(node string, links []string, source string, seen time.Time, given, replaceSelf bool) {
-	b.mu.Lock()
-	e := b.m[node]
-	if e == nil {
-		if len(b.m) >= maxBookNodes {
-			b.evict()
-		}
-		e = &bookEntry{}
-		b.m[node] = e
-	}
-	if seen.After(e.seen) {
-		e.seen = seen
-	}
+// setLinks puts link URLs on e. given: a person gave them (an invite; at
+// most MaxGivenLinks, extra ones are ignored). Otherwise another member
+// listed them: they are held (at most MaxHeldLinks); its own word takes a
+// slot before a third party's. replaceSelf (an advertisement heard from the
+// node itself, whatever links it holds, even none) drops the links it
+// listed before and does not list now. It reports whether the links a
+// person gave changed, which are stored. The caller holds the lock.
+func (e *bookEntry) setLinks(links []string, source string, seen time.Time, given, replaceSelf bool) (persist bool) {
 	self := source == store.AddrSelf
-	persist := false
 	if replaceSelf && self && !given {
 		e.links = slices.DeleteFunc(e.links, func(l linkAddr) bool {
 			return l.self && !l.given && !slices.Contains(links, l.url)
@@ -600,11 +618,7 @@ func (b *AddrBook) addLinks(node string, links []string, source string, seen tim
 			}
 		}
 	}
-	rows := e.rows(node)
-	b.mu.Unlock()
-	if persist {
-		b.save(node, rows)
-	}
+	return persist
 }
 
 // SetLinkPeers sets the link URLs from config.json link_peers, node id to

@@ -1621,7 +1621,7 @@ widen who can be reached, none of them a service run by anyone else.
   unit L6, and the proxy will be the choice of a person, never of the
   daemon's environment.
 - **Link URLs are an address kind of their own; nothing dials them yet.**
-  A link URL (`https://host[:port][/prefix]`, PROTOCOL 11.1; `core.ParseLinkURL`)
+  A link URL (`https://host[:port][/prefix]`, PROTOCOL 5.1; `core.ParseLinkURL`)
   is the address of the inspectable link and is kept apart from host:port
   addresses: in a token (the 78-character code is unchanged; after the
   `@`, at most 8 entries, at most 2 of them links, the host:port ones
@@ -1639,17 +1639,27 @@ widen who can be reached, none of them a service run by anyone else.
   `OfferedLinks` ("offered by the member, not dialled") and never
   dialled, because a machine behind a proxy cannot check where a name
   resolves and members do not choose what it dials (D71); a member's own
-  held URL is passed on in `peers`, one a person gave here is not.
+  held URL is passed on in `peers` (its room is reserved before the pinned
+  addresses are capped), one a person gave here is not; an advertisement
+  from the member itself replaces its earlier links, even with none in it,
+  in the same step as its pinned addresses.
   `config.json` `link_advertise` is this machine's own URL: while
   networking is on it goes into the `addrs` of its pulls and into its
   invites, beside the host:port ones (8 in all, so the cap cuts the last
-  host:port address); a value that is not a link URL is left out and
+  host:port address; an invite needs at least one host:port address until
+  joins over the link exist, so a machine with only a link URL issues none
+  and says why); a value that is not a link URL is left out and
   listed with the addresses not advertised. A join dials only the
-  host:port addresses of a token. `AddrBook.PinnedFailing(peer)` is the one
+  host:port addresses of a token, and accepting it is bound to the link URLs
+  of the token the preview was made from: a token with others is refused
+  and nothing of it is recorded. `AddrBook.PinnedFailing(peer)` is the one
   predicate for moving a peer to its link (units L3 and L4): failing only
   if the peer has a pinned address that is dialled (an address the rule
   refuses never is) and every such address, good or never verified, has
-  failed since it last worked, with the earliest first failure as the time;
+  failed since it last worked, with the earliest first failure as the time
+  (an address that has aged out, 24 hours and 5 failures, is kept while it
+  is the peer's last and a person gave the peer a link URL, so the peer
+  stays eligible for its link, also after a reload);
   only `Failed` counts (transport failures), never an authenticated refusal,
   a skipped dial or a link URL.
 - **The address others see is shown, never advertised.** The dial-back

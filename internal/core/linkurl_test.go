@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// Each rule of the link URL grammar (PROTOCOL 11.1), accepted and refused.
+// Each rule of the link URL grammar (PROTOCOL 5.1), accepted and refused.
 //
 // Requirements: T3; N2
 func TestLinkURLGrammar(t *testing.T) {

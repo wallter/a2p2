@@ -4435,7 +4435,7 @@ must not hide its traffic from a network's own controls: no obfuscation
 and no opaque tunnel inside inspected TLS.
 
 **Decision.** A member can serve, and another can use, an HTTPS path that
-the intermediary can read (PROTOCOL 11). Bodies are the same JSON as on
+the intermediary can read (PROTOCOL 11, which lands with the link server, unit L3). Bodies are the same JSON as on
 the pinned routes. Each request and each response is signed with the
 sender's composite machine key, bound to the receiving machine, the
 request (for a response), a time, a nonce, the server's run and the
@@ -4468,7 +4468,7 @@ invite it saw (D78), or make a machine dial a URL nobody named.
   and header admission, an early-failure budget, a budget per claimed
   current member, a stranger-verification budget early failures cannot
   spend, a global verification budget and a failure budget, then body
-  slots for verified requests (PROTOCOL 11.6).
+  slots for verified requests (PROTOCOL 11.6, to land with the link server).
 - **Replay.** Requests name the server's run, 128 random bits drawn at
   start; a request from before a restart is refused whatever its time.
   Within a run, a nonce is claimed atomically after verification, on a
@@ -4490,6 +4490,13 @@ invite it saw (D78), or make a machine dial a URL nobody named.
 - **One boundary per machine.** Signatures bind the server's node id
   and run, not its URL: URLs reaching the same listener are one
   boundary; two boundaries need two machines.
+
+**Where it is specified.** The link URL grammar and its place in invite
+tokens are in PROTOCOL 5.1 and are in force. The envelope, the signed
+request and response, the admission limits and the routes are PROTOCOL 11,
+which is written and committed with the link server and client (units L3
+and L4); until then this entry states the decision and the sections cited
+below are pending.
 
 **Cost, and why no session.** A v3 composite signature is 4,723 bytes
 (6,300 Base64) and costs about 0.96 ms to make and 0.74 ms to check

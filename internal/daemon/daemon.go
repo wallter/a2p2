@@ -40,7 +40,7 @@ type Config struct {
 	Advertise []string `json:"advertise,omitempty"` // addresses to give peers instead of detected ones
 	UI        string   `json:"ui,omitempty"`        // web UI address; default 127.0.0.1:7422
 	// LinkAdvertise is this machine's own link URL (https://host[:port][/prefix],
-	// PROTOCOL 11.1), given to peers in the addrs of its pulls and in its
+	// PROTOCOL 5.1), given to peers in the addrs of its pulls and in its
 	// invites while networking is on. Nothing here serves it yet: the link
 	// listener is separate.
 	LinkAdvertise string `json:"link_advertise,omitempty"`

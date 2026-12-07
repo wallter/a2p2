@@ -1,6 +1,6 @@
 package node
 
-// Link URLs in the address book (L6a, PROTOCOL 11.1): a list of their own
+// Link URLs in the address book (L6a, PROTOCOL 5.1): a list of their own
 // per node, the LinkBook methods, SeedBook from a recorded join, and the
 // link URL in addrs and in invites.
 
@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -327,14 +328,15 @@ func TestAnInviteCarriesTheMachinesLinkURLAndSeedBookGivesItAgainFromTheRecorded
 		t.Fatal("the links are not in the token text")
 	}
 
-	// A machine with no host:port address and a link URL can still invite
-	// while networking is on; with neither it cannot.
+	// A machine with a link URL and no host:port address issues no invite:
+	// a joiner dials only host:port addresses, so the token would be one
+	// nobody can preview. The refusal says so.
 	only, err := OpenSurface(ctx, a.m, a.r, SurfaceOpts{Name: "a", Network: Network{State: NetworkOn}, Links: []string{linkA}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if inv, err := only.Invite(ctx, room, "member", true); err != nil || !strings.HasSuffix(inv.Token, "@"+linkA) {
-		t.Fatalf("link-only invite: %v %v", inv, err)
+	if _, err := only.Invite(ctx, room, "member", true); err == nil || !strings.Contains(err.Error(), "host:port") {
+		t.Fatalf("a link-only invite: %v", err)
 	}
 	none, _ := OpenSurface(ctx, a.m, a.r, SurfaceOpts{Name: "a", Network: Network{State: NetworkOn}})
 	if _, err := none.Invite(ctx, room, "member", true); err == nil {
@@ -375,5 +377,233 @@ func TestAnInviteCarriesTheMachinesLinkURLAndSeedBookGivesItAgainFromTheRecorded
 	}
 	if got := fresh.Addrs(a.id); !slices.Equal(got, []string{addrOf(a)}) {
 		t.Fatalf("pinned from the recorded join: %v", got)
+	}
+}
+
+// Every token a surface issues can be previewed by a joiner: with and
+// without a link URL, the join dials its host:port addresses and skips the
+// link.
+//
+// Requirements: T3
+func TestEveryInviteASurfaceIssuesCanBePreviewed(t *testing.T) {
+	ctx := context.Background()
+	for _, links := range [][]string{nil, {linkA}, {linkA, linkB}} {
+		clock := lclock()
+		jn := newJoinNet()
+		a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
+		room := a.create("team")
+		jn.serve(a)
+		as, err := OpenSurface(ctx, a.m, a.r, SurfaceOpts{Name: "a", Network: Network{State: NetworkOn},
+			Addrs: func() []string { return []string{addrOf(a)} }, Links: links})
+		if err != nil {
+			t.Fatal(err)
+		}
+		inv, err := as.Invite(ctx, room, "member", true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		bs, err := OpenSurface(ctx, b.m, b.r, SurfaceOpts{Name: "b", Joiner: b.joiner(jn), Network: Network{State: NetworkOutbound}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := bs.JoinPreview(ctx, inv.Token); err != nil {
+			t.Fatalf("links %v: the token %q cannot be previewed: %v", links, inv.Token, err)
+		}
+	}
+}
+
+// The preview shows the link URLs of the token it was made from. An accept
+// with the same invite and the same host:port address but another link URL
+// is refused, and nothing of the other URL is recorded or given to the
+// address book; the accept with the previewed URLs goes through, also after
+// a restart.
+//
+// Requirements: T3
+func TestAcceptanceWithAChangedLinkURLIsRefusedAndNothingIsRecorded(t *testing.T) {
+	ctx := context.Background()
+	clock := lclock()
+	jn := newJoinNet()
+	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
+	room := a.create("team")
+	jn.serve(a)
+	inv, err := a.r.Invite(ctx, room, "member", true, []string{addrOf(a), linkA})
+	if err != nil {
+		t.Fatal(err)
+	}
+	book := NewAddrBook()
+	s, err := OpenSurface(ctx, b.m, b.r, SurfaceOpts{Name: "b", Book: book, Joiner: b.joiner(jn), Network: Network{State: NetworkOutbound}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.JoinPreview(ctx, inv.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, _ := core.DecodeToken(inv.Token)
+	for name, links := range map[string][]string{"another": {"https://evil.example"}, "added": {linkA, linkB}, "dropped": nil} {
+		tok.Links = links
+		changed, err := core.EncodeToken(tok)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.JoinAccept(ctx, changed, p.ID, 0); err == nil || !strings.Contains(err.Error(), "link addresses") {
+			t.Fatalf("%s link list: %v", name, err)
+		}
+		if js, _ := b.m.st.Joins(ctx, ""); len(js) != 0 {
+			t.Fatalf("%s link list: a join was recorded: %+v", name, js)
+		}
+		if got := book.LinkURLs(a.id); len(got) != 0 || len(book.OfferedLinks(a.id)) != 0 {
+			t.Fatalf("%s link list: the book holds %v", name, got)
+		}
+	}
+	if _, err := s.JoinAccept(ctx, inv.Token, p.ID, 0); err != nil {
+		t.Fatal(err)
+	}
+	if got := book.LinkURLs(a.id); !slices.Equal(got, []string{linkA}) {
+		t.Fatalf("after the approved accept: %v", got)
+	}
+	// After a restart the record holds what was approved, and a changed
+	// list is still refused.
+	s2, err := OpenSurface(ctx, b.m, b.r, SurfaceOpts{Name: "b", Book: NewAddrBook(), Joiner: b.joiner(jn), Network: Network{State: NetworkOutbound}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok.Links = []string{"https://evil.example"}
+	changed, _ := core.EncodeToken(tok)
+	if _, err := s2.JoinAccept(ctx, changed, p.ID, 0); err == nil || !strings.Contains(err.Error(), "link addresses") {
+		t.Fatalf("after a restart: %v", err)
+	}
+}
+
+// A pinned address that has aged out (24 hours, 5 failures) is kept while
+// it is the peer's last and a person gave the peer a link URL, so the peer
+// stays eligible for its link, also after a reload, until one pinned
+// attempt works; without a link URL it goes as before.
+//
+// Requirements: N2
+func TestFallbackStaysEligibleAfterAgeingAndAReloadUntilAPinnedAttemptWorks(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "a2p2.db")
+	st, err := store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := LoadAddrBook(ctx, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	with, without := wNode, wNode[:63]+"d"
+	for _, n := range []string{with, without} {
+		b.Replace(n, []string{"one.example:7443", "two.example:7443"}, bookT0)
+	}
+	b.Learn(with, []string{linkA}, bookT0)
+	for _, n := range []string{with, without} {
+		for i := 0; i < 6; i++ {
+			at := bookT0.Add(time.Duration(i) * 6 * time.Hour)
+			b.Failed(n, "one.example:7443", at)
+			b.Failed(n, "two.example:7443", at)
+		}
+	}
+	if got := b.Addrs(without); len(got) != 0 {
+		t.Fatalf("without a link URL the aged addresses stay: %v", got)
+	}
+	if _, f := b.PinnedFailing(without); f {
+		t.Fatal("a peer with no address is failing")
+	}
+	if got := b.Addrs(with); len(got) != 1 {
+		t.Fatalf("with a link URL the last address is kept: %v", got)
+	}
+	since, f := b.PinnedFailing(with)
+	if !f || since.IsZero() {
+		t.Fatalf("with a link URL: %v %v", since, f)
+	}
+	st.Close()
+	if st, err = store.Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if b, err = LoadAddrBook(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	if _, f := b.PinnedFailing(with); !f {
+		t.Fatal("after a reload the peer is no longer failing")
+	}
+	b.Worked(with, b.Addrs(with)[0])
+	if _, f := b.PinnedFailing(with); f {
+		t.Fatal("a pinned attempt worked and the peer still fails")
+	}
+}
+
+// A machine that stops advertising its link URL, and sends a list of
+// pinned addresses only, no longer has it offered or relayed.
+//
+// Requirements: N2
+func TestAMemberThatStopsAdvertisingALinkIsNoLongerOfferedOrRelayed(t *testing.T) {
+	b := NewAddrBook()
+	b.Heard(wNode, []string{"hub.example:7423", linkA}, bookT0)
+	if got := b.peers([]string{wNode}); len(got) != 1 || !slices.Contains(got[0].Addrs, linkA) {
+		t.Fatalf("relayed %v", got)
+	}
+	b.Heard(wNode, []string{"hub.example:7423"}, bookT0)
+	if got := b.OfferedLinks(wNode); len(got) != 0 {
+		t.Fatalf("still offered: %v", got)
+	}
+	if got := b.peers([]string{wNode}); len(got) != 1 || slices.Contains(got[0].Addrs, linkA) {
+		t.Fatalf("still relayed: %v", got)
+	}
+	// A list whose only entry is a link URL replaces its pinned ones.
+	b.Heard(wNode, []string{linkB}, bookT0)
+	if got := b.Addrs(wNode); len(got) != 0 || !slices.Equal(b.OfferedLinks(wNode), []string{linkB}) {
+		t.Fatalf("a link-only list: %v %v", got, b.OfferedLinks(wNode))
+	}
+}
+
+// Advertisements heard together leave the book with the pinned addresses
+// and the link URLs of one of them, never of two.
+//
+// Requirements: N2
+func TestAdvertisementsHeardTogetherNeverMixTwoMembersWords(t *testing.T) {
+	for round := 0; round < 40; round++ {
+		b := NewAddrBook()
+		x := []string{"x.example:7423", linkA}
+		y := []string{"y.example:7423", linkB}
+		var wg sync.WaitGroup
+		for i := 0; i < 8; i++ {
+			wg.Add(1)
+			go func(i int) {
+				defer wg.Done()
+				for k := 0; k < 20; k++ {
+					if (i+k)%2 == 0 {
+						b.Heard(wNode, x, bookT0)
+					} else {
+						b.Heard(wNode, y, bookT0)
+					}
+				}
+			}(i)
+		}
+		wg.Wait()
+		pin, off := b.Addrs(wNode), b.OfferedLinks(wNode)
+		okX := slices.Equal(pin, []string{"x.example:7423"}) && slices.Equal(off, []string{linkA})
+		okY := slices.Equal(pin, []string{"y.example:7423"}) && slices.Equal(off, []string{linkB})
+		if !okX && !okY {
+			t.Fatalf("a mix: pinned %v, offered %v", pin, off)
+		}
+	}
+}
+
+// A response's peers keep room for a member's own link URLs before the
+// pinned addresses are capped, however many pinned addresses are held.
+//
+// Requirements: N2
+func TestPeersKeepRoomForTheMembersOwnLinkURLs(t *testing.T) {
+	b := NewAddrBook()
+	b.Heard(wNode, append(addrsN("own", 6), linkA, linkB), bookT0)
+	b.Learn(wNode, []string{"more1.example:7443", "more2.example:7443"}, bookT0)
+	if got := b.Addrs(wNode); len(got) != MaxAddrs {
+		t.Fatalf("the pinned list is not full: %v", got)
+	}
+	ps := b.peers([]string{wNode})
+	if len(ps) != 1 || len(ps[0].Addrs) != MaxAddrs || ps[0].Addrs[MaxAddrs-2] != linkA || ps[0].Addrs[MaxAddrs-1] != linkB {
+		t.Fatalf("peers %+v", ps)
 	}
 }

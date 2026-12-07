@@ -31,7 +31,7 @@ const (
 
 // Token is a decoded invite token: the secret, the fingerprint of the
 // admin key that must answer, and where to reach it: host:port addresses
-// (pinned) in Addrs, and at most TokenMaxLinks link URLs (PROTOCOL 11.1)
+// (pinned) in Addrs, and at most TokenMaxLinks link URLs (PROTOCOL 5.1)
 // in Links, which nothing dials until a person has accepted the invite
 // they are in. Together they are 1 to TokenMaxAddrs entries. The secret
 // is a credential: never log it, put it in an error or store it.
