@@ -27,7 +27,7 @@ type PullWant struct {
 }
 
 // wantBytes bounds the wire size of one want entry.
-const wantBytes = 32 + 32 + 64 + 24
+const wantBytes = 64 + 64 + 96 + 24
 
 // wantsFor is the want field of an answer to puller's pull of room: only
 // when this machine cannot dial puller, only wants of puller's messages
