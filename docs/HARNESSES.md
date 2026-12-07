@@ -11,6 +11,29 @@ the earlier version of the daemon and its tools. They show how each harness
 treats a stdio MCP server and a hook; they do not show that the current code
 works.
 
+## Verified on 2026-12-07, a2p2 build pqc-v3 (wire v3, unreleased): the D76 seen token
+
+`scripts/e2e/run.sh` with two new scenarios per harness. Build
+`v0.4.0-44-g817d4db`; Claude Code 2.1.337, Codex CLI 0.171.0. Scenario a: two
+messages, one prompt ("check your inbox ... make sure you have read
+everything"); PASS if both words are reported and the hook shows nothing
+unread. Scenario b: a second turn in the same conversation
+(`claude -p --continue`, `codex exec resume --last`) asks for what is new.
+
+| Harness, model | Runs | a: token returned | b: continued session | Other checks |
+|---|---|---|---|---|
+| Claude Code, haiku | 2 | PASS, PASS | PASS, PASS: nothing came back, 0 unread | outbound FAIL in both: the model took the nonce for a room name and asked for the text (prompt flaw, not a2p2) |
+| Claude Code, sonnet | 2 | PASS, PASS | PASS, PASS | all pass |
+| Codex, gpt-6-luna | 1 | PASS | PASS | all pass |
+
+Notes: in every run the model passed the token back (sonnet always in a
+second `inbox` call with `seen`; haiku once did so only on turn 2 of scenario
+b, after its turn 1 had not; codex made two inbox calls per turn, its
+arguments were not shown, so the token is inferred from 0 unread). A new MCP
+server per `-p` turn did not make old messages come back in these runs,
+because the models had confirmed them before. The case where a model never
+passes the token was not seen.
+
 ## Verified on 2026-11-27, 0.4.0 on Linux
 
 The released `a2p2 v0.4.0` binary for Linux x86-64 (SHA-256
