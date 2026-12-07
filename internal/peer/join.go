@@ -215,6 +215,9 @@ type JoinClient struct {
 	// Usable, if set, says whether an address is worth dialling from here
 	// (PullClient.Usable); set before use.
 	Usable func(addr string) bool
+	// Proxy, if set, carries the dials it applies to through an HTTP proxy
+	// a person named; nothing else sets it. Set before use.
+	Proxy *ProxyDialer
 }
 
 var _ node.JoinTransport = (*JoinClient)(nil)
@@ -257,7 +260,13 @@ func (c *JoinClient) Join(ctx context.Context, addrs []string, check func(string
 			// The handshake, then the session proof: the admin's machine
 			// proves its identity before the request is written.
 			DialTLSContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-				raw, err := dialer.DialContext(ctx, network, addr)
+				var raw net.Conn
+				var err error
+				if c.Proxy.Applies(addr) {
+					raw, err = c.Proxy.DialContext(ctx, addr)
+				} else {
+					raw, err = dialer.DialContext(ctx, network, addr)
+				}
 				if err != nil {
 					return nil, err
 				}

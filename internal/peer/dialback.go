@@ -148,6 +148,9 @@ type Prober struct {
 	// Usable, if set, says whether an address is worth dialling from here
 	// (PullClient.Usable); set before use.
 	Usable func(addr string) bool
+	// Proxy, if set, carries the probes it applies to through an HTTP proxy
+	// a person named; nothing else sets it. Set before use.
+	Proxy *ProxyDialer
 }
 
 var (
@@ -217,8 +220,18 @@ func (p *Prober) ProbeWith(ctx context.Context, addr string, check func(node str
 		return done(node.ProbeNotTried, "a unique-local address of another site, which cannot be routed from here")
 	}
 	dctx, cancel := context.WithTimeout(ctx, probeDialTimeout)
-	raw, err := (&net.Dialer{}).DialContext(dctx, "tcp", addr)
+	var raw net.Conn
+	var err error
+	if p.Proxy.Applies(addr) {
+		raw, err = p.Proxy.DialContext(dctx, addr)
+	} else {
+		raw, err = (&net.Dialer{}).DialContext(dctx, "tcp", addr)
+	}
 	cancel()
+	if err != nil && p.Proxy.Applies(addr) {
+		// Which hop failed is not told apart by the system's error codes.
+		return done(node.ProbeUnreachable, "through the proxy "+p.Proxy.String()+": "+dialText(err))
+	}
 	if err != nil {
 		switch {
 		case isRefused(err):

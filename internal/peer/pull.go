@@ -262,6 +262,11 @@ type PullClient struct {
 	// Resolve looks up a name another machine gave (node.DialTargets); nil:
 	// the system's resolver. Set before use.
 	Resolve node.Resolver
+	// Proxy, if set, carries the dials it applies to through an HTTP proxy
+	// a person named; nothing else sets it. A name another machine gave is
+	// never dialled through it (the proxy would resolve it, out of reach of
+	// the address rule). Set before use.
+	Proxy *ProxyDialer
 
 	mu      sync.Mutex
 	clients map[string]*http.Client
@@ -332,6 +337,18 @@ func (c *PullClient) client(peer string) *http.Client {
 		}
 		_, perr := netip.ParseAddrPort(addr)
 		name := perr != nil
+		if c.Proxy.Applies(addr) {
+			if name && !given {
+				return nil, node.ErrAddrRefused
+			}
+			if name {
+				// The proxy looks the name up: charged once, as a lookup.
+				if !c.charge(peer) {
+					return nil, errDialBudget
+				}
+				return c.Proxy.DialContext(ctx, addr)
+			}
+		}
 		if name && !c.charge(peer) {
 			return nil, errDialBudget
 		}
@@ -348,7 +365,13 @@ func (c *PullClient) client(peer string) *http.Client {
 				}
 				return nil, last
 			}
-			conn, err := dialer.DialContext(ctx, network, t)
+			var conn net.Conn
+			var err error
+			if c.Proxy.Applies(t) {
+				conn, err = c.Proxy.DialContext(ctx, t)
+			} else {
+				conn, err = dialer.DialContext(ctx, network, t)
+			}
 			if err == nil {
 				return conn, nil
 			}
