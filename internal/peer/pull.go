@@ -337,7 +337,10 @@ func (c *PullClient) client(peer string) *http.Client {
 		}
 		_, perr := netip.ParseAddrPort(addr)
 		name := perr != nil
-		if c.Proxy.Applies(addr) {
+		// Decided on the address as given, once: a name that NO_PROXY
+		// names is dialled directly at every address it resolves to.
+		viaProxy := c.Proxy.Applies(addr)
+		if viaProxy {
 			if name && !given {
 				return nil, node.ErrAddrRefused
 			}
@@ -367,7 +370,7 @@ func (c *PullClient) client(peer string) *http.Client {
 			}
 			var conn net.Conn
 			var err error
-			if c.Proxy.Applies(t) {
+			if viaProxy {
 				conn, err = c.Proxy.DialContext(ctx, t)
 			} else {
 				conn, err = dialer.DialContext(ctx, network, t)
@@ -429,7 +432,24 @@ func (c *PullClient) dialled(peer, addr string) bool {
 		c.book.Failed(peer, addr, time.Now())
 		return false
 	}
-	return true
+	// A name the proxy would have to resolve is skipped here, before an
+	// attempt is counted or a body made, so that a usable address after
+	// it is still tried. Not a fault of the address: nothing is noted.
+	return !c.proxyRefuses(peer, addr)
+}
+
+// proxyRefuses says whether addr of peer would be refused at the dial
+// because a proxy applies and addr is a name another machine gave: the
+// proxy would look it up, out of reach of the address rule.
+func (c *PullClient) proxyRefuses(peer, addr string) bool {
+	if !c.Proxy.Applies(addr) {
+		return false
+	}
+	if _, err := netip.ParseAddrPort(addr); err == nil {
+		return false
+	}
+	given, _ := c.book.Rule(peer, addr)
+	return !given
 }
 
 // errDialBudget: the daemon's budget of dials to unverified addresses is

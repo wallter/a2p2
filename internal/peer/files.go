@@ -237,7 +237,7 @@ func NewFileClient(pc *PullClient) *FileClient { return &FileClient{pc: pc} }
 func (c *FileClient) CanDial(peer string) bool {
 	for _, a := range c.pc.book.Addrs(peer) {
 		if c.pc.usable(a) {
-			if _, refused := c.pc.book.Rule(peer, a); refused == "" {
+			if _, refused := c.pc.book.Rule(peer, a); refused == "" && !c.pc.proxyRefuses(peer, a) {
 				return true
 			}
 		}

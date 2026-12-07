@@ -625,7 +625,12 @@ Rows marked "model" include tests of the rules in `internal/members` or
 | An address is named by NO_PROXY (host, suffix, IP, CIDR, port, `*`) | It is dialled directly and the proxy sees nothing | `TestProxyNoProxyHostsSuffixesAndCIDRsAreDialledDirectly` |
 | A proxy answers slowly, with oversized headers or with something that is not HTTP | The dial is cut at the context deadline, at 8 KiB of answer, or at the first line | `TestProxySlowAnswerIsCutByTheDeadlineAndOversizedHeadersByTheLimit` |
 | A proxy refuses one address of a peer (403) | That attempt fails as `proxy_refused`; the pull tries the peer's next address and succeeds | `TestProxyRefusalFailsThatAddressAndThePullTriesTheNext` |
-| A name another machine gave, with a proxy configured | Not dialled: the proxy would resolve it out of reach of the address rule | `TestProxyNameFromAnotherMachineIsNotDialledThroughTheProxy` |
+| A name another machine gave, with a proxy configured | Not dialled and not looked up: the proxy would resolve it out of reach of the address rule; it is skipped before the attempt is counted, so a usable address after it is still tried, and `CanDial` agrees | `TestProxyNameFromAnotherMachineIsNotDialledThroughTheProxy`, `TestProxySkipsAPeerNameAndStillTriesTheAddressAfterIt` |
+| A name that NO_PROXY exempts resolves to an address | Dialled directly at every address it gives, never as an IP through the proxy | `TestProxyNoProxyHostnameStaysDirectAfterItIsResolved` |
+| The proxy forwards a join to another valid node | The handshake's key check stops the joiner; no request body reaches that node | `TestProxyJoinToTheWrongKeyThroughConnectSendsNothing` |
+| A file is fetched with no warm connection and a proxy set | A fresh tunnel carries it; the copy holds the author's bytes and the proxy saw ciphertext | `TestProxyFileFetchThroughAFreshTunnelHoldsTheAuthorsBytes` |
+| A dial-back answer with a proxy set | Dialled directly, never through the proxy (the question is whether the asker is reachable from here) | `TestProxyIsNotUsedByTheDialBackAnswer` |
+| A proxy's first line is not `HTTP/1.x ddd`, then silence; a mapped IPv6 CIDR in NO_PROXY | Refused when the line arrives, not at a deadline; the CIDR exempts the IPv4 address | `TestProxyBogusStatusLineIsRefusedAtOnceAndMappedCIDRsMatch` |
 
 Tests skipped on Windows, each with its reason in the skip message:
 `TestLoadIdentity` after its first checks (file modes), `TestHookCmdShellSafe`

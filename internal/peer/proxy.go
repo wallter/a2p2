@@ -126,11 +126,10 @@ func (p *ProxyDialer) DialContext(ctx context.Context, addr string) (net.Conn, e
 	}
 	// The deadline covers the exchange; a cancelled context closes the
 	// connection under a blocked read.
-	deadline := time.Now().Add(proxyConnectTimeout)
-	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
-		deadline = d
-	}
-	_ = conn.SetDeadline(deadline)
+	// The caller's deadline is enforced by the context closing the
+	// connection, so it is reported as the context's error; the socket
+	// deadline is the proxy's own time to answer.
+	_ = conn.SetDeadline(time.Now().Add(proxyConnectTimeout))
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	fail := func(err error) (net.Conn, error) {
 		stop()
@@ -171,29 +170,49 @@ func (p *ProxyDialer) DialContext(ctx context.Context, addr string) (net.Conn, e
 
 // readProxyStatus reads the answer up to the blank line, one byte at a
 // time so that nothing of the tunnel that may follow is consumed, and
-// returns the status code. More than proxyMaxHeader bytes is an error.
+// returns the status code. The status line is checked when it arrives
+// (HTTP/1.0 or 1.1, three digits), so that something that is not a proxy
+// is not waited on. More than proxyMaxHeader bytes is an error.
 func readProxyStatus(c net.Conn) (int, error) {
 	var buf []byte
 	one := make([]byte, 1)
+	code := 0
 	for len(buf) < proxyMaxHeader {
 		if _, err := c.Read(one); err != nil {
 			return 0, fmt.Errorf("no complete answer to CONNECT: %w", err)
 		}
 		buf = append(buf, one[0])
-		if n := len(buf); n >= 4 && string(buf[n-4:]) == "\r\n\r\n" {
-			line, _, _ := strings.Cut(string(buf), "\r\n")
-			f := strings.Fields(line)
-			if len(f) < 2 || !strings.HasPrefix(f[0], "HTTP/1.") || len(f[1]) != 3 {
+		n := len(buf)
+		if code == 0 && n >= 2 && string(buf[n-2:]) == "\r\n" {
+			code = parseProxyStatusLine(string(buf[:n-2]))
+			if code == 0 {
 				return 0, errors.New("answer to CONNECT is not an HTTP status line")
 			}
-			code, err := strconv.Atoi(f[1])
-			if err != nil {
-				return 0, errors.New("answer to CONNECT is not an HTTP status line")
-			}
+		}
+		if code != 0 && n >= 4 && string(buf[n-4:]) == "\r\n\r\n" {
 			return code, nil
 		}
 	}
 	return 0, fmt.Errorf("answer to CONNECT is longer than %d bytes", proxyMaxHeader)
+}
+
+// parseProxyStatusLine returns the code of "HTTP/1.x ddd[ text]", or 0.
+func parseProxyStatusLine(line string) int {
+	f := strings.SplitN(line, " ", 3)
+	if len(f) < 2 || (f[0] != "HTTP/1.1" && f[0] != "HTTP/1.0") || len(f[1]) != 3 {
+		return 0
+	}
+	code := 0
+	for _, r := range f[1] {
+		if r < '0' || r > '9' {
+			return 0
+		}
+		code = code*10 + int(r-'0')
+	}
+	if code < 100 {
+		return 0
+	}
+	return code
 }
 
 func hasCtl(s string) bool {
@@ -229,6 +248,10 @@ func parseNoProxy(s string) noProxyList {
 			return noProxyList{{all: true}}
 		}
 		if pf, err := netip.ParsePrefix(f); err == nil {
+			if a := pf.Addr(); a.Is4In6() && pf.Bits() >= 96 {
+				// A mapped prefix is the IPv4 one, as addresses are unmapped.
+				pf = netip.PrefixFrom(a.Unmap(), pf.Bits()-96)
+			}
 			out = append(out, noProxyEntry{cidr: pf.Masked()})
 			continue
 		}
