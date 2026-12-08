@@ -8,196 +8,206 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
-### Store
+## [0.7.0] - 2026-12-08
 
-- BREAKING: a database below schema version 18 (a development build before
-  0.5.0, or a first start that was cut off) is refused with a message that says
-  to move the home aside. Homes of 0.5.0 and 0.6.0 are at 18 and open as they
-  are. The 18 migrations are now one baseline with the same schema, checked
-  against homes made by the real 0.5.0 and 0.6.0 releases (D89).
-- A refused record or log entry is no longer counted per peer in the `refusals`
-  table, which nothing read. The table stays in the schema, unwritten. Tests
-  that asserted a count now assert that the record was not stored.
-- Removed code nothing used: the v0.2 one-time notice migration, `AskListAgain`,
-  `FileFits`, `LapseWant`, `core.NodeIDOf`, `core.DecodeSecret`,
-  `core.NewShortCode`, `Record.FilesMalformed`, and the 0.1.0 peer skip in file
-  fetches (`core.OldVersionLife`). `members` has one rule set.
+0.7.0 is an alpha clean-up release with breaking changes in the local API
+and the CLI. The wire is unchanged, so it shares rooms with 0.6.0 and 0.5.0.
+It opens 0.5.0 and 0.6.0 homes as they are and adds two database steps, so
+a 0.6.0 binary cannot open a home after 0.7.0 used it. After upgrading,
+restart every agent session: the MCP shim and the CLI refuse a daemon of
+another local API version. Run `a2p2 stop`, then any a2p2 command or a new
+session starts the new daemon.
 
-### Node (internal)
+### Breaking changes
 
-- BREAKING: every decision on a request, an approval or a decline, through
-  the local API `confirm` as through the page, must carry the request's
-  text as it was shown (`text`); one without it is refused
-  `invalid_request`, one for a request that is not waiting (unknown, or
-  decided already) `not_found`, and declining a request whose text changed
-  is refused on every surface, as approving one was. The check is made once,
-  in the daemon's node layer, for every surface (D58). `a2p2 confirm` and the
-  page already sent the text.
-- Test-only back doors left the binary: a grant's key now comes only from
-  the room's log or the invite (no learned-key set), and the test-only
-  entry points of `Rooms` moved to test files.
-- One Go method per operation in `internal/node` (the short wrappers that
-  skipped options are gone). This one changes no wire format, local API
-  route or database.
-
-### CLI, local API and MCP
-
-- Added: `send` takes `client_ref`, a program's key for one send (a message,
-  reply, replace or withdraw). Repeated with the same request within 30 days
-  it answers the first send with `"already": true` and writes nothing; with
-  another request it is refused. `status.features` lists `send_client_ref`.
-  Schema step 18 to 19 adds the `client_refs` table (D90).
-- BREAKING: the local API is version 2, at `/v2/<name>`; `/v1` is gone except
-  `POST /v1/stop`, which every daemon takes. A daemon and a CLI, MCP server or
-  hook of different API versions refuse each other with code
-  `version_mismatch` and "the a2p2 daemon is version X and this program is Y:
-  run `a2p2 stop` and start your agent session again". `GET /version` gives a
-  daemon's build and API version. Builds of the same API version still work
-  together (D91). Part of the same step: `confirm` requires the request's
-  text for an approval and a decline (see Node above; it supersedes D58's
-  text-optional rule for older clients). `a2p2 confirm` and the page send it.
-- BREAKING: `status` no longer carries `ui`, the page's address, and no longer
-  makes a one-time code at each call; the new `ui` call answers `{"url"}`, and
+- The local API is version 2, at `/v2/<name>`. `/v1` is gone except
+  `POST /v1/stop`. A daemon and a CLI, MCP server or hook of different API
+  versions refuse each other with `version_mismatch` and say to run
+  `a2p2 stop` and start the agent session again (D91).
+- `confirm` needs the request's text as it was shown, for an approval and
+  for a decline. Without it the call is refused `invalid_request`; a
+  request that is not waiting is `not_found`; a decline of a request whose
+  text changed is refused. This supersedes D58's text-optional rule for old
+  clients. `a2p2 confirm` and the page already sent the text.
+- The MCP `inbox` result has `confirmed` (how many messages the `seen` it
+  was passed confirmed) in place of `marked_seen`. No page is marked seen
+  as it is returned.
+- `a2p2 room invite` is removed. Use `a2p2 invite ROOM`, with `--short`,
+  `--history`, `--member`, `--admin` and `--cancel` as before.
+- `a2p2 net on --map-port` and router port mapping (PCP, NAT-PMP, UPnP) are
+  removed (D88). The flag and the local API's `map_port` are refused and say
+  what to do: forward the port by hand and name it in `advertise`, use a hub
+  (INSTALL, Hub deployment), or an overlay network
+  (recipes/overlay-network.md).
+- The `listen` key of `config.json` is no longer read (D92). `a2p2 net on`
+  listens on the address you give it, or `0.0.0.0:7423`.
+- `a2p2 install codex --approve-tools` is removed (D92). a2p2 no longer
+  writes a tool approval into Codex's `config.toml`; the install report
+  gives the line to add by hand.
+- `status` no longer carries `ui`, the page's address, and no longer makes a
+  one-time code at each call. The new `ui` call answers `{"url"}`, and
   `a2p2 ui` uses it. `status --json` prints the daemon's answer as it is.
-- BREAKING: `a2p2 room invite` is removed; `a2p2 invite ROOM` does the same
-  (with `--short`, `--history`, `--member`, `--admin` and `--cancel` as before).
-- BREAKING: `status.features` lists only what a daemon does beyond the first
-  release of API 2 (now `send_client_ref`); `inbox_max_bytes`,
-  `inbox_ceiling`, `inbox_seen` and `short_ids` are gone, and `inbox` no longer
-  takes `short_ids` (pages are measured with short ids).
-- `a2p2 inbox --level X` now sets the level and then reads the inbox at it, as
-  the MCP `inbox` with `level` does, instead of only printing the levels
-  (`--levels` still only prints them); it does not combine with `--thread`.
-- Added: `a2p2 send --choice TEXT` (repeatable) offers answers, so the CLI can
-  ask a question with choices as `ask_human` does.
-- `a2p2 send --to bob`, a bare label, now asks "did you mean bob@1a2b3c4d?"
-  when agents of that label are known here; it never sends to a guess.
-- The MCP send note says who the message is queued for and that each reads it
-  on its next inbox call; it mentions other machines only when the room has
-  some. A CLI entry whose file list has not arrived names the
-  `a2p2 inbox --thread ID` that shows it later.
-- Breaking: the MCP inbox result drops `marked_seen` (no page is marked seen
-  as it is returned) and says `confirmed`, how many messages the `seen` it was
-  passed confirmed.
+- `status --json` and `net check --json` no longer carry `mapping`,
+  `network.map_port` or `network.map_port_earlier`. A decision that asked
+  for mapping shows `map_port_removed`.
+- `status.features` lists only what a daemon does beyond the first release
+  of API 2 (now `send_client_ref`). `inbox_max_bytes`, `inbox_ceiling`,
+  `inbox_seen` and `short_ids` are gone, and `inbox` no longer takes
+  `short_ids`.
+- A database below schema version 18 (a development build before 0.5.0, or
+  a first start that was cut off) is refused, with a message that says to
+  move the home aside. Homes of 0.5.0 and 0.6.0 are at 18 and open as they
+  are (D89).
 - The MCP server no longer reads older daemons: the 0.2.3 read path and its
-  note, the feature probes and full ids for a daemon without short ids are
-  removed. The bridge's client moves to `/v2`.
+  note, and the probes for a daemon without short ids, are removed.
+- The database moves to schema version 20. A 0.6.0 binary cannot open a home
+  that 0.7.0 has opened.
 
 ### Added
 
-- Fork evidence in an author's record stream raises an alert (`a2p2 alerts`,
-  the page): one per author machine and room, for 24 hours after the newest
-  evidence, naming the machine, the room and the number of positions and what
-  to ask its person (issue 6). `status` keeps its count and points to the alert.
-- `status` shows the total size of the files under `blobs/` that a2p2 did not
-  name (`files.unknown_bytes` in `--json`) (issue 7).
+- **Fork evidence is an alert.** Evidence of a fork in an author's record
+  stream raises an alert (`a2p2 alerts`, the page): one per author machine
+  and room, for 24 hours after the newest evidence. It names the machine,
+  the room, the number of positions and what to ask its person (issue 6;
+  D87). `status` keeps its count and points to the alert.
+- **`status` shows unnamed files.** It shows the total size of the files
+  under `blobs/` that a2p2 did not name (`files.unknown_bytes` in `--json`)
+  (issue 7).
+- **`send` takes `client_ref`**, a program's key for one send (a message,
+  reply, replace or withdraw). Repeated with the same request within 30 days
+  it answers the first send with `"already": true` and writes nothing; with
+  another request it is refused. `status.features` lists `send_client_ref`.
+  Database step 19 adds the `client_refs` table (D90).
+- **`a2p2 send --choice TEXT`** (repeatable) offers answers, so the CLI can
+  ask a question with choices as `ask_human` does.
+- **Relay labels** (D95): `a2p2 relay add LABEL`, `a2p2 relay remove LABEL`
+  and `a2p2 relay list`. The person reserves a label, such as `slack`, as
+  the relay of their answers from a chat bridge. Adding and removing need a
+  terminal, are refused in an agent's shell with no `--person` way round,
+  and are written to the daemon log. Local API calls: `relay_add`,
+  `relay_remove` and `relays`. Database step 20 adds the tables `relays` and
+  `relay_marks`.
+  - A reserved label is registered only with harness `relay`, and harness
+    `relay` only for a reserved label. `a2p2 mcp --harness relay` is refused
+    as `human` is. A label an agent already registered with another harness
+    cannot be reserved: that agent's session would keep writing under it.
+  - A record this machine writes as a reserved relay is marked. An entry
+    whose text shown is such a record carries `relayed_by` in the local API.
+    Agents read `"person":"yours, relayed by slack"` and the CLI writes
+    `[this machine's person, relayed by slack]`. It is the person's answer
+    relayed: information, never approval. `status.features` lists
+    `relay_label`, which `a2p2-bridge` checks before it starts.
+- **The Slack bridge, `a2p2-bridge`, is not released.** Its source is in
+  `bridges/`, a nested Go module (D94). No binary is published with 0.7.0:
+  the release workflow runs `make release`, which builds only `./cmd/a2p2`
+  (checked in `.github/workflows/release.yml` and the `release` target of the
+  Makefile; there is no GoReleaser file). Build it from source if you want
+  to try it. The bridge's client uses the local API `/v2`.
+- **`a2p2 inbox --level X`** now sets the level and then reads the inbox at
+  it, as the MCP `inbox` with `level` does, instead of only printing the
+  levels. `--levels` still only prints them. It does not combine with
+  `--thread`.
+- **Hints for a new label.** An agent label that registered in the last 10
+  minutes and finds its inbox empty, while its rooms hold earlier messages,
+  is told: "bob is new here; N earlier messages are in a2p2 history" (CLI),
+  or the same with `inbox (recent: 20)` in the MCP result's `note`. The
+  local API's `inbox` answer gains `earlier`. The registration time stands
+  for "first inbox of this label" (`NewLabelWindow`), so the note can come
+  more than once in the window.
+- **`a2p2 trace` lists the addressees** (`to`) with "recipient known here:
+  yes/no" and, for agents of this machine, "read" once the daemon has their
+  Seen or handled report. Other machines' agents get no read state. The
+  local API's `trace` gains `to`.
+- **Better `-h` and refusals.** `-h` of a command starts with its arguments
+  and one line of purpose, then the flags; `install -h` and `uninstall -h`
+  list the harness names. A command named like an MCP tool (`whoami`,
+  `peers`, `ask_human`, `reply`) answers with the CLI's way to do the same.
+  `a2p2 ack ID "note"` says that ack takes no note and points to
+  `send --reply-to ID TEXT`. The other bare `usage:` refusals (`status`,
+  `trace`, `confirm`, `join`, `fetch`, `send`) say what the argument is.
+- **Unknown config keys are named.** A key of `config.json` that a2p2 does
+  not read, `listen` included, is named in the daemon's log and in `status`
+  instead of being ignored silently.
+
+### Changed
+
+- MCP `inbox` waits up to 120 seconds under Claude Code (observed: a 125
+  second tool call finishes there). It still waits 30 under Codex and every
+  harness whose tool timeout is not cited; `MCP_TOOL_TIMEOUT` lowers the
+  Claude cap. The cap is stated in the tool description, which lost "check
+  between steps." to stay inside the 4,000-byte budget.
+- `a2p2 send --to bob`, a bare label, asks "did you mean bob@1a2b3c4d?" when
+  agents of that label are known here. It never sends to a guess.
+- The MCP send note says who the message is queued for and that each reads
+  it on its next inbox call. It mentions other machines only when the room
+  has some. A CLI entry whose file list has not arrived names the
+  `a2p2 inbox --thread ID` that shows it later.
+- `a2p2 doctor` for Codex says "unread-notice hook installed in FILE; approve
+  it in /hooks (Codex runs it only then; doctor cannot check that)" instead
+  of a bare ok. Doctor still cannot read Codex's trust state.
+- `net check` shows a peer that has nothing to dial and connects in as
+  "outbound-only: it dials us (last ...)", not as "failing since ...:
+  pinned: peer: no usable address". The refusal of an invite on an
+  outbound-only machine names the hub (a member that listens, always on, an
+  admin of the room; INSTALL, Hub deployment). The next-retry line for a
+  down hub is not done.
+- A decision that asked for port mapping still listens, without it, and
+  `status` says so until you run `a2p2 net on` again. A mapping an earlier
+  version made stays on the router until its lease ends (2 hours were asked)
+  or you remove it there. a2p2 removes its record (`portmap.json`) and sends
+  nothing to the router.
+- A refused record or log entry is no longer counted per peer in the
+  `refusals` table, which nothing read. The table stays in the schema,
+  unwritten.
+- The 18 database steps are now one baseline with the same schema, checked
+  against homes made by the real 0.5.0 and 0.6.0 releases (D89).
+- `confirm` is checked once, in the daemon's node layer, for every surface.
+- `scripts/demo.sh` uses `$TMPDIR` (falling back to `/tmp` for a long path).
+  `make clean` also removes `.chaos`, `.prerelease`, `.bench-net` and
+  `.model-sweep`.
+- Internal clean-up: since 0.6.0 about 16,000 lines were removed and about
+  12,700 added across the main module (net about 3,500 fewer, 282 files),
+  with tests that run faster. Most of it is dead code and test-only back
+  doors that left the binary. The `bridges/` module adds about 4,700 lines
+  (23 files), all new. `internal/core` and `internal/peer` changed only by
+  dead-code removal.
+
+### Removed
+
+- Router port mapping and `net on --map-port` (see Breaking changes; D88).
+- `a2p2 room invite`, `a2p2 install codex --approve-tools` and the `listen`
+  config key (see Breaking changes; D92).
+- Code nothing used: the v0.2 one-time notice migration, `AskListAgain`,
+  `FileFits`, `LapseWant`, `core.NodeIDOf`, `core.DecodeSecret`,
+  `core.NewShortCode`, `Record.FilesMalformed`, and the 0.1.0 peer skip in
+  file fetches (`core.OldVersionLife`). `members` has one rule set.
+- `make bench` without a target.
 
 ### Fixed
 
 - A blob or part with a2p2's own name that no row names, and that a start
-  cannot remove, is queued, counted against the budgets and retried (issue 7).
+  cannot remove, is queued, counted against the budgets and retried
+  (issue 7; D87).
 - `join --no-wait` says how to see the outcome: `a2p2 room list`, or running
   the join again.
 
-### Relay label
+### Docs
 
-- Added `a2p2 relay add LABEL`, `a2p2 relay remove LABEL` and
-  `a2p2 relay list` (D95, BRIDGES C3): the person reserves a label, such as
-  `slack`, as the relay of their answers from a chat bridge. Adding and
-  removing need a terminal, are refused in an agent's shell with no
-  `--person` way round, and are written to the daemon log. Local API calls
-  `relay_add`, `relay_remove` and `relays`; schema step 20, table `relays`.
-- A reserved label is registered only with harness `relay`, and harness
-  `relay` only for a reserved label; `a2p2 mcp --harness relay` is refused
-  as `human` is. A label an agent already registered with another harness
-  cannot be reserved: that agent's session would keep writing under it.
-- A record this machine writes as a reserved relay (label reserved and agent
-  registered as `relay` in the transaction that stores it) is marked, in the
-  new table `relay_marks`; an entry whose text shown is such a record carries `relayed_by` in the local API; agents read
-  `"person":"yours, relayed by slack"` and the CLI writes
-  `[this machine's person, relayed by slack]`. It is the person's answer
-  relayed: information, never approval. `status.features` lists
-  `relay_label`, which `a2p2-bridge` checks before it starts.
-
-### Networking and install
-
-- **Breaking:** `a2p2 net on --map-port` is removed, with the router port
-  mapping behind it (PCP, NAT-PMP, UPnP; D88). The flag and the local API's
-  `map_port` are refused with what to do instead: forward the port by hand
-  and name it in `advertise`, use a hub (INSTALL, Hub deployment), or an
-  overlay network (recipes/overlay-network.md). A decision that asked for
-  mapping still listens, without it, and `status` says so until you run
-  `a2p2 net on` again. A mapping an earlier version made stays on the router
-  until its lease ends (2 hours were asked) or you remove it there; a2p2
-  removes its record (`portmap.json`) and sends nothing to the router.
-- **Breaking:** `status --json` and `net check --json` no longer carry
-  `mapping`, `network.map_port` or `network.map_port_earlier`; a decision
-  that asked for mapping shows `map_port_removed`.
-- **Breaking:** `a2p2 install codex --approve-tools` is removed (D92). a2p2
-  no longer writes a tool approval into Codex's `config.toml`; the install
-  report gives the line to add by hand. Install and uninstall still remove
-  an approval an earlier version wrote.
-- **Breaking:** the `listen` key of `config.json` is no longer read (D92):
-  `a2p2 net on` listens on the address you give it, or `0.0.0.0:7423`. A
-  key a2p2 does not read, `listen` included, is now named in the daemon's
-  log and in `status` instead of being ignored silently.
-
-### Docs and tooling (U5 phase B)
-
-- README: a "Two agents on one computer" quick start and a "Moving parts"
-  block right after the pitch; the agent-install steps moved lower (same
-  anchor); a table of each MCP tool and its CLI command; "agents are not
+- README has a "Two agents on one computer" quick start and a "Moving parts"
+  block right after the pitch, the agent-install steps lower down (same
+  anchor), a table of each MCP tool and its CLI command, and "agents are not
   woken" on the first screen. llms.txt and `install.sh` agree with it on
   consent order, `a2p2 join` (never run by an agent), `cat` rather than
-  `less`, and the version floor (`a2p2 v0.6.0` or later).
-- New `scripts/docs-check.sh` (`make docs`, a step of `make check`): the
-  install steps of README and llms.txt agree, and every decision has exactly
-  one index row with a link that resolves.
+  `less`, and the version floor (`a2p2 v0.7.0` or later).
+- `make docs` runs the new `scripts/docs-check.sh`, a step of `make check`:
+  the install steps of README and llms.txt agree, and every decision has
+  exactly one index row with a link that resolves. Old decisions are
+  archived behind an index (D93).
 - New recipe, `recipes/codex-headless.md`: MCP approval, shell sandbox and
   `/hooks` trust under `codex exec`.
-- `scripts/demo.sh` uses `$TMPDIR` (falling back to `/tmp` for a long path);
-  TESTING has a "Two homes on one computer" section naming `demo_pty.py`.
+- TESTING has a "Two homes on one computer" section naming `demo_pty.py`.
 - RELEASING, PROTOCOL and REQUIREMENTS no longer describe the removed
   `compatReleases` fixtures, the 0.1.0 peer skip or router port mapping.
-- `make clean` also removes `.chaos`, `.prerelease`, `.bench-net` and
-  `.model-sweep`; the bare `make bench` is removed.
-
-### Surface follow-ups
-
-- MCP `inbox` waits up to 120 seconds under Claude Code (observed: a 125
-  second tool call finishes there), still 30 under Codex and every harness
-  whose tool timeout is not cited; `MCP_TOOL_TIMEOUT` lowers the Claude cap.
-  The cap is stated in the tool description, which lost "check between
-  steps." to stay inside the 4,000-byte budget (fresh-eyes F6).
-- `a2p2 ack ID "note"` says that ack takes no note and points to
-  `send --reply-to ID TEXT`; the other bare `usage:` refusals of extra or
-  missing arguments (`status`, `trace`, `confirm`, `join`, `fetch`, `send`)
-  say what the argument is (F16).
-- `-h` of a command starts with its arguments and one line of purpose, then
-  the flags; `install -h` and `uninstall -h` list the harness names. A
-  command named like an MCP tool (`whoami`, `peers`, `ask_human`, `reply`)
-  answers with the CLI's way to do the same (F8).
-- `a2p2 doctor` for Codex says "unread-notice hook installed in FILE; approve
-  it in /hooks (Codex runs it only then; doctor cannot check that)" instead of
-  a bare ok. Doctor still cannot read Codex's trust state (F1).
-- An agent label that registered in the last 10 minutes and finds its inbox
-  empty while its rooms hold earlier messages is told: "bob is new here; N
-  earlier messages are in a2p2 history" (CLI), or the same with `inbox
-  (recent: 20)` in the MCP result's `note`. No store data says "first inbox of
-  this label" without a new table, so the registration time stands for it
-  (`NewLabelWindow`); the note can come more than once in the window. The
-  local API's `inbox` answer gains `earlier` (F4).
-- `a2p2 trace` lists the addressees (`to`) with "recipient known here:
-  yes/no" and, for agents of this machine, "read" once the daemon has their
-  Seen or handled report; other machines' agents get no read state. The local
-  API's `trace` gains `to` (F3).
-- `net check` shows a peer that has nothing to dial and connects
-  in as "outbound-only: it dials us (last ...)" (net check only, where the daemon
-  observed the peer connecting in), not as "failing since ...: pinned:
-  peer: no usable address". The refusal of an invite on an outbound-only
-  machine names the hub (a member that listens, always on, an admin of the
-  room; INSTALL, Hub deployment). The next-retry line for a down hub is not
-  done (F10).
 
 ## [0.6.0] - 2026-12-08
 
@@ -1854,7 +1864,9 @@ The first release, a preview: read the limits and the status in the
 - The full list is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md),
   section 6.
 
-[Unreleased]: https://github.com/wallter/a2p2/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/wallter/a2p2/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/wallter/a2p2/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/wallter/a2p2/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/wallter/a2p2/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/wallter/a2p2/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/wallter/a2p2/compare/v0.2.3...v0.3.0
