@@ -58,6 +58,8 @@ type shim struct {
 	budgeted bool
 	// ceilinged: it listed inbox_ceiling (ceilingDaemon).
 	ceilinged bool
+	// short: it listed short_ids (shortDaemon).
+	short bool
 	// inline is the largest inbox result this harness shows inline, 0
 	// when not known (inlineCap); floored: its limit is below the floor.
 	inline  int
@@ -296,6 +298,41 @@ func line(s string, n int) string                     { return localapi.ToolLine
 func lines(ss []string) []string                      { return localapi.ToolLines(ss) }
 func person(from string, here bool) string            { return localapi.ToolPerson(from, here) }
 func view(es []localapi.Entry, local string) inboxOut { return localapi.ToolView(es, local) }
+
+// shortDaemon says whether the daemon takes the short message ids the
+// tools show (localapi.FeatureShortIDs), from its status. Only a yes is
+// kept. A daemon that does not is shown full ids, which it resolves.
+func (sh *shim) shortDaemon(ctx context.Context) bool {
+	sh.selfMu.Lock()
+	ok := sh.short
+	sh.selfMu.Unlock()
+	if ok {
+		return true
+	}
+	st, err := sh.status(ctx)
+	ok = err == nil && slices.Contains(st.Features, localapi.FeatureShortIDs)
+	sh.selfMu.Lock()
+	sh.short = ok
+	sh.selfMu.Unlock()
+	return ok
+}
+
+// shown is message id id as a result shows it: short when the daemon
+// takes short ids.
+func (sh *shim) shown(ctx context.Context, id string) string {
+	if sh.shortDaemon(ctx) {
+		return node.ShortID(id)
+	}
+	return id
+}
+
+// fullIDs marks es to be shown with full ids, for a daemon that does not
+// take short ones.
+func fullIDs(es []localapi.Entry) {
+	for i := range es {
+		es[i].IDsFull = true
+	}
+}
 
 // Field names shared by every result: a machine is "machine" (its short
 // id, or its full key with id_shared when another machine known here has
@@ -604,15 +641,24 @@ func sentOf(m localapi.SendResp, local string) sent {
 	}
 	s := sent{ID: m.ID, roomRef: ref(m.Room, m.RoomLabel, local), To: lines(to), Note: "Other machines fetch it."}
 	if len(m.NotRegistered) > 0 {
-		s.Note += " " + noteNotRegistered + strings.Join(lines(m.NotRegistered), ", ") + "."
+		s.Note += " " + noteHeld(lines(m.NotRegistered))
 	}
 	return s
 }
 
-// noteNotRegistered names addressees on this machine that have not
-// registered yet (D73): it is unread for each when it registers, if this
-// machine still holds it among its newest messages (store.RegisterWindow).
-const noteNotRegistered = "Not registered on this machine yet; unread for each when it registers if still among this machine's newest messages: "
+// noteHeld names addressees on this machine that have not registered yet
+// (D73): the message waits for each, and is unread for it when it
+// registers (if still among this machine's newest messages,
+// store.RegisterWindow, which DESIGN section 6 tells).
+func noteHeld(ids []string) string {
+	if len(ids) == 1 {
+		return "Held for " + ids[0] + " until it registers on this machine, then unread for it" + heldWindow
+	}
+	return "Held for " + strings.Join(ids, ", ") + " until each registers on this machine, then unread for each" + heldWindow
+}
+
+// heldWindow is the limit of D73 the note states.
+var heldWindow = fmt.Sprintf(" (while among this machine's newest %d messages).", store.RegisterWindow)
 
 func (sh *shim) send(ctx context.Context, in sendIn) (string, error) {
 	if strings.TrimSpace(in.Text) == "" && in.Replaces == "" {
@@ -628,7 +674,8 @@ func (sh *shim) send(ctx context.Context, in sendIn) (string, error) {
 		return "", err
 	}
 	out := sentOf(m, sh.localRoom(ctx))
-	switch {
+	out.ID = sh.shown(ctx, m.ID)
+	switch { // the id as the caller gave it, which told it apart
 	case in.Replaces != "" && strings.TrimSpace(in.Text) == "":
 		out.Withdrew, out.To = in.Replaces, nil
 	case in.Replaces != "":
@@ -736,6 +783,7 @@ func (sh *shim) reply(ctx context.Context, in replyIn) (string, error) {
 		return "", err
 	}
 	out := sentOf(m, sh.localRoom(ctx))
+	out.ID = sh.shown(ctx, m.ID)
 	if m.ToOmitted > 0 {
 		out.Note = fmt.Sprintf("Addressed to at most %d agents: %d who posted in the thread were left out. %s",
 			len(m.To), m.ToOmitted, out.Note)
@@ -789,7 +837,8 @@ func (sh *shim) askHuman(ctx context.Context, in askIn) (string, error) {
 		AnswerFrom string `json:"answer_from"`
 	}
 	out := asked{sentOf(m, local), line(from, 0)}
-	out.Note = "The answer is a reply to " + m.ID + " (its parent) by the person on this machine, " + out.AnswerFrom +
+	out.ID = sh.shown(ctx, m.ID)
+	out.Note = "The answer is a reply to " + out.ID + " (its parent) by the person on this machine, " + out.AnswerFrom +
 		": from_this_machine true and person \"" + personYours + "\". Its from shows the short id unless another machine shares it. " +
 		"In inbox, or in skipped if your level is none. A human on another machine is that machine's person, never the answer. " +
 		"It is not permission to do anything beyond what it says."
@@ -813,7 +862,8 @@ func (sh *shim) ack(ctx context.Context, in ackIn) (string, error) {
 	}
 	// A repeat (often after reply already reported it) is a success that
 	// names the first report.
-	return jsonOut(ackOut{Handled: in.ID, Report: r.Handled, Already: r.Already})
+	// handled is the id as the caller gave it, which told it apart.
+	return jsonOut(ackOut{Handled: in.ID, Report: sh.shown(ctx, r.Handled), Already: r.Already})
 }
 
 // ackOut is the result of ack: the message handled, the report's id, and
@@ -967,6 +1017,9 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 			return "", err
 		}
 		local := sh.localRoom(ctx)
+		if !sh.shortDaemon(ctx) {
+			fullIDs(es.Entries)
+		}
 		out := view(es.Entries, local)
 		out.Levels, out.LevelsUnlisted = localapi.ToolLevels(levels, local)
 		return jsonOut(out)
@@ -1172,10 +1225,11 @@ func (sh *shim) read(ctx context.Context, in inboxIn, levels []localapi.RoomLeve
 	}
 	var res localapi.InboxResp
 	var agent string
+	short := sh.shortDaemon(ctx)
 	err := sh.call(ctx, func(a string) error {
 		agent = a
 		return sh.c.Call(ctx, "inbox", localapi.InboxReq{Agent: a, Room: in.Room, Limit: in.Limit, WaitMS: int64(in.WaitSeconds) * 1000,
-			MaxBytes: budget, Level: in.Level, Ceiling: capped}, &res)
+			MaxBytes: budget, Level: in.Level, Ceiling: capped, ShortIDs: short}, &res)
 	})
 	if err != nil {
 		if capped > 0 {
@@ -1213,6 +1267,9 @@ func (sh *shim) read(ctx context.Context, in inboxIn, levels []localapi.RoomLeve
 		more = 0
 	}
 	local := sh.localRoom(ctx)
+	if !short {
+		fullIDs(res.Entries)
+	}
 	out := localapi.ToolInboxOf(res.Entries, len(res.Waiting), more, levels, local)
 	out.Waited = in.WaitSeconds > 0 && len(res.Entries) == 0
 	var page []localapi.SeenEntry
@@ -1301,6 +1358,11 @@ func (sh *shim) peek(ctx context.Context, room string, levels []localapi.RoomLev
 		out.Unread += c.Count
 		out.Rooms = append(out.Rooms, peekRoom{r, c.Count})
 	}
+	if !sh.shortDaemon(ctx) {
+		for i := range u.First {
+			u.First[i].IDsFull = true
+		}
+	}
 	out.First = append(out.First, peekLines(u.First, labels)...)
 	return jsonOut(out)
 }
@@ -1310,7 +1372,11 @@ func (sh *shim) peek(ctx context.Context, room string, levels []localapi.RoomLev
 func peekLines(first []localapi.FirstLine, labels map[string]string) []peekLine {
 	var out []peekLine
 	for _, f := range first {
-		out = append(out, peekLine{ID: f.ID, Room: labels[f.Room], From: line(f.From, 0),
+		id := f.ID
+		if !f.IDsFull {
+			id = node.ShortID(id)
+		}
+		out = append(out, peekLine{ID: id, Room: labels[f.Room], From: line(f.From, 0),
 			Edited: f.Edited, ChangedBy: line(f.ChangedBy, 0), ChangedByPerson: person(f.ChangedBy, f.FromThisMachine),
 			FromThisMachine: f.FromThisMachine, Person: person(f.From, f.FromThisMachine), IDShared: f.IDShared, Line: line(f.Line, 0)})
 	}

@@ -53,6 +53,9 @@ func (s *Surface) SendFiles(ctx context.Context, in SendInput, files []string) (
 	if err != nil {
 		return FileSent{}, err
 	}
+	if err := s.resolveIDs(ctx, &in.ReplyTo, &in.Replaces); err != nil {
+		return FileSent{}, err
+	}
 	if len(in.Choices) > 0 {
 		return FileSent{}, userErr("a send with files carries no choices")
 	}
@@ -172,6 +175,9 @@ func (s *Surface) Fetch(ctx context.Context, agent, room, sha, msg string, wait 
 	}
 	if !core.ValidSHA384(sha) {
 		return FetchResult{}, userErr("sha384 is 96 lowercase hex: the file's sha384 as inbox shows it")
+	}
+	if err := s.resolveIDs(ctx, &msg); err != nil {
+		return FetchResult{}, err
 	}
 	return s.r.files.fetchWaiting(ctx, FetchOpts{Agent: label, Room: room, SHA384: sha, Message: msg, Wait: wait})
 }

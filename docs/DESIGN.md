@@ -836,8 +836,10 @@ admission frontier, and the brief is before it. Registration is never
 undone; a restore to a backup from before it takes it back, and
 registering again applies the rule to what the restored store holds.
 `send` names, in `not_registered`, the addressees on this machine never
-registered here ("Not registered on this machine yet; unread for each
-when it registers if still among this machine's newest messages"); of
+registered here, and its text says the message is held for them: "held
+for addrs@86a23121 until it registers on this machine, then unread for
+it (while among this machine's newest 10000 messages)" (the CLI, on
+stderr; the MCP result's `note` says the same), as the rule above holds; of
 other machines' agents it says nothing, since this machine cannot know
 them, and the list shows a local agent only what `peers` already lists.
 An agent registered before this rule existed keeps its cursors as they
@@ -1074,6 +1076,53 @@ messages of one millisecond therefore come in the order written, and a page
 boundary (`before`) is a place, so paging neither repeats nor drops a
 message written in the same millisecond as the boundary. The store keeps
 an index in that order (`records_reading`).
+
+**Short message ids.** A message id is 64 hex characters. The text of
+the CLI and of the MCP tools shows its first 12 (`node.ShortID`): an
+entry's id, `parent` and `thread`, `a2p2 send`'s output, the `send`,
+`reply`, `ack` and peek results. JSON (`--json` and the local API) keeps
+full ids, and so does `a2p2 trace`, which shows where a short id led.
+Every surface that takes a message id (`reply_to`, `replaces`, `ack`,
+`thread`, `after`, `before`, `trace` and a fetch's `message`, in the CLI,
+the local API and the tools) also takes a prefix of 12 to 63 hex
+characters, in either case. The daemon resolves it in one place
+(`Surface.resolveID`), before the exact lookup: among the messages (kind
+`message`) of the rooms held now, whose author is not hidden, through a
+range on the records' primary key. No match is left to the exact lookup,
+which says the message is not held; more than one is refused ("names more
+than one message here: give more of its characters"), naming none of
+them, and so is a prefix that 16 messages of one room start with, so
+that hidden ones cannot keep a second visible match out of the count;
+fewer than 12 characters is refused. A room left is not searched, as its
+full ids are not. An id is shown short only when the one held message
+that starts with its short id is that message itself: two held messages
+whose short ids are the same (about one chance in 2^48 a pair, but a
+member can hash headers to make one), or a parent not held whose short id
+a held message has, mark the entry `ids_full`, and the CLI and the tools
+then show its ids in full, so a shown id never leads elsewhere. The
+inbox checks this only for the entries within its limit, before it
+measures the page; thread, history, skipped and peek's first lines check
+what they list. The daemon lists `short_ids` in its features; the MCP
+server shows short ids only to a daemon that does, and asks its inbox
+page to be measured with them (`short_ids` in the request), so that an
+older server, which shows full ids, gets a page measured with full ids
+and still within `max_bytes`. `ack`, `replaced` and `withdrew` echo the
+id as the caller gave it. The CLI does not check the daemon's version for
+this: `status` and `doctor` already tell a person to restart an older
+daemon.
+
+**What a reply answers.** An entry whose parent's text this machine holds
+and may show carries `parent_line`: the first words of the parent's text
+(its first line with words, at most 8 words and 60 characters, `...`
+when cut), computed when the entry is listed. The tools show it as `re`,
+the CLI as a `re:` line under the header; both escape it. A parent
+withdrawn, expired, missing or not readable here has none, and so has a
+parent that was ever replaced: which text the reply answered is not
+known, and words written after an answer must not read as what it agreed
+to (D62).
+It lets an agent with several questions open match each answer to its
+question without reading the thread. It counts in the inbox page's byte
+budget like every other field.
 
 **Branch view under an unheld message.** The replies to a message name it,
 so the branch under a message this machine does not hold, or holds only as

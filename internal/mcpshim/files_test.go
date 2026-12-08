@@ -55,7 +55,7 @@ func TestASendWithFilesWaitsForThePersonAndFetchReturnsAPathNotBytes(t *testing.
 		t.Fatalf("confirm: %+v %v", cr, err)
 	}
 	es := parseEntries(t, ok(t, b, "inbox", nil))
-	if len(es) != 1 || es[0].ID != cr.Effect || len(es[0].Files) != 1 || es[0].Files[0].SHA384 != sha || es[0].Files[0].Name != "build.log" {
+	if len(es) != 1 || es[0].ID != node.ShortID(cr.Effect) || len(es[0].Files) != 1 || es[0].Files[0].SHA384 != sha || es[0].Files[0].Name != "build.log" {
 		t.Fatalf("inbox = %+v", es)
 	}
 	var f struct {
@@ -75,11 +75,17 @@ func TestASendWithFilesWaitsForThePersonAndFetchReturnsAPathNotBytes(t *testing.
 	if got, err := os.ReadFile(f.Path); err != nil || string(got) != body {
 		t.Fatalf("copy at %s: %q %v", f.Path, got, err)
 	}
+	// The local API's fetch names the message by the short id inbox showed.
+	var fr localapi.FetchResp
+	if err := c.Call(context.Background(), "fetch", localapi.FetchReq{Agent: agentID(t, b), SHA384: sha, Message: node.ShortID(cr.Effect)}, &fr); err != nil ||
+		fr.State != node.FetchHere || fr.Message != cr.Effect {
+		t.Fatalf("fetch by the message's short id = %+v, %v", fr, err)
+	}
 	if _, isErr := call(t, b, "inbox", map[string]any{"fetch": sha, "peek": true}); !isErr {
 		t.Fatal("fetch with peek was accepted")
 	}
 	es = parseEntries(t, ok(t, a, "inbox", nil))
-	if len(es) != 1 || es[0].Kind != node.EntryRequest || es[0].State != node.RequestSent || es[0].ID != cr.Effect {
+	if len(es) != 1 || es[0].Kind != node.EntryRequest || es[0].State != node.RequestSent || es[0].ID != node.ShortID(cr.Effect) {
 		t.Fatalf("the agent that asked: %+v", es)
 	}
 	if s := ok(t, a, "inbox", nil); !isEmpty(t, s) {

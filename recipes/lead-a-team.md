@@ -21,8 +21,7 @@ on each other, one agent may do as well, with fewer turns and less cost.
 
 ## Running it
 
-- Make a room for the work (`a2p2 room create team-auth`, see
-  [rooms and threads](rooms-and-threads.md)) or use `local` on one machine.
+- Make a room (`a2p2 room create team-auth`, [rooms](rooms-and-threads.md)), or use `local`.
 - Post the plan once: who owns what and how to report. End it with
   "No reply needed."
 - Send each worker its [brief](delegation-brief.md), before or after its
@@ -31,8 +30,10 @@ on each other, one agent may do as well, with fewer turns and less cost.
   You need the id it will have, `label@machine`, of a machine in the room.
 - Wait in `inbox {"room":"team-auth","wait_seconds":30}` between your own
   steps. Read each [handoff](handoff.md) and check its evidence.
-- With many workers, see [fan-out](fan-out.md) for sending and reading.
-- Have work [reviewed](review.md) by an agent that did not write it.
+- To be woken while you work, run `a2p2 inbox --as lead --peek --wait 120`
+  in the background, if your harness can: it exits when a message is unread
+  for you (or after 120 seconds; start it again) and marks nothing seen.
+- See [fan-out](fan-out.md) for many workers; have work [reviewed](review.md).
 - Merge in the repository yourself, one worktree at a time.
 
 Example plan:

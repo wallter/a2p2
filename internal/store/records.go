@@ -1099,6 +1099,27 @@ func (rd *Reader) RecordsFromN(room, author, epoch string, from int64, n int) ([
 		room, author, epoch, from, n)
 }
 
+// MessageIDs returns at most n ids of the messages (kind message) held in
+// room whose id starts with prefix, a run of lowercase hex: a range on the
+// primary key, so no index is needed (a short id, DESIGN section 6).
+func (rd *Reader) MessageIDs(room, prefix string, n int) ([]string, error) {
+	rows, err := rd.tx.Query(`SELECT id FROM records WHERE room = ? AND id >= ? AND id < ? AND kind = ? ORDER BY id LIMIT ?`,
+		room, prefix, prefix+"g", string(core.KindMessage), n)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
 // ByRef returns the records whose ref is id (handled, withdraw, replace),
 // whatever their effect, ordered by position.
 func (rd *Reader) ByRef(room, id string) ([]Held, error) {
