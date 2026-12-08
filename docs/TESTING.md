@@ -17,7 +17,9 @@ that need to replay the same steps.
 
 `make check` runs its steps at the same time (`scripts/gate.sh`): fmt,
 vet, the Windows build gate, licences, trace, recipes, web-js, the race
-tests and the launcher's tests. It prints one line per step as it ends,
+tests, the launcher's tests and `pipeline-test` (the gate's step budgets
+and the chaos hub run's verdicts on made-up inputs, without Docker:
+`scripts/gate-test.sh`, `scripts/chaos/test_chaos.py`). It prints one line per step as it ends,
 with its time, then the full log of every step that failed, and exits
 non-zero naming each failed step. A step that exits 0 and prints a line
 `gate: skip: REASON` anywhere in its log is printed as `skip  NAME  SECONDS  (REASON)`,
@@ -827,7 +829,10 @@ A person approving on the hub after it restarted is always told
 `not_caught_up`: the hub checks the room's log with another member only
 by pulling from one, and every member of this room only dials out. The
 run's person accepts that risk at once and the summary counts the
-overrides.
+overrides (4 in each run on 2026-12-07). A serving-side rule (a pull from
+a current member whose advertised heads are all accepted counts as caught
+up) is being built separately; once it lands the count should be 0 and
+can become a check.
 
 Recorded runs on 2026-11-24, after the store gained `secure_delete` and
 its one-minute scrub (DECISIONS D43); every fault of every run was seen

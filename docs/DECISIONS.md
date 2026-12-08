@@ -4535,3 +4535,34 @@ offers only AES-256-GCM in TLS 1.3 (D75 point 5).
 laptop-rooms (about 28 KB/s of authentication), link authentication
 exceeds 10 % of a core in a measurement, or an intermediary is seen that
 rewrites JSON bodies.
+
+## D82. The release run is sized to the machine and tests the hub deployment (2026-12-07)
+
+The baseline `make prerelease` on 2026-12-07 failed after 2282 s, with
+tests past their 10 s deadlines: `scripts/gotest.sh` started `SHARDS`
+processes for every package over 20 s, ten packages now are, and with
+`check-linux` beside it that was about 200 race-detector processes. And
+nothing in the release run exercised the deployment the project is aimed
+at: one central machine on a company network and laptops that only dial
+out and cannot reach each other.
+
+- **Tests.** A package gets shards by its recorded time, and at most
+  `JOBS` shards run at once (default `SHARDS`), longest first.
+- **Chaos.** `make chaos TOPOLOGY=hub` (a flag of the existing target)
+  runs the hub topology through scripted episodes; `make prerelease` runs
+  it beside the mesh run. Both runs poll instead of waiting fixed times.
+- **Budgets.** `scripts/gate.sh` takes `NAME/SECONDS=COMMAND`; past the
+  budget the step's process group is stopped and the step fails.
+  `scripts/prerelease.sh` gives each step one, and `chaos.py --budget`
+  lets a chaos run clean up its containers before that.
+- **New target, `make pipeline-test`, in `make check`.** The budgets now
+  decide whether a release run fails, and the hub run's verdicts decide
+  whether a release goes out; both are checked on made-up inputs in a few
+  seconds without Docker (`scripts/gate-test.sh`,
+  `scripts/chaos/test_chaos.py`, standard library only).
+
+No dependency, protocol message, tool, command or table. Details and
+times: TESTING, "The release run".
+
+**Revisit if** the release run takes more than 20 minutes on an
+unloaded machine, or the hub run is inconclusive more than once in ten.

@@ -157,6 +157,12 @@ class Owned:
         self.run_id, self.log = run_id, log
         self.label = "%s=%s" % (LABEL, run_id)
         self.containers, self.volumes, self.networks, self.images = [], [], [], []
+        self.inflight = 0  # volume and container creations still running (threads)
+        self.mu = threading.Lock()
+
+    def creating(self, delta):
+        with self.mu:
+            self.inflight += delta
 
     def name(self, what):
         return "%s-%s-%s" % (PREFIX, self.run_id, what)
@@ -208,6 +214,11 @@ class Owned:
     def remove(self):
         """Removes what this run owns; returns the failures, as sentences."""
         failures = []
+        # A creation still running in a thread (the run was stopped during
+        # setup) would make an object after the sweep: wait for it first.
+        deadline = time.monotonic() + 120
+        while self.inflight and time.monotonic() < deadline:
+            time.sleep(0.5)
 
         def rm(args, what):
             rc, _, err = sh(args, timeout=120)
@@ -301,11 +312,15 @@ class Cluster:
             self.write_routes(nm)
 
         def make(nm):
-            vol = self.owned.volume(nm)
-            self.cid[nm] = self.owned.container([
-                "--name", self.owned.name(nm), "--hostname", nm, "--network", self.net, "--ip", self.ip[nm],
-                "--cap-add", "NET_ADMIN", "-v", vol + ":/a2p2", "-v", self.routes_dir(nm) + ":/chaos:ro",
-                self.image])
+            self.owned.creating(1)
+            try:
+                vol = self.owned.volume(nm)
+                self.cid[nm] = self.owned.container([
+                    "--name", self.owned.name(nm), "--hostname", nm, "--network", self.net, "--ip", self.ip[nm],
+                    "--cap-add", "NET_ADMIN", "-v", vol + ":/a2p2", "-v", self.routes_dir(nm) + ":/chaos:ro",
+                    self.image])
+            finally:
+                self.owned.creating(-1)
 
         parallel(make, self.names)
         self.log("network", self.net, self.subnet, "nodes", " ".join("%s=%s" % (k, v) for k, v in self.ip.items()))
@@ -1506,7 +1521,7 @@ def run_mesh(o, cl, log):
 # episodes from the seed, each checked by what every member holds after.
 
 HUB_JOINERS = 2  # laptops that join during the run, across a hub restart
-FILE_BYTES = 1536 * 1024  # two chunks of the 1 MiB file chunking
+FILE_BYTES = 9 * 1024 * 1024  # two chunks of core.FileChunk (8 MiB)
 FOREVER = 1e9
 
 
@@ -1590,15 +1605,16 @@ def run_hub(o, cl, log):
         # sides write; the hub is killed and started inside the split.
         v = rng.choice(first)
         d = rng.uniform(15, 25)
-        t_from = now()
         ok = cl.cut(v, hub)
+        t_from = now()  # sends counted for the split start after the cut was seen
         time.sleep(d * rng.uniform(0.3, 0.5))
         ok = cl.kill(hub) and ok
         pause_for(2, 5)
         ok = cl.start(hub) and ok
         time.sleep(max(0, t_from + d - now()))
+        t_to = now()  # and end before the mend begins
         ok = cl.mend(v, hub) and ok
-        episode("split", ok, node=v, start=round(t_from, 2), end=round(now(), 2))
+        episode("split", ok, node=v, start=round(t_from, 2), end=round(t_to, 2))
 
     def hub_down():
         # The hub and a laptop die together; another laptop sleeps.
@@ -1652,6 +1668,7 @@ def run_hub(o, cl, log):
         if not mid:
             return episode("files", False, why="the send with a file was not approved: %s" % (err or ans))
         receivers = [nm for nm in first if nm != sender]
+        rec["receivers"] = receivers
 
         def shown_with_file(nm):
             # An inbox can show the message before its file list arrives
@@ -1670,6 +1687,12 @@ def run_hub(o, cl, log):
         rec["hub_killed_at"] = round(now(), 2)
 
         def fetch(nm):
+            try:
+                fetch_one(nm)
+            except Exception as e:  # recorded, so the receiver cannot drop out of the verdict
+                rec["fetch"][nm] = {"ok": False, "err": "driver: %r" % e}
+
+        def fetch_one(nm):
             t1 = now()
             rc, r, err = cl.a2p2(nm, "fetch", sha, "--as", AGENT, "--room", ROOM, "--message", mid, "--wait", "120",
                                  "--json", timeout=180)
@@ -1797,7 +1820,8 @@ def run_hub(o, cl, log):
         time.sleep(10)
         rec["t_checkpoint"] = round(now(), 2)
         hs = {}
-        parallel(lambda nm: hs.__setitem__(nm, history_by_key(cl, nm)), [hub] + first)
+        members_now = [hub] + [nm for nm in laptops if nm in plan["inbox_windows"]]  # c included
+        parallel(lambda nm: hs.__setitem__(nm, history_by_key(cl, nm)), members_now)
         # What each member held at the check, by key; the checker finds
         # the leaks in it (removal_leaks).
         rec["checkpoint"] = {nm: sorted(h) if h is not None else None for nm, h in hs.items()}
@@ -1904,6 +1928,10 @@ def hub_inconclusive(snap):
     hub = snap["hub"]
     faults = snap.get("faults") or []
     eps = {e["name"]: e for e in snap.get("episodes") or []}
+    for e in snap.get("episodes") or []:
+        if not e["ok"]:
+            inc.append("episode %s was not seen done: %s" % (e["name"], json.dumps(
+                {k: x for k, x in e.items() if k not in ("name", "ok", "t")}, sort_keys=True)[:200]))
     if not any(f["action"] == "kill" and f["args"] == [hub] and f["ok"] for f in faults):
         inc.append("no kill of the hub was seen applied")
     if not any(f["action"] == "kill" and f["args"] != [hub] and f["ok"] for f in faults):
@@ -1979,6 +2007,9 @@ def hub_violations(snap):
         for nm, ok in sorted((f.get("shown") or {}).items()):
             if not ok:
                 v.append("%s's agent was never shown %s's message with its file list within 90 s" % (nm, f["from"]))
+        for nm in f.get("receivers") or []:
+            if nm not in (f.get("fetch") or {}):
+                v.append("%s has no result for its fetch of %s's file" % (nm, f["from"]))
         for nm, got in sorted((f.get("fetch") or {}).items()):
             if not got.get("ok"):
                 v.append("%s could not fetch %s's file through the hub: state %s, sha384 %s, %s" % (
