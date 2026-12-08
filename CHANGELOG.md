@@ -157,6 +157,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   the flags; `install -h` and `uninstall -h` list the harness names. A
   command named like an MCP tool (`whoami`, `peers`, `ask_human`, `reply`)
   answers with the CLI's way to do the same (F8).
+- `a2p2 doctor` for Codex says "unread-notice hook installed in FILE; approve
+  it in /hooks (Codex runs it only then; doctor cannot check that)" instead of
+  a bare ok. Doctor still cannot read Codex's trust state (F1).
 
 ## [0.6.0] - 2026-12-08
 
