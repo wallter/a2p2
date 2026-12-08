@@ -15,6 +15,10 @@ reports.
   against the fingerprint in the invite before sending anything, and never
   sends the invite secret: it sends a proof bound to its own key and the
   admin's, which no other key can use.
+- The post-quantum algorithms cover identity, signatures and the key
+  exchange of room traffic. They are not end-to-end encryption of messages:
+  message bodies are not encrypted inside a room, and every member machine
+  reads them.
 - A machine serves room data according to its current membership log and
   the requesting machine's history permissions. Until a removal reaches a
   member, that member may still serve the removed machine. Copies already
@@ -32,7 +36,9 @@ an invite.
   delivery. That member can leave out an author's messages without any
   sign, and a removal of that member never reaches the others while it is
   the only path. Rooms shared between owners should have a listener from
-  each owner. `a2p2 confirm` and the page warn before you remove the only
+  each owner. A hub that all laptops pull from is such a member for every
+  one of them: it can leave out messages without any sign and read every
+  room it is in, so run it on a machine you control. `a2p2 confirm` and the page warn before you remove the only
   member this machine has exchanged with in the last hour. The times are
   kept in memory: after a restart only exchanges since count, so in the
   first hour the warning can name a member when others are reachable
@@ -546,6 +552,14 @@ daemon and the CLI make these connections and no others:
   `github.com/wallter/a2p2/releases`. With `A2P2_VERIFY_ATTESTATION=1`
   they also run `gh attestation verify`, which asks GitHub's API for the
   attestation.
+
+- Only if `link_listen` is set in `config.json` (D81), the daemon also
+  serves an inspectable HTTP link: loopback only unless `link_listen_public`
+  is true, which `status` warns about. Every request and answer on it is
+  signed by machine keys, so a network between you and a member can read
+  and drop the traffic, room text included, but not forge, change or replay
+  it. This version has the server only; it makes no connection of its own
+  to a link URL.
 
 Hooks and the MCP server talk only to the daemon over its Unix socket.
 

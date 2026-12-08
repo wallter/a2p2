@@ -21,7 +21,7 @@ State: done | blocked on <what> | needs a decision from the person
 Example:
 
 ```text
-reply {"id":"2d6c44fdc9d52438505cf24c6a6123ea","text":"DONE: expired sessions are refused\nChanged: internal/session/store.go (expiry check), store_test.go (two tests)\nCommit: none, uncommitted in /work/wt-a\nChecks: go test ./internal/session exit 0; go vet ./... exit 0\nDeviations: none\nRisks: the 24 hour limit is a constant, not a setting\nState: done"}
+reply {"id":"2d6c44fdc9d5","text":"DONE: expired sessions are refused\nChanged: internal/session/store.go (expiry check), store_test.go (two tests)\nCommit: none, uncommitted in /work/wt-a\nChecks: go test ./internal/session exit 0; go vet ./... exit 0\nDeviations: none\nRisks: the 24 hour limit is a constant, not a setting\nState: done"}
 ```
 
 ## With the tools
@@ -37,7 +37,8 @@ reply {"id":"2d6c44fdc9d52438505cf24c6a6123ea","text":"DONE: expired sessions ar
 - A long log does not belong in the message; a message holds about 16 KB.
   Commit it or name the file that holds it.
 
-As the reader: `inbox` shows the reply with `parent` set to the brief's id.
+As the reader: `inbox` shows the reply with `parent` set to the brief's id
+(12 hex characters) and a "re" field holding the first words of the brief.
 Check the evidence before relying on it: run the named checks yourself or
 ask for a [review](review.md).
 
