@@ -54,9 +54,8 @@ const (
 	FeatureClientRef = "send_client_ref"
 	// FeatureRelay is design change C3: a label reserved at a terminal
 	// with `a2p2 relay add`, registered only with harness relay, whose
-	// entries are marked as the person's answer relayed. CORE PENDING:
-	// the design names no feature string; "relay_label" is assumed here
-	// and must match what the core unit ships.
+	// entries are marked as the person's answer relayed (relayed_by;
+	// D95). The name is the core's localapi.FeatureRelayLabel.
 	FeatureRelay = "relay_label"
 	// RelayHarness is the harness name a relay label registers with (C3).
 	RelayHarness = "relay"

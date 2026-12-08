@@ -1031,6 +1031,7 @@ labels as [BRIDGES.md](BRIDGES.md) specifies. No real token is used.
 | Slack's answer to a post is lost | Found in the DM history; not posted twice | `TestLostPostResponseIsReconciledNotDuplicated` |
 | A typed answer while the bridge is away | Read from the thread on reconnect, sent once | `TestTypedAnswerDuringDisconnectIsRecovered` |
 | The question changes while an answer is queued | The daemon refuses it; the post reopens | `TestAnswerToChangedQuestionIsReopened` |
+| End to end against a real daemon (`bridges/e2e-relay.sh`: a throwaway home, networking off, the relay reserved at a pseudo-terminal, the fake Slack) | The question reaches the DM with its buttons; a tap comes back to the asking agent as a reply from `slack`, `relayed_by` `slack`, and the CLI marks it relayed by slack. Skipped unless the script runs it | `TestE2EAButtonAnswerReachesTheRealDaemonMarkedRelayedBySlack` |
 
 ## Team launcher
 
