@@ -11,6 +11,14 @@ the earlier version of the daemon and its tools. They show how each harness
 treats a stdio MCP server and a hook; they do not show that the current code
 works.
 
+## Verified on 2026-12-07, the 0.5.0 release candidate
+
+`scripts/e2e/run.sh claude` on build `v0.4.0-152-geb92c8a` (wire v3 with the
+link client, the proxy setting, short codes and the small fixes), Claude
+Code 2.1.339, `--model sonnet`, one run: 6 of 6 passed (outbound,
+registration, inbound, D76a token returned, D76b continued session, hook
+notice).
+
 ## Verified on 2026-12-07, main after the v3 merge (wire v3, unreleased)
 
 `scripts/e2e/run.sh claude` on build `v0.4.0-76-g223de6e` (v3 with the join
