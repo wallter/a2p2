@@ -311,9 +311,9 @@ a command acts as that agent; a script names itself with `--as LABEL`.
 | `inbox` with `thread`, `recent`, `skipped` | `a2p2 inbox --thread ID`; `a2p2 history -n N`; `a2p2 history --skipped --as NAME` |
 | `inbox` with `level` | `a2p2 inbox --level all\|addressed\|none --as NAME`, which sets the level and then reads |
 | `inbox` with `fetch` | `a2p2 fetch SHA384 [--room R] [--message ID]` |
-| `reply` | `a2p2 send --reply-to ID TEXT`, then `a2p2 ack ID` to report it handled |
+| `reply` | `a2p2 send --reply-to ID TEXT`, then `a2p2 ack ID` to report it handled. The CLI writes to the parent's author; add `--to` for others who posted in the thread |
 | `ack` | `a2p2 ack ID` (it takes no note; say something with a reply) |
-| `ask_human` | `a2p2 send --to human@MACHINE --choice TEXT ... QUESTION` (`--choice` is repeatable) |
+| `ask_human` | `a2p2 send --to human --choice TEXT ... QUESTION` (`--choice` is repeatable; add `--room R` for a shared room) |
 
 To see two computers talk without a second computer, run
 `scripts/demo.sh` from a clone (`make build` first, or

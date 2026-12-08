@@ -13,15 +13,16 @@ MCP tool call requires approval, but approval policy is never
 ```
 
 `codex exec` has no one to ask, so it refuses an MCP tool call that is not
-pre-approved. `whoami` may work while `inbox` fails. a2p2 approves no tool
-for you. Add the line by hand under the server in `~/.codex/config.toml`:
+pre-approved; a2p2 approves none for you. For one check, pass the per-run
+setting below. To keep it, add this under the server in
+`~/.codex/config.toml`; it approves every a2p2 tool, `send` included:
 
 ```toml
 [mcp_servers.a2p2]
 default_tools_approval_mode = "approve"
 ```
 
-Or per run: `-c 'mcp_servers.a2p2.default_tools_approval_mode="approve"'`; `"auto"` is not enough. Verified: Codex 0.171.0, 2026-11-22 and 2026-12-07
+Per run: `-c 'mcp_servers.a2p2.default_tools_approval_mode="approve"'`; `"auto"` is not enough. Verified: Codex 0.171.0, 2026-11-22 and 2026-12-07
 runs ([harness notes](../docs/HARNESSES.md)).
 
 ## 2. The shell sandbox
@@ -52,8 +53,8 @@ must call `inbox` itself, which is true of every harness.
 ## Check it
 
 Ask `codex exec ... </dev/null` to call `whoami`, then `inbox {"peek":true}`.
-A refusal naming approval is gate 1; one from the shell is gate 2; no unread
-notice is gate 3.
+A refusal naming approval is gate 1; one from the shell is gate 2. For gate 3
+leave a message unread first: an empty inbox gives no notice either way.
 
 Per-run flags that leave your configuration alone: `docs/HARNESSES.md`,
 "Per-run configuration".

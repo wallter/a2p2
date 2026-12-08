@@ -99,7 +99,9 @@ publish that commit untested. Do not tag by hand.
    running the release binary (`a2p2 status`, then `a2p2 stop`, in an empty
    `A2P2_HOME`) and `sqlite3 a2p2.db .dump`, then the two PRAGMA lines for
    `user_version` and `application_id`. Do the same for a new release and add its tag to
-   `keptReleases`, which the current code must open. A release whose home
+   `keptReleases`, which the current code must open. Check how
+   `TestBaselineEqualsAShippedHome` treats a home at a newer schema than
+   the baseline (version 18) before you add one: it compares the two. A release whose home
    the current code refuses (v0.4.0 and the older ones) is listed in
    `refusedReleases` instead, and the test checks that it is refused
    cleanly and the file left as it was (D75, D89).

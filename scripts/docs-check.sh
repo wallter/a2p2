@@ -25,7 +25,7 @@ for f in "$readme" "$llms"; do
   text=$(flat "$f")
   has() { printf '%s' "$text" | grep -qE -- "$1"; }
   has "$(printf '%s' "$fetch" | sed 's/[.]/\\./g')" || bad "$f: the installer download line differs from: $fetch"
-  has 'sh install\.sh' || bad "$f: no sh install.sh line"
+  has '(^|[^a-z])sh install\.sh' || bad "$f: no sh install.sh line"
   has 'read it with `cat`|`cat install\.sh`' || bad "$f: does not say to read the installer with cat"
   has 'covers downloading and installing the binary' || bad "$f: the consent sentence (\"covers downloading and installing the binary\") is missing"
   has '[Nn]ever run `a2p2 net on`, `a2p2 join`' || bad "$f: an agent is not told never to run a2p2 net on, a2p2 join or a2p2 confirm"
@@ -70,6 +70,8 @@ done < "$tmp/rows"
 sort "$tmp/row.ids" > "$tmp/row.sorted"
 dups=$(uniq -d "$tmp/row.sorted" | tr '\n' ' ')
 [ -z "$dups" ] || bad "$log: more than one index row for: $dups"
+dupe=$(sort "$tmp/log.anchors" "$tmp/arch.anchors" | uniq -d | tr '\n' ' ')
+[ -z "$dupe" ] || bad "decisions in both the log and the archive: $dupe"
 sort -u "$tmp/log.anchors" "$tmp/arch.anchors" > "$tmp/all.anchors"
 missing=$(comm -13 "$tmp/row.sorted" "$tmp/all.anchors" | tr '\n' ' ')
 [ -z "$missing" ] || bad "$log: entries with no index row: $missing"
