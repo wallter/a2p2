@@ -148,14 +148,14 @@ func TestNetworkingOffDialsNothingAndOutboundDials(t *testing.T) {
 	}
 }
 
-// loadV02 copies the schema-version-1 fixture (a database as v0.2 left
+// loadV02 copies the schema-version-1 database (as v0.2 left
 // it) into a fresh file.
 func loadV02(t *testing.T) string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "store", "testdata", "v02-schema1.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	// Schema version 1 and no application id: what a2p2 0.2 left.
+	b := []byte(`CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
+CREATE TABLE messages (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL);
+PRAGMA user_version = 1;`)
 	path := filepath.Join(t.TempDir(), "a2p2.db")
 	db, err := sql.Open("sqlite", store.FileURI(path))
 	if err != nil {

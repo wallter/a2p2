@@ -333,9 +333,6 @@ func TestTheTLSKeyIsNotAComponentOfTheIdentity(t *testing.T) {
 	if err != nil || !k.Equal(id.Key.Public()) || k.NodeID() != id.NodeID() {
 		t.Fatalf("certKey: %v", err)
 	}
-	if want, _ := core.NodeIDOf(id.Key.Public().MLDSABytes(), id.Key.Public().P384Bytes()); want != id.NodeID() {
-		t.Fatal("node id is not the hash of both halves")
-	}
 }
 
 // A home made by a2p2 0.4 or earlier is refused with a message saying

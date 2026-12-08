@@ -75,9 +75,6 @@ type Record struct {
 	header   []byte
 	sig      []byte
 	body     []byte // nil when no text came with the header
-	// filesBad: the header has a files field that is not a manifest hash
-	// on a message or replace; stored as 0.1.0 stores it, read as no files.
-	filesBad bool
 }
 
 func (r *Record) Fields() RecordFields { return r.f.clone() }
@@ -87,10 +84,6 @@ func (r *Record) BodyHash() string     { return r.bodyHash }
 func (r *Record) Size() int64          { return r.size }
 func (r *Record) Header() []byte       { return bytes.Clone(r.header) }
 func (r *Record) Sig() []byte          { return bytes.Clone(r.sig) }
-
-// FilesMalformed reports a files header field that is not a manifest hash
-// on a message or replace: kept in the bytes and the id, read as no files.
-func (r *Record) FilesMalformed() bool { return r.filesBad }
 
 // Body returns the body bytes, or nil if no text is held.
 func (r *Record) Body() []byte { return bytes.Clone(r.body) }
@@ -431,10 +424,10 @@ func recordFields(top jvalue) (*Record, *Refusal) {
 		at[p] = true
 	}
 	if files != nil {
+		// A files field that is not a manifest hash on a message or replace
+		// stays in the bytes and the id, and is read as no files.
 		if (f.Kind == KindMessage || f.Kind == KindReplace) && files.kind == jString && isHash(files.str) {
 			f.Files = files.str
-		} else {
-			r.filesBad = true
 		}
 	}
 	return r, nil

@@ -8,6 +8,21 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Store
+
+- BREAKING: a database below schema version 18 (a development build before
+  0.5.0, or a first start that was cut off) is refused with a message that says
+  to move the home aside. Homes of 0.5.0 and 0.6.0 are at 18 and open as they
+  are. The 18 migrations are now one baseline with the same schema, checked
+  against homes made by the real 0.5.0 and 0.6.0 releases (D89).
+- A refused record or log entry is no longer counted per peer in the `refusals`
+  table, which nothing read. The table stays in the schema, unwritten. Tests
+  that asserted a count now assert that the record was not stored.
+- Removed code nothing used: the v0.2 one-time notice migration, `AskListAgain`,
+  `FileFits`, `LapseWant`, `core.NodeIDOf`, `core.DecodeSecret`,
+  `core.NewShortCode`, `Record.FilesMalformed`, and the 0.1.0 peer skip in file
+  fetches (`core.OldVersionLife`). `members` has one rule set.
+
 ### Added
 
 - Fork evidence in an author's record stream raises an alert (`a2p2 alerts`,

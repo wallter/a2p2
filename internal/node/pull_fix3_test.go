@@ -493,7 +493,7 @@ func observedOf(t *testing.T, n *pnode, room, peer string) (*store.PeerLog, []st
 // ---- item 7: validation ----
 
 // [4.3 step 5] A page record whose author is not in the request's detail
-// is refused, and counted, before anything of the response is applied.
+// is refused before anything of the response is applied.
 func TestAPageRecordOfAnAuthorNotAskedIsRefusedBeforeAnythingIsApplied(t *testing.T) {
 	a, b, net, room := pairWithHistory(t)
 	b.send(room, "bob", "b's own")
@@ -528,34 +528,32 @@ func TestAPageRecordOfAnAuthorNotAskedIsRefusedBeforeAnythingIsApplied(t *testin
 			t.Fatal("something of it was applied")
 		}
 	}
-	if !refusedBy(t, b, room, a.id, CodeBadResponse) {
-		t.Fatal("not counted")
-	}
 }
 
-// refusedBy says whether n counted a refusal of peer for reason.
-func refusedBy(t *testing.T, n *pnode, room, peer, reason string) bool {
-	t.Helper()
-	rs, err := n.st.Refusals(context.Background(), room)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return slices.ContainsFunc(rs, func(r store.Refusal) bool { return r.Peer == peer && r.Reason == reason && r.Count > 0 })
-}
-
-// [R4] A record that is not the next of its stream is counted.
-func TestARecordThatIsNotNextIsCounted(t *testing.T) {
+// [R4] A record that is not the next of its stream is not stored.
+func TestARecordThatIsNotNextIsNotStored(t *testing.T) {
 	a, b, net, room := pairWithHistory(t)
 	a.send(room, "alice", "one")
-	a.send(room, "alice", "two")
+	two := a.send(room, "alice", "two")
+	dropped := false
 	net.tamper = func(_, _ string, r *PullResponse) {
 		if len(r.Page) > 1 {
 			r.Page = r.Page[1:]
+			dropped = true
 		}
 	}
 	_, _ = b.pullFrom(room, a, PullOpts{})
-	if !refusedBy(t, b, room, a.id, string(store.OutcomeNotNext)) {
-		t.Fatal("not_next not counted")
+	if !dropped {
+		t.Fatal("no page held two records for the tamper to drop the first of")
+	}
+	if _, ok := b.held(room, two); ok {
+		t.Fatal("a record that is not the next of its stream was stored")
+	}
+	// The control: untampered, the same record comes in.
+	net.tamper = nil
+	b.mustPull(room, a, PullOpts{})
+	if _, ok := b.held(room, two); !ok {
+		t.Fatal("the record was not stored once its predecessor came")
 	}
 }
 

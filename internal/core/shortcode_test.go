@@ -1,6 +1,7 @@
 package core
 
 import (
+	"crypto/rand"
 	"strings"
 	"testing"
 )
@@ -35,9 +36,11 @@ func TestShortCodeVectors(t *testing.T) {
 	}
 	seen := map[string]bool{}
 	for range 64 {
-		c := NewShortCode()
+		var b [ShortCodeLen]byte
+		rand.Read(b[:])
+		c := ShortCodeFromBytes(b)
 		if p, err := ParseShortCode(c); err != nil || p != c {
-			t.Fatalf("NewShortCode gave %q, not canonical", c)
+			t.Fatalf("ShortCodeFromBytes gave %q, not canonical", c)
 		}
 		seen[c] = true
 	}

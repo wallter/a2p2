@@ -108,19 +108,13 @@ func (p Permission) Hidden(author, rec string, atOrBefore func(head, rec string)
 	return false
 }
 
-// ruleSet are the knobs that separate candidate rule sets. final is the rule
-// set this model ends with; lead is the lead's starting candidate, kept so
-// the tests can show where it fails.
+// ruleSet is the one rule set, with the entry id function. While the room
+// has one admin (as seen by the author) that admin alone may change the
+// admin set; with more, two distinct admins must sign matching entries (T9).
+// A removal is a member removal (one admin is enough) or an admin removal
+// (needs the threshold); it is an admin removal also when the target has
+// been made an admin concurrently.
 type ruleSet struct {
-	// SoloLimit: while the room has at most this many admins (as seen by
-	// the author), one admin alone may change the admin set. Above it, two
-	// distinct admins must sign matching entries.
-	SoloLimit int
-	// TargetJudgedInOwnPast: a removal is a member removal (one admin is
-	// enough) or an admin removal (needs the threshold) judged only by what
-	// its author had seen. final rules also treat it as an admin removal
-	// when the target has been made an admin concurrently.
-	TargetJudgedInOwnPast bool
 	// id is the entry id function: the model hash when nil (the tests),
 	// the signed-bytes id for entries from internal/core (the daemon).
 	// Machine.receive and validate both check ids with it.
@@ -135,13 +129,9 @@ func (r ruleSet) idOf(e entry) string {
 	return r.id(e)
 }
 
-var (
-	// final: one admin alone may change the admin set only while it is the
-	// room's only admin (T9 as written).
-	final = ruleSet{SoloLimit: 1}
-	// lead: candidate rules C1-C7 from the brief.
-	lead = ruleSet{SoloLimit: 2, TargetJudgedInOwnPast: true}
-)
+// final is the rule set of the model and, with the signed-bytes id, of the
+// daemon.
+var final = ruleSet{}
 
 // Resolve applies the final rules. It is a pure function of the set of
 // entries: order and duplicates in the slice do not matter.
@@ -466,7 +456,7 @@ func newGraph(r ruleSet, valid map[string]entry) *graph {
 func (g *graph) judge(i int) {
 	p, e, a, t := g.past[i], g.e[i], g.author[i], g.target[i]
 	g.thr[i] = 2
-	if p.nAdmins <= g.rules.SoloLimit {
+	if p.nAdmins <= 1 {
 		g.thr[i] = 1
 	}
 	g.aek[i] = e.Author + "\x00" + p.removedBy[a]
@@ -699,7 +689,7 @@ func (g *graph) resolve(in bitset, top bool) (*pstate, *State) {
 		}
 		t := g.target[i]
 		adminRemoval := g.past[i].admins.has(t)
-		if !adminRemoval && !g.rules.TargetJudgedInOwnPast {
+		if !adminRemoval {
 			var gs []int
 			concurrent := false
 			for _, x := range g.votesFor(in, kAdmin, t) {

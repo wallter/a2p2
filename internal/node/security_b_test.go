@@ -97,9 +97,6 @@ func TestPullsFromKeysThatAreNotMembersKeepNoStateAndDoNotWaitForTheRoomsLock(t 
 		a.r.mu.Unlock()
 		t.Fatal("a stranger's pull waited for the rooms lock")
 	}
-	if rs, err := a.st.Refusals(ctx, room); err != nil || len(rs) != 0 {
-		t.Fatalf("refusals stored for strangers: %+v %v", rs, err)
-	}
 }
 
 // F3: a key that is not a member and carries log entries (honestly, only
@@ -148,9 +145,6 @@ func TestRequestsWithEntriesFromKeysThatAreNotMembersShareOneBudgetAndLeaveNothi
 	}
 	if after := exchangeSizes(a.x); after != before {
 		t.Fatalf("strangers with entries changed what the exchange keeps from %v to %v", before, after)
-	}
-	if rs, err := a.st.Refusals(ctx, room); err != nil || len(rs) != 0 {
-		t.Fatalf("refusals stored for strangers: %+v %v", rs, err)
 	}
 	*a.clock = a.clock.Add(time.Second) // the budget refills
 	q := strangerOpening(room, heads)

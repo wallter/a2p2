@@ -17,69 +17,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// schemaRecords is migration 2. The v0.2 rooms table gains the columns of
-// PROTOCOL section 8 (its old owner and version columns stay until 3b
-// drops the v0.2 data); the v0.2 meta table already has the key/value shape
-// section 8 asks for and is reused as it is. log, observed, refusals,
-// invites (new shape) and requests come with the steps that use them.
-//
-// Beyond section 8: forks holds fork evidence (at most MaxForksPerPosition
-// refused records per position); reads.msg names the message an entry
-// concerns, indexed, so a reader finds an agent's confirmations of one
-// message without loading them all; registrations records when each agent
-// was first registered.
-const schemaRecords = `
-ALTER TABLE rooms ADD COLUMN create_id TEXT NOT NULL DEFAULT '';
-ALTER TABLE rooms ADD COLUMN gen INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE rooms ADD COLUMN joined_at INTEGER NOT NULL DEFAULT 0;
-CREATE TABLE records (
-  room TEXT NOT NULL, id TEXT NOT NULL, author TEXT NOT NULL, epoch TEXT NOT NULL,
-  seq INTEGER NOT NULL, kind TEXT NOT NULL, ref TEXT NOT NULL, parent TEXT NOT NULL,
-  thread TEXT NOT NULL, agent TEXT NOT NULL, created INTEGER NOT NULL,
-  hdr BLOB NOT NULL, sig BLOB NOT NULL, body BLOB,
-  reason TEXT NOT NULL, effect TEXT NOT NULL,
-  PRIMARY KEY (room, id), UNIQUE (room, author, epoch, seq));
-CREATE INDEX records_ref ON records (room, ref);
-CREATE INDEX records_parent ON records (room, parent);
-CREATE INDEX records_thread ON records (room, thread);
-CREATE INDEX records_expiry ON records (created) WHERE reason IN ('live', 'missing');
-CREATE TABLE streams (
-  room TEXT NOT NULL, author TEXT NOT NULL, epoch TEXT NOT NULL,
-  contig INTEGER NOT NULL, known INTEGER NOT NULL DEFAULT 0, known_at INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (room, author, epoch));
-CREATE TABLE forks (
-  room TEXT NOT NULL, author TEXT NOT NULL, epoch TEXT NOT NULL, seq INTEGER NOT NULL,
-  id TEXT NOT NULL, hdr BLOB NOT NULL, sig BLOB NOT NULL, at INTEGER NOT NULL,
-  PRIMARY KEY (room, id));
-CREATE INDEX forks_position ON forks (room, author, epoch, seq);
-CREATE TABLE registrations (agent TEXT PRIMARY KEY, at INTEGER NOT NULL);
-CREATE TABLE cursors (
-  agent TEXT NOT NULL, room TEXT NOT NULL, author TEXT NOT NULL, epoch TEXT NOT NULL,
-  start INTEGER NOT NULL, pos INTEGER NOT NULL,
-  PRIMARY KEY (agent, room, author, epoch));
-CREATE TABLE reads (
-  agent TEXT NOT NULL, room TEXT NOT NULL, key TEXT NOT NULL, version TEXT NOT NULL,
-  msg TEXT NOT NULL,
-  PRIMARY KEY (agent, room, key));
-CREATE INDEX reads_msg ON reads (agent, room, msg, key);
-CREATE TABLE read_heads (
-  agent TEXT NOT NULL, room TEXT NOT NULL, author TEXT NOT NULL, record TEXT NOT NULL,
-  PRIMARY KEY (agent, room, author, record));
-`
-
-// schemaEarly is migration 15 (D73): cursors.early, where an
-// agent's time began for messages addressed to it. NULL, which every row
-// from before has and every cursor but a registration's gets, means start.
-const schemaEarly = `
-ALTER TABLE cursors ADD COLUMN early INTEGER;
-`
-
-// schemaActive is migration 16 (D77): agents.last_active_at, the last time
-// a call named the agent. 0 (every row from before) means not recorded.
-const schemaActive = `
-ALTER TABLE agents ADD COLUMN last_active_at INTEGER NOT NULL DEFAULT 0;
-`
-
 // Reasons a held record has, or lacks, its text [R6]. Every reason but
 // ReasonMissing rests on this machine's own evidence.
 const (
@@ -229,7 +166,9 @@ func hook(point string) error {
 	return nil
 }
 
-// AddRoom records a room this machine holds records for, if it is not
+// AddRoom is a test seam: a room with no log and no members, in which
+// records of any author are held. Production makes rooms with CreateLogRoom
+// and JoinLogRoom. It records a room this machine holds records for, if it is not
 // already known (gen starts at 1), and starts every registered agent's
 // reading in it at the room's current end (step 4 will start them at the
 // admission frontier instead; see seedCursors).
@@ -870,17 +809,13 @@ func idAt(tx *sql.Tx, room, author, epoch string, seq int64) (string, error) {
 // missing and whose created time is 30 days or more before now (this
 // machine's clock) is marked expired. Nothing turns an expired record back.
 // It returns how many records changed.
-func (s *Store) ExpireText(ctx context.Context, now time.Time) (int64, error) {
-	return s.ExpireTextWith(ctx, now, nil)
-}
-
-// ExpireTextWith is ExpireText leaving missing records alone whose room
-// and author undecided returns, read in the same transaction: whether this
-// machine may read them is not decided yet. A missing record arrived before
+// It leaves missing records alone whose room and author undecided returns
+// (nil: none), read in the same transaction: whether this machine may read
+// them is not decided yet. A missing record arrived before
 // its retention passed (one that arrives later is stored expired); if it
 // turns out to be text this machine may not read, it is not_admitted, which
 // expiry never overrides [R6].
-func (s *Store) ExpireTextWith(ctx context.Context, now time.Time, undecided func(*Reader) (map[[2]string]bool, error)) (int64, error) {
+func (s *Store) ExpireText(ctx context.Context, now time.Time, undecided func(*Reader) (map[[2]string]bool, error)) (int64, error) {
 	var n int64
 	cutoff := ms(now.Add(-Retention))
 	err := s.tx(ctx, func(tx *sql.Tx) error {

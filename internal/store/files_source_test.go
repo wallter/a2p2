@@ -63,10 +63,6 @@ func TestOneAuthorsUnansweredWantsReserveAtMostAQuarterOfTheRoomBudget(t *testin
 	if err := want("4", "4", author, 100, false); err != nil {
 		t.Fatalf("this machine's own fetch: %v", err)
 	}
-	// what is left fits this machine's own send
-	if ok, err := s.FileFits(ctx, testRoom, 100); err != nil || !ok {
-		t.Fatalf("own send: %v %v", ok, err)
-	}
 	if core.AuthorWantShare != 4 {
 		t.Fatalf("share %d", core.AuthorWantShare)
 	}
@@ -175,8 +171,14 @@ func TestAnAuthorsUnfinishedUploadsStillCountTheirWholeSizeInItsShare(t *testing
 	if err := s.View(ctx, func(rd *Reader) (err error) { ws, err = rd.FileWants(testRoom); return err }); err != nil || len(ws) != 5 {
 		t.Fatalf("wants: %d %v, want 2 and 3 issued at once", len(ws), err)
 	}
-	if err := s.LapseWant(ctx, testRoom, msg, sha, time.Unix(1, 0)); err != nil {
-		t.Fatal(err)
+	// The author's pulls are answered WantTries times without the bytes:
+	// each answer sends its wants again, and the last lapses them.
+	at := time.Unix(1, 0)
+	for i := 0; i <= core.WantTries; i++ {
+		at = at.Add(time.Hour)
+		if _, err := s.WantsToSend(ctx, testRoom, author, func() time.Time { return at }, 10, time.Minute, nil); err != nil {
+			t.Fatal(err)
+		}
 	}
 	var has bool
 	if err := s.View(ctx, func(rd *Reader) (err error) { _, has, err = rd.FilePart(testRoom, msg, sha); return err }); err != nil || has {

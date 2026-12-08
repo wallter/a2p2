@@ -36,62 +36,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// schemaFiles is migration 13 (PROTOCOL 10.8). Beyond the table there:
-// file_parts.at (when the reservation was made), file_wants.list (the want
-// is for a manifest) and sent_at (when it last went out in an answer),
-// file_copies.size, and file_trash.kind, room, msg, sha256 and size, so
-// the queue can tell whether a live row names its path again and, for a
-// copy, whether the file is still the one written.
-const schemaFiles = `
-CREATE TABLE file_sets (
-  room TEXT NOT NULL, record TEXT NOT NULL, manifest TEXT NOT NULL, ok INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (room, record));
-CREATE INDEX file_sets_manifest ON file_sets (room, manifest);
-CREATE TABLE file_items (
-  room TEXT NOT NULL, record TEXT NOT NULL, n INTEGER NOT NULL, sha256 TEXT NOT NULL,
-  name TEXT NOT NULL, size INTEGER NOT NULL, type TEXT NOT NULL,
-  PRIMARY KEY (room, record, n));
-CREATE INDEX file_items_hash ON file_items (room, sha256);
-CREATE TABLE files (
-  room TEXT NOT NULL, sha256 TEXT NOT NULL, size INTEGER NOT NULL, state TEXT NOT NULL,
-  PRIMARY KEY (room, sha256));
-CREATE TABLE file_parts (
-  room TEXT NOT NULL, msg TEXT NOT NULL, sha256 TEXT NOT NULL, size INTEGER NOT NULL, have INTEGER NOT NULL,
-  at INTEGER NOT NULL, PRIMARY KEY (room, msg, sha256));
-CREATE TABLE file_for (
-  room TEXT NOT NULL, sha256 TEXT NOT NULL, msg TEXT NOT NULL, how TEXT NOT NULL,
-  PRIMARY KEY (room, sha256, msg));
-CREATE INDEX file_for_msg ON file_for (room, msg);
-CREATE TABLE file_obs (
-  room TEXT NOT NULL, msg TEXT NOT NULL, sha256 TEXT NOT NULL, peer TEXT NOT NULL, answer TEXT NOT NULL,
-  at INTEGER NOT NULL, PRIMARY KEY (room, msg, sha256, peer));
-CREATE TABLE file_wants (
-  room TEXT NOT NULL, msg TEXT NOT NULL, version TEXT NOT NULL, sha256 TEXT NOT NULL, author TEXT NOT NULL,
-  size INTEGER NOT NULL, at INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, lapsed_at INTEGER NOT NULL DEFAULT 0,
-  list INTEGER NOT NULL DEFAULT 0, sent_at INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (room, msg, sha256));
-CREATE INDEX file_wants_author ON file_wants (room, author);
-CREATE TABLE file_lists (
-  room TEXT NOT NULL, record TEXT NOT NULL, state TEXT NOT NULL, fails INTEGER NOT NULL DEFAULT 0,
-  next_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (room, record));
-CREATE TABLE file_copies (
-  room TEXT NOT NULL, msg TEXT NOT NULL, sha256 TEXT NOT NULL, agent TEXT NOT NULL, path TEXT NOT NULL,
-  state TEXT NOT NULL, size INTEGER NOT NULL, tmp TEXT NOT NULL DEFAULT '', PRIMARY KEY (room, path));
-CREATE INDEX file_copies_msg ON file_copies (room, msg, sha256, agent);
-CREATE TABLE file_trash (
-  path TEXT PRIMARY KEY, at INTEGER NOT NULL, kind TEXT NOT NULL, room TEXT NOT NULL DEFAULT '',
-  msg TEXT NOT NULL DEFAULT '', sha256 TEXT NOT NULL DEFAULT '', size INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE room_files (room TEXT PRIMARY KEY, mode TEXT NOT NULL, decided_at INTEGER NOT NULL);
-ALTER TABLE requests ADD COLUMN draft TEXT NOT NULL DEFAULT '';
-ALTER TABLE requests ADD COLUMN terms TEXT NOT NULL DEFAULT '';
-INSERT INTO file_sets (room, record, manifest)
-  SELECT room, id, json_extract(CAST(hdr AS TEXT), '$.files') FROM records
-  WHERE kind IN ('message', 'replace') AND json_valid(CAST(hdr AS TEXT))
-    AND json_type(CAST(hdr AS TEXT), '$.files') = 'text'
-    AND length(json_extract(CAST(hdr AS TEXT), '$.files')) = 64
-    AND NOT json_extract(CAST(hdr AS TEXT), '$.files') GLOB '*[^0-9a-f]*';
-`
-
 // A room's setting for files (PROTOCOL 10.5).
 const (
 	FilesOff   = "off"
@@ -550,15 +494,6 @@ func (s *Store) fits(tx *sql.Tx, room string, n int64) (bool, error) {
 	return r+sr+n <= br && m+sm+n <= bm, nil
 }
 
-// FileFits says whether n more bytes fit the budgets of room now.
-func (s *Store) FileFits(ctx context.Context, room string, n int64) (ok bool, err error) {
-	err = s.View(ctx, func(rd *Reader) error {
-		ok, err = s.fits(rd.tx, room, n)
-		return err
-	})
-	return ok, err
-}
-
 // ---- small writes ----
 
 // SetFileMode sets the room's setting for files.
@@ -638,26 +573,6 @@ func (s *Store) DropWant(ctx context.Context, room, msg, sha string) error {
 		_, err := tx.Exec(`DELETE FROM file_wants WHERE room = ? AND msg = ? AND sha256 = ?`, room, msg, sha)
 		return err
 	})
-}
-
-// LapseWant marks a want lapsed at now (a carry job is then answered
-// "gave up" for GaveUpLife), and drops its part (lapseWant).
-func (s *Store) LapseWant(ctx context.Context, room, msg, sha string, now time.Time) error {
-	err := s.tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.Exec(`UPDATE file_wants SET lapsed_at = ? WHERE room = ? AND msg = ? AND sha256 = ? AND lapsed_at = 0`,
-			ms(now), room, msg, sha)
-		if err != nil {
-			return err
-		}
-		if n, _ := res.RowsAffected(); n > 0 {
-			return dropLapsedPart(tx, room, msg, sha, now)
-		}
-		return nil
-	})
-	if err == nil {
-		s.RunTrash(ctx)
-	}
-	return err
 }
 
 // dropLapsedPart drops the part of a want that has just lapsed, in the
@@ -817,15 +732,6 @@ func (s *Store) ListFailed(ctx context.Context, room, record string, now time.Ti
 		_, err = tx.Exec(`INSERT INTO file_lists (room, record, state, fails, next_at) VALUES (?,?,?,?,?)
 			ON CONFLICT (room, record) DO UPDATE SET state = excluded.state, fails = excluded.fails, next_at = excluded.next_at`,
 			room, record, l.State, l.Fails, ms(now.Add(wait)))
-		return err
-	})
-}
-
-// AskListAgain forgets the failed answers for record's manifest, unless
-// it is invalid (F12): a person or an agent asked.
-func (s *Store) AskListAgain(ctx context.Context, room, record string) error {
-	return s.tx(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`DELETE FROM file_lists WHERE room = ? AND record = ? AND state != ?`, room, record, ListInvalid)
 		return err
 	})
 }

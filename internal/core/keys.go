@@ -163,17 +163,6 @@ func (p *PublicKey) Equal(q *PublicKey) bool {
 	return p != nil && q != nil && subtle.ConstantTimeCompare(p.raw, q.raw) == 1
 }
 
-// NodeIDOf is the node id of a composite key given as its two halves
-// (PROTOCOL section 0): the first 32 bytes of SHA-384("a2p2 node v3" ‖
-// 0x00 ‖ ML-DSA-87 key ‖ P-384 point), in lowercase hex. ok is false if a
-// half has the wrong length; the halves are not otherwise checked.
-func NodeIDOf(mldsaPub, p384Pub []byte) (string, bool) {
-	if len(mldsaPub) != MLDSAPublicKeySize || len(p384Pub) != P384PublicKeySize {
-		return "", false
-	}
-	return nodeIDOf(append(append([]byte(nil), mldsaPub...), p384Pub...)), true
-}
-
 func nodeIDOf(raw []byte) string {
 	h := sha512.New384()
 	h.Write([]byte(nodeDomain))

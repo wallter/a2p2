@@ -413,7 +413,7 @@ func (m *Machine) Register(ctx context.Context, agent string) (bool, error) {
 func (m *Machine) Prune(ctx context.Context) error {
 	m.pruneDue.Store(false)
 	run := func() error {
-		n, err := m.st.ExpireTextWith(ctx, m.now(), m.undecided)
+		n, err := m.st.ExpireText(ctx, m.now(), m.undecided)
 		if err == nil && n > 0 {
 			m.wakes.touchAll()
 		}

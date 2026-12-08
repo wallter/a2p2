@@ -248,10 +248,6 @@ func TestAnAuthorWhoseDetailCannotFitIsSkippedAsTooLarge(t *testing.T) {
 	if err != nil || st.TooLarge == 0 {
 		t.Fatalf("pull: %+v %v", st, err)
 	}
-	rs, err := b.st.Refusals(context.Background(), room)
-	if err != nil || !slices.ContainsFunc(rs, func(r store.Refusal) bool { return r.Reason == CodeTooLarge && r.Peer == a.id }) {
-		t.Fatalf("refusals: %+v %v", rs, err)
-	}
 }
 
 // ---- item 4: cuts and convergence ----
@@ -433,17 +429,20 @@ func TestKnownPositionsAreNotedOnlyForAdmittedAuthors(t *testing.T) {
 	}
 }
 
-// [R5] A record refused is counted against the peer that sent it, in a
-// page (on the requester) and in an offer (on the server).
-func TestRefusedRecordsAreCountedOnBothPaths(t *testing.T) {
+// [R5] A record refused is not stored, in a page (on the requester) and
+// in an offer (on the server), and an entry that does not verify admits
+// nobody.
+func TestRefusedRecordsAreNotStoredOnBothPaths(t *testing.T) {
 	a, b, net, room := pairWithHistory(t)
 	a.send(room, "alice", "x")
 	b.send(room, "bob", "y")
 	b.mustPull(room, a, PullOpts{})
 	a.mustPull(room, b, PullOpts{})
-	a.send(room, "alice", "x2")
-	b.send(room, "bob", "y2")
+	x2 := a.send(room, "alice", "x2")
+	y2 := b.send(room, "bob", "y2")
+	stripped := 0 // records and entries whose signature the tamper spoiled
 	strip := func(ws []json.RawMessage) {
+		stripped += len(ws)
 		for i, w := range ws {
 			var m map[string]any
 			_ = json.Unmarshal(w, &m)
@@ -462,24 +461,30 @@ func TestRefusedRecordsAreCountedOnBothPaths(t *testing.T) {
 	a.change(room, Change{Kind: core.EntryAdd, Target: junkNode(3), Name: "j", History: true})
 	net.tamper = func(_, _ string, r *PullResponse) { strip(r.Page); strip(r.Log.Entries) }
 	_, _ = b.pullFrom(room, a, PullOpts{})
-	if rs, _ := b.st.Refusals(context.Background(), room); !slices.ContainsFunc(rs, func(r store.Refusal) bool {
-		return r.Peer == a.id && strings.HasPrefix(r.Reason, "entry_")
-	}) {
-		t.Fatalf("invalid entries not counted: %+v", rs)
+	if stripped < 2 {
+		t.Fatalf("the response reached the requester with %d spoiled wires, want a page and an entry", stripped)
+	}
+	if _, ok := b.held(room, x2); ok {
+		t.Fatal("a record whose signature does not verify was stored from a page")
+	}
+	if slices.Contains(b.state(room).Members, junkNode(3)) {
+		t.Fatal("an entry whose signature does not verify admitted a machine")
 	}
 	net.tamper = nil
 	a.x.atRelease = nil
+	before := stripped
 	b2 := &tamperLink{PullTransport: b.net.link(b.id), fn: func(q *PullRequest) { strip(q.Offer) }}
 	b.x.t = b2
 	_, _ = b.pullFrom(room, a, PullOpts{Offer: true})
-	for _, c := range []struct {
-		n    *pnode
-		peer string
-	}{{b, a.id}, {a, b.id}} {
-		if !refusedBy(t, c.n, room, c.peer, CodeBadSignature) {
-			rs, _ := c.n.st.Refusals(context.Background(), room)
-			t.Fatalf("%s's refusals of records: %+v", c.n.name, rs)
-		}
+	if stripped == before {
+		t.Fatal("the offer carried no record to spoil")
+	}
+	// The control: the same record, not spoiled, comes in a page of the same pull.
+	if _, ok := b.held(room, x2); !ok {
+		t.Fatal("an untampered page of the same pull did not store the record")
+	}
+	if _, ok := a.held(room, y2); ok {
+		t.Fatal("a record whose signature does not verify was stored from an offer")
 	}
 }
 

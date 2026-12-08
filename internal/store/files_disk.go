@@ -40,16 +40,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// schemaFiles2 is migration 14: the identity of the file a copy was
-// published as (file_copies.ident, carried into file_trash.ident), so a
-// deletion removes only that file; and file_trash.unlinked, a removal done
-// where a directory cannot be synced, kept until a start sees it gone.
-const schemaFiles2 = `
-ALTER TABLE file_copies ADD COLUMN ident TEXT NOT NULL DEFAULT '';
-ALTER TABLE file_trash ADD COLUMN ident TEXT NOT NULL DEFAULT '';
-ALTER TABLE file_trash ADD COLUMN unlinked INTEGER NOT NULL DEFAULT 0;
-`
-
 // A Gate is a caller's rule asked inside the transaction that makes bytes
 // live: true lets them go live in it. A Gate returning ErrStale is asked
 // again in a new transaction (prepare reads what it needs outside one).

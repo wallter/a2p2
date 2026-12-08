@@ -60,12 +60,6 @@ func (s *Store) RecentDecisions(ctx context.Context, kind string, n int) ([]Requ
 	return out, rows.Err()
 }
 
-// schemaHistory is migration 9: history pages by (created, id) without
-// reading the whole room.
-const schemaHistory = `
-CREATE INDEX records_history ON records (room, kind, created, id);
-`
-
 // Place is where a message sits in the order readers see: (created,
 // author, seq, id), every field signed (shown.go). Created is the author's
 // clock, so an author can place a message before a reply written after it,

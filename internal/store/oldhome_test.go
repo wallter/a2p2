@@ -11,22 +11,24 @@ import (
 	"testing"
 )
 
-// loadV02 writes the schema-version-1 fixture, a database as v0.2 left
-// it, to a fresh file and returns its path.
+// loadV02 makes a database as a2p2 0.2 left it in the one respect that
+// matters here: schema version 1 and no application id.
 func loadV02(t *testing.T) string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("testdata", "v02-schema1.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	path := filepath.Join(t.TempDir(), "a2p2.db")
 	db, err := sql.Open("sqlite", fileURI(path))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if _, err := db.Exec(string(b)); err != nil {
-		t.Fatal(err)
+	for _, q := range []string{
+		`CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL)`,
+		`CREATE TABLE messages (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL)`,
+		`PRAGMA user_version = 1`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return path
 }
@@ -93,10 +95,6 @@ func TestADatabaseFromBeforeVersion3IsRefusedAndLeftAsItWas(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	var removed int
-	if err := s.db.QueryRow(`SELECT count(*) FROM meta WHERE key = 'v02_removed'`).Scan(&removed); err != nil || removed != 0 {
-		t.Fatalf("migration 10 marked v0.2 rows removed on a new database: %d %v", removed, err)
-	}
 	if ts := tables(t, s); slices.Contains(ts, "messages") || !slices.Contains(ts, "agents") || !slices.Contains(ts, "meta") {
 		t.Fatalf("tables of a new database: %v", ts)
 	}
@@ -107,6 +105,22 @@ func TestADatabaseFromBeforeVersion3IsRefusedAndLeftAsItWas(t *testing.T) {
 // schema version only in the write-ahead log; the header says version 0.
 // Open still refuses it, and neither the database nor its log changes.
 func TestALegacyDatabaseWhoseVersionIsOnlyInItsWALIsRefusedUnchanged(t *testing.T) {
+	// 0.4 or earlier: a version and no application id. A wire-3 build before
+	// 0.5.0: an application id and a version below 18 (ErrOldSchema).
+	for _, c := range []struct {
+		name    string
+		extra   []string
+		wantErr error
+	}{
+		{"0.4", nil, ErrOldDatabase},
+		{"before 0.5.0", []string{`PRAGMA application_id = 1630695475`}, ErrOldSchema},
+	} {
+		t.Run(c.name, func(t *testing.T) { legacyInWAL(t, c.extra, c.wantErr) })
+	}
+}
+
+func legacyInWAL(t *testing.T, extra []string, wantErr error) {
+	t.Helper()
 	src := filepath.Join(t.TempDir(), "legacy.db")
 	db, err := sql.Open("sqlite", fileURI(src))
 	if err != nil {
@@ -114,14 +128,14 @@ func TestALegacyDatabaseWhoseVersionIsOnlyInItsWALIsRefusedUnchanged(t *testing.
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
-	for _, q := range []string{
+	for _, q := range append([]string{
 		`PRAGMA journal_mode = WAL`,
 		`PRAGMA wal_autocheckpoint = 0`,
 		`CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)`,
 		`CREATE TABLE rooms (id TEXT PRIMARY KEY)`,
 		`CREATE TABLE agents (label TEXT PRIMARY KEY)`,
 		`PRAGMA user_version = 16`,
-	} {
+	}, extra...) {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
@@ -152,7 +166,7 @@ func TestALegacyDatabaseWhoseVersionIsOnlyInItsWALIsRefusedUnchanged(t *testing.
 		s.Close()
 		t.Fatal("a legacy database with its version only in the WAL was opened")
 	}
-	if !errors.Is(err, ErrOldDatabase) {
+	if !errors.Is(err, wantErr) {
 		t.Fatalf("got %v", err)
 	}
 	if after, _ := os.ReadFile(path); !bytes.Equal(dbBefore, after) {

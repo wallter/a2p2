@@ -60,7 +60,7 @@ func (g *cancelRig) write(kind int) {
 	case 1:
 		g.put(core.RecordFields{Text: "a header"}, false)
 	case 2:
-		if _, err := g.s.ExpireText(context.Background(), t0.Add(40*24*time.Hour)); err != nil {
+		if _, err := g.s.ExpireText(context.Background(), t0.Add(40*24*time.Hour), nil); err != nil {
 			g.t.Fatal(err)
 		}
 	}

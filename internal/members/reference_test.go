@@ -182,7 +182,7 @@ func (rs *refResolver) resolve(ids []string) *State {
 		p := rs.resolve(sortedKeys(rs.anc[id]))
 		prefix[id] = p
 		thr[id] = 2
-		if len(p.admins) <= rs.rules.SoloLimit {
+		if len(p.admins) <= 1 {
 			thr[id] = 1
 		}
 		switch {
@@ -307,7 +307,7 @@ func (rs *refResolver) resolve(ids []string) *State {
 			continue
 		}
 		adminRemoval := prefix[id].admins[e.Target]
-		if !adminRemoval && !rs.rules.TargetJudgedInOwnPast {
+		if !adminRemoval {
 			var gs []string
 			concurrent := false
 			for _, g := range votesFor(kAdmin, e.Target) {

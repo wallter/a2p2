@@ -13,43 +13,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// schemaLog is migration 3: the room log.
-//
-// Differences from PROTOCOL section 8: the member cache is the table
-// room_members, not members, because the v0.2 members table (same name,
-// other columns) is still read by the v0.2 trust checks (MemberByNode,
-// IsMember) until step 3b drops it, and a node listed only in a
-// next-version room must not pass those; 3b may rename it. It also has rows for
-// machines that were admitted but are not members now (member = 0,
-// admitted = 1), which the reading rules need [RM1]. log has a reason
-// column (why an entry is held, refused or invalid) and also keeps entries
-// the membership machine found invalid (state invalid, bounded), so that a
-// replay judges their dependants as before; requests has action (exactly
-// what a person approves), seconds (the entry by another admin a request
-// would match) and reason (why a confirmation failed). rooms gains left_at, the local tombstone of a
-// room this machine left.
-const schemaLog = `
-ALTER TABLE rooms ADD COLUMN left_at INTEGER NOT NULL DEFAULT 0;
-CREATE TABLE log (
-  room TEXT NOT NULL, id TEXT NOT NULL, author TEXT NOT NULL, seq INTEGER NOT NULL,
-  bytes BLOB NOT NULL, sig BLOB NOT NULL, state TEXT NOT NULL, reason TEXT NOT NULL,
-  batch INTEGER NOT NULL, batch_pos INTEGER NOT NULL,
-  PRIMARY KEY (room, id));
-CREATE INDEX log_position ON log (room, author, seq);
-CREATE UNIQUE INDEX log_arrival ON log (room, batch, batch_pos);
-CREATE TABLE room_members (
-  room TEXT NOT NULL, node TEXT NOT NULL, member INTEGER NOT NULL, admin INTEGER NOT NULL,
-  admitted INTEGER NOT NULL, name TEXT NOT NULL, addrs TEXT NOT NULL DEFAULT '[]',
-  seen_at INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (room, node));
-CREATE TABLE requests (
-  id TEXT PRIMARY KEY, kind TEXT NOT NULL, room TEXT NOT NULL, node TEXT NOT NULL,
-  name TEXT NOT NULL, role TEXT NOT NULL, action TEXT NOT NULL, history INTEGER NOT NULL, seconds TEXT NOT NULL,
-  created_at INTEGER NOT NULL, state TEXT NOT NULL, decided_at INTEGER NOT NULL DEFAULT 0,
-  entries TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL DEFAULT '');
-CREATE INDEX requests_room ON requests (room, state);
-`
-
 // States of a stored log entry. Dropped entries are not kept. Invalid ones
 // are kept only so that a replay judges their dependants as before: they
 // reserve nothing and are never passed on.
@@ -839,7 +802,9 @@ func (s *Store) LeaveRoom(ctx context.Context, room string, now time.Time) (int6
 			`DELETE FROM reads WHERE room = ?`, `DELETE FROM read_heads WHERE room = ?`,
 			`DELETE FROM log WHERE room = ?`, `DELETE FROM room_members WHERE room = ?`,
 			`DELETE FROM requests WHERE room = ?`,
-			`DELETE FROM observed WHERE room = ?`, `DELETE FROM refusals WHERE room = ?`,
+			`DELETE FROM observed WHERE room = ?`,
+			// refusals is never written now; a home of 0.5 or 0.6 may still hold rows.
+			`DELETE FROM refusals WHERE room = ?`,
 			`DELETE FROM room_invites WHERE room = ?`,
 			`DELETE FROM levels WHERE room = ?`, `DELETE FROM skips WHERE room = ?`, `DELETE FROM shown WHERE room = ?`,
 			`UPDATE joins SET state = 'left', reason = 'the room was left here' WHERE room = ? AND state = 'accepted'`,

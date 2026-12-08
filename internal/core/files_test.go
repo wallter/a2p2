@@ -33,7 +33,7 @@ func TestARecordWithFilesCarriesOnlyTheManifestHash(t *testing.T) {
 		}
 	}
 	r, err := ParseRecord(with.Wire())
-	if err != nil || r.Fields().Files != SHA384Hex(man) || r.FilesMalformed() {
+	if err != nil || r.Fields().Files != SHA384Hex(man) {
 		t.Fatalf("parsed %+v %v", r, err)
 	}
 	h := f
@@ -60,8 +60,8 @@ func TestAMalformedFilesFieldIsStoredAndReadAsNoFiles(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", v, err)
 		}
-		if got.Fields().Files != "" || !got.FilesMalformed() || got.ID() != RecordID(h) {
-			t.Fatalf("%s: files %q malformed %v", v, got.Fields().Files, got.FilesMalformed())
+		if got.Fields().Files != "" || got.ID() != RecordID(h) {
+			t.Fatalf("%s: files %q", v, got.Fields().Files)
 		}
 	}
 	if _, err := ParseRecord([]byte(signWire(keyA, insert(r.Header(), `"files":null`), r.Body()))); RefusalCode(err) != CodeBadField {

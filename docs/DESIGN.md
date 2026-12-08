@@ -729,14 +729,16 @@ anchor load, and N1 behind a relay.
 
 ## 5. Storage
 
-**Not modelled: schema** (PROTOCOL 8). Migrations 2 to 9 and 11 create the
-tables; migration 10 removes the tables of the earlier v0.2 daemon. Wire
-version 3 refuses at start every database made before it (and an older
-home's key), saying to move the home aside; the identity file, the
-database and its write-ahead log are left unchanged (SQLite may make its
-`-shm` index, derived from the log), so every
-database it migrates is new: the one-time notice of what migration 10
-removed is gone, since it could never be shown (D75). In stage 1,
+**Not modelled: schema** (PROTOCOL 8). A new database is made in one step at
+schema version 18, the baseline, which is exactly the schema that homes of
+a2p2 0.5.0 and 0.6.0 have (D89). Changes after it are steps appended to
+`store.migrations`, none yet. Wire version 3 refuses at start every
+database made before it (and an older home's key), saying to move the home
+aside; so does a database below schema version 18, which a build before
+0.5.0 made, since the steps that would upgrade it are gone. The identity
+file, the database and its write-ahead log are left unchanged (SQLite may
+make its `-shm` index, derived from the log). Every database this version
+opens was made by 0.5.0 or later (D75, D89). In stage 1,
 the machine keeps signed headers and read state for the room's life.
 `DECISIONS.md` entries justify the tables.
 
@@ -750,7 +752,7 @@ does not reject a log stored before it. The replay compares each entry's
 disposition with the stored one, not its reason: a reason is an
 explanation whose wording may change, and the stored text is left as it
 is, so this rule never stops the version that wrote it opening the
-database (a migration does: 15, D73). A room
+database (a migration could). A room
 whose stored log does not parse, does not verify, or replays to another
 disposition is set aside: it is not served or pulled, a send, replace,
 withdraw, handled report, send with files, Seen or change of its files
@@ -1198,9 +1200,9 @@ The reasons a log entry has no effect (every `members.Resolve` reason,
 including a fork refused) and the entries waiting for a second admin show
 in `room list` and the page. A record refused on receipt (does not
 verify, not the next position, fork, author never admitted, dated ahead)
-is counted per peer and room in the `refusals` table, and the second record
-of a forked stream is kept in the `forks` table; no command, tool or page
-reads the refusal counts yet (a gap in A4, TRACE.md). Fork evidence of a
+is not stored (it is no longer counted per peer: the `refusals` table is
+never written, D89), and the second record of a forked stream is kept in the
+`forks` table. Fork evidence of a
 record stream raises one `fork` alert per author machine and room (D87),
 derived from the `forks` table and not stored, as the `network` alerts are:
 it names the machine (name and short id), the room and the number of

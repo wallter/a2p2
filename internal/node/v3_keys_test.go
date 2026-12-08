@@ -213,19 +213,6 @@ func newAuthorRoom(t *testing.T) (a, c, n *pnode, room string) {
 	return a, c, n, room
 }
 
-func noUnknownKey(t *testing.T, p *pnode, room string) {
-	t.Helper()
-	rs, err := p.st.Refusals(context.Background(), room)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, r := range rs {
-		if r.Reason == core.CodeUnknownKey {
-			t.Fatalf("%s refused a record unknown_key: %+v", p.name, r)
-		}
-	}
-}
-
 // grantOf is the wire of the entry of room, as a holds it, that admits n.
 func grantOf(t *testing.T, a *pnode, room, n string) json.RawMessage {
 	t.Helper()
@@ -286,7 +273,6 @@ func TestANewAuthorsGrantAndFirstRecordInOneResponseCommitOnTheFirstPull(t *test
 	if got.stored != 1 {
 		t.Fatalf("stored %d, want n's record: %+v", got.stored, got)
 	}
-	noUnknownKey(t, c, room)
 	if es := c.inbox(room, "carl"); len(es) != 1 || es[0].Text != "first from n" {
 		t.Fatalf("carl: %+v", es)
 	}
@@ -312,7 +298,6 @@ func TestANewAuthorsGrantAndFirstRecordInOneOfferCommitOnTheFirstExchange(t *tes
 	if _, err := c.x.Serve(context.Background(), n.id, q); err != nil {
 		t.Fatal(err)
 	}
-	noUnknownKey(t, c, room)
 	if es := c.inbox(room, "carl"); len(es) != 1 || es[0].Text != "first from n" {
 		t.Fatalf("carl: %+v", es)
 	}

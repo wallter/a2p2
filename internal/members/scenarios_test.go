@@ -28,23 +28,6 @@ func TestRemovedAdminsConcurrentRemovalOfCompromisedMachineStands(t *testing.T) 
 	wantList(t, "members", st.Members, "A", "B", "P")
 }
 
-// The same with the lead's rules and two admins: the creator alone removes
-// the other admin, who concurrently removes K. K stays removed.
-//
-// Requirements: T5, T9
-func TestLeadRulesAlsoKeepConcurrentRemovalByRemovedAdmin(t *testing.T) {
-	r := newRoom(t, "C")
-	r.admin("C", "A")
-	r.add("C", "K", r.all()...)
-	r.add("C", "P", r.all()...)
-	h0 := r.all()
-	r.remove("C", "A", h0...)
-	r.remove("A", "K", h0...)
-	st := r.state(lead)
-	wantList(t, "admins", st.Admins, "C")
-	wantList(t, "members", st.Members, "C", "P")
-}
-
 // X2 (q10-claude), sol's second counterexample: the creator has no lasting
 // special power. Two other admins remove it, and its key alone can no
 // longer remove anyone or name an admin.
@@ -129,34 +112,6 @@ func TestCascadeFromVoidAdminVoidsItsGrantsKeepsItsRemovals(t *testing.T) {
 	wantList(t, "members", st.Members, "A", "B", "D", "P")
 }
 
-// Attack 3 under the lead's rules: with two admins one may promote alone,
-// so a stolen idle key signing on an old view takes the room over.
-//
-// Requirements: T9
-func TestLeadRulesLetIdleStolenKeyTakeOverByBackdating(t *testing.T) {
-	r := newRoom(t, "A")
-	r.admin("A", "B")
-	r.add("A", "P", r.all()...)
-	old := r.all() // what B had seen: admins A and B
-	r.admin("A", "C", r.all()...)
-	wantList(t, "admins", r.state(lead).Admins, "A", "B", "C")
-	// B's key is stolen; the thief signs on B's chain as if asleep.
-	ra := r.remove("B", "A", old...)
-	x := r.admin("B", "X", old...)
-	st := r.state(lead)
-	wantApplied(t, st, x)
-	wantApplied(t, st, ra)
-	// A is out, and A's promotion of C, which B had not seen, is void with
-	// it: the thief holds the room.
-	wantList(t, "lead admins", st.Admins, "B", "X")
-	// The same entries under the final rules: A cannot promote C alone in
-	// the first place, and B's backdated entries need a second admin.
-	st = r.state(final)
-	wantList(t, "admins", st.Admins, "A", "B")
-	wantReason(t, st, x, ReasonNeedsSecond)
-	wantReason(t, st, ra, ReasonNeedsSecond)
-}
-
 // Attack 3 under the final rules: A and C make D an admin while B is
 // asleep. B's key is stolen; the thief signs on B's chain, claiming the old
 // view, and tries to remove D (a plain member in that view), remove A,
@@ -178,12 +133,6 @@ func TestIdleStolenKeyBackdatingCannotChangeAdminSet(t *testing.T) {
 	wantReason(t, st, ra, ReasonNeedsSecond)
 	wantReason(t, st, x, ReasonNeedsSecond)
 	wantList(t, "admins", st.Admins, "A", "B", "C", "D")
-	// Judging the target only in the author's own past (lead's C4) lets
-	// the thief remove the new admin alone.
-	st = ruleSet{SoloLimit: 1, TargetJudgedInOwnPast: true}.resolve(r.entries())
-	if st.members["D"] {
-		t.Fatalf("expected own-past judgement to lose D; admins %v", st.Admins)
-	}
 }
 
 // Attack 4: a removed admin keeps signing. Grants no remover had seen have
@@ -279,8 +228,6 @@ func TestMutualRemovalWithTwoThreeAndFourAdmins(t *testing.T) {
 	wantReason(t, st, x, ReasonNeedsSecond)
 	wantReason(t, st, y, ReasonNeedsSecond)
 	wantList(t, "admins", st.Admins, "A", "B")
-	// lead's rules: both are removed and the room has no admin.
-	wantList(t, "lead admins", r.state(lead).Admins)
 
 	// Three admins: A and B vote each other out; no vote reaches two.
 	r3, h3 := threeAdmins(t)
