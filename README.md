@@ -370,27 +370,32 @@ room-wide one is read with `a2p2 history --room design-review`.
 ### Networks that inspect TLS or need a proxy
 
 Both settings go with `--outbound-only`, are shown in full before the
-person types `yes`, and raise a `network` alert for 24 hours. Neither is
+person types `yes`, and a decision that adds, changes or removes one raises a `network` alert for 24 hours. Neither is
 read from the daemon's environment.
 
 - `a2p2 net on --outbound-only --proxy http://host:port` (or `--proxy env`,
   which reads `HTTPS_PROXY` and `NO_PROXY` from that terminal, or
   `--proxy none`) sends connections to members through an HTTP proxy with
   `CONNECT`. The pinned TLS runs inside, so the proxy sees addresses and
-  sizes, not content. Credentials in the URL go to a `proxy-credentials`
+  sizes, not content; a proxy that re-signs TLS still makes the pinned
+  connection fail. With `--link` as well, traffic that falls back to the
+  link is readable by that proxy. Credentials in the URL go to a `proxy-credentials`
   file only you can read.
 - `a2p2 net on --outbound-only --link` also uses a member's HTTPS address
-  when all its direct addresses fail; `--link-only` uses it alone. Only
-  addresses a person gave are used: one in an invite you accepted, or
-  `link_peers` in `config.json`. The network's operator can read the
-  room's text on this path but cannot forge or change a message. The
-  serving side is `link_listen` in `config.json`.
+  when it has pinned addresses and every one has failed; `--link-only` uses
+  it alone. Only addresses a person gave are used: one in an invite, after
+  `a2p2 join` names it and you type `yes`, or `link_peers` in
+  `config.json`. The network's operator can read the
+  room's text on this path but cannot forge or change a message. A
+  hub serves the link with `link_listen` in `config.json`, behind an
+  HTTPS front end that you run, and puts that URL in its invites with
+  `link_advertise`.
 - `a2p2 net check --invite --link` sends one `hello` to each HTTPS address
   in an invite. `a2p2 status` shows each member's transport.
 
 See [DESIGN](docs/DESIGN.md), [PROTOCOL section 11](docs/PROTOCOL.md#11-the-inspectable-link)
-and [SECURITY](SECURITY.md). Short codes (PROTOCOL 5.4) do not work over
-the link.
+and [SECURITY](SECURITY.md). Short codes (PROTOCOL 5.4) need a pinned connection and
+do not work over the link; with `--link-only`, use a long invite.
 
 ### A hub for laptops
 
