@@ -15,6 +15,12 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   different record that was refused and kept, and what to ask the author's
   person; `status --json` has it as `record_forks` of the room. The stored
   headers are not listed and no alert is raised.
+- **`a2p2 status --fingerprint`** prints this machine's full fingerprint
+  alone, grouped as `a2p2 confirm` shows one (`--json`: `node` and
+  `fingerprint`), to send to the other admin when joining. **`a2p2 trace
+  ID --wait SECONDS`** waits for the next copy report or handled report.
+  **`a2p2 net on`** prints only the network lines after a decision, not the
+  whole status (issue 5; D86).
 
 ### Fixed
 

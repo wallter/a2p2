@@ -248,15 +248,15 @@ Call the inviting computer A and the joining computer B.
    `a2p2 room invite design-review`. Send the invite to B's person
    privately; anyone holding it can ask to join.
 3. On B: `a2p2 join`, paste the invite, check it and type `yes`. While it
-   waits, run `a2p2 status --json` and send the `node` value (64
-   characters) to A's person over a channel you both trust.
-4. On A: `a2p2 confirm` lists the request. If its fingerprint matches B's
-   `node` value, run `a2p2 confirm ID` and type `yes`. B prints
+   waits, run `a2p2 status --fingerprint` in another terminal and send
+   what it prints to A's person over a channel you both trust.
+4. On A: `a2p2 confirm` lists the request. If its fingerprint matches
+   what B sent, run `a2p2 confirm ID` and type `yes`. B prints
    `joined room ...`.
 5. On A: `a2p2 send --room design-review --ask-handled "Is the migration finished?"`.
    On B: `a2p2 inbox --room design-review --wait 30`, then `a2p2 ack ID`.
-   On A, `a2p2 trace ID` shows who has a copy and who handled it; run it
-   again if the report is still on its way.
+   On A, `a2p2 trace ID --wait 30` shows who has a copy and who handled
+   it, waiting up to 30 seconds for the next report.
 
 An agent's label is registered the first time it uses a2p2, so have each
 agent call `whoami` once before the first test message: a room-wide

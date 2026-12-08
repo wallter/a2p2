@@ -1222,6 +1222,15 @@ API allow 120; Codex ends a tool call after 60 seconds by default, so a longer w
 marks nothing seen. Results are compact JSON with `<`, `>` and `&` as
 written. Copy and handled reports stay in `a2p2 trace` and the page.
 
+**Fingerprint, network lines and waiting on a trace (issue 5).**
+`a2p2 status --fingerprint` prints this machine's 64-hex node id alone in
+groups of four, as `confirm` shows a joiner's (`--json`: `{"node",
+"fingerprint"}`), for the person to send to the other admin. After a
+decision `a2p2 net on` and `off` print the network lines of status, not the
+whole of it (`--json` keeps the whole status). `a2p2 trace ID --wait N` asks again every second, for at most
+N seconds (up to 120), and returns at the first copy report from a new machine or the first handled
+report, or when the message is handled.
+
 **Who wrote it.** Any member can post under any label, `human` included,
 and an agent id names its machine by 8 hex characters of its key. So
 every message an agent is shown (inbox, thread, `recent`, `skipped`,

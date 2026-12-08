@@ -65,7 +65,8 @@ Talking (as the person at a terminal, or --as <label> for a script)
   a2p2 history [--room R] [-n 50] [--before ID] [--skipped --as LABEL]
                                   --skipped lists what that agent's level kept out of its inbox.
   a2p2 ack ID                     report that you handled a message you read in inbox
-  a2p2 trace ID                   show which machines reported a copy and who handled it
+  a2p2 trace ID [--wait SECONDS]  show which machines reported a copy and who handled it;
+                                  --wait returns on the next new report (at most 120 seconds)
 
 Rooms across machines
   a2p2 net on [ADDR]              listen for other machines and connect out
@@ -108,7 +109,8 @@ Requests and decisions
   a2p2 alerts [--wait SECONDS]    list alerts or wait for one to arrive
 
 This machine
-  a2p2 status                     list rooms, agent IDs and network settings
+  a2p2 status [--fingerprint]     list rooms, agent IDs and network settings;
+                                  --fingerprint prints only this machine's, to send to the other admin
   a2p2 stop | daemon | version
   a2p2 mcp --harness NAME [--name LABEL]     stdio MCP server (launched by harnesses)
   a2p2 hook --harness NAME --event EVENT     unread notice (launched by harness hooks)
@@ -452,20 +454,11 @@ func run(ctx context.Context, name string, args []string) (err error) {
 	}
 
 	// Everything below talks to the daemon.
-	if name == "status" || name == "trace" { // any other name is unknown, whatever flags it has
-		if err := c.fs.Parse(permute(c.fs, args)); err != nil {
-			return errUsage
-		}
-	}
-	rest := c.fs.Args()
 	switch name {
 	case "status":
-		return status(c)
+		return statusCmd(c, args)
 	case "trace":
-		if len(rest) != 1 {
-			return usagef("a2p2 trace ID")
-		}
-		return trace(c, rest[0])
+		return traceCmd(c, args)
 	}
 	if name == "reply" {
 		return usagef("unknown command %q; to reply to a message, run a2p2 send --reply-to ID TEXT", name)
@@ -780,6 +773,76 @@ func addressText(addr string) string {
 	return node.EscapeDisplay(addr)
 }
 
+// printNetwork prints the network lines of status; net on prints just
+// these after a decision.
+func printNetwork(w io.Writer, st localapi.Status) {
+	switch {
+	case st.Network.Reason == "being applied":
+		fmt.Fprintf(w, "network  %s decided, being applied (still %s)\n", st.Network.State, st.Network.Applied)
+	case st.Network.Applied != "":
+		fmt.Fprintf(w, "network  %s, %s\n", st.Network.State, st.Network.Reason)
+	case st.Network.State == "on":
+		fmt.Fprintf(w, "network  on, listening on %s\n", addressText(st.Network.Listen))
+		if st.Network.IPv4Only {
+			fmt.Fprintln(w, "         IPv4 only: decided before a2p2 listened on IPv6; run a2p2 net on again to add it")
+		}
+		if len(st.Listen) > 0 {
+			addresses := make([]string, 0, len(st.Listen))
+			for _, addr := range st.Listen {
+				addresses = append(addresses, addressText(addr))
+			}
+			fmt.Fprintln(w, "         advertised:", strings.Join(addresses, ", "))
+		}
+	case st.Network.State == "outbound":
+		fmt.Fprintln(w, "network  outbound only, accepts no incoming connections; invite and approve joins from an admin that listens")
+		for _, l := range decisionLines(st.Network) {
+			fmt.Fprintln(w, "         "+l)
+		}
+	default:
+		fmt.Fprintln(w, "network  off, this machine only. To connect to other machines, run a2p2 net on.")
+	}
+	if st.Network.State != "off" {
+		reach := "reachable by peers: " + st.Reach.State
+		if st.Reach.Checked != "" {
+			reach += ", checked " + clock(st.Reach.Checked)
+		}
+		if st.Reach.Why != "" {
+			// it can quote members' dial-back errors
+			reach += " (" + node.EscapeDisplay(st.Reach.Why) + ")"
+		}
+		fmt.Fprintln(w, "         "+reach+"; a2p2 net check explains")
+	}
+	if st.Mapping != nil {
+		fmt.Fprintln(w, "         "+mappingText(st.Mapping))
+	}
+}
+
+// statusCmd is a2p2 status; --fingerprint prints this machine's full node
+// id alone, in groups of four as confirm shows a joiner's, so a person can
+// send it to the other admin.
+func statusCmd(c *cmd, args []string) error {
+	fp := c.fs.Bool("fingerprint", false, "print only this machine's full fingerprint, to send to the other admin")
+	if err := c.fs.Parse(permute(c.fs, args)); err != nil || c.fs.NArg() > 0 {
+		return usagef("a2p2 status [--fingerprint] [--json]")
+	}
+	if !*fp {
+		return status(c)
+	}
+	cl, err := c.client()
+	if err != nil {
+		return err
+	}
+	var st localapi.Status
+	if err := cl.Call(c.ctx, "status", localapi.StatusReq{}, &st); err != nil {
+		return err
+	}
+	if *c.json { // just the node and its fingerprint, never the rest of status
+		return writeJSON(os.Stdout, map[string]string{"node": st.Node, "fingerprint": node.Fingerprint(st.Node)})
+	}
+	_, err = fmt.Fprintln(os.Stdout, node.Fingerprint(st.Node))
+	return err
+}
+
 func status(c *cmd) error {
 	var st localapi.Status
 	if *c.json {
@@ -806,45 +869,7 @@ func status(c *cmd) error {
 		if _, line := daemonVersionNote(st.Version, version); line != "" {
 			fmt.Println("         " + line)
 		}
-		switch {
-		case st.Network.Reason == "being applied":
-			fmt.Printf("network  %s decided, being applied (still %s)\n", st.Network.State, st.Network.Applied)
-		case st.Network.Applied != "":
-			fmt.Printf("network  %s, %s\n", st.Network.State, st.Network.Reason)
-		case st.Network.State == "on":
-			fmt.Printf("network  on, listening on %s\n", addressText(st.Network.Listen))
-			if st.Network.IPv4Only {
-				fmt.Println("         IPv4 only: decided before a2p2 listened on IPv6; run a2p2 net on again to add it")
-			}
-			if len(st.Listen) > 0 {
-				addresses := make([]string, 0, len(st.Listen))
-				for _, addr := range st.Listen {
-					addresses = append(addresses, addressText(addr))
-				}
-				fmt.Println("         advertised:", strings.Join(addresses, ", "))
-			}
-		case st.Network.State == "outbound":
-			fmt.Println("network  outbound only, accepts no incoming connections; invite and approve joins from an admin that listens")
-			for _, l := range decisionLines(st.Network) {
-				fmt.Println("         " + l)
-			}
-		default:
-			fmt.Println("network  off, this machine only. To connect to other machines, run a2p2 net on.")
-		}
-		if st.Network.State != "off" {
-			reach := "reachable by peers: " + st.Reach.State
-			if st.Reach.Checked != "" {
-				reach += ", checked " + clock(st.Reach.Checked)
-			}
-			if st.Reach.Why != "" {
-				// it can quote members' dial-back errors
-				reach += " (" + node.EscapeDisplay(st.Reach.Why) + ")"
-			}
-			fmt.Println("         " + reach + "; a2p2 net check explains")
-		}
-		if st.Mapping != nil {
-			fmt.Println("         " + mappingText(st.Mapping))
-		}
+		printNetwork(os.Stdout, st)
 		if st.Waiting > 0 {
 			fmt.Printf("requests %d pending. Run a2p2 confirm to review.\n", st.Waiting)
 		}
@@ -921,9 +946,82 @@ func status(c *cmd) error {
 	})
 }
 
-func trace(c *cmd, id string) error {
+// traceWatchEvery is how often trace --wait asks again; tests shorten it.
+var traceWatchEvery = time.Second
+
+func traceCmd(c *cmd, args []string) error {
+	wait := c.fs.Int("wait", 0, "wait up to this many seconds (at most 120) for a new copy report or handled report")
+	if err := c.fs.Parse(permute(c.fs, args)); err != nil || c.fs.NArg() != 1 {
+		return usagef("a2p2 trace ID [--wait SECONDS]")
+	}
+	if _, err := waitSeconds(*wait); err != nil {
+		return err
+	}
+	return trace(c, c.fs.Arg(0), time.Duration(*wait)*time.Second)
+}
+
+// trace prints a message's trace. With wait it asks again every
+// traceWatchEvery until a copy report or a handled report is new, the
+// message is handled, or wait is over (each ask is cut off then too); it
+// prints the latest answer it got.
+func trace(c *cmd, id string, wait time.Duration) error {
+	cl, err := c.client()
+	if err != nil {
+		return err
+	}
 	var t localapi.TraceResp
-	return c.call("trace", localapi.IDReq{ID: id}, &t, func() { printTrace(os.Stdout, t) })
+	raw, err := cl.CallRaw(c.ctx, "trace", localapi.IDReq{ID: id}, &t)
+	if err != nil {
+		return err
+	}
+	if wait > 0 && len(t.Handled) == 0 {
+		base := t
+		id = t.ID // the full id: a prefix could name another message later
+		ctx, cancel := context.WithTimeout(c.ctx, wait)
+		defer cancel()
+	poll:
+		for !traceChanged(base, t) {
+			select {
+			case <-ctx.Done():
+				break poll
+			case <-time.After(traceWatchEvery):
+			}
+			var next localapi.TraceResp
+			nraw, err := cl.CallRaw(ctx, "trace", localapi.IDReq{ID: id}, &next)
+			if err != nil {
+				if ctx.Err() != nil && c.ctx.Err() == nil {
+					break poll // the wait is over; print the last answer
+				}
+				return err
+			}
+			t, raw = next, nraw
+		}
+	}
+	if *c.json {
+		_, err := os.Stdout.Write(raw)
+		return err
+	}
+	printTrace(os.Stdout, t)
+	return nil
+}
+
+// traceChanged says whether now has news over base: the message is handled,
+// or a machine or an agent reports that was not in base (a machine that
+// stopped reporting is not news).
+func traceChanged(base, now localapi.TraceResp) bool {
+	if len(now.Handled) > 0 {
+		return true
+	}
+	known := make(map[string]bool, len(base.Copies))
+	for _, cp := range base.Copies {
+		known[cp.Node] = true
+	}
+	for _, cp := range now.Copies {
+		if !known[cp.Node] {
+			return true
+		}
+	}
+	return false
 }
 
 // The words for a copy report and for the state of a message's text; the
@@ -1694,7 +1792,11 @@ func netCmd(c *cmd, args []string) error {
 		var st localapi.Status
 		if cl.Call(c.ctx, "status", localapi.StatusReq{}, &st) == nil && st.Network.Request == res.Request &&
 			st.Network.Reason != "being applied" {
-			return status(c)
+			if *c.json {
+				return status(c)
+			}
+			printNetwork(os.Stdout, st) // the decision's result, not the whole status
+			return nil
 		}
 	}
 	return errors.New("the decision is recorded; the daemon has not applied it yet. Run a2p2 status to check")
