@@ -1021,6 +1021,27 @@ Not covered by any step, most important first:
 3. The seven MCP tool definitions match their fixture and fit the token budget
    in `TestToolsGolden` and `TestToolDefinitionsFitTheTokenBudget`.
 
+## Chat bridge
+
+`make bridges` (part of `make check`) runs the nested module's race tests
+in a few seconds against a fake Slack (Web API and a Socket Mode
+WebSocket) and a fake local API that implements `client_ref` and relay
+labels as [BRIDGES.md](BRIDGES.md) specifies. No real token is used.
+
+| Scenario | What happens | Test |
+|---|---|---|
+| The client is asked for a route off its list | Refused before dialing; the socket sees none | `TestBridgeClientRefusesRoutesOutsideItsList` |
+| A question in a shared room, or with choices only | A notice without its text | `TestSharedRoomQuestionIsContentFree` |
+| Text with mentions, links or a bidi override | Plain text, escaped, no mentions or unfurls | `TestSlackTextHasNoLiveMentions` |
+| a2p2 is slow while a tap arrives | Written to the queue, acked within 3 s, sent once | `TestEnvelopeAckedWithinDeadlineThenSentOnce` |
+| The queue cannot be written | The envelope is not acked | `TestUnwrittenAnswerIsNotAcked` |
+| Another user, app or workspace taps or writes | Nothing sent; the nonce stays usable | `TestTapFromAnotherUserOrInstallationIsIgnored` |
+| A tap on a replaced question, or a second answer | Refused; the post shows the current text | `TestTapOnReplacedQuestionIsRefusedAndButtonsRemoved` |
+| The daemon commits, its answer is lost, the bridge restarts | Sent again with the same `client_ref`; one message | `TestCrashAfterSendBeforeRowSendsOnceWithClientRef` |
+| Slack's answer to a post is lost | Found in the DM history; not posted twice | `TestLostPostResponseIsReconciledNotDuplicated` |
+| A typed answer while the bridge is away | Read from the thread on reconnect, sent once | `TestTypedAnswerDuringDisconnectIsRecovered` |
+| The question changes while an answer is queued | The daemon refuses it; the post reopens | `TestAnswerToChangedQuestionIsReopened` |
+
 ## Team launcher
 
 `make team-test` (part of `make check`) runs `scripts/team/test_team.py`

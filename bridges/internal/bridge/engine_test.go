@@ -30,6 +30,7 @@ type rig struct {
 	cancel context.CancelFunc
 	done   chan error
 	st     *state.Store
+	retry  time.Duration // inbound retry; 0 means 20 ms
 }
 
 func newRig(t *testing.T) *rig {
@@ -46,6 +47,10 @@ func newRig(t *testing.T) *rig {
 }
 
 func (r *rig) engine() *Engine {
+	retry := r.retry
+	if retry == 0 {
+		retry = 20 * time.Millisecond
+	}
 	st, err := state.Open(r.path, nil)
 	if err != nil {
 		r.t.Fatal(err)
@@ -53,7 +58,7 @@ func (r *rig) engine() *Engine {
 	r.st = st
 	return New(Options{Config: r.cfg, Secrets: config.Secrets{BotToken: "xoxb-test", AppToken: "xapp-test"},
 		State: st, A2P2: a2p2.New(r.d.Home), APIURL: r.slack.APIURL(), Dialer: &websocket.Dialer{},
-		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Poll: 20 * time.Millisecond, RetryEvery: 20 * time.Millisecond})
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Poll: 20 * time.Millisecond, RetryEvery: retry, PostEvery: time.Millisecond})
 }
 
 func (r *rig) start() {
@@ -378,26 +383,79 @@ func TestTypedAnswerDuringDisconnectIsRecovered(t *testing.T) {
 	}
 }
 
-// B23 with C1: the daemon commits the answer, then its answer is lost; the
-// retry with the same client_ref returns the first message.
+// B23 with C1: the daemon commits the answer, its answer is lost, and the
+// bridge stops before it learns more. After a restart the queued answer is
+// sent again with the same client_ref, and the daemon returns the first
+// message: one message for one tap.
 func TestCrashAfterSendBeforeRowSendsOnceWithClientRef(t *testing.T) {
 	r := newRig(t)
+	r.retry = time.Hour // no timed retry: only a restart sends again
 	r.start()
 	id := r.d.Ask(fakes.Local, []string{fakes.Human}, "may I?", "yes")
 	p := r.questionPost(id)
 	r.d.LoseSends(1)
 	r.slack.Tap("t", fakes.App, fakes.Team, fakes.Owner, p.TS, buttons(t, p.Blocks)[0])
+	// The daemon commits and its answer is lost; then the bridge stops.
+	eventually(t, "the commit", func() bool { return len(r.d.Sends()) == 1 && r.d.Calls("send") == 1 })
+	time.Sleep(50 * time.Millisecond)
+	r.stop()
+	st, _ := state.Open(r.path, nil)
+	queued := 0
+	for _, in := range st.In {
+		if in.State == state.Queued {
+			queued++
+		}
+	}
+	st.Close()
+	if queued != 1 {
+		t.Fatalf("%d answers queued after the lost answer, want 1", queued)
+	}
+	r.start()
 	eventually(t, "the queue to drain", func() bool {
 		done := false
 		r.st.View(func(s *state.Store) {
 			for _, in := range s.In {
-				done = done || (in.Question == id && in.State == state.Done)
+				done = done || (in.Question == id && in.State == state.Done && in.Result == r.d.Sends()[0].ID)
 			}
 		})
 		return done
 	})
 	if n := len(r.d.Sends()); n != 1 {
 		t.Fatalf("%d messages for one tap", n)
+	}
+	if r.d.Calls("send") < 2 {
+		t.Fatal("the answer was not sent again after the restart")
+	}
+}
+
+// B19: an envelope whose answer cannot be written is not acked.
+func TestUnwrittenAnswerIsNotAcked(t *testing.T) {
+	r := newRig(t)
+	r.start()
+	id := r.d.Ask(fakes.Local, []string{fakes.Human}, "may I?", "yes")
+	p := r.questionPost(id)
+	r.st.Close() // every write fails from here
+	r.slack.Tap("t", fakes.App, fakes.Team, fakes.Owner, p.TS, buttons(t, p.Blocks)[0])
+	r.slack.Say("s", fakes.Owner, "yes", p.TS, true)
+	time.Sleep(200 * time.Millisecond)
+	for _, env := range []string{"t", "s"} {
+		if _, ok := r.slack.AckDelay(env); ok {
+			t.Errorf("envelope %s acked though its answer was not written", env)
+		}
+	}
+	if n := len(r.d.Sends()); n != 0 {
+		t.Fatalf("%d sends", n)
+	}
+}
+
+// C3: the bridge does not start with a label not reserved as a relay.
+func TestUnreservedRelayLabelRefusesToStart(t *testing.T) {
+	r := newRig(t)
+	r.cfg.Label = "notreserved"
+	err := r.engine().Run(context.Background())
+	r.st.Close()
+	if err == nil || !strings.Contains(err.Error(), "relay add notreserved") {
+		t.Fatalf("got %v", err)
 	}
 }
 

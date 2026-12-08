@@ -605,6 +605,17 @@ because it is the likelier approved destination at a company.
   before posting once more; a second unknown is logged and left. Each
   (re)connect reads the threads of up to 20 open questions, from the last
   checkpoint less 10 minutes.
+- **Also:** the app-level token's app (Socket Mode `hello`) must be the
+  configured app; `state.jsonl` records the binding it belongs to and is
+  never replayed under another; posts to the DM are paced to about one a
+  second and wait out Slack's `Retry-After`; a post that failed and whose
+  alert has gone is never made; a queued answer shows as "being sent"
+  until the daemon has taken it.
+- **Known gaps:** on Windows neither home's access control list is
+  checked yet; the bot token's app is not checked against `app_id`
+  (`bots.info` needs the `users:read` scope), only the app-level
+  token's; tokens are kept in a 0600 file, not the keychain; the
+  display escaping also escapes a joiner inside an emoji sequence.
 - **Needs from the core:** the daemon must list `send_client_ref` (C1)
   and the relay feature (C3; the bridge checks for `relay_label`, the
   name to align with the core) in `status.features`; without them the

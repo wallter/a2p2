@@ -11,6 +11,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -53,6 +54,8 @@ type Question struct {
 	// Answered: an answer was taken in (queued); Answer is its text.
 	Answered bool   `json:"answered,omitempty"`
 	Answer   string `json:"answer,omitempty"`
+	// Delivered: the daemon took the answer (not only queued).
+	Delivered bool `json:"delivered,omitempty"`
 	// Closed says why the question no longer takes answers: answered,
 	// closed (answered or dismissed at the terminal), withdrawn, expired.
 	Closed   string    `json:"closed,omitempty"`
@@ -108,6 +111,9 @@ type Row struct {
 	In *Inbound  `json:"in,omitempty"`
 	// Skip marks an alert that came before the binding was enabled (B8).
 	Skip string `json:"skip,omitempty"`
+	// Binding names the Slack app, workspace and owner the state was
+	// written for; state is never replayed under another binding.
+	Binding string `json:"binding,omitempty"`
 }
 
 // Store is the state in memory and its file.
@@ -119,7 +125,9 @@ type Store struct {
 	Ns   map[string]Notice
 	In   map[string]Inbound
 	Skip map[string]bool
-	now  func() time.Time
+	// Binding is the binding the state belongs to (Row.Binding).
+	Binding string
+	now     func() time.Time
 }
 
 // Open reads path (creating it, mode 0600) and compacts it.
@@ -173,6 +181,9 @@ func (s *Store) apply(r Row) {
 	if r.Skip != "" {
 		s.Skip[r.Skip] = true
 	}
+	if r.Binding != "" {
+		s.Binding = r.Binding
+	}
 }
 
 // Put appends r, syncs it and applies it. Nil means the row is on disk.
@@ -187,7 +198,17 @@ func (s *Store) put(r Row) error {
 	if err != nil {
 		return err
 	}
+	if s.f == nil {
+		return os.ErrClosed
+	}
+	off, err := s.f.Seek(0, io.SeekEnd)
+	if err != nil {
+		return err
+	}
 	if _, err := s.f.Write(append(b, '\n')); err != nil {
+		// A torn row in the middle would make the file unreadable
+		// after later rows: cut it off again.
+		s.f.Truncate(off)
 		return err
 	}
 	if err := s.f.Sync(); err != nil {
@@ -207,7 +228,7 @@ func (s *Store) Update(fn func(s *Store) (Row, error)) error {
 	if err != nil {
 		return err
 	}
-	if r.Q == nil && r.N == nil && r.In == nil && r.Skip == "" {
+	if r.Q == nil && r.N == nil && r.In == nil && r.Skip == "" && r.Binding == "" {
 		return nil
 	}
 	return s.put(r)
@@ -262,6 +283,9 @@ func (s *Store) Compact() error {
 	}
 	for _, k := range sortedKeys(s.Skip) {
 		enc.Encode(Row{Skip: k})
+	}
+	if s.Binding != "" {
+		enc.Encode(Row{Binding: s.Binding})
 	}
 	if err := w.Flush(); err != nil {
 		f.Close()

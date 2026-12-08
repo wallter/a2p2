@@ -18,30 +18,32 @@ import (
 // (internal/daemon, checkAncestors): links are resolved first and their
 // targets walked, rather than each link's owner being checked, and a
 // directory writable by a group is accepted.
-func CheckHome(home string) error {
+//
+// It returns the resolved path, which the caller dials.
+func CheckHome(home string) (string, error) {
 	fi, err := os.Lstat(home)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if !fi.IsDir() {
-		return fmt.Errorf("%s is not a directory (symlinks are not followed)", home)
+		return "", fmt.Errorf("%s is not a directory (symlinks are not followed)", home)
 	}
 	if err := ownedPrivate(fi, home); err != nil {
-		return err
+		return "", err
 	}
 	abs, err := filepath.Abs(home)
 	if err != nil {
-		return err
+		return "", err
 	}
 	real, err := filepath.EvalSymlinks(abs)
 	if err != nil {
-		return err
+		return "", err
 	}
-	return checkAncestors(real)
+	return real, checkAncestors(real)
 }
 
 // CheckPrivateDir is CheckHome for the bridge's own home (B5).
-func CheckPrivateDir(dir string) error { return CheckHome(dir) }
+func CheckPrivateDir(dir string) error { _, err := CheckHome(dir); return err }
 
 func ownedPrivate(fi os.FileInfo, path string) error {
 	if st, ok := fi.Sys().(*syscall.Stat_t); ok && int(st.Uid) != os.Getuid() {

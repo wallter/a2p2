@@ -113,10 +113,15 @@ func tokenSet(home string) error {
 	if err := config.Prepare(home); err != nil {
 		return err
 	}
+	if err := config.CheckHome(home); err != nil {
+		return err
+	}
 	in := bufio.NewReader(os.Stdin)
 	read := func(prompt string) (string, error) {
 		fmt.Fprint(os.Stderr, prompt)
-		echo(false)
+		if err := echo(false); err != nil {
+			return "", fmt.Errorf("cannot turn the terminal's echo off, so no token is read: %w", err)
+		}
 		defer func() { echo(true); fmt.Fprintln(os.Stderr) }()
 		s, err := in.ReadString('\n')
 		return strings.TrimSpace(s), err
@@ -139,14 +144,14 @@ func tokenSet(home string) error {
 	return nil
 }
 
-func echo(on bool) {
+func echo(on bool) error {
 	arg := "-echo"
 	if on {
 		arg = "echo"
 	}
 	c := exec.Command("stty", arg)
 	c.Stdin = os.Stdin
-	_ = c.Run()
+	return c.Run()
 }
 
 // enable writes the binding after the person, at a terminal, has read what
@@ -165,6 +170,9 @@ func enable(home string, args []string) error {
 		return errors.New("enable needs the person at a terminal")
 	}
 	if err := config.Prepare(home); err != nil {
+		return err
+	}
+	if err := config.CheckHome(home); err != nil {
 		return err
 	}
 	c, _ := config.Load(home)
@@ -218,6 +226,15 @@ func runBridge(home string) error {
 		return err
 	}
 	defer st.Close()
+	// State is never replayed under another binding: a post the old
+	// binding left unsettled must not reach a new owner's DM.
+	if st.Binding == "" {
+		if err := st.Put(state.Row{Binding: c.BindingKey()}); err != nil {
+			return err
+		}
+	} else if st.Binding != c.BindingKey() {
+		return fmt.Errorf("state.jsonl belongs to another binding (%s); move it aside to start this one fresh", st.Binding)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))

@@ -48,6 +48,7 @@ type A2P2 struct {
 	srv       *http.Server
 	features  []string
 	agents    map[string]string // label to harness
+	reserved  map[string]bool   // relay labels reserved at a terminal (C3)
 	qs        map[string]*Question
 	order     []string
 	sends     []Sent
@@ -73,7 +74,7 @@ func NewA2P2() (*A2P2, error) {
 	if err != nil {
 		return nil, err
 	}
-	f := &A2P2{Home: home, agents: map[string]string{}, qs: map[string]*Question{}, refs: map[string][2]string{},
+	f := &A2P2{Home: home, agents: map[string]string{}, reserved: map[string]bool{"slack": true}, qs: map[string]*Question{}, refs: map[string][2]string{},
 		calls: map[string]int{}, features: []string{"inbox_max_bytes", "send_client_ref", "relay_label"}}
 	f.srv = &http.Server{Handler: http.HandlerFunc(f.serve)}
 	go f.srv.Serve(ln)
@@ -237,6 +238,13 @@ func (f *A2P2) serve(w http.ResponseWriter, r *http.Request) {
 	case "register":
 		label, harness := str("label"), str("harness")
 		f.mu.Lock()
+		// C3 as specified: harness relay only for a reserved label, and a
+		// reserved label only for harness relay.
+		if (harness == "relay") != f.reserved[label] {
+			f.mu.Unlock()
+			refuse(w, 400, "not_allowed", "label "+label+" is not reserved as a relay for this harness", false)
+			return
+		}
 		f.agents[label] = harness
 		f.mu.Unlock()
 		writeJSON(w, map[string]any{"id": label + "@" + Node, "label": label, "harness": harness})

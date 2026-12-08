@@ -99,16 +99,22 @@ type Client struct {
 // New returns a client for the daemon of home. It checks the home before
 // every dial (CheckHome), as every a2p2 client does.
 func New(home string) *Client {
-	sock := filepath.Join(home, "sock")
 	c := &Client{home: home}
-	c.hc = &http.Client{Transport: &http.Transport{
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			if err := CheckHome(home); err != nil {
-				return nil, err
-			}
-			return (&net.Dialer{}).DialContext(ctx, "unix", sock)
+	c.hc = &http.Client{
+		Transport: &http.Transport{
+			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+				// Dial the path that was checked, not the one given,
+				// so a link changed after the check is not followed.
+				real, err := CheckHome(home)
+				if err != nil {
+					return nil, err
+				}
+				return (&net.Dialer{}).DialContext(ctx, "unix", filepath.Join(real, "sock"))
+			},
 		},
-	}}
+		// A redirect would reach a route the list was not asked about.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return ErrRouteRefused },
+	}
 	return c
 }
 

@@ -108,8 +108,39 @@ func (c Config) Check() error {
 	return nil
 }
 
+// BindingKey names the installation and person the state belongs to.
+func (c Config) BindingKey() string {
+	return c.Slack.AppID + "/" + c.Slack.TeamID + "/" + c.Slack.Owner
+}
+
+// CheckHome refuses a bridge home, or its secrets folder, that is a link,
+// another user's, or open to other users, before a token is written.
+func CheckHome(home string) error {
+	for _, d := range []string{home, filepath.Join(home, "secrets")} {
+		fi, err := os.Lstat(d)
+		if err != nil {
+			return err
+		}
+		if !fi.IsDir() {
+			return fmt.Errorf("%s is not a directory (links are not followed)", d)
+		}
+		if fi.Mode().Perm()&0o077 != 0 {
+			return fmt.Errorf("%s is open to other users; run: chmod 700 %s", d, d)
+		}
+		if err := ownedByMe(fi, d); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Prepare creates home (mode 0700) and its secrets folder if needed.
 func Prepare(home string) error {
+	for _, d := range []string{home, filepath.Join(home, "secrets")} {
+		if fi, err := os.Lstat(d); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%s is a link; the bridge home and its secrets folder must be real directories", d)
+		}
+	}
 	if err := os.MkdirAll(filepath.Join(home, "secrets"), 0o700); err != nil {
 		return err
 	}
@@ -169,12 +200,21 @@ func SaveSecrets(home string, s Secrets) error {
 
 // writePrivate writes b to p, mode 0600, through a temporary file.
 func writePrivate(p string, b []byte) error {
-	tmp := p + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+	f, err := os.CreateTemp(filepath.Dir(p), ".tmp-*") // new, exclusive, mode 0600
+	if err != nil {
 		return err
 	}
-	if err := os.Chmod(tmp, 0o600); err != nil {
+	tmp := f.Name()
+	if _, err := f.Write(b); err != nil {
+		f.Close()
+		os.Remove(tmp)
 		return err
 	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		os.Remove(tmp)
+		return err
+	}
+	f.Close()
 	return os.Rename(tmp, p)
 }

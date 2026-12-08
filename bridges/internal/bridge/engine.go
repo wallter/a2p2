@@ -76,19 +76,21 @@ type Options struct {
 	Now        func() time.Time
 	Poll       time.Duration // default Config.Poll()
 	RetryEvery time.Duration // inbound retry; default 5 s
+	PostEvery  time.Duration // posts to the DM at most this often; default 1 s
 }
 
 // Engine runs one personal binding.
 type Engine struct {
-	o     Options
-	log   *slog.Logger
-	st    *state.Store
-	a     *a2p2.Client
-	api   *slack.Client
-	sm    *socketmode.Client
-	now   func() time.Time
-	kick  chan struct{}
-	catch chan struct{}
+	o        Options
+	log      *slog.Logger
+	st       *state.Store
+	a        *a2p2.Client
+	api      *slack.Client
+	sm       *socketmode.Client
+	now      func() time.Time
+	kick     chan struct{}
+	catch    chan struct{}
+	wrongApp chan struct{}
 
 	agent, human, local string
 	botUser, botID, dm  string
@@ -97,6 +99,7 @@ type Engine struct {
 	rooms    map[string]string // room id to label
 	answers  []time.Time       // B15 window
 	rateSaid time.Time         // the last rate notice
+	nextPost time.Time         // the DM's next posting slot
 	onlySaid time.Time         // the last "only answers" reply
 }
 
@@ -111,6 +114,9 @@ func New(o Options) *Engine {
 	if o.RetryEvery == 0 {
 		o.RetryEvery = 5 * time.Second
 	}
+	if o.PostEvery == 0 {
+		o.PostEvery = time.Second
+	}
 	if o.Log == nil {
 		o.Log = slog.Default()
 	}
@@ -124,7 +130,8 @@ func New(o Options) *Engine {
 		smOpts = append(smOpts, socketmode.OptionDialer(o.Dialer))
 	}
 	return &Engine{o: o, log: o.Log, st: o.State, a: o.A2P2, api: api, sm: socketmode.New(api, smOpts...),
-		now: o.Now, kick: make(chan struct{}, 1), catch: make(chan struct{}, 1), rooms: map[string]string{}}
+		now: o.Now, kick: make(chan struct{}, 1), catch: make(chan struct{}, 1), wrongApp: make(chan struct{}, 1),
+		rooms: map[string]string{}}
 }
 
 // ErrCoreMissing: the daemon lacks C1 or C3, which the bridge needs.
@@ -229,6 +236,8 @@ func (e *Engine) Run(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 		case err = <-fatal:
+		case <-e.wrongApp:
+			err = errors.New("the app-level token is for another Slack app than the configured app_id")
 		case <-t.C:
 			continue
 		case <-compact.C:
@@ -298,7 +307,18 @@ func (e *Engine) eventLoop(ctx context.Context) {
 		case evt = <-e.sm.Events:
 		}
 		var after []func(context.Context)
+		ack := true
 		switch evt.Type {
+		case socketmode.EventTypeHello:
+			// The app-level token's app must be the configured one.
+			if evt.Request != nil && evt.Request.ConnectionInfo.AppID != "" &&
+				evt.Request.ConnectionInfo.AppID != e.o.Config.Slack.AppID {
+				e.log.Error("the app-level token is for another Slack app", "app", evt.Request.ConnectionInfo.AppID)
+				select {
+				case e.wrongApp <- struct{}{}:
+				default:
+				}
+			}
 		case socketmode.EventTypeConnected:
 			select {
 			case e.catch <- struct{}{}:
@@ -309,14 +329,16 @@ func (e *Engine) eventLoop(ctx context.Context) {
 			e.log.Error("slack refused the app-level token")
 		case socketmode.EventTypeEventsAPI:
 			if ev, ok := evt.Data.(slackevents.EventsAPIEvent); ok {
-				after = e.onEvent(ev)
+				after, ack = e.onEvent(ev)
 			}
 		case socketmode.EventTypeInteractive:
 			if cb, ok := evt.Data.(slack.InteractionCallback); ok {
-				after = e.onInteraction(cb)
+				after, ack = e.onInteraction(cb)
 			}
 		}
-		if evt.Request != nil && evt.Request.EnvelopeID != "" {
+		// An envelope whose answer could not be written is not acked:
+		// Slack sends it again (B19).
+		if ack && evt.Request != nil && evt.Request.EnvelopeID != "" {
 			if err := e.sm.AckCtx(ctx, evt.Request.EnvelopeID, nil); err != nil {
 				e.log.Warn("ack", "err", redact(err))
 			}
@@ -391,7 +413,7 @@ func (e *Engine) pollOnce(ctx context.Context) {
 		}
 	})
 	for _, q := range retry {
-		e.retryQuestion(ctx, q)
+		e.retryQuestion(ctx, q, openQ[q.ID])
 	}
 	for _, q := range gone {
 		e.closeGone(ctx, q)
@@ -403,6 +425,11 @@ func (e *Engine) pollOnce(ctx context.Context) {
 		e.show(ctx, q.ID)
 	}
 	for _, n := range nRetry {
+		if !openN[n.Key] && n.Post == "failed" {
+			n.Resolved, n.Post = true, state.Lost // never posted, no longer waiting
+			e.st.Put(state.Row{N: &n})
+			continue
+		}
 		e.retryNotice(ctx, n)
 	}
 	for _, n := range nGone {
@@ -423,7 +450,7 @@ func (e *Engine) question(ctx context.Context, al a2p2.Alert) {
 		return
 	}
 	since, _ := time.Parse(time.RFC3339Nano, al.Since)
-	if !known && since.Before(e.o.Config.EnabledAt) {
+	if !known && (since.Before(e.o.Config.EnabledAt) || e.now().Sub(since) > MaxAge) {
 		e.st.Put(state.Row{Skip: al.ID}) // B8: no backfill
 		return
 	}
@@ -513,6 +540,8 @@ func outcome(err error) string {
 	var rl *slack.RateLimitedError
 	var sc slack.StatusCodeError
 	switch {
+	case errors.As(err, &se) && (se.Err == "internal_error" || se.Err == "fatal_error"):
+		return state.Unknown // Slack says these can follow a post that was made
 	case errors.As(err, &se), errors.As(err, &rl):
 		return "failed"
 	case errors.As(err, &sc) && sc.Code >= 400 && sc.Code < 500:
@@ -524,13 +553,47 @@ func outcome(err error) string {
 // post makes one post with its metadata, so that a post whose answer was
 // lost can be found again (B23).
 func (e *Engine) post(ctx context.Context, blocks []slack.Block, fallback, meta, key string) (string, string, error) {
-	return e.api.PostMessageContext(ctx, e.dm,
+	if err := e.pace(ctx); err != nil {
+		return "", "", err
+	}
+	ch, ts, err := e.api.PostMessageContext(ctx, e.dm,
 		slack.MsgOptionBlocks(blocks...),
 		slack.MsgOptionText(fallback, false),
 		slack.MsgOptionLinkNames(false),
 		slack.MsgOptionDisableLinkUnfurl(),
 		slack.MsgOptionDisableMediaUnfurl(),
 		slack.MsgOptionMetadata(slack.SlackMetadata{EventType: meta, EventPayload: map[string]any{"key": key}}))
+	e.paced(err)
+	return ch, ts, err
+}
+
+// pace waits for the DM's next posting slot: about one post a second, and
+// none before a Retry-After Slack gave has passed (section 4.8).
+func (e *Engine) pace(ctx context.Context) error {
+	e.mu.Lock()
+	wait := time.Until(e.nextPost)
+	if wait < 0 {
+		wait = 0
+	}
+	e.nextPost = time.Now().Add(wait + e.o.PostEvery)
+	e.mu.Unlock()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(wait):
+		return nil
+	}
+}
+
+func (e *Engine) paced(err error) {
+	var rl *slack.RateLimitedError
+	if errors.As(err, &rl) {
+		e.mu.Lock()
+		if t := time.Now().Add(rl.RetryAfter); t.After(e.nextPost) {
+			e.nextPost = t
+		}
+		e.mu.Unlock()
+	}
 }
 
 func (e *Engine) update(ctx context.Context, ts string, blocks []slack.Block, fallback string) error {
@@ -578,7 +641,7 @@ func (e *Engine) find(ctx context.Context, meta, key string, since time.Time) (s
 // a failed post is made again; an unknown one is looked for first, and
 // made once more only if it is not there. A second unknown is reported
 // and left (B23).
-func (e *Engine) retryQuestion(ctx context.Context, q state.Question) {
+func (e *Engine) retryQuestion(ctx context.Context, q state.Question, open bool) {
 	if q.Post == state.Unknown {
 		ts, ok, err := e.find(ctx, metaQuestion, q.ID, q.IntentAt)
 		if err != nil {
@@ -609,6 +672,23 @@ func (e *Engine) retryQuestion(ctx context.Context, q state.Question) {
 	if q.Closed != "" {
 		return // nothing to ask any more
 	}
+	if !open {
+		// Withdrawn or answered at the terminal before it was ever
+		// posted: never post it now.
+		q.Closed, q.ClosedAt, q.Nonce, q.Post = "closed", e.now(), "", state.Lost
+		e.st.Put(state.Row{Q: &q})
+		return
+	}
+	entry, ok, err := e.entry(ctx, q.ID)
+	if err != nil || !ok {
+		return
+	}
+	if q.Full && entry.Version != q.Version { // post what is asked now
+		q.Version, q.Text, q.Choices, q.Nonce = entry.Version, entry.Text, entry.Choices, nonce()
+		if hasInvite(q.Text) || hasInvite(strings.Join(q.Choices, "\n")) {
+			q.Full, q.Text, q.Choices, q.Nonce = false, "", nil, ""
+		}
+	}
 	q.Post, q.IntentAt = state.Intent, e.now()
 	if err := e.st.Put(state.Row{Q: &q}); err != nil {
 		return
@@ -618,17 +698,28 @@ func (e *Engine) retryQuestion(ctx context.Context, q state.Question) {
 
 // replaced edits an open question's post to its new text, with a new
 // nonce: taps on the old buttons are refused (B13).
-func (e *Engine) replaced(ctx context.Context, q state.Question, entry a2p2.Entry) {
+//
+// The post is edited first and the new version saved only after: while
+// the post still shows the old text, an answer carries the old version and
+// the daemon refuses it (reply_version), which reopens the question. The
+// row is saved only if no answer was taken meanwhile.
+func (e *Engine) replaced(ctx context.Context, old state.Question, entry a2p2.Entry) {
+	q := old
 	q.Version, q.Text, q.Choices, q.Nonce = entry.Version, entry.Text, entry.Choices, nonce()
 	if hasInvite(q.Text) || hasInvite(strings.Join(q.Choices, "\n")) {
 		q.Full, q.Text, q.Choices, q.Nonce = false, "", nil, ""
 	}
-	if err := e.st.Put(state.Row{Q: &q}); err != nil {
-		return
-	}
 	if err := e.update(ctx, q.TS, e.questionBlocks(q, ""), fallbackQ); err != nil {
 		e.log.Warn("slack update", "question", short(q.ID), "err", redact(err))
+		return // tried again at the next poll
 	}
+	e.st.Update(func(s *state.Store) (state.Row, error) {
+		cur := s.Qs[q.ID]
+		if cur.Version != old.Version || cur.Nonce != old.Nonce || cur.Closed != "" {
+			return state.Row{}, nil // an answer was taken meanwhile; it is checked by version
+		}
+		return state.Row{Q: &q}, nil
+	})
 }
 
 // closeGone closes a question whose alert is gone: withdrawn by its
@@ -661,6 +752,7 @@ var footers = map[string]string{
 	"closed":   "Closed at the terminal (answered or dismissed there). Nothing more is taken here.",
 	"expired":  "Older than 7 days: answer at the terminal or in a2p2 ui.",
 	"answered": "Answered from Slack: ",
+	"pending":  "Answer taken, being sent to the agent: ",
 }
 
 // show edits a closed question's post to say what became of it and
@@ -673,6 +765,9 @@ func (e *Engine) show(ctx context.Context, id string) {
 	}
 	f := footers[q.Closed]
 	if q.Closed == "answered" {
+		if !q.Delivered {
+			f = footers["pending"]
+		}
 		f += cut(escape(q.Answer, false), 200)
 	}
 	if err := e.update(ctx, q.TS, e.questionBlocks(q, f), fallbackQ); err != nil {
@@ -681,7 +776,7 @@ func (e *Engine) show(ctx context.Context, id string) {
 	}
 	e.st.Update(func(s *state.Store) (state.Row, error) {
 		cur := s.Qs[id]
-		if cur.Closed != q.Closed {
+		if cur.Closed != q.Closed || cur.Delivered != q.Delivered {
 			return state.Row{}, nil
 		}
 		cur.Shown = true
@@ -816,9 +911,9 @@ func (e *Engine) allow() (ok, tell bool) {
 
 // onInteraction takes a button tap. It runs before the ack, so it only
 // writes the state; replies and edits come back as functions to run after.
-func (e *Engine) onInteraction(cb slack.InteractionCallback) []func(context.Context) {
+func (e *Engine) onInteraction(cb slack.InteractionCallback) ([]func(context.Context), bool) {
 	if cb.Type != slack.InteractionTypeBlockActions {
-		return nil
+		return nil, true
 	}
 	ch := cb.Channel.ID
 	if ch == "" {
@@ -830,7 +925,7 @@ func (e *Engine) onInteraction(cb slack.InteractionCallback) []func(context.Cont
 	}
 	if !e.installation(cb.APIAppID, cb.Team.ID) || ch != e.dm || cb.User.ID != e.o.Config.Slack.Owner {
 		e.log.Warn("ignored a tap from outside the binding", "user", cb.User.ID, "team", cb.Team.ID, "app", cb.APIAppID)
-		return nil
+		return nil, true
 	}
 	var after []func(context.Context)
 	for _, act := range cb.ActionCallback.BlockActions {
@@ -863,6 +958,13 @@ func (e *Engine) onInteraction(cb slack.InteractionCallback) []func(context.Cont
 				}
 			}
 			if refused != "" {
+				// Keyed by this tap, so a later tap on the same button
+				// (after the rate window, say) is still taken.
+				in.Ref = ref + ":refused:" + cb.ActionTs
+				if _, dup := s.In[in.Ref]; dup {
+					refused = "dup"
+					return state.Row{}, nil
+				}
 				in.State, in.Result = state.Refused, refused
 				return state.Row{In: &in}, nil
 			}
@@ -872,13 +974,14 @@ func (e *Engine) onInteraction(cb slack.InteractionCallback) []func(context.Cont
 			return state.Row{Q: &q, In: &in}, nil
 		})
 		if err != nil {
-			e.log.Error("state", "err", err)
-			continue
+			e.log.Error("state: the tap is not acked", "err", err)
+			return nil, false
 		}
 		switch {
 		case qid != "":
 			e.log.Info("answer queued", "question", short(qid), "by", "button")
-		case refused == "unknown" || refused == "":
+			after = append(after, func(context.Context) {}) // wakes the sender now
+		case refused == "unknown" || refused == "" || refused == "dup":
 		case refused == "rate":
 			if rateTell {
 				after = append(after, func(ctx context.Context) { e.reply(ctx, msgTS, textRate) })
@@ -898,23 +1001,23 @@ func (e *Engine) onInteraction(cb slack.InteractionCallback) []func(context.Cont
 			after = append(after, func(ctx context.Context) { e.show(ctx, id) })
 		}
 	}
-	return after
+	return after, true
 }
 
 // onEvent takes a message event: typed text in a question's thread.
-func (e *Engine) onEvent(ev slackevents.EventsAPIEvent) []func(context.Context) {
+func (e *Engine) onEvent(ev slackevents.EventsAPIEvent) ([]func(context.Context), bool) {
 	if ev.Type != slackevents.CallbackEvent {
-		return nil
+		return nil, true
 	}
 	m, ok := ev.InnerEvent.Data.(*slackevents.MessageEvent)
 	if !ok {
-		return nil
+		return nil, true
 	}
 	if !e.installation(ev.APIAppID, ev.TeamID) {
 		e.log.Warn("ignored an event from another installation", "team", ev.TeamID, "app", ev.APIAppID)
-		return nil
+		return nil, true
 	}
-	return e.typed(ev.TeamID, m.Channel, m.User, m.SubType, botOf(m), m.TimeStamp, m.ThreadTimeStamp, m.Text)
+	return e.typed(ev.TeamID, m.Channel, m.User, m.SubType, botOf(m), m.TimeStamp, m.ThreadTimeStamp, m.Text, false)
 }
 
 func botOf(m *slackevents.MessageEvent) string {
@@ -924,15 +1027,16 @@ func botOf(m *slackevents.MessageEvent) string {
 	return ""
 }
 
-// typed takes one message from the DM, live or from catch-up.
-func (e *Engine) typed(team, ch, user, subtype, botID, ts, threadTS, text string) []func(context.Context) {
+// typed takes one message from the DM, live or from catch-up (history).
+// It reports false when the answer could not be written.
+func (e *Engine) typed(team, ch, user, subtype, botID, ts, threadTS, text string, history bool) ([]func(context.Context), bool) {
 	// Loops: the bridge's own posts by its ids, never by text (3.6).
 	if ch != e.dm || subtype != "" || botID != "" || user == e.botUser {
-		return nil
+		return nil, true
 	}
 	if user != e.o.Config.Slack.Owner {
 		e.log.Warn("ignored a message from another user", "user", user)
-		return nil
+		return nil, true
 	}
 	ref := fmt.Sprintf("slack:%s:%s:%s:answer", team, ch, ts)
 	text = unescapeSlack(text)
@@ -974,8 +1078,8 @@ func (e *Engine) typed(team, ch, user, subtype, botID, ts, threadTS, text string
 				refused, rateTell = "rate", tell
 			}
 		}
-		if found && ts > q.Checkpoint {
-			q.Checkpoint = ts
+		if history && found && ts > q.Checkpoint {
+			q.Checkpoint = ts // live traffic never moves it past unread history
 		}
 		if refused != "" {
 			in.State, in.Result = state.Refused, refused
@@ -992,18 +1096,18 @@ func (e *Engine) typed(team, ch, user, subtype, botID, ts, threadTS, text string
 		return state.Row{Q: &q, In: &in}, nil
 	})
 	if err != nil {
-		e.log.Error("state", "err", err)
-		return nil
+		e.log.Error("state: the message is not acked", "err", err)
+		return nil, false
 	}
 	if qid != "" {
 		e.log.Info("answer queued", "question", short(qid), "by", "thread")
-		return []func(context.Context){func(context.Context) {}}
+		return []func(context.Context){func(context.Context) {}}, true
 	}
 	var line string
 	where := threadTS
 	switch refused {
 	case "":
-		return nil
+		return nil, true
 	case "only_answers":
 		e.mu.Lock()
 		tell := e.now().Sub(e.onlySaid) >= time.Minute
@@ -1012,7 +1116,7 @@ func (e *Engine) typed(team, ch, user, subtype, botID, ts, threadTS, text string
 		}
 		e.mu.Unlock()
 		if !tell {
-			return nil
+			return nil, true
 		}
 		line, where = textOnlyAnswers, ""
 	case "notice":
@@ -1023,16 +1127,16 @@ func (e *Engine) typed(team, ch, user, subtype, botID, ts, threadTS, text string
 		line = textInvite
 	case "rate":
 		if !rateTell {
-			return nil
+			return nil, true
 		}
 		line = textRate
 	case "empty":
-		return nil
+		return nil, true
 	default:
 		line = "This question is " + map[string]string{"answered": "already answered", "closed": "closed at the terminal",
 			"withdrawn": "withdrawn", "expired": "older than 7 days"}[refused] + ": nothing was sent."
 	}
-	return []func(context.Context){func(ctx context.Context) { e.reply(ctx, where, line) }}
+	return []func(context.Context){func(ctx context.Context) { e.reply(ctx, where, line) }}, true
 }
 
 // unescapeSlack turns Slack's escaped text back into what was typed.
@@ -1079,7 +1183,8 @@ func (e *Engine) catchUp(ctx context.Context) {
 				if m.Timestamp == q.TS {
 					continue
 				}
-				after = append(after, e.typed(e.o.Config.Slack.TeamID, e.dm, m.User, m.SubType, m.BotID, m.Timestamp, q.TS, m.Text)...)
+				fs, _ := e.typed(e.o.Config.Slack.TeamID, e.dm, m.User, m.SubType, m.BotID, m.Timestamp, q.TS, m.Text, true)
+				after = append(after, fs...)
 			}
 			if !more || cursor == "" {
 				break
@@ -1134,6 +1239,7 @@ func (e *Engine) sendQueued(ctx context.Context) {
 			in.State, in.Result = state.Failed, "older than the replay horizon"
 			e.st.Put(state.Row{In: &in})
 			e.log.Error("a queued answer is older than 29 days and was not sent", "question", short(in.Question))
+			e.reopen(ctx, in, &a2p2.Error{Code: "too_old"})
 			continue
 		}
 		resp, err := e.a.Send(ctx, a2p2.SendReq{Agent: e.agent, Text: in.Text, ReplyTo: in.Question,
@@ -1150,7 +1256,14 @@ func (e *Engine) sendQueued(ctx context.Context) {
 			continue
 		}
 		in.State, in.Result = state.Done, resp.ID
-		e.st.Put(state.Row{In: &in})
+		e.st.Update(func(s *state.Store) (state.Row, error) {
+			q := s.Qs[in.Question]
+			if q.Closed != "answered" {
+				return state.Row{In: &in}, nil
+			}
+			q.Delivered, q.Shown = true, false
+			return state.Row{Q: &q, In: &in}, nil
+		})
 		e.log.Info("answer sent", "question", short(in.Question), "message", short(resp.ID), "already", resp.Already)
 		e.show(ctx, in.Question)
 	}
@@ -1173,6 +1286,9 @@ func (e *Engine) reopen(ctx context.Context, in state.Inbound, why error) {
 		}
 		q.Version, q.Text, q.Choices = entry.Version, entry.Text, entry.Choices
 		q.Answered, q.Answer, q.Closed, q.Shown, q.Nonce = false, "", "", false, nonce()
+		if hasInvite(q.Text) || hasInvite(strings.Join(q.Choices, "\n")) { // B10, as at the first post
+			q.Full, q.Text, q.Choices, q.Nonce = false, "", nil, ""
+		}
 		return state.Row{Q: &q}, nil
 	})
 	line := "Your answer was not sent: the question changed. Read it again above and answer."

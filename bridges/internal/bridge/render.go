@@ -82,7 +82,7 @@ func plain(s string) *slack.TextBlockObject {
 
 // inviteToken matches an a2p2 invite token, which the bridge never relays
 // (B10). Short codes are not matched.
-var inviteToken = regexp.MustCompile(`a2p2:[A-Za-z0-9_+/=-]{16,}`)
+var inviteToken = regexp.MustCompile(`(?i)a2p2:[A-Za-z0-9_+/=-]{16,}`)
 
 func hasInvite(s string) bool { return inviteToken.MatchString(s) }
 
