@@ -11,6 +11,7 @@ package main
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,6 +21,8 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/daemon"
+	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/peer"
 )
@@ -28,11 +31,25 @@ import (
 type addrCheckOut struct {
 	Invite bool             `json:"invite,omitempty"`
 	Addrs  []node.AddrCheck `json:"addrs"`
-	Advice string           `json:"advice"`
+	// Links are the invite's link URLs: each sent one fixed hello only
+	// with --link (Tried), otherwise listed only.
+	Links  []linkCheck `json:"links,omitempty"`
+	Advice string      `json:"advice"`
+}
+
+// linkCheck is one link URL of an invite and, with --link, its hello.
+type linkCheck struct {
+	URL   string `json:"url"`
+	Tried bool   `json:"tried"`
+	// Reached: a signed answer from the invite's key; MS its round trip.
+	Reached bool   `json:"reached,omitempty"`
+	MS      int64  `json:"ms,omitempty"`
+	Error   string `json:"error,omitempty"`
 }
 
 func netCheck(c *cmd, args []string) error {
 	invite := c.fs.Bool("invite", false, "check the addresses and key of an invite (token as argument or on stdin)")
+	link := c.fs.Bool("link", false, "with --invite: also send one fixed hello to each of its HTTPS addresses")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil {
 		return errUsage
 	}
@@ -62,11 +79,13 @@ func netCheck(c *cmd, args []string) error {
 			}
 			return nil
 		}
-		return addrCheck(c, tok.Addrs, want, true)
+		return addrCheckLinks(c, tok, want, *link)
+	case *link:
+		return usagef("a2p2 net check --invite --link [TOKEN]")
 	case len(rest) == 1:
 		return addrCheck(c, rest, nil, false)
 	case len(rest) > 1:
-		return usagef("a2p2 net check [HOST:PORT | --invite [TOKEN]]")
+		return usagef("a2p2 net check [HOST:PORT | --invite [--link] [TOKEN]]")
 	}
 	var nc node.NetCheck
 	return c.call("net/check", nil, &nc, func() { printNetCheck(nc) })
@@ -74,16 +93,75 @@ func netCheck(c *cmd, args []string) error {
 
 // addrCheck tries each address as a throwaway key.
 func addrCheck(c *cmd, addrs []string, want func(string) error, invite bool) error {
+	return addrCheckWith(c, addrs, want, addrCheckOut{Invite: invite}, func(context.Context, *peer.ProxyDialer) {})
+}
+
+// addrCheckLinks is the --invite form: the pinned addresses, then the
+// link URLs, listed, and with link each sent one fixed hello (D81; the
+// hello has no field the invite chooses). Nothing else is sent to them.
+func addrCheckLinks(c *cmd, tok core.Token, want func(string) error, link bool) error {
+	out := addrCheckOut{Invite: true}
+	for _, u := range tok.Links {
+		out.Links = append(out.Links, linkCheck{URL: u})
+	}
+	return addrCheckWith(c, tok.Addrs, want, out, func(ctx context.Context, proxy *peer.ProxyDialer) {
+		if !link || len(out.Links) == 0 {
+			return
+		}
+		key, err := core.GenerateKey()
+		if err != nil {
+			return
+		}
+		lc := peer.NewILinkClient(&peer.Identity{Key: key})
+		lc.Proxy = proxy
+		defer lc.Close()
+		admin := hex.EncodeToString(tok.Fingerprint[:])
+		for i := range out.Links {
+			l := &out.Links[i]
+			rtt, err := lc.Hello(ctx, admin, l.URL)
+			l.Tried, l.MS = true, rtt.Milliseconds()
+			if err != nil {
+				l.Error = err.Error()
+			} else {
+				l.Reached = true
+			}
+		}
+	})
+}
+
+// checkProxy is the proxy of the running daemon's decision, with its
+// credentials, for the checks this process makes: they go where the
+// daemon's dials would. None when no daemon runs.
+func checkProxy(c *cmd) *peer.ProxyDialer {
+	cl, ok := c.cl, c.cl != nil
+	if !ok {
+		cl, ok = daemon.Running(c.ctx, c.home)
+	}
+	var st localapi.Status
+	if !ok || cl.Call(c.ctx, "status", localapi.StatusReq{}, &st) != nil || st.Network.Proxy == "" {
+		return nil
+	}
+	p, err := daemon.DecisionProxy(c.home, node.Network{State: st.Network.State, Proxy: st.Network.Proxy, NoProxy: st.Network.NoProxy})
+	if err != nil {
+		return nil
+	}
+	return p
+}
+
+// addrCheckWith tries each address as a throwaway key, then runs more,
+// and prints out.
+func addrCheckWith(c *cmd, addrs []string, want func(string) error, out addrCheckOut, more func(context.Context, *peer.ProxyDialer)) error {
 	p, err := peer.NewThrowawayProber()
 	if err != nil {
 		return err
 	}
+	p.Proxy = checkProxy(c)
 	ctx, cancel := context.WithTimeout(c.ctx, 30*time.Second)
 	defer cancel()
-	out := addrCheckOut{Invite: invite}
 	for _, a := range addrs {
 		out.Addrs = append(out.Addrs, p.ProbeWith(ctx, a, want))
 	}
+	more(ctx, p.Proxy)
 	out.Advice = addrAdvice(out)
 	if *c.json {
 		b, _ := json.Marshal(out)
@@ -94,6 +172,17 @@ func addrCheck(c *cmd, addrs []string, want func(string) error, invite bool) err
 		fmt.Println(addrLine(r))
 		if r.Node != "" {
 			fmt.Println("    key", node.EscapeDisplay(node.Fingerprint(r.Node)))
+		}
+	}
+	// From the invite another person wrote: escaped.
+	for _, l := range out.Links {
+		switch {
+		case !l.Tried:
+			fmt.Printf("  %-28s HTTPS address, not contacted (--link sends it one fixed hello)\n", node.EscapeDisplay(l.URL))
+		case l.Reached:
+			fmt.Printf("  %-28s HTTPS address: the invite's key answered in %d ms\n", node.EscapeDisplay(l.URL), l.MS)
+		default:
+			fmt.Printf("  %-28s HTTPS address: %s\n", node.EscapeDisplay(l.URL), node.EscapeDisplay(l.Error))
 		}
 	}
 	fmt.Println(out.Advice) // its address is escaped (addrAdvice)
@@ -216,6 +305,9 @@ func printNetCheck(nc node.NetCheck) {
 		fmt.Printf("network    on, but not listening: %s\n", esc(nc.Fault))
 	case nc.State == node.NetworkOutbound:
 		fmt.Println("network    outbound only, listening on nothing")
+		for _, l := range decisionLines(localapi.Network{Proxy: nc.Proxy, NoProxy: nc.NoProxy, Link: nc.Link, LinkOnly: nc.LinkOnly}) {
+			fmt.Println("           " + l)
+		}
 	default:
 		fmt.Println("network    off: nothing was tried")
 	}
@@ -247,6 +339,9 @@ func printNetCheck(nc node.NetCheck) {
 			}
 			for _, a := range m.Addrs {
 				fmt.Println("  " + addrLine(a))
+			}
+			for _, l := range peerLinkLines(localapi.TransportOf(m.Transport), m.Links, m.Offered) {
+				fmt.Println("    " + l)
 			}
 		}
 	}

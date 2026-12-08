@@ -83,6 +83,16 @@ type SurfaceOpts struct {
 	// is advertised only once a member has reached it, and which no member
 	// can reach before a first invite has been used (DESIGN 11).
 	InviteExtra func() []string
+	// SaveProxyCredentials, if set, keeps a networking decision's proxy
+	// credentials outside the decision (the daemon's proxy-credentials
+	// file, mode 0600); "" removes them. Nil: credentials are refused.
+	SaveProxyCredentials func(string) error
+	// ProxyAuth: this run's proxy has credentials (status says so, never
+	// what they are).
+	ProxyAuth bool
+	// Transports, if set, is each peer's transport and reachability (the
+	// daemon's peer.Chooser), for status, net check and network alerts.
+	Transports TransportView
 }
 
 // MaybeRemovedAfter is how long every other member of a room must have
@@ -114,6 +124,10 @@ type Surface struct {
 	notAdv  []string
 	links   []string // this machine's link URLs, for its invites
 	extra   func() []string
+	// saveCreds, proxyAuth and transports: SurfaceOpts'.
+	saveCreds  func(string) error
+	proxyAuth  bool
+	transports TransportView
 	// waiting, if set (tests), is called each time Inbox starts to wait:
 	// a readiness barrier.
 	waiting func()
@@ -132,7 +146,8 @@ type Surface struct {
 func OpenSurface(ctx context.Context, m *Machine, r *Rooms, o SurfaceOpts) (*Surface, error) {
 	s := &Surface{m: m, r: r, j: o.Joiner, book: o.Book, name: o.Name, addrs: o.Addrs, local: localRoomID(m.ID),
 		net: o.Network, fault: o.NetworkFault, onNet: o.OnNetwork, notMb: o.NotMember,
-		probe: o.Probe, reach: o.Reach, resolve: o.Resolve, mapping: o.Mapping, notAdv: o.NotAdvertised, extra: o.InviteExtra, links: ownLinks(o.Links)}
+		probe: o.Probe, reach: o.Reach, resolve: o.Resolve, mapping: o.Mapping, notAdv: o.NotAdvertised, extra: o.InviteExtra, links: ownLinks(o.Links),
+		saveCreds: o.SaveProxyCredentials, proxyAuth: o.ProxyAuth, transports: o.Transports}
 	if s.fault == nil {
 		s.fault = func() string { return "" }
 	}
@@ -497,6 +512,12 @@ const NotCaughtUpWarning = "This machine has not checked the room's log with ano
 // nothing of them goes into the address book until the person accepts
 // (JoinAccept), so a preview left there leaves nothing behind.
 func (s *Surface) JoinPreview(ctx context.Context, token string) (Preview, error) {
+	return s.JoinPreviewWith(ctx, token, false)
+}
+
+// JoinPreviewWith is JoinPreview; links: the person was shown the
+// invite's link URLs and agreed to their use (Joiner.JoinPreviewWith).
+func (s *Surface) JoinPreviewWith(ctx context.Context, token string, links bool) (Preview, error) {
 	if s.j == nil {
 		return Preview{}, userErr("joining is not available")
 	}
@@ -506,13 +527,18 @@ func (s *Surface) JoinPreview(ctx context.Context, token string) (Preview, error
 	if _, err := core.DecodeToken(token); err != nil {
 		return Preview{}, userErr("not an invite: %v", err)
 	}
-	return s.j.JoinPreview(ctx, token)
+	return s.j.JoinPreviewWith(ctx, token, links)
 }
 
 // JoinAccept accepts the preview with id preview of the invite in token,
 // approved at this machine (the CLI asks at a terminal; nothing proves who
 // answered), and waits up to wait for the outcome.
 func (s *Surface) JoinAccept(ctx context.Context, token, preview string, wait time.Duration) (JoinOutcome, error) {
+	return s.JoinAcceptWith(ctx, token, preview, wait, false)
+}
+
+// JoinAcceptWith is JoinAccept; links as the preview was given them.
+func (s *Surface) JoinAcceptWith(ctx context.Context, token, preview string, wait time.Duration, links bool) (JoinOutcome, error) {
 	if s.j == nil {
 		return JoinOutcome{}, userErr("joining is not available")
 	}
@@ -522,7 +548,7 @@ func (s *Surface) JoinAccept(ctx context.Context, token, preview string, wait ti
 	if err := s.dials(); err != nil {
 		return JoinOutcome{}, err
 	}
-	o, err := s.j.JoinAccept(ctx, token, preview, min(wait, MaxWait))
+	o, err := s.j.JoinAcceptWith(ctx, token, preview, min(wait, MaxWait), links)
 	// The invite's addresses are dialled as given from the moment the
 	// person accepted it, which recorded the join, so that the room is
 	// pulled as soon as it is held; also when the outcome is not known yet.
@@ -1763,6 +1789,14 @@ type PeerView struct {
 	// LastHeard is when it last showed what it holds (the observed
 	// table); zero if never in this run of its history.
 	LastHeard time.Time
+	// Links are its link URLs a person gave (link_peers, an accepted
+	// invite); Offered those it or another member listed, held and never
+	// dialled until a person adds one to link_peers (D81).
+	Links   []string
+	Offered []string
+	// Transport is its transport and reachability; nil when this run
+	// keeps none.
+	Transport *PeerTransport
 }
 
 // StatusView is the machine at a glance: what whoami and peers show.
@@ -1785,6 +1819,8 @@ type StatusView struct {
 	Network Network
 	Decided Network
 	Fault   string
+	// ProxyAuth: this run's proxy has credentials (never shown).
+	ProxyAuth bool
 	// Writers is, per room id, the agents of current members seen writing
 	// messages there, newest first: whom an agent can address.
 	Writers map[string][]WriterView
@@ -1878,7 +1914,7 @@ func (s *Surface) Status(ctx context.Context) (StatusView, error) {
 		return StatusView{}, err
 	}
 	return StatusView{Node: s.m.ID, Name: s.name, Human: ids.agent(HumanLabel, s.m.ID), Shared: ids.shared, Local: s.local, Rooms: rooms, Agents: agents,
-		Peers: peers, Waiting: waiting, Network: s.net, Decided: decided, Fault: s.fault(), Writers: writers,
+		Peers: peers, Waiting: waiting, Network: s.net, Decided: decided, Fault: s.fault(), ProxyAuth: s.proxyAuth, Writers: writers,
 		Levels: levels, Reach: s.ReachNow(), Mapping: s.MappingNow(), Files: files, RoomFiles: roomFiles,
 		Quarantined: s.r.Quarantined()}, nil
 }
@@ -1945,6 +1981,11 @@ func (s *Surface) peers(ctx context.Context, rooms []RoomInfo) ([]PeerView, erro
 					p = &PeerView{Node: m.Node, Name: m.Name}
 					if s.book != nil {
 						p.Addrs, p.Held = s.book.Addrs(m.Node), s.book.Held(m.Node)
+						p.Links, p.Offered = s.book.LinkURLs(m.Node), s.book.OfferedLinks(m.Node)
+					}
+					if s.transports != nil && s.net.State != NetworkOff {
+						t := s.transports.Status(m.Node)
+						p.Transport = &t
 					}
 					byNode[m.Node] = p
 					order = append(order, m.Node)
@@ -1989,11 +2030,17 @@ func (s *Surface) Alerts(ctx context.Context, wait time.Duration) ([]Alert, erro
 					as = append(as, Alert{Kind: AlertRemoved, Room: r.ID, Text: "room " + Isolate(EscapeDisplay(r.Label)) + ": " + MaybeRemovedText})
 				}
 			}
+			as = append(as, s.transportAlerts(rs)...)
 		} else {
 			return nil, err
 		}
 		if f := s.fault(); f != "" && s.net.State == NetworkOn {
 			as = append(as, Alert{Kind: AlertNetwork, Text: "networking is on, " + f})
+		}
+		if a, ok, err := s.decisionAlert(ctx); err != nil {
+			return nil, err
+		} else if ok {
+			as = append(as, a)
 		}
 		qs, err := s.Questions(ctx)
 		if err != nil {

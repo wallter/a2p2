@@ -65,6 +65,33 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- **An HTTP proxy for peer dials (D80).** `a2p2 net on --outbound-only
+  --proxy http://host:port` (or `--proxy env`, which reads `HTTPS_PROXY`
+  and `NO_PROXY` from your terminal) sends pulls, file transfers, joins
+  and `net check` probes through the proxy with `CONNECT`; the pinned TLS
+  runs inside, so the proxy sees addresses and sizes, never content. The
+  prompt shows the proxy's host and port, whether it has credentials and
+  the `NO_PROXY` list; credentials are kept in `proxy-credentials` in the
+  home (mode 0600) and never shown or logged. `https://` and SOCKS proxies
+  are refused, and so is a proxy on a machine that listens. The daemon
+  never takes a proxy from its environment.
+- **The inspectable link, for networks that inspect all TLS (D81).**
+  `a2p2 net on --outbound-only --link` lets this machine reach a member at
+  an HTTPS address a person gave (an invite, after `a2p2 join` names the
+  address and you type `yes`, or `link_peers` in `config.json`) when all
+  its direct addresses fail; `--link-only` uses only that address. The
+  network's operator can read what goes over it, which the prompt says;
+  every message is signed, so it cannot be forged, changed or replayed.
+  `status` and `net check` show each member's transport (`pinned`,
+  `link`, `link (fallback)`) apart from its last verified answer and
+  current failure, the HTTPS addresses you gave and those a member
+  offered (shown, not dialled). `net check --invite` lists an invite's
+  HTTPS addresses; `--link` sends each one fixed `hello`.
+- **Network alerts for the proxy and the link.** For 24 hours after a
+  decision that changes the proxy or the link; for the whole time a member
+  is reached over its HTTPS address because its direct ones fail; and,
+  in every mode, when a member you can dial has gone 10 minutes without a
+  verified answer.
 - **`status` shows when each local agent was last active.** A call that
   names an agent (a tool, or the CLI acting as it) records the time, at
   most once a minute per agent, so a lead can tell a working label from

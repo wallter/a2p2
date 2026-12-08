@@ -40,6 +40,14 @@ func newDaemonForCLIWith(t *testing.T, wrap func(http.Handler) http.Handler) *da
 // newDaemonForCLIInfo is newDaemonForCLIWith whose local API reports info.
 func newDaemonForCLIInfo(t *testing.T, wrap func(http.Handler) http.Handler, info localapi.Info) *daemonForCLI {
 	t.Helper()
+	return newDaemonForCLISurface(t, wrap, info, nil)
+}
+
+// newDaemonForCLISurface is newDaemonForCLIInfo whose surface options
+// opts changes (with the machine's rooms, for a joiner).
+func newDaemonForCLISurface(t *testing.T, wrap func(http.Handler) http.Handler, info localapi.Info,
+	opts func(*node.Rooms, *node.SurfaceOpts)) *daemonForCLI {
+	t.Helper()
 	ctx := context.Background()
 	st, err := store.Open(filepath.Join(t.TempDir(), "a2p2.db"))
 	if err != nil {
@@ -54,7 +62,11 @@ func newDaemonForCLIInfo(t *testing.T, wrap func(http.Handler) http.Handler, inf
 	if err := node.NewFiles(rooms, nil, node.FilesOpts{}).Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	s, err := node.OpenSurface(ctx, m, rooms, node.SurfaceOpts{Name: "m"})
+	so := node.SurfaceOpts{Name: "m"}
+	if opts != nil {
+		opts(rooms, &so)
+	}
+	s, err := node.OpenSurface(ctx, m, rooms, so)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,6 +134,8 @@ func (d *daemonForCLI) run(t *testing.T, atTerminal bool, answers string, name s
 		err = history(c, args)
 	case "net":
 		err = netCmd(c, args)
+	case "join":
+		err = join(c, args)
 	case "ui":
 		err = uiCmd(c, args)
 	default:

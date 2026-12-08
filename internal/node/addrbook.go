@@ -36,6 +36,7 @@ package node
 
 import (
 	"context"
+	"net/netip"
 	"slices"
 	"sync"
 	"time"
@@ -71,7 +72,37 @@ type AddrBook struct {
 	// cfg is config.json link_peers: node id to the URL a person gave. It
 	// is not part of the entries, so Keep does not drop it.
 	cfg map[string]string
+	// proxied says whether a dial to an address goes through the proxy a
+	// person named (peer.ProxyDialer.Applies); nil: no proxy. A name
+	// another machine gave is then never dialled (the proxy would resolve
+	// it, out of reach of the address rule).
+	proxied func(addr string) bool
 }
+
+// SetProxied tells the book which dials go through a proxy (nil: none),
+// so that a name another machine gave, which is then skipped and never
+// dialled, does not count for or against PinnedFailing. Call before use.
+func (b *AddrBook) SetProxied(f func(addr string) bool) {
+	b.mu.Lock()
+	b.proxied = f
+	b.mu.Unlock()
+}
+
+// proxySkips: addr of node is a name another machine gave and a proxy
+// applies to it, so it is not dialled (peer.PullClient.proxyRefuses).
+func (b *AddrBook) proxySkips(node, addr string) bool {
+	if b.proxied == nil || !b.proxied(addr) {
+		return false
+	}
+	if _, err := netip.ParseAddrPort(addr); err == nil {
+		return false
+	}
+	e := b.m[node]
+	return e == nil || !e.given[addr]
+}
+
+// ProxySkipText is why a held name is not dialled under a proxy.
+const ProxySkipText = "a name another machine gave, not dialled through the proxy (the proxy would look it up)"
 
 // LinkBook is what the link client reads of the address book (L4, in
 // peer): a person's link URLs for a peer, and whether pinned dialling to
@@ -86,7 +117,9 @@ type LinkBook interface {
 	// never verified, has failed since it last worked; since is the
 	// earliest first failure among them. Only what Failed records counts
 	// (transport failures); an authenticated refusal or an attempt a dial
-	// budget skipped never reaches it. Link URLs never count.
+	// budget skipped never reaches it. Link URLs never count, nor does a
+	// name another machine gave while a proxy applies to it (SetProxied):
+	// it is skipped, never dialled.
 	PinnedFailing(peer string) (since time.Time, failing bool)
 }
 
@@ -292,6 +325,8 @@ func (b *AddrBook) Held(node string) []HeldAddr {
 	for _, a := range e.addrs {
 		if _, why := b.rule(node, a.Addr); why != "" {
 			out = append(out, HeldAddr{Addr: a.Addr, Why: why})
+		} else if b.proxySkips(node, a.Addr) {
+			out = append(out, HeldAddr{Addr: a.Addr, Why: ProxySkipText})
 		}
 	}
 	return out
@@ -718,6 +753,9 @@ func (b *AddrBook) PinnedFailing(node string) (since time.Time, failing bool) {
 	for _, a := range e.addrs {
 		if _, why := b.rule(node, a.Addr); why != "" {
 			continue // held, never dialled, so it never fails
+		}
+		if b.proxySkips(node, a.Addr) {
+			continue // skipped under the proxy: never dialled, never a failure
 		}
 		if a.Fails == 0 {
 			return time.Time{}, false

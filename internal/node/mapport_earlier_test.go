@@ -37,7 +37,7 @@ func TestPortMappingAnEarlierVersionRecordedIsNotAppliedUntilDecidedAgain(t *tes
 		t.Fatalf("mapping shown as asked for: %+v", m)
 	}
 	clock = clock.Add(time.Second)
-	if _, err := s.SetNetwork(ctx, Network{State: NetworkOn, Listen: "0.0.0.0:7423", MapPort: true}); err != nil {
+	if _, err := s.SetNetwork(ctx, Network{State: NetworkOn, Listen: "0.0.0.0:7423", MapPort: true}, ""); err != nil {
 		t.Fatal(err)
 	}
 	n, err := LoadNetwork(ctx, a.st)
@@ -49,7 +49,7 @@ func TestPortMappingAnEarlierVersionRecordedIsNotAppliedUntilDecidedAgain(t *tes
 		t.Fatalf("recorded role %q %v", q.Role, err)
 	}
 	clock = clock.Add(time.Second)
-	if _, err := s.SetNetwork(ctx, Network{State: NetworkOn, Listen: "0.0.0.0:7423"}); err != nil {
+	if _, err := s.SetNetwork(ctx, Network{State: NetworkOn, Listen: "0.0.0.0:7423"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	if n, _ := LoadNetwork(ctx, a.st); n.MapPort || n.MapPortEarlier {

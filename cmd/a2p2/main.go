@@ -741,6 +741,9 @@ func status(c *cmd) error {
 			}
 		case st.Network.State == "outbound":
 			fmt.Println("network  outbound only, accepts no incoming connections")
+			for _, l := range decisionLines(st.Network) {
+				fmt.Println("         " + l)
+			}
 		default:
 			fmt.Println("network  off, this machine only. To connect to other machines, run a2p2 net on.")
 		}
@@ -822,6 +825,9 @@ func status(c *cmd) error {
 				fmt.Printf("  %-16s %s  %s  %s\n", node.EscapeDisplay(p.Name), short(p.Node), escapeAll(p.Addrs, ","), heard)
 				if h := heldText(p.Held); h != "" {
 					fmt.Println("    " + h)
+				}
+				for _, l := range peerLinkLines(p.Transport, p.Links, p.Offered) {
+					fmt.Println("    " + l)
 				}
 			}
 		}
@@ -914,7 +920,10 @@ func join(c *cmd, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := cl.Call(c.ctx, "room/join", localapi.JoinReq{Token: token}, &pv); err != nil {
+	// The invite's link URLs are named, and agreed to, before anything is
+	// dialled (D81): without a yes they are left out of the join.
+	links := joinLinks(c, cl, token)
+	if err := cl.Call(c.ctx, "room/join", localapi.JoinReq{Token: token, Links: links}, &pv); err != nil {
 		return err
 	}
 	fmt.Fprintln(os.Stderr, previewText(pv))
@@ -927,7 +936,7 @@ func join(c *cmd, args []string) error {
 	if ask("Join on these terms? Type yes: ") != "yes" {
 		return errors.New("not joined")
 	}
-	req := localapi.AcceptReq{Token: token, Preview: pv.Preview}
+	req := localapi.AcceptReq{Token: token, Preview: pv.Preview, Links: links}
 	if !*noWait {
 		req.WaitMS = 60000
 		fmt.Fprintln(os.Stderr, "Waiting for approval. Run a2p2 confirm on the admin machine to review the request.")
@@ -1303,7 +1312,15 @@ func printAlert(w io.Writer, a localapi.Alert) {
 		fmt.Fprintf(w, "Question %s in room %s\n  %s\n  Answer with a2p2 send --room %s --reply-to %s TEXT\n",
 			a.ID, a.Room, strings.ReplaceAll(a.Text, "\n", "\n    "), a.Room, a.ID)
 	case node.AlertNetwork:
-		fmt.Fprintf(w, "Networking\n  %s\n  Choose another address with a2p2 net on ADDR, or run a2p2 net off\n", a.Text)
+		// The text can quote peers' names and errors: escaped as one line.
+		switch {
+		case a.Node != "":
+			fmt.Fprintf(w, "Networking\n  %s\n  a2p2 status shows each machine's transport; a2p2 net check tries them now\n", node.EscapeDisplay(a.Text))
+		case a.ID != "":
+			fmt.Fprintf(w, "Networking\n  %s\n  If you did not take this decision, run a2p2 net on --outbound-only (or a2p2 net off) at a terminal\n", node.EscapeDisplay(a.Text))
+		default:
+			fmt.Fprintf(w, "Networking\n  %s\n  Choose another address with a2p2 net on ADDR, or run a2p2 net off\n", a.Text)
+		}
 	case node.AlertRemoved:
 		fmt.Fprintf(w, "Room %s\n  %s\n", a.Room, approvalText(a.Text, "    "))
 	default:
@@ -1325,13 +1342,25 @@ func netCmd(c *cmd, args []string) error {
 	}
 	outbound := c.fs.Bool("outbound-only", false, "connect out only; listen on nothing")
 	mapPort := c.fs.Bool("map-port", false, "also ask the router to forward the listening port")
+	proxyArg := c.fs.String("proxy", "", "with --outbound-only: env (this terminal's HTTPS_PROXY and NO_PROXY), http://host:port, or none")
+	link := c.fs.Bool("link", false, "with --outbound-only: also use members' HTTPS addresses a person gave, readable by the network's operator")
+	linkOnly := c.fs.Bool("link-only", false, "with --outbound-only: reach members with such an address only there")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil {
 		return errUsage
 	}
 	rest := c.fs.Args()
+	extra := (*proxyArg != "" && *proxyArg != "none") || *link || *linkOnly
 	if len(rest) == 0 || (rest[0] != "on" && rest[0] != "off") || len(rest) > 2 ||
-		rest[0] == "off" && (len(rest) > 1 || *outbound || *mapPort) || *outbound && (len(rest) > 1 || *mapPort) {
-		return usagef("a2p2 net on [ADDR] [--map-port] | net on --outbound-only | net off")
+		rest[0] == "off" && (len(rest) > 1 || *outbound || *mapPort || extra) || *outbound && (len(rest) > 1 || *mapPort) {
+		return usagef(netUsage)
+	}
+	if extra && !*outbound {
+		return usagef("--proxy, --link and --link-only are for a machine that connects out only, since a machine " +
+			"that listens answers members at their own addresses: " + netUsage)
+	}
+	px, err := resolveProxy(*proxyArg, os.Getenv)
+	if err != nil {
+		return err
 	}
 	if !terminal() {
 		return errors.New("run this networking command in a terminal to review and apply it")
@@ -1344,6 +1373,8 @@ func netCmd(c *cmd, args []string) error {
 	switch {
 	case rest[0] == "on" && *outbound:
 		req.State = "outbound"
+		req.Proxy, req.NoProxy, req.ProxyCredentials = px.url, px.noProxy, px.creds
+		req.Link, req.LinkOnly = *link || *linkOnly, *linkOnly
 	case rest[0] == "on":
 		req.State = "on"
 		cfg, err := daemon.LoadConfig(c.home)
@@ -1380,6 +1411,9 @@ func netCmd(c *cmd, args []string) error {
 		req.MapPort = true
 		fmt.Fprintln(os.Stderr, node.MapPortText)
 	}
+	for _, l := range netExtraText(px, req.Link, req.LinkOnly) {
+		fmt.Fprintln(os.Stderr, l)
+	}
 	// Port mapping an earlier version recorded is not applied (D68): say
 	// what this decision does with it. Only a running daemon is asked;
 	// none is started before the person says yes.
@@ -1406,7 +1440,7 @@ func netCmd(c *cmd, args []string) error {
 	if ask("Apply this? Type yes: ") != "yes" {
 		return errors.New("nothing changed")
 	}
-	cl, err := c.client()
+	cl, err = c.client()
 	if err != nil {
 		return err
 	}

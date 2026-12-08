@@ -2157,8 +2157,10 @@ user info, query, fragment or comma; at most 255 bytes. `http://` is
 accepted only to a loopback address (tests).
 
 A link URL is dialled only if a person gave it: an invite the person
-accepted (after the join prompt names it), or `config.json`
-`link_peers`, an object from node id to URL. A token may carry up to 2
+accepted, after the join prompt named the URL and the person typed
+`yes` (without that the join leaves its link URLs out), or `config.json`
+`link_peers`, an object from node id to URL. `net check --invite` sends
+an invite's link URLs one `hello` each only with `--link`. A token may carry up to 2
 link URLs among its at most 8 addresses. A member's `link_advertise`
 URL travels in its `addrs` and its invites; a link URL received in
 `addrs` or `peers` is held, shown by `status` and `net check`, and never

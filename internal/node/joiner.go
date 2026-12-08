@@ -300,9 +300,22 @@ func fingerprintCheck(tok core.Token, got *string) func(string) error {
 // and is still waiting on may be previewed again, but only on the terms
 // approved (ErrTermsChanged). A refusal is a *JoinRefused.
 func (j *Joiner) JoinPreview(ctx context.Context, token string) (Preview, error) {
+	return j.JoinPreviewWith(ctx, token, false)
+}
+
+// JoinPreviewWith is JoinPreview; links: a person here was shown the
+// token's link URLs and agreed that they may be dialled (the CLI names
+// them and asks before the preview). Without it they are left out of
+// this join altogether: not dialled, not recorded, not given to the
+// address book. They are dialled only under a link decision (the
+// transport's).
+func (j *Joiner) JoinPreviewWith(ctx context.Context, token string, links bool) (Preview, error) {
 	tok, err := core.DecodeToken(token)
 	if err != nil {
 		return Preview{}, userErr("bad invite token: %v", err)
+	}
+	if !links {
+		tok.Links = nil
 	}
 	if j.o.Name == "" || !core.ValidLabel(j.o.Name) {
 		return Preview{}, userErr("this machine needs a valid name to join")
@@ -317,7 +330,7 @@ func (j *Joiner) JoinPreview(ctx context.Context, token string) (Preview, error)
 	}
 	recorded := err == nil
 	var server string
-	rp, a, err := j.call(ctx, tok.Addrs, fingerprintCheck(tok, &server), JoinRequest{Op: JoinOpen, Invite: h, Proof: j.proof(tok)})
+	rp, a, err := j.call(joinCtx(ctx, tok), joinAddrs(tok), fingerprintCheck(tok, &server), JoinRequest{Op: JoinOpen, Invite: h, Proof: j.proof(tok)})
 	if err != nil {
 		return Preview{}, err
 	}
@@ -346,6 +359,31 @@ func (j *Joiner) JoinPreview(ctx context.Context, token string) (Preview, error)
 	j.previews[h] = &previewed{tok: tok, preview: p, gen: gen}
 	j.mu.Unlock()
 	return p, nil
+}
+
+// joinAddrs are the addresses a join with tok dials: its pinned ones, then
+// the link URLs a person approved (tok.Links is empty otherwise).
+func joinAddrs(tok core.Token) []string { return slices.Concat(tok.Addrs, tok.Links) }
+
+// joinCtx names the admin machine for a join over a link URL, whose hello
+// must name its audience before its key is known.
+func joinCtx(ctx context.Context, tok core.Token) context.Context {
+	return WithJoinServer(ctx, hex.EncodeToString(tok.Fingerprint[:]))
+}
+
+type joinServerKey struct{}
+
+// WithJoinServer names, for a join that may go over a link URL, the
+// admin machine's node id (the token's fingerprint, which is the node
+// id's bytes): JoinTransport does not carry it.
+func WithJoinServer(ctx context.Context, server string) context.Context {
+	return context.WithValue(ctx, joinServerKey{}, server)
+}
+
+// JoinServerOf is what WithJoinServer named, or "".
+func JoinServerOf(ctx context.Context) string {
+	s, _ := ctx.Value(joinServerKey{}).(string)
+	return s
 }
 
 // sameLinks reports whether the record holds the link URLs of tok.
@@ -465,9 +503,18 @@ func validJoinRoom(r *JoinRoom) bool {
 // by Resume. If the accept's answer is lost, calling JoinAccept again is
 // safe.
 func (j *Joiner) JoinAccept(ctx context.Context, token, preview string, wait time.Duration) (JoinOutcome, error) {
+	return j.JoinAcceptWith(ctx, token, preview, wait, false)
+}
+
+// JoinAcceptWith is JoinAccept; links as for JoinPreviewWith, and it must
+// be what the preview was given: the link URLs approved are those shown.
+func (j *Joiner) JoinAcceptWith(ctx context.Context, token, preview string, wait time.Duration, links bool) (JoinOutcome, error) {
 	tok, err := core.DecodeToken(token)
 	if err != nil {
 		return JoinOutcome{}, userErr("bad invite token: %v", err)
+	}
+	if !links {
+		tok.Links = nil
 	}
 	h := secretHash(tok.Secret)
 	release, _, err := j.hold(ctx, h, false)
@@ -535,7 +582,7 @@ func (j *Joiner) JoinAccept(ctx context.Context, token, preview string, wait tim
 	var rp JoinReply
 	var a JoinAnswer
 	for try := 1; ; try++ {
-		rp, a, err = j.call(ctx, tok.Addrs, check, JoinRequest{Op: JoinAccept, Invite: h, Proof: j.proof(tok), Terms: p.ID})
+		rp, a, err = j.call(joinCtx(ctx, tok), joinAddrs(tok), check, JoinRequest{Op: JoinAccept, Invite: h, Proof: j.proof(tok), Terms: p.ID})
 		if err != nil {
 			return JoinOutcome{}, err // the record stays; JoinAccept again, or Resume, finds out
 		}
@@ -704,8 +751,9 @@ func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.D
 			return left, err
 		}
 		sent := j.r.m.now()
-		pinned, _ := core.SplitAddrs(jn.Addrs) // a link URL is not dialled here (L4)
-		rp, a, err := j.call(ctx, pinned, check, JoinRequest{Op: JoinPoll, Invite: jn.Invite, After: pg.after})
+		// The link URLs recorded were approved with the invite; the
+		// transport dials them only under a link decision.
+		rp, a, err := j.call(WithJoinServer(ctx, jn.Admin), jn.Addrs, check, JoinRequest{Op: JoinPoll, Invite: jn.Invite, After: pg.after})
 		var pause time.Duration
 		switch {
 		case errors.Is(err, ErrWrongKey):

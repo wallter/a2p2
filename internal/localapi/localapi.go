@@ -396,6 +396,8 @@ type (
 		Room  string `json:"room"`
 		Text  string `json:"text"`
 		Since string `json:"since,omitempty"`
+		// Node is the peer a network alert is about.
+		Node string `json:"node,omitempty"`
 	}
 	AlertsResp struct {
 		Alerts []Alert `json:"alerts"`
@@ -499,6 +501,10 @@ type (
 	}
 	JoinReq struct {
 		Token string `json:"token"`
+		// Links: the person was shown the invite's link URLs and typed
+		// yes to their use (a2p2 join asks); without it they are left out
+		// of the join (D81).
+		Links bool `json:"links,omitempty"`
 	}
 	JoinRoom struct {
 		ID     string `json:"id"`
@@ -521,6 +527,8 @@ type (
 		Token   string `json:"token"`
 		Preview string `json:"preview"`
 		WaitMS  int64  `json:"wait_ms,omitempty"`
+		// Links as the preview was asked with them.
+		Links bool `json:"links,omitempty"`
 	}
 	AcceptResp struct {
 		State   string `json:"state"`
@@ -551,6 +559,16 @@ type (
 		// MapPort: with on, ask the router to forward the listening port
 		// (a2p2 net on --map-port), a decision like the rest of it.
 		MapPort bool `json:"map_port,omitempty"`
+		// Proxy, with outbound: the HTTP proxy peer dials go through,
+		// http://host:port without credentials; NoProxy what is dialled
+		// directly (D80). ProxyCredentials, user:password as in a URL, go
+		// to the proxy-credentials file and never into the decision.
+		Proxy            string `json:"proxy,omitempty"`
+		NoProxy          string `json:"no_proxy,omitempty"`
+		ProxyCredentials string `json:"proxy_credentials,omitempty"`
+		// Link, LinkOnly, with outbound: the inspectable link (D81).
+		Link     bool `json:"link,omitempty"`
+		LinkOnly bool `json:"link_only,omitempty"`
 	}
 	// Network is a networking decision. In status it is the latest one;
 	// Applied and Reason are set only when what runs differs from it: the
@@ -566,9 +584,17 @@ type (
 		// applied until a person decides again (D68).
 		MapPortEarlier bool `json:"map_port_earlier,omitempty"`
 		// IPv4Only: a decision from before IPv6 (DESIGN 11): IPv4 only until decided again.
-		IPv4Only bool   `json:"ipv4_only,omitempty"`
-		Applied  string `json:"applied,omitempty"`
-		Reason   string `json:"reason,omitempty"`
+		IPv4Only bool `json:"ipv4_only,omitempty"`
+		// Proxy (never with credentials), NoProxy, Link and LinkOnly as
+		// decided (D80, D81); ProxyAuth: the proxy has credentials, kept
+		// apart and never shown.
+		Proxy     string `json:"proxy,omitempty"`
+		NoProxy   string `json:"no_proxy,omitempty"`
+		ProxyAuth bool   `json:"proxy_auth,omitempty"`
+		Link      bool   `json:"link,omitempty"`
+		LinkOnly  bool   `json:"link_only,omitempty"`
+		Applied   string `json:"applied,omitempty"`
+		Reason    string `json:"reason,omitempty"`
 	}
 	NetResp struct {
 		Network
@@ -695,6 +721,24 @@ type (
 		// refused by the address rule.
 		Held      []node.HeldAddr `json:"held,omitempty"`
 		LastHeard string          `json:"last_heard,omitempty"`
+		// Links are its link URLs a person gave; Offered those listed by
+		// it or another member, held and never dialled until a person
+		// adds one to link_peers in config.json (D81).
+		Links   []string `json:"links,omitempty"`
+		Offered []string `json:"offered,omitempty"`
+		// Transport is its transport (pinned, link, link (fallback)) and,
+		// apart, its reachability, while networking is not off.
+		Transport *Transport `json:"transport,omitempty"`
+	}
+	// Transport is a peer's transport and reachability.
+	Transport struct {
+		Transport        string `json:"transport"`
+		FallbackSince    string `json:"fallback_since,omitempty"`
+		Verified         string `json:"verified,omitempty"`
+		VerifiedVia      string `json:"verified_via,omitempty"`
+		Failure          string `json:"failure,omitempty"`
+		FailedAt         string `json:"failed_at,omitempty"`
+		UnreachableSince string `json:"unreachable_since,omitempty"`
 	}
 	Status struct {
 		Node  string `json:"node"`
@@ -994,12 +1038,21 @@ func RequestOf(q node.RequestView) Request {
 // NetworkOf renders a networking state.
 func NetworkOf(n node.Network) Network {
 	return Network{State: n.State, Listen: n.Listen, Request: n.Request, MapPort: n.MapPort,
-		MapPortEarlier: n.MapPortEarlier, IPv4Only: n.IPv4Only}
+		MapPortEarlier: n.MapPortEarlier, IPv4Only: n.IPv4Only, Proxy: n.Proxy, NoProxy: n.NoProxy, Link: n.Link, LinkOnly: n.LinkOnly}
+}
+
+// TransportOf renders a peer's transport; nil for nil.
+func TransportOf(t *node.PeerTransport) *Transport {
+	if t == nil {
+		return nil
+	}
+	return &Transport{Transport: t.Transport, FallbackSince: Time(t.FallbackSince), Verified: Time(t.Verified),
+		VerifiedVia: t.VerifiedVia, Failure: t.Failure, FailedAt: Time(t.FailedAt), UnreachableSince: Time(t.UnreachableSince)}
 }
 
 // AlertOf renders an alert.
 func AlertOf(a node.Alert) Alert {
-	return Alert{Kind: a.Kind, ID: a.ID, Room: a.Room, Text: a.Text, Since: Time(a.Since)}
+	return Alert{Kind: a.Kind, ID: a.ID, Room: a.Room, Text: a.Text, Since: Time(a.Since), Node: a.Node}
 }
 
 // TraceOf renders a trace.
@@ -1060,7 +1113,8 @@ func StatusOf(st node.StatusView, listen []string, info Info) Status {
 		out.Agents = []store.Agent{}
 	}
 	for _, p := range st.Peers {
-		out.Peers = append(out.Peers, Peer{Node: p.Node, Name: p.Name, IDShared: st.Shared[p.Node], Rooms: p.Rooms, Addrs: p.Addrs, Held: p.Held, LastHeard: Time(p.LastHeard)})
+		out.Peers = append(out.Peers, Peer{Node: p.Node, Name: p.Name, IDShared: st.Shared[p.Node], Rooms: p.Rooms, Addrs: p.Addrs, Held: p.Held, LastHeard: Time(p.LastHeard),
+			Links: p.Links, Offered: p.Offered, Transport: TransportOf(p.Transport)})
 	}
 	if info.UIURL != nil {
 		out.UI = info.UIURL()
@@ -1072,12 +1126,17 @@ func StatusOf(st node.StatusView, listen []string, info Info) Status {
 // differs.
 func statusNetwork(st node.StatusView) Network {
 	n := NetworkOf(st.Network)
+	n.ProxyAuth = st.ProxyAuth && n.Proxy != ""
 	switch {
 	case st.Decided.State != "" && st.Decided.Request != st.Network.Request:
 		n = NetworkOf(st.Decided)
 		n.Applied, n.Reason = st.Network.State, "being applied"
 	case st.Fault != "" && st.Network.State == node.NetworkOn:
 		n.Applied, n.Reason = node.NetworkOutbound, st.Fault
+	case st.Fault != "" && st.Network.State == node.NetworkOff && st.Decided.State != node.NetworkOff:
+		// The decision's proxy could not be built: nothing is dialled.
+		n = NetworkOf(st.Decided)
+		n.Applied, n.Reason = node.NetworkOff, st.Fault
 	}
 	return n
 }
@@ -1252,7 +1311,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		return InviteResp{Token: inv.Token, Expires: Time(inv.Expires), Room: inv.Room}, err
 	})
 	handle(mux, "room/join", func(ctx context.Context, r JoinReq) (PreviewResp, error) {
-		p, err := s.JoinPreview(ctx, r.Token)
+		p, err := s.JoinPreviewWith(ctx, r.Token, r.Links)
 		var ref *node.JoinRefused
 		if errors.As(err, &ref) {
 			code := node.ErrorInvalid
@@ -1268,7 +1327,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		if err != nil {
 			return AcceptResp{}, err
 		}
-		o, err := s.JoinAccept(ctx, r.Token, r.Preview, wait)
+		o, err := s.JoinAcceptWith(ctx, r.Token, r.Preview, wait, r.Links)
 		var ref *node.JoinRefused
 		if errors.As(err, &ref) {
 			return AcceptResp{State: node.JoinStateRefused, Reason: ref.Code}, nil
@@ -1335,7 +1394,8 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	// does not prove that a person made it, since any program running as
 	// this user can call this socket.
 	handle(mux, "net", func(ctx context.Context, r NetReq) (NetResp, error) {
-		n, err := s.SetNetwork(ctx, node.Network{State: r.State, Listen: r.Listen, MapPort: r.MapPort})
+		n, err := s.SetNetwork(ctx, node.Network{State: r.State, Listen: r.Listen, MapPort: r.MapPort, Proxy: r.Proxy,
+			NoProxy: r.NoProxy, Link: r.Link || r.LinkOnly, LinkOnly: r.LinkOnly}, r.ProxyCredentials)
 		return NetResp{Network: NetworkOf(n), Text: node.NetworkText(n), Applies: "now: the daemon applies it at once"}, err
 	})
 	// net/check tries every member's addresses now and asks those reached
