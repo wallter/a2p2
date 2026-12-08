@@ -216,7 +216,7 @@ class Owned:
         failures = []
         # A creation still running in a thread (the run was stopped during
         # setup) would make an object after the sweep: wait for it first.
-        deadline = time.monotonic() + 120
+        deadline = time.monotonic() + 20
         while self.inflight and time.monotonic() < deadline:
             time.sleep(0.5)
 
@@ -818,6 +818,7 @@ def drain(cl, book, nm, me):
             if "is paused" not in err and "is not running" not in err:
                 with book.mu:
                     book.failed_drains[nm] += 1
+                cl.log("inbox read on %s failed partway (rc %s): %s" % (nm, rc, (err or "").strip()[-300:]))
             return None
         entries = (res or {}).get("entries", [])
         with book.mu:
@@ -1088,15 +1089,20 @@ def snapshot(cl, book, me, room_id, log, settled_at, plan=None):
         pat = "|".join(secrets_)
 
         def files(nm):
-            rc, out, _ = cl.exec(nm, ["sh", "-c", "for f in /a2p2/a2p2.db*; do printf '%%s %%s\\n' \"$f\" "
-                                      "\"$(grep -c -E %s \"$f\")\"; done" % shlex.quote(pat)])
-            snap["db_secrets"][nm] = {l.split()[0]: int(l.split()[1]) for l in out.splitlines()
-                                      if len(l.split()) == 2 and l.split()[1].isdigit()} if rc == 0 else None
+            # grep exits 0 (found) or 1 (not found); anything else is a
+            # file that could not be read, and the node's scan counts as
+            # unread (inconclusive), never as clean.
+            rc, out, _ = cl.exec(nm, ["sh", "-c", "for f in /a2p2/a2p2.db*; do n=$(grep -c -E %s \"$f\"); "
+                                      "printf '%%s %%s %%s\\n' \"$f\" \"$n\" $?; done" % shlex.quote(pat)])
+            rows = [l.split() for l in out.splitlines()]
+            ok = rc == 0 and rows and all(len(r) == 3 and r[1].isdigit() and r[2] in ("0", "1") for r in rows)
+            snap["db_secrets"][nm] = {r[0]: int(r[1]) for r in rows} if ok else None
 
         while True:
             parallel(files, cl.names)
             left = sum(sum((f or {}).values()) for f in snap["db_secrets"].values())
-            if not left or now() >= settled_at + SCRUB_WAIT:
+            unread = any(f is None for f in snap["db_secrets"].values())
+            if (not left and not unread) or now() >= settled_at + SCRUB_WAIT:
                 break
             log("withdrawn text still in %d place(s) of the stores' files; waiting for the scrub" % left)
             time.sleep(min(10, max(1, settled_at + SCRUB_WAIT - now())))
@@ -1144,6 +1150,7 @@ def evaluate(snap):
     # the removed member made while it was out of the room.
     withdrawn = {w["id"] for w in snap["withdrawn"]}
     replaced = {r["id"]: r for r in snap["replaced"]}
+    all_replaced = snap["replaced"]  # every attempt counts as text its author sent
     snap = dict(snap, withdrawn=[w for w in snap["withdrawn"] if not in_window(win, w["node"], w.get("t"))],
                 replaced=[r for r in snap["replaced"] if not in_window(win, r["node"], r.get("t"))],
                 acks=[a for a in snap["acks"] if not in_window(win, a["node"], a.get("t"))])
@@ -1231,7 +1238,7 @@ def evaluate(snap):
     attempted = collections.defaultdict(set)  # text -> nodes that tried to send it
     for s in sends:
         attempted[s["text"]].add(s["node"])
-    for r in snap["replaced"]:
+    for r in all_replaced:
         attempted[r["text"]].add(r["node"])
     inv = {v_: k for k, v_ in snap["node_ids"].items()}
     for nm in nodes_ok:
@@ -1609,7 +1616,11 @@ def run_hub(o, cl, log):
         d = rng.uniform(15, 25)
         ok = cl.cut(v, hub)
         t_from = now()  # sends counted for the split start after the cut was seen
-        time.sleep(d * rng.uniform(0.3, 0.5))
+        time.sleep(2)
+        # The cut laptop's agent may be waiting for its replace or withdraw
+        # to be seen elsewhere, which the cut prevents: it also writes here.
+        send(cl, book, v, "m", extra="during split")
+        time.sleep(max(0, d * rng.uniform(0.3, 0.5) - 2))
         ok = cl.kill(hub) and ok
         pause_for(2, 5)
         ok = cl.start(hub) and ok
@@ -1660,8 +1671,9 @@ def run_hub(o, cl, log):
             rc, res, err = cl.a2p2(sender, "send", "--json", "--as", AGENT, "--room", ROOM, "--file", inner, text)
             qid = (res or {}).get("request")
             ans = confirm_at(cl, sender, qid, 1, events) if rc == 0 and qid else {}
-            ids = re.findall(r"\b[0-9a-f]{64}\b", json.dumps(ans))
-            mid = ids[0] if ans.get("state") == "approved" and ids else None
+            # The approval of a send with files names the message in effect.
+            eff = ans.get("effect") or ""
+            mid = eff if ans.get("state") == "approved" and re.fullmatch(r"[0-9a-f]{64}", eff) else None
             book.add("sends", {"node": sender, "kind": "d", "n": n, "text": text, "ok": bool(mid), "id": mid,
                                "err": "" if mid else (err or json.dumps(ans))[-300:], "reply_to": None, "ask": False,
                                "replaces": None, "t0": round(t_send, 2), "t1": round(now(), 2),
@@ -1714,8 +1726,8 @@ def run_hub(o, cl, log):
         for t in threads:
             t.start()
         pause_for(3, 6)
+        rec["hub_started_at"] = round(now(), 2)  # taken before the start is asked for
         rec["hub_started"] = cl.start(hub)
-        rec["hub_started_at"] = round(now(), 2)
         for t in threads:
             t.join()
         os.remove(host)
@@ -1772,7 +1784,7 @@ def run_hub(o, cl, log):
         parallel(member, [j for j in joiners if rec[j].get("accepted")])
         for j in joiners:
             if rec[j].get("member"):
-                cl.a2p2(j, "inbox", "--json", "--as", AGENT, "--room", ROOM)
+                drain(cl, book, j, me[j])  # its first read, recorded like every other
                 plan["inbox_windows"][j] = [[rec[j]["t_member"] + 5, FOREVER]]
                 start_work(j)
         episode("joins", killed and started and all(rec[j].get("member") for j in joiners)
@@ -1817,6 +1829,11 @@ def run_hub(o, cl, log):
         # refused machine that is in none of its rooms at Debug only, so
         # the refusals themselves cannot be seen from here.
         time.sleep(30)
+        # Evidence that the hub was reachable from the removed laptop in
+        # the window: its own net check reaches the hub's address.
+        rc, nc, _ = cl.a2p2(c, "net", "check", "--json", timeout=60)
+        rec["reached_hub"] = any(m.get("node") == cl.node[hub] and m.get("reached")
+                                 for m in (nc or {}).get("members") or [])
         for _ in range(2):
             send(cl, book, c, "x", extra="while removed")
         time.sleep(10)
@@ -1961,6 +1978,8 @@ def hub_inconclusive(snap):
             inc.append("no other laptop sent while %s was removed" % rm["node"])
         if not rm.get("removed_sent_while_removed"):
             inc.append("%s sent nothing while it was removed" % rm["node"])
+        if rm.get("reached_hub") is False:
+            inc.append("removed %s did not reach the hub in its window (net check)" % rm["node"])
         if not rm.get("restarted"):
             inc.append("removed %s was not seen restarted after the mend" % rm["node"])
     fl = snap.get("files") or []
@@ -1971,7 +1990,7 @@ def hub_inconclusive(snap):
             continue  # a violation
         spans = [nm for nm, g in (f.get("fetch") or {}).items()
                  if f.get("hub_killed") and f.get("hub_killed_at", FOREVER) <= g.get("t0", -1)
-                 <= f.get("hub_started_at", -1)]
+                 <= f.get("hub_started_at", -1) < g.get("t1", -1)]
         if not spans:
             inc.append("no fetch of %s's file was asked for while the hub was down" % f["from"])
     return inc

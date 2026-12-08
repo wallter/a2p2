@@ -9,8 +9,8 @@
 # they go to a temporary directory that is removed at the end.
 #
 # A step given as NAME/SECONDS has a budget: past it the step's process
-# group is sent TERM (and KILL 30 seconds later, or when its first process
-# ends, whichever is first), and it fails as "over budget". Only when some
+# group is sent TERM and, 30 seconds later, KILL (also when its first
+# process has ended by then), and it fails as "over budget". Only when some
 # step has a budget does each step get its own process group; otherwise
 # the steps stay in this script's group, so a gate run as a step of
 # another gate is signalled with it.
@@ -65,8 +65,14 @@ while [ "$left" -gt 0 ]; do
     fi
     wait "${pids[$i]}" 2>/dev/null; rc=$?
     # A step stopped for its budget may leave processes of its group
-    # behind once its first process ended: they are killed now.
-    [ "${over[$i]}" != 0 ] && kill -KILL -- "-${pids[$i]}" 2>/dev/null
+    # behind once its first process ended (a chaos run removing its
+    # containers): they get the rest of the 30 s grace, then KILL.
+    if [ "${over[$i]}" != 0 ]; then
+      while kill -0 -- "-${pids[$i]}" 2>/dev/null && [ $(( $(date +%s) - t0 )) -lt $(( over[$i] + 30 )) ]; do
+        sleep 1
+      done
+      kill -KILL -- "-${pids[$i]}" 2>/dev/null
+    fi
     done_[$i]=1; left=$((left - 1))
     secs=$(( $(date +%s) - t0 ))
     if [ "${over[$i]}" != 0 ]; then

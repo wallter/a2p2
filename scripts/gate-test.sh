@@ -26,7 +26,16 @@ if [ -n "$child" ] && kill -0 "$child" 2>/dev/null; then
   bad "the child of the step over budget is still running"; kill "$child"
 fi
 
-# 2. No budgets: the steps pass and fail as before.
+# 2. Over budget, the step's shell ends at once on TERM, and a child
+#    with its own TERM handler needs 3 s to clean up: it gets that time
+#    (within the 30 s grace) and the step still fails.
+out=$(scripts/gate.sh -l "$tmp/2" \
+  tidy/2='sh -c "trap \"sleep 3; touch '"$tmp"'/cleaned; exit 0\" TERM; while :; do sleep 1; done" & wait' \
+  2>&1); rc=$?
+[ "$rc" = 1 ] || bad "a step over budget whose child cleans up gave exit $rc"
+[ -f "$tmp/cleaned" ] || bad "the child of a step over budget was killed before it had cleaned up"
+
+# 3. No budgets: the steps pass and fail as before.
 out=$(scripts/gate.sh a='true' b='exit 3' 2>&1); rc=$?
 [ "$rc" = 1 ] || bad "a failing step gave exit $rc"
 echo "$out" | grep -q '^FAIL  b .*(exit 3)' || bad "a failing step was not named: $out"

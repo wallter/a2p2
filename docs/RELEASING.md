@@ -64,8 +64,9 @@ publish that commit untested. Do not tag by hand.
    compare links at the bottom, commit and push.
 2. For a minor release, or when a harness changed: run the real-harness
    checks by hand and record the versions in [HARNESSES.md](HARNESSES.md).
-3. `make prerelease` (PRERELEASE_TIME, most of it the Linux tests and the hub chaos run). Fix
-   what it finds and run it again; a release does not go out on a failure
+3. `make prerelease` (about 17 minutes on the maintainer's Mac, as long
+   as its slowest step, the Linux tests; see the release run in
+   [TESTING](TESTING.md)). Fix what it finds and run it again; a release does not go out on a failure
    or on an inconclusive chaos run. The log of each step is in
    `.prerelease/`.
 4. `make tag VERSION=vX.Y.Z`. It refuses unless the stamp names HEAD, the

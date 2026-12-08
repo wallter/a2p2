@@ -17,16 +17,16 @@ clean0=$(git status --porcelain)
 # the web-js step of check fails here instead of being skipped.
 export A2P2_REQUIRE_NODE=1
 
-# Each step has a wall-time budget (seconds, about twice its time on an
-# unloaded machine; docs/TESTING.md, "The release run"): a step past it is
+# Each step has a wall-time budget (seconds, about one and a half times
+# its time on the maintainer's Mac while other agents also ran tests; docs/TESTING.md, "The release run"): a step past it is
 # stopped and fails, so a stuck step cannot hold the release for hours.
 # The two chaos runs clean up their own containers within their budget.
 scripts/gate.sh -l "$dir" \
-  check/900="$MAKE --no-print-directory check" \
+  check/1500="$MAKE --no-print-directory check" \
   lint/300="$MAKE --no-print-directory lint" \
   vuln/300="$MAKE --no-print-directory vuln" \
-  check-linux/1200="$MAKE --no-print-directory check-linux" \
-  chaos/900="$MAKE --no-print-directory chaos BUDGET=840" \
+  check-linux/1800="$MAKE --no-print-directory check-linux" \
+  chaos/900="$MAKE --no-print-directory chaos TOPOLOGY=mesh BUDGET=840" \
   chaos-hub/1200="$MAKE --no-print-directory chaos TOPOLOGY=hub BUDGET=1140"
 rc=$?
 [ "$rc" = 0 ] || exit "$rc"
