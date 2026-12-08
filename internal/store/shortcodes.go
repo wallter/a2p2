@@ -54,6 +54,9 @@ func (s *Store) CreateShortInvite(ctx context.Context, inv Invite, addrs []strin
 		if err := checkGen(tx, inv.Room, 0); err != nil {
 			return err
 		}
+		if err := retireCodes(tx, inv.Created); err != nil {
+			return err
+		}
 		var live int
 		if err := tx.QueryRow(`SELECT count(*) FROM room_invites WHERE code != '' AND code_used = 0 AND code_expires > ?
 			AND expires_at > ? AND state = ?`, ms(inv.Created), ms(inv.Created), InviteIssued).Scan(&live); err != nil {
@@ -146,6 +149,9 @@ func (s *Store) ResolveShortCode(ctx context.Context, code, key string, pub []by
 			wait = w
 			return err
 		}
+		if err := retireCodes(tx, now); err != nil {
+			return err
+		}
 		inv, err := getInvite(tx, `i.code = ? AND i.code != ''`, code)
 		if errors.Is(err, ErrNotFound) {
 			return nil
@@ -187,11 +193,12 @@ func (s *Store) ResolveShortCode(ctx context.Context, code, key string, pub []by
 }
 
 // CancelShortCode revokes the invite holding code and kills the code, in
-// one transaction: no lookup finds it from now on, and an open or accept
-// of the invite is refused as revoked. ErrNotFound: no invite holds the
-// code. ErrInviteState: its invite was accepted, decided, revoked or has
-// expired; the code is killed all the same. It returns the invite as it
-// was.
+// one transaction: no lookup finds it from now on, an open or accept of
+// the invite is refused as revoked, and a request the invite raised that
+// still waits for a person fails with reason, so it can no longer be
+// approved. ErrNotFound: no invite holds the code. ErrInviteState: its
+// invite was decided, revoked or has expired; the code is killed all the
+// same. It returns the invite as it was.
 func (s *Store) CancelShortCode(ctx context.Context, code, reason string, now time.Time) (inv Invite, err error) {
 	late := false
 	err = s.tx(ctx, func(tx *sql.Tx) error {
@@ -202,16 +209,31 @@ func (s *Store) CancelShortCode(ctx context.Context, code, reason string, now ti
 			ms(now), inv.SecretHash); err != nil {
 			return err
 		}
-		if inv.State != InviteIssued && inv.State != InvitePreviewed || !inv.Undecided() || !now.Before(inv.Expires) {
+		if !inv.Undecided() || !now.Before(inv.Expires) {
 			late = true
 			return nil
 		}
-		_, err := tx.Exec(`UPDATE room_invites SET state = ?, reason = ?, secret = '' WHERE secret_hash = ?`,
-			InviteRevoked, reason, inv.SecretHash)
+		if _, err := tx.Exec(`UPDATE room_invites SET state = ?, reason = ?, secret = '' WHERE secret_hash = ?`,
+			InviteRevoked, reason, inv.SecretHash); err != nil {
+			return err
+		}
+		if inv.Request == "" {
+			return nil
+		}
+		_, err := tx.Exec(`UPDATE requests SET state = ?, reason = ?, decided_at = ? WHERE id = ? AND state = ?`,
+			RequestFailed, reason, ms(now), inv.Request, RequestPending)
 		return err
 	})
 	if err == nil && late {
 		err = ErrInviteState
 	}
 	return inv, err
+}
+
+// retireCodes marks every code past its expiry at now as used, inside
+// tx, so that a clock set back later does not make it resolve again or
+// count as live.
+func retireCodes(tx *sql.Tx, now time.Time) error {
+	_, err := tx.Exec(`UPDATE room_invites SET code_used = 1 WHERE code != '' AND code_used = 0 AND code_expires <= ?`, ms(now))
+	return err
 }

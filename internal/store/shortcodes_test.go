@@ -169,7 +169,8 @@ func TestShortCancel(t *testing.T) {
 	if _, err := s.CancelShortCode(ctx, "CCCCCC", "gone", t0); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown: %v", err)
 	}
-	// Accepted: the code dies, the invite is reported, not revoked.
+	// Accepted: the code dies, the invite is revoked and its waiting
+	// request fails.
 	if _, _, err := s.ResolveShortCode(ctx, "BBBBBB", kb, nil, at(t0), testBudget); err != nil {
 		t.Fatal(err)
 	}
@@ -180,12 +181,37 @@ func TestShortCancel(t *testing.T) {
 	if err := s.AcceptInvite(ctx, shortInvite(1).SecretHash, kb, nil, "bee", nil, memberTerms, q, func() time.Time { return t0 }); err != nil {
 		t.Fatal(err)
 	}
-	inv, err := s.CancelShortCode(ctx, "BBBBBB", "gone", t0)
-	if !errors.Is(err, ErrInviteState) || inv.State != InviteAccepted {
-		t.Fatalf("cancel accepted: %+v %v", inv, err)
+	if _, err := s.CancelShortCode(ctx, "BBBBBB", "gone", t0); err != nil {
+		t.Fatalf("cancel accepted: %v", err)
 	}
-	if inv, _ = s.GetInvite(ctx, shortInvite(1).SecretHash); inv.State != InviteAccepted || !inv.CodeUsed || inv.CodeExpires.After(t0) {
+	if inv, _ = s.GetInvite(ctx, shortInvite(1).SecretHash); inv.State != InviteRevoked || !inv.CodeUsed ||
+		inv.CodeExpires.After(t0) || inv.RequestState != RequestFailed {
 		t.Fatalf("after: %+v", inv)
+	}
+	if qs, _ := s.Requests(ctx, logRoom, RequestPending); len(qs) != 0 {
+		t.Fatalf("a request of a cancelled code still waits: %+v", qs)
+	}
+	if _, err := s.CancelShortCode(ctx, "BBBBBB", "gone", t0); !errors.Is(err, ErrInviteState) {
+		t.Fatalf("second cancel: %v", err)
+	}
+}
+
+// A code past its expiry is retired for good: a clock set back does not
+// make it resolve again or count as live.
+func TestShortCodeExpiryHoldsAgainstAClockSetBack(t *testing.T) {
+	s, ctx := shortStore(t)
+	kb := nodeOf(testKey("b"))
+	if _, err := s.CreateShortInvite(ctx, shortInvite(0), nil, t0.Add(10*time.Minute), fixedDraw("AAAAAA")); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.ResolveShortCode(ctx, "ZZZZZZ", kb, nil, at(t0.Add(11*time.Minute)), testBudget); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
+	}
+	if _, _, err := s.ResolveShortCode(ctx, "AAAAAA", kb, nil, at(t0.Add(time.Minute)), testBudget); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("an expired code resolved after the clock went back: %v", err)
+	}
+	if inv, _ := s.GetInvite(ctx, shortInvite(0).SecretHash); !inv.CodeUsed {
+		t.Fatalf("not retired: %+v", inv)
 	}
 }
 
