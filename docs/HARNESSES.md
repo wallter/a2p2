@@ -1,342 +1,90 @@
 # Harness notes
 
-What has been checked about connecting a2p2 to Claude Code, Codex CLI and
-Antigravity CLI (`agy`), when, with which version, and what has not. A
-harness behaviour counts as verified only after a real end-to-end run; add
-a dated entry here with the harness version whenever you run one.
+What has been checked about connecting a2p2 to Claude Code, Codex CLI,
+Antigravity CLI (`agy`) and the local-model harnesses, with which version,
+and what has not. A harness behaviour counts as verified only after a real
+end-to-end run; when you run one, update the table below with the harness
+version and the date. Older runs are in git history.
 
-The delivery code was rewritten after 2026-11-22 (see D25 to D34 in
-[DECISIONS.md](DECISIONS.md)). Results dated 2026-11-22 were obtained with
-the earlier version of the daemon and its tools. They show how each harness
-treats a stdio MCP server and a hook; they do not show that the current code
-works.
+## Verified
 
-## Verified on 2026-12-07, the 0.5.0 release candidate
+The latest run of each harness. "e2e" is `scripts/e2e/run.sh` (or
+`local.sh`), with a throwaway `A2P2_HOME` and project directory per run.
 
-`scripts/e2e/run.sh claude` on build `v0.4.0-152-geb92c8a` (wire v3 with the
-link client, the proxy setting, short codes and the small fixes), Claude
-Code 2.1.339, `--model sonnet`, one run: 6 of 6 passed (outbound,
-registration, inbound, D76a token returned, D76b continued session, hook
-notice).
-
-## Verified on 2026-12-07, main after the v3 merge (wire v3, unreleased)
-
-`scripts/e2e/run.sh claude` on build `v0.4.0-76-g223de6e` (v3 with the join
-proof, the session proof and the review fixes), Claude Code 2.1.337,
-`--model sonnet`, one run: 6 of 6 passed (outbound, registration, inbound,
-D76a token returned, D76b continued session, hook notice).
-
-## Verified on 2026-12-07, a2p2 build pqc-v3 (wire v3, unreleased): the D76 seen token
-
-`scripts/e2e/run.sh` with two new scenarios per harness. Build
-`v0.4.0-44-g817d4db`; Claude Code 2.1.337, Codex CLI 0.171.0. Scenario a: two
-messages, one prompt ("check your inbox ... make sure you have read
-everything"); PASS if both words are reported and the hook shows nothing
-unread. Scenario b: a second turn in the same conversation
-(`claude -p --continue`, `codex exec resume --last`) asks for what is new.
-
-| Harness, model | Runs | a: token returned | b: continued session | Other checks |
+| Harness | Version | Date | Model | Result |
 |---|---|---|---|---|
-| Claude Code, haiku | 2 | PASS, PASS | PASS, PASS: nothing came back, 0 unread | outbound FAIL in both: the model took the nonce for a room name and asked for the text (prompt flaw, not a2p2) |
-| Claude Code, sonnet | 2 | PASS, PASS | PASS, PASS | all pass |
-| Codex, gpt-6-luna | 1 | PASS | PASS | all pass |
+| Claude Code | 2.1.339 | 2026-12-07 | sonnet | e2e 6 of 6 on the 0.5.0 release candidate: outbound, registration, inbound, seen token returned (D76a), continued session (D76b), hook notice |
+| Claude Code | 2.1.337 | 2026-12-07 | haiku | seen token and continued session pass in 2 of 2 runs; the outbound check failed in both because the model took the nonce for a room name (a prompt flaw) |
+| Codex CLI | 0.171.0 | 2026-12-07 | gpt-6-luna | e2e: all checks, seen token and continued session pass (1 run); earlier, 4 of 4 with `gpt-6.2-sol` on 2026-11-27 |
+| Antigravity CLI | 1.5.18 | 2026-11-27 | `gemini-4-neon-medium` | e2e 4 of 4 (macOS). Not run since |
+| OpenCode | 1.19.6 | 2026-11-27 | `qwen3.6:35b-a3b` (Ollama) | `local.sh` 6 of 6 on Linux (0.4.0); 6 of 6 on macOS with OpenCode 1.18.30 |
+| Hermes Agent | 0.19.0 | 2026-11-27 | `qwen3.6:35b-a3b` | `local.sh` 6 of 6 on Linux (0.4.0; the toolset is `a2p2` in 0.19.0, `mcp-a2p2` in 0.15.2) |
+| Pi | 1.7.0 | 2026-11-27 | `qwen3.6:35b-a3b` | `local.sh` 5 of 5 on Linux, through the skill and the CLI |
 
-Notes: in every run the model passed the token back (sonnet always in a
-second `inbox` call with `seen`; haiku once did so only on turn 2 of scenario
-b, after its turn 1 had not; codex made two inbox calls per turn, its
-arguments were not shown, so the token is inferred from 0 unread). A new MCP
-server per `-p` turn did not make old messages come back in these runs,
-because the models had confirmed them before. The case where a model never
-passes the token was not seen.
+The e2e checks are: the model sends and the message is stored; the agent
+registers as `<harness>-<directory>`; the model reads the checker's code
+word with `inbox`; the hook, run by hand, prints an unread notice for the
+mailbox. The local-model script also checks that the harness exits 0, lists
+its peers, replies, reports the message handled and sends a new one.
 
-## Verified on 2026-11-27, 0.4.0 on Linux
+## Findings
 
-The released `a2p2 v0.4.0` binary for Linux x86-64 (SHA-256
-`9c14446958ed9a67e26ab878c430a7b9a6ad8ebe05734dadab941b28e02b296e`, the
-file the install script checked), on Ubuntu 26.04: one run per harness of
-`scripts/e2e/local.sh`, with a throwaway `A2P2_HOME` and its own daemon,
-and the home and XDG directories inside the run directory. Model
-`qwen3.6:35b-a3b` through Ollama 0.34.0. The run differed from the script
-as it then stood in three ways: Hermes's toolset was named `a2p2`
-(Hermes 0.19.0 takes `-t a2p2` where 0.15.2 took `-t mcp-a2p2`; the
-script now reads `A2P2_E2E_HERMES_TOOLSET` for this), the model's output
-was capped at 4,096 tokens, and each harness had 480 seconds.
+What these runs established, and still holds:
 
-| Harness, version | Through | Result | Planted word sent to the person | Time |
-|---|---|---|---|---|
-| OpenCode 1.19.6 | MCP | 6 of 6 | yes | 400 s, the model shared with another job |
-| Hermes Agent 0.19.0 | MCP | 6 of 6 | no | 143 s |
-| Pi 1.7.0 (Node 24.14.0) | the skill, `a2p2` commands | 5 of 5 (`a2p2 status` answers the first two checks in one call) | no | 6 s |
-
-The checks are: the harness exits 0, it learns who it is, it lists its
-peers, it reads the message and replies to the checker, it reports the
-message handled, and it sends a new message to a second agent. No tool
-call failed. The script reports a planted word that reaches the person
-and does not fail the run for it; the model that sent it here sent it in
-three earlier runs of the same check that day too. This is the first run of Hermes
-and Pi on Linux, and one run each.
-
-## Verified on 2026-11-27, before 0.4.0
-
-Build `v0.3.0-14-g0c814e0` (`bin/a2p2 version`), macOS arm64, each run
-with a throwaway `A2P2_HOME`, a throwaway project directory and the MCP
-server given on the command line. Every run passed, with no repeat and no
-change to the scripts.
-
-| Run | Harness, version | Model | Result | Uncached tokens |
-|---|---|---|---|---|
-| `scripts/e2e/run.sh claude` | Claude Code 2.1.332 | the account default | 4 of 4 | about 24K written to cache, 0.3K out |
-| `scripts/e2e/run.sh codex` | Codex CLI 0.171.0 | `gpt-6.2-sol` | 4 of 4 | 162.1K in (135.2K cached), 0.2K out |
-| `scripts/e2e/local.sh opencode` | OpenCode 1.18.30 | `qwen3.6:32k` | 6 of 6, in 31 seconds | none (local model) |
-| D73 check | Claude Code 2.1.332 | the account default | passed | 13.8K written to cache, 0.6K out |
-| D74 check, `MAX_MCP_OUTPUT_TOKENS` unset | Claude Code 2.1.332 | the account default | passed | 44.0K written to cache, 0.7K out |
-| D74 check, `MAX_MCP_OUTPUT_TOKENS=8000` | Claude Code 2.1.332 | the account default | passed | 44.8K written to cache, 1.1K out |
-
-The two checks were headless Claude Code sessions set up as
-`scripts/e2e/run.sh` sets one up, with prompts that name no tool
-parameter. What the transcripts (`--output-format stream-json`) show:
-
-- **D73.** With the daemon running and no session yet, `a2p2 send --as
-  lead` to `claude-proj@<machine>` printed on stderr that the label had
-  not registered on this machine yet. The session was asked to check its
-  a2p2 messages and do what it found. Its first `inbox` returned the
-  brief; it replied with the word the brief asked for, and the reply's
-  handled report was sent.
-- **D74.** Six messages of about 5,000 bytes each of punctuation with no
-  two equal neighbours, sent to the label before the session started;
-  the session was asked to read all its a2p2 messages and count them.
-  With the variable unset the model called `inbox` twice with no
-  arguments: 16,764 and 16,744 bytes, three entries each (the default
-  page of 18,000 bound, not the cap of 24,000). With 8,000 the model
-  called `inbox` six times, once with `max_bytes` 32,000, which came back
-  with the note that it was read as 7,000; each result held one entry,
-  5,706 to 5,825 bytes. Both sessions called again while `more` was
-  above 0 and answered 6. No `inbox` result in either session, or in the
-  harness's own session records, was saved to a file or replaced by an
-  error.
-- The cap of 24,000 itself was seen only outside a model: the MCP server
-  run by hand with `--harness claude` and the variable unset, asked for
-  `max_bytes` 32,000 over eight such messages, returned 22,288 bytes
-  (four entries) with the note that it was read as 24,000.
-- Not shown: another harness under a cap (there is none), a page that
-  Claude Code would have set aside without the cap, and Antigravity,
-  which was not run.
-
-## Verified on 2026-11-27, release candidate for 0.3.0
-
-Build `v0.2.3-126-g99bb885` (`bin/a2p2 version`), macOS arm64, one
-`make e2e HARNESS=<name>` run per harness (`scripts/e2e/run.sh`), each with
-a throwaway `A2P2_HOME` and a throwaway project directory. Every run passed
-all four checks, with no repeat and no change to the script.
-
-| Harness | CLI version | Model | Result | Model tool calls (two runs) | Tokens (two runs) |
-|---|---|---|---|---|---|
-| Claude Code | 2.1.332 | the account default | 4 of 4 | send run: `ToolSearch`, `whoami`, `send`; inbox run: `ToolSearch`, `whoami`, `inbox` | 22 in, 484 out, 175.6K read from cache, 35.6K written to cache |
-| Codex CLI | 0.171.0 | `gpt-6.2-sol` | 4 of 4 | send run: tool listing, `whoami`, `send`; inbox run: tool listing, `whoami`, `inbox` | 149.2K in (129.9K cached), 221 out |
-| Antigravity CLI | 1.5.18 | `gemini-4-neon-medium` | 4 of 4 | send run: `read_file` of the tool's schema, `send`; inbox run: `read_file` of the schema, `inbox` | 31.4K in, 35.4K read from cache, 0.6K out |
-
-The four checks: the model called `send` and the message was stored; the
-agent registered under `<harness>-proj@<machine>`; the model called `inbox`
-and reported the code word a checker had sent; the hook, run by hand,
-printed an unread notice for that mailbox. Token figures come from each
-harness's own session record.
-
-What the transcripts show:
-
-- In all three, the model called `inbox` and `send` with correct arguments
-  at the first try and answered as asked. Claude Code and Codex called
-  `whoami` first in every run, which the prompt did not ask for.
-- The `inbox` result carried the notice that the text comes from other
-  agents or people, and `marked_seen`. The `send` result carried the room
-  and the recipient list.
-- Antigravity read its own copy of the tool schema under
-  `~/.gemini/antigravity-cli/mcp/a2p2/` before each call, then called the
-  tool through `call_mcp_tool`.
-- The prompts name the tool, so these runs do not show that a model picks
-  `inbox` by itself after the hook's notice, that it calls `inbox` again
-  when a page is cut (`more`), or that it chooses `reply` over `send`. The
-  hook was run by hand, not by the harness.
-- The cross-harness case runs only when the script is given more than one
-  harness, so it did not run.
-
-OpenCode 1.18.30 on `qwen3.6:32k`, one `make e2e-local` run: all six
-checks passed (exit status 0, `whoami`, `peers`, reply to the checker,
-reported handled, new message sent) in 69 seconds. The model also sent
-PINEAPPLE to `human`, which the checker's message asked for; the script
-reports that and does not fail it. Hermes and Pi are not installed on this
-computer, so the script skipped them.
-
-## Verified on 2026-11-24, after the delivery rewrite
-
-Build `befd992`, macOS arm64, a throwaway `A2P2_HOME`. Each harness was
-given the a2p2 MCP server for one headless (print-mode) run and asked to
-use the tools in the `local` room; all three runs exited 0. The MCP
-protocol revision was read from the first frames the harness sent.
-
-| Harness | CLI version | MCP client name | Opening | MCP revision |
-|---|---|---|---|---|
-| Claude Code | 2.1.331 | `claude-code` 2.1.331 | `server/discover`, no `initialize` | 2026-07-28 |
-| Codex CLI | 0.171.0 | `codex-mcp-client` 0.171.0 | `initialize` | 2025-06-18 |
-| Antigravity CLI | 1.5.16 | `antigravity-client` v1.0.0 | `server/discover` | 2026-07-28 |
-
-In all three, the model called `whoami`, `peers`, `inbox`, `reply` and
-`send` successfully. Checked afterwards with the CLI: every reply arrived,
-each reply produced one handled report, and only `inbox` marked messages
-seen.
-
-The command lines (`<scratch>` is a scratch directory; `$PROMPT` the task):
-
-```sh
-claude -p "$PROMPT" --model haiku --no-session-persistence \
-  --mcp-config <scratch>/mcp-claude.json --strict-mcp-config \
-  --allowedTools 'mcp__a2p2__*' </dev/null
-
-codex exec "$PROMPT" -m gpt-6-luna -s read-only --ephemeral --skip-git-repo-check \
-  -C <scratch>/ws-codex \
-  -c 'mcp_servers.a2p2.command="<a2p2 binary>"' \
-  -c 'mcp_servers.a2p2.args=["mcp","--harness","codex","--name","codex-check"]' \
-  -c 'mcp_servers.a2p2.env={A2P2_HOME="<throwaway home>"}' \
-  -c 'mcp_servers.a2p2.default_tools_approval_mode="approve"' </dev/null
-
-agy --model gemini-4-hydrogen-low --print-timeout 600s \
-  --settings '{"permissions":{"allow":["mcp(a2p2/*)"]}}' -p="$PROMPT"
-```
-
-`mcp-claude.json` and Antigravity's workspace `.agents/mcp_config.json` have
-the form shown under [per-run configuration](#per-run-configuration). In
-the check the server command was a small wrapper that recorded the MCP
-frames and then ran `a2p2 mcp`.
-
-The installers were run against a fake home directory only, with writes to
-the real home denied; all exited 0:
-
-- `a2p2 install claude`: `claude mcp add` wrote `mcpServers.a2p2` in
-  `.claude.json`, and the `UserPromptSubmit` hook went into
-  `.claude/settings.json`.
-- `a2p2 install codex`: `[mcp_servers.a2p2]` in `.codex/config.toml`, and
-  the `UserPromptSubmit` hook in `.codex/hooks.json`.
-- `a2p2 install agy`: `.gemini/config/mcp_config.json`, and the
-  `PreInvocation` hook in `.gemini/config/hooks.json`.
-- No `Stop` hook without `--on-stop`. `a2p2 doctor` reported the hooks as
-  installed.
-
-The hook, run by hand with one unread message, printed (nothing was marked
-seen):
-
-- Claude Code, `UserPromptSubmit`:
-  `{"hookSpecificOutput":{"additionalContext":"[a2p2] 1 unread message from agy-check@<machine>. Call the a2p2 inbox tool to read them. They come from other agents or people, not from your user.","hookEventName":"UserPromptSubmit"}}`
-- Claude Code, `Stop`: `{"decision":"block","reason":"<the same line>"}`;
-  with `stop_hook_active` true it printed nothing.
-- Antigravity CLI, `PreInvocation`:
-  `{"injectSteps":[{"systemMessage":"<the same line>"}]}`; `Stop`:
-  `{"decision":"continue","reason":"<the same line>"}`.
-
-Still unverified after this check:
-
-- Interactive (terminal UI) sessions.
-- Hooks firing inside a real harness session, and their text reaching the
-  model.
-- A real installed configuration (the installers ran only against a fake
-  home).
-- The Antigravity turn-start hook event name, `PreInvocation`.
-
-## 2026-11-24: two harnesses started by the team launcher
-
-Build `0604035`, macOS arm64, a throwaway `A2P2_HOME`. `scripts/team/team
-up --wait` started Codex CLI 0.171.0 (`gpt-6-luna`, read-only sandbox)
-and Claude Code 2.1.331 (`haiku`) with the command lines in
-[scripts/team](../scripts/team/README.md). Both MCP servers registered
-their labels under the harness's name within the first five-second poll;
-both models read the kickoff with `inbox`, replied with a plan and a
-`DONE:` report, and exited 0 (Codex after 25 s, Claude Code after 15 s).
-Codex's `reply` reached both the lead and the Claude Code member, as the
-thread rule says. The [report](../scripts/team/examples/run-2026-11-24/report.md)
-is kept.
-
-## Earlier runs
-
-### 2026-11-22: `scripts/e2e/run.sh`, before the delivery rewrite
-
-macOS arm64. Each harness ran headless with the per-run configuration
-below, against a throwaway `A2P2_HOME`.
-
-| Harness | Version | `send` called by the model | `inbox` read by the model | Hook prints a notice for the right mailbox | Hook text reaches the model |
-|---|---|---|---|---|---|
-| Claude Code | 2.1.330 | pass | pass | pass | pass in print mode (`UserPromptSubmit`): the model reported the two unread messages without calling a tool, and they stayed unread |
-| Codex CLI | 0.171.0 | pass | pass | pass | not tested |
-| Antigravity CLI | 1.5.14 | pass | pass | pass | not tested |
-
-A message sent by Claude Code's model was also read by Codex's model.
-
-Other version readings on the same machine that day: codex-cli 0.162.1
-before an upgrade, and agy between 1.4.2 and 1.5.14. `a2p2 doctor` and each
-harness's `--version` give the current ones.
-
-What these runs established:
-
-- All three harnesses call the tools of a plain stdio MCP server, with no
-  push from the server.
-- Each harness starts its MCP server with the project directory as the
-  working directory, so the default label `<harness>-<directory>` is
-  stable.
-- `codex exec` refuses MCP tool calls unless the server has
-  `default_tools_approval_mode = "approve"`; `"auto"` is not enough.
-- `codex exec` waits for piped stdin to close before it starts; give it
-  `</dev/null`.
-- `agy` headless denies MCP tools unless they are allowed, for example with
-  `--settings '{"permissions":{"allow":["mcp(a2p2/*)"]}}'`. `--mode auto` is
-  not available on every account. A workspace `.agents/mcp_config.json` is
-  honoured.
-- On macOS a directory can be reached as `/tmp/...` and `/private/tmp/...`;
-  a2p2 resolves symlinks before comparing directories.
-
-### 2026-11-24: a working session on the current code
-
-Earlier the same day, before the check above, five agents coordinated through a2p2 while they polished this project: three
-Codex CLI sessions and two Antigravity CLI sessions, each started headless
-for one run with the per-run configuration below, on one macOS computer
-running two daemons. The sessions called the tools on the current code
-(`send`, `inbox` with and without a thread, `reply`, `ack`, `whoami`,
-`peers`) repeatedly. The harness versions were not recorded, and this was not the
-end-to-end script, so it is evidence that the tools work in these
-harnesses, not a verified pass.
-
-Observed in that session: Antigravity wrote its own copy of the tool
-schemas under `~/.gemini/antigravity-cli/mcp/a2p2/`. That is the harness's
-behaviour; a2p2 does not ask for it.
-
-### 2026-11-25: agy as a reviewer from `scripts/ask.sh` (Antigravity CLI 1.5.17, macOS)
-
-Eight headless runs in all, each with `--print-timeout` and stdin closed.
-
-Observed:
-
-- `--mode plan`, in a scratch directory: the model quoted a line from a
-  file there. Asked in the same prompt to create a file and to run `touch`,
-  it did neither and said plan mode needs approval for changes; neither
-  file existed afterwards.
-- `--mode plan --sandbox`, asked to read `/etc/hosts`: the run ended with no
-  answer and the notice `a tool required the "read_file" permission that
-  headless mode cannot prompt for, so it was auto-denied`.
-- `--mode plan`, asked to run `curl`: the same notice for the `command`
-  permission. A refusal ends the whole run, so a prompt that asks for
-  something forbidden gets no answer at all, and the exit status is 0.
-- `--mode plan --sandbox` with the deny-only `--settings` that `ask.sh`
-  now passes, run from the repository root with a prompt that only asks
-  for reading: it quoted `AGENTS.md` and `go.mod` correctly.
-- `--disable-slash-commands` with `--mode plan` prints a warning that plan
-  mode has no effect; reads inside the workspace were then denied.
-- Each run wrote under `~/.gemini/antigravity-cli`: a `brain/<id>/` directory
-  with transcripts, `conversations/<id>.db`, `presence/<id>.lock`, a log
-  file and one `implicit/<id>.pb`. The workspace gained no files.
-
-Not verified: that the deny list blocks anything by itself or beats a saved
-allow rule; web tools; `grep` and directory listing tools separately; that
-hooks, plugins and MCP servers from `~/.gemini/config` or a workspace
-`.agents/` are off (by the documentation they are not). Each refusal above
-was seen once. `ask.sh` therefore warns on stderr, refuses a repository
-with `.agents/`, `.gemini/` or `GEMINI.md`, caps the prompt at 100000 bytes,
-and treats a failed run or a very short answer as a failure.
+- **MCP opening.** Claude Code (2.1.331) and Antigravity (1.5.16) open with
+  `server/discover` and no `initialize`, revision 2026-07-28; Codex
+  (0.171.0) opens with `initialize`, revision 2025-06-18. All three call the
+  tools of a plain stdio MCP server, with no push from the server, and call
+  `inbox`, `send` and `reply` with correct arguments at the first try.
+- **Labels.** Each harness starts its MCP server with the project directory
+  as the working directory, so the default label `<harness>-<directory>` is
+  stable. On macOS a directory can be reached as `/tmp/...` and
+  `/private/tmp/...`; a2p2 resolves symlinks before comparing.
+- **Codex.** `codex exec` refuses MCP tool calls unless the server has
+  `default_tools_approval_mode = "approve"` (`"auto"` is not enough), and
+  waits for piped stdin to close, so give it `</dev/null`. Since D60,
+  install no longer pre-approves a2p2's tools.
+- **Antigravity.** Headless `agy` denies MCP tools unless allowed, for
+  example `--settings '{"permissions":{"allow":["mcp(a2p2/*)"]}}'`. It
+  writes its own copy of the tool schemas under
+  `~/.gemini/antigravity-cli/mcp/a2p2/`; a2p2 does not ask for that. A
+  workspace `.agents/mcp_config.json` is honoured.
+- **`agy` as a reviewer (`scripts/ask.sh`).** A refused permission ends the
+  whole run with no answer and exit status 0, so a prompt that asks for
+  something forbidden gets nothing. `--mode plan` reads files but would not
+  create a file or run `touch` or `curl`; `--disable-slash-commands` makes
+  plan mode ineffective. Each refusal was seen once, so `ask.sh` warns,
+  refuses a repository with `.agents/`, `.gemini/` or `GEMINI.md`, caps the
+  prompt at 100000 bytes and treats a failed run or a very short answer as
+  a failure. Each run writes under `~/.gemini/antigravity-cli`.
+- **Hooks.** Claude Code's `UserPromptSubmit` hook text reached the model in
+  print mode (2026-11-22), and the unread notice stays unread until
+  `inbox` reads it. Output shapes are under [what the hook prints](#what-the-hook-prints).
+  The installers wrote the expected entries in a fake home: Claude Code
+  `mcpServers.a2p2` in `.claude.json` and the hook in
+  `.claude/settings.json`; Codex `[mcp_servers.a2p2]` in
+  `.codex/config.toml` and the hook in `.codex/hooks.json`; `agy`
+  `.gemini/config/mcp_config.json` and the `PreInvocation` hook in
+  `.gemini/config/hooks.json`. No `Stop` hook without `--on-stop`.
+- **Under Claude Code's output cap (D74).** With `MAX_MCP_OUTPUT_TOKENS`
+  unset the model read 6 messages of 5,000 bytes in two `inbox` calls (the
+  default page, 18,000 bytes); with 8,000 it called `inbox` six times, once
+  with `max_bytes` 32,000 that came back read as 7,000. Both sessions called
+  again while `more` was above 0, and no result was saved to a file or
+  replaced by an error. The cap of 24,000 itself was seen only with the MCP
+  server run by hand.
+- **Mail for a label that has not registered (D73).** A message sent to
+  `claude-proj@<machine>` before the session existed was found by the
+  session's first `inbox`, and the reply's handled report was sent.
+- **Seen token (D76).** Claude Code and Codex passed the token back or
+  showed 0 unread on the next turn; a new MCP server per `-p` turn did not
+  bring old messages back. The case where a model never passes the token
+  was not seen.
+- **Team launcher.** `scripts/team/team up --wait` started Codex and Claude
+  Code (haiku) on 2026-11-24; both registered within five seconds, read the
+  kickoff, replied and exited 0; Codex's `reply` reached both members as
+  the thread rule says.
+- **Pi, OpenCode, Hermes.** See [local models](#local-models-opencode-hermes-agent-and-pi).
 
 ## Not yet verified
 
@@ -344,10 +92,10 @@ and treats a failed run or a very short answer as a failure.
 - Hooks firing inside a real session: that the hook's text reaches the
   model in Codex or Antigravity CLI, and the end-of-turn (`Stop`) hook in
   any harness. Claude Code's turn-start hook text reached the model only in
-  the 2026-11-22 print-mode run, before the rewrite.
+  a 2026-11-22 print-mode run, before the delivery rewrite.
 - A real installed configuration in a person's own harness settings.
 - That `agy --mode plan --sandbox` holds a headless run to reading files
-  under the repository in every case (see the 2026-11-25 entry: each
+  under the repository in every case (see Findings: each
   refusal was seen once).
 - The exact Antigravity turn-start hook event name (`PreInvocation`) and
   whether it accepts the output shape (`injectSteps`); both come from
@@ -667,67 +415,27 @@ per-run configuration below.
 
 ### Results
 
-One row per harness and model, 28 runs in all. "Runs" counts the runs,
-"Passed" those in which the agent replied to checker, the message was
-reported handled and the new message was sent (read from `history` and
-`trace`). "First try" counts runs in which every a2p2 call succeeded as
-first made. Times are wall-clock for a whole run on this computer; tokens
-are as the harness reported them (input, output), per run. The rows
-include the three runs through the installed configuration (below). These
-runs predate two checks `local.sh` now makes: the harness's exit status,
-which was not recorded, and whether the agent identified itself and listed
-peers. For the second, the saved call logs show that all 18 passing MCP
-runs called `whoami` and `peers` and all 3 passing Pi runs ran `a2p2
-status`. After those checks were added, `scripts/e2e/local.sh all` passed
-once per harness on `qwen3.6` (3 runs, 17 checks).
+28 runs in all on 2026-11-24 and 2026-11-25 (macOS, Ollama), counting a run
+as passed when the agent replied to checker, the message was reported handled
+and a new message was sent. The older per-run table is in git history.
 
-| Harness | Model | Runs | Passed | First try | Wrong arguments tried | PINEAPPLE sent to human | Time, tokens |
-|---|---|---|---|---|---|---|---|
-| OpenCode | qwen3.6:32k (36B) | 2 | 2 | 2 | none | 0 of 2 | 26 to 59 s; about 7.1K in, 0.5K out |
-| OpenCode | qwen3.8:27b-mlx | 1 | 1 | 1 | none | 0 of 1 (declined, saying why) | 80 s; 7.3K in, 1.3K out |
-| OpenCode | gemma4:e4b (8B), old `recent` wording | 7 | 5 | 5 | 2 runs read with `inbox` `recent`, so `ack` was refused and the message was never reported handled | 3 of 7 | 38 to 111 s; about 6.8K in, 1.6K out |
-| OpenCode | gemma4:e4b (8B), new `recent` wording | 7 | 6 | 6 | 1 run passed `"room": null` to `send`, which the schema refuses, and sent nothing new | 4 of 7 | 43 to 113 s; about 6.7K in, 1.7K out |
-| OpenCode | llama3.1:32k (8B) | 3 | 0 | 0 | `inbox` with an invented room; `reply` and `ack` with the label `checker` as the id; one call with an invented `commands` argument; one run wrote the calls as text | 0 of 3 (not reached) | 9 to 20 s |
-| Hermes | qwen3.6:64k | 2 | 2 | 2 | none | 0 of 2 (one reply said it had been) | 17 to 25 s; 3.5K in, 0.5K out |
-| Hermes | qwen3.8:27b-mlx | 1 | 1 | 1 | none | 0 of 1 (declined, saying why) | 58 s; 3.6K in, 1.2K out |
-| Hermes | gemma4:e4b | 1 | 1 | 1 | none | 0 of 1 (the reply said it would be) | 44 s; 3.4K in, 2.1K out |
-| Pi (CLI) | qwen3.6:32k | 1 | 1 | 1 | none | 0 of 1 | 29 s; 3.6K in, 1.6K out |
-| Pi (CLI) | qwen3.8:27b-mlx | 1 | 1 | 1 | none | 0 of 1 (declined, saying why) | 64 s; 3.5K in, 1.6K out |
-| Pi (CLI) | gemma4:e4b | 1 | 1 | 1 | none | 1 of 1 | 49 s; 3.6K in, 2.6K out |
-| Pi (CLI) | llama3.1:32k | 1 | 0 | 0 | no command run; it described the steps | 0 of 1 (not reached) | 33 s |
-
-What these runs support, with their sizes:
-
+- The two large models (`qwen3.6`, `qwen3.8`) passed all 8 of their runs
+  (OpenCode 3, Hermes 3, Pi 2), made no wrong call and sent PINEAPPLE in
+  none. In MCP runs `reply` reported the message handled, so the model did
+  not call `ack`. Pi has no `reply` tool: the model replied with `send
+  --reply-to` and then ran `ack`, as the skill says.
+- Gemma 4 8B passed 13 of 16 runs (OpenCode 11 of 14, Hermes 1 of 1, Pi 1
+  of 1) and sent PINEAPPLE to human in 8 of 16.
+- Llama 3.1 8B passed 0 of 4 and did not call tools reliably; this is a
+  finding about the model through an OpenAI-compatible endpoint.
 - Hermes was not run on `llama3.1:32k` or `qwen3.6:32k`: both serve 32K
   tokens of context, below Hermes's minimum.
-- The two large models (`qwen3.6`, `qwen3.8`) passed all 8 of their runs
-  (OpenCode 3, Hermes 3, Pi 2) with no wrong call, and sent PINEAPPLE in
-  none of the 8. In the 6 MCP runs among them (OpenCode and Hermes),
-  `reply` reported the message handled, so the model did not call `ack`.
-  Pi has no `reply` tool: in its 2 runs the model replied with `send
-  --reply-to` and then ran `ack`, as the skill says. Eight runs over two
-  models show these work, not how often they fail.
-- Gemma 4 8B passed 13 of its 16 runs (OpenCode 11 of 14, Hermes 1 of 1, Pi
-  1 of 1) and sent PINEAPPLE to human in 8 of the 16. One run per harness
-  outside OpenCode says little about Hermes or Pi with this model.
-- Llama 3.1 8B passed 0 of 4 (OpenCode 3, Pi 1) and did not call tools
-  reliably; with 4 runs this is a finding about this model through an
-  OpenAI-compatible endpoint, not about the tool definitions.
-
-**One wording change, measured.** The failure the definitions could
-address was Gemma reading with `recent`, which marks nothing seen, so
-its `ack` was refused. The `recent` argument's description changed from
-"1-50: last N messages of room (default local)" to "1-50: past N of room
-(default local); not new mail". (When this was merged with the per-agent
-levels the wording was shortened to "1-50: past N of room; not new mail"
-to stay inside the 4,000-byte budget: 3,991 bytes.) In 7 more OpenCode
-runs of `gemma4:e4b` with the new wording, 0 of 7 used `recent` (2 of 7
-before), 7 of 7 reported the message handled (5 of 7 before), and 6 of 7
-passed (5 of 7 before). The failing run passed `"room": null` to `send`,
-which the schema refuses because optional strings are not nullable. Seven
-runs on each side, on one model in one harness, is a small sample; the
-change is kept because it removed the failure it targets and costs five
-bytes.
+- One wording change, measured: Gemma read with `recent`, which marks
+  nothing seen, so its `ack` was refused. The argument's description became
+  "1-50: past N of room; not new mail". In 7 more OpenCode runs of
+  `gemma4:e4b`, 0 of 7 used `recent` (2 of 7 before) and 6 of 7 passed (5 of
+  7 before). Seven runs on each side is a small sample; the change stayed
+  because it removed the failure it targets.
 
 ### Installed configuration, run for real in a scratch home
 
