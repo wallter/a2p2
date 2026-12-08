@@ -196,7 +196,7 @@ func TestJoinShortOutcomeTexts(t *testing.T) {
 		{State: "signed", Room: "r_1"}: "joined field.",
 		{State: "signed", Room: "r_1", Role: "admin", Note: "the log made this machine an admin"}: "joined field as admin. the log made this machine an admin",
 		{State: "refused", Reason: "declined"}:                                                    "refused: declined",
-		{State: "accepted"}:                                                                       "Waiting for the admin's approval; the daemon keeps checking. `a2p2 room list` shows the room once it is approved. The code cannot be used again: ask for a new one if this is refused.",
+		{State: "accepted"}:                                                                       "Accepted here. Waiting for the admin's approval; the daemon keeps checking. `a2p2 room list` shows the room once it is approved. The code cannot be used again: ask for a new one if this is refused.",
 	} {
 		if got := joinOutcomeText(o, "field"); got != want {
 			t.Errorf("%+v: %q, want %q", o, got, want)

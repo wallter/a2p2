@@ -670,7 +670,7 @@ def admit(cl, nm, room_id, admins, token, wait=180, events=None, may_fail_join=F
     """nm joins with token at a pseudo-terminal; the admins confirm every
     request for it until it is a member. Returns the request ids seen."""
     rc, out, err = cl.at_terminal(nm, "a2p2 join %s --no-wait" % token, ["yes"])
-    if "accepted" not in out and "joined" not in out:
+    if "accepted" not in out.lower() and "joined" not in out.lower():
         if may_fail_join:
             return None
         raise RuntimeError("join %s: %s %s" % (nm, out, err))
@@ -1766,7 +1766,7 @@ def run_hub(o, cl, log):
         rec = {j: {"node": j} for j in joiners}
         plan["joins"] = [rec[j1], rec[j2]]
         rc, out, err = cl.at_terminal(j1, "a2p2 join %s --no-wait" % tok[j1], ["yes"])
-        rec[j1]["accepted"] = "accepted" in out or "joined" in out
+        rec[j1]["accepted"] = "accepted" in out.lower() or "joined" in out.lower()
         deadline, before = now() + 30, []
         while now() < deadline and not before:
             before = [q["id"] for q in pending_for(cl, hub, room_id, j1)]
@@ -1774,7 +1774,7 @@ def run_hub(o, cl, log):
         rec[j1]["pending_before_kill"] = before
         killed = cl.kill(hub)
         rc, out, err = cl.at_terminal(j2, "a2p2 join %s --no-wait" % tok[j2], ["yes"], timeout=60)
-        rec[j2]["while_down"] = {"rc": rc, "accepted": "accepted" in out or "joined" in out,
+        rec[j2]["while_down"] = {"rc": rc, "accepted": "accepted" in out.lower() or "joined" in out.lower(),
                                  "said": (out + err).replace("\r", "")[-300:]}
         pause_for(3, 6)
         started = cl.start(hub)
@@ -1787,7 +1787,7 @@ def run_hub(o, cl, log):
             deadline = now() + 60
             while now() < deadline:
                 rc, out, err = cl.at_terminal(j2, "a2p2 join %s --no-wait" % tok[j2], ["yes"], timeout=60)
-                if "accepted" in out or "joined" in out:
+                if "accepted" in out.lower() or "joined" in out.lower():
                     rec[j2]["accepted"] = True
                     break
                 rec[j2]["retry_said"] = (out + err).replace("\r", "")[-300:]

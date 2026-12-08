@@ -1187,12 +1187,12 @@ func joinTokenOutcomeText(o localapi.AcceptResp) string {
 // whose wait ran out) while the admin's person has not decided. Running the
 // join again with the same invite previews it again on the terms approved
 // and waits; the room is in room list once the admin's approval is applied.
-const joinPendingText = "Waiting for the admin's approval; the daemon keeps checking. " +
+const joinPendingText = "Accepted here. Waiting for the admin's approval; the daemon keeps checking. " +
 	"`a2p2 room list` shows the room once it is approved, or run this join again, without --no-wait, to wait here."
 
 // joinShortPendingText is the same for a short code, which cannot be run
 // again: resolving it used it up and the invite behind it is never shown.
-const joinShortPendingText = "Waiting for the admin's approval; the daemon keeps checking. " +
+const joinShortPendingText = "Accepted here. Waiting for the admin's approval; the daemon keeps checking. " +
 	"`a2p2 room list` shows the room once it is approved. The code cannot be used again: ask for a new one if this is refused."
 
 // stopDaemon tells the daemon to stop and returns once it has gone, so a

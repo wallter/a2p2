@@ -139,15 +139,6 @@ func TestInboxWaitIsCappedSaysWhenItEndedEmptyAndACancelledWaitMarksNothing(t *t
 	}
 }
 
-func mustJSON(t *testing.T, v any) []byte {
-	t.Helper()
-	b, err := json.Marshal(v)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return b
-}
-
 // C6: each tool's annotations, chosen honestly: whoami and peers only read;
 // inbox marks seen, so it writes; send can rewrite or withdraw (replaces),
 // so it is destructive; the others only add; a repeated ack changes nothing.
