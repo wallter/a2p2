@@ -104,8 +104,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 ### Changed
 
 - **An outbound-only machine says where to invite from.** Its invite
-  refusal (same `networking_off` code) now says to issue the invite from a
-  member that listens and approve the join there; `room create` there, and
+  refusal (same `networking_off` code) now says to issue the invite from an
+  admin that listens and approve the join there; `room create` there, and
   `status` and `net check`, say the same in one line.
 - **Short message ids.** The CLI's text and the MCP tools show a message
   id as its first 12 hex characters, and every place that takes an id

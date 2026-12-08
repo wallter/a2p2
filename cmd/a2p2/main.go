@@ -740,7 +740,7 @@ func status(c *cmd) error {
 				fmt.Println("         advertised:", strings.Join(addresses, ", "))
 			}
 		case st.Network.State == "outbound":
-			fmt.Println("network  outbound only, accepts no incoming connections; invite and approve joins from a member that listens")
+			fmt.Println("network  outbound only, accepts no incoming connections; invite and approve joins from an admin that listens")
 		default:
 			fmt.Println("network  off, this machine only. To connect to other machines, run a2p2 net on.")
 		}
@@ -1018,10 +1018,11 @@ func room(c *cmd, args []string) error {
 	case rest[0] == "create" && len(rest) == 2:
 		var r localapi.Room
 		return c.call("room/create", localapi.RoomReq{Room: rest[1]}, &r, func() {
-			fmt.Printf("created \"%s\" (%s). Invite a machine with: a2p2 room invite %s\n", node.EscapeDisplay(r.Label), r.ID, node.EscapeDisplay(r.Label))
 			if r.Note != "" {
-				fmt.Println("Note: " + r.Note + ".")
+				fmt.Printf("created \"%s\" (%s).\nNote: %s.\n", node.EscapeDisplay(r.Label), r.ID, r.Note)
+				return
 			}
+			fmt.Printf("created \"%s\" (%s). Invite a machine with: a2p2 room invite %s\n", node.EscapeDisplay(r.Label), r.ID, node.EscapeDisplay(r.Label))
 		})
 	case rest[0] == "invite" && len(rest) == 2:
 		if *member && *admin {
@@ -1561,7 +1562,7 @@ func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 			if len(st.Listen) > 0 {
 				add("network", nil, "reachable at "+escapeAll(st.Listen, ", "), "")
 			} else if state == node.NetworkOutbound {
-				add("network", nil, "outbound only: connects to members, accepts no incoming connections", "")
+				add("network", nil, "outbound only: connects to members, accepts no incoming connections; invite and approve joins from an admin that listens", "")
 			} else {
 				add("network", nil, "off: this machine only (a2p2 net on to enable)", "")
 			}

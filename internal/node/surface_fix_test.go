@@ -394,3 +394,18 @@ func TestARoomCreatedOnAnOutboundOnlyMachineSaysNoOneCanJoinYet(t *testing.T) {
 		t.Fatalf("listening: %q %v", info.Note, err)
 	}
 }
+
+// A listener that failed to bind leaves the machine dialling out only, so
+// the same guidance applies though the decision says on.
+func TestAnInviteAndANewRoomOnAMachineWhoseListenerFailedGetTheOutboundGuidance(t *testing.T) {
+	ctx := context.Background()
+	o := newSurfKey(t, 8, Network{State: NetworkOn, Listen: "127.0.0.1:7423"}, &recordingJoins{}, nil)
+	o.s.fault = func() string { return "address in use" }
+	info, err := o.s.CreateRoom(ctx, "mine")
+	if err != nil || info.Note != RoomOutboundNote {
+		t.Fatalf("create: %q %v", info.Note, err)
+	}
+	if _, err := o.s.Invite(ctx, "mine", "member", false); err == nil || err.Error() != InviteOutboundText {
+		t.Fatalf("invite: %v", err)
+	}
+}
