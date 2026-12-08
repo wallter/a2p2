@@ -509,7 +509,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	// The proxy a person named, with its credentials from their file
 	// (D80); never one from this process's environment. A proxy that
 	// cannot be built dials nothing rather than dialling around it.
-	creds, err := readProxyCredentials(r.home)
+	creds, err := readProxyCredentials(r.home, netw.Request)
 	if err != nil {
 		slog.Warn("proxy-credentials not read", "err", err)
 	}
@@ -650,7 +650,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		Probe: prober, Reach: reach, Mapping: func() *node.PortMapping { return mappingView(keeper, mapErr) },
 		NotAdvertised: dropped, Links: linkAdv,
 		InviteExtra:          func() []string { return mappedAddr(keeper) },
-		SaveProxyCredentials: func(c string) error { return writeProxyCredentials(r.home, c) },
+		SaveProxyCredentials: func(id, c string) error { return writeProxyCredentials(r.home, id, c) },
 		ProxyAuth:            proxy != nil && creds != "", Transports: chooser,
 		OnNetwork: func(node.Network) {
 			select {

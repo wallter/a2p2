@@ -3,7 +3,8 @@ package main
 // a2p2 net check: observe, decide nothing. Without an argument the daemon
 // tries its members and asks them to dial back (local API net/check).
 // With HOST:PORT or --invite this process tries the addresses itself,
-// with no daemon: a TCP connection (after a DNS lookup if HOST is a
+// with no daemon (it reads the decision's proxy from a running daemon or
+// the home's database, and goes through it): a TCP connection (after a DNS lookup if HOST is a
 // name) and a TLS handshake presenting a certificate of a fresh throwaway
 // key, then closed without an HTTP request. The other side sees this
 // machine's source address and that certificate; never the invite, which
@@ -129,23 +130,39 @@ func addrCheckLinks(c *cmd, tok core.Token, want func(string) error, link bool) 
 	})
 }
 
-// checkProxy is the proxy of the running daemon's decision, with its
+// checkProxy is the proxy of the networking decision, with its
 // credentials, for the checks this process makes: they go where the
-// daemon's dials would. None when no daemon runs.
-func checkProxy(c *cmd) *peer.ProxyDialer {
+// daemon's dials would. The decision is asked of the running daemon, or
+// read from the home's database when none runs (no daemon is started);
+// when it cannot be read, or names a proxy that cannot be built, nothing
+// is dialled rather than going around the proxy.
+func checkProxy(c *cmd) (*peer.ProxyDialer, error) {
+	const refused = "nothing was tried: the networking decision, which may name a proxy, could not be read"
+	var n node.Network
 	cl, ok := c.cl, c.cl != nil
 	if !ok {
 		cl, ok = daemon.Running(c.ctx, c.home)
 	}
-	var st localapi.Status
-	if !ok || cl.Call(c.ctx, "status", localapi.StatusReq{}, &st) != nil || st.Network.Proxy == "" {
-		return nil
+	if ok {
+		var st localapi.Status
+		if err := cl.Call(c.ctx, "status", localapi.StatusReq{}, &st); err != nil {
+			return nil, fmt.Errorf("%s: %w", refused, err)
+		}
+		n = node.Network{State: st.Network.State, Proxy: st.Network.Proxy, NoProxy: st.Network.NoProxy, Request: st.Network.Request}
+	} else {
+		var err error
+		if n, err = daemon.SavedNetwork(c.ctx, c.home); err != nil {
+			return nil, fmt.Errorf("%s: %w", refused, err)
+		}
 	}
-	p, err := daemon.DecisionProxy(c.home, node.Network{State: st.Network.State, Proxy: st.Network.Proxy, NoProxy: st.Network.NoProxy})
-	if err != nil {
-		return nil
+	if n.Proxy == "" {
+		return nil, nil
 	}
-	return p
+	p, err := daemon.DecisionProxy(c.home, n)
+	if err != nil || p == nil {
+		return nil, errors.New("nothing was tried: the networking decision's proxy cannot be used here")
+	}
+	return p, nil
 }
 
 // addrCheckWith tries each address as a throwaway key, then runs more,
@@ -155,7 +172,9 @@ func addrCheckWith(c *cmd, addrs []string, want func(string) error, out addrChec
 	if err != nil {
 		return err
 	}
-	p.Proxy = checkProxy(c)
+	if p.Proxy, err = checkProxy(c); err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(c.ctx, 30*time.Second)
 	defer cancel()
 	for _, a := range addrs {
@@ -163,6 +182,10 @@ func addrCheckWith(c *cmd, addrs []string, want func(string) error, out addrChec
 	}
 	more(ctx, p.Proxy)
 	out.Advice = addrAdvice(out)
+	if l := reachedLink(out.Links); l != "" {
+		out.Advice += " The admin machine also answered with the invite's key at its HTTPS address " + l +
+			", which the network's operator can read; a2p2 join can use it under a2p2 net on --outbound-only --link."
+	}
 	if *c.json {
 		b, _ := json.Marshal(out)
 		_, err := fmt.Println(string(b))
@@ -187,6 +210,17 @@ func addrCheckWith(c *cmd, addrs []string, want func(string) error, out addrChec
 	}
 	fmt.Println(out.Advice) // its address is escaped (addrAdvice)
 	return nil
+}
+
+// reachedLink is the first link URL whose hello the invite's key
+// answered, escaped (an invite another person wrote); "" for none.
+func reachedLink(ls []linkCheck) string {
+	for _, l := range ls {
+		if l.Reached {
+			return node.EscapeDisplay(l.URL)
+		}
+	}
+	return ""
 }
 
 // addrLine is one address tried, in words. A member's address comes from

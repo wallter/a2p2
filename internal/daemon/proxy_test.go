@@ -1,11 +1,16 @@
 package daemon
 
 import (
+	"bufio"
+	"encoding/base64"
 	"encoding/json"
+	"io"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -34,7 +39,7 @@ func TestProxyCredentialsFileIsPrivateAndNeverShown(t *testing.T) {
 	if err != nil || fi.Mode().Perm() != 0o600 {
 		t.Fatalf("credentials file: %v %v", fi, err)
 	}
-	if b, _ := os.ReadFile(path); strings.TrimSpace(string(b)) != "alice:"+secret {
+	if b, _ := os.ReadFile(path); string(b) != st.Network.Request+"\nalice:"+secret+"\n" {
 		t.Fatalf("credentials file holds %q", b)
 	}
 	sb, _ := json.Marshal(st)
@@ -111,5 +116,122 @@ func TestDaemonEnvironmentProxyIgnored(t *testing.T) {
 	}
 	if n := hits.Load(); n != 0 {
 		t.Fatalf("the environment's proxy got %d connections", n)
+	}
+}
+
+// forwardProxy carries CONNECT tunnels to their targets and records them.
+type forwardProxy struct {
+	addr string
+	mu   sync.Mutex
+	seen []string
+	auth []string
+}
+
+func newForwardProxy(t *testing.T) *forwardProxy {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	p := &forwardProxy{addr: ln.Addr().String()}
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go p.serve(c)
+		}
+	}()
+	return p
+}
+
+func (p *forwardProxy) serve(c net.Conn) {
+	defer c.Close()
+	br := bufio.NewReader(c)
+	req, err := http.ReadRequest(br)
+	if err != nil || req.Method != http.MethodConnect {
+		return
+	}
+	p.mu.Lock()
+	p.seen = append(p.seen, req.Host)
+	p.auth = append(p.auth, req.Header.Get("Proxy-Authorization"))
+	p.mu.Unlock()
+	d, err := net.Dial("tcp", req.Host)
+	if err != nil {
+		_, _ = c.Write([]byte("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n"))
+		return
+	}
+	defer d.Close()
+	_, _ = c.Write([]byte("HTTP/1.1 200 Connection established\r\n\r\n"))
+	done := make(chan struct{}, 2)
+	go func() { _, _ = io.Copy(d, br); done <- struct{}{} }()
+	go func() { _, _ = io.Copy(c, d); done <- struct{}{} }()
+	<-done
+}
+
+func (p *forwardProxy) tunnels(target string) (n int, auth []string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for i, s := range p.seen {
+		if s == target {
+			n++
+			auth = append(auth, p.auth[i])
+		}
+	}
+	return n, auth
+}
+
+// A machine whose decision names a proxy joins and pulls through it, with
+// the credentials from proxy-credentials: the daemon gives the person's
+// proxy to the join and pull transports.
+//
+// Requirements: N1
+func TestDaemonJoinsAndPullsThroughTheDecisionsProxy(t *testing.T) {
+	if testing.Short() {
+		t.Skip("starts daemons")
+	}
+	px := newForwardProxy(t)
+	a := newMachine(t, "alpha")
+	b := newMachineWith(t, "beta", nil)
+	b.decide(localapi.NetReq{State: node.NetworkOutbound, Proxy: "http://" + px.addr, ProxyCredentials: "bob:pw"})
+	room := call[localapi.Room](a, "room/create", localapi.RoomReq{Room: "team"}).ID
+	join(t, a, b, room, localapi.InviteReq{}, false)
+	ann, bea := a.agent("ann"), b.agent("bea")
+	msg := call[localapi.SendResp](a, "send", localapi.SendReq{Agent: ann, Room: room, Text: "via the proxy", To: []string{bea}})
+	if es := inboxWait(b, bea); len(es) != 1 || es[0].ID != msg.ID {
+		t.Fatalf("inbox %+v", es)
+	}
+	n, auth := px.tunnels(a.ln.ln.Addr().String())
+	if n < 2 {
+		t.Fatalf("%d tunnels to the admin through the proxy; want the join and a pull", n)
+	}
+	want := "Basic " + base64.StdEncoding.EncodeToString([]byte("bob:pw"))
+	for _, h := range auth {
+		if h != want {
+			t.Fatalf("Proxy-Authorization %q", h)
+		}
+	}
+}
+
+// Credentials written for one decision are never used with another: a
+// decision recorded after them (or one that failed to record) finds none.
+//
+// Requirements: N1
+func TestProxyCredentialsOfAnotherDecisionAreNotUsed(t *testing.T) {
+	home := t.TempDir()
+	if err := writeProxyCredentials(home, "decision-b", "bob:pw"); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := readProxyCredentials(home, "decision-a"); err != nil || c != "" {
+		t.Fatalf("another decision's credentials: %q %v", c, err)
+	}
+	if c, err := readProxyCredentials(home, "decision-b"); err != nil || c != "bob:pw" {
+		t.Fatalf("its own credentials: %q %v", c, err)
+	}
+	p, err := proxyDialer(node.Network{State: node.NetworkOutbound, Proxy: "http://proxy.example:3128", Request: "decision-a"}, "")
+	if err != nil || p == nil || p.String() != "http://proxy.example:3128" {
+		t.Fatalf("dialer %v %v", p, err)
 	}
 }

@@ -100,6 +100,9 @@ type reach struct {
 	failedAt    time.Time
 	nextProbe   time.Time
 	probed      map[string]time.Time // pinned address: when last probed in fallback
+	// dialable is when the peer was first seen with something to dial,
+	// zero while it has nothing: unreachable is counted from there.
+	dialable time.Time
 }
 
 // NewChooser chooses between pc, fc, jc (pinned) and o.Link, reading the
@@ -161,10 +164,13 @@ func (c *Chooser) note(ctx context.Context, peer, via string, verified bool, err
 	}
 }
 
-// touch makes sure peer is known, so that the re-probe sees it.
+// touch makes sure peer is known, so that the re-probe sees it; a call
+// to it means it has something to dial from now on, if not before.
 func (c *Chooser) touch(peer string) {
 	c.mu.Lock()
-	c.entry(peer)
+	if r := c.entry(peer); r.dialable.IsZero() {
+		r.dialable = c.now()
+	}
 	c.mu.Unlock()
 }
 
@@ -176,7 +182,8 @@ var _ node.TransportView = (*Chooser)(nil)
 // Status is peer's transport and reachability (node.TransportView). With
 // something to dial (a pinned address, or on the link a URL a person
 // gave), UnreachableSince is the last verified success, or when the
-// Chooser started if none since.
+// Chooser first saw the peer with something to dial (its start at the
+// earliest), whichever is later.
 func (c *Chooser) Status(peer string) PeerTransport {
 	t, urls, since := c.route(peer)
 	out := PeerTransport{Transport: t, FallbackSince: since}
@@ -189,11 +196,22 @@ func (c *Chooser) Status(peer string) PeerTransport {
 	if r := c.peers[peer]; r != nil {
 		out.Verified, out.VerifiedVia, out.Failure, out.FailedAt = r.verified, r.verifiedVia, r.failure, r.failedAt
 	}
-	if dialable {
-		out.UnreachableSince = c.start
-		if out.Verified.After(c.start) {
-			out.UnreachableSince = out.Verified
+	if !dialable {
+		if r := c.peers[peer]; r != nil {
+			r.dialable = time.Time{}
 		}
+		return out
+	}
+	r := c.entry(peer)
+	if r.dialable.IsZero() {
+		r.dialable = c.now()
+		if r.dialable.Before(c.start) {
+			r.dialable = c.start
+		}
+	}
+	out.UnreachableSince = r.dialable
+	if out.Verified.After(r.dialable) {
+		out.UnreachableSince = out.Verified
 	}
 	return out
 }

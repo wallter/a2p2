@@ -3,6 +3,7 @@ package node
 import (
 	"context"
 	"encoding/json"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -36,7 +37,7 @@ func TestProxyOrLinkDecisionRaisesAlert(t *testing.T) {
 	now := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
 	e := &surfEnv{t: t, path: t.TempDir() + "/a2p2.db", key: newSurf(t).key, now: func() time.Time { return now }}
 	e.open()
-	e.s.saveCreds = func(string) error { return nil }
+	e.s.saveCreds = func(string, string) error { return nil }
 	if as := networkAlerts(t, e.s); len(as) != 0 {
 		t.Fatalf("alerts before any decision: %+v", as)
 	}
@@ -66,7 +67,15 @@ func TestProxyOrLinkDecisionRaisesAlert(t *testing.T) {
 		!strings.Contains(as[0].Text, "network operator can read") || strings.Contains(as[0].Text, "proxy") {
 		t.Fatalf("link alert %+v", as)
 	}
-	now = now.Add(DecisionAlertFor - time.Minute)
+	// The same settings decided again do not end the alert early.
+	now = now.Add(5 * time.Minute)
+	if _, err := e.s.SetNetwork(ctx, Network{State: NetworkOutbound, Proxy: "http://proxy.example:3128", NoProxy: "10.0.0.0/8", Link: true}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if as := networkAlerts(t, e.s); len(as) != 1 || as[0].ID != n.Request {
+		t.Fatalf("a repeated decision changed the alert: %+v", as)
+	}
+	now = now.Add(DecisionAlertFor - 6*time.Minute)
 	if as := networkAlerts(t, e.s); len(as) != 1 {
 		t.Fatalf("alert gone before 24 hours: %+v", as)
 	}
@@ -93,7 +102,13 @@ func TestProxyCredentialsNeverInDecision(t *testing.T) {
 	ctx := context.Background()
 	e := newSurf(t)
 	var kept []string
-	e.s.saveCreds = func(c string) error { kept = append(kept, c); return nil }
+	e.s.saveCreds = func(id, c string) error {
+		if c != "" && id == "" {
+			t.Error("credentials kept without their decision's id")
+		}
+		kept = append(kept, c)
+		return nil
+	}
 	const secret = "alice:s3cr%40t"
 	n, err := e.s.SetNetwork(ctx, Network{State: NetworkOutbound, Proxy: "http://proxy.example:3128", Link: true, LinkOnly: true}, secret)
 	if err != nil {
@@ -210,5 +225,60 @@ func TestPinnedFailingIgnoresNamesSkippedUnderAProxy(t *testing.T) {
 	b.Learn(peer, []string{"member.example:7423"}, now)
 	if _, failing := b.PinnedFailing(peer); failing {
 		t.Fatal("a given name that never failed does not count")
+	}
+}
+
+// net check probes members' pinned addresses only where the pulls would
+// dial them: not under --link-only for a member with a link URL a person
+// gave, and not a name another machine gave that the proxy would have to
+// look up. Each is listed as not tried, with why.
+//
+// Requirements: N1, N2
+func TestNetCheckProbesNoPinnedAddressUnderLinkOnlyOrASkippedName(t *testing.T) {
+	a, b, _, _, _ := dialBackRoom(t)
+	for _, c := range []struct {
+		name string
+		net  Network
+		prep func(*AddrBook)
+		addr string
+		why  string
+	}{
+		{"link only", Network{State: NetworkOutbound, Link: true, LinkOnly: true}, func(bk *AddrBook) {
+			bk.Learn(b.id, []string{"192.0.2.5:7423"}, *a.clock)
+			bk.SetLinkPeers(map[string]string{b.id: "https://hub.example"})
+		}, "192.0.2.5:7423", LinkOnlyDetail},
+		{"proxy", Network{State: NetworkOutbound, Proxy: "http://proxy.example:3128"}, func(bk *AddrBook) {
+			bk.Listed(b.id, []string{"hub.example:7423"}, *a.clock)
+			bk.SetProxied(func(string) bool { return true })
+		}, "hub.example:7423", ProxySkipText},
+	} {
+		book := NewAddrBook()
+		c.prep(book)
+		s, err := OpenSurface(context.Background(), a.m, a.r, SurfaceOpts{Name: "a", Book: book, Probe: answerProber{}, Network: c.net,
+			Resolve: func(context.Context, string) ([]netip.Addr, error) {
+				t.Errorf("%s: a name was looked up", c.name)
+				return nil, nil
+			}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		nc, err := s.NetCheck(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, m := range nc.Members {
+			for _, ac := range m.Addrs {
+				if ac.Addr == c.addr {
+					found = true
+					if ac.Result != ProbeNotTried || ac.Detail != c.why {
+						t.Errorf("%s: %+v", c.name, ac)
+					}
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%s: %s not listed: %+v", c.name, c.addr, nc.Members)
+		}
 	}
 }

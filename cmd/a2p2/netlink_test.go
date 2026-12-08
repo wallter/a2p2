@@ -8,14 +8,18 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/store"
 )
 
 // Before the yes, net on with a proxy and the link states the facts: the
@@ -277,5 +281,55 @@ func TestStatusShowsTransportAndReachability(t *testing.T) {
 	}
 	if ti < 0 || ri < 0 || ti == ri {
 		t.Fatalf("transport and reachability not apart:\n%s", out)
+	}
+}
+
+// With no daemon running, net check HOST:PORT reads the saved decision
+// and goes through its proxy rather than around it; a database that
+// cannot be read stops it before anything is dialled.
+//
+// Requirements: N1
+func TestNetCheckWithoutADaemonGoesThroughTheSavedProxy(t *testing.T) {
+	cliHome(t)
+	home := os.Getenv("A2P2_HOME")
+	px := newConnectProxy(t)
+	st, err := store.Open(filepath.Join(home, "a2p2.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if err := st.RecordDecision(context.Background(), store.Request{ID: "d1", Kind: store.RequestNetwork, Action: node.NetworkOutbound,
+		Role: "proxy", Draft: `{"proxy":"http://` + px.addr + `"}`, Created: now, DecidedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	st.Close()
+	if _, err := cli(t, "net", "check", "192.0.2.10:7423"); err != nil {
+		t.Fatal(err)
+	}
+	if px.count("192.0.2.10:7423") != 1 {
+		t.Fatalf("not through the saved proxy: %v", px.seen)
+	}
+	if err := os.WriteFile(filepath.Join(home, "a2p2.db"), []byte("not a database"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	os.Remove(filepath.Join(home, "a2p2.db-wal"))
+	if _, err := cli(t, "net", "check", "192.0.2.11:7423"); err == nil || !strings.Contains(err.Error(), "nothing was tried") {
+		t.Fatalf("unreadable decision: %v", err)
+	}
+	if px.count("192.0.2.11:7423") != 0 {
+		t.Fatal("dialled with the decision unread")
+	}
+}
+
+// The closing advice of net check --invite says when the admin machine
+// answered with the invite's key at its HTTPS address.
+//
+// Requirements: N1
+func TestNetCheckInviteAdviceNamesAVerifiedLinkURL(t *testing.T) {
+	if got := reachedLink([]linkCheck{{URL: "https://a.example", Tried: true}, {URL: "https://b.example", Tried: true, Reached: true}}); got != "https://b.example" {
+		t.Fatalf("reached %q", got)
+	}
+	if got := reachedLink([]linkCheck{{URL: "https://a.example"}}); got != "" {
+		t.Fatalf("reached %q", got)
 	}
 }

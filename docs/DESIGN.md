@@ -1680,8 +1680,11 @@ widen who can be reached, none of them a service run by anyone else.
   decision records the word `proxy` in its role and the URL without user
   information and the `NO_PROXY` list as JSON in its draft column; the
   credentials go to `proxy-credentials` in the home (mode 0600, replaced
-  by rename, removed by a decision without a proxy), and the daemon adds
-  them back to the URL when it builds the dialer for the run. Before the
+  by rename, removed by a decision without a proxy) under the id of their
+  decision, written before it is recorded; the daemon adds them back to
+  the URL when it builds the dialer for the run, and only if the id is
+  the decision's, so a decision that failed to record, or one recorded
+  concurrently, never runs with another's credentials. Before the
   `yes` the CLI shows the proxy's host and port, whether it has
   credentials (never them) and the `NO_PROXY` list. The daemon never reads
   a proxy from its own environment. Under a proxy, a name another machine
@@ -1872,7 +1875,10 @@ widen who can be reached, none of them a service run by anyone else.
   of `network` alert are derived, never stored, so they survive a
   restart and need no acknowledgement: for 24 hours after a decision that
   adds, changes or drops a proxy or the link ("networking decision ID at
-  TIME: what changed", against the decision before it); for the whole of
+  TIME: what changed", against the decision before it; a later decision
+  that repeats the settings does not end it); a peer is counted as
+  unreachable from its last verified answer or from when the Chooser
+  first saw it with something to dial; for the whole of
   a peer's automatic fallback ("PEER: pinned connections fail since
   TIME; using its HTTPS address, which the network operator can read",
   from the predicate, so from its first moment); and, while networking is
@@ -1882,9 +1888,14 @@ widen who can be reached, none of them a service run by anyone else.
   whether it has some), whether the link is on and in which mode, and per
   member its transport on one line and, on the next, its last verified
   answer and current failure, its link URLs and the ones members offered.
-  `net check` shows the same per member; with `--invite` it lists the
-  invite's link URLs and contacts them only with `--link`, one fixed
-  `hello` each, through the decision's proxy.
+  `net check` shows the same per member, and probes a member's pinned
+  addresses only where the pulls would dial them: none under
+  `--link-only` for a member with a link URL a person gave, and no name
+  another machine gave that the proxy would resolve. With `--invite` it
+  lists the invite's link URLs and contacts them only with `--link`, one
+  fixed `hello` each. The `HOST:PORT` and `--invite` forms go through the
+  decision's proxy, read from the daemon or, when none runs, from the
+  home's database; when the decision cannot be read, nothing is dialled.
 - **The address others see is shown, never advertised.** The dial-back
   answer carries the IP address the responder saw the request come from
   (`saw`). `net check` shows it ("members see this machine as") and

@@ -313,7 +313,7 @@ func (s *Surface) SetNetwork(ctx context.Context, n Network, credentials string)
 	// The credentials first: a decision naming a proxy must find them when
 	// it is applied. One without a proxy removes them.
 	if s.saveCreds != nil {
-		if err := s.saveCreds(credentials); err != nil {
+		if err := s.saveCreds(q.ID, credentials); err != nil {
 			return Network{}, err
 		}
 	} else if credentials != "" {

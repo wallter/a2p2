@@ -140,7 +140,10 @@ func TestUnreachableAlertInLinkOnly(t *testing.T) {
 	})
 	_, err := r.ch.Pull(bgCtx, r.peer, opening())
 	mustLinkErr(t, "down", err)
-	start := r.ch.start
+	start := r.ch.Status(r.peer).UnreachableSince
+	if start.IsZero() || start.Before(r.ch.start) {
+		t.Fatalf("unreachable since %v, the Chooser started %v", start, r.ch.start)
+	}
 	if as := alertsOf(r.ch, r.peer, start.Add(9*time.Minute)); hasAlert(as, "unreachable") {
 		t.Fatalf("alert before 10 minutes: %+v", as)
 	}
@@ -163,5 +166,27 @@ func TestUnreachableAlertInLinkOnly(t *testing.T) {
 	// A peer with nothing to dial is never called unreachable.
 	if as := node.TransportAlerts(start.Add(time.Hour), []node.PeerReach{{Node: r.me.NodeID(), PeerTransport: r.ch.Status(r.me.NodeID())}}); len(as) != 0 {
 		t.Fatalf("alert for a peer with nothing to dial: %+v", as)
+	}
+}
+
+// A peer that first has something to dial long after the Chooser started
+// is counted from then, not from the start.
+//
+// Requirements: N1, N2
+func TestUnreachableCountsFromWhenAPeerBecameDialable(t *testing.T) {
+	r := newChooserRig(t, nil, ChooserOpts{}, false)
+	other := newID(t).NodeID()
+	later := r.ch.start.Add(time.Hour)
+	r.ch.now = func() time.Time { return later }
+	if st := r.ch.Status(other); !st.UnreachableSince.IsZero() {
+		t.Fatalf("nothing to dial, yet %+v", st)
+	}
+	r.book.Learn(other, []string{"192.0.2.44:7423"}, later)
+	st := r.ch.Status(other)
+	if !st.UnreachableSince.Equal(later) {
+		t.Fatalf("unreachable since %v, want %v", st.UnreachableSince, later)
+	}
+	if as := alertsOf(r.ch, other, later.Add(time.Minute)); hasAlert(as, "unreachable") {
+		t.Fatalf("alerted a minute after it became dialable: %+v", as)
 	}
 }

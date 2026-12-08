@@ -708,6 +708,11 @@ Rows marked "model" include tests of the rules in `internal/members` or
 | `status` with a proxy with credentials, the link, a peer in fallback with a failure, link URLs given and offered | The proxy without credentials, the link mode, the transport on one line and the last verified answer and failure on another, the given URLs, each offered URL with how to adopt it | `TestStatusShowsTransportAndReachability` |
 | `a2p2 join` of an invite with a link URL: no, yes, no terminal, no link decision | The URL is named before anything is dialled; only after yes does the join get it, with the admin's node id; nothing is asked without a terminal or a link decision, and the URL is left out | `TestJoinPromptNamesLinkURLBeforeDial`, `TestAnInviteCarriesTheMachinesLinkURLAndSeedBookGivesItAgainFromTheRecordedJoin` |
 | `a2p2 net check --invite` with a link URL, through the decision's proxy, with and without `--link` | Without `--link` the URL is listed and not contacted; with it, one `hello`, through the proxy | `TestNetCheckInviteLinkOnlyWithFlag` |
+| A decision whose credentials file holds another decision's id (a failed or concurrent decision) | No credentials are used with it | `TestProxyCredentialsOfAnotherDecisionAreNotUsed` |
+| A joiner whose decision names a forwarding proxy with credentials joins and pulls | The join and the pulls go through tunnels to the admin, each with the Basic credentials, and the message arrives | `TestDaemonJoinsAndPullsThroughTheDecisionsProxy` |
+| `net check` of members under `--link-only`, or under a proxy with a name another machine gave | Those pinned addresses are listed as not tried, with why; nothing is probed or looked up | `TestNetCheckProbesNoPinnedAddressUnderLinkOnlyOrASkippedName` |
+| `net check HOST:PORT` with no daemon and a saved proxy decision; then an unreadable database | Through the saved proxy; with the decision unread, nothing is dialled | `TestNetCheckWithoutADaemonGoesThroughTheSavedProxy`, `TestNetCheckInviteAdviceNamesAVerifiedLinkURL` |
+| A peer first has an address an hour after the Chooser started | Unreachable is counted from then, not from the start | `TestUnreachableCountsFromWhenAPeerBecameDialable` |
 
 Tests skipped on Windows, each with its reason in the skip message:
 `TestLoadIdentity` after its first checks (file modes), `TestHookCmdShellSafe`

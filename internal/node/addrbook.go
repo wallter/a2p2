@@ -101,6 +101,14 @@ func (b *AddrBook) proxySkips(node, addr string) bool {
 	return e == nil || !e.given[addr]
 }
 
+// ProxySkips reports whether addr of node is skipped at the dial because
+// a proxy applies and it is a name another machine gave.
+func (b *AddrBook) ProxySkips(node, addr string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.proxySkips(node, addr)
+}
+
 // ProxySkipText is why a held name is not dialled under a proxy.
 const ProxySkipText = "a name another machine gave, not dialled through the proxy (the proxy would look it up)"
 

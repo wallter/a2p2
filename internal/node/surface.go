@@ -85,8 +85,10 @@ type SurfaceOpts struct {
 	InviteExtra func() []string
 	// SaveProxyCredentials, if set, keeps a networking decision's proxy
 	// credentials outside the decision (the daemon's proxy-credentials
-	// file, mode 0600); "" removes them. Nil: credentials are refused.
-	SaveProxyCredentials func(string) error
+	// file, mode 0600), with the id of the decision they belong to, so
+	// that a decision never runs with another's; "" removes them. Nil:
+	// credentials are refused.
+	SaveProxyCredentials func(decision, creds string) error
 	// ProxyAuth: this run's proxy has credentials (status says so, never
 	// what they are).
 	ProxyAuth bool
@@ -125,7 +127,7 @@ type Surface struct {
 	links   []string // this machine's link URLs, for its invites
 	extra   func() []string
 	// saveCreds, proxyAuth and transports: SurfaceOpts'.
-	saveCreds  func(string) error
+	saveCreds  func(decision, creds string) error
 	proxyAuth  bool
 	transports TransportView
 	// waiting, if set (tests), is called each time Inbox starts to wait:

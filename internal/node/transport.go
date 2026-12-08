@@ -139,27 +139,34 @@ func orNone(s string) string {
 	return s
 }
 
-// decisionAlert is the network alert of the latest networking decision,
-// for DecisionAlertFor after it, when it changed the proxy or the link.
+// decisionAlertScan bounds how many recent decisions decisionAlert reads.
+const decisionAlertScan = 64
+
+// decisionAlert is the network alert of the latest networking decision
+// that changed the proxy or the link against the one before it, for
+// DecisionAlertFor after it: a later decision that repeats the same
+// settings does not end it early.
 func (s *Surface) decisionAlert(ctx context.Context) (Alert, bool, error) {
-	qs, err := s.m.st.RecentDecisions(ctx, store.RequestNetwork, 2)
-	if err != nil || len(qs) == 0 {
+	qs, err := s.m.st.RecentDecisions(ctx, store.RequestNetwork, decisionAlertScan+1)
+	if err != nil {
 		return Alert{}, false, err
 	}
-	n := networkOf(qs[0])
-	if s.m.now().Sub(n.At) >= DecisionAlertFor {
-		return Alert{}, false, nil
+	now := s.m.now()
+	for i := range qs {
+		n := networkOf(qs[i])
+		if now.Sub(n.At) >= DecisionAlertFor {
+			break // older ones are past their window too
+		}
+		var prev Network
+		if i+1 < len(qs) {
+			prev = networkOf(qs[i+1])
+		}
+		if what := DecisionChange(prev, n); what != "" {
+			return Alert{Kind: AlertNetwork, ID: n.Request, Since: n.At,
+				Text: "networking decision " + n.Request + " at " + alertTime(n.At) + ": " + what}, true, nil
+		}
 	}
-	var prev Network
-	if len(qs) > 1 {
-		prev = networkOf(qs[1])
-	}
-	what := DecisionChange(prev, n)
-	if what == "" {
-		return Alert{}, false, nil
-	}
-	return Alert{Kind: AlertNetwork, ID: n.Request, Since: n.At,
-		Text: "networking decision " + n.Request + " at " + alertTime(n.At) + ": " + what}, true, nil
+	return Alert{}, false, nil
 }
 
 // transportAlerts are TransportAlerts for the members of rooms, while

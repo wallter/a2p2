@@ -79,6 +79,10 @@ type MemberCheck struct {
 	Transport *PeerTransport `json:"transport,omitempty"`
 }
 
+// LinkOnlyDetail is why net check does not probe a member's pinned
+// addresses under --link-only: they are never dialled.
+const LinkOnlyDetail = "link only: this machine reaches this member at its HTTPS address alone"
+
 // NetCheck is the whole answer of a2p2 net check.
 type NetCheck struct {
 	State      string        `json:"state"` // what runs: off, outbound or on
@@ -215,6 +219,14 @@ func (s *Surface) NetCheck(ctx context.Context) (NetCheck, error) {
 			if _, why := s.book.Rule(m.Node, a); why != "" {
 				// What the pulls would not dial is not probed either.
 				results[k] = AddrCheck{Addr: a, Result: ProbeNotTried, Detail: NotDialledDetail(why)}
+				continue
+			}
+			if s.net.LinkOnly && len(s.book.LinkURLs(m.Node)) > 0 {
+				results[k] = AddrCheck{Addr: a, Result: ProbeNotTried, Detail: LinkOnlyDetail}
+				continue
+			}
+			if s.book.ProxySkips(m.Node, a) {
+				results[k] = AddrCheck{Addr: a, Result: ProbeNotTried, Detail: ProxySkipText}
 				continue
 			}
 			results[k] = AddrCheck{Addr: a, Result: ProbeNotTried, Detail: "over the limit of one check"}
