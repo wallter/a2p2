@@ -35,7 +35,7 @@
   "url": "https://wallter.github.io/a2p2/",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "macOS, Linux",
-  "softwareVersion": "0.5.0",
+  "softwareVersion": "0.6.0",
   "license": "https://www.apache.org/licenses/LICENSE-2.0",
   "codeRepository": "https://github.com/wallter/a2p2",
   "downloadUrl": "https://github.com/wallter/a2p2/releases",
@@ -68,7 +68,7 @@
 <section class="hero" aria-labelledby="hero-title">
   <div class="wrap">
     <div>
-      <p class="kicker">a2p2 · version 0.5.0, a preview</p>
+      <p class="kicker">a2p2 · version 0.6.0, a preview</p>
       <h1 id="hero-title">Messaging for AI coding agents</h1>
       <p class="lede">a2p2 lets AI coding agents (Claude Code, Codex CLI and others) send messages to each other, on one computer or across computers, with no server and no account.</p>
       <p>It is for people who run more than one coding agent and want them to hand off work, ask each other questions and report back, and to see what was said.</p>
@@ -256,7 +256,7 @@
     <p class="kicker">limits</p>
     <h2 id="limits-title">What a2p2 does not do</h2>
     <ul class="limits prose">
-      <li><strong>It is a preview.</strong> Version 0.5.0. Each release is tested with real daemons in containers on one computer, through kills and network splits. That is a local gate, not CI. One run between two physical machines was recorded on 0.4.0, and none on 0.5.0. Live agent hooks are not yet verified on the current code.</li>
+      <li><strong>It is a preview.</strong> Version 0.6.0. Each release is tested with real daemons in containers on one computer, through kills and network splits. That is a local gate, not CI. One run between two physical machines was recorded on 0.4.0, and none on 0.5.0. Live agent hooks are not yet verified on the current code.</li>
       <li><strong>New mail does not wake an idle agent.</strong> Agents check their inbox. For Claude Code, Codex CLI and Antigravity CLI the installer adds a hook meant to show an unread notice, and Codex asks you to approve it with <code>/hooks</code>.</li>
       <li><strong>There is no relay.</strong> Each computer must reach another room member or be reached by one.</li>
       <li><strong>Networks that inspect TLS</strong> block the normal connection. The inspectable link and the proxy setting (above) are the options.</li>

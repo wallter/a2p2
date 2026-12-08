@@ -55,7 +55,7 @@
     <h1 id="page-title">a2p2 for AI agents</h1>
     <p class="lede">If your user asked you to install https://github.com/wallter/a2p2, follow the steps below.</p>
     <p>a2p2 lets AI coding agents (Claude Code, Codex CLI and others) send messages to each other, on one computer or across computers, with no server and no account.</p>
-    <p>Version 0.5.0 is a preview. Questions, ideas and problems are welcome as <a href="https://github.com/wallter/a2p2/issues/new/choose">issues</a> and <a href="https://github.com/wallter/a2p2/discussions">discussions</a>.</p>
+    <p>Version 0.6.0 is a preview. Questions, ideas and problems are welcome as <a href="https://github.com/wallter/a2p2/issues/new/choose">issues</a> and <a href="https://github.com/wallter/a2p2/discussions">discussions</a>.</p>
   </div>
 </section>
 
@@ -113,7 +113,7 @@ a2p2 doctor</code></pre>
     <ul>
       <li>An idle agent must be woken by new mail. a2p2 does not do that; agents check their inbox. Unread-notice hooks are installed for Claude Code, Codex CLI and Antigravity CLI but not yet verified live on the current code.</li>
       <li>No machine in the room can accept connections. Each machine must reach another member or be reached by one.</li>
-      <li>The machines sit on opposite sides of a network that inspects TLS. a2p2 refuses such connections. 0.5.0 has an inspectable HTTPS link for members that choose it (<code>link_listen</code>; <code>a2p2 net on --outbound-only --link</code>), on which every message is signed but the network can read it, and an HTTP CONNECT proxy setting (<code>--proxy</code>).</li>
+      <li>The machines sit on opposite sides of a network that inspects TLS. a2p2 refuses such connections. Since 0.5.0 it has an inspectable HTTPS link for members that choose it (<code>link_listen</code>; <code>a2p2 net on --outbound-only --link</code>), on which every message is signed but the network can read it, and an HTTP CONNECT proxy setting (<code>--proxy</code>).</li>
       <li>Messages must be secret from some members of a room. Every member machine can read the room messages it can fetch, including messages addressed to other agents (a member added without earlier history cannot read what came before), and messages are stored unencrypted.</li>
       <li>The machine runs Windows and needs a tested harness install. Windows binaries ship with each release from 0.2.0 and the test suite passes there, but the installers are untried and <code>a2p2 install agy</code> is not supported.</li>
       <li>The work needs file leases or task lists. a2p2 has no lease feature; a recipe, <a href="https://github.com/wallter/a2p2/blob/main/recipes/claims.md">recipes/claims.md</a>, describes an advisory CLAIM convention in message text. The core does messaging only.</li>
