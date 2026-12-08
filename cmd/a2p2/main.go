@@ -195,15 +195,17 @@ func notNegative(flagName string, n int) error {
 
 // cmd bundles what most subcommands need.
 type cmd struct {
-	ctx    context.Context
-	fs     *flag.FlagSet
-	json   *bool
-	as     *string
-	person *bool
-	home   string
-	cl     *localapi.Client
-	flags  flagSink
-	sub    string // the subcommand whose flags were being read, for its -h line
+	ctx      context.Context
+	fs       *flag.FlagSet
+	json     *bool
+	as       *string
+	person   *bool
+	home     string
+	cl       *localapi.Client
+	flags    flagSink
+	helpText strings.Builder
+	help     bool   // -h was asked for: the flags are printed and that is the answer
+	sub      string // the subcommand whose flags were being read, for its -h line
 }
 
 // flagSink keeps what the flag package says about a bad flag, so that the
@@ -237,8 +239,9 @@ func newCmd(ctx context.Context, name string) *cmd {
 	c.fs.SetOutput(&c.flags)
 	c.fs.Usage = func() { // only -h reaches here without a message to give
 		if c.flags.msg == "" {
-			c.fs.SetOutput(os.Stderr)
-			fmt.Fprintf(os.Stderr, "Usage of %s:\n", name)
+			c.help = true
+			fmt.Fprintf(&c.helpText, "Usage of %s:\n", name)
+			c.fs.SetOutput(&c.helpText) // printed when the command is known
 			c.fs.PrintDefaults()
 		}
 	}
@@ -296,15 +299,32 @@ var terminal = isTerminal
 
 var stdin = bufio.NewReader(os.Stdin)
 
+// stdinEnded is set when input ended (EOF, or a read error): a terminal
+// reads again after its end-of-file character and would wait for more, so
+// every later prompt is refused without reading.
+var stdinEnded bool
+
+// ask prints the prompt and returns the answer, "" once input has ended,
+// which every prompt takes as a refusal.
 func ask(prompt string) string {
+	if stdinEnded {
+		return ""
+	}
 	fmt.Fprint(os.Stderr, prompt)
-	line, _ := stdin.ReadString('\n')
+	line, err := stdin.ReadString('\n')
+	if err != nil {
+		stdinEnded = true
+	}
 	return strings.TrimSpace(line)
 }
 
 func run(ctx context.Context, name string, args []string) (err error) {
 	c := newCmd(ctx, name)
 	defer func() {
+		if c.help && errors.Is(err, errUsage) {
+			fmt.Fprint(os.Stderr, c.helpText.String())
+			err = nil // -h printed the flags: no "usage" line after them, and success
+		}
 		if errors.Is(err, errUsage) && c.flags.msg != "" {
 			shown := name
 			if c.sub != "" {
@@ -414,8 +434,10 @@ func run(ctx context.Context, name string, args []string) (err error) {
 	}
 
 	// Everything below talks to the daemon.
-	if err := c.fs.Parse(permute(c.fs, args)); err != nil {
-		return errUsage
+	if name == "status" || name == "trace" { // any other name is unknown, whatever flags it has
+		if err := c.fs.Parse(permute(c.fs, args)); err != nil {
+			return errUsage
+		}
 	}
 	rest := c.fs.Args()
 	switch name {

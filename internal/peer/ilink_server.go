@@ -555,6 +555,9 @@ func (s *ILinkServer) servePull(r *http.Request, ans *ilinkAnswer, from string, 
 		var pe *node.PullError
 		switch {
 		case errors.As(err, &pe):
+			if pe.Code == node.CodeNotMember {
+				s.pulls.noteRefused(from)
+			}
 		case s.closing.Err() != nil:
 			pe = &node.PullError{Status: http.StatusServiceUnavailable, Code: node.CodeUnavailable, Detail: "closing"}
 		case r.Context().Err() != nil:

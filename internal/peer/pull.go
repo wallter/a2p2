@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"math"
 	"net"
 	"net/http"
@@ -73,6 +74,50 @@ type pullServer struct {
 	// waiting pull gives up its slot when it enters a hold (one per room
 	// per peer: the node releases the older one).
 	busy map[string]int
+	// noted is when each peer's refusal was last logged at INFO.
+	noted map[string]time.Time
+	now   func() time.Time
+}
+
+// refusalLogEvery is how often one peer's refusal as a non-member is
+// logged at INFO, so that a removal can be confirmed from the log and a
+// stranger cannot fill it.
+const refusalLogEvery = time.Hour
+
+// maxNoted bounds the table of peers noted; it is emptied when full.
+const maxNoted = 1024
+
+// noteRefused logs at INFO, at most once an hour per peer, that peer's
+// pull was refused as not a member. A key's short id only, never a body.
+func (s *pullServer) noteRefused(from string) {
+	now := time.Now
+	if s.now != nil {
+		now = s.now
+	}
+	s.mu.Lock()
+	if s.noted == nil {
+		s.noted = map[string]time.Time{}
+	}
+	last, seen := s.noted[from]
+	t := now()
+	if seen && t.Sub(last) < refusalLogEvery {
+		s.mu.Unlock()
+		return
+	}
+	if !seen && len(s.noted) >= maxNoted {
+		for k, v := range s.noted { // full: forget only what is due again
+			if t.Sub(v) >= refusalLogEvery {
+				delete(s.noted, k)
+			}
+		}
+		if len(s.noted) >= maxNoted {
+			s.mu.Unlock() // no new line until one is due: a flood of keys fills no log
+			return
+		}
+	}
+	s.noted[from] = t
+	s.mu.Unlock()
+	slog.Info("pull refused: not a member of the room asked for", "peer", node.ShortID(from))
 }
 
 func newPullServer(closing context.Context, h PullHandler) *pullServer {
@@ -135,6 +180,9 @@ func (s *pullServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var pe *node.PullError
 		switch {
 		case errors.As(err, &pe):
+			if pe.Code == node.CodeNotMember {
+				s.noteRefused(from)
+			}
 		case s.closing.Err() != nil:
 			pe = &node.PullError{Status: http.StatusServiceUnavailable, Code: node.CodeUnavailable, Detail: "closing"}
 		case r.Context().Err() != nil:

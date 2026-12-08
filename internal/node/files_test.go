@@ -779,3 +779,22 @@ func TestKeepingAFileFailsIfTheReplacedVersionChangesBeforeApproval(t *testing.T
 		t.Fatalf("%+v %v", c, err)
 	}
 }
+
+// An agent shown a message before its file list arrived (files_pending)
+// may fetch the file once the list is held, with no second read.
+func TestAnAgentShownAMessageBeforeItsFileListArrivedMayFetchOnceItIsHeld(t *testing.T) {
+	ns := filesNet(t, "a", "b")
+	a, b := ns[0], ns[1]
+	room := fileRoom(t, a, b)
+	msg, res := a.sendFiles(room, "alice", "with a file", writeSource(t, "x.txt", "read early"))
+	b.pullAll(room, a)
+	e := entryOf(t, b.inbox(room, "agent-b"), msg)
+	if !e.FilesPending {
+		t.Fatalf("the list was already here: %+v", e)
+	}
+	b.tickFiles()
+	r, err := b.fetch(room, "agent-b", res.Files[0].SHA384)
+	if err != nil || (r.State != FetchHere && r.State != FetchComing && r.State != FetchFetching) {
+		t.Fatalf("fetch after the list arrived: %+v %v", r, err)
+	}
+}

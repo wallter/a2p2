@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
@@ -344,5 +346,62 @@ func TestAFlagErrorOfNetCheckPointsToNetCheckHelp(t *testing.T) {
 	err := run(context.Background(), "net", []string{"check", "--typo"})
 	if want := "unknown flag -typo; a2p2 net check -h lists its flags"; err == nil || errorText(err) != want {
 		t.Fatalf("got %v, want %q", err, want)
+	}
+}
+
+// A second prompt after input ended (a terminal reads again after its
+// end-of-file character, and would wait) is refused at once, so a
+// not_caught_up warning after a first "yes" at EOF does not hang.
+func TestASecondPromptAfterInputEndedIsRefusedWithoutReading(t *testing.T) {
+	old, oldEnded := stdin, stdinEnded
+	stdin, stdinEnded = bufio.NewReader(&ttyEOF{in: "yes"}), false // the input ends mid-line
+	defer func() { stdin, stdinEnded = old, oldEnded }()
+	if got := ask("first? "); got != "yes" {
+		t.Fatalf("first answer %q", got)
+	}
+	done := make(chan string, 1)
+	go func() { done <- ask("second? ") }()
+	select {
+	case got := <-done:
+		if got != "" {
+			t.Fatalf("second answer %q, want a refusal", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the second prompt waited for input")
+	}
+}
+
+// ttyEOF reads like a terminal: its text, one end of file, then it waits
+// for more input that never comes.
+type ttyEOF struct {
+	in    string
+	ended bool
+}
+
+func (r *ttyEOF) Read(p []byte) (int, error) {
+	if r.in != "" {
+		n := copy(p, r.in)
+		r.in = r.in[n:]
+		return n, nil
+	}
+	if !r.ended {
+		r.ended = true
+		return 0, io.EOF
+	}
+	select {}
+}
+
+// -h on a subcommand prints that command's flags and succeeds, with no
+// "usage" error after them.
+func TestHelpOnASubcommandSucceedsAfterListingItsFlags(t *testing.T) {
+	for _, args := range [][]string{{"invite", "-h"}, {"-h"}} {
+		for _, name := range []string{"room", "net", "history"} {
+			if name != "room" && args[0] == "invite" {
+				continue
+			}
+			if err := run(context.Background(), name, args); err != nil {
+				t.Errorf("%s %v: %v", name, args, err)
+			}
+		}
 	}
 }

@@ -694,7 +694,9 @@ lately, and such a known source is held only to its own /64's bucket,
 not to its /56's or /48's. A member's successful connection is never
 charged (D79).
 Strangers have rate buckets of their own, so they cannot fill the
-members' table, and their refused requests are logged at Debug; a
+members' table, and their refused requests are logged at Debug, except
+a refused pull, logged at Info once an hour per machine (1,024 machines
+tracked at most) so that a removal can be confirmed from the log; a
 member's are logged at Info 5 at once, then one per 10 s
 (`TestOneSourceCannotHoldAllInboundSlots`,
 `TestACopiedMemberCertificateWithoutItsKeyTakesNoMemberSlot`,
@@ -876,7 +878,15 @@ daemon stopped while waiting; run the command again"), never as an internal
 error (`TestAWaitCutShortByTheDaemonStoppingSaysSoAndCanBeRepeated`). A flag a
 command does not have is answered by one line naming it and pointing to
 `a2p2 NAME -h`, not by Go's list of every flag
-(`TestAnUnknownFlagIsAnsweredInOneLineNamingIt`).
+(`TestAnUnknownFlagIsAnsweredInOneLineNamingIt`); `-h` lists the flags of the
+command and succeeds (`TestHelpOnASubcommandSucceedsAfterListingItsFlags`).
+Once input has ended every prompt is refused without reading, since a
+terminal reads again after its end-of-file character
+(`TestASecondPromptAfterInputEndedIsRefusedWithoutReading`). A pull refused as
+not a member is logged at INFO, once an hour per machine
+(`TestARefusedNonMemberIsLoggedAtInfoOncePerHourPerPeer`). An agent shown a
+message before its file list arrived may fetch once the list is held
+(`TestAnAgentShownAMessageBeforeItsFileListArrivedMayFetchOnceItIsHeld`).
 An agent registered before this rule existed keeps its cursors as they
 were.
 
