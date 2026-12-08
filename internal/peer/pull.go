@@ -95,7 +95,7 @@ func (s *pullServer) noteRefused(from string) {
 		now = s.now
 	}
 	s.mu.Lock()
-	if s.noted == nil || len(s.noted) >= maxNoted {
+	if s.noted == nil {
 		s.noted = map[string]time.Time{}
 	}
 	last, seen := s.noted[from]
@@ -104,9 +104,20 @@ func (s *pullServer) noteRefused(from string) {
 		s.mu.Unlock()
 		return
 	}
+	if !seen && len(s.noted) >= maxNoted {
+		for k, v := range s.noted { // full: forget only what is due again
+			if t.Sub(v) >= refusalLogEvery {
+				delete(s.noted, k)
+			}
+		}
+		if len(s.noted) >= maxNoted {
+			s.mu.Unlock() // no new line until one is due: a flood of keys fills no log
+			return
+		}
+	}
 	s.noted[from] = t
 	s.mu.Unlock()
-	slog.Info("pull refused: not a member of any room held here", "peer", node.ShortID(from))
+	slog.Info("pull refused: not a member of the room asked for", "peer", node.ShortID(from))
 }
 
 func newPullServer(closing context.Context, h PullHandler) *pullServer {

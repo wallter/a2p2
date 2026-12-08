@@ -105,6 +105,7 @@ Rows marked "model" include tests of the rules in `internal/members` or
 | Fault | What happens | Test |
 |---|---|---|
 | The daemon stops or restarts while an agent waits in `inbox` or `alerts` | The wait is answered 503 `unavailable` saying the daemon stopped and to run the command again, not "internal error: context canceled" | `TestAWaitCutShortByTheDaemonStoppingSaysSoAndCanBeRepeated` |
+| A removed or unknown machine pulls (also a flood of keys) | A pull refused `not_member` is logged at INFO once an hour per machine, on both pull routes, up to 1,024 machines; past that no new line until one is due | `TestARefusedNonMemberIsLoggedAtInfoOncePerHourPerPeer` |
 | A message is read before its file list arrives, then the list arrives | The agent fetches the file with no second read | `TestAnAgentShownAMessageBeforeItsFileListArrivedMayFetchOnceItIsHeld` |
 | Lost response | The retry gives one copy in order | `TestRealExchangeAgreesWithTheDeliveryModelOnEveryShortSchedule`, model `TestLostReplyRetryAndRestartsGiveOneCopyInOrder` |
 | A record or log entry whose signature has one good half and one bad half (ML-DSA-87 good and P-384 bad, or the reverse) | Refused `bad_signature`: both halves are always computed and checked | `TestARecordWithAGoodMLDSAHalfAndABadP384HalfIsRefused`, `TestARecordWithABadMLDSAHalfAndAGoodP384HalfIsRefused` |

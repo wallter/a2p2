@@ -195,16 +195,17 @@ func notNegative(flagName string, n int) error {
 
 // cmd bundles what most subcommands need.
 type cmd struct {
-	ctx    context.Context
-	fs     *flag.FlagSet
-	json   *bool
-	as     *string
-	person *bool
-	home   string
-	cl     *localapi.Client
-	flags  flagSink
-	help   bool   // -h was asked for: the flags are printed and that is the answer
-	sub    string // the subcommand whose flags were being read, for its -h line
+	ctx      context.Context
+	fs       *flag.FlagSet
+	json     *bool
+	as       *string
+	person   *bool
+	home     string
+	cl       *localapi.Client
+	flags    flagSink
+	helpText strings.Builder
+	help     bool   // -h was asked for: the flags are printed and that is the answer
+	sub      string // the subcommand whose flags were being read, for its -h line
 }
 
 // flagSink keeps what the flag package says about a bad flag, so that the
@@ -239,8 +240,8 @@ func newCmd(ctx context.Context, name string) *cmd {
 	c.fs.Usage = func() { // only -h reaches here without a message to give
 		if c.flags.msg == "" {
 			c.help = true
-			c.fs.SetOutput(os.Stderr)
-			fmt.Fprintf(os.Stderr, "Usage of %s:\n", name)
+			fmt.Fprintf(&c.helpText, "Usage of %s:\n", name)
+			c.fs.SetOutput(&c.helpText) // printed when the command is known
 			c.fs.PrintDefaults()
 		}
 	}
@@ -321,6 +322,7 @@ func run(ctx context.Context, name string, args []string) (err error) {
 	c := newCmd(ctx, name)
 	defer func() {
 		if c.help && errors.Is(err, errUsage) {
+			fmt.Fprint(os.Stderr, c.helpText.String())
 			err = nil // -h printed the flags: no "usage" line after them, and success
 		}
 		if errors.Is(err, errUsage) && c.flags.msg != "" {
@@ -432,8 +434,10 @@ func run(ctx context.Context, name string, args []string) (err error) {
 	}
 
 	// Everything below talks to the daemon.
-	if err := c.fs.Parse(permute(c.fs, args)); err != nil {
-		return errUsage
+	if name == "status" || name == "trace" { // any other name is unknown, whatever flags it has
+		if err := c.fs.Parse(permute(c.fs, args)); err != nil {
+			return errUsage
+		}
 	}
 	rest := c.fs.Args()
 	switch name {
