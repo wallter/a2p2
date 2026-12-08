@@ -900,13 +900,17 @@ func TestILinkHelloUnverifiedAndBudgeted(t *testing.T) {
 }
 
 // Failed verifications drain the failure budget; strangers are then
-// refused before verification, and a member still pulls.
+// refused before verification, and a member still pulls. At the shipped
+// burst, stranger traffic alone empties it: the failure burst is below
+// the stranger verification burst.
 //
 // Requirements: N1; PROTOCOL 11.6
 func TestILinkStrangerFloodSparesMembers(t *testing.T) {
-	setVar(t, &ilinkFailBurst, 4.0)
+	if ilinkFailBurst >= ilinkStrangerBurst {
+		t.Fatalf("failure burst %v cannot be emptied by strangers alone (burst %v)", ilinkFailBurst, ilinkStrangerBurst)
+	}
 	setVar(t, &ilinkFailRate, 0.001)
-	setVar(t, &ilinkStrangerBurst, 100.0)
+	setVar(t, &ilinkStrangerRate, 0.001)
 	f := newILinkFake()
 	ts := startILink(t, f, "")
 	body := pullBody(t)
@@ -920,13 +924,13 @@ func TestILinkStrangerFloodSparesMembers(t *testing.T) {
 	}
 	x := newILinkTC()
 	x.withKey = true
-	for range 4 {
+	for range int(ilinkFailBurst) {
 		if r := forge(x); r.code != "bad_signature" {
 			t.Fatalf("forged: %+v", r)
 		}
 	}
 	before := ts.s.verifies.Load()
-	for range 10 {
+	for range 3 {
 		if r := forge(x); r.status != 503 || r.signed {
 			t.Fatalf("stranger after the failures: %+v", r)
 		}
@@ -947,12 +951,16 @@ func TestILinkStrangerFloodSparesMembers(t *testing.T) {
 }
 
 // Forged requests that claim a member's node id cost at most that
-// member's claimed budget of verifications, then 429 unsigned.
+// member's claimed budget of verifications, then 429 unsigned; their
+// failures are not charged to the failure budget, so a stranger (a
+// joiner) is still verified.
 //
 // Requirements: N1; PROTOCOL 11.6
 func TestILinkMemberClaimFloodBounded(t *testing.T) {
 	setVar(t, &ilinkMemberBurst, 5.0)
 	setVar(t, &ilinkMemberRate, 0.001)
+	setVar(t, &ilinkFailBurst, 2.0)
+	setVar(t, &ilinkFailRate, 0.001)
 	f := newILinkFake()
 	ts := startILink(t, f, "")
 	m := newILinkTC()
@@ -972,6 +980,14 @@ func TestILinkMemberClaimFloodBounded(t *testing.T) {
 	}
 	if v := ts.s.verifies.Load(); v != 5 || refused != 15 {
 		t.Fatalf("%d verifications, %d refused", v, refused)
+	}
+	if !ts.s.fail.full() {
+		t.Fatal("forged member claims were charged to the failure budget")
+	}
+	j := newILinkTC()
+	j.withKey = true
+	if r := j.pull(t, ts); r.status != 200 {
+		t.Fatalf("a stranger after forged member claims: %+v", r)
 	}
 }
 

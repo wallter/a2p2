@@ -120,8 +120,8 @@ func ilFieldsOf(t *testing.T, b []byte) map[string]json.RawMessage {
 // FuzzILinkAuth: no input panics; an accepted request or response AUTH
 // is JSON to encoding/json, within its size, holds no field its matrix
 // (as the tests write it out) forbids for its route and status, encodes
-// again to an AUTH that parses to the same value, and any key in it hashes
-// to its node. The same for file parameters, file answers and hello
+// again to an AUTH that parses to the same value unless ILinkRequestKey
+// refuses its key, and any key ILinkRequestKey takes hashes to its node. The same for file parameters, file answers and hello
 // answers.
 func FuzzILinkAuth(f *testing.F) {
 	_, auths, bodies := ilinkSeeds(f)
@@ -144,17 +144,27 @@ func FuzzILinkAuth(f *testing.F) {
 			if len(b) > ILinkAuthMax {
 				t.Fatal("accepted an AUTH past the limit")
 			}
-			enc, err := a.Encode()
-			if err != nil {
-				t.Fatalf("an accepted AUTH does not encode: %v", err)
+			if len(a.Key) != base64.StdEncoding.EncodedLen(PublicKeySize) && a.Key != "" {
+				t.Fatal("accepted a key of the wrong length")
 			}
-			if again, err := ParseILinkRequestAuth(enc); err != nil || again != a {
-				t.Fatalf("encoded AUTH parses to %+v, %v", again, err)
-			}
+			// The parse checks the key's form only; ILinkRequestKey parses
+			// it, and Encode refuses a key not hashing to node.
+			keyOK := true
 			if a.Key != "" {
-				if k, err := ParseILinkKey(a.Key); err != nil || k.NodeID() != a.Node {
-					t.Fatal("key does not hash to node")
+				k, err := ILinkRequestKey(a)
+				if keyOK = err == nil; keyOK && k.NodeID() != a.Node {
+					t.Fatal("ILinkRequestKey took a key not hashing to node")
 				}
+			}
+			enc, err := a.Encode()
+			if !keyOK {
+				if err == nil {
+					t.Fatal("encoded a key not hashing to node")
+				}
+			} else if err != nil {
+				t.Fatalf("an accepted AUTH does not encode: %v", err)
+			} else if again, err := ParseILinkRequestAuth(enc); err != nil || again != a {
+				t.Fatalf("encoded AUTH parses to %+v, %v", again, err)
 			}
 		}
 		if a, err := ParseILinkResponseAuth(b); err == nil {

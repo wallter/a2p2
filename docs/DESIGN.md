@@ -1684,8 +1684,13 @@ widen who can be reached, none of them a service run by anyone else.
   connections, header admission, a budget of early refusals (once empty,
   such requests are closed unanswered) kept apart from the strangers'
   verification budget so a flood cannot shut out a joiner, a budget per
-  claimed current member, a failure budget that shuts out strangers and
-  not members, a global verification budget and 8 verifications at once.
+  claimed current member, a failure budget charged only by strangers'
+  failed verifications that shuts out strangers and not members (8 at
+  2/s, so stranger traffic alone trips it and forged member claims never
+  do), a global verification budget and 8 verifications at once; a
+  request a later budget refuses gets its tokens back. AUTH's `key` is
+  checked for form by the parse and parsed once, at step 4, only when no
+  log here holds the node's key.
   Membership for these comes from two node lookups: `Rooms.KeyOf`, every
   key a held room's log carries (historical, a map kept where entries are
   kept and rebuilt when a room is dropped), and `Rooms.IsCurrentMember`,
@@ -1696,8 +1701,10 @@ widen who can be reached, none of them a service run by anyone else.
   goes back, and never released: two copies racing, or a copy replayed
   after its sender became a member, cannot both pass, and a body cut
   short keeps its claim. Then a body slot (16 at once, 2 per node, 64 MiB
-  reserved) is held only while the body is read, within 30 s, so a
-  stalled body holds a slot, not a verifier. Every answer from then on is
+  reserved; strangers together at most 4 and 16 MiB, so stalled strangers
+  leave members their slots) is held only while the body is read, within
+  30 s, so a stalled body holds a slot, not a verifier; the read deadline
+  is then cleared, so a pull the route holds waiting lasts its own wait. Every answer from then on is
   signed. Pulls keep the pinned route's per-peer rate and concurrency;
   joins are all from one source, `link`, for the join route's budgets,
   and the join server is given the key whose signature verified; a file

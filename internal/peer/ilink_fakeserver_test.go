@@ -184,8 +184,8 @@ func (f *fakeILink) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	key := f.keys[a.Node]
 	f.mu.Unlock()
 	if a.Key != "" {
-		k, err := core.ParseILinkKey(a.Key)
-		if err != nil || k.NodeID() != a.Node {
+		k, err := core.ILinkRequestKey(a) // ParseILinkRequestAuth checks only the key's form
+		if err != nil {
 			unsigned(w, http.StatusBadRequest, "bad_request")
 			return
 		}

@@ -34,8 +34,14 @@ type ilinkFake struct {
 	pullErr *node.PullError
 	joinKey *core.PublicKey
 	joinSrc string
-	file    []byte // what ServeGet serves
-	revoked bool   // ServeGet's lease has already ended
+	join    *node.JoinReply // what Handle answers, if set
+	file    []byte          // what ServeGet serves
+	revoked bool            // ServeGet's lease has already ended
+	accept  string          // ServeGet answers 202 with this state
+	// hold, for a pull with wait_ms, is how long it is held before its
+	// answer; holdCtx holds it until its context ends.
+	hold    time.Duration
+	holdCtx bool
 	got     []byte // what ServePut received, in order
 	pulls   atomic.Int64
 	joins   atomic.Int64
@@ -74,13 +80,24 @@ func (f *ilinkFake) IsCurrentMember(n string) bool {
 	return f.members[n]
 }
 
-func (f *ilinkFake) Serve(_ context.Context, _ string, q *node.PullRequest) (*node.PullResponse, error) {
+func (f *ilinkFake) Serve(ctx context.Context, _ string, q *node.PullRequest) (*node.PullResponse, error) {
 	f.pulls.Add(1)
 	f.mu.Lock()
-	pe := f.pullErr
+	pe, hold, holdCtx := f.pullErr, f.hold, f.holdCtx
 	f.mu.Unlock()
 	if pe != nil {
 		return nil, pe
+	}
+	if q.WaitMS > 0 && holdCtx {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	if q.WaitMS > 0 && hold > 0 {
+		select {
+		case <-time.After(hold):
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
 	return &node.PullResponse{V: node.PullVersion, Same: true, Log: node.PullLog{Heads: q.Log.Heads}}, nil
 }
@@ -89,15 +106,22 @@ func (f *ilinkFake) Handle(_ context.Context, key *core.PublicKey, source string
 	f.joins.Add(1)
 	f.mu.Lock()
 	f.joinKey, f.joinSrc = key, source
+	join := f.join
 	f.mu.Unlock()
+	if join != nil {
+		return *join
+	}
 	return node.JoinReply{Status: http.StatusOK, Body: []byte(`{"state":"pending"}`)}
 }
 
 func (f *ilinkFake) ServeGet(_ context.Context, _ string, q node.FileGet) (*node.FileServe, error) {
 	f.gets.Add(1)
 	f.mu.Lock()
-	data := f.file
+	data, accept := f.file, f.accept
 	f.mu.Unlock()
+	if accept != "" {
+		return &node.FileServe{Status: http.StatusAccepted, State: accept, RetryAfter: 5 * time.Second}, nil
+	}
 	if data == nil || q.SHA384 != core.HashHex(data) {
 		return nil, node.ErrNotHeldFile
 	}

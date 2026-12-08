@@ -180,10 +180,16 @@ func isILinkRoute(s string) bool {
 	return s == ILinkHello || s == ILinkPull || s == ILinkJoin || s == ILinkFile
 }
 
-func isTime(s string) bool         { _, ok := parseTime(s); return ok }
-func isILinkNonce(s string) bool   { return isHex(s, ILinkNonceHexLen) }
-func isILinkRun(s string) bool     { return isHex(s, ILinkRunHexLen) }
-func isILinkKeyText(s string) bool { return s != "" }
+func isTime(s string) bool       { _, ok := parseTime(s); return ok }
+func isILinkNonce(s string) bool { return isHex(s, ILinkNonceHexLen) }
+func isILinkRun(s string) bool   { return isHex(s, ILinkRunHexLen) }
+func isILinkKeyText(s string) bool {
+	if len(s) != base64.StdEncoding.EncodedLen(PublicKeySize) {
+		return false
+	}
+	raw, ok := decodeBase64([]byte(s))
+	return ok && len(raw) == PublicKeySize
+}
 
 // intIn reads an Integer (PROTOCOL 0) within lo..hi.
 func intIn(v jvalue, lo, hi int64) (int64, bool) {
@@ -225,7 +231,8 @@ func checkMatrix(fields []string, present map[string]bool, rule func(string) ili
 
 // ParseILinkRequestAuth checks a request's AUTH octets: strict JSON of at
 // most ILinkAuthMax bytes, no unknown field, every value in its format and
-// the matrix of PROTOCOL 11.4 for its route. A `key` must hash to `node`.
+// the matrix of PROTOCOL 11.4 for its route. A `key` is checked only for
+// its Base64 form and length; ILinkRequestKey parses it.
 // The caller still checks `r` against the route served and everything
 // that needs state (aud, run, t, nonce).
 func ParseILinkRequestAuth(b []byte) (ILinkRequestAuth, error) {
@@ -277,12 +284,22 @@ func ParseILinkRequestAuth(b []byte) (ILinkRequestAuth, error) {
 	if present["ch"] != present["cl"] {
 		return ILinkRequestAuth{}, ilinkBad("ch without cl")
 	}
-	if a.Key != "" {
-		if p, err := ParseILinkKey(a.Key); err != nil || !KeyMatchesNode(p, a.Node) {
-			return ILinkRequestAuth{}, ilinkBad("key not node")
-		}
-	}
 	return a, nil
+}
+
+// ILinkRequestKey parses a request's `key` and checks that it hashes to
+// its `node`. ParseILinkRequestAuth checks only the key's Base64 form and
+// length, so that a server parses the key once, after its cheap checks
+// (PROTOCOL 11.5, step 4), and only when it does not hold node's key.
+func ILinkRequestKey(a ILinkRequestAuth) (*PublicKey, error) {
+	if a.Key == "" {
+		return nil, ilinkBad("missing key")
+	}
+	p, err := ParseILinkKey(a.Key)
+	if err != nil || !KeyMatchesNode(p, a.Node) {
+		return nil, ilinkBad("key not node")
+	}
+	return p, nil
 }
 
 // ParseILinkResponseAuth checks a response's AUTH octets: strict JSON of
@@ -355,7 +372,8 @@ func ParseILinkResponseAuth(b []byte) (ILinkResponseAuth, error) {
 }
 
 // Encode is the compact AUTH a requester signs and sends, fields in the
-// order of PROTOCOL 11.4. It refuses what ParseILinkRequestAuth would.
+// order of PROTOCOL 11.4. It refuses what ParseILinkRequestAuth would,
+// and a key that ILinkRequestKey refuses.
 func (a ILinkRequestAuth) Encode() ([]byte, error) {
 	var w jwriter
 	w.int("v", WireVersion)
@@ -372,6 +390,11 @@ func (a ILinkRequestAuth) Encode() ([]byte, error) {
 	out := w.end()
 	if _, err := ParseILinkRequestAuth(out); err != nil {
 		return nil, err
+	}
+	if a.Key != "" {
+		if _, err := ILinkRequestKey(a); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
 }

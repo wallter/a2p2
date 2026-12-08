@@ -361,6 +361,9 @@ func checkILinkVector(t *testing.T, v ilinkVector, byName map[string]ilinkVector
 		if a, err = ParseILinkRequestAuth(auth); err == nil && v.RH != "" && sha384Hex(auth) != v.RH {
 			t.Fatal("rh is not SHA-384 of the AUTH octets")
 		}
+		if err == nil && a.Key != "" {
+			_, err = ILinkRequestKey(a) // a key not hashing to node is refused here, not by the parse
+		}
 		if err == nil && v.Refused == "" && v.Sig != "" && (a.BodyHash != v.H || a.ChunkHash != v.CH) {
 			t.Fatal("the signed h or ch is not the hash of the BODY or CHUNK carried")
 		}

@@ -2269,14 +2269,14 @@ now + 120 s`. A nonce is kept while `now ≤ t + 120 s` and dropped once
 |---|---|
 | 0 | connection and header admission (11.6); request headers ≤ 8 KiB within 5 s |
 | 1 | POST to a known route; `Content-Encoding` absent or identity; a declared length within 11.3 |
-| 2 | the envelope's head within 12,500 bytes and 5 s; AUTH strict, its fields as 11.4, `r` the route, `v` 3 |
+| 2 | the envelope's head within 12,500 bytes and 5 s; AUTH strict, its fields as 11.4 (`key` checked only for its Base64 form and length), `r` the route, `v` 3 |
 | 3 | `aud` this machine; `run` this run; `t` fresh |
-| 4 | a key for `node`: from a room log held here, or `key` hashing to `node`; `pull` and `file` from a node no log names need `key` |
+| 4 | a key for `node`: from a room log held here, or else `key`, parsed here once and hashing to `node` (400 `bad_request` if not; a `key` beside a key held here is not parsed); `pull` and `file` from a node no log names need `key` |
 | 5 | `(run, node, n)` not claimed (a lookup only) |
-| 6 | the pre-auth budgets (11.6) |
+| 6 | the pre-auth budgets (11.6); a request a later budget refuses gets back the tokens it took, so only a verification spends them |
 | 7 | SIG verifies over AUTH under that key, both halves |
 | 8 | under one lock over all nonce caches: `t` still fresh and `(run, node, n)` not claimed; claim it. A claim is never released; a request whose `t` went stale since step 3 fails its claim |
-| 9 | a body slot and the message's bytes reserved (11.6); BODY (and CHUNK) read within 11.3 and 30 s; `h` (and `ch`, `cl`) match; for `file`, `ch` and `cl` present exactly when `op` is `put` |
+| 9 | a body slot and the message's bytes reserved (11.6); BODY (and CHUNK) read within 11.3 and 30 s (the deadline ends once they are read: a pull the route holds waiting is bound by its own wait, 11.10); `h` (and `ch`, `cl`) match; for `file`, `ch` and `cl` present exactly when `op` is `put` |
 | 10 | the route as on the pinned listener (sections 4, 5, 10), with the requester's identity the node whose signature verified; a key from `key`, or of a node that is a current member of no room here, is a stranger's. The route's own limits are charged to that node |
 
 No byte of BODY or CHUNK is read, and nothing is stored or looked up in
@@ -2300,9 +2300,9 @@ machine's word).
 | claimed member, per current member | each request claiming a node that is a current member of a room here | burst 48, 24/s | 429 |
 | stranger verification | each request whose key is a stranger's (11.5 step 10) | burst 16, 4/s; not spent by early failures | 503 |
 | verifications | each request at step 7 | burst 800, 400/s; 8 at once, 64 queued ≤ 1 s | 503 |
-| verification failures | each failure at step 7 | burst 64, 16/s | strangers refused before step 7; members not |
+| verification failures | each failure at step 7 of a stranger's request (a forged claim to be a member is never charged) | burst 8, 2/s | strangers refused before step 7; members never |
 | `hello` | each `hello` | burst 32, 8/s | 503 |
-| body reads | each request at step 9 | 16 at once, 2 per node, 64 MiB reserved | 503 with `ra`, signed |
+| body reads | each request at step 9 | 16 at once, 2 per node, 64 MiB reserved; strangers together at most 4 at once and 16 MiB | 503 with `ra`, signed |
 | nonces | each claim | 6,144 per current member, 262,144 in all; strangers 8,192 | 503 with `ra`, signed; never evicted |
 
 The claimed-member limit is an abuse control on unverified claims: a
@@ -2428,6 +2428,7 @@ up to 55 s; one hour after the last cut that lowered it, it returns to
 | step 3 | 401 | `wrong_audience` | no | transport failure |
 | step 3 | 401 | `stale_run`, `clock_skew` | no | 11.7 recovery |
 | step 4 | 401 | `unknown_key` | no | 11.7 recovery |
+| step 4 | 400 | `bad_request` (`key` not a key hashing to `node`) | no | transport failure |
 | step 5 | 401 | `replay` | no | transport failure |
 | step 6 | 429, 503 | `rate_limited`, `unavailable` | no | transport failure |
 | step 7 | 401 | `bad_signature` | no | transport failure |

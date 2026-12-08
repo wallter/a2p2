@@ -313,34 +313,54 @@ func (s *ILinkServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.refuseEarly(w, http.StatusUnauthorized, ilinkClockSkew, "")
 		return
 	}
-	// Step 4: the key, from a log held here or from `key` (which core
-	// checked hashes to node). Only a current member is in the member
-	// class; a key from `key`, or a former member's, is a stranger's.
+	// Step 4: the key, from a log held here or from `key`, parsed once
+	// here and checked to hash to node. Only a current member is in the
+	// member class; a key from `key`, or a former member's, is a
+	// stranger's.
 	key := s.h.KeyOf(a.Node)
-	if key == nil && a.Key != "" {
-		key, _ = core.ParseILinkKey(a.Key)
+	fromKey := key == nil
+	if fromKey && a.Key != "" {
+		if key, err = core.ILinkRequestKey(a); err != nil {
+			s.refuseEarly(w, http.StatusBadRequest, node.CodeBadRequest, "key")
+			return
+		}
 	}
 	if key == nil {
 		s.refuseEarly(w, http.StatusUnauthorized, ilinkUnknownKey, "")
 		return
 	}
-	member := s.h.IsCurrentMember(a.Node)
+	// A key taken from AUTH is a stranger's even if the node became a
+	// member since KeyOf was asked.
+	member := !fromKey && s.h.IsCurrentMember(a.Node)
 	// Step 5: a lookup only; the claim is step 8.
 	if s.nonces.seen(a.Node, a.Nonce) {
 		s.refuseEarly(w, http.StatusUnauthorized, ilinkReplay, "")
 		return
 	}
-	// Step 6: the pre-auth budgets.
+	// Step 6: the pre-auth budgets. A request a later budget refuses
+	// gets back the tokens it took: only a verification spends them.
+	var class func(bool)
 	if member {
 		if !s.members.take(a.Node) {
 			s.unsigned(w, http.StatusTooManyRequests, node.CodeRateLimited, "")
 			return
 		}
-	} else if s.fail.empty() || !s.strange.take() {
+		class = func(bool) { s.members.give(a.Node) }
+	} else {
+		if s.fail.empty() || !s.strange.take() {
+			s.unsigned(w, http.StatusServiceUnavailable, node.CodeUnavailable, "")
+			return
+		}
+		class = func(bool) { s.strange.give() }
+	}
+	if !s.verify.take() {
+		class(true)
 		s.unsigned(w, http.StatusServiceUnavailable, node.CodeUnavailable, "")
 		return
 	}
-	if !s.verify.take() || !s.gate.enter(r.Context()) {
+	if !s.gate.enter(r.Context()) {
+		class(true)
+		s.verify.give()
 		s.unsigned(w, http.StatusServiceUnavailable, node.CodeUnavailable, "")
 		return
 	}
@@ -349,7 +369,12 @@ func (s *ILinkServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.gate.leave()
 	s.verifies.Add(1)
 	if !ok {
-		s.fail.take()
+		// Only strangers' failures shut strangers out: forged claims of a
+		// member are bounded by that member's budget and must not lock
+		// joiners out.
+		if !member {
+			s.fail.take()
+		}
 		s.unsigned(w, http.StatusUnauthorized, ilinkBadSignature, "")
 		return
 	}
@@ -376,18 +401,24 @@ func (s *ILinkServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reserve = r.ContentLength
 	}
 	reserve = max(0, reserve-headLen)
-	if !s.slots.take(a.Node, reserve) {
+	if !s.slots.take(a.Node, reserve, member) {
 		ans.fail(http.StatusServiceUnavailable, node.CodeUnavailable, "busy", ilinkBusyWait)
 		return
 	}
 	body.head = false
 	_ = rc.SetReadDeadline(time.Now().Add(ilinkBodyTimeout))
 	msg, code, detail := s.readBody(br, route, a)
-	s.slots.give(a.Node, reserve)
+	s.slots.give(a.Node, reserve, member)
 	ans.bodyRead = code == ""
 	// The answer's time starts now, not with the head: a body read late
-	// in its 30 s still gets its signed answer.
+	// in its 30 s still gets its signed answer. Once the body is read the
+	// read deadline is cleared: a waiting pull is held longer than the
+	// body's 30 s, and a passed deadline would end it.
 	_ = rc.SetWriteDeadline(time.Now().Add(ilinkWriteTimeout))
+	if code == "" {
+		_ = rc.SetReadDeadline(time.Time{})
+	}
+	body, br = nil, nil // the head's buffers are not kept through a held pull
 	if code != "" {
 		st := http.StatusBadRequest
 		if code == node.CodeTooLarge {
@@ -553,7 +584,14 @@ func (s *ILinkServer) serveJoin(ctx context.Context, ans *ilinkAnswer, key *core
 		rp = node.JoinReply{Status: http.StatusServiceUnavailable, RetryAfter: time.Second}
 	}
 	b := rp.Body
-	if len(b) == 0 {
+	switch {
+	case len(b) == 0 && rp.Status >= 400:
+		code := node.CodeUnavailable
+		if rp.Status == http.StatusTooManyRequests {
+			code = node.CodeRateLimited
+		}
+		b = node.PullErrorBody(&node.PullError{Code: code})
+	case len(b) == 0:
 		b = []byte("{}") // BODY is always an object
 	}
 	ans.send(rp.Status, b, nil, rp.RetryAfter)
