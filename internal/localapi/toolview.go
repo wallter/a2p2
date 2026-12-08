@@ -28,6 +28,13 @@ const FeatureInboxCeiling = "inbox_ceiling"
 // confirmation until the model passes the token back.
 const FeatureInboxSeen = "inbox_seen"
 
+// FeatureShortIDs, in Status.Features: the daemon takes a message id
+// prefix of 12 or more characters wherever it takes an id, marks entries
+// ids_full, and measures an inbox page with short ids when
+// InboxReq.ShortIDs asks (DESIGN section 6). A reader shows short ids only
+// to a daemon that lists it.
+const FeatureShortIDs = "short_ids"
+
 // ToolSeenLen is the length of a seen token (ToolInbox.Seen): every token
 // has it, so a page measured with a placeholder fits with the real one.
 const ToolSeenLen = 10
@@ -158,9 +165,12 @@ type ToolEntry struct {
 	Parent          string   `json:"parent,omitempty"`
 	Thread          string   `json:"thread,omitempty"` // omitted: the parent
 	ParentState     string   `json:"parent_state,omitempty"`
-	Late            bool     `json:"late,omitempty"`
-	Created         string   `json:"created"`
-	Text            string   `json:"text,omitempty"`
+	// Re: the first words of the parent's text, so a reply names what
+	// it answers; omitted when the parent is not here to read.
+	Re      string `json:"re,omitempty"`
+	Late    bool   `json:"late,omitempty"`
+	Created string `json:"created"`
+	Text    string `json:"text,omitempty"`
 	// TextCut: text is only the start of the message's text (ToolCut).
 	TextCut string   `json:"text_cut,omitempty"`
 	Choices []string `json:"choices,omitempty"`
@@ -234,11 +244,17 @@ func ToolView(es []Entry, local string) ToolInbox {
 	out := ToolInbox{Notice: ToolNotice, Messages: []ToolEntry{}}
 	seen := map[string]bool{}
 	for _, e := range es {
-		x := ToolEntry{ID: e.ID, Kind: e.Kind, Edited: e.Edited, Room: ToolLine(e.RoomLabel, 0), From: ToolLine(e.From, 0), ChangedBy: ToolLine(e.ChangedBy, 0),
+		id := func(s string) string {
+			if e.IDsFull {
+				return s
+			}
+			return node.ShortID(s)
+		}
+		x := ToolEntry{ID: id(e.ID), Kind: e.Kind, Edited: e.Edited, Room: ToolLine(e.RoomLabel, 0), From: ToolLine(e.From, 0), ChangedBy: ToolLine(e.ChangedBy, 0),
 			ChangedByPerson: ToolPerson(e.ChangedBy, e.FromThisMachine),
 			FromThisMachine: e.FromThisMachine, Person: ToolPerson(e.From, e.FromThisMachine), IDShared: e.IDShared, AuthorRemoved: e.AuthorRemoved,
-			To: ToolLines(e.To), AskHandled: e.AskHandled, Skipped: e.Skipped, Parent: e.Parent, Thread: e.Thread, Late: e.Late, Created: e.Created,
-			Text: node.EscapeDisplayText(e.Text), TextCut: ToolCut(e.ID, e.TextCut), Choices: ToolLines(e.Choices),
+			To: ToolLines(e.To), AskHandled: e.AskHandled, Skipped: e.Skipped, Parent: id(e.Parent), Thread: id(e.Thread), Re: ToolLine(e.ParentLine, 0), Late: e.Late, Created: e.Created,
+			Text: node.EscapeDisplayText(e.Text), TextCut: ToolCut(id(e.ID), e.TextCut), Choices: ToolLines(e.Choices),
 			Files: slices.Clone(e.Files), FilesPending: e.FilesPending, FilesNote: e.FilesNote, Request: e.Request, State: e.State, Reason: ToolLine(e.Reason, 0)}
 		for i := range x.Files {
 			x.Files[i].Name = ToolLine(x.Files[i].Name, 128)

@@ -90,7 +90,7 @@ func (w writer) send(req localapi.SendReq) string {
 	if err := w.c.Call(context.Background(), "send", req, &m); err != nil {
 		w.t.Fatalf("send: %v", err)
 	}
-	return m.ID
+	return node.ShortID(m.ID) // as the tools show it
 }
 
 // unread is what peek counts for cs, marking nothing.
@@ -585,8 +585,9 @@ func TestANewServerOnAnOldDaemonReadsAsTheOldServerDidAndSaysTheBudgetWasNotAppl
 			t.Fatalf("%v: %d messages, marked %v, more %d, note %q", args, len(p.Messages), p.MarkedSeen, p.More, p.Note)
 		}
 		for i, m := range p.Messages {
-			if m.ID != ids[i] {
-				t.Fatalf("%v: message %d is %s, want %s", args, i, m.ID, ids[i])
+			// In full: an old daemon does not take short ids.
+			if len(m.ID) != 64 || node.ShortID(m.ID) != ids[i] {
+				t.Fatalf("%v: message %d is %s, want %s in full", args, i, m.ID, ids[i])
 			}
 		}
 		// The result is the 0.2.3 one with the note: the same messages,

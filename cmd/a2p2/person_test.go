@@ -103,14 +103,15 @@ func (d *daemonForCLI) askThePerson(t *testing.T, text string) string {
 	return lastID(t, d.unread(t))
 }
 
-// asked reports whether id is still on the person's list of questions.
+// asked reports whether id, in full or as the CLI shows it (node.ShortID),
+// is still on the person's list of questions.
 func (d *daemonForCLI) asked(t *testing.T, id string) bool {
 	t.Helper()
 	qs, err := d.s.Questions(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	return slices.ContainsFunc(qs, func(e node.Entry) bool { return e.ID == id })
+	return slices.ContainsFunc(qs, func(e node.Entry) bool { return e.ID == id || node.ShortID(e.ID) == id })
 }
 
 // lastID is the id line of the newest entry in out.

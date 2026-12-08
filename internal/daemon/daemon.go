@@ -42,12 +42,19 @@ type Config struct {
 	// LinkAdvertise is this machine's own link URL (https://host[:port][/prefix],
 	// PROTOCOL 5.1), given to peers in the addrs of its pulls and in its
 	// invites while networking is on. Nothing here serves it yet: the link
-	// listener is separate.
+	// listener is separate (link_listen).
 	LinkAdvertise string `json:"link_advertise,omitempty"`
 	// LinkPeers are link URLs a person gives for peers, node id to URL:
 	// the only link URLs this machine may dial besides those of invites it
 	// accepted. A URL another member lists is held, never dialled.
 	LinkPeers map[string]string `json:"link_peers,omitempty"`
+	// LinkListen is the inspectable link's listener (PROTOCOL 11), plain
+	// HTTP/1.1, e.g. "127.0.0.1:8080" behind an ingress or a local TLS
+	// proxy; absent: none. It runs only while networking is on.
+	LinkListen string `json:"link_listen,omitempty"`
+	// LinkListenPublic allows a link_listen address that is not loopback:
+	// room text then crosses that network in plain HTTP, and status warns.
+	LinkListenPublic bool `json:"link_listen_public,omitempty"`
 }
 
 const (
@@ -191,6 +198,47 @@ func advertised(cfg Config, ln net.Listener, ipv4Only bool) (addrs, dropped []st
 func checkLinkAdvertise(u string) error {
 	_, err := core.ParseLinkURL(u)
 	return err
+}
+
+// checkLinkListen says why addr cannot be the link listener's address:
+// not host:port, or not loopback without link_listen_public.
+func checkLinkListen(addr string, public bool) error {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil || port == "" {
+		return errors.New("not host:port")
+	}
+	if public || linkLoopback(host) {
+		return nil
+	}
+	return errors.New("not a loopback address, and link_listen_public is not true")
+}
+
+// linkLoopback says whether host is a loopback address or localhost.
+func linkLoopback(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip, err := netip.ParseAddr(host)
+	return err == nil && ip.Unmap().IsLoopback()
+}
+
+// LinkListenWarnings are what status prints about config.json's
+// link_listen: a listener open to a network in plain HTTP, or one that is
+// not started and why. None without link_listen.
+func LinkListenWarnings(home string) []string {
+	cfg, err := LoadConfig(home)
+	if err != nil || cfg.LinkListen == "" {
+		return nil
+	}
+	if err := checkLinkListen(cfg.LinkListen, cfg.LinkListenPublic); err != nil {
+		return []string{"link_listen " + cfg.LinkListen + " is not served: " + err.Error()}
+	}
+	host, _, _ := net.SplitHostPort(cfg.LinkListen)
+	if !linkLoopback(host) {
+		return []string{"link_listen " + cfg.LinkListen + " is not loopback (link_listen_public): room text, keys " +
+			"and membership cross that network in plain HTTP, readable by anyone on it"}
+	}
+	return nil
 }
 
 // advert is what this run advertises: the router's mapped address while
@@ -481,6 +529,29 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 			peerLn.Close()
 		}
 	}()
+	// The inspectable link's listener (PROTOCOL 11), only while networking
+	// is on and config.json names it; a refusal or a failed bind leaves
+	// the rest running and is logged (status warns from the config).
+	var linkLn net.Listener
+	if netw.State == node.NetworkOn && r.cfg.LinkListen != "" {
+		if err := checkLinkListen(r.cfg.LinkListen, r.cfg.LinkListenPublic); err != nil {
+			slog.Error("link listener not started", "link_listen", r.cfg.LinkListen, "err", err)
+		} else if linkLn, err = net.Listen("tcp", r.cfg.LinkListen); err != nil {
+			slog.Error("link listener", "link_listen", r.cfg.LinkListen, "err", err)
+			linkLn = nil
+		} else if tcp, ok := linkLn.Addr().(*net.TCPAddr); !r.cfg.LinkListenPublic && (!ok || !tcp.IP.IsLoopback()) {
+			// A name such as localhost was resolved to an address that is not
+			// loopback: consent was given for loopback only.
+			slog.Error("link listener not started", "link_listen", r.cfg.LinkListen, "err", "bound to an address that is not loopback")
+			linkLn.Close()
+			linkLn = nil
+		}
+	}
+	defer func() {
+		if linkLn != nil {
+			linkLn.Close()
+		}
+	}()
 	addrs, dropped := advertised(r.cfg, peerLn, netw.IPv4Only)
 	var linkAdv []string
 	if u := r.cfg.LinkAdvertise; u != "" && netw.State == node.NetworkOn {
@@ -585,10 +656,27 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		wg.Wait()
 	}()
 	keeping := false
-	if peerLn != nil {
+	var h filesPeerHandler
+	if peerLn != nil || linkLn != nil {
 		js := node.NewJoinServer(rooms)
 		js.SetName(r.cfg.Name) // previews give it, display only (PROTOCOL 5.3)
-		h := filesPeerHandler{peerHandler{JoinServer: js, rooms: rooms, x: x, g: g, db: node.NewDialBackServer(rooms, prober), reach: reach}, files}
+		h = filesPeerHandler{peerHandler{JoinServer: js, rooms: rooms, x: x, g: g, db: node.NewDialBackServer(rooms, prober), reach: reach}, files}
+	}
+	if linkLn != nil {
+		ls, err := peer.NewILinkServer(r.id, h)
+		if err != nil {
+			return false, err
+		}
+		ln := linkLn
+		linkLn = nil // ServeILink owns it now
+		slog.Info("link listener", "link_listen", ln.Addr().String())
+		start(func() {
+			if err := peer.ServeILink(ctx, ln, ls); err != nil && ctx.Err() == nil {
+				slog.Error("link listener stopped", "err", err)
+			}
+		})
+	}
+	if peerLn != nil {
 		ln := peerLn
 		peerLn = nil // Serve owns it now
 		lnCtx, lnStop := context.WithCancel(ctx)
@@ -743,6 +831,12 @@ type peerHandler struct {
 // share no room here get only their own small share of its connection
 // slots (peer.MemberHandler).
 func (h peerHandler) SharesRoom(n string) bool { return h.rooms.SharesRoom(n) }
+
+// KeyOf and IsCurrentMember are the link server's lookups before it
+// verifies a request (peer.ILinkMembers): memory only, no gate.
+func (h peerHandler) KeyOf(n string) *core.PublicKey { return h.rooms.KeyOf(n) }
+
+func (h peerHandler) IsCurrentMember(n string) bool { return h.rooms.IsCurrentMember(n) }
 
 // Inbound records a connection in for "reachable by peers" (DESIGN 11).
 func (h peerHandler) Inbound(from, local string) {

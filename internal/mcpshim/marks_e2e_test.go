@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
@@ -52,11 +53,11 @@ func TestWhatAModelReadsCarriesTheMarksOfStoredRecords(t *testing.T) {
 	if len(th) != 1 || th[0].From != far || th[0].ChangedBy != by || !th[0].Edited || th[0].Person != personOther || th[0].Text != in[0].Text {
 		t.Fatalf("thread %+v, notice %+v", th, in)
 	}
-	want := map[string][2]any{
-		m.FarPerson:  {false, personOther},
-		m.FarBot:     {false, ""},
-		m.HereAgent:  {true, ""},
-		m.HerePerson: {true, personYours},
+	want := map[string][2]any{ // by the ids as the tools show them
+		node.ShortID(m.FarPerson):  {false, personOther},
+		node.ShortID(m.FarBot):     {false, ""},
+		node.ShortID(m.HereAgent):  {true, ""},
+		node.ShortID(m.HerePerson): {true, personYours},
 	}
 	recent := read(map[string]any{"recent": 10, "room": m.Room})
 	if len(recent) != 4 {
@@ -67,7 +68,7 @@ func TestWhatAModelReadsCarriesTheMarksOfStoredRecords(t *testing.T) {
 		if !ok || *x.FromThisMachine != w[0] || x.Person != w[1] {
 			t.Errorf("recent %+v: want from_this_machine %v person %q", x, w[0], w[1])
 		}
-		if x.ID == m.HerePerson && x.From != here {
+		if x.ID == node.ShortID(m.HerePerson) && x.From != here {
 			t.Errorf("this machine's person written as %q", x.From)
 		}
 	}
@@ -116,7 +117,7 @@ func TestPeekCarriesTheEditorAndEditedOfAReplacement(t *testing.T) {
 				if reader == "old" {
 					text = "(replaced)"
 				}
-				want := line{ID: x.ID, From: x.Author, Edited: true, ChangedBy: by, ChangedByPerson: tc.changedPerson,
+				want := line{ID: node.ShortID(x.ID), From: x.Author, Edited: true, ChangedBy: by, ChangedByPerson: tc.changedPerson,
 					FromThisMachine: tc.here, Person: tc.person, Line: text}
 				if len(r.First) != 1 || r.First[0] != want {
 					t.Fatalf("%s: peek lines %+v\nwant %+v", reader, r.First, want)

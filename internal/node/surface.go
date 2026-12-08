@@ -747,6 +747,9 @@ func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 	if err != nil {
 		return Sent{}, err
 	}
+	if err := s.resolveIDs(ctx, &in.ReplyTo, &in.Replaces); err != nil {
+		return Sent{}, err
+	}
 	var room, ref string
 	switch {
 	case in.Room != "":
@@ -849,9 +852,18 @@ func (s *Surface) roomLabels(ctx context.Context) (map[string]string, error) {
 	return s.shownLabels(rs), nil
 }
 
-// withLabels fills in the room label of each entry as shown, whether this
-// machine wrote it and the ids as shown (marked).
+// withLabels is listed, and marks the entries whose short ids would not
+// resolve (markShortShared): for views bounded by their limit.
 func (s *Surface) withLabels(ctx context.Context, es []Entry, err error) ([]Entry, error) {
+	if es, err = s.listed(ctx, es, err); err == nil {
+		err = s.markShortShared(ctx, es)
+	}
+	return es, err
+}
+
+// listed fills in the room label of each entry as shown, whether this
+// machine wrote it and the ids as shown (marked).
+func (s *Surface) listed(ctx context.Context, es []Entry, err error) ([]Entry, error) {
 	if err != nil || len(es) == 0 {
 		return es, err
 	}
@@ -973,6 +985,9 @@ func (s *Surface) AckShown(ctx context.Context, agent, id, version string) (Sent
 	if err != nil {
 		return Sent{}, err
 	}
+	if err := s.resolveIDs(ctx, &id); err != nil {
+		return Sent{}, err
+	}
 	room, err := s.roomOf(ctx, id)
 	if err == nil {
 		var h Sent
@@ -1065,7 +1080,7 @@ func (s *Surface) InboxPage(ctx context.Context, agent, room string, o InboxOpts
 		v, err := s.inbox(ctx, label, room, o.Level)
 		if err == nil {
 			v.LevelsSet = set
-			v, err = o.page(v, limit, false)
+			v, err = s.pageOf(ctx, o, v, limit, false)
 		}
 		if err != nil {
 			return InboxView{}, err
@@ -1089,7 +1104,7 @@ func (s *Surface) InboxPage(ctx context.Context, agent, room string, o InboxOpts
 		if err != nil || len(v.Entries) > 0 || wait == 0 {
 			s.m.wakes.doneInbox(x)
 			if err == nil {
-				v, err = o.page(v, limit, set != nil)
+				v, err = s.pageOf(ctx, o, v, limit, set != nil)
 			}
 			if err == nil {
 				err = s.showed(ctx, label, withoutRequests(v.Entries), true)
@@ -1110,7 +1125,7 @@ func (s *Surface) InboxPage(ctx context.Context, agent, room string, o InboxOpts
 			// The wait ended with nothing: the view returned is sized
 			// too, since what it shows (streams still fetching, more)
 			// may have grown while it waited.
-			return o.page(v, limit, set != nil)
+			return s.pageOf(ctx, o, v, limit, set != nil)
 		}
 		if s.fallback != nil {
 			select {
@@ -1162,8 +1177,19 @@ func (s *Surface) inbox(ctx context.Context, label, room, level string) (InboxVi
 	}
 	out.Entries = append(out.Entries, reqs...)
 	sortEntries(out.Entries)
-	out.Entries, err = s.withLabels(ctx, out.Entries, nil)
+	// Every unread entry: short ids are checked only for those a page
+	// may carry (pageOf), not for all of them.
+	out.Entries, err = s.listed(ctx, out.Entries, nil)
 	return out, err
+}
+
+// pageOf is o.page of v, after marking the entries within limit whose
+// short ids would not resolve, so that the page is measured as shown.
+func (s *Surface) pageOf(ctx context.Context, o InboxOpts, v InboxView, limit int, levelSet bool) (InboxView, error) {
+	if err := s.markShortShared(ctx, v.Entries[:min(limit, len(v.Entries))]); err != nil {
+		return InboxView{}, err
+	}
+	return o.page(v, limit, levelSet)
 }
 
 // withoutRequests leaves out request entries, which keep no receipt.
@@ -1350,6 +1376,9 @@ func (s *Surface) thread(ctx context.Context, agent, id string) ([]Entry, error)
 // does not repeat it. An empty after is Thread. It marks nothing seen, as
 // Thread.
 func (s *Surface) ThreadAfter(ctx context.Context, agent, id, after string) ([]Entry, error) {
+	if err := s.resolveIDs(ctx, &id, &after); err != nil {
+		return nil, err
+	}
 	es, err := s.thread(ctx, agent, id)
 	if err != nil {
 		return nil, err
@@ -1389,6 +1418,9 @@ func (s *Surface) History(ctx context.Context, agent, room, before string, limit
 		}
 	}
 	if limit, err = historyLimit(limit); err != nil {
+		return nil, err
+	}
+	if err := s.resolveIDs(ctx, &before); err != nil {
 		return nil, err
 	}
 	var out []Entry
@@ -1525,6 +1557,9 @@ type HandledView struct {
 // or is not here, the copies other machines reported (dated observations)
 // and the handling reports held. An id not held here is an error.
 func (s *Surface) Trace(ctx context.Context, id string) (TraceView, error) {
+	if err := s.resolveIDs(ctx, &id); err != nil {
+		return TraceView{}, err
+	}
 	room, err := s.roomOf(ctx, id)
 	if errors.Is(err, ErrNotHeld) {
 		return TraceView{}, codedErr(ErrorNotFound, "no message %q is held on this machine", id)
@@ -1627,6 +1662,7 @@ type FirstLine struct {
 	Edited    bool
 	Here      bool // the author is this machine (Entry.Here)
 	IDShared  bool // the author's short id is another known machine's too
+	IDsFull   bool // its short id would not resolve (Entry.IDsFull)
 	Line      string
 }
 
@@ -1685,6 +1721,18 @@ func (s *Surface) Unread(ctx context.Context, agent, room string, lines bool) (U
 				u.First = append(u.First, FirstLine{ID: e.ID, Room: r.ID, From: e.From, ChangedBy: e.ChangedBy, Edited: e.Edited,
 					Here: e.Here, IDShared: e.IDShared, Line: firstLine(e)})
 			}
+		}
+	}
+	if len(u.First) > 0 {
+		es := make([]Entry, len(u.First))
+		for i, f := range u.First {
+			es[i].ID = f.ID
+		}
+		if err := s.markShortShared(ctx, es); err != nil {
+			return UnreadView{}, err
+		}
+		for i := range es {
+			u.First[i].IDsFull = es[i].IDsFull
 		}
 	}
 	return u, nil

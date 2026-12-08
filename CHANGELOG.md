@@ -103,6 +103,17 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Short message ids.** The CLI's text and the MCP tools show a message
+  id as its first 12 hex characters, and every place that takes an id
+  takes any prefix of 12 or more that names one message held here; an
+  ambiguous one is refused. `--json` and `a2p2 trace` keep full ids. A
+  typical inbox page of 6 entries is 14% smaller. Scripts that matched
+  `a2p2 send`'s output as 64 hex characters now see 12.
+- **A reply names what it answers.** An inbox entry that is a reply
+  carries the first words of its parent (`parent_line`; `re` in the
+  tools, a `re:` line in the CLI) when the parent's text is here.
+- **`send` to a label not registered yet** says the message is held for
+  it until it registers, in place of a note read as a failure.
 - **An MCP `inbox` page is confirmed only when the model passes its
   `seen` token back.** The result ends with `seen`; pass it as `seen` in
   the next `inbox` call, or the page comes again. Before, a page was

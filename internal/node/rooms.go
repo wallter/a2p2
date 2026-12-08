@@ -114,6 +114,15 @@ type Rooms struct {
 	// from ever waiting for mu (K4; the lock order is in store.Store).
 	smu    sync.Mutex
 	states map[string]members.State
+	// current, under smu, is the set of node ids that are a member of
+	// some held room in states, this machine's own excluded: what
+	// IsCurrentMember answers, rebuilt wherever states changes.
+	current map[string]bool
+	// kmu guards keys, every composite key a held room's kept entries
+	// carry and this machine's own (KeyOf). A leaf: taken under mu, or
+	// alone, and nothing is waited for while it is held.
+	kmu  sync.Mutex
+	keys core.KeySet
 	// pubs, under smu, is per room a count raised when a commit that may
 	// change the room's membership begins and again once its state is
 	// published (odd: in between), so that a reader that pairs the
@@ -230,6 +239,7 @@ func OpenRooms(ctx context.Context, m *Machine) (*Rooms, error) {
 			return nil, err
 		}
 		r.rooms[rl.id] = rl
+		r.addKeys(rl)
 		r.setState(rl.id, &rl.st)
 		// A failure does not stop the start: the room's next batch or
 		// pull retries it (raiseDue).
@@ -534,6 +544,7 @@ func (r *Rooms) restore(rl *roomLog) {
 		// Only a non-deterministic machine gets here. The room is set
 		// aside, as at a start, and not served.
 		delete(r.rooms, rl.id)
+		r.rebuildKeys()
 		r.setState(rl.id, nil)
 		r.fmu.Lock()
 		delete(r.fronts, rl.id)
@@ -757,6 +768,7 @@ func (r *Rooms) pinWith(ctx context.Context, v *core.VerifiedEntry, create func(
 	rl.state[v.ID()] = bare
 	rl.gen = gen
 	r.rooms[f.Room] = rl
+	r.addKeys(rl)
 	r.setState(f.Room, &rl.st)
 	r.m.wakes.touch(f.Room, roomSet)
 	return gen, nil
@@ -836,6 +848,7 @@ func (r *Rooms) leave(ctx context.Context, room string) error {
 		return err
 	}
 	delete(r.rooms, room)
+	r.rebuildKeys()
 	r.fmu.Lock()
 	delete(r.fronts, room)
 	r.fmu.Unlock()
@@ -886,9 +899,10 @@ func (r *Rooms) setState(room string, st *members.State) {
 	}
 	if st == nil {
 		delete(r.states, room)
-		return
+	} else {
+		r.states[room] = *st
 	}
-	r.states[room] = *st
+	r.current = currentMembers(r.states, r.m.ID)
 }
 
 // publication is one room's count of membership publications (pubs).
@@ -1337,6 +1351,7 @@ func (r *Rooms) stage(ctx context.Context, rl *roomLog, gen int64, batch []*core
 		for i, row := range b.New {
 			row.Header, row.Sig, row.Batch, row.Pos = nil, nil, n, i+1
 			rl.ents[row.ID], rl.state[row.ID] = byID[row.ID], row
+			r.addKey(byID[row.ID])
 		}
 		for _, row := range b.Changed {
 			old := rl.state[row.ID]
@@ -1346,6 +1361,9 @@ func (r *Rooms) stage(ctx context.Context, rl *roomLog, gen int64, batch []*core
 		for _, id := range b.Gone {
 			delete(rl.ents, id)
 			delete(rl.state, id)
+		}
+		if len(b.Gone) > 0 {
+			r.rebuildKeys() // a key only the gone entries carried leaves KeyOf, as at a start
 		}
 		rl.st, rl.perm, rl.cache = st, perm, cache
 		rl.raiseDue = false // raise ran for this state, in the same commit

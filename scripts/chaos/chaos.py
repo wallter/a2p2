@@ -945,6 +945,8 @@ ENTRY_LOCAL = (
     "text_cut",           # this read's byte budget cut the text
     "files_pending",      # this machine does not hold the file list yet
     "files_note",         # why this machine will not get the file list
+    "parent_line",        # the parent's first words, only if this machine holds its text
+    "ids_full",           # another message held here shares a short id
     "request", "state", "reason",  # this agent's own send with files
 )
 

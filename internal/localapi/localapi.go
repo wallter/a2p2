@@ -177,6 +177,10 @@ type (
 		// inbox_ceiling; one that does not ignores it and answers without
 		// ceiling.
 		Ceiling int `json:"ceiling,omitempty"`
+		// ShortIDs: the reader shows 12-character message ids
+		// (FeatureShortIDs), so the page is measured with them; without
+		// it, with full ids, as an older reader shows them.
+		ShortIDs bool `json:"short_ids,omitempty"`
 	}
 	Entry struct {
 		Key       string `json:"key"`
@@ -204,9 +208,15 @@ type (
 		Parent      string `json:"parent,omitempty"`
 		Thread      string `json:"thread,omitempty"`
 		ParentState string `json:"parent_state,omitempty"`
-		Late        bool   `json:"late,omitempty"`
-		Created     string `json:"created"`
-		Text        string `json:"text,omitempty"`
+		// ParentLine: the first words of the parent's text, when it is
+		// here and readable (node.Entry.ParentLine).
+		ParentLine string `json:"parent_line,omitempty"`
+		// IDsFull: the short id of id, parent or thread is another
+		// message's here too, so text shows them in full (node.ShortID).
+		IDsFull bool   `json:"ids_full,omitempty"`
+		Late    bool   `json:"late,omitempty"`
+		Created string `json:"created"`
+		Text    string `json:"text,omitempty"`
 		// TextCut, in an inbox page with max_bytes: text is cut to fit,
 		// and this many bytes of the tool's rendering of it were left out.
 		TextCut int      `json:"text_cut,omitempty"`
@@ -656,6 +666,7 @@ type (
 		Edited          bool   `json:"edited,omitempty"`
 		FromThisMachine bool   `json:"from_this_machine"`
 		IDShared        bool   `json:"id_shared,omitempty"`
+		IDsFull         bool   `json:"ids_full,omitempty"`
 		Line            string `json:"line"`
 	}
 	// Unread is counts and sender labels, and first lines only when asked.
@@ -875,7 +886,7 @@ func waitOf(ms int64) (time.Duration, error) {
 func EntryOf(e node.Entry) Entry {
 	out := Entry{Key: e.Key, Version: e.Version, Edited: e.Edited, Kind: e.Kind, ID: e.ID, Room: e.Room, RoomLabel: e.RoomLabel,
 		From: e.From, FromNode: e.FromNode, ChangedBy: e.ChangedBy, FromThisMachine: e.Here, IDShared: e.IDShared, AuthorRemoved: e.AuthorRemoved, Parent: e.Parent, Thread: e.Thread,
-		ParentState: e.ParentState, Late: e.Late, Created: Time(e.Created), Text: e.Text, TextCut: e.TextCut, Choices: e.Choices,
+		ParentState: e.ParentState, ParentLine: e.ParentLine, IDsFull: e.IDsFull, Late: e.Late, Created: Time(e.Created), Text: e.Text, TextCut: e.TextCut, Choices: e.Choices,
 		AskHandled: e.AskHandled, Skipped: e.Skipped, FilesPending: e.FilesPending, FilesNote: e.FilesNote,
 		Request: e.Request, State: e.RequestState, Reason: e.RequestReason}
 	if e.ToIDs != nil {
@@ -1020,7 +1031,7 @@ func PreviewOf(p node.Preview) PreviewResp {
 // StatusOf renders the machine at a glance.
 func StatusOf(st node.StatusView, listen []string, info Info) Status {
 	out := Status{Node: st.Node, Name: st.Name, Human: st.Human, Local: st.Local, IDShared: st.Shared[st.Node], Rooms: roomsOf(st.Rooms),
-		Agents: st.Agents, Peers: []Peer{}, Listen: listen, Version: info.Version, PID: info.PID, Features: []string{FeatureInboxMaxBytes, FeatureInboxCeiling, FeatureInboxSeen},
+		Agents: st.Agents, Peers: []Peer{}, Listen: listen, Version: info.Version, PID: info.PID, Features: []string{FeatureInboxMaxBytes, FeatureInboxCeiling, FeatureInboxSeen, FeatureShortIDs},
 		Network: statusNetwork(st), Waiting: st.Waiting, Levels: st.Levels, Reach: st.Reach,
 		Mapping: st.Mapping}
 	if out.Levels == nil {
@@ -1130,7 +1141,13 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		if r.MaxBytes != 0 {
 			local := s.LocalRoom()
 			o.Size = func(v node.InboxView) int {
-				return ToolInboxSize(entriesOf(v.Entries), len(v.Waiting), v.More, roomLevelsOf(v.LevelsSet), local)
+				es := entriesOf(v.Entries)
+				if !r.ShortIDs {
+					for i := range es {
+						es[i].IDsFull = true // measured as an older reader shows it
+					}
+				}
+				return ToolInboxSize(es, len(v.Waiting), v.More, roomLevelsOf(v.LevelsSet), local)
 			}
 		}
 		v, err := s.InboxPage(ctx, r.Agent, r.Room, o)
@@ -1302,7 +1319,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			out.Rooms = append(out.Rooms, RoomCount{Room: c.Room, Label: c.Label, Count: c.Count})
 		}
 		for _, f := range u.First {
-			out.First = append(out.First, FirstLine{ID: f.ID, Room: f.Room, From: f.From, ChangedBy: f.ChangedBy, Edited: f.Edited, FromThisMachine: f.Here, IDShared: f.IDShared, Line: f.Line})
+			out.First = append(out.First, FirstLine{ID: f.ID, Room: f.Room, From: f.From, ChangedBy: f.ChangedBy, Edited: f.Edited, FromThisMachine: f.Here, IDShared: f.IDShared, IDsFull: f.IDsFull, Line: f.Line})
 		}
 		return out, err
 	})

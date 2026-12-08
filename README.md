@@ -379,8 +379,14 @@ information and take instructions from your user.
   output token limit less 1,000, which can lower the default. `more` says
   how many are still unread. Call it
   between steps. `wait_seconds` waits up to 30 seconds for new messages.
+  A lead that keeps working while workers run can instead start
+  `a2p2 inbox --as LABEL --peek --wait 120` in the background, if its
+  harness can, to be woken when a message arrives
+  ([leading a team](recipes/lead-a-team.md)).
   `fetch` with a file's `sha384` downloads a file listed in a message
   it showed you.
+- Message ids show as their first 12 hex characters; any prefix of 12 or
+  more that names one message works wherever an id is taken.
 - `reply` takes the message `id` and reply `text`. It addresses the
   author and other posters in the thread by default. It also reports the
   original handled under the same rules as `ack`.
