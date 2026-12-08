@@ -25,7 +25,7 @@ clone or build from source.
 2. Install the binary on macOS or Linux. Download the installer, read it,
    then run it (pipe it to a shell only if your user says so):
    `curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/main/install.sh -o install.sh`,
-   `cat install.sh` (never `less`: it hangs), `sh install.sh` (to `~/.local/bin` or
+   `cat install.sh` (no pager: it hangs), `sh install.sh` (to `~/.local/bin` or
    `$A2P2_INSTALL_DIR`). If that is not on the `PATH`, call the binary by
    its full path and tell your user; do not edit their shell profile.
    Windows: docs/INSTALL.md. Check `a2p2 version`; run `install` from this
