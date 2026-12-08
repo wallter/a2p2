@@ -1203,6 +1203,13 @@ func (x *Exchange) release(ctx context.Context, peer string, q *PullRequest, b *
 	}
 	x.paged(rl.id, peer, q, b.blocked, b.items)
 	x.exchanged(rl.id, peer)
+	// The serving half of "caught up" (DESIGN section 3), only for a
+	// response released: peer, the key the transport authenticated, is a
+	// member now, in the generation its request was applied in, and if
+	// every log head the request named is accepted here, this machine
+	// holds that member's log. So a hub that can dial none of its members
+	// catches up when one of them pulls from it.
+	r.caughtUpLocked(rl.id, peer, b.gen, q.Log.Heads)
 	return resp, nil
 }
 
@@ -1381,11 +1388,23 @@ func (x *Exchange) pulled(room, peer string, gen int64, heads []string) {
 
 // caughtUp marks room caught up with peer's log if peer is a current
 // member and every one of heads (what it advertised) is accepted here.
+// The puller calls it at the end of an exchange with the heads of the
+// peer's last response (Exchange.pulled); the server, with the heads of a
+// request it has just applied (Exchange.serve). It is the one place the
+// rule is written.
 func (r *Rooms) caughtUp(room, peer string, gen int64, heads []string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.caughtUpLocked(room, peer, gen, heads)
+}
+
+// caughtUpLocked is caughtUp with r.mu held.
+func (r *Rooms) caughtUpLocked(room, peer string, gen int64, heads []string) {
 	rl := r.rooms[room]
-	if rl == nil || gen != 0 && rl.gen != gen || len(heads) == 0 || !slices.Contains(rl.st.Members, peer) {
+	// A full list may have been cut at MaxLogHeads (logHeads), leaving
+	// out a head not held here: it unlocks nothing.
+	if rl == nil || gen != 0 && rl.gen != gen || len(heads) == 0 || len(heads) >= MaxLogHeads ||
+		!slices.Contains(rl.st.Members, peer) {
 		return
 	}
 	for _, h := range heads {

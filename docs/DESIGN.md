@@ -250,7 +250,24 @@ index allows both branches of a fork.
   holding every log head that member advertised (rooms it created, and
   rooms where it is the only member, are exempt; a room it just joined is
   exempt only if the join's last page listed heads, all accepted here,
-  from a machine that is a member here). A join's heads must also be
+  from a machine that is a member here). The exchange may be one either
+  side opened: a pull this machine makes, judged on the heads of the
+  member's last response, or a pull request it serves, judged on the
+  heads the request names once the request's own log entries are
+  applied. The serving side decides where the response is released,
+  after the release's checks: the member is the key the connection
+  authenticated, never a field of the request, and is a member here
+  then, in the generation the request was applied in. A request with no
+  heads, or one refused (not a member, malformed, over a limit, rate
+  limited, or refused at release because the member was removed or the
+  room changed meanwhile), counts for nothing. So a hub that can dial
+  none of its members catches up when one of them pulls from it
+  (`TestARestartedHubWhoseMembersOnlyDialOutCanApproveAfterAMemberPullsFromIt`).
+  On either side a list of exactly 64 heads, the most a message carries,
+  may have been cut and counts for nothing. Either way a current member
+  is trusted to name its heads honestly: a member that is itself behind
+  (or lies) can catch this machine up with an old log, as a member it
+  pulls from always could. A join's heads must also be
   exactly the heads of the log here (D64); a pull's need not, since while
   a fork is unsettled honest members advertise different heads and that
   rule could keep an honest admin from signing the settlement. It narrows

@@ -490,8 +490,10 @@ func (r *Rooms) ConfirmWith(ctx context.Context, id string, approve bool, o Conf
 // maySign enforces "since starting, a daemon signs no entry for a room
 // until it has caught up with that room's log from another member"
 // (DESIGN section 3). rl.pulled is set by an exchange with a current
-// member in which every log head that member advertised is accepted here
-// (Exchange.Pull), by a join that completes with every head of its last
+// member in which every log head that member advertised is accepted here,
+// whichever side opened it (Exchange.Pull, or Exchange.release for a
+// pull request from the member, its heads checked after its entries are
+// applied and its response passes the release checks), by a join that completes with every head of its last
 // page accepted (Joiner.verify), and for a room created in this run.
 // Rooms where this machine is the only member are exempt. The rule
 // narrows the restore problem; it cannot detect a restore.

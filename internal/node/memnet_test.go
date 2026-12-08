@@ -25,6 +25,9 @@ type memNet struct {
 	lose func(from, to string, req *PullRequest, resp *PullResponse) bool
 	// tamper, if set, rewrites a response before the requester decodes it.
 	tamper func(from, to string, resp *PullResponse)
+	// tamperReq, if set, rewrites a request as the server decoded it,
+	// before it is served.
+	tamperReq func(from, to string, q *PullRequest)
 	// sizes of every request and response, in bytes, in order, and every
 	// request as the server decoded it
 	reqBytes, respBytes []int
@@ -78,6 +81,12 @@ func (l memLink) Pull(ctx context.Context, peer string, req *PullRequest) (*Pull
 		return nil, perr
 	}
 	q := *qp
+	n.mu.Lock()
+	tamperReq := n.tamperReq
+	n.mu.Unlock()
+	if tamperReq != nil {
+		tamperReq(l.from, peer, &q)
+	}
 	n.mu.Lock()
 	n.heard = append(n.heard, &q)
 	n.offerText = append(n.offerText, withText(q.Offer)...)
