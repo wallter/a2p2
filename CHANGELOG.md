@@ -53,7 +53,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   `version_mismatch` and "the a2p2 daemon is version X and this program is Y:
   run `a2p2 stop` and start your agent session again". `GET /version` gives a
   daemon's build and API version. Builds of the same API version still work
-  together (D91).
+  together (D91). Part of the same step: `confirm` requires the request's
+  text for an approval and a decline (see Node above; it supersedes D58's
+  text-optional rule for older clients). `a2p2 confirm` and the page send it.
 - BREAKING: `status` no longer carries `ui`, the page's address, and no longer
   makes a one-time code at each call; the new `ui` call answers `{"url"}`, and
   `a2p2 ui` uses it. `status --json` prints the daemon's answer as it is.

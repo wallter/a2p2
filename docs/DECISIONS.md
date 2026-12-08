@@ -1215,7 +1215,13 @@ fields that old programs read: `status.features` loses its four names
 daemon a current shim can meet has) and becomes the list of what a daemon
 does beyond the first release of API 2, starting with `send_client_ref`
 (D90); `inbox` loses `short_ids` (a page with `max_bytes` is always measured
-with short ids).
+with short ids); the MCP inbox result drops `marked_seen` and says
+`confirmed`; and `confirm` needs the request's text as it was shown for an
+approval and a decline alike (refused `invalid_request` without it,
+`not_found` for a request that is not waiting). The `confirm` change
+supersedes D58's rule that the text was optional for clients older than
+D58: no client of API 1 can reach an API 2 daemon, so none is left that
+sends no text.
 
 The versions are checked by the API version, not the build:
 
