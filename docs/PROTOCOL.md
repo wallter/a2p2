@@ -1500,7 +1500,8 @@ The CLI follows the socket calls above. See `a2p2 help` for the full syntax.
 - `join [TOKEN] [--no-wait]` reads the token on stdin when omitted. It
   previews the invite, asks at the terminal and waits unless `--no-wait`
   is set.
-- `send` supports `--reply-to`, `--ask-handled` and `--replaces`.
+- `send` supports `--reply-to`, `--ask-handled`, `--replaces` and
+  `--choice TEXT` (repeatable, at most 8: offered answers, as `choices`).
   `inbox --thread ID` and `trace ID` inspect messages.
 - `inbox --level all|addressed|none [--room ROOM]` sets the acting agent's
   level (`--as`; not the person's) and then reads at it, as the MCP `inbox`

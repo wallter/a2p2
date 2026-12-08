@@ -61,6 +61,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - `a2p2 inbox --level X` now sets the level and then reads the inbox at it, as
   the MCP `inbox` with `level` does, instead of only printing the levels
   (`--levels` still only prints them); it does not combine with `--thread`.
+- Added: `a2p2 send --choice TEXT` (repeatable) offers answers, so the CLI can
+  ask a question with choices as `ask_human` does.
 - The MCP server no longer reads older daemons: the 0.2.3 read path and its
   note, the feature probes and full ids for a daemon without short ids are
   removed. The bridge's client moves to `/v2`.

@@ -47,3 +47,30 @@ func TestInboxLevelFlagSetsAndReads(t *testing.T) {
 		t.Fatalf("--level with --thread: %v", err)
 	}
 }
+
+// TestSendWithChoicesAsksAQuestion: `send --choice` offers answers, as the
+// ask_human tool's choices do, and the message carries them in order; more
+// than eight are refused by the daemon.
+// Requirements: A1
+func TestSendWithChoicesAsksAQuestion(t *testing.T) {
+	d := newDaemonForCLI(t)
+	ctx := context.Background()
+	if _, err := d.s.Register(ctx, "test", "w", "/w/w"); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := d.run(t, false, "", "send", "--as", "w", "--to", "human", "--choice", "ship it", "--choice", "wait", "deploy now?")
+	if err != nil || len(strings.TrimSpace(out)) != 12 {
+		t.Fatalf("send --choice: %q %v", out, err)
+	}
+	es, err := d.s.History(ctx, "", "local", "", 10)
+	if err != nil || len(es) != 1 || strings.Join(es[0].Choices, "|") != "ship it|wait" {
+		t.Fatalf("history: %+v %v", es, err)
+	}
+	args := []string{"--as", "w"}
+	for i := 0; i < 9; i++ {
+		args = append(args, "--choice", "c"+string(rune('0'+i)))
+	}
+	if _, _, err := d.run(t, false, "", "send", append(args, "too many")...); err == nil {
+		t.Fatal("nine choices were taken")
+	}
+}

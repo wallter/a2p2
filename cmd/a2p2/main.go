@@ -52,6 +52,7 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   Use --to label@machine, for example human@1a2b3c4d.
                                   Find machine IDs with a2p2 room list ROOM.
                                   Empty text with --replaces ID withdraws your message.
+                                  --choice TEXT (repeatable) offers answers: a question.
   a2p2 send --file PATH [--file PATH]... [flags] TEXT
                                   attach up to 8 files; a person confirms on this machine before
                                   anything is sent. With --replaces, list kept files as sha384:HEX.
@@ -1994,8 +1995,9 @@ func send(c *cmd, args []string) error {
 	replyTo := c.fs.String("reply-to", "", "message id this replies to")
 	askHandled := c.fs.Bool("ask-handled", false, "room-wide post: ask readers to report handling")
 	replaces := c.fs.String("replaces", "", "id of your own message: new text, or withdraw it with empty text")
-	var to, files multi
+	var to, files, choices multi
 	c.fs.Var(&to, "to", "agent ID such as human@1a2b3c4d, or everyone (repeatable)")
+	c.fs.Var(&choices, "choice", "an answer the reader may pick, which makes the message a question (repeatable, at most 8)")
 	c.fs.Var(&files, "file", "attach this file (repeatable, at most 8); with --replaces, sha384:HEX keeps a file")
 	if err := c.fs.Parse(args); err != nil {
 		return errUsage
@@ -2026,7 +2028,7 @@ func send(c *cmd, args []string) error {
 		return err
 	}
 	req := localapi.SendReq{Agent: me, Room: *roomName, Text: text, To: to, ReplyTo: *replyTo, AskHandled: *askHandled,
-		Replaces: *replaces, Files: files}
+		Replaces: *replaces, Files: files, Choices: choices}
 	if len(files) > 0 {
 		var w localapi.SendFilesResp
 		return c.call("send", req, &w, func() { printSendFiles(os.Stdout, w) })
