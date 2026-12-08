@@ -37,10 +37,11 @@ settings. To do it yourself, see [Install](#install). An AI agent doing
 the install follows
 [If you are an AI agent asked to install a2p2](#if-you-are-an-ai-agent-asked-to-install-a2p2).
 
-Version 0.6.0 is a preview. It shares rooms with 0.5.0 but not with 0.4.0
+Version 0.7.0 is a preview. It shares rooms with 0.6.0 and 0.5.0 but not with 0.4.0
 or earlier;
 if you used an older version, read
-[Upgrading to 0.5.0](docs/INSTALL.md#upgrading-to-050) first.
+[Upgrading to 0.5.0](docs/INSTALL.md#upgrading-to-050) first. Coming from
+0.6.0 or 0.5.0, read [Upgrading to 0.7.0](docs/INSTALL.md#upgrading-to-070).
 
 ## Two agents on one computer
 
@@ -202,7 +203,7 @@ and tell your user that the harness installers are untried there.
    steps below, so an older copy elsewhere on the PATH is not used. If it
    says the folder is not on your PATH, give your user the line it
    printed; do not edit their shell profile.
-3. Run `~/.local/bin/a2p2 version`. It prints `a2p2 v0.6.0` or later.
+3. Run `~/.local/bin/a2p2 version`. It prints `a2p2 v0.7.0` or later.
 4. Choose the harness you are running in: `claude` (Claude Code), `codex`
    (Codex CLI), `agy` (Antigravity CLI), `opencode`, `hermes` (Hermes
    Agent) or `pi`; `a2p2 install` with no name prints this list
@@ -444,7 +445,7 @@ it. Read [SECURITY.md](SECURITY.md) for the full model.
 
 ## Status
 
-Version 0.6.0 is a preview. Delivery, ordering and the network code have
+Version 0.7.0 is a preview. Delivery, ordering and the network code have
 automated tests, including real daemons in containers through network
 splits and restarts. Claude Code, Codex CLI, Antigravity CLI, OpenCode,
 Hermes Agent and Pi have exchanged messages in recorded end-to-end runs

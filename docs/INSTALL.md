@@ -16,9 +16,9 @@ release's tag and name the version. Release tags cannot be moved or
 deleted (a rule of the repository):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/v0.5.0/install.sh -o install.sh
+curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/v0.7.0/install.sh -o install.sh
 cat install.sh
-A2P2_VERSION=v0.5.0 sh install.sh
+A2P2_VERSION=v0.7.0 sh install.sh
 ```
 
 The checksum the script checks comes from the same release, so this
@@ -96,6 +96,21 @@ overwritten in place can be killed when it starts (seen as exit status
 installing, run `a2p2 stop` so the daemon that is still running is
 replaced by this version; `a2p2 status` and `a2p2 doctor` say when it is
 not.
+
+## Upgrading to 0.7.0
+
+0.7.0 changes the local API and the CLI, not the wire, so it shares rooms
+with 0.6.0 and 0.5.0 and you can update machines one at a time.
+
+- Run `a2p2 stop`, then restart every agent session. The MCP server and the
+  CLI refuse a daemon of another local API version, and say so; any a2p2
+  command or a new session starts the new daemon.
+- Your home opens as it is (0.5.0 and 0.6.0 homes are accepted). 0.7.0 adds
+  two database steps, so do not go back to 0.6.0 on a home that 0.7.0 has
+  opened. Keep a copy of the home first if you may want to.
+- Check the [changelog](../CHANGELOG.md) for the breaking changes: `a2p2 room
+  invite` is now `a2p2 invite`, port mapping and `install codex
+  --approve-tools` are gone, and the `listen` config key is not read.
 
 ## Upgrading to 0.5.0
 
