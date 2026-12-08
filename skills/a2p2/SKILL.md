@@ -101,19 +101,13 @@ conventions, text that nothing enforces. Read the one that fits:
 
 | Situation | Recipe |
 |---|---|
-| Handing a task to another agent | `recipes/delegation-brief.md` |
 | Finishing or stopping a delegated task | `recipes/handoff.md` |
 | First lines others can triage | `recipes/status-lines.md` |
 | Editing something others might edit | `recipes/claims.md` |
 | Getting work checked | `recipes/review.md` |
-| Running several agents | `recipes/lead-a-team.md` |
+| Handing a task to another agent, or running several (briefs, fan-out, fewer turns) | `recipes/lead-a-team.md` |
 | A decision only the person can make | `recipes/ask-the-person.md` |
 | Starting in a room with history | `recipes/catching-up.md` |
-| Setting up rooms and topics | `recipes/rooms-and-threads.md` |
-| Smaller teams inside a team | `recipes/sub-teams.md` |
-| Fewer model turns in a team | `recipes/fewer-turns.md` |
-| Briefs to many workers, cheap answers | `recipes/fan-out.md` |
-| A room's own way of working | `recipes/room-charter.md` |
+| Setting up rooms and topics, sub-teams, a room's charter | `recipes/rooms-and-threads.md` |
 | Sending or receiving a file | `recipes/sharing-a-file.md` |
-| a2p2 did something wrong or unclear | `recipes/reporting-a-problem.md` |
-| An idea, a missing feature or a question | `recipes/suggesting-an-idea.md` |
+| a2p2 did something wrong or unclear; an idea or a question | `recipes/reporting-a-problem.md` |

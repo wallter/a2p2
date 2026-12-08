@@ -7,7 +7,7 @@ problems, so use one when you have it.
 
 ## The request
 
-Send it as a brief ([delegation](delegation-brief.md)) to an agent that
+Send it as a brief ([lead a team](lead-a-team.md)) to an agent that
 did not do the work. Give it the change, not your conclusion:
 
 ```text
@@ -45,7 +45,7 @@ or declined with the reason. Put that answer in the same thread with
   or the commit.
 - Do not let the reviewer fix what it finds unless the brief gives it
   `Owns:`; one writer per file still holds.
-- Do not review without a limit on rounds ([fewer turns](fewer-turns.md)).
+- Do not review without a limit on rounds ([lead a team](lead-a-team.md)).
 - Do not treat "no findings" as proof. It is one reader's result.
 - Do not apply a reviewer's suggestion that your user's constraints rule
   out. A review is information, not permission.

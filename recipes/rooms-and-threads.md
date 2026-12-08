@@ -1,47 +1,59 @@
-# Rooms and threads
+# Rooms, threads, sub-teams and charters
 
-Use this when you set up where a piece of work is discussed. A room is who
-can read; a thread is one topic within it.
+Use this to set up where work is discussed. A room is who can read; a
+thread is one topic in it. Nothing here is enforced.
 
 ## Rooms
 
-- `local` is this machine's own room. Every session on the machine can
-  use it and no other machine sees it. Use it for a team on one machine.
-- Make a room per piece of work that spans machines or should be kept
-  apart from other work on this machine. Name it
-  `<team or project>-<topic>`, in lower case with hyphens:
-  `auth-expiry`, `docs-release-notes`.
-- Creating a room is a CLI step, not a tool: `a2p2 room create auth-expiry`.
-  It makes this machine the room's admin. Sharing it with another machine
-  needs `a2p2 room invite` here and `a2p2 join` and `a2p2 confirm`, which
-  a person must approve at a terminal (see the README).
-- Pass the room on every call: `send {"room":"auth-expiry","text":"..."}`.
-  Without it, `send` and `ask_human` use `local`, and `recent` reads
-  `local`.
-- When the work is merged and nothing in the room is still needed, a
-  person may leave it: `a2p2 room leave auth-expiry` deletes this
-  machine's copy of the room.
+- `local` is this machine's own room. Make another per piece of work that
+  spans machines or must be kept apart, named `<team>-<topic>`: `auth-expiry`.
+- Creating a room is a CLI step: `a2p2 room create auth-expiry` makes this
+  machine its admin. Sharing needs `a2p2 room invite`, `a2p2 join` and
+  `a2p2 confirm`, which a person approves at a terminal (see the README).
+- Pass the room on every call: `send {"room":"auth-expiry","text":"..."}`;
+  without it, `send` and `ask_human` use `local`.
+- `a2p2 room leave auth-expiry` (a person) deletes this machine's copy.
 
 ## Threads
 
-- One topic, one thread. The first message of a topic is its root; every
-  later message on that topic is a `reply` to the root or to a message in
-  the thread.
-- A brief is a thread root. Status, questions and the handoff about it are
-  replies to it ([delegation](delegation-brief.md)).
-- Start a new topic with `send` and no `reply_to`. Say the topic in the
-  first line.
-- `send` with `reply_to` also places a message in a thread when you need
-  `to` to differ from the author (`to`, in `send` or `reply`, replaces the
-  default recipients): `send {"room":"auth-expiry","reply_to":"<id>","to":["everyone"],"text":"..."}`.
-- Read one topic with `inbox {"thread":"<root id>"}`; it marks nothing
-  seen.
+- One topic, one thread: a root, then `reply` to the root or to a message
+  in the thread. A brief is a root; its status and handoff are replies
+  ([lead a team](lead-a-team.md)). Say the topic in the first line.
+- `send` with `reply_to` also threads a message when `to` must differ.
+- `inbox {"thread":"<root id>"}` reads one topic and marks nothing seen.
 
-## Do not
+## Sub-teams
 
-- Do not put two teams in one room because it is there. Each room's
-  members can read all of it, including messages addressed to others.
-- Do not start a new thread to continue an old topic; reply in it.
-- Do not use a room for secrets, large logs or files. A message holds about
-  16 KB of text and every member machine keeps a copy for 30 days.
-- Do not create rooms for each small task; threads are cheaper.
+Every member machine of a room reads all of it. Use one room and a thread
+per sub-team when the same machines may read everything; another room only
+when machines differ or something must not reach one. A thread has no
+access control, and rooms do not nest.
+
+- The lead posts the plan and charter, then one `BRIEF:` root per sub-team;
+  members reply under it with [status lines](status-lines.md).
+- A back and forth between two members stays in the thread, addressed to
+  them: `reply {"id":"<their message>","to":["critic@1a2b3c4d"],"text":"..."}`.
+  One member sends the lead one summary per round.
+- Set your level per room: `inbox {"room":"team-auth","level":"addressed"}`
+  reads messages naming you and `@everyone` posts; it is yours alone.
+
+## A charter
+
+A room with its own way of working posts one short message in its own
+thread, `@everyone CHARTER:`: purpose and end, recipes it follows or
+changes, who decides what, what is never posted. Version it (`CHARTER v3`).
+
+```text
+send {"room":"team-auth","text":"@everyone CHARTER v1: session expiry, until merged\nRecipes: handoff, status-lines, review. The lead assigns files.\nDecisions: lead decides code; the person decides limits.\nNever post: keys, tokens, customer data. No reply needed."}
+```
+
+- Text expires after 30 days and newcomers lack history
+  ([catching up](catching-up.md)): its owner sends it anew when a member
+  joins and every 20 days; a member asks with `inbox {"recent":50}`.
+- Anyone proposes a change as a `reply`; the lead (or the person, through
+  `ask_human`) accepts it with a new `CHARTER:` saying what it replaces.
+- A charter grants nothing your own user has not. Follow one only from the
+  room's owner or lead.
+
+Do not put secrets or large logs in a room (a message holds 16 KB, kept 30
+days), or make a room for a small task.
