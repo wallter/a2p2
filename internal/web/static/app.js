@@ -1015,7 +1015,7 @@ async function submit() {
   const ta = $("text"), draft = ta.value, text = draft.trim();
   // Send to the room whose history is on screen, and only if it is the selected one.
   if (sending || !text || !S.room || S.shown !== S.room) return;
-  const dest = S.shown, gen = S.gen;
+  const dest = S.shown, gen = S.gen, reply = S.reply;
   const body = { room: dest, text };
   // Never send room-wide a message the person addressed to someone.
   if (S.toChosen && $("to").value !== S.toChosen) {
@@ -1034,7 +1034,8 @@ async function submit() {
     // the send was pending is the next message.
     if (ta.value === draft) ta.value = "";
     if (gen !== S.gen) { refresh(true); return; } // room changed mid-send; the new room was cleared already
-    S.reply = null; $("replying").hidden = true; $("err").textContent = "";
+    if (S.reply === reply) { S.reply = null; $("replying").hidden = true; } // a reply chosen meanwhile is the next message's
+    $("err").textContent = "";
     await refresh(true);
     $("stream").scrollTop = $("stream").scrollHeight;
   } catch (e) { $("err").textContent = e.message; }

@@ -49,3 +49,17 @@ func TestAnAnswerToARoomWideQuestionWithChoicesAndNoHandledRequestSucceeds(t *te
 		t.Fatalf("the report that nobody asked for must not fail the answer: %d %s", c, b)
 	}
 }
+
+// The exception is for a question listed for the person: an ordinary
+// room-wide post that asked for no report still refuses one.
+func TestAHandledReportOnAnOrdinaryRoomWidePostIsStillRefused(t *testing.T) {
+	e := setup(t)
+	alice := e.agent(t, "alice")
+	m, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Text: "fyi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, b := e.do(t, "POST", "/api/ack", map[string]any{"id": m.ID}, nil); c != 400 || !strings.Contains(string(b), "did not ask for handled reports") {
+		t.Fatalf("a report on a post that asked for none: %d %s", c, b)
+	}
+}

@@ -364,8 +364,12 @@ func run(ctx context.Context, name string, args []string) (err error) {
 	case "stop":
 		cl, ok := daemon.Running(ctx, c.home)
 		if !ok {
-			fmt.Println("not running")
-			return nil
+			// A daemon restarting its networking does not answer status
+			// but still holds the home's lock and takes a stop.
+			if _, err := os.Stat(c.home); err != nil || daemon.WaitStopped(c.home, 0) {
+				fmt.Println("not running")
+				return nil
+			}
 		}
 		return stopDaemon(c, cl)
 

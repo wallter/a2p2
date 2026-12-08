@@ -290,9 +290,12 @@ machines running. It needs python3, to type `yes` where a person decides.
 If you script a2p2 yourself: `net on`, `join`, `confirm`, `room leave` and
 a change of `room files` ask for a decision at a terminal and refuse
 without one, by design (an agent's shell must not approve for you). Run
-them on a pseudo-terminal that types `yes`, as `scripts/demo_pty.py` does.
-`a2p2 stop` returns once the daemon has exited, so the home can be removed
-right after it.
+them on a pseudo-terminal that types `yes`, as `scripts/demo_pty.py` does,
+for test machines whose rooms and members you made yourself. On a real
+room, answer each prompt yourself: it is where you check the fingerprint.
+`a2p2 stop` returns once the daemon has exited, so a script can remove the
+home right after it, but only when `stop` succeeded; if it fails the daemon
+may still hold the home.
 
 ## Share a room across two machines
 
