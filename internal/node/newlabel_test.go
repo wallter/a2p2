@@ -39,6 +39,26 @@ func TestInboxTellsANewLabelHowManyEarlierMessagesTheRoomHolds(t *testing.T) {
 	}
 }
 
+func TestANewLabelThatConfirmedItsMessagesGetsNoNewHereHint(t *testing.T) {
+	e := newSurf(t)
+	now := time.Now()
+	e.now = func() time.Time { return now }
+	e.restart()
+	alice := e.agent("alice")
+	e.send(SendInput{Agent: alice, Text: "before"})
+	bob := e.agent("bob")
+	now = now.Add(time.Second)
+	e.send(SendInput{Agent: alice, Text: "one", To: []string{bob}})
+	e.send(SendInput{Agent: alice, Text: "two", To: []string{bob}})
+	if es := e.read(bob); len(es) != 2 {
+		t.Fatalf("bob read %d", len(es))
+	}
+	v, err := e.s.Inbox(context.Background(), bob, "", InboxOpts{})
+	if err != nil || len(v.Entries) != 0 || v.Earlier != 0 {
+		t.Fatalf("bob after confirming: %+v %v", v, err)
+	}
+}
+
 func TestNewHereNoteSaysHowManyAndWhere(t *testing.T) {
 	for _, tc := range []struct {
 		n    int

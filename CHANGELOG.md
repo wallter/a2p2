@@ -108,12 +108,13 @@ session starts the new daemon.
   levels. `--levels` still only prints them. It does not combine with
   `--thread`.
 - **Hints for a new label.** An agent label that registered in the last 10
-  minutes and finds its inbox empty, while its rooms hold earlier messages,
+  minutes, has not confirmed any message yet, and finds its inbox empty, while its rooms hold earlier messages,
   is told: "bob is new here; N earlier messages are in a2p2 history" (CLI),
   or the same with `inbox (recent: 20)` in the MCP result's `note`. The
   local API's `inbox` answer gains `earlier`. The registration time stands
-  for "first inbox of this label" (`NewLabelWindow`), so the note can come
-  more than once in the window.
+  for "first inbox of this label" (`NewLabelWindow`); a label that keeps
+  reading nothing may get the note again within the window, but never once it
+  has confirmed a message.
 - **`a2p2 trace` lists the addressees** (`to`) with "recipient known here:
   yes/no" and, for agents of this machine, "read" once the daemon has their
   Seen or handled report. Other machines' agents get no read state. The

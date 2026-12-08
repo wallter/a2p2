@@ -1245,7 +1245,7 @@ harness's timeout is cited, so a longer wait there would risk a cut call. It say
 marks nothing seen. Results are compact JSON with `<`, `>` and `&` as
 written. Copy and handled reports stay in `a2p2 trace` and the page.
 An empty inbox of a label that first registered within the last 10
-minutes, while its rooms hold earlier messages, adds "LABEL is new here; N
+minutes and has not confirmed any message yet (no Seen in any room), while its rooms hold earlier messages, adds "LABEL is new here; N
 earlier messages are in a2p2 history" (the tool's `note` says `inbox (recent:
 20)`): a new label starts with nothing unread, and a person who sent
 before it existed otherwise sees only "no unread messages". The registration

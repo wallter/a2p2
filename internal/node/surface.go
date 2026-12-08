@@ -1288,7 +1288,8 @@ func (s *Surface) rooms(ctx context.Context) ([]store.LogRoom, error) {
 // it again. With o.Level it first sets that level, once the page as it
 // will be at that level fits o.MaxBytes; a read refused for its budget
 // changes nothing. An empty answer for a label registered NewLabelWindow ago
-// or less says, in Earlier, how many messages the room held before (F4).
+// or less that has not confirmed any message yet says, in Earlier, how many
+// messages the room held before (F4).
 func (s *Surface) Inbox(ctx context.Context, agent, room string, o InboxOpts) (InboxView, error) {
 	v, err := s.inboxRead(ctx, agent, room, o)
 	if err == nil && len(v.Entries) == 0 && v.More == 0 && o.Level == "" {
@@ -1307,8 +1308,9 @@ const NewLabelWindow = 10 * time.Minute
 const MaxEarlier = 50
 
 // earlierMessages is how many messages (at most MaxEarlier per room) the
-// room, or every room, holds for an agent registered within NewLabelWindow;
-// 0 for any other agent or when none. It marks nothing and is best effort.
+// room, or every room, holds for an agent registered within NewLabelWindow
+// that has not confirmed any message yet (no reads row in any room); 0 for
+// any other agent or when none. It marks nothing and is best effort.
 func (s *Surface) earlierMessages(ctx context.Context, agent, room string) int {
 	label, err := s.label(agent)
 	if err != nil {
@@ -1326,6 +1328,13 @@ func (s *Surface) earlierMessages(ctx context.Context, agent, room string) int {
 		}
 	}
 	if !fresh {
+		return 0
+	}
+	confirmed := false
+	if err := s.m.st.View(ctx, func(rd *store.Reader) (err error) {
+		confirmed, err = rd.HasRead(label)
+		return err
+	}); err != nil || confirmed {
 		return 0
 	}
 	var ids []string
