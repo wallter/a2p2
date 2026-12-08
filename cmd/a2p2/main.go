@@ -60,7 +60,8 @@ Talking (as the person at a terminal, or --as <label> for a script)
   a2p2 inbox [--room R] [--wait SECONDS] [--limit N] [--peek] [--thread ID]
                                   Read unread messages. Use --peek or --thread to leave seen status unchanged.
   a2p2 inbox --level all|addressed|none [--room R] --as LABEL
-                                  Set how closely an agent follows a room (--levels shows them).
+                                  Set how closely an agent follows a room, then read at that level
+                                  (--levels only shows the levels).
   a2p2 history [--room R] [-n 50] [--before ID] [--skipped --as LABEL]
                                   --skipped lists what that agent's level kept out of its inbox.
   a2p2 ack ID                     report that you handled a message you read in inbox
@@ -2141,7 +2142,7 @@ func inbox(c *cmd, args []string) error {
 	limit := c.fs.Int("limit", 0, "at most this many entries")
 	peek := c.fs.Bool("peek", false, "do not mark the entries as seen")
 	thread := c.fs.String("thread", "", "show this message's thread (or the replies under it); marks nothing")
-	level := c.fs.String("level", "", "set the acting agent's level (all, addressed or none) in --room, or every room")
+	level := c.fs.String("level", "", "set the acting agent's level (all, addressed or none) in --room, or every room, then read")
 	levels := c.fs.Bool("levels", false, "show the acting agent's level in each room")
 	if err := c.fs.Parse(args); err != nil {
 		return errUsage
@@ -2153,8 +2154,12 @@ func inbox(c *cmd, args []string) error {
 	if err := notNegative("--limit", *limit); err != nil {
 		return err
 	}
+	if *level != "" && (*thread != "" || *levels) {
+		return flagError("--level sets the level and reads the inbox: leave out --thread and --levels")
+	}
 	// Reading marks the entries seen, which takes a question from the
-	// person's list; --peek, --thread and --levels mark nothing.
+	// person's list; --peek, --thread and --levels mark nothing. --level
+	// sets a level, which only an agent has, even with --peek.
 	marks := *level != "" || !*peek && *thread == "" && !*levels
 	me, err := c.who("inbox", marks)
 	if err != nil {
@@ -2164,9 +2169,9 @@ func inbox(c *cmd, args []string) error {
 	if err != nil {
 		return err
 	}
-	if *level != "" || *levels {
+	if *levels {
 		var ls localapi.LevelResp
-		return c.call("level", localapi.LevelReq{Agent: me, Room: *roomName, Level: *level}, &ls, func() {
+		return c.call("level", localapi.LevelReq{Agent: me, Room: *roomName}, &ls, func() {
 			for _, l := range ls.Levels {
 				fmt.Printf("%s\t%s\n", node.EscapeDisplay(l.RoomLabel), l.Level)
 			}
@@ -2181,7 +2186,9 @@ func inbox(c *cmd, args []string) error {
 		})
 	}
 	var res localapi.InboxResp
-	raw, err := cl.CallRaw(c.ctx, "inbox", localapi.InboxReq{Agent: me, Room: *roomName, Limit: *limit, WaitMS: waitMS}, &res)
+	// With --level the daemon sets the level before it reads, as the
+	// MCP inbox does, so the page is the one the new level shows.
+	raw, err := cl.CallRaw(c.ctx, "inbox", localapi.InboxReq{Agent: me, Room: *roomName, Limit: *limit, WaitMS: waitMS, Level: *level}, &res)
 	if err != nil {
 		return err
 	}
@@ -2191,6 +2198,9 @@ func inbox(c *cmd, args []string) error {
 	if *c.json {
 		buf.Write(raw)
 	} else {
+		for _, l := range res.Levels {
+			fmt.Fprintf(&buf, "level %s in %s\n", l.Level, node.EscapeDisplay(l.RoomLabel))
+		}
 		if len(res.Entries) == 0 {
 			buf.WriteString("no unread messages\n")
 		}

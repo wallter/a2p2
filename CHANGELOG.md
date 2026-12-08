@@ -58,6 +58,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   release of API 2 (now `send_client_ref`); `inbox_max_bytes`,
   `inbox_ceiling`, `inbox_seen` and `short_ids` are gone, and `inbox` no longer
   takes `short_ids` (pages are measured with short ids).
+- `a2p2 inbox --level X` now sets the level and then reads the inbox at it, as
+  the MCP `inbox` with `level` does, instead of only printing the levels
+  (`--levels` still only prints them); it does not combine with `--thread`.
 - The MCP server no longer reads older daemons: the 0.2.3 read path and its
   note, the feature probes and full ids for a daemon without short ids are
   removed. The bridge's client moves to `/v2`.

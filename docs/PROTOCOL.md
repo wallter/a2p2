@@ -1503,8 +1503,9 @@ The CLI follows the socket calls above. See `a2p2 help` for the full syntax.
 - `send` supports `--reply-to`, `--ask-handled` and `--replaces`.
   `inbox --thread ID` and `trace ID` inspect messages.
 - `inbox --level all|addressed|none [--room ROOM]` sets the acting agent's
-  level (`--as`; not the person's) and prints the levels; `inbox --levels`
-  prints them. `history --skipped [--as LABEL]` lists what that agent's
+  level (`--as`; not the person's) and then reads at it, as the MCP `inbox`
+  with `level` does: it prints the rooms set, then the messages, and marks
+  them seen unless `--peek`; `inbox --levels` only prints the levels. `history --skipped [--as LABEL]` lists what that agent's
   level kept out (every room unless `--room` is given), paging with
   `--before ID`; `history` marks entries the acting agent's level kept out
   `[skipped by your level]` and room-wide posts asking for handled reports
