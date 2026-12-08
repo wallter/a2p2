@@ -141,6 +141,16 @@ runs it, and it can leave messages out without any sign. Use a machine you
 control. Steps are in
 [An always-on member](../recipes/always-on-member.md).
 
+A laptop behind an HTTP proxy or a network that inspects TLS can add
+`--proxy http://host:port|env|none`, `--link` or `--link-only` to
+`a2p2 net on --outbound-only`; a person decides this at a terminal (README,
+[Networks that inspect TLS or need a proxy](../README.md#networks-that-inspect-tls-or-need-a-proxy)).
+For people joining a hub's room, `a2p2 invite ROOM --short` on the hub and
+`a2p2 join CODE` on the laptop (with `introducer` in `config.json`) replace
+the long invite (README, step 2 of the two-machine steps). A short code
+needs a pinned connection, so with `--link-only` use a long invite that
+carries the hub's HTTPS address.
+
 ## Going back to an older version
 
 A release that changes the database schema says so in the

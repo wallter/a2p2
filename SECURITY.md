@@ -581,8 +581,8 @@ daemon and the CLI make these connections and no others:
   is true, which `status` warns about. Room requests and their answers on
   it are signed by machine keys, so a network between you and a member can
   read and drop the traffic, room text included, but not forge, change or
-  replay them; the `hello` exchange and early refusals can be unsigned. This version has the server only; it makes no connection of its own
-  to a link URL.
+  replay them; the `hello` exchange and early refusals can be unsigned. The
+  outbound side is under "To HTTPS addresses of members" above.
 
 Hooks and the MCP server talk only to the daemon over its Unix socket.
 

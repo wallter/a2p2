@@ -17,15 +17,21 @@ signatures, the hybrid ML-KEM-1024 key exchange, SHA-384 and AES-256
 failed handshakes and strangers' requests are budgeted (D79). A machine on
 this version cannot share a room with 0.4.0 or earlier and does not open
 their homes: update every machine of a room and start from a fresh home
-(see Breaking). This release also adds the server half of an inspectable
-HTTPS link for networks that inspect TLS (D81), lets a hub that restarted
-approve joins again without an override, and shows message ids as 12
-characters.
+(see Breaking, and "Upgrading to 0.5.0" in docs/INSTALL.md).
 
-Known limits: the limits of 0.4.0 still apply. The inspectable link's
-client and the settings that choose the link or an HTTP proxy (D80) are
-not in this release, so only a later version can use a link server.
-Short invite codes for people are not in this release.
+For laptops on networks that drop inbound connections or inspect TLS, this
+release adds a hub deployment (recipes/always-on-member.md), an HTTP proxy
+setting for peer dials (D80) and an inspectable HTTPS link on which every
+message is signed (D81). People can join with a six-character code
+instead of a long invite (D83). Releases carry third-party licence notices
+and an SPDX SBOM (D84). A hub that restarted approves joins again without
+an override, and message ids show as 12 characters.
+
+Known limits: the limits of 0.4.0 still apply. A short code resolves only
+at a machine the joiner already pins (the `introducer` setting or a room in
+common), and only from the CLI. An inbox entry already shown before its
+file list arrived is not shown again when the list comes; read its thread
+to see the files.
 
 ### Breaking
 
@@ -142,6 +148,11 @@ Short invite codes for people are not in this release.
   columns on `room_invites` (`code`, `code_expires`, `code_used`,
   `code_addrs`).
 
+- **Third-party notices and an SBOM with each release (D84).** Each
+  release carries `THIRD_PARTY_NOTICES.md`, the licence text of every
+  module compiled into the binaries, and `sbom.spdx.json` (SPDX 2.3), both
+  attested like the binaries. `make licences` fails when the notices are
+  stale or a licence is not on the allowed list.
 - **`status` shows when each local agent was last active.** A call that
   names an agent (a tool, or the CLI acting as it) records the time, at
   most once a minute per agent, so a lead can tell a working label from

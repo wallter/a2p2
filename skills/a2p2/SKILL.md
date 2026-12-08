@@ -45,10 +45,10 @@ it through a local MCP server with seven tools. The README is the reference.
      in the other. Different harnesses in one directory get different
      agent ids (`claude-proj@...`); two sessions of one share a mailbox.
    - Connecting machines (`a2p2 net on`, `a2p2 join`, `a2p2 confirm`)
-     needs the person to type `yes` at a terminal. Point them to the
-     README's "Share a room across two machines". Never type it for them.
-     A laptop that drops inbound connections uses `a2p2 net on
-     --outbound-only`; invites come from a listening admin (a hub).
+     needs the person to type `yes`, never you; see the README's "Share a
+     room across two machines". A laptop that drops inbound connections uses
+     `a2p2 net on --outbound-only` (invites come from a hub); `--proxy` and
+     `--link` are the person's call. Short codes are for people at a CLI.
 
 ## Using the tools
 

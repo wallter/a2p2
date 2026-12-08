@@ -72,9 +72,16 @@ Rooms across machines
                                   Without ADDR, use the configured address or 0.0.0.0:7423.
   a2p2 net on [ADDR] --map-port   also ask the router to forward the port (opens it to the internet)
   a2p2 net on --outbound-only     connect out only: pull rooms and follow joins, listen on nothing
+  a2p2 net on --outbound-only --proxy http://HOST:PORT|env|none
+                                  reach members through an HTTP proxy you name (env: this terminal's
+                                  HTTPS_PROXY and NO_PROXY); the pinned TLS runs inside it
+  a2p2 net on --outbound-only --link | --link-only
+                                  also (or only) use members' HTTPS addresses you gave, which the
+                                  network's operator can read; --proxy and --link may be combined
   a2p2 net off                    this machine only: no listener, no connections
-  a2p2 net check [HOST:PORT | --invite [TOKEN]]
+  a2p2 net check [HOST:PORT | --invite [TOKEN] [--link]]
                                   can this machine reach its members, can they reach it, and what to do
+                                  --invite --link also sends one hello to each HTTPS address in the invite
   a2p2 room create LABEL          make a room with this machine as its admin
   a2p2 room invite ROOM [--history] [--member|--admin]
                                   print a one-time invite (valid 30 minutes)
