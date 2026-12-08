@@ -4,7 +4,7 @@ BIN     := bin/a2p2
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-.PHONY: trace build test check fmt vet windows licences lint vuln fuzz bench e2e review clean release bridges
+.PHONY: trace build test check fmt vet windows licences lint vuln fuzz e2e review clean release bridges
 
 build:            ## build bin/a2p2
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN) ./cmd/a2p2
@@ -57,6 +57,10 @@ trace:            ## every requirement has a row in docs/TRACE.md, and every tes
 recipes:          ## requirement I3: the recipes and the skill name only tools, arguments and commands that exist
 	scripts/recipes.sh
 
+.PHONY: docs
+docs:             ## the install steps of README and llms.txt agree, and every decision has one index row (scripts/docs-check.sh)
+	scripts/docs-check.sh
+
 .PHONY: demo-test
 demo-test:        ## scripts/demo.sh, plain and with --file, two runs at once on free loopback ports (about 15 seconds)
 	scripts/demo-test.sh
@@ -80,7 +84,7 @@ web-js:           ## the web page's script runs in Node against the real handler
 
 # The steps of check run at the same time (scripts/gate.sh): one line per
 # step with its time, then the full log of any step that failed.
-CHECK_STEPS := fmt vet crypto-imports windows licences trace recipes web-js install-test release-test demo-test test team-test pipeline-test bridges
+CHECK_STEPS := fmt vet crypto-imports windows licences trace recipes docs web-js install-test release-test demo-test test team-test pipeline-test bridges
 check:            ## everything CI runs except lint/vuln (which need network), steps at the same time
 	@scripts/gate.sh $(foreach s,$(CHECK_STEPS),$(s)='$(MAKE) --no-print-directory $(s)')
 
@@ -89,9 +93,6 @@ fuzz:             ## short fuzz smoke run of the record and entry decoders and t
 	$(GO) test ./internal/core -run '^$$' -fuzz '^FuzzParseEntry$$' -fuzztime $${FUZZTIME:-20s}
 	$(GO) test ./internal/core -run '^$$' -fuzz '^FuzzILinkEnvelope$$' -fuzztime $${FUZZTIME:-20s}
 	$(GO) test ./internal/core -run '^$$' -fuzz '^FuzzILinkAuth$$' -fuzztime $${FUZZTIME:-20s}
-
-bench:
-	$(GO) test -run '^$$' -bench . -benchmem ./...
 
 # The overhead benchmark (internal/bench, build tag bench): real daemons
 # from bin/a2p2 in throwaway /tmp homes, loopback only; about 30 minutes
@@ -161,8 +162,8 @@ verify-release:   ## make verify-release VERSION=v1.2.3: waits for the release w
 	@[ "$(origin VERSION)" = "command line" ] || { echo "usage: make verify-release VERSION=v1.2.3"; exit 2; }
 	scripts/verify-release.sh $(VERSION)
 
-clean:
-	rm -rf bin dist
+clean:            ## remove bin, dist and the results of the gate, chaos, benchmark and sweep runs (.prerelease holds the stamp make tag needs)
+	rm -rf bin dist .chaos .prerelease .bench-net .model-sweep
 
 # Team launcher (scripts/team): a layer on top of a2p2, tested with a fake harness.
 .PHONY: team-test

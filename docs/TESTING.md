@@ -16,7 +16,7 @@ that need to replay the same steps.
 ## How make check and make test run
 
 `make check` runs its steps at the same time (`scripts/gate.sh`): fmt,
-vet, the Windows build gate, licences, trace, recipes, web-js, the race
+vet, the Windows build gate, licences, trace, recipes, docs, web-js, the race
 tests, the launcher's tests and `pipeline-test` (the gate's step budgets
 and the chaos hub run's verdicts on made-up inputs, without Docker:
 `scripts/gate-test.sh`, `scripts/chaos/test_chaos.py`). It prints one line per step as it ends,
@@ -88,6 +88,37 @@ Two rules follow for tests:
   out may be short. The dial-back tests use a 300 ms deadline and the
   TLS probe test 2 s.
 
+## Two homes on one computer
+
+To try rooms without a second computer, run two daemons with two homes,
+which are two machines to a2p2. Each has its own `A2P2_HOME` (a new
+folder, mode 0700, with a short path: a Unix socket path is limited to
+about 100 bytes on macOS). Keep the daemons on loopback, and give each
+command its home:
+
+```sh
+# PORT: a free port, such as 47311
+A=$(mktemp -d /tmp/a2p2.XXXXXX); B=$(mktemp -d /tmp/a2p2.XXXXXX)
+A2P2_HOME=$A a2p2 net on 127.0.0.1:PORT
+A2P2_HOME=$B a2p2 net on --outbound-only
+```
+
+`scripts/demo.sh` does the whole exchange and cleans up after itself
+(under `$TMPDIR`, or `/tmp`). Joins, confirms and `net on` ask a person
+to type `yes` at a terminal and refuse without one, by design: that is
+where the fingerprint is checked, and there is no flag that skips it.
+A test types the answer on a pseudo-terminal with
+[`scripts/demo_pty.py`](../scripts/demo_pty.py):
+
+```sh
+A2P2_HOME=$A python3 scripts/demo_pty.py yes a2p2 net on 127.0.0.1:PORT
+```
+
+It runs the command on a pty, types `yes` and Enter each time the output
+ends with `Type yes:`, and exits with the command's status. It is a test
+tool; an agent must never use it to answer for a person. Stop each daemon
+with `A2P2_HOME=$A a2p2 stop` and remove the folders.
+
 ## What the suite covers
 
 | Where | What it checks |
@@ -100,6 +131,7 @@ Two rules follow for tests:
 | [`internal/localapi`](../internal/localapi), [`internal/mcpshim`](../internal/mcpshim), [`internal/web`](../internal/web), [`internal/daemon`](../internal/daemon) | Unix-socket API, MCP calls, web server checks and integration with two daemons. |
 | [`internal/harness`](../internal/harness) | Install and uninstall preserve the settings exercised by the tests. Hook tests check the output sent to the harness. |
 | [`internal/web/page_script_test.go`](../internal/web/page_script_test.go), [`testdata/page_harness.js`](../internal/web/testdata/page_harness.js) (`make web-js`, in `make check`) | `static/app.js`, unchanged, runs in Node against the real handler with a small hand-written stand-in for the DOM. The stand-in's elements are built from `static/index.html` (an id it lacks is null, and the `/app.js` script tag must exist). The first refresh must end, without an error and before a 15 second deadline, with the app shown by the script, the status line hidden, the sidebar holding exactly the server's room ids (two rooms with one label show their ids), the room heading and alice's message in the stream, and alice in the agent list. A scenario then calls the script's own listeners: it opens the room, chooses alice as the recipient, reloads with a history that no longer holds alice, and sends; the post must still name alice. A draft whose recipient was lost some other way must be refused with a message and send nothing. It does not test layout, styling, real clicks and typing, the script's own polling or any browser behaviour; Node is not a browser. Without `node` the Go test is skipped, and `make check` prints `skip` for `web-js` and counts it as skipped; `make prerelease` fails without node. CI's runner has node. The test is skipped on Windows: the harness has not been tried there. It was added after 0.2.2 shipped a page that never drew (`Cannot access 'roomLabel' before initialization`). |
+| [`scripts/docs-check.sh`](../scripts/docs-check.sh) (`make docs`, in `make check`) | README and llms.txt give the same installer lines, version floor, consent sentence and harness list; nothing says `less install.sh` or `a2p2 room invite`; every decision has one index row and each row links to an anchor that exists. | |
 | [`scripts/recipes.sh`](../scripts/recipes.sh) (`make recipes`, in `make check`) | Every tool, tool argument and CLI command named in [`recipes/`](../recipes) and [`skills/`](../skills) exists in the golden tools file and `a2p2 help`, and each recipe and the skill stay short. |
 
 ## Fault matrix
