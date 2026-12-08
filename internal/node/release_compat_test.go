@@ -27,8 +27,8 @@ import (
 // The earlier releases (0.2 and 0.3) were refused the same way and their
 // fixtures are gone (D89).
 //
-// testdata/releases/v0.5.0/home.sql and v0.6.0/home.sql are the other kind:
-// the homes the real release binaries made (a2p2 status, then a2p2 stop, in
+// testdata/releases/v0.5.0, v0.6.0 and v0.7.0 (home.sql each) are the other
+// kind: the homes the real release binaries made (a2p2 status, then a2p2 stop, in
 // an empty A2P2_HOME; `sqlite3 a2p2.db .dump`, then the two PRAGMA lines that
 // give user_version and application_id). The current code must open both and
 // its baseline must be the schema they have (D89).
@@ -38,7 +38,7 @@ import (
 var refusedReleases = []string{"v0.4.0"}
 
 // keptReleases are the releases whose homes the current code opens.
-var keptReleases = []string{"v0.5.0", "v0.6.0"}
+var keptReleases = []string{"v0.5.0", "v0.6.0", "v0.7.0"}
 
 // TestDatabasesFromEveryEarlierReleaseAreRefusedCleanlyAndLeftAsTheyWere
 // loads the database of each machine as the 0.4 release left it and
@@ -177,7 +177,7 @@ func schemaOf(t *testing.T, path string) []string {
 }
 
 // TestBaselineEqualsAShippedHome: a fresh home made by the current code has
-// exactly the schema of a home made by the real 0.5.0 and 0.6.0 releases:
+// exactly the schema of a home made by the real 0.5.0 and 0.6.0 releases (the kept homes at the baseline's schema version):
 // the same tables, columns (in the same order), defaults, indexes, user
 // version and application id. A home of either release therefore needs no
 // step to be at the current schema (D89).
@@ -204,8 +204,18 @@ func TestBaselineEqualsAShippedHome(t *testing.T) {
 	if len(got) < 100 {
 		t.Fatalf("a fresh home has only %d schema lines", len(got))
 	}
+	// Only the homes at the baseline's own schema version are compared: a
+	// home of a later release (0.7.0 is at 20) has steps the baseline does not,
+	// and TestReleaseHomesOpen checks that opening it migrates it to the
+	// schema of a fresh Open. At least one kept release must be at the baseline.
+	wantVersion := fmt.Sprintf("version|%d|1630695475", version)
+	compared := 0
 	for _, tag := range keptReleases {
 		want := schemaOf(t, loadReleaseHome(t, tag))
+		if want[len(want)-1] != wantVersion {
+			continue
+		}
+		compared++
 		if !slices.Equal(got, want) {
 			for i := 0; i < max(len(got), len(want)); i++ {
 				var g, w string
@@ -221,9 +231,12 @@ func TestBaselineEqualsAShippedHome(t *testing.T) {
 			}
 		}
 	}
+	if compared == 0 {
+		t.Fatalf("no kept release has a home at the baseline version %d", version)
+	}
 }
 
-// TestReleaseHomesOpen: the homes the 0.5.0 and 0.6.0 releases made open
+// TestReleaseHomesOpen: the homes the 0.5.0, 0.6.0 and 0.7.0 releases made open
 // under the current code and read: the room and the human agent the first
 // start made are there, the room replays from its signed log and is active
 // with its original admin, and the schema is that of a fresh home.
