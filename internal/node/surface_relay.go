@@ -50,6 +50,17 @@ func (s *Surface) AddRelay(ctx context.Context, label string) (r store.Relay, al
 	if err != nil {
 		return store.Relay{}, false, err
 	}
+	rs, err := s.m.st.Relays(ctx)
+	if err != nil {
+		return store.Relay{}, false, err
+	}
+	for _, x := range rs {
+		if x.Label != l && strings.EqualFold(x.Label, l) {
+			// Reservations are compared in any case at register: two
+			// that differ only in case would make it ambiguous.
+			return store.Relay{}, false, codedErr(ErrorNotAllowed, "%q is already reserved as %q; a2p2 relay list shows them", l, x.Label)
+		}
+	}
 	added, err := s.m.st.AddRelay(ctx, l, s.m.now())
 	if err != nil {
 		return store.Relay{}, false, err
@@ -57,13 +68,15 @@ func (s *Surface) AddRelay(ctx context.Context, label string) (r store.Relay, al
 	if added {
 		slog.Warn("relay label reserved by the person (a2p2 relay add)", "label", l)
 	}
-	rs, err := s.m.st.Relays(ctx)
+	if rs, err = s.m.st.Relays(ctx); err != nil {
+		return store.Relay{}, false, err
+	}
 	for _, x := range rs {
 		if x.Label == l {
 			r = x
 		}
 	}
-	return r, !added, err
+	return r, !added, nil
 }
 
 // RemoveRelay ends the reservation of label: new entries under it are no

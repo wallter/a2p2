@@ -52,6 +52,12 @@ func TestRelayLabelRefusedToAgentHarness(t *testing.T) {
 	if _, _, err := s.AddRelay(ctx, "Human"); err == nil {
 		t.Fatal("the person's own label was reserved as a relay")
 	}
+	if _, _, err := s.AddRelay(ctx, "Slack"); !notAllowed(err) {
+		t.Fatalf("a second reservation differing only in case: %v", err)
+	}
+	if _, already, err := s.AddRelay(ctx, "slack"); err != nil || !already {
+		t.Fatalf("reserving slack again: %v %v", already, err)
+	}
 }
 
 // TestRelayHarnessRefusedForAnUnreservedLabel: harness relay registers
