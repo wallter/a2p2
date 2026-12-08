@@ -4,7 +4,7 @@ BIN     := bin/a2p2
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-.PHONY: trace build test check fmt vet windows licences lint vuln fuzz bench e2e review clean release
+.PHONY: trace build test check fmt vet windows licences lint vuln fuzz bench e2e review clean release bridges
 
 build:            ## build bin/a2p2
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN) ./cmd/a2p2
@@ -38,6 +38,11 @@ windows:          ## build and vet (test files included) for Windows on amd64 an
 
 licences:         ## requirement I4 and D84: allowed direct dependencies, only allowed licences compiled in, THIRD_PARTY_NOTICES.md up to date; scripts/licences.sh --write regenerates it
 	scripts/licences.sh
+
+bridges:          ## the nested bridge module (D94): gofmt, vet (here and for Windows), race tests, its licence allow-list and notices
+	@test -z "$$(gofmt -l bridges)" || { gofmt -l bridges; echo "bridges: run gofmt -w bridges"; exit 1; }
+	cd bridges && $(GO) vet ./... && GOOS=windows $(GO) vet ./... && $(GO) test -race -count=1 ./...
+	MODULE=bridges scripts/licences.sh
 
 lint:             ## staticcheck (run without installing; needs network)
 	$(GO) run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
@@ -75,7 +80,7 @@ web-js:           ## the web page's script runs in Node against the real handler
 
 # The steps of check run at the same time (scripts/gate.sh): one line per
 # step with its time, then the full log of any step that failed.
-CHECK_STEPS := fmt vet crypto-imports windows licences trace recipes web-js install-test release-test demo-test test team-test pipeline-test
+CHECK_STEPS := fmt vet crypto-imports windows licences trace recipes web-js install-test release-test demo-test test team-test pipeline-test bridges
 check:            ## everything CI runs except lint/vuln (which need network), steps at the same time
 	@scripts/gate.sh $(foreach s,$(CHECK_STEPS),$(s)='$(MAKE) --no-print-directory $(s)')
 
