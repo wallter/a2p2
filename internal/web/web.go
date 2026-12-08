@@ -94,7 +94,10 @@ func (sv *server) guard(next http.Handler) http.Handler {
 		if err != nil {
 			host = strings.Trim(r.Host, "[]")
 		}
-		if host != "127.0.0.1" && host != "localhost" && host != "::1" {
+		// Any loopback address literal is the page's own, so a page set to
+		// 127.0.0.2 answers at the address `a2p2 ui` prints. A name other
+		// than localhost never is: that is what a rebinding page sends.
+		if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
 			http.Error(w, "forbidden host", http.StatusForbidden)
 			return
 		}
@@ -352,6 +355,13 @@ func (sv *server) ack(r *http.Request) (any, error) {
 		return nil, err
 	}
 	h, err := sv.s.AckShown(r.Context(), sv.s.HumanID(), in.ID, in.Version)
+	// A question that is not addressed to the person by name and did not
+	// ask for handled reports (a room-wide one with choices) is answered
+	// and confirmed seen; there is no report to give. Not an error: the
+	// reply and the seen mark stand, and the card goes.
+	if err != nil && err.Error() == node.ErrAckNotAddressed.Error() {
+		return localapi.AckResp{}, nil
+	}
 	return localapi.AckResp{Handled: h.ID}, err
 }
 

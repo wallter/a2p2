@@ -367,7 +367,7 @@ func run(ctx context.Context, name string, args []string) (err error) {
 			fmt.Println("not running")
 			return nil
 		}
-		return cl.Call(ctx, "stop", nil, nil)
+		return stopDaemon(c, cl)
 
 	case "mcp":
 		h := c.fs.String("harness", "mcp", "harness launching this server")
@@ -1034,6 +1034,25 @@ func join(c *cmd, args []string) error {
 		return node.EscapeDisplay(o.State) + ": " + node.EscapeDisplay(o.Reason)
 	})
 }
+
+// stopDaemon tells the daemon to stop and returns once it has gone, so a
+// script can remove the home right after.
+func stopDaemon(c *cmd, cl *localapi.Client) error {
+	if err := cl.Call(c.ctx, "stop", nil, nil); err != nil {
+		return err
+	}
+	if !waitStopped(c.home, stopWait) {
+		return fmt.Errorf("the daemon was told to stop and is still running after %s", stopWait)
+	}
+	return nil
+}
+
+// waitStopped and stopWait: `stop` returns once the daemon has exited, or
+// fails after stopWait. Tests replace waitStopped.
+var (
+	waitStopped = daemon.WaitStopped
+	stopWait    = 10 * time.Second
+)
 
 // acceptAndWait accepts the approved preview and, unless noWait, waits up
 // to 30 minutes for the admin machine's person; it prints the outcome as

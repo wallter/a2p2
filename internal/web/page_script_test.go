@@ -75,6 +75,10 @@ func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 			Posts         []map[string]any `json:"posts"`
 			RefusedPosts  []map[string]any `json:"refusedPosts"`
 			RefusedErr    string           `json:"refusedErr"`
+			DoublePosts   []map[string]any `json:"doublePosts"`
+			DoubleLeft    string           `json:"doubleLeft"`
+			DraftPosts    []map[string]any `json:"draftPosts"`
+			DraftLeft     string           `json:"draftLeft"`
 		} `json:"scenario"`
 	}
 	if err := json.Unmarshal(out, &got); err != nil {
@@ -136,5 +140,13 @@ func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 	}
 	if len(sc.RefusedPosts) != 0 || sc.RefusedErr == "" {
 		t.Errorf("a draft whose recipient is lost must be refused with a reason: posts %v, error %q", sc.RefusedPosts, sc.RefusedErr)
+	}
+	// Two submits before the first request ends send once, and the box is
+	// cleared; text typed while a send is pending is not erased.
+	if len(sc.DoublePosts) != 1 || sc.DoubleLeft != "" {
+		t.Errorf("two quick submits: posts %v, text left %q; want one post and an empty box", sc.DoublePosts, sc.DoubleLeft)
+	}
+	if len(sc.DraftPosts) != 1 || sc.DraftLeft != "typed while pending" {
+		t.Errorf("typing during a send: posts %v, text left %q; want one post and the typed text kept", sc.DraftPosts, sc.DraftLeft)
 	}
 }

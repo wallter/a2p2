@@ -651,7 +651,12 @@ async function finishQuestion(m) {
   S.sigs.n = "";
   refresh(true);
 }
+// answering holds the keys of the questions being answered or dismissed: a
+// second click or Enter before the first ends does nothing.
+const answering = new Set();
 async function sendAnswer(m, text, error) {
+  if (answering.has(m.key)) return;
+  answering.add(m.key);
   let sent = false;
   try {
     if (!questionOnScreen(m)) throw new Error("the question changed; read the new version first");
@@ -660,10 +665,12 @@ async function sendAnswer(m, text, error) {
     await finishQuestion(m);
   } catch (e) {
     showQuestionError(m, error, (sent ? "Reply sent. Could not mark the question handled. " : "Could not send the reply. ") + e.message);
-  }
+  } finally { answering.delete(m.key); }
 }
 async function dismissQuestion(m, error) {
-  try { await finishQuestion(m); } catch (e) { showQuestionError(m, error, e.message); }
+  if (answering.has(m.key)) return;
+  answering.add(m.key);
+  try { await finishQuestion(m); } catch (e) { showQuestionError(m, error, e.message); } finally { answering.delete(m.key); }
 }
 function showQuestionError(m, error, message) {
   // A partial success may remove the card on the next poll.
@@ -1003,10 +1010,11 @@ $("older").addEventListener("click", async () => {
 });
 $("traceclose").addEventListener("click", () => $("trace").close());
 
+let sending = false; // a send is in flight: a second submit before it ends does nothing
 async function submit() {
-  const ta = $("text"), text = ta.value.trim();
+  const ta = $("text"), draft = ta.value, text = draft.trim();
   // Send to the room whose history is on screen, and only if it is the selected one.
-  if (!text || !S.room || S.shown !== S.room) return;
+  if (sending || !text || !S.room || S.shown !== S.room) return;
   const dest = S.shown, gen = S.gen;
   const body = { room: dest, text };
   // Never send room-wide a message the person addressed to someone.
@@ -1017,9 +1025,14 @@ async function submit() {
   if ($("to").value) body.to = [$("to").value];
   // reply_version: the text the stream drew; the daemon refuses if it changed since
   if (S.reply) { body.reply_to = S.reply.id; body.reply_version = S.reply.version || ""; }
+  sending = true;
   try {
     await api("/api/send", body);
-    ta.value = "";
+  } catch (e) { $("err").textContent = e.message; return; } finally { sending = false; }
+  try {
+    // Clear the box only if it still holds what was sent: text typed while
+    // the send was pending is the next message.
+    if (ta.value === draft) ta.value = "";
     if (gen !== S.gen) { refresh(true); return; } // room changed mid-send; the new room was cleared already
     S.reply = null; $("replying").hidden = true; $("err").textContent = "";
     await refresh(true);

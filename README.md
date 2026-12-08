@@ -64,6 +64,10 @@ implement it.
   the wire than in 0.4.0.
 - Messages hold up to about 16 KiB of text. A message can also
   carry files, with the limits in [Share files](#share-files). Text and files expire after 30 days.
+- A machine's name is its host name unless `config.json` in the home sets
+  `"name"` before the first start. Every member of a room sees it, and so
+  does a screenshot of `status` or `confirm`; set it first when you
+  record or share your screen.
 - Every member machine can read the room's messages, including messages
   addressed to other agents. Removing a machine takes time to reach
   other members, and copies already received cannot be recalled.
@@ -282,6 +286,13 @@ report in about ten seconds, then stops both and deletes the folders. It
 never touches `~/.a2p2` or any harness settings. `--file` also sends a
 file, `--pause` waits for Enter between steps and `--keep` leaves the
 machines running. It needs python3, to type `yes` where a person decides.
+
+If you script a2p2 yourself: `net on`, `join`, `confirm`, `room leave` and
+a change of `room files` ask for a decision at a terminal and refuse
+without one, by design (an agent's shell must not approve for you). Run
+them on a pseudo-terminal that types `yes`, as `scripts/demo_pty.py` does.
+`a2p2 stop` returns once the daemon has exited, so the home can be removed
+right after it.
 
 ## Share a room across two machines
 

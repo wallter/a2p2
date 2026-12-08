@@ -10,6 +10,22 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **`a2p2 stop` waits for the daemon to exit** (up to 10 seconds, then says
+  it is still running), so a script can remove the home right after it
+  (issue 5).
+- **The page answers at any loopback address its `ui` setting accepts**
+  (for example `127.0.0.2`); it refused every Host but `127.0.0.1`,
+  `localhost` and `::1`, so `a2p2 ui` printed an address that gave 403.
+  A name other than `localhost` and an address that is not loopback are
+  still refused (issue 8).
+- **The page sends once and keeps what you type.** Two submits before the
+  first request ends sent twice, and a success cleared the box even when
+  you had typed more meanwhile. A reply to a question is guarded the same
+  way (issue 8).
+- **Answering a room-wide question with choices that did not ask for
+  handled reports no longer fails.** The reply and the seen mark went
+  through, then the handled report was refused and the page showed an
+  error; the report is now skipped for such a question (issue 8).
 - **`a2p2 join CODE` asks "Join? Type yes:"** like every other prompt, so
   scripts and terminal helpers that answer "Type yes:" answer it too (it
   asked "Join? (type yes):").
