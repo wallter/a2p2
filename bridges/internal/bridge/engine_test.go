@@ -191,7 +191,7 @@ func TestSharedRoomQuestionIsContentFree(t *testing.T) {
 func TestSlackTextHasNoLiveMentions(t *testing.T) {
 	r := newRig(t)
 	r.start()
-	evil := "<!channel> <!here> <@U123> @everyone *bold* <https://evil.example|ok> &amp;‮evil"
+	evil := "<!channel> <!here> <@U123> @everyone *bold* <https://evil.example|ok> &amp;\u202eevil"
 	id := r.d.Ask(fakes.Local, []string{fakes.Human}, evil, "<!channel> yes", strings.Repeat("long choice ", 10))
 	p := r.questionPost(id)
 	if p.LinkNames != "false" || p.UnfurlLinks != "false" || p.UnfurlMedia != "false" {
@@ -204,7 +204,7 @@ func TestSlackTextHasNoLiveMentions(t *testing.T) {
 	if types["mrkdwn"] != 0 || types["plain_text"] == 0 {
 		t.Errorf("text object types %v: every one must be plain_text", types)
 	}
-	if strings.Contains(string(p.Blocks), "‮") {
+	if strings.Contains(string(p.Blocks), "\u202e") {
 		t.Error("a bidi override reached Slack unescaped")
 	}
 	if !strings.Contains(string(p.Blocks), `\\u{202e}`) {
