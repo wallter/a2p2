@@ -167,17 +167,18 @@ func loadConfig(home string) (Config, []string, error) {
 	}
 	var keys map[string]json.RawMessage
 	_ = json.Unmarshal(b, &keys) // it parsed as an object above
+	// Keys compare as encoding/json matches them: without case.
 	known := map[string]bool{}
 	for _, f := range reflect.VisibleFields(reflect.TypeFor[Config]()) {
 		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
-		known[name] = true
+		known[strings.ToLower(name)] = true
 	}
 	var warn []string
 	for k := range keys {
-		switch {
-		case known[k]:
-		case retiredKeys[k] != "":
-			warn = append(warn, retiredKeys[k])
+		switch low := strings.ToLower(k); {
+		case known[low]:
+		case retiredKeys[low] != "":
+			warn = append(warn, retiredKeys[low])
 		default:
 			warn = append(warn, "config.json holds "+strconv.Quote(k)+", which a2p2 does not read; it is ignored")
 		}
@@ -296,13 +297,14 @@ func ConfigWarnings(home string) []string {
 // mapping it names lapses with its lease (a2p2 asked for 2 hours) or is
 // removed in the router; the log says so once.
 func removeMapRecord(home string) {
-	path := filepath.Join(home, "portmap.json")
-	if _, err := os.Lstat(path); err != nil {
-		return
+	const lapse = "a mapping an earlier version made stays on the router until its lease ends or it is removed there"
+	switch err := os.Remove(filepath.Join(home, "portmap.json")); {
+	case errors.Is(err, os.ErrNotExist):
+	case err != nil:
+		slog.Warn("portmap.json, which a2p2 no longer uses, could not be removed; remove it by hand; "+lapse, "err", err)
+	default:
+		slog.Warn("removed portmap.json: a2p2 no longer maps ports; " + lapse)
 	}
-	err := os.Remove(path)
-	slog.Warn("removed portmap.json: a2p2 no longer maps ports; a mapping an earlier version made stays on "+
-		"the router until its lease ends or it is removed there", "err", err)
 }
 
 // RunOpts are for tests: what Run takes from its caller instead of making.

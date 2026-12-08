@@ -180,7 +180,7 @@ func ProxyText(proxy, noProxy string, credentials bool) string {
 // MapPortRemovedText is what status and the daemon's log say of a
 // decision that asked for port mapping (Network.MapPortRemoved).
 const MapPortRemovedText = "this decision also asked the router to forward the listening port, which a2p2 no " +
-	"longer does, so it listens without that; a mapping an earlier version made stays on the router until its " +
+	"longer does, so nothing is mapped; a mapping an earlier version made stays on the router until its " +
 	"lease ends or it is removed there. To be reachable, forward the port by hand and name the address in " +
 	"\"advertise\", let members reach a hub (docs/INSTALL.md, Hub deployment) or use an overlay network " +
 	"(recipes/overlay-network.md); a2p2 net on again records a decision without it"

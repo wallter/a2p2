@@ -415,12 +415,16 @@ func (s *Surface) inviteTarget(ctx context.Context, room string) (string, []stri
 		return "", nil, codedErr(ErrorNetworkingOff, "networking is %s here, so no machine could reach this one to join; "+
 			"a person can turn the listener on at a terminal: a2p2 net on", s.net.State)
 	}
-	// At most MaxAddrs in all: the link URLs keep their places, and the
-	// cap cuts the last host:port address.
-	if room := MaxAddrs - len(s.links); len(addrs) > room {
-		addrs = addrs[:room]
+	// At most MaxAddrs in all, without repeats, in a new slice (addrs is
+	// the run's own): the link URLs keep their places, and the cap cuts
+	// the last host:port address.
+	out := make([]string, 0, MaxAddrs)
+	for _, a := range addrs {
+		if len(out) < MaxAddrs-len(s.links) && !slices.Contains(out, a) {
+			out = append(out, a)
+		}
 	}
-	return id, append(addrs, s.links...), nil
+	return id, append(out, s.links...), nil
 }
 
 // ownLinks keeps the valid link URLs of a machine's own advertisement, at

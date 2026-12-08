@@ -783,9 +783,6 @@ func printNetwork(w io.Writer, st localapi.Status) {
 		if st.Network.IPv4Only {
 			fmt.Fprintln(w, "         IPv4 only: decided before a2p2 listened on IPv6; run a2p2 net on again to add it")
 		}
-		if st.Network.MapPortRemoved {
-			fmt.Fprintln(w, "         not mapped: "+node.MapPortRemovedText)
-		}
 		if len(st.Listen) > 0 {
 			addresses := make([]string, 0, len(st.Listen))
 			for _, addr := range st.Listen {
@@ -800,6 +797,9 @@ func printNetwork(w io.Writer, st localapi.Status) {
 		}
 	default:
 		fmt.Fprintln(w, "network  off, this machine only. To connect to other machines, run a2p2 net on.")
+	}
+	if st.Network.MapPortRemoved {
+		fmt.Fprintln(w, "         not mapped: "+node.MapPortRemovedText)
 	}
 	if st.Network.State != "off" {
 		reach := "reachable by peers: " + st.Reach.State

@@ -129,6 +129,9 @@ func TestAStoredMapPortDecisionListensWithoutMappingAndSaysSo(t *testing.T) {
 		!strings.Contains(err.Error(), "--map-port was removed") || !strings.Contains(err.Error(), "recipes/overlay-network.md") {
 		t.Fatalf("map_port request: %v", err)
 	}
+	if after := call[localapi.Status](m, "status", localapi.Empty{}); after.Network != st.Network {
+		t.Fatalf("the refused request changed the decision: %+v, was %+v", after.Network, st.Network)
+	}
 	st = m.decide(localapi.NetReq{State: node.NetworkOn, Listen: listen})
 	if st.Network.MapPortRemoved || st.Network.IPv4Only {
 		t.Fatalf("decided again %+v", st.Network)

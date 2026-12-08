@@ -409,7 +409,7 @@ func editFile(path string, dry bool, edit func(string) string) error {
 // codexByHand is what the install report says to a person who wants Codex
 // to run a2p2's tools without a prompt: a2p2 writes no approval itself.
 const codexByHand = "tool approval: a2p2 approves none; Codex's own rules decide which a2p2 tools ask first. " +
-	"To run them without a prompt, add this line under " + codexTable + " in " + "%s" + ": default_tools_approval_mode = \"approve\""
+	"To run them without a prompt, set default_tools_approval_mode = \"approve\" under " + codexTable + " in %s (change that key if the table already has it; a second one makes the file invalid)"
 
 // setCodexApproval is what install does with Codex's approval: it removes
 // every approval line an earlier a2p2 wrote, and returns lines for the
