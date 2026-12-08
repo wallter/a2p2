@@ -463,24 +463,6 @@ func (f *Files) ApproveSend(ctx context.Context, id, terms string) (Confirmation
 	return f.confirmSend(ctx, q, true)
 }
 
-// decideShown is Surface.Confirm's decision on the send with files id,
-// which it found waiting: a request decided since is ErrorAlreadyDone
-// (not what was recorded), and an approval must carry terms, the digest
-// the person was shown (as ApproveSend).
-func (f *Files) decideShown(ctx context.Context, id string, approve bool, terms string) (Confirmation, error) {
-	q, err := f.m.st.GetRequest(ctx, id)
-	if err != nil {
-		return Confirmation{}, err
-	}
-	if q.State != store.RequestPending {
-		return Confirmation{}, &UserError{errNotPendingText, ErrorAlreadyDone}
-	}
-	if approve && (terms == "" || terms != q.Terms) {
-		return Confirmation{}, errSendNeedsTerms
-	}
-	return f.confirmSend(ctx, q, approve)
-}
-
 // confirmSend is a person's decision on a send with files.
 func (f *Files) confirmSend(ctx context.Context, q store.Request, approve bool) (Confirmation, error) {
 	now := f.m.now()

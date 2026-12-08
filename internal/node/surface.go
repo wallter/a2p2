@@ -528,9 +528,16 @@ func (s *Surface) Confirm(ctx context.Context, id string, approve, notCaughtUpOK
 	if v.Text != shown {
 		return Confirmation{}, &UserError{Msg: RequestChangedText}
 	}
+	if err := hookAt("confirm:checked"); err != nil {
+		return Confirmation{}, err
+	}
 	var c Confirmation
 	if v.Kind == store.RequestSendFiles && s.r.files != nil {
-		c, err = s.r.files.decideShown(ctx, id, approve, terms)
+		// The ids its text shows depend on the members of every room,
+		// which change only under mu: built again and decided there.
+		s.r.mu.Lock()
+		c, err = s.decideSendShown(ctx, id, approve, terms, shown)
+		s.r.mu.Unlock()
 	} else {
 		c, err = s.r.Confirm(ctx, id, approve, ConfirmOpts{NotCaughtUpOK: notCaughtUpOK, Shown: shown})
 	}
@@ -543,6 +550,35 @@ func (s *Surface) Confirm(ctx context.Context, id string, approve, notCaughtUpOK
 		return Confirmation{}, errNotWaiting
 	}
 	return c, err
+}
+
+// decideSendShown decides the send with files id, which Confirm found
+// waiting, under mu: a request decided since is ErrorAlreadyDone, its text
+// must still be shown, and an approval must carry terms, the digest the
+// person was shown (as Files.ApproveSend).
+func (s *Surface) decideSendShown(ctx context.Context, id string, approve bool, terms, shown string) (Confirmation, error) {
+	q, err := s.m.st.GetRequest(ctx, id)
+	if err != nil {
+		return Confirmation{}, err
+	}
+	if q.State != store.RequestPending {
+		return Confirmation{}, &UserError{errNotPendingText, ErrorAlreadyDone}
+	}
+	qs, err := s.r.withDeadlines(ctx, []store.Request{q})
+	if err != nil {
+		return Confirmation{}, err
+	}
+	v, err := s.Describe(ctx, qs[0])
+	if err != nil {
+		return Confirmation{}, err
+	}
+	if v.Text != shown {
+		return Confirmation{}, &UserError{Msg: RequestChangedText}
+	}
+	if approve && (terms == "" || terms != q.Terms) {
+		return Confirmation{}, errSendNeedsTerms
+	}
+	return s.r.files.confirmSend(ctx, q, approve)
 }
 
 // errNotWaiting refuses a decision on a request that is not waiting now:
