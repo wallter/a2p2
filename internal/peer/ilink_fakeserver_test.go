@@ -98,18 +98,6 @@ func (f *fakeILink) member(id *Identity) {
 
 func (f *fakeILink) now() time.Time { return time.Now().Add(time.Duration(f.skew.Load())) }
 
-func (f *fakeILink) requests() []fakeReq {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]fakeReq(nil), f.reqs...)
-}
-
-func (f *fakeILink) allHeads() []core.ILinkRequestAuth {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]core.ILinkRequestAuth(nil), f.heads...)
-}
-
 func (f *fakeILink) helloCount() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -75,7 +76,7 @@ type chooserRig struct {
 	peer  string
 	h     *countH
 	sw    *switchLn
-	f     *fakeILink
+	f     *realLink
 	addrs []string
 }
 
@@ -84,7 +85,7 @@ func newChooserRig(t *testing.T, book *node.AddrBook, o ChooserOpts, link bool) 
 	srvID := newID(t)
 	h := &countH{}
 	pinned := serve(t, srvID, h, nil)
-	r := &chooserRig{me: newID(t), h: h, peer: srvID.NodeID(), sw: newSwitchLn(t, pinned), f: newFakeILinkAs(t, srvID)}
+	r := &chooserRig{me: newID(t), h: h, peer: srvID.NodeID(), sw: newSwitchLn(t, pinned), f: newRealLink(t, srvID)}
 	r.f.member(r.me)
 	if book == nil {
 		book = node.NewAddrBook()
@@ -237,7 +238,7 @@ func TestFallbackPredicateIgnoresRefusalsAndSkippedDials(t *testing.T) {
 		srvID := newID(t)
 		addr := serve(t, srvID, &refuseH{}, nil)
 		me := newID(t)
-		f := newFakeILinkAs(t, srvID)
+		f := newRealLink(t, srvID)
 		book := node.NewAddrBook()
 		book.Learn(srvID.NodeID(), []string{addr}, time.Now())
 		book.SetLinkPeers(map[string]string{srvID.NodeID(): f.url})
@@ -311,13 +312,13 @@ func TestChooserReportsTransportAndReachabilitySeparately(t *testing.T) {
 	r := newChooserRig(t, nil, ChooserOpts{LinkOnly: true}, true)
 	var down atomic.Bool
 	down.Store(true)
-	r.f.before = func(w http.ResponseWriter, _ *http.Request, _ string) bool {
+	r.f.setBefore(func(w http.ResponseWriter, _ *http.Request, _ string) bool {
 		if down.Load() {
 			unsigned(w, 503, "unavailable")
 			return true
 		}
 		return false
-	}
+	})
 	_, err := r.ch.Pull(bgCtx, r.peer, opening())
 	mustLinkErr(t, "down", err)
 	st := r.ch.Status(r.peer)
@@ -400,21 +401,21 @@ func TestChooserJoinPinnedThenLinkURL(t *testing.T) {
 // Requirements: N1, N2
 func TestChooserFilesFollowThePredicate(t *testing.T) {
 	r := newChooserRig(t, nil, ChooserOpts{}, true)
-	fs := newFileStore([]byte("hello, file"))
-	r.f.file = fs.serve
+	data := []byte("hello, file")
+	r.f.h.setFile(data)
 	if _, err := r.ch.Pull(bgCtx, r.peer, opening()); err != nil {
 		t.Fatal(err)
 	}
 	if !r.ch.CanDial(r.peer) {
 		t.Fatal("CanDial false in fallback")
 	}
-	rep, err := r.ch.GetFile(bgCtx, r.peer, node.FileGet{Room: tRoom, Msg: tMsg, SHA384: fs.sha})
+	rep, err := r.ch.GetFile(bgCtx, r.peer, node.FileGet{Room: tRoom, Msg: tMsg, SHA384: core.HashHex(data)})
 	if err != nil || rep.Status != 200 {
 		t.Fatalf("get: %+v %v", rep, err)
 	}
 	rep.Body.Close()
-	st, have, err := r.ch.PutFile(bgCtx, r.peer, fs.put(), bytes.NewReader(fs.data))
-	if err != nil || st != 200 || have != int64(len(fs.data)) {
+	st, have, err := r.ch.PutFile(bgCtx, r.peer, putOf(data), bytes.NewReader(data))
+	if err != nil || st != 200 || have != int64(len(data)) {
 		t.Fatalf("put: %d %d %v", st, have, err)
 	}
 }
@@ -428,7 +429,7 @@ func TestChooserLinkOnlyWithoutLinkURLDialsNothing(t *testing.T) {
 	r.book.SetLinkPeers(nil)
 	_, err := r.ch.Pull(bgCtx, r.peer, opening())
 	mustLinkErr(t, "no link URL", err)
-	if _, err := r.ch.GetFile(bgCtx, r.peer, node.FileGet{Room: tRoom, Msg: tMsg, SHA384: newFileStore([]byte("a")).sha}); err == nil {
+	if _, err := r.ch.GetFile(bgCtx, r.peer, node.FileGet{Room: tRoom, Msg: tMsg, SHA384: core.HashHex([]byte("a"))}); err == nil {
 		t.Fatal("a fetch with no link URL")
 	}
 	if r.ch.CanDial(r.peer) || r.sw.accepts.Load() != 0 || r.f.helloCount() != 0 {
