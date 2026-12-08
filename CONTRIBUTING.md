@@ -5,7 +5,8 @@ Start with the [repository guide](AGENTS.md). The
 protocol, requirements and test evidence.
 
 Use the Go version in [go.mod](go.mod). Run `make check` for formatting,
-vet, the requirement register and race-enabled tests. If your change
+vet, the requirement register and race-enabled tests; CI also runs
+`make lint`, which needs network. If your change
 touches a harness, see the [test guide](docs/TESTING.md) for the difference
 between automated checks and a run with the real harness, and record any
 real-harness run with its version in the [harness notes](docs/HARNESSES.md).
@@ -14,10 +15,13 @@ A change that a user or an agent would notice adds a line under
 `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md). See
 [releasing](docs/RELEASING.md) for how versions are numbered.
 
-Contributions use the [Apache-2.0 license](LICENSE). Sign off each commit
-with `git commit -s` to certify your right to submit the contribution,
-including work produced with an AI agent. See the
-[Developer Certificate of Origin](https://developercertificate.org/).
+Contributions use the [Apache-2.0 license](LICENSE). Every commit needs a
+`Signed-off-by` line, which `git commit -s` adds, to certify your right to
+submit the contribution under the
+[Developer Certificate of Origin](https://developercertificate.org/), also
+for work produced with an AI agent. Nothing checks this automatically: a
+maintainer asks for the line in review, and a pull request without it is
+not merged.
 
 ## Where things go
 

@@ -217,7 +217,10 @@ there is no server.
 - **I4 One small program.** One static binary and one local database per
   machine; a short, pinned, licence-checked dependency list.
 - **I5 Safe updates.** Releases are checksummed; the wire protocol and the
-  database are versioned, and machines on adjacent versions interoperate.
+  database are versioned. While the major version is 0, a minor release may
+  break both and says so in the changelog: 0.5.0 moved to wire version 3 and
+  refuses homes of 0.4.0 and earlier (D75), so machines of 0.4 and 0.5 share
+  no room. From 1.0, adjacent versions interoperate.
 - **I6 No telemetry, no self-update.**
 
 ### Later
@@ -340,7 +343,8 @@ there is no server.
   a router port mapping (`a2p2 net on --map-port`) widen who can be
   reached, but not behind carrier-grade NAT, a router with mapping turned
   off, or a corporate network that drops inbound connections. Such a room
-  needs one member that others can reach. After a crash, a mapping lasts
+  needs one member that others can reach, usually an always-on hub (the
+  [recipe](../recipes/always-on-member.md)). After a crash, a mapping lasts
   until its lease ends, or, on a router that grants only permanent ones,
   until a2p2 starts again on that network or a person removes it there.
 - **Files have limits and take longer than text.** A message carries up to

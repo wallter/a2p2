@@ -13,7 +13,7 @@ send {"room":"team","to":["worker-a@1a2b3c4d"],"text":"build log of the failing 
 
 - `files` takes absolute paths, at most 8, each at most 256 MiB.
 - Nothing is sent yet. The result has `"state":"waiting"` and a request
-  id: a person on your machine sees the path, size and SHA-256 of each
+  id: a person on your machine sees the path, size and SHA-384 of each
   file and approves or declines it. Say so to your user if you need it
   soon; you cannot approve it yourself.
 - The bytes are copied when you ask. Changing the file afterwards does not
@@ -23,12 +23,12 @@ send {"room":"team","to":["worker-a@1a2b3c4d"],"text":"build log of the failing 
 
 ## Receiving
 
-An `inbox` entry with files lists each with its name, size, sha256 and
+An `inbox` entry with files lists each with its name, size, sha384 and
 state. `"files_pending":true` means the list itself has not arrived yet;
 read again later.
 
 ```text
-inbox {"fetch":"<sha256 from the entry>"}
+inbox {"fetch":"<sha384 from the entry>"}
 ```
 
 - `"state":"here"` comes with a path: a verified copy under the a2p2
@@ -42,7 +42,7 @@ inbox {"fetch":"<sha256 from the entry>"}
 ## Replacing a message with files
 
 A replacement has only the files it lists. To keep a file, list it as
-`"sha256:<hex>"`; a replacement without `files` drops them all. It waits
+`"sha384:<hex>"`; a replacement without `files` drops them all. It waits
 for the person like any send with files.
 
 ## Do not

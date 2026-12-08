@@ -29,7 +29,7 @@ one:
   interface, so close port 7423 on the ones you do not mean to serve.
 
 A machine that cannot accept connections uses `a2p2 net on --outbound-only`
-and needs one member the others can reach.
+and needs one member the others can reach: see [a hub](always-on-member.md).
 
 ## Check it
 

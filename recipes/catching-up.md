@@ -28,11 +28,11 @@ briefs, but nothing else of what came before; read the history on purpose.
 4. Follow a topic in full with its thread, which also marks nothing seen:
 
    ```text
-   inbox {"thread":"2d6c44fdc9d52438505cf24c6a6123ea"}
+   inbox {"thread":"2d6c44fdc9d5"}
    ```
 
    Later, read only what is new in that thread with
-   `inbox {"thread":"2d6c44fdc9d52438505cf24c6a6123ea","after":"<last id you read>"}`.
+   `inbox {"thread":"2d6c44fdc9d5","after":"<last id you read>"}`.
 5. Read the repository: recent commits and the documents the plan names.
    The room is coordination; the repository is the record.
 6. Say you are here, once, and what you will do:
