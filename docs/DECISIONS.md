@@ -16,7 +16,7 @@ archive.
 |---|---|---|---|---|
 | D1 | Build a small new core; use existing projects as reference only | 2026-11-22 | current | [archive](DECISIONS-ARCHIVE.md#d1) |
 | D2 | Go, not Rust | 2026-11-22 | current | [archive](DECISIONS-ARCHIVE.md#d2) |
-| D3 | Mutual TLS over TCP with Ed25519 node keys; plain HTTP+JSON on top | 2026-11-22 | current | [here](#d3) |
+| D3 | Mutual TLS over TCP with Ed25519 node keys; plain HTTP+JSON on top | 2026-11-22 | partly superseded by D75 | [here](#d3) |
 | D4 | The node is the security principal; agents are labels | 2026-11-22 | current | [here](#d4) |
 | D5 | Owner-authoritative room membership, no signatures | 2026-11-22 | partly superseded by D12 | [archive](DECISIONS-ARCHIVE.md#d5) |
 | D6 | Outbox retry is the only recovery mechanism | 2026-11-22 | partly superseded by D14 | [archive](DECISIONS-ARCHIVE.md#d6) |
@@ -40,7 +40,7 @@ archive.
 | D24 | A requirement register checked by `make check` | 2026-11-23 | current | [archive](DECISIONS-ARCHIVE.md#d24) |
 | D25 | The delivery core will be reworked to the new requirements | 2026-11-23 | current | [archive](DECISIONS-ARCHIVE.md#d25) |
 | D26 | Rules are settled in executable models before the design | 2026-11-23 | current | [archive](DECISIONS-ARCHIVE.md#d26) |
-| D27 | Signed formats frozen in `internal/core` | 2026-11-23 | current | [here](#d27) |
+| D27 | Signed formats frozen in `internal/core` | 2026-11-23 | partly superseded by D75 | [here](#d27) |
 | D28 | The membership model is the membership code | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d28) |
 | D29 | Records in the store and the local path, beside the old code | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d29) |
 | D30 | The room log, requests and membership-aware reading | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d30) |
@@ -51,7 +51,7 @@ archive.
 | D35 | What five agents using a2p2 together changed | 2026-11-24 | partly superseded by D73 | [archive](DECISIONS-ARCHIVE.md#d35) |
 | D36 | What the research on agent teams puts in and keeps out of the core | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d36) |
 | D37 | The working record is kept outside the repository | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d37) |
-| D38 | The last core items before publishing | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d38) |
+| D38 | The last core items before publishing | 2026-11-24 | partly superseded by D60 | [archive](DECISIONS-ARCHIVE.md#d38) |
 | D39 | Team conventions ship as an optional skill and recipes | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d39) |
 | D40 | A team launcher as a separate layer on top of a2p2 | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d40) |
 | D41 | Each agent chooses how closely it follows a room | 2026-11-24 | partly superseded by D45 | [archive](DECISIONS-ARCHIVE.md#d41) |
@@ -59,7 +59,7 @@ archive.
 | D43 | Dropped text leaves the store's files, not only its tables | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d43) |
 | D44 | OpenCode, Hermes Agent and Pi, for agents on local models | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d44) |
 | D45 | What counts as shown, receipts for Seen, and "@everyone" | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d45) |
-| D46 | Versions, a changelog, a written release process, and small hosted CI | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d46) |
+| D46 | Versions, a changelog, a written release process, and small hosted CI | 2026-11-24 | partly superseded by D82 | [archive](DECISIONS-ARCHIVE.md#d46) |
 | D47 | a2p2 runs on Windows: the home's access list and a local key | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d47) |
 | D48 | Reachability: `a2p2 net check`, a dial-back message, IPv6 and port mapping | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d48) |
 | D49 | Attachments, built to DESIGN 12 and PROTOCOL 10 | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d49) |
@@ -101,8 +101,14 @@ archive.
 | D85 | A bounded memo of composite signatures that verified | 2026-12-07 | current | [archive](DECISIONS-ARCHIVE.md#d85) |
 | D86 | Two flags and a shorter answer for scripts: status --fingerprint, trace --wait, net on's result | 2026-12-08 | current | [archive](DECISIONS-ARCHIVE.md#d86) |
 | D87 | A record-stream fork is an alert; a failed start-up removal is queued; foreign files are sized | 2026-12-08 | current | [here](#d87) |
+| <a id="d88"></a>D88 | Port mapping on the router is removed | 2026-12-08 | current | [below](#d88) |
+| <a id="d89"></a>D89 | One baseline schema at version 18 | 2026-12-08 | current | [below](#d89) |
+| <a id="d90"></a>D90 | `client_ref`: a key that makes a send safe to retry | 2026-12-08 | current | [below](#d90) |
+| <a id="d91"></a>D91 | A program-facing local API (`/v2`) | 2026-12-08 | current | [below](#d91) |
+| <a id="d92"></a>D92 | Harness and config changes | 2026-12-08 | current | [below](#d92) |
+| D93 | Decisions are archived behind an index | 2026-12-08 | current | [here](#d93) |
 
-Entries D88 and later follow the full entries below, in order.
+Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
 
 ## Entries in full
 
@@ -1063,6 +1069,8 @@ JSON field (`files.unknown_bytes`).
 
 **Revisit if** members need to learn of a fork from each other, which needs
 a protocol message.
+
+<a id="d93"></a>
 
 ## D93. Decisions are archived behind an index (2026-12-08)
 

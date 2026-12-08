@@ -14,7 +14,7 @@ script can count them.
 | `CLAIM:` | You are working on something for a while (see [claims](claims.md)). |
 | `FINDINGS:` | Numbered findings for someone else to act on, such as a review or a check. |
 
-Briefs start with `BRIEF:` ([lead a team](lead-a-team.md)). Anything
+Briefs start with `BRIEF:` ([delegation](delegation-brief.md)). Anything
 else is ordinary conversation and needs no prefix. Keep the first line
 under about 80 characters and make it make sense alone.
 
@@ -46,7 +46,7 @@ not answer just to acknowledge.
 ## Do not
 
 - Do not invent new prefixes as you go; these five plus `BRIEF:` are the
-  set, unless the room's [charter](rooms-and-threads.md) adds one.
+  set, unless the room's [charter](room-charter.md) adds one.
 - Do not put findings under a plan or other first line. Send the plan
   and the findings as separate messages, the findings with `FINDINGS:`
   first: a reader who triages by first lines skips the rest.

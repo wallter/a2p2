@@ -7,7 +7,7 @@ problems, so use one when you have it.
 
 ## The request
 
-Send it as a brief ([lead a team](lead-a-team.md)) to an agent that
+Send it as a brief ([delegation](delegation-brief.md)) to an agent that
 did not do the work. Give it the change, not your conclusion:
 
 ```text

@@ -99,19 +99,15 @@ not.
 
 ## Upgrading to 0.5.0
 
-Upgrading, whatever the version: close the agent sessions that use a2p2,
-run `a2p2 stop` with the old binary, replace the binary (see
-[From a release binary](#from-a-release-binary), or run the installer
-again), and start. The first command starts the new daemon, which opens
-the home as it is. Run `a2p2 doctor` after; if the binary's path changed,
-run `a2p2 install NAME` again. Homes made by 0.5.0 and later open under
-every later version. Read the [changelog](../CHANGELOG.md) for what each
-version changes, including anything breaking.
+Check the [changelog](../CHANGELOG.md) for the release you are moving to:
+it says whether that release needs a fresh home or anything else beyond
+the steps here.
 
-A home made before 0.5.0 (schema below 18) is refused, and nothing in it is
-changed (D89). The wire version moved
-to 3 in 0.5.0 (post-quantum identity, signatures and connections), so a
-0.5.0 or later machine cannot share a room with 0.4.0 or earlier:
+A home made before 0.5.0 (schema below 18) is refused and nothing in it is
+changed ([D89](DECISIONS.md#d89)). The wire version moved to 3 in 0.5.0
+(post-quantum identity, signatures and connections), so a 0.5.0 or later
+machine cannot share a room with 0.4.0 or earlier. If you are coming from
+0.4.0 or earlier:
 
 - Every machine of a room must move together; a room is split while some
   machines are on the old version.
@@ -122,8 +118,16 @@ to 3 in 0.5.0 (post-quantum identity, signatures and connections), so a
 - The new home has a new machine identity. Create the rooms again and issue
   invites again; old invites do not work. The old messages stay in the old
   home. Each agent's label registers again the first time it uses a2p2.
-- For laptops that drop inbound connections, run one always-on member that
-  listens and make the rooms on it: [Hub deployment](#hub-deployment).
+
+The steps for any upgrade: close the agent sessions that use a2p2, run
+`a2p2 stop` with the old binary, replace the binary (see
+[From a release binary](#from-a-release-binary), or run the installer
+again) and start; the first command starts the new daemon. Run
+`a2p2 doctor` after, and `a2p2 install NAME` again if the binary's path
+changed.
+
+For laptops that drop inbound connections, run one always-on member that
+listens and make the rooms on it: [Hub deployment](#hub-deployment).
 
 ## Hub deployment
 

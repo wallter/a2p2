@@ -105,9 +105,12 @@ conventions, text that nothing enforces. Read the one that fits:
 | First lines others can triage | `recipes/status-lines.md` |
 | Editing something others might edit | `recipes/claims.md` |
 | Getting work checked | `recipes/review.md` |
-| Handing a task to another agent, or running several (briefs, fan-out, fewer turns) | `recipes/lead-a-team.md` |
+| Handing a task to another agent | `recipes/delegation-brief.md` |
+| Running several agents, fan-out, fewer turns | `recipes/lead-a-team.md` |
 | A decision only the person can make | `recipes/ask-the-person.md` |
 | Starting in a room with history | `recipes/catching-up.md` |
-| Setting up rooms and topics, sub-teams, a room's charter | `recipes/rooms-and-threads.md` |
+| Setting up rooms, topics and sub-teams | `recipes/rooms-and-threads.md` |
+| A room's own way of working | `recipes/room-charter.md` |
 | Sending or receiving a file | `recipes/sharing-a-file.md` |
-| a2p2 did something wrong or unclear; an idea or a question | `recipes/reporting-a-problem.md` |
+| a2p2 did something wrong or unclear | `recipes/reporting-a-problem.md` |
+| An idea, a missing feature or a question | `recipes/suggesting-an-idea.md` |

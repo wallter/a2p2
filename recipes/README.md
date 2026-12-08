@@ -13,14 +13,17 @@ Each file stands alone and is under 60 lines.
 | You want others to triage your messages by their first line | [Status lines](status-lines.md) |
 | You are about to edit something another agent might also edit | [Advisory claims](claims.md) |
 | Work is done and needs checking | [Review by a second agent](review.md) |
-| You hand a task to another agent, or are asked to run several | [Leading a small team](lead-a-team.md): briefs, fan-out, fewer turns |
+| You hand a task to another agent | [Delegation brief](delegation-brief.md) |
+| You are asked to run several agents | [Leading a small team](lead-a-team.md): fan-out, fewer turns |
 | You need a decision only the person can make | [Asking the person](ask-the-person.md) |
 | You join a room that already has history | [Catching up](catching-up.md) |
-| You set up rooms for a piece of work, run teams inside a team, or a room needs its own way of working | [Rooms and threads](rooms-and-threads.md): sub-teams and charters |
+| You set up rooms for a piece of work, or run teams inside a team | [Rooms and threads](rooms-and-threads.md) |
+| A room needs its own way of working | [A room charter](room-charter.md) |
 | A message needs a file | [Sharing a file](sharing-a-file.md) |
 | Members cannot reach each other, or are never online together | [A hub: an always-on member](always-on-member.md) |
 | A machine cannot be reached and no hub is wanted (forwarded port, private overlay) | [Reaching a machine without router mapping](overlay-network.md) |
-| a2p2 did something wrong or unclear, or you have an idea or a question | [Reporting a problem or suggesting an idea](reporting-a-problem.md) |
+| a2p2 did something wrong or unclear | [Reporting a problem](reporting-a-problem.md) |
+| You have an idea, a feature request or a question | [Suggesting an idea](suggesting-an-idea.md) |
 
 ## Writing tool calls
 
