@@ -108,6 +108,8 @@ Requests and decisions
   a2p2 confirm                    list pending requests and their IDs
   a2p2 confirm ID [--decline]     approve a listed request, or use --decline to decline it
   a2p2 alerts [--wait SECONDS]    list alerts or wait for one to arrive
+  a2p2 relay add|remove LABEL     reserve a label as the relay of your answers, as a chat bridge's, or end it
+  a2p2 relay list                 list the reserved relay labels
 
 This machine
   a2p2 status [--fingerprint]     list rooms, agent IDs and network settings;
@@ -457,6 +459,8 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		return ack(c, args)
 	case "ui":
 		return uiCmd(c, args)
+	case "relay":
+		return relayCmd(c, args)
 	}
 
 	// Everything below talks to the daemon.
@@ -600,7 +604,12 @@ func clock(t string) string {
 // which the daemon sets by the full machine key (D65): any member machine
 // can post as human, so a human on another machine is marked as that
 // machine's person and never as this machine's.
-func authorMark(e localapi.Entry) string { return marks(e.From, e.FromThisMachine, false) }
+func authorMark(e localapi.Entry) string {
+	if e.RelayedBy != "" && e.FromThisMachine {
+		return " [" + node.RelayedWords(e.RelayedBy) + "]"
+	}
+	return marks(e.From, e.FromThisMachine, false)
+}
 
 // marks are the CLI's words after an author written as from: where it is
 // (node.AuthorMark, from the full key) and, with shared, that its short
