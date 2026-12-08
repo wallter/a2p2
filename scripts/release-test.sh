@@ -9,7 +9,13 @@
 #   fails when a binary for another system was swapped together with its
 #   SHA256SUMS line, or replaced by an attested build of another tag, when
 #   SHA256SUMS has an extra, missing, repeated or blank line, or when the
-#   release has another asset;
+#   release has another asset, or when the notices or the SBOM are missing,
+#   empty, unattested, for another tag or without the Go modules;
+# - scripts/licences.sh: the licence type is read from the text (MIT, BSD-2,
+#   BSD-3, ISC, Apache-2.0, the SDK's mix, and a GPL text it refuses), and
+#   the notices check fails on a stale file;
+# - scripts/sbom.sh on a binary built here: valid SPDX JSON with one
+#   package for each module in the binary, each with a purl;
 # - the publish job's file check in .github/workflows/release.yml, taken
 #   out of the file and run on fake dist/ directories.
 # Usage: scripts/release-test.sh
@@ -136,6 +142,11 @@ release() {
     printf '%s refs/tags/%s\n' "$(sum "$d/$b")" "$v" >> "$work/$1.attested"
   done
   (cd "$d" && for b in $all; do printf '%s  %s\n' "$(sum "$b")" "$b"; done) > "$d/SHA256SUMS"
+  printf '## modernc.org/sqlite v1.0.0\n' > "$d/THIRD_PARTY_NOTICES.md"
+  printf '{"spdxVersion": "SPDX-2.3", "documentNamespace": "https://example/releases/%s/sbom-x", "packages": [\n"pkg:golang/github.com/wallter/a2p2@%s", "pkg:golang/golang.org/x/sys@v1.0.0", "pkg:golang/modernc.org/sqlite@v1.0.0"]}\n' "$v" "$v" > "$d/sbom.spdx.json"
+  for f in THIRD_PARTY_NOTICES.md sbom.spdx.json; do
+    printf '%s refs/tags/%s\n' "$(sum "$d/$f")" "$v" >> "$work/$1.attested"
+  done
   cp scripts/release-notes-head.md "$work/$1.notes"
 }
 mkdir "$work/ghbin"
@@ -172,6 +183,15 @@ case "$1 $2" in
 esac
 EOF
 chmod +x "$work/ghbin/gh"
+# A stub go for verify-release.sh: `go version -m` lists the modules of the
+# fake binaries.
+cat > "$work/ghbin/go" <<'STUBGO'
+#!/bin/sh
+[ "$1 $2" = "version -m" ] || exit 2
+printf '%s: go1.0\n\tpath\tgithub.com/wallter/a2p2/cmd/a2p2\n\tmod\tgithub.com/wallter/a2p2\tv9.9.9\t\n' "$3"
+printf '\tdep\tgolang.org/x/sys\tv1.0.0\th1:x\n\tdep\tmodernc.org/sqlite\tv1.0.0\th1:y\n'
+STUBGO
+chmod +x "$work/ghbin/go"
 vr() { # vr REL: run verify-release.sh against $work/REL
   rc=0
   env PATH="$work/ghbin:$PATH" REL="$work/$1" WAIT=0 TMPDIR="$work" \
@@ -194,6 +214,44 @@ for other in a2p2_windows_arm64.exe a2p2_linux_arm64; do
   vr swap
   [ "$rc" -ne 0 ] && grep -q "$other has no valid attestation" "$work/out"; ok "a swapped $other with a matching SHA256SUMS line is refused" $?
 done
+
+release nonotices
+rm "$work/nonotices/THIRD_PARTY_NOTICES.md"
+vr nonotices; [ "$rc" -ne 0 ]; ok "a release without the notices is refused" $?
+
+release nosbom
+rm "$work/nosbom/sbom.spdx.json"
+vr nosbom; [ "$rc" -ne 0 ]; ok "a release without the SBOM is refused" $?
+
+release emptysbom
+: > "$work/emptysbom/sbom.spdx.json"
+vr emptysbom; [ "$rc" -ne 0 ] && grep -q "sbom.spdx.json is empty" "$work/out"; ok "an empty SBOM is refused" $?
+
+release unattested
+printf 'changed\n' >> "$work/unattested/sbom.spdx.json"
+vr unattested; [ "$rc" -ne 0 ] && grep -q "sbom.spdx.json has no valid attestation" "$work/out"; ok "an SBOM without an attestation is refused" $?
+
+release oldsbom
+sed 's|/releases/v9.9.9/|/releases/v9.9.8/|' "$work/oldsbom/sbom.spdx.json" > "$work/oldsbom.s"; mv "$work/oldsbom.s" "$work/oldsbom/sbom.spdx.json"
+printf '%s refs/tags/%s\n' "$(sum "$work/oldsbom/sbom.spdx.json")" "$v" >> "$work/oldsbom.attested"
+vr oldsbom; [ "$rc" -ne 0 ] && grep -q "does not name $v" "$work/out"; ok "an SBOM for another tag is refused" $?
+
+release nomods
+sed 's|pkg:golang/||' "$work/nomods/sbom.spdx.json" > "$work/nomods.s"; mv "$work/nomods.s" "$work/nomods/sbom.spdx.json"
+printf '%s refs/tags/%s\n' "$(sum "$work/nomods/sbom.spdx.json")" "$v" >> "$work/nomods.attested"
+vr nomods; [ "$rc" -ne 0 ] && grep -q "does not match the modules" "$work/out"; ok "an SBOM without the Go modules is refused" $?
+
+# Attested, names the tag and keeps SQLite, but omits another module.
+release omitmod
+sed 's|, "pkg:golang/golang.org/x/sys@v1.0.0"||' "$work/omitmod/sbom.spdx.json" > "$work/omitmod.s"; mv "$work/omitmod.s" "$work/omitmod/sbom.spdx.json"
+printf '%s refs/tags/%s\n' "$(sum "$work/omitmod/sbom.spdx.json")" "$v" >> "$work/omitmod.attested"
+vr omitmod; [ "$rc" -ne 0 ] && grep -q "does not match the modules" "$work/out"; ok "an SBOM that omits a module of the binary is refused" $?
+
+# Not JSON, with every marker string in it.
+release badjson
+printf 'spdxVersion SPDX-2.3 /releases/%s/ pkg:golang/modernc.org/sqlite@v1.0.0\n' "$v" > "$work/badjson/sbom.spdx.json"
+printf '%s refs/tags/%s\n' "$(sum "$work/badjson/sbom.spdx.json")" "$v" >> "$work/badjson.attested"
+vr badjson; [ "$rc" -ne 0 ]; ok "an SBOM that is not SPDX JSON is refused" $?
 
 release extra
 printf '%s  a2p2_freebsd_amd64\n' "$(sum "$work/extra/a2p2_linux_amd64")" >> "$work/extra/SHA256SUMS"
@@ -241,6 +299,8 @@ dist() { # dist NAME: a dist/ as the build job leaves it, in $work/NAME
   for b in $all; do printf 'binary %s\n' "$b" > "$d/$b"; done
   (cd "$d" && for b in $all; do printf '%s  %s\n' "$(sum "$b")" "$b"; done) > "$d/SHA256SUMS"
   echo notes > "$d/notes.md"
+  echo notices > "$d/THIRD_PARTY_NOTICES.md"
+  printf '{"spdxVersion": "SPDX-2.3"}\n' > "$d/sbom.spdx.json"
 }
 dc() { # dc NAME: run the check in $work/NAME
   rc=0; (cd "$work/$1" && bash -eo pipefail "$work/distcheck.sh") > "$work/out" 2>&1 || rc=$?
@@ -255,6 +315,71 @@ dist dmore; echo x > "$work/dmore/a2p2_freebsd_amd64"
 dc dmore; [ "$rc" -ne 0 ]; ok "the dist/ check refuses another file" $?
 dist dswap; echo x >> "$work/dswap/a2p2_linux_arm64"
 dc dswap; [ "$rc" -ne 0 ]; ok "the dist/ check refuses a binary that does not match" $?
+
+dist dnonotices; rm "$work/dnonotices/THIRD_PARTY_NOTICES.md"
+dc dnonotices; [ "$rc" -ne 0 ]; ok "the dist/ check refuses a missing notices file" $?
+dist dnosbom; rm "$work/dnosbom/sbom.spdx.json"
+dc dnosbom; [ "$rc" -ne 0 ]; ok "the dist/ check refuses a missing SBOM" $?
+dist dbadsbom; echo '{}' > "$work/dbadsbom/sbom.spdx.json"
+dc dbadsbom; [ "$rc" -ne 0 ]; ok "the dist/ check refuses an SBOM that is not SPDX" $?
+
+# --- licences.sh ----------------------------------------------------------
+lt() { printf '%s\n' "$2" > "$work/lic.txt"; got=$(scripts/licences.sh --classify "$work/lic.txt"); [ "$got" = "$1" ]; ok "licence text classified as $1 (got $got)" $?; }
+lt MIT "Permission is hereby granted, free of charge, to any person obtaining a copy. The above copyright notice shall be included"
+lt ISC "Permission to use, copy, modify, and/or distribute this software for any purpose"
+lt BSD-2-Clause "Redistribution and use in source and binary forms, with or without modification, are permitted provided that: 1. x 2. y"
+lt BSD-3-Clause "Redistribution and use in source and binary forms, with or without modification: 3. Neither the name of the copyright holder nor the names"
+lt Apache-2.0 "Apache License
+ Version 2.0, January 2004"
+lt "Apache-2.0 AND MIT" "Apache License Version 2.0
+Permission is hereby granted, free of charge, The above copyright notice"
+lt UNKNOWN "GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007"
+scripts/licences.sh > "$work/out" 2>&1; ok "make licences passes on the tree" $?
+# A stale notices file, and a missing one, fail.
+cp THIRD_PARTY_NOTICES.md "$work/stale.md"; echo "extra line" >> "$work/stale.md"
+rc=0; NOTICES="$work/stale.md" scripts/licences.sh > "$work/out" 2>&1 || rc=$?
+[ "$rc" -ne 0 ] && grep -q "stale or missing" "$work/out"; ok "a stale THIRD_PARTY_NOTICES.md is refused" $?
+rc=0; NOTICES="$work/none.md" scripts/licences.sh > "$work/out" 2>&1 || rc=$?
+[ "$rc" -ne 0 ]; ok "a missing THIRD_PARTY_NOTICES.md is refused" $?
+# A go list that fails for one target: the check fails, and --write leaves
+# the committed file alone.
+mkdir "$work/failgo"
+realgo=$(command -v go)
+cat > "$work/failgo/go" <<STUBFAIL
+#!/bin/sh
+case "\$*" in *list*-deps*) [ "\${GOOS:-}" != darwin ] || { echo boom >&2; exit 1; } ;; esac
+exec "$realgo" "\$@"
+STUBFAIL
+chmod +x "$work/failgo/go"
+rc=0; PATH="$work/failgo:$PATH" scripts/licences.sh > "$work/out" 2>&1 || rc=$?
+[ "$rc" -ne 0 ] && grep -q "go list failed for darwin" "$work/out"; ok "a failing go list fails make licences" $?
+cp THIRD_PARTY_NOTICES.md "$work/kept.md"
+rc=0; PATH="$work/failgo:$PATH" NOTICES="$work/kept.md" scripts/licences.sh --write > "$work/out" 2>&1 || rc=$?
+[ "$rc" -ne 0 ] && cmp -s "$work/kept.md" THIRD_PARTY_NOTICES.md; ok "a failing go list fails --write and leaves the file" $?
+lt MIT-0 "MIT No Attribution Permission is hereby granted, free of charge, to any person"
+# The file names every module compiled in, and the SDK's two licences.
+for m in $(scripts/licences.sh --list | awk '{print $1}'); do grep -q "^## $m " THIRD_PARTY_NOTICES.md || { echo "no section for $m"; false; }; done
+ok "THIRD_PARTY_NOTICES.md has a section for every module" $?
+grep -q 'Apache-2.0 AND MIT' THIRD_PARTY_NOTICES.md; ok "the SDK's Apache-2.0 and MIT licences are both noted" $?
+
+# --- sbom.sh --------------------------------------------------------------
+CGO_ENABLED=0 go build -trimpath -o "$work/a2p2bin" ./cmd/a2p2; ok "a binary builds for the SBOM test" $?
+SOURCE_DATE_EPOCH=1700000000 scripts/sbom.sh "$work/a2p2bin" v9.9.9 > "$work/sbom.json"; ok "sbom.sh runs" $?
+python3 -I - "$work/sbom.json" "$work/a2p2bin" <<'PY'
+import json, subprocess, sys
+d = json.load(open(sys.argv[1]))
+deps = [l.split("\t")[2] for l in subprocess.check_output(["go", "version", "-m", sys.argv[2]], text=True).splitlines() if l.startswith("\tdep\t")]
+names = [p["name"] for p in d["packages"]]
+assert d["spdxVersion"] == "SPDX-2.3" and d["SPDXID"] == "SPDXRef-DOCUMENT", "header"
+assert names[0] == "a2p2" and names[1:] == deps, "packages are the binary's modules"
+assert all(p["externalRefs"][0]["referenceLocator"].startswith("pkg:golang/") for p in d["packages"]), "purl"
+lic = {p["name"]: p["licenseDeclared"] for p in d["packages"]}
+assert lic["modernc.org/sqlite"] == "BSD-3-Clause" and lic["github.com/modelcontextprotocol/go-sdk"] == "Apache-2.0 AND MIT", "licences"
+assert len(d["relationships"]) == len(d["packages"]), "relationships"
+assert d["creationInfo"]["created"] == "2023-11-14T22:13:20Z", "SOURCE_DATE_EPOCH"
+assert "/releases/v9.9.9/" in d["documentNamespace"], "namespace"
+PY
+ok "the SBOM is SPDX JSON with a package for each module in the binary" $?
 
 if [ "$fail" -ne 0 ]; then echo "release-test: FAILED"; exit 1; fi
 echo "release-test: ok"

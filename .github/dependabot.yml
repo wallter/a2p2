@@ -1,0 +1,14 @@
+# Weekly update pull requests for the Go modules and the pinned actions.
+# A module change needs `scripts/licences.sh --write` (THIRD_PARTY_NOTICES.md)
+# and a look at DECISIONS.md rule on dependencies; an action keeps its full
+# commit SHA with the tag in a comment (scripts/workflows.sh).
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

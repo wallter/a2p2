@@ -36,7 +36,7 @@ windows:          ## build and vet (test files included) for Windows on amd64 an
 	GOOS=windows GOARCH=arm64 $(GO) build ./...
 	GOOS=windows GOARCH=arm64 $(GO) vet ./...
 
-licences:         ## requirement I4: only allow-listed direct dependencies; prints their licence files
+licences:         ## requirement I4 and D84: allowed direct dependencies, only allowed licences compiled in, THIRD_PARTY_NOTICES.md up to date; scripts/licences.sh --write regenerates it
 	scripts/licences.sh
 
 lint:             ## staticcheck (run without installing; needs network)

@@ -47,7 +47,7 @@ Most testing is local, on purpose: it keeps the hosted CI small.
 | `make prerelease` | locally, before every tag | `make check`, `make lint`, `make vuln`, the same tests on Linux in a container (`make check-linux`), and two chaos runs at their default length: the mesh (`make chaos`) and the hub deployment (`make chaos TOPOLOGY=hub`: one listening hub, laptops that only dial out), real daemons killed and partitioned in containers. All run at the same time, each to its own log in `.prerelease/` and each within a wall-time budget past which it is stopped and fails ([TESTING.md](TESTING.md#the-release-run) says what each proves and costs). When every step passed on a clean tree it writes `.prerelease/stamp` with the commit and the time |
 | `make e2e-local`, `make e2e HARNESS=...` | locally, by hand, before a minor release | real harnesses; these spend model tokens or need local models |
 | CI on GitHub | pull requests that touch code, and on request | one Linux job: `make check` (two shards on the two-core runner) and `make lint`. A run by hand chooses with `what`: `linux` (the default), `windows` or `all`; the Windows job runs `go build`, `go vet` and `go test` on `windows-latest` without the deep `internal/node` schedules, with full output only for a failing package and every skipped test listed |
-| Release workflow on GitHub | a pushed `v*` tag | A build job with a read-only token: `go vet`, the changelog section exists, build, the binary reports the tag. Then a publish job that holds the write scopes and runs no repository code: the files match `SHA256SUMS`, attest, publish. It does not repeat the tests: they ran in `make prerelease` on the same commit, and `make tag` refuses a commit without that stamp |
+| Release workflow on GitHub | a pushed `v*` tag | A build job with a read-only token: `go vet`, the changelog section exists, `make licences`, build, the binary reports the tag, the notices and the SBOM. Then a publish job that holds the write scopes and runs no repository code: the files match `SHA256SUMS`, attest, publish. It does not repeat the tests: they ran in `make prerelease` on the same commit, and `make tag` refuses a commit without that stamp |
 
 Nothing runs on GitHub for a push to `main`. macOS is covered by local
 development and `make prerelease`; Linux by the container run and
@@ -83,12 +83,14 @@ publish that commit untested. Do not tag by hand.
    None of these paths has been run yet.
 5. `make verify-release VERSION=vX.Y.Z` (needs `gh`, signed in). It waits
    for the release workflow, checks that the release has exactly the six
-   binaries and `SHA256SUMS`, downloads each of them by name into a
+   binaries, `SHA256SUMS`, `THIRD_PARTY_NOTICES.md` and `sbom.spdx.json`, downloads each of them by name into a
    temporary directory, checks that `SHA256SUMS` has exactly one line for
    each binary and no other line, checks every binary's checksum, runs
    `gh attestation verify` on every binary (pinned to this repository's
    `release.yml`, the tag with `--source-ref` and a GitHub-hosted runner;
-   it fails if there is none), then checks that this machine's binary
+   it fails if there is none), checks the notices and the SBOM for an
+   attestation too and the SBOM for SPDX 2.3, the tag and the Go modules,
+   then checks that this machine's binary
    reports the tag, and prints the asset list and the first lines of the
    notes. Read the notes once.
    Then write that release's databases for the compatibility test with
@@ -110,9 +112,18 @@ publish that commit untested. Do not tag by hand.
 Static binaries `a2p2_<os>_<arch>` for linux and darwin on amd64 and
 arm64, and `a2p2_windows_<arch>.exe` for windows on amd64 and arm64 (from
 0.2.0), built by GitHub Actions from the tag with no build cache, CGO off
-and `-trimpath`, and `SHA256SUMS`. From version 0.3.0,
+and `-trimpath`, and `SHA256SUMS`. From the release after 0.5.0 it also
+has two files for the code inside the binaries (D84):
+`THIRD_PARTY_NOTICES.md`, the licence text of every module compiled in
+(the BSD, MIT and Apache-2.0 licences ask for it with a binary), and
+`sbom.spdx.json`, an SPDX 2.3 SBOM of the built linux/amd64 binary from
+`go version -m`. Neither is in `SHA256SUMS`, which lists the binaries only.
+The notices file is committed and written by `scripts/licences.sh --write`;
+`make licences`, in `make check` and in the build job, fails when it is stale
+or a dependency's licence is not on the allowed list, so after a dependency
+change run `scripts/licences.sh --write` and commit the file. From version 0.3.0,
 the release workflow also makes a GitHub artifact attestation (SLSA build
-provenance) for the binaries before it publishes. It is signed through the
+provenance) for the binaries, the notices and the SBOM before it publishes. It is signed through the
 public Sigstore instance, so each release adds a public log entry that
 names the repository, the commit and the workflow. Every action in the
 workflows is pinned to a full commit SHA with its release tag in a
