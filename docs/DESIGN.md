@@ -1035,7 +1035,9 @@ server no longer confirms an unread page as it returns it. The result
 ends with `seen`, a token of 10 hex characters, and the server keeps the
 page's keys and versions under it, in memory, for its last 8 pages. An
 `inbox` call that passes the token as `seen` confirms that page (Seen),
-before it reads anything else. A page whose token never comes back stays
+before it reads anything else, and its result says how many messages
+that confirmed (`confirmed`); no result says `marked_seen`, since none
+is marked seen as it is returned. A page whose token never comes back stays
 unread: the next read shows it again, with a note counting the messages
 shown before, and peek, `whoami`, the hooks and the page keep counting
 it. So a result the harness cuts (the token is the last field), sets

@@ -939,13 +939,13 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 	// end, so the page is confirmed now, once every argument has been
 	// checked and before anything else is read. A confirmation that
 	// fails refuses the call and keeps the token for a retry.
-	unknown := false
+	unknown, confirmed := false, 0
 	if in.Seen != "" {
-		known, err := sh.confirm(ctx, in.Seen)
+		n, known, err := sh.confirm(ctx, in.Seen)
 		if err != nil {
 			return "", err
 		}
-		unknown = !known
+		unknown, confirmed = !known, n
 	}
 	if in.Fetch != "" {
 		return sh.fetch(ctx, in.Room, in.Fetch, in.WaitSeconds)
@@ -980,9 +980,10 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 		local := sh.localRoom(ctx)
 		out := view(es.Entries, local)
 		out.Levels, out.LevelsUnlisted = localapi.ToolLevels(levels, local)
+		out.Confirmed = confirmed
 		return jsonOut(out)
 	}
-	return sh.read(ctx, in, unknown)
+	return sh.read(ctx, in, unknown, confirmed)
 }
 
 // setLevel sets the agent's level in room, or every room.
@@ -1098,7 +1099,7 @@ func noteBytes(note string) int {
 // is added only when the result with it still fits its bound (the cap or
 // ceiling, or the ceiling for a result already over the cap): the bound
 // matters more than the explanation.
-func (sh *shim) read(ctx context.Context, in inboxIn, unknown bool) (string, error) {
+func (sh *shim) read(ctx context.Context, in inboxIn, unknown bool, confirmed int) (string, error) {
 	capped := sh.inline
 	ceil, ceilNote := node.MaxInboxBytes, ceilingNote
 	if capped > 0 {
@@ -1131,6 +1132,7 @@ func (sh *shim) read(ctx context.Context, in inboxIn, unknown bool) (string, err
 	}
 	out := localapi.ToolInboxOf(res.Entries, len(res.Waiting), res.More, levels, sh.localRoom(ctx))
 	out.Waited = in.WaitSeconds > 0 && len(res.Entries) == 0
+	out.Confirmed = confirmed
 	var page []localapi.SeenEntry
 	for _, e := range res.Entries {
 		page = append(page, localapi.SeenEntry{Key: e.Key, Version: e.Version})
@@ -1268,23 +1270,23 @@ func (sh *shim) offeredBefore(page []localapi.SeenEntry) int {
 // not confirm (a version changed since, a room set aside) stays unread
 // and comes again. When the confirmation fails the page is kept, so that
 // the token can be passed again, and the error is returned.
-func (sh *shim) confirm(ctx context.Context, tok string) (known bool, err error) {
+func (sh *shim) confirm(ctx context.Context, tok string) (n int, known bool, err error) {
 	sh.pendMu.Lock()
 	page, ok := sh.pending[tok]
 	sh.pendMu.Unlock()
 	if !ok {
-		return false, nil
+		return 0, false, nil
 	}
 	err = sh.call(ctx, func(agent string) error {
 		return sh.c.Call(ctx, "seen", localapi.SeenReq{Agent: agent, Entries: page}, nil)
 	})
 	if err != nil {
 		slog.Warn("marking messages seen failed", "err", err)
-		return true, err
+		return 0, true, err
 	}
 	sh.pendMu.Lock()
 	defer sh.pendMu.Unlock()
 	delete(sh.pending, tok)
 	sh.order = slices.DeleteFunc(sh.order, func(t string) bool { return t == tok })
-	return true, nil
+	return len(page), true, nil
 }

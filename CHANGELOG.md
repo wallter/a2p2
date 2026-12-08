@@ -74,6 +74,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   on its next inbox call; it mentions other machines only when the room has
   some. A CLI entry whose file list has not arrived names the
   `a2p2 inbox --thread ID` that shows it later.
+- Breaking: the MCP inbox result drops `marked_seen` (no page is marked seen
+  as it is returned) and says `confirmed`, how many messages the `seen` it was
+  passed confirmed.
 - The MCP server no longer reads older daemons: the 0.2.3 read path and its
   note, the feature probes and full ids for a daemon without short ids are
   removed. The bridge's client moves to `/v2`.

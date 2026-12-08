@@ -675,15 +675,15 @@ func withoutSeen(s string) string {
 	return regexp.MustCompile(`"seen":"[0-9a-f]+"`).ReplaceAllString(s, `"seen":""`)
 }
 
-// measured is the size the daemon measures for result s: marked_seen
-// false, and more as every entry held.
+// measured is the size the daemon measures for result s: room for
+// confirmed, and more as every entry held.
 func measured(t *testing.T, s string, held int) int {
 	t.Helper()
 	var r localapi.ToolInbox
 	if err := json.Unmarshal([]byte(s), &r); err != nil {
 		t.Fatal(err)
 	}
-	r.MarkedSeen, r.More = false, held
+	r.Confirmed, r.More = localapi.ToolConfirmedRoom, held
 	out, _ := localapi.ToolJSON(r)
 	return len(out)
 }
@@ -775,7 +775,7 @@ func TestAMessageLargerThanAnyBudgetComesCutToFitAndSaysSo(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(s) > node.MaxInboxBytes || len(r.Messages) != 1 || r.Messages[0].ID != id || r.Seen == "" || r.More != 1 {
-		t.Fatalf("%d bytes, %d messages, marked %v, more %d", len(s), len(r.Messages), r.MarkedSeen, r.More)
+		t.Fatalf("%d bytes, %d messages, more %d", len(s), len(r.Messages), r.More)
 	}
 	m := r.Messages[0]
 	shown := node.EscapeDisplayText(text)
@@ -821,7 +821,7 @@ func TestARequestAboveTheCeilingIsReadAtTheCeilingAndSaysSo(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(s) > node.MaxInboxBytes || len(p.Messages) <= 20 || p.Seen == "" || p.More != 47-len(p.Messages) || !strings.Contains(s, note) {
-		t.Fatalf("%d bytes, %d messages, marked %v, more %d", len(s), len(p.Messages), p.MarkedSeen, p.More)
+		t.Fatalf("%d bytes, %d messages, more %d", len(s), len(p.Messages), p.More)
 	}
 	if n := unread(t, a); n != p.More {
 		t.Fatalf("%d unread, more %d", n, p.More)
