@@ -319,7 +319,7 @@ func (r *Rooms) Confirm(ctx context.Context, id string, approve bool, o ConfirmO
 			if approve && q.State == store.RequestPending {
 				return Confirmation{}, errSendNeedsTerms
 			}
-			return r.files.confirmSend(ctx, q, approve)
+			return r.files.confirmSend(ctx, q, approve, nil)
 		}
 	}
 	r.mu.Lock()

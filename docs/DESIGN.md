@@ -2193,8 +2193,10 @@ How a message carries files (requirement L1), added in 0.2.0. **[F1]** to
    escaped, and send back the terms digest they showed; an approval
    without it or with other terms is refused (`terms_changed`) and
    decides nothing. There is one way to approve a send with files
-   (`Files.ApproveSend`, with the terms); the general confirm path can
-   only decline one. For "everyone" the terms bind the set of members
+   (`Files.approveSend`, with the terms; `Surface.Confirm` also checks,
+   inside the transaction that publishes, that the members its text was
+   built from have not changed since it was shown); the general confirm
+   path can only decline one. For "everyone" the terms bind the set of members
    when the agent asked (a digest of their sorted keys) and show its
    size; an implicit reply's terms name the parent's author it goes to;
    a replacement's terms and display name the audience of the message

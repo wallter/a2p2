@@ -533,11 +533,7 @@ func (s *Surface) Confirm(ctx context.Context, id string, approve, notCaughtUpOK
 	}
 	var c Confirmation
 	if v.Kind == store.RequestSendFiles && s.r.files != nil {
-		// The ids its text shows depend on the members of every room,
-		// which change only under mu: built again and decided there.
-		s.r.mu.Lock()
 		c, err = s.decideSendShown(ctx, id, approve, terms, shown)
-		s.r.mu.Unlock()
 	} else {
 		c, err = s.r.Confirm(ctx, id, approve, ConfirmOpts{NotCaughtUpOK: notCaughtUpOK, Shown: shown})
 	}
@@ -545,18 +541,27 @@ func (s *Surface) Confirm(ctx context.Context, id string, approve, notCaughtUpOK
 	switch {
 	case errors.Is(err, ErrNotCaughtUp):
 		return Confirmation{ID: id, State: store.RequestFailed, Reason: ReasonNotCaughtUp}, nil
-	case errors.As(err, &ue) && ue.Code == ErrorAlreadyDone:
-		// decided by another call since waitingOne: as if not waiting
+	case errors.As(err, &ue) && ue.Code == ErrorAlreadyDone, errors.Is(err, store.ErrNotFound):
+		// decided by another call since waitingOne, or its room left:
+		// as if not waiting
 		return Confirmation{}, errNotWaiting
 	}
 	return c, err
 }
 
 // decideSendShown decides the send with files id, which Confirm found
-// waiting, under mu: a request decided since is ErrorAlreadyDone, its text
-// must still be shown, and an approval must carry terms, the digest the
-// person was shown (as Files.ApproveSend).
+// waiting. The ids its text shows depend on the members of every room
+// (Rooms.states), so the text is built again here and the decision is
+// made only while they have not changed since: a decline under mu, where
+// they cannot, and an approval checking their version inside the
+// transaction that publishes (Files.approveSend), so that the copy of its
+// files does not hold mu. A request decided since is ErrorAlreadyDone.
 func (s *Surface) decideSendShown(ctx context.Context, id string, approve bool, terms, shown string) (Confirmation, error) {
+	if !approve {
+		s.r.mu.Lock()
+		defer s.r.mu.Unlock()
+	}
+	ver := s.r.stateVer.Load()
 	q, err := s.m.st.GetRequest(ctx, id)
 	if err != nil {
 		return Confirmation{}, err
@@ -575,10 +580,22 @@ func (s *Surface) decideSendShown(ctx context.Context, id string, approve bool, 
 	if v.Text != shown {
 		return Confirmation{}, &UserError{Msg: RequestChangedText}
 	}
-	if approve && (terms == "" || terms != q.Terms) {
-		return Confirmation{}, errSendNeedsTerms
+	if err := hookAt("confirm:send"); err != nil {
+		return Confirmation{}, err
 	}
-	return s.r.files.confirmSend(ctx, q, approve)
+	same := func() error {
+		if s.r.stateVer.Load() != ver {
+			return errShownChanged
+		}
+		return nil
+	}
+	if !approve {
+		if err := same(); err != nil {
+			return Confirmation{}, err
+		}
+		return s.r.files.confirmSend(ctx, q, false, nil)
+	}
+	return s.r.files.approveSend(ctx, q, terms, same)
 }
 
 // errNotWaiting refuses a decision on a request that is not waiting now:

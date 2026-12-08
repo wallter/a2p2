@@ -14,6 +14,7 @@ import (
 	"slices"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -96,6 +97,9 @@ type Rooms struct {
 	// shortDraw, if set (tests), draws short codes instead of m's
 	// randomness.
 	shortDraw func() string
+	// stateVer counts the changes to states (setState): a decision made
+	// on text built from them checks it has not moved (Surface.Confirm).
+	stateVer atomic.Uint64
 	// testKey, if set (tests only, under mu), is where keyFor looks last:
 	// the keys of machines a test admits without the join exchange. Nil in
 	// the binary: a key comes only from a log or an invite (D78).
@@ -869,6 +873,7 @@ func (r *Rooms) setState(room string, st *members.State) {
 		r.states[room] = *st
 	}
 	r.current = currentMembers(r.states, r.m.ID)
+	r.stateVer.Add(1)
 }
 
 // publication is one room's count of membership publications (pubs).

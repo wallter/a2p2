@@ -269,3 +269,36 @@ func TestTheSameNameNoteIsBoundedAndCoversTheRecordedName(t *testing.T) {
 		t.Errorf("request text, %d bytes: %q", len(text), text)
 	}
 }
+
+// Ruling 5 review: a request another decision takes after a surface
+// found it waiting, and before its own decision, is not decided twice:
+// the second surface's approval or decline is not_found, and the first
+// decision stands.
+func TestADecisionThatLosesARaceToAnotherIsNotFound(t *testing.T) {
+	ctx := context.Background()
+	for _, approve := range []bool{true, false} {
+		_, victim, _, room, q := hostileRoom(t, "ops", "")
+		info, err := victim.r.Info(ctx, room)
+		if err != nil {
+			t.Fatal(err)
+		}
+		shown := requestText(q, "ops", info.Members)
+		testHook = func(point string) error {
+			if point == "confirm:checked" { // another surface declines first
+				if _, err := victim.r.Confirm(ctx, q.ID, false, ConfirmOpts{Shown: shown}); err != nil {
+					t.Errorf("the first decision: %v", err)
+				}
+			}
+			return nil
+		}
+		_, err = (&Surface{m: victim.m, r: victim.r}).Confirm(ctx, q.ID, approve, false, "", shown)
+		testHook = nil
+		var ue *UserError
+		if !errors.As(err, &ue) || ue.Code != ErrorNotFound {
+			t.Fatalf("approve %v after another decision: %v", approve, err)
+		}
+		if got, err := victim.st.GetRequest(ctx, q.ID); err != nil || got.State != store.RequestDeclined {
+			t.Fatalf("approve %v: %+v %v, want the first decision", approve, got, err)
+		}
+	}
+}

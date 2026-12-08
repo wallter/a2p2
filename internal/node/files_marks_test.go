@@ -58,9 +58,11 @@ func TestTheSendWithFilesCardWritesSharedIDsInFullAndMarksEachAgent(t *testing.T
 
 // Ruling 5 review: the text of a send with files names agents by short
 // id unless another known machine shares it, so a member joining between
-// the check of the text shown and the decision can change it. The text
-// is built again under the decision lock: an approval or a decline made
-// with the old text decides nothing, and the request stays waiting.
+// the check of the text shown and the decision can change it. A decline
+// is decided under the lock that membership changes take, and an
+// approval checks inside the transaction that publishes that the members
+// its text was built from have not changed: made with the old text,
+// either decides nothing, and the request stays waiting.
 // Requirements: L1, P3
 func TestASendWithFilesWhoseTextChangedAfterTheCheckIsNotDecided(t *testing.T) {
 	ctx := context.Background()
@@ -85,14 +87,12 @@ func TestASendWithFilesWhoseTextChangedAfterTheCheckIsNotDecided(t *testing.T) {
 	}
 	for _, approve := range []bool{true, false} {
 		testHook = func(point string) error {
-			if point == "confirm:checked" { // a machine sharing b's short id is now known
-				a.r.mu.Lock()
+			if point == "confirm:send" { // a machine sharing b's short id is now known
 				st := a.state(room)
 				if !slices.Contains(st.Members, twin) {
 					st.Members = append(st.Members, twin)
 					a.r.setState(room, &st)
 				}
-				a.r.mu.Unlock()
 			}
 			return nil
 		}

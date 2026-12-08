@@ -457,14 +457,26 @@ func (f *Files) ApproveSend(ctx context.Context, id, terms string) (Confirmation
 	if q.Kind != store.RequestSendFiles {
 		return Confirmation{}, &UserError{Code: ErrorTermsChanged, Msg: "not a send with files"}
 	}
+	return f.approveSend(ctx, q, terms, nil)
+}
+
+// approveSend is ApproveSend for request q; shown, if set, is checked
+// inside the transaction that publishes (and before a byte is copied):
+// its error (errShownChanged) decides nothing.
+func (f *Files) approveSend(ctx context.Context, q store.Request, terms string, shown func() error) (Confirmation, error) {
 	if q.State == store.RequestPending && (terms == "" || terms != q.Terms) {
 		return Confirmation{}, errSendNeedsTerms
 	}
-	return f.confirmSend(ctx, q, true)
+	return f.confirmSend(ctx, q, true, shown)
 }
 
+// errShownChanged: what the text of a send with files was built from
+// changed after the person was shown it; nothing is decided, and the
+// surface says RequestChangedText.
+var errShownChanged = &UserError{Msg: RequestChangedText}
+
 // confirmSend is a person's decision on a send with files.
-func (f *Files) confirmSend(ctx context.Context, q store.Request, approve bool) (Confirmation, error) {
+func (f *Files) confirmSend(ctx context.Context, q store.Request, approve bool, shown func() error) (Confirmation, error) {
 	now := f.m.now()
 	if q.State == store.RequestFailed || q.State == store.RequestDeclined {
 		return Confirmation{ID: q.ID, State: q.State, Reason: q.Reason}, nil
@@ -528,9 +540,20 @@ func (f *Files) confirmSend(ctx context.Context, q store.Request, approve bool) 
 		sf.Files = append(sf.Files, x.StagedFile)
 	}
 	decideAll := f.publishDecide(q.Room, d, core.SHA384Hex(sf.Manifest))
+	if shown != nil {
+		publish := decideAll
+		decideAll = func(v *roomView, rf *core.RecordFields) error {
+			if err := shown(); err != nil {
+				return err
+			}
+			return publish(v, rf)
+		}
+	}
 	// The whole record is built and checked before a byte is copied: a
 	// send that cannot be published copies nothing [L3].
 	switch err := f.m.checkWrite(ctx, q.Room, d.Agent, decideAll); {
+	case errors.Is(err, errShownChanged):
+		return Confirmation{}, err
 	case errors.Is(err, errReplacedMeanwhile):
 		return decide(store.RequestFailed, store.ReasonSendReplaced)
 	case errors.Is(err, errTermsChangedMeanwhile):
@@ -548,6 +571,8 @@ func (f *Files) confirmSend(ctx context.Context, q store.Request, approve bool) 
 		return f.m.st.WriteWithFiles(ctx, now, sf, man, build)
 	})
 	switch {
+	case errors.Is(err, errShownChanged):
+		return Confirmation{}, err
 	case errors.Is(err, errReplacedMeanwhile):
 		return decide(store.RequestFailed, store.ReasonSendReplaced)
 	case errors.Is(err, errTermsChangedMeanwhile):
