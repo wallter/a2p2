@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -40,7 +41,7 @@ func startDaemonHome(t *testing.T) (*localapi.Client, string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(home) })
-	if err := daemon.SaveConfig(home, daemon.Config{Name: "testbox", UI: "127.0.0.1:0"}); err != nil {
+	if err := os.WriteFile(filepath.Join(home, "config.json"), []byte(`{"name":`+strconv.Quote("testbox")+`,"ui":"127.0.0.1:0"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	done, ready := make(chan error, 1), make(chan struct{})

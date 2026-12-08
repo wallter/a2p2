@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -156,7 +157,7 @@ func startDaemon(t testing.TB, name string) *proc {
 	if err := os.Mkdir(filepath.Join(p.home, "fakehome"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := daemon.SaveConfig(p.home, daemon.Config{Name: name, UI: "127.0.0.1:0"}); err != nil {
+	if err := os.WriteFile(filepath.Join(p.home, "config.json"), []byte(`{"name":`+strconv.Quote(name)+`,"ui":"127.0.0.1:0"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(p.stop)

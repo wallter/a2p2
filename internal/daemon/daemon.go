@@ -18,6 +18,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -34,7 +37,6 @@ import (
 // Config is home/config.json. Everything is optional.
 type Config struct {
 	Name      string   `json:"name,omitempty"`      // machine name shown to peers; default: hostname
-	Listen    string   `json:"listen,omitempty"`    // peer listener, e.g. "0.0.0.0:7423"; empty = networking off
 	Advertise []string `json:"advertise,omitempty"` // addresses to give peers instead of detected ones
 	UI        string   `json:"ui,omitempty"`        // web UI address; default 127.0.0.1:7422
 	// LinkAdvertise is this machine's own link URL (https://host[:port][/prefix],
@@ -136,24 +138,52 @@ func HomeWarnings(home string) []string {
 	return w
 }
 
+// LoadConfig reads home/config.json; a missing file is the empty Config.
 func LoadConfig(home string) (Config, error) {
+	c, _, err := loadConfig(home)
+	return c, err
+}
+
+// retiredKeys are config.json keys earlier versions read, with what to do
+// instead (D92).
+var retiredKeys = map[string]string{
+	"listen": "\"listen\" in config.json is no longer read: give the address to a2p2 net on ADDR " +
+		"(without one, " + DefaultListen + ")",
+}
+
+// loadConfig is LoadConfig with a warning for each key it does not read:
+// a retired one with what to do instead, an unknown one as ignored.
+func loadConfig(home string) (Config, []string, error) {
 	var c Config
 	b, err := os.ReadFile(filepath.Join(home, "config.json"))
 	if errors.Is(err, os.ErrNotExist) {
-		return c, nil
+		return c, nil, nil
 	}
 	if err != nil {
-		return c, err
+		return c, nil, err
 	}
 	if err := json.Unmarshal(b, &c); err != nil {
-		return c, fmt.Errorf("config.json: %w", err)
+		return c, nil, fmt.Errorf("config.json: %w", err)
 	}
-	return c, nil
-}
-
-func SaveConfig(home string, c Config) error {
-	b, _ := json.MarshalIndent(c, "", "  ")
-	return os.WriteFile(filepath.Join(home, "config.json"), append(b, '\n'), 0o600)
+	var keys map[string]json.RawMessage
+	_ = json.Unmarshal(b, &keys) // it parsed as an object above
+	known := map[string]bool{}
+	for _, f := range reflect.VisibleFields(reflect.TypeFor[Config]()) {
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		known[name] = true
+	}
+	var warn []string
+	for k := range keys {
+		switch {
+		case known[k]:
+		case retiredKeys[k] != "":
+			warn = append(warn, retiredKeys[k])
+		default:
+			warn = append(warn, "config.json holds "+strconv.Quote(k)+", which a2p2 does not read; it is ignored")
+		}
+	}
+	slices.Sort(warn)
+	return c, warn, nil
 }
 
 // uiReadTimeout bounds how long the page's server waits for a whole
@@ -241,23 +271,24 @@ func linkLoopback(host string) bool {
 	return err == nil && ip.Unmap().IsLoopback()
 }
 
-// LinkListenWarnings are what status prints about config.json's
-// link_listen: a listener open to a network in plain HTTP, or one that is
-// not started and why. None without link_listen.
-func LinkListenWarnings(home string) []string {
-	cfg, err := LoadConfig(home)
+// ConfigWarnings are what status prints and the daemon logs about
+// config.json: each key it does not read (a retired one says what to do
+// instead), and a link_listen open to a network in plain HTTP or not
+// started, with why.
+func ConfigWarnings(home string) []string {
+	cfg, warn, err := loadConfig(home)
 	if err != nil || cfg.LinkListen == "" {
-		return nil
+		return warn
 	}
 	if err := checkLinkListen(cfg.LinkListen, cfg.LinkListenPublic); err != nil {
-		return []string{"link_listen " + cfg.LinkListen + " is not served: " + err.Error()}
+		return append(warn, "link_listen "+cfg.LinkListen+" is not served: "+err.Error())
 	}
 	host, _, _ := net.SplitHostPort(cfg.LinkListen)
 	if !linkLoopback(host) {
-		return []string{"link_listen " + cfg.LinkListen + " is not loopback (link_listen_public): room text, keys " +
-			"and membership cross that network in plain HTTP, readable by anyone on it"}
+		warn = append(warn, "link_listen "+cfg.LinkListen+" is not loopback (link_listen_public): room text, keys "+
+			"and membership cross that network in plain HTTP, readable by anyone on it")
 	}
-	return nil
+	return warn
 }
 
 // removeMapRecord removes portmap.json, the record of router mappings
@@ -330,9 +361,12 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 	if err := tryLock(lock); err != nil {
 		return fmt.Errorf("another a2p2 daemon is already running for %s", home)
 	}
-	cfg, err := LoadConfig(home)
+	cfg, warn, err := loadConfig(home)
 	if err != nil {
 		return err
+	}
+	for _, w := range warn {
+		slog.Warn(w)
 	}
 	if cfg.Name == "" {
 		cfg.Name, _ = os.Hostname()
@@ -346,8 +380,9 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 	if err := CheckUIAddr(uiAddr); err != nil {
 		return err
 	}
+	var introID, introAddr string
 	if cfg.Introducer != "" {
-		if _, _, err := ParseIntroducer(cfg.Introducer); err != nil {
+		if introID, introAddr, err = ParseIntroducer(cfg.Introducer); err != nil {
 			return err
 		}
 	}
@@ -440,7 +475,7 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 	ready := o.Ready
 	for {
 		restart := make(chan struct{}, 1)
-		r := &run{home: home, version: version, cfg: cfg, id: id, st: st, o: o, cur: &cur, sessions: sessions, uses: uses,
+		r := &run{home: home, version: version, cfg: cfg, introID: introID, introAddr: introAddr, id: id, st: st, o: o, cur: &cur, sessions: sessions, uses: uses,
 			uiLink: uiLink, uiAddr: uiLn.Addr().String(), stop: stop, restart: restart, between: between}
 		again, err := r.serve(ctx, ready)
 		if err != nil || !again || ctx.Err() != nil {
@@ -462,17 +497,19 @@ var stopping = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 type run struct {
 	home, version string
 	cfg           Config
-	id            *peer.Identity
-	st            *store.Store
-	o             RunOpts
-	cur           *atomic.Pointer[handlers]
-	sessions      *web.Sessions
-	uses          *localapi.PersonUses
-	uiLink        func() string // the page's address with a new one-time code
-	uiAddr        string
-	stop          func()
-	between       *handlers // served while no run is serving
-	restart       chan struct{}
+	// introID and introAddr are config.json's introducer, parsed at start.
+	introID, introAddr string
+	id                 *peer.Identity
+	st                 *store.Store
+	o                  RunOpts
+	cur                *atomic.Pointer[handlers]
+	sessions           *web.Sessions
+	uses               *localapi.PersonUses
+	uiLink             func() string // the page's address with a new one-time code
+	uiAddr             string
+	stop               func()
+	between            *handlers // served while no run is serving
+	restart            chan struct{}
 
 	mu    sync.Mutex
 	fault string // why networking on does not listen; empty when it does
@@ -509,8 +546,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		return false, err
 	}
 	// Networking is what a person last decided (a2p2 net, recorded in
-	// requests); with no decision it is off. The config file's listen
-	// address is only the default a2p2 net on offers. An address that
+	// requests); with no decision it is off. An address that
 	// cannot be bound leaves the machine running, connecting out, and
 	// saying why it does not listen.
 	netw, err := node.LoadNetwork(parent, st)
@@ -646,10 +682,8 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		o.Exchange(x)
 	}
 	joiner := node.NewJoiner(rooms, chooser, node.JoinerOpts{Name: r.cfg.Name, Addrs: addrs})
-	if r.cfg.Introducer != "" { // checked at start (RunWith)
-		if id, addr, err := ParseIntroducer(r.cfg.Introducer); err == nil {
-			joiner.SetIntroducer(id, []string{addr})
-		}
+	if r.introID != "" {
+		joiner.SetIntroducer(r.introID, []string{r.introAddr})
 	}
 	if peerLn != nil {
 		reach = node.NewReacher(pulls, node.ReachOpts{Members: rooms.OtherMembers, Book: book,

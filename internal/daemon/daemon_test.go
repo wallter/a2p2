@@ -584,12 +584,19 @@ func TestDaemonServesOnlyTheNewPath(t *testing.T) {
 	}
 }
 
-func TestNetworkingIsOffOnANewHomeAndAConfigListenDoesNotTurnItOn(t *testing.T) {
+// A new home has networking off; a "listen" key in config.json, which
+// earlier versions offered as net on's default, turns nothing on and is
+// warned about (D92).
+func TestNetworkingIsOffOnANewHomeAndAConfigListenIsIgnoredWithAWarning(t *testing.T) {
 	m := newMachineWith(t, "solo", func(home string) {
-		if err := SaveConfig(home, Config{Name: "solo", UI: "127.0.0.1:0", Listen: "127.0.0.1:0"}); err != nil {
+		body := `{"name":"solo","ui":"127.0.0.1:0","listen":"127.0.0.1:0"}`
+		if err := os.WriteFile(filepath.Join(home, "config.json"), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	})
+	if w := ConfigWarnings(m.home); len(w) != 1 || !strings.Contains(w[0], `"listen" in config.json is no longer read`) {
+		t.Fatalf("warnings %q", w)
+	}
 	st := call[localapi.Status](m, "status", localapi.Empty{})
 	if st.Network.State != node.NetworkOff || len(st.Listen) != 0 || st.Network.Request != "" {
 		t.Fatalf("new home: %+v listen %v", st.Network, st.Listen)

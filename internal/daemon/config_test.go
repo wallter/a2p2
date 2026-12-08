@@ -1,0 +1,42 @@
+package daemon
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// SaveConfig writes c as home/config.json, for tests.
+func SaveConfig(home string, c Config) error {
+	b, _ := json.MarshalIndent(c, "", "  ")
+	return os.WriteFile(filepath.Join(home, "config.json"), append(b, '\n'), 0o600)
+}
+
+// D92: a key config.json holds that a2p2 does not read is warned about,
+// not ignored silently: the retired "listen" says what to do instead, an
+// unknown one says it is ignored, and the keys a2p2 reads draw nothing.
+func TestARetiredOrUnknownConfigKeyIsWarnedAbout(t *testing.T) {
+	home := t.TempDir()
+	body := `{"name":"a","ui":"127.0.0.1:0","advertise":["192.0.2.1:7423"],"introducer":"","listen":"0.0.0.0:7423","colour":"red"}`
+	if err := os.WriteFile(filepath.Join(home, "config.json"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := LoadConfig(home)
+	if err != nil || c.Name != "a" || !slices.Equal(c.Advertise, []string{"192.0.2.1:7423"}) {
+		t.Fatalf("config %+v %v", c, err)
+	}
+	w := ConfigWarnings(home)
+	if len(w) != 2 || !strings.Contains(strings.Join(w, "\n"), `"listen" in config.json is no longer read: give the address to a2p2 net on ADDR`) ||
+		!strings.Contains(strings.Join(w, "\n"), `"colour", which a2p2 does not read`) {
+		t.Fatalf("warnings %q", w)
+	}
+	if err := SaveConfig(home, Config{Name: "a", UI: "127.0.0.1:0", Introducer: "x@y:1"}); err != nil {
+		t.Fatal(err)
+	}
+	if w := ConfigWarnings(home); len(w) != 0 {
+		t.Fatalf("warnings for keys a2p2 reads: %q", w)
+	}
+}

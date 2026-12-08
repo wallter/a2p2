@@ -69,7 +69,7 @@ Talking (as the person at a terminal, or --as <label> for a script)
 
 Rooms across machines
   a2p2 net on [ADDR]              listen for other machines and connect out
-                                  Without ADDR, use the configured address or 0.0.0.0:7423.
+                                  Without ADDR, 0.0.0.0:7423.
   a2p2 net on --outbound-only     connect out only: pull rooms and follow joins, listen on nothing
   a2p2 net on --outbound-only --proxy http://HOST:PORT|env|none
                                   reach members through an HTTP proxy you name (env: this terminal's
@@ -881,7 +881,7 @@ func status(c *cmd) error {
 		for _, w := range homeWarnings(c.home) {
 			fmt.Println("WARNING  " + node.EscapeDisplay(w))
 		}
-		for _, w := range daemon.LinkListenWarnings(c.home) {
+		for _, w := range daemon.ConfigWarnings(c.home) {
 			fmt.Println("WARNING  " + node.EscapeDisplay(w))
 		}
 		fmt.Println("rooms")
@@ -1740,9 +1740,6 @@ func netCmd(c *cmd, args []string) error {
 		}
 		advertise = cfg.Advertise
 		req.Listen = daemon.DefaultListen
-		if cfg.Listen != "" {
-			req.Listen = cfg.Listen
-		}
 		if len(rest) == 2 {
 			req.Listen = rest[1]
 		}

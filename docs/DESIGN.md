@@ -1713,8 +1713,10 @@ a port (D88).
   person runs `a2p2 net on` again; `status` and `net check` say so. An
   `advertise` entry the listener cannot serve under that scope (an IPv6
   address under an IPv4-only decision) is not advertised, and `net check`
-  says why. A person who wants IPv4 only gives `listen` one IPv4 address
-  of the machine. The machine advertises its IPv4 addresses (not loopback, not
+  says why. A person who wants IPv4 only gives `a2p2 net on` one IPv4 address
+  of the machine; without an address it listens on `0.0.0.0:7423`.
+  `config.json` has no `listen` key any more: the daemon's log and `status`
+  warn about it, and about any other key a2p2 does not read (D92). The machine advertises its IPv4 addresses (not loopback, not
   link-local) and its global IPv6 addresses, never link-local ones, and a
   temporary (privacy) address only if the interface has no stable one.
   Unique-local addresses (`fc00::/7`) are advertised after the others, and

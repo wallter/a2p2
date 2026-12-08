@@ -4867,3 +4867,42 @@ optional JSON field (`network.map_port_removed`, `net/check`'s
 
 **Revisit if** people without a hub or an overlay network ask for direct
 reach between home routers often enough to carry a router client again.
+
+## D92. Codex tool approvals and the `listen` config key removed (2026-12-08)
+
+**Codex approvals.** `a2p2 install codex --approve-tools` wrote
+`default_tools_approval_mode = "approve"` under `[mcp_servers.a2p2]` in
+Codex's `config.toml`, through a hand-written TOML reader that had to find
+the person's own key in any spelling and refuse shapes it could not read.
+Writing a person's tool-approval policy is policy, not mechanism (bare
+core). The flag and the writing are gone; the install report gives the
+line for a person to add by hand. Kept, because a person's config must
+come back as it was: the snapshot and restore of existing entries, and the
+revocation of the lines earlier versions wrote (both markers, `# added by
+a2p2 install --approve-tools` and the older `# added by a2p2 install`), on
+reinstall, after a failed `codex mcp add` and on uninstall, with the TOML
+rules revocation needs (never inside a multi-line string). Doctor names a
+line a2p2 wrote only while one remains. An old command line with
+`--approve-tools` fails with the flag parser's unknown-flag error.
+
+**The `listen` key.** `config.json`'s `listen` was only the default address
+`a2p2 net on` offered, a second way to say what `net on ADDR` says, and it
+never turned networking on. It is no longer read: `net on` takes ADDR or
+`0.0.0.0:7423`. A key a2p2 does not read is no longer ignored silently: the
+daemon logs it at start and `status` prints it (`daemon.ConfigWarnings`,
+which also carries the `link_listen` warnings), saying what to do instead
+for a retired key. The introducer is parsed once at start, and
+`SaveConfig`, which only tests called, is a test helper.
+
+Tests: `TestCodexInstallApprovesNothingAndSaysHowToDoItByHand`,
+`TestCodexReinstallRemovesTheApprovalEarlierVersionsAddedUnasked`,
+`TestCodexUninstallRemovesTheApprovalAnEarlierVersionAddedOnRequest`,
+`TestCodexRevokeLeavesThePersonsOwnKeyInEverySpelling`,
+`TestARetiredOrUnknownConfigKeyIsWarnedAbout`,
+`TestNetworkingIsOffOnANewHomeAndAConfigListenIsIgnoredWithAWarning`.
+
+No new dependency, protocol message, tool, command, table or config key;
+one config key and one install flag fewer.
+
+**Revisit if** Codex gains a per-server approval a2p2 could set without
+editing the person's file, or people need a different default port often.

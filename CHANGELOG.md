@@ -38,6 +38,14 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - **Breaking:** `status --json` and `net check --json` no longer carry
   `mapping`, `network.map_port` or `network.map_port_earlier`; a decision
   that asked for mapping shows `map_port_removed`.
+- **Breaking:** `a2p2 install codex --approve-tools` is removed (D92). a2p2
+  no longer writes a tool approval into Codex's `config.toml`; the install
+  report gives the line to add by hand. Install and uninstall still remove
+  an approval an earlier version wrote.
+- **Breaking:** the `listen` key of `config.json` is no longer read (D92):
+  `a2p2 net on` listens on the address you give it, or `0.0.0.0:7423`. A
+  key a2p2 does not read, `listen` included, is now named in the daemon's
+  log and in `status` instead of being ignored silently.
 
 ## [0.6.0] - 2026-12-08
 
