@@ -2251,7 +2251,7 @@ O = optional, F = forbidden; unknown fields are refused (`bad_request`).
 | `h` | F | R | R | R | R | 96 lowercase hex |
 | `ch` | F | F | F | F | R | 96 lowercase hex |
 | `cl` | F | F | F | F | R | integer 1 to 1,048,576 |
-| `key` | F | O | R | O | O | Base64 (section 0) public key hashing to `node`; on `pull` and `file` only after an `unknown_key` hint |
+| `key` | F | O | R | O | O | Base64 (section 0) of the sender's own public key, which hashes to `node`; on `pull` and `file` only after an `unknown_key` hint. A sender always sends its own key; the receiver checks that it hashes to `node` when it uses it (11.5 step 4), and need not parse it when it already holds `node`'s key |
 
 `file` get and put are told apart by BODY's `op` (11.8); AUTH parsing
 accepts `ch` and `cl` on `file` together or not at all, and the server
@@ -2300,7 +2300,7 @@ machine's word).
 | claimed member, per current member | each request claiming a node that is a current member of a room here | burst 48, 24/s | 429 |
 | stranger verification | each request whose key is a stranger's (11.5 step 10) | burst 16, 4/s; not spent by early failures | 503 |
 | verifications | each request at step 7 | burst 800, 400/s; 8 at once, 64 queued ≤ 1 s | 503 |
-| verification failures | each failure at step 7 of a stranger's request (a forged claim to be a member is never charged) | burst 8, 2/s | strangers refused before step 7; members never |
+| verification failures | each stranger's request at step 7, reserved before it verifies and given back when its signature verifies (a forged claim to be a member is never charged) | burst 8, 2/s | strangers refused before step 7 (503, every other token given back); members never |
 | `hello` | each `hello` | burst 32, 8/s | 503 |
 | body reads | each request at step 9 | 16 at once, 2 per node, 64 MiB reserved; strangers together at most 4 at once and 16 MiB | 503 with `ra`, signed |
 | nonces | each claim | 6,144 per current member, 262,144 in all; strangers 8,192 | 503 with `ra`, signed; never evicted |

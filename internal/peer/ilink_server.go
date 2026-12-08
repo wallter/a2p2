@@ -339,42 +339,49 @@ func (s *ILinkServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// Step 6: the pre-auth budgets. A request a later budget refuses
 	// gets back the tokens it took: only a verification spends them.
-	var class func(bool)
+	var class *ilinkBucket // the bucket charged, refunded if refused later
 	if member {
-		if !s.members.take(a.Node) {
+		if class = s.members.take(a.Node); class == nil {
 			s.unsigned(w, http.StatusTooManyRequests, node.CodeRateLimited, "")
 			return
 		}
-		class = func(bool) { s.members.give(a.Node) }
 	} else {
 		if s.fail.empty() || !s.strange.take() {
 			s.unsigned(w, http.StatusServiceUnavailable, node.CodeUnavailable, "")
 			return
 		}
-		class = func(bool) { s.strange.give() }
+		class = s.strange
 	}
 	if !s.verify.take() {
-		class(true)
+		class.give()
 		s.unsigned(w, http.StatusServiceUnavailable, node.CodeUnavailable, "")
 		return
 	}
 	if !s.gate.enter(r.Context()) {
-		class(true)
+		class.give()
+		s.verify.give()
+		s.unsigned(w, http.StatusServiceUnavailable, node.CodeUnavailable, "")
+		return
+	}
+	// Only strangers' failures shut strangers out: forged claims of a
+	// member are bounded by that member's budget and must not lock joiners
+	// out. A stranger reserves its failure before verifying, so strangers
+	// verifying at once cannot fail past the budget; success returns it.
+	if !member && !s.fail.take() {
+		s.gate.leave()
+		class.give()
 		s.verify.give()
 		s.unsigned(w, http.StatusServiceUnavailable, node.CodeUnavailable, "")
 		return
 	}
 	// Step 7: both halves of the signature over AUTH's octets.
 	ok := core.VerifyILinkRequest(key, hd.Auth, hd.Sig)
+	if ok && !member {
+		s.fail.give() // before leaving, so a stranger let in next finds it
+	}
 	s.gate.leave()
 	s.verifies.Add(1)
 	if !ok {
-		// Only strangers' failures shut strangers out: forged claims of a
-		// member are bounded by that member's budget and must not lock
-		// joiners out.
-		if !member {
-			s.fail.take()
-		}
 		s.unsigned(w, http.StatusUnauthorized, ilinkBadSignature, "")
 		return
 	}

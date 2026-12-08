@@ -149,8 +149,10 @@ func newMemberBuckets(now func() time.Time, isMember func(string) bool) *memberB
 	return &memberBuckets{now: now, isMember: isMember, m: map[string]*ilinkBucket{}, sweepAt: 1024}
 }
 
-// take charges one claim of node, a current member.
-func (mb *memberBuckets) take(node string) bool {
+// take charges one claim of node, a current member, and returns the
+// bucket it charged, so that a refund goes to that bucket even if a sweep
+// has since replaced it; nil if refused.
+func (mb *memberBuckets) take(node string) *ilinkBucket {
 	mb.mu.Lock()
 	b := mb.m[node]
 	if b == nil {
@@ -166,17 +168,10 @@ func (mb *memberBuckets) take(node string) bool {
 		mb.m[node] = b
 	}
 	mb.mu.Unlock()
-	return b.take()
-}
-
-// give returns a token taken from node's bucket.
-func (mb *memberBuckets) give(node string) {
-	mb.mu.Lock()
-	b := mb.m[node]
-	mb.mu.Unlock()
-	if b != nil {
-		b.give()
+	if !b.take() {
+		return nil
 	}
+	return b
 }
 
 // size is the number of buckets kept (tests).
