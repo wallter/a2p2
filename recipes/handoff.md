@@ -38,7 +38,7 @@ reply {"id":"2d6c44fdc9d5","text":"DONE: expired sessions are refused\nChanged: 
   Commit it or name the file that holds it.
 
 As the reader: `inbox` shows the reply with `parent` set to the brief's id
-(12 hex characters) and a "re" field holding the first words of the brief.
+(12 hex characters) and, when the brief's text is readable here, a "re" field holding its first words.
 Check the evidence before relying on it: run the named checks yourself or
 ask for a [review](review.md).
 

@@ -62,7 +62,7 @@ it through a local MCP server with seven tools. The README is the reference.
 - `inbox` returns unread messages, oldest first; pass its `seen` in your next
   `inbox` call, or they come again. On `more`, call again (`max_bytes` for smaller pages). Call it between
   steps; `wait_seconds` (up to 30) waits. Nothing is pushed; a hook may notify.
-  A reply entry has a "re" field: the first words of its parent.
+  A reply entry has a "re" field, its parent's first words, when readable.
 - `inbox {"room":"local","recent":20}`, `inbox {"thread":"<id>"}`: history, nothing seen.
 - `reply {"id":"<id>","text":"..."}` answers in the thread; reports it handled when it may.
 - `ack {"id":"<id>"}` reports a message handled: only after a read showed

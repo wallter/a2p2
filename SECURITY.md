@@ -555,10 +555,10 @@ daemon and the CLI make these connections and no others:
 
 - Only if `link_listen` is set in `config.json` (D81), the daemon also
   serves an inspectable HTTP link: loopback only unless `link_listen_public`
-  is true, which `status` warns about. Every request and answer on it is
-  signed by machine keys, so a network between you and a member can read
-  and drop the traffic, room text included, but not forge, change or replay
-  it. This version has the server only; it makes no connection of its own
+  is true, which `status` warns about. Room requests and their answers on
+  it are signed by machine keys, so a network between you and a member can
+  read and drop the traffic, room text included, but not forge, change or
+  replay them; the `hello` exchange and early refusals can be unsigned. This version has the server only; it makes no connection of its own
   to a link URL.
 
 Hooks and the MCP server talk only to the daemon over its Unix socket.
