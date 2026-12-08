@@ -368,7 +368,7 @@ and treats a failed run or a very short answer as a failure.
   variables were read from their binaries, not seen in a running shell.
   Claude Code's were seen in its shell (2.1.332), not in an end-to-end run.
 - Codex since install stopped pre-approving a2p2's tools (D60): an
-  interactive session's prompts, and `codex exec` with `--approve-tools`.
+  interactive session's prompts, and `codex exec` with the approval line added by hand.
 
 ## Per-run configuration
 
@@ -443,20 +443,21 @@ each harness then does with a2p2's tools, and what a2p2 writes:
 | Harness | What install writes about approval | What decides a tool call | Source |
 |---|---|---|---|
 | Claude Code | nothing (`claude mcp add` only) | Claude Code asks before an MCP tool the person has not allowed | code; Claude Code's behaviour from the earlier runs |
-| Codex CLI | nothing; with `--approve-tools`, `default_tools_approval_mode = "approve" # added by a2p2 install --approve-tools` under `[mcp_servers.a2p2]` | Codex's own approval mode; `codex exec` refused every a2p2 call without the line (2026-11-22 run) | code; run |
+| Codex CLI | nothing; the report gives the line to add by hand, `default_tools_approval_mode = "approve"` under `[mcp_servers.a2p2]` | Codex's own approval mode; `codex exec` refused every a2p2 call without the line (2026-11-22 run) | code; run |
 | Antigravity CLI | nothing (`agy mcp add` only) | headless `agy` denies MCP tools that are not allowed (2026-11-22 run); the interactive default was not checked | code; run |
 | OpenCode | nothing | the default agent runs every tool, `a2p2_send` included, without asking (1.18.30 runs) | code; run |
 | Hermes Agent | nothing | Hermes's own rules; `-z` approves every call (documentation) | code; documentation |
 | Pi | the skill only | Pi runs its bash commands, the skill's `a2p2 send` among them, without asking (inferred from Pi's README; not checked) | code; inferred |
 
 a2p2 0.1.0 to 0.2.3 wrote `default_tools_approval_mode = "approve" # added
-by a2p2 install` on every Codex install, without asking. The next `a2p2
-install codex` removes that line, with or without `--approve-tools`
-(which writes its own), and `a2p2 doctor` fails its `codex tool approval`
-line until then. Doctor also names a server-wide approval the person wrote
-and tools approved one by one (`[mcp_servers.a2p2.tools.NAME]
-approval_mode = "approve"`, or `tools.NAME.approval_mode` in a2p2's table),
-in any of the spellings below.
+by a2p2 install` on every Codex install, without asking, and later versions
+wrote it with `# added by a2p2 install --approve-tools` when asked.
+a2p2 no longer writes it, and the flag is gone. The next `a2p2 install
+codex` or `a2p2 uninstall codex` removes either line, and `a2p2 doctor`
+fails its `codex tool approval` line until then; without such a line the
+check is not shown. A person who wants no prompts adds
+`default_tools_approval_mode = "approve"` under `[mcp_servers.a2p2]`
+by hand, as the install report says.
 
 Codex 0.171.0 also has a per-tool setting: the strings of its binary name
 a `McpServerToolConfig` with `approval_mode`. A per-tool approval of only
@@ -468,27 +469,12 @@ Codex from reading its configuration.
 a2p2 reads and edits the `config.toml` in `$CODEX_HOME` when that is
 set, where the Codex documentation says the CLI keeps it (the default is
 `~/.codex`), and keeps `hooks.json` there too. No run with `CODEX_HOME`
-set has checked this. If `[mcp_servers.a2p2]` already has a
-`default_tools_approval_mode` that a2p2 did not write, `--approve-tools`
-leaves it and says so, since a second key would make the file invalid.
-a2p2 reads keys and headers in every form TOML allows: bare, quoted,
-literal, with escapes such as `\u005f`, and with spaces around the dots.
-When a line that could set an approval is one it does not read in full
-(an inline table, one spread over several lines, or a key it cannot
-decode), `--approve-tools` writes nothing, names the line, and gives the
-line to add by hand; doctor's `codex tool approval` line fails and says
-it cannot tell what is approved. Only the top level, `[mcp_servers]`,
-a2p2's table, its `tools` table and one tool's table can set an approval,
-so an inline `env = { ... }` in a2p2's table, as the Codex documentation
-writes it, stops neither `--approve-tools` nor doctor. Doctor also says
-it cannot tell when an approval value is a multi-line string it does not
-decode: one that goes on past its line, or holds a quote or a backslash.
-It reads `"""approve"""` and `'''approve'''`.
+set has checked this. When it removes a line it wrote, it reads keys and
+headers in every form TOML allows: bare, quoted, literal, with escapes such
+as `\u005f`, and with spaces around the dots. It touches no line inside a
+multi-line string, array or inline table, and no line of another table.
 
-`--dry-run` prints the choice: "tool approval: a2p2 approves none",
-"tool approval: would let every a2p2 tool, send, reply, ack and ask_human
-included, ... run without a prompt", or that a2p2 would add nothing and
-why.
+`--dry-run` prints the same report, and says it would remove such a line.
 
 ## What the hook prints
 

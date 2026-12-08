@@ -2,7 +2,6 @@ package harness
 
 import (
 	"bytes"
-	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,16 +26,12 @@ var mcpFiles = map[string][]string{
 // codexTable is the TOML table codex mcp add writes for the server.
 const codexTable = "[mcp_servers.a2p2]"
 
-// codexApproval is the one line Install adds to that table, and only when
-// the person passes --approve-tools: it lets every tool of this server run
-// without a prompt, send, reply, ack and ask_human included, and any tool
-// a later a2p2 adds. Without it Codex applies its own approval rules, and
-// a headless `codex exec` refuses a2p2's tool calls. The trailing comment
-// marks the line as a2p2's, so Uninstall removes exactly it.
-//
-// codexApprovalUnasked is the same line as a2p2 0.1.0 to 0.2.3 added on
-// every install, without asking. Install and Uninstall remove it, and
-// doctor reports it as a fault.
+// codexApproval is the line a2p2 install --approve-tools added under
+// [mcp_servers.a2p2] in a2p2 0.3.0 to 0.6.x, and codexApprovalUnasked the
+// same line as 0.1.0 to 0.2.3 added on every install. a2p2 no longer
+// writes either; Install and Uninstall remove them, by the trailing
+// comment that marks them as a2p2's, and doctor reports one that is
+// still there.
 const (
 	codexApproval        = `default_tools_approval_mode = "approve" # added by a2p2 install --approve-tools`
 	codexApprovalUnasked = `default_tools_approval_mode = "approve" # added by a2p2 install`
@@ -324,38 +319,6 @@ func tomlBlank(l string) bool {
 	return t == "" || t[0] == '#'
 }
 
-// tomlTable is the decoded keys of a header line, for tomlLines' headers.
-// An array of tables gets a name no key path a2p2 looks for starts with.
-func tomlTable(l string) []string {
-	parts, ok := tomlHeaderParts(l)
-	if !ok || parts == nil {
-		return []string{tomlUnread}
-	}
-	return parts
-}
-
-// mayLeadToApproval reports whether keys written under the table or
-// inline table at path p can set an approval for a2p2's server: p is the
-// top level, [mcp_servers], a2p2's table, its tools table or one tool's
-// table. Other tables, such as a2p2's env, cannot, so a2p2 need not read
-// them in full.
-func mayLeadToApproval(p []string) bool {
-	tools := []string{"mcp_servers", "a2p2", "tools"}
-	switch {
-	case len(p) <= len(tools):
-		return slices.Equal(p, tools[:len(p)])
-	case len(p) == len(tools)+1:
-		return slices.Equal(p[:len(tools)], tools)
-	}
-	return false
-}
-
-// isApprovalKey reports whether a key under table sets
-// default_tools_approval_mode for a2p2's server, however it is spelled.
-func isApprovalKey(table, key []string) bool {
-	return slices.Equal(slices.Concat(table, key), []string{"mcp_servers", "a2p2", "default_tools_approval_mode"})
-}
-
 // configFile is the path of a harness file given relative to the home.
 // Codex keeps its files in $CODEX_HOME when that is set (default ~/.codex),
 // and its CLI writes config.toml there, so a2p2 reads and edits them there
@@ -376,84 +339,44 @@ func codexConfig(o Options) (string, error) {
 	return configFile(o, mcpFiles["codex"])
 }
 
-// codexEdit is what codexApprovalEdit found.
-type codexEdit struct {
-	removed bool // it removed an approval line a2p2 wrote
-	table   bool // [mcp_servers.a2p2] is there
-	theirs  bool // that server already has a default_tools_approval_mode a2p2 did not write
-	unread  int  // a line (1-based) that could set something in that server and that a2p2 cannot read; 0 if none
-}
-
 // codexApprovalEdit returns config.toml text s with the approval lines
-// a2p2 wrote removed from a2p2's tables and, when approve is set,
-// codexApproval added under [mcp_servers.a2p2]. It adds none when the
-// server already has a default_tools_approval_mode in any spelling TOML
-// allows (quoted, escaped, or dotted from [mcp_servers] or the top level),
-// since a second one is a duplicate key and Codex would not read the file;
-// nor when a line that could set one (a header, or a line of a table
-// mayLeadToApproval names, an inline table among them) is one a2p2 cannot
-// read, since then it cannot tell. Lines inside multi-line strings, arrays and inline
-// tables, and lines of other tables, are left as they are.
-func codexApprovalEdit(s string, approve bool) (string, codexEdit) {
-	var e codexEdit
+// a2p2 wrote removed from a2p2's tables, and whether there was one. Lines
+// inside multi-line strings, arrays and inline tables, and lines of other
+// tables, are left as they are.
+func codexApprovalEdit(s string) (string, bool) {
+	removed := false
 	lines := strings.Split(s, "\n")
 	kind := tomlLines(lines)
-	keep := make([]string, 0, len(lines)+1)
-	var cur []string
-	name, at := "", -1
-	unread := func(i int) {
-		if e.unread == 0 {
-			e.unread = i + 1
-		}
-	}
+	keep := make([]string, 0, len(lines))
+	name := ""
 	for i, l := range lines {
 		if kind[i] == tomlHeader {
-			name, cur = tomlHeaderName(l), tomlTable(l)
-			switch {
-			case name == tomlUnread:
-				unread(i)
-			case name == codexTable && at < 0:
-				e.table, at = true, len(keep)
-			}
+			name = tomlHeaderName(l)
 		}
 		ours := name == codexTable || strings.HasPrefix(name, "[mcp_servers.a2p2.")
-		if kind[i] == tomlPlain && !tomlBlank(l) {
-			key, v, ok := tomlKey(l)
-			switch {
-			case ours && isCodexApproval(l):
-				e.removed = true
-				continue
-			case !ok && mayLeadToApproval(cur):
-				unread(i)
-			case !ok:
-			case isApprovalKey(cur, key):
-				e.theirs = true
-			case strings.HasPrefix(strings.TrimSpace(v), "{") && mayLeadToApproval(slices.Concat(cur, key)):
-				// An inline table that may hold the key; a2p2 does not read into it.
-				unread(i)
-			}
+		if ours && kind[i] == tomlPlain && !tomlBlank(l) && isCodexApproval(l) {
+			removed = true
+			continue
 		}
 		keep = append(keep, l)
 	}
-	if approve && e.table && !e.theirs && e.unread == 0 {
-		keep = append(keep[:at+1], append([]string{codexApproval}, keep[at+1:]...)...)
-	}
-	return strings.Join(keep, "\n"), e
+	return strings.Join(keep, "\n"), removed
 }
 
 // editCodexApproval applies codexApprovalEdit to Codex's config.toml in one
-// guarded write (see editFile), or only reads it on a dry run.
-func editCodexApproval(o Options, approve bool) (codexEdit, error) {
-	var e codexEdit
+// guarded write (see editFile), or only reads it on a dry run. It reports
+// whether there was a line to remove.
+func editCodexApproval(o Options) (bool, error) {
+	removed := false
 	path, err := codexConfig(o)
 	if err != nil {
-		return e, err
+		return false, err
 	}
 	err = editFile(path, o.DryRun, func(s string) string {
-		s, e = codexApprovalEdit(s, approve)
+		s, removed = codexApprovalEdit(s)
 		return s
 	})
-	return e, err
+	return removed, err
 }
 
 // editFile replaces the file at path with edit of its text, unless the text
@@ -483,162 +406,56 @@ func editFile(path string, dry bool, edit func(string) string) error {
 	return fmt.Errorf("%s kept changing while a2p2 edited it; a2p2 left it as it is. Close what is editing it, then run again", path)
 }
 
-// setCodexApproval makes the approval lines a2p2 wrote match the person's
-// choice, and returns lines for the report. Without --approve-tools it
-// removes every line a2p2 wrote, the one earlier versions added without
-// asking included, and adds none. Either way it is one write.
+// codexByHand is what the install report says to a person who wants Codex
+// to run a2p2's tools without a prompt: a2p2 writes no approval itself.
+const codexByHand = "tool approval: a2p2 approves none; Codex's own rules decide which a2p2 tools ask first. " +
+	"To run them without a prompt, add this line under " + codexTable + " in " + "%s" + ": default_tools_approval_mode = \"approve\""
+
+// setCodexApproval is what install does with Codex's approval: it removes
+// every approval line an earlier a2p2 wrote, and returns lines for the
+// report. It is one write.
 func setCodexApproval(o Options) ([]string, error) {
 	path, err := codexConfig(o)
 	if err != nil {
 		return nil, err
 	}
-	const all = "every a2p2 tool, send, reply, ack and ask_human included, and any tool a later a2p2 adds,"
-	e, err := editCodexApproval(o, o.ApproveTools)
-	if !o.ApproveTools {
-		rep := []string{"tool approval: a2p2 approves none; Codex's own rules decide which a2p2 tools ask first " +
-			"(to let " + all + " run without a prompt: a2p2 install codex --approve-tools)"}
-		switch {
-		case e.removed && o.DryRun:
-			rep = append(rep, "would remove the tool approval an earlier a2p2 install added to "+path)
-		case e.removed:
-			rep = append(rep, "removed the tool approval an earlier a2p2 install added to "+path)
-		}
-		return rep, err
-	}
-	what := "let " + all + " run without a prompt, for this server only, in " + path + " (--approve-tools; uninstall removes it)"
+	removed, err := editCodexApproval(o)
+	rep := []string{fmt.Sprintf(codexByHand, path)}
 	switch {
-	case err != nil:
-		return nil, err
-	case e.theirs:
-		return []string{"tool approval: " + path + " already sets default_tools_approval_mode for a2p2's server, and a2p2 did not write it; " +
-			"a2p2 added nothing, since a second one would stop Codex reading the file"}, nil
-	case e.unread > 0:
-		return []string{fmt.Sprintf("tool approval: a2p2 cannot read line %d of %s, so it cannot tell whether a2p2's server already sets "+
-			"default_tools_approval_mode; nothing was approved. To let %s run without a prompt, add this line under %s yourself, "+
-			"unless the server sets that key already: default_tools_approval_mode = \"approve\"", e.unread, path, all, codexTable)}, nil
-	case o.DryRun:
-		return []string{"tool approval: would " + what}, nil
-	case e.table:
-		return []string{"tool approval: " + what}, nil
-	default:
-		return []string{"could not find " + codexTable + " in " + path + "; nothing was approved. Approve a2p2's tools in Codex yourself if you want them to run without a prompt"}, nil
+	case removed && o.DryRun:
+		rep = append(rep, "would remove the tool approval an earlier a2p2 install added to "+path)
+	case removed:
+		rep = append(rep, "removed the tool approval an earlier a2p2 install added to "+path)
 	}
+	return rep, err
 }
 
-// codexApprovals reads what Codex is told to approve for a2p2's server
-// without a prompt: the server-wide default_tools_approval_mode (mode,
-// "" when unset, and by whom: "a2p2 --approve-tools", "a2p2 unasked" or
-// "you"), and the tools approved one by one, under [mcp_servers.a2p2.tools.NAME]
-// or as tools.NAME.approval_mode in a2p2's table, in any spelling TOML
-// allows. found is false when the table is not there. unread is the first
-// line (1-based) that could set one of these and that a2p2 cannot read, an
-// inline table or a multi-line string it does not decode among them; 0 if
-// none.
-func codexApprovals(o Options) (found bool, mode, by string, tools []string, unread int, err error) {
+// codexApprovalCheck is doctor's line on an approval a2p2 wrote that is
+// still in Codex's config.toml; ok is false when there is none, and then
+// doctor says nothing.
+func codexApprovalCheck(o Options) (c Check, ok bool) {
+	c = Check{Name: "codex tool approval"}
 	path, err := codexConfig(o)
 	if err != nil {
-		return false, "", "", nil, 0, err
+		return c, false
 	}
-	b, ok, err := readMaybe(path)
-	if err != nil || !ok {
-		return false, "", "", nil, 0, err
+	b, found, err := readMaybe(path)
+	if err != nil || !found {
+		return c, false
 	}
-	var table []string
-	lines := strings.Split(string(b), "\n")
-	kind := tomlLines(lines)
-	for i, l := range lines {
-		if kind[i] == tomlInside {
-			continue
-		}
-		if kind[i] == tomlHeader {
-			table = tomlTable(l)
-			switch tomlHeaderName(l) {
-			case tomlUnread:
-				unread = cmp.Or(unread, i+1)
-			case codexTable:
-				found = true
-			}
-			continue
-		}
-		if tomlBlank(l) {
-			continue
-		}
-		key, v, ok := tomlKey(l)
-		if !ok {
-			if mayLeadToApproval(table) {
-				unread = cmp.Or(unread, i+1)
-			}
-			continue
-		}
-		full := slices.Concat(table, key)
-		switch {
-		case isApprovalKey(table, key):
-			var read bool
-			if mode, read = tomlValue(v); !read {
-				unread = cmp.Or(unread, i+1)
-			}
-			by = "you"
-			switch strings.TrimSpace(l) {
-			case codexApproval:
-				by = "a2p2 --approve-tools"
-			case codexApprovalUnasked:
-				by = "a2p2 unasked"
-			}
-		case len(full) == 5 && slices.Equal(full[:3], []string{"mcp_servers", "a2p2", "tools"}) && full[4] == "approval_mode":
-			switch val, read := tomlValue(v); {
-			case !read:
-				unread = cmp.Or(unread, i+1)
-			case val == "approve":
-				tools = append(tools, full[3])
-			}
-		case strings.HasPrefix(strings.TrimSpace(v), "{") && mayLeadToApproval(full):
-			unread = cmp.Or(unread, i+1)
-		}
+	if _, removed := codexApprovalEdit(string(b)); !removed {
+		return c, false
 	}
-	return found, mode, by, tools, unread, nil
-}
-
-// codexApprovalCheck is doctor's line on what Codex runs without a prompt.
-func codexApprovalCheck(o Options) Check {
-	c := Check{Name: "codex tool approval"}
-	path, _ := codexConfig(o)
-	found, mode, by, tools, unread, err := codexApprovals(o)
-	switch {
-	case err != nil:
-		c.Info = "cannot read " + path + ": " + err.Error()
-		c.Fix = "a2p2 install codex"
-	case unread > 0:
-		c.Info = fmt.Sprintf("cannot tell which a2p2 tools Codex runs without a prompt: a2p2 cannot read line %d of %s", unread, path)
-		c.Fix = "look for default_tools_approval_mode and approval_mode under a2p2's server in " + path
-	case !found:
-		c.OK, c.Info = true, "no [mcp_servers.a2p2] table in "+path+"; nothing is approved there"
-	case mode == "approve" && by == "a2p2 unasked":
-		c.Info = "every a2p2 tool, send included, runs without a prompt: an earlier a2p2 install approved them in " + path + " without asking"
-		c.Fix = "a2p2 install codex (or a2p2 install codex --approve-tools to keep the approval)"
-	case mode == "approve" && by == "a2p2 --approve-tools":
-		c.OK, c.Info = true, "every a2p2 tool, send included, runs without a prompt: you chose a2p2 install codex --approve-tools ("+path+")"
-	case mode == "approve":
-		c.OK, c.Info = true, "every a2p2 tool, send included, runs without a prompt: default_tools_approval_mode = \"approve\" in "+path+", not written by a2p2"
-	default:
-		c.OK = true
-		if mode != "" {
-			c.Info = "default_tools_approval_mode = \"" + mode + "\" in " + path + ": Codex's own rules decide which a2p2 tools ask first"
-		} else {
-			c.Info = "a2p2 approved no tools: Codex's own rules decide which a2p2 tools ask first (to approve them all, send included: a2p2 install codex --approve-tools)"
-		}
-	}
-	if len(tools) > 0 {
-		c.Info += "; approved one by one in " + path + ": " + strings.Join(tools, ", ")
-	}
-	return c
+	c.Info = "an earlier a2p2 install approved every a2p2 tool, send included, to run without a prompt in " + path
+	c.Fix = "a2p2 install codex (or a2p2 uninstall codex) removes it; to keep it, delete the comment after the line"
+	return c, true
 }
 
 // revokeCodexApproval removes every approval line Install added to a2p2's
 // tables, outside multi-line strings and arrays, and nothing else. It
 // reports whether there was one (on a dry run, whether there would be).
 func revokeCodexApproval(o Options) (bool, error) {
-	e, err := editCodexApproval(o, false)
-	return e.removed, err
+	return editCodexApproval(o)
 }
 
 // errChanged is the refusal of a guarded write or removal when the file

@@ -164,7 +164,7 @@ a2p2 doctor
 | Harness | Command | What it changes |
 | --- | --- | --- |
 | Claude Code | `a2p2 install claude` | Registers the MCP server; adds an unread-mail hook in `~/.claude/settings.json`. |
-| Codex CLI | `a2p2 install codex` | MCP server in `~/.codex/config.toml`; hook in `~/.codex/hooks.json`. `--approve-tools` lets every a2p2 tool, `send` included, run without a prompt. |
+| Codex CLI | `a2p2 install codex` | MCP server in `~/.codex/config.toml`; hook in `~/.codex/hooks.json`. a2p2 approves no tool; the install report shows the line to add by hand for no prompts. |
 | Antigravity CLI | `a2p2 install agy` | Registers the MCP server; hook in `~/.gemini/config/hooks.json`. |
 | OpenCode | `a2p2 install opencode` | Writes `mcp.a2p2` in `~/.config/opencode/opencode.json` (plain JSON only). |
 | Hermes Agent | `a2p2 install hermes` | Writes `a2p2` under `mcp_servers` in `~/.hermes/config.yaml`. Needs a model with 64K tokens of context. |

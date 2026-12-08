@@ -208,64 +208,51 @@ func TestUninstallLeavesTheWholeHomeAsItWasBeforeInstall(t *testing.T) {
 }
 
 // F48: a2p2 install codex leaves every a2p2 tool to Codex's own approval
-// rules unless the person passes --approve-tools, so a message that asks
-// the agent to send something does not get a send without a prompt.
-func TestCodexInstallDoesNotApproveSendUnlessThePersonAsks(t *testing.T) {
+// rules, so a message that asks the agent to send something does not get a
+// send without a prompt; the report gives the line a person adds by hand.
+func TestCodexInstallApprovesNothingAndSaysHowToDoItByHand(t *testing.T) {
 	o, _ := setup(t)
 	o.Run = fakeCLI(o.HomeDir)
 	path, _ := codexConfig(o)
 	rep, err := Install("codex", o)
-	if err != nil || !strings.Contains(rep, "a2p2 approves none") || !strings.Contains(rep, "--approve-tools") {
+	if err != nil || !strings.Contains(rep, "a2p2 approves none") || strings.Contains(rep, "--approve-tools") ||
+		!strings.Contains(rep, `default_tools_approval_mode = "approve"`) || !strings.Contains(rep, codexTable) {
 		t.Fatalf("%v %s", err, rep)
 	}
 	b, _ := os.ReadFile(path)
 	if strings.Contains(string(b), "approval") {
 		t.Fatalf("config.toml after a plain install approves tools:\n%s", b)
 	}
-	if c := codexApprovalCheck(o); !c.OK || !strings.Contains(c.Info, "approved no tools") {
+	if c, ok := codexApprovalCheck(o); ok {
 		t.Fatalf("doctor: %+v", c)
 	}
 }
 
-// C6, I2: with --approve-tools the Codex installer approves the tools of
-// a2p2's own server only (one marked line in its table), says that send is
-// among them, and uninstall removes exactly that line.
-func TestCodexInstallWithApproveToolsApprovesOnlyItsOwnServerAndUninstallRemovesIt(t *testing.T) {
+// C6, I2: the approval line an earlier a2p2 install --approve-tools wrote
+// in a2p2's table goes on uninstall, alone, also when Codex itself is not
+// on PATH; another server's table stays.
+func TestCodexUninstallRemovesTheApprovalAnEarlierVersionAddedOnRequest(t *testing.T) {
 	o, _ := setup(t)
 	o.Run = fakeCLI(o.HomeDir)
-	o.ApproveTools = true
 	path, _ := codexConfig(o)
 	os.MkdirAll(filepath.Dir(path), 0o755)
 	other := "[mcp_servers.other]\ncommand = \"x\"\n"
 	os.WriteFile(path, []byte(other), 0o600)
-	rep, err := Install("codex", o)
-	if err != nil || !strings.Contains(rep, "this server only") || !strings.Contains(rep, "send, reply, ack and ask_human") {
-		t.Fatalf("%v %s", err, rep)
+	if _, err := Install("codex", o); err != nil {
+		t.Fatal(err)
 	}
-	Install("codex", o)
 	b, _ := os.ReadFile(path)
-	s := string(b)
-	if strings.Count(s, "default_tools_approval_mode") != 1 || !strings.Contains(s, codexTable+"\n"+codexApproval+"\n") ||
-		!strings.HasPrefix(s, other) {
-		t.Fatalf("config.toml after install:\n%s", s)
+	withLine := strings.Replace(string(b), codexTable+"\n", codexTable+"\n"+codexApproval+"\n", 1)
+	os.WriteFile(path, []byte(withLine), 0o600)
+	if c, ok := codexApprovalCheck(o); !ok || c.OK || !strings.Contains(c.Info, "send included") || !strings.Contains(c.Fix, "a2p2 install codex") {
+		t.Fatalf("doctor: %+v %v", c, ok)
 	}
-	if c := codexApprovalCheck(o); !c.OK || !strings.Contains(c.Info, "you chose") || !strings.Contains(c.Info, "send included") {
-		t.Fatalf("doctor: %+v", c)
-	}
-	// Codex itself not on PATH: the approval still goes.
 	o.LookPath = func(f string) (string, error) { return "", errors.New("no") }
 	if _, err := Uninstall("codex", o); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(path); strings.Contains(string(b), "approval") {
-		t.Fatalf("approval left:\n%s", b)
-	}
-	// A table codex wrote some other way is not guessed at.
-	o2, _ := setup(t)
-	o2.ApproveTools = true
-	rep, err = Install("codex", o2)
-	if err != nil || !strings.Contains(rep, "nothing was approved") {
-		t.Fatalf("%v %s", err, rep)
+	if b, _ := os.ReadFile(path); strings.Contains(string(b), "approval") || !strings.HasPrefix(string(b), other) {
+		t.Fatalf("approval left or other table lost:\n%s", b)
 	}
 }
 
@@ -282,8 +269,8 @@ func TestCodexReinstallRemovesTheApprovalEarlierVersionsAddedUnasked(t *testing.
 	b, _ := os.ReadFile(path)
 	old := strings.Replace(string(b), codexTable+"\n", codexTable+"\n"+codexApprovalUnasked+"\n", 1)
 	os.WriteFile(path, []byte(old), 0o600)
-	c := codexApprovalCheck(o)
-	if c.OK || !strings.Contains(c.Info, "without asking") || !strings.Contains(c.Fix, "a2p2 install codex") {
+	c, ok := codexApprovalCheck(o)
+	if !ok || c.OK || !strings.Contains(c.Info, "earlier a2p2 install") || !strings.Contains(c.Fix, "a2p2 install codex") {
 		t.Fatalf("doctor on the old line: %+v", c)
 	}
 	o.DryRun = true
@@ -303,42 +290,19 @@ func TestCodexReinstallRemovesTheApprovalEarlierVersionsAddedUnasked(t *testing.
 	if b, _ := os.ReadFile(path); strings.Contains(string(b), "approval") {
 		t.Fatalf("the old approval survived a reinstall:\n%s", b)
 	}
-	if c := codexApprovalCheck(o); !c.OK {
+	if c, ok := codexApprovalCheck(o); ok {
 		t.Fatalf("doctor after reinstall: %+v", c)
 	}
 }
 
-// F48: the dry run says which tools would run without a prompt.
+// F48: the dry run says a2p2 approves none, and how to by hand.
 func TestCodexDryRunShowsTheApprovalChoice(t *testing.T) {
 	o, _ := setup(t)
 	o.Run = fakeCLI(o.HomeDir)
 	o.DryRun = true
 	rep, err := Install("codex", o)
-	if err != nil || !strings.Contains(rep, "a2p2 approves none") {
+	if err != nil || !strings.Contains(rep, "a2p2 approves none") || !strings.Contains(rep, `default_tools_approval_mode = "approve"`) {
 		t.Fatalf("%v %s", err, rep)
-	}
-	o.ApproveTools = true
-	rep, err = Install("codex", o)
-	if err != nil || !strings.Contains(rep, "tool approval: would let every a2p2 tool, send, reply, ack and ask_human included") {
-		t.Fatalf("%v %s", err, rep)
-	}
-	// Elsewhere the flag changes nothing, and says so.
-	rep, err = Install("claude", o)
-	if err != nil || !strings.Contains(rep, "--approve-tools has no effect for claude") {
-		t.Fatalf("%v %s", err, rep)
-	}
-}
-
-// Doctor names approvals a2p2 did not write: the person's own server-wide
-// line and tools approved one by one.
-func TestDoctorReportsCodexApprovalsThePersonWrote(t *testing.T) {
-	o, _ := setup(t)
-	path, _ := codexConfig(o)
-	writeFile(t, path, codexTable+"\ncommand = \"/opt/a2p2\"\ndefault_tools_approval_mode = \"approve\"\ntools.inbox.approval_mode = \"approve\"\n"+
-		"[mcp_servers.a2p2.tools.send]\napproval_mode = \"approve\" # mine\n[mcp_servers.other.tools.ack]\napproval_mode = \"approve\"\n")
-	c := codexApprovalCheck(o)
-	if !c.OK || !strings.Contains(c.Info, "not written by a2p2") || !strings.Contains(c.Info, "one by one in "+path+": inbox, send") {
-		t.Fatalf("%+v", c)
 	}
 }
 
@@ -348,7 +312,6 @@ func TestDoctorReportsCodexApprovalsThePersonWrote(t *testing.T) {
 // gives the text back unchanged.
 func TestCodexEditsLeaveTextThatLooksLikeTheTableAlone(t *testing.T) {
 	o, _ := setup(t)
-	o.ApproveTools = true
 	path, _ := codexConfig(o)
 	// A Codex CLI that edits its own table only: the real one is last.
 	o.Run = func(cli string, args ...string) error {
@@ -373,14 +336,14 @@ func TestCodexEditsLeaveTextThatLooksLikeTheTableAlone(t *testing.T) {
 	if file, had, prior, _ := cliEntry("codex", o); had || prior != "" {
 		t.Fatalf("text recorded as the prior entry of %s: %q", file, prior)
 	}
-	if c := codexApprovalCheck(o); !c.OK || strings.Contains(c.Info, "runs without a prompt") {
+	if c, ok := codexApprovalCheck(o); ok {
 		t.Fatalf("text read as an approval: %+v", c)
 	}
 	if _, err := Install("codex", o); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(path)
-	if !strings.HasPrefix(string(b), mine) || !strings.Contains(string(b)[len(mine):], codexTable+"\n"+codexApproval+"\n") {
+	if !strings.HasPrefix(string(b), mine) || !strings.Contains(string(b)[len(mine):], codexTable+"\n") || strings.Contains(string(b)[len(mine):], "approval") {
 		t.Fatalf("install wrote into the text or missed the table:\n%s", b)
 	}
 	if _, err := Uninstall("codex", o); err != nil {
@@ -535,7 +498,7 @@ func TestCodexApprovalFollowsCodexHome(t *testing.T) {
 	}
 	path := filepath.Join(dir, "config.toml")
 	writeFile(t, path, codexTable+"\ncommand = \"/opt/a2p2\"\n"+codexApprovalUnasked+"\n")
-	if c := codexApprovalCheck(o); c.OK || !strings.Contains(c.Info, path) {
+	if c, ok := codexApprovalCheck(o); !ok || !strings.Contains(c.Info, path) {
 		t.Fatalf("doctor read another file: %+v", c)
 	}
 	if rep, err := setCodexApproval(o); err != nil || !strings.Contains(strings.Join(rep, "\n"), "removed the tool approval") {
@@ -561,20 +524,18 @@ func TestCodexInstallRemovesTheOldApprovalWhenTheCLIFails(t *testing.T) {
 		t.Fatalf("the old approval survived a failed add:\n%s", b)
 	}
 	r.fail["mcp add"] = false
-	o.ApproveTools = true
 	if _, err := Install("codex", o); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(path); strings.Count(string(b), codexApproval) != 1 || strings.Contains(string(b), codexApprovalUnasked+"\n") {
+	if b, _ := os.ReadFile(path); strings.Contains(string(b), "approval") {
 		t.Fatalf("retry:\n%s", b)
 	}
 }
 
-// --approve-tools changes config.toml in one write, and keeps an edit
+// Removing an approval changes config.toml in one write, and keeps an edit
 // another program made to the file while a2p2 was changing it.
 func TestCodexApprovalEditKeepsAConcurrentEdit(t *testing.T) {
 	o, _ := setup(t)
-	o.ApproveTools = true
 	path, _ := codexConfig(o)
 	writeFile(t, path, codexTable+"\ncommand = \"/opt/a2p2\"\n"+codexApprovalUnasked+"\n")
 	var writes int
@@ -589,26 +550,8 @@ func TestCodexApprovalEditKeepsAConcurrentEdit(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(path)
-	if writes != 2 || !strings.Contains(string(b), "[profiles.mine]") || strings.Count(string(b), codexApproval) != 1 ||
-		strings.Contains(string(b), codexApprovalUnasked+"\n") {
+	if writes != 2 || !strings.Contains(string(b), "[profiles.mine]") || strings.Contains(string(b), "approval") {
 		t.Fatalf("after %d tries:\n%s", writes, b)
-	}
-}
-
-// The person's own default_tools_approval_mode stays, and --approve-tools
-// adds no second one, which would make config.toml invalid.
-func TestCodexApproveToolsAddsNoDuplicateKey(t *testing.T) {
-	o, _ := setup(t)
-	o.ApproveTools = true
-	path, _ := codexConfig(o)
-	mine := codexTable + "\ncommand = \"/opt/a2p2\"\ndefault_tools_approval_mode = \"prompt\"\n"
-	writeFile(t, path, mine)
-	rep, err := setCodexApproval(o)
-	if err != nil || !strings.Contains(strings.Join(rep, "\n"), "a2p2 added nothing") {
-		t.Fatalf("%v %q", err, rep)
-	}
-	if b, _ := os.ReadFile(path); string(b) != mine {
-		t.Fatalf("config.toml changed:\n%s", b)
 	}
 }
 
@@ -624,7 +567,7 @@ func TestCodexEditsReadValidTOMLRight(t *testing.T) {
 	if found, cmd, _ := registered("codex", o); !found || cmd != "/opt/a2p2" {
 		t.Fatalf("registered: %v %q", found, cmd)
 	}
-	if c := codexApprovalCheck(o); c.OK || !strings.Contains(c.Info, "without asking") {
+	if c, ok := codexApprovalCheck(o); !ok || !strings.Contains(c.Info, "earlier a2p2 install") {
 		t.Fatalf("doctor missed the old approval: %+v", c)
 	}
 	if _, table := codexTables(string(must(os.ReadFile(path)))); !strings.Contains(table, "command") || strings.Contains(table, "approval") {
@@ -636,13 +579,6 @@ func TestCodexEditsReadValidTOMLRight(t *testing.T) {
 	b := string(must(os.ReadFile(path)))
 	if !strings.HasSuffix(b, other) || strings.Count(b, codexApprovalUnasked) != 1 {
 		t.Fatalf("revoke missed a2p2's line or took another table's:\n%s", b)
-	}
-	o.ApproveTools = true
-	if _, err := setCodexApproval(o); err != nil {
-		t.Fatal(err)
-	}
-	if b := string(must(os.ReadFile(path))); !strings.Contains(b, "# a2p2\n"+codexApproval+"\ncommand") {
-		t.Fatalf("approval not under the commented header:\n%s", b)
 	}
 }
 

@@ -124,9 +124,6 @@ func (a fileAdapter) install(name string, o Options) (string, error) {
 	if o.OnStop {
 		rep = append(rep, "--on-stop has no effect for "+name+": a2p2 installs no hook there")
 	}
-	if o.ApproveTools {
-		rep = append(rep, "--approve-tools has no effect for "+name+": a2p2 approves no tools there")
-	}
 	return strings.Join(append(rep, a.notes...), "\n"), nil
 }
 
