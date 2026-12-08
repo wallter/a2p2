@@ -391,10 +391,19 @@ class Cluster:
         self.write_routes(nm)
         if nm in self.down or nm in self.paused:
             return None
-        rc, out, err = self.exec(nm, ["/usr/local/bin/chaos-routes.sh"], timeout=20)
-        if rc != 0:
-            return False
-        return self.routes_now(nm) == {self.ip[o] for o in self.blackhole[nm]}
+        # On a loaded machine a docker exec can fail or time out without the
+        # routes being wrong: try three times, and log why each try failed.
+        want = {self.ip[o] for o in self.blackhole[nm]}
+        for attempt in range(3):
+            if attempt:
+                time.sleep(2)
+            rc, out, err = self.exec(nm, ["/usr/local/bin/chaos-routes.sh"], timeout=30)
+            got = self.routes_now(nm)
+            if got == want:
+                return True
+            self.log("routes on %s not applied (try %d): rc %s, %s; want %s, have %s" % (
+                nm, attempt + 1, rc, (err or out or "").strip()[-200:], sorted(want), got))
+        return False
 
     def routes_now(self, nm):
         rc, out, _ = self.exec(nm, ["ip", "route"], timeout=20)
@@ -1684,16 +1693,28 @@ def run_hub(o, cl, log):
         receivers = [nm for nm in first if nm != sender]
         rec["receivers"] = receivers
 
+        def lists_file(e):
+            return e.get("id") == mid and any(f.get("sha384") == sha for f in e.get("files") or [])
+
         def shown_with_file(nm):
             # An inbox can show the message before its file list arrives
-            # (files_pending); the agent reads again and is shown the list.
-            return any(e.get("id") == mid and any(f.get("sha384") == sha for f in e.get("files") or [])
-                       for e in list(book.drains.get(nm, [])))
+            # (files_pending), and does not show it again once the list is
+            # here: the agent then reads its thread, which marks nothing.
+            if any(lists_file(e) for e in list(book.drains.get(nm, []))):
+                return True
+            if not any(e.get("id") == mid for e in list(book.drains.get(nm, []))):
+                return False
+            rc, res, _ = cl.a2p2(nm, "inbox", "--json", "--as", AGENT, "--room", ROOM, "--thread", mid, timeout=30)
+            return rc == 0 and any(lists_file(e) for e in (res or {}).get("entries") or [])
 
         deadline = now() + 90
-        while now() < deadline and not all(shown_with_file(nm) for nm in receivers):
-            time.sleep(0.5)
-        rec["shown"] = {nm: shown_with_file(nm) for nm in receivers}
+        shown = {}
+        while now() < deadline and len(shown) < len(receivers):
+            for nm in receivers:
+                if nm not in shown and shown_with_file(nm):
+                    shown[nm] = True
+            time.sleep(1)
+        rec["shown"] = {nm: shown.get(nm, False) for nm in receivers}
         # The hub is killed, every receiver's agent asks for the file while
         # it is down, and the hub is started: the fetches must finish
         # through it once it is back.
