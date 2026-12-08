@@ -50,12 +50,16 @@ implement it.
   by one. If two machines are never online at the same time, a third
   member has to carry the messages between them
   ([recipe](recipes/always-on-member.md)).
-- Networks that inspect TLS block a2p2 across their boundary: a2p2
-  refuses a connection whose certificate was re-signed on the way.
-  Machines inside the same network are not affected. 0.5.0 has the server
-  half of an inspectable link (plain HTTP that an ingress or proxy wraps
-  in HTTPS, readable there; loopback only unless set otherwise); the client half is not in it, so a
-  member behind such a network needs a path that is not inspected.
+- Networks that inspect TLS block a2p2's pinned connections across their
+  boundary: a2p2 refuses a connection whose certificate was re-signed on
+  the way. Machines inside the same network are not affected. Two opt-in
+  paths exist, both a person's decision at a terminal. A member behind an
+  HTTP proxy that you name connects through it (`a2p2 net on --outbound-only
+  --proxy`). A member behind a network that inspects TLS, or a host whose
+  front end ends TLS, can use an inspectable link with
+  `--link` or `--link-only`: ordinary HTTPS that the network's operator can
+  read, with every message still signed by its sender's machine key. See
+  [Networks that inspect TLS or need a proxy](#networks-that-inspect-tls-or-need-a-proxy).
 - A signature is 4,723 bytes, so every message is larger on disk and on
   the wire than in 0.4.0.
 - Messages hold up to about 16 KiB of text. A message can also
@@ -333,7 +337,8 @@ reachable member in each room (see [A hub for laptops](#a-hub-for-laptops)).
    value (64 hex characters) to A's person over a channel both people trust.
    **For people: short codes.** If B already knows A, A can run
    `a2p2 invite design-review --short` instead. It prints a
-   six-character code, valid 10 minutes. If B's `config.json` names A
+   six-character code, valid 10 minutes; A must listen, and B must
+   already pin A. If B's `config.json` names A
    as its `introducer`, the person on B types `a2p2 join K7Q-4MX`; if
    they only share a room, `a2p2 join K7Q-4MX@HOST:PORT` with A's
    address. The code is resolved over B's pinned connection to A, and
@@ -361,6 +366,31 @@ registered the first time it is used, and a room-wide message sent
 before that is not unread for it; one addressed to it is, while it is
 among that machine's newest messages. An earlier
 room-wide one is read with `a2p2 history --room design-review`.
+
+### Networks that inspect TLS or need a proxy
+
+Both settings go with `--outbound-only`, are shown in full before the
+person types `yes`, and raise a `network` alert for 24 hours. Neither is
+read from the daemon's environment.
+
+- `a2p2 net on --outbound-only --proxy http://host:port` (or `--proxy env`,
+  which reads `HTTPS_PROXY` and `NO_PROXY` from that terminal, or
+  `--proxy none`) sends connections to members through an HTTP proxy with
+  `CONNECT`. The pinned TLS runs inside, so the proxy sees addresses and
+  sizes, not content. Credentials in the URL go to a `proxy-credentials`
+  file only you can read.
+- `a2p2 net on --outbound-only --link` also uses a member's HTTPS address
+  when all its direct addresses fail; `--link-only` uses it alone. Only
+  addresses a person gave are used: one in an invite you accepted, or
+  `link_peers` in `config.json`. The network's operator can read the
+  room's text on this path but cannot forge or change a message. The
+  serving side is `link_listen` in `config.json`.
+- `a2p2 net check --invite --link` sends one `hello` to each HTTPS address
+  in an invite. `a2p2 status` shows each member's transport.
+
+See [DESIGN](docs/DESIGN.md), [PROTOCOL section 11](docs/PROTOCOL.md#11-the-inspectable-link)
+and [SECURITY](SECURITY.md). Short codes (PROTOCOL 5.4) do not work over
+the link.
 
 ### A hub for laptops
 
