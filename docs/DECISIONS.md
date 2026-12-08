@@ -4435,7 +4435,7 @@ must not hide its traffic from a network's own controls: no obfuscation
 and no opaque tunnel inside inspected TLS.
 
 **Decision.** A member can serve, and another can use, an HTTPS path that
-the intermediary can read (PROTOCOL 11, which lands with the link server, unit L3). Bodies are the same JSON as on
+the intermediary can read (PROTOCOL 11). Bodies are the same JSON as on
 the pinned routes. Each request and each response is signed with the
 sender's composite machine key, bound to the receiving machine, the
 request (for a response), a time, a nonce, the server's run and the
@@ -4468,7 +4468,7 @@ invite it saw (D78), or make a machine dial a URL nobody named.
   and header admission, an early-failure budget, a budget per claimed
   current member, a stranger-verification budget early failures cannot
   spend, a global verification budget and a failure budget, then body
-  slots for verified requests (PROTOCOL 11.6, to land with the link server).
+  slots for verified requests (PROTOCOL 11.6).
 - **Replay.** Requests name the server's run, 128 random bits drawn at
   start; a request from before a restart is refused whatever its time.
   Within a run, a nonce is claimed atomically after verification, on a
@@ -4494,16 +4494,20 @@ invite it saw (D78), or make a machine dial a URL nobody named.
 **Where it is specified.** The link URL grammar and its place in invite
 tokens are in PROTOCOL 5.1 and are in force. The envelope, the signed
 request and response, the admission limits and the routes are PROTOCOL 11,
-which is written and committed with the link server and client (units L3
-and L4); until then this entry states the decision and the sections cited
-below are pending.
+committed with the link server (unit L3); the client (unit L4) follows
+it.
 
 **Cost, and why no session.** A v3 composite signature is 4,723 bytes
 (6,300 Base64) and costs about 0.96 ms to make and 0.74 ms to check
 (D75). A round trip carries about 13.5 KB of authentication and costs
-each side about 1.7 ms (the server's own cost: measured when the link server lands (unit L3)). An idle waiting pull is about
-14 KB per room every 25 s, 0.56 KB/s; a peer at the requester budget's
-15 requests a second costs a server about 25 ms of CPU a second. A
+each side about 1.7 ms at those numbers. Measured with
+`BenchmarkILinkRequest` (an arm64 laptop, under load, 300 requests three
+times): verifying a request 0.51 ms, signing its answer 0.54 ms, reading
+the envelope's head and AUTH 0.05 ms, and a whole pull through the
+server, `same` answered, 1.2 ms. An idle waiting pull is 14,117 bytes on
+the wire, request and answer with their HTTP headers (6,962 and 6,883
+bytes of envelope): per room every 25 s, 0.56 KB/s, about 49 MB a day; a peer at the requester budget's
+15 requests a second costs a server about 25 ms of CPU a second (18 ms measured). A
 session with MAC keys would need a key exchange the intermediary cannot
 read, a new cryptographic construction inside inspected traffic, to save
 those bytes; not worth it at this scale, and every message on the link

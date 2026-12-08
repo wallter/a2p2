@@ -260,16 +260,16 @@ type ilinkReq struct {
 	withKey          bool
 }
 
-// ilinkAnswer is a signed answer whose signature, binding and hashes
+// ilinkReply is a signed answer whose signature, binding and hashes
 // were checked.
-type ilinkAnswer struct {
+type ilinkReply struct {
 	auth    core.ILinkResponseAuth
 	body    []byte
 	chunk   []byte
 	release func() // gives back the buffered bytes; idempotent
 }
 
-func (a *ilinkAnswer) done() {
+func (a *ilinkReply) done() {
 	if a != nil && a.release != nil {
 		a.release()
 	}
@@ -286,12 +286,12 @@ func newNonce() (string, error) {
 // attempt sends one request and reads its one answer. hint is set only
 // for an unsigned 401 naming a recovery code; err is then a transport
 // failure too.
-func (c *ILinkClient) attempt(ctx context.Context, q ilinkReq) (ans *ilinkAnswer, hint string, err error) {
+func (c *ILinkClient) attempt(ctx context.Context, q ilinkReq) (ans *ilinkReply, hint string, err error) {
 	lu, err := core.ParseLinkURL(q.url)
 	if err != nil {
 		return nil, "", &ILinkError{URL: q.url, Reason: "not a link URL"}
 	}
-	fail := func(reason string) (*ilinkAnswer, string, error) {
+	fail := func(reason string) (*ilinkReply, string, error) {
 		return nil, "", &ILinkError{URL: q.url, Reason: reason}
 	}
 	nonce, err := newNonce()
@@ -369,8 +369,8 @@ func transportText(err error) string {
 }
 
 // readAnswer applies the client order to one answer.
-func (c *ILinkClient) readAnswer(ctx context.Context, resp *http.Response, q ilinkReq, reqAuth []byte) (*ilinkAnswer, string, error) {
-	fail := func(reason string) (*ilinkAnswer, string, error) {
+func (c *ILinkClient) readAnswer(ctx context.Context, resp *http.Response, q ilinkReq, reqAuth []byte) (*ilinkReply, string, error) {
+	fail := func(reason string) (*ilinkReply, string, error) {
 		return nil, "", &ILinkError{URL: q.url, Reason: reason}
 	}
 	// 1. Headers: identity coding only (DisableCompression leaves any
@@ -437,8 +437,8 @@ func (c *ILinkClient) readAnswer(ctx context.Context, resp *http.Response, q ili
 	if err != nil {
 		return fail("waiting for buffer space: " + err.Error())
 	}
-	ans := &ilinkAnswer{auth: ra, release: release}
-	bad := func(reason string) (*ilinkAnswer, string, error) {
+	ans := &ilinkReply{auth: ra, release: release}
+	bad := func(reason string) (*ilinkReply, string, error) {
 		ans.done()
 		return fail(reason)
 	}
@@ -517,7 +517,7 @@ func clip(s string, n int) string {
 // second hint, a spent recovery or a refused charge end the call as a
 // transport failure. The caller must call done on the answer.
 func (c *ILinkClient) call(ctx context.Context, peer, u, route string, body, chunk []byte, withKey bool,
-	charge func(context.Context) error) (*ilinkAnswer, error) {
+	charge func(context.Context) error) (*ilinkReply, error) {
 	s := c.state(peer, u)
 	sent := 0
 	pay := func() error {

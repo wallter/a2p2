@@ -763,6 +763,9 @@ func status(c *cmd) error {
 		for _, w := range homeWarnings(c.home) {
 			fmt.Println("WARNING  " + node.EscapeDisplay(w))
 		}
+		for _, w := range daemon.LinkListenWarnings(c.home) {
+			fmt.Println("WARNING  " + node.EscapeDisplay(w))
+		}
 		fmt.Println("rooms")
 		// Labels come from the rooms' creators, perhaps on other
 		// machines: escaped, and compared as shown.

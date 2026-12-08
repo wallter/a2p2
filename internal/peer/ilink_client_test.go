@@ -136,7 +136,6 @@ func (s *fileStore) put() node.FilePut {
 	return node.FilePut{Room: tRoom, Msg: tMsg, SHA384: s.sha, Offset: 0, Length: int64(len(s.data)), Total: int64(len(s.data))}
 }
 
-var tMsg = strings.Repeat("7", core.IDHexLen)
 
 func (s *fileStore) serve(_ string, p core.ILinkFileParams, chunk []byte) fakeAnswer {
 	s.mu.Lock()
@@ -599,7 +598,7 @@ func TestILinkRetryAfterHeaderIgnored(t *testing.T) {
 //
 // Requirements: N1
 func TestILinkUnsignedHintsMapToActions(t *testing.T) {
-	defer setVar(&ilinkHelloEvery, 0)()
+	defer swapVar(&ilinkHelloEvery, 0)()
 	t.Run("clock_skew", func(t *testing.T) {
 		c, f, _ := linkPair(t)
 		if _, err := c.Pull(bgCtx, f.node, f.url, opening()); err != nil {
@@ -643,7 +642,7 @@ func TestILinkUnsignedHintsMapToActions(t *testing.T) {
 	})
 }
 
-func setVar[T any](p *T, v T) func() {
+func swapVar[T any](p *T, v T) func() {
 	old := *p
 	*p = v
 	return func() { *p = old }
@@ -655,7 +654,7 @@ func setVar[T any](p *T, v T) func() {
 //
 // Requirements: N1
 func TestILinkOneRecoveryPerCall(t *testing.T) {
-	defer setVar(&ilinkHelloEvery, 0)()
+	defer swapVar(&ilinkHelloEvery, 0)()
 	for _, order := range [][2]string{{hintUnknownKey, hintStaleRun}, {hintStaleRun, hintUnknownKey}, {hintClockSkew, hintClockSkew}} {
 		t.Run(order[0]+"_then_"+order[1], func(t *testing.T) {
 			c, f, _ := linkPair(t)
@@ -695,7 +694,7 @@ func TestILinkOneRecoveryPerCall(t *testing.T) {
 //
 // Requirements: N1
 func TestILinkRetryUsesNewNonce(t *testing.T) {
-	defer setVar(&ilinkHelloEvery, 0)()
+	defer swapVar(&ilinkHelloEvery, 0)()
 	c, f, _ := linkPair(t)
 	if _, err := c.Pull(bgCtx, f.node, f.url, opening()); err != nil {
 		t.Fatal(err)
@@ -866,7 +865,7 @@ func TestILinkNoLengthResponseCappedWhileStreaming(t *testing.T) {
 //
 // Requirements: N1
 func TestILinkRunAndOffsetPerURL(t *testing.T) {
-	defer setVar(&ilinkHelloEvery, 0)()
+	defer swapVar(&ilinkHelloEvery, 0)()
 	c, f, _ := linkPair(t)
 	a := f.url
 	b := strings.Replace(f.url, "127.0.0.1", "localhost", 1)
@@ -893,7 +892,7 @@ func TestILinkRunAndOffsetPerURL(t *testing.T) {
 //
 // Requirements: N1
 func TestILinkBootstrapHelloUsesUnadjustedClock(t *testing.T) {
-	defer setVar(&ilinkHelloEvery, 0)()
+	defer swapVar(&ilinkHelloEvery, 0)()
 	c, f, _ := linkPair(t)
 	f.skew.Store(int64(30 * time.Minute))
 	if _, err := c.Pull(bgCtx, f.node, f.url, opening()); err != nil {
@@ -1013,9 +1012,9 @@ func TestILinkHoldEstimatePerURLExpires(t *testing.T) {
 //
 // Requirements: N1
 func TestWaitingPullHoldShrinksWhenCut(t *testing.T) {
-	defer setVar(&holdStart, 1500*time.Millisecond)()
-	defer setVar(&holdNear, 200*time.Millisecond)()
-	defer setVar(&holdFloor, 300*time.Millisecond)()
+	defer swapVar(&holdStart, 1500*time.Millisecond)()
+	defer swapVar(&holdNear, 200*time.Millisecond)()
+	defer swapVar(&holdFloor, 300*time.Millisecond)()
 	const cut = 800 * time.Millisecond
 	c, f, _ := linkPair(t)
 	var asked atomic.Int64
