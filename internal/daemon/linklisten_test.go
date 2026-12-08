@@ -118,3 +118,43 @@ func TestLinkListenServesOnlyWhileNetworkingIsOnAndNeedsConsentOffLoopback(t *te
 		}
 	}
 }
+
+// The daemon does not serve link_listen off loopback without
+// link_listen_public, nor with networking outbound; with networking on it
+// serves hello, and a stopped daemon leaves nothing listening.
+//
+// Requirements: N1; PROTOCOL 11.2
+func TestLinkListenRefusedOffLoopbackAndWhenOutboundAndStopsWithTheDaemon(t *testing.T) {
+	addr := freeAddr(t)
+	_, port, _ := net.SplitHostPort(addr)
+	m := newMachineWith(t, "a", func(home string) {
+		if err := SaveConfig(home, Config{Name: "a", UI: "127.0.0.1:0", LinkListen: "0.0.0.0:" + port}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	m.decide(localapi.NetReq{State: node.NetworkOn, Listen: m.ln.ln.Addr().String()})
+	if _, err := linkHello(t, addr, m.node); err == nil {
+		t.Fatal("served off loopback without link_listen_public")
+	}
+
+	addr = freeAddr(t)
+	m2 := newMachineWith(t, "b", func(home string) {
+		if err := SaveConfig(home, Config{Name: "b", UI: "127.0.0.1:0", LinkListen: addr}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	m2.decide(localapi.NetReq{State: node.NetworkOutbound})
+	if _, err := linkHello(t, addr, m2.node); err == nil {
+		t.Fatal("served with networking outbound")
+	}
+	m2.decide(localapi.NetReq{State: node.NetworkOn, Listen: m2.ln.ln.Addr().String()})
+	eventually(t, "the link listener", func() bool {
+		_, err := linkHello(t, addr, m2.node)
+		return err == nil
+	})
+	m2.stop()
+	if c, err := net.DialTimeout("tcp", addr, time.Second); err == nil {
+		c.Close()
+		t.Fatal("still listening after the daemon stopped")
+	}
+}

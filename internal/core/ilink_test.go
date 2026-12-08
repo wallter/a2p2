@@ -347,8 +347,9 @@ func TestILinkAuthStrict(t *testing.T) {
 		"unknown route":           repl(`"pull"`, `"push"`),
 		"route in capitals":       repl(`"pull"`, `"PULL"`),
 		"forbidden ch on pull":    s[:len(s)-1] + `,"ch":"` + emptyHash + `","cl":1}`,
-		"key not hashing to node": s[:len(s)-1] + `,"key":"` + ILinkKey(ilOther.Public()) + `"}`,
 		"key not base64":          s[:len(s)-1] + `,"key":"AAA"}`,
+		"key one character short": s[:len(s)-1] + `,"key":"` + ILinkKey(ilClient.Public())[1:] + `"}`,
+		"key with a newline":      s[:len(s)-1] + `,"key":"` + "\\n" + ILinkKey(ilClient.Public())[2:] + `"}`,
 		"too long":                s[:len(s)-1] + strings.Repeat(" ", ILinkAuthMax-len(s)+1) + "}",
 		"unknown field":           s[:len(s)-1] + `,"x":"y"}`,
 		"field in another case":   s[:len(s)-1] + `,"N":"y"}`,
@@ -378,6 +379,31 @@ func TestILinkAuthStrict(t *testing.T) {
 				t.Errorf("%s: the refusal quotes the input", name)
 			}
 		}
+	}
+
+	// A key of the right Base64 form passes the parse, which never parses
+	// it; ILinkRequestKey parses it once and refuses one not hashing to
+	// node, or bytes that are not a key.
+	withKey := func(k string) ILinkRequestAuth {
+		a, err := ParseILinkRequestAuth([]byte(s[:len(s)-1] + `,"key":"` + k + `"}`))
+		if err != nil {
+			t.Fatalf("key of the right form refused by the parse: %v", err)
+		}
+		return a
+	}
+	if k, err := ILinkRequestKey(withKey(ILinkKey(ilClient.Public()))); err != nil || !k.Equal(ilClient.Public()) {
+		t.Fatalf("the node's own key: %v", err)
+	}
+	for name, k := range map[string]string{
+		"key not hashing to node": ILinkKey(ilOther.Public()),
+		"bytes that are no key":   base64.StdEncoding.EncodeToString(make([]byte, PublicKeySize)),
+	} {
+		if _, err := ILinkRequestKey(withKey(k)); !errors.Is(err, ErrILinkMalformed) || !strings.Contains(err.Error(), "key not node") {
+			t.Errorf("%s: %v, want key not node", name, err)
+		}
+	}
+	if _, err := ILinkRequestKey(ILinkRequestAuth{Node: ilClient.NodeID()}); !errors.Is(err, ErrILinkMalformed) {
+		t.Errorf("no key: %v, want a refusal", err)
 	}
 
 	// SIG of 6,299 and 6,301 characters, and 6,300 that decode to another

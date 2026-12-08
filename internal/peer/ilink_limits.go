@@ -34,9 +34,13 @@ var (
 	// Every verification: 800, 400 a second; at 0.74 ms each (D75's
 	// documented number) that is 0.3 of a core.
 	ilinkVerifyBurst, ilinkVerifyRate = 800.0, 400.0
-	// Failed verifications (as D79): 64, 16 a second; while empty,
-	// strangers are refused before step 7.
-	ilinkFailBurst, ilinkFailRate = 64.0, 16.0
+	// Strangers' failed verifications (as D79): 8, 2 a second, below the
+	// strangers' own budget (16, 4 a second), so a stranger flood of bad
+	// signatures empties it; while empty, strangers are refused before
+	// step 7. Members' failures are not charged: a forged claim of a
+	// member is bounded by that member's budget and cannot lock joiners
+	// out.
+	ilinkFailBurst, ilinkFailRate = 8.0, 2.0
 	// hello answers, one composite signature each (0.46 to 0.96 ms):
 	// 32, 8 a second, under 1 % of a core.
 	ilinkHelloBurst, ilinkHelloRate = 32.0, 8.0
@@ -49,6 +53,10 @@ var (
 	ilinkBodySlots   = 16
 	ilinkBodyPerNode = 2
 	ilinkBodyBytes   = int64(64 << 20)
+	// Of those, strangers together at most 4 slots and 16 MiB, so current
+	// members always keep 12 slots and 48 MiB, whatever strangers stall.
+	ilinkBodyStrangerSlots = 4
+	ilinkBodyStrangerBytes = int64(16 << 20)
 	// Nonce caches: a current member's at most its claimed budget over
 	// the 240 s an entry can live (48 + 24 × 240 = 5,808, rounded up to
 	// 6,144), 262,144 in all; strangers share 8,192 (16 + 4 × 240 =
@@ -100,6 +108,13 @@ func (b *ilinkBucket) take() bool {
 	}
 	b.tokens--
 	return true
+}
+
+// give returns a token taken from a request a later budget refused.
+func (b *ilinkBucket) give() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.tokens = min(b.burst, b.tokens+1)
 }
 
 // empty reports whether no token is there now, spending none.
@@ -154,6 +169,16 @@ func (mb *memberBuckets) take(node string) bool {
 	return b.take()
 }
 
+// give returns a token taken from node's bucket.
+func (mb *memberBuckets) give(node string) {
+	mb.mu.Lock()
+	b := mb.m[node]
+	mb.mu.Unlock()
+	if b != nil {
+		b.give()
+	}
+}
+
 // size is the number of buckets kept (tests).
 func (mb *memberBuckets) size() int {
 	mb.mu.Lock()
@@ -197,30 +222,41 @@ func (g *verifyGate) leave() { <-g.sem }
 // bodySlots admits verified requests to read their BODY (step 9):
 // ilinkBodySlots at once, ilinkBodyPerNode per verified node, and the
 // bytes each may read reserved against ilinkBodyBytes, all before a byte
-// of BODY is read.
+// of BODY is read; strangers together within ilinkBodyStrangerSlots and
+// ilinkBodyStrangerBytes of those.
 type bodySlots struct {
-	mu    sync.Mutex
-	n     int
-	per   map[string]int
-	bytes int64
+	mu     sync.Mutex
+	n      int
+	per    map[string]int
+	bytes  int64
+	sn     int   // strangers' slots
+	sbytes int64 // strangers' bytes
 }
 
 func newBodySlots() *bodySlots { return &bodySlots{per: map[string]int{}} }
 
-// take admits one read of up to bytes for node, or reports false.
-func (s *bodySlots) take(node string, bytes int64) bool {
+// take admits one read of up to bytes for node, a current member or not,
+// or reports false.
+func (s *bodySlots) take(node string, bytes int64, member bool) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.n >= ilinkBodySlots || s.per[node] >= ilinkBodyPerNode || s.bytes+bytes > ilinkBodyBytes {
 		return false
 	}
+	if !member && (s.sn >= ilinkBodyStrangerSlots || s.sbytes+bytes > ilinkBodyStrangerBytes) {
+		return false
+	}
 	s.n++
 	s.per[node]++
 	s.bytes += bytes
+	if !member {
+		s.sn++
+		s.sbytes += bytes
+	}
 	return true
 }
 
-func (s *bodySlots) give(node string, bytes int64) {
+func (s *bodySlots) give(node string, bytes int64, member bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.n--
@@ -228,6 +264,17 @@ func (s *bodySlots) give(node string, bytes int64) {
 	if s.per[node]--; s.per[node] <= 0 {
 		delete(s.per, node)
 	}
+	if !member {
+		s.sn--
+		s.sbytes -= bytes
+	}
+}
+
+// strangers reports the strangers' slots and bytes taken (tests).
+func (s *bodySlots) strangers() (int, int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sn, s.sbytes
 }
 
 // inUse reports the slots and bytes taken (tests).
