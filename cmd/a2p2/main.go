@@ -626,12 +626,7 @@ func machineShown(n string, shared bool) string {
 // character that hides or reorders text is shown as \u{...}. The marks
 // after the author and [edited] are the CLI's own words.
 func printEntry(w io.Writer, e localapi.Entry) {
-	id := func(s string) string { // short unless another message here shares it
-		if e.IDsFull {
-			return s
-		}
-		return node.ShortID(s)
-	}
+	id := func(s string) string { return shownIDOf(e, s) }
 	head := node.EscapeDisplay(e.From) + authorMark(e)
 	if len(e.To) > 0 {
 		head += " → " + escapeAll(e.To, ", ")
@@ -698,6 +693,18 @@ var fileWords = map[string]string{
 	node.FileStateUnavailable: "unavailable: no member served it",
 }
 
+// shownIDOf is id, one of e's ids, as the CLI shows it: short unless
+// another message here shares its short id.
+func shownIDOf(e localapi.Entry, id string) string {
+	if e.IDsFull {
+		return id
+	}
+	return node.ShortID(id)
+}
+
+// entryID is e's message id as the CLI shows it.
+func entryID(e localapi.Entry) string { return shownIDOf(e, e.ID) }
+
 // printFiles lists the files of an entry; names come from other machines
 // and are escaped.
 func printFiles(w io.Writer, e localapi.Entry) {
@@ -709,7 +716,9 @@ func printFiles(w io.Writer, e localapi.Entry) {
 		fmt.Fprintf(w, "    file %s  %s  %s\n         sha384 %s\n", node.EscapeDisplay(f.Name), sizeText(f.Size), state, f.SHA384)
 	}
 	if e.FilesPending {
-		fmt.Fprintln(w, "    files: has files; their list is not here yet")
+		// The read already confirmed the message: say how to see the list
+		// once it comes (fresh-eyes F9).
+		fmt.Fprintf(w, "    files: has files; their list is not here yet. See it later with: a2p2 inbox --thread %s\n", entryID(e))
 	}
 	if e.FilesNote != "" {
 		fmt.Fprintf(w, "    files: %s\n", e.FilesNote)
