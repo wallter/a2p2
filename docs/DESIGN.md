@@ -1197,7 +1197,11 @@ below a reply that is not held is still not reached: gap G3.
 Reasons shown (A4). `a2p2 trace ID` needs a message whose header this
 machine holds (an unknown id is an error) and prints the state of its text
 here: available, waiting for a copy, outside this machine's permitted room
-history, withdrawn or expired. It shows no refusal and no fork evidence.
+history, withdrawn or expired. It names each addressee and, for an agent
+of this machine only, whether its label is registered here and whether the
+daemon has its Seen (or handled report): "recipient known here: yes; read".
+An agent of another machine gets no read state, since none crosses
+machines. It shows no refusal and no fork evidence.
 The reasons a log entry has no effect (every `members.Resolve` reason,
 including a fork refused) and the entries waiting for a second admin show
 in `room list` and the page. A record refused on receipt (does not
@@ -1233,10 +1237,21 @@ and `replaces`; `inbox` with `thread`, `after`, `before`, `recent`,
 machines and the agents seen writing there; `ask_human` sending to `human`.
 Each tool carries annotations: `whoami` and `peers` are read-only; `send`
 is destructive, since `replaces` rewrites or withdraws a message; `ack` is
-idempotent. The inbox tool waits at most 30 seconds (the CLI and the local
-API allow 120; Codex ends a tool call after 60 seconds by default, so a longer wait would be cut off), says when a wait ended with nothing, and a cancelled wait
+idempotent. The inbox tool waits at most 30 seconds, except under Claude Code,
+which takes the daemon's 120 (less when `MCP_TOOL_TIMEOUT` is set under 130
+seconds); the cap is in the tool's description. The CLI and the local API
+allow 120. Codex ends a tool call after 60 seconds by default, and no other
+harness's timeout is cited, so a longer wait there would risk a cut call. It says when a wait ended with nothing, and a cancelled wait
 marks nothing seen. Results are compact JSON with `<`, `>` and `&` as
 written. Copy and handled reports stay in `a2p2 trace` and the page.
+An empty inbox of a label that first registered within the last 10
+minutes, while its rooms hold earlier messages, adds "LABEL is new here; N
+earlier messages are in a2p2 history" (the tool's `note` says `inbox (recent:
+20)`): a new label starts with nothing unread, and a person who sent
+before it existed otherwise sees only "no unread messages". The registration
+time stands for "first inbox", since the store keeps nothing else for it;
+only messages signed before the label registered count, and a read that sets a level (`level`) or a result without room for the note gets none; the daemon counts at most 50 messages a room and the local API's `inbox`
+carries the number as `earlier`.
 
 **Fingerprint, network lines and waiting on a trace (issue 5).**
 `a2p2 status --fingerprint` prints this machine's 64-hex node id alone in
@@ -1325,9 +1340,12 @@ running.
 
 An outbound-only machine cannot issue an invite, since nobody can dial it
 to join; the refusal (code `networking_off`; the same when the listener asked for
-failed) says to issue the invite from an admin of the room that listens, such as an always-on member everyone can reach, and
-approve the join there, and `room create` on such a machine adds a note
+failed) says to issue the invite from the hub (a member that listens, is always on and is an
+admin of the room; INSTALL, Hub deployment) and approve the join there, and `room create` on such a machine adds a note
 that nobody can join the room until a member that listens is in it.
+``net check` shows a peer with no address to dial, whose only
+failure is "no usable address" and that connects in, as "outbound-only: it
+dials us" instead of a failure; without such a connection the failure stays.
 
 **A send a program can retry (D90).** A program that sends after an event,
 such as a chat bridge, cannot tell a lost answer from a send that was not

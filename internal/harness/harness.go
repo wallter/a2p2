@@ -684,6 +684,11 @@ func Doctor(o Options) []Check {
 			hook.Info = "hook in " + h.path + " points at a different a2p2 binary: " + found
 		default:
 			hook.OK, hook.Info, hook.Fix = true, "unread-notice hook installed in "+h.path, ""
+			if name == "codex" {
+				// Codex runs a new hook only after /hooks approval; nothing
+				// a2p2 can read says whether that happened.
+				hook.Info += "; approve it in /hooks (Codex runs it only then; doctor cannot check that)"
+			}
 		}
 		switch {
 		case regErr != nil:

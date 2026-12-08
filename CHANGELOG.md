@@ -142,6 +142,43 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - `make clean` also removes `.chaos`, `.prerelease`, `.bench-net` and
   `.model-sweep`; the bare `make bench` is removed.
 
+### Surface follow-ups
+
+- MCP `inbox` waits up to 120 seconds under Claude Code (observed: a 125
+  second tool call finishes there), still 30 under Codex and every harness
+  whose tool timeout is not cited; `MCP_TOOL_TIMEOUT` lowers the Claude cap.
+  The cap is stated in the tool description, which lost "check between
+  steps." to stay inside the 4,000-byte budget (fresh-eyes F6).
+- `a2p2 ack ID "note"` says that ack takes no note and points to
+  `send --reply-to ID TEXT`; the other bare `usage:` refusals of extra or
+  missing arguments (`status`, `trace`, `confirm`, `join`, `fetch`, `send`)
+  say what the argument is (F16).
+- `-h` of a command starts with its arguments and one line of purpose, then
+  the flags; `install -h` and `uninstall -h` list the harness names. A
+  command named like an MCP tool (`whoami`, `peers`, `ask_human`, `reply`)
+  answers with the CLI's way to do the same (F8).
+- `a2p2 doctor` for Codex says "unread-notice hook installed in FILE; approve
+  it in /hooks (Codex runs it only then; doctor cannot check that)" instead of
+  a bare ok. Doctor still cannot read Codex's trust state (F1).
+- An agent label that registered in the last 10 minutes and finds its inbox
+  empty while its rooms hold earlier messages is told: "bob is new here; N
+  earlier messages are in a2p2 history" (CLI), or the same with `inbox
+  (recent: 20)` in the MCP result's `note`. No store data says "first inbox of
+  this label" without a new table, so the registration time stands for it
+  (`NewLabelWindow`); the note can come more than once in the window. The
+  local API's `inbox` answer gains `earlier` (F4).
+- `a2p2 trace` lists the addressees (`to`) with "recipient known here:
+  yes/no" and, for agents of this machine, "read" once the daemon has their
+  Seen or handled report; other machines' agents get no read state. The local
+  API's `trace` gains `to` (F3).
+- `net check` shows a peer that has nothing to dial and connects
+  in as "outbound-only: it dials us (last ...)" (net check only, where the daemon
+  observed the peer connecting in), not as "failing since ...: pinned:
+  peer: no usable address". The refusal of an invite on an outbound-only
+  machine names the hub (a member that listens, always on, an admin of the
+  room; INSTALL, Hub deployment). The next-retry line for a down hub is not
+  done (F10).
+
 ## [0.6.0] - 2026-12-08
 
 Fixes and small additions from the open issues (5, 6, 7 and 8), and a

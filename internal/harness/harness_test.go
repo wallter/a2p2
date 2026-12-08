@@ -676,3 +676,30 @@ func TestHookSendsItsSessionNameSoSessionsSharingADirectoryAreTold(t *testing.T)
 		t.Fatalf("another session's label was shown a count: %q", got)
 	}
 }
+
+// F1: an installed Codex hook is not a trusted one. Doctor says to approve
+// it in /hooks and claims no trust, and the other harnesses' lines do not
+// carry that advice.
+func TestDoctorForCodexSaysTheHookIsInstalledAndMustBeApprovedInHooks(t *testing.T) {
+	o, _ := setup(t)
+	o.LookPath = func(f string) (string, error) {
+		if f != "claude" && f != "codex" {
+			return "", errors.New("no")
+		}
+		return f, nil
+	}
+	o.Run = fakeCLI(o.HomeDir)
+	Install("claude", o)
+	Install("codex", o)
+	seen := map[string]string{}
+	for _, c := range Doctor(o) {
+		seen[c.Name] = c.Info
+	}
+	if got := seen["codex hook"]; !strings.Contains(got, "unread-notice hook installed in") || !strings.Contains(got, "approve it in /hooks") ||
+		strings.Contains(got, "trusted") {
+		t.Errorf("codex hook line: %q", got)
+	}
+	if got := seen["claude hook"]; strings.Contains(got, "/hooks") {
+		t.Errorf("claude hook line: %q", got)
+	}
+}

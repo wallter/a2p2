@@ -302,8 +302,8 @@ func (s *Surface) dialsOnly() bool {
 
 // InviteOutboundText is the refusal of an invite on a machine that only
 // dials out, and the way out of it.
-const InviteOutboundText = "this machine only dials out, so no one can reach it to join; issue the invite from a member " +
-	"that listens and is an admin of the room, such as an always-on member everyone can reach, and approve the join there"
+const InviteOutboundText = "this machine only dials out, so no one can reach it to join; issue the invite from the hub: " +
+	"a member that listens, is always on, and is an admin of the room (docs/INSTALL.md, Hub deployment), and approve the join there"
 
 // RoomOutboundNote is said beside a room created on a machine that only
 // dials out.
@@ -1276,8 +1276,82 @@ func (s *Surface) rooms(ctx context.Context) ([]store.LogRoom, error) {
 // leaves out gets no receipt and is counted in More; the next read offers
 // it again. With o.Level it first sets that level, once the page as it
 // will be at that level fits o.MaxBytes; a read refused for its budget
-// changes nothing.
+// changes nothing. An empty answer for a label registered NewLabelWindow ago
+// or less says, in Earlier, how many messages the room held before (F4).
 func (s *Surface) Inbox(ctx context.Context, agent, room string, o InboxOpts) (InboxView, error) {
+	v, err := s.inboxRead(ctx, agent, room, o)
+	if err == nil && len(v.Entries) == 0 && v.More == 0 && o.Level == "" {
+		v.Earlier = s.earlierMessages(ctx, agent, room)
+	}
+	return v, err
+}
+
+// NewLabelWindow is how long after its first registration an agent label
+// with an empty inbox is told that earlier messages exist (F4). No store
+// data says "this label's first inbox" (an empty read leaves no trace and a
+// new table is not worth it), so the registration time stands for it.
+const NewLabelWindow = 10 * time.Minute
+
+// MaxEarlier is the most earlier messages counted per room.
+const MaxEarlier = 50
+
+// earlierMessages is how many messages (at most MaxEarlier per room) the
+// room, or every room, holds for an agent registered within NewLabelWindow;
+// 0 for any other agent or when none. It marks nothing and is best effort.
+func (s *Surface) earlierMessages(ctx context.Context, agent, room string) int {
+	label, err := s.label(agent)
+	if err != nil {
+		return 0
+	}
+	agents, err := s.m.st.Agents(ctx)
+	if err != nil {
+		return 0
+	}
+	fresh := false
+	var first time.Time
+	for _, a := range agents {
+		if a.Label == label && s.m.now().Sub(a.FirstSeen) <= NewLabelWindow {
+			fresh, first = true, a.FirstSeen
+		}
+	}
+	if !fresh {
+		return 0
+	}
+	var ids []string
+	if room != "" {
+		ids = []string{room}
+	} else if rs, err := s.rooms(ctx); err == nil {
+		for _, r := range rs {
+			ids = append(ids, r.ID)
+		}
+	}
+	n := 0
+	for _, id := range ids {
+		if es, err := s.History(ctx, "", id, "", MaxEarlier); err == nil {
+			for _, e := range es {
+				if !e.Created.After(first) { // held before the label registered
+					n++
+				}
+			}
+		}
+	}
+	return n
+}
+
+// NewHereNote is the sentence for an empty inbox of a new label with
+// earlier messages in the room: history is the command that shows them.
+func NewHereNote(label string, earlier int, history string) string {
+	many := strconv.Itoa(earlier) + " earlier messages are"
+	switch {
+	case earlier >= MaxEarlier:
+		many = strconv.Itoa(earlier) + " or more earlier messages are"
+	case earlier == 1:
+		many = "1 earlier message is"
+	}
+	return EscapeDisplay(label) + " is new here; " + many + " in " + history + "."
+}
+
+func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts) (InboxView, error) {
 	label, err := s.label(agent)
 	if err != nil {
 		return InboxView{}, err
@@ -1762,8 +1836,25 @@ type TraceView struct {
 	IDShared bool
 	Copies   []CopyView
 	Handled  []HandledView
+	// To are the message's addressees, as signed. Nothing about another
+	// machine's agent is known here beyond the address.
+	To []RecipientView
 	// Files are the files of the winning version, with holders' answers.
 	Files []TraceFile
+}
+
+// RecipientView is one addressee of a traced message. Known and Read are
+// only for an agent of this machine (Here): whether its label is
+// registered here, and whether the daemon has the agent's Seen (or its
+// handled report) for the message. An agent of another machine has no
+// read state here, and none is ever sent across machines.
+type RecipientView struct {
+	Agent    string // as entries write it: label@short id
+	Node     string
+	Here     bool
+	IDShared bool
+	Known    bool
+	Read     bool
 }
 
 // CopyView is a machine that showed this one it holds the author's stream
@@ -1821,6 +1912,35 @@ func (s *Surface) Trace(ctx context.Context, id string) (TraceView, error) {
 			return userErr("%s is not a message", id)
 		}
 		t.Reason, author, epoch, seq, label = x.reason, x.author, x.f.Epoch, x.f.Seq, x.f.Agent
+		for _, a := range x.f.To {
+			rv := RecipientView{Agent: a.Agent, Node: a.Node, Here: a.Node == s.m.ID}
+			if rv.Here {
+				known, err := v.rd.Registered(a.Agent)
+				if err != nil {
+					return err
+				}
+				rv.Known = known
+				if known {
+					g, err := v.agent(a.Agent)
+					if err != nil {
+						return err
+					}
+					for _, k := range []string{id} {
+						seen, err := g.confirmed(k)
+						if err != nil {
+							return err
+						}
+						rv.Read = rv.Read || seen
+					}
+					if !rv.Read {
+						if rv.Read, err = v.handledByAgent(id, a.Agent); err != nil {
+							return err
+						}
+					}
+				}
+			}
+			t.To = append(t.To, rv)
+		}
 		hs, err := v.refs(id)
 		if err != nil {
 			return err
@@ -1843,6 +1963,9 @@ func (s *Surface) Trace(ctx context.Context, id string) (TraceView, error) {
 	// The author, each handler and each copy's machine are written as
 	// entries write them, and marked from the full key (D65).
 	keys := append(handlers, author)
+	for _, r := range t.To {
+		keys = append(keys, r.Node)
+	}
 	for _, c := range cs {
 		keys = append(keys, c.Peer)
 	}
@@ -1851,6 +1974,10 @@ func (s *Surface) Trace(ctx context.Context, id string) (TraceView, error) {
 		return TraceView{}, err
 	}
 	t.From, t.FromNode, t.Here, t.IDShared = x.agent(label, author), author, author == s.m.ID, x.shared[author]
+	for i := range t.To {
+		r := &t.To[i]
+		r.Agent, r.IDShared = x.agent(r.Agent, r.Node), x.shared[r.Node]
+	}
 	for i := range t.Handled {
 		h := &t.Handled[i]
 		h.Agent, h.Here, h.IDShared = x.agent(h.Agent, h.Node), h.Node == s.m.ID, x.shared[h.Node]

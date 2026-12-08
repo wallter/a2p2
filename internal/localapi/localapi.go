@@ -276,6 +276,11 @@ type (
 		// until the model passes the token back. Absent from a daemon
 		// before inbox_seen, whose page the shim confirms as returned.
 		SeenToken bool `json:"seen_token,omitempty"`
+		// Earlier: with no entries, a label registered a few minutes ago
+		// and the room holding earlier messages: how many (at most
+		// node.MaxEarlier a room), which the agent never receives
+		// (node.Surface.Inbox, F4). Absent from an older daemon.
+		Earlier int `json:"earlier,omitempty"`
 	}
 	Entries struct {
 		Entries []Entry `json:"entries"`
@@ -384,6 +389,21 @@ type (
 		// Files are the files of the winning version, with what this
 		// machine holds of each and each member's last answer.
 		Files []TraceFile `json:"files,omitempty"`
+		// To: the message's addressees, as signed (F3).
+		To []Recipient `json:"to,omitempty"`
+	}
+	// Recipient is one addressee of a traced message. Known and Read are
+	// there only for an agent of this machine: whether its label is
+	// registered here and whether this daemon has its Seen or handled
+	// report. Another machine's agent has neither: no read state crosses
+	// machines.
+	Recipient struct {
+		Agent           string `json:"agent"`
+		Node            string `json:"node"`
+		FromThisMachine bool   `json:"this_machine"`
+		IDShared        bool   `json:"id_shared,omitempty"`
+		Known           *bool  `json:"known_here,omitempty"`
+		Read            *bool  `json:"read,omitempty"`
 	}
 	TraceFile struct {
 		SHA384  string   `json:"sha384"`
@@ -1121,6 +1141,14 @@ func TraceOf(t node.TraceView) TraceResp {
 	for _, h := range t.Handled {
 		out.Handled = append(out.Handled, Handled{Agent: h.Agent, Node: h.Node, FromThisMachine: h.Here, IDShared: h.IDShared, At: Time(h.At)})
 	}
+	for _, r := range t.To {
+		rc := Recipient{Agent: r.Agent, Node: r.Node, FromThisMachine: r.Here, IDShared: r.IDShared}
+		if r.Here {
+			known, read := r.Known, r.Read
+			rc.Known, rc.Read = &known, &read
+		}
+		out.To = append(out.To, rc)
+	}
 	for _, f := range t.Files {
 		tf := TraceFile{SHA384: f.SHA384, Name: f.Name, Size: f.Size, State: f.State, Holders: []Holder{}}
 		for _, h := range f.Holders {
@@ -1259,7 +1287,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			}
 		}
 		v, err := s.Inbox(ctx, r.Agent, r.Room, o)
-		out := InboxResp{Entries: entriesOf(v.Entries), Waiting: []Wait{}, More: v.More, Levels: roomLevelsOf(v.LevelsSet)}
+		out := InboxResp{Entries: entriesOf(v.Entries), Waiting: []Wait{}, More: v.More, Earlier: v.Earlier, Levels: roomLevelsOf(v.LevelsSet)}
 		if err == nil {
 			out.MaxBytes = r.MaxBytes
 			if r.MaxBytes != 0 {

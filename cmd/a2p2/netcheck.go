@@ -351,7 +351,7 @@ func printNetCheck(nc node.NetCheck) {
 			for _, a := range m.Addrs {
 				fmt.Println("  " + addrLine(a))
 			}
-			for _, l := range peerLinkLines(localapi.TransportOf(m.Transport), m.Links, m.Offered) {
+			for _, l := range peerLinkLines(localapi.TransportOf(m.Transport), m.Links, m.Offered, len(m.Addrs) == 0 && len(m.Links) == 0, connectsInAgo(m.ConnectsIn)) {
 				fmt.Println("    " + l)
 			}
 		}

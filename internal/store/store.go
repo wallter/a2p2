@@ -457,6 +457,8 @@ type Agent struct {
 	Harness  string    `json:"harness"`
 	Cwd      string    `json:"cwd,omitempty"`
 	LastSeen time.Time `json:"last_seen"`
+	// FirstSeen is when the label first registered here (Agents only).
+	FirstSeen time.Time `json:"-"`
 	// LastActive is when a call last named this agent (D77): a tool or a
 	// CLI call made as it. Zero when none was recorded.
 	LastActive time.Time `json:"last_active"`
@@ -494,7 +496,7 @@ func (s *Store) MarkActive(ctx context.Context, id string, now time.Time, every 
 
 // Agents lists local agents, most recently seen first.
 func (s *Store) Agents(ctx context.Context) ([]Agent, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, label, harness, cwd, last_seen_at, last_active_at FROM agents ORDER BY last_seen_at DESC, id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, label, harness, cwd, last_seen_at, last_active_at, first_seen_at FROM agents ORDER BY last_seen_at DESC, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -502,11 +504,11 @@ func (s *Store) Agents(ctx context.Context) ([]Agent, error) {
 	out := []Agent{}
 	for rows.Next() {
 		var a Agent
-		var seen, active int64
-		if err := rows.Scan(&a.ID, &a.Label, &a.Harness, &a.Cwd, &seen, &active); err != nil {
+		var seen, active, first int64
+		if err := rows.Scan(&a.ID, &a.Label, &a.Harness, &a.Cwd, &seen, &active, &first); err != nil {
 			return nil, err
 		}
-		a.LastSeen = fromMS(seen)
+		a.LastSeen, a.FirstSeen = fromMS(seen), fromMS(first)
 		if active > 0 {
 			a.LastActive = fromMS(active)
 		}

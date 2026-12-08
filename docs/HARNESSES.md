@@ -87,6 +87,15 @@ What these runs established, and still holds:
   the thread rule says.
 - **Pi, OpenCode, Hermes.** See [local models](#local-models-opencode-hermes-agent-and-pi).
 
+- **Tool-call time limit and `inbox` `wait_seconds` (2026-12-08).** Claude
+  Code 2.1.339 finished a stdio MCP tool call that took 125 seconds at its
+  default settings (a throwaway server whose only tool sleeps; run with
+  `claude -p --model haiku`), so the shim there takes the daemon's 120
+  seconds (`MCP_TOOL_TIMEOUT`, which its binary names, lowers the cap to 10
+  seconds under it). Codex ends a call at 60 seconds by default, so it keeps
+  30. No timeout is cited for Antigravity, OpenCode, Hermes or Pi: they keep
+  30 until a run shows more. The tool description states the cap.
+
 ## Not yet verified
 
 - Interactive (terminal UI) sessions in any harness.

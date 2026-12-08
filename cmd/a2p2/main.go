@@ -247,7 +247,15 @@ func newCmd(ctx context.Context, name string) *cmd {
 	c.fs.Usage = func() { // only -h reaches here without a message to give
 		if c.flags.msg == "" {
 			c.help = true
-			fmt.Fprintf(&c.helpText, "Usage of %s:\n", name)
+			shown := name
+			if c.sub != "" {
+				shown = c.sub
+			}
+			if head := helpHead(shown); head != "" {
+				fmt.Fprintf(&c.helpText, "%s\n\nFlags:\n", head)
+			} else {
+				fmt.Fprintf(&c.helpText, "Usage of %s:\n", name)
+			}
 			c.fs.SetOutput(&c.helpText) // printed when the command is known
 			c.fs.PrintDefaults()
 		}
@@ -458,10 +466,7 @@ func run(ctx context.Context, name string, args []string) (err error) {
 	case "trace":
 		return traceCmd(c, args)
 	}
-	if name == "reply" {
-		return usagef("unknown command %q; to reply to a message, run a2p2 send --reply-to ID TEXT", name)
-	}
-	return usagef("unknown command %q; run a2p2 help", name)
+	return unknownCommand(name)
 }
 
 // ack reports a message handled, as the acting agent.
@@ -469,8 +474,11 @@ func ack(c *cmd, args []string) error {
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil {
 		return errUsage
 	}
+	if c.fs.NArg() > 1 {
+		return usagef("a2p2 ack ID: ack takes only the message ID and no note; to say something, run a2p2 send --reply-to ID TEXT")
+	}
 	if c.fs.NArg() != 1 {
-		return usagef("a2p2 ack ID")
+		return usagef("a2p2 ack ID: the id of a message you read in inbox; ack reports it handled and takes no note (to say something, run a2p2 send --reply-to ID TEXT)")
 	}
 	me, err := c.who("ack", true)
 	if err != nil {
@@ -829,7 +837,7 @@ func printNetwork(w io.Writer, st localapi.Status) {
 func statusCmd(c *cmd, args []string) error {
 	fp := c.fs.Bool("fingerprint", false, "print only this machine's full fingerprint, to send to the other admin")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil || c.fs.NArg() > 0 {
-		return usagef("a2p2 status [--fingerprint] [--json]")
+		return usagef("a2p2 status takes no arguments, only --fingerprint and --json; it lists rooms, agent IDs and network settings")
 	}
 	if !*fp {
 		return status(c)
@@ -925,7 +933,7 @@ func status(c *cmd) error {
 				if h := heldText(p.Held); h != "" {
 					fmt.Println("    " + h)
 				}
-				for _, l := range peerLinkLines(p.Transport, p.Links, p.Offered) {
+				for _, l := range peerLinkLines(p.Transport, p.Links, p.Offered, len(p.Addrs) == 0 && len(p.Links) == 0, "") {
 					fmt.Println("    " + l)
 				}
 			}
@@ -939,7 +947,7 @@ var traceWatchEvery = time.Second
 func traceCmd(c *cmd, args []string) error {
 	wait := c.fs.Int("wait", 0, "wait up to this many seconds (at most 120) for a new copy report or handled report")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil || c.fs.NArg() != 1 {
-		return usagef("a2p2 trace ID [--wait SECONDS]")
+		return usagef("a2p2 trace ID [--wait SECONDS]: ID is one message id, as inbox and history show it")
 	}
 	if _, err := waitSeconds(*wait); err != nil {
 		return err
@@ -1023,6 +1031,31 @@ var textWords = map[string]string{
 	store.ReasonExpired:     "expired (text is kept 30 days)",
 }
 
+// historyCommand is the command the new-label note names: scoped to the
+// room the inbox read, or asking for one when it read every room.
+func historyCommand(room string) string {
+	if room == "" {
+		return "a2p2 history --room ROOM"
+	}
+	return "a2p2 history --room " + node.EscapeDisplay(room)
+}
+
+// recipientWords says what this machine knows of one addressee: for an
+// agent here, whether its label is registered and whether it read the
+// message; for another machine's agent only that its state is not here.
+func recipientWords(r localapi.Recipient) string {
+	if !r.FromThisMachine || r.Known == nil {
+		return "on another machine (this machine cannot tell whether it read it; see copy and handled reports)"
+	}
+	switch {
+	case !*r.Known:
+		return "recipient known here: no (no agent of that name has registered on this machine)"
+	case r.Read != nil && *r.Read:
+		return "recipient known here: yes; read"
+	}
+	return "recipient known here: yes; not read yet"
+}
+
 func printTrace(w io.Writer, t localapi.TraceResp) {
 	reason := t.Reason
 	if s, ok := textWords[reason]; ok {
@@ -1037,6 +1070,9 @@ func printTrace(w io.Writer, t localapi.TraceResp) {
 		fmt.Fprintf(w, "from     %s%s\n", node.EscapeDisplay(t.From), marks(t.From, t.FromThisMachine, t.IDShared))
 	}
 	fmt.Fprintf(w, "header   %s\ntext     %s\n", header, reason)
+	for _, r := range t.To {
+		fmt.Fprintf(w, "to       %s%s  %s\n", node.EscapeDisplay(r.Agent), marks(r.Agent, r.FromThisMachine, r.IDShared), recipientWords(r))
+	}
 	if len(t.Copies) == 0 {
 		fmt.Fprintln(w, "copy reports: none yet")
 	} else {
@@ -1074,7 +1110,7 @@ func printTrace(w io.Writer, t localapi.TraceResp) {
 func join(c *cmd, args []string) error {
 	noWait := c.fs.Bool("no-wait", false, "do not wait for the admin machine's person")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil || c.fs.NArg() > 1 {
-		return usagef("a2p2 join [TOKEN] [--no-wait]")
+		return usagef("a2p2 join [TOKEN] [--no-wait]: one invite (starting with a2p2:) or one short code, not several")
 	}
 	token := c.fs.Arg(0)
 	if core.LooksLikeShortCode(token) {
@@ -1537,7 +1573,7 @@ func printSendTerms(w io.Writer, q localapi.Request) {
 func confirm(c *cmd, args []string) error {
 	decline := c.fs.Bool("decline", false, "decline instead of approving")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil || c.fs.NArg() > 1 {
-		return usagef("a2p2 confirm [ID] [--decline]")
+		return usagef("a2p2 confirm [ID] [--decline]: one request id at a time; a2p2 confirm alone lists the pending ones")
 	}
 	var qs localapi.RequestsResp
 	if c.fs.NArg() == 0 {
@@ -2013,7 +2049,7 @@ func send(c *cmd, args []string) error {
 		text = strings.TrimRight(string(b), "\n")
 	}
 	if text == "" && *replaces == "" {
-		return usagef("a2p2 send [flags] TEXT (or text on stdin)")
+		return usagef("a2p2 send [flags] TEXT (or text on stdin): the message needs text; --to AGENT names who it is for and --reply-to ID answers a message")
 	}
 	me, err := c.who("send", true)
 	if err != nil {
@@ -2131,7 +2167,7 @@ func fetch(c *cmd, args []string) error {
 	msg := c.fs.String("message", "", "id of the message that lists the file")
 	wait := c.fs.Int("wait", 0, "wait up to this many seconds (at most 120) for the bytes")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil || c.fs.NArg() != 1 {
-		return usagef("a2p2 fetch SHA384 [--room R] [--message ID] [--wait SECONDS]")
+		return usagef("a2p2 fetch SHA384 [--room R] [--message ID] [--wait SECONDS]: SHA384 is the file hash its message lists, one at a time")
 	}
 	waitMS, err := waitSeconds(*wait)
 	if err != nil {
@@ -2239,6 +2275,9 @@ func inbox(c *cmd, args []string) error {
 		}
 		if len(res.Entries) == 0 {
 			buf.WriteString("no unread messages\n")
+			if res.Earlier > 0 {
+				buf.WriteString(node.NewHereNote(strings.SplitN(me, "@", 2)[0], res.Earlier, historyCommand(*roomName)) + "\n")
+			}
 		}
 		for _, e := range res.Entries {
 			printEntry(&buf, e)

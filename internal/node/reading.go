@@ -149,6 +149,10 @@ type InboxView struct {
 	// read left out, by its limit or its byte budget. They stay unread,
 	// with no receipt.
 	More int
+	// Earlier (Surface.Inbox): the messages the room held before a label
+	// registered a few minutes ago, at most MaxEarlier a room, when its
+	// inbox is empty; 0 otherwise.
+	Earlier int
 	// LevelsSet (InboxOpts.Level): the rooms whose level the read set,
 	// with that level.
 	LevelsSet []RoomLevel

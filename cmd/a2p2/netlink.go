@@ -143,7 +143,12 @@ func decisionLines(n localapi.Network) []string {
 // peerLinkLines are status's lines on one peer's transport, reachability
 // and link URLs. Link URLs and failures can come from other machines:
 // escaped.
-func peerLinkLines(t *localapi.Transport, links, offered []string) []string {
+//
+// noAddr: the peer has no address to dial; dialsIn: when it last connected
+// to this machine ("" for never in this run). A peer with no address that
+// does connect in is outbound-only and working: its "no usable address" is
+// not a failure (F10).
+func peerLinkLines(t *localapi.Transport, links, offered []string, noAddr bool, dialsIn string) []string {
 	var out []string
 	if t != nil {
 		s := "transport " + t.Transport
@@ -155,7 +160,10 @@ func peerLinkLines(t *localapi.Transport, links, offered []string) []string {
 		if t.Verified != "" {
 			r = "last verified answer " + clock(t.Verified) + " over " + node.EscapeDisplay(t.VerifiedVia)
 		}
-		if t.Failure != "" {
+		switch {
+		case t.Failure != "" && noAddr && strings.Contains(t.Failure, "no usable address") && dialsIn != "":
+			r += "; outbound-only: it dials us (last " + dialsIn + ")"
+		case t.Failure != "":
 			r += "; failing since " + clock(t.FailedAt) + ": " + node.EscapeDisplay(t.Failure)
 		}
 		out = append(out, r)
@@ -199,4 +207,13 @@ func joinLinks(c *cmd, cl *localapi.Client, token string) bool {
 		"there "+how+", now and later, to join and then to fetch the room. What goes over them is readable by the "+
 		"network's operator, or the platform in front of that machine: room text, membership, keys and addresses.")
 	return ask("Use these HTTPS addresses? Type yes: ") == "yes"
+}
+
+// connectsInAgo is a member's latest connection to this machine as the
+// words peerLinkLines takes, "" when none.
+func connectsInAgo(c *node.ConnectIn) string {
+	if c == nil {
+		return ""
+	}
+	return inAgo(c.AgoS)
 }
