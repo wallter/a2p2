@@ -4592,11 +4592,18 @@ after signing). The memo is in memory only, two generations of 8,192
 keys (under 2 MB at most), and empty at every start, so the stored log is
 still verified in full when it loads.
 
+It qualifies D75's "both halves are always checked": both are checked
+in every full check, and a remembered answer is one an earlier full
+check gave for the same bytes. It serves record and log-entry signatures
+only, which verify only under keys a room's log carries; session proofs,
+certificate bindings, join proofs and link signatures, which a stranger
+can present, are always checked in full and never fill it.
+
 A remembered check costs about 6 µs instead of 650 µs; a miss adds the
 hash and an insert, a few µs. Tests:
 `TestASignatureVerifiedOnceIsRememberedOnlyForTheSameBytes`,
 `TestARecordWithAChangedSignatureIsRefusedAfterItsGoodCopyVerified`,
-`TestTheSignatureMemoIsBounded` (core) and
+`TestTheSignatureMemoIsBounded`, `TestOnlyRecordAndEntrySignaturesAreRemembered` (core) and
 `TestRecordsOfferedBackToTheirAuthorAreNotCheckedInFullAgain` (node).
 
 No dependency, protocol message, tool, command, config key or table.

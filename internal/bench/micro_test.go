@@ -72,13 +72,30 @@ func BenchmarkCompositeSign(b *testing.B) {
 func BenchmarkCompositeVerify(b *testing.B) {
 	k := benchKey()
 	r, _ := core.NewRecord(k, fields(200))
-	h, sig := r.Header(), r.Sig()
+	h := r.Header()
 	pub := k.Public()
+	// Distinct signed messages, so that each check is a full one and not
+	// the memo's (D85); the memo is emptied between batches, untimed.
+	const batch = 64
+	msgs, sigs := make([][]byte, batch), make([][]byte, batch)
+	for i := range batch {
+		msgs[i] = append(h[:len(h):len(h)], byte(i))
+		var err error
+		if sigs[i], err = k.Sign("a2p2 record v3", msgs[i]); err != nil {
+			b.Fatal(err)
+		}
+	}
+	i := 0
 	for b.Loop() {
-		core.ForgetVerified() // the full check, not the memo (D85)
-		if !pub.Verify("a2p2 record v3", h, sig) {
+		if i%batch == 0 {
+			b.StopTimer()
+			core.ForgetVerified()
+			b.StartTimer()
+		}
+		if !pub.Verify("a2p2 record v3", msgs[i%batch], sigs[i%batch]) {
 			b.Fatal("bad")
 		}
+		i++
 	}
 }
 

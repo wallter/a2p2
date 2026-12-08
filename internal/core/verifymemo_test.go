@@ -72,6 +72,28 @@ func TestASignatureVerifiedOnceIsRememberedOnlyForTheSameBytes(t *testing.T) {
 	}
 }
 
+// Signatures of other domains (session proofs, certificate bindings, link
+// and join signatures) are never remembered: a stranger's valid signature
+// takes no place in the memo.
+// Requirements: D85
+func TestOnlyRecordAndEntrySignaturesAreRemembered(t *testing.T) {
+	msg := []byte("a session the memo test signs " + t.Name())
+	sig, err := keyA.Sign("a2p2 session v3", msg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 2 {
+		c, r := checkedBy(func() {
+			if !keyA.Public().Verify("a2p2 session v3", msg, sig) {
+				t.Fatal("a good signature did not verify")
+			}
+		})
+		if c != 1 || r != 0 {
+			t.Fatalf("try %d: %d in full, %d remembered", i+1, c, r)
+		}
+	}
+}
+
 // A record whose header verified once and then comes with its signature
 // changed is still refused: the memo holds the exact bytes, not the id.
 // Requirements: PROTOCOL section 2 G1, D85

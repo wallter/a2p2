@@ -41,10 +41,8 @@ func TestRecordsOfferedBackToTheirAuthorAreNotCheckedInFullAgain(t *testing.T) {
 	if st.Offered != n {
 		t.Fatalf("c should offer a its own %d records on a stale summary: %+v", n, st)
 	}
-	// Without the memo a checks each of the n in full. The counters are
-	// the process's, so a stray goroutine of an earlier test could add a
-	// check; it could not add n/2.
-	if c1-c0 >= n/2 || r1-r0 < n {
+	// Without the memo a checks each of the n in full.
+	if c1-c0 != 0 || r1-r0 < n {
 		t.Fatalf("the offer back cost %d full checks and %d remembered, want none and at least %d", c1-c0, r1-r0, n)
 	}
 }

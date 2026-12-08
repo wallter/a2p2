@@ -225,15 +225,20 @@ func (k *PrivateKey) sign(ctx string, msg []byte) ([]byte, error) {
 
 // verify reports whether sig is p's composite signature of msg under ctx.
 // Both halves are always checked, and both must hold, unless these exact
-// bytes verified under this key before (the memo, verifymemo.go).
+// record or entry bytes verified under this key before (the memo,
+// verifymemo.go).
 func (p *PublicKey) verify(ctx string, msg, sig []byte) bool {
 	if p == nil || len(sig) != SignatureSize || len(ctx) > 255 {
 		return false
 	}
-	key := memoKeyOf(p, ctx, msg, sig)
-	if memoHas(key) {
-		verifyRemembered.Add(1)
-		return true
+	memo := memoDomain(ctx)
+	var key memoKey
+	if memo {
+		key = memoKeyOf(p, ctx, msg, sig)
+		if memoHas(key) {
+			verifyRemembered.Add(1)
+			return true
+		}
 	}
 	verifyChecked.Add(1)
 	m := compositeMessage(ctx, msg)
@@ -247,7 +252,9 @@ func (p *PublicKey) verify(ctx string, msg, sig []byte) bool {
 	if !mlOK || !inRange || !ecOK {
 		return false
 	}
-	memoAdd(key)
+	if memo {
+		memoAdd(key)
+	}
 	return true
 }
 

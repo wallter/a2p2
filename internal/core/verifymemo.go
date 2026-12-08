@@ -6,6 +6,12 @@ package core
 // and the same record can come from two peers. Each copy was checked in
 // full, about a millisecond of ML-DSA-87 and P-384 work each time.
 //
+// It serves record and log-entry signatures only (memoDomain): those
+// verify only under keys a room's log carries (a create entry under its
+// own, from a join this machine starts), so what fills it comes from
+// rooms this machine is in or joins. Session proofs, certificate bindings, join proofs and link
+// signatures are each checked once and always in full.
+//
 // The memo remembers only successes, keyed by SHA-384 over the domain,
 // the signer's whole public key, the message and the signature, so a hit
 // means these exact bytes verified under this exact key before. Anything
@@ -42,6 +48,9 @@ func VerifyCounts() (checked, remembered int64) {
 	return verifyChecked.Load(), verifyRemembered.Load()
 }
 
+// memoDomain says whether signatures of domain ctx are remembered.
+func memoDomain(ctx string) bool { return ctx == recordDomain || ctx == entryDomain }
+
 func memoKeyOf(p *PublicKey, ctx string, msg, sig []byte) memoKey {
 	h := sha512.New384()
 	var n [8]byte
@@ -68,6 +77,14 @@ func memoHas(k memoKey) bool {
 func memoAdd(k memoKey) {
 	verifyMemo.mu.Lock()
 	defer verifyMemo.mu.Unlock()
+	// Two goroutines can check the same bytes at once: the second adds
+	// nothing, and must not start a generation.
+	if _, ok := verifyMemo.cur[k]; ok {
+		return
+	}
+	if _, ok := verifyMemo.prev[k]; ok {
+		return
+	}
 	if verifyMemo.cur == nil || len(verifyMemo.cur) >= verifyMemoSize {
 		verifyMemo.prev, verifyMemo.cur = verifyMemo.cur, map[memoKey]struct{}{}
 	}
