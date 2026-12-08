@@ -140,12 +140,6 @@ func (r *Rooms) Propose(ctx context.Context, room string, c Change) (store.Reque
 	return r.propose(ctx, room, c, false)
 }
 
-// proposeAny is Propose without the invite rule, for tests that admit
-// machines without running the join exchange. Nothing else calls it.
-func (r *Rooms) proposeAny(ctx context.Context, room string, c Change) (store.Request, error) {
-	return r.propose(ctx, room, c, true)
-}
-
 func (r *Rooms) propose(ctx context.Context, room string, c Change, admit bool) (store.Request, error) {
 	c, err := checkChange(c)
 	if err != nil {

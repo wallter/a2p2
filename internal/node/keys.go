@@ -45,32 +45,6 @@ func (r *Rooms) keysOf(rl *roomLog, extra ...*core.Entry) core.Keys {
 	return ks.Lookup
 }
 
-// maxLearned bounds the keys given to LearnKey; past it a new key is
-// not kept. Nothing a peer sends reaches LearnKey (D78): a joiner's key is
-// kept with the invite it opened (store.Invite.BoundPub), one per invite.
-// A variable so tests can lower it.
-var maxLearned = 4096
-
-// LearnKey keeps a composite key for the node id it hashes to (PROTOCOL
-// section 3, keys), for a grant this machine may sign for a machine it
-// has seen in no log and no invite: tests, and tools that admit without
-// the join exchange. The set is never emptied; once full, new keys are
-// refused and the key must come through an invite.
-func (r *Rooms) LearnKey(k *core.PublicKey) {
-	if k == nil {
-		return
-	}
-	r.lmu.Lock()
-	defer r.lmu.Unlock()
-	if r.learned == nil {
-		r.learned = core.KeySet{}
-	}
-	if len(r.learned) >= maxLearned && r.learned[k.NodeID()] == nil {
-		return
-	}
-	r.learned.Add(k)
-}
-
 // invitedKey is the key of request q's target as the invite that raised q
 // stored it: the key the joiner proved when it opened and accepted the
 // invite, kept in the same transaction as the accept, so it survives a
@@ -89,7 +63,8 @@ func (r *Rooms) invitedKey(ctx context.Context, q store.Request) *core.PublicKey
 
 // keyFor is the key of q's target for a grant this machine signs: from
 // the room's log, the entries signed before it under the same approval,
-// the invite that raised q, or LearnKey; nil if none.
+// or the invite that raised q; nil if none. Tests that admit without the
+// join exchange add their keys through testKey.
 func (r *Rooms) keyFor(ctx context.Context, rl *roomLog, q store.Request, before []*core.VerifiedEntry) *core.PublicKey {
 	node := q.Node
 	if k := r.keysOf(rl)(node); k != nil {
@@ -103,9 +78,10 @@ func (r *Rooms) keyFor(ctx context.Context, rl *roomLog, q store.Request, before
 	if k := r.invitedKey(ctx, q); k != nil {
 		return k
 	}
-	r.lmu.Lock()
-	defer r.lmu.Unlock()
-	return r.learned[node]
+	if r.testKey != nil {
+		return r.testKey(node)
+	}
+	return nil
 }
 
 // retainedKeys is the key set of the log a decided batch leaves: this

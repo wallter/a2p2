@@ -16,7 +16,6 @@ package node
 // the member cache, so nothing is deleted for it.
 
 import (
-	"context"
 	"slices"
 	"time"
 
@@ -24,40 +23,6 @@ import (
 	"github.com/wallter/a2p2/internal/members"
 	"github.com/wallter/a2p2/internal/store"
 )
-
-// ReceiveRecord places a verified record received from another machine
-// (step 5 calls it for pages and offers) under the membership rules, in one
-// transaction: refused with store.OutcomeAuthorNotAdmitted if its author
-// was never admitted here; otherwise placed as store.PutRecord places it,
-// with its text kept only within this machine's permission. Storing one of
-// this machine's frontier heads re-decides the text held of that author
-// and seeds cursors. gen, if not zero, must be the room's generation.
-// Whether the peer it came from is a member now is the caller's check
-// (step 5).
-func (r *Rooms) ReceiveRecord(ctx context.Context, gen int64, rec *core.VerifiedRecord) (store.Outcome, error) {
-	if rec == nil || rec.ID() == "" {
-		return "", store.ErrUnverified
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	f := rec.Fields()
-	rl, err := r.room(f.Room)
-	if err != nil {
-		return "", err
-	}
-	if gen != 0 && gen != rl.gen {
-		return "", ErrStaleGeneration
-	}
-	plan := r.recordPlan(rl.st, rl.lookup(nil), rec, r.m.now())
-	if plan == nil {
-		return store.OutcomeAuthorNotAdmitted, nil
-	}
-	out, err := r.m.st.PutRecordPlanned(ctx, rec, gen, plan)
-	if err == nil {
-		r.m.wakes.touch(f.Room)
-	}
-	return out, err
-}
 
 // recordPlan is ReceiveRecord's decision for rec under membership st (look
 // finds its entries): nil if rec's author was never admitted; otherwise

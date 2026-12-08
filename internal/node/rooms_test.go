@@ -123,9 +123,6 @@ func (n *lnode) pull(room string, from *lnode) []EntryResult {
 func (n *lnode) propose(room string, c Change) store.Request {
 	n.t.Helper()
 	n.tick()
-	if k := testKeys(c.Target); k != nil {
-		n.r.LearnKey(k) // what the target's join connection would have proved
-	}
 	q, err := proposeAnyKnown(n.r, context.Background(), room, c) // admits without the join exchange: test only
 	if err != nil {
 		n.t.Fatalf("%s propose %+v: %v", n.name, c, err)

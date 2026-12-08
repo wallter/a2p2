@@ -39,8 +39,8 @@ func TestJoinAcceptedThenAdminRestartsBeforeApprovalStillSignsTheGrant(t *testin
 	heard := len(jn.raw)
 	jn.mu.Unlock()
 	a.restart()
-	if len(a.r.learned) != 0 {
-		t.Fatal("the restarted admin learned a key")
+	if a.r.testKey != nil {
+		t.Fatal("the restarted admin has a key from outside a log or an invite")
 	}
 	q := a.onlyRequest(room)
 	a.confirm(q.ID) // signs the add: the key came from the invite
@@ -115,8 +115,8 @@ func TestJoinCapturedProofCannotBeReplayedByAnotherKeyAndAWrongSecretIsRefused(t
 	if k, err := core.ParsePublicKey(inv.BoundPub); err != nil || k.NodeID() != b.id {
 		t.Fatalf("the key kept with the invite: %v", err)
 	}
-	if len(a.r.learned) != 0 {
-		t.Fatalf("%d keys learned from join requests", len(a.r.learned))
+	if a.r.testKey != nil {
+		t.Fatal("the admin has a key from outside a log or an invite")
 	}
 }
 
@@ -177,7 +177,7 @@ func TestJoinSecretNeverAppearsInAnyRequestBody(t *testing.T) {
 
 // Refused join traffic retains nothing, and a flood cannot push out a
 // pending joiner's key (D78, review F8): after b accepts, more distinct
-// keys than the learned-key set holds send opens naming no invite, a wrong proof, or b's own proof; every one is
+// keys send opens naming no invite, a wrong proof, or b's own proof; every one is
 // refused, no key is kept, and the admin still signs b's grant with the key stored with b's invite.
 //
 // Requirements: T3
@@ -196,14 +196,10 @@ func TestJoinFloodOfRefusedRequestsKeepsNoKeyAndDoesNotEvictAPendingJoiner(t *te
 	s := NewJoinServer(a.r)
 	ctx := context.Background()
 	captured := []byte(`{"v":3,"op":"accept",` + cred(tok, b.id) + `,"name":"b","terms":"` + strings.Repeat("0", 96) + `"}`)
-	// Distinct valid keys, more than the learned-key set holds (lowered
-	// here: making thousands of ML-DSA keys under the race detector takes
-	// minutes), each of which a peer layer that learned every join
-	// connection's key would have added.
-	saved := maxLearned
-	maxLearned = 24
-	t.Cleanup(func() { maxLearned = saved })
-	n := 3 * (maxLearned + 4)
+	// Distinct valid keys, each of which a peer layer that learned every
+	// join connection's key would have kept (a few dozen: making ML-DSA
+	// keys under the race detector is slow).
+	n := 84
 	for i := 0; i < n; i++ {
 		k := newTestKey().Public()
 		var body []byte
@@ -224,8 +220,8 @@ func TestJoinFloodOfRefusedRequestsKeepsNoKeyAndDoesNotEvictAPendingJoiner(t *te
 			t.Fatalf("flood request %d: %d %s", i, rp.Status, rp.Body)
 		}
 	}
-	if len(a.r.learned) != 0 {
-		t.Fatalf("%d keys kept from refused requests", len(a.r.learned))
+	if a.r.testKey != nil {
+		t.Fatal("the admin has a key from outside a log or an invite")
 	}
 	inv, err := a.st.GetInvite(ctx, secretHash(other.Secret))
 	if err != nil || inv.BoundKey != "" || len(inv.BoundPub) != 0 {
