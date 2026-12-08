@@ -1,5 +1,5 @@
 > If you were asked to install or use a2p2, not to change its code, follow
-> [llms.txt](llms.txt) (or the [README](README.md)).
+> [llms.txt](llms.txt) or the README section [If you are an AI agent asked to install a2p2](README.md#if-you-are-an-ai-agent-asked-to-install-a2p2).
 > Do not build from source unless you were asked to. The rest of this file is
 > for people and agents who change a2p2.
 
