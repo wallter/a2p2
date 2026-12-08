@@ -5,10 +5,9 @@ never online together. One machine that is usually on, the hub, listens
 where everyone can reach it and carries messages. Laptops only connect
 out (`a2p2 net on --outbound-only`) and never dial each other.
 
-This has run as a hub with two outbound-only daemons on one computer over
-loopback, in in-memory network tests, and in `make chaos TOPOLOGY=hub`
-(Docker containers, through kills, splits and restarts). It has not run on
-a real second machine.
+Tested with two outbound-only daemons and a hub on one computer, in
+in-memory network tests and in `make chaos TOPOLOGY=hub` (containers,
+through kills, splits and restarts); not yet on a real second machine.
 
 **The hub's person can read every message, file and member list of every
 room the hub is in**, and so can whoever controls its host: use a machine
@@ -39,21 +38,22 @@ a laptop cannot gain a member. So:
 3. Hub, over SSH: `a2p2 confirm`, comparing the full fingerprint with the
    laptop's (README, two-machine steps). The hub's person approves every join.
 4. Laptop: `a2p2 net check` says whether it reaches the hub.
+5. For people: with `"introducer": "<hub node id>@HOST:7423"` in a laptop's
+   `config.json`, `a2p2 invite team --short` on the hub prints a code such as
+   `K7Q-4MX` (10 minutes, once); the person types `a2p2 join K7Q-4MX`.
 
 ## When something fails
 
-- **Hub restart.** Laptops back off up to five minutes, then deliver. A hub signs nothing after a start until it has
-  caught up from another member, and it dials none of them, so
-  `a2p2 confirm` there refuses (not caught up) until a member pulls from
-  it and the hub then holds every log head that member named. Then
-  approvals work again without an override.
+- **Hub restart.** Laptops back off up to five minutes, then deliver.
+  After a start the hub signs nothing until it has caught up, and it dials
+  no laptop, so `a2p2 confirm` refuses (not caught up) until a member
+  pulls from it and names only heads the hub holds; then it works again.
 - **Hub down.** No message reaches another laptop. With two hubs, both
   members that listen, laptops use whichever answers; both read everything.
 - **Hub restored from a backup.** It knows the room only as of the backup.
   It refuses a laptop admitted since until a pull has brought it the
   missing log, and cannot dial one to ask, so invite that laptop again.
-  Signing before it has caught up may reuse a position it signed, so
-  approve only after pulls; the override is recorded and a pull can still
-  leave it behind.
+  Approve only after pulls: signing before it catches up may reuse a
+  position it signed (the override is recorded).
 - **Disk lost.** A new home is a new key, not a member: back the home up.
   Two laptop admins cannot vote a hub out without a path to each other.

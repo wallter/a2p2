@@ -161,6 +161,15 @@ func joinOp(body []byte) string {
 // routes does not apply here (guard), so keys that never presented a
 // valid proof take no room in it; the join server limits keys that did.
 func joinV3Route(j JoinHandler) http.Handler {
+	return strangerRoute(j.Handle, maxJoinV2Body, func(body []byte) bool { return joinOp(body) == node.JoinPoll })
+}
+
+// strangerRoute serves a route a key the server has not pinned may call
+// (/p/v3/join, /p/v3/short): the source limits of the join exchange, a
+// bounded body, then handle with the key the session proof showed. poll
+// says whether a read body is charged as a poll rather than an open.
+func strangerRoute(handle func(ctx context.Context, key *core.PublicKey, source string, body []byte) node.JoinReply,
+	maxBody int64, poll func(body []byte) bool) http.Handler {
 	lim := newSourceLimit()
 	limited := func(w http.ResponseWriter, wait time.Duration) {
 		w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
@@ -175,11 +184,11 @@ func joinV3Route(j JoinHandler) http.Handler {
 			limited(w, wait)
 			return
 		}
-		if r.ContentLength > maxJoinV2Body {
+		if r.ContentLength > maxBody {
 			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": node.CodeTooLarge})
 			return
 		}
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxJoinV2Body))
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
 		if err != nil {
 			var tooBig *http.MaxBytesError
 			if errors.As(err, &tooBig) {
@@ -189,13 +198,13 @@ func joinV3Route(j JoinHandler) http.Handler {
 			}
 			return
 		}
-		if ok, wait := lim.allow(source, joinOp(body) == node.JoinPoll); !ok {
+		if ok, wait := lim.allow(source, poll(body)); !ok {
 			limited(w, wait)
 			return
 		}
 		// The key this connection's session proof showed, never the
 		// certificate's word alone: nil without a finished proof.
-		rp := j.Handle(r.Context(), requestKey(r), source, body)
+		rp := handle(r.Context(), requestKey(r), source, body)
 		w.Header().Set("Content-Type", "application/json")
 		if rp.RetryAfter > 0 {
 			w.Header().Set("Retry-After", strconv.Itoa(int((rp.RetryAfter+time.Second-1)/time.Second)))
@@ -231,6 +240,11 @@ func NewJoinClient(id *Identity) *JoinClient {
 // Join tries addrs in order. A key check that fails stops it at once:
 // that address got a TLS handshake and nothing else.
 func (c *JoinClient) Join(ctx context.Context, addrs []string, check func(string) error, body []byte) (node.JoinReply, error) {
+	return c.post(ctx, pathJoinV3, addrs, check, body)
+}
+
+// post sends body to path at the first of addrs that answers, as Join.
+func (c *JoinClient) post(ctx context.Context, path string, addrs []string, check func(string) error, body []byte) (node.JoinReply, error) {
 	if c.err != nil {
 		return node.JoinReply{}, c.err
 	}
@@ -285,7 +299,7 @@ func (c *JoinClient) Join(ctx context.Context, addrs []string, check func(string
 		hc := &http.Client{Transport: tr, CheckRedirect: func(*http.Request, []*http.Request) error {
 			return errors.New("peer: redirects are not followed")
 		}}
-		u := url.URL{Scheme: "https", Host: addr, Path: pathJoinV3}
+		u := url.URL{Scheme: "https", Host: addr, Path: path}
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(body))
 		if err != nil {
 			continue

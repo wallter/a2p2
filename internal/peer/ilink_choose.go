@@ -87,9 +87,10 @@ type Chooser struct {
 }
 
 var (
-	_ node.PullTransport = (*Chooser)(nil)
-	_ node.FileTransport = (*Chooser)(nil)
-	_ node.JoinTransport = (*Chooser)(nil)
+	_ node.PullTransport  = (*Chooser)(nil)
+	_ node.FileTransport  = (*Chooser)(nil)
+	_ node.JoinTransport  = (*Chooser)(nil)
+	_ node.ShortTransport = (*Chooser)(nil)
 )
 
 // reach is what the Chooser saw of one peer.
@@ -324,6 +325,26 @@ func WithJoinServer(ctx context.Context, server string) context.Context {
 // ErrLinkJoinNoServer: a link URL to join through, without the admin
 // machine's node id.
 var ErrLinkJoinNoServer = errors.New("peer: a join over a link URL needs the admin machine's node id")
+
+// ErrShortNeedsPinned: a short code is resolved over pinned mutual TLS
+// only (PROTOCOL 5.4); a link URL has no short route.
+var ErrShortNeedsPinned = errors.New("peer: a short code is resolved only at a host:port address over pinned TLS, not over an HTTPS link; use the full invite")
+
+// Resolve is node.ShortTransport's: the pinned addresses of addrs only,
+// through the proxy when one is set. A machine that uses only link URLs
+// (--link-only) cannot resolve a short code.
+func (c *Chooser) Resolve(ctx context.Context, addrs []string, check func(string) error, body []byte) (node.JoinReply, error) {
+	var pinned []string
+	for _, a := range addrs {
+		if !core.IsLinkURL(a) {
+			pinned = append(pinned, a)
+		}
+	}
+	if c.o.LinkOnly || len(pinned) == 0 {
+		return node.JoinReply{}, ErrShortNeedsPinned
+	}
+	return c.joins.Resolve(ctx, pinned, check, body)
+}
 
 // Join is node.JoinTransport's: addrs by kind. Link only: the link URLs
 // alone. Otherwise the pinned addresses first, then, with the link

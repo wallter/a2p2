@@ -331,6 +331,15 @@ reachable member in each room (see [A hub for laptops](#a-hub-for-laptops)).
    role and history, and types `yes`. While it waits, run
    `a2p2 status --json` in another terminal on B. Send the full `node`
    value (64 hex characters) to A's person over a channel both people trust.
+   **For people: short codes.** If B already knows A, A can run
+   `a2p2 invite design-review --short` instead. It prints a
+   six-character code, valid 10 minutes. If B's `config.json` names A
+   as its `introducer`, the person on B types `a2p2 join K7Q-4MX`; if
+   they only share a room, `a2p2 join K7Q-4MX@HOST:PORT` with A's
+   address. The code is resolved over B's pinned connection to A, and
+   the join then goes on as below. `a2p2 invite --cancel CODE`
+   stops a code at once. See the
+   [always-on member recipe](recipes/always-on-member.md).
 3. On A, a person runs `a2p2 confirm` and compares the request's full
    fingerprint with B's `node` value, ignoring spaces. If they match,
    run `a2p2 confirm ID` with the ID listed for that request and type

@@ -55,6 +55,27 @@ type Config struct {
 	// LinkListenPublic allows a link_listen address that is not loopback:
 	// room text then crosses that network in plain HTTP, and status warns.
 	LinkListenPublic bool `json:"link_listen_public,omitempty"`
+	// Introducer is "<node id>@host:port": the machine a2p2 join CODE
+	// resolves short codes at (DESIGN 7), usually an always-on member.
+	// Its node id is pinned from here, so the joiner never dials an
+	// unpinned machine with a code. Absent: codes need CODE@host of a
+	// machine this one already knows.
+	Introducer string `json:"introducer,omitempty"`
+}
+
+// ParseIntroducer splits config.json's introducer, "<node id>@host:port",
+// into the node id and its address; the reason it gives never holds a
+// value from the file.
+func ParseIntroducer(s string) (nodeID, addr string, err error) {
+	const want = "introducer must be \"<node id>@host:port\": the full node id of the machine (a2p2 status on it), then its address"
+	id, a, ok := strings.Cut(strings.TrimSpace(s), "@")
+	if !ok || !core.ValidNode(id) {
+		return "", "", fmt.Errorf("%s; the node id is not one (fix \"introducer\" in config.json)", want)
+	}
+	if !core.ValidAddr(a) {
+		return "", "", fmt.Errorf("%s; the address is not host:port (fix \"introducer\" in config.json)", want)
+	}
+	return id, a, nil
 }
 
 const (
@@ -340,6 +361,11 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 	}
 	if err := CheckUIAddr(uiAddr); err != nil {
 		return err
+	}
+	if cfg.Introducer != "" {
+		if _, _, err := ParseIntroducer(cfg.Introducer); err != nil {
+			return err
+		}
 	}
 	umask(0o077) // everything the daemon creates is private to this user
 	id, err := peer.LoadIdentity(home)
@@ -640,6 +666,11 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		o.Exchange(x)
 	}
 	joiner := node.NewJoiner(rooms, chooser, node.JoinerOpts{Name: r.cfg.Name, Addrs: addrs})
+	if r.cfg.Introducer != "" { // checked at start (RunWith)
+		if id, addr, err := ParseIntroducer(r.cfg.Introducer); err == nil {
+			joiner.SetIntroducer(id, []string{addr})
+		}
+	}
 	if peerLn != nil {
 		reach = node.NewReacher(pulls, node.ReachOpts{Members: rooms.OtherMembers, Book: book,
 			Addrs: func() []string { return addrs }, Candidates: func() []string { return mappedAddr(keeper) }})
@@ -903,6 +934,15 @@ func (h peerHandler) Handle(ctx context.Context, key *core.PublicKey, source str
 	}
 	defer h.g.leave()
 	return h.JoinServer.Handle(ctx, key, source, body)
+}
+
+// HandleShort serves /p/v3/short (peer.ShortHandler) inside the gate.
+func (h peerHandler) HandleShort(ctx context.Context, key *core.PublicKey, source string, body []byte) node.JoinReply {
+	if !h.g.enter() {
+		return node.JoinReply{Status: http.StatusServiceUnavailable, RetryAfter: node.JoinRetry}
+	}
+	defer h.g.leave()
+	return h.JoinServer.HandleShort(ctx, key, source, body)
 }
 
 // Connect returns a client for the daemon of home, starting the daemon in the

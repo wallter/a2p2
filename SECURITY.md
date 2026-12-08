@@ -526,7 +526,10 @@ daemon and the CLI make these connections and no others:
   pulls and file transfers, pinned to each member's key, at the addresses
   members give that pass the rule under "A member of your rooms". When
   you preview and accept an invite, a2p2 connects to the addresses in the
-  invite you pasted, before the machine is a member. A member can also
+  invite you pasted, before the machine is a member. `a2p2 join CODE`
+  first connects to the introducer named in `config.json`, or to the
+  `host[:port]` typed after the code, only if this machine already knows
+  that machine's key, and sends the code there over pinned TLS. A member can also
   ask this machine to connect back to the address the member's own
   request came from, on at most two ports and by the same rule, for a TLS
   handshake and no request.

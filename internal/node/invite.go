@@ -98,12 +98,26 @@ type Invitation struct {
 func (r *Rooms) Invite(ctx context.Context, room, role string, history bool, addrs []string) (Invitation, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	rl, err := r.room(room)
+	inv, text, err := r.draftInvite(room, role, history, addrs)
 	if err != nil {
 		return Invitation{}, err
 	}
+	if err := r.m.st.CreateInvite(ctx, inv); err != nil {
+		return Invitation{}, err
+	}
+	return Invitation{Token: text, Expires: inv.Expires, Room: room, Role: inv.Role, History: history}, nil
+}
+
+// draftInvite checks that this machine may invite to room and makes the
+// invite and its token, with a fresh secret; nothing is stored. r.mu is
+// held.
+func (r *Rooms) draftInvite(room, role string, history bool, addrs []string) (store.Invite, string, error) {
+	rl, err := r.room(room)
+	if err != nil {
+		return store.Invite{}, "", err
+	}
 	if !slices.Contains(rl.st.Admins, r.m.ID) {
-		return Invitation{}, codedErr(ErrorNotAllowed, "only an admin of the room can invite")
+		return store.Invite{}, "", codedErr(ErrorNotAllowed, "only an admin of the room can invite")
 	}
 	switch role {
 	case RoleMember, RoleAdmin:
@@ -113,7 +127,7 @@ func (r *Rooms) Invite(ctx context.Context, room, role string, history bool, add
 			role = RoleAdmin
 		}
 	default:
-		return Invitation{}, userErr("role is member or admin")
+		return store.Invite{}, "", userErr("role is member or admin")
 	}
 	fp, _ := core.KeyFingerprint(r.m.ID)
 	tok := core.Token{Fingerprint: fp}
@@ -121,15 +135,11 @@ func (r *Rooms) Invite(ctx context.Context, room, role string, history bool, add
 	r.m.rand(tok.Secret[:])
 	text, err := core.EncodeToken(tok)
 	if err != nil {
-		return Invitation{}, userErr("cannot make the invite: %v", err)
+		return store.Invite{}, "", userErr("cannot make the invite: %v", err)
 	}
 	now := r.m.now()
-	inv := store.Invite{SecretHash: secretHash(tok.Secret), Secret: hex.EncodeToString(tok.Secret[:]), Room: room,
-		Role: role, History: history, Created: now, Expires: now.Add(JoinInviteTTL)}
-	if err := r.m.st.CreateInvite(ctx, inv); err != nil {
-		return Invitation{}, err
-	}
-	return Invitation{Token: text, Expires: inv.Expires, Room: room, Role: role, History: history}, nil
+	return store.Invite{SecretHash: secretHash(tok.Secret), Secret: hex.EncodeToString(tok.Secret[:]), Room: room,
+		Role: role, History: history, Created: now, Expires: now.Add(JoinInviteTTL)}, text, nil
 }
 
 // secretHash is how both sides name an invite: hex SHA-384 of the secret.

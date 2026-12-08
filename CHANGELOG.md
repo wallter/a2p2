@@ -129,6 +129,18 @@ Short invite codes for people are not in this release.
   is reached over its HTTPS address because its direct ones fail; and,
   in every mode, when a member you can dial has gone 10 minutes without a
   verified answer.
+- **Short invite codes for people (D83).** `a2p2 invite ROOM --short`
+  prints a six-character code, valid 10 minutes, for a joiner whose
+  machine already pins this one (a room in common, or the new
+  `introducer` key in `config.json`, `"<node id>@host:port"`). The joiner
+  runs `a2p2 join CODE` or `a2p2 join CODE@host[:port]`; the code is
+  resolved to its invite over pinned mutual TLS (`POST /p/v3/short`,
+  PROTOCOL 5.4) and the join goes on as with a long invite, approved by
+  the admin's person. `a2p2 invite --cancel CODE` kills a code and its
+  invite at once. A machine without the feature is reported as
+  unsupported. CLI only: no agent tool. Schema version 18: four
+  columns on `room_invites` (`code`, `code_expires`, `code_used`,
+  `code_addrs`).
 
 - **`status` shows when each local agent was last active.** A call that
   names an agent (a tool, or the CLI acting as it) records the time, at

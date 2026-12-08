@@ -93,6 +93,9 @@ func hookAt(point string) error {
 // Rooms holds the membership of every room with a log on this machine.
 type Rooms struct {
 	m *Machine
+	// shortDraw, if set (tests), draws short codes instead of m's
+	// randomness.
+	shortDraw func() string
 	// lmu guards learned, the keys given to LearnKey (tests and tools; no peer).
 	lmu     sync.Mutex
 	learned core.KeySet

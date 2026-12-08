@@ -131,6 +131,9 @@ type Request struct {
 	// Deadline, for a request an invite raised, is the invite's expiry
 	// (filled by the node; not stored with the request).
 	Deadline time.Time
+	// ShortCode, for a request an invite with a short code raised, is
+	// that code (filled by the node; not stored with the request).
+	ShortCode string
 	// Draft and Terms, for a send with files (kind RequestSendFiles): the
 	// stored SendDraft, as JSON, and the SHA-384 of what the person
 	// approves (PROTOCOL 10.6).

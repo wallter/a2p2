@@ -4571,6 +4571,94 @@ times: TESTING, "The release run".
 **Revisit if** the release run takes more than 20 minutes on an
 unloaded machine, or the hub run is inconclusive more than once in ten.
 
+## D83. Short invite codes for people: a 6-character code resolved at a machine the joiner already pins (2026-12-07)
+
+A long invite is 78 characters plus addresses. An agent pastes it without
+trouble; a person reading it aloud, typing it from a phone or a screen
+share, or following an install guide does not. People are now joining
+rooms run by an always-on member, and the first join is where they give
+up. A short code cannot simply be a shorter token: the token's 256-bit
+fingerprint is what authenticates the admin over a path nobody pinned,
+and its 128-bit secret is what makes offline guessing useless.
+
+**Decision.** A short code is resolved only over pinned mutual TLS to a
+machine the joiner already pins, so it needs to carry neither. Over that
+channel the code works like a one-time password: it is sent to a key the
+joiner holds, inside TLS nobody in the path can read or change (D75), and
+the answer is exactly the long token. The rest is the long token's join,
+with its D78 proof, the joiner's `yes` and the admin's person approving.
+
+- **Where the pin comes from.** A room the joiner shares with the admin;
+  the admin of a join recorded on the joiner; or the new config key
+  `introducer`, `"<node id>@host:port"`, which an install recipe or IT
+  sets to an always-on member's full node id and address. A bad value
+  stops the daemon at start with a message naming the key.
+- **Scope of this version.** The code resolves at the admin itself (a
+  listening admin, or an always-on member that is the room's admin), so
+  no machine is trusted beyond the one that already decides the join; the
+  joiner refuses a token that names another machine. Resolving at a hub
+  on behalf of a laptop admin, where the hub would be trusted to
+  introduce the admin, waits for relayed joins. Pinned listener only:
+  on the inspectable link (D81) the code and the token would be readable.
+- **Server.** In one transaction: charge a global candidate budget (30 a
+  minute, burst 10, its level kept across restarts) before any lookup;
+  find the code among live codes; check its 10 minutes and the invite's
+  30; bind the invite to the requester's TLS-proven key as a first `open`
+  does; mark the code used. A lost answer is given again only to the
+  bound key. At most 16 live codes per machine; a collision draws again,
+  at most 8 times; no two invite rows held share a code.
+- **Cancel.** `a2p2 invite --cancel CODE` revokes the invite and kills
+  the code in one transaction, so a code told to the wrong person dies at
+  once; if it was already used and its request waits for the person,
+  that request fails in the same transaction.
+- **Clock.** Each issue and resolve first retires, durably, every
+  unused code whose life has ended, so a clock set back neither revives
+  codes nor lifts the cap of 16.
+- **Capability.** A machine without the route answers the mux's plain
+  404; a supporting machine's `no_code` always carries a JSON error body,
+  so the joiner reports `short_unsupported` and never confuses the two.
+- **People only.** CLI only, no MCP tool and no page in this version: a
+  person issues a code, reads it out and types it.
+
+**Guessing bound.** A code is 30 bits. The candidate budget allows at
+most 30 × 10 + 10 = 310 candidates in one code's 10 minutes; with at
+most 16 live codes, the chance that some live code is hit in one code's
+life is at most 310 × 16 / 2^30 ≈ 4.6 × 10^-6. With the budget spent
+continuously for a year and 16 codes always live, about 0.23 expected
+hits per machine (30 × 525,600 × 16 / 2^30). These figures assume blind
+uniform guessing and that the budget's level survives a restart, which
+the store keeps. A hit yields a join request that the admin's person
+must still approve, seeing the joiner's name and fingerprint, and the
+genuine joiner is told the code was already used. Each source also has
+the join route's limits (PROTOCOL 5.3), counted separately for this
+route.
+
+**New.** CLI: `--short` and `--cancel` on `invite`, a new top-level
+alias of `room invite`; `join` accepting `CODE[@host[:port]]`. Config
+key `introducer`. Route `POST /p/v3/short` with op `resolve` (PROTOCOL
+5.4; protocol message). Local API calls `room/invite/short`,
+`room/invite/cancel` and `room/join/short`. Error codes
+`short_no_code`, `short_unsupported` and `short_unpinned`; a
+`CODE@host` where two pinned machines share the address is refused
+`short_unpinned` before anything is sent (the introducer wins if it is
+one of them). Migration 18: columns `code`, `code_expires`, `code_used`
+and `code_addrs` (the token's addresses, so the token is rebuilt byte
+for byte) on `room_invites`, with a unique index over `code`; the
+budget's level is a key of the existing `meta` table. No new table, crypto
+or signing domain; the wire version is unchanged, since an old machine
+answers the new route with a 404 the joiner understands.
+
+**Does not do.** Protect a known code: one told to the wrong person or
+read off a screen share is outside the bound; cancel it. Keep fresh
+lookups available: one source can spend the global budget and block
+every code for a while; the long invite stays the fallback. Help first
+contact with no pinned machine at all: that needs a check of the admin's
+key by the people, designed separately and built only if wanted.
+
+**Revisit if** people need a code to a laptop admin through a hub (then
+relayed joins first), the budget is seen spent by strangers in practice,
+or a page for codes is wanted.
+
 ## D84. Releases publish third-party notices and an SBOM (2026-12-08)
 
 The release binaries are static and contain BSD-3-Clause, MIT and (the MCP
