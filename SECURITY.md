@@ -251,8 +251,9 @@ an invite.
   approves, the room label and the names are isolated (Unicode isolates,
   a `bdi` element on the page, their own line in the terminal when they
   hold right-to-left text), so they cannot reorder the words around
-  them. `a2p2 confirm` and the page send the text they showed, and the
-  daemon decides nothing if it changed. A seconding request says that
+  them. Every decision, from `a2p2 confirm`, the page or any local API
+  client, must send the text it showed, and the daemon decides nothing
+  without it or if it changed. A seconding request says that
   the other admin chose the name it carries, shows the name the room
   records, and says when other members have that name. On the page, a
   message that asks the person is drawn apart from requests, says who

@@ -51,7 +51,7 @@ func TestASendWithFilesWaitsForThePersonAndFetchReturnsAPathNotBytes(t *testing.
 		t.Fatalf("requests: %+v %v", qs, err)
 	}
 	var cr localapi.ConfirmResp
-	if err := c.Call(context.Background(), "confirm", localapi.ConfirmReq{ID: w.Request, Approve: true, Terms: qs.Requests[0].Terms}, &cr); err != nil || cr.Effect == "" {
+	if err := c.Call(context.Background(), "confirm", localapi.ConfirmReq{ID: w.Request, Approve: true, Terms: qs.Requests[0].Terms, Text: qs.Requests[0].Text}, &cr); err != nil || cr.Effect == "" {
 		t.Fatalf("confirm: %+v %v", cr, err)
 	}
 	es := parseEntries(t, ok(t, b, "inbox", nil))

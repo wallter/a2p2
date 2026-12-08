@@ -436,10 +436,24 @@ func TestPageApprovesAndDeclinesRequestsNamingExactlyWhatIsApproved(t *testing.T
 	if c, b := admin.do(t, "POST", "/api/confirm", map[string]any{"id": "nope", "approve": true, "text": q.Text}, origin); c != 400 {
 		t.Fatalf("confirm of nothing: %d %s", c, b)
 	}
+	// Without the text shown, neither an approval nor a decline decides.
+	for _, approve := range []bool{true, false} {
+		if c, b := admin.do(t, "POST", "/api/confirm", map[string]any{"id": q.ID, "approve": approve}, origin); c != 400 ||
+			!strings.Contains(string(b), "text") {
+			t.Fatalf("confirm (approve %v) without the text: %d %s", approve, c, b)
+		}
+	}
 	c, b := admin.do(t, "POST", "/api/confirm", map[string]any{"id": q.ID, "approve": true, "text": q.Text}, origin)
 	var cf localapi.ConfirmResp
 	if c != 200 || json.Unmarshal(b, &cf) != nil || cf.State != store.RequestApproved {
 		t.Fatalf("approve: %d %s", c, b)
+	}
+	// Decided, it is no longer waiting: a retry of either decision decides nothing.
+	for _, approve := range []bool{true, false} {
+		if c, b := admin.do(t, "POST", "/api/confirm", map[string]any{"id": q.ID, "approve": approve, "text": q.Text}, origin); c != 400 ||
+			!strings.Contains(string(b), "no such request is waiting") {
+			t.Fatalf("retry (approve %v) after the approval: %d %s", approve, c, b)
+		}
 	}
 	joinRequest(t, admin, other, room.ID, node.RoleMember)
 	q = admin.state(t).Requests[0]

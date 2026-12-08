@@ -360,7 +360,7 @@ func join(t *testing.T, a, j *machine, room string, inv localapi.InviteReq, rest
 	if i < 0 {
 		t.Fatalf("requests = %+v", qs)
 	}
-	cf := call[localapi.ConfirmResp](a, "confirm", localapi.ConfirmReq{ID: qs.Requests[i].ID, Approve: true})
+	cf := call[localapi.ConfirmResp](a, "confirm", localapi.ConfirmReq{ID: qs.Requests[i].ID, Text: qs.Requests[i].Text, Approve: true})
 	if cf.State != store.RequestApproved {
 		t.Fatalf("confirm = %+v", cf)
 	}

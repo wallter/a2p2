@@ -1440,9 +1440,12 @@ it carries was written by the admin who signed the first entry, shows
 the name the room records for the machine, and names other members with
 the name shown, compared without case, up to three by fingerprint and
 the rest counted; the page and `confirm` no longer say the machine chose
-it. Because the text depends on the room's members, the page's approval
-and `a2p2 confirm` carry the text they showed; the daemon refuses a
-decision when it changed and compares it again under the decision lock.
+it. Because the text depends on the room's members, every decision, an
+approval or a decline, from the page, `a2p2 confirm` or any local API
+client, carries the text it showed; the daemon (`Surface.Confirm`)
+refuses one without it, one for a request not waiting (decided already,
+or unknown), and one whose text changed, and compares the text again
+under the decision lock.
 The stored label and entries are not checked or changed: logs signed
 before keep loading. The alert that this machine may have been removed
 from a room, and the CLI's join preview, escape and isolate the room's

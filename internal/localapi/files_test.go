@@ -94,7 +94,7 @@ func (m *filesMachine) approve(t *testing.T, id string) ConfirmResp {
 	t.Helper()
 	for _, q := range call[RequestsResp](t, m.c, "requests", Empty{}).Requests {
 		if q.ID == id {
-			return call[ConfirmResp](t, m.c, "confirm", ConfirmReq{ID: id, Approve: true, Terms: q.Terms})
+			return call[ConfirmResp](t, m.c, "confirm", ConfirmReq{ID: id, Approve: true, Terms: q.Terms, Text: q.Text})
 		}
 	}
 	t.Fatalf("no request %s", id)
@@ -103,13 +103,14 @@ func (m *filesMachine) approve(t *testing.T, id string) ConfirmResp {
 
 // P3, DESIGN 12: an approval of a send with files carries the terms the
 // person was shown; without them, or with others, nothing is sent. A
-// decline needs none.
+// decline needs no terms, but, as every decision, the text shown; once
+// decided, the request is not waiting and a retry decides nothing.
 func TestAnApprovalWithoutTheTermsShownIsRefused(t *testing.T) {
 	m := newFilesMachine(t)
 	w := call[SendFilesResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "x", Files: []string{writeFile(t, "a.txt", "abc")}})
 	q := call[RequestsResp](t, m.c, "requests", Empty{}).Requests[0]
 	for _, terms := range []string{"", strings.Repeat("0", 96), strings.ToUpper(q.Terms)} {
-		err := m.c.Call(context.Background(), "confirm", ConfirmReq{ID: w.Request, Approve: true, Terms: terms}, nil)
+		err := m.c.Call(context.Background(), "confirm", ConfirmReq{ID: w.Request, Approve: true, Terms: terms, Text: q.Text}, nil)
 		if r := RefusalOf(err); r.Code != node.ErrorTermsChanged || r.Retryable {
 			t.Fatalf("terms %q: %+v", terms, r)
 		}
@@ -121,8 +122,19 @@ func TestAnApprovalWithoutTheTermsShownIsRefused(t *testing.T) {
 		t.Fatalf("approve with the terms shown = %+v", c)
 	}
 	w = call[SendFilesResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "y", Files: []string{writeFile(t, "b.txt", "b")}})
-	if c := call[ConfirmResp](t, m.c, "confirm", ConfirmReq{ID: w.Request}); c.State != store.RequestDeclined {
+	text := shownText(t, m.c, w.Request)
+	if r := RefusalOf(m.c.Call(context.Background(), "confirm", ConfirmReq{ID: w.Request}, nil)); r.Code != node.ErrorInvalid {
+		t.Fatalf("decline without the text shown = %+v", r)
+	}
+	if c := call[ConfirmResp](t, m.c, "confirm", ConfirmReq{ID: w.Request, Text: text}); c.State != store.RequestDeclined {
 		t.Fatalf("decline = %+v", c)
+	}
+	// a decided send with files is no longer waiting: a retry decides nothing
+	for _, approve := range []bool{true, false} {
+		err := m.c.Call(context.Background(), "confirm", ConfirmReq{ID: w.Request, Approve: approve, Text: text, Terms: "x"}, nil)
+		if r := RefusalOf(err); r.Code != node.ErrorNotFound {
+			t.Fatalf("approve %v after the decline = %+v", approve, r)
+		}
 	}
 }
 
@@ -158,7 +170,7 @@ func TestASendWithAFileWaitsForThePersonAndTheReaderFetchesIt(t *testing.T) {
 		f.Size != int64(len(body)) || f.SHA384 != sha(body) {
 		t.Fatalf("request file = %+v", f)
 	}
-	c := call[ConfirmResp](t, m.c, "confirm", ConfirmReq{ID: q.ID, Approve: true, Terms: q.Terms})
+	c := call[ConfirmResp](t, m.c, "confirm", ConfirmReq{ID: q.ID, Text: q.Text, Approve: true, Terms: q.Terms})
 	if c.State != store.RequestApproved || c.Effect == "" {
 		t.Fatalf("confirm = %+v", c)
 	}
@@ -229,7 +241,7 @@ func TestADeclinedSendWithAFileTellsTheAgentThatAsked(t *testing.T) {
 	if w.Request != q.ID || len(q.To) != 1 || q.To[0] != m.bob || q.Members != 0 {
 		t.Fatalf("request names its addressee: %+v", q)
 	}
-	if c := call[ConfirmResp](t, m.c, "confirm", ConfirmReq{ID: q.ID}); c.State != store.RequestDeclined {
+	if c := call[ConfirmResp](t, m.c, "confirm", ConfirmReq{ID: q.ID, Text: q.Text}); c.State != store.RequestDeclined {
 		t.Fatalf("decline = %+v", c)
 	}
 	if in := call[InboxResp](t, m.c, "inbox", InboxReq{Agent: m.bob}); len(in.Entries) != 0 {

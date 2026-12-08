@@ -682,7 +682,11 @@ func TestMoreCountsEveryEntryTheReadLeavesUnread(t *testing.T) {
 		if err := json.Unmarshal([]byte(ok(t, a, "send", map[string]any{"text": fmt.Sprint("files ", i), "files": []string{file}})), &w); err != nil {
 			t.Fatal(err)
 		}
-		if err := c.Call(context.Background(), "confirm", localapi.ConfirmReq{ID: w.Request, Approve: false}, nil); err != nil {
+		var qs localapi.RequestsResp
+		if err := c.Call(context.Background(), "requests", localapi.Empty{}, &qs); err != nil || len(qs.Requests) != 1 {
+			t.Fatalf("requests: %+v %v", qs, err)
+		}
+		if err := c.Call(context.Background(), "confirm", localapi.ConfirmReq{ID: w.Request, Approve: false, Text: qs.Requests[0].Text}, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -808,7 +812,7 @@ func TestEntriesWithEveryMarkFitMaxBytesToTheByte(t *testing.T) {
 	if err := c.Call(context.Background(), "requests", localapi.Empty{}, &qs); err != nil || len(qs.Requests) != 1 {
 		t.Fatalf("requests: %+v %v", qs, err)
 	}
-	if err := c.Call(context.Background(), "confirm", localapi.ConfirmReq{ID: w.Request, Approve: true, Terms: qs.Requests[0].Terms}, nil); err != nil {
+	if err := c.Call(context.Background(), "confirm", localapi.ConfirmReq{ID: w.Request, Approve: true, Terms: qs.Requests[0].Terms, Text: qs.Requests[0].Text}, nil); err != nil {
 		t.Fatal(err)
 	}
 	k := unread(t, readers[0])

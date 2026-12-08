@@ -290,9 +290,10 @@ type ConfirmOpts struct {
 	// with the request.
 	NotCaughtUpOK bool
 	// Shown, when set, is the request's text as the person was shown it.
-	// An approval is refused, with nothing signed, unless the text built
-	// now, under the decision lock, is the same: the text names the
-	// room's members, and a pull may have changed them since.
+	// A decision, an approval or a decline, is refused, with nothing
+	// decided, unless the text built now, under the decision lock, is the
+	// same: the text names the room's members, and a pull may have
+	// changed them since. Surface.Confirm always sets it.
 	Shown string
 }
 
@@ -337,7 +338,7 @@ func (r *Rooms) Confirm(ctx context.Context, id string, approve bool, o ConfirmO
 	if q.State != store.RequestPending {
 		return Confirmation{}, &UserError{errNotPendingText, ErrorAlreadyDone}
 	}
-	if approve && o.Shown != "" && q.Kind != store.RequestSendFiles {
+	if o.Shown != "" && q.Kind != store.RequestSendFiles {
 		label := ""
 		if q.Room != "" {
 			lr, err := r.m.st.LogRoom(ctx, q.Room)

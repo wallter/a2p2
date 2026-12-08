@@ -61,7 +61,7 @@ func TestTwoMachinesSharingAShortIDAreMarkedThroughTheLocalAPI(t *testing.T) {
 	if len(qs.Requests) != 1 {
 		t.Fatalf("requests %+v", qs)
 	}
-	call[ConfirmResp](t, a.c, "confirm", ConfirmReq{ID: qs.Requests[0].ID, Approve: true})
+	call[ConfirmResp](t, a.c, "confirm", ConfirmReq{ID: qs.Requests[0].ID, Text: qs.Requests[0].Text, Approve: true})
 	call[AcceptResp](t, b.c, "room/join/accept", AcceptReq{Token: inv.Token, Preview: pv.Preview})
 
 	for name, m := range map[string]*machine{"admin": a, "joiner": b} {

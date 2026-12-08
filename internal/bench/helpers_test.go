@@ -313,18 +313,18 @@ func join(t testing.TB, a, j *proc, room string) {
 	if acc.State != node.JoinStateAccepted {
 		t.Fatalf("accept = %+v", acc)
 	}
-	var qid string
+	var qid, text string
 	eventually(t, "the join request on the admin", func() bool {
 		qs := call[localapi.RequestsResp](t, a.c, "requests", localapi.Empty{})
 		for _, q := range qs.Requests {
 			if q.Node == j.node {
-				qid = q.ID
+				qid, text = q.ID, q.Text
 				return true
 			}
 		}
 		return false
 	})
-	cf := call[localapi.ConfirmResp](t, a.c, "confirm", localapi.ConfirmReq{ID: qid, Approve: true})
+	cf := call[localapi.ConfirmResp](t, a.c, "confirm", localapi.ConfirmReq{ID: qid, Approve: true, Text: text})
 	if cf.State != store.RequestApproved {
 		t.Fatalf("confirm = %+v", cf)
 	}

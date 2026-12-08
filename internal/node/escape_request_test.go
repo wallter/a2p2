@@ -205,8 +205,8 @@ func TestARoomThatMayHaveRemovedThisMachineIsAlertedWithItsLabelEscaped(t *testi
 // F45: the members a request's text names can change between the page
 // showing it and the person's approval. An approval carrying the text
 // shown is compared again under the decision lock: after another machine
-// named like the target joins, the old text is refused and nothing is
-// signed; the new text is approved.
+// named like the target joins, the old text is refused, for an approval
+// and a decline, and nothing is decided; the new text is approved.
 func TestAnApprovalOfARequestWhoseTextChangedSinceItWasShownIsRefused(t *testing.T) {
 	ctx := context.Background()
 	attacker, victim, _, room, q := hostileRoom(t, "ops", "")
@@ -228,8 +228,10 @@ func TestAnApprovalOfARequestWhoseTextChangedSinceItWasShownIsRefused(t *testing
 	if now == shown || !strings.Contains(now, "machine "+Fingerprint(other.id)+" in the room has this name too") {
 		t.Fatalf("text after the join %q (before %q)", now, shown)
 	}
-	if _, err := victim.r.Confirm(ctx, q.ID, true, ConfirmOpts{Shown: shown}); err == nil || err.Error() != RequestChangedText {
-		t.Fatalf("approval with the old text: %v", err)
+	for _, approve := range []bool{true, false} {
+		if _, err := victim.r.Confirm(ctx, q.ID, approve, ConfirmOpts{Shown: shown}); err == nil || err.Error() != RequestChangedText {
+			t.Fatalf("approve %v with the old text: %v", approve, err)
+		}
 	}
 	if got, err := victim.st.GetRequest(ctx, q.ID); err != nil || got.State != store.RequestPending {
 		t.Fatalf("request after the refused approval: %+v %v", got, err)

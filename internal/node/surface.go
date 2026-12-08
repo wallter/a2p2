@@ -510,20 +510,51 @@ func (s *Surface) Leave(ctx context.Context, room string) error {
 // request's current terms (terms_changed), so that what is approved is
 // what was displayed.
 //
-// With shown set, the request's text as the surface showed it, an
-// approval is refused unless the text is still the same when the
-// decision is made (ConfirmOpts.Shown).
+// Every surface decides the same way, an approval or a decline: id must
+// be a request waiting now (Waiting; not_found otherwise, a request
+// decided already included), and shown, the request's text as the person
+// was shown it, must be given and still be the request's text
+// (RequestChangedText otherwise), compared here and again under the
+// decision lock (ConfirmOpts.Shown), so a pull between the page and the
+// decision cannot change what is decided.
 func (s *Surface) Confirm(ctx context.Context, id string, approve, notCaughtUpOK bool, terms, shown string) (Confirmation, error) {
-	if approve && s.r.files != nil {
-		if q, err := s.m.st.GetRequest(ctx, id); err == nil && q.Kind == store.RequestSendFiles {
-			return s.r.files.ApproveSend(ctx, id, terms)
-		}
+	v, err := s.waitingOne(ctx, id)
+	if err != nil {
+		return Confirmation{}, err
+	}
+	if shown == "" {
+		return Confirmation{}, codedErr(ErrorInvalid, ShownTextNeeded)
+	}
+	if v.Text != shown {
+		return Confirmation{}, &UserError{Msg: RequestChangedText}
+	}
+	if approve && v.Kind == store.RequestSendFiles && s.r.files != nil {
+		return s.r.files.ApproveSend(ctx, id, terms)
 	}
 	c, err := s.r.Confirm(ctx, id, approve, ConfirmOpts{NotCaughtUpOK: notCaughtUpOK, Shown: shown})
 	if errors.Is(err, ErrNotCaughtUp) {
 		return Confirmation{ID: id, State: store.RequestFailed, Reason: ReasonNotCaughtUp}, nil
 	}
 	return c, err
+}
+
+// ShownTextNeeded is the refusal of a decision that does not carry the
+// request's text as the person was shown it.
+const ShownTextNeeded = "a decision must carry the request's text as it was shown (its text field); list the requests and decide again"
+
+// waitingOne is request id as Waiting shows it; not_found unless it is
+// waiting now.
+func (s *Surface) waitingOne(ctx context.Context, id string) (RequestView, error) {
+	qs, err := s.r.Requests(ctx)
+	if err != nil {
+		return RequestView{}, err
+	}
+	for _, q := range qs {
+		if q.ID == id {
+			return s.Describe(ctx, q)
+		}
+	}
+	return RequestView{}, codedErr(ErrorNotFound, "no such request is waiting")
 }
 
 // NotCaughtUpWarning is what a surface shows before asking for the
