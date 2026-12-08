@@ -740,7 +740,7 @@ func status(c *cmd) error {
 				fmt.Println("         advertised:", strings.Join(addresses, ", "))
 			}
 		case st.Network.State == "outbound":
-			fmt.Println("network  outbound only, accepts no incoming connections")
+			fmt.Println("network  outbound only, accepts no incoming connections; invite and approve joins from a member that listens")
 		default:
 			fmt.Println("network  off, this machine only. To connect to other machines, run a2p2 net on.")
 		}
@@ -1019,6 +1019,9 @@ func room(c *cmd, args []string) error {
 		var r localapi.Room
 		return c.call("room/create", localapi.RoomReq{Room: rest[1]}, &r, func() {
 			fmt.Printf("created \"%s\" (%s). Invite a machine with: a2p2 room invite %s\n", node.EscapeDisplay(r.Label), r.ID, node.EscapeDisplay(r.Label))
+			if r.Note != "" {
+				fmt.Println("Note: " + r.Note + ".")
+			}
 		})
 	case rest[0] == "invite" && len(rest) == 2:
 		if *member && *admin {

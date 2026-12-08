@@ -624,6 +624,8 @@ type (
 		// MayBeRemoved: every other member has kept refusing this machine
 		// as not a member (node.MaybeRemovedAfter); a display rule only.
 		MayBeRemoved bool `json:"may_be_removed,omitempty"`
+		// Note is a remark beside a room just created (room/create only).
+		Note string `json:"note,omitempty"`
 		// Agents are the agents of members seen writing here, newest
 		// first (status only).
 		Agents []Writer `json:"agents,omitempty"`
@@ -946,7 +948,7 @@ func entriesOf(es []node.Entry) []Entry {
 func RoomOf(r node.RoomInfo) Room {
 	out := Room{ID: r.ID, Label: r.Label, Members: []Member{}, Admins: append([]string{}, r.Admins...), Pending: []Change{},
 		NoEffect: []NoEffect{}, Forks: []Fork{}, Limits: append([]string{}, r.Limits...), Waiting: len(r.Requests),
-		MayBeRemoved: r.MayBeRemoved}
+		MayBeRemoved: r.MayBeRemoved, Note: r.Note}
 	for _, m := range r.Members {
 		out.Members = append(out.Members, Member{Node: m.Node, Name: m.Name, Admin: m.Admin})
 	}

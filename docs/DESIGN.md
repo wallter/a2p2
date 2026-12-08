@@ -1234,6 +1234,12 @@ cannot listen, the daemon runs outbound only and says why. `a2p2 stop` is
 honoured at any time, also while a decision is being applied: waiting
 calls end and held pulls are released before the store closes.
 
+An outbound-only machine cannot issue an invite, since nobody can dial it
+to join; the refusal (code `networking_off`) says to issue the invite from
+a member that listens, such as an always-on member everyone can reach, and
+approve the join there, and `room create` on such a machine adds a note
+that nobody can join the room until a member that listens is in it.
+
 ## 7. Trust changes
 
 **Not modelled: join (T3).** The token holds a secret, the admin key's
