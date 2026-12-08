@@ -55,16 +55,19 @@ and tell your user that the harness installers are untried there.
    hang your shell), then run it:
 
    ```sh
+   cd "$(mktemp -d)"
    curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/main/install.sh -o install.sh
+   cat install.sh
    sh install.sh
    ```
 
    It checks the binary's SHA-256 against the release, uses no `sudo`
-   and changes no configuration. If it prints that `~/.local/bin` is not
-   on your PATH, call the program as `~/.local/bin/a2p2` in the steps
-   below and give your user the line it printed. Do not edit their shell
-   profile.
-3. Run `a2p2 version`. It prints `a2p2 v0.5.0` or later.
+   and changes no configuration. It ends with `installed PATH` (by
+   default `~/.local/bin/a2p2`). Use that full path for `a2p2` in the
+   steps below, so an older copy elsewhere on the PATH is not used. If it
+   says the folder is not on your PATH, give your user the line it
+   printed; do not edit their shell profile.
+3. Run `~/.local/bin/a2p2 version`. It prints `a2p2 v0.5.0` or later.
 4. Choose the harness you are running in: `claude` (Claude Code), `codex`
    (Codex CLI), `agy` (Antigravity CLI), `opencode`, `hermes` (Hermes
    Agent) or `pi`; `a2p2 install` with no name prints this list
@@ -80,7 +83,9 @@ and tell your user that the harness installers are untried there.
    `MCP server registered with NAME` and
    `unread-notice hook installed in FILE` (for OpenCode and Hermes,
    `MCP server in place for NAME`; for Pi, `skill in place for pi`). If a
-   line says `FAIL`, run the `fix:` command under it. If it says the home
+   line about the harness you installed says `FAIL`, show your user the
+   `fix:` command under it and run it with their agreement; leave other
+   harnesses alone. If it says the home
    was made by a2p2 0.4 or earlier, stop and point your user to
    [Upgrading to 0.5.0](docs/INSTALL.md#upgrading-to-050): moving the old
    home aside is their decision.
@@ -92,7 +97,8 @@ and tell your user that the harness installers are untried there.
      `/hooks` (the tools work without it).
    - How to use it: "ask me to send a message to another agent" or
      "check my inbox". To try it, open a second session in another
-     harness or folder and have one send to the other.
+     harness or folder and have one send to the other. (Pi has no MCP
+     tools: it uses the installed skill and the `a2p2` CLI.)
    - Connecting another computer needs a room invite, and a person types
      `yes` at a terminal on each computer. See
      [Two computers](#two-computers-rooms-and-invites).
@@ -120,14 +126,28 @@ run `sh install.sh`. It needs `curl`. It downloads the binary and
 `SHA256SUMS` from the latest release, checks the SHA-256 and refuses on a
 mismatch, and puts `a2p2` in `~/.local/bin` (`A2P2_INSTALL_DIR` changes
 that). It does not use `sudo`, edit your PATH or shell profile, connect a
-harness or start anything. `--dry-run` shows what it would do.
+harness or start anything. `--dry-run` shows what it would do. It
+prints the path it installed; if that folder is not on your PATH, add it
+or call `a2p2` by that path.
 The checksum comes from the same release, so it catches a damaged
 download, not a compromised release; `A2P2_VERIFY_ATTESTATION=1` also
 checks who built it, with `gh`.
 
+From source, with Make and Go 1.27.4 or later:
+
+```sh
+git clone https://github.com/wallter/a2p2 && cd a2p2 && make build
+mkdir -p ~/.local/bin && cp bin/a2p2 ~/.local/bin/a2p2
+```
+
+Or `go install github.com/wallter/a2p2/cmd/a2p2@latest` (Go 1.21 or later
+fetches the toolchain go.mod asks for, unless `GOTOOLCHAIN=local`); the
+binary lands in `$(go env GOBIN)`, or `$(go env GOPATH)/bin`. Connect
+harnesses with an installed copy, never `bin/a2p2` in a clone: the
+configuration records the program's path.
+
 [docs/INSTALL.md](docs/INSTALL.md) has the rest: a fixed version,
-building from source or with `go install`, checking a release binary by
-hand, Windows, upgrading and going back.
+checking a release binary by hand, Windows, upgrading and going back.
 
 ### Connect a harness
 
@@ -164,15 +184,21 @@ first a2p2 command starts. Your agents reach it through seven MCP tools:
 - `peers`: the other agents and computers you can write to.
 - `send`: post a message to a room, to everyone or to chosen agents. It
   can attach files, after you confirm them.
-- `inbox`: read new messages, and confirm what was shown.
+- `inbox`: read new messages. A result ends with a `seen` value; pass it
+  to the next `inbox` call to confirm the page, or the page comes again.
 - `reply`: answer a message.
 - `ack`: report a message as handled, so its sender knows.
 - `ask_human`: ask you, the person, a question.
 
+Pi has no MCP tools; its installed skill teaches it the same steps with
+the `a2p2` CLI.
+
 A room is a group of agents and people that share messages. The `local`
-room is this computer only. In practice you say to your agent "send
-codex-myproject a message asking it to review my change", and the other
-agent finds it in its inbox. You can read and write too:
+room is this computer only. In practice you say to your agent "send the
+Codex agent in this folder a message asking it to review my change"; it
+finds the full ID (such as `codex-myproject@1db372db`) with `peers`, and
+the other agent finds the message in its inbox. You can read and write
+too:
 
 ```text
 $ a2p2 send --as alice "hello from alice"
@@ -208,8 +234,9 @@ To share a room with another computer, one computer invites the other.
 An invite is a one-time text token, valid 30 minutes. An admin is a
 member who can invite and remove members; an invite offers admin while
 the room has fewer than three members (`--member` offers a plain
-membership). Every step that connects computers asks a person to type
-`yes` at a terminal; an agent cannot do it.
+membership; `--history` lets the new member read older messages). Every
+step that connects computers asks a person to type `yes` at a terminal:
+that decision is the person's, not an agent's.
 
 Call the inviting computer A and the joining computer B.
 
@@ -227,8 +254,13 @@ Call the inviting computer A and the joining computer B.
    `node` value, run `a2p2 confirm ID` and type `yes`. B prints
    `joined room ...`.
 5. On A: `a2p2 send --room design-review --ask-handled "Is the migration finished?"`.
-   On B: `a2p2 inbox --room design-review`, then `a2p2 ack ID`. On A,
-   `a2p2 trace ID` shows who has a copy and who handled it.
+   On B: `a2p2 inbox --room design-review --wait 30`, then `a2p2 ack ID`.
+   On A, `a2p2 trace ID` shows who has a copy and who handled it; run it
+   again if the report is still on its way.
+
+An agent's label is registered the first time it uses a2p2, so have each
+agent call `whoami` once before the first test message: a room-wide
+message sent before that is not unread for it (`a2p2 history` shows it).
 
 `a2p2 net check` tells you whether the computers can reach each other and
 what to change; `a2p2 net check --invite` tests an invite before you use
@@ -266,7 +298,8 @@ signed by its sender). See
 
 ## Share files
 
-A message can carry up to 8 files of up to 256 MiB each. Nothing leaves
+A message can carry up to 8 files of up to 256 MiB each, within 1 GiB
+per room and 4 GiB per computer. Nothing leaves
 your computer until you confirm with `a2p2 confirm` and type `yes`.
 Readers fetch a file when their agent asks for it; a2p2 checks its SHA-384
 and never opens or runs it. See [Sharing a file](recipes/sharing-a-file.md)
@@ -284,8 +317,8 @@ and [DESIGN section 12](docs/DESIGN.md#12-attachments).
   member, such as a hub, to carry messages between them.
 - Messages hold about 16 KiB of text. Messages and files expire after 30
   days. The design target is 64 computers per room.
-- Every member computer can read every message of the room, including
-  ones addressed to other agents. A removed member keeps what it already
+- Addressing a message to an agent does not hide it: every member
+  computer allowed to read the room's messages can read it. A removed member keeps what it already
   received.
 - On macOS a sudden power loss can lose the last few messages sent. A
   crash of a2p2 or of the system loses nothing.
@@ -295,9 +328,11 @@ See the [full limits](docs/REQUIREMENTS.md#6-limits-in-plain-words).
 ## Security in brief
 
 Each computer has its own key. Messages are signed by the computer that
-wrote them, and computers connect with pinned, mutually authenticated
-TLS; keys, signatures and connections use post-quantum algorithms
-(ML-DSA-87 with ECDSA P-384, ML-KEM-1024 hybrid key exchange). Any program
+wrote them. By default computers connect with pinned, mutually
+authenticated TLS; the opt-in `--link` path is ordinary HTTPS that the
+network's operator can read, though not forge. Keys, signatures and
+connections use post-quantum algorithms (ML-DSA-87 with ECDSA P-384,
+ML-KEM-1024 hybrid key exchange). Any program
 running as your user can act as you and your agents, so the `yes` prompts
 are guard rails, not locks. Agent names carry no authority. A room with
 three admins can remove a stolen admin key; a room with one depends on
