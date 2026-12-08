@@ -7,7 +7,7 @@ implementation. The design cites these sections as "PROTOCOL n".
 
 - [Conventions](#0-conventions), [record header](#1-record-header), and [receiving a record](#2-receiving-a-record)
 - [Log entry](#3-log-entry), [pull](#4-pull), and [join](#5-join)
-- [MCP tools](#6-mcp-tools-golden-file), [local API and CLI](#7-local-api-and-cli), [schema](#8-schema-migrations-2-to-12), and [golden vectors](#9-golden-vectors)
+- [MCP tools](#6-mcp-tools-golden-file), [local API and CLI](#7-local-api-and-cli), [schema](#8-schema-baseline-18-and-later-migrations), and [golden vectors](#9-golden-vectors)
 - [Attachments](#10-attachments) and [the inspectable link](#11-the-inspectable-link)
 
 ## 0. Conventions
@@ -290,8 +290,7 @@ record whose reference fails has no effect (stored as `bad_reference`; `trace`
 does not print it); a
 reply that fails is shown without a parent.
 
-Codes are counted per peer in `refusals`; nothing is sent back, and no
-command, tool or page shows the counts yet. `trace` shows none of them. A
+Refusals are not counted or stored (since D89 nothing writes `refusals`); nothing is sent back. `trace` shows none of them. A
 second record at a held position (`fork`) is kept in `forks` as evidence;
 `a2p2 status` shows how many positions of a room hold some, not the records.
 
@@ -1578,10 +1577,24 @@ harness instead (DESIGN 7). An empty `--as` is refused. `status --json`
 leaves out `ui`; `ui --print` gives it, at a terminal outside an agent's
 shell or with `--person` (then logged as `unattended` `ui`).
 
-## 8. Schema (migrations 2 to 12)
+## 8. Schema: baseline 18 and later migrations
 
-Migration 13 adds the tables for attachments; they are in
+A new database is made in one step at schema version 18 (`user_version`;
+`application_id` 0x61327033, "a2p3"), the baseline in `store/baseline.go`:
+the schema that homes of a2p2 0.5.0 and 0.6.0 have, compared with homes made
+by those releases by `TestBaselineEqualsAShippedHome` (D89). Never edit the
+baseline; a change is a step appended to `store.migrations`, which holds the
+steps after 18 (none yet). A database below version 18 is refused (a build
+before 0.5.0 made it); one made by 0.4 or earlier is refused as before. The
+"migration N" in the table below names the step that introduced a table or
+column in the releases before the baseline, and is history only. The tables
+for attachments are in
 [section 10.8](#108-where-bytes-live-names-and-schema).
+
+Columns nothing reads any more stay in the baseline, because it is the
+shipped schema: `agents.first_seen_at`, `registrations.at`,
+`rooms.joined_at`, `room_members.seen_at`, and the whole `refusals` table
+(nothing writes it since D89; leaving a room still deletes its rows).
 
 | Table | Columns | Keys |
 |---|---|---|
@@ -1591,7 +1604,7 @@ Migration 13 adds the tables for attachments; they are in
 | `records` | `room`, `id`, `author`, `epoch`, `seq`, `kind`, `ref`, `parent`, `thread`, `agent`, `created`, `hdr`, `sig`, `body` nullable, `reason` (`live`, `expired`, `withdrawn`, `not_admitted`, `missing`), `effect` (`ok`, `bad_reference`, `unresolved`) | unique (`room`,`id`); unique (`room`,`author`,`epoch`,`seq`); (`room`,`ref`); (`room`,`parent`); (`room`,`thread`) |
 | `streams` | `room`, `author`, `epoch`, `contig`, `known`, `known_at`, `known_from` (the peer whose report set `known`; its later report can lower it). A report makes, or takes over from another peer, at most 32 streams per author and peer that hold nothing here, and a stream that holds nothing is deleted when the peer that set `known` stops reporting it, also by leaving its author out of a whole report, unless another peer's last observed detail reports it: then `known` falls back to that report | (`room`,`author`,`epoch`) |
 | `observed` | `room`, `peer`, `author`, `digest`, `detail` json, `at`; the row with an empty `author` holds the peer's last log heads and extra | (`room`,`peer`,`author`) |
-| `refusals` | `room`, `peer`, `reason`, `count`, `last_at` | (`room`,`peer`,`reason`) |
+| `refusals` (never written since D89; rows of earlier homes stay until the room is left) | `room`, `peer`, `reason`, `count`, `last_at` | (`room`,`peer`,`reason`) |
 | `peer_addrs` (migration 8) | `node`, `addr`, `source` (`self`, `peer`), `seen_at`, `failed_at`, `fails`; only for members of a room this machine is in | (`node`,`addr`) |
 | index `records_reading` (migration 12; replaces migration 9's `records_history`) | `records (room, kind, created, author, seq, id)`, for `history` in place order | |
 | `agents` | `id`, `label`, `harness`, `cwd`, `first_seen_at`, `last_seen_at`, `last_active_at` (migration 16, D77: milliseconds, 0 until a registration or a call that names the agent; v0.2's table without `joined_n`, which migration 10 dropped) | `id` |
@@ -1606,24 +1619,15 @@ Migration 13 adds the tables for attachments; they are in
 | `room_invites` (named apart from v0.2's `invites`, which migration 10 dropped) | `secret_hash`, `room`, `role`, `history`, `created_at`, `expires_at`, `bound_key`, `name`, `addrs`, `state` (`issued`, `previewed`, `accepted`, `expired`, `revoked`; signed and declined are read from the request), `request`, `reason`, `shown_member`, `shown_role`, `shown_history` (the terms the last preview showed); migration 17 (D78): `secret` (hex, only while the invite can be opened, cleared at accept, revoke or expiry) and `bound_pub` (the bound key's composite public key, from its TLS handshake) | `secret_hash` |
 | `joins` (joiner side) | `invite` (SHA-384 of the secret), `room`, `label`, `create_id`, `role`, `history`, `member`, `admin` (full key), `addrs`, `gen`, `expires_at`, `state`, `reason`, `created_at`, `updated_at`, `admin_name` (migration 17: the admin machine's name from the preview, display only); written before `accept` is sent and kept afterwards, so an invite is used once | `invite` |
 | `requests` | `id`, `kind`, `not_caught_up` (the person approved although this machine had not checked the room's log with another member since starting), `action` (admit, admit as admin, promote, remove, second, rejoin), `room`, `node`, `name`, `role`, `history`, `created_at`, `state`, `decided_at`, `entries`, `admins` (how many admins the room had when a request that makes an admin was raised; if that has changed at approval the request fails) | `id` |
-| `meta` | `key`, `value`; `v02_removed`: migration 10 removed v0.2 messages or rooms (never set in a version 3 database, which is always new; nothing reads it) | `key` |
+| `meta` | `key`, `value`; empty on a new database (a home of 0.5.0 or 0.6.0 that came from v0.2 may hold `v02_removed`; nothing reads it) | `key` |
 
-Migration 4 adds `observed` and `refusals`, migration 5 `streams.known_from`
-(step 5a); migration 6 `room_invites`, `joins` and `requests.admins`, and
-migration 7 `log.arrival` (a position allocated once per stored entry, from
-the counter `rooms.arrivals`, never reused: the join's paging cursor) and
-`joins.pinned_gen` (step 4b). Migration 2 holds the record tables (step 3a); migration 3 the log tables,
-`rooms.left_at` and requests. Migration 8 adds `peer_addrs` (step 5b) and
-migration 9 the index `records_history`. Migration 10 removes v0.2: it
-first sets `meta` `v02_removed` if v0.2 held any messages or rooms (rooms
-with no create entry and `gen` 0), then deletes those rooms and the `meta`
-key `seq`, drops the tables `marks`, `deliveries`, `messages`, `members` and
-`invites`, and drops `rooms.owner`, `rooms.version`, `rooms.created_at` and
-`agents.joined_n`. Migration 11 adds `levels` and `skips` (reading
-levels, U1 to U3); leaving a room deletes its rows. Migration 12 adds
-`shown` and replaces the index `records_history` with `records_reading`
-(D-reading); leaving a room deletes its `shown` rows. Migration 15 adds
-`cursors.early` (D73): an agent's first registration starts its
+What the columns added by the steps before the baseline mean: `observed`
+holds what each peer last reported; `streams.known_from` is the peer whose
+report set a stream's known position; `log.arrival` is a position allocated
+once per stored entry, from the counter `rooms.arrivals`, never reused (the
+join's paging cursor); `joins.pinned_gen` is the generation the join's own pin
+gave the room; leaving a room deletes the rows of `levels`, `skips` and
+`shown`. `cursors.early` (D73): an agent's first registration starts its
 cursor in a stream just before the first message there that is
 addressed to it among the newest 10,000 records this machine holds (by
 rowid, the order it stored them), with `early` there and `start` at the

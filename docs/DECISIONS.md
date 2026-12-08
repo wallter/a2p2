@@ -4810,3 +4810,41 @@ JSON field (`files.unknown_bytes`).
 
 **Revisit if** members need to learn of a fork from each other, which needs
 a protocol message.
+
+## D89. One baseline schema at version 18; refusals are no longer counted (2026-12-08)
+
+**Decision.** The 18 `store.migrations` strings, with their backfills and the
+v0.2 drop migration, are replaced by one `baseline` that creates, on an empty
+database, exactly the schema that homes of a2p2 0.5.0 and 0.6.0 have (version
+18; both releases ship the same schema). `migrations` is now the list of steps
+after 18 and is empty. A database with a schema version from 1 to 17 is refused
+(`ErrOldSchema`, "move the home aside"), read-only before the real open, as
+`ErrOldDatabase` is. The baseline is never edited; a schema change is a step
+appended to `migrations`.
+
+The baseline keeps every column and table of the shipped schema, including
+those no code reads (`agents.first_seen_at`, `registrations.at`,
+`rooms.joined_at`, `room_members.seen_at`, the `refusals` table, and
+`file_trash.unlinked`, which is still used). A physical removal is a later
+appended step, and only for something that removes real code. The code stops
+writing `refusals` (`Tx.Refuse`, `Store.Refusals`, `Refusal` and the node's
+counting go) because only tests read it; leaving a room still deletes its rows.
+
+`TestBaselineEqualsAShippedHome` compares a fresh home with homes made by the
+real release binaries (`a2p2 status`, `a2p2 stop`, `sqlite3 .dump`, committed in
+`internal/node/testdata/releases/v0.5.0` and `v0.6.0`): tables, columns in
+order, defaults, indexes, version and application id. `TestReleaseHomesOpen`
+opens both and reads them. The v0.2 and v0.3 fixtures are deleted; v0.4.0
+stays for the refusal.
+
+**Why now.** About 400 lines carried "upgrade from any of 17 older shapes" that
+no home a current binary can open is in (0.4 and older are refused by wire
+version 3, D75). Every simplification after this one starts from one schema.
+
+**Not done.** Dropping the dead columns and the table (a step 18 to 19) waits
+until something else needs a step, so that this change adds no schema change to
+merge with others. `AddRoom` stays as a test seam: tests that hold records of
+authors no log admits need a room without a log.
+
+**Revisit if** a home from a build before 0.5.0 must be upgraded after all (it
+would need the old steps back, from git history).

@@ -98,7 +98,7 @@ its fake router to answer within 30 ms. Two rules follow for tests:
 |---|---|
 | [`internal/members`](../internal/members), [`internal/model/delivery`](../internal/model/delivery) | Membership and delivery rules over bounded searches and seeded random schedules. |
 | [`internal/core`](../internal/core) | Signed records, log entries and invite tokens, including fixed test vectors and fuzz seeds. |
-| [`internal/store`](../internal/store) | Transaction rollback, reopening a database and migrations. |
+| [`internal/store`](../internal/store) | Transaction rollback, reopening a database, the baseline schema against homes made by the 0.5.0 and 0.6.0 releases, and the refusal of older homes. |
 | [`internal/node`](../internal/node) | Pulls, joins and membership changes over an in-memory transport that can inject faults. Differential tests compare the implementation with the delivery model after each step. |
 | [`internal/peer`](../internal/peer) | Mutual TLS on loopback, joins, access checks, request limits, waiting pulls and address fallback. |
 | [`internal/localapi`](../internal/localapi), [`internal/mcpshim`](../internal/mcpshim), [`internal/web`](../internal/web), [`internal/daemon`](../internal/daemon) | Unix-socket API, MCP calls, web server checks and integration with two daemons. |
