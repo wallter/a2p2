@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -356,6 +357,15 @@ func TestASecondPromptAfterInputEndedIsRefusedWithoutReading(t *testing.T) {
 	old, oldEnded := stdin, stdinEnded
 	stdin, stdinEnded = bufio.NewReader(&ttyEOF{in: "yes"}), false // the input ends mid-line
 	defer func() { stdin, stdinEnded = old, oldEnded }()
+	// The prompts go to stderr without a newline; keep them out of the
+	// test output, where they would run into the --- PASS line.
+	devNull, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldErr := os.Stderr
+	os.Stderr = devNull
+	defer func() { os.Stderr = oldErr; devNull.Close() }()
 	if got := ask("first? "); got != "yes" {
 		t.Fatalf("first answer %q", got)
 	}
