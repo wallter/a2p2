@@ -1685,8 +1685,10 @@ widen who can be reached, none of them a service run by anyone else.
   claimed current member, a failure budget charged only by strangers'
   failed verifications that shuts out strangers and not members (8 at
   2/s, so stranger traffic alone trips it and forged member claims never
-  do), a global verification budget and 8 verifications at once; a
-  request a later budget refuses gets its tokens back. AUTH's `key` is
+  do; a stranger reserves its failure before verifying and gives it back
+  on success, so strangers verifying at once cannot fail past it), a global verification budget and 8 verifications at once; a
+  request a later budget refuses gets its tokens back, to the very bucket
+  it was charged. AUTH's `key` is
   checked for form by the parse and parsed once, at step 4, only when no
   log here holds the node's key.
   Membership for these comes from two node lookups: `Rooms.KeyOf`, every

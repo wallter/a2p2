@@ -187,8 +187,8 @@ func isILinkKeyText(s string) bool {
 	if len(s) != base64.StdEncoding.EncodedLen(PublicKeySize) {
 		return false
 	}
-	raw, ok := decodeBase64([]byte(s))
-	return ok && len(raw) == PublicKeySize
+	n, ok := base64Len([]byte(s))
+	return ok && n == PublicKeySize
 }
 
 // intIn reads an Integer (PROTOCOL 0) within lo..hi.

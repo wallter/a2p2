@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -77,13 +78,32 @@ func TestILinkShutdownReleasesAHeldPull(t *testing.T) {
 }
 
 // stall sends c's pull to ts with its head and 5 bytes of BODY, and leaves
-// it there.
-func (c *ilinkTC) stall(t testing.TB, ts *ilinkTS) {
+// it there; it returns the connection.
+func (c *ilinkTC) stall(t testing.TB, ts *ilinkTS) net.Conn {
 	t.Helper()
 	body := pullBody(t)
 	env, _ := c.seal(t, c.auth(ts, core.ILinkPull, body, nil), body, nil)
 	conn := rawRequest(t, ts.addr, "/l/v3/pull", len(env), env[:headLen(env)+5])
 	t.Cleanup(func() { conn.Close() })
+	return conn
+}
+
+// signedRefusals counts, on each of conns, an answer that is a signed 503.
+func signedRefusals(conns []net.Conn) *atomic.Int64 {
+	var n atomic.Int64
+	for _, c := range conns {
+		go func() {
+			resp, err := http.ReadResponse(bufio.NewReader(c), nil)
+			if err != nil {
+				return
+			}
+			defer resp.Body.Close()
+			if _, err := core.ReadILinkHead(bufio.NewReader(resp.Body)); err == nil && resp.StatusCode == 503 {
+				n.Add(1)
+			}
+		}()
+	}
+	return &n
 }
 
 // Strangers that stall their bodies hold at most 4 body slots between
@@ -94,12 +114,17 @@ func TestILinkStrangerBodyStallsLeaveMembersTheirSlots(t *testing.T) {
 	setVar(t, &ilinkBodyTimeout, 5*time.Second)
 	f := newILinkFake()
 	ts := startILink(t, f, "")
+	var conns []net.Conn
 	for range 6 {
 		x := newILinkTC()
 		x.withKey = true
-		x.stall(t, ts)
+		conns = append(conns, x.stall(t, ts))
 	}
-	waitFor(t, "six verified", func() bool { return ts.s.verifies.Load() == 6 })
+	refused := signedRefusals(conns)
+	waitFor(t, "four slots held and two signed refusals", func() bool {
+		n, _ := ts.s.slots.strangers()
+		return n == 4 && refused.Load() == 2
+	})
 	if n, b := ts.s.slots.strangers(); n != 4 || b > ilinkBodyStrangerBytes {
 		t.Fatalf("strangers hold %d slots, %d bytes", n, b)
 	}
@@ -146,6 +171,26 @@ func TestILinkBodySlotsPerNodeBytesAndChunkedReservation(t *testing.T) {
 	s.give("b", 40, true)
 	if n, b := s.inUse(); n != 0 || b != 0 {
 		t.Fatalf("given back: %d %d", n, b)
+	}
+
+	// The strangers' byte limit binds with stranger slots still free; a
+	// member is not held to it, and a stranger's reservation given back
+	// lets the next stranger in.
+	setVar(t, &ilinkBodyBytes, 1000)
+	setVar(t, &ilinkBodyStrangerBytes, 100)
+	s = newBodySlots()
+	if !s.take("x", 60, false) || s.take("y", 41, false) {
+		t.Fatal("the strangers' byte limit did not bind before their slot limit")
+	}
+	if n, _ := s.strangers(); n != 1 || n >= ilinkBodyStrangerSlots {
+		t.Fatalf("strangers hold %d slots", n)
+	}
+	if !s.take("m", 500, true) {
+		t.Fatal("a member was held to the strangers' byte limit")
+	}
+	s.give("x", 60, false)
+	if !s.take("y", 100, false) {
+		t.Fatal("a stranger's reservation given back did not let the next in")
 	}
 }
 
@@ -405,6 +450,86 @@ func TestILinkARefusedGateSpendsNoTokens(t *testing.T) {
 	}
 	if ts.s.verifies.Load() != 1 {
 		t.Fatalf("%d verifications", ts.s.verifies.Load())
+	}
+}
+
+// A request the verification gate refuses, while the budgets still hold
+// tokens, gets back its class token and its verification token.
+//
+// Requirements: N1; PROTOCOL 11.5, 11.6
+func TestILinkAGateRefusalRefundsEveryToken(t *testing.T) {
+	setVar(t, &ilinkVerifyAtOnce, 1)
+	setVar(t, &ilinkVerifyQueue, 0)
+	setVar(t, &ilinkVerifyRate, 0.0)
+	setVar(t, &ilinkStrangerRate, 0.0)
+	setVar(t, &ilinkMemberRate, 0.0)
+	f := newILinkFake()
+	ts := startILink(t, f, "")
+	tokens := func(b *ilinkBucket) float64 { b.mu.Lock(); defer b.mu.Unlock(); return b.tokens }
+	if !ts.s.gate.enter(bg) { // the one verifier is busy
+		t.Fatal("gate")
+	}
+	defer ts.s.gate.leave()
+	body := pullBody(t)
+	x := newILinkTC()
+	x.withKey = true
+	m := newILinkTC()
+	f.member(m.key.Public())
+	for _, c := range []*ilinkTC{x, m} {
+		v, st := tokens(ts.s.verify), tokens(ts.s.strange)
+		env, enc := c.seal(t, c.auth(ts, core.ILinkPull, body, nil), body, nil)
+		if r := c.post(t, ts, core.ILinkPull, env, enc, ""); r.status != 503 || r.signed {
+			t.Fatalf("gate full: %+v", r)
+		}
+		if tokens(ts.s.verify) != v || tokens(ts.s.strange) != st || v < 1 {
+			t.Fatalf("verify %v then %v, stranger %v then %v", v, tokens(ts.s.verify), st, tokens(ts.s.strange))
+		}
+	}
+	if b := ts.s.members.take(m.node); b == nil || tokens(b) != ilinkMemberBurst-1 {
+		t.Fatal("the member's token was not given back")
+	}
+	if ts.s.verifies.Load() != 0 {
+		t.Fatalf("%d verifications", ts.s.verifies.Load())
+	}
+}
+
+// Forged strangers' requests sent at once verify no more often than the
+// failure budget allows: each reserves its failure before verifying. A
+// stranger whose signature verifies gives its reservation back.
+//
+// Requirements: N1; PROTOCOL 11.6
+func TestILinkConcurrentStrangersCannotFailPastTheBudget(t *testing.T) {
+	setVar(t, &ilinkFailBurst, 2.0)
+	setVar(t, &ilinkFailRate, 0.0)
+	f := newILinkFake()
+	ts := startILink(t, f, "")
+	body := pullBody(t)
+	for range 3 { // three honest strangers in turn, with a budget of 2
+		h := newILinkTC()
+		h.withKey = true
+		if r := h.pull(t, ts); r.status != 200 {
+			t.Fatalf("honest stranger: %+v", r)
+		}
+	}
+	before := ts.s.verifies.Load()
+	var wg sync.WaitGroup
+	for range 12 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			x := newILinkTC()
+			x.withKey = true
+			a := x.auth(ts, core.ILinkPull, body, nil)
+			enc, _ := a.Encode()
+			sig, _ := core.SignILinkRequest(newTestKey(), enc)
+			var buf bytes.Buffer
+			_ = core.WriteILinkEnvelope(&buf, enc, sig, body, nil)
+			x.post(t, ts, core.ILinkPull, buf.Bytes(), enc, "")
+		}()
+	}
+	wg.Wait()
+	if n := ts.s.verifies.Load() - before; n > 2 {
+		t.Fatalf("%d forged verifications with a failure budget of 2", n)
 	}
 }
 
