@@ -192,7 +192,7 @@ func (s *JoinServer) HandleShort(ctx context.Context, key *core.PublicKey, sourc
 		return shortReply(http.StatusNotFound, ShortAnswer{Error: CodeNoCode})
 	}
 	r := s.r
-	res, wait, err := r.m.st.ResolveShortCode(ctx, q.Code, key.NodeID(), key.Bytes(), r.m.now(), shortBudget)
+	res, wait, err := r.m.st.ResolveShortCode(ctx, q.Code, key.NodeID(), key.Bytes(), r.m.now, shortBudget)
 	switch {
 	case errors.Is(err, store.ErrShortBudget):
 		rp := shortReply(http.StatusTooManyRequests, ShortAnswer{Error: CodeRateLimited})
@@ -281,6 +281,16 @@ func (j *Joiner) shortPins(ctx context.Context, at string) (map[string]bool, []s
 	for _, jn := range js {
 		known(jn.Admin, jn.Addrs)
 	}
+	// One pinned key per address: if two are known there, the code could
+	// go to the wrong one. The introducer, configured by name, wins;
+	// otherwise the address is refused.
+	if node != "" && pins[node] {
+		pins = map[string]bool{node: true}
+	}
+	if len(pins) > 1 {
+		return nil, nil, codedErr(ErrorShortUnpinned, "more than one machine this one knows is at %s; "+
+			"use the introducer or a long invite", hp)
+	}
 	if len(pins) == 0 {
 		return nil, nil, errShortUnpinned(hp)
 	}
@@ -330,10 +340,13 @@ func (j *Joiner) ResolveShort(ctx context.Context, code, at string) (string, err
 		}
 		// A plain 404: the machine has no such route.
 		return "", ErrShortUnsupported
-	case http.StatusTooManyRequests:
+	case http.StatusTooManyRequests, http.StatusServiceUnavailable:
 		secs := int64(math.Ceil(rp.RetryAfter.Seconds()))
-		return "", codedErr(ErrorRateLimited, "the machine that resolves short codes is limiting lookups; try again in %d seconds",
-			max(secs, 1))
+		what := "is limiting lookups"
+		if rp.Status == http.StatusServiceUnavailable {
+			what = "could not look the code up just now"
+		}
+		return "", codedErr(ErrorRateLimited, "the machine that resolves short codes %s; try again in %d seconds", what, max(secs, 1))
 	default:
 		return "", userErr("the machine answered the short code with status %d", rp.Status)
 	}

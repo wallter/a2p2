@@ -107,7 +107,15 @@ func ShortHost(s string) (string, bool) {
 		return "", false
 	}
 	if !ValidAddr(s) {
-		host := strings.TrimSuffix(strings.TrimPrefix(s, "["), "]")
+		host := s
+		if len(s) > 2 && s[0] == '[' && s[len(s)-1] == ']' {
+			host = s[1 : len(s)-1]
+			if !strings.Contains(host, ":") { // only an IPv6 literal goes in brackets
+				return "", false
+			}
+		} else if strings.ContainsAny(s, "[]") {
+			return "", false
+		}
 		s = net.JoinHostPort(host, strconv.Itoa(DefaultPort))
 	}
 	return s, ValidAddr(s)
