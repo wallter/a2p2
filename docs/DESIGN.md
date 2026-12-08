@@ -1233,8 +1233,11 @@ and `replaces`; `inbox` with `thread`, `after`, `before`, `recent`,
 machines and the agents seen writing there; `ask_human` sending to `human`.
 Each tool carries annotations: `whoami` and `peers` are read-only; `send`
 is destructive, since `replaces` rewrites or withdraws a message; `ack` is
-idempotent. The inbox tool waits at most 30 seconds (the CLI and the local
-API allow 120; Codex ends a tool call after 60 seconds by default, so a longer wait would be cut off), says when a wait ended with nothing, and a cancelled wait
+idempotent. The inbox tool waits at most 30 seconds, except under Claude Code,
+which takes the daemon's 120 (less when `MCP_TOOL_TIMEOUT` is set under 130
+seconds); the cap is in the tool's description. The CLI and the local API
+allow 120. Codex ends a tool call after 60 seconds by default, and no other
+harness's timeout is cited, so a longer wait there would risk a cut call. It says when a wait ended with nothing, and a cancelled wait
 marks nothing seen. Results are compact JSON with `<`, `>` and `&` as
 written. Copy and handled reports stay in `a2p2 trace` and the page.
 

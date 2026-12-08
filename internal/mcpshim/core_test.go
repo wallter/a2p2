@@ -98,8 +98,8 @@ func TestInboxWaitIsCappedSaysWhenItEndedEmptyAndACancelledWaitMarksNothing(t *t
 		t.Fatal(err)
 	}
 	for _, tl := range res.Tools {
-		if tl.Name == "inbox" && !strings.Contains(string(mustJSON(t, tl.InputSchema)), `"0-30: `) {
-			t.Errorf("inbox schema does not state the cap: %s", mustJSON(t, tl.InputSchema))
+		if tl.Name == "inbox" && !strings.Contains(tl.Description, "wait_seconds max 30.") {
+			t.Errorf("inbox description does not state the cap: %s", tl.Description)
 		}
 	}
 	if _, isErr := call(t, b, "inbox", map[string]any{"wait_seconds": 31}); !isErr {

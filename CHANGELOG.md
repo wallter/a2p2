@@ -142,6 +142,14 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - `make clean` also removes `.chaos`, `.prerelease`, `.bench-net` and
   `.model-sweep`; the bare `make bench` is removed.
 
+### Surface follow-ups
+
+- MCP `inbox` waits up to 120 seconds under Claude Code (observed: a 125
+  second tool call finishes there), still 30 under Codex and every harness
+  whose tool timeout is not cited; `MCP_TOOL_TIMEOUT` lowers the Claude cap.
+  The cap is stated in the tool description, which lost "check between
+  steps." to stay inside the 4,000-byte budget (fresh-eyes F6).
+
 ## [0.6.0] - 2026-12-08
 
 Fixes and small additions from the open issues (5, 6, 7 and 8), and a
