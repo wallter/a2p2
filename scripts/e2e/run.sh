@@ -77,9 +77,9 @@ for l in sys.stdin:
             print("inbox", json.dumps(c.get("input")))
         if isinstance(c,dict) and c.get("type")=="tool_result":
             t=json.dumps(c.get("content"))
-            if "marked_seen" in t:
+            if "marked_seen" in t or "confirmed" in t:
                 import re
-                m=re.search(r"marked_seen[^,]*", t); k=re.search(r"seen[^a-z_]{1,6}([0-9a-f]{10})", t)
+                m=re.search(r"(marked_seen|confirmed)[^,]*", t); k=re.search(r"seen[^a-z_]{1,6}([0-9a-f]{10})", t)
                 print("  -> result: %s, token %s, %d bytes" % (m.group(0).replace("\\",""), "given" if k else "none", len(t)))
 '
   else
