@@ -98,8 +98,40 @@ func TestARelayMarkIsDecidedInThePublishingTransaction(t *testing.T) {
 		t.Fatal(err)
 	}
 	after := write("b")
-	m, err := s.RelayMarks(ctx, testRoom, []string{before, after})
-	if err != nil || m[before] != "slack" || m[after] != "" {
+	b, a := RoomRecord{testRoom, before}, RoomRecord{testRoom, after}
+	m, err := s.RelayMarks(ctx, []RoomRecord{b, a})
+	if err != nil || m[b] != "slack" || m[a] != "" {
 		t.Fatalf("marks %v %v", m, err)
+	}
+}
+
+// TestAnAgentRegisteredAsRelayBeforeD95CannotBecomeTheRelay: before
+// migration 20 any harness name was accepted, relay included. The step
+// renames such rows, so their label counts as an ordinary agent's and
+// cannot be reserved: that agent's session would write as the relay.
+func TestAnAgentRegisteredAsRelayBeforeD95CannotBecomeTheRelay(t *testing.T) {
+	ctx := context.Background()
+	s, path := openTest(t)
+	// Back to schema 19, with a pre-D95 agent of harness relay.
+	for _, q := range []string{`DROP TABLE relays`, `DROP TABLE relay_marks`,
+		`INSERT INTO agents (id, label, harness, cwd, first_seen_at, last_seen_at, last_active_at) VALUES ('slack@x', 'slack', 'relay', '', 0, 0, 0)`,
+		`PRAGMA user_version = 19`} {
+		if _, err := s.db.Exec(q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	s.Close()
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	as, err := s.Agents(ctx)
+	if err != nil || len(as) != 1 || as[0].Harness == RelayHarness {
+		t.Fatalf("agents after the step: %+v %v", as, err)
+	}
+	var taken *ErrRelayTaken
+	if _, _, err := s.AddRelay(ctx, "slack", RelayHarness, t0); !errors.As(err, &taken) || taken.Harness == "" {
+		t.Fatalf("reserving the old agent's label: %v", err)
 	}
 }

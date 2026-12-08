@@ -1373,7 +1373,9 @@ relayed by <label>`, when the author is a relay label the person reserved
 on this machine (`a2p2 relay add`, D95), by the full key: the record
 whose text is shown was stored, when this machine wrote it, with its
 label reserved and its agent registered as `relay`. That is the person's
-answer relayed, from the local API's `relayed_by`. Messages of inbox, thread,
+answer relayed, from the local API's `relayed_by`. The mark belongs to
+the writer of the text shown: when the relay replaced another agent's
+message, `changed_by_person` carries it and `person` does not. Messages of inbox, thread,
 recent, skipped and peek all carry these fields. `edited` (left out when
 false): the text is its author's replacement (D62).
 `key`, `version` and `from_node` stay inside the shim, which confirms
@@ -1593,6 +1595,7 @@ shipped schema: `agents.first_seen_at`, `registrations.at`,
 | `joins` (joiner side) | `invite` (SHA-384 of the secret), `room`, `label`, `create_id`, `role`, `history`, `member`, `admin` (full key), `addrs`, `gen`, `expires_at`, `state`, `reason`, `created_at`, `updated_at`, `admin_name` (migration 17: the admin machine's name from the preview, display only); written before `accept` is sent and kept afterwards, so an invite is used once | `invite` |
 | `requests` | `id`, `kind`, `not_caught_up` (the person approved although this machine had not checked the room's log with another member since starting), `action` (admit, admit as admin, promote, remove, second, rejoin), `room`, `node`, `name`, `role`, `history`, `created_at`, `state`, `decided_at`, `entries`, `admins` (how many admins the room had when a request that makes an admin was raised; if that has changed at approval the request fails) | `id` |
 | `relays` (step 20, D95) | `label`, `added` (milliseconds): the relay labels the person reserved; local only | `label` |
+| `agents` (step 20, D95) | rows of harness `relay` from before the step are renamed `relay-pre-d95`, so their labels cannot be reserved | |
 | `relay_marks` (step 20, D95) | `room`, `record`, `label`: a record this machine wrote as a reserved relay, decided in the transaction that stored it; deleted when the room is left | (`room`,`record`) |
 | `meta` | `key`, `value`; empty on a new database (a home of 0.5.0 or 0.6.0 that came from v0.2 may hold `v02_removed`; nothing reads it) | `key` |
 

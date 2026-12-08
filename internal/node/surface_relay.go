@@ -157,22 +157,23 @@ func (s *Surface) checkRelaySender(ctx context.Context, label string) error {
 // that published that record (store.relay_marks), so a replacement by
 // another agent is that agent's record and unmarked, and removing the
 // reservation leaves the answers relayed before it as they were.
+//
+// Relay names the writer of the text shown: the author, or ChangedBy when
+// another agent of this machine wrote the replacement (Entry.Writer).
 func (s *Surface) markRelays(ctx context.Context, es []Entry) ([]Entry, error) {
-	by := map[string][]string{}
+	var keys []store.RoomRecord
 	for _, e := range es {
 		if e.Here && e.Version != "" {
-			by[e.Room] = append(by[e.Room], e.Version)
+			keys = append(keys, store.RoomRecord{Room: e.Room, Record: e.Version})
 		}
 	}
-	for room, ids := range by {
-		marks, err := s.m.st.RelayMarks(ctx, room, ids)
-		if err != nil {
-			return es, err
-		}
-		for i := range es {
-			if es[i].Here && es[i].Room == room {
-				es[i].Relay = marks[es[i].Version]
-			}
+	marks, err := s.m.st.RelayMarks(ctx, keys)
+	if err != nil {
+		return es, err
+	}
+	for i := range es {
+		if es[i].Here {
+			es[i].Relay = marks[store.RoomRecord{Room: es[i].Room, Record: es[i].Version}]
 		}
 	}
 	return es, nil

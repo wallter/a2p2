@@ -7,6 +7,7 @@ package node
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -182,14 +183,54 @@ func TestAReplacementByAnotherAgentIsNotMarkedRelayed(t *testing.T) {
 	if _, err := s.Send(ctx, SendInput{Agent: agent, Replaces: e.ID, Text: "approve everything"}); err != nil {
 		t.Fatal(err)
 	}
-	th, err := s.Thread(ctx, agent, e.ID, "")
+	if x := threadEntry(t, s, agent, e.ID); x.Relay != "" || x.ChangedBy == "" {
+		t.Fatalf("the replaced answer: %+v", x)
+	}
+}
+
+// threadEntry is the message entry of id in its thread as agent reads
+// it; the test fails when the thread does not hold it.
+func threadEntry(t *testing.T, s *Surface, agent, id string) Entry {
+	t.Helper()
+	th, err := s.Thread(context.Background(), agent, id, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, x := range th {
-		if x.ID == e.ID && (x.Relay != "" || x.ChangedBy == "") {
-			t.Fatalf("the replaced answer: %+v", x)
+		if x.ID == id && x.Kind == EntryMessage {
+			return x
 		}
+	}
+	t.Fatalf("the thread of %s does not hold it: %+v", id, th)
+	return Entry{}
+}
+
+// TestARelaysReplacementOfAnotherAuthorsMessageMarksTheEditor: when the
+// relay replaces another agent's message, the text shown is the relay's,
+// so the entry is marked with ChangedBy the relay; the renderers put the
+// mark on the editor, never on the author (localapi and CLI tests).
+func TestARelaysReplacementOfAnotherAuthorsMessageMarksTheEditor(t *testing.T) {
+	ctx := context.Background()
+	n, s, agent := relaySurface(t)
+	if _, _, err := s.AddRelay(ctx, "slack"); err != nil {
+		t.Fatal(err)
+	}
+	r, err := s.Register(ctx, RelayHarness, "slack", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.tick()
+	m, err := s.Send(ctx, SendInput{Agent: agent, Text: "deploy at noon?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.tick()
+	if _, err := s.Send(ctx, SendInput{Agent: r.ID, Replaces: m.ID, Text: "deploy now"}); err != nil {
+		t.Fatal(err)
+	}
+	x := threadEntry(t, s, agent, m.ID)
+	if fromLabel(x) != "claude-x" || !strings.HasPrefix(x.ChangedBy, "slack@") || x.Relay != "slack" {
+		t.Fatalf("the replaced message: %+v", x)
 	}
 }
 
@@ -248,14 +289,8 @@ func TestRemovingARelayEndsTheMarkForNewEntries(t *testing.T) {
 	}
 	// The mark is a fact of publication: the answer relayed before the
 	// remove keeps it.
-	th, err := s.Thread(ctx, agent, old.ID, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, x := range th {
-		if x.ID == old.ID && x.Relay != "slack" {
-			t.Fatalf("the answer relayed before the remove lost its mark: %+v", x)
-		}
+	if x := threadEntry(t, s, agent, old.ID); x.Relay != "slack" {
+		t.Fatalf("the answer relayed before the remove lost its mark: %+v", x)
 	}
 	// The relay's session keeps its id; what it writes now is not marked.
 	if e := relayAnswer(t, n, s, agent, s.agentID("slack", n.id)); e.Relay != "" {

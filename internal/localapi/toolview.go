@@ -71,6 +71,26 @@ func ToolPersonOf(from string, here bool, relay string) string {
 	return ToolPerson(from, here)
 }
 
+// The relay mark (relayed_by) belongs to the writer of the text shown:
+// the editor when changed_by is set, else the author (D95).
+
+// ToolAuthorPerson is the person field of an entry's author (from).
+func ToolAuthorPerson(from, changedBy string, here bool, relay string) string {
+	if changedBy != "" {
+		relay = ""
+	}
+	return ToolPersonOf(from, here, relay)
+}
+
+// ToolChangedByPerson is the person field of an entry's editor
+// (changed_by), "" when there is none.
+func ToolChangedByPerson(changedBy string, here bool, relay string) string {
+	if changedBy == "" {
+		return ""
+	}
+	return ToolPersonOf(changedBy, here, relay)
+}
+
 // PersonRelayed starts the person field of a reserved relay's entry; the
 // relay's label follows.
 const PersonRelayed = "yours, relayed by "
@@ -258,8 +278,8 @@ func ToolView(es []Entry, local string) ToolInbox {
 			return node.ShortID(s)
 		}
 		x := ToolEntry{ID: id(e.ID), Kind: e.Kind, Edited: e.Edited, Room: ToolLine(e.RoomLabel, 0), From: ToolLine(e.From, 0), ChangedBy: ToolLine(e.ChangedBy, 0),
-			ChangedByPerson: ToolPerson(e.ChangedBy, e.FromThisMachine),
-			FromThisMachine: e.FromThisMachine, Person: ToolPersonOf(e.From, e.FromThisMachine, e.RelayedBy), IDShared: e.IDShared, AuthorRemoved: e.AuthorRemoved,
+			ChangedByPerson: ToolChangedByPerson(e.ChangedBy, e.FromThisMachine, e.RelayedBy),
+			FromThisMachine: e.FromThisMachine, Person: ToolAuthorPerson(e.From, e.ChangedBy, e.FromThisMachine, e.RelayedBy), IDShared: e.IDShared, AuthorRemoved: e.AuthorRemoved,
 			To: ToolLines(e.To), AskHandled: e.AskHandled, Skipped: e.Skipped, Parent: id(e.Parent), Thread: id(e.Thread), Re: ToolLine(e.ParentLine, 0), Late: e.Late, Created: e.Created,
 			Text: node.EscapeDisplayText(e.Text), TextCut: ToolCut(id(e.ID), e.TextCut), Choices: ToolLines(e.Choices),
 			Files: slices.Clone(e.Files), FilesPending: e.FilesPending, FilesNote: e.FilesNote, Request: e.Request, State: e.State, Reason: ToolLine(e.Reason, 0)}
