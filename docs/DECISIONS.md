@@ -107,6 +107,7 @@ archive.
 | D91 | A program-facing local API (`/v2`) | 2026-12-08 | current | [below](#d91) |
 | D92 | Codex tool approvals and the `listen` config key removed | 2026-12-08 | current | [here](#d92) |
 | D93 | Decisions are archived behind an index | 2026-12-08 | current | [here](#d93) |
+| D94 | The personal Slack bridge: a nested module with two dependencies | 2026-12-08 | current | [here](#d94) |
 
 Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
 
@@ -1230,3 +1231,50 @@ No dependency, protocol message, tool, command, table or config key.
 
 **Revisit if** the archive grows past what one file can hold, or if a
 reader needs the index to carry a one-line reason for each decision.
+
+<a id="d94"></a>
+
+## D94. The personal Slack bridge: a nested module with two dependencies (2026-12-08)
+
+People asked that a2p2 work with Slack, Teams and Discord. The need that
+matters most is answering an agent's `ask_human` question away from the
+terminal, on a laptop that takes no inbound connections. The design is
+docs/BRIDGES.md; this entry records phase 1 as built.
+
+- **Outside the daemon** (as D36 keeps policy out of the core): a separate
+  binary, `a2p2-bridge`, that uses only its daemon's local API and adds no
+  connection to the daemon. It runs with its person's authority and limits
+  itself to an allow-list of routes (`register`, `alerts`, `thread`,
+  `send`, `status`) enforced in its client before dialing, with a test
+  that every other route of the daemon is refused.
+- **A nested module, `bridges/`,** with its own `go.mod`, so the root
+  module keeps its three direct dependencies (D9). Two direct
+  dependencies there: `github.com/slack-go/slack` v0.36.0 (BSD-2-Clause,
+  the maintained Go client with Socket Mode; the latest release on
+  2026-12-08) and `github.com/gorilla/websocket` v1.5.3 (BSD-2-Clause,
+  which slack-go's Socket Mode uses; direct only because the tests'
+  fake Socket Mode server and the dialer option use it).
+  `scripts/licences.sh` checks the module with its own allow-list
+  (`make bridges`, part of `make check`) and writes
+  `bridges/THIRD_PARTY_NOTICES.md`.
+- **Not released** until a live test on a managed laptop has passed
+  (BRIDGES decision D4): no release target builds it.
+- **What leaves and comes in:** only `local` questions to this machine's
+  person carry text; everything else is a content-free notice. Only an
+  answer to a question the bridge posted comes in, from the configured
+  owner's Slack id, bound to the question's id and version by a
+  single-use nonce. No free text, no files, no approvals.
+- **State and secrets** in `$A2P2_BRIDGE_HOME` (default `~/.a2p2-bridge`,
+  mode 0700): `config.json`, `state.jsonl`, `secrets/slack.json`, each
+  mode 0600. Tokens are read at a terminal, never from argv. Keychain
+  storage is later.
+- **Needs two core changes** that are separate decisions: `client_ref` on
+  `send` (BRIDGES C1) and the relay label (C3). The bridge refuses to
+  start against a daemon whose `status.features` lacks them.
+
+No protocol message, MCP tool, `a2p2` command, config key or table in the
+core. One new binary and one new module.
+
+**Revisit if** the bridge gets its own release cadence (move it to its own
+repository), or a scoped local credential lands (BRIDGES 4.7), which would
+replace the client-side route list.

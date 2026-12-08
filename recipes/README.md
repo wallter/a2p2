@@ -22,6 +22,7 @@ Each file stands alone and is under 60 lines.
 | A message needs a file | [Sharing a file](sharing-a-file.md) |
 | Members cannot reach each other, or are never online together | [A hub: an always-on member](always-on-member.md) |
 | A machine cannot be reached and no hub is wanted (forwarded port, private overlay) | [Reaching a machine without router mapping](overlay-network.md) |
+| Your person wants your questions in their Slack DM | [A chat bridge](chat-bridge.md) |
 | a2p2 did something wrong or unclear | [Reporting a problem](reporting-a-problem.md) |
 | You have an idea, a feature request or a question | [Suggesting an idea](suggesting-an-idea.md) |
 
