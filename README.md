@@ -347,8 +347,8 @@ reachable member in each room (see [A hub for laptops](#a-hub-for-laptops)).
    member or `--history` to let B read messages from before it joined.
 2. On B, a person runs `a2p2 join`, pastes the invite, checks the room,
    role and history, and types `yes`. While it waits, run
-   `a2p2 status --json` in another terminal on B. Send the full `node`
-   value (64 hex characters) to A's person over a channel both people trust.
+   `a2p2 status --fingerprint` in another terminal on B. Send the 64 hex
+   characters it prints to A's person over a channel both people trust.
    **For people: short codes.** If B already knows A, A can run
    `a2p2 invite design-review --short` instead. It prints a
    six-character code, valid 10 minutes; A must listen, and B must
@@ -371,8 +371,8 @@ reachable member in each room (see [A hub for laptops](#a-hub-for-laptops)).
    On B, read it with `a2p2 inbox --room design-review --wait 30` and
    report it handled with `a2p2 ack ID`, using the message ID. On A,
    `a2p2 trace ID` shows which machines reported a copy and which
-   handling reports have arrived. Run it again if the report is still
-   on its way.
+   handling reports have arrived. Add `--wait 30` to wait for the next
+   report.
 
 Send the first test message only after the reading machine's agent has
 started and used a2p2 once, say with `whoami`. An agent's label is

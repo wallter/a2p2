@@ -8,6 +8,15 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+
+- **`a2p2 status --fingerprint`** prints this machine's full fingerprint
+  alone, grouped as `a2p2 confirm` shows one (`--json`: `node` and
+  `fingerprint`), to send to the other admin when joining. **`a2p2 trace
+  ID --wait SECONDS`** waits for the next copy report or handled report.
+  **`a2p2 net on`** prints only the network lines after a decision, not the
+  whole status (issue 5; D86).
+
 ### Fixed
 
 - **`a2p2 stop` waits for the daemon to exit** (up to 10 seconds, then says

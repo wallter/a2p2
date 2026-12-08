@@ -4740,3 +4740,32 @@ No dependency, protocol message, tool, command, config key or table.
 and signature (a revocation list consulted inside verification, say),
 or if offers stop carrying records the peer holds, which would leave the
 memo little to do.
+
+## D86. Two flags and a shorter answer for scripts: status --fingerprint, trace --wait, net on's result (2026-12-08)
+
+Issue 5 (a script writing the two-computer steps) found three frictions.
+Joining needs the machine's full id sent to the other admin, and the
+README had the person read it out of `status --json`. A script that sends
+a message asking to be handled has no way to wait for the report except
+repeating `trace`. And `net on` ended by printing the whole status when
+the person wanted the result of one decision.
+
+`status --fingerprint` prints the node id through `node.Fingerprint`, the
+function `confirm` uses, so the groups agree. `trace --wait N` (N up to
+120, as every wait) asks the local API again each second and returns at
+the first change in the number of copy and handled reports, at a handled
+report, or at the end of N; no new API call, and a cancelled wait changes
+nothing. `net on` and `off` print the network lines of status after a
+decision. Joining later with a pending `join --no-wait` is not added: the
+daemon holds no list of pending joins to wait for without the token.
+
+Tests: `TestStatusFingerprintPrintsTheFullNodeIDAloneInGroupsOfFour`,
+`TestStatusFingerprintWithJSONPrintsOnlyTheNodeAndTheFingerprint`,
+`TestTraceWaitReturnsWhenTheMessageIsHandledAndOtherwiseWhenTimeIsUp`,
+`TestNetOnPrintsOnlyTheNetworkLinesAfterTheDecision`.
+
+No dependency, protocol message, tool, command, config key or table: two
+CLI flags.
+
+**Revisit if** polling a trace costs a daemon noticeable load, which would
+argue for a wait in the local API as `inbox` has.

@@ -126,9 +126,9 @@ func (d *daemonForCLI) run(t *testing.T, atTerminal bool, answers string, name s
 	case "confirm":
 		err = confirm(c, args)
 	case "status":
-		if err = c.fs.Parse(args); err == nil {
-			err = status(c)
-		}
+		err = statusCmd(c, args)
+	case "trace":
+		err = traceCmd(c, args)
 	case "inbox":
 		err = inbox(c, args)
 	case "ack":
