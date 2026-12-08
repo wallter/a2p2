@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -108,38 +109,38 @@ func TestShortResolveBindsChargesAndAnswersOnlyTheBoundKeyAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := t0.Add(time.Minute)
-	res, _, err := s.ResolveShortCode(ctx, "K7Q4MX", kb, []byte("pub"), now, testBudget)
+	res, _, err := s.ResolveShortCode(ctx, "K7Q4MX", kb, []byte("pub"), at(now), testBudget)
 	if err != nil || res.Again || res.Invite.BoundKey != kb || !res.Invite.CodeUsed || res.Invite.Secret == "" ||
 		strings.Join(res.Addrs, ",") != "a:1,b:2" {
 		t.Fatalf("resolve: %+v %v", res, err)
 	}
-	if res, _, err = s.ResolveShortCode(ctx, "K7Q4MX", kb, nil, now, testBudget); err != nil || !res.Again {
+	if res, _, err = s.ResolveShortCode(ctx, "K7Q4MX", kb, nil, at(now), testBudget); err != nil || !res.Again {
 		t.Fatalf("again: %+v %v", res, err)
 	}
-	if _, _, err := s.ResolveShortCode(ctx, "K7Q4MX", kc, nil, now, testBudget); !errors.Is(err, ErrNotFound) {
+	if _, _, err := s.ResolveShortCode(ctx, "K7Q4MX", kc, nil, at(now), testBudget); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("other key: %v", err)
 	}
-	if _, _, err := s.ResolveShortCode(ctx, "ZZZZZZ", kb, nil, now, testBudget); !errors.Is(err, ErrNotFound) {
+	if _, _, err := s.ResolveShortCode(ctx, "ZZZZZZ", kb, nil, at(now), testBudget); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown: %v", err)
 	}
 	// Four charged at now: six more, then the budget is spent.
 	for i := range 6 {
-		if _, _, err := s.ResolveShortCode(ctx, "ZZZZZZ", kb, nil, now, testBudget); !errors.Is(err, ErrNotFound) {
+		if _, _, err := s.ResolveShortCode(ctx, "ZZZZZZ", kb, nil, at(now), testBudget); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("candidate %d: %v", i, err)
 		}
 	}
-	_, wait, err := s.ResolveShortCode(ctx, "ZZZZZZ", kb, nil, now, testBudget)
+	_, wait, err := s.ResolveShortCode(ctx, "ZZZZZZ", kb, nil, at(now), testBudget)
 	if !errors.Is(err, ErrShortBudget) || wait <= 0 || wait > 2*time.Second {
 		t.Fatalf("budget: %v %v", wait, err)
 	}
 	s2 := reopen(t, s)
-	if _, _, err := s2.ResolveShortCode(ctx, "ZZZZZZ", kb, nil, now, testBudget); !errors.Is(err, ErrShortBudget) {
+	if _, _, err := s2.ResolveShortCode(ctx, "ZZZZZZ", kb, nil, at(now), testBudget); !errors.Is(err, ErrShortBudget) {
 		t.Fatalf("a reopen refilled the budget: %v", err)
 	}
-	if _, _, err := s2.ResolveShortCode(ctx, "ZZZZZZ", kb, nil, now.Add(2*time.Second), testBudget); !errors.Is(err, ErrNotFound) {
+	if _, _, err := s2.ResolveShortCode(ctx, "ZZZZZZ", kb, nil, at(now.Add(2*time.Second)), testBudget); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("after the interval: %v", err)
 	}
-	if _, _, err := s2.ResolveShortCode(ctx, "K7Q4MX", kb, nil, t0.Add(10*time.Minute), testBudget); !errors.Is(err, ErrNotFound) {
+	if _, _, err := s2.ResolveShortCode(ctx, "K7Q4MX", kb, nil, at(t0.Add(10*time.Minute)), testBudget); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("after the code's life: %v", err)
 	}
 }
@@ -162,14 +163,14 @@ func TestShortCancel(t *testing.T) {
 	if inv.State != InviteRevoked || inv.Secret != "" || !inv.CodeUsed || inv.CodeExpires.After(t0) {
 		t.Fatalf("cancelled: %+v", inv)
 	}
-	if _, _, err := s.ResolveShortCode(ctx, "AAAAAA", kb, nil, t0, testBudget); !errors.Is(err, ErrNotFound) {
+	if _, _, err := s.ResolveShortCode(ctx, "AAAAAA", kb, nil, at(t0), testBudget); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("resolve after cancel: %v", err)
 	}
 	if _, err := s.CancelShortCode(ctx, "CCCCCC", "gone", t0); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown: %v", err)
 	}
 	// Accepted: the code dies, the invite is reported, not revoked.
-	if _, _, err := s.ResolveShortCode(ctx, "BBBBBB", kb, nil, t0, testBudget); err != nil {
+	if _, _, err := s.ResolveShortCode(ctx, "BBBBBB", kb, nil, at(t0), testBudget); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.OpenInvite(ctx, shortInvite(1).SecretHash, kb, nil, "bee", nil, memberTerms, func() time.Time { return t0 }); err != nil {
@@ -185,5 +186,40 @@ func TestShortCancel(t *testing.T) {
 	}
 	if inv, _ = s.GetInvite(ctx, shortInvite(1).SecretHash); inv.State != InviteAccepted || !inv.CodeUsed || inv.CodeExpires.After(t0) {
 		t.Fatalf("after: %+v", inv)
+	}
+}
+
+func at(t time.Time) func() time.Time { return func() time.Time { return t } }
+
+// Two keys racing for one unused code: exactly one is given it, and the
+// binding is the winner's.
+func TestShortResolveRaceBindsOneKey(t *testing.T) {
+	s, ctx := shortStore(t)
+	if _, err := s.CreateShortInvite(ctx, shortInvite(0), []string{"a:1"}, t0.Add(10*time.Minute), fixedDraw("K7Q4MX")); err != nil {
+		t.Fatal(err)
+	}
+	keys := []string{nodeOf(testKey("b")), nodeOf(testKey("c")), nodeOf(testKey("d")), nodeOf(testKey("e"))}
+	won := make(chan string, len(keys))
+	var wg sync.WaitGroup
+	for _, k := range keys {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, _, err := s.ResolveShortCode(ctx, "K7Q4MX", k, nil, at(t0), testBudget); err == nil {
+				won <- k
+			} else if !errors.Is(err, ErrNotFound) {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	close(won)
+	var winners []string
+	for k := range won {
+		winners = append(winners, k)
+	}
+	inv, _ := s.GetInvite(ctx, shortInvite(0).SecretHash)
+	if len(winners) != 1 || inv.BoundKey != winners[0] {
+		t.Fatalf("winners %v, bound %s", winners, inv.BoundKey)
 	}
 }

@@ -65,7 +65,7 @@ func TestParseShortJoin(t *testing.T) {
 			t.Errorf("LooksLikeShortCode(%q) = false", c.in)
 		}
 	}
-	for _, bad := range []string{"K7Q-4MX@", "K7Q-4MX@host:0", "K7Q-4MX@host:99999", "K7Q-4MX@a b", "K7Q@host", "a2p2:K7Q4MX"} {
+	for _, bad := range []string{"K7Q-4MX@", "K7Q-4MX@host:0", "K7Q-4MX@host:99999", "K7Q-4MX@a b", "K7Q-4MX@hub.example]", "K7Q-4MX@[hub.example", "K7Q-4MX@[hub.example]", "K7Q@host", "a2p2:K7Q4MX"} {
 		if _, _, err := ParseShortJoin(bad); err == nil {
 			t.Errorf("ParseShortJoin(%q) accepted", bad)
 		}

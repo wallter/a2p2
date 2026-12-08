@@ -131,15 +131,16 @@ type Resolved struct {
 // pub, in one transaction, in this order: it charges the global budget b
 // before any lookup (ErrShortBudget, with how long until a candidate is
 // free); looks code up; checks that neither the invite nor the code has
-// expired at now; binds the invite to key, as a first open does; and
+// expired by clock, read inside the transaction; binds the invite to key, as a first open does; and
 // marks the code used. A code already used answers again only to the key
 // it bound, while the code is live and the invite can still be opened.
 // Anything else is ErrNotFound. The charge is kept whatever the outcome.
-func (s *Store) ResolveShortCode(ctx context.Context, code, key string, pub []byte, now time.Time, b ShortBudget) (Resolved, time.Duration, error) {
+func (s *Store) ResolveShortCode(ctx context.Context, code, key string, pub []byte, clock func() time.Time, b ShortBudget) (Resolved, time.Duration, error) {
 	var out Resolved
 	var wait time.Duration
 	found := false
 	err := s.tx(ctx, func(tx *sql.Tx) error {
+		now := clock()
 		w, err := b.charge(tx, now)
 		if err != nil || w > 0 {
 			wait = w
