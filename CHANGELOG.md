@@ -149,6 +149,14 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   whose tool timeout is not cited; `MCP_TOOL_TIMEOUT` lowers the Claude cap.
   The cap is stated in the tool description, which lost "check between
   steps." to stay inside the 4,000-byte budget (fresh-eyes F6).
+- `a2p2 ack ID "note"` says that ack takes no note and points to
+  `send --reply-to ID TEXT`; the other bare `usage:` refusals of extra or
+  missing arguments (`status`, `trace`, `confirm`, `join`, `fetch`, `send`)
+  say what the argument is (F16).
+- `-h` of a command starts with its arguments and one line of purpose, then
+  the flags; `install -h` and `uninstall -h` list the harness names. A
+  command named like an MCP tool (`whoami`, `peers`, `ask_human`, `reply`)
+  answers with the CLI's way to do the same (F8).
 
 ## [0.6.0] - 2026-12-08
 

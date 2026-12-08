@@ -1,0 +1,67 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/wallter/a2p2/internal/harness"
+)
+
+// helpHeads is the top of each command's -h: its arguments, then one line
+// of purpose. The flags follow, printed by the flag package. The key is
+// the command, or "net check" for the one subcommand with a flag set of
+// its own (c.sub).
+var helpHeads = map[string]string{
+	"send":      "a2p2 send [flags] TEXT...   (or the text on stdin)\n  Post a message to a room. --to names who it is for, --reply-to answers a message.",
+	"inbox":     "a2p2 inbox [flags]\n  Read unread messages and confirm them; --peek or --thread read without confirming.",
+	"history":   "a2p2 history [flags]\n  Show a room's earlier messages, read or not; nothing is marked seen.",
+	"ack":       "a2p2 ack ID\n  Report a message you read as handled. It takes no note: to say something, a2p2 send --reply-to ID TEXT.",
+	"trace":     "a2p2 trace ID [--wait SECONDS]\n  Show which machines hold a copy of a message and who handled it.",
+	"fetch":     "a2p2 fetch SHA384 [flags]\n  Copy a verified file of a message you were shown into this directory; it is never opened.",
+	"status":    "a2p2 status [--fingerprint]\n  List this machine's rooms, agent IDs and network settings.",
+	"doctor":    "a2p2 doctor\n  Check the daemon and each harness connection, and say what to fix.",
+	"join":      "a2p2 join [TOKEN] [--no-wait]   or   a2p2 join CODE[@HOST[:PORT]]\n  Preview an invite or short code, approve it here, then wait for the admin.",
+	"invite":    "a2p2 invite ROOM [--short] [--history] [--member|--admin]   or   a2p2 invite --cancel CODE\n  Print a one-time invite for a room (30 minutes), or a short code for one person (10 minutes).",
+	"room":      "a2p2 room [list [ROOM] | create LABEL | admin ROOM MACHINE | remove ROOM MACHINE | files ROOM [off|carry|keep] | leave ROOM]\n  Show and change rooms and their members. Invites are a2p2 invite.",
+	"confirm":   "a2p2 confirm [ID] [--decline]\n  List pending requests (joins, files, changes), or approve or decline one. At a terminal only.",
+	"alerts":    "a2p2 alerts [--wait SECONDS]\n  List alerts, or wait for one.",
+	"net":       "a2p2 net on [ADDR] | on --outbound-only [...] | off | check [HOST:PORT | --invite [TOKEN]]\n  Choose how this machine reaches other machines; a2p2 help lists the forms.",
+	"net check": "a2p2 net check [HOST:PORT | --invite [--link] [TOKEN]]\n  Can this machine reach its members, can they reach it, and what to do.",
+	"ui":        "a2p2 ui [--print]\n  Open the local web page; --print only prints its address.",
+	"mcp":       "a2p2 mcp --harness NAME [--name LABEL]\n  The stdio MCP server a harness launches; not run by hand.",
+	"stop":      "a2p2 stop\n  Stop this machine's daemon.",
+}
+
+// installHead is the head for install and uninstall, which name the harnesses.
+func installHead(name string) string {
+	verb := "Connect a harness to a2p2: its MCP server and hooks."
+	if name == "uninstall" {
+		verb = "Remove what install added to a harness's settings."
+	}
+	return fmt.Sprintf("a2p2 %s <%s> [--on-stop] [--dry-run]\n  %s\n  Harnesses: %s.", name, strings.Join(harness.Names, "|"), verb, strings.Join(harness.Names, ", "))
+}
+
+// helpHead is the top of name's -h, or "" when there is none.
+func helpHead(name string) string {
+	if name == "install" || name == "uninstall" {
+		return installHead(name)
+	}
+	return helpHeads[name]
+}
+
+// mcpToolCommands answer a command named like an MCP tool with the CLI's
+// way to do the same.
+var mcpToolCommands = map[string]string{
+	"whoami":    "a2p2 status lists this machine's rooms and agent IDs",
+	"peers":     "a2p2 status lists agent IDs and a2p2 room list ROOM the members of a room",
+	"ask_human": "to ask the person, run a2p2 send --to human@MACHINE [--choice TEXT]... TEXT (MACHINE from a2p2 status)",
+	"reply":     "to reply to a message, run a2p2 send --reply-to ID TEXT",
+}
+
+// unknownCommand is the refusal of a command a2p2 does not have.
+func unknownCommand(name string) error {
+	if hint, ok := mcpToolCommands[name]; ok {
+		return usagef("unknown command %q: that is an MCP tool; on the command line, %s", name, hint)
+	}
+	return usagef("unknown command %q; run a2p2 help", name)
+}

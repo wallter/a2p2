@@ -247,7 +247,15 @@ func newCmd(ctx context.Context, name string) *cmd {
 	c.fs.Usage = func() { // only -h reaches here without a message to give
 		if c.flags.msg == "" {
 			c.help = true
-			fmt.Fprintf(&c.helpText, "Usage of %s:\n", name)
+			shown := name
+			if c.sub != "" {
+				shown = c.sub
+			}
+			if head := helpHead(shown); head != "" {
+				fmt.Fprintf(&c.helpText, "%s\n\nFlags:\n", head)
+			} else {
+				fmt.Fprintf(&c.helpText, "Usage of %s:\n", name)
+			}
 			c.fs.SetOutput(&c.helpText) // printed when the command is known
 			c.fs.PrintDefaults()
 		}
@@ -458,10 +466,7 @@ func run(ctx context.Context, name string, args []string) (err error) {
 	case "trace":
 		return traceCmd(c, args)
 	}
-	if name == "reply" {
-		return usagef("unknown command %q; to reply to a message, run a2p2 send --reply-to ID TEXT", name)
-	}
-	return usagef("unknown command %q; run a2p2 help", name)
+	return unknownCommand(name)
 }
 
 // ack reports a message handled, as the acting agent.
@@ -469,8 +474,11 @@ func ack(c *cmd, args []string) error {
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil {
 		return errUsage
 	}
+	if c.fs.NArg() > 1 {
+		return usagef("a2p2 ack ID: ack takes only the message ID and no note; to say something, run a2p2 send --reply-to ID TEXT")
+	}
 	if c.fs.NArg() != 1 {
-		return usagef("a2p2 ack ID")
+		return usagef("a2p2 ack ID: the id of a message you read in inbox; ack reports it handled and takes no note (to say something, run a2p2 send --reply-to ID TEXT)")
 	}
 	me, err := c.who("ack", true)
 	if err != nil {
@@ -829,7 +837,7 @@ func printNetwork(w io.Writer, st localapi.Status) {
 func statusCmd(c *cmd, args []string) error {
 	fp := c.fs.Bool("fingerprint", false, "print only this machine's full fingerprint, to send to the other admin")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil || c.fs.NArg() > 0 {
-		return usagef("a2p2 status [--fingerprint] [--json]")
+		return usagef("a2p2 status takes no arguments, only --fingerprint and --json; it lists rooms, agent IDs and network settings")
 	}
 	if !*fp {
 		return status(c)
@@ -939,7 +947,7 @@ var traceWatchEvery = time.Second
 func traceCmd(c *cmd, args []string) error {
 	wait := c.fs.Int("wait", 0, "wait up to this many seconds (at most 120) for a new copy report or handled report")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil || c.fs.NArg() != 1 {
-		return usagef("a2p2 trace ID [--wait SECONDS]")
+		return usagef("a2p2 trace ID [--wait SECONDS]: ID is one message id, as inbox and history show it")
 	}
 	if _, err := waitSeconds(*wait); err != nil {
 		return err
@@ -1074,7 +1082,7 @@ func printTrace(w io.Writer, t localapi.TraceResp) {
 func join(c *cmd, args []string) error {
 	noWait := c.fs.Bool("no-wait", false, "do not wait for the admin machine's person")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil || c.fs.NArg() > 1 {
-		return usagef("a2p2 join [TOKEN] [--no-wait]")
+		return usagef("a2p2 join [TOKEN] [--no-wait]: one invite (starting with a2p2:) or one short code, not several")
 	}
 	token := c.fs.Arg(0)
 	if core.LooksLikeShortCode(token) {
@@ -1537,7 +1545,7 @@ func printSendTerms(w io.Writer, q localapi.Request) {
 func confirm(c *cmd, args []string) error {
 	decline := c.fs.Bool("decline", false, "decline instead of approving")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil || c.fs.NArg() > 1 {
-		return usagef("a2p2 confirm [ID] [--decline]")
+		return usagef("a2p2 confirm [ID] [--decline]: one request id at a time; a2p2 confirm alone lists the pending ones")
 	}
 	var qs localapi.RequestsResp
 	if c.fs.NArg() == 0 {
@@ -2013,7 +2021,7 @@ func send(c *cmd, args []string) error {
 		text = strings.TrimRight(string(b), "\n")
 	}
 	if text == "" && *replaces == "" {
-		return usagef("a2p2 send [flags] TEXT (or text on stdin)")
+		return usagef("a2p2 send [flags] TEXT (or text on stdin): the message needs text; --to AGENT names who it is for and --reply-to ID answers a message")
 	}
 	me, err := c.who("send", true)
 	if err != nil {
@@ -2131,7 +2139,7 @@ func fetch(c *cmd, args []string) error {
 	msg := c.fs.String("message", "", "id of the message that lists the file")
 	wait := c.fs.Int("wait", 0, "wait up to this many seconds (at most 120) for the bytes")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil || c.fs.NArg() != 1 {
-		return usagef("a2p2 fetch SHA384 [--room R] [--message ID] [--wait SECONDS]")
+		return usagef("a2p2 fetch SHA384 [--room R] [--message ID] [--wait SECONDS]: SHA384 is the file hash its message lists, one at a time")
 	}
 	waitMS, err := waitSeconds(*wait)
 	if err != nil {
