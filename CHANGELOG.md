@@ -167,6 +167,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   this label" without a new table, so the registration time stands for it
   (`NewLabelWindow`); the note can come more than once in the window. The
   local API's `inbox` answer gains `earlier` (F4).
+- `a2p2 trace` lists the addressees (`to`) with "recipient known here:
+  yes/no" and, for agents of this machine, "read" once the daemon has their
+  Seen or handled report; other machines' agents get no read state. The local
+  API's `trace` gains `to` (F3).
 
 ## [0.6.0] - 2026-12-08
 

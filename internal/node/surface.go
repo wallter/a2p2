@@ -1831,8 +1831,25 @@ type TraceView struct {
 	IDShared bool
 	Copies   []CopyView
 	Handled  []HandledView
+	// To are the message's addressees, as signed. Nothing about another
+	// machine's agent is known here beyond the address.
+	To []RecipientView
 	// Files are the files of the winning version, with holders' answers.
 	Files []TraceFile
+}
+
+// RecipientView is one addressee of a traced message. Known and Read are
+// only for an agent of this machine (Here): whether its label is
+// registered here, and whether the daemon has the agent's Seen (or its
+// handled report) for the message. An agent of another machine has no
+// read state here, and none is ever sent across machines.
+type RecipientView struct {
+	Agent    string // as entries write it: label@short id
+	Node     string
+	Here     bool
+	IDShared bool
+	Known    bool
+	Read     bool
 }
 
 // CopyView is a machine that showed this one it holds the author's stream
@@ -1890,6 +1907,35 @@ func (s *Surface) Trace(ctx context.Context, id string) (TraceView, error) {
 			return userErr("%s is not a message", id)
 		}
 		t.Reason, author, epoch, seq, label = x.reason, x.author, x.f.Epoch, x.f.Seq, x.f.Agent
+		for _, a := range x.f.To {
+			rv := RecipientView{Agent: a.Agent, Node: a.Node, Here: a.Node == s.m.ID}
+			if rv.Here {
+				known, err := v.rd.Registered(a.Agent)
+				if err != nil {
+					return err
+				}
+				rv.Known = known
+				if known {
+					g, err := v.agent(a.Agent)
+					if err != nil {
+						return err
+					}
+					for _, k := range []string{id, "x:" + id} {
+						seen, err := g.confirmed(k)
+						if err != nil {
+							return err
+						}
+						rv.Read = rv.Read || seen
+					}
+					if !rv.Read {
+						if rv.Read, err = v.handledByAgent(id, a.Agent); err != nil {
+							return err
+						}
+					}
+				}
+			}
+			t.To = append(t.To, rv)
+		}
 		hs, err := v.refs(id)
 		if err != nil {
 			return err
@@ -1912,6 +1958,9 @@ func (s *Surface) Trace(ctx context.Context, id string) (TraceView, error) {
 	// The author, each handler and each copy's machine are written as
 	// entries write them, and marked from the full key (D65).
 	keys := append(handlers, author)
+	for _, r := range t.To {
+		keys = append(keys, r.Node)
+	}
 	for _, c := range cs {
 		keys = append(keys, c.Peer)
 	}
@@ -1920,6 +1969,10 @@ func (s *Surface) Trace(ctx context.Context, id string) (TraceView, error) {
 		return TraceView{}, err
 	}
 	t.From, t.FromNode, t.Here, t.IDShared = x.agent(label, author), author, author == s.m.ID, x.shared[author]
+	for i := range t.To {
+		r := &t.To[i]
+		r.Agent, r.IDShared = x.agent(r.Agent, r.Node), x.shared[r.Node]
+	}
 	for i := range t.Handled {
 		h := &t.Handled[i]
 		h.Agent, h.Here, h.IDShared = x.agent(h.Agent, h.Node), h.Node == s.m.ID, x.shared[h.Node]

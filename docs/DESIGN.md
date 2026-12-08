@@ -1197,7 +1197,11 @@ below a reply that is not held is still not reached: gap G3.
 Reasons shown (A4). `a2p2 trace ID` needs a message whose header this
 machine holds (an unknown id is an error) and prints the state of its text
 here: available, waiting for a copy, outside this machine's permitted room
-history, withdrawn or expired. It shows no refusal and no fork evidence.
+history, withdrawn or expired. It names each addressee and, for an agent
+of this machine only, whether its label is registered here and whether the
+daemon has its Seen (or handled report): "recipient known here: yes; read".
+An agent of another machine gets no read state, since none crosses
+machines. It shows no refusal and no fork evidence.
 The reasons a log entry has no effect (every `members.Resolve` reason,
 including a fork refused) and the entries waiting for a second admin show
 in `room list` and the page. A record refused on receipt (does not

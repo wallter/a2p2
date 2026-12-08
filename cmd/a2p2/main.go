@@ -1031,6 +1031,22 @@ var textWords = map[string]string{
 	store.ReasonExpired:     "expired (text is kept 30 days)",
 }
 
+// recipientWords says what this machine knows of one addressee: for an
+// agent here, whether its label is registered and whether it read the
+// message; for another machine's agent only that its state is not here.
+func recipientWords(r localapi.Recipient) string {
+	if !r.FromThisMachine || r.Known == nil {
+		return "on another machine (this machine cannot tell whether it read it; see copy and handled reports)"
+	}
+	switch {
+	case !*r.Known:
+		return "recipient known here: no (no agent of that name has registered on this machine)"
+	case r.Read != nil && *r.Read:
+		return "recipient known here: yes; read"
+	}
+	return "recipient known here: yes; not read yet"
+}
+
 func printTrace(w io.Writer, t localapi.TraceResp) {
 	reason := t.Reason
 	if s, ok := textWords[reason]; ok {
@@ -1045,6 +1061,9 @@ func printTrace(w io.Writer, t localapi.TraceResp) {
 		fmt.Fprintf(w, "from     %s%s\n", node.EscapeDisplay(t.From), marks(t.From, t.FromThisMachine, t.IDShared))
 	}
 	fmt.Fprintf(w, "header   %s\ntext     %s\n", header, reason)
+	for _, r := range t.To {
+		fmt.Fprintf(w, "to       %s%s  %s\n", node.EscapeDisplay(r.Agent), marks(r.Agent, r.FromThisMachine, r.IDShared), recipientWords(r))
+	}
 	if len(t.Copies) == 0 {
 		fmt.Fprintln(w, "copy reports: none yet")
 	} else {

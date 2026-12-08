@@ -4,8 +4,11 @@ import (
 	"context"
 	"io"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/wallter/a2p2/internal/localapi"
 )
 
 // runTop is the top-level run, as main calls it, for commands that need no
@@ -109,5 +112,62 @@ func TestNewLabelsFirstEmptyInboxSaysEarlierMessagesExist(t *testing.T) {
 	}
 	if out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--room", "team"); err != nil || strings.Contains(out, "new here") {
 		t.Fatalf("with mail: %q %v", out, err)
+	}
+}
+
+// F3: trace names each addressee and says whether its label is known on
+// this machine and whether the daemon has its Seen. Another machine's agent
+// gets no read state.
+func TestTraceNamesRecipientsKnownHereAndReadForLocalOnes(t *testing.T) {
+	d := newDaemonForCLI(t)
+	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob"); err != nil { // registers bob
+		t.Fatal(err)
+	}
+	out, _, err := d.run(t, false, "", "send", "--as", "alice", "--room", "local", "--to", "everyone", "probe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`alice@([0-9a-f]{8})`).FindStringSubmatch(out + out)
+	if m == nil {
+		// the send note does not name the sender: read it from the trace
+		id := idRE.FindString(out)
+		tr, _, _ := d.run(t, false, "", "trace", id)
+		m = regexp.MustCompile(`alice@([0-9a-f]{8})`).FindStringSubmatch(tr)
+	}
+	if m == nil {
+		t.Fatalf("no machine id in %q", out)
+	}
+	node := m[1]
+	out, _, err = d.run(t, false, "", "send", "--as", "alice", "--room", "local", "--to", "bob@"+node, "--to", "ghost@"+node, "for you")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := idRE.FindString(out)
+	tr, _, err := d.run(t, false, "", "trace", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{
+		"to       bob@" + node + " [this machine]  recipient known here: yes; not read yet",
+		"to       ghost@" + node + " [this machine]  recipient known here: no",
+	} {
+		if !strings.Contains(tr, w) {
+			t.Errorf("trace lacks %q:\n%s", w, tr)
+		}
+	}
+	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob"); err != nil {
+		t.Fatal(err)
+	}
+	tr, _, _ = d.run(t, false, "", "trace", id)
+	if !strings.Contains(tr, "to       bob@"+node+" [this machine]  recipient known here: yes; read") {
+		t.Errorf("after bob read it:\n%s", tr)
+	}
+}
+
+func TestTraceWordsForARecipientOnAnotherMachineGiveNoReadState(t *testing.T) {
+	var out strings.Builder
+	printTrace(&out, localapi.TraceResp{ID: "m1", To: []localapi.Recipient{{Agent: "far@deadbeef", Node: "deadbeef"}}})
+	if !strings.Contains(out.String(), "to       far@deadbeef  on another machine") || strings.Contains(out.String(), "known here") {
+		t.Fatalf("%s", out.String())
 	}
 }
