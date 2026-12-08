@@ -65,15 +65,22 @@ func TestTheLargestSendResultWithTheNotRegisteredNoteStaysSmall(t *testing.T) {
 	}
 }
 
-// The send note: "Other machines fetch it." unless this machine is the
-// room's only member, where it says the message stays here.
+// The send note says who the message is queued for and when they read it
+// (fresh-eyes F3), and "Other machines fetch it." only when another
+// machine is in the room: of a room this machine has alone it says nothing
+// about machines that are not there.
 func TestTheSendNoteDoesNotSayOtherMachinesFetchItInAOneMachineRoom(t *testing.T) {
 	id := strings.Repeat("a", 32)
-	if s := sentOf(localapi.SendResp{ID: id, Room: "r_x"}, ""); s.Note != "Other machines fetch it." {
-		t.Fatalf("note %q", s.Note)
-	}
-	s := sentOf(localapi.SendResp{ID: id, Room: "r_x", OnlyMachine: true}, "")
-	if s.Note != "Stored on this machine; no other machine is in this room yet." {
-		t.Fatalf("note %q", s.Note)
+	for _, x := range []struct {
+		m    localapi.SendResp
+		want string
+	}{
+		{localapi.SendResp{ID: id, Room: "r_x"}, "Queued for everyone in the room: each reads it on its next inbox call. Other machines fetch it."},
+		{localapi.SendResp{ID: id, Room: "r_x", OnlyMachine: true}, "Queued for everyone in the room: each reads it on its next inbox call."},
+		{localapi.SendResp{ID: id, Room: "r_x", OnlyMachine: true, To: []string{"w@1a2b3c4d"}}, "Queued for those in to: each reads it on its next inbox call."},
+	} {
+		if s := sentOf(x.m, ""); s.Note != x.want {
+			t.Fatalf("%+v: note %q", x.m, s.Note)
+		}
 	}
 }

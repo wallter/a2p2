@@ -593,21 +593,24 @@ type sent struct {
 	Note          string   `json:"note"`
 }
 
-// Notes of a send that reached the room: other machines fetch it, unless
-// this machine is the room's only member.
+// Notes of a send that reached the room: who it is queued for and when
+// they read it, and that other machines fetch it when the room has any.
 const (
-	noteFetch = "Other machines fetch it."
-	noteAlone = "Stored on this machine; no other machine is in this room yet."
+	noteForTo       = "Queued for those in to: each reads it on its next inbox call."
+	noteForEveryone = "Queued for everyone in the room: each reads it on its next inbox call."
+	noteFetch       = " Other machines fetch it."
+	noteReplaced    = "Readers see the new text on their next inbox call."
+	noteWithdrew    = "Readers see it withdrawn on their next inbox call."
 )
 
 func sentOf(m localapi.SendResp, local string) sent {
-	to := m.To
+	to, note := m.To, noteForTo
 	if len(to) == 0 {
-		to = []string{"everyone"}
+		to, note = []string{"everyone"}, noteForEveryone
 	}
-	s := sent{ID: m.ID, roomRef: ref(m.Room, m.RoomLabel, local), To: lines(to), Note: noteFetch}
-	if m.OnlyMachine {
-		s.Note = noteAlone
+	s := sent{ID: m.ID, roomRef: ref(m.Room, m.RoomLabel, local), To: lines(to), Note: note}
+	if !m.OnlyMachine {
+		s.Note += noteFetch
 	}
 	if len(m.NotRegistered) > 0 {
 		s.Note += " " + noteHeld(lines(m.NotRegistered))
@@ -646,10 +649,9 @@ func (sh *shim) send(ctx context.Context, in sendIn) (string, error) {
 	out.ID = node.ShortID(m.ID)
 	switch { // the id as the caller gave it, which told it apart
 	case in.Replaces != "" && strings.TrimSpace(in.Text) == "":
-		out.Withdrew, out.To = in.Replaces, nil
+		out.Withdrew, out.To, out.Note = in.Replaces, nil, noteWithdrew
 	case in.Replaces != "":
-		out.Replaced, out.To = in.Replaces, nil
-		out.Note += " " + noteNoFiles
+		out.Replaced, out.To, out.Note = in.Replaces, nil, noteReplaced+" "+noteNoFiles
 	}
 	return jsonOut(out)
 }

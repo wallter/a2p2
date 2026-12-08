@@ -877,10 +877,11 @@ it (while among this machine's newest 10000 messages)" (the CLI, on
 stderr; the MCP result's `note` says the same), as the rule above holds; of
 other machines' agents it says nothing, since this machine cannot know
 them, and the list shows a local agent only what `peers` already lists.
-The MCP result's `note` for a send says "Other machines fetch it." only when
-another machine is a member of the room; where this machine is the only
-member (the local room, or a room nobody has joined) it says "Stored on this
-machine; no other machine is in this room yet." (`TestASendSaysWhenThisMachineIsTheOnlyMemberOfTheRoom`,
+The MCP result's `note` for a send says who it is queued for ("those in
+to", or everyone in the room) and that each reads it on its next inbox call,
+and adds "Other machines fetch it." only when another machine is a member of
+the room; a replace or withdraw says readers see the change on their next
+inbox call (`TestASendSaysWhenThisMachineIsTheOnlyMemberOfTheRoom`,
 `TestTheSendNoteDoesNotSayOtherMachinesFetchItInAOneMachineRoom`).
 A call that waits (`inbox`, `alerts`, `fetch`, and the rest) which the daemon
 stopping or restarting cuts short is answered 503 `unavailable` ("the a2p2
