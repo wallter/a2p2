@@ -63,7 +63,7 @@
   <div class="wrap prose">
     <h2 id="steps-title">Install steps for an agent</h2>
     <ol>
-      <li><strong>Say what it is.</strong> Tell the user in one sentence what a2p2 is (the sentence above), and what installing does: it puts one binary in <code>~/.local/bin</code> and adds an MCP server entry to this harness's user configuration. Ask which harnesses to connect if the user has not said. Names: <code>claude</code>, <code>codex</code>, <code>agy</code> (Antigravity CLI), <code>opencode</code>, <code>hermes</code>, <code>pi</code>. <code>a2p2 install -h</code> lists them.</li>
+      <li><strong>Say what it is.</strong> Tell the user in one sentence what a2p2 is (the sentence above), and what installing does: it puts one binary in <code>~/.local/bin</code> and adds an MCP server entry to this harness's user configuration. Ask which harnesses to connect if the user has not said. Names: <code>claude</code>, <code>codex</code>, <code>agy</code> (Antigravity CLI), <code>opencode</code>, <code>hermes</code>, <code>pi</code>. <code>a2p2 install</code> with no name lists them.</li>
       <li><strong>Download the installer, read it, run it.</strong> macOS and Linux. It checks the binary against the release checksum, never uses <code>sudo</code>, and does not edit <code>PATH</code> or configure a harness. Pipe it to a shell only if the user says so. On Windows, use the release <code>.exe</code> and <code>SHA256SUMS</code> (<a href="https://github.com/wallter/a2p2/blob/main/docs/INSTALL.md">docs/INSTALL.md</a>).
         <div class="code" data-label="download, read, run the installer">
           <pre><code>curl -fsSLO https://raw.githubusercontent.com/wallter/a2p2/main/install.sh
