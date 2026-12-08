@@ -340,13 +340,13 @@ there is no server.
   backup. Actions with side effects should use the message id to avoid
   repeating them.
 - **Two machines that no member can reach cannot talk directly.** IPv6 and
-  a router port mapping (`a2p2 net on --map-port`) widen who can be
-  reached, but not behind carrier-grade NAT, a router with mapping turned
-  off, or a corporate network that drops inbound connections. Such a room
+  a port you forward by hand (named in `advertise`) widen who can be
+  reached, but not behind carrier-grade NAT, a router that does not forward,
+  or a corporate network that drops inbound connections. Such a room
   needs one member that others can reach, usually an always-on hub (the
-  [recipe](../recipes/always-on-member.md)). After a crash, a mapping lasts
-  until its lease ends, or, on a router that grants only permanent ones,
-  until a2p2 starts again on that network or a person removes it there.
+  [recipe](../recipes/always-on-member.md)) or an
+  [overlay network](../recipes/overlay-network.md). a2p2 does not ask a
+  router for a mapping (D88).
 - **Files have limits and take longer than text.** A message carries up to
   8 files of up to 256 MiB each; a room holds 1 GiB of files on a machine
   and a machine 4 GiB in all. Files go only to members that may read the

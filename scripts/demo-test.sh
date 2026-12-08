@@ -56,7 +56,7 @@ if [ -n "${HOME:-}" ] && [ "$HOME" != / ]; then
 fi
 
 # Nothing left: the folders named in the output, and the daemons whose pids it shows.
-folders() { sed -n 's/^[a-z]*: *folder \(\/tmp\/a2p2demo\.[A-Za-z0-9]*\)$/\1/p' "$@"; }
+folders() { sed -n 's/^[a-z]*: *folder \(\/[^ ]*a2p2demo\.[A-Za-z0-9]*\)$/\1/p' "$@"; }
 for f in plain file; do
   for d in $(folders "$work/$f.out"); do
     [ -e "$d" ] && bad "$d still exists"

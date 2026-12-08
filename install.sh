@@ -23,7 +23,8 @@
 #
 # Read it before running it:
 #   curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/main/install.sh -o install.sh
-#   less install.sh && sh install.sh
+#   cat install.sh      # read it
+#   sh install.sh       # then run it
 #
 # Settings (environment):
 #   A2P2_VERSION      a release such as v0.2.1 (default: the latest)

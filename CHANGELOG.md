@@ -122,6 +122,26 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   key a2p2 does not read, `listen` included, is now named in the daemon's
   log and in `status` instead of being ignored silently.
 
+### Docs and tooling (U5 phase B)
+
+- README: a "Two agents on one computer" quick start and a "Moving parts"
+  block right after the pitch; the agent-install steps moved lower (same
+  anchor); a table of each MCP tool and its CLI command; "agents are not
+  woken" on the first screen. llms.txt and `install.sh` agree with it on
+  consent order, `a2p2 join` (never run by an agent), `cat` rather than
+  `less`, and the version floor (`a2p2 v0.6.0` or later).
+- New `scripts/docs-check.sh` (`make docs`, a step of `make check`): the
+  install steps of README and llms.txt agree, and every decision has exactly
+  one index row with a link that resolves.
+- New recipe, `recipes/codex-headless.md`: MCP approval, shell sandbox and
+  `/hooks` trust under `codex exec`.
+- `scripts/demo.sh` uses `$TMPDIR` (falling back to `/tmp` for a long path);
+  TESTING has a "Two homes on one computer" section naming `demo_pty.py`.
+- RELEASING, PROTOCOL and REQUIREMENTS no longer describe the removed
+  `compatReleases` fixtures, the 0.1.0 peer skip or router port mapping.
+- `make clean` also removes `.chaos`, `.prerelease`, `.bench-net` and
+  `.model-sweep`; the bare `make bench` is removed.
+
 ## [0.6.0] - 2026-12-08
 
 Fixes and small additions from the open issues (5, 6, 7 and 8), and a

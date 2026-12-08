@@ -17,7 +17,7 @@ reads the message, replies and acks; alpha traces it.
   --help    this text
 
 It uses bin/a2p2 (or A2P2_BIN; run `make build` first). It makes two
-throwaway folders under /tmp, passes A2P2_HOME to every command, listens
+throwaway folders under $TMPDIR (/tmp when it is not set), passes A2P2_HOME to every command, listens
 only on 127.0.0.1 (alpha on a free port the system picks, or the port in
 A2P2_DEMO_PORT_A, which must be free; beta listens on nothing), so two
 runs at once do not clash. It never touches ~/.a2p2 or any harness
@@ -63,8 +63,12 @@ print(s.getsockname()[1])
 # Settings of this shell that could change what the commands do.
 unset A2P2_NAME A2P2_HOME
 
-HA=$(mktemp -d /tmp/a2p2demo.XXXXXX) || exit 2
-HB=$(mktemp -d /tmp/a2p2demo.XXXXXX) || { rmdir "$HA"; exit 2; }
+# Under $TMPDIR, unless that path is so long that the Unix socket in a home
+# would not fit (macOS limits one to about 100 bytes).
+TMPBASE=${TMPDIR:-/tmp}; TMPBASE=${TMPBASE%/}
+[ ${#TMPBASE} -le 50 ] || TMPBASE=/tmp
+HA=$(mktemp -d "$TMPBASE/a2p2demo.XXXXXX") || exit 2
+HB=$(mktemp -d "$TMPBASE/a2p2demo.XXXXXX") || { rmdir "$HA"; exit 2; }
 chmod 700 "$HA" "$HB"
 status=0
 JPID=""
@@ -263,7 +267,7 @@ emit "$OUT"
 
 if [ "$withfile" = 1 ]; then
   step "10. A file from alpha to beta (a person confirms the bytes on alpha)"
-  HF=$(mktemp -d /tmp/a2p2demo.XXXXXX) || die "mktemp"
+  HF=$(mktemp -d "$TMPBASE/a2p2demo.XXXXXX") || die "mktemp"
   printf 'demo file\nline two\n' > "$HF/note.txt"
   SENT=$(cat "$HF/note.txt")
   do_ alpha 3 send --as planner --room design-review --file "$HF/note.txt" "A small file"

@@ -1728,7 +1728,7 @@ any file is opened. Its timing is not made equal (DESIGN 12, limits).
 | 200 | from 0, size ≤ 8 MiB | `Content-Length`, `Content-Type: application/octet-stream` |
 | 206 | otherwise, at most 8 MiB from N | `Content-Range: bytes N-M/<size>` |
 | 202 | "not yet" (10.5) | `Retry-After`, body `{"state":"not_yet"}` |
-| 404 `text/plain` | the peer runs 0.1.0 | marked `old_version` for 24 hours, skipped meanwhile |
+| 404 `text/plain` | the peer does not hold the file | read as not held. A plain-text 404 no longer marks the peer as 0.1.0 or skips it for 24 hours |
 
 The requester checks, before reading the body, that the declared total
 equals the manifest's size (for a manifest: at most 16,384) and that its
