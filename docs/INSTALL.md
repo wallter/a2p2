@@ -13,10 +13,11 @@ Tell your agent: `Install https://github.com/wallter/a2p2`. It should read
 1. Say what a2p2 is and what installing changes: one binary in
    `~/.local/bin` and an MCP server entry in the harness's user
    configuration. Go on only with your yes.
-2. Download `install.sh`, read it and run `sh install.sh`. It checks the
+2. Download `install.sh`, read it with `cat` or a file-reading tool (never
+   `less` or `more`, which hang an agent's shell) and run `sh install.sh`. It checks the
    release checksum and never uses sudo.
 3. Run `a2p2 version`, then `a2p2 install NAME --dry-run` (NAME is `claude`,
-   `codex`, `agy`, `opencode`, `hermes` or `pi`) and show you the result.
+   `codex`, `agy`, `opencode`, `hermes` or `pi`; `a2p2 install` alone lists them) and show you the result.
    After your yes it runs `a2p2 install NAME` and `a2p2 doctor`.
 4. Tell you to restart the harness or open a new session, and how to use
    it ("send a message to another agent", "check my inbox").
@@ -34,7 +35,7 @@ deleted (a rule of the repository):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/v0.5.0/install.sh -o install.sh
-less install.sh
+cat install.sh
 A2P2_VERSION=v0.5.0 sh install.sh
 ```
 

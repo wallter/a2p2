@@ -21,11 +21,11 @@ clone or build from source.
    or account. Installing adds a binary in `~/.local/bin` and an MCP server
    entry to the harness's user configuration. Go on with your user's yes.
    Ask which harness (`claude`, `codex`, `agy`, `opencode`, `hermes`, `pi`)
-   if not said; its command must be on the `PATH`.
+   if not said (`a2p2 install` alone lists them); its command must be on the `PATH`.
 2. Install the binary on macOS or Linux. Download the installer, read it,
    then run it (pipe it to a shell only if your user says so):
    `curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/main/install.sh -o install.sh`,
-   `less install.sh`, `sh install.sh` (to `~/.local/bin` or
+   `cat install.sh` (never `less`: it hangs), `sh install.sh` (to `~/.local/bin` or
    `$A2P2_INSTALL_DIR`). If that is not on the `PATH`, call the binary by
    its full path and tell your user; do not edit their shell profile.
    Windows: docs/INSTALL.md. Check `a2p2 version`; run `install` from this
