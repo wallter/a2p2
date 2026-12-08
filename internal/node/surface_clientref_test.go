@@ -58,6 +58,22 @@ func TestSendClientRefRetryPostsOnce(t *testing.T) {
 	if w2 := e.send(wd); !w2.Already || w2.ID != w1.ID {
 		t.Fatalf("repeated withdraw: %+v", w2)
 	}
+	// A thread reply repeated after another agent posted in the thread
+	// is the same request: the key names the thread, not its posters.
+	b, c := e.agent("b"), e.agent("c")
+	q := e.send(SendInput{Agent: b, Text: "question"})
+	e.send(SendInput{Agent: c, Text: "me too", ReplyTo: q.ID})
+	th := SendInput{Agent: a, Text: "answer", ReplyTo: q.ID, Thread: true, ClientRef: "t1"}
+	t1 := e.send(th)
+	e.send(SendInput{Agent: e.agent("d"), Text: "and me", ReplyTo: t1.ID}) // a new poster
+	if t2 := e.send(th); !t2.Already || t2.ID != t1.ID {
+		t.Fatalf("repeated thread reply: %+v", t2)
+	}
+	// Addressees written another way, repeated, are the same request.
+	h1 := e.send(SendInput{Agent: a, Text: "for you", To: []string{"human", e.s.HumanID()}, ClientRef: "h1"})
+	if h2 := e.send(SendInput{Agent: a, Text: "for you", To: []string{e.s.HumanID()}, ClientRef: "h1"}); !h2.Already || h2.ID != h1.ID {
+		t.Fatalf("the same addressee written twice: %+v", h2)
+	}
 	// Without a key, the same text is a new message each time.
 	plain := e.send(SendInput{Agent: a, Text: "hello"})
 	if plain.Already || plain.ID == first.ID {
@@ -88,6 +104,11 @@ func TestSendClientRefWithOtherTextIsRefused(t *testing.T) {
 	}
 	if n := e.messages(a); n != 1 {
 		t.Fatalf("%d messages after refused repeats", n)
+	}
+	// Choices split differently are another request.
+	e.send(SendInput{Agent: a, Text: "pick", Choices: []string{"ab", "c"}, ClientRef: "ch"})
+	if _, err := e.s.Send(context.Background(), SendInput{Agent: a, Text: "pick", Choices: []string{"a", "bc"}, ClientRef: "ch"}); err == nil {
+		t.Fatal("other choices under the key were taken")
 	}
 	if s := e.send(SendInput{Agent: b, Text: "other text", ClientRef: "k"}); s.Already {
 		t.Fatal("another agent's key matched")
@@ -162,5 +183,26 @@ func TestSendClientRefSurvivesRestartAndExpires(t *testing.T) {
 	}
 	if again := e.send(in); again.Already {
 		t.Fatal("the key outlived 30 days")
+	}
+}
+
+// TestSendClientRefInARoomLeftSinceIsRefused: a repeat after its room was
+// left returns no earlier send, as a new send there is refused (D90).
+// Requirements: D3
+func TestSendClientRefInARoomLeftSinceIsRefused(t *testing.T) {
+	e := newSurf(t)
+	a := e.agent("bot")
+	ctx := context.Background()
+	r, err := e.s.CreateRoom(ctx, "team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := SendInput{Agent: a, Room: r.ID, Text: "hello", ClientRef: "k"}
+	e.send(in)
+	if err := e.s.Leave(ctx, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := e.s.Send(ctx, in); err == nil {
+		t.Fatalf("a repeat in a room left: %+v", s)
 	}
 }

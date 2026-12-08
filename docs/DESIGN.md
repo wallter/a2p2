@@ -1043,10 +1043,9 @@ aside in a file the model does not read, or drops, a call the client
 cancelled, a server killed after the read, and a model that never reads
 the result all leave the messages unread. The daemon measures a page
 with a token placeholder (`localapi.ToolInboxSize`) and says so in each
-inbox answer (`seen_token`); the server holds a page only on that answer,
-never on a cached capability, so a daemon replaced by an older one
-mid-session gets its pages confirmed as before and the token never takes
-a result over its budget. A call whose arguments are refused does not use
+inbox answer (`seen_token`), so the token never takes a result over its
+budget; the server holds every page with messages, and a daemon of
+another local API version is refused (D91). A call whose arguments are refused does not use
 its token; a confirmation that fails refuses the call and keeps the token
 for a retry; tokens count up from a random start, so none is given twice
 in a process.

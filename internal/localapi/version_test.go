@@ -4,9 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -20,10 +24,32 @@ import (
 // Requirements: A1
 func TestADaemonOfAPI2RefusesAProgramOfAnotherVersionButStillStops(t *testing.T) {
 	a, _ := newPair(t)
+	stops := make(chan struct{}, 4)
+	dir, err := os.MkdirTemp(sockTemp(), "a2p2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	l, err := net.Listen("unix", filepath.Join(dir, "s"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: Handler(a.s, Info{Version: "t", Stop: func() { stops <- struct{}{} }})}
+	go srv.Serve(l)
+	t.Cleanup(func() { srv.Close() })
+	c := NewClient(filepath.Join(dir, "s"))
+	stopped := func(how string) {
+		t.Helper()
+		select {
+		case <-stops:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s did not stop the daemon", how)
+		}
+	}
 	do := func(method, path, body string) (int, map[string]any) {
 		t.Helper()
 		req, _ := http.NewRequestWithContext(context.Background(), method, "http://a2p2"+path, strings.NewReader(body))
-		res, err := a.c.hc.Do(req)
+		res, err := c.hc.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -46,14 +72,17 @@ func TestADaemonOfAPI2RefusesAProgramOfAnotherVersionButStillStops(t *testing.T)
 	if st, m := do(http.MethodGet, VersionPath, ""); st != http.StatusOK || m["version"] != "t" || m["api"] != float64(API) {
 		t.Fatalf("version: %d %v", st, m)
 	}
-	if st, m := do(http.MethodPost, Prefix+"nope", `{}`); st != http.StatusNotFound || m["code"] != node.ErrorInvalid {
+	long := Prefix + strings.Repeat("x", 4000)
+	if st, m := do(http.MethodPost, long, `{}`); st != http.StatusNotFound || m["code"] != node.ErrorInvalid || len(m["error"].(string)) > 100 {
 		t.Fatalf("unknown call: %d %v", st, m)
 	}
 	if st, _ := do(http.MethodPost, StopPath, `{}`); st != http.StatusOK {
 		t.Fatalf("stop: %d", st)
 	}
+	stopped("POST /v1/stop")
 	// The client's own stop uses StopPath, so it stops a daemon of any API.
-	if err := a.c.Call(context.Background(), "stop", nil, nil); err != nil {
+	if err := c.Call(context.Background(), "stop", nil, nil); err != nil {
 		t.Fatal(err)
 	}
+	stopped("the client's stop")
 }

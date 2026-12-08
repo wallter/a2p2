@@ -978,8 +978,11 @@ func Connect(ctx context.Context, home string) (*localapi.Client, error) {
 	go cmd.Wait()
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if ping(ctx, c) == nil {
+		switch err := ping(ctx, c); {
+		case err == nil:
 			return c, nil
+		case localapi.IsVersion(err):
+			return nil, err // another binary's daemon took the home first
 		}
 		time.Sleep(50 * time.Millisecond)
 	}

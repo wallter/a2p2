@@ -63,6 +63,15 @@ func (s *Store) WriteRef(ctx context.Context, now time.Time, ref ClientRef,
 			if digest != ref.Digest {
 				return ErrClientRefOther
 			}
+			// The first answer only while its room is still held here:
+			// a room left since refuses as a new send to it would.
+			var x int
+			switch err := tx.QueryRow(`SELECT 1 FROM rooms WHERE id = ? AND left_at = 0`, p.Room).Scan(&x); {
+			case errors.Is(err, sql.ErrNoRows):
+				return ErrNotFound
+			case err != nil:
+				return err
+			}
 			p.Created = time.UnixMilli(created)
 			prior = &p
 			return nil

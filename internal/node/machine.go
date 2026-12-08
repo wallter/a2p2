@@ -618,6 +618,13 @@ func (m *Machine) writeKeyed(ctx context.Context, room, agent string, key *store
 	var prior *store.Prior
 	sent, err := m.writeWith(ctx, room, agent, decide, func(ctx context.Context, now time.Time,
 		build func(*store.Reader) (*core.VerifiedRecord, error)) (*core.VerifiedRecord, error) {
+		if m.setAside != nil {
+			// A repeat returns no earlier send of a room set aside since,
+			// as build refuses a new one there.
+			if err := m.setAside(room); err != nil {
+				return nil, err
+			}
+		}
 		r, p, err := m.st.WriteRef(ctx, now, *key, build)
 		if p != nil {
 			prior = p

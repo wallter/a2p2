@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -413,17 +414,17 @@ func TestLeaveAsTheLastAdminWarns(t *testing.T) {
 // Requirements: T8
 func TestStatusCarriesNoUICode(t *testing.T) {
 	const url = "http://127.0.0.1:7422/#c=0123456789abcdef"
-	made := 0
-	d := newDaemonForCLIInfo(t, nil, localapi.Info{Version: "t", UIURL: func() string { made++; return url }})
+	var made atomic.Int32
+	d := newDaemonForCLIInfo(t, nil, localapi.Info{Version: "t", UIURL: func() string { made.Add(1); return url }})
 	raw, err := d.cl.CallRaw(context.Background(), "status", localapi.StatusReq{}, nil)
-	if err != nil || strings.Contains(string(raw), "0123456789abcdef") || strings.Contains(string(raw), `"ui"`) || made != 0 {
-		t.Fatalf("status: %q %v, %d codes made", raw, err, made)
+	if err != nil || strings.Contains(string(raw), "0123456789abcdef") || strings.Contains(string(raw), `"ui"`) || made.Load() != 0 {
+		t.Fatalf("status: %q %v, %d codes made", raw, err, made.Load())
 	}
 	out, _, err := d.run(t, false, "", "status", "--json")
-	if err != nil || !strings.HasPrefix(out, `{"node":"`) || strings.Contains(out, "0123456789abcdef") || !strings.Contains(out, `"rooms"`) || made != 0 {
+	if err != nil || !strings.HasPrefix(out, `{"node":"`) || strings.Contains(out, "0123456789abcdef") || !strings.Contains(out, `"rooms"`) || made.Load() != 0 {
 		t.Fatalf("status --json: %q %v", out, err)
 	}
-	if out, _, err := d.run(t, true, "", "ui", "--print"); err != nil || out != url+"\n" || made != 1 {
+	if out, _, err := d.run(t, true, "", "ui", "--print"); err != nil || out != url+"\n" || made.Load() != 1 {
 		t.Fatalf("ui --print: %q %v", out, err)
 	}
 }

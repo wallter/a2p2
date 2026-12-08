@@ -10,12 +10,14 @@ package node
 import (
 	"context"
 	"crypto/sha512"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"maps"
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -909,20 +911,28 @@ func checkClientRef(ref string) error {
 }
 
 // sendKey is in's key with the digest of the request as resolved: room,
-// ids in full and addressees sorted, so the same request written another
-// way has the same digest. Nil when in has no key.
+// ids in full and addressees sorted without repeats, as the record has
+// them, so the same request written another way has the same digest. Each
+// field is hashed with its length first, so no two requests hash the same
+// input. Nil when in has no key.
 func sendKey(label, room string, in SendInput, to []core.Addressee, everyone bool) *store.ClientRef {
 	if in.ClientRef == "" {
 		return nil
 	}
 	to = slices.Clone(to)
 	slices.SortFunc(to, func(a, b core.Addressee) int {
-		return strings.Compare(a.Node+"/"+a.Agent, b.Node+"/"+b.Agent)
+		if c := strings.Compare(a.Node, b.Node); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Agent, b.Agent)
 	})
+	to = slices.Compact(to)
 	h := sha512.New384()
 	field := func(s string) {
+		var n [8]byte
+		binary.BigEndian.PutUint64(n[:], uint64(len(s)))
+		h.Write(n[:])
 		h.Write([]byte(s))
-		h.Write([]byte{0})
 	}
 	flag := func(b bool) {
 		if b {
@@ -936,7 +946,7 @@ func sendKey(label, room string, in SendInput, to []core.Addressee, everyone boo
 	if withdraw {
 		text = "" // any blank text withdraws
 	}
-	field("a2p2 send key v1")
+	field("a2p2 send key v2")
 	field(label)
 	field(room)
 	field(text)
@@ -947,12 +957,12 @@ func sendKey(label, room string, in SendInput, to []core.Addressee, everyone boo
 	flag(in.AskHandled)
 	flag(in.Thread)
 	flag(everyone)
-	field(strings.Repeat("t", len(to)))
+	field(strconv.Itoa(len(to)))
 	for _, a := range to {
 		field(a.Node)
 		field(a.Agent)
 	}
-	field(strings.Repeat("c", len(in.Choices)))
+	field(strconv.Itoa(len(in.Choices)))
 	for _, c := range in.Choices {
 		field(c)
 	}
@@ -1022,12 +1032,16 @@ func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 		if d.To, err = s.addressees(room, in.To); err != nil {
 			return Sent{}, err
 		}
-	} else if in.Thread && in.ReplyTo != "" {
+	}
+	// The key's digest names the addressees asked for, not the thread's
+	// posters found now: a retry after someone else posted is the same
+	// request.
+	d.Key = sendKey(label, room, in, d.To, d.Everyone)
+	if len(in.To) == 0 && in.Thread && in.ReplyTo != "" {
 		if d.To, omitted, err = s.participants(ctx, room, label, in.ReplyTo); err != nil {
 			return Sent{}, err
 		}
 	}
-	d.Key = sendKey(label, room, in, d.To, d.Everyone)
 	sent, err := keyed(s.m.Send(ctx, d))
 	if err == nil && !sent.Already {
 		sent.ToOmitted = omitted

@@ -59,8 +59,9 @@ func serveVersions(mux *http.ServeMux, version string, stop func(context.Context
 		writeJSON(w, http.StatusOK, resp)
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if name, ok := strings.CutPrefix(r.URL.Path, Prefix); ok {
-			writeJSON(w, http.StatusNotFound, refusal("no local API call "+name, node.ErrorInvalid))
+		if strings.HasPrefix(r.URL.Path, Prefix) {
+			// The path is not echoed: it may be any length.
+			writeJSON(w, http.StatusNotFound, refusal("no such local API call", node.ErrorInvalid))
 			return
 		}
 		writeJSON(w, http.StatusBadRequest, refusal(VersionText(version, "older or newer"), node.ErrorVersion))
