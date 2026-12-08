@@ -1045,6 +1045,56 @@ up to 60 s. An accept answered 429 or 503 is sent again after its
 `Retry-After` (at most 60 s), three times in all. It stops on signed with `more` false, refused or expired,
 and tells the person the outcome.
 
+### 5.4 Short codes
+
+A short code stands for one invite of 5.1, for a joiner whose machine
+already pins the admin's (DESIGN 7). It is 6 symbols of the alphabet of
+5.1, 30 bits from the CSPRNG, shown in two groups of three (`K7Q-4MX`);
+decoding ignores `-` and case and reads `I` and `L` as `1` and `O` as
+`0`. On the wire it is canonical: 6 upper-case symbols, no `-`. A code
+resolves for 10 minutes from its invite's creation; the invite keeps its
+30 minutes. At most 16 codes are live on one machine, and no two invite
+rows the machine still holds share a code. Cancelling a code revokes its
+invite in the same transaction.
+
+`POST /p/v3/short` over the peer link (section 0) of the pinned listener
+only; the inspectable link (section 11) does not offer it. The joiner
+sends it only to a machine it already pins: the `introducer` of its
+`config.json` (`"<node id>@host:port"`) or, for `CODE@host[:port]`
+(default port 7423), a machine known at that address (the introducer, a
+member of a room held there, or the admin of a join recorded there).
+Inside the handshake it checks the server's node id against those pins
+and sends nothing on a mismatch. The request carries no other identity:
+the requester is the key its certificate and session proof show.
+
+```json
+{"v":3,"op":"resolve","code":"K7Q4MX"}
+```
+
+The body is strict JSON (unknown fields ignored, duplicates refused) of at
+most 256 bytes. In one transaction the
+server charges a global candidate budget (30 a minute, a burst of 10,
+its level kept across a restart) before any lookup, looks the code up
+among live codes, checks the code's 10 minutes and the invite's 30,
+binds the invite to the requester's key as a first `open` does (5.2),
+and marks the code used. A repeat from the bound key within the code's
+life gets the same answer again (a lost answer); any other key gets
+`no_code`.
+
+| Status | Body | Meaning |
+|---|---|---|
+| 200 | `{"token":"a2p2:…@…"}` | the invite's token of 5.1, byte for byte |
+| 400 | `{"error":"bad_request: …"}` | not strict JSON, not `v` 3, not `resolve`, or a code that is not canonical |
+| 404 | `{"error":"no_code"}` | unknown, used by another key, cancelled or expired |
+| 429 | `{"error":"rate_limited"}`, `Retry-After` | the candidate budget is spent, or the source limits of 5.3 (counted separately for this route: bodies read, then each resolve as an open) |
+
+A machine without the route answers 404 with no JSON error body; the
+joiner reports `short_unsupported` and never reads that as `no_code`. In
+this version the code resolves at the admin itself: the joiner refuses a
+token whose fingerprint is not the server's node id. It then joins with
+the token exactly as 5.2 and 5.3 say, and never shows the token. The
+request the admin's person decides names the code it came from.
+
 ## 6. MCP tools (golden file)
 
 The [golden file](../internal/mcpshim/testdata/tools.json) is 3,998 bytes
@@ -1439,12 +1489,15 @@ Linux the daemon writes no key and ignores the header (D47).
 | `trace` (changed) | `{"id"}` | `{"id","room","saved","reason","from","from_node","from_this_machine","id_shared"?,"copies":[{"node","at","member","evidence","id_shared"?}],"handled":[{"agent","node","from_this_machine","id_shared"?,"at"}]}`. `saved`: this machine holds the record's header; `reason`: the state of its text here. `from` and each handled `agent` are written as entries write them, with `from_this_machine` by the full key and `id_shared` as for entries (D65). A copy's `at` is when this machine observed it, `member` is membership now, and `evidence` is `position` (the holder reported that position of the stream, section 4.3). A handled `at` is when the report was written. An unknown id is an error |
 | `unread` (changed) | `{"agent"?,"harness"?,"label"?,"cwd"?,"lines"?,"room"?}`: an agent's tools name `agent`; a hook names its `harness` and `cwd`, and its session's name as `label` when it has one (`A2P2_NAME`): with a `label` only the agent of that label matches, and none matching answers with no agent (issue 9), without one the deepest directory wins and a tie goes to the agent seen most recently; a call that names `agent` counts as that agent's activity (D77); `room` (label or id, resolved as everywhere) limits counts and first lines to that room before the first lines are capped | `{"agent","count","from","from_this_machine":[...],"rooms":[{"room","label","count"}],"first"?:[{"id","room","from","changed_by"?,"edited"?,"from_this_machine","line"}]}`: what `inbox` would show the agent now, so it follows the agent's level; marks nothing (U4). `from` lists the senders, each the writer of the text shown (`changed_by` when set, else the author); `from_this_machine`, always a list, the ones whose author is this machine by the full key |
 | `alerts` (new) | `{"wait_ms"?}` (≤ 120,000) | `{"alerts":[{"kind":"request"\|"fork"\|"missing"\|"question"\|"network"\|"removed","id","room","text","since"}]}`; `missing`: text wanted for a day and still not here; `question`: a message for this machine's person (addressed to `human` by name, or carrying choices) not yet answered or dismissed, `id` the message, `text` `<from> asks: <text>`, with the author's mark in brackets after `<from>` when it has one (`another machine's person, not you`, `this machine`, and so on, by the full key) and `[edited]` for a replaced question; a replacement of a question is a question with its new text; `network`: networking is on but this machine does not listen, `text` says why; `removed`: every other member of `room` has refused this machine as not a member for at least 10 minutes, so it may have been removed |
-| `requests` (new) | `{}` | `{"requests":[{"id","kind","action","room","room_label","node","fingerprint","name","role","history","seconding","created","deadline","text"}]}`; `kind` `network` is a recorded decision about networking |
+| `requests` (new) | `{}` | `{"requests":[{"id","kind","action","room","room_label","node","fingerprint","name","role","history","seconding","created","deadline","short_code"?,"text"}]}`; `short_code`: the code a join came through; `kind` `network` is a recorded decision about networking |
 | `confirm` (new) | `{"id","approve":bool,"not_caught_up_ok"?:true}` | `{"id","state":"approved"\|"declined"\|"failed","reason"?,"entries"?,"effect"?}`; `reason` `not_caught_up` means this machine has not checked the room's log with another member since it started (DESIGN 3); the surface shows the warning and may repeat with `not_caught_up_ok`, which is recorded |
 | `net` (changed) | `{"state":"off"\|"outbound"\|"on","listen"?}` | `{"state","listen","request","text","applies"}`; a person's decision with the same authority as `confirm`, recorded as a decided request. The daemon applies it at once, without a restart; `applies` is `"now: the daemon applies it at once"` |
 | `status` (changed) | `{"agent"?}`; `agent`: the caller, whose last-active time the call refreshes (D77). (`show_notice` and `notice_shown`, of the one-time v0.2 notice, are gone with it in wire version 3, D75; a request that still sends them is answered as without them) | machine, version, `network {state, listen, request, applied?, reason?}`, rooms (as in `room/list`, each also with `agents`: `[{"agent","last_seen"}]`, the agents of members seen writing there, newest first), agents (each with `last_seen` and `last_active`, the time a call last named it, zero when none was recorded), `levels` (`[{"agent","room","level"}]`, every local agent's level that is not `all`), `waiting` (requests for a person). `network` is the latest decision; `applied` and `reason` appear only when what runs differs from it: while a decision is being applied (`applied` is the state still running, `reason` `being applied`), or when `on` cannot listen (`applied` `outbound`, `reason` the listener's error). `quarantined`: `[{"id","label","reason"}]`, the rooms set aside because their stored log does not load in this version (DESIGN section 5), absent when there are none; such a room is not in `rooms`, and a write to it is refused with `not_allowed`. `features` (0.2.4 and later): what this daemon does that a client must know before it asks; `inbox_max_bytes`: `inbox` takes `max_bytes` and `level` (D70); `inbox_ceiling`: `inbox` takes `ceiling` (D74) |
 | `room/invite` (changed) | `{"room","history"?,"role"?}` | `{"token","expires","room"}`; refused while networking is off |
-| `room/join` (changed) | `{"token"}` | the previewed answer of 5.3 plus `preview`, the preview's identifier; refused while networking is off |
+| `room/join` (changed) | `{"token"}` | the previewed answer of 5.3 (with `admin_name` when the admin gave one) plus `preview`, the preview's identifier; refused while networking is off |
+| `room/invite/short` (new) | `{"room","history"?,"role"?}` | `{"code","code_expires","expires","room"}`: an invite with a short code (5.4), `code` as shown (`K7Q-4MX`); no token; refused while networking is off; `rate_limited` past 16 live codes |
+| `room/invite/cancel` (new) | `{"code"}` | `{}`: the code and its invite are dead; `not_found` for a code never issued here |
+| `room/join/short` (new) | `{"code","at"?}` | `{"token"}`: the code resolved at the introducer, or at `at` (`host[:port]`) where a machine this one pins is known; `short_no_code`, `short_unsupported`, `short_unpinned` or `rate_limited`. The CLI passes the token to `room/join` and never prints it |
 | `room/join/accept` (new) | `{"token","preview","wait_ms"?}` | `{"state":"accepted"\|"signed"\|"refused"\|"expired"\|"removed","room"?,"reason"?,"role"?,"history"?,"note"?}`; `role` and `history` are what the joiner's own log shows, `note` says if they differ from the preview |
 | `room/admin` (new) | `{"room","node"}` | `{"request","state":"waiting","text","terms"}`: raises a request; nothing is signed until `confirm` |
 | `room/remove` (changed) | `{"room","node"}` | as `room/admin` |
@@ -1462,8 +1515,8 @@ Networking states:
 - `outbound` has everything except a listener (requirement N1).
 - `on` includes a listener.
 
-The socket is open to any program running as the same user: `confirm`, `net`
-and `room/join/accept` are kept out of the agent tools and hooks and every
+The socket is open to any program running as the same user: `confirm`, `net`,
+`room/join/accept` and the short code calls are kept out of the agent tools and hooks and every
 use is recorded, which is a guard rail and not a lock (REQUIREMENTS 6).
 
 The web page (`a2p2 ui`; `a2p2 ui --print` prints its address and opens

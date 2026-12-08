@@ -2,14 +2,12 @@
 
 Use this when members are laptops that drop inbound connections, or are
 never online together. A small machine that is usually on joins the room,
-listens, and carries messages. It is one more member.
-
-Not yet run on a real second machine by the project; the steps follow the
-design and the tests with real daemons in containers.
-
-It stores and can read every message of its rooms, so use a machine you
-control. With three admins the room does not depend on it. If it is down,
-members that can reach each other carry on, and it catches up on return.
+listens, and carries messages. It is one more member. It stores and can
+read every message of its rooms, so use a machine you control. With three
+admins the room does not depend on it. If it is down, members that can
+reach each other carry on, and it catches up on return. Not yet run on a
+real second machine by the project; the steps follow the design and the
+tests with real daemons in containers.
 
 ## Set it up (on the always-on machine)
 
@@ -50,10 +48,12 @@ An invite needs a listener on the inviting side, so the always-on machine
 invites and a laptop only joins. For an existing room, a listening admin
 must invite.
 
-1. Always-on machine: `a2p2 room create team`, then `a2p2 room invite team`.
-   Send the invite privately.
+1. Always-on machine: `a2p2 room create team`, `a2p2 room invite team`;
+   send the invite privately.
 2. Laptop: `a2p2 net on --outbound-only`, then `a2p2 join`.
 3. Always-on machine: `a2p2 confirm`, comparing the full fingerprint with
    the laptop's, as in the README's two-machine steps.
 4. Each laptop: `a2p2 net check` says whether it reaches the always-on
    machine. If not, check the port, then `a2p2 net check HOST:PORT`.
+5. For people: set this machine's `"introducer": "<node id>@HOST:7423"` in
+   each laptop's `config.json`; `a2p2 invite team --short` here, then `a2p2 join CODE` there.

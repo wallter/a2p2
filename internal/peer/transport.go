@@ -246,6 +246,9 @@ func Serve(ctx context.Context, ln net.Listener, id *Identity, h Handler) error 
 	if d, ok := h.(DialBackHandler); ok { // PROTOCOL 4.7; without it, 404 as on an older machine
 		mux.Handle("POST "+pathDialBackV3, dialBackRoute(d))
 	}
+	if sh, ok := h.(ShortHandler); ok { // PROTOCOL 5.4; without it, the mux's plain 404
+		mux.Handle("POST "+pathShortV3, shortV3Route(sh))
+	}
 	if fh, ok := h.(FileHandler); ok {
 		mux.Handle(pathFileV3, fileRoute(fh)) // GET and PUT, with their own limits (PROTOCOL 10.3)
 	}
@@ -1062,7 +1065,7 @@ func guard(lims limiters, next http.Handler, in func(from, local string)) http.H
 				w.Header().Set("Retry-After", "1")
 				http.Error(sw, "one request at a time", http.StatusTooManyRequests)
 			}
-		case r.URL.Path != pathJoinV3 && !isFileRoute(r.URL.Path) && !lim.allow(from): // join: by source address; files: their own bucket
+		case r.URL.Path != pathJoinV3 && r.URL.Path != pathShortV3 && !isFileRoute(r.URL.Path) && !lim.allow(from): // join, short: by source address; files: their own bucket
 			if r.URL.Path == pathPullV3 { // the pull exchange's refusals are its own (PROTOCOL 4.5)
 				pullRefuse(sw, &node.PullError{Status: http.StatusTooManyRequests, Code: node.CodeRateLimited,
 					RetryAfter: time.Second})

@@ -124,6 +124,8 @@ func (d *daemonForCLI) run(t *testing.T, atTerminal bool, answers string, name s
 		err = netCmd(c, args)
 	case "ui":
 		err = uiCmd(c, args)
+	case "join":
+		err = join(c, args)
 	default:
 		t.Fatalf("no command %s here", name)
 	}

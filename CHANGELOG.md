@@ -65,6 +65,18 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- **Short invite codes for people (D83).** `a2p2 invite ROOM --short`
+  prints a six-character code, valid 10 minutes, for a joiner whose
+  machine already pins this one (a room in common, or the new
+  `introducer` key in `config.json`, `"<node id>@host:port"`). The joiner
+  runs `a2p2 join CODE` or `a2p2 join CODE@host[:port]`; the code is
+  resolved to its invite over pinned mutual TLS (`POST /p/v3/short`,
+  PROTOCOL 5.4) and the join goes on as with a long invite, approved by
+  the admin's person. `a2p2 invite --cancel CODE` kills a code and its
+  invite at once. A machine without the feature is reported as
+  unsupported. CLI only: no agent tool. Schema: three columns on
+  `room_invites`.
+
 - **`status` shows when each local agent was last active.** A call that
   names an agent (a tool, or the CLI acting as it) records the time, at
   most once a minute per agent, so a lead can tell a working label from
