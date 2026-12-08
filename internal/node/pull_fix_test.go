@@ -440,7 +440,9 @@ func TestRefusedRecordsAreNotStoredOnBothPaths(t *testing.T) {
 	a.mustPull(room, b, PullOpts{})
 	x2 := a.send(room, "alice", "x2")
 	y2 := b.send(room, "bob", "y2")
+	stripped := 0 // records and entries whose signature the tamper spoiled
 	strip := func(ws []json.RawMessage) {
+		stripped += len(ws)
 		for i, w := range ws {
 			var m map[string]any
 			_ = json.Unmarshal(w, &m)
@@ -459,6 +461,9 @@ func TestRefusedRecordsAreNotStoredOnBothPaths(t *testing.T) {
 	a.change(room, Change{Kind: core.EntryAdd, Target: junkNode(3), Name: "j", History: true})
 	net.tamper = func(_, _ string, r *PullResponse) { strip(r.Page); strip(r.Log.Entries) }
 	_, _ = b.pullFrom(room, a, PullOpts{})
+	if stripped < 2 {
+		t.Fatalf("the response reached the requester with %d spoiled wires, want a page and an entry", stripped)
+	}
 	if _, ok := b.held(room, x2); ok {
 		t.Fatal("a record whose signature does not verify was stored from a page")
 	}
@@ -467,9 +472,17 @@ func TestRefusedRecordsAreNotStoredOnBothPaths(t *testing.T) {
 	}
 	net.tamper = nil
 	a.x.atRelease = nil
+	before := stripped
 	b2 := &tamperLink{PullTransport: b.net.link(b.id), fn: func(q *PullRequest) { strip(q.Offer) }}
 	b.x.t = b2
 	_, _ = b.pullFrom(room, a, PullOpts{Offer: true})
+	if stripped == before {
+		t.Fatal("the offer carried no record to spoil")
+	}
+	// The control: the same record, not spoiled, comes in a page of the same pull.
+	if _, ok := b.held(room, x2); !ok {
+		t.Fatal("an untampered page of the same pull did not store the record")
+	}
 	if _, ok := a.held(room, y2); ok {
 		t.Fatal("a record whose signature does not verify was stored from an offer")
 	}

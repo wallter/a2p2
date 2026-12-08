@@ -594,31 +594,31 @@ type placed struct {
 }
 
 // place checks and places each received record wire (PROTOCOL
-// section 2) inside tx under membership st, counting refusals by code.
+// section 2) inside tx under membership st, counting the refused in *refused.
 // keys are those of the log as staged in tx, so a record whose author's
 // grant arrived in the same exchange verifies.
 func (r *Rooms) place(tx *store.Tx, rl *roomLog, st members.State, look func(string) *core.VerifiedEntry,
-	keys core.Keys, wires []json.RawMessage, refused map[string]int, now time.Time) (placed, error) {
+	keys core.Keys, wires []json.RawMessage, refused *int, now time.Time) (placed, error) {
 	p := placed{blocked: map[streamKey]bool{}}
 	for _, w := range wires {
 		rec, err := core.ParseRecord(w)
 		if err != nil {
-			refused[refusalCodeOr(err, "bad_wire")]++
+			*refused++
 			continue
 		}
 		a := rec.Author()
 		k := streamKey{a, rec.Fields().Epoch}
 		if rec.Fields().Room != rl.id {
-			refused[CodeWrongRoom]++
+			*refused++
 			continue
 		}
 		if a != r.m.ID && !slices.Contains(st.Admitted, a) {
-			refused[string(store.OutcomeAuthorNotAdmitted)]++
+			*refused++
 			continue
 		}
 		v, err := rec.Verified(keys)
 		if err != nil {
-			refused[refusalCodeOr(err, CodeBadSignature)]++
+			*refused++
 			p.blocked[k] = true
 			continue
 		}
@@ -633,7 +633,7 @@ func (r *Rooms) place(tx *store.Tx, rl *roomLog, st members.State, look func(str
 			p.repaired++
 		case store.OutcomeHeld:
 		default: // fork, future, not_next, link_missing
-			refused[string(out)]++
+			*refused++
 			p.blocked[k] = true
 		}
 	}
@@ -926,7 +926,6 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 	order := x.next() // received now: later than anything stored
 	member := false
 	var sv served
-	refused := map[string]int{}
 	commit := func(ctx context.Context, b *store.LogBatch, st members.State, look func(string) *core.VerifiedEntry, keys core.Keys) (int64, error) {
 		member = slices.Contains(st.Members, peer)
 		if !member && !wasMember {
@@ -943,7 +942,7 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 			if !member {
 				return nil
 			}
-			pl, err := r.place(tx, rl, st, look, keys, q.Offer, refused, now)
+			pl, err := r.place(tx, rl, st, look, keys, q.Offer, new(int), now)
 			if err != nil {
 				return err
 			}
@@ -2333,7 +2332,7 @@ func (x *Exchange) apply(ctx context.Context, room, peer string, gen int64, p pr
 	}
 	now := r.m.now()
 	var a appliedResp
-	refused := map[string]int{}
+	refused := 0
 	// T4, as Exchange.serve and Rooms.receiveJoin: a peer's log entries
 	// count only if it is a member here before them or they make it one.
 	// One removed while its answer was on the way gets nothing stored: the
@@ -2356,7 +2355,7 @@ func (x *Exchange) apply(ctx context.Context, room, peer string, gen int64, p pr
 				a.gone = true
 				return nil
 			}
-			pl, err := r.place(tx, rl, st, look, keys, resp.Page, refused, now)
+			pl, err := r.place(tx, rl, st, look, keys, resp.Page, &refused, now)
 			if err != nil {
 				return err
 			}
@@ -2383,9 +2382,7 @@ func (x *Exchange) apply(ctx context.Context, room, peer string, gen int64, p pr
 			if err != nil {
 				return err
 			}
-			for _, n := range refused {
-				a.refused += n
-			}
+			a.refused += refused
 			return nil
 		})
 		if err == nil && a.observed {

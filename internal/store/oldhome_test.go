@@ -105,6 +105,22 @@ func TestADatabaseFromBeforeVersion3IsRefusedAndLeftAsItWas(t *testing.T) {
 // schema version only in the write-ahead log; the header says version 0.
 // Open still refuses it, and neither the database nor its log changes.
 func TestALegacyDatabaseWhoseVersionIsOnlyInItsWALIsRefusedUnchanged(t *testing.T) {
+	// 0.4 or earlier: a version and no application id. A wire-3 build before
+	// 0.5.0: an application id and a version below 18 (ErrOldSchema).
+	for _, c := range []struct {
+		name    string
+		extra   []string
+		wantErr error
+	}{
+		{"0.4", nil, ErrOldDatabase},
+		{"before 0.5.0", []string{`PRAGMA application_id = 1630695475`}, ErrOldSchema},
+	} {
+		t.Run(c.name, func(t *testing.T) { legacyInWAL(t, c.extra, c.wantErr) })
+	}
+}
+
+func legacyInWAL(t *testing.T, extra []string, wantErr error) {
+	t.Helper()
 	src := filepath.Join(t.TempDir(), "legacy.db")
 	db, err := sql.Open("sqlite", fileURI(src))
 	if err != nil {
@@ -112,14 +128,14 @@ func TestALegacyDatabaseWhoseVersionIsOnlyInItsWALIsRefusedUnchanged(t *testing.
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
-	for _, q := range []string{
+	for _, q := range append([]string{
 		`PRAGMA journal_mode = WAL`,
 		`PRAGMA wal_autocheckpoint = 0`,
 		`CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)`,
 		`CREATE TABLE rooms (id TEXT PRIMARY KEY)`,
 		`CREATE TABLE agents (label TEXT PRIMARY KEY)`,
 		`PRAGMA user_version = 16`,
-	} {
+	}, extra...) {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
@@ -150,7 +166,7 @@ func TestALegacyDatabaseWhoseVersionIsOnlyInItsWALIsRefusedUnchanged(t *testing.
 		s.Close()
 		t.Fatal("a legacy database with its version only in the WAL was opened")
 	}
-	if !errors.Is(err, ErrOldDatabase) {
+	if !errors.Is(err, wantErr) {
 		t.Fatalf("got %v", err)
 	}
 	if after, _ := os.ReadFile(path); !bytes.Equal(dbBefore, after) {

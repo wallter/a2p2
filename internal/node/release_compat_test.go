@@ -3,6 +3,7 @@ package node
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -183,12 +184,20 @@ func schemaOf(t *testing.T, path string) []string {
 //
 // Requirements: I5
 func TestBaselineEqualsAShippedHome(t *testing.T) {
+	// The baseline itself, not what Open makes of it: a step appended after
+	// 18 changes the schema Open leaves, never the baseline.
 	fresh := filepath.Join(t.TempDir(), "a2p2.db")
-	s, err := store.Open(fresh)
+	text, version := store.BaselineSQL()
+	db, err := sql.Open("sqlite", store.FileURI(fresh))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Close(); err != nil {
+	for _, q := range []string{text, fmt.Sprintf("PRAGMA user_version = %d", version), "PRAGMA application_id = 1630695475"} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
 	got := schemaOf(t, fresh)
@@ -216,7 +225,8 @@ func TestBaselineEqualsAShippedHome(t *testing.T) {
 
 // TestReleaseHomesOpen: the homes the 0.5.0 and 0.6.0 releases made open
 // under the current code and read: the room and the human agent the first
-// start made are there, and the version stays 18.
+// start made are there, the room replays from its signed log and is active
+// with its original admin, and the schema is that of a fresh home.
 //
 // Requirements: I5
 func TestReleaseHomesOpen(t *testing.T) {
@@ -239,15 +249,27 @@ func TestReleaseHomesOpen(t *testing.T) {
 			if err := s.Check(ctx); err != nil {
 				t.Fatal(err)
 			}
+			seed := sha256.Sum256([]byte("release home " + tag))
+			r, err := OpenRooms(ctx, NewMachine(s, derive(seed[:]), MachineOpts{}))
+			if err != nil {
+				t.Fatalf("%s: %v", tag, err)
+			}
+			infos, err := r.List(ctx)
+			if err != nil || len(infos) != 1 || infos[0].Label != "local" || len(infos[0].Admins) != 1 || len(infos[0].Members) != 1 {
+				t.Fatalf("%s: the room did not replay and open: %+v %v", tag, infos, err)
+			}
 			if err := s.Close(); err != nil {
 				t.Fatal(err)
 			}
-			for _, l := range schemaOf(t, path) {
-				if l == "version|18|1630695475" {
-					return
-				}
+			fresh := filepath.Join(t.TempDir(), "a2p2.db")
+			f, err := store.Open(fresh)
+			if err != nil {
+				t.Fatal(err)
 			}
-			t.Fatalf("%s: the home is not at version 18 after opening", tag)
+			f.Close()
+			if got, want := schemaOf(t, path), schemaOf(t, fresh); !slices.Equal(got, want) {
+				t.Fatalf("%s: after opening, the schema is not that of a fresh home", tag)
+			}
 		})
 	}
 }

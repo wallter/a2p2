@@ -62,6 +62,11 @@ const baselineVersion = 18
 //     as, carried into file_trash.ident, so a deletion removes only that
 //     file. file_trash has kind, room, msg, sha256 (a SHA-384) and size, so
 //     the queue can tell whether a live row names its path again.
+//
+// BaselineSQL is the baseline's SQL and its schema version, for the tests that
+// compare it with the homes of the releases.
+func BaselineSQL() (sqlText string, version int) { return baseline, baselineVersion }
+
 const baseline = `
 CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
 CREATE TABLE rooms (

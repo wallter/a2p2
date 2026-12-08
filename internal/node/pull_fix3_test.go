@@ -535,14 +535,25 @@ func TestARecordThatIsNotNextIsNotStored(t *testing.T) {
 	a, b, net, room := pairWithHistory(t)
 	a.send(room, "alice", "one")
 	two := a.send(room, "alice", "two")
+	dropped := false
 	net.tamper = func(_, _ string, r *PullResponse) {
 		if len(r.Page) > 1 {
 			r.Page = r.Page[1:]
+			dropped = true
 		}
 	}
 	_, _ = b.pullFrom(room, a, PullOpts{})
+	if !dropped {
+		t.Fatal("no page held two records for the tamper to drop the first of")
+	}
 	if _, ok := b.held(room, two); ok {
 		t.Fatal("a record that is not the next of its stream was stored")
+	}
+	// The control: untampered, the same record comes in.
+	net.tamper = nil
+	b.mustPull(room, a, PullOpts{})
+	if _, ok := b.held(room, two); !ok {
+		t.Fatal("the record was not stored once its predecessor came")
 	}
 }
 
