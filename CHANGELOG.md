@@ -57,6 +57,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - BREAKING: `status` no longer carries `ui`, the page's address, and no longer
   makes a one-time code at each call; the new `ui` call answers `{"url"}`, and
   `a2p2 ui` uses it. `status --json` prints the daemon's answer as it is.
+- BREAKING: `a2p2 room invite` is removed; `a2p2 invite ROOM` does the same
+  (with `--short`, `--history`, `--member`, `--admin` and `--cancel` as before).
 - BREAKING: `status.features` lists only what a daemon does beyond the first
   release of API 2 (now `send_client_ref`); `inbox_max_bytes`,
   `inbox_ceiling`, `inbox_seen` and `short_ids` are gone, and `inbox` no longer

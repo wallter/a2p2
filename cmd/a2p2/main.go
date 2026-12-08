@@ -84,7 +84,7 @@ Rooms across machines
                                   can this machine reach its members, can they reach it, and what to do
                                   --invite --link also sends one hello to each HTTPS address in the invite
   a2p2 room create LABEL          make a room with this machine as its admin
-  a2p2 room invite ROOM [--history] [--member|--admin]
+  a2p2 invite ROOM [--history] [--member|--admin]
                                   print a one-time invite (valid 30 minutes)
   a2p2 invite ROOM --short [--history] [--member|--admin]
                                   print a code for one person, valid 10 minutes; their machine
@@ -1180,8 +1180,11 @@ func acceptAndWait(c *cmd, cl *localapi.Client, req localapi.AcceptReq, noWait b
 	}
 }
 
-// invite is a2p2 invite, the same as a2p2 room invite.
-func invite(c *cmd, args []string) error { return room(c, append([]string{"invite"}, args...)) }
+// invite is a2p2 invite: an invite or a short code to a room, or a short
+// code revoked.
+func invite(c *cmd, args []string) error {
+	return roomWith(c, append([]string{"invite"}, args...), true)
+}
 
 // joinShort joins with a short code (DESIGN 7): the code is resolved to
 // its invite at a machine this one already knows, and the rest is the
@@ -1282,7 +1285,11 @@ func article(role string) string {
 	return "a"
 }
 
-func room(c *cmd, args []string) error {
+func room(c *cmd, args []string) error { return roomWith(c, args, false) }
+
+// roomWith is a2p2 room, or with invite a2p2 invite, whose arguments are
+// given after "invite".
+func roomWith(c *cmd, args []string, invite bool) error {
 	history := c.fs.Bool("history", false, "invite: the joiner may read earlier history")
 	member := c.fs.Bool("member", false, "invite: as a member")
 	admin := c.fs.Bool("admin", false, "invite: as an admin")
@@ -1296,6 +1303,8 @@ func room(c *cmd, args []string) error {
 		rest = []string{"list"}
 	}
 	switch {
+	case rest[0] == "invite" && !invite:
+		return usagef("a2p2 invite ROOM [--short] [--history] [--member|--admin]: invites are a2p2 invite, not a2p2 room invite")
 	case rest[0] == "list" && len(rest) <= 2:
 		req := localapi.RoomListReq{}
 		if len(rest) == 2 {
@@ -1347,7 +1356,7 @@ func room(c *cmd, args []string) error {
 				fmt.Printf("created \"%s\" (%s).\nNote: %s.\n", node.EscapeDisplay(r.Label), r.ID, r.Note)
 				return
 			}
-			fmt.Printf("created \"%s\" (%s). Invite a machine with: a2p2 room invite %s\n", node.EscapeDisplay(r.Label), r.ID, node.EscapeDisplay(r.Label))
+			fmt.Printf("created \"%s\" (%s). Invite a machine with: a2p2 invite %s\n", node.EscapeDisplay(r.Label), r.ID, node.EscapeDisplay(r.Label))
 		})
 	case rest[0] == "invite" && len(rest) == 1 && *cancel != "":
 		if *shortCode || *member || *admin || *history {

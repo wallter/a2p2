@@ -113,11 +113,15 @@ func TestInviteShortPrintsTheCodeTextAndCancelKillsIt(t *testing.T) {
 	if err != nil || out != "Cancelled "+code+": the code and its invite no longer work.\n" {
 		t.Fatalf("cancel: %q %v", out, err)
 	}
-	if _, _, err := a.run(t, false, "", "room", "invite", "--cancel", "AAA-AAA"); err == nil {
+	if _, _, err := a.run(t, false, "", "invite", "--cancel", "AAA-AAA"); err == nil {
 		t.Fatal("cancelling a code never issued went through")
 	}
-	if _, _, err := a.run(t, false, "", "room", "invite", "field", "--cancel", code); err == nil {
+	if _, _, err := a.run(t, false, "", "invite", "field", "--cancel", code); err == nil {
 		t.Fatal("--cancel with a room was accepted")
+	}
+	// room invite is gone (S8): the refusal names a2p2 invite.
+	if _, _, err := a.run(t, false, "", "room", "invite", "field"); !errors.Is(err, errUsage) || !strings.Contains(err.Error(), "a2p2 invite ROOM") {
+		t.Fatalf("room invite: %v", err)
 	}
 }
 

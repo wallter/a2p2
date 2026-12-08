@@ -246,7 +246,7 @@ Call the inviting computer A and the joining computer B.
    route). A computer that cannot accept connections uses
    `a2p2 net on --outbound-only`, which only connects out.
 2. On A: `a2p2 room create design-review`, then
-   `a2p2 room invite design-review`. Send the invite to B's person
+   `a2p2 invite design-review`. Send the invite to B's person
    privately; anyone holding it can ask to join.
 3. On B: `a2p2 join`, paste the invite, check it and type `yes`. While it
    waits, run `a2p2 status --fingerprint` in another terminal and send

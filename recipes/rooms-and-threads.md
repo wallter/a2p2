@@ -8,7 +8,7 @@ thread is one topic in it. Nothing here is enforced.
 - `local` is this machine's own room. Make another per piece of work that
   spans machines or must be kept apart, named `<team>-<topic>`: `auth-expiry`.
 - Creating a room is a CLI step: `a2p2 room create auth-expiry` makes this
-  machine its admin. Sharing needs `a2p2 room invite`, `a2p2 join` and
+  machine its admin. Sharing needs `a2p2 invite`, `a2p2 join` and
   `a2p2 confirm`, which a person approves at a terminal (see the README).
 - Pass the room on every call: `send {"room":"auth-expiry","text":"..."}`;
   without it, `send` and `ask_human` use `local`.

@@ -1495,8 +1495,10 @@ The CLI follows the socket calls above. See `a2p2 help` for the full syntax.
 
 - `confirm [<id>] [--decline]` lists requests without an id.
   `alerts [--wait <seconds>]` shows or waits for alerts.
-- Room commands include `room list [ROOM]`, `room admin <room> <machine>`,
-  `room leave <room>` and `room invite <room> [--history] [--member|--admin]`.
+- Room commands include `room list [ROOM]`, `room admin <room> <machine>`
+  and `room leave <room>`. `invite <room> [--short] [--history]
+  [--member|--admin]` prints an invite or a short code, and
+  `invite --cancel CODE` revokes a short code.
 - `join [TOKEN] [--no-wait]` reads the token on stdin when omitted. It
   previews the invite, asks at the terminal and waits unless `--no-wait`
   is set.
