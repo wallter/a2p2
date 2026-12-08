@@ -292,8 +292,8 @@ reply that fails is shown without a parent.
 
 Codes are counted per peer in `refusals`; nothing is sent back, and no
 command, tool or page shows the counts yet. `trace` shows none of them. A
-second record at a held position (`fork`) is kept in `forks` as evidence
-and shown nowhere.
+second record at a held position (`fork`) is kept in `forks` as evidence;
+`a2p2 status` shows how many positions of a room hold some, not the records.
 
 ## 3. Log entry
 

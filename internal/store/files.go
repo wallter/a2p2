@@ -468,7 +468,8 @@ func (rd *Reader) FileMode(room string) (string, error) {
 // FileUsage returns the bytes counted against the room's budget and the
 // machine's [F7]: held, partial at its declared size, staged, copied, and
 // reserved by wants with no part yet. A queued blob is queued with its
-// size and counts until its file is known absent: an entry marked
+// size and counts until its file is known absent, and so does a queued
+// part, copy or staged send of a decided request: an entry marked
 // unlinked (removed where a directory cannot be synced, kept until a start
 // sees it gone) counts nothing, and a run that cannot show it absent clears
 // the mark (runTrashLocked).
@@ -481,10 +482,17 @@ const usageSQL = `SELECT
 	(SELECT coalesce(sum(size), 0) FROM files WHERE ?1 = '' OR room = ?1) +
 	(SELECT coalesce(sum(size), 0) FROM file_parts WHERE ?1 = '' OR room = ?1) +
 	(SELECT coalesce(sum(size), 0) FROM file_copies WHERE ?1 = '' OR room = ?1) +
-	(SELECT coalesce(sum(t.size), 0) FROM file_trash t WHERE t.kind = 'blob' AND t.size > 0 AND t.unlinked = 0 AND (?1 = '' OR t.room = ?1)
-	  AND NOT EXISTS (SELECT 1 FROM files f WHERE f.room = t.room AND f.sha256 = t.sha256)) +
+	(SELECT coalesce(sum(t.size), 0) FROM file_trash t WHERE t.size > 0 AND t.unlinked = 0 AND (?1 = '' OR t.room = ?1)
+	  AND CASE t.kind
+	    WHEN 'blob' THEN NOT EXISTS (SELECT 1 FROM files f WHERE f.room = t.room AND f.sha256 = t.sha256)
+	    WHEN 'part' THEN NOT EXISTS (SELECT 1 FROM file_parts p WHERE p.room = t.room AND p.msg = t.msg AND p.sha256 = t.sha256)
+	    WHEN 'copy' THEN NOT EXISTS (SELECT 1 FROM file_copies c WHERE c.room = t.room AND c.path = t.path)
+	    WHEN 'stage' THEN NOT EXISTS (SELECT 1 FROM requests r WHERE r.id = t.msg AND r.state = 'pending')
+	    ELSE 0 END) +
 	(SELECT coalesce(sum(w.size), 0) FROM file_wants w WHERE (?1 = '' OR w.room = ?1) AND w.lapsed_at = 0
-	  AND NOT EXISTS (SELECT 1 FROM file_parts p WHERE p.room = w.room AND p.msg = w.msg AND p.sha256 = w.sha256))`
+	  AND NOT EXISTS (SELECT 1 FROM file_parts p WHERE p.room = w.room AND p.msg = w.msg AND p.sha256 = w.sha256)
+	  AND NOT EXISTS (SELECT 1 FROM file_trash t WHERE t.kind = 'part' AND t.room = w.room AND t.msg = w.msg AND t.sha256 = w.sha256
+	    AND t.size > 0 AND t.unlinked = 0))`
 
 func fileUsage(tx *sql.Tx, room string) (int64, int64, error) {
 	var r, m int64
@@ -667,12 +675,13 @@ func dropPartFrom(tx *sql.Tx, room, msg, sha string, before, now time.Time) erro
 	if !before.IsZero() {
 		q, args = q+` AND at <= ?`, append(args, ms(before))
 	}
+	size := partSize(tx, room, msg, sha)
 	res, err := tx.Exec(q, args...)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n > 0 {
-		return trash(tx, partRel(room, msg, sha), "part", room, msg, sha, 0, "", now)
+		return trash(tx, partRel(room, msg, sha), "part", room, msg, sha, size, "", now)
 	}
 	return nil
 }
@@ -957,12 +966,13 @@ func (s *Store) PartSHA384(p FilePart) (string, error) {
 // that ends it), and deletes its file.
 func (s *Store) DropPart(ctx context.Context, room, msg, sha string, now time.Time) error {
 	err := s.tx(ctx, func(tx *sql.Tx) error {
+		size := partSize(tx, room, msg, sha)
 		res, err := tx.Exec(`DELETE FROM file_parts WHERE room = ? AND msg = ? AND sha256 = ?`, room, msg, sha)
 		if err != nil {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n > 0 {
-			return trash(tx, partRel(room, msg, sha), "part", room, msg, sha, 0, "", now)
+			return trash(tx, partRel(room, msg, sha), "part", room, msg, sha, size, "", now)
 		}
 		return nil
 	})
@@ -1673,7 +1683,8 @@ func (s *Store) DecideSend(ctx context.Context, id, state, reason string, now ti
 		if n, _ := res.RowsAffected(); n != 1 {
 			return ErrNotFound
 		}
-		return trash(tx, stageDirRel(id), "stage", "", id, "", 0, "", now)
+		stRoom, stSize := stageSize(tx, id)
+		return trash(tx, stageDirRel(id), "stage", stRoom, id, "", stSize, "", now)
 	})
 	if err == nil {
 		s.RunTrash(ctx)
@@ -1696,7 +1707,7 @@ func fileSetTx(tx *sql.Tx, room, record, manifest string) error {
 func leaveFiles(tx *sql.Tx, room string, now time.Time) error {
 	for _, q := range []struct{ sql, kind string }{
 		{`SELECT '', sha256, size, '', '' FROM files WHERE room = ?`, "blob"}, // counted until removed
-		{`SELECT msg, sha256, 0, '', '' FROM file_parts WHERE room = ?`, "part"},
+		{`SELECT msg, sha256, size, '', '' FROM file_parts WHERE room = ?`, "part"},
 		{`SELECT msg, sha256, size, path, ident FROM file_copies WHERE room = ?`, "copy"},
 		{`SELECT id, '', 0, '', '' FROM requests WHERE room = ? AND kind = 'send_files' AND state = 'pending'`, "stage"},
 	} {
@@ -1723,6 +1734,9 @@ func leaveFiles(tx *sql.Tx, room string, now time.Time) error {
 				rel = partRel(room, t.msg, t.sha)
 			case "stage":
 				rel = stageDirRel(t.msg)
+			}
+			if q.kind == "stage" {
+				_, t.size = stageSize(tx, t.msg)
 			}
 			if err := trash(tx, rel, q.kind, room, t.msg, t.sha, t.size, t.ident, now); err != nil {
 				return err

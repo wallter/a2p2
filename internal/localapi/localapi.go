@@ -689,6 +689,10 @@ type (
 		Agents []Writer `json:"agents,omitempty"`
 		// Files is the room's files setting and use (status only).
 		Files *RoomFiles `json:"files,omitempty"`
+		// RecordForks is how many positions of this room's record streams
+		// hold fork evidence: a second, different record an author signed
+		// at a position it already held, refused and kept (status only).
+		RecordForks int `json:"record_forks,omitempty"`
 	}
 	Writer struct {
 		Agent    string `json:"agent"`
@@ -1151,6 +1155,7 @@ func StatusOf(st node.StatusView, listen []string, info Info) Status {
 			rf := RoomFilesOf(f)
 			out.Rooms[i].Files = &rf
 		}
+		out.Rooms[i].RecordForks = st.RecordForks[out.Rooms[i].ID]
 	}
 	if out.Listen == nil {
 		out.Listen = []string{}

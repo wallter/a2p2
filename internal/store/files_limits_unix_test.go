@@ -4,8 +4,10 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -134,5 +136,180 @@ func TestARemovedBlobThatComesBackAndCannotBeRemovedIsChargedAgain(t *testing.T)
 	}
 	if r, m := usageOf(t, s); r != r0 || m != m0 {
 		t.Errorf("after the retry: usage %d, %d, want %d, %d", r, m, r0, m0)
+	}
+}
+
+// lockDir makes dir read-only, as a file held open is on Windows; unlock
+// (also run at cleanup) makes it writable again.
+func lockDir(t *testing.T, dir string) (unlock func()) {
+	t.Helper()
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	done := false
+	unlock = func() {
+		if !done {
+			done = true
+			if err := os.Chmod(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	t.Cleanup(unlock)
+	return unlock
+}
+
+// TestAPartWhoseRemovalFailsStillCounts: a download that is dropped has its
+// part queued with the size it counted; while the file stays on disk
+// (the directory is read-only, as a file held open is on Windows) its bytes
+// still count against both budgets, and stop once a later run removes it.
+// Requirements: F7, F10
+func TestAPartWhoseRemovalFailsStillCounts(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("permissions do not bind root")
+	}
+	s, _ := openTest(t)
+	ctx := context.Background()
+	tf := newTestFiles(t, s, 1, "", "a part dropped but still on disk")
+	p, err := s.ReservePart(ctx, testRoom, tf.msg.ID(), tf.sha, int64(len(tf.data)), t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := s.OpenPart(p, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Write(tf.data[:5])
+	f.Close()
+	held, _ := usageOf(t, s)
+	if held != int64(len(tf.data)) {
+		t.Fatalf("the part counts %d, want its declared size %d", held, len(tf.data))
+	}
+	unlock := lockDir(t, filepath.Dir(s.abs(partRel(testRoom, tf.msg.ID(), tf.sha))))
+	if err := s.DropPart(ctx, testRoom, tf.msg.ID(), tf.sha, t0); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(s.abs(partRel(testRoom, tf.msg.ID(), tf.sha))) {
+		t.Fatal("the part was removed through a read-only directory")
+	}
+	if r, m := usageOf(t, s); r != held || m != held {
+		t.Errorf("a queued part on disk: usage %d, %d, want %d", r, m, held)
+	}
+	unlock()
+	s.RunTrash(ctx)
+	if r, m := usageOf(t, s); r != 0 || m != 0 {
+		t.Errorf("after its removal: usage %d, %d", r, m)
+	}
+}
+
+// TestAStagedSendWhoseRemovalFailsStillCounts: a declined send's staging
+// directory is queued with the bytes it held; while a failed removal keeps
+// it on disk they count, and they stop once a later run removes it.
+// Requirements: F6, F7
+func TestAStagedSendWhoseRemovalFailsStillCounts(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("permissions do not bind root")
+	}
+	s, _ := openTest(t)
+	ctx := context.Background()
+	id := "q_" + strings.Repeat("9", 32)
+	stagedSend(t, s, id, "staged bytes of a send that is declined", t0)
+	held, _ := usageOf(t, s)
+	if held == 0 {
+		t.Fatal("a pending send's staged bytes are not counted")
+	}
+	unlock := lockDir(t, s.abs(stageDirRel(id)))
+	if err := s.DecideSend(ctx, id, RequestDeclined, "no", t0); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(s.abs(stageDirRel(id))) {
+		t.Fatal("the staging directory was removed through a read-only directory")
+	}
+	if r, m := usageOf(t, s); r != held || m != held {
+		t.Errorf("a queued staging directory on disk: usage %d, %d, want %d", r, m, held)
+	}
+	unlock()
+	s.RunTrash(ctx)
+	if exists(s.abs(stageDirRel(id))) {
+		t.Fatal("the next run did not remove the staging directory")
+	}
+	if r, m := usageOf(t, s); r != 0 || m != 0 {
+		t.Errorf("after its removal: usage %d, %d", r, m)
+	}
+}
+
+// TestACopyWhoseRemovalFailsStillCounts: a withdrawn file's copy is queued
+// with its size; while a failed removal keeps it on disk it counts, as it
+// did while handed to the agent, and stops once a later run removes it.
+// Requirements: F7, F10
+func TestACopyWhoseRemovalFailsStillCounts(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("permissions do not bind root")
+	}
+	s, _ := openTest(t)
+	ctx := context.Background()
+	tf := newTestFiles(t, s, 1, "", "a copy withdrawn but still on disk")
+	receive(t, s, tf.msg.ID(), tf.sha, tf.data, nil)
+	c, err := s.PublishCopy(ctx, CopyReq{Room: testRoom, Msg: tf.msg.ID(), SHA384: tf.sha, Agent: "alice", Name: "a.txt", Size: int64(len(tf.data))}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := int64(len(tf.data))
+	if r, _ := usageOf(t, s); r != 2*n {
+		t.Fatalf("blob and copy count %d, want %d", r, 2*n)
+	}
+	unlock := lockDir(t, filepath.Dir(s.CopyPath(c.Path)))
+	wd := mk(t, fileKey, core.RecordFields{Seq: 2, Prev: tf.msg.ID(), Kind: core.KindWithdraw, Ref: tf.msg.ID()})
+	wantOutcome(t, put(t, s, wd, t0), OutcomeStored)
+	if _, err := s.SweepFiles(ctx, testRoom, "", t0); err != nil {
+		t.Fatal(err)
+	}
+	s.RunTrash(ctx)
+	if !exists(s.CopyPath(c.Path)) {
+		t.Fatal("the copy was removed through a read-only directory")
+	}
+	if r, m := usageOf(t, s); r != n || m != n {
+		t.Errorf("a queued copy on disk: usage %d, %d, want %d", r, m, n)
+	}
+	unlock()
+	s.RunTrash(ctx)
+	if r, m := usageOf(t, s); r != 0 || m != 0 {
+		t.Errorf("after its removal: usage %d, %d", r, m)
+	}
+}
+
+// TestAPartDroppedAgainAfterAFailedRemovalKeepsItsCharge: a part dropped
+// while its file cannot be removed is queued with its size; dropping it
+// again (a transfer's cleanup that finds no live row) must not queue it at
+// zero and free the budget while the file is still on disk.
+// Requirements: F7
+func TestAPartDroppedAgainAfterAFailedRemovalKeepsItsCharge(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("permissions do not bind root")
+	}
+	s, _ := openTest(t)
+	ctx := context.Background()
+	tf := newTestFiles(t, s, 1, "", "a part dropped twice")
+	p, err := s.ReservePart(ctx, testRoom, tf.msg.ID(), tf.sha, int64(len(tf.data)), t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := s.OpenPart(p, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	held, _ := usageOf(t, s)
+	lockDir(t, filepath.Dir(s.abs(partRel(testRoom, tf.msg.ID(), tf.sha))))
+	if err := s.DropPart(ctx, testRoom, tf.msg.ID(), tf.sha, t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.tx(ctx, func(tx *sql.Tx) error {
+		return trash(tx, partRel(testRoom, tf.msg.ID(), tf.sha), "part", testRoom, tf.msg.ID(), tf.sha, 0, "", t0)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if r, m := usageOf(t, s); r != held || m != held {
+		t.Errorf("after a second, zero-size queueing: usage %d, %d, want %d", r, m, held)
 	}
 }

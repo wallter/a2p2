@@ -418,10 +418,11 @@ func sweepTx(tx *sql.Tx, room, self string, now time.Time, aside bool) (int, err
 			}
 			touched[d.k.sha] = true
 		case "part":
+			size := partSize(tx, room, d.k.msg, d.k.sha)
 			if err := exec(`DELETE FROM file_parts WHERE room = ? AND msg = ? AND sha256 = ?`, room, d.k.msg, d.k.sha); err != nil {
 				return 0, err
 			}
-			if err := trash(tx, partRel(room, d.k.msg, d.k.sha), "part", room, d.k.msg, d.k.sha, 0, "", now); err != nil {
+			if err := trash(tx, partRel(room, d.k.msg, d.k.sha), "part", room, d.k.msg, d.k.sha, size, "", now); err != nil {
 				return 0, err
 			}
 		case "copy":
@@ -643,7 +644,8 @@ func sweepTx(tx *sql.Tx, room, self string, now time.Time, aside bool) (int, err
 			state, reason, ms(now), q.ID, RequestPending); err != nil {
 			return 0, err
 		}
-		if err := trash(tx, stageDirRel(q.ID), "stage", "", q.ID, "", 0, "", now); err != nil {
+		stRoom, stSize := stageSize(tx, q.ID)
+		if err := trash(tx, stageDirRel(q.ID), "stage", stRoom, q.ID, "", stSize, "", now); err != nil {
 			return 0, err
 		}
 		dropped++ // a decided send: its writer's inbox lists it, and its stage is queued for deletion

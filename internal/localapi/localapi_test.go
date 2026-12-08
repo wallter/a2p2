@@ -383,3 +383,22 @@ func TestStatusJSONListsTheRoomsSetAside(t *testing.T) {
 		t.Fatalf("an empty list is sent: %s", b)
 	}
 }
+
+// A4: a room's record-stream fork evidence reaches the status, and a room
+// without any carries no field.
+func TestStatusCarriesTheRecordForkCountOfEachRoom(t *testing.T) {
+	room := "r_" + strings.Repeat("a", 32)
+	other := "r_" + strings.Repeat("b", 32)
+	st := StatusOf(node.StatusView{Rooms: []node.RoomInfo{{ID: room, Label: "a"}, {ID: other, Label: "b"}},
+		RecordForks: map[string]int{room: 2}}, nil, Info{})
+	if st.Rooms[0].RecordForks != 2 || st.Rooms[1].RecordForks != 0 {
+		t.Fatalf("fork counts %d, %d, want 2, 0", st.Rooms[0].RecordForks, st.Rooms[1].RecordForks)
+	}
+	b, _ := json.Marshal(st.Rooms[1])
+	if strings.Contains(string(b), "record_forks") {
+		t.Errorf("a room without fork evidence names the field: %s", b)
+	}
+	if !strings.Contains(node.RecordForkText(1), "1 position ") || !strings.Contains(node.RecordForkText(3), "3 positions") {
+		t.Errorf("the text does not count: %q", node.RecordForkText(3))
+	}
+}

@@ -37,6 +37,19 @@ type LogChange struct {
 	Reason string
 }
 
+// RecordForkText says what fork evidence in a record stream means, for the
+// status of a room that holds some. A second record at a position its author
+// already holds is refused and kept; nothing is delivered from it. It is not
+// an alert: it changes nothing a person can approve.
+func RecordForkText(n int) string {
+	where := "1 position"
+	if n != 1 {
+		where = strconv.Itoa(n) + " positions"
+	}
+	return "signed records conflict at " + where + " of its authors' streams (one author signed two different records at a position); the second was refused and kept as evidence. " +
+		"Ask the person of that author's machine whether it was restored from a copy, or whether two programs share its key."
+}
+
 // ForkInfo is evidence that one key signed two entries at one position.
 // Open means it is not settled: its key is still an admin, so an alert.
 type ForkInfo struct {

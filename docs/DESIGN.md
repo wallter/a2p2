@@ -1189,7 +1189,12 @@ in `room list` and the page. A record refused on receipt (does not
 verify, not the next position, fork, author never admitted, dated ahead)
 is counted per peer and room in the `refusals` table, and the second record
 of a forked stream is kept in the `forks` table; no command, tool or page
-reads either yet (a gap in A4, TRACE.md). A fork of a log key is shown: in
+reads the refusal counts yet (a gap in A4, TRACE.md). `a2p2 status` (and
+`status --json`, as `record_forks` of each room) says under a room how many
+positions of its record streams hold fork evidence and what to ask the
+author's person; the stored headers are not listed, and no alert is raised
+(`TestForkPositionsCountsPositionsNotRecordsAndOnlyOfTheRoom`,
+`TestStatusCarriesTheRecordForkCountOfEachRoom`). A fork of a log key is shown: in
 `room list` as conflicting membership entries, settled or unresolved, and
 while unresolved as a `fork` alert (`a2p2 alerts`, the page). Every
 refusal of the local API and the tools is a sentence, one of a few stable
@@ -2257,8 +2262,9 @@ How a message carries files (requirement L1), added in 0.2.0. **[F1]** to
    anything is staged, and again at approval before any byte is copied
    into place; a publication that still fails queues the blobs it wrote
    for deletion in the same step, counted against the budget until they
-   are removed. Every queued blob carries its size and counts until its
-   file is known absent: from the removal itself where a removal is not
+   are removed. Every queued blob, part of a dropped download, copy handed
+   to an agent and staged send of a declined or failed request carries its
+   size and counts until its file is known absent: from the removal itself where a removal is not
    known durable until a start, and again whenever a run or a start finds
    the file there and cannot remove it. The request's expiry is checked by
    the store's clock before any byte is copied into place and again in the
