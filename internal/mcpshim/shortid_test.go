@@ -1,9 +1,7 @@
 package mcpshim
 
 import (
-	"context"
 	"encoding/json"
-	"slices"
 	"strings"
 	"testing"
 
@@ -73,35 +71,5 @@ func TestAnInboxReplyNamesTheMessageItAnswersByShortIDAndFirstWords(t *testing.T
 	}
 	if out := ok(t, w, "reply", map[string]any{"id": p.Messages[1].ID, "text": "thanks"}); !strings.Contains(out, `"handled_report":"sent`) {
 		t.Fatalf("reply by short id: %s", out)
-	}
-}
-
-// A reader that does not ask for short ids (an MCP server older than the
-// daemon) is measured with full ids: its page, which it shows with full
-// ids, stays within max_bytes (D70).
-func TestAnInboxPageForAReaderWithoutShortIDsIsMeasuredWithFullIDs(t *testing.T) {
-	c := startDaemon(t)
-	w := connect(t, c, "worker")
-	worker := agentID(t, w)
-	bob := newWriter(t, c, "bob")
-	for i := 0; i < 40; i++ {
-		bob.send(localapi.SendReq{Text: "a short note", To: []string{worker}})
-	}
-	for _, short := range []bool{false, true} {
-		var res localapi.InboxResp
-		if err := c.Call(context.Background(), "inbox", localapi.InboxReq{Agent: worker, MaxBytes: 2000, ShortIDs: short}, &res); err != nil {
-			t.Fatal(err)
-		}
-		es := slices.Clone(res.Entries)
-		for i := range es {
-			es[i].IDsFull = !short
-		}
-		out := localapi.ToolInboxOf(es, len(res.Waiting), res.More, nil, "")
-		out.Seen = strings.Repeat("0", localapi.ToolSeenLen)
-		s, _ := localapi.ToolJSON(out)
-		if len(res.Entries) == 0 || len(s) > 2000 {
-			t.Fatalf("short %v: %d entries, %d bytes", short, len(res.Entries), len(s))
-		}
-		t.Logf("short ids %v: %d entries in 2,000 bytes", short, len(res.Entries))
 	}
 }

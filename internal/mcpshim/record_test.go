@@ -43,7 +43,7 @@ func record(t *testing.T, real string) (*localapi.Client, *recorder) {
 	}}}
 	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		name := strings.TrimPrefix(r.URL.Path, "/v1/")
+		name := strings.TrimPrefix(r.URL.Path, "/v2/")
 		rec.mu.Lock()
 		rec.calls = append(rec.calls, name)
 		if name == "status" && bytes.Contains(body, []byte("show_notice")) {

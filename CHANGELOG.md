@@ -47,6 +47,20 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   it answers the first send with `"already": true` and writes nothing; with
   another request it is refused. `status.features` lists `send_client_ref`.
   Schema step 18 to 19 adds the `client_refs` table (D90).
+- BREAKING: the local API is version 2, at `/v2/<name>`; `/v1` is gone except
+  `POST /v1/stop`, which every daemon takes. A daemon and a CLI, MCP server or
+  hook of different API versions refuse each other with code
+  `version_mismatch` and "the a2p2 daemon is version X and this program is Y:
+  run `a2p2 stop` and start your agent session again". `GET /version` gives a
+  daemon's build and API version. Builds of the same API version still work
+  together (D91).
+- BREAKING: `status.features` lists only what a daemon does beyond the first
+  release of API 2 (now `send_client_ref`); `inbox_max_bytes`,
+  `inbox_ceiling`, `inbox_seen` and `short_ids` are gone, and `inbox` no longer
+  takes `short_ids` (pages are measured with short ids).
+- The MCP server no longer reads older daemons: the 0.2.3 read path and its
+  note, the feature probes and full ids for a daemon without short ids are
+  removed. The bridge's client moves to `/v2`.
 
 ### Added
 

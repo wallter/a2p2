@@ -75,7 +75,7 @@ func NewA2P2() (*A2P2, error) {
 		return nil, err
 	}
 	f := &A2P2{Home: home, agents: map[string]string{}, reserved: map[string]bool{"slack": true}, qs: map[string]*Question{}, refs: map[string][2]string{},
-		calls: map[string]int{}, features: []string{"inbox_max_bytes", "send_client_ref", "relay_label"}}
+		calls: map[string]int{}, features: []string{"send_client_ref", "relay_label"}}
 	f.srv = &http.Server{Handler: http.HandlerFunc(f.serve)}
 	go f.srv.Serve(ln)
 	return f, nil
@@ -215,7 +215,7 @@ func refuse(w http.ResponseWriter, status int, code, msg string, retry bool) {
 }
 
 func (f *A2P2) serve(w http.ResponseWriter, r *http.Request) {
-	route := strings.TrimPrefix(r.URL.Path, "/v1/")
+	route := strings.TrimPrefix(r.URL.Path, "/v2/")
 	var req map[string]any
 	json.NewDecoder(r.Body).Decode(&req)
 	str := func(k string) string { s, _ := req[k].(string); return s }

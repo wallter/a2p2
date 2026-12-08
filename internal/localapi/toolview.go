@@ -19,26 +19,6 @@ import (
 // repeat answers the first send with already (D90).
 const FeatureSendClientRef = "send_client_ref"
 
-// FeatureInboxMaxBytes, in Status.Features: the inbox takes max_bytes
-// and level (InboxReq, D70).
-const FeatureInboxMaxBytes = "inbox_max_bytes"
-
-// FeatureInboxCeiling, in Status.Features: the inbox takes ceiling
-// (InboxReq, D74).
-const FeatureInboxCeiling = "inbox_ceiling"
-
-// FeatureInboxSeen, in Status.Features: a budgeted inbox page is measured
-// with its seen token (ToolInbox.Seen, D76), so the shim may hold its
-// confirmation until the model passes the token back.
-const FeatureInboxSeen = "inbox_seen"
-
-// FeatureShortIDs, in Status.Features: the daemon takes a message id
-// prefix of 12 or more characters wherever it takes an id, marks entries
-// ids_full, and measures an inbox page with short ids when
-// InboxReq.ShortIDs asks (DESIGN section 6). A reader shows short ids only
-// to a daemon that lists it.
-const FeatureShortIDs = "short_ids"
-
 // ToolSeenLen is the length of a seen token (ToolInbox.Seen): every token
 // has it, so a page measured with a placeholder fits with the real one.
 const ToolSeenLen = 10
@@ -294,7 +274,7 @@ func ToolInboxOf(page []Entry, waiting, more int, levels []RoomLevel, local stri
 // ToolInboxSize is the bytes of ToolInboxOf's result: what the tool's
 // max_bytes counts. It is measured with marked_seen false, a byte longer
 // than true, with waited when page is empty, as either may be, and with a
-// seen token when it is not (FeatureInboxSeen).
+// seen token when it is not (D76).
 func ToolInboxSize(page []Entry, waiting, more int, levels []RoomLevel, local string) int {
 	out := ToolInboxOf(page, waiting, more, levels, local)
 	out.Waited = len(page) == 0

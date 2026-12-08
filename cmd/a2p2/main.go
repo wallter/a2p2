@@ -382,6 +382,11 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		// stdout belongs to the MCP protocol: all logging goes to stderr.
 		slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, nil)))
 		cl, err := c.client()
+		if localapi.IsVersion(err) {
+			// Serve anyway: every tool answers the refusal, which the model
+			// can pass on, rather than a server the harness says failed.
+			cl, err = daemon.Client(c.home), nil
+		}
 		if err != nil {
 			return err
 		}

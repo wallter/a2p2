@@ -999,10 +999,7 @@ times its 16 KiB) is returned alone at the ceiling with its text cut
 between characters to fit, and `text_cut` saying how much was left out.
 Every other field of an entry, at its largest, renders under the
 ceiling (27,527 bytes measured), so that cut always fits and no entry holds the
-queue. So no result exceeds 32,000 bytes. A daemon of 0.2.3 or earlier ignores the
-budget and has kept receipts of its whole page; the MCP server then
-returns that page whole, as 0.2.3 did, with a note that the budget was
-not applied. The budget never counts tokens and knows nothing of how full
+queue. So no result exceeds 32,000 bytes. The budget never counts tokens and knows nothing of how full
 a model's context is; the recipes tell an agent short of context to ask
 for less. A harness may still set a result aside or cut it after the
 daemon has recorded the page as seen: the sizes make that rarer (D72),
@@ -1023,11 +1020,8 @@ as the inbox call's `ceiling`, so an oldest entry that fits no smaller
 budget comes cut at the cap. An entry whose fields alone pass the cap
 comes alone with no text, over the cap but within 32,000: it is the only
 result that can pass the cap, and it never holds the queue. A note of
-the server's own comes only when the result with it fits its bound. The
-server trusts the cap only while the daemon echoes it; after a refusal or
-an answer without it, it asks status again, and a daemon whose status
-does not list `inbox_ceiling`, or a status that cannot be read, gets
-today's sizes. Any other harness reads as before. `peek`, `recent`,
+the server's own comes only when the result with it fits its bound. Any
+other harness reads as before. `peek`, `recent`,
 `skipped`, `thread` and `fetch` mark nothing seen and are not capped; an
 error repeats at most 200 bytes of any string (`node.MaxErrorEcho`). A
 read that set a level before a wait leaves the list of rooms set out of
@@ -1164,14 +1158,19 @@ a held message has, mark the entry `ids_full`, and the CLI and the tools
 then show its ids in full, so a shown id never leads elsewhere. The
 inbox checks this only for the entries within its limit, before it
 measures the page; thread, history, skipped and peek's first lines check
-what they list. The daemon lists `short_ids` in its features; the MCP
-server shows short ids only to a daemon that does, and asks its inbox
-page to be measured with them (`short_ids` in the request), so that an
-older server, which shows full ids, gets a page measured with full ids
-and still within `max_bytes`. `ack`, `replaced` and `withdrew` echo the
-id as the caller gave it. The CLI does not check the daemon's version for
-this: `status` and `doctor` already tell a person to restart an older
-daemon.
+what they list. An inbox page with `max_bytes` is measured with short
+ids, as the MCP server shows it. `ack`, `replaced` and `withdrew` echo
+the id as the caller gave it.
+
+**One local API version at a time (D91).** The daemon serves version 2
+of the local API, under `/v2/`. The CLI, the MCP server and the hooks
+refuse a daemon of another API version, and the daemon refuses a program
+of another one, both with one sentence that names the two builds and says
+to run `a2p2 stop` (which every daemon takes, whatever its version) and to
+start the agent session again. Builds of the same API version work
+together: within a version fields are only added, and what a program must
+know before it asks is in `status.features`; `status` and `doctor` still
+say when the daemon is another build.
 
 **What a reply answers.** An entry whose parent's text this machine holds
 and may show carries `parent_line`: the first words of the parent's text

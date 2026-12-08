@@ -34,7 +34,7 @@ func listen(t *testing.T) (string, *recorder) {
 	rec := &recorder{}
 	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rec.mu.Lock()
-		rec.calls = append(rec.calls, strings.TrimPrefix(r.URL.Path, "/v1/"))
+		rec.calls = append(rec.calls, strings.TrimPrefix(r.URL.Path, "/v2/"))
 		rec.mu.Unlock()
 		w.Write([]byte("{}"))
 	})}

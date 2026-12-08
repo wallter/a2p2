@@ -533,88 +533,6 @@ func strip(b []byte, keys ...string) []byte {
 	return out
 }
 
-// oldDaemon is a proxy that answers as a daemon of 0.2.3 or earlier does: its
-// inbox takes neither max_bytes nor level and answers without more,
-// max_bytes or levels, and its status lists no features.
-func oldDaemon(t *testing.T, real string) *localapi.Client {
-	return proxy(t, real, func(path string, b []byte) []byte {
-		if path == "/v1/inbox" {
-			return strip(b, "max_bytes", "level")
-		}
-		return b
-	}, func(path string, status int, b []byte) (int, []byte) {
-		switch {
-		case status != http.StatusOK:
-		case path == "/v1/inbox":
-			b = strip(b, "more", "max_bytes", "levels")
-		case path == "/v1/status":
-			b = strip(b, "features")
-		}
-		return status, b
-	})
-}
-
-// [D3, R7, U4, D70] A new MCP server on a daemon of 0.2.3 or earlier, which ignores
-// max_bytes: the server reads as 0.2.3 did, the daemon's own page of up
-// to fifty, whole, and confirms all of it, and says the budget was not
-// applied and how to start the new daemon, with max_bytes given or not.
-// Nothing the page left out has a receipt: an ack of it is refused, and
-// level none keeps it out. A level set in the same call is set first, as
-// 0.2.3 did.
-func TestANewServerOnAnOldDaemonReadsAsTheOldServerDidAndSaysTheBudgetWasNotApplied(t *testing.T) {
-	c, home := startDaemonHome(t)
-	bob := newWriter(t, c, "bob")
-	oc := oldDaemon(t, daemon.SockPath(home))
-	a := connect(t, oc, "alice")
-	alice := agentID(t, a)
-	var ids []string
-	for i := 0; i < 120; i++ {
-		ids = append(ids, bob.send(localapi.SendReq{Text: fmt.Sprintf("m%02d %s", i, strings.Repeat("u", 400)), To: []string{alice}}))
-	}
-	for _, args := range []map[string]any{{"max_bytes": 5000}, nil} {
-		s := ok(t, a, "inbox", args)
-		var p struct {
-			page
-			Note string `json:"note"`
-		}
-		if err := json.Unmarshal([]byte(s), &p); err != nil {
-			t.Fatal(err)
-		}
-		want := min(node.DefaultInboxLimit, len(ids))
-		if len(p.Messages) != want || !p.MarkedSeen || p.More != 0 || p.Note != oldDaemonNote || !strings.Contains(p.Note, "a2p2 stop") {
-			t.Fatalf("%v: %d messages, marked %v, more %d, note %q", args, len(p.Messages), p.MarkedSeen, p.More, p.Note)
-		}
-		for i, m := range p.Messages {
-			// In full: an old daemon does not take short ids.
-			if len(m.ID) != 64 || node.ShortID(m.ID) != ids[i] {
-				t.Fatalf("%v: message %d is %s, want %s in full", args, i, m.ID, ids[i])
-			}
-		}
-		// The result is the 0.2.3 one with the note: the same messages,
-		// rendered by the same code, and nothing else.
-		var fields map[string]json.RawMessage
-		json.Unmarshal([]byte(s), &fields)
-		for k := range fields {
-			if !slices.Contains([]string{"notice", "marked_seen", "messages", "rooms", "note"}, k) {
-				t.Fatalf("%v: field %s in an old daemon's read", args, k)
-			}
-		}
-		ids = ids[want:]
-		if n := unread(t, a); n != len(ids) {
-			t.Fatalf("%v: %d unread, want %d", args, n, len(ids))
-		}
-	}
-	// Twenty are left with no receipt: an ack by id is refused.
-	if r := refusal(t, a, "ack", map[string]any{"id": ids[len(ids)-1]}); r.Code != node.ErrorNotShown {
-		t.Fatalf("ack of a message never returned: %+v", r)
-	}
-	// Level none in the same call: set first, so nothing comes.
-	p, _ := readPage(t, a, map[string]any{"level": "none"})
-	if len(p.Messages) != 0 || len(p.Levels) != 1 || p.Levels[0].Level != "none" {
-		t.Fatalf("level none on an old daemon: %+v", p)
-	}
-}
-
 // [U2, U4, D70] The budget covers the whole result: with nothing unread and
 // many rooms, a read that would set their levels at 512 bytes is refused
 // with a refusal of its own, naming a call of its own, and sets nothing;
@@ -704,12 +622,12 @@ func TestMoreCountsEveryEntryTheReadLeavesUnread(t *testing.T) {
 		bob.send(localapi.SendReq{Text: fmt.Sprint("s", i)})
 	}
 	failing := proxy(t, daemon.SockPath(home), func(path string, b []byte) []byte {
-		if path == "/v1/seen" {
+		if path == "/v2/seen" {
 			return strip(b, "entries") // the daemon confirms nothing
 		}
 		return b
 	}, func(path string, status int, b []byte) (int, []byte) {
-		if path == "/v1/seen" {
+		if path == "/v2/seen" {
 			return http.StatusInternalServerError, []byte(`{"error":"injected"}`)
 		}
 		return status, b

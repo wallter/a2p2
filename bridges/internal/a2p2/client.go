@@ -127,8 +127,9 @@ func allowed(route string) bool {
 	return false
 }
 
-// Call posts req to /v1/<route> and decodes the answer into resp. A route
-// outside Routes is refused before anything is dialed.
+// Call posts req to /v2/<route> (the a2p2 local API 2, D91) and decodes
+// the answer into resp. A route outside Routes is refused before anything
+// is dialed.
 func (c *Client) Call(ctx context.Context, route string, req, resp any) error {
 	if !allowed(route) {
 		return fmt.Errorf("%w: %s", ErrRouteRefused, route)
@@ -139,7 +140,7 @@ func (c *Client) Call(ctx context.Context, route string, req, resp any) error {
 			return err
 		}
 	}
-	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://a2p2/v1/"+route, &body)
+	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://a2p2/v2/"+route, &body)
 	if err != nil {
 		return err
 	}

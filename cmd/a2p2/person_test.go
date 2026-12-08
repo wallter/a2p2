@@ -462,7 +462,7 @@ func TestLeaveShowsTheRoomsIDAndLeavesThatID(t *testing.T) {
 	var left []string
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/v1/room/leave" {
+			if r.URL.Path == "/v2/room/leave" {
 				var req localapi.RoomReq
 				b, _ := io.ReadAll(r.Body)
 				_ = json.Unmarshal(b, &req)
@@ -494,10 +494,10 @@ func TestLeaveWithoutALookupAsksNothingAndLeavesNothing(t *testing.T) {
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
-			case "/v1/room/list":
+			case "/v2/room/list":
 				http.Error(w, `{"error":"lookup failed","code":"internal"}`, http.StatusInternalServerError)
 				return
-			case "/v1/room/leave":
+			case "/v2/room/leave":
 				left = true
 			}
 			h.ServeHTTP(w, r)
@@ -520,7 +520,7 @@ func TestLeaveOfASetAsideRoomUsesItsID(t *testing.T) {
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
-			case "/v1/status":
+			case "/v2/status":
 				rec := httptest.NewRecorder()
 				h.ServeHTTP(rec, r)
 				var st map[string]any
@@ -528,7 +528,7 @@ func TestLeaveOfASetAsideRoomUsesItsID(t *testing.T) {
 				st["quarantined"] = []localapi.Quarantined{{ID: qid, Label: "old", Reason: "test"}, {ID: "r_two", Label: "team", Reason: "test"}}
 				_ = json.NewEncoder(w).Encode(st)
 				return
-			case "/v1/room/leave":
+			case "/v2/room/leave":
 				var req localapi.RoomReq
 				_ = json.NewDecoder(r.Body).Decode(&req)
 				left = append(left, req.Room)

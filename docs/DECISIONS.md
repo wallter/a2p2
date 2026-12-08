@@ -103,8 +103,8 @@ archive.
 | D87 | A record-stream fork is an alert; a failed start-up removal is queued; foreign files are sized | 2026-12-08 | current | [here](#d87) |
 | D88 | Router port mapping removed | 2026-12-08 | current | [here](#d88) |
 | D89 | One baseline schema at version 18; refusals are no longer counted | 2026-12-08 | current | [here](#d89) |
-| D90 | `client_ref`: a key that makes a send safe to retry | 2026-12-08 | current | [below](#d90) |
-| D91 | A program-facing local API (`/v2`) | 2026-12-08 | current | [below](#d91) |
+| D90 | `client_ref`: a key that makes a send safe to retry | 2026-12-08 | current | [here](#d90) |
+| D91 | Local API version 2, checked in both directions | 2026-12-08 | current | [here](#d91) |
 | D92 | Codex tool approvals and the `listen` config key removed | 2026-12-08 | current | [here](#d92) |
 | D93 | Decisions are archived behind an index | 2026-12-08 | current | [here](#d93) |
 | D94 | The personal Slack bridge: a nested module with two dependencies | 2026-12-08 | current | [here](#d94) |
@@ -1203,6 +1203,56 @@ program's and only this daemon dedupes by it. A repeat after the key was
 pruned posts again; the bridge stops replaying an event before 29 days.
 
 **Revisit if** a program needs a key on a send with files, or a longer horizon.
+
+<a id="d91"></a>
+
+## D91. Local API version 2, checked in both directions (2026-12-08)
+
+**Decision.** The local API moves from `/v1/<name>` to `/v2/<name>` in one
+step, and the daemon no longer serves `/v1`, because this cleanup breaks
+fields that old programs read: `status.features` loses its four names
+(`inbox_max_bytes`, `inbox_ceiling`, `inbox_seen`, `short_ids`, which every
+daemon a current shim can meet has) and becomes the list of what a daemon
+does beyond the first release of API 2, starting with `send_client_ref`
+(D90); `inbox` loses `short_ids` (a page with `max_bytes` is always measured
+with short ids).
+
+The versions are checked by the API version, not the build:
+
+- every daemon from API 2 on answers `GET /version` with `{"version","api"}`;
+- a call to any path outside `/v2/` is answered 400 with the new code
+  `version_mismatch` and "the a2p2 daemon is version X and this program is
+  older or newer: run `a2p2 stop` and start your agent session again", which
+  a2p2 binaries of every version print as a refusal;
+- the client (CLI, MCP server, hooks) takes a plain 404 (a daemon of API 1)
+  or `version_mismatch` as the other side's version, asks the daemon's build
+  at `/version` or, for API 1, in `/v1/status`, and refuses with the same
+  sentence naming both builds. `a2p2 mcp` serves anyway, so every tool
+  answers that sentence instead of the harness showing a failed server, and
+  `Connect` does not try to start a second daemon;
+- `POST /v1/stop` is served by every daemon, older ones included, and is the
+  path the client's `stop` uses, so any binary can stop any daemon, as the
+  sentence asks.
+
+Two builds of the same API version work together; an addition a program
+must know of before it asks is announced in `status.features`. The MCP
+server's support for older daemons goes: the feature probes
+(`budgetedDaemon`, `ceilingDaemon`, `shortDaemon`), the 0.2.3 read path
+and its note, full ids for a daemon without short ids, and the confirmation
+of a page without a seen token.
+
+**Why now.** The cleanup breaks fields; a silent mismatch would read
+wrongly rather than fail. One version step with one clear refusal is
+simpler than per-field fallbacks, which had grown to six branches in the
+shim and two in the client.
+
+**Not done.** The bridge's own client (D94) only moves to `/v2`; it does
+not name the versions in its refusal. The `level` route stays: the MCP
+`inbox` with `level` and `peek`, `thread` or `recent` sets the level
+through it.
+
+**Revisit if** a program outside this repository needs two API versions
+served at once.
 
 <a id="d92"></a>
 
