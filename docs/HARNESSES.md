@@ -13,9 +13,9 @@ The latest run of each harness. "e2e" is `scripts/e2e/run.sh` (or
 
 | Harness | Version | Date | Model | Result |
 |---|---|---|---|---|
-| Claude Code | 2.1.339 | 2026-12-07 | sonnet | e2e 6 of 6 on the 0.5.0 release candidate: outbound, registration, inbound, seen token returned (D76a), continued session (D76b), hook notice |
+| Claude Code | 2.1.339 | 2026-12-08 | sonnet | e2e 6 of 6 on the 0.7.0 release candidate (local API v2, inbox `confirmed`): outbound, registration, inbound, seen token returned (D76a), continued session (D76b), hook notice; claude to codex across harnesses passes |
 | Claude Code | 2.1.337 | 2026-12-07 | haiku | seen token and continued session pass in 2 of 2 runs; the outbound check failed in both because the model took the nonce for a room name (a prompt flaw) |
-| Codex CLI | 0.171.0 | 2026-12-07 | gpt-6-luna | e2e: all checks, seen token and continued session pass (1 run); earlier, 4 of 4 with `gpt-6.2-sol` on 2026-11-27 |
+| Codex CLI | 0.171.0 | 2026-12-08 | gpt-6.2-sol | e2e 6 of 6 on the 0.7.0 release candidate, run twice. The model passes `max_bytes` on every inbox call, so one `recent` read per run is refused and retried. The first run showed the new-label hint misleading it after it had confirmed its mail; fixed before the release (a label that has confirmed a message gets no hint) |
 | Antigravity CLI | 1.5.18 | 2026-11-27 | `gemini-4-neon-medium` | e2e 4 of 4 (macOS). Not run since |
 | OpenCode | 1.19.6 | 2026-11-27 | `qwen3.6:35b-a3b` (Ollama) | `local.sh` 6 of 6 on Linux (0.4.0) |
 | OpenCode | 1.18.30 | 2026-11-27 | `qwen3.6:32k` (Ollama) | `local.sh` 6 of 6 on macOS (build v0.3.0-14, before 0.4.0) |
