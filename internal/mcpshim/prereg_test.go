@@ -28,7 +28,7 @@ func TestALeadBriefsAWorkerBeforeItsSessionStartsAndTheWorkerReadsItFirst(t *tes
 	if err := json.Unmarshal([]byte(s), &r); err != nil {
 		t.Fatal(err)
 	}
-	if want := "Held for " + worker + " until it registers on this machine, then unread for it."; !strings.HasSuffix(r.Note, want) {
+	if want := "Held for " + worker + " until it registers on this machine, then unread for it (while among this machine's newest 10000 messages)."; !strings.HasSuffix(r.Note, want) {
 		t.Fatalf("send note %q, want it to end %q", r.Note, want)
 	}
 	t.Logf("bytes the note adds for one addressee: %d", len(" "+noteHeld([]string{worker})))

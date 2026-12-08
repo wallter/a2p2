@@ -104,6 +104,24 @@ func TestAnAmbiguousIDPrefixIsRefusedWithoutNamingTheMessages(t *testing.T) {
 	if full != 2 {
 		t.Fatalf("inbox showed %d of the two", full)
 	}
+	u, err := e.s.Unread(ctx, bob, "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range u.First {
+		if (f.ID == a || f.ID == b) && !f.IDsFull {
+			t.Fatalf("a first line whose short id another message shares: %+v", f)
+		}
+	}
+	// An id not held here (an unheld parent) whose short id a held message
+	// has: its short id would lead to that message, so it is shown in full.
+	unheld := []Entry{{ID: a[:2] + strings.Repeat("0", 62)}, {ID: "ff" + strings.Repeat("0", 62)}}
+	if a[:2] == "ff" {
+		unheld[1].ID = "fe" + strings.Repeat("0", 62)
+	}
+	if err := e.s.markShortShared(ctx, unheld); err != nil || !unheld[0].IDsFull {
+		t.Fatalf("an unheld id sharing a held message's short id: %+v %v", unheld, err)
+	}
 	n := 2
 	for a[:n] == b[:n] {
 		n++
@@ -166,6 +184,20 @@ func TestAReplyShowsTheStartOfTheMessageItAnswers(t *testing.T) {
 	}
 	if got[q1.ID] != "QUESTION: should the retry use the scheduler clock..." || got[q2.ID] != "May I rename waitFor?" {
 		t.Fatalf("parent lines %q", got)
+	}
+	// Edited after the answer: no words, since the answer may be to the
+	// first text and must not read as agreeing to the new one (D62).
+	if _, err := e.s.Send(ctx, SendInput{Agent: alice, Text: "QUESTION: may I delete the logs?", Replaces: q1.ID}); err != nil {
+		t.Fatal(err)
+	}
+	th1, err := e.s.Thread(ctx, alice, q1.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range th1 {
+		if x.Parent == q1.ID && x.ParentLine != "" {
+			t.Fatalf("a reply to an edited message: %+v", x)
+		}
 	}
 	if _, err := e.s.Send(ctx, SendInput{Agent: alice, Text: "", Replaces: q2.ID}); err != nil {
 		t.Fatal(err)

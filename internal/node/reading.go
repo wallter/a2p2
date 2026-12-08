@@ -1094,15 +1094,18 @@ const (
 	parentLineRunes = 60
 )
 
-// parentLine is the start of message p's newest text, when it is held
-// and readable here ("" if not): its first line's first words.
+// parentLine is the start of message p's text, when it is held and
+// readable here and was never replaced ("" if not): its first line's first
+// words. A replaced parent has none, since which of its texts the reply
+// answered is not known, and words written after an answer must not read
+// as what it agreed to (D62).
 func (v *roomView) parentLine(p string) (string, error) {
 	h, err := v.get(p)
 	if err != nil || h == nil {
 		return "", err
 	}
 	text, ver, wait, err := v.currentText(h)
-	if err != nil || wait != nil || ver.reason != store.ReasonLive {
+	if err != nil || wait != nil || ver != h || ver.reason != store.ReasonLive {
 		return "", err
 	}
 	return startWords(text.f.Text), nil

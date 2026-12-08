@@ -97,10 +97,10 @@ func TestStatusAndDoctorSayWhenTheDaemonIsAnotherVersionThanTheBinary(t *testing
 // (D73), never that it was not delivered.
 func TestSendSaysAMessageToAnUnregisteredLabelIsHeldForIt(t *testing.T) {
 	one := notRegisteredLine([]string{"a@1"})
-	if one != "held for a@1 until it registers on this machine, then unread for it" {
+	if one != "held for a@1 until it registers on this machine, then unread for it (while among this machine's newest 10000 messages)" {
 		t.Fatalf("one: %q", one)
 	}
-	if got := notRegisteredLine([]string{"a@1", "b@1", "c@1"}); got != "held for a@1, b@1, c@1 until each registers on this machine, then unread for each" {
+	if got := notRegisteredLine([]string{"a@1", "b@1", "c@1"}); got != "held for a@1, b@1, c@1 until each registers on this machine, then unread for each"+heldWindow {
 		t.Fatalf("three: %q", got)
 	}
 	five := notRegisteredLine([]string{"a@1", "b@1", "c@1", "d@1", "e@1"})

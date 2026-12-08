@@ -67,12 +67,16 @@ func (s *Surface) resolveID(ctx context.Context, id string) (string, error) {
 	}
 	byRoom := map[string][]string{}
 	var order []string
+	crowded := false
 	err = s.m.st.View(ctx, func(rd *store.Reader) error {
 		for _, r := range rooms {
-			ids, err := rd.MessageIDs(r.ID, low, 2)
+			ids, err := rd.MessageIDs(r.ID, low, prefixScan)
 			if err != nil {
 				return err
 			}
+			// So many alike that hidden ones might keep a second visible
+			// one out of view: refused as naming more than one.
+			crowded = crowded || len(ids) == prefixScan
 			if len(ids) > 0 {
 				byRoom[r.ID] = ids
 				order = append(order, r.ID)
@@ -101,14 +105,20 @@ func (s *Surface) resolveID(ctx context.Context, id string) (string, error) {
 			return "", err
 		}
 	}
-	switch len(found) {
-	case 0:
+	switch {
+	case crowded:
+	case len(found) == 0:
 		return keep + id, nil
-	case 1:
+	case len(found) == 1:
 		return keep + found[0], nil
 	}
 	return "", userErr("message id %s names more than one message here: give more of its characters", id)
 }
+
+// prefixScan is how many messages of one room a prefix is compared with:
+// enough that records of hidden authors cannot crowd a second visible
+// match out of the count.
+const prefixScan = 16
 
 // resolveIDs is resolveID of each non-empty *id, in place.
 func (s *Surface) resolveIDs(ctx context.Context, ids ...*string) error {
@@ -139,26 +149,31 @@ func (s *Surface) markShortShared(ctx context.Context, es []Entry) error {
 	}
 	shared := map[string]bool{}
 	return s.m.st.View(ctx, func(rd *store.Reader) error {
+		// A short id is shown only when the one message held here that
+		// starts with it is id itself: not when another starts with it
+		// too, nor when id is not held and another is (an unheld parent),
+		// since the short id would then lead to that other message.
 		check := func(id string) (bool, error) {
 			p := ShortID(id)
 			if p == id {
 				return false, nil
 			}
-			if v, ok := shared[p]; ok {
+			if v, ok := shared[id]; ok {
 				return v, nil
 			}
-			n := 0
+			var all []string
 			for _, r := range rooms {
-				ids, err := rd.MessageIDs(r.ID, p, 2-n)
+				ids, err := rd.MessageIDs(r.ID, p, 2)
 				if err != nil {
 					return false, err
 				}
-				if n += len(ids); n > 1 {
+				if all = append(all, ids...); len(all) > 1 {
 					break
 				}
 			}
-			shared[p] = n > 1
-			return n > 1, nil
+			x := len(all) > 1 || len(all) == 1 && all[0] != id
+			shared[id] = x
+			return x, nil
 		}
 		for i := range es {
 			for _, id := range []string{es[i].ID, es[i].Parent, es[i].Thread} {

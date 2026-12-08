@@ -28,6 +28,13 @@ const FeatureInboxCeiling = "inbox_ceiling"
 // confirmation until the model passes the token back.
 const FeatureInboxSeen = "inbox_seen"
 
+// FeatureShortIDs, in Status.Features: the daemon takes a message id
+// prefix of 12 or more characters wherever it takes an id, marks entries
+// ids_full, and measures an inbox page with short ids when
+// InboxReq.ShortIDs asks (DESIGN section 6). A reader shows short ids only
+// to a daemon that lists it.
+const FeatureShortIDs = "short_ids"
+
 // ToolSeenLen is the length of a seen token (ToolInbox.Seen): every token
 // has it, so a page measured with a placeholder fits with the real one.
 const ToolSeenLen = 10

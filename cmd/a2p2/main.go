@@ -1677,10 +1677,14 @@ func notRegisteredLine(ids []string) string {
 		who += fmt.Sprintf(" and %d more", len(ids)-3)
 	}
 	if len(ids) == 1 {
-		return "held for " + who + " until it registers on this machine, then unread for it"
+		return "held for " + who + " until it registers on this machine, then unread for it" + heldWindow
 	}
-	return "held for " + who + " until each registers on this machine, then unread for each"
+	return "held for " + who + " until each registers on this machine, then unread for each" + heldWindow
 }
+
+// heldWindow is the limit of D73 the held line states: only the newest
+// records are looked through when a label registers.
+var heldWindow = fmt.Sprintf(" (while among this machine's newest %d messages)", store.RegisterWindow)
 
 // filesModeWords says what each files setting of a room does.
 var filesModeWords = map[string]string{

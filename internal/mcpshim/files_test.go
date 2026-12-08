@@ -75,6 +75,12 @@ func TestASendWithFilesWaitsForThePersonAndFetchReturnsAPathNotBytes(t *testing.
 	if got, err := os.ReadFile(f.Path); err != nil || string(got) != body {
 		t.Fatalf("copy at %s: %q %v", f.Path, got, err)
 	}
+	// The local API's fetch names the message by the short id inbox showed.
+	var fr localapi.FetchResp
+	if err := c.Call(context.Background(), "fetch", localapi.FetchReq{Agent: agentID(t, b), SHA384: sha, Message: node.ShortID(cr.Effect)}, &fr); err != nil ||
+		fr.State != node.FetchHere || fr.Message != cr.Effect {
+		t.Fatalf("fetch by the message's short id = %+v, %v", fr, err)
+	}
 	if _, isErr := call(t, b, "inbox", map[string]any{"fetch": sha, "peek": true}); !isErr {
 		t.Fatal("fetch with peek was accepted")
 	}
