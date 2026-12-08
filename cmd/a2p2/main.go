@@ -878,6 +878,9 @@ func status(c *cmd) error {
 			if r.MayBeRemoved {
 				fmt.Println("    " + node.MaybeRemovedText)
 			}
+			if r.RecordForks > 0 {
+				fmt.Println("    " + node.RecordForkText(r.RecordForks))
+			}
 		}
 		for _, q := range st.Quarantined {
 			fmt.Printf("  %-20s %s\n", node.EscapeDisplay(q.Label)+" ("+q.ID+")", node.QuarantineText)

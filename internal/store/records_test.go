@@ -852,3 +852,38 @@ func TestRegisteringStartsACursorJustBeforeTheFirstMessageAddressedToTheAgent(t 
 		t.Fatalf("after Seen: cursors %+v, want %+v", d.Cursors, want)
 	}
 }
+
+// A4: fork evidence of a record stream is counted per position, so status
+// can say it exists without listing each stored header.
+func TestForkPositionsCountsPositionsNotRecordsAndOnlyOfTheRoom(t *testing.T) {
+	s, _ := openTest(t)
+	ctx := context.Background()
+	a := testKey("a")
+	m1 := mk(t, a, core.RecordFields{Text: "held"})
+	m2 := mk(t, a, core.RecordFields{Seq: 2, Prev: m1.ID(), Text: "held two"})
+	wantOutcome(t, put(t, s, m1, t0), OutcomeStored)
+	wantOutcome(t, put(t, s, m2, t0), OutcomeStored)
+	count := func(room string) int {
+		var n int
+		if err := s.View(ctx, func(rd *Reader) (err error) {
+			n, err = rd.ForkPositions(room)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := count(testRoom); n != 0 {
+		t.Fatalf("%d fork positions before any fork", n)
+	}
+	// two forks at position 1 are one position; one at 2 makes two
+	wantOutcome(t, put(t, s, mk(t, a, core.RecordFields{Text: "fork a"}), t0), OutcomeFork)
+	wantOutcome(t, put(t, s, mk(t, a, core.RecordFields{Text: "fork b"}), t0), OutcomeFork)
+	wantOutcome(t, put(t, s, mk(t, a, core.RecordFields{Seq: 2, Prev: m1.ID(), Text: "fork c"}), t0), OutcomeFork)
+	if n := count(testRoom); n != 2 {
+		t.Errorf("%d fork positions, want 2", n)
+	}
+	if n := count("other-room"); n != 0 {
+		t.Errorf("%d fork positions in another room, want 0", n)
+	}
+}

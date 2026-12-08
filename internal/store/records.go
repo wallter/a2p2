@@ -1182,6 +1182,14 @@ func (rd *Reader) Streams(room string) ([]Stream, error) {
 	return out, rows.Err()
 }
 
+// ForkPositions is how many positions of record streams in room hold fork
+// evidence: places where a second, different record was refused.
+func (rd *Reader) ForkPositions(room string) (int, error) {
+	var n int
+	err := rd.tx.QueryRow(`SELECT count(*) FROM (SELECT 1 FROM forks WHERE room = ? GROUP BY author, epoch, seq)`, room).Scan(&n)
+	return n, err
+}
+
 // Forks returns the fork evidence kept for one position.
 func (rd *Reader) Forks(room, author, epoch string, seq int64) ([]Fork, error) {
 	rows, err := rd.tx.Query(`SELECT id, hdr, sig, at FROM forks WHERE room = ? AND author = ? AND epoch = ? AND seq = ?

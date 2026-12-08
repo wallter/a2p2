@@ -8,8 +8,22 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+
+- **`a2p2 status` shows fork evidence of a record stream** (issue 6). Under a
+  room, a line says how many positions of its record streams hold a second,
+  different record that was refused and kept, and what to ask the author's
+  person; `status --json` has it as `record_forks` of the room. The stored
+  headers are not listed and no alert is raised.
+
 ### Fixed
 
+- **Parts, copies and staged sends whose removal failed stay counted
+  against the storage budgets** (issue 7). A part of a dropped download, a
+  copy handed to an agent and the staging of a declined or failed send are
+  queued with their size and count until their file is known to be gone,
+  as a withdrawn file's blob already did. A file under `blobs/` that no row
+  names and that a start cannot remove is still not counted.
 - **`a2p2 join CODE` asks "Join? Type yes:"** like every other prompt, so
   scripts and terminal helpers that answer "Type yes:" answer it too (it
   asked "Join? (type yes):").

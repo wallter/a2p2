@@ -1908,6 +1908,9 @@ type StatusView struct {
 	// Quarantined are the rooms set aside because their stored log does
 	// not load in this version (Rooms.Quarantined).
 	Quarantined []Quarantine
+	// RecordForks is, per room id, how many positions of record streams
+	// hold fork evidence (store.Reader.ForkPositions); absent when none.
+	RecordForks map[string]int
 }
 
 // WriterView is an agent seen writing in a room.
@@ -1983,7 +1986,22 @@ func (s *Surface) Status(ctx context.Context) (StatusView, error) {
 	if err != nil {
 		return StatusView{}, err
 	}
-	return StatusView{Node: s.m.ID, Name: s.name, Human: ids.agent(HumanLabel, s.m.ID), Shared: ids.shared, Local: s.local, Rooms: rooms, Agents: agents,
+	forks := map[string]int{}
+	if err := s.m.st.View(ctx, func(rd *store.Reader) error {
+		for _, r := range rooms {
+			n, err := rd.ForkPositions(r.ID)
+			if err != nil {
+				return err
+			}
+			if n > 0 {
+				forks[r.ID] = n
+			}
+		}
+		return nil
+	}); err != nil {
+		return StatusView{}, err
+	}
+	return StatusView{RecordForks: forks, Node: s.m.ID, Name: s.name, Human: ids.agent(HumanLabel, s.m.ID), Shared: ids.shared, Local: s.local, Rooms: rooms, Agents: agents,
 		Peers: peers, Waiting: waiting, Network: s.net, Decided: decided, Fault: s.fault(), ProxyAuth: s.proxyAuth, Writers: writers,
 		Levels: levels, Reach: s.ReachNow(), Mapping: s.MappingNow(), Files: files, RoomFiles: roomFiles,
 		Quarantined: s.r.Quarantined()}, nil
