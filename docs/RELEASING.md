@@ -94,14 +94,15 @@ publish that commit untested. Do not tag by hand.
    reports the tag, and prints the asset list and the first lines of the
    notes. Read the notes once.
    Then record that release's database for the compatibility test
-   (`internal/node/release_compat_test.go`). The homes of 0.5.0 and 0.6.0,
+   (`internal/node/release_compat_test.go`). The homes of 0.5.0, 0.6.0 and 0.7.0,
    in `internal/node/testdata/releases/vX.Y.Z/home.sql`, were made by
    running the release binary (`a2p2 status`, then `a2p2 stop`, in an empty
    `A2P2_HOME`) and `sqlite3 a2p2.db .dump`, then the two PRAGMA lines for
    `user_version` and `application_id`. Do the same for a new release and add its tag to
-   `keptReleases`, which the current code must open. Check how
-   `TestBaselineEqualsAShippedHome` treats a home at a newer schema than
-   the baseline (version 18) before you add one: it compares the two. A release whose home
+   `keptReleases`, which the current code must open. `TestBaselineEqualsAShippedHome`
+   compares the baseline (version 18) only with kept homes at that same
+   version, and fails if there is none; `TestReleaseHomesOpen` covers every
+   kept home, including newer ones (0.7.0 is at 20). A release whose home
    the current code refuses (v0.4.0 and the older ones) is listed in
    `refusedReleases` instead, and the test checks that it is refused
    cleanly and the file left as it was (D75, D89).
