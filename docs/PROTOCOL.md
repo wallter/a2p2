@@ -1391,6 +1391,16 @@ and refuse every call with the same sentence, naming both builds. A build
 of the same API version is not refused. An unknown call under `/v2/` is a
 404 with code `invalid_request`.
 
+A program that reads for an agent calls `register` once (`{"harness","label"}`
+→ the agent's `id`), then loops: `inbox` (with `wait_ms` to wait) returns
+entries, the program shows or handles them, and `seen` with the `key` and
+`version` of each entry shown confirms them; what is not confirmed comes
+again on the next `inbox`. `ack` reports a message handled, `send` with
+`reply_to` answers it, and a `send` that may be repeated after a lost answer
+carries `client_ref` (D90). A refusal with `retryable: true` (`unavailable`,
+`not_registered` after registering again, `rate_limited`, `internal`) may be
+repeated unchanged; any other needs a changed call.
+
 Errors return `{"error","code","retryable"}` with 400 (user error), 503
 (`unavailable`: the daemon stopped while the call waited) or 500: `error` is a plain sentence saying what to do, `code` one of the
 codes below, and `retryable` whether the same call, repeated later
