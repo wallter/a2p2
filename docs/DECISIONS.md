@@ -4771,3 +4771,42 @@ CLI flags.
 
 **Revisit if** polling a trace costs a daemon noticeable load, which would
 argue for a wait in the local API as `inbox` has.
+
+## D87. A record-stream fork is an alert; a failed start-up removal is queued; foreign files are sized (2026-12-08)
+
+Issues 6 and 7 left three things open after 0.6.0, and the owner approved
+them.
+
+A fork in an author's record stream was only a count in `status`. It is now
+a `fork` alert, derived from the `forks` table (which already keeps the time
+of each piece of evidence, so no migration) and not stored, like the
+`network` alerts: one per author machine and room, shown for 24 hours after
+the newest evidence of that author in that room, naming the machine, the
+room and the number of positions and what to ask its person. Agents see
+nothing new and no MCP tool changes. Passing the evidence on to other
+members stays out of scope. `status` keeps its count line and points to
+`a2p2 alerts`.
+
+A start removes blobs and parts that carry a2p2's own names and that no row
+names. When that removal failed, the file was neither counted nor retried.
+It is now put into the same removal queue as every other failed removal,
+with its size and room. Files whose names a2p2 does not generate stay
+alone (K3) and are now also summed by size (`status`, `status --json`
+`files.unknown_bytes`), so the person knows how much to clean up.
+
+`join --no-wait` ends with how to see the result: `a2p2 room list` shows the
+room once the admin's approval is applied, and running the same join again
+previews again on the terms approved and waits. The short-code text
+leaves out the second part, since a used code cannot be run again.
+
+Tests: `TestRecordStreamForkRaisesAlertForADay`,
+`TestAnUnnamedBlobAndPartTheStartCannotRemoveAreQueuedAndCounted`,
+`TestUnknownFilesAreCountedWithTheirTotalSize`,
+`TestStatusCarriesTheSizeOfUnknownFiles`,
+`TestJoinPendingTextsSayHowToSeeTheOutcome`.
+
+No dependency, protocol message, tool, command, table or config key; one
+JSON field (`files.unknown_bytes`).
+
+**Revisit if** members need to learn of a fork from each other, which needs
+a protocol message.

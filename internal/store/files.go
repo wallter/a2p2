@@ -254,6 +254,10 @@ func isTmpName(n string) bool {
 // a name a2p2 does not generate, and left alone [K3].
 func (s *Store) UnknownFiles() int64 { return s.unknownFiles.Load() }
 
+// UnknownBytes is the total size of those files, so a person knows how
+// much there is to clean up.
+func (s *Store) UnknownBytes() int64 { return s.unknownBytes.Load() }
+
 // SnapshotFile creates a new, empty private file (mode 0600) for the
 // snapshot a download from the page serves. A snapshot lives under the
 // home with a temporary file's name, blobs/.a2p2-tmp-<24 hex>, so one a

@@ -313,3 +313,58 @@ func TestAPartDroppedAgainAfterAFailedRemovalKeepsItsCharge(t *testing.T) {
 		t.Errorf("after a second, zero-size queueing: usage %d, %d, want %d", r, m, held)
 	}
 }
+
+// TestAnUnnamedBlobAndPartTheStartCannotRemoveAreQueuedAndCounted: a start
+// removes a blob and a part no row names; where the directory is read-only
+// the removal fails and the files are queued with their size and room, so
+// they count against the room's and the machine's budget and the next run
+// removes them once it can (D87, issue 7).
+// Requirements: F7, F10
+func TestAnUnnamedBlobAndPartTheStartCannotRemoveAreQueuedAndCounted(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("permissions do not bind root")
+	}
+	s, _ := openTest(t)
+	ctx := context.Background()
+	sha := "a" + strings.Repeat("0", 95)
+	msg := strings.Repeat("0123456789abcdef", 4)
+	blob := s.blobPath(testRoom, sha)
+	part := s.abs(partRel(testRoom, msg, sha))
+	for p, n := range map[string]int{blob: 11, part: 7} {
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, make([]byte, n), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r0, m0 := usageOf(t, s)
+	dirs := []string{filepath.Dir(blob), filepath.Dir(part)}
+	for _, d := range dirs {
+		if err := os.Chmod(d, 0o500); err != nil {
+			t.Fatal(err)
+		}
+	}
+	err := s.ReconcileFiles(ctx)
+	for _, d := range dirs {
+		if cerr := os.Chmod(d, 0o700); cerr != nil {
+			t.Fatal(cerr)
+		}
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !exists(blob) || !exists(part) {
+		t.Fatal("a file was removed through a read-only directory")
+	}
+	if r, m := usageOf(t, s); r != r0+18 || m != m0+18 {
+		t.Errorf("after the failed start: usage %d, %d, want %d, %d: bytes on disk are not counted", r, m, r0+18, m0+18)
+	}
+	s.RunTrash(ctx)
+	if exists(blob) || exists(part) {
+		t.Error("the next run did not remove the queued files")
+	}
+	if r, m := usageOf(t, s); r != r0 || m != m0 {
+		t.Errorf("after the retry: usage %d, %d, want %d, %d", r, m, r0, m0)
+	}
+}

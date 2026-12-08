@@ -192,10 +192,23 @@ func TestJoinShortOutcomeTexts(t *testing.T) {
 		{State: "signed", Room: "r_1"}: "joined field.",
 		{State: "signed", Room: "r_1", Role: "admin", Note: "the log made this machine an admin"}: "joined field as admin. the log made this machine an admin",
 		{State: "refused", Reason: "declined"}:                                                    "refused: declined",
-		{State: "accepted"}:                                                                       "accepted here; the admin's person has not decided yet. The daemon will keep checking.",
+		{State: "accepted"}:                                                                       "Waiting for the admin's approval; the daemon keeps checking. `a2p2 room list` shows the room once it is approved. The code cannot be used again: ask for a new one if this is refused.",
 	} {
 		if got := joinOutcomeText(o, "field"); got != want {
 			t.Errorf("%+v: %q, want %q", o, got, want)
 		}
+	}
+}
+
+// A join left waiting says how to see the outcome: room list, and for an
+// invite token, running the join again; a short code cannot be run again,
+// so its text does not say so.
+func TestJoinPendingTextsSayHowToSeeTheOutcome(t *testing.T) {
+	if !strings.Contains(joinPendingText, "`a2p2 room list` shows the room once it is approved") ||
+		!strings.Contains(joinPendingText, "run this join again to wait here") {
+		t.Errorf("the token join's text: %q", joinPendingText)
+	}
+	if !strings.Contains(joinShortPendingText, "`a2p2 room list`") || strings.Contains(joinShortPendingText, "run this join again") {
+		t.Errorf("the short join's text: %q", joinShortPendingText)
 	}
 }

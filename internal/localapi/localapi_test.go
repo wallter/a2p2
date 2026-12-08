@@ -402,3 +402,17 @@ func TestStatusCarriesTheRecordForkCountOfEachRoom(t *testing.T) {
 		t.Errorf("the text does not count: %q", node.RecordForkText(3))
 	}
 }
+
+// F10: the status carries the total size of the unknown files under
+// blobs/ next to their count, and omits both when there are none.
+func TestStatusCarriesTheSizeOfUnknownFiles(t *testing.T) {
+	st := StatusOf(node.StatusView{Files: node.FilesUsage{Unknown: 3, UnknownBytes: 128}}, nil, Info{})
+	b, _ := json.Marshal(st.Files)
+	if !strings.Contains(string(b), `"unknown":3`) || !strings.Contains(string(b), `"unknown_bytes":128`) {
+		t.Errorf("status files: %s", b)
+	}
+	b, _ = json.Marshal(StatusOf(node.StatusView{}, nil, Info{}).Files)
+	if strings.Contains(string(b), "unknown") {
+		t.Errorf("no unknown files, yet: %s", b)
+	}
+}

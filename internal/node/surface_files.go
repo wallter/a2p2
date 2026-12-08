@@ -265,6 +265,8 @@ type FilesUsage struct {
 	// Unknown counts files under blobs/ whose names a2p2 does not
 	// generate: the last start left them alone.
 	Unknown int64
+	// UnknownBytes is their total size.
+	UnknownBytes int64
 }
 
 // filesStatus is the machine's file usage and each room's setting.
@@ -272,7 +274,7 @@ func (s *Surface) filesStatus(ctx context.Context, rooms []RoomInfo) (FilesUsage
 	var u FilesUsage
 	per := map[string]RoomFilesView{}
 	rb, mb := s.m.st.FileBudgets()
-	u.Budget, u.Unknown = mb, s.m.st.UnknownFiles()
+	u.Budget, u.Unknown, u.UnknownBytes = mb, s.m.st.UnknownFiles(), s.m.st.UnknownBytes()
 	err := s.m.st.View(ctx, func(rd *store.Reader) error {
 		for _, r := range rooms {
 			v := RoomFilesView{Room: r.ID, Budget: rb}

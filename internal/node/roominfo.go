@@ -39,15 +39,11 @@ type LogChange struct {
 
 // RecordForkText says what fork evidence in a record stream means, for the
 // status of a room that holds some. A second record at a position its author
-// already holds is refused and kept; nothing is delivered from it. It is not
-// an alert: it changes nothing a person can approve.
+// already holds is refused and kept; nothing is delivered from it. The alert
+// for it (recordForkAlerts) names the machine and what to do.
 func RecordForkText(n int) string {
-	where := "1 position"
-	if n != 1 {
-		where = strconv.Itoa(n) + " positions"
-	}
-	return "signed records conflict at " + where + " of its authors' streams (one author signed two different records at a position); the second was refused and kept as evidence. " +
-		"Ask the person of that author's machine whether it was restored from a copy, or whether two programs share its key."
+	return "signed records conflict at " + positionsText(n) + " of its authors' streams; the second was refused and kept as evidence. " +
+		"Run a2p2 alerts for the machine and what to ask."
 }
 
 // ForkInfo is evidence that one key signed two entries at one position.
@@ -244,6 +240,11 @@ func (r *Rooms) Alerts(ctx context.Context) ([]Alert, error) {
 			}
 		}
 	}
+	fas, err := r.recordForkAlerts(ctx, rooms)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, fas...)
 	ms, err := r.missing(ctx, labels)
 	if err != nil {
 		return nil, err
@@ -254,6 +255,49 @@ func (r *Rooms) Alerts(ctx context.Context) ([]Alert, error) {
 				"no machine this one reached could hand it over"})
 	}
 	return out, nil
+}
+
+// RecordForkAlertFor is how long after the newest fork evidence of an author
+// in a room the alert for it is shown (D87).
+const RecordForkAlertFor = 24 * time.Hour
+
+// recordForkAlerts derives, and does not store, one alert per author machine
+// and room whose record streams hold fork evidence recorded in the last
+// RecordForkAlertFor.
+func (r *Rooms) recordForkAlerts(ctx context.Context, rooms []RoomInfo) ([]Alert, error) {
+	now := r.m.now()
+	var out []Alert
+	for _, info := range rooms {
+		var fas []store.ForkAuthor
+		if err := r.m.st.View(ctx, func(rd *store.Reader) (err error) {
+			fas, err = rd.ForkAuthors(info.ID)
+			return err
+		}); err != nil {
+			return nil, err
+		}
+		for _, fa := range fas {
+			if now.Sub(fa.Newest) >= RecordForkAlertFor {
+				continue
+			}
+			name := EscapeDisplay(recordedName(info.Members, fa.Author))
+			who := "(" + short(fa.Author) + ")"
+			if name != "" {
+				who = Isolate(name) + " " + who
+			}
+			out = append(out, Alert{Kind: AlertFork, ID: "rf-" + info.ID + "-" + short(fa.Author), Room: info.ID, Since: fa.Newest,
+				Text: "Machine " + who + " signed two different messages at " + positionsText(fa.Positions) + " in room " +
+					Isolate(EscapeDisplay(info.Label)) + " (" + info.ID + "). Ask its person whether they restored it from a backup or " +
+					"copied its a2p2 folder to another computer. If neither, its key may be stolen: remove it from the room."})
+		}
+	}
+	return out, nil
+}
+
+func positionsText(n int) string {
+	if n == 1 {
+		return "1 position"
+	}
+	return strconv.Itoa(n) + " positions"
 }
 
 // missing lists up to maxMissingAlerts records of rooms held here whose

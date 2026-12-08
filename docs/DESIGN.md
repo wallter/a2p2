@@ -1200,11 +1200,21 @@ in `room list` and the page. A record refused on receipt (does not
 verify, not the next position, fork, author never admitted, dated ahead)
 is counted per peer and room in the `refusals` table, and the second record
 of a forked stream is kept in the `forks` table; no command, tool or page
-reads the refusal counts yet (a gap in A4, TRACE.md). `a2p2 status` (and
-`status --json`, as `record_forks` of each room) says under a room how many
-positions of its record streams hold fork evidence and what to ask the
-author's person; the stored headers are not listed, and no alert is raised
-(`TestForkPositionsCountsPositionsNotRecordsAndOnlyOfTheRoom`,
+reads the refusal counts yet (a gap in A4, TRACE.md). Fork evidence of a
+record stream raises one `fork` alert per author machine and room (D87),
+derived from the `forks` table and not stored, as the `network` alerts are:
+it names the machine (name and short id), the room and the number of
+positions, tells what to ask its person (restored from a backup, or its
+folder copied to another computer) and says that otherwise its key may be
+stolen and it should be removed from the room. It is shown for 24 hours
+after the newest evidence of that author in that room was recorded, in
+`a2p2 alerts` and on the page; nothing is added to the MCP tools or to what
+agents see. `a2p2 status` (and `status --json`, as `record_forks` of each
+room) keeps the count of positions under a room and points to `a2p2 alerts`;
+the stored headers are not listed. Passing the evidence on to other members
+is not built
+(`TestRecordStreamForkRaisesAlertForADay`,
+`TestForkPositionsCountsPositionsNotRecordsAndOnlyOfTheRoom`,
 `TestStatusCarriesTheRecordForkCountOfEachRoom`). A fork of a log key is shown: in
 `room list` as conflicting membership entries, settled or unresolved, and
 while unresolved as a `fork` alert (`a2p2 alerts`, the page). Every
@@ -1519,7 +1529,7 @@ when this machine is the room's only member or its only admin.
 | Clock back / forward | Expired stays expired / expires early; future-dated records wait | `TestTextExpiredHereStaysExpiredWhenTheClockIsSetBack`, `TestExpiryWithDifferingClocksIsByEachHoldersOwnClockAndNeverResurrects`; waiting not covered |
 | Removed machine | Refused as a peer once known; its records kept, marked | `TestMessageOfARemovedAuthorReachesAMachineThatNeverMetItMarked`, `TestHeldResponseIsNotReleasedToAPeerRemovedWhileItWaited` |
 | Forked log key | First branch kept, evidence passed on, alert | `TestStolenCreatorKeyForkFromFirstEntryIsRefusedByEveryMember`; the alert not covered |
-| Forked record stream | Second record refused and kept as evidence; nothing shows or passes it on, and there is no alert | Q8 checks closure only; showing, passing on and alerting not built |
+| Forked record stream | Second record refused and kept as evidence; one `fork` alert per author machine and room for 24 hours after its newest evidence (`a2p2 alerts`, the page), and a count in `status`; agents are told nothing and nothing passes the evidence on to other members | Q8 checks closure only; passing the evidence on is not built |
 | Relay alters or strips | Refused, or text repaired | `TestRelayThatAltersARecordIsRefused`, `TestRelayThatStripsTextAndClaimsWithdrawalCannotLoseIt` |
 | Peer withholds | Other streams progress; rotation reaches other holders | `TestARefusedStreamDoesNotStarveOthersUnderAPageLimit` covers paging; rotation not covered (G4) |
 
@@ -2320,8 +2330,11 @@ How a message carries files (requirement L1), added in 0.2.0. **[F1]** to
    completes the queue, drops every partial transfer, which starts again
    from zero, and removes only what carries a name a2p2 generates (a
    blob, a part, a request's staging, a temporary file) that no row
-   names; any other file under `blobs/` is left and counted in `status`
-   as unknown. An orphan staging directory loses only the files a2p2
+   names; where that removal fails the file is queued like any other failed
+   removal, with its size and room, so it counts against the budgets and
+   the sweep retries it (D87). Any other file under `blobs/` is left and
+   counted in `status` as unknown, with the total of their sizes
+   (`unknown_bytes` in `status --json`). An orphan staging directory loses only the files a2p2
    names there; if anything else is left, it and the directory stay and
    are counted. Where a directory cannot be synced (Windows), a removal
    stays queued until a start finds its path gone; an entry whose path
