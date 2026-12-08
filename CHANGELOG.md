@@ -8,6 +8,22 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+
+- Fork evidence in an author's record stream raises an alert (`a2p2 alerts`,
+  the page): one per author machine and room, for 24 hours after the newest
+  evidence, naming the machine, the room and the number of positions and what
+  to ask its person (issue 6). `status` keeps its count and points to the alert.
+- `status` shows the total size of the files under `blobs/` that a2p2 did not
+  name (`files.unknown_bytes` in `--json`) (issue 7).
+
+### Fixed
+
+- A blob or part with a2p2's own name that no row names, and that a start
+  cannot remove, is queued, counted against the budgets and retried (issue 7).
+- `join --no-wait` says how to see the outcome: `a2p2 room list`, or running
+  the join again.
+
 ## [0.6.0] - 2026-12-08
 
 Fixes and small additions from the open issues (5, 6, 7 and 8), and a

@@ -875,7 +875,7 @@ func status(c *cmd) error {
 		}
 		fmt.Printf("files    %s held of %s on this machine\n", sizeText(st.Files.Held), sizeText(st.Files.Budget))
 		if st.Files.Unknown > 0 {
-			fmt.Printf("         %d unknown files under blobs/ in the state directory, left alone: a2p2 did not write them\n", st.Files.Unknown)
+			fmt.Printf("         %d unknown files (%s) under blobs/ in the state directory, left alone: a2p2 did not write them\n", st.Files.Unknown, sizeText(st.Files.UnknownBytes))
 		}
 		fmt.Println("ui       run a2p2 ui to open the local page")
 		if u := st.Unattended; u != nil {
@@ -1133,12 +1133,31 @@ func join(c *cmd, args []string) error {
 			// the admin machine's answer: escaped
 			return fmt.Sprintf("joined room %s as %s.%s", node.EscapeDisplay(o.Room), node.EscapeDisplay(o.Role),
 				map[bool]string{true: " " + node.EscapeDisplay(o.Note), false: ""}[o.Note != ""])
-		case "accepted":
-			return "Invite accepted on this machine. Waiting for admin approval. The daemon will keep checking."
 		}
-		return node.EscapeDisplay(o.State) + ": " + node.EscapeDisplay(o.Reason)
+		return joinTokenOutcomeText(o)
 	})
 }
+
+// joinTokenOutcomeText is the last line of a2p2 join TOKEN, but for a
+// signed join.
+func joinTokenOutcomeText(o localapi.AcceptResp) string {
+	if o.State == "accepted" {
+		return joinPendingText
+	}
+	return node.EscapeDisplay(o.State) + ": " + node.EscapeDisplay(o.Reason)
+}
+
+// joinPendingText is the last line of a2p2 join TOKEN --no-wait (and of one
+// whose wait ran out) while the admin's person has not decided. Running the
+// join again with the same invite previews it again on the terms approved
+// and waits; the room is in room list once the admin's approval is applied.
+const joinPendingText = "Waiting for the admin's approval; the daemon keeps checking. " +
+	"`a2p2 room list` shows the room once it is approved, or run this join again, without --no-wait, to wait here."
+
+// joinShortPendingText is the same for a short code, which cannot be run
+// again: resolving it used it up and the invite behind it is never shown.
+const joinShortPendingText = "Waiting for the admin's approval; the daemon keeps checking. " +
+	"`a2p2 room list` shows the room once it is approved. The code cannot be used again: ask for a new one if this is refused."
 
 // stopDaemon tells the daemon to stop and returns once it has gone, so a
 // script can remove the home right after.
@@ -1238,7 +1257,7 @@ func joinOutcomeText(o localapi.AcceptResp, label string) string {
 		}
 		return "joined " + name + "."
 	case "accepted":
-		return "accepted here; the admin's person has not decided yet. The daemon will keep checking."
+		return joinShortPendingText
 	}
 	return node.EscapeDisplay(o.State) + ": " + node.EscapeDisplay(o.Reason)
 }

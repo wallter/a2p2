@@ -137,6 +137,8 @@ type (
 		Held    int64 `json:"held"`
 		Budget  int64 `json:"budget"`
 		Unknown int64 `json:"unknown,omitempty"`
+		// UnknownBytes is the total size of those files.
+		UnknownBytes int64 `json:"unknown_bytes,omitempty"`
 	}
 	// SendResp: to is the message's addressees as written, empty for
 	// everyone (and for a replace or withdraw, which keep the original's).
@@ -1140,7 +1142,7 @@ func StatusOf(st node.StatusView, listen []string, info Info) Status {
 	if out.Levels == nil {
 		out.Levels = []store.AgentLevel{}
 	}
-	out.Files = FilesUsage{Held: st.Files.Held, Budget: st.Files.Budget, Unknown: st.Files.Unknown}
+	out.Files = FilesUsage{Held: st.Files.Held, Budget: st.Files.Budget, Unknown: st.Files.Unknown, UnknownBytes: st.Files.UnknownBytes}
 	for _, q := range st.Quarantined {
 		out.Quarantined = append(out.Quarantined, Quarantined{ID: q.Room, Label: q.Label, Reason: q.Reason})
 	}

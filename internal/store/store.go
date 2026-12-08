@@ -99,6 +99,7 @@ type Store struct {
 	// unknownFiles counts what the last start left under blobs/ because
 	// a2p2 does not generate its name [K3].
 	unknownFiles atomic.Int64
+	unknownBytes atomic.Int64
 	// unverified, under vmu (a leaf), names the held blobs the last start
 	// could not examine: OpenBlob hashes one before serving it [W1].
 	vmu        sync.Mutex

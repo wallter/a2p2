@@ -607,7 +607,7 @@ func (s *Store) unlink(t trashRow) (done, durable bool) {
 	if t.kind == "stage" {
 		// only the files a2p2 generates there; the directory goes only if
 		// nothing else is left in it, and what is left a start counts [W2]
-		others, gone, err := removeStaging(root, name)
+		others, _, gone, err := removeStaging(root, name)
 		switch {
 		case err != nil:
 			return false, false
@@ -690,49 +690,63 @@ func stagingName(n string) bool {
 // regular file in it with a name a2p2 generates, then the directory if
 // nothing else is left [W2]. others counts what was left (anything at
 // name that is not a directory counts as one); absent: nothing was there.
-func removeStaging(parent *os.Root, name string) (others int64, absent bool, err error) {
+// otherBytes is the size of what was left.
+func removeStaging(parent *os.Root, name string) (others, otherBytes int64, absent bool, err error) {
 	st, err := parent.Lstat(name)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return 0, true, nil
+		return 0, 0, true, nil
 	case err != nil:
-		return 0, false, err
+		return 0, 0, false, err
 	case !st.IsDir():
-		return 1, false, nil
+		return 1, st.Size(), false, nil
 	}
 	sub, err := parent.OpenRoot(name)
 	if err != nil {
-		return 0, false, err
+		return 0, 0, false, err
 	}
 	d, err := sub.Open(".")
 	if err != nil {
 		sub.Close()
-		return 0, false, err
+		return 0, 0, false, err
 	}
 	ents, err := d.ReadDir(-1)
 	d.Close()
 	if err != nil {
 		sub.Close()
-		return 0, false, err
+		return 0, 0, false, err
 	}
 	for _, e := range ents {
 		if !stagingName(e.Name()) || !e.Type().IsRegular() {
 			others++
+			if e.IsDir() { // what is inside it is the person's too
+				_ = fs.WalkDir(sub.FS(), e.Name(), func(_ string, w fs.DirEntry, werr error) error {
+					if werr != nil || !w.Type().IsRegular() {
+						return nil
+					}
+					if fi, ierr := w.Info(); ierr == nil {
+						otherBytes += fi.Size()
+					}
+					return nil
+				})
+			} else if fi, ierr := e.Info(); ierr == nil {
+				otherBytes += fi.Size()
+			}
 			continue
 		}
 		if err := sub.Remove(e.Name()); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			sub.Close()
-			return 0, false, err
+			return 0, 0, false, err
 		}
 	}
 	sub.Close() // before the directory's removal: Windows refuses an open one
 	if others > 0 {
-		return others, false, nil
+		return others, otherBytes, false, nil
 	}
 	if err := parent.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return 0, false, err
+		return 0, 0, false, err
 	}
-	return 0, false, nil
+	return 0, 0, false, nil
 }
 
 // ---- the start ----
@@ -1028,8 +1042,8 @@ func (s *Store) reconcileBlobs(ctx context.Context) error {
 // where it is and counted (UnknownFiles), so status can say so.
 func (s *Store) removeUnnamed(ctx context.Context) error {
 	base := s.abs("blobs")
-	var unknown int64
-	defer func() { s.unknownFiles.Store(unknown) }()
+	var unknown, unknownBytes int64
+	defer func() { s.unknownFiles.Store(unknown); s.unknownBytes.Store(unknownBytes) }()
 	return filepath.WalkDir(base, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
@@ -1050,10 +1064,11 @@ func (s *Store) removeUnnamed(ctx context.Context) error {
 					// only what a2p2 generates in it; the rest stays and is
 					// counted, and so is the directory kept for it [W2, F4]
 					if root, err := s.openDir(false, "blobs", ".staging"); err == nil {
-						others, _, err := removeStaging(root, parts[2])
+						others, otherBytes, _, err := removeStaging(root, parts[2])
 						root.Close()
 						if err == nil && others > 0 {
 							unknown += others + 1
+							unknownBytes += otherBytes
 						}
 					}
 					return filepath.SkipDir
@@ -1069,11 +1084,15 @@ func (s *Store) removeUnnamed(ctx context.Context) error {
 			return nil // within a live staging directory
 		case len(parts) == 5 && validRoomID(parts[1]) && parts[2] == "part" && validMsgID(parts[3]) && core.ValidSHA384(parts[4]):
 			if d.Type().IsRegular() {
-				_ = os.Remove(p) // a part: none outlives a start
+				// none outlives a start
+				return s.removeOrQueue(ctx, p, trashRow{kind: "part", room: parts[1], msg: parts[3], sha: parts[4]}, d)
 			}
 			return nil
 		default:
 			unknown++ // not a name a2p2 generates: left alone [K3]
+			if fi, err := d.Info(); err == nil {
+				unknownBytes += fi.Size()
+			}
 			return nil
 		}
 		live := true
@@ -1082,8 +1101,37 @@ func (s *Store) removeUnnamed(ctx context.Context) error {
 			return e
 		})
 		if !live {
-			_ = os.Remove(p)
+			return s.removeOrQueue(ctx, p, t, d)
 		}
 		return nil
+	})
+}
+
+// removeOrQueue removes a file a start found that no row names. When the
+// removal fails the file is queued with its size and room, as any other
+// failed removal is (D87), so it counts against the budgets and the sweep
+// retries it; the file is never left neither counted nor retried.
+func (s *Store) removeOrQueue(ctx context.Context, p string, t trashRow, d fs.DirEntry) error {
+	err := os.Remove(p)
+	if err == nil || errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	var size int64
+	if fi, ierr := d.Info(); ierr == nil {
+		size = fi.Size()
+	}
+	rel, rerr := filepath.Rel(s.root, p)
+	if rerr != nil {
+		return nil
+	}
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if t.kind == "part" {
+			// a queued part replaces its live want's reservation in the
+			// usage: charge at least what the want declared
+			var want int64
+			_ = tx.QueryRow(`SELECT size FROM file_wants WHERE room = ? AND msg = ? AND sha256 = ?`, t.room, t.msg, t.sha).Scan(&want)
+			size = max(size, want)
+		}
+		return trash(tx, filepath.ToSlash(rel), t.kind, t.room, t.msg, t.sha, size, "", time.Now())
 	})
 }
