@@ -4580,10 +4580,9 @@ with its D78 proof, the joiner's `yes` and the admin's person approving.
   the code in one transaction, so a code told to the wrong person dies at
   once; if it was already used and its request waits for the person,
   that request fails in the same transaction.
-- **Clock.** Each issue and resolve first retires, durably, every unused
-  code whose life has ended, and no code resolves at a time before its
-  invite was made, so a clock set back neither revives codes nor lifts
-  the cap of 16.
+- **Clock.** Each issue and resolve first retires, durably, every
+  unused code whose life has ended, so a clock set back neither revives
+  codes nor lifts the cap of 16.
 - **Capability.** A machine without the route answers the mux's plain
   404; a supporting machine's `no_code` always carries a JSON error body,
   so the joiner reports `short_unsupported` and never confuses the two.

@@ -160,7 +160,7 @@ func (s *Store) ResolveShortCode(ctx context.Context, code, key string, pub []by
 			return err
 		}
 		t := ms(now)
-		if inv.Secret == "" || t >= ms(inv.Expires) || t >= ms(inv.CodeExpires) || t < ms(inv.Created) || !inv.Undecided() {
+		if inv.Secret == "" || t >= ms(inv.Expires) || t >= ms(inv.CodeExpires) || !inv.Undecided() {
 			return nil
 		}
 		switch {
@@ -192,23 +192,13 @@ func (s *Store) ResolveShortCode(ctx context.Context, code, key string, pub []by
 	return out, 0, nil
 }
 
-// retireCodes marks every unused code whose life ended by now as used,
-// inside tx, so that a clock set back later cannot bring it back: it no
-// longer counts as live, and with no key bound it resolves for nobody.
-func retireCodes(tx *sql.Tx, now time.Time) error {
-	_, err := tx.Exec(`UPDATE room_invites SET code_used = 1 WHERE code != '' AND code_used = 0 AND code_expires <= ?`, ms(now))
-	return err
-}
-
 // CancelShortCode revokes the invite holding code and kills the code, in
-// one transaction: no lookup finds it from now on, and an open or accept
-// of the invite is refused as revoked. An invite already accepted whose
-// request still waits for a person is revoked too, and that request
-// fails with reason in the same transaction, so a confirmation screen
-// left open cannot approve it. ErrNotFound: no invite holds the code.
-// ErrInviteState: its request was decided, or the invite was revoked or
-// has expired; the code is killed all the same. It returns the invite as
-// it was.
+// one transaction: no lookup finds it from now on, an open or accept of
+// the invite is refused as revoked, and a request the invite raised that
+// still waits for a person fails with reason, so it can no longer be
+// approved. ErrNotFound: no invite holds the code. ErrInviteState: its
+// invite was decided, revoked or has expired; the code is killed all the
+// same. It returns the invite as it was.
 func (s *Store) CancelShortCode(ctx context.Context, code, reason string, now time.Time) (inv Invite, err error) {
 	late := false
 	err = s.tx(ctx, func(tx *sql.Tx) error {
@@ -238,4 +228,12 @@ func (s *Store) CancelShortCode(ctx context.Context, code, reason string, now ti
 		err = ErrInviteState
 	}
 	return inv, err
+}
+
+// retireCodes marks every code past its expiry at now as used, inside
+// tx, so that a clock set back later does not make it resolve again or
+// count as live.
+func retireCodes(tx *sql.Tx, now time.Time) error {
+	_, err := tx.Exec(`UPDATE room_invites SET code_used = 1 WHERE code != '' AND code_used = 0 AND code_expires <= ?`, ms(now))
+	return err
 }

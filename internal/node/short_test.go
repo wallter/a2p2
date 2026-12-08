@@ -305,6 +305,24 @@ func TestACancelledCodeIsDeadAtOnce(t *testing.T) {
 	if qs := a.requests(room); len(qs) != 0 {
 		t.Fatalf("requests: %+v", qs)
 	}
+	// After accept: the waiting request fails with the cancel, and the
+	// joiner is told the invite was revoked.
+	code = a.inviteShort(room).Code
+	if tok, err = j.ResolveShort(ctx, code, ""); err != nil {
+		t.Fatal(err)
+	}
+	b.preview(j, tok)
+	if o := b.accept(j, tok, 0); o.State != JoinStateAccepted {
+		t.Fatalf("accept: %+v", o)
+	}
+	a.onlyRequest(room)
+	if err := a.r.CancelShort(ctx, code); err != nil {
+		t.Fatal(err)
+	}
+	if qs := a.requests(room); len(qs) != 0 {
+		t.Fatalf("a request of a cancelled code waits: %+v", qs)
+	}
+	wantOutcome(t, b.resume(j, time.Minute), JoinStateRefused, CodeRevoked)
 }
 
 // Two invites never hold one code: a drawn code that is held is drawn

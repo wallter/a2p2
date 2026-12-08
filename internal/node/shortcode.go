@@ -127,8 +127,8 @@ func (r *Rooms) InviteShort(ctx context.Context, room, role string, history bool
 }
 
 // CancelShort kills code at once and revokes its invite, in one
-// transaction. If the code was used and the request it raised still waits
-// for a person, that request fails in the same transaction.
+// transaction; a request the code's invite raised that still waits for a
+// person fails with it.
 func (r *Rooms) CancelShort(ctx context.Context, code string) error {
 	c, err := core.ParseShortCode(code)
 	if err != nil {
