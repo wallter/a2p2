@@ -1662,6 +1662,73 @@ widen who can be reached, none of them a service run by anyone else.
   stays eligible for its link, also after a reload);
   only `Failed` counts (transport failures), never an authenticated refusal,
   a skipped dial or a link URL.
+- **The link client and the per-peer choice exist; the daemon does not
+  use them yet.** `peer.ILinkClient` (`internal/peer/ilink_client.go`)
+  pulls, joins and moves files to a link URL (PROTOCOL 11): plain HTTPS
+  verified against the system's roots, through the person's
+  `ProxyDialer` when it applies (the proxy resolves the name; otherwise
+  the name is resolved once per dial and refused if every answer is
+  loopback, unspecified or link-local), never through a proxy from the
+  environment, HTTP/2 when ALPN gives it. Each request is signed and
+  carries a new nonce; an answer is taken only in this order: headers of
+  at most 16 KiB with no content coding (none is asked for and nothing is
+  decompressed), the envelope head, cheap binding checks (`r`, `rh` of
+  this live attempt, `node` the peer meant, `aud` this machine, `st` the
+  HTTP status, `run` the attempt's), the signature, and only then BODY and
+  CHUNK within the route's limits and a global 64 MiB of buffered answer
+  bytes (HTTP/2 receive windows are kept small, 1 MiB per connection, as
+  those bytes arrive before the reservation), checked against `h`, `ch`
+  and `cl`. The transport never sends a request's bytes again by itself
+  (no `GetBody`): a retry is a new attempt. Redirects are not followed
+  and HTTP `Retry-After` is never read: waits come from the signed `ra`.
+  An answer that is unsigned or does not verify is never data and never
+  a refusal: an unsigned 401 `clock_skew` or `stale_run` brings one
+  `hello` (at most one per URL every 10 s) and one new attempt, an
+  unsigned 401 `unknown_key` one new attempt carrying `key` (and `key` on
+  that URL's later requests), anything else, an unsigned 413 included,
+  is a transport failure; one such recovery per logical call, every
+  request after a call's first charged to `node.PullAttempt` for pulls.
+  Run, server key and clock offset are kept per (peer, URL) from the last
+  live `hello`, sent with the unadjusted clock on first use; its offset is
+  the server's `t` against the midpoint of a round trip of at most 10 s,
+  and a slower answer leaves the offset as it was. A waiting pull's
+  `wait_ms` is held to a per-URL estimate (25 s; two cuts in a row within
+  2 s of each other and 2 s short of it, of pulls that asked for the
+  whole hold and timed from the attempt itself, lower it to 80 % of that time, at
+  least 10 s; ten full holds raise it 5 s, up to 55 s; it returns to 25 s
+  an hour after the cut that lowered it). Files move in link requests of
+  at most 1 MiB, with the range and total from signed fields only; an
+  upload whose acknowledgement is lost ends with an error, so the next
+  upload starts at offset 0, which the receiver accepts. A link 404 is
+  never read as an old version. A join sends `hello` first, needs the
+  admin's node id for its audience (`WithJoinServer`), checks that the
+  answer's key hashes to it, calls the joiner's check before any body is
+  sent, and signs the request with this machine's key, which the server
+  takes as the joiner's.
+  `peer.Chooser` (`internal/peer/ilink_choose.go`) implements the pull,
+  file and join transports per peer. Without a link client it is the
+  pinned clients alone. With one and a link URL a person gave for the
+  peer: link only sends everything to the link URL and never dials or
+  probes pinned, and with no such URL dials nothing; otherwise the peer is
+  on pinned until
+  `AddrBook.PinnedFailing` holds, the one predicate for pulls, files and
+  restarts. A pull whose every pinned address failed in that call goes on
+  to the link URL in the same call once `node.PullAttempt` admits it; in
+  fallback, calls go to the link alone, and `Chooser.Run` probes one
+  pinned address of the peer every 15 minutes (±20 %), the one probed
+  least recently, good or never verified, with the dial-back probe
+  (handshake and session proof, no request) at the targets a pull would
+  dial (a name another machine gave is looked up and only addresses the
+  rule allows are probed), charging a name's lookup and a never-verified
+  literal to the unverified-dial budget; a probe that reaches the peer clears that
+  address's failures and the peer is on pinned at once. Joins go to the
+  token's host:port addresses first, then its link URLs (link only: the
+  link URLs alone); a failed key check stops them. `Chooser.Status`
+  reports the transport (`pinned`, `link`, `link (fallback)` with the time
+  pinned began failing) apart from reachability: the last verified
+  success (a signed answer or a pinned session) with its time and
+  transport, and the current failure. The daemon, the decision, the
+  alerts and the joiner's admin id are unit L6b.
 - **The address others see is shown, never advertised.** The dial-back
   answer carries the IP address the responder saw the request come from
   (`saw`). `net check` shows it ("members see this machine as") and
