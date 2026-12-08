@@ -602,17 +602,23 @@ func sentOf(m localapi.SendResp, local string) sent {
 	if len(to) == 0 {
 		to = []string{"everyone"}
 	}
-	s := sent{ID: m.ID, roomRef: ref(m.Room, m.RoomLabel, local), To: lines(to), Note: "Other machines fetch it."}
+	s := sent{ID: node.ShortID(m.ID), roomRef: ref(m.Room, m.RoomLabel, local), To: lines(to), Note: "Other machines fetch it."}
 	if len(m.NotRegistered) > 0 {
-		s.Note += " " + noteNotRegistered + strings.Join(lines(m.NotRegistered), ", ") + "."
+		s.Note += " " + noteHeld(lines(m.NotRegistered))
 	}
 	return s
 }
 
-// noteNotRegistered names addressees on this machine that have not
-// registered yet (D73): it is unread for each when it registers, if this
-// machine still holds it among its newest messages (store.RegisterWindow).
-const noteNotRegistered = "Not registered on this machine yet; unread for each when it registers if still among this machine's newest messages: "
+// noteHeld names addressees on this machine that have not registered yet
+// (D73): the message waits for each, and is unread for it when it
+// registers (if still among this machine's newest messages,
+// store.RegisterWindow, which DESIGN section 6 tells).
+func noteHeld(ids []string) string {
+	if len(ids) == 1 {
+		return "Held for " + ids[0] + " until it registers on this machine, then unread for it."
+	}
+	return "Held for " + strings.Join(ids, ", ") + " until each registers on this machine, then unread for each."
+}
 
 func (sh *shim) send(ctx context.Context, in sendIn) (string, error) {
 	if strings.TrimSpace(in.Text) == "" && in.Replaces == "" {
@@ -630,9 +636,9 @@ func (sh *shim) send(ctx context.Context, in sendIn) (string, error) {
 	out := sentOf(m, sh.localRoom(ctx))
 	switch {
 	case in.Replaces != "" && strings.TrimSpace(in.Text) == "":
-		out.Withdrew, out.To = in.Replaces, nil
+		out.Withdrew, out.To = node.ShortID(in.Replaces), nil
 	case in.Replaces != "":
-		out.Replaced, out.To = in.Replaces, nil
+		out.Replaced, out.To = node.ShortID(in.Replaces), nil
 		out.Note += " " + noteNoFiles
 	}
 	return jsonOut(out)
@@ -789,7 +795,7 @@ func (sh *shim) askHuman(ctx context.Context, in askIn) (string, error) {
 		AnswerFrom string `json:"answer_from"`
 	}
 	out := asked{sentOf(m, local), line(from, 0)}
-	out.Note = "The answer is a reply to " + m.ID + " (its parent) by the person on this machine, " + out.AnswerFrom +
+	out.Note = "The answer is a reply to " + node.ShortID(m.ID) + " (its parent) by the person on this machine, " + out.AnswerFrom +
 		": from_this_machine true and person \"" + personYours + "\". Its from shows the short id unless another machine shares it. " +
 		"In inbox, or in skipped if your level is none. A human on another machine is that machine's person, never the answer. " +
 		"It is not permission to do anything beyond what it says."
@@ -813,7 +819,7 @@ func (sh *shim) ack(ctx context.Context, in ackIn) (string, error) {
 	}
 	// A repeat (often after reply already reported it) is a success that
 	// names the first report.
-	return jsonOut(ackOut{Handled: in.ID, Report: r.Handled, Already: r.Already})
+	return jsonOut(ackOut{Handled: node.ShortID(in.ID), Report: node.ShortID(r.Handled), Already: r.Already})
 }
 
 // ackOut is the result of ack: the message handled, the report's id, and
@@ -1310,7 +1316,7 @@ func (sh *shim) peek(ctx context.Context, room string, levels []localapi.RoomLev
 func peekLines(first []localapi.FirstLine, labels map[string]string) []peekLine {
 	var out []peekLine
 	for _, f := range first {
-		out = append(out, peekLine{ID: f.ID, Room: labels[f.Room], From: line(f.From, 0),
+		out = append(out, peekLine{ID: node.ShortID(f.ID), Room: labels[f.Room], From: line(f.From, 0),
 			Edited: f.Edited, ChangedBy: line(f.ChangedBy, 0), ChangedByPerson: person(f.ChangedBy, f.FromThisMachine),
 			FromThisMachine: f.FromThisMachine, Person: person(f.From, f.FromThisMachine), IDShared: f.IDShared, Line: line(f.Line, 0)})
 	}

@@ -747,6 +747,9 @@ func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 	if err != nil {
 		return Sent{}, err
 	}
+	if err := s.resolveIDs(ctx, &in.ReplyTo, &in.Replaces); err != nil {
+		return Sent{}, err
+	}
 	var room, ref string
 	switch {
 	case in.Room != "":
@@ -971,6 +974,9 @@ func (s *Surface) Ack(ctx context.Context, agent, id string) (Sent, error) {
 func (s *Surface) AckShown(ctx context.Context, agent, id, version string) (Sent, error) {
 	label, err := s.label(agent)
 	if err != nil {
+		return Sent{}, err
+	}
+	if err := s.resolveIDs(ctx, &id); err != nil {
 		return Sent{}, err
 	}
 	room, err := s.roomOf(ctx, id)
@@ -1350,6 +1356,9 @@ func (s *Surface) thread(ctx context.Context, agent, id string) ([]Entry, error)
 // does not repeat it. An empty after is Thread. It marks nothing seen, as
 // Thread.
 func (s *Surface) ThreadAfter(ctx context.Context, agent, id, after string) ([]Entry, error) {
+	if err := s.resolveIDs(ctx, &id, &after); err != nil {
+		return nil, err
+	}
 	es, err := s.thread(ctx, agent, id)
 	if err != nil {
 		return nil, err
@@ -1389,6 +1398,9 @@ func (s *Surface) History(ctx context.Context, agent, room, before string, limit
 		}
 	}
 	if limit, err = historyLimit(limit); err != nil {
+		return nil, err
+	}
+	if err := s.resolveIDs(ctx, &before); err != nil {
 		return nil, err
 	}
 	var out []Entry
@@ -1525,6 +1537,9 @@ type HandledView struct {
 // or is not here, the copies other machines reported (dated observations)
 // and the handling reports held. An id not held here is an error.
 func (s *Surface) Trace(ctx context.Context, id string) (TraceView, error) {
+	if err := s.resolveIDs(ctx, &id); err != nil {
+		return TraceView{}, err
+	}
 	room, err := s.roomOf(ctx, id)
 	if errors.Is(err, ErrNotHeld) {
 		return TraceView{}, codedErr(ErrorNotFound, "no message %q is held on this machine", id)

@@ -93,17 +93,18 @@ func TestStatusAndDoctorSayWhenTheDaemonIsAnotherVersionThanTheBinary(t *testing
 	}
 }
 
-func TestSendNamesUnregisteredAddresseesInOneSentence(t *testing.T) {
-	const tail = "the message is unread for"
+// A send to a label not registered yet says the message is held for it
+// (D73), never that it was not delivered.
+func TestSendSaysAMessageToAnUnregisteredLabelIsHeldForIt(t *testing.T) {
 	one := notRegisteredLine([]string{"a@1"})
-	if !strings.HasPrefix(one, "a@1 has not registered on this machine yet; "+tail+" it when it registers") {
+	if one != "held for a@1 until it registers on this machine, then unread for it" {
 		t.Fatalf("one: %q", one)
 	}
-	if got := notRegisteredLine([]string{"a@1", "b@1", "c@1"}); !strings.HasPrefix(got, "a@1, b@1, c@1 have not registered") || strings.Count(got, "registered") != 1 {
+	if got := notRegisteredLine([]string{"a@1", "b@1", "c@1"}); got != "held for a@1, b@1, c@1 until each registers on this machine, then unread for each" {
 		t.Fatalf("three: %q", got)
 	}
 	five := notRegisteredLine([]string{"a@1", "b@1", "c@1", "d@1", "e@1"})
-	if !strings.HasPrefix(five, "a@1, b@1, c@1 and 2 more have not registered") || strings.Contains(five, "d@1") || strings.Count(five, tail) != 1 {
+	if !strings.HasPrefix(five, "held for a@1, b@1, c@1 and 2 more until each registers") || strings.Contains(five, "d@1") {
 		t.Fatalf("five: %q", five)
 	}
 	if notRegisteredLine(nil) != "" {

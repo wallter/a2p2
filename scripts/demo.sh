@@ -243,7 +243,7 @@ do_ beta 3 inbox --level all --room design-review --as reviewer
 
 step "7. The planner on alpha asks for a handled report"
 do_ alpha 3 send --as planner --room design-review --ask-handled "Is the migration finished?"
-MID=$(printf '%s\n' "$OUT" | grep -Eo '^[0-9a-f]{64}$' | head -n 1)
+MID=$(printf '%s\n' "$OUT" | grep -Eo '^[0-9a-f]{12}$' | head -n 1)
 [ -n "$MID" ] || die "no message id"
 
 step "8. The reviewer on beta reads, replies and acks"

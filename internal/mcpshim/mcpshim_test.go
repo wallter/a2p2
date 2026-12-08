@@ -18,6 +18,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
 )
 
 var update = flag.Bool("update", false, "rewrite testdata/tools.json")
@@ -422,7 +423,7 @@ func TestAskHumanArrivesForTheHumanAndTheAnswerIsAReply(t *testing.T) {
 		t.Fatal(err)
 	}
 	es := parseEntries(t, ok(t, a, "inbox", nil))
-	if len(es) != 1 || es[0].Text != "yes" || es[0].From != st.Human || es[0].Parent != in.Entries[0].ID || es[0].To[0] != alice {
+	if len(es) != 1 || es[0].Text != "yes" || es[0].From != st.Human || es[0].Parent != node.ShortID(in.Entries[0].ID) || es[0].To[0] != alice {
 		t.Fatalf("answer = %+v", es)
 	}
 }

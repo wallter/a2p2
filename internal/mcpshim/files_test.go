@@ -55,7 +55,7 @@ func TestASendWithFilesWaitsForThePersonAndFetchReturnsAPathNotBytes(t *testing.
 		t.Fatalf("confirm: %+v %v", cr, err)
 	}
 	es := parseEntries(t, ok(t, b, "inbox", nil))
-	if len(es) != 1 || es[0].ID != cr.Effect || len(es[0].Files) != 1 || es[0].Files[0].SHA384 != sha || es[0].Files[0].Name != "build.log" {
+	if len(es) != 1 || es[0].ID != node.ShortID(cr.Effect) || len(es[0].Files) != 1 || es[0].Files[0].SHA384 != sha || es[0].Files[0].Name != "build.log" {
 		t.Fatalf("inbox = %+v", es)
 	}
 	var f struct {
@@ -79,7 +79,7 @@ func TestASendWithFilesWaitsForThePersonAndFetchReturnsAPathNotBytes(t *testing.
 		t.Fatal("fetch with peek was accepted")
 	}
 	es = parseEntries(t, ok(t, a, "inbox", nil))
-	if len(es) != 1 || es[0].Kind != node.EntryRequest || es[0].State != node.RequestSent || es[0].ID != cr.Effect {
+	if len(es) != 1 || es[0].Kind != node.EntryRequest || es[0].State != node.RequestSent || es[0].ID != node.ShortID(cr.Effect) {
 		t.Fatalf("the agent that asked: %+v", es)
 	}
 	if s := ok(t, a, "inbox", nil); !isEmpty(t, s) {

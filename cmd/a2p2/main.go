@@ -421,9 +421,9 @@ func installArgs(fs *flag.FlagSet, name string, args []string) (string, harness.
 // rather than looking like a new one.
 func ackText(r localapi.AckResp) string {
 	if r.Already {
-		return "already reported handled, report " + r.Handled
+		return "already reported handled, report " + node.ShortID(r.Handled)
 	}
-	return "handled, report " + r.Handled
+	return "handled, report " + node.ShortID(r.Handled)
 }
 
 // printReport prints an install or uninstall report as whole lines.
@@ -553,6 +553,12 @@ func machineShown(n string, shared bool) string {
 // character that hides or reorders text is shown as \u{...}. The marks
 // after the author and [edited] are the CLI's own words.
 func printEntry(w io.Writer, e localapi.Entry) {
+	id := func(s string) string { // short unless another message here shares it
+		if e.IDsFull {
+			return s
+		}
+		return node.ShortID(s)
+	}
 	head := node.EscapeDisplay(e.From) + authorMark(e)
 	if len(e.To) > 0 {
 		head += " → " + escapeAll(e.To, ", ")
@@ -570,7 +576,7 @@ func printEntry(w io.Writer, e localapi.Entry) {
 		head += " [" + c + "]"
 	}
 	if e.Parent != "" {
-		head += " (reply to " + node.EscapeDisplay(e.Parent)
+		head += " (reply to " + node.EscapeDisplay(id(e.Parent))
 		if e.ParentState != "" && e.ParentState != "here" {
 			head += ", " + e.ParentState
 		}
@@ -589,6 +595,9 @@ func printEntry(w io.Writer, e localapi.Entry) {
 		head += " [skipped by your level]"
 	}
 	fmt.Fprintf(w, "%s  %s\n", clock(e.Created), head)
+	if e.ParentLine != "" {
+		fmt.Fprintf(w, "    re: %s\n", node.EscapeDisplay(e.ParentLine))
+	}
 	if e.Text != "" {
 		fmt.Fprintf(w, "    %s\n", strings.ReplaceAll(node.EscapeDisplayText(e.Text), "\n", "\n    "))
 	}
@@ -604,7 +613,7 @@ func printEntry(w io.Writer, e localapi.Entry) {
 		}
 	}
 	printFiles(w, e)
-	fmt.Fprintf(w, "    id %s\n", e.ID)
+	fmt.Fprintf(w, "    id %s\n", id(e.ID))
 }
 
 // fileWords say what this machine holds of a file of a message.
@@ -1649,7 +1658,7 @@ func send(c *cmd, args []string) error {
 	}
 	var m localapi.SendResp
 	return c.call("send", req, &m, func() {
-		fmt.Println(m.ID)
+		fmt.Println(node.ShortID(m.ID))
 		if line := notRegisteredLine(m.NotRegistered); line != "" {
 			fmt.Fprintln(os.Stderr, line)
 		}
@@ -1657,25 +1666,20 @@ func send(c *cmd, args []string) error {
 }
 
 // notRegisteredLine is the one sentence for the addressees on this machine
-// that have not registered (D73). It names up to three, then "and N more".
+// that have not registered (D73): the message is held for them. It names
+// up to three, then "and N more".
 func notRegisteredLine(ids []string) string {
 	if len(ids) == 0 {
 		return ""
 	}
 	who := strings.Join(ids[:min(len(ids), 3)], ", ")
-	verb := "has"
-	if len(ids) > 1 {
-		verb = "have"
-	}
 	if len(ids) > 3 {
 		who += fmt.Sprintf(" and %d more", len(ids)-3)
 	}
-	it := "it"
-	if len(ids) > 1 {
-		it = "each"
+	if len(ids) == 1 {
+		return "held for " + who + " until it registers on this machine, then unread for it"
 	}
-	return who + " " + verb + " not registered on this machine yet; the message is unread for " + it +
-		" when it registers, if this machine still holds it among its newest messages"
+	return "held for " + who + " until each registers on this machine, then unread for each"
 }
 
 // filesModeWords says what each files setting of a room does.

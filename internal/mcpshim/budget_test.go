@@ -90,7 +90,7 @@ func (w writer) send(req localapi.SendReq) string {
 	if err := w.c.Call(context.Background(), "send", req, &m); err != nil {
 		w.t.Fatalf("send: %v", err)
 	}
-	return m.ID
+	return node.ShortID(m.ID) // as the tools show it
 }
 
 // unread is what peek counts for cs, marking nothing.

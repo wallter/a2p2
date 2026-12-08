@@ -83,6 +83,13 @@ type Entry struct {
 	Parent      string
 	Thread      string
 	ParentState string // empty when there is no parent
+	// ParentLine: the start of the parent's text as a reader here is shown
+	// it (its newest text, cut to a few words), when ParentState is here
+	// and the text is held; text names the message a reply answers.
+	ParentLine string
+	// IDsFull: the short id of ID, Parent or Thread is another message's
+	// here too, so text shows this entry's ids in full (ShortID).
+	IDsFull bool
 	// Late: the agent already confirmed a record of this author that this
 	// one does not follow in the author's history (a restored author that
 	// wrote before catching up).
@@ -1072,8 +1079,56 @@ func (v *roomView) entry(h *rec, kind, key string) (*Entry, error) {
 		}
 	}
 	var err error
-	e.ParentState, err = v.parentState(e.Parent)
+	if e.ParentState, err = v.parentState(e.Parent); err != nil || e.ParentState != ParentHere {
+		return e, err
+	}
+	e.ParentLine, err = v.parentLine(e.Parent)
 	return e, err
+}
+
+// parentLineWords and parentLineRunes bound ParentLine: enough of a
+// question to tell it from the others open, little enough for every reply
+// of an inbox page.
+const (
+	parentLineWords = 8
+	parentLineRunes = 60
+)
+
+// parentLine is the start of message p's newest text, when it is held
+// and readable here ("" if not): its first line's first words.
+func (v *roomView) parentLine(p string) (string, error) {
+	h, err := v.get(p)
+	if err != nil || h == nil {
+		return "", err
+	}
+	text, ver, wait, err := v.currentText(h)
+	if err != nil || wait != nil || ver.reason != store.ReasonLive {
+		return "", err
+	}
+	return startWords(text.f.Text), nil
+}
+
+// startWords is the first parentLineWords words of text's first line that
+// has any, at most parentLineRunes runes, with "..." when cut.
+func startWords(text string) string {
+	var ws []string
+	for line := range strings.Lines(text) {
+		if ws = strings.Fields(line); len(ws) > 0 {
+			break
+		}
+	}
+	cut := len(ws) > parentLineWords
+	if cut {
+		ws = ws[:parentLineWords]
+	}
+	out := strings.Join(ws, " ")
+	if r := []rune(out); len(r) > parentLineRunes {
+		out, cut = string(r[:parentLineRunes]), true
+	}
+	if cut {
+		out += "..."
+	}
+	return out
 }
 
 // changedBy is the agent id of the writer of r, a replace or withdraw of

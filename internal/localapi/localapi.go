@@ -204,9 +204,15 @@ type (
 		Parent      string `json:"parent,omitempty"`
 		Thread      string `json:"thread,omitempty"`
 		ParentState string `json:"parent_state,omitempty"`
-		Late        bool   `json:"late,omitempty"`
-		Created     string `json:"created"`
-		Text        string `json:"text,omitempty"`
+		// ParentLine: the first words of the parent's text, when it is
+		// here and readable (node.Entry.ParentLine).
+		ParentLine string `json:"parent_line,omitempty"`
+		// IDsFull: the short id of id, parent or thread is another
+		// message's here too, so text shows them in full (node.ShortID).
+		IDsFull bool   `json:"ids_full,omitempty"`
+		Late    bool   `json:"late,omitempty"`
+		Created string `json:"created"`
+		Text    string `json:"text,omitempty"`
 		// TextCut, in an inbox page with max_bytes: text is cut to fit,
 		// and this many bytes of the tool's rendering of it were left out.
 		TextCut int      `json:"text_cut,omitempty"`
@@ -875,7 +881,7 @@ func waitOf(ms int64) (time.Duration, error) {
 func EntryOf(e node.Entry) Entry {
 	out := Entry{Key: e.Key, Version: e.Version, Edited: e.Edited, Kind: e.Kind, ID: e.ID, Room: e.Room, RoomLabel: e.RoomLabel,
 		From: e.From, FromNode: e.FromNode, ChangedBy: e.ChangedBy, FromThisMachine: e.Here, IDShared: e.IDShared, AuthorRemoved: e.AuthorRemoved, Parent: e.Parent, Thread: e.Thread,
-		ParentState: e.ParentState, Late: e.Late, Created: Time(e.Created), Text: e.Text, TextCut: e.TextCut, Choices: e.Choices,
+		ParentState: e.ParentState, ParentLine: e.ParentLine, IDsFull: e.IDsFull, Late: e.Late, Created: Time(e.Created), Text: e.Text, TextCut: e.TextCut, Choices: e.Choices,
 		AskHandled: e.AskHandled, Skipped: e.Skipped, FilesPending: e.FilesPending, FilesNote: e.FilesNote,
 		Request: e.Request, State: e.RequestState, Reason: e.RequestReason}
 	if e.ToIDs != nil {

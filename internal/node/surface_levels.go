@@ -114,6 +114,9 @@ func (s *Surface) Skipped(ctx context.Context, agent, room, before string, limit
 	if err != nil {
 		return nil, err
 	}
+	if err := s.resolveIDs(ctx, &before); err != nil {
+		return nil, err
+	}
 	var at *Entry
 	if before != "" {
 		broom, err := s.roomOf(ctx, strings.TrimPrefix(before, "x:"))
