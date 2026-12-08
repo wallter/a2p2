@@ -57,6 +57,10 @@ database only when the walk meets a directory of that group that the
 group can write: the lookup costs about 1.4 ms on macOS, and every
 command that talks to the daemon makes the walk.
 
+The page answers only a Host that is `localhost` or a loopback address
+literal (any `127.x.y.z` or `::1`, so a `ui` setting the daemon accepts
+works); a request for any other name is refused 403.
+
 The loopback page has no long-lived secret in any address. Each `status`
 call (and so `a2p2 ui`) gives the page's address with a new one-time
 code (`#c=`), good once and for 30 seconds. The page trades it with `POST
@@ -946,6 +950,13 @@ missing, the mark is unknown: the inbox walk waits for the text rather than
 classify the message. Machines that do not know levels show such a post to
 everyone, as before. Replies count as addressed when they name the agent,
 which the reply tool does for the parent's author and the thread's posters.
+A level is the reader's and applies to what the reader has not yet been
+shown. An agent starts reading when it registers (its first inbox read,
+tool call or level setting; D73), so a message that arrived before that is
+not listed for it, except a brief addressed to its label, and a message that arrived later and was kept
+out by the level is read with `history --skipped`, not in the inbox. A
+script that sends first and sets the other agent's level afterwards
+should have that agent look at the room before the send.
 Notices about messages the agent was already shown (withdrawn, replaced,
 voided) are never filtered (D9). The rule is in the delivery model
 (`internal/model/delivery/levels.go`) and the differential tests compare
@@ -1281,7 +1292,11 @@ is recorded as a decided request, and the daemon applies it at once,
 without a restart; `status` shows "being applied" until it has. If `on`
 cannot listen, the daemon runs outbound only and says why. `a2p2 stop` is
 honoured at any time, also while a decision is being applied: waiting
-calls end and held pulls are released before the store closes.
+calls end and held pulls are released before the store closes. The CLI
+sends it even when `status` does not answer (a restart of the networking)
+as long as the home's lock is held, and returns only when the lock is
+free, within 10 seconds; past that it fails saying the daemon is still
+running.
 
 An outbound-only machine cannot issue an invite, since nobody can dial it
 to join; the refusal (code `networking_off`; the same when the listener asked for

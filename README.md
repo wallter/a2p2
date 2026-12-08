@@ -270,6 +270,12 @@ gives a six-character code instead of a long invite
 router (`--map-port`) and other reachability details, see
 [DESIGN section 11](docs/DESIGN.md#11-reachability).
 
+`net on`, `join`, `confirm`, `room leave` and a change of `room files`
+wait for a person to type `yes` at a terminal, and refuse without one,
+by design: that is where the fingerprint is checked. `a2p2 stop` returns
+once the daemon has exited, so a script can remove a test home right
+after it.
+
 a2p2 does not start itself after a reboot: the first a2p2 command, or a
 harness starting its session, starts the daemon again, and the network
 setting is kept.
@@ -322,6 +328,8 @@ and [DESIGN section 12](docs/DESIGN.md#12-attachments).
   received.
 - On macOS a sudden power loss can lose the last few messages sent. A
   crash of a2p2 or of the system loses nothing.
+- A computer's name is its host name unless `config.json` in the home
+  sets `"name"` before the first start. Every member of a room sees it.
 
 See the [full limits](docs/REQUIREMENTS.md#6-limits-in-plain-words).
 

@@ -299,6 +299,24 @@ async function escapeScenario(out) {
       await idle("the refused send");
       out.scenario.refusedPosts = posts.slice();
       out.scenario.refusedErr = $("err").textContent;
+      // Two submits before the first ends send once; text typed while the
+      // send is pending is kept; the box is cleared when nothing was typed.
+      sel.value = "";
+      sel.dispatch("change"); // the person chose the whole room again
+      posts.length = 0;
+      $("text").value = "only once";
+      $("compose").dispatch("submit");
+      $("compose").dispatch("submit");
+      await idle("the double send");
+      out.scenario.doublePosts = posts.slice();
+      out.scenario.doubleLeft = $("text").value;
+      posts.length = 0;
+      $("text").value = "first";
+      $("compose").dispatch("submit");
+      $("text").value = "typed while pending";
+      await idle("the send with a draft typed meanwhile");
+      out.scenario.draftPosts = posts.slice();
+      out.scenario.draftLeft = $("text").value;
     }
     // TRACE_IDS: messages whose trace dialog is opened; the authors and the
     // marks of each paragraph and cell are written.
