@@ -26,9 +26,6 @@ import (
 // whose short id another key known here shares.
 type idForms struct {
 	shared map[string]bool
-	// relays are the reserved relay labels (D95), to mark the entries of
-	// this machine's relays; set by withRelays for entry rendering only.
-	relays map[string]bool
 }
 
 // node is machine key n as shown: its short id, or the full key when
@@ -136,13 +133,10 @@ func (s *Surface) marked(ctx context.Context, es []Entry) ([]Entry, error) {
 		return es, nil
 	}
 	x, err := s.ids(ctx, entryNodes(es))
-	if err == nil {
-		x, err = s.withRelays(ctx, x)
-	}
 	if err != nil {
 		return es, err
 	}
-	return s.markWith(x, es), nil
+	return s.markRelays(ctx, s.markWith(x, es))
 }
 
 // entryNodes are the machine keys of the authors and addressees of es.
@@ -163,7 +157,6 @@ func (s *Surface) markWith(x idForms, es []Entry) []Entry {
 	for i := range es {
 		e := &es[i]
 		e.Here = e.FromNode == s.m.ID
-		e.Relay = relayOf(x.relays, *e)
 		if x.shared[e.FromNode] {
 			e.From, e.IDShared = x.agent(fromLabel(*e), e.FromNode), true
 			if l, _, ok := strings.Cut(e.ChangedBy, "@"); ok {

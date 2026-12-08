@@ -92,6 +92,9 @@ func (s *Store) WriteRef(ctx context.Context, now time.Time, ref ClientRef,
 		if out != OutcomeStored {
 			return &NotPlaced{out}
 		}
+		if err := markRelay(tx, r); err != nil {
+			return err
+		}
 		f := r.Fields()
 		_, err = tx.Exec(`INSERT INTO client_refs (agent, ref, digest, room, record, created, at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 			ref.Agent, ref.Ref, ref.Digest, f.Room, r.ID(), ms(f.Created), ms(now))

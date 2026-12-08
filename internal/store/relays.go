@@ -5,17 +5,87 @@ import (
 	"database/sql"
 	"errors"
 	"time"
+
+	"github.com/wallter/a2p2/internal/core"
 )
 
-// relaysStep is migration 20 (D95), the relays table: the labels the
-// person reserved at a terminal as relays of their answers (a2p2 relay
-// add), with when each was reserved. Local only: no row is ever sent.
+// relaysStep is migration 20 (D95). relays: the labels the person
+// reserved at a terminal as relays of their answers (a2p2 relay add), with
+// when each was reserved. relay_marks: the records this machine wrote as a
+// reserved relay, decided in the transaction that stored each one (the
+// label reserved and its agent registered with harness relay then), so
+// the mark is a fact of publication. Local only: no row is ever sent.
 const relaysStep = `
 CREATE TABLE relays (
 	label TEXT PRIMARY KEY,
 	added INTEGER NOT NULL
 );
+CREATE TABLE relay_marks (
+	room   TEXT NOT NULL,
+	record TEXT NOT NULL,
+	label  TEXT NOT NULL,
+	PRIMARY KEY (room, record)
+);
 `
+
+// RelayHarness is the harness a reserved relay label registers with.
+const RelayHarness = "relay"
+
+// markRelay records, in the transaction that stores r (written here),
+// that r is a reserved relay's: its agent's label is reserved now and the
+// agent is registered with harness relay now.
+// The agents table holds only this machine's agents, one per label.
+func markRelay(tx *sql.Tx, r *core.VerifiedRecord) error {
+	f := r.Fields()
+	if f.Agent == "" {
+		return nil
+	}
+	var x int
+	switch err := tx.QueryRow(`SELECT 1 FROM relays JOIN agents ON agents.label = relays.label
+		WHERE relays.label = ? AND agents.harness = ?`, f.Agent, RelayHarness).Scan(&x); {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil
+	case err != nil:
+		return err
+	}
+	_, err := tx.Exec(`INSERT INTO relay_marks (room, record, label) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, f.Room, r.ID(), f.Agent)
+	return err
+}
+
+// relayRegister refuses, in tx, label to harness unless they agree with
+// the reservations: see TouchAgent.
+func relayRegister(tx *sql.Tx, label, harness string) error {
+	var reserved string
+	switch err := tx.QueryRow(`SELECT label FROM relays WHERE label = ? COLLATE NOCASE`, label).Scan(&reserved); {
+	case errors.Is(err, sql.ErrNoRows):
+		if harness == RelayHarness {
+			return &ErrRelayTaken{}
+		}
+		return nil
+	case err != nil:
+		return err
+	}
+	if harness != RelayHarness || reserved != label {
+		return &ErrRelayTaken{Other: reserved}
+	}
+	return nil
+}
+
+// RelayMarks returns, of the records of room given, those a reserved relay
+// wrote (markRelay), with its label.
+func (s *Store) RelayMarks(ctx context.Context, room string, records []string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, id := range records {
+		var l string
+		switch err := s.db.QueryRowContext(ctx, `SELECT label FROM relay_marks WHERE room = ? AND record = ?`, room, id).Scan(&l); {
+		case err == nil:
+			out[id] = l
+		case !errors.Is(err, sql.ErrNoRows):
+			return nil, err
+		}
+	}
+	return out, nil
+}
 
 // Relay is a reserved relay label and when it was reserved.
 type Relay struct {
@@ -29,10 +99,13 @@ type Relay struct {
 type ErrRelayTaken struct{ Other, Harness string }
 
 func (e *ErrRelayTaken) Error() string {
-	if e.Harness != "" {
+	switch {
+	case e.Other == "" && e.Harness == "":
+		return "the label is not reserved as a relay"
+	case e.Harness != "":
 		return "the label is registered by an agent of harness " + e.Harness
 	}
-	return "the label is reserved as " + e.Other
+	return "the label is reserved as the relay " + e.Other
 }
 
 // AddRelay reserves label as a relay at now, in one transaction. It is

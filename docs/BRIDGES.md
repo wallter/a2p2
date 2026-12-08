@@ -245,8 +245,9 @@ an agent can type. Three ways, in decision D1:
   information, never approval. Spoofing it needs a same-user program
   speaking raw socket calls, the same bar as posting as `human` today.
   Built (D95; DESIGN section 6): the mark is `relayed_by` in the local
-  API; a label an agent already registered cannot be reserved, and a
-  replacement by another agent is not marked.
+  API, decided and stored when the record is written; a label an agent
+  already registered cannot be reserved, and a replacement by another
+  agent is not marked.
 - (b) The bridge answers as `human`, with "(answered from Slack)" in the
   text. No core change, and `person: yours` is as true as for a terminal
   answer, but the agent cannot tell that it came through Slack.

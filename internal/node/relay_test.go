@@ -227,8 +227,9 @@ func TestAnotherMachinesAgentUnderAReservedLabelIsNotMarked(t *testing.T) {
 }
 
 // TestRemovingARelayEndsTheMarkForNewEntries: after a2p2 relay remove the
-// relay harness is refused, an agent may take the label, and its new
-// entries are not marked.
+// relay harness is refused, an agent may take the label, and no new entry
+// under it is marked, the relay's own included; what was relayed before
+// keeps its mark, decided when it was stored.
 func TestRemovingARelayEndsTheMarkForNewEntries(t *testing.T) {
 	ctx := context.Background()
 	n, s, agent := relaySurface(t)
@@ -245,14 +246,20 @@ func TestRemovingARelayEndsTheMarkForNewEntries(t *testing.T) {
 	if err := s.RemoveRelay(ctx, "slack"); err != nil {
 		t.Fatal(err)
 	}
+	// The mark is a fact of publication: the answer relayed before the
+	// remove keeps it.
 	th, err := s.Thread(ctx, agent, old.ID, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, x := range th {
-		if x.Relay != "" {
-			t.Fatalf("an entry is still marked after remove: %+v", x)
+		if x.ID == old.ID && x.Relay != "slack" {
+			t.Fatalf("the answer relayed before the remove lost its mark: %+v", x)
 		}
+	}
+	// The relay's session keeps its id; what it writes now is not marked.
+	if e := relayAnswer(t, n, s, agent, s.agentID("slack", n.id)); e.Relay != "" {
+		t.Fatalf("a send by the relay after the remove is marked: %+v", e)
 	}
 	if err := s.RemoveRelay(ctx, "slack"); err == nil {
 		t.Fatal("a second remove succeeded")

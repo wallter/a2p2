@@ -205,9 +205,9 @@ type (
 		// IDShared: the author's or an addressee's short id is another
 		// known machine's too, so from and to name it in full.
 		FromThisMachine bool `json:"from_this_machine"`
-		// RelayedBy: the author is this reserved relay label of this
-		// machine, by its full key, and no other agent replaced the text
-		// shown: the person's answer relayed (D95).
+		// RelayedBy: the record whose text is shown was written here by
+		// this relay label, reserved and registered as relay when it was
+		// stored: the person's answer relayed (D95).
 		RelayedBy     string   `json:"relayed_by,omitempty"`
 		IDShared      bool     `json:"id_shared,omitempty"`
 		AuthorRemoved bool     `json:"author_removed,omitempty"`

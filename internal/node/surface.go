@@ -755,6 +755,11 @@ func (s *Surface) Register(ctx context.Context, harness, label, cwd string) (sto
 		}
 	}
 	active, err := s.m.st.TouchAgent(ctx, a, now)
+	if taken := (*store.ErrRelayTaken)(nil); errors.As(err, &taken) {
+		// A reservation made between the check above and this write.
+		return store.Agent{}, codedErr(ErrorNotAllowed, "the label %q is reserved as the person's relay, or is not reserved "+
+			"for harness relay (a2p2 relay list)", label)
+	}
 	if err != nil {
 		return store.Agent{}, err
 	}
@@ -2059,9 +2064,6 @@ func (s *Surface) Unread(ctx context.Context, agent, room string, lines bool) (U
 	}
 	// One snapshot of the memberships for every room's entries.
 	x, err := s.ids(ctx, entryNodes(all))
-	if err == nil {
-		x, err = s.withRelays(ctx, x)
-	}
 	if err != nil {
 		return UnreadView{}, err
 	}
@@ -2071,7 +2073,10 @@ func (s *Surface) Unread(ctx context.Context, agent, room string, lines bool) (U
 	}
 	seen := map[string]bool{}
 	for i, r := range rs {
-		es := s.markWith(x, byRoom[i])
+		es, err := s.markRelays(ctx, s.markWith(x, byRoom[i]))
+		if err != nil {
+			return UnreadView{}, err
+		}
 		if len(es) == 0 {
 			continue
 		}

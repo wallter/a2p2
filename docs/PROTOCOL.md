@@ -1370,9 +1370,10 @@ person on this machine` only for `human` written here, `another
 machine's person, not yours` for one written elsewhere, `not yours: a
 look-alike label on this machine` otherwise. It also appears, as `yours,
 relayed by <label>`, when the author is a relay label the person reserved
-on this machine (`a2p2 relay add`, D95), by the full key, and no other
-agent replaced its text: the person's answer relayed, from the local
-API's `relayed_by`. Messages of inbox, thread,
+on this machine (`a2p2 relay add`, D95), by the full key: the record
+whose text is shown was stored, when this machine wrote it, with its
+label reserved and its agent registered as `relay`. That is the person's
+answer relayed, from the local API's `relayed_by`. Messages of inbox, thread,
 recent, skipped and peek all carry these fields. `edited` (left out when
 false): the text is its author's replacement (D62).
 `key`, `version` and `from_node` stay inside the shim, which confirms
@@ -1464,7 +1465,7 @@ Linux the daemon writes no key and ignores the header (D47).
 | `room/join` (changed) | `{"token"}` | the previewed answer of 5.3 (with `admin_name` when the admin gave one) plus `preview`, the preview's identifier; refused while networking is off |
 | `room/invite/short` (new) | `{"room","history"?,"role"?}` | `{"code","code_expires","expires","room"}`: an invite with a short code (5.4), `code` as shown (`K7Q-4MX`); no token; refused while networking is off; `rate_limited` past 16 live codes |
 | `relay_add` (new) | `{"label"}` | `{"label","added","already"?}`: reserves `label` as the person's relay (D95); `already`: it was reserved before and keeps its first time. Refused (`not_allowed`) for a label another reservation matches in any case, or one any agent registered with another harness than `relay`; refused for `human` in any case and a bad label. The CLI calls it only at a terminal outside an agent's shell; the daemon logs it. From then `register` refuses the label, in any case, to every harness but `relay` (`not_allowed`), and `send` under it from an agent not registered as `relay`; `register` with harness `relay` is refused for a label not reserved |
-| `relay_remove` (new) | `{"label"}` | `{}`; `not_found` when it is not reserved. Entries under it are no longer marked |
+| `relay_remove` (new) | `{"label"}` | `{}`; `not_found` when it is not reserved. What is written under it from then is not marked; answers relayed before keep their mark |
 | `relays` (new) | `{}` | `{"relays":[{"label","added"}]}` |
 | `room/invite/cancel` (new) | `{"code"}` | `{}`: the code and its invite are dead; `not_found` for a code never issued here |
 | `room/join/short` (new) | `{"code","at"?}` | `{"token"}`: the code resolved at the introducer, or at `at` (`host[:port]`) where a machine this one pins is known; `short_no_code`, `short_unsupported`, `short_unpinned` or `rate_limited`. The CLI passes the token to `room/join` and never prints it |
@@ -1592,6 +1593,7 @@ shipped schema: `agents.first_seen_at`, `registrations.at`,
 | `joins` (joiner side) | `invite` (SHA-384 of the secret), `room`, `label`, `create_id`, `role`, `history`, `member`, `admin` (full key), `addrs`, `gen`, `expires_at`, `state`, `reason`, `created_at`, `updated_at`, `admin_name` (migration 17: the admin machine's name from the preview, display only); written before `accept` is sent and kept afterwards, so an invite is used once | `invite` |
 | `requests` | `id`, `kind`, `not_caught_up` (the person approved although this machine had not checked the room's log with another member since starting), `action` (admit, admit as admin, promote, remove, second, rejoin), `room`, `node`, `name`, `role`, `history`, `created_at`, `state`, `decided_at`, `entries`, `admins` (how many admins the room had when a request that makes an admin was raised; if that has changed at approval the request fails) | `id` |
 | `relays` (step 20, D95) | `label`, `added` (milliseconds): the relay labels the person reserved; local only | `label` |
+| `relay_marks` (step 20, D95) | `room`, `record`, `label`: a record this machine wrote as a reserved relay, decided in the transaction that stored it; deleted when the room is left | (`room`,`record`) |
 | `meta` | `key`, `value`; empty on a new database (a home of 0.5.0 or 0.6.0 that came from v0.2 may hold `v02_removed`; nothing reads it) | `key` |
 
 What the columns added by the steps before the baseline mean: `observed`

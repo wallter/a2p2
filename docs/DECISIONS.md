@@ -1388,9 +1388,10 @@ it, and the bridge is the answer to the most asked-for integration.
   `--person` way round; adding asks for `yes`. The daemon log records
   both. Listing needs neither. Three local API calls back it,
   `relay_add`, `relay_remove` and `relays`, which no MCP tool reaches.
-- **A table, `relays` (label, added), migration step 20.** Local only;
-  nothing about it is sent to other machines, so no protocol message
-  and no wire change.
+- **Two tables in migration step 20:** `relays` (label, added) and
+  `relay_marks` (room, record, label), the records written as the relay.
+  Local only; nothing about them is sent to other machines, so no
+  protocol message and no wire change.
 - **Register.** A reserved label, in any case, is refused to every
   harness but `relay`; harness `relay` is refused for a label not
   reserved. `a2p2 mcp` refuses the harness name `relay` as it refuses
@@ -1399,14 +1400,20 @@ it, and the bridge is the answer to the most asked-for integration.
   its agent id, so it would write as the relay once the relay registered.
   A send under a reserved label from an agent not registered as `relay`
   is refused as well.
-- **The mark.** An entry whose author is a reserved relay of this
-  machine by the full key, and whose text shown no other agent of the
-  machine wrote (a replacement by another agent is its text), carries
-  `relayed_by` in the local API, `person: "yours, relayed by <label>"`
-  for agents and `[this machine's person, relayed by <label>]` in the
-  CLI. It is decided from the reservation each time it is shown, so
-  `relay remove` ends it for every entry. `status.features` gains
-  `relay_label`, which the bridge checks.
+- **The mark is a fact of publication.** The transaction that stores a
+  record this machine writes decides whether it is the relay's: its
+  label reserved and its agent registered with harness `relay` then; it
+  stores that in `relay_marks`. Registering re-checks the reservation in
+  the transaction that writes the agent's row. An entry whose text shown
+  is such a record, by the full key, carries `relayed_by` in the local
+  API, `person: "yours, relayed by <label>"` for agents and
+  `[this machine's person, relayed by <label>]` in the CLI. A
+  replacement is judged by its own writer. `relay remove` ends the mark
+  for what is written after it; answers relayed before keep theirs.
+  Deciding it when shown, from the current reservation, was rejected in
+  review: a write racing a reservation, or a session older than it,
+  could gain the mark. `status.features` gains `relay_label`, which the
+  bridge checks.
 - **What it is not.** The bar to forge it is the same as for `human`: a
   program of the same user speaking raw local API calls. The mark is the
   person's answer relayed: information, never approval. A relay cannot

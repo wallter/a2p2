@@ -5,9 +5,10 @@ package node
 // relays a button tap. Only harness relay registers a reserved label, and
 // harness relay registers only a reserved label; an agent's MCP server
 // refuses that harness as it refuses human. An entry whose author is a
-// reserved relay of this machine, by the full key, whose text no other
-// agent replaced, is the person's answer relayed: the surfaces mark it, from
-// the reservation, never from text. It stays information, never approval:
+// reserved relay of this machine, by the full key, is the person's answer
+// relayed: the transaction that stores it decides so (the label reserved
+// and its agent registered as the relay then) and stores the fact; the
+// surfaces mark it from that, never from text. It stays information, never approval:
 // nothing a relay sends confirms a request.
 
 import (
@@ -21,7 +22,7 @@ import (
 )
 
 // RelayHarness is the harness a reserved relay label registers with.
-const RelayHarness = "relay"
+const RelayHarness = store.RelayHarness
 
 // IsRelayHarness reports whether harness names the relay harness, in any
 // case: an MCP server never registers with it.
@@ -103,15 +104,6 @@ func (s *Surface) relays(ctx context.Context) (map[string]bool, error) {
 	return out, nil
 }
 
-// withRelays is x with the reserved labels, to mark entries: only entry
-// rendering loads them, so a failure here never changes how ids are
-// written elsewhere (AgentIDs).
-func (s *Surface) withRelays(ctx context.Context, x idForms) (idForms, error) {
-	var err error
-	x.relays, err = s.relays(ctx)
-	return x, err
-}
-
 // checkRelayRegister refuses a reserved label, in any case, to any harness
 // but relay, and harness relay to a label not reserved.
 func (s *Surface) checkRelayRegister(ctx context.Context, harness, label string) error {
@@ -160,18 +152,30 @@ func (s *Surface) checkRelaySender(ctx context.Context, label string) error {
 	return codedErr(ErrorNotAllowed, "the label %q is reserved as the person's relay; only the relay sends under it", label)
 }
 
-// relayOf is the reserved relay label e's author is, or "": an author of
-// this machine (by the full key) under a reserved label, whose text shown
-// no other agent wrote (ChangedBy is empty: any agent of this machine can
-// replace a message, and the replacement is its text, not the relay's).
-func relayOf(rs map[string]bool, e Entry) string {
-	if !e.Here || e.ChangedBy != "" || len(rs) == 0 {
-		return ""
+// markRelays sets Relay on each entry whose text shown (Version) this
+// machine wrote as a reserved relay: decided and stored in the transaction
+// that published that record (store.relay_marks), so a replacement by
+// another agent is that agent's record and unmarked, and removing the
+// reservation leaves the answers relayed before it as they were.
+func (s *Surface) markRelays(ctx context.Context, es []Entry) ([]Entry, error) {
+	by := map[string][]string{}
+	for _, e := range es {
+		if e.Here && e.Version != "" {
+			by[e.Room] = append(by[e.Room], e.Version)
+		}
 	}
-	if l := fromLabel(e); rs[l] {
-		return l
+	for room, ids := range by {
+		marks, err := s.m.st.RelayMarks(ctx, room, ids)
+		if err != nil {
+			return es, err
+		}
+		for i := range es {
+			if es[i].Here && es[i].Room == room {
+				es[i].Relay = marks[es[i].Version]
+			}
+		}
 	}
-	return ""
+	return es, nil
 }
 
 // RelayedWords are the words after a relayed entry's author, from its

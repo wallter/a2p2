@@ -1371,14 +1371,21 @@ reserved; `a2p2 mcp` refuses the harness name `relay` as it refuses
 registered with another harness, in any case, cannot be reserved (an MCP
 session keeps its agent id and would write as the relay once the relay
 registered), and a send under a reserved label from an agent not
-registered as the relay is refused. Two reservations never differ only
-in case. An entry whose author is a reserved relay of this machine, by
-the full key, and whose text shown no other agent replaced
-(`changed_by` empty), carries `relayed_by` in the local API and the agent's
-`person` reads `yours, relayed by slack`; the CLI writes
-`[this machine's person, relayed by slack]` after the author. The mark is
-decided from the reservation each time an entry is shown, never from
-text, so removing the reservation ends it for old and new entries. Like `person`, it says where an answer was written, not
+registered as the relay is refused. Registering checks the reservation
+again in the transaction that writes the agent's row, so a registration
+and a reservation never interleave. Two reservations never differ only
+in case. Whether a record is the relay's is decided in the transaction
+that stores it, when this machine writes it (a send, or a send with
+files the person approved): its label is reserved and its agent is
+registered with harness `relay` at that moment. The fact is stored in
+`relay_marks` (room, record, label). An entry whose text shown
+(`version`) is such a record, written here by the full key, carries
+`relayed_by` in the local API and the agent's `person` reads `yours,
+relayed by slack`; the CLI writes `[this machine's person, relayed by
+slack]` after the author. A replacement by another agent is that
+agent's record and is not marked. Removing the reservation ends the
+mark for what is written after it; an answer relayed before keeps it.
+The mark never comes from text. Like `person`, it says where an answer was written, not
 who typed it: the bar to forge it is the same as for `human`, a program
 of this user speaking raw local API calls. It is information, never
 approval: nothing a relay sends decides a request.
