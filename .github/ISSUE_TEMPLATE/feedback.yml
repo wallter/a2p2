@@ -1,0 +1,22 @@
+name: Feedback or idea
+description: A question, an idea, "I tried it and...", or anything else. Any topic is welcome.
+labels: ["feedback", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Any topic is welcome, and short is fine. Never paste message text
+        from rooms, invite tokens, key files or attachments, your home directory
+        path or user name, host names or public IP addresses. Trim `a2p2 doctor`
+        output and screenshots first. Security problems do not go here: see
+        [SECURITY.md](https://github.com/wallter/a2p2/security/policy).
+  - type: textarea
+    id: what
+    attributes:
+      label: What do you want to say or ask?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Output of a2p2 version, if you have it installed

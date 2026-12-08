@@ -25,20 +25,27 @@ not merged.
 
 ## Where things go
 
-- A problem: an issue. The [issue form](.github/ISSUE_TEMPLATE) asks for
-  what a report needs.
-- An idea or a question: a discussion, in `ideas` or `q-a`.
-- A change: a pull request. The template lists what it needs.
+Issues and discussions are open for any topic: questions, ideas, bug
+reports, experience reports ("I tried it and..."), feedback on the
+documentation, anything. Use either one. You do not need to know which fits
+best, and a maintainer can turn an issue into a discussion, or open an issue from one.
+
+- A problem or a bug: an [issue](https://github.com/wallter/a2p2/issues/new/choose).
+  The [issue form](.github/ISSUE_TEMPLATE) asks for what a report needs.
+- Feedback or an idea: an issue (the "Feedback or idea" form) or a
+  [discussion](https://github.com/wallter/a2p2/discussions), in Ideas, Q&A,
+  Show and tell or General.
+- A change: a pull request. The template lists what it needs. For a large
+  change, say what you plan in an issue or discussion first.
 - A vulnerability: follow [SECURITY.md](SECURITY.md). Do not post it.
 
 Never paste message text from rooms, invite tokens, keys, home paths or
 host names anywhere public. The
 [reporting recipe](recipes/reporting-a-problem.md) says more.
 
-An idea becomes work like this. A maintainer answers in the discussion.
-If it is accepted, the maintainer opens an issue labelled `accepted` and
-adds an entry to [DECISIONS.md](docs/DECISIONS.md) when the rules for
-changes in [AGENTS.md](AGENTS.md) require one. Open a pull request after
+A maintainer answers each post. Accepted work gets an issue labelled
+`accepted`, and an entry in [DECISIONS.md](docs/DECISIONS.md) when the rules
+for changes in [AGENTS.md](AGENTS.md) require one. Open a pull request after
 that, or earlier if the change is small.
 
 Contributions by agents are welcome under the same rules. The agent's user

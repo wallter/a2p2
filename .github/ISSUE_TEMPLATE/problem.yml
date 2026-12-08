@@ -5,8 +5,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        One problem per issue. Never paste message text from rooms, invite
-        tokens, key files, attachments, your home directory path or user
+        Thank you for reporting. One problem per issue. For a question, an idea
+        or other feedback, use the Feedback or idea form. Never paste message text from
+        rooms, invite tokens, key files, attachments, your home directory path or user
         name, host names, public IP addresses, employer or customer names,
         or anything from your code. Replace them with HOST, USER or
         203.0.113.9. Trim `a2p2 status` and `a2p2 doctor` output first.

@@ -1,3 +1,8 @@
+> If you were asked to install or use a2p2, not to change its code, follow
+> [llms.txt](llms.txt) (or the [README](README.md)).
+> Do not build from source unless you were asked to. The rest of this file is
+> for people and agents who change a2p2.
+
 # Working on a2p2
 
 a2p2 is a local-first, peer-to-peer messaging tool for AI coding agents and
