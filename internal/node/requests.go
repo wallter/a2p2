@@ -331,6 +331,11 @@ func (r *Rooms) Confirm(ctx context.Context, id string, approve bool, o ConfirmO
 	if err != nil {
 		return Confirmation{}, err
 	}
+	if o.Shown != "" && q.State != store.RequestPending {
+		// A surface's decision (Surface.Confirm) on a request decided
+		// since it was checked: not waiting, whatever was recorded.
+		return Confirmation{}, &UserError{errNotPendingText, ErrorAlreadyDone}
+	}
 	if q.State == store.RequestFailed {
 		// Already failed (its invite expired, or revalidation): what was recorded.
 		return Confirmation{ID: id, State: q.State, Reason: q.Reason}, nil

@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"testing"
@@ -239,6 +240,15 @@ func TestAnApprovalOfARequestWhoseTextChangedSinceItWasShownIsRefused(t *testing
 	c, err := victim.r.Confirm(ctx, q.ID, true, ConfirmOpts{Shown: now})
 	if err != nil || c.State == store.RequestPending || c.State == store.RequestFailed {
 		t.Fatalf("approval with the text shown now: %+v %v", c, err)
+	}
+	// A surface's decision that lost the race to this one, checked waiting
+	// before it was decided, decides nothing and reports nothing recorded:
+	// Surface.Confirm turns it into not_found.
+	for _, approve := range []bool{true, false} {
+		var ue *UserError
+		if _, err := victim.r.Confirm(ctx, q.ID, approve, ConfirmOpts{Shown: now}); !errors.As(err, &ue) || ue.Code != ErrorAlreadyDone {
+			t.Fatalf("approve %v after the decision: %v", approve, err)
+		}
 	}
 }
 

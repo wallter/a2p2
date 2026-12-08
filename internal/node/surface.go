@@ -528,15 +528,26 @@ func (s *Surface) Confirm(ctx context.Context, id string, approve, notCaughtUpOK
 	if v.Text != shown {
 		return Confirmation{}, &UserError{Msg: RequestChangedText}
 	}
-	if approve && v.Kind == store.RequestSendFiles && s.r.files != nil {
-		return s.r.files.ApproveSend(ctx, id, terms)
+	var c Confirmation
+	if v.Kind == store.RequestSendFiles && s.r.files != nil {
+		c, err = s.r.files.decideShown(ctx, id, approve, terms)
+	} else {
+		c, err = s.r.Confirm(ctx, id, approve, ConfirmOpts{NotCaughtUpOK: notCaughtUpOK, Shown: shown})
 	}
-	c, err := s.r.Confirm(ctx, id, approve, ConfirmOpts{NotCaughtUpOK: notCaughtUpOK, Shown: shown})
-	if errors.Is(err, ErrNotCaughtUp) {
+	var ue *UserError
+	switch {
+	case errors.Is(err, ErrNotCaughtUp):
 		return Confirmation{ID: id, State: store.RequestFailed, Reason: ReasonNotCaughtUp}, nil
+	case errors.As(err, &ue) && ue.Code == ErrorAlreadyDone:
+		// decided by another call since waitingOne: as if not waiting
+		return Confirmation{}, errNotWaiting
 	}
 	return c, err
 }
+
+// errNotWaiting refuses a decision on a request that is not waiting now:
+// unknown, or decided already (a retry, or another surface first).
+var errNotWaiting = &UserError{Msg: "no such request is waiting", Code: ErrorNotFound}
 
 // ShownTextNeeded is the refusal of a decision that does not carry the
 // request's text as the person was shown it.
@@ -545,16 +556,21 @@ const ShownTextNeeded = "a decision must carry the request's text as it was show
 // waitingOne is request id as Waiting shows it; not_found unless it is
 // waiting now.
 func (s *Surface) waitingOne(ctx context.Context, id string) (RequestView, error) {
-	qs, err := s.r.Requests(ctx)
+	if _, err := s.m.st.ExpireInvites(ctx, s.m.now()); err != nil { // as Requests
+		return RequestView{}, err
+	}
+	q, err := s.m.st.GetRequest(ctx, id)
+	if errors.Is(err, store.ErrNotFound) || (err == nil && q.State != store.RequestPending) {
+		return RequestView{}, errNotWaiting
+	}
 	if err != nil {
 		return RequestView{}, err
 	}
-	for _, q := range qs {
-		if q.ID == id {
-			return s.Describe(ctx, q)
-		}
+	qs, err := s.r.withDeadlines(ctx, []store.Request{q})
+	if err != nil {
+		return RequestView{}, err
 	}
-	return RequestView{}, codedErr(ErrorNotFound, "no such request is waiting")
+	return s.Describe(ctx, qs[0])
 }
 
 // NotCaughtUpWarning is what a surface shows before asking for the

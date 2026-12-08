@@ -37,7 +37,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   the room's log or the invite (no learned-key set), and the test-only
   entry points of `Rooms` moved to test files.
 - One Go method per operation in `internal/node` (the short wrappers that
-  skipped options are gone). No wire, API or database change.
+  skipped options are gone). This one changes no wire format, local API
+  route or database.
 
 ### Added
 
