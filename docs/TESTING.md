@@ -1124,6 +1124,15 @@ containers through kills, pauses and network splits (see
 - End-to-end throughput and memory. There are membership benchmarks and
   measurements of request and response bytes, including
   `TestPullSizesInASixtyFourMachineRoomAfterThirtyDaysOfDailyRestarts`.
+  The signature memo (D85), measured on 2026-12-07 on an M5 Pro under a
+  shared load of about 20 to 40, `internal/bench` before and after built
+  side by side and run alternately six times (medians): a full composite
+  verification 506 µs before, 512 µs after (the memo's hash and insert);
+  the same bytes verified again 505 µs before, 4.9 µs after; a record's
+  sign and self-check 1.04 ms and 1.05 ms; an in-process 200 B send
+  1.49 ms and 1.48 ms. In counts, a peer offered back 20 of its own
+  records checked all 20 in full before and none after
+  (`TestRecordsOfferedBackToTheirAuthorAreNotCheckedInFullAgain`).
   `make bench-local` measures real daemons but is not in the gate. The
   gate checks only query plans, not time:
   `TestPerRecordLookupsSeekOnTheirKeyNotOnTheWholeRoom` (D56) requires
