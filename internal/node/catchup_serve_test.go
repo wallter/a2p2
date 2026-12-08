@@ -10,6 +10,7 @@ package node
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -65,6 +66,33 @@ func confirmRefused(t *testing.T, n *pnode, id, when string) {
 	}
 }
 
+// flipSig is the entry wire w with one bit of its signature changed: it
+// decodes and parses, and fails only its signature check.
+func flipSig(t *testing.T, w json.RawMessage) json.RawMessage {
+	t.Helper()
+	var e struct {
+		H string `json:"h"`
+		S string `json:"s"`
+	}
+	if err := json.Unmarshal(w, &e); err != nil {
+		t.Fatal(err)
+	}
+	sig, err := base64.StdEncoding.DecodeString(e.S)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sig[len(sig)/2] ^= 1
+	e.S = base64.StdEncoding.EncodeToString(sig)
+	out, err := json.Marshal(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := core.ParseEntry(out); err != nil {
+		t.Fatalf("the changed entry does not parse: %v", err)
+	}
+	return out
+}
+
 func (p *pnode) roomOf(id string) string {
 	p.t.Helper()
 	q, err := p.st.GetRequest(context.Background(), id)
@@ -74,7 +102,8 @@ func (p *pnode) roomOf(id string) string {
 	return q.Room
 }
 
-// A restarted hub that nobody can dial catches up when a member pulls
+// A restarted hub that can dial none of its members catches up when a
+// member pulls
 // from it, and approves without the override.
 //
 // Requirements: T9
@@ -129,12 +158,11 @@ func TestAPullThatAdvertisesHeadsItDoesNotHandOverDoesNotUnlockSigning(t *testin
 			r.Log.Entries = nil
 		}
 	}
-	garbled := func(_, to string, r *PullRequest) {
+	badSig := func(_, to string, r *PullRequest) {
 		if to == a.id {
 			carried += len(r.Log.Entries)
 			for i, w := range r.Log.Entries {
-				// a valid wire string whose entry does not parse
-				r.Log.Entries[i] = json.RawMessage(strings.Replace(string(w), `"`, `"x`, 2))
+				r.Log.Entries[i] = flipSig(t, w)
 			}
 		}
 	}
@@ -143,10 +171,16 @@ func TestAPullThatAdvertisesHeadsItDoesNotHandOverDoesNotUnlockSigning(t *testin
 			r.Log.Heads, r.Log.Entries = []string{strings.Repeat("ab", 32)}, nil
 		}
 	}
+	// One head held here and one not: every head must be held, not one.
+	oneHeld := func(_, to string, r *PullRequest) {
+		if to == a.id {
+			r.Log.Heads, r.Log.Entries = []string{a.r.rooms[room].createID, strings.Repeat("cd", 32)}, nil
+		}
+	}
 	for _, c := range []struct {
 		name   string
 		tamper func(from, to string, q *PullRequest)
-	}{{"entries withheld", withheld}, {"entries refused", garbled}, {"heads made up", madeUp}} {
+	}{{"entries withheld", withheld}, {"entries refused", badSig}, {"heads made up", madeUp}, {"one head of two held", oneHeld}} {
 		net.tamperReq, carried = c.tamper, 0
 		_, _ = b.pullFrom(room, a, PullOpts{})
 		if c.name == "entries refused" && carried == 0 {
@@ -195,8 +229,71 @@ func TestAPullFromANonMemberOrARefusedPullDoesNotUnlockSigning(t *testing.T) {
 	}
 	confirmRefused(t, h, q.ID, "after a refused pull")
 	net.tamperReq = nil
-	l1.mustPull(room, h, PullOpts{})
+	// l3, a member that stays one (so the room keeps two), added (with the override) and
+	// handed the log.
+	l3 := newPNode(t, net, "l3", newLNode(t, "l3", lclock()))
+	net.noInbound[l3.id] = true
+	add := h.propose(room, Change{Kind: core.EntryAdd, Target: l3.id, Name: "l3", History: true})
+	if cf, err := h.r.ConfirmWith(context.Background(), add.ID, true, ConfirmOpts{NotCaughtUpOK: true}); err != nil || cf.State != store.RequestApproved {
+		t.Fatalf("adding l3: %+v %v", cf, err)
+	}
+	l3.pin(room, h.lnode)
+	// A member's pull applied, then refused where its response is
+	// released: the member was removed meanwhile.
+	h.x.atRelease = func(_, p string, _ *PullRequest) {
+		if p != l1.id {
+			return
+		}
+		h.x.atRelease = nil
+		rm := h.propose(room, Change{Kind: core.EntryRemove, Target: l1.id, Name: "l1"})
+		if cf, err := h.r.ConfirmWith(context.Background(), rm.ID, true, ConfirmOpts{NotCaughtUpOK: true}); err != nil || cf.State != store.RequestApproved {
+			t.Errorf("removing l1: %+v %v", cf, err)
+		}
+	}
+	if _, err := l1.pullFrom(room, h, PullOpts{}); !isNotMember(err) {
+		t.Fatalf("a pull whose member was removed before release: %v, want not_member", err)
+	}
+	confirmRefused(t, h, q.ID, "after a pull refused at release")
+	l3.mustPull(room, h, PullOpts{})
 	if cf := h.confirm(q.ID); cf.State != store.RequestApproved {
 		t.Fatalf("after a member pulled: %+v", cf)
+	}
+}
+
+// A head list as long as MaxLogHeads may have been cut there (logHeads),
+// leaving out a head not held here: it unlocks nothing, from either side,
+// even when every head it names is held.
+//
+// Requirements: T9
+func TestAHeadListCutAtTheLimitDoesNotUnlockSigning(t *testing.T) {
+	h, l1, _, _, room, _ := restartedHub(t)
+	ctx := context.Background()
+	for i := range MaxLogHeads {
+		q, err := proposeAnyKnown(h.r, ctx, room, Change{Kind: core.EntryAdd, Target: junkNode(100 + i), Name: "j", History: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.r.ConfirmWith(ctx, q.ID, true, ConfirmOpts{NotCaughtUpOK: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var held []string
+	h.r.mu.Lock()
+	for id, row := range h.r.rooms[room].state {
+		if row.State == store.LogAccepted {
+			held = append(held, id)
+		}
+	}
+	h.r.mu.Unlock()
+	if len(held) < MaxLogHeads {
+		t.Fatalf("only %d entries held", len(held))
+	}
+	h.r.caughtUp(room, l1.id, 0, held[:MaxLogHeads])
+	if h.pulled(room) {
+		t.Fatal("a list of MaxLogHeads held heads counted as caught up")
+	}
+	h.r.caughtUp(room, l1.id, 0, held[:MaxLogHeads-1])
+	if !h.pulled(room) {
+		t.Fatal("a shorter list of held heads did not count as caught up")
 	}
 }

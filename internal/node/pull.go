@@ -940,7 +940,6 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 	if rl == nil {
 		return nil, notMember()
 	}
-	gen := rl.gen // the generation the request is applied in
 	now := r.m.now()
 	wasMember := slices.Contains(rl.st.Members, peer)
 	if wasMember {
@@ -1030,12 +1029,6 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 	if err != nil {
 		return nil, unavailable(err)
 	}
-	// The serving half of "caught up" (DESIGN section 3): peer, the key
-	// the transport authenticated and a member now, named its log heads
-	// and its entries are applied in this generation; if every head it
-	// named is accepted here, this machine holds that member's log. So a
-	// hub nobody can dial catches up when a member pulls from it.
-	r.caughtUpLocked(rl.id, peer, gen, q.Log.Heads)
 	return b, nil
 }
 
@@ -1210,6 +1203,13 @@ func (x *Exchange) release(ctx context.Context, peer string, q *PullRequest, b *
 	}
 	x.paged(rl.id, peer, q, b.blocked, b.items)
 	x.exchanged(rl.id, peer)
+	// The serving half of "caught up" (DESIGN section 3), only for a
+	// response released: peer, the key the transport authenticated, is a
+	// member now, in the generation its request was applied in, and if
+	// every log head the request named is accepted here, this machine
+	// holds that member's log. So a hub that can dial none of its members
+	// catches up when one of them pulls from it.
+	r.caughtUpLocked(rl.id, peer, b.gen, q.Log.Heads)
 	return resp, nil
 }
 
@@ -1401,7 +1401,10 @@ func (r *Rooms) caughtUp(room, peer string, gen int64, heads []string) {
 // caughtUpLocked is caughtUp with r.mu held.
 func (r *Rooms) caughtUpLocked(room, peer string, gen int64, heads []string) {
 	rl := r.rooms[room]
-	if rl == nil || gen != 0 && rl.gen != gen || len(heads) == 0 || !slices.Contains(rl.st.Members, peer) {
+	// A full list may have been cut at MaxLogHeads (logHeads), leaving
+	// out a head not held here: it unlocks nothing.
+	if rl == nil || gen != 0 && rl.gen != gen || len(heads) == 0 || len(heads) >= MaxLogHeads ||
+		!slices.Contains(rl.st.Members, peer) {
 		return
 	}
 	for _, h := range heads {

@@ -103,8 +103,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   `not_caught_up_ok` override. Serving a pull request now counts too: the
   requester, identified by its connection, is a member, names at least
   one log head, and every head it names is accepted once the request's
-  own entries are applied. As before, this narrows a restore from backup;
-  it cannot detect one.
+  own entries are applied, checked when the response is released. A list
+  of exactly 64 heads, which may have been cut, no longer counts on
+  either side. As before, this narrows a restore from backup; it cannot
+  detect one.
 
 - **The unread notice no longer shows another session's count when two
   sessions of one harness share a directory** (issue 9). The hook sends
