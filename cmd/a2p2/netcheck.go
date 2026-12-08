@@ -292,33 +292,6 @@ func addrAdvice(out addrCheckOut) string {
 	return "The address cannot be reached from this network; check the address and this machine's connection."
 }
 
-// mappingText is the router's port mapping in one line. What the router
-// answered (its address, its errors) is escaped.
-func mappingText(m *node.PortMapping) string {
-	left := ""
-	if len(m.NotRemoved) > 0 {
-		left = "; not removed yet, retried at stop and at the next start: " + escapeAll(m.NotRemoved, "; ")
-	}
-	if m.External == "" {
-		if m.Error == "" {
-			return "port mapping: none" + left
-		}
-		return "port mapping: none (" + node.EscapeDisplay(m.Error) + ")" + left
-	}
-	s := "port mapping: " + node.EscapeDisplay(m.Protocol) + ", " + node.EscapeDisplay(m.External)
-	if m.Expires != "" {
-		s += ", expires " + clock(m.Expires) + " unless renewed"
-	} else {
-		s += ", permanent until removed"
-	}
-	if m.Reached {
-		s += "; a member reached it, so it is advertised"
-	} else {
-		s += "; not advertised until a member reaches it; invites carry it"
-	}
-	return s + left
-}
-
 func inAgo(s int64) string {
 	if s < 60 {
 		return fmt.Sprintf("%d s ago", s)
@@ -349,6 +322,9 @@ func printNetCheck(nc node.NetCheck) {
 	if nc.IPv4Only {
 		fmt.Println("           IPv4 only: this decision was recorded before a2p2 listened on IPv6; run a2p2 net on " +
 			"again to add it")
+	}
+	if nc.MapPortRemoved {
+		fmt.Println("           not mapped: " + node.MapPortRemovedText)
 	}
 	if len(nc.Advertised) > 0 {
 		fmt.Println("advertised", escapeAll(nc.Advertised, ", "))
@@ -391,9 +367,6 @@ func printNetCheck(nc node.NetCheck) {
 		line += " (" + esc(nc.Reach.Why) + ")"
 	}
 	fmt.Println(line)
-	if nc.Mapping != nil {
-		fmt.Println(mappingText(nc.Mapping))
-	}
 	if len(nc.Reach.NotTried) > 0 {
 		fmt.Println("not tried by members:", escapeAll(nc.Reach.NotTried, ", "), "("+node.NotTriedText+")")
 	}

@@ -71,7 +71,6 @@ Talking (as the person at a terminal, or --as <label> for a script)
 Rooms across machines
   a2p2 net on [ADDR]              listen for other machines and connect out
                                   Without ADDR, use the configured address or 0.0.0.0:7423.
-  a2p2 net on [ADDR] --map-port   also ask the router to forward the port (opens it to the internet)
   a2p2 net on --outbound-only     connect out only: pull rooms and follow joins, listen on nothing
   a2p2 net on --outbound-only --proxy http://HOST:PORT|env|none
                                   reach members through an HTTP proxy you name (env: this terminal's
@@ -786,6 +785,9 @@ func printNetwork(w io.Writer, st localapi.Status) {
 		if st.Network.IPv4Only {
 			fmt.Fprintln(w, "         IPv4 only: decided before a2p2 listened on IPv6; run a2p2 net on again to add it")
 		}
+		if st.Network.MapPortRemoved {
+			fmt.Fprintln(w, "         not mapped: "+node.MapPortRemovedText)
+		}
 		if len(st.Listen) > 0 {
 			addresses := make([]string, 0, len(st.Listen))
 			for _, addr := range st.Listen {
@@ -811,9 +813,6 @@ func printNetwork(w io.Writer, st localapi.Status) {
 			reach += " (" + node.EscapeDisplay(st.Reach.Why) + ")"
 		}
 		fmt.Fprintln(w, "         "+reach+"; a2p2 net check explains")
-	}
-	if st.Mapping != nil {
-		fmt.Fprintln(w, "         "+mappingText(st.Mapping))
 	}
 }
 
@@ -1698,17 +1697,20 @@ func netCmd(c *cmd, args []string) error {
 		return netCheck(c, args[1:]) // observes only: no decision, no terminal needed
 	}
 	outbound := c.fs.Bool("outbound-only", false, "connect out only; listen on nothing")
-	mapPort := c.fs.Bool("map-port", false, "also ask the router to forward the listening port")
+	mapPort := c.fs.Bool("map-port", false, "removed (D88): refused with what to do instead")
 	proxyArg := c.fs.String("proxy", "", "with --outbound-only: env (this terminal's HTTPS_PROXY and NO_PROXY), http://host:port, or none")
 	link := c.fs.Bool("link", false, "with --outbound-only: also use members' HTTPS addresses a person gave, readable by the network's operator")
 	linkOnly := c.fs.Bool("link-only", false, "with --outbound-only: reach members with such an address only there")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil {
 		return errUsage
 	}
+	if *mapPort {
+		return node.MapPortGone
+	}
 	rest := c.fs.Args()
 	extra := (*proxyArg != "" && *proxyArg != "none") || *link || *linkOnly
 	if len(rest) == 0 || (rest[0] != "on" && rest[0] != "off") || len(rest) > 2 ||
-		rest[0] == "off" && (len(rest) > 1 || *outbound || *mapPort || extra) || *outbound && (len(rest) > 1 || *mapPort) {
+		rest[0] == "off" && (len(rest) > 1 || *outbound || extra) || *outbound && len(rest) > 1 {
 		return usagef(netUsage)
 	}
 	if extra && !*outbound {
@@ -1764,40 +1766,14 @@ func netCmd(c *cmd, args []string) error {
 		}
 		fmt.Fprintln(os.Stderr, advertisedWarning)
 	}
-	if *mapPort {
-		req.MapPort = true
-		fmt.Fprintln(os.Stderr, node.MapPortText)
-	}
 	for _, l := range netExtraText(px, req.Link, req.LinkOnly) {
 		fmt.Fprintln(os.Stderr, l)
-	}
-	// Port mapping an earlier version recorded is not applied (D68): say
-	// what this decision does with it. Only a running daemon is asked;
-	// none is started before the person says yes.
-	cl, ok := c.cl, c.cl != nil
-	if !ok {
-		cl, ok = daemon.Running(c.ctx, c.home)
-	}
-	if ok {
-		var st localapi.Status
-		if cl.Call(c.ctx, "status", localapi.StatusReq{}, &st) == nil && st.Network.MapPortEarlier {
-			s := "Port mapping was turned on by an earlier version of a2p2 and is off since the upgrade; this decision "
-			switch {
-			case *mapPort:
-				s += "turns it on again."
-			case req.State == "on":
-				s += "keeps it off. Add --map-port to turn it on again."
-			default:
-				s += "keeps it off."
-			}
-			fmt.Fprintln(os.Stderr, s)
-		}
 	}
 	fmt.Fprintln(os.Stderr, "The daemon applies it as soon as it is recorded.")
 	if ask("Apply this? Type yes: ") != "yes" {
 		return errors.New("nothing changed")
 	}
-	cl, err = c.client()
+	cl, err := c.client()
 	if err != nil {
 		return err
 	}

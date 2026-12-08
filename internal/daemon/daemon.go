@@ -18,14 +18,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
-	"github.com/wallter/a2p2/internal/daemon/portmap"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/peer"
@@ -262,26 +260,18 @@ func LinkListenWarnings(home string) []string {
 	return nil
 }
 
-// advert is what this run advertises: the router's mapped address while
-// a member has recently reached it first, then the interface addresses,
-// at most node.MaxAddrs. Nothing members say they see is ever in it.
-type advert struct {
-	base     []string
-	verified func() []string
-}
-
-func (a *advert) now() []string {
-	var out []string
-	var v []string
-	if a.verified != nil {
-		v = a.verified()
+// removeMapRecord removes portmap.json, the record of router mappings
+// that 0.6 and earlier kept (D88). Nothing is sent to the router: a
+// mapping it names lapses with its lease (a2p2 asked for 2 hours) or is
+// removed in the router; the log says so once.
+func removeMapRecord(home string) {
+	path := filepath.Join(home, "portmap.json")
+	if _, err := os.Lstat(path); err != nil {
+		return
 	}
-	for _, x := range append(v, a.base...) {
-		if !slices.Contains(out, x) && len(out) < node.MaxAddrs {
-			out = append(out, x)
-		}
-	}
-	return out
+	err := os.Remove(path)
+	slog.Warn("removed portmap.json: a2p2 no longer maps ports; a mapping an earlier version made stays on "+
+		"the router until its lease ends or it is removed there", "err", err)
 }
 
 // RunOpts are for tests: what Run takes from its caller instead of making.
@@ -291,12 +281,6 @@ type RunOpts struct {
 	Listen func(addr string) (net.Listener, error)
 	// Ready, if set, is called once every listener serves, the first time.
 	Ready func()
-	// Gateway, if set, replaces reading the default gateway and this
-	// machine's address on its network, for port mapping; Mapper, if set,
-	// replaces the client that talks to it. Tests give fake routers on
-	// loopback here: nothing in a test may reach a real router.
-	Gateway func() (gw, local netip.Addr, err error)
-	Mapper  func(gw, local netip.Addr) portmap.Mapper
 	// Exchange, if set, is given each run's pull exchange once it exists.
 	Exchange func(*node.Exchange)
 	// Handler, if set, is called as a local API or page request enters
@@ -368,6 +352,7 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 		}
 	}
 	umask(0o077) // everything the daemon creates is private to this user
+	removeMapRecord(home)
 	id, err := peer.LoadIdentity(home)
 	if err != nil {
 		return err
@@ -532,6 +517,9 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	if err != nil {
 		return false, err
 	}
+	if netw.State == node.NetworkOn && netw.MapPortRemoved {
+		slog.Warn("not mapped: " + node.MapPortRemovedText)
+	}
 	// The proxy a person named, with its credentials from their file
 	// (D80); never one from this process's environment. A proxy that
 	// cannot be built dials nothing rather than dialling around it.
@@ -624,15 +612,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	pulls.Usable = usable
 	pulls.Proxy = proxy
 	defer pulls.Close()
-	// Port mapping, when a person asked for it (a2p2 net on --map-port),
-	// and the removal of any an earlier run left (DESIGN 11).
 	var reach *node.Reacher
-	keeper, mapErr := r.keeper(netw, peerLn, func() {
-		if reach != nil {
-			reach.Nudge()
-		}
-	})
-	adv := &advert{base: addrs}
 	jc := peer.NewJoinClient(r.id)
 	jc.Usable = usable
 	jc.Proxy = proxy
@@ -656,7 +636,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	}
 	chooser := peer.NewChooser(pulls, peer.NewFileClient(pulls), jc, book,
 		peer.ChooserOpts{Link: lc, LinkOnly: netw.LinkOnly, Prober: prober})
-	x := node.NewExchange(rooms, chooser, node.ExchangeOpts{Book: book, Addrs: addrs, AddrsNow: adv.now, Links: linkAdv})
+	x := node.NewExchange(rooms, chooser, node.ExchangeOpts{Book: book, Addrs: addrs, Links: linkAdv})
 	files := node.NewFiles(rooms, chooser, node.FilesOpts{})
 	x.UseFiles(files)
 	if err := files.Start(parent); err != nil {
@@ -673,14 +653,11 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	}
 	if peerLn != nil {
 		reach = node.NewReacher(pulls, node.ReachOpts{Members: rooms.OtherMembers, Book: book,
-			Addrs: func() []string { return addrs }, Candidates: func() []string { return mappedAddr(keeper) }})
-		adv.verified = reach.Verified
+			Addrs: func() []string { return addrs }})
 	}
 	surf, err := node.OpenSurface(parent, m, rooms, node.SurfaceOpts{Name: r.cfg.Name, Joiner: joiner, Book: book,
-		Addrs: adv.now, Network: netw, NetworkFault: r.getFault, NotMember: x.NotMemberSince,
-		Probe: prober, Reach: reach, Mapping: func() *node.PortMapping { return mappingView(keeper, mapErr) },
-		NotAdvertised: dropped, Links: linkAdv,
-		InviteExtra:          func() []string { return mappedAddr(keeper) },
+		Addrs: func() []string { return addrs }, Network: netw, NetworkFault: r.getFault, NotMember: x.NotMemberSince,
+		Probe: prober, Reach: reach, NotAdvertised: dropped, Links: linkAdv,
 		SaveProxyCredentials: func(id, c string) error { return writeProxyCredentials(r.home, id, c) },
 		ProxyAuth:            proxy != nil && creds != "", Transports: chooser,
 		OnNetwork: func(node.Network) {
@@ -721,7 +698,6 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		g.close()
 		wg.Wait()
 	}()
-	keeping := false
 	var h filesPeerHandler
 	if peerLn != nil || linkLn != nil {
 		js := node.NewJoinServer(rooms)
@@ -745,15 +721,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	if peerLn != nil {
 		ln := peerLn
 		peerLn = nil // Serve owns it now
-		lnCtx, lnStop := context.WithCancel(ctx)
-		if keeper != nil && netw.MapPort {
-			// The mapping lives exactly as long as the listener it forwards
-			// to, however that ends.
-			keeping = true
-			start(func() { keeper.Run(lnCtx) })
-		}
 		start(func() {
-			defer lnStop()
 			if err := peer.Serve(ctx, ln, r.id, h); err != nil && ctx.Err() == nil {
 				r.setFault("not listening: the listener stopped: " + err.Error())
 				slog.Error("peer listener stopped", "err", err)
@@ -768,9 +736,6 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	}
 	if reach != nil {
 		start(func() { reach.Run(ctx) })
-	}
-	if keeper != nil && !keeping { // only removes what an earlier run left
-		start(func() { keeper.Run(ctx) })
 	}
 	start(func() { prune(ctx, m) })
 	r.cur.Store(&handlers{

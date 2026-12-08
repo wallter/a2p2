@@ -74,15 +74,8 @@ type SurfaceOpts struct {
 	// Resolve, if set, looks up the names members give, for net check
 	// (nil: the system's resolver); the pull client has its own.
 	Resolve Resolver
-	// Mapping, if set, is the router's port mapping now (nil: none yet).
-	Mapping func() *PortMapping
 	// NotAdvertised is the configured addresses left out, each with why.
 	NotAdvertised []string
-	// InviteExtra, if set, is the addresses an invite carries beyond the
-	// ones this machine advertises: the router's live mapped address, which
-	// is advertised only once a member has reached it, and which no member
-	// can reach before a first invite has been used (DESIGN 11).
-	InviteExtra func() []string
 	// SaveProxyCredentials, if set, keeps a networking decision's proxy
 	// credentials outside the decision (the daemon's proxy-credentials
 	// file, mode 0600), with the id of the decision they belong to, so
@@ -122,10 +115,8 @@ type Surface struct {
 	probe   Prober
 	reach   *Reacher
 	resolve Resolver
-	mapping func() *PortMapping
 	notAdv  []string
 	links   []string // this machine's link URLs, for its invites
-	extra   func() []string
 	// saveCreds, proxyAuth and transports: SurfaceOpts'.
 	saveCreds  func(decision, creds string) error
 	proxyAuth  bool
@@ -148,7 +139,7 @@ type Surface struct {
 func OpenSurface(ctx context.Context, m *Machine, r *Rooms, o SurfaceOpts) (*Surface, error) {
 	s := &Surface{m: m, r: r, j: o.Joiner, book: o.Book, name: o.Name, addrs: o.Addrs, local: localRoomID(m.ID),
 		net: o.Network, fault: o.NetworkFault, onNet: o.OnNetwork, notMb: o.NotMember,
-		probe: o.Probe, reach: o.Reach, resolve: o.Resolve, mapping: o.Mapping, notAdv: o.NotAdvertised, extra: o.InviteExtra, links: ownLinks(o.Links),
+		probe: o.Probe, reach: o.Reach, resolve: o.Resolve, notAdv: o.NotAdvertised, links: ownLinks(o.Links),
 		saveCreds: o.SaveProxyCredentials, proxyAuth: o.ProxyAuth, transports: o.Transports}
 	if s.fault == nil {
 		s.fault = func() string { return "" }
@@ -424,11 +415,6 @@ func (s *Surface) inviteTarget(ctx context.Context, room string) (string, []stri
 		return "", nil, codedErr(ErrorNetworkingOff, "networking is %s here, so no machine could reach this one to join; "+
 			"a person can turn the listener on at a terminal: a2p2 net on", s.net.State)
 	}
-	// Only beside an advertised address: a mapping alone issues no invite,
-	// so a listener that failed cannot hand out a mapping it has lost.
-	if s.extra != nil {
-		addrs = inviteAddrs(s.extra(), addrs)
-	}
 	// At most MaxAddrs in all: the link URLs keep their places, and the
 	// cap cuts the last host:port address.
 	if room := MaxAddrs - len(s.links); len(addrs) > room {
@@ -444,23 +430,6 @@ func ownLinks(in []string) []string {
 	for _, u := range in {
 		if core.ValidLinkURL(u) && !slices.Contains(out, u) && len(out) < core.TokenMaxLinks {
 			out = append(out, u)
-		}
-	}
-	return out
-}
-
-// inviteAddrs puts extra before the advertised addresses, without
-// repeats, at most MaxAddrs, so the cap cuts the last advertised address
-// and never the extra. The joiner dials a token's addresses in order, 3
-// seconds each, and gives up after 15; a joiner outside the network is the
-// one this address is for, and would otherwise wait out the private
-// addresses first. A wrong address costs a joiner a timeout and nothing
-// else: it checks the key's fingerprint before it sends anything.
-func inviteAddrs(extra, adv []string) []string {
-	out := make([]string, 0, MaxAddrs)
-	for _, x := range append(slices.Clone(extra), adv...) {
-		if !slices.Contains(out, x) && len(out) < MaxAddrs {
-			out = append(out, x)
 		}
 	}
 	return out
@@ -1899,8 +1868,6 @@ type StatusView struct {
 	Levels []store.AgentLevel
 	// Reach is whether members can reach this machine (ReachNow).
 	Reach Reach
-	// Mapping is the router's port mapping, when a person asked for one.
-	Mapping *PortMapping
 	// Files is what files take on this machine; RoomFiles each room's
 	// setting and use, by room id.
 	Files     FilesUsage
@@ -2003,7 +1970,7 @@ func (s *Surface) Status(ctx context.Context) (StatusView, error) {
 	}
 	return StatusView{RecordForks: forks, Node: s.m.ID, Name: s.name, Human: ids.agent(HumanLabel, s.m.ID), Shared: ids.shared, Local: s.local, Rooms: rooms, Agents: agents,
 		Peers: peers, Waiting: waiting, Network: s.net, Decided: decided, Fault: s.fault(), ProxyAuth: s.proxyAuth, Writers: writers,
-		Levels: levels, Reach: s.ReachNow(), Mapping: s.MappingNow(), Files: files, RoomFiles: roomFiles,
+		Levels: levels, Reach: s.ReachNow(), Files: files, RoomFiles: roomFiles,
 		Quarantined: s.r.Quarantined()}, nil
 }
 

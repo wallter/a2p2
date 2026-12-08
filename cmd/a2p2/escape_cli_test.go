@@ -320,7 +320,6 @@ func TestNetCheckEscapesMemberAddressesDetailsAndEveryRemoteString(t *testing.T)
 		Reach: node.Reach{State: node.ReachUnknown, Reached: []string{"a\x1b:1"}, NotTried: []string{"b\u202e:1"},
 			Saw: []string{"192.0.2.1\x1b[2J\nforged saw"}, NotChecked: []string{"not checked\x1b"},
 			Why: "no member answered the dial-back: " + hostile},
-		Mapping:       &node.PortMapping{Error: "router said \x1b]0;x\x07\nforged mapping", NotRemoved: []string{"upnp\x1b"}},
 		NotAdvertised: []string{"c\x1b:1"}, Forward: "\"advertise\": [\"d\x1b:1\"]",
 		Advice: "No member could be reached, none in ops\nforged advice."}
 	got := stdoutOf(t, func() { printNetCheck(nc) })
@@ -329,7 +328,7 @@ func TestNetCheckEscapesMemberAddressesDetailsAndEveryRemoteString(t *testing.T)
 	esc := node.EscapeDisplay(hostile)
 	for _, want := range []string{"  " + esc + " unreachable in 3 ms: dial tcp " + esc,
 		"203.0.113.10:7423            refused in 4 ms: connect: connection refused", `odd\u{1b}[2K`,
-		`router said \u{1b}]0;x\u{7}\u{a}forged mapping`, `192.0.2.1\u{1b}[2J\u{a}forged saw`,
+		`192.0.2.1\u{1b}[2J\u{a}forged saw`,
 		`none in ops\u{a}forged advice.`, "(no member answered the dial-back: " + esc + ")"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("net check lacks %q:\n%s", want, got)

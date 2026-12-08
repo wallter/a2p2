@@ -36,34 +36,25 @@ func cliHome(t *testing.T) {
 	t.Setenv("A2P2_HOME", home)
 }
 
-// D68: port mapping that an earlier version recorded is not applied, and
-// net on says so before the person answers: what this decision does with
-// it, and how to turn it on again.
-func TestNetOnSaysThatPortMappingFromAnEarlierVersionIsOff(t *testing.T) {
+// D88: --map-port is refused before anything is asked or recorded, with
+// what to do instead: a hub, a port forwarded by hand, an overlay network.
+func TestNetOnRefusesMapPortWithAPointerToTheHub(t *testing.T) {
 	cliHome(t)
-	d := newDaemonForCLIWith(t, statusWith(localapi.Network{State: "on", Listen: "0.0.0.0:7423", MapPortEarlier: true}))
-	for _, tc := range []struct {
-		args []string
-		want string
-	}{
-		{[]string{"on", "127.0.0.1:0"}, "keeps it off. Add --map-port to turn it on again."},
-		{[]string{"on", "127.0.0.1:0", "--map-port"}, "this decision turns it on again."},
-		{[]string{"off"}, "this decision keeps it off."},
-	} {
-		_, serr, err := d.run(t, true, "no\n", "net", tc.args...)
-		if err == nil || !strings.Contains(serr, "turned on by an earlier version") || !strings.Contains(serr, tc.want) ||
-			strings.Index(serr, tc.want) > strings.Index(serr, "Apply this?") {
-			t.Fatalf("net %v: %q %v", tc.args, serr, err)
-		}
+	d := newDaemonForCLIWith(t, statusWith(localapi.Network{State: "off"}))
+	_, serr, err := d.run(t, true, "yes\n", "net", "on", "127.0.0.1:0", "--map-port")
+	if err == nil || strings.Contains(serr, "Apply this?") || !strings.Contains(err.Error()+serr, "--map-port was removed") ||
+		!strings.Contains(err.Error()+serr, "Hub deployment") || !strings.Contains(err.Error()+serr, "recipes/overlay-network.md") {
+		t.Fatalf("net on --map-port: %q %v", serr, err)
 	}
 }
 
-// The honest case: with no such decision, net on says nothing of it.
-func TestNetOnSaysNothingOfAnEarlierPortMappingWhenThereIsNone(t *testing.T) {
-	cliHome(t)
-	d := newDaemonForCLIWith(t, statusWith(localapi.Network{State: "on", Listen: "0.0.0.0:7423", MapPort: true}))
-	_, serr, err := d.run(t, true, "no\n", "net", "on", "127.0.0.1:0", "--map-port")
-	if err == nil || strings.Contains(serr, "earlier version") || !strings.Contains(serr, "forward the listening port") {
-		t.Fatalf("net on: %q %v", serr, err)
+// D88: a stored decision that asked for port mapping is listed in status
+// as listening without it, with what to do instead.
+func TestStatusSaysAStoredMapPortDecisionMapsNothing(t *testing.T) {
+	var out strings.Builder
+	printNetwork(&out, localapi.Status{Network: localapi.Network{State: "on", Listen: "0.0.0.0:7423", MapPortRemoved: true}})
+	if got := out.String(); !strings.Contains(got, "not mapped: this decision also asked the router") ||
+		!strings.Contains(got, "recipes/overlay-network.md") {
+		t.Fatalf("status:\n%s", got)
 	}
 }

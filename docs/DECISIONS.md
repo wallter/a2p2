@@ -4810,3 +4810,60 @@ JSON field (`files.unknown_bytes`).
 
 **Revisit if** members need to learn of a fork from each other, which needs
 a protocol message.
+
+## D88. Router port mapping removed (2026-12-08)
+
+Supersedes the port-mapping parts of D48 and D68. `a2p2 net on --map-port`
+asked the router of the local network to forward the listening port (PCP,
+NAT-PMP, UPnP), with a record file for cleanup, a keeper that renewed and
+removed mappings, dial-back verification of the mapped address and its
+place first in invites. It was the only code that talked to a router, the
+router's answers carry no authentication, and it was about 2,000 lines of
+production code and 2,400 of tests. The core case does not need it:
+laptops connect out, and one member listens, usually a hub on an
+always-on machine. For the rest there is a port forwarded by hand and named
+in `advertise`, a hub (INSTALL, Hub deployment) or an overlay network
+(recipes/overlay-network.md), and every message that offered mapping now
+points there.
+
+What happens to earlier state, so nothing changes silently (rulings 7 and
+8 of the 2026-12-08 cleanup):
+
+- A decision with the role word `map_port` (0.6 and earlier, with or
+  without `map_port_v2`) loads as a plain `on`. It listens as decided, so
+  its exposure only shrinks; it keeps the IPv4-only scope of a role
+  without `ipv6`, which is kept as it was. `status`, `net check` and the
+  daemon's log say that nothing is mapped and what to do instead
+  (`map_port_removed`) until a person decides again. No migration.
+- `portmap.json` is removed at start and nothing is sent to any router. A
+  mapping an earlier version left stays until its lease ends (two hours
+  were asked; a router may keep it longer, and a permanent UPnP rule until
+  someone removes it there). The release notes say so.
+- The local API refuses a `net` request with `map_port` instead of
+  ignoring it, and `net on --map-port` is refused before anything is asked,
+  both with the pointer above. `status` loses `mapping`, `network.map_port`
+  and `network.map_port_earlier`; each was optional and its absence already
+  meant "none", so an earlier client reads the new daemon correctly, and the
+  local API path stays `/v1`.
+- Kept: the dial-back still dials at most two ports of the asker's source
+  address, since a port forwarded by hand may be advertised under another
+  number than the listening one, and 0.6 machines still ask that way.
+
+Removed with it: `internal/daemon/portmap`, `daemon/mapport.go`, reading the
+default gateway (`netsys_*`), `RunOpts.Gateway` and `Mapper`, the mapped
+address in what is advertised (`ExchangeOpts.AddrsNow`) and in invites
+(`SurfaceOpts.InviteExtra`), the reacher's candidates, verification window
+and nudges, and the "behind another NAT" advice that compared the router's
+answer with what members see.
+
+Tests: `TestAStoredMapPortDecisionLoadsAsPlainOn`,
+`TestAStoredMapPortDecisionListensWithoutMappingAndSaysSo`,
+`TestNetOnRefusesMapPortWithAPointerToTheHub`,
+`TestStatusSaysAStoredMapPortDecisionMapsNothing`.
+
+No new dependency, protocol message, tool, command, table or config key; one
+optional JSON field (`network.map_port_removed`, `net/check`'s
+`map_port_removed`).
+
+**Revisit if** people without a hub or an overlay network ask for direct
+reach between home routers often enough to carry a router client again.

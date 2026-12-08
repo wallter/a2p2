@@ -104,49 +104,14 @@ type NetCheck struct {
 	// NotAdvertised is the configured "advertise" entries the listener
 	// cannot serve, each with why.
 	NotAdvertised []string `json:"not_advertised,omitempty"`
-	// Mapping is the router's port mapping, when a person asked for one
-	// or one is left to remove.
-	Mapping *PortMapping `json:"mapping,omitempty"`
+	// MapPortRemoved: the decision asked for port mapping, which this
+	// version does not do (Network.MapPortRemoved).
+	MapPortRemoved bool `json:"map_port_removed,omitempty"`
 	// Forward, when members see this machine at a public address it does
-	// not advertise and no mapping was asked for, is the config line that
+	// not advertise, is the config line that
 	// advertises it, for a person who forwarded the port by hand.
 	Forward string `json:"forward,omitempty"`
 	Advice  string `json:"advice"`
-}
-
-// PortMapping is the router's forwarding of the listening port (a2p2 net
-// on --map-port), as shown.
-type PortMapping struct {
-	Protocol string `json:"protocol,omitempty"` // pcp, nat-pmp or upnp
-	External string `json:"external,omitempty"` // the router's external address and port
-	Expires  string `json:"expires,omitempty"`  // empty: permanent until removed
-	// Reached: a member reached External, so it is advertised.
-	Reached bool   `json:"reached"`
-	Error   string `json:"error,omitempty"` // why the last attempt failed
-	// NotRemoved is the mappings (of this run or an earlier one) that may
-	// still be on the router and could not be removed yet, each with why.
-	NotRemoved []string `json:"not_removed,omitempty"`
-}
-
-// MappingNow is the mapping as shown: nil when none was asked for and
-// none is left to remove.
-func (s *Surface) MappingNow() *PortMapping {
-	if s.mapping == nil {
-		return nil
-	}
-	m := s.mapping()
-	asked := s.net.State == NetworkOn && s.net.MapPort
-	if m == nil {
-		if !asked {
-			return nil
-		}
-		return &PortMapping{Error: "not mapped yet"}
-	}
-	c := *m
-	if c.External != "" && s.reach != nil {
-		c.Reached = slices.Contains(s.reach.Verified(), c.External)
-	}
-	return &c
 }
 
 // ReachNow is what status shows: the latest answer for a run that
@@ -170,7 +135,8 @@ func (s *Surface) ReachNow() Reach {
 // reached to dial back. With networking off it dials nothing.
 func (s *Surface) NetCheck(ctx context.Context) (NetCheck, error) {
 	nc := NetCheck{State: s.net.State, Listen: s.net.Listen, Fault: s.fault(), Advertised: s.Addrs(),
-		Members: []MemberCheck{}, IPv4Only: s.net.State == NetworkOn && s.net.IPv4Only, NotAdvertised: s.notAdv,
+		Members: []MemberCheck{}, IPv4Only: s.net.State == NetworkOn && s.net.IPv4Only,
+		MapPortRemoved: s.net.State == NetworkOn && s.net.MapPortRemoved, NotAdvertised: s.notAdv,
 		Proxy: s.net.Proxy, NoProxy: s.net.NoProxy, Link: s.net.Link, LinkOnly: s.net.LinkOnly}
 	nc.Listening = nc.State == NetworkOn && nc.Fault == ""
 	if nc.Advertised == nil {
@@ -283,7 +249,6 @@ func (s *Surface) NetCheck(ctx context.Context) (NetCheck, error) {
 			}
 		}
 	}
-	nc.Mapping = s.MappingNow()
 	nc.Forward = forwardLine(nc)
 	nc.Advice = Advice(nc)
 	return nc, nil
@@ -327,14 +292,14 @@ func (s *Surface) probeMember(ctx context.Context, node, addr string) AddrCheck 
 	return got
 }
 
-// forwardLine is the config line for a port forwarded by hand: when no
-// mapping was asked for, members could not connect, and they see this
+// forwardLine is the config line for a port forwarded by hand: when
+// members could not connect, and they see this
 // machine at a public address it does not advertise. What members say
 // they see is never advertised by itself (DESIGN 11); a person who knows
 // the router forwards the port says so in config.json.
 func forwardLine(nc NetCheck) string {
 	_, port, err := net.SplitHostPort(nc.Listen)
-	if err != nil || nc.Mapping != nil || nc.Reach.State == ReachYes || !nc.Listening {
+	if err != nil || nc.Reach.State == ReachYes || !nc.Listening {
 		return ""
 	}
 	for _, x := range nc.Reach.Saw {
@@ -363,16 +328,6 @@ var (
 	ula   = netip.MustParsePrefix("fc00::/7")
 	cgnat = netip.MustParsePrefix("100.64.0.0/10") // shared address space (RFC 6598)
 )
-
-// behindAnotherNAT: the router's external IP address is not one members
-// saw this machine come from.
-func behindAnotherNAT(external string, saw []string) bool {
-	host, _, err := net.SplitHostPort(external)
-	if err != nil || len(saw) == 0 {
-		return false
-	}
-	return !slices.Contains(saw, host)
-}
 
 // InterceptedDetail is the address line's reason for an intercepted
 // result. issuer is the name the certificate claims, already bounded and
@@ -477,15 +432,6 @@ func Advice(nc NetCheck) string {
 			s += ", none in " + strings.Join(cut, ", ")
 		}
 		return s + "."
-	case nc.Reach.State != ReachYes && nc.Mapping != nil && behindAnotherNAT(nc.Mapping.External, nc.Reach.Saw):
-		return "The router forwards port " + nc.Mapping.External + ", but members see this machine as " +
-			strings.Join(nc.Reach.Saw, ", ") + ": the router is itself behind another NAT (carrier-grade NAT or a " +
-			"second router), so the mapping cannot help; run outbound-only (a2p2 net on --outbound-only) and make " +
-			"sure at least one member of each room is reachable."
-	case nc.Reach.State == ReachNo && nc.Mapping != nil && nc.Mapping.Error != "":
-		return "Members cannot connect to this machine and the router did not forward the port (" +
-			nc.Mapping.Error + "): run it as outbound-only (a2p2 net on --outbound-only) and make sure at least one " +
-			"member of each room is reachable."
 	case nc.Reach.State == ReachNo && nc.Forward != "":
 		return "Members cannot connect to this machine; if you forwarded port " + port + " on the router to it by " +
 			"hand, add " + nc.Forward + " to config.json and restart, otherwise run it as outbound-only " +

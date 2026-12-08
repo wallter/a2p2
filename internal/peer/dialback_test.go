@@ -209,21 +209,21 @@ func TestReachOverTLSIsYesThenNoWhenTheListenerGoes(t *testing.T) {
 	}
 }
 
-// A mapped address is verified over TLS like any other: it counts only
-// where the asker's own key answers. An address that is neither the
-// asker's source address nor in the responder's book for it is not even
-// dialled; once the book holds it (the asker advertised it), it is. Over
-// IPv6 loopback, where there is one.
+// An advertised address counts as reached over TLS only where the
+// asker's own key answers. An address that is neither the asker's source
+// address nor in the responder's book for it is not even dialled; once
+// the book holds it (the asker advertised it), it is. Over IPv6 loopback,
+// where there is one.
 //
 // Requirements: N2
-func TestOverTLSACandidateIsVerifiedOnlyWhereTheAskersKeyAnswersAndIPv6Works(t *testing.T) {
+func TestOverTLSAnAddressCountsAsReachedOnlyWhereTheAskersKeyAnswersAndIPv6Works(t *testing.T) {
 	a, b := dialBackPair(t)
 	defer func(d time.Duration) { node.DialBackTimeout = d }(node.DialBackTimeout)
 	// Each probe is a whole link setup, three of them at once.
 	node.DialBackTimeout = atLeast(time.Second, 20, linkTime(t))
-	second := serve(t, b.id, b.h, nil) // b's key on another port, as a router forwarding to it
+	second := serve(t, b.id, b.h, nil) // b's key on another port, as a port forwarded by hand
 	other := newPM(t, "x", true)
-	cands := []string{second, other.addr}
+	addrs := []string{second, other.addr}
 	v6 := ""
 	if l6, err := net.Listen("tcp6", "[::1]:0"); err == nil {
 		ctx, cancel := context.WithCancel(bg)
@@ -231,13 +231,14 @@ func TestOverTLSACandidateIsVerifiedOnlyWhereTheAskersKeyAnswersAndIPv6Works(t *
 		go func() { done <- Serve(ctx, l6, b.id, b.h) }()
 		t.Cleanup(func() { cancel(); <-done })
 		v6 = l6.Addr().String()
-		cands = append(cands, v6)
+		addrs = append(addrs, v6)
 	}
+	addrs = append(addrs, b.addr)
 	r := node.NewReacher(b.cl, node.ReachOpts{Members: func() []string { return []string{a.node()} }, Book: b.book,
-		Addrs: func() []string { return []string{b.addr} }, Candidates: func() []string { return cands }})
+		Addrs: func() []string { return addrs }})
 	got := r.Check(bg, []string{a.node()}, true)
-	if v := r.Verified(); !slices.Equal(v, []string{second}) {
-		t.Fatalf("verified %v, want only %s", v, second)
+	if !slices.Equal(got.Reached, []string{second}) {
+		t.Fatalf("reached %v, want only %s", got.Reached, second)
 	}
 	// Two ports of the source address are dialled; the third is not.
 	if !slices.Equal(got.NotTried, []string{b.addr}) {
@@ -261,8 +262,8 @@ func TestOverTLSACandidateIsVerifiedOnlyWhereTheAskersKeyAnswersAndIPv6Works(t *
 	t.Cleanup(func() { cancel(); <-done })
 	b.book.Replace(a.node(), append(b.book.Addrs(a.node()), l6.Addr().String()), time.Now())
 	got = r.Check(bg, []string{a.node()}, true)
-	if v := r.Verified(); !slices.Equal(v, []string{second, v6}) || len(got.NotChecked) != 0 {
-		t.Fatalf("verified %v, not checked %v, once asked over IPv6", v, got.NotChecked)
+	if !slices.Equal(got.Reached, []string{second, v6}) || len(got.NotChecked) != 0 {
+		t.Fatalf("reached %v, not checked %v, once asked over IPv6", got.Reached, got.NotChecked)
 	}
 }
 

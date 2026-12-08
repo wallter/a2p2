@@ -590,8 +590,9 @@ type (
 	NetReq struct {
 		State  string `json:"state"`
 		Listen string `json:"listen,omitempty"`
-		// MapPort: with on, ask the router to forward the listening port
-		// (a2p2 net on --map-port), a decision like the rest of it.
+		// MapPort is refused: port mapping was removed (D88). Kept so that
+		// an earlier client asking for it is told, not silently given a
+		// decision without it.
 		MapPort bool `json:"map_port,omitempty"`
 		// Proxy, with outbound: the HTTP proxy peer dials go through,
 		// http://host:port without credentials; NoProxy what is dialled
@@ -613,10 +614,10 @@ type (
 		State   string `json:"state"`
 		Listen  string `json:"listen,omitempty"`
 		Request string `json:"request,omitempty"`
-		MapPort bool   `json:"map_port,omitempty"`
-		// MapPortEarlier: port mapping an earlier version recorded, not
-		// applied until a person decides again (D68).
-		MapPortEarlier bool `json:"map_port_earlier,omitempty"`
+		// MapPortRemoved: with on, the decision also asked for port
+		// mapping, which this version does not do (D88,
+		// node.MapPortRemovedText).
+		MapPortRemoved bool `json:"map_port_removed,omitempty"`
 		// IPv4Only: a decision from before IPv6 (DESIGN 11): IPv4 only until decided again.
 		IPv4Only bool `json:"ipv4_only,omitempty"`
 		// Proxy (never with credentials), NoProxy, Link and LinkOnly as
@@ -803,8 +804,6 @@ type (
 		// Reach is whether other members can reach this machine (yes, no
 		// or unknown), checked by asking them to dial back (PROTOCOL 4.7).
 		Reach node.Reach `json:"reach"`
-		// Mapping is the router's port mapping, when a person asked for one.
-		Mapping *node.PortMapping `json:"mapping,omitempty"`
 		// Files is what attachments take on this machine (each room's is
 		// in its files).
 		Files FilesUsage `json:"files"`
@@ -1089,8 +1088,8 @@ func RequestOf(q node.RequestView) Request {
 
 // NetworkOf renders a networking state.
 func NetworkOf(n node.Network) Network {
-	return Network{State: n.State, Listen: n.Listen, Request: n.Request, MapPort: n.MapPort,
-		MapPortEarlier: n.MapPortEarlier, IPv4Only: n.IPv4Only, Proxy: n.Proxy, NoProxy: n.NoProxy, Link: n.Link, LinkOnly: n.LinkOnly}
+	return Network{State: n.State, Listen: n.Listen, Request: n.Request,
+		MapPortRemoved: n.MapPortRemoved, IPv4Only: n.IPv4Only, Proxy: n.Proxy, NoProxy: n.NoProxy, Link: n.Link, LinkOnly: n.LinkOnly}
 }
 
 // TransportOf renders a peer's transport; nil for nil.
@@ -1137,8 +1136,7 @@ func PreviewOf(p node.Preview) PreviewResp {
 func StatusOf(st node.StatusView, listen []string, info Info) Status {
 	out := Status{Node: st.Node, Name: st.Name, Human: st.Human, Local: st.Local, IDShared: st.Shared[st.Node], Rooms: roomsOf(st.Rooms),
 		Agents: st.Agents, Peers: []Peer{}, Listen: listen, Version: info.Version, PID: info.PID, Features: []string{FeatureInboxMaxBytes, FeatureInboxCeiling, FeatureInboxSeen, FeatureShortIDs},
-		Network: statusNetwork(st), Waiting: st.Waiting, Levels: st.Levels, Reach: st.Reach,
-		Mapping: st.Mapping}
+		Network: statusNetwork(st), Waiting: st.Waiting, Levels: st.Levels, Reach: st.Reach}
 	if out.Levels == nil {
 		out.Levels = []store.AgentLevel{}
 	}
@@ -1463,7 +1461,10 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	// does not prove that a person made it, since any program running as
 	// this user can call this socket.
 	handle(mux, "net", func(ctx context.Context, r NetReq) (NetResp, error) {
-		n, err := s.SetNetwork(ctx, node.Network{State: r.State, Listen: r.Listen, MapPort: r.MapPort, Proxy: r.Proxy,
+		if r.MapPort {
+			return NetResp{}, node.MapPortGone
+		}
+		n, err := s.SetNetwork(ctx, node.Network{State: r.State, Listen: r.Listen, Proxy: r.Proxy,
 			NoProxy: r.NoProxy, Link: r.Link || r.LinkOnly, LinkOnly: r.LinkOnly}, r.ProxyCredentials)
 		return NetResp{Network: NetworkOf(n), Text: node.NetworkText(n), Applies: "now: the daemon applies it at once"}, err
 	})
