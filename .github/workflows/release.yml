@@ -62,7 +62,7 @@ jobs:
         run: |
           cp THIRD_PARTY_NOTICES.md dist/THIRD_PARTY_NOTICES.md
           scripts/sbom.sh dist/a2p2_linux_amd64 "$GITHUB_REF_NAME" > dist/sbom.spdx.json
-          test -s dist/sbom.spdx.json
+          scripts/sbom-check.sh dist/a2p2_linux_amd64 dist/sbom.spdx.json
       - run: mv notes.md dist/notes.md
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

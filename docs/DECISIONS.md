@@ -4585,7 +4585,8 @@ and scanners also ask for an SBOM. Two files join the six binaries and
   file at the module's root. `make licences` (in `make check`, and a step
   of the release build job) fails when the file is stale, when a module has
   no licence file, or when a licence read from its text is not Apache-2.0,
-  BSD-2-Clause, BSD-3-Clause, ISC or MIT. A new type, such as MPL, is a
+  BSD-2-Clause, BSD-3-Clause, ISC, MIT or MIT-0 (segmentio/asm is MIT No Attribution; it has no
+  conditions, so allowing it costs nothing). A new type, such as MPL, is a
   decision. The SDK's LICENSE says some contributions are MIT and the rest
   Apache-2.0, so both are named. None of the modules has an Apache NOTICE
   file; section 4(d) would need it carried here if one appears (the
@@ -4596,7 +4597,8 @@ and scanners also ask for an SBOM. Two files join the six binaries and
   `SHA256SUMS`, which stays binaries only so that `install.sh` is
   unchanged. `make verify-release` downloads both, requires their
   attestation, and checks that the SBOM is SPDX, names the tag and lists
-  the Go modules.
+  the Go modules: `scripts/sbom-check.sh` compares its packages with `go version -m` of the
+  linux/amd64 binary, in the build job before the upload and again in the verifier.
 
 No new Go dependency and no new Action: shell, awk and the Go tool. The
 cost is a hand-written SPDX document with no hash of each module (the go.sum

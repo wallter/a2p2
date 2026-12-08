@@ -11,8 +11,9 @@
 # matches its line and has a GitHub artifact attestation (`gh attestation
 # verify`) made by this repository's release.yml from this tag
 # (--source-ref refs/tags/<tag>) on a GitHub-hosted runner; only then is
-# the notices and the SBOM have an attestation too, the SBOM names the tag
-# and the notices are not empty; only then is
+# the notices and the SBOM have an attestation too, the SBOM is SPDX, names the tag
+# and lists exactly the modules `go version -m` finds in the linux/amd64
+# binary, and the notices are not empty; only then is
 # the binary for this machine run, and its `version` must report the tag. The
 # attestation is required: releases up to v0.2.3 have none, and this script
 # is only run for new tags. Prints the asset list and the first lines of the
@@ -93,7 +94,10 @@ for f in THIRD_PARTY_NOTICES.md sbom.spdx.json; do
 done
 grep -q '"spdxVersion": "SPDX-2.3"' "$dir/sbom.spdx.json" || no "sbom.spdx.json is not SPDX 2.3"
 grep -q "/releases/$v/" "$dir/sbom.spdx.json" || no "sbom.spdx.json does not name $v"
-grep -q 'pkg:golang/modernc.org/sqlite@' "$dir/sbom.spdx.json" || no "sbom.spdx.json does not list the Go modules"
+# SPDX that parses, with exactly the modules `go version -m` finds in the
+# published linux/amd64 binary (needs the go tool).
+command -v go > /dev/null || no "go is not installed (needed to read the module list of the binary)"
+"$(dirname "$0")/sbom-check.sh" "$dir/a2p2_linux_amd64" "$dir/sbom.spdx.json" || no "sbom.spdx.json does not match the modules in a2p2_linux_amd64"
 grep -q 'modernc.org/sqlite' "$dir/THIRD_PARTY_NOTICES.md" || no "THIRD_PARTY_NOTICES.md does not carry the module licences"
 echo "verify-release: the notices and the SBOM are attested"
 chmod +x "$dir/$asset"

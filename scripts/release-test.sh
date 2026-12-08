@@ -143,7 +143,7 @@ release() {
   done
   (cd "$d" && for b in $all; do printf '%s  %s\n' "$(sum "$b")" "$b"; done) > "$d/SHA256SUMS"
   printf '## modernc.org/sqlite v1.0.0\n' > "$d/THIRD_PARTY_NOTICES.md"
-  printf '{\n"spdxVersion": "SPDX-2.3",\n"documentNamespace": "https://example/releases/%s/sbom-x",\n"externalRefs": "pkg:golang/modernc.org/sqlite@v1.0.0"\n}\n' "$v" > "$d/sbom.spdx.json"
+  printf '{"spdxVersion": "SPDX-2.3", "documentNamespace": "https://example/releases/%s/sbom-x", "packages": [\n"pkg:golang/github.com/wallter/a2p2@%s", "pkg:golang/golang.org/x/sys@v1.0.0", "pkg:golang/modernc.org/sqlite@v1.0.0"]}\n' "$v" "$v" > "$d/sbom.spdx.json"
   for f in THIRD_PARTY_NOTICES.md sbom.spdx.json; do
     printf '%s refs/tags/%s\n' "$(sum "$d/$f")" "$v" >> "$work/$1.attested"
   done
@@ -183,6 +183,15 @@ case "$1 $2" in
 esac
 EOF
 chmod +x "$work/ghbin/gh"
+# A stub go for verify-release.sh: `go version -m` lists the modules of the
+# fake binaries.
+cat > "$work/ghbin/go" <<'STUBGO'
+#!/bin/sh
+[ "$1 $2" = "version -m" ] || exit 2
+printf '%s: go1.0\n\tpath\tgithub.com/wallter/a2p2/cmd/a2p2\n\tmod\tgithub.com/wallter/a2p2\tv9.9.9\t\n' "$3"
+printf '\tdep\tgolang.org/x/sys\tv1.0.0\th1:x\n\tdep\tmodernc.org/sqlite\tv1.0.0\th1:y\n'
+STUBGO
+chmod +x "$work/ghbin/go"
 vr() { # vr REL: run verify-release.sh against $work/REL
   rc=0
   env PATH="$work/ghbin:$PATH" REL="$work/$1" WAIT=0 TMPDIR="$work" \
@@ -230,7 +239,19 @@ vr oldsbom; [ "$rc" -ne 0 ] && grep -q "does not name $v" "$work/out"; ok "an SB
 release nomods
 sed 's|pkg:golang/||' "$work/nomods/sbom.spdx.json" > "$work/nomods.s"; mv "$work/nomods.s" "$work/nomods/sbom.spdx.json"
 printf '%s refs/tags/%s\n' "$(sum "$work/nomods/sbom.spdx.json")" "$v" >> "$work/nomods.attested"
-vr nomods; [ "$rc" -ne 0 ] && grep -q "does not list the Go modules" "$work/out"; ok "an SBOM without the Go modules is refused" $?
+vr nomods; [ "$rc" -ne 0 ] && grep -q "does not match the modules" "$work/out"; ok "an SBOM without the Go modules is refused" $?
+
+# Attested, names the tag and keeps SQLite, but omits another module.
+release omitmod
+sed 's|, "pkg:golang/golang.org/x/sys@v1.0.0"||' "$work/omitmod/sbom.spdx.json" > "$work/omitmod.s"; mv "$work/omitmod.s" "$work/omitmod/sbom.spdx.json"
+printf '%s refs/tags/%s\n' "$(sum "$work/omitmod/sbom.spdx.json")" "$v" >> "$work/omitmod.attested"
+vr omitmod; [ "$rc" -ne 0 ] && grep -q "does not match the modules" "$work/out"; ok "an SBOM that omits a module of the binary is refused" $?
+
+# Not JSON, with every marker string in it.
+release badjson
+printf 'spdxVersion SPDX-2.3 /releases/%s/ pkg:golang/modernc.org/sqlite@v1.0.0\n' "$v" > "$work/badjson/sbom.spdx.json"
+printf '%s refs/tags/%s\n' "$(sum "$work/badjson/sbom.spdx.json")" "$v" >> "$work/badjson.attested"
+vr badjson; [ "$rc" -ne 0 ]; ok "an SBOM that is not SPDX JSON is refused" $?
 
 release extra
 printf '%s  a2p2_freebsd_amd64\n' "$(sum "$work/extra/a2p2_linux_amd64")" >> "$work/extra/SHA256SUMS"
@@ -304,14 +325,14 @@ dc dbadsbom; [ "$rc" -ne 0 ]; ok "the dist/ check refuses an SBOM that is not SP
 
 # --- licences.sh ----------------------------------------------------------
 lt() { printf '%s\n' "$2" > "$work/lic.txt"; got=$(scripts/licences.sh --classify "$work/lic.txt"); [ "$got" = "$1" ]; ok "licence text classified as $1 (got $got)" $?; }
-lt MIT "Permission is hereby granted, free of charge, to any person obtaining a copy"
+lt MIT "Permission is hereby granted, free of charge, to any person obtaining a copy. The above copyright notice shall be included"
 lt ISC "Permission to use, copy, modify, and/or distribute this software for any purpose"
 lt BSD-2-Clause "Redistribution and use in source and binary forms, with or without modification, are permitted provided that: 1. x 2. y"
 lt BSD-3-Clause "Redistribution and use in source and binary forms, with or without modification: 3. Neither the name of the copyright holder nor the names"
 lt Apache-2.0 "Apache License
  Version 2.0, January 2004"
 lt "Apache-2.0 AND MIT" "Apache License Version 2.0
-Permission is hereby granted, free of charge,"
+Permission is hereby granted, free of charge, The above copyright notice"
 lt UNKNOWN "GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007"
 scripts/licences.sh > "$work/out" 2>&1; ok "make licences passes on the tree" $?
 # A stale notices file, and a missing one, fail.
@@ -320,6 +341,22 @@ rc=0; NOTICES="$work/stale.md" scripts/licences.sh > "$work/out" 2>&1 || rc=$?
 [ "$rc" -ne 0 ] && grep -q "stale or missing" "$work/out"; ok "a stale THIRD_PARTY_NOTICES.md is refused" $?
 rc=0; NOTICES="$work/none.md" scripts/licences.sh > "$work/out" 2>&1 || rc=$?
 [ "$rc" -ne 0 ]; ok "a missing THIRD_PARTY_NOTICES.md is refused" $?
+# A go list that fails for one target: the check fails, and --write leaves
+# the committed file alone.
+mkdir "$work/failgo"
+realgo=$(command -v go)
+cat > "$work/failgo/go" <<STUBFAIL
+#!/bin/sh
+case "\$*" in *list*-deps*) [ "\${GOOS:-}" != darwin ] || { echo boom >&2; exit 1; } ;; esac
+exec "$realgo" "\$@"
+STUBFAIL
+chmod +x "$work/failgo/go"
+rc=0; PATH="$work/failgo:$PATH" scripts/licences.sh > "$work/out" 2>&1 || rc=$?
+[ "$rc" -ne 0 ] && grep -q "go list failed for darwin" "$work/out"; ok "a failing go list fails make licences" $?
+cp THIRD_PARTY_NOTICES.md "$work/kept.md"
+rc=0; PATH="$work/failgo:$PATH" NOTICES="$work/kept.md" scripts/licences.sh --write > "$work/out" 2>&1 || rc=$?
+[ "$rc" -ne 0 ] && cmp -s "$work/kept.md" THIRD_PARTY_NOTICES.md; ok "a failing go list fails --write and leaves the file" $?
+lt MIT-0 "MIT No Attribution Permission is hereby granted, free of charge, to any person"
 # The file names every module compiled in, and the SDK's two licences.
 for m in $(scripts/licences.sh --list | awk '{print $1}'); do grep -q "^## $m " THIRD_PARTY_NOTICES.md || { echo "no section for $m"; false; }; done
 ok "THIRD_PARTY_NOTICES.md has a section for every module" $?
