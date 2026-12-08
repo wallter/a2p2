@@ -44,20 +44,43 @@ func learnHandle(s *JoinServer, ctx context.Context, from *lnode, addr string, b
 	return s.Handle(ctx, from.key.Public(), addr, body)
 }
 
-// proposeAnyKnown is r.proposeAny for a change whose target's key the
-// admin has been given, as its join connection would have proved it.
-func proposeAnyKnown(r *Rooms, ctx context.Context, room string, c Change) (store.Request, error) {
-	if k := testKeys(c.Target); k != nil {
-		r.LearnKey(k)
+// learnKey gives r the key k, as a join connection would have proved it,
+// for a test that admits a machine without the join exchange: keyFor
+// finds it after the room's log and invites (Rooms.testKey).
+func learnKey(r *Rooms, k *core.PublicKey) {
+	if k == nil {
+		return
 	}
-	return r.proposeAny(ctx, room, c)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.testKey == nil {
+		ks := &sync.Map{}
+		learnedKeys.Store(r, ks)
+		r.testKey = func(node string) *core.PublicKey {
+			if v, ok := ks.Load(node); ok {
+				return v.(*core.PublicKey)
+			}
+			return nil
+		}
+	}
+	v, _ := learnedKeys.Load(r)
+	v.(*sync.Map).Store(k.NodeID(), k)
+}
+
+// learnedKeys is, per *Rooms, the keys learnKey gave it.
+var learnedKeys sync.Map
+
+// proposeAnyKnown is Propose without the invite rule (it admits without
+// the join exchange) for a change whose target's key the admin has been
+// given, as its join connection would have proved it.
+func proposeAnyKnown(r *Rooms, ctx context.Context, room string, c Change) (store.Request, error) {
+	learnKey(r, testKeys(c.Target))
+	return r.propose(ctx, room, c, true)
 }
 
 // proposeKnown is r.Propose, likewise.
 func proposeKnown(r *Rooms, ctx context.Context, room string, c Change) (store.Request, error) {
-	if k := testKeys(c.Target); k != nil {
-		r.LearnKey(k)
-	}
+	learnKey(r, testKeys(c.Target))
 	return r.Propose(ctx, room, c)
 }
 

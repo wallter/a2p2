@@ -482,9 +482,10 @@ type (
 		// Terms is the terms digest the person was shown; an approval of
 		// a send_files request needs it equal to the request's terms.
 		Terms string `json:"terms,omitempty"`
-		// Text, when set, is the request's text as the person was shown
-		// it (Request.Text). A decision is refused, with nothing decided,
-		// unless the request's text is still the same (D58).
+		// Text is the request's text as the person was shown it
+		// (Request.Text); required. A decision is refused, with nothing
+		// decided, unless the request is waiting and its text is still
+		// the same (D58, node.Surface.Confirm).
 		Text string `json:"text,omitempty"`
 	}
 	ConfirmResp struct {
@@ -1260,7 +1261,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 				return ToolInboxSize(es, len(v.Waiting), v.More, roomLevelsOf(v.LevelsSet), local)
 			}
 		}
-		v, err := s.InboxPage(ctx, r.Agent, r.Room, o)
+		v, err := s.Inbox(ctx, r.Agent, r.Room, o)
 		out := InboxResp{Entries: entriesOf(v.Entries), Waiting: []Wait{}, More: v.More, Levels: roomLevelsOf(v.LevelsSet)}
 		if err == nil {
 			out.MaxBytes = r.MaxBytes
@@ -1276,7 +1277,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		return out, err
 	})
 	handle(mux, "thread", func(ctx context.Context, r ThreadReq) (Entries, error) {
-		es, err := s.ThreadAfter(ctx, r.Agent, r.ID, r.After)
+		es, err := s.Thread(ctx, r.Agent, r.ID, r.After)
 		return Entries{entriesOf(es)}, err
 	})
 	handle(mux, "seen", func(ctx context.Context, r SeenReq) (SeenResp, error) {
@@ -1292,7 +1293,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		return out, err
 	})
 	handle(mux, "ack", func(ctx context.Context, r AckReq) (AckResp, error) {
-		h, err := s.Ack(ctx, r.Agent, r.ID)
+		h, err := s.Ack(ctx, r.Agent, r.ID, "")
 		return AckResp{Handled: h.ID, Already: h.Already}, err
 	})
 	handle(mux, "history", func(ctx context.Context, r HistoryReq) (Entries, error) {
@@ -1336,21 +1337,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		return out, err
 	})
 	handle(mux, "confirm", func(ctx context.Context, r ConfirmReq) (ConfirmResp, error) {
-		if r.Text != "" {
-			// As the page's confirm: the text shown must still be the
-			// request's, checked first for either decision and again
-			// under the decision lock for an approval (ConfirmShown).
-			qs, err := s.Waiting(ctx)
-			if err != nil {
-				return ConfirmResp{}, err
-			}
-			for _, q := range qs {
-				if q.ID == r.ID && q.Text != r.Text {
-					return ConfirmResp{}, &node.UserError{Msg: node.RequestChangedText}
-				}
-			}
-		}
-		c, err := s.ConfirmShown(ctx, r.ID, r.Approve, r.NotCaughtUpOK, r.Terms, r.Text)
+		c, err := s.Confirm(ctx, r.ID, r.Approve, r.NotCaughtUpOK, r.Terms, r.Text)
 		return ConfirmResp{ID: c.ID, State: c.State, Reason: c.Reason, Entries: c.Entries, Effect: c.Effect}, err
 	})
 	handle(mux, "room/create", func(ctx context.Context, r RoomReq) (Room, error) {
@@ -1378,7 +1365,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		return ResolveShortResp{Token: tok}, err
 	})
 	handle(mux, "room/join", func(ctx context.Context, r JoinReq) (PreviewResp, error) {
-		p, err := s.JoinPreviewWith(ctx, r.Token, r.Links)
+		p, err := s.JoinPreview(ctx, r.Token, r.Links)
 		var ref *node.JoinRefused
 		if errors.As(err, &ref) {
 			code := node.ErrorInvalid
@@ -1394,7 +1381,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		if err != nil {
 			return AcceptResp{}, err
 		}
-		o, err := s.JoinAcceptWith(ctx, r.Token, r.Preview, wait, r.Links)
+		o, err := s.JoinAccept(ctx, r.Token, r.Preview, wait, r.Links)
 		var ref *node.JoinRefused
 		if errors.As(err, &ref) {
 			return AcceptResp{State: node.JoinStateRefused, Reason: ref.Code}, nil

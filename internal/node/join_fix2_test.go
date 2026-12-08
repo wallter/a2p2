@@ -78,10 +78,10 @@ func TestJoinAcceptNeedsTheApprovedPreviewIdentifier(t *testing.T) {
 	if p2.ID == p1.ID || p2.Role != RoleAdmin {
 		t.Fatalf("second preview: %+v", p2)
 	}
-	if _, err := j.JoinAccept(ctx, tok, p1.ID, 0); !errors.Is(err, ErrPreviewChanged) {
+	if _, err := j.JoinAccept(ctx, tok, p1.ID, 0, false); !errors.Is(err, ErrPreviewChanged) {
 		t.Fatalf("accept of a preview no longer stored: %v", err)
 	}
-	if o, err := j.JoinAccept(ctx, tok, p2.ID, 0); err != nil || o.State != JoinStateAccepted {
+	if o, err := j.JoinAccept(ctx, tok, p2.ID, 0, false); err != nil || o.State != JoinStateAccepted {
 		t.Fatalf("accept: %+v %v", o, err)
 	}
 	if p := b.preview(j, tok); p.ID != p2.ID || p.State != JoinStateAccepted {
@@ -347,7 +347,7 @@ func TestJoinStaleViewsReportWhatIsRecorded(t *testing.T) {
 	if _, err := a.r.Requests(ctx); err != nil { // records the expiry
 		t.Fatal(err)
 	}
-	if cf, err := a.r.Confirm(ctx, qs[0].ID, true); err != nil || cf.State != store.RequestFailed || cf.Reason != store.ReasonInviteExpired {
+	if cf, err := a.r.Confirm(ctx, qs[0].ID, true, ConfirmOpts{}); err != nil || cf.State != store.RequestFailed || cf.Reason != store.ReasonInviteExpired {
 		t.Fatalf("confirming an expired request: %+v %v", cf, err)
 	}
 }
@@ -426,7 +426,7 @@ func TestJoinBootstrapRaceInBothConfirmationOrders(t *testing.T) {
 				}
 			}
 			a.confirm(qw.ID)
-			if cf, err := a.r.Confirm(ctx, ql.ID, true); err != nil || cf.State != store.RequestFailed || cf.Reason != ReasonQuorumMoved {
+			if cf, err := a.r.Confirm(ctx, ql.ID, true, ConfirmOpts{}); err != nil || cf.State != store.RequestFailed || cf.Reason != ReasonQuorumMoved {
 				t.Fatalf("the loser: %+v %v", cf, err)
 			}
 			wantOutcome(t, win.resume(jw, time.Minute), JoinStateSigned, "")

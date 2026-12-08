@@ -68,7 +68,7 @@ func TestAHumanOnAnotherMachineIsNeverShownAsWrittenHere(t *testing.T) {
 	if _, err := s.Send(ctx, SendInput{Agent: s.HumanID(), Text: "no", ReplyTo: q.ID}); err != nil {
 		t.Fatal(err)
 	}
-	v, err := s.Inbox(ctx, agent, "", 0, 0)
+	v, err := s.Inbox(ctx, agent, "", InboxOpts{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestMessagesOfThisMachinesAgentsAreShownAsWrittenHere(t *testing.T) {
 	if _, err := s.Send(ctx, SendInput{Agent: a.ID, Text: "hello"}); err != nil {
 		t.Fatal(err)
 	}
-	v, err := s.Inbox(ctx, b.ID, "", 0, 0)
+	v, err := s.Inbox(ctx, b.ID, "", InboxOpts{})
 	if err != nil || len(v.Entries) != 1 || !v.Entries[0].Here || v.Entries[0].IDShared || v.Entries[0].From != a.ID {
 		t.Fatalf("inbox = %+v %v", v.Entries, err)
 	}
@@ -214,7 +214,7 @@ func TestARoomCreatedElsewhereLabelledLocalIsNotShownAsLocal(t *testing.T) {
 			if id, err := s.ResolveRoom(ctx, want); err != nil || id != room {
 				t.Fatalf("%q resolves to %s %v", want, id, err)
 			}
-			v, err := s.Inbox(ctx, agent, "", 0, 0)
+			v, err := s.Inbox(ctx, agent, "", InboxOpts{})
 			if err != nil || len(v.Entries) != 1 || v.Entries[0].RoomLabel != want {
 				t.Fatalf("inbox = %+v %v", v.Entries, err)
 			}

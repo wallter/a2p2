@@ -158,7 +158,7 @@ func TestJoinWithAShortCodeShowsTheRoomAsksAndNeverPrintsTheInvite(t *testing.T)
 					return
 				}
 				var cf localapi.ConfirmResp
-				approved <- a.cl.Call(ctx, "confirm", localapi.ConfirmReq{ID: qs.Requests[0].ID, Approve: true}, &cf)
+				approved <- a.cl.Call(ctx, "confirm", localapi.ConfirmReq{ID: qs.Requests[0].ID, Text: qs.Requests[0].Text, Approve: true}, &cf)
 				return
 			}
 			time.Sleep(50 * time.Millisecond)

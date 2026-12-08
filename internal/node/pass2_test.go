@@ -150,7 +150,7 @@ func TestARoomEveryOtherMemberKeepsRefusingMayHaveRemovedThisMachine(t *testing.
 	now := time.Now()
 	refused := map[string]time.Time{}
 	e.s.notMb = func(string) map[string]time.Time { return refused }
-	r := RoomInfo{ID: "r_x", Members: []MemberInfo{{Node: e.s.Node()}, {Node: "p1"}, {Node: "p2"}}}
+	r := RoomInfo{ID: "r_x", Members: []MemberInfo{{Node: e.s.m.ID}, {Node: "p1"}, {Node: "p2"}}}
 	if e.s.mayBeRemoved(r) {
 		t.Fatal("nobody refused")
 	}
@@ -166,7 +166,7 @@ func TestARoomEveryOtherMemberKeepsRefusingMayHaveRemovedThisMachine(t *testing.
 	if !e.s.mayBeRemoved(r) {
 		t.Fatal("every other member kept refusing")
 	}
-	if e.s.mayBeRemoved(RoomInfo{ID: e.s.LocalRoom(), Members: []MemberInfo{{Node: e.s.Node()}}}) {
+	if e.s.mayBeRemoved(RoomInfo{ID: e.s.LocalRoom(), Members: []MemberInfo{{Node: e.s.m.ID}}}) {
 		t.Fatal("the local room")
 	}
 }

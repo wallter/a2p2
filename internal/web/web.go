@@ -265,7 +265,7 @@ func (sv *server) history(r *http.Request) (any, error) {
 }
 
 func (sv *server) thread(r *http.Request) (any, error) {
-	return entries(sv.s.Thread(r.Context(), sv.s.HumanID(), r.URL.Query().Get("id")))
+	return entries(sv.s.Thread(r.Context(), sv.s.HumanID(), r.URL.Query().Get("id"), ""))
 }
 
 func (sv *server) trace(r *http.Request) (any, error) {
@@ -354,7 +354,7 @@ func (sv *server) ack(r *http.Request) (any, error) {
 	if err := decode(r, &in); err != nil {
 		return nil, err
 	}
-	h, err := sv.s.AckShown(r.Context(), sv.s.HumanID(), in.ID, in.Version)
+	h, err := sv.s.Ack(r.Context(), sv.s.HumanID(), in.ID, in.Version)
 	// A question with choices that is not addressed to them by name
 	// and did not ask for handled reports (a room-wide one with choices) is
 	// answered and confirmed seen; there is no report to give. That is not
@@ -370,7 +370,7 @@ func (sv *server) ack(r *http.Request) (any, error) {
 // the mark of a question put to the person, which may be room-wide and
 // ask for no handled report.
 func (sv *server) hasChoices(ctx context.Context, id string) bool {
-	es, err := sv.s.Thread(ctx, sv.s.HumanID(), id)
+	es, err := sv.s.Thread(ctx, sv.s.HumanID(), id, "")
 	if err != nil {
 		return false
 	}
@@ -406,25 +406,9 @@ func (sv *server) confirm(r *http.Request) (any, error) {
 	if err := decode(r, &in); err != nil {
 		return nil, err
 	}
-	qs, err := sv.s.Waiting(r.Context())
-	if err != nil {
-		return nil, err
-	}
-	shown := false
-	for _, q := range qs {
-		if q.ID == in.ID {
-			if q.Text != in.Text {
-				return nil, &node.UserError{Msg: node.RequestChangedText}
-			}
-			shown = true
-		}
-	}
-	if !shown {
-		return nil, &node.UserError{Msg: "no such request is waiting"}
-	}
-	// The text is compared again under the decision lock: a pull between
-	// this check and the decision can change the members it names.
-	c, err := sv.s.ConfirmShown(r.Context(), in.ID, in.Approve, in.NotCaughtUpOK, in.Terms, in.Text)
+	// Surface.Confirm refuses an id not waiting and text that is missing
+	// or no longer the request's, again under the decision lock.
+	c, err := sv.s.Confirm(r.Context(), in.ID, in.Approve, in.NotCaughtUpOK, in.Terms, in.Text)
 	return localapi.ConfirmResp{ID: c.ID, State: c.State, Reason: c.Reason, Entries: c.Entries, Effect: c.Effect}, err
 }
 

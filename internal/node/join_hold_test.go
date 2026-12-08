@@ -44,7 +44,7 @@ func TestJoinsAreSerialisedPerInviteAndAWaitingCallerIsCancellable(t *testing.T)
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	if _, err := j.JoinAccept(ctx, t1, previewOf(j, t1), 0); !errors.Is(err, context.DeadlineExceeded) {
+	if _, err := j.JoinAccept(ctx, t1, previewOf(j, t1), 0, false); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("waiting for a busy invite: %v", err)
 	}
 	if d := time.Since(start); d > 5*time.Second {

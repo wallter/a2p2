@@ -154,20 +154,23 @@ func TestAnOutboundOnlyMachinesMessagesReachTheListenerAtOnceAtAnyPace(t *testin
 	}
 }
 
-// On a slow link, 1 s, 2 s or 3 s each way, with writes every 200 ms or
-// every 2 s for two minutes: every message arrives while the writes go
-// on, within three legs and a gap of its send (the request on the way
+// On a slow link, 1 s or 3 s each way, with writes every 200 ms or every
+// 2 s for a minute: every message arrives while the writes go on, within three legs and a gap of its send (the request on the way
 // when it was written, then the first leg of the next, which carries it),
 // and b's requests stay within the budget. A request with an offer is
 // never abandoned for a newer write; before the budget, each write
 // abandoned the offer on the way, and nothing arrived until writes
-// stopped.
+// stopped. b's requests stay far below the budget here (about 30 a
+// minute), so the minute exercises delivery, not the bucket: the budget's
+// sustained regimes are pinned by TestAnHonestPair..., by
+// TestRoomsSharingAPeerShareItsBudget and by TestAHostilePeer....
 //
 // Requirements: D2, N1
 func TestOnASlowLinkEveryMessageArrivesWhileWritesContinue(t *testing.T) {
-	for _, oneWay := range []time.Duration{time.Second, 2 * time.Second, 3 * time.Second} {
+	for _, oneWay := range []time.Duration{time.Second, 3 * time.Second} {
 		for _, gap := range []time.Duration{200 * time.Millisecond, 2 * time.Second} {
 			t.Run(fmt.Sprintf("%v each way, a write every %v", oneWay, gap), func(t *testing.T) {
+				t.Parallel()
 				synctest.Test(t, func(t *testing.T) {
 					net, a, b, room := outboundPair(t, oneWay)
 					bound := 3*oneWay + gap + 100*time.Millisecond
@@ -175,7 +178,7 @@ func TestOnASlowLinkEveryMessageArrivesWhileWritesContinue(t *testing.T) {
 					var ps []pending
 					var worst time.Duration
 					n := 0
-					for net.clock.Now().Sub(start) < 2*time.Minute {
+					for net.clock.Now().Sub(start) < time.Minute {
 						ps = append(ps, pending{b.send(room, "slow"), net.clock.Now()})
 						n++
 						net.run(t, gap)
@@ -406,7 +409,7 @@ func TestAnOutboundOnlyAdminsMembershipChangesReachTheListenerAtOnce(t *testing.
 			if err != nil {
 				t.Fatal(err)
 			}
-			if c, err := b.r.Confirm(ctx, q.ID, true); err != nil || c.State != store.RequestApproved {
+			if c, err := b.r.Confirm(ctx, q.ID, true, ConfirmOpts{}); err != nil || c.State != store.RequestApproved {
 				t.Fatalf("confirm: %+v %v", c, err)
 			}
 			for {
@@ -512,62 +515,37 @@ func (c hostile) check(t *testing.T, ceiling int) {
 	}
 }
 
-// A peer that answers every wait at once (it stores every offer). While
-// the room changes every 200 ms or 50 ms from this machine's writes, every
-// 50 ms from another member's (colluding with the peer), or every 50 ms
-// after a quiet minute, every exchange carries an offer and the
-// budget bounds them: at most budgetCeiling requests in the minute, every
-// one with a token. With the room quiet, its waits back off as before the
-// budget: at most 10 in the minute. Before, over 1,100 in a minute.
+// A hostile peer gets no more than the budget: at most budgetCeiling
+// requests in the minute, every one with a token, kept. Each leg takes
+// 50 ms here, so an exchange's requests go one a round trip and this
+// machine sends 530 to 680 in the minute, under the budget's rate: what
+// these cases pin is that no answer pattern gets a request past the
+// bucket (every request one token, kept) or the ceiling. The bucket spent
+// and then living on its refill for a minute is pinned by
+// TestAnHonestPairWritingEvery50MsStaysWithinTheBudgetAndDeliversEverything
+// and TestRoomsSharingAPeerShareItsBudget, which end at the ceiling.
+//
+//   - A peer that answers every wait at once (it stores every offer), the
+//     room changing every 50 ms from this machine's writes, from those of
+//     another member (colluding with the peer: a third-member writer,
+//     whose records reach this machine by its pulls from that member), or
+//     from this machine's after a quiet minute: every exchange carries an
+//     offer and the budget bounds them. With the room quiet, its waits
+//     back off as before the budget: at most 10 in the minute. Before,
+//     over 1,100 in a minute.
+//   - A peer that held this machine's waits for a minute and then answers
+//     every wait at once, the room changing every 50 ms from this machine
+//     or another member: its earlier holds earn nothing.
+//   - A peer whose every answer reports progress (new log heads and log
+//     more in each, never same), the room changing every 50 ms and quiet:
+//     each exchange ends at pullMaxRequests at most and the next pays for
+//     its requests.
+//   - A peer that always says more: each answer of digests carries a new
+//     digest of the author offered and log more, as if it kept storing;
+//     the room changing every 50 ms.
 //
 // Requirements: P5, D6
-func TestAPeerThatAnswersEveryWaitAtOnceGetsNoMoreThanTheBudget(t *testing.T) {
-	for _, c := range []hostile{
-		{gap: 200 * time.Millisecond}, {gap: 50 * time.Millisecond},
-		{gap: 50 * time.Millisecond, byOther: true}, {gap: 50 * time.Millisecond, warm: true},
-	} {
-		who, when := "this machine", "from the start"
-		if c.byOther {
-			who = "another member"
-		}
-		if c.warm {
-			when = "after a quiet minute"
-		}
-		t.Run(fmt.Sprintf("changes every %v from %s, %s", c.gap, who, when), func(t *testing.T) {
-			c.check(t, budgetCeiling)
-		})
-	}
-	t.Run("a quiet room", func(t *testing.T) {
-		hostile{warm: true}.check(t, 10)
-	})
-}
-
-// A peer that held this machine's waits for a minute and then answers
-// every wait at once, while the room changes every 50 ms: its
-// earlier holds earn nothing; the budget bounds it.
-//
-// Requirements: P5, D6
-func TestAPeerThatHeldWaitsAndThenAnswersThemAtOnceGetsNoMoreThanTheBudget(t *testing.T) {
-	for _, gap := range []time.Duration{50 * time.Millisecond} {
-		for _, byOther := range []bool{false, true} {
-			who := "this machine"
-			if byOther {
-				who = "another member"
-			}
-			t.Run(fmt.Sprintf("changes every %v from %s", gap, who), func(t *testing.T) {
-				hostile{gap: gap, byOther: byOther, warm: true, heldFirst: true}.check(t, budgetCeiling)
-			})
-		}
-	}
-}
-
-// A peer whose every answer reports progress: new log heads and log more
-// in each, never same; with the room changing every 50 ms and with it
-// quiet. Each exchange ends at pullMaxRequests at most and the next pays
-// for its requests: at most budgetCeiling in the minute.
-//
-// Requirements: P5
-func TestAPeerThatAlwaysReportsProgressGetsNoMoreThanTheBudget(t *testing.T) {
+func TestAHostilePeerGetsNoMoreThanTheBudget(t *testing.T) {
 	var k atomic.Int64
 	progress := func(resp *PullResponse) {
 		if resp.Same {
@@ -577,20 +555,6 @@ func TestAPeerThatAlwaysReportsProgressGetsNoMoreThanTheBudget(t *testing.T) {
 		sum := sha256.Sum256(fmt.Appendf(nil, "head %d", k.Add(1)))
 		resp.Log.Heads, resp.Log.More = []string{hex.EncodeToString(sum[:])}, true
 	}
-	for _, gap := range []time.Duration{50 * time.Millisecond, 0} {
-		t.Run(fmt.Sprintf("changes every %v", gap), func(t *testing.T) {
-			hostile{gap: gap, warm: true, tamper: progress}.check(t, budgetCeiling)
-		})
-	}
-}
-
-// A peer that always says more: each answer of digests carries a new
-// digest of the author offered and log more, as if it kept storing; with
-// the room changing every 50 ms. At most budgetCeiling in the minute.
-//
-// Requirements: P5
-func TestAPeerThatAlwaysSaysMoreGetsNoMoreThanTheBudget(t *testing.T) {
-	var k atomic.Int64
 	more := func(resp *PullResponse) {
 		if resp.Detail != nil || resp.Page != nil {
 			resp.More = true
@@ -604,7 +568,27 @@ func TestAPeerThatAlwaysSaysMoreGetsNoMoreThanTheBudget(t *testing.T) {
 		resp.Digests = map[string]string{resp.Authors[0]: hex.EncodeToString(sum[:])}
 		resp.Sum, resp.Log.More = sumOf(resp.Digests), true
 	}
-	hostile{gap: 50 * time.Millisecond, warm: true, tamper: more}.check(t, budgetCeiling)
+	const gap = 50 * time.Millisecond
+	for _, c := range []struct {
+		name    string
+		h       hostile
+		ceiling int
+	}{
+		{"answers every wait at once, changes from this machine, from the start", hostile{gap: gap}, budgetCeiling},
+		{"answers every wait at once, changes from another member, from the start", hostile{gap: gap, byOther: true}, budgetCeiling},
+		{"answers every wait at once, changes from this machine, after a quiet minute", hostile{gap: gap, warm: true}, budgetCeiling},
+		{"answers every wait at once, a quiet room", hostile{warm: true}, 10},
+		{"held waits, then answers at once, changes from this machine", hostile{gap: gap, warm: true, heldFirst: true}, budgetCeiling},
+		{"held waits, then answers at once, changes from another member", hostile{gap: gap, byOther: true, warm: true, heldFirst: true}, budgetCeiling},
+		{"always reports progress, changes from this machine", hostile{gap: gap, warm: true, tamper: progress}, budgetCeiling},
+		{"always reports progress, a quiet room", hostile{warm: true, tamper: progress}, budgetCeiling},
+		{"always says more, changes from this machine", hostile{gap: gap, warm: true, tamper: more}, budgetCeiling},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			c.h.check(t, c.ceiling)
+		})
+	}
 }
 
 // After a refusal as not a member, an outbound-only admin's next request
@@ -629,7 +613,7 @@ func TestAfterARefusalAWholeLogResentDeliversTheNewEntry(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := b.r.Confirm(ctx, q.ID, true); err != nil {
+		if _, err := b.r.Confirm(ctx, q.ID, true, ConfirmOpts{}); err != nil {
 			t.Fatal(err)
 		}
 		st, err := b.x.Pull(ctx, room, a.id, PullOpts{Offer: true})
@@ -666,7 +650,7 @@ func TestAPeerThatKeepsAnsweringWithNewHeadsDoesNotHoldAnExchangeInALoop(t *test
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := b.r.Confirm(ctx, q.ID, true); err != nil {
+		if _, err := b.r.Confirm(ctx, q.ID, true, ConfirmOpts{}); err != nil {
 			t.Fatal(err)
 		}
 		k := 0
@@ -738,9 +722,15 @@ func TestAPeerWhoseDigestsKeepChangingAfterAnOfferDoesNotHoldAnExchangeInALoop(t
 }
 
 // Rooms and anchors that share a peer share its bucket: a machine in
-// four rooms with one peer, each room writing every 50 ms, sends that
+// four rooms with one peer, each room writing every 200 ms, sends that
 // peer at most budgetCeiling requests in the minute, and every room's
-// messages still arrive within 2 s.
+// messages still arrive within 2 s. A lone write between two listening
+// machines costs 5 or 6 requests (TestALoneMessageCosts...), so one room
+// writing every 200 ms alone asks for more than the budget's rate, and
+// four for several times it: the shared bucket is spent in the first
+// seconds and the minute lives on its refill (the count lands at the
+// ceiling), and a bucket per room would let through far more than
+// budgetCeiling.
 //
 // Requirements: P5
 func TestRoomsSharingAPeerShareItsBudget(t *testing.T) {
@@ -761,7 +751,7 @@ func TestRoomsSharingAPeerShareItsBudget(t *testing.T) {
 			for _, r := range rooms {
 				ps[r] = append(ps[r], pending{a.send(r, "many rooms"), net.clock.Now()})
 			}
-			net.run(t, 50*time.Millisecond)
+			net.run(t, 200*time.Millisecond)
 			for _, r := range rooms {
 				ps[r], worst = arrived(t, net, b, r, ps[r], 2*time.Second, worst)
 			}

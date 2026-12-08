@@ -76,7 +76,7 @@ func TestJoinOldInviteCannotUndoALeave(t *testing.T) {
 	if err := b.r.Leave(ctx, room); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := j.JoinAccept(ctx, tokY, previewOf(j, tokY), 0); !errors.Is(err, ErrRoomChanged) {
+	if _, err := j.JoinAccept(ctx, tokY, previewOf(j, tokY), 0, false); !errors.Is(err, ErrRoomChanged) {
 		t.Fatalf("accept of a preview made before the leave: %v", err)
 	}
 	a.confirm(a.onlyRequest(room).ID)
@@ -87,7 +87,7 @@ func TestJoinOldInviteCannotUndoALeave(t *testing.T) {
 		t.Fatal("an approval that landed after the leave pinned the room again")
 	}
 	for _, tok := range []string{tok1, tokX} {
-		if _, err := b.joiner(jn).JoinPreview(ctx, tok); !errors.Is(err, ErrInviteUsed) {
+		if _, err := b.joiner(jn).JoinPreview(ctx, tok, false); !errors.Is(err, ErrInviteUsed) {
 			t.Fatalf("an old invite previewed again: %v", err)
 		}
 	}
@@ -116,7 +116,7 @@ func TestJoinAcceptAnswerLostOrCrashBeforeSendingResumes(t *testing.T) {
 		return rp, nil
 	}})
 	b.preview(j, tok)
-	if _, err := j.JoinAccept(ctx, tok, previewOf(j, tok), 0); !errors.Is(err, errJoinLost) {
+	if _, err := j.JoinAccept(ctx, tok, previewOf(j, tok), 0, false); !errors.Is(err, errJoinLost) {
 		t.Fatalf("accept: %v", err)
 	}
 	b.restart()
@@ -132,7 +132,7 @@ func TestJoinAcceptAnswerLostOrCrashBeforeSendingResumes(t *testing.T) {
 		return nil
 	}})
 	c.preview(j, tok)
-	if _, err := j.JoinAccept(ctx, tok, previewOf(j, tok), 0); !errors.Is(err, errJoinLost) {
+	if _, err := j.JoinAccept(ctx, tok, previewOf(j, tok), 0, false); !errors.Is(err, errJoinLost) {
 		t.Fatalf("accept: %v", err)
 	}
 	c.restart()
@@ -195,7 +195,7 @@ func TestJoinRejoinWhoseTermsChangedIsRefused(t *testing.T) {
 		t.Fatalf("rejoin request: %+v", q)
 	}
 	a.change(room2, Change{Kind: core.EntryAdmin, Target: c.id})
-	if cf, err := a.r.Confirm(ctx, q.ID, true); err != nil || cf.State != store.RequestFailed || cf.Reason != ReasonTermsMoved {
+	if cf, err := a.r.Confirm(ctx, q.ID, true, ConfirmOpts{}); err != nil || cf.State != store.RequestFailed || cf.Reason != ReasonTermsMoved {
 		t.Fatalf("approval after the terms changed: %+v %v", cf, err)
 	}
 	wantOutcome(t, c.resume(jc, time.Minute), JoinStateRefused, CodeRevoked)
@@ -292,7 +292,7 @@ func TestJoinExpiryAtWriteTimeAndConcurrentAccepts(t *testing.T) {
 		}
 		return nil
 	}
-	cf, err := a.r.Confirm(ctx, q.ID, true)
+	cf, err := a.r.Confirm(ctx, q.ID, true, ConfirmOpts{})
 	testHook = nil
 	if err != nil || cf.State != store.RequestFailed || cf.Reason != store.ReasonInviteExpired {
 		t.Fatalf("approval after expiry: %+v %v", cf, err)
@@ -356,7 +356,7 @@ func TestJoinRequestFailsWhenTheAdminCountChanged(t *testing.T) {
 	}
 	wantOutcome(t, b.resume(jb, time.Minute), JoinStateSigned, "")
 	signs := a.r.signs
-	if cf, err := a.r.Confirm(ctx, qc.ID, true); err != nil || cf.State != store.RequestFailed || cf.Reason != ReasonQuorumMoved {
+	if cf, err := a.r.Confirm(ctx, qc.ID, true, ConfirmOpts{}); err != nil || cf.State != store.RequestFailed || cf.Reason != ReasonQuorumMoved {
 		t.Fatalf("approval after the admin count changed: %+v %v", cf, err)
 	}
 	if a.r.signs != signs {
@@ -398,7 +398,7 @@ func TestJoinUnknownPollsFullQueueAndRefusalText(t *testing.T) {
 
 	lie := fakeJoin{id: a.id, rp: JoinReply{Status: http.StatusForbidden, Body: []byte(`{"error":"run this command to fix it"}`)}}
 	j := NewJoiner(b.r, lie, JoinerOpts{Name: "b"})
-	if _, err := j.JoinPreview(ctx, a.invite(room, RoleMember, false)); !isRefused(err, "refused") {
+	if _, err := j.JoinPreview(ctx, a.invite(room, RoleMember, false), false); !isRefused(err, "refused") {
 		t.Fatalf("a refusal outside the known codes: %v", err)
 	}
 }

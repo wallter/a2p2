@@ -14,6 +14,7 @@ import (
 	"slices"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -96,9 +97,13 @@ type Rooms struct {
 	// shortDraw, if set (tests), draws short codes instead of m's
 	// randomness.
 	shortDraw func() string
-	// lmu guards learned, the keys given to LearnKey (tests and tools; no peer).
-	lmu     sync.Mutex
-	learned core.KeySet
+	// stateVer counts the changes to states (setState): a decision made
+	// on text built from them checks it has not moved (Surface.Confirm).
+	stateVer atomic.Uint64
+	// testKey, if set (tests only, under mu), is where keyFor looks last:
+	// the keys of machines a test admits without the join exchange. Nil in
+	// the binary: a key comes only from a log or an invite (D78).
+	testKey func(node string) *core.PublicKey
 	// mu serialises every change to membership, every decision on a
 	// request and every record placed through ReceiveRecord, so that what
 	// a room's machine decided and what the store holds never diverge.
@@ -602,32 +607,6 @@ func (r *Rooms) CreateRoom(ctx context.Context, label string) (string, error) {
 	return id, nil
 }
 
-// PinRoom starts holding the log of a room this machine is joining, from
-// its create entry as received (the join preview, step 4b), which is
-// pinned: any other create entry for the room is refused (C1). The room's
-// generation moves on, so nothing prepared under an earlier membership of
-// it applies. Entries then arrive through Receive. The join itself pins
-// through pinJoin, after the label checks of the joiner
-// (remoteLabelProblem); PinRoom does not run them, so tests can place a
-// room as an older version stored it.
-func (r *Rooms) PinRoom(ctx context.Context, createWire []byte) (string, error) {
-	e, err := core.ParseEntry(createWire)
-	if err != nil {
-		return "", userErr("bad create entry: %v", err)
-	}
-	if e.Fields().Kind != core.EntryCreate {
-		return "", userErr("not a create entry")
-	}
-	v, err := e.Verified(nil) // a create entry carries its own key
-	if err != nil {
-		return "", userErr("create entry: %s", CodeBadSignature)
-	}
-	if err := r.pin(ctx, v); err != nil {
-		return "", err
-	}
-	return v.Fields().Room, nil
-}
-
 // remoteLabelProblem says why label may not name a room this machine
 // starts to hold from another machine's create entry, or "". A room
 // from elsewhere may not read as this machine's local room (LabelKey
@@ -791,18 +770,6 @@ func (r *Rooms) Gen(room string) (int64, error) {
 	return rl.gen, nil
 }
 
-// CheckGen reports ErrStaleGeneration unless room is held and at
-// generation gen. The store repeats the check inside each write.
-func (r *Rooms) CheckGen(room string, gen int64) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	rl := r.rooms[room]
-	if rl == nil || rl.gen != gen {
-		return ErrStaleGeneration
-	}
-	return nil
-}
-
 // Leave stops carrying room (DESIGN section 7): its records, reading
 // state, log and requests are deleted here, and the room stays as a local
 // tombstone with a new generation, so a late response is not applied.
@@ -906,6 +873,7 @@ func (r *Rooms) setState(room string, st *members.State) {
 		r.states[room] = *st
 	}
 	r.current = currentMembers(r.states, r.m.ID)
+	r.stateVer.Add(1)
 }
 
 // publication is one room's count of membership publications (pubs).

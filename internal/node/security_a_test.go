@@ -165,7 +165,7 @@ func TestAFloodersWaitingEntriesAreRaisedAFewAtATimeAsThePersonDecides(t *testin
 	for _, q := range first {
 		seen[q.Seconds] = true
 	}
-	if _, err := c.r.Confirm(ctx, first[0].ID, false); err != nil {
+	if _, err := c.r.Confirm(ctx, first[0].ID, false, ConfirmOpts{}); err != nil {
 		t.Fatal(err)
 	}
 	next := c.requests(room)
@@ -437,7 +437,7 @@ func TestReplayAfterAReasonIsRewordedStillStarts(t *testing.T) {
 	}
 	// The room still changes as usual (b is gone for good: no catch-up).
 	q := a.propose(room, Change{Kind: core.EntryRemove, Target: b.id})
-	if c, err := a.r.ConfirmWith(ctx, q.ID, true, ConfirmOpts{NotCaughtUpOK: true}); err != nil || c.State != store.RequestApproved {
+	if c, err := a.r.Confirm(ctx, q.ID, true, ConfirmOpts{NotCaughtUpOK: true}); err != nil || c.State != store.RequestApproved {
 		t.Fatalf("remove b: %+v %v", c, err)
 	}
 	wantNodes(t, "members", a.state(room).Members, a.id)
@@ -781,7 +781,7 @@ func TestAFailedRaiseIsRetriedAtTheNextPull(t *testing.T) {
 	}
 	testHook = fail
 	t.Cleanup(func() { testHook = nil })
-	if _, err := c.r.Confirm(ctx, c.requests(room)[0].ID, false); err != nil {
+	if _, err := c.r.Confirm(ctx, c.requests(room)[0].ID, false, ConfirmOpts{}); err != nil {
 		t.Fatalf("the decline reports the raise's failure: %v", err)
 	}
 	testHook = nil
@@ -880,7 +880,7 @@ func TestAWriteToARoomSetAsideIsRefusedAndStoresNothing(t *testing.T) {
 	refused("replace", err)
 	_, err = a.m.Withdraw(ctx, bad, "alice", msg)
 	refused("withdraw", err)
-	_, err = a.m.Handled(ctx, bad, "alice", msg)
+	_, err = a.m.Handled(ctx, bad, "alice", msg, "")
 	refused("handled", err)
 	if n := len(a.records(bad)); n != before {
 		t.Fatalf("records in the room set aside: %d, was %d", n, before)

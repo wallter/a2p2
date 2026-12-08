@@ -27,14 +27,14 @@ func TestAShortIDPrefixResolvesWhereverAMessageIDIsTaken(t *testing.T) {
 	if es := e.read(alice); len(es) != 1 || es[0].ID != r.ID || es[0].Parent != q.ID {
 		t.Fatalf("reply to a short id: %+v, want parent %q", es, q.ID)
 	}
-	if _, err := e.s.Ack(ctx, bob, short); err != nil {
+	if _, err := e.s.Ack(ctx, bob, short, ""); err != nil {
 		t.Fatalf("ack by short id: %v", err)
 	}
-	th, err := e.s.ThreadAfter(ctx, alice, short, "")
+	th, err := e.s.Thread(ctx, alice, short, "")
 	if err != nil || len(th) != 2 || th[0].ID != q.ID {
 		t.Fatalf("thread by short id = %+v, %v", th, err)
 	}
-	if th, err = e.s.ThreadAfter(ctx, alice, short, ShortID(q.ID)); err != nil || len(th) != 1 || th[0].ID != r.ID {
+	if th, err = e.s.Thread(ctx, alice, short, ShortID(q.ID)); err != nil || len(th) != 1 || th[0].ID != r.ID {
 		t.Fatalf("thread after a short id = %+v, %v", th, err)
 	}
 	if older, err := e.s.History(ctx, "", "", ShortID(r.ID), 0); err != nil || len(older) != 1 || older[0].ID != q.ID {
@@ -54,7 +54,7 @@ func TestAShortIDPrefixResolvesWhereverAMessageIDIsTaken(t *testing.T) {
 	if _, err := e.s.Trace(ctx, q.ID); err != nil {
 		t.Fatalf("trace by full id: %v", err)
 	}
-	if _, err := e.s.Ack(ctx, bob, q.ID[:ShortIDLen-1]); !isUser(err) || !strings.Contains(err.Error(), "too short") {
+	if _, err := e.s.Ack(ctx, bob, q.ID[:ShortIDLen-1], ""); !isUser(err) || !strings.Contains(err.Error(), "too short") {
 		t.Fatalf("an 11-character prefix: %v", err)
 	}
 	if _, err := e.s.Trace(ctx, strings.Repeat("0", ShortIDLen)); !isUser(err) {
@@ -85,7 +85,7 @@ func TestAnAmbiguousIDPrefixIsRefusedWithoutNamingTheMessages(t *testing.T) {
 	if a == "" {
 		t.Fatal("no two ids share their first two characters")
 	}
-	_, err := e.s.Ack(ctx, bob, a[:2])
+	_, err := e.s.Ack(ctx, bob, a[:2], "")
 	if !isUser(err) || !strings.Contains(err.Error(), "more than one message") || strings.Contains(err.Error(), a[:3]) || strings.Contains(err.Error(), b[:3]) {
 		t.Fatalf("an ambiguous prefix: %v", err)
 	}
@@ -190,7 +190,7 @@ func TestAReplyShowsTheStartOfTheMessageItAnswers(t *testing.T) {
 	if _, err := e.s.Send(ctx, SendInput{Agent: alice, Text: "QUESTION: may I delete the logs?", Replaces: q1.ID}); err != nil {
 		t.Fatal(err)
 	}
-	th1, err := e.s.Thread(ctx, alice, q1.ID)
+	th1, err := e.s.Thread(ctx, alice, q1.ID, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +202,7 @@ func TestAReplyShowsTheStartOfTheMessageItAnswers(t *testing.T) {
 	if _, err := e.s.Send(ctx, SendInput{Agent: alice, Text: "", Replaces: q2.ID}); err != nil {
 		t.Fatal(err)
 	}
-	th, err := e.s.Thread(ctx, alice, q2.ID)
+	th, err := e.s.Thread(ctx, alice, q2.ID, "")
 	if err != nil {
 		t.Fatal(err)
 	}

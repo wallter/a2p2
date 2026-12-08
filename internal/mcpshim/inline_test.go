@@ -601,7 +601,7 @@ func TestUnderClaudeCodeAnEntryArrivingDuringALevelReadsWaitComesWhole(t *testin
 	// sleep to reach the daemon, the entry was then there at the first
 	// look, and that read is refused (too_large) as it should be, so the
 	// test failed without a bug. The daemon writes the level only after
-	// the first look, just before it waits (node.Surface.InboxPage), so
+	// the first look, just before it waits (node.Surface.Inbox), so
 	// the level showing in status proves the call has looked once and
 	// gone on to wait; an entry from then on takes the wait's path. The
 	// bound makes a broken build fail instead of hang.

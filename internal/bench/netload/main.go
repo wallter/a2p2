@@ -240,7 +240,7 @@ func join(admin, j *Node, room string) error {
 			}
 			tries++
 			// As a person who waits, then accepts the risk (AGENTS.md).
-			cf, err := call[localapi.ConfirmResp](admin.client(), "confirm", localapi.ConfirmReq{ID: q.ID, Approve: true, NotCaughtUpOK: tries > 3})
+			cf, err := call[localapi.ConfirmResp](admin.client(), "confirm", localapi.ConfirmReq{ID: q.ID, Text: q.Text, Approve: true, NotCaughtUpOK: tries > 3})
 			if err != nil {
 				return false, err
 			}
@@ -784,7 +784,7 @@ func sendFile() (any, error) {
 	}
 	out.Size = q.Files[0].Size
 	t1 := time.Now()
-	cf, err := call[localapi.ConfirmResp](from.client(), "confirm", localapi.ConfirmReq{ID: q.ID, Approve: true, Terms: q.Terms})
+	cf, err := call[localapi.ConfirmResp](from.client(), "confirm", localapi.ConfirmReq{ID: q.ID, Text: q.Text, Approve: true, Terms: q.Terms})
 	if err != nil {
 		return nil, err
 	}

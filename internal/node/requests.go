@@ -140,12 +140,6 @@ func (r *Rooms) Propose(ctx context.Context, room string, c Change) (store.Reque
 	return r.propose(ctx, room, c, false)
 }
 
-// proposeAny is Propose without the invite rule, for tests that admit
-// machines without running the join exchange. Nothing else calls it.
-func (r *Rooms) proposeAny(ctx context.Context, room string, c Change) (store.Request, error) {
-	return r.propose(ctx, room, c, true)
-}
-
 func (r *Rooms) propose(ctx context.Context, room string, c Change, admit bool) (store.Request, error) {
 	c, err := checkChange(c)
 	if err != nil {
@@ -276,18 +270,6 @@ func (r *Rooms) withDeadlines(ctx context.Context, qs []store.Request) ([]store.
 	return qs, nil
 }
 
-// Confirm is the person's decision on request id (P3). Declining records
-// it and signs nothing. Approving revalidates the request against the
-// room's current state: if it no longer applies (the target was added or
-// removed meanwhile, this machine is no longer an admin, the change it
-// would second has been decided) it fails with the reason and nothing is
-// signed or stored; otherwise the entry is signed and applied with the
-// approval in one transaction. Decisions are serialised: two approvals,
-// or an approval and a decline, sign at most once.
-func (r *Rooms) Confirm(ctx context.Context, id string, approve bool) (Confirmation, error) {
-	return r.ConfirmWith(ctx, id, approve, ConfirmOpts{})
-}
-
 // ReasonNotCaughtUp is why an approval that would sign was refused: this
 // machine has not caught up with the room's log since it started.
 const ReasonNotCaughtUp = "not_caught_up"
@@ -308,9 +290,10 @@ type ConfirmOpts struct {
 	// with the request.
 	NotCaughtUpOK bool
 	// Shown, when set, is the request's text as the person was shown it.
-	// An approval is refused, with nothing signed, unless the text built
-	// now, under the decision lock, is the same: the text names the
-	// room's members, and a pull may have changed them since.
+	// A decision, an approval or a decline, is refused, with nothing
+	// decided, unless the text built now, under the decision lock, is the
+	// same: the text names the room's members, and a pull may have
+	// changed them since. Surface.Confirm always sets it.
 	Shown string
 }
 
@@ -318,8 +301,16 @@ type ConfirmOpts struct {
 // the person was shown it (ConfirmOpts.Shown).
 const RequestChangedText = "the request changed since the page showed it; reload and decide again"
 
-// ConfirmWith is Confirm with the person's options.
-func (r *Rooms) ConfirmWith(ctx context.Context, id string, approve bool, o ConfirmOpts) (Confirmation, error) {
+// Confirm is the person's decision on request id (P3). Declining records
+// it and signs nothing. Approving revalidates the request against the
+// room's current state: if it no longer applies (the target was added or
+// removed meanwhile, this machine is no longer an admin, the change it
+// would second has been decided) it fails with the reason and nothing is
+// signed or stored; otherwise the entry is signed and applied with the
+// approval in one transaction. Decisions are serialised: two approvals,
+// or an approval and a decline, sign at most once. o holds the person's
+// options.
+func (r *Rooms) Confirm(ctx context.Context, id string, approve bool, o ConfirmOpts) (Confirmation, error) {
 	if r.files != nil {
 		// A send with files signs no log entry: decided outside mu. It is
 		// approved only through Files.ApproveSend, with the terms shown;
@@ -328,7 +319,7 @@ func (r *Rooms) ConfirmWith(ctx context.Context, id string, approve bool, o Conf
 			if approve && q.State == store.RequestPending {
 				return Confirmation{}, errSendNeedsTerms
 			}
-			return r.files.confirmSend(ctx, q, approve)
+			return r.files.confirmSend(ctx, q, approve, nil)
 		}
 	}
 	r.mu.Lock()
@@ -340,6 +331,11 @@ func (r *Rooms) ConfirmWith(ctx context.Context, id string, approve bool, o Conf
 	if err != nil {
 		return Confirmation{}, err
 	}
+	if o.Shown != "" && q.State != store.RequestPending {
+		// A surface's decision (Surface.Confirm) on a request decided
+		// since it was checked: not waiting, whatever was recorded.
+		return Confirmation{}, &UserError{errNotPendingText, ErrorAlreadyDone}
+	}
 	if q.State == store.RequestFailed {
 		// Already failed (its invite expired, or revalidation): what was recorded.
 		return Confirmation{ID: id, State: q.State, Reason: q.Reason}, nil
@@ -347,7 +343,7 @@ func (r *Rooms) ConfirmWith(ctx context.Context, id string, approve bool, o Conf
 	if q.State != store.RequestPending {
 		return Confirmation{}, &UserError{errNotPendingText, ErrorAlreadyDone}
 	}
-	if approve && o.Shown != "" && q.Kind != store.RequestSendFiles {
+	if o.Shown != "" && q.Kind != store.RequestSendFiles {
 		label := ""
 		if q.Room != "" {
 			lr, err := r.m.st.LogRoom(ctx, q.Room)

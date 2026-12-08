@@ -117,10 +117,10 @@ func TestProbeHistory(t *testing.T) {
 	}
 	r, _ := x.surf.Register(ctx, "bench", "reader", "/w")
 	t0 = time.Now()
-	v, err := x.surf.Inbox(ctx, r.ID, "", 0, 0)
+	v, err := x.surf.Inbox(ctx, r.ID, "", node.InboxOpts{})
 	t.Logf("empty inbox: %v (%d entries, %v)", time.Since(t0), len(v.Entries), err)
 	t0 = time.Now()
-	v, err = x.surf.Inbox(ctx, backlog.ID, "", 0, 0)
+	v, err = x.surf.Inbox(ctx, backlog.ID, "", node.InboxOpts{})
 	t.Logf("backlog inbox: %v (%d entries, %v)", time.Since(t0), len(v.Entries), err)
 }
 

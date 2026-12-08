@@ -128,7 +128,7 @@ func pairDaemonsWith(t *testing.T, room string, history bool, before func(a *net
 		t.Fatalf("requests = %+v", qs)
 	}
 	var cf localapi.ConfirmResp
-	a.call("confirm", localapi.ConfirmReq{ID: qs.Requests[i].ID, Approve: true}, &cf)
+	a.call("confirm", localapi.ConfirmReq{ID: qs.Requests[i].ID, Text: qs.Requests[i].Text, Approve: true}, &cf)
 	if cf.State != store.RequestApproved {
 		t.Fatalf("confirm = %+v", cf)
 	}

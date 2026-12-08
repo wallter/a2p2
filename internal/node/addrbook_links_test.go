@@ -356,11 +356,11 @@ func TestAnInviteCarriesTheMachinesLinkURLAndSeedBookGivesItAgainFromTheRecorded
 	if err != nil {
 		t.Fatal(err)
 	}
-	p0, err := cs.JoinPreview(ctx, token0.Token)
+	p0, err := cs.JoinPreview(ctx, token0.Token, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cs.JoinAccept(ctx, token0.Token, p0.ID, 0); err != nil {
+	if _, err := cs.JoinAccept(ctx, token0.Token, p0.ID, 0, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := cbook.LinkURLs(a.id); len(got) != 0 {
@@ -380,14 +380,14 @@ func TestAnInviteCarriesTheMachinesLinkURLAndSeedBookGivesItAgainFromTheRecorded
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := bs.JoinPreviewWith(ctx, token.Token, true)
+	p, err := bs.JoinPreview(ctx, token.Token, true)
 	if err != nil {
 		t.Fatalf("preview: %v", err)
 	}
 	if got := bbook.LinkURLs(a.id); len(got) != 0 {
 		t.Fatalf("a preview gave a link URL: %v", got)
 	}
-	if _, err := bs.JoinAcceptWith(ctx, token.Token, p.ID, 0, true); err != nil {
+	if _, err := bs.JoinAccept(ctx, token.Token, p.ID, 0, true); err != nil {
 		t.Fatal(err)
 	}
 	if got := bbook.LinkURLs(a.id); !slices.Equal(got, []string{linkA, linkB}) {
@@ -433,7 +433,7 @@ func TestEveryInviteASurfaceIssuesCanBePreviewed(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := bs.JoinPreview(ctx, inv.Token); err != nil {
+		if _, err := bs.JoinPreview(ctx, inv.Token, false); err != nil {
 			t.Fatalf("links %v: the token %q cannot be previewed: %v", links, inv.Token, err)
 		}
 	}
@@ -462,7 +462,7 @@ func TestAcceptanceWithAChangedLinkURLIsRefusedAndNothingIsRecorded(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := s.JoinPreviewWith(ctx, inv.Token, true)
+	p, err := s.JoinPreview(ctx, inv.Token, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -473,7 +473,7 @@ func TestAcceptanceWithAChangedLinkURLIsRefusedAndNothingIsRecorded(t *testing.T
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.JoinAcceptWith(ctx, changed, p.ID, 0, true); err == nil || !strings.Contains(err.Error(), "link addresses") {
+		if _, err := s.JoinAccept(ctx, changed, p.ID, 0, true); err == nil || !strings.Contains(err.Error(), "link addresses") {
 			t.Fatalf("%s link list: %v", name, err)
 		}
 		if js, _ := b.m.st.Joins(ctx, ""); len(js) != 0 {
@@ -485,10 +485,10 @@ func TestAcceptanceWithAChangedLinkURLIsRefusedAndNothingIsRecorded(t *testing.T
 	}
 	// Accepting without the agreement the preview was given is a change
 	// of the link list too.
-	if _, err := s.JoinAccept(ctx, inv.Token, p.ID, 0); err == nil || !strings.Contains(err.Error(), "link addresses") {
+	if _, err := s.JoinAccept(ctx, inv.Token, p.ID, 0, false); err == nil || !strings.Contains(err.Error(), "link addresses") {
 		t.Fatalf("accept without the agreement: %v", err)
 	}
-	if _, err := s.JoinAcceptWith(ctx, inv.Token, p.ID, 0, true); err != nil {
+	if _, err := s.JoinAccept(ctx, inv.Token, p.ID, 0, true); err != nil {
 		t.Fatal(err)
 	}
 	if got := book.LinkURLs(a.id); !slices.Equal(got, []string{linkA}) {
@@ -502,7 +502,7 @@ func TestAcceptanceWithAChangedLinkURLIsRefusedAndNothingIsRecorded(t *testing.T
 	}
 	tok.Links = []string{"https://evil.example"}
 	changed, _ := core.EncodeToken(tok)
-	if _, err := s2.JoinAcceptWith(ctx, changed, p.ID, 0, true); err == nil || !strings.Contains(err.Error(), "link addresses") {
+	if _, err := s2.JoinAccept(ctx, changed, p.ID, 0, true); err == nil || !strings.Contains(err.Error(), "link addresses") {
 		t.Fatalf("after a restart: %v", err)
 	}
 }

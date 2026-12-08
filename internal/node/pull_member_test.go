@@ -26,7 +26,7 @@ func change(t *testing.T, admin *snode, room string, c Change) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res, err := admin.r.Confirm(ctx, q.ID, true); err != nil || res.State != store.RequestApproved {
+	if res, err := admin.r.Confirm(ctx, q.ID, true, ConfirmOpts{}); err != nil || res.State != store.RequestApproved {
 		t.Fatalf("confirm %+v: %+v %v", c, res, err)
 	}
 }

@@ -23,6 +23,23 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   `core.NewShortCode`, `Record.FilesMalformed`, and the 0.1.0 peer skip in file
   fetches (`core.OldVersionLife`). `members` has one rule set.
 
+### Node (internal)
+
+- BREAKING: every decision on a request, an approval or a decline, through
+  the local API `confirm` as through the page, must carry the request's
+  text as it was shown (`text`); one without it is refused
+  `invalid_request`, one for a request that is not waiting (unknown, or
+  decided already) `not_found`, and declining a request whose text changed
+  is refused on every surface, as approving one was. The check is made once,
+  in the daemon's node layer, for every surface (D58). `a2p2 confirm` and the
+  page already sent the text.
+- Test-only back doors left the binary: a grant's key now comes only from
+  the room's log or the invite (no learned-key set), and the test-only
+  entry points of `Rooms` moved to test files.
+- One Go method per operation in `internal/node` (the short wrappers that
+  skipped options are gone). This one changes no wire format, local API
+  route or database.
+
 ### Added
 
 - Fork evidence in an author's record stream raises an alert (`a2p2 alerts`,

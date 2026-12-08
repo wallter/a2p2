@@ -105,7 +105,7 @@ func TestTwoDaemonsJoinWithAShortCodeThroughTheIntroducer(t *testing.T) {
 	if i < 0 || qs.Requests[i].ShortCode != inv.Code {
 		t.Fatalf("requests = %+v", qs)
 	}
-	cf := call[localapi.ConfirmResp](a, "confirm", localapi.ConfirmReq{ID: qs.Requests[i].ID, Approve: true})
+	cf := call[localapi.ConfirmResp](a, "confirm", localapi.ConfirmReq{ID: qs.Requests[i].ID, Text: qs.Requests[i].Text, Approve: true})
 	if cf.State != store.RequestApproved {
 		t.Fatalf("confirm = %+v", cf)
 	}

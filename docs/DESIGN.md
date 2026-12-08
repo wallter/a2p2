@@ -983,7 +983,7 @@ CLI and other local API callers none unless they ask. The tool reads a
 larger `max_bytes` as 32,000 and its result's `note` says so; the local
 API refuses one. The budget counts the
 whole result the model reads, envelope and `levels` included:
-`Surface.InboxPage` takes the caller's measure (the local API passes
+`Surface.Inbox` takes the caller's measure (the local API passes
 `localapi.ToolInboxSize`, the shim's own rendering of that result) and
 finds the longest prefix that fits (`node.FitPage`, in
 `InboxOpts.page`). Receipts are written for that page only, so Seen can
@@ -1440,9 +1440,12 @@ it carries was written by the admin who signed the first entry, shows
 the name the room records for the machine, and names other members with
 the name shown, compared without case, up to three by fingerprint and
 the rest counted; the page and `confirm` no longer say the machine chose
-it. Because the text depends on the room's members, the page's approval
-and `a2p2 confirm` carry the text they showed; the daemon refuses a
-decision when it changed and compares it again under the decision lock.
+it. Because the text depends on the room's members, every decision, an
+approval or a decline, from the page, `a2p2 confirm` or any local API
+client, carries the text it showed; the daemon (`Surface.Confirm`)
+refuses one without it, one for a request not waiting (decided already,
+or unknown), and one whose text changed, and compares the text again
+under the decision lock.
 The stored label and entries are not checked or changed: logs signed
 before keep loading. The alert that this machine may have been removed
 from a room, and the CLI's join preview, escape and isolate the room's
@@ -2190,8 +2193,10 @@ How a message carries files (requirement L1), added in 0.2.0. **[F1]** to
    escaped, and send back the terms digest they showed; an approval
    without it or with other terms is refused (`terms_changed`) and
    decides nothing. There is one way to approve a send with files
-   (`Files.ApproveSend`, with the terms); the general confirm path can
-   only decline one. For "everyone" the terms bind the set of members
+   (`Files.approveSend`, with the terms; `Surface.Confirm` also checks,
+   inside the transaction that publishes, that the members its text was
+   built from have not changed since it was shown); the general confirm
+   path can only decline one. For "everyone" the terms bind the set of members
    when the agent asked (a digest of their sorted keys) and show its
    size; an implicit reply's terms name the parent's author it goes to;
    a replacement's terms and display name the audience of the message

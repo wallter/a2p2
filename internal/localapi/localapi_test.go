@@ -220,7 +220,7 @@ func TestEveryLocalCallRoundTripsAndRefusesAUserError(t *testing.T) {
 		t.Fatalf("alerts = %+v", al)
 	}
 	userError(t, a.c, "alerts", WaitReq{WaitMS: 120001})
-	cf := call[ConfirmResp](t, a.c, "confirm", ConfirmReq{ID: qs.Requests[0].ID, Approve: true})
+	cf := call[ConfirmResp](t, a.c, "confirm", ConfirmReq{ID: qs.Requests[0].ID, Text: qs.Requests[0].Text, Approve: true})
 	if cf.State != store.RequestApproved || len(cf.Entries) == 0 {
 		t.Fatalf("confirm = %+v", cf)
 	}
@@ -288,7 +288,7 @@ func TestDeclinedJoinIsRefusedOnTheJoiner(t *testing.T) {
 	pv := call[PreviewResp](t, b.c, "room/join", JoinReq{Token: inv.Token})
 	call[AcceptResp](t, b.c, "room/join/accept", AcceptReq{Token: inv.Token, Preview: pv.Preview})
 	qs := call[RequestsResp](t, a.c, "requests", Empty{})
-	cf := call[ConfirmResp](t, a.c, "confirm", ConfirmReq{ID: qs.Requests[0].ID})
+	cf := call[ConfirmResp](t, a.c, "confirm", ConfirmReq{ID: qs.Requests[0].ID, Text: qs.Requests[0].Text})
 	if cf.State != store.RequestDeclined {
 		t.Fatalf("decline = %+v", cf)
 	}
@@ -311,7 +311,7 @@ func TestConfirmBeforeCatchingUpAnswersNotCaughtUpAndSignsOnlyWithTheOverride(t 
 	pv := call[PreviewResp](t, b.c, "room/join", JoinReq{Token: inv.Token})
 	call[AcceptResp](t, b.c, "room/join/accept", AcceptReq{Token: inv.Token, Preview: pv.Preview})
 	qs := call[RequestsResp](t, a.c, "requests", Empty{})
-	if cf := call[ConfirmResp](t, a.c, "confirm", ConfirmReq{ID: qs.Requests[0].ID, Approve: true}); cf.State != store.RequestApproved {
+	if cf := call[ConfirmResp](t, a.c, "confirm", ConfirmReq{ID: qs.Requests[0].ID, Text: qs.Requests[0].Text, Approve: true}); cf.State != store.RequestApproved {
 		t.Fatalf("admitting b: %+v", cf)
 	}
 
@@ -340,14 +340,15 @@ func TestConfirmBeforeCatchingUpAnswersNotCaughtUpAndSignsOnlyWithTheOverride(t 
 	c := NewClient(filepath.Join(dir, "s"))
 
 	ch := call[ChangeResp](t, c, "room/remove", MemberReq{Room: room.ID, Node: b.id})
-	cf := call[ConfirmResp](t, c, "confirm", ConfirmReq{ID: ch.Request, Approve: true})
+	text := shownText(t, c, ch.Request)
+	cf := call[ConfirmResp](t, c, "confirm", ConfirmReq{ID: ch.Request, Approve: true, Text: text})
 	if cf.State != store.RequestFailed || cf.Reason != node.ReasonNotCaughtUp || len(cf.Entries) != 0 {
 		t.Fatalf("first approval = %+v", cf)
 	}
 	if q, err := a.st.GetRequest(ctx, ch.Request); err != nil || q.State != store.RequestPending {
 		t.Fatalf("after the first approval: %+v %v, want pending", q, err)
 	}
-	cf = call[ConfirmResp](t, c, "confirm", ConfirmReq{ID: ch.Request, Approve: true, NotCaughtUpOK: true})
+	cf = call[ConfirmResp](t, c, "confirm", ConfirmReq{ID: ch.Request, Approve: true, NotCaughtUpOK: true, Text: text})
 	if cf.State != store.RequestApproved || len(cf.Entries) == 0 {
 		t.Fatalf("second approval = %+v", cf)
 	}

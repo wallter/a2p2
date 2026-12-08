@@ -29,29 +29,29 @@ func TestSurfaceAckRefusalsSayWhyAndTheRuleIsUnchanged(t *testing.T) {
 		{bob, direct.ID, "read it first"},
 		{bob, asked.ID, "read it first"},
 	} {
-		_, err := e.s.Ack(ctx, c.agent, c.id)
+		_, err := e.s.Ack(ctx, c.agent, c.id, "")
 		if !isUser(err) || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s acks %s: %v, want %q", c.agent, c.id, err, c.want)
 		}
 	}
 	// A thread read showed bob the text: it counts (D-reading).
-	if _, err := e.s.Thread(ctx, bob, direct.ID); err != nil {
+	if _, err := e.s.Thread(ctx, bob, direct.ID, ""); err != nil {
 		t.Fatal(err)
 	}
-	h, err := e.s.Ack(ctx, bob, direct.ID)
+	h, err := e.s.Ack(ctx, bob, direct.ID, "")
 	if err != nil {
 		t.Fatalf("after a thread read: %v", err)
 	}
 	e.read(bob)
-	if _, err := e.s.Ack(ctx, bob, asked.ID); err != nil {
+	if _, err := e.s.Ack(ctx, bob, asked.ID, ""); err != nil {
 		t.Fatalf("a post that asked, once shown: %v", err)
 	}
 	// A second report by the same agent succeeds and names the first.
-	if again, err := e.s.Ack(ctx, bob, direct.ID); err != nil || !again.Already || again.ID != h.ID {
+	if again, err := e.s.Ack(ctx, bob, direct.ID, ""); err != nil || !again.Already || again.ID != h.ID {
 		t.Fatalf("second ack: %+v %v", again, err)
 	}
 	// The machine-level refusals still count as ErrNotAllowed.
-	if _, err := e.s.m.Handled(ctx, e.s.LocalRoom(), "alice", asked.ID); !errors.Is(err, ErrNotAllowed) {
+	if _, err := e.s.m.Handled(ctx, e.s.LocalRoom(), "alice", asked.ID, ""); !errors.Is(err, ErrNotAllowed) {
 		t.Fatalf("machine refusal: %v", err)
 	}
 }
@@ -134,7 +134,7 @@ func TestSurfaceThreadReplyAddresseesAreCappedWithTheParentsAuthorKept(t *testin
 	if len(r.To) != core.MaxTo || r.ToOmitted != 4 { // 35 writers and the lead, less 32
 		t.Fatalf("%d addressed, %d left out", len(r.To), r.ToOmitted)
 	}
-	if !slices.ContainsFunc(r.To, func(a core.Addressee) bool { return AgentID(a) == e.s.agentID("w00", e.s.Node()) }) {
+	if !slices.ContainsFunc(r.To, func(a core.Addressee) bool { return AgentID(a) == e.s.agentID("w00", e.s.m.ID) }) {
 		t.Fatalf("the parent's author is not addressed: %+v", r.To)
 	}
 	if slices.ContainsFunc(r.To, func(a core.Addressee) bool { return AgentID(a) == me }) {

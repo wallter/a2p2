@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"testing"
@@ -205,8 +206,8 @@ func TestARoomThatMayHaveRemovedThisMachineIsAlertedWithItsLabelEscaped(t *testi
 // F45: the members a request's text names can change between the page
 // showing it and the person's approval. An approval carrying the text
 // shown is compared again under the decision lock: after another machine
-// named like the target joins, the old text is refused and nothing is
-// signed; the new text is approved.
+// named like the target joins, the old text is refused, for an approval
+// and a decline, and nothing is decided; the new text is approved.
 func TestAnApprovalOfARequestWhoseTextChangedSinceItWasShownIsRefused(t *testing.T) {
 	ctx := context.Background()
 	attacker, victim, _, room, q := hostileRoom(t, "ops", "")
@@ -228,15 +229,26 @@ func TestAnApprovalOfARequestWhoseTextChangedSinceItWasShownIsRefused(t *testing
 	if now == shown || !strings.Contains(now, "machine "+Fingerprint(other.id)+" in the room has this name too") {
 		t.Fatalf("text after the join %q (before %q)", now, shown)
 	}
-	if _, err := victim.r.ConfirmWith(ctx, q.ID, true, ConfirmOpts{Shown: shown}); err == nil || err.Error() != RequestChangedText {
-		t.Fatalf("approval with the old text: %v", err)
+	for _, approve := range []bool{true, false} {
+		if _, err := victim.r.Confirm(ctx, q.ID, approve, ConfirmOpts{Shown: shown}); err == nil || err.Error() != RequestChangedText {
+			t.Fatalf("approve %v with the old text: %v", approve, err)
+		}
 	}
 	if got, err := victim.st.GetRequest(ctx, q.ID); err != nil || got.State != store.RequestPending {
 		t.Fatalf("request after the refused approval: %+v %v", got, err)
 	}
-	c, err := victim.r.ConfirmWith(ctx, q.ID, true, ConfirmOpts{Shown: now})
+	c, err := victim.r.Confirm(ctx, q.ID, true, ConfirmOpts{Shown: now})
 	if err != nil || c.State == store.RequestPending || c.State == store.RequestFailed {
 		t.Fatalf("approval with the text shown now: %+v %v", c, err)
+	}
+	// A surface's decision that lost the race to this one, checked waiting
+	// before it was decided, decides nothing and reports nothing recorded:
+	// Surface.Confirm turns it into not_found.
+	for _, approve := range []bool{true, false} {
+		var ue *UserError
+		if _, err := victim.r.Confirm(ctx, q.ID, approve, ConfirmOpts{Shown: now}); !errors.As(err, &ue) || ue.Code != ErrorAlreadyDone {
+			t.Fatalf("approve %v after the decision: %v", approve, err)
+		}
 	}
 }
 
@@ -255,5 +267,38 @@ func TestTheSameNameNoteIsBoundedAndCoversTheRecordedName(t *testing.T) {
 	if len(text) > 1024 || !strings.Contains(text, `recorded in the room as "`+Isolate("helper")+`"`) ||
 		!strings.Contains(text, " and 4997 more in the room have this name too") {
 		t.Errorf("request text, %d bytes: %q", len(text), text)
+	}
+}
+
+// Ruling 5 review: a request another decision takes after a surface
+// found it waiting, and before its own decision, is not decided twice:
+// the second surface's approval or decline is not_found, and the first
+// decision stands.
+func TestADecisionThatLosesARaceToAnotherIsNotFound(t *testing.T) {
+	ctx := context.Background()
+	for _, approve := range []bool{true, false} {
+		_, victim, _, room, q := hostileRoom(t, "ops", "")
+		info, err := victim.r.Info(ctx, room)
+		if err != nil {
+			t.Fatal(err)
+		}
+		shown := requestText(q, "ops", info.Members)
+		testHook = func(point string) error {
+			if point == "confirm:checked" { // another surface declines first
+				if _, err := victim.r.Confirm(ctx, q.ID, false, ConfirmOpts{Shown: shown}); err != nil {
+					t.Errorf("the first decision: %v", err)
+				}
+			}
+			return nil
+		}
+		_, err = (&Surface{m: victim.m, r: victim.r}).Confirm(ctx, q.ID, approve, false, "", shown)
+		testHook = nil
+		var ue *UserError
+		if !errors.As(err, &ue) || ue.Code != ErrorNotFound {
+			t.Fatalf("approve %v after another decision: %v", approve, err)
+		}
+		if got, err := victim.st.GetRequest(ctx, q.ID); err != nil || got.State != store.RequestDeclined {
+			t.Fatalf("approve %v: %+v %v, want the first decision", approve, got, err)
+		}
 	}
 }

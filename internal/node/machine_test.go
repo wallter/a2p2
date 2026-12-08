@@ -303,28 +303,28 @@ func TestHandledOnlyByAnAddresseeAfterItWasShownTheText(t *testing.T) {
 	plain := r.send("alice", Draft{})
 	asked := r.send("alice", Draft{AskHandled: true})
 
-	if _, err := r.m.Handled(ctx, mRoom, "bob", direct); !errors.Is(err, ErrNotAllowed) {
+	if _, err := r.m.Handled(ctx, mRoom, "bob", direct, ""); !errors.Is(err, ErrNotAllowed) {
 		t.Fatalf("before shown: %v", err)
 	}
-	if _, err := r.m.Handled(ctx, mRoom, "carol", asked); !errors.Is(err, ErrNotAllowed) {
+	if _, err := r.m.Handled(ctx, mRoom, "carol", asked, ""); !errors.Is(err, ErrNotAllowed) {
 		t.Fatalf("carol before shown: %v", err)
 	}
 	shown := r.inbox("bob")
 	r.seen("bob", shown)
 	r.read("carol")
-	h1, err := r.m.Handled(ctx, mRoom, "bob", direct)
+	h1, err := r.m.Handled(ctx, mRoom, "bob", direct, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h2, err := r.m.Handled(ctx, mRoom, "bob", direct); err != nil || h2.ID != h1.ID {
+	if h2, err := r.m.Handled(ctx, mRoom, "bob", direct, ""); err != nil || h2.ID != h1.ID {
 		t.Fatalf("second report %v %v", h2, err)
 	}
 	for _, c := range []struct{ agent, id string }{{"carol", direct}, {"carol", plain}, {"alice", asked}} {
-		if _, err := r.m.Handled(ctx, mRoom, c.agent, c.id); !errors.Is(err, ErrNotAllowed) {
+		if _, err := r.m.Handled(ctx, mRoom, c.agent, c.id, ""); !errors.Is(err, ErrNotAllowed) {
 			t.Fatalf("%s on %s: %v", c.agent, c.id, err)
 		}
 	}
-	if _, err := r.m.Handled(ctx, mRoom, "carol", asked); err != nil {
+	if _, err := r.m.Handled(ctx, mRoom, "carol", asked, ""); err != nil {
 		t.Fatal(err)
 	}
 	if e := r.record(h1.ID).Effect; e != store.EffectOK {
@@ -495,14 +495,14 @@ func TestSeenRefusesEntriesInboxWouldNotShowAndHandledStaysTiedToShownText(t *te
 			t.Fatalf("carol %+v: %+v %v", rd, res, err)
 		}
 	}
-	if _, err := r.m.Handled(ctx, mRoom, "carol", m); !errors.Is(err, ErrNotAllowed) {
+	if _, err := r.m.Handled(ctx, mRoom, "carol", m, ""); !errors.Is(err, ErrNotAllowed) {
 		t.Fatalf("carol handled: %v", err)
 	}
 	res, err := r.m.Seen(ctx, mRoom, "bob", []store.Read{{Key: m, Version: m}})
 	if err != nil || res[0].Confirmed || res[0].Reason != SeenNotShown {
 		t.Fatalf("bob before a listing: %+v %v", res, err)
 	}
-	if _, err := r.m.Handled(ctx, mRoom, "bob", m); !errors.Is(err, ErrNotAllowed) {
+	if _, err := r.m.Handled(ctx, mRoom, "bob", m, ""); !errors.Is(err, ErrNotAllowed) {
 		t.Fatalf("bob handled before a listing: %v", err)
 	}
 	r.inbox("bob")
@@ -510,7 +510,7 @@ func TestSeenRefusesEntriesInboxWouldNotShowAndHandledStaysTiedToShownText(t *te
 	if err != nil || res[0].Confirmed || res[0].Reason != SeenNotShown || !res[1].Confirmed {
 		t.Fatalf("bob: %+v %v", res, err)
 	}
-	if _, err := r.m.Handled(ctx, mRoom, "bob", m); err != nil {
+	if _, err := r.m.Handled(ctx, mRoom, "bob", m, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.m.Seen(ctx, mRoom, "nobody", nil); !errors.Is(err, ErrUnknownAgent) {

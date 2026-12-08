@@ -608,7 +608,7 @@ func (h *harness) do(o op, variant int) {
 			sent, ierr = s.m.Withdraw(ctx, diffRoom, o.agent, iid)
 		case opHandled:
 			rid, merr = h.w.Handle(o.machine, o.agent, mid)
-			sent, ierr = s.m.Handled(ctx, diffRoom, o.agent, iid)
+			sent, ierr = s.m.Handled(ctx, diffRoom, o.agent, iid, "")
 		}
 		h.wrote(o.machine, rid, merr, sent, ierr)
 	case opShow:
@@ -736,14 +736,14 @@ func (h *harness) seen(o op) {
 }
 
 // page is an inbox read cut short by its byte budget on both sides
-// (Surface.InboxPage): the whole inbox is compared, only its first o.n
+// (Surface.Inbox): the whole inbox is compared, only its first o.n
 // entries are listed, so only they get receipts, and they are confirmed.
 // What the page left out stays unread with no receipt, as if never listed.
 func (h *harness) page(o op) {
 	h.t.Helper()
 	mv, iv := h.inbox(o.machine, o.agent)
 	// The cut is the production one (InboxOpts.page, which
-	// Surface.InboxPage applies to its look), then Showed as InboxPage
+	// Surface.Inbox applies to its look), then Showed as Inbox
 	// calls it. A Surface over these machines is not used: it would make
 	// a local room and draw epochs, which the model does not.
 	opts := InboxOpts{Limit: 3, MaxBytes: pageBudget(o.n), Size: pageSize}

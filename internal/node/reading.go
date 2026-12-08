@@ -145,7 +145,7 @@ const (
 type InboxView struct {
 	Entries []Entry
 	Waiting []Wait
-	// More (Surface.InboxPage): the entries the inbox holds now that this
+	// More (Surface.Inbox): the entries the inbox holds now that this
 	// read left out, by its limit or its byte budget. They stay unread,
 	// with no receipt.
 	More int

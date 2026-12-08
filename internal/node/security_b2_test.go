@@ -121,7 +121,7 @@ func TestAnInvitesAddressesAreDialledAsGivenOnlyOnceTheJoinIsAccepted(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := s.JoinPreview(ctx, token)
+	p, err := s.JoinPreview(ctx, token, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +131,7 @@ func TestAnInvitesAddressesAreDialledAsGivenOnlyOnceTheJoinIsAccepted(t *testing
 	if given, _ := book.Rule(a.id, addrOf(a)); given {
 		t.Fatal("a preview marked the invite's address as given")
 	}
-	if _, err := s.JoinAccept(ctx, token, p.ID, 0); err != nil {
+	if _, err := s.JoinAccept(ctx, token, p.ID, 0, false); err != nil {
 		t.Fatal(err)
 	}
 	if given, why := book.Rule(a.id, addrOf(a)); !given || why != "" {

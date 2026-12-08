@@ -50,7 +50,7 @@ func TestAnExchangeWhoseAdvertisedHeadsAreNotAcceptedDoesNotUnlockSigning(t *tes
 		t.Fatalf("the withheld exchange: %v", err)
 	}
 	signs := a.r.signs
-	if _, err := a.r.Confirm(context.Background(), q.ID, true); !notCaughtUp(err) || a.r.signs != signs {
+	if _, err := a.r.Confirm(context.Background(), q.ID, true, ConfirmOpts{}); !notCaughtUp(err) || a.r.signs != signs {
 		t.Fatalf("after an exchange that withheld the log: %v, signed %d", err, a.r.signs-signs)
 	}
 	net.tamper = nil
@@ -70,7 +70,7 @@ func TestReceiveAloneNeverUnlocksSigning(t *testing.T) {
 	if _, err := a.r.Receive(context.Background(), room, 0, ws...); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.r.Confirm(context.Background(), q.ID, true); !notCaughtUp(err) {
+	if _, err := a.r.Confirm(context.Background(), q.ID, true, ConfirmOpts{}); !notCaughtUp(err) {
 		t.Fatalf("after Receive: %v", err)
 	}
 }
@@ -111,13 +111,13 @@ func TestAJoinUnlocksSigningOnlyWhenItCompletes(t *testing.T) {
 func TestConfirmBeforeCatchingUpNeedsTheExplicitOverrideAndRecordsIt(t *testing.T) {
 	a, _, _, room, q := restoredAdmin(t)
 	ctx := context.Background()
-	if _, err := a.r.Confirm(ctx, q.ID, true); !notCaughtUp(err) {
+	if _, err := a.r.Confirm(ctx, q.ID, true, ConfirmOpts{}); !notCaughtUp(err) {
 		t.Fatalf("without the override: %v", err)
 	}
 	if got, _ := a.st.GetRequest(ctx, q.ID); got.State != store.RequestPending {
 		t.Fatalf("the refused request is %s, want pending", got.State)
 	}
-	cf, err := a.r.ConfirmWith(ctx, q.ID, true, ConfirmOpts{NotCaughtUpOK: true})
+	cf, err := a.r.Confirm(ctx, q.ID, true, ConfirmOpts{NotCaughtUpOK: true})
 	if err != nil || cf.State != store.RequestApproved {
 		t.Fatalf("with the override: %+v %v", cf, err)
 	}
@@ -148,7 +148,7 @@ func TestARejoinApprovalIsNotGatedOnCatchingUp(t *testing.T) {
 	if len(qs) != 1 || qs[0].Action != ActionRejoin {
 		t.Fatalf("requests: %+v", qs)
 	}
-	if cf, err := a.r.Confirm(context.Background(), qs[0].ID, true); err != nil || cf.State != store.RequestApproved {
+	if cf, err := a.r.Confirm(context.Background(), qs[0].ID, true, ConfirmOpts{}); err != nil || cf.State != store.RequestApproved {
 		t.Fatalf("rejoin approval: %+v %v", cf, err)
 	}
 }

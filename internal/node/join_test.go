@@ -104,7 +104,7 @@ func (n *lnode) invite(room, role string, history bool) string {
 
 func (n *lnode) preview(j *Joiner, token string) Preview {
 	n.t.Helper()
-	p, err := j.JoinPreview(context.Background(), token)
+	p, err := j.JoinPreview(context.Background(), token, false)
 	if err != nil {
 		n.t.Fatalf("%s preview: %v", n.name, err)
 	}
@@ -134,7 +134,7 @@ func previewOf(j *Joiner, token string) string {
 
 func (n *lnode) accept(j *Joiner, token string, wait time.Duration) JoinOutcome {
 	n.t.Helper()
-	o, err := j.JoinAccept(context.Background(), token, previewOf(j, token), wait)
+	o, err := j.JoinAccept(context.Background(), token, previewOf(j, token), wait, false)
 	if err != nil {
 		n.t.Fatalf("%s accept: %v", n.name, err)
 	}
@@ -279,14 +279,14 @@ func TestJoinDeclinedByTheAdminsPersonIsRefusedOnTheJoiner(t *testing.T) {
 	j := b.joiner(jn)
 	b.preview(j, tok)
 	b.accept(j, tok, 0)
-	if _, err := a.r.Confirm(context.Background(), a.onlyRequest(room).ID, false); err != nil {
+	if _, err := a.r.Confirm(context.Background(), a.onlyRequest(room).ID, false, ConfirmOpts{}); err != nil {
 		t.Fatal(err)
 	}
 	wantOutcome(t, b.resume(j, time.Minute), JoinStateRefused, CodeDeclined)
 	if a.r.signs != 0 || b.r.rooms[room] != nil {
 		t.Fatal("a declined join signed or pinned something")
 	}
-	if _, err := b.joiner(jn).JoinPreview(context.Background(), tok); !errors.Is(err, ErrInviteUsed) {
+	if _, err := b.joiner(jn).JoinPreview(context.Background(), tok, false); !errors.Is(err, ErrInviteUsed) {
 		t.Fatalf("preview after decline: %v", err)
 	}
 }
@@ -315,11 +315,11 @@ func TestJoinExpiresBeforeSigning(t *testing.T) {
 	b.accept(j, tok, 0)
 	q := a.onlyRequest(room)
 	*clock = clock.Add(JoinInviteTTL)
-	c2, err := a.r.Confirm(context.Background(), q.ID, true)
+	c2, err := a.r.Confirm(context.Background(), q.ID, true, ConfirmOpts{})
 	if err != nil || c2.State != store.RequestFailed || c2.Reason != store.ReasonInviteExpired {
 		t.Fatalf("confirm after expiry: %+v %v", c2, err)
 	}
-	if _, err := c.joiner(jn).JoinPreview(context.Background(), late); !isRefused(err, CodeExpired) {
+	if _, err := c.joiner(jn).JoinPreview(context.Background(), late, false); !isRefused(err, CodeExpired) {
 		t.Fatalf("unopened invite after expiry: %v", err)
 	}
 	if qs, _ := a.r.Requests(context.Background()); len(qs) != 0 {
@@ -354,13 +354,13 @@ func TestJoinSecretPresentedByASecondKeyIsRefused(t *testing.T) {
 	tok := a.invite(room, RoleMember, false)
 	jb, jc := b.joiner(jn), c.joiner(jn)
 	b.preview(jb, tok)
-	if _, err := jc.JoinPreview(context.Background(), tok); !isRefused(err, CodeBadSecret) {
+	if _, err := jc.JoinPreview(context.Background(), tok, false); !isRefused(err, CodeBadSecret) {
 		t.Fatalf("second key: %v", err)
 	}
 	b.accept(jb, tok, 0)
 	a.confirm(a.onlyRequest(room).ID)
 	wantOutcome(t, b.resume(jb, time.Minute), JoinStateSigned, "")
-	if _, err := jc.JoinPreview(context.Background(), tok); !isRefused(err, CodeBadSecret) {
+	if _, err := jc.JoinPreview(context.Background(), tok, false); !isRefused(err, CodeBadSecret) {
 		t.Fatalf("second key after signing: %v", err)
 	}
 	// Nor can it poll by the invite's hash.
@@ -457,7 +457,7 @@ func TestJoinWrongServerKeyStopsTheJoinerBeforeTheSecretLeaves(t *testing.T) {
 	jn.serveAt(addrOf(a), m) // another machine answers at the invite's address
 	room := a.create("team")
 	tok := a.invite(room, "", false)
-	_, err := b.joiner(jn).JoinPreview(context.Background(), tok)
+	_, err := b.joiner(jn).JoinPreview(context.Background(), tok, false)
 	if !errors.Is(err, ErrWrongKey) {
 		t.Fatalf("got %v, want wrong_key", err)
 	}
@@ -485,7 +485,7 @@ func TestJoinRestartOfEitherSideInEveryStateResumes(t *testing.T) {
 	b.preview(j, tok)
 	b.restart() // the secret was only in memory: the person previews again
 	j = b.joiner(jn)
-	if _, err := j.JoinAccept(context.Background(), tok, previewOf(j, tok), 0); err == nil {
+	if _, err := j.JoinAccept(context.Background(), tok, previewOf(j, tok), 0, false); err == nil {
 		t.Fatal("accepted without a preview in this run")
 	}
 	b.preview(j, tok)
@@ -785,7 +785,7 @@ func TestJoinWhoseRequestFailsRevalidationIsRevoked(t *testing.T) {
 	q := a.onlyRequest(room)
 	a.change(room, Change{Kind: core.EntryAdd, Target: b.id, Name: "b"})
 	signs := a.r.signs
-	c, err := a.r.Confirm(context.Background(), q.ID, true)
+	c, err := a.r.Confirm(context.Background(), q.ID, true, ConfirmOpts{})
 	if err != nil || c.State != store.RequestFailed {
 		t.Fatalf("confirm: %+v %v", c, err)
 	}

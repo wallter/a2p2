@@ -406,7 +406,7 @@ func (h *harness) change(c Change) {
 	if err != nil {
 		h.fail("propose %+v: %v", c, err)
 	}
-	cf, err := r.Confirm(context.Background(), q.ID, true)
+	cf, err := r.Confirm(context.Background(), q.ID, true, ConfirmOpts{})
 	if err != nil || cf.State != store.RequestApproved {
 		h.fail("confirm: %+v %v", cf, err)
 	}
