@@ -51,7 +51,6 @@ notice (unverified whether hooks fire under `codex exec` at all). The agent
 must call `inbox` itself, which is true of every harness.
 
 ## Check it
-
 Ask `codex exec ... </dev/null` to call `whoami`, then `inbox {"peek":true}`.
 A refusal naming approval is gate 1; one from the shell is gate 2. For gate 3
 leave a message unread first: an empty inbox gives no notice either way.
