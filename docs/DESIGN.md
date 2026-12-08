@@ -859,7 +859,15 @@ daemon stopped while waiting; run the command again"), never as an internal
 error (`TestAWaitCutShortByTheDaemonStoppingSaysSoAndCanBeRepeated`). A flag a
 command does not have is answered by one line naming it and pointing to
 `a2p2 NAME -h`, not by Go's list of every flag
-(`TestAnUnknownFlagIsAnsweredInOneLineNamingIt`).
+(`TestAnUnknownFlagIsAnsweredInOneLineNamingIt`); `-h` lists the flags of the
+command and succeeds (`TestHelpOnASubcommandSucceedsAfterListingItsFlags`).
+Once input has ended every prompt is refused without reading, since a
+terminal reads again after its end-of-file character
+(`TestASecondPromptAfterInputEndedIsRefusedWithoutReading`). A pull refused as
+not a member is logged at INFO, once an hour per machine
+(`TestARefusedNonMemberIsLoggedAtInfoOncePerHourPerPeer`). An agent shown a
+message before its file list arrived may fetch once the list is held
+(`TestAnAgentShownAMessageBeforeItsFileListArrivedMayFetchOnceItIsHeld`).
 An agent registered before this rule existed keeps its cursors as they
 were.
 

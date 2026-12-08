@@ -390,3 +390,18 @@ func (r *ttyEOF) Read(p []byte) (int, error) {
 	}
 	select {}
 }
+
+// -h on a subcommand prints that command's flags and succeeds, with no
+// "usage" error after them.
+func TestHelpOnASubcommandSucceedsAfterListingItsFlags(t *testing.T) {
+	for _, args := range [][]string{{"invite", "-h"}, {"-h"}} {
+		for _, name := range []string{"room", "net", "history"} {
+			if name != "room" && args[0] == "invite" {
+				continue
+			}
+			if err := run(context.Background(), name, args); err != nil {
+				t.Errorf("%s %v: %v", name, args, err)
+			}
+		}
+	}
+}

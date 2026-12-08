@@ -105,6 +105,7 @@ Rows marked "model" include tests of the rules in `internal/members` or
 | Fault | What happens | Test |
 |---|---|---|
 | The daemon stops or restarts while an agent waits in `inbox` or `alerts` | The wait is answered 503 `unavailable` saying the daemon stopped and to run the command again, not "internal error: context canceled" | `TestAWaitCutShortByTheDaemonStoppingSaysSoAndCanBeRepeated` |
+| A message is read before its file list arrives, then the list arrives | The agent fetches the file with no second read | `TestAnAgentShownAMessageBeforeItsFileListArrivedMayFetchOnceItIsHeld` |
 | Lost response | The retry gives one copy in order | `TestRealExchangeAgreesWithTheDeliveryModelOnEveryShortSchedule`, model `TestLostReplyRetryAndRestartsGiveOneCopyInOrder` |
 | A record or log entry whose signature has one good half and one bad half (ML-DSA-87 good and P-384 bad, or the reverse) | Refused `bad_signature`: both halves are always computed and checked | `TestARecordWithAGoodMLDSAHalfAndABadP384HalfIsRefused`, `TestARecordWithABadMLDSAHalfAndAGoodP384HalfIsRefused` |
 | A peer's TLS handshake negotiates a group other than SecP384r1MLKEM1024 (X25519 only, as client or as server), or TLS 1.2 | No handshake; `checkLink` refuses it again on both sides | `TestAPeerOfferingOnlyX25519IsRefused`, `TestTheLinkNegotiatesAES256AndTheHybridKEM` |

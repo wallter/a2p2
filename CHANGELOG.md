@@ -95,6 +95,18 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **A prompt after the input ended is refused, not waited on.** On a
+  terminal, a second prompt (the "not caught up" warning after a first
+  "yes") waited for more input after the end-of-file character. Once input
+  has ended, every later prompt counts as a refusal.
+- **A refused pull from a machine that is not a member is logged.** One
+  INFO line per machine per hour ("pull refused: not a member of any room
+  held here", with the short id), so that a removal can be confirmed from
+  the log.
+- **`-h` on a subcommand** (`a2p2 room invite -h`, `a2p2 net on -h`) lists
+  that command's flags and exits successfully, with no "usage" line after.
+- A file shown as pending (`files_pending`) can be fetched once its list
+  arrives, without reading the message again; a test now pins it.
 - **A wait cut short by the daemon stopping says so.** `a2p2 inbox --wait`
   (and `alerts`, and the MCP tools) used to print "internal error: context
   canceled" when the daemon stopped or restarted. They now say "the a2p2

@@ -203,6 +203,7 @@ type cmd struct {
 	home   string
 	cl     *localapi.Client
 	flags  flagSink
+	help   bool   // -h was asked for: the flags are printed and that is the answer
 	sub    string // the subcommand whose flags were being read, for its -h line
 }
 
@@ -237,6 +238,7 @@ func newCmd(ctx context.Context, name string) *cmd {
 	c.fs.SetOutput(&c.flags)
 	c.fs.Usage = func() { // only -h reaches here without a message to give
 		if c.flags.msg == "" {
+			c.help = true
 			c.fs.SetOutput(os.Stderr)
 			fmt.Fprintf(os.Stderr, "Usage of %s:\n", name)
 			c.fs.PrintDefaults()
@@ -318,6 +320,9 @@ func ask(prompt string) string {
 func run(ctx context.Context, name string, args []string) (err error) {
 	c := newCmd(ctx, name)
 	defer func() {
+		if c.help && errors.Is(err, errUsage) {
+			err = nil // -h printed the flags: no "usage" line after them, and success
+		}
 		if errors.Is(err, errUsage) && c.flags.msg != "" {
 			shown := name
 			if c.sub != "" {
