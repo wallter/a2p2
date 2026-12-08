@@ -946,14 +946,12 @@ func (j *Joiner) apply(ctx context.Context, jn store.Join, pg *paging, a JoinAns
 			return "", err
 		}
 		switch {
-		case jn.PinnedGen != 0 && sameRoom && heldLabel != jn.Label:
-			// Pinned by an earlier run under a version that did not
-			// compare the labels: the room stays, the join goes no further.
-			return j.r.labelChanged(jn.Room, heldLabel, jn.Label), nil
 		case jn.PinnedGen != 0:
 			pg.gen = jn.PinnedGen // receiveJoin refuses it if the room was left since
 		case held && sameRoom && gen == jn.Gen && heldLabel != jn.Label:
-			// A join recorded by an older version, or a preview raced by a pin.
+			// A preview raced by a pin: the room stays, the join goes no
+			// further. (A join this machine pinned itself was pinned
+			// under the label it approved, checked below.)
 			return j.r.labelChanged(jn.Room, heldLabel, jn.Label), nil
 		case held && sameRoom && gen == jn.Gen:
 			pg.gen, pg.held = gen, true

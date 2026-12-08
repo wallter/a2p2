@@ -323,7 +323,7 @@ func TestRefusedLegacyJoinNamesARoomLabelledLocalAsItIsShown(t *testing.T) {
 	y.change(room, Change{Kind: core.EntryAdd, Target: b.id, Name: "bee"})
 	b.pin(room, y) // as 0.2.3 held it
 	b.pull(room, y)
-	legacyJoin(t, jn, y, b, room, "payroll", false)
+	legacyJoin(t, jn, y, b, room, "payroll")
 	got := b.resume(b.joiner(jn), time.Minute)
 	if len(got) != 1 || got[0].State != JoinStateRefused || !strings.Contains(got[0].Reason, "held here as") {
 		t.Fatalf("outcome %+v", got)

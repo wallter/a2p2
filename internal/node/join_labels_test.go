@@ -535,7 +535,7 @@ func TestResumedPinnedJoinFromANonMemberCannotWriteAfterJoiningAnotherWay(t *tes
 // the hostile preview showed, and sends the accept with the preview the
 // server really showed. pin, as 0.2.3 did after the first page, pins the
 // room by its create entry without comparing the labels.
-func legacyJoin(t *testing.T, jn *joinNet, a, b *lnode, room, label string, pin bool) {
+func legacyJoin(t *testing.T, jn *joinNet, a, b *lnode, room, label string) {
 	t.Helper()
 	ctx := context.Background()
 	tok := mustToken(t, a.invite(room, RoleMember, false))
@@ -562,51 +562,38 @@ func legacyJoin(t *testing.T, jn *joinNet, a, b *lnode, room, label string, pin 
 		JoinRequest{Op: JoinAccept, Invite: secretHash(tok.Secret), Proof: j.proof(tok), Terms: p.ID}); err != nil {
 		t.Fatal(err)
 	}
-	if pin {
-		a.r.mu.Lock()
-		rl := a.r.rooms[room]
-		create := rl.ents[rl.createID].Wire()
-		a.r.mu.Unlock()
-		if _, err := b.r.pinJoin(ctx, create, h, gen); err != nil {
-			t.Fatal(err)
-		}
-	}
 	a.confirm(a.onlyRequest(room).ID)
 }
 
-// F12, gpt point 5. A join recorded by 0.2.3 under a label other than
-// the one the room is held under here, for a room held before the join or
-// pinned by that join's earlier run, is refused after a restart before any
-// entry of it is applied; the room stays held and working.
+// F12, gpt point 5. A pending join under a label other than the one the
+// room is held under here (a preview raced by a pin of the room) is
+// refused after a restart before any entry of it is applied; the room
+// stays held and working. (A join pinned by its own earlier run was
+// pinned under the label it approved; 0.2.3's joins that were not cannot
+// be in a home at schema 18.)
 func TestPendingLegacyJoinUnderAnotherLabelIsRefusedAndTheRoomStays(t *testing.T) {
-	for _, pinned := range []bool{false, true} {
-		clock := lclock()
-		a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
-		jn := newJoinNet()
-		jn.serve(a)
-		room := a.create("team")
-		if !pinned {
-			joinRoom(t, jn, a, b, room, RoleMember, false)
-		}
-		legacyJoin(t, jn, a, b, room, "payroll", pinned)
-		rows := b.logRows(room)
-		b.restart()
-		got := b.resume(b.joiner(jn), time.Minute)
-		if len(got) != 1 || got[0].State != JoinStateRefused || !strings.Contains(got[0].Reason, "held here as") {
-			t.Fatalf("pinned %v: outcome %+v", pinned, got)
-		}
-		if n := b.logRows(room); n != rows {
-			t.Fatalf("pinned %v: b's log has %d rows, had %d", pinned, n, rows)
-		}
-		if _, held, _ := b.st.RoomGen(context.Background(), room); !held {
-			t.Fatalf("pinned %v: the room was left", pinned)
-		}
-		if !pinned {
-			b.pull(room, a)
-			if !b.pulled(room) {
-				t.Fatal("the room does not work after the refusal")
-			}
-		}
+	clock := lclock()
+	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
+	jn := newJoinNet()
+	jn.serve(a)
+	room := a.create("team")
+	joinRoom(t, jn, a, b, room, RoleMember, false)
+	legacyJoin(t, jn, a, b, room, "payroll")
+	rows := b.logRows(room)
+	b.restart()
+	got := b.resume(b.joiner(jn), time.Minute)
+	if len(got) != 1 || got[0].State != JoinStateRefused || !strings.Contains(got[0].Reason, "held here as") {
+		t.Fatalf("outcome %+v", got)
+	}
+	if n := b.logRows(room); n != rows {
+		t.Fatalf("b's log has %d rows, had %d", n, rows)
+	}
+	if _, held, _ := b.st.RoomGen(context.Background(), room); !held {
+		t.Fatal("the room was left")
+	}
+	b.pull(room, a)
+	if !b.pulled(room) {
+		t.Fatal("the room does not work after the refusal")
 	}
 }
 
