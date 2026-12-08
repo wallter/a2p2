@@ -8,6 +8,25 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-07
+
+Wire version 3 moves every machine identity, signature and connection to
+the post-quantum algorithms of CNSA 2.0: ML-DSA-87 with ECDSA P-384
+signatures, the hybrid ML-KEM-1024 key exchange, SHA-384 and AES-256
+(D75). Joins prove the invite secret instead of sending it (D78), and
+failed handshakes and strangers' requests are budgeted (D79). A machine on
+this version cannot share a room with 0.4.0 or earlier and does not open
+their homes: update every machine of a room and start from a fresh home
+(see Breaking). This release also adds the server half of an inspectable
+HTTPS link for networks that inspect TLS (D81), lets a hub that restarted
+approve joins again without an override, and shows message ids as 12
+characters.
+
+Known limits: the limits of 0.4.0 still apply. The inspectable link's
+client and the settings that choose the link or an HTTP proxy (D80) are
+not in this release, so only a later version can use a link server.
+Short invite codes for people are not in this release.
+
 ### Breaking
 
 - **Wire version 3: post-quantum identity and signatures (D75).** Every
@@ -65,6 +84,25 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- **An inspectable link server (D81, PROTOCOL 11).** For a network that
+  inspects all TLS, or a host behind an ingress that ends TLS:
+  `link_listen` in `config.json` opens a plain HTTP/1.1 listener, loopback
+  only unless `link_listen_public` is true. Every request and answer on it
+  is signed by machine keys, so an intermediary can read the traffic but
+  cannot forge, alter or replay it. Requests are verified before their
+  bodies are read, and strangers have their own small share of slots and
+  budgets, so a flood of them cannot shut members or joiners out.
+- **Invites can carry link URLs: `link_advertise` and `link_peers`.** A
+  machine's `link_advertise` URLs go out with its addresses and invites
+  (at most 2 link URLs among 8 addresses). A machine uses a link URL only
+  when its person adds it to `link_peers`; URLs that other members list
+  are shown, never dialled (D71).
+- **A machine choosing whom to pull from skips members it cannot dial.**
+  Members with no pinned address and no link URL a person gave are passed
+  over while another can be dialled, so laptops in a room with a hub
+  spend no attempts on each other. A member that gains an address is
+  eligible at the next pick.
+
 - **`status` shows when each local agent was last active.** A call that
   names an agent (a tool, or the CLI acting as it) records the time, at
   most once a minute per agent, so a lead can tell a working label from
@@ -116,6 +154,13 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **The release run is sized to the machine and covers a hub deployment
+  (D82).** For people building a2p2: test shards are sized from recorded
+  times with at most `JOBS` running at once, every step of `make
+  prerelease` has a time budget, and a second chaos run puts one hub and
+  outbound-only laptops through kills, splits and restarts. The run takes
+  about 17 minutes on a laptop, from about 38 minutes that failed under
+  load.
 - **An outbound-only machine says where to invite from.** Its invite
   refusal (same `networking_off` code) now says to issue the invite from an
   admin that listens and approve the join there; `room create` there, and
@@ -1487,7 +1532,8 @@ The first release, a preview: read the limits and the status in the
 - The full list is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md),
   section 6.
 
-[Unreleased]: https://github.com/wallter/a2p2/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/wallter/a2p2/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/wallter/a2p2/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/wallter/a2p2/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/wallter/a2p2/compare/v0.2.3...v0.3.0
 [0.2.3]: https://github.com/wallter/a2p2/compare/v0.2.2...v0.2.3
