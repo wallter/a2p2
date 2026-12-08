@@ -5,11 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
@@ -113,5 +115,47 @@ func TestResponsesWriteAngleBracketsAndAmpersandsAsWritten(t *testing.T) {
 	escaped := []byte(`\` + "u00") // how encoding/json escapes them by default
 	if !bytes.Contains(raw, []byte(`if a < b && c > d { \"<script>\" }`)) || bytes.Contains(raw, escaped) {
 		t.Fatalf("history = %s", raw)
+	}
+}
+
+// A wait cut short by the daemon stopping or restarting is answered
+// plainly, as the retryable `unavailable`, never as "internal error:
+// context canceled": for inbox and alerts, the waiting calls.
+func TestAWaitCutShortByTheDaemonStoppingSaysSoAndCanBeRepeated(t *testing.T) {
+	for _, name := range []string{"inbox", "alerts"} {
+		a, _ := newPair(t)
+		id := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "w", Cwd: "/w/w"}).ID
+		dir, err := os.MkdirTemp(sockTemp(), "a2p2")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { os.RemoveAll(dir) })
+		l, err := net.Listen("unix", filepath.Join(dir, "s"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		stop, stopped := context.WithCancel(context.Background())
+		defer stopped()
+		srv := &http.Server{Handler: Handler(a.s, Info{Version: "t"}), BaseContext: func(net.Listener) context.Context { return stop }}
+		go srv.Serve(l)
+		t.Cleanup(func() { srv.Close() })
+		c := NewClient(filepath.Join(dir, "s"))
+		done := make(chan error, 1)
+		go func() { done <- c.Call(context.Background(), name, map[string]any{"agent": id, "wait_ms": 60000}, nil) }()
+		select {
+		case err := <-done:
+			t.Fatalf("%s returned before the daemon stopped: %v", name, err)
+		case <-time.After(300 * time.Millisecond):
+		}
+		stopped()
+		select {
+		case err := <-done:
+			var e *Error
+			if !asError(err, &e) || e.Code != node.ErrorUnavailable || !e.Retryable || e.Error() != DaemonStoppedText {
+				t.Fatalf("%s cut short: %#v", name, err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s kept waiting after the daemon stopped", name)
+		}
 	}
 }

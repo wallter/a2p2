@@ -208,7 +208,7 @@ func refusalOf(err error) localapi.Refusal {
 	switch {
 	case errors.As(err, new(inputError)):
 		return localapi.Refusal{Error: err.Error(), Code: node.ErrorInvalid}
-	case errors.As(err, &ue) && !ue.User:
+	case errors.As(err, &ue) && !ue.User && ue.Code != node.ErrorUnavailable: // unavailable says what happened itself
 		r := localapi.RefusalOf(err)
 		r.Error = "the a2p2 daemon failed: " + r.Error
 		return r
@@ -634,12 +634,22 @@ type sent struct {
 	Note          string   `json:"note"`
 }
 
+// Notes of a send that reached the room: other machines fetch it, unless
+// this machine is the room's only member.
+const (
+	noteFetch = "Other machines fetch it."
+	noteAlone = "Stored on this machine; no other machine is in this room yet."
+)
+
 func sentOf(m localapi.SendResp, local string) sent {
 	to := m.To
 	if len(to) == 0 {
 		to = []string{"everyone"}
 	}
-	s := sent{ID: m.ID, roomRef: ref(m.Room, m.RoomLabel, local), To: lines(to), Note: "Other machines fetch it."}
+	s := sent{ID: m.ID, roomRef: ref(m.Room, m.RoomLabel, local), To: lines(to), Note: noteFetch}
+	if m.OnlyMachine {
+		s.Note = noteAlone
+	}
 	if len(m.NotRegistered) > 0 {
 		s.Note += " " + noteHeld(lines(m.NotRegistered))
 	}

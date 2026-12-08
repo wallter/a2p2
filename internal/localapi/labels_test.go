@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
 
@@ -140,11 +141,23 @@ func TestActivityTrackingNeverWaitsForTheWriteLockOnAFreshRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	locked = false
-	// The write that could not be made is made by the next call.
-	r0 := lastActive(t, a, id)
-	time.Sleep(700 * time.Millisecond)
-	call[Unread](t, a.c, "unread", UnreadReq{Agent: id})
-	waitActive(t, a, id, r0)
+	// The stale read's own background write may or may not have landed by
+	// now: it can take the lock the moment it is released. So the check
+	// moves the clock past the window again and asks for a time no earlier
+	// write can have: a later call makes the write that could not be made.
+	// A call that finds a write still in flight is skipped, so it asks again.
+	a.ahead(2 * time.Minute)
+	floor := time.Now().Add(time.Duration(a.skew.Load())).Add(-time.Minute)
+	for i := 0; ; i++ {
+		call[Unread](t, a.c, "unread", UnreadReq{Agent: id})
+		if lastActive(t, a, id).After(floor) {
+			break
+		}
+		if i == 200 {
+			t.Fatalf("last active did not move past %v", floor)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 // A CLI call acting as the same label registers it again each time: two
@@ -165,5 +178,29 @@ func TestTwoRegistrationsInsideTheWindowLeaveLastActiveAndRegisterReturnsTheStor
 	r3 := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "w", Cwd: "/w/w"})
 	if !r3.LastActive.After(r2.LastActive) {
 		t.Fatalf("a registration after the window left %v", r3.LastActive)
+	}
+}
+
+// A send says whether this machine is the room's only member, so the
+// agent's note does not claim that other machines fetch the message:
+// true in the local room and in a new room, false once a second machine
+// has been admitted.
+func TestASendSaysWhenThisMachineIsTheOnlyMemberOfTheRoom(t *testing.T) {
+	a, b := newPair(t)
+	alice := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "alice", Cwd: "/w/alice"}).ID
+	if r := call[SendResp](t, a.c, "send", SendReq{Agent: alice, Text: "local"}); !r.OnlyMachine {
+		t.Fatalf("local room send: %+v", r)
+	}
+	room := call[Room](t, a.c, "room/create", RoomReq{Room: "team"})
+	if r := call[SendResp](t, a.c, "send", SendReq{Agent: alice, Room: "team", Text: "alone"}); !r.OnlyMachine {
+		t.Fatalf("new room send: %+v", r)
+	}
+	inv := call[InviteResp](t, a.c, "room/invite", InviteReq{Room: room.ID, Role: node.RoleMember})
+	pv := call[PreviewResp](t, b.c, "room/join", JoinReq{Token: inv.Token})
+	call[AcceptResp](t, b.c, "room/join/accept", AcceptReq{Token: inv.Token, Preview: pv.Preview})
+	q := call[RequestsResp](t, a.c, "requests", Empty{}).Requests[0]
+	call[ConfirmResp](t, a.c, "confirm", ConfirmReq{ID: q.ID, Approve: true, Text: q.Text})
+	if r := call[SendResp](t, a.c, "send", SendReq{Agent: alice, Room: "team", Text: "together"}); r.OnlyMachine {
+		t.Fatalf("send with a second member: %+v", r)
 	}
 }

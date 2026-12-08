@@ -853,7 +853,12 @@ func (s *Surface) unregisteredHere(ctx context.Context, to []core.Addressee) []c
 // labelled fills in the room label of a write's result.
 func (s *Surface) labelled(ctx context.Context, sent Sent, err error) (Sent, error) {
 	if err == nil {
-		sent.Label, err = s.roomLabel(ctx, sent.Room)
+		// A committed write is returned whole: a label that cannot be read
+		// (the daemon stopping) must not hide its id and invite a repeat.
+		sent.Label, _ = s.roomLabel(ctx, sent.Room)
+		if st, serr := s.r.State(sent.Room); serr == nil {
+			sent.OnlyMachine = !slices.ContainsFunc(st.Members, func(n string) bool { return n != s.m.ID })
+		}
 	}
 	return sent, err
 }

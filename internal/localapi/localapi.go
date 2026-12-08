@@ -151,6 +151,9 @@ type (
 		// NotRegistered: addressees on this machine that have not
 		// registered yet; each reads the message when it does.
 		NotRegistered []string `json:"not_registered,omitempty"`
+		// OnlyMachine: this machine is the only member of the room, so
+		// no other machine fetches the message.
+		OnlyMachine bool `json:"only_machine,omitempty"`
 	}
 	InboxReq struct {
 		Agent  string `json:"agent"`
@@ -799,6 +802,10 @@ type apiError struct {
 	Retryable bool   `json:"retryable"`
 }
 
+// DaemonStoppedText is the answer to a call, usually a wait, that the
+// daemon stopping or restarting cut short.
+const DaemonStoppedText = "the a2p2 daemon stopped while waiting; run the command again"
+
 func refusal(msg, code string) apiError { return apiError{msg, code, node.Retryable(code)} }
 
 // route is the mux a handler is added to, with what it does for a request
@@ -836,6 +843,11 @@ func handle[Req, Resp any](mux *route, name string, fn func(context.Context, Req
 		switch {
 		case errors.As(err, &ue):
 			writeJSON(w, http.StatusBadRequest, refusal(ue.Msg, ue.CodeOf()))
+		case errors.Is(err, context.Canceled):
+			// The request's context ends when the daemon stops or restarts
+			// (or the caller hangs up, and then nobody reads this): a wait
+			// was cut short, and the same call can be made again.
+			writeJSON(w, http.StatusServiceUnavailable, refusal(DaemonStoppedText, node.ErrorUnavailable))
 		case err != nil:
 			msg := scrub(err)
 			slog.Error("local api", "call", name, "err", msg)
@@ -1109,7 +1121,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			return SendFilesOf(f), err
 		}
 		m, err := s.Send(ctx, in)
-		out := SendResp{ID: m.ID, Room: m.Room, RoomLabel: m.Label, Created: Time(m.Created), ToOmitted: m.ToOmitted}
+		out := SendResp{ID: m.ID, Room: m.Room, RoomLabel: m.Label, Created: Time(m.Created), ToOmitted: m.ToOmitted, OnlyMachine: m.OnlyMachine}
 		if err != nil || len(m.To) == 0 {
 			return out, err
 		}
