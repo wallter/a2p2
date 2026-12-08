@@ -931,14 +931,19 @@ func sendKey(label, room string, in SendInput, to []core.Addressee, everyone boo
 			field("0")
 		}
 	}
+	withdraw := in.Replaces != "" && strings.TrimSpace(in.Text) == ""
+	text := in.Text
+	if withdraw {
+		text = "" // any blank text withdraws
+	}
 	field("a2p2 send key v1")
 	field(label)
 	field(room)
-	field(in.Text)
+	field(text)
 	field(in.ReplyTo)
 	field(in.ReplyVersion)
 	field(in.Replaces)
-	flag(in.Replaces != "" && strings.TrimSpace(in.Text) == "") // withdraw
+	flag(withdraw)
 	flag(in.AskHandled)
 	flag(in.Thread)
 	flag(everyone)

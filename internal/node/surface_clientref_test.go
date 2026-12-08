@@ -54,6 +54,7 @@ func TestSendClientRefRetryPostsOnce(t *testing.T) {
 	}
 	wd := SendInput{Agent: a, Replaces: r1.ID, ClientRef: "w1"}
 	w1 := e.send(wd)
+	wd.Text = " " // blank text withdraws too: the same request
 	if w2 := e.send(wd); !w2.Already || w2.ID != w1.ID {
 		t.Fatalf("repeated withdraw: %+v", w2)
 	}
