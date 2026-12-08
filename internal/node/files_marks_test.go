@@ -2,9 +2,11 @@ package node
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
@@ -110,5 +112,91 @@ func TestASendWithFilesWhoseTextChangedAfterTheCheckIsNotDecided(t *testing.T) {
 		st.Members = slices.DeleteFunc(st.Members, func(m string) bool { return m == twin })
 		a.r.setState(room, &st)
 		a.r.mu.Unlock()
+	}
+}
+
+// Ruling on review 2: an approval of a send with files while a prune is
+// due (a read found expired text) completes, and publishes once: no lock
+// the prune takes is held through the write. A decline likewise.
+// Requirements: L1, P3
+func TestASendWithFilesIsDecidedWhileAPruneIsDue(t *testing.T) {
+	ctx := context.Background()
+	for _, approve := range []bool{true, false} {
+		ns := filesNet(t, "a", "b")
+		a, b := ns[0], ns[1]
+		room := fileRoom(t, a, b)
+		p := writeSource(t, "build.log", "bytes")
+		res, err := a.f.RequestSend(ctx, FileSend{Draft: Draft{Room: room, Agent: "alice", Text: "see",
+			To: []core.Addressee{{Agent: "agent-b", Node: b.id}}}, Files: []string{p}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := &Surface{m: a.m, r: a.r}
+		vs, err := s.Waiting(ctx)
+		if err != nil || len(vs) != 1 {
+			t.Fatalf("%+v %v", vs, err)
+		}
+		a.m.pruneDue.Store(true)
+		done := make(chan error, 1)
+		var c Confirmation
+		go func() {
+			var err error
+			c, err = s.Confirm(ctx, res.Request, approve, false, vs[0].Send.Terms, vs[0].Text)
+			done <- err
+		}()
+		select {
+		case err := <-done:
+			want := store.RequestDeclined
+			if approve {
+				want = store.RequestApproved
+			}
+			if err != nil || c.State != want {
+				t.Fatalf("approve %v: %+v %v", approve, c, err)
+			}
+		case <-time.After(30 * time.Second):
+			t.Fatalf("approve %v: the decision did not return while a prune was due", approve)
+		}
+	}
+}
+
+// Ruling on review 2: a send with files whose room is left between the
+// check of the text shown and the decision is not decided: not_found,
+// for an approval and a decline.
+// Requirements: P3
+func TestASendWithFilesWhoseRoomIsLeftDuringTheDecisionIsNotFound(t *testing.T) {
+	ctx := context.Background()
+	for _, approve := range []bool{true, false} {
+		ns := filesNet(t, "a", "b")
+		a, b := ns[0], ns[1]
+		room := fileRoom(t, a, b)
+		p := writeSource(t, "build.log", "bytes")
+		res, err := a.f.RequestSend(ctx, FileSend{Draft: Draft{Room: room, Agent: "alice", Text: "see",
+			To: []core.Addressee{{Agent: "agent-b", Node: b.id}}}, Files: []string{p}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := &Surface{m: a.m, r: a.r}
+		vs, err := s.Waiting(ctx)
+		if err != nil || len(vs) != 1 {
+			t.Fatalf("%+v %v", vs, err)
+		}
+		point := "confirm:checked" // a decline takes mu after it
+		if approve {
+			point = "confirm:send"
+		}
+		testHook = func(at string) error {
+			if at == point {
+				if err := a.r.Leave(ctx, room); err != nil {
+					t.Errorf("leave: %v", err)
+				}
+			}
+			return nil
+		}
+		_, err = s.Confirm(ctx, res.Request, approve, false, vs[0].Send.Terms, vs[0].Text)
+		testHook = nil
+		var ue *UserError
+		if !errors.As(err, &ue) || ue.Code != ErrorNotFound {
+			t.Fatalf("approve %v after the room was left: %v", approve, err)
+		}
 	}
 }
