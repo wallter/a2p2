@@ -490,7 +490,9 @@ const usageSQL = `SELECT
 	    WHEN 'stage' THEN NOT EXISTS (SELECT 1 FROM requests r WHERE r.id = t.msg AND r.state = 'pending')
 	    ELSE 0 END) +
 	(SELECT coalesce(sum(w.size), 0) FROM file_wants w WHERE (?1 = '' OR w.room = ?1) AND w.lapsed_at = 0
-	  AND NOT EXISTS (SELECT 1 FROM file_parts p WHERE p.room = w.room AND p.msg = w.msg AND p.sha256 = w.sha256))`
+	  AND NOT EXISTS (SELECT 1 FROM file_parts p WHERE p.room = w.room AND p.msg = w.msg AND p.sha256 = w.sha256)
+	  AND NOT EXISTS (SELECT 1 FROM file_trash t WHERE t.kind = 'part' AND t.room = w.room AND t.msg = w.msg AND t.sha256 = w.sha256
+	    AND t.size > 0 AND t.unlinked = 0))`
 
 func fileUsage(tx *sql.Tx, room string) (int64, int64, error) {
 	var r, m int64
@@ -1732,6 +1734,9 @@ func leaveFiles(tx *sql.Tx, room string, now time.Time) error {
 				rel = partRel(room, t.msg, t.sha)
 			case "stage":
 				rel = stageDirRel(t.msg)
+			}
+			if q.kind == "stage" {
+				_, t.size = stageSize(tx, t.msg)
 			}
 			if err := trash(tx, rel, q.kind, room, t.msg, t.sha, t.size, t.ident, now); err != nil {
 				return err

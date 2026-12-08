@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
@@ -217,7 +218,7 @@ func TestAStagedSendWhoseRemovalFailsStillCounts(t *testing.T) {
 	if held == 0 {
 		t.Fatal("a pending send's staged bytes are not counted")
 	}
-	unlock := lockDir(t, s.abs("blobs/.staging"))
+	unlock := lockDir(t, s.abs(stageDirRel(id)))
 	if err := s.DecideSend(ctx, id, RequestDeclined, "no", t0); err != nil {
 		t.Fatal(err)
 	}
@@ -274,5 +275,41 @@ func TestACopyWhoseRemovalFailsStillCounts(t *testing.T) {
 	s.RunTrash(ctx)
 	if r, m := usageOf(t, s); r != 0 || m != 0 {
 		t.Errorf("after its removal: usage %d, %d", r, m)
+	}
+}
+
+// TestAPartDroppedAgainAfterAFailedRemovalKeepsItsCharge: a part dropped
+// while its file cannot be removed is queued with its size; dropping it
+// again (a transfer's cleanup that finds no live row) must not queue it at
+// zero and free the budget while the file is still on disk.
+// Requirements: F7
+func TestAPartDroppedAgainAfterAFailedRemovalKeepsItsCharge(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("permissions do not bind root")
+	}
+	s, _ := openTest(t)
+	ctx := context.Background()
+	tf := newTestFiles(t, s, 1, "", "a part dropped twice")
+	p, err := s.ReservePart(ctx, testRoom, tf.msg.ID(), tf.sha, int64(len(tf.data)), t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := s.OpenPart(p, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	held, _ := usageOf(t, s)
+	lockDir(t, filepath.Dir(s.abs(partRel(testRoom, tf.msg.ID(), tf.sha))))
+	if err := s.DropPart(ctx, testRoom, tf.msg.ID(), tf.sha, t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.tx(ctx, func(tx *sql.Tx) error {
+		return trash(tx, partRel(testRoom, tf.msg.ID(), tf.sha), "part", testRoom, tf.msg.ID(), tf.sha, 0, "", t0)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if r, m := usageOf(t, s); r != held || m != held {
+		t.Errorf("after a second, zero-size queueing: usage %d, %d, want %d", r, m, held)
 	}
 }

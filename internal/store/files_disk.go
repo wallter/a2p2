@@ -445,7 +445,7 @@ func (s *Store) openDir(create bool, parts ...string) (*os.Root, error) {
 func trash(tx *sql.Tx, rel, kind, room, msg, sha string, size int64, ident string, now time.Time) error {
 	_, err := tx.Exec(`INSERT INTO file_trash (path, at, kind, room, msg, sha256, size, ident) VALUES (?,?,?,?,?,?,?,?)
 		ON CONFLICT (path) DO UPDATE SET at = excluded.at, kind = excluded.kind, room = excluded.room, msg = excluded.msg,
-		sha256 = excluded.sha256, size = excluded.size, ident = excluded.ident, unlinked = 0`, rel, ms(now), kind, room, msg, sha, size, ident)
+		sha256 = excluded.sha256, size = max(excluded.size, file_trash.size), ident = excluded.ident, unlinked = 0`, rel, ms(now), kind, room, msg, sha, size, ident)
 	return err
 }
 

@@ -46,8 +46,8 @@ func RecordForkText(n int) string {
 	if n != 1 {
 		where = strconv.Itoa(n) + " positions"
 	}
-	return "an author signed two different messages at " + where + " of its stream; the second was refused and kept as evidence. " +
-		"Ask that author's person whether it was restored from a copy, or whether two programs share its key."
+	return "signed records conflict at " + where + " of its authors' streams (one author signed two different records at a position); the second was refused and kept as evidence. " +
+		"Ask the person of that author's machine whether it was restored from a copy, or whether two programs share its key."
 }
 
 // ForkInfo is evidence that one key signed two entries at one position.
