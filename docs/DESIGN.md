@@ -1357,6 +1357,30 @@ same key with another request is refused. Keys are kept 30 days per agent and
 removed by the pruning pass. The key stays on this machine: it is not in the
 record, so only this daemon dedupes by it.
 
+**Relay labels: the person's answer relayed (D95).** A chat bridge relays
+the person's answers from elsewhere, such as a Slack button. The person
+reserves its label at a terminal, `a2p2 relay add slack`, which is refused
+in an agent's shell and away from a terminal with no `--person` way round,
+asks for `yes` and is written to the daemon log; `a2p2 relay remove`
+ends it the same way and `a2p2 relay list` shows the reservations. The
+reservation is a row of the local table `relays` (label and when it was
+reserved), never sent. `register` refuses a reserved label, in any case,
+to every harness but `relay`, and the harness `relay` to a label not
+reserved; `a2p2 mcp` refuses the harness name `relay` as it refuses
+`human`, and the CLI never registers with it. A send under a reserved
+label from an agent not registered as the relay (one that took the
+label before it was reserved) is refused. An entry whose author is a
+reserved relay of this machine, by the full key, created since the label
+was reserved, carries `relayed_by` in the local API and the agent's
+`person` reads `yours, relayed by slack`; the CLI writes
+`[this machine's person, relayed by slack]` after the author. The mark is
+decided from the reservation, never from text, and ends for new entries
+when the reservation is removed (it is read each time, so old entries
+lose it too). Like `person`, it says where an answer was written, not
+who typed it: the bar to forge it is the same as for `human`, a program
+of this user speaking raw local API calls. It is information, never
+approval: nothing a relay sends decides a request.
+
 ## 7. Trust changes
 
 **Not modelled: join (T3).** The token holds a secret, the admin key's
