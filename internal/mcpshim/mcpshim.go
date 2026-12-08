@@ -879,7 +879,8 @@ const envClaudeToolTimeout = "MCP_TOOL_TIMEOUT"
 // waitCap is the largest wait_seconds inbox takes under harness: the
 // daemon's own limit for Claude Code, which let a tool call of 125 seconds
 // finish at its default timeout (observed on 2.1.339, docs/HARNESSES.md);
-// MCP_TOOL_TIMEOUT, when set, lowers it to ten seconds under that timeout.
+// MCP_TOOL_TIMEOUT, when set, lowers it to ten seconds under that timeout
+// (0 at most).
 // Codex ends a call at 60 seconds and no other harness's timeout is
 // cited, so they keep minWaitCap.
 func waitCap(harness string, getenv func(string) string) int {
@@ -892,7 +893,7 @@ func waitCap(harness string, getenv func(string) string) int {
 		if err != nil || ms <= 0 || math.IsNaN(ms) {
 			return minWaitCap // read low: not a number a2p2 can trust
 		}
-		limit = int(min(float64(limit), max(float64(minWaitCap), ms/1000-10)))
+		limit = int(min(float64(limit), max(0, ms/1000-10)))
 	}
 	return limit
 }
@@ -1188,7 +1189,7 @@ func (sh *shim) read(ctx context.Context, in inboxIn, unknown bool, confirmed in
 	if note == "" && res.Earlier > 0 && len(res.Entries) == 0 {
 		// A label new here finds no mail from before it registered.
 		label, _, _ := strings.Cut(asAgent, "@")
-		note = node.NewHereNote(label, res.Earlier, "inbox (recent: 20)")
+		note = node.NewHereNote(label, res.Earlier, "inbox (recent: 20"+roomArg(in.Room)+")")
 	}
 	s, err := jsonOut(out)
 	if err != nil {
@@ -1324,4 +1325,12 @@ func (sh *shim) confirm(ctx context.Context, tok string) (n int, known bool, err
 	delete(sh.pending, tok)
 	sh.order = slices.DeleteFunc(sh.order, func(t string) bool { return t == tok })
 	return len(page), true, nil
+}
+
+// roomArg names the room of a scoped inbox in the new-label note.
+func roomArg(room string) string {
+	if room == "" {
+		return ", with room"
+	}
+	return ", room: " + strconv.Quote(room)
 }

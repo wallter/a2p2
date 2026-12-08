@@ -1250,7 +1250,7 @@ earlier messages are in a2p2 history" (the tool's `note` says `inbox (recent:
 20)`): a new label starts with nothing unread, and a person who sent
 before it existed otherwise sees only "no unread messages". The registration
 time stands for "first inbox", since the store keeps nothing else for it;
-the daemon counts at most 50 messages a room and the local API's `inbox`
+only messages signed before the label registered count, and a read that sets a level (`level`) or a result without room for the note gets none; the daemon counts at most 50 messages a room and the local API's `inbox`
 carries the number as `earlier`.
 
 **Fingerprint, network lines and waiting on a trace (issue 5).**
@@ -1343,7 +1343,7 @@ to join; the refusal (code `networking_off`; the same when the listener asked fo
 failed) says to issue the invite from the hub (a member that listens, is always on and is an
 admin of the room; INSTALL, Hub deployment) and approve the join there, and `room create` on such a machine adds a note
 that nobody can join the room until a member that listens is in it.
-`status` and `net check` show a peer with no address to dial, whose only
+``net check` shows a peer with no address to dial, whose only
 failure is "no usable address" and that connects in, as "outbound-only: it
 dials us" instead of a failure; without such a connection the failure stays.
 

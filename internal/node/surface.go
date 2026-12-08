@@ -1308,9 +1308,10 @@ func (s *Surface) earlierMessages(ctx context.Context, agent, room string) int {
 		return 0
 	}
 	fresh := false
+	var first time.Time
 	for _, a := range agents {
 		if a.Label == label && s.m.now().Sub(a.FirstSeen) <= NewLabelWindow {
-			fresh = true
+			fresh, first = true, a.FirstSeen
 		}
 	}
 	if !fresh {
@@ -1327,7 +1328,11 @@ func (s *Surface) earlierMessages(ctx context.Context, agent, room string) int {
 	n := 0
 	for _, id := range ids {
 		if es, err := s.History(ctx, "", id, "", MaxEarlier); err == nil {
-			n += len(es)
+			for _, e := range es {
+				if !e.Created.After(first) { // held before the label registered
+					n++
+				}
+			}
 		}
 	}
 	return n
@@ -1920,7 +1925,7 @@ func (s *Surface) Trace(ctx context.Context, id string) (TraceView, error) {
 					if err != nil {
 						return err
 					}
-					for _, k := range []string{id, "x:" + id} {
+					for _, k := range []string{id} {
 						seen, err := g.confirmed(k)
 						if err != nil {
 							return err

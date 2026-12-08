@@ -18,7 +18,8 @@ func TestInboxWaitCapIsPerHarness(t *testing.T) {
 		{"claude", "", 120},
 		{"claude", "600000", 120},
 		{"claude", "70000", 60},
-		{"claude", "20000", 30},
+		{"claude", "20000", 10},
+		{"claude", "5000", 0},
 		{"claude", "junk", 30},
 		{"codex", "", 30},
 		{"agy", "", 30},
@@ -32,6 +33,7 @@ func TestInboxWaitCapIsPerHarness(t *testing.T) {
 }
 
 func TestInboxToolDescriptionAndRefusalStateTheHarnessCap(t *testing.T) {
+	t.Setenv(envClaudeToolTimeout, "")
 	c := startDaemon(t)
 	for harness, cap := range map[string]string{"claude": "120", "codex": "30"} {
 		cs := connectAs(t, c, harness, harness+"-a")
@@ -61,7 +63,7 @@ func TestMCPInboxOfANewLabelSaysEarlierMessagesExist(t *testing.T) {
 	b := connect(t, c, "bob")
 	agentID(t, b)
 	out := ok(t, b, "inbox", nil)
-	if !strings.Contains(out, "bob is new here; 1 earlier message is in inbox (recent: 20).") {
+	if !strings.Contains(out, "bob is new here; 1 earlier message is in inbox (recent: 20, with room).") {
 		t.Fatalf("bob's first inbox: %s", out)
 	}
 }

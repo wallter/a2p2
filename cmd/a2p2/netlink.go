@@ -209,15 +209,6 @@ func joinLinks(c *cmd, cl *localapi.Client, token string) bool {
 	return ask("Use these HTTPS addresses? Type yes: ") == "yes"
 }
 
-// heardAgo is a status peer's last-heard time as the words peerLinkLines
-// takes, "" when it was not heard from in this run.
-func heardAgo(lastHeard string) string {
-	if lastHeard == "" {
-		return ""
-	}
-	return clock(lastHeard)
-}
-
 // connectsInAgo is a member's latest connection to this machine as the
 // words peerLinkLines takes, "" when none.
 func connectsInAgo(c *node.ConnectIn) string {

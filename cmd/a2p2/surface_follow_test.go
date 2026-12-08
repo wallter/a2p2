@@ -99,7 +99,7 @@ func TestNewLabelsFirstEmptyInboxSaysEarlierMessagesExist(t *testing.T) {
 		}
 	}
 	out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--room", "team")
-	if err != nil || !strings.Contains(out, "no unread messages") || !strings.Contains(out, "bob is new here; 2 earlier messages are in a2p2 history.") {
+	if err != nil || !strings.Contains(out, "no unread messages") || !strings.Contains(out, "bob is new here; 2 earlier messages are in a2p2 history --room team.") {
 		t.Fatalf("bob's first inbox: %q %v", out, err)
 	}
 	// A room with nothing in it says nothing.

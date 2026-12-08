@@ -933,7 +933,7 @@ func status(c *cmd) error {
 				if h := heldText(p.Held); h != "" {
 					fmt.Println("    " + h)
 				}
-				for _, l := range peerLinkLines(p.Transport, p.Links, p.Offered, len(p.Addrs) == 0 && len(p.Links) == 0, heardAgo(p.LastHeard)) {
+				for _, l := range peerLinkLines(p.Transport, p.Links, p.Offered, len(p.Addrs) == 0 && len(p.Links) == 0, "") {
 					fmt.Println("    " + l)
 				}
 			}
@@ -1029,6 +1029,15 @@ var textWords = map[string]string{
 	store.ReasonNotAdmitted: "outside this machine's permitted room history",
 	store.ReasonWithdrawn:   "withdrawn by its author",
 	store.ReasonExpired:     "expired (text is kept 30 days)",
+}
+
+// historyCommand is the command the new-label note names: scoped to the
+// room the inbox read, or asking for one when it read every room.
+func historyCommand(room string) string {
+	if room == "" {
+		return "a2p2 history --room ROOM"
+	}
+	return "a2p2 history --room " + node.EscapeDisplay(room)
 }
 
 // recipientWords says what this machine knows of one addressee: for an
@@ -2267,7 +2276,7 @@ func inbox(c *cmd, args []string) error {
 		if len(res.Entries) == 0 {
 			buf.WriteString("no unread messages\n")
 			if res.Earlier > 0 {
-				buf.WriteString(node.NewHereNote(strings.SplitN(me, "@", 2)[0], res.Earlier, "a2p2 history") + "\n")
+				buf.WriteString(node.NewHereNote(strings.SplitN(me, "@", 2)[0], res.Earlier, historyCommand(*roomName)) + "\n")
 			}
 		}
 		for _, e := range res.Entries {
