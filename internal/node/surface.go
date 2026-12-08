@@ -2072,17 +2072,18 @@ func (s *Surface) Unread(ctx context.Context, agent, room string, lines bool) (U
 		return UnreadView{}, err
 	}
 	seen := map[string]bool{}
+	var firsts []Entry // the entries of u.First, in order
 	for i, r := range rs {
-		es, err := s.markRelays(ctx, s.markWith(x, byRoom[i]))
-		if err != nil {
-			return UnreadView{}, err
-		}
+		es := s.markWith(x, byRoom[i])
 		if len(es) == 0 {
 			continue
 		}
 		u.Count += len(es)
 		u.Rooms = append(u.Rooms, RoomCount{Room: r.ID, Label: shown[r.ID], Count: len(es)})
 		for _, e := range es {
+			if lines && len(u.First) < maxFirstLines {
+				firsts = append(firsts, e)
+			}
 			// The sender named is the writer of what the entry shows: the
 			// editor of a message another agent of its machine changed,
 			// which is on the author's machine, so Here is the author's.
@@ -2095,9 +2096,16 @@ func (s *Surface) Unread(ctx context.Context, agent, room string, lines bool) (U
 			}
 			if lines && len(u.First) < maxFirstLines {
 				u.First = append(u.First, FirstLine{ID: e.ID, Room: r.ID, From: e.From, ChangedBy: e.ChangedBy, Edited: e.Edited,
-					Here: e.Here, Relay: e.Relay, IDShared: e.IDShared, Line: firstLine(e)})
+					Here: e.Here, IDShared: e.IDShared, Line: firstLine(e)})
 			}
 		}
+	}
+	// Relay marks only for the first lines returned: a count reads none.
+	if firsts, err = s.markRelays(ctx, firsts); err != nil {
+		return UnreadView{}, err
+	}
+	for i := range firsts {
+		u.First[i].Relay = firsts[i].Relay
 	}
 	if len(u.First) > 0 {
 		es := make([]Entry, len(u.First))

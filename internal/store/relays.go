@@ -15,7 +15,13 @@ import (
 // reserved relay, decided in the transaction that stored each one (the
 // label reserved and its agent registered with harness relay then), so
 // the mark is a fact of publication. Local only: no row is ever sent.
+//
+// Before D95 any harness name was accepted, relay included, so an agent
+// row of harness relay may predate the step. It is renamed relay-pre-d95:
+// a label such a row holds then counts as an ordinary agent's, and cannot
+// be reserved, since that agent's session would keep writing under it.
 const relaysStep = `
+UPDATE agents SET harness = 'relay-pre-d95' WHERE harness = 'relay';
 CREATE TABLE relays (
 	label TEXT PRIMARY KEY,
 	added INTEGER NOT NULL
@@ -71,20 +77,34 @@ func relayRegister(tx *sql.Tx, label, harness string) error {
 	return nil
 }
 
-// RelayMarks returns, of the records of room given, those a reserved relay
-// wrote (markRelay), with its label.
-func (s *Store) RelayMarks(ctx context.Context, room string, records []string) (map[string]string, error) {
-	out := map[string]string{}
-	for _, id := range records {
-		var l string
-		switch err := s.db.QueryRowContext(ctx, `SELECT label FROM relay_marks WHERE room = ? AND record = ?`, room, id).Scan(&l); {
-		case err == nil:
-			out[id] = l
-		case !errors.Is(err, sql.ErrNoRows):
-			return nil, err
-		}
+// RoomRecord names one record of one room.
+type RoomRecord struct{ Room, Record string }
+
+// RelayMarks returns, of the records given, those a reserved relay wrote
+// (markRelay), with its label, read in one transaction.
+func (s *Store) RelayMarks(ctx context.Context, records []RoomRecord) (map[RoomRecord]string, error) {
+	out := map[RoomRecord]string{}
+	if len(records) == 0 {
+		return out, nil
 	}
-	return out, nil
+	err := s.View(ctx, func(rd *Reader) error {
+		st, err := rd.tx.PrepareContext(ctx, `SELECT label FROM relay_marks WHERE room = ? AND record = ?`)
+		if err != nil {
+			return err
+		}
+		defer st.Close()
+		for _, k := range records {
+			var l string
+			switch err := st.QueryRowContext(ctx, k.Room, k.Record).Scan(&l); {
+			case err == nil:
+				out[k] = l
+			case !errors.Is(err, sql.ErrNoRows):
+				return err
+			}
+		}
+		return nil
+	})
+	return out, err
 }
 
 // Relay is a reserved relay label and when it was reserved.

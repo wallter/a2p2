@@ -1382,8 +1382,11 @@ registered with harness `relay` at that moment. The fact is stored in
 (`version`) is such a record, written here by the full key, carries
 `relayed_by` in the local API and the agent's `person` reads `yours,
 relayed by slack`; the CLI writes `[this machine's person, relayed by
-slack]` after the author. A replacement by another agent is that
-agent's record and is not marked. Removing the reservation ends the
+slack]` after the author. The mark goes with the writer of the text
+shown: a replacement by another agent is that agent's record and is not
+marked, and when the relay replaced another agent's message the mark is
+on `changed_by`, never on the author. Rows of harness `relay` from before
+D95 are renamed by step 20, so their labels cannot be reserved. Removing the reservation ends the
 mark for what is written after it; an answer relayed before keeps it.
 The mark never comes from text. Like `person`, it says where an answer was written, not
 who typed it: the bar to forge it is the same as for `human`, a program

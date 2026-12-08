@@ -9,6 +9,9 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
 )
 
 // TestRelayAddIsRefusedWithoutATerminalAndInAnAgentsShell: nothing is
@@ -59,5 +62,22 @@ func TestRelayAddIsRefusedWithoutATerminalAndInAnAgentsShell(t *testing.T) {
 	inShell(t, nil)
 	if _, _, err := d.run(t, true, "", "relay", "remove", "slack"); err != nil || reserved() != 0 {
 		t.Fatalf("remove at a terminal: %v", err)
+	}
+}
+
+// TestTheCLIPutsTheRelayMarkOnTheWriterOfTheTextShown (D95): a relay's
+// replacement of another agent's message is marked after changed by, not
+// after the author; the relay's own message is marked after the author.
+func TestTheCLIPutsTheRelayMarkOnTheWriterOfTheTextShown(t *testing.T) {
+	var ed, own strings.Builder
+	printEntry(&ed, localapi.Entry{ID: "a1", Kind: "message", From: "claude-x@n", ChangedBy: "slack@n", FromThisMachine: true,
+		RelayedBy: "slack", Edited: true, Text: "deploy now"})
+	printEntry(&own, localapi.Entry{ID: "b2", Kind: "message", From: "slack@n", FromThisMachine: true, RelayedBy: "slack", Text: "yes"})
+	mark := node.RelayedWords("slack")
+	if s := ed.String(); strings.Contains(s, "claude-x@n ["+mark) || !strings.Contains(s, "changed by slack@n, "+mark) {
+		t.Errorf("a relay's replacement:\n%s", s)
+	}
+	if s := own.String(); !strings.Contains(s, "slack@n ["+mark+"]") {
+		t.Errorf("the relay's own message:\n%s", s)
 	}
 }
