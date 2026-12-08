@@ -4,7 +4,7 @@
 Antigravity CLI, or any command) that coordinate through one a2p2 room,
 watches them, stops them and measures the run. It is an optional layer on
 top of a2p2 and uses only the `a2p2` CLI and its MCP server; nothing in the
-daemon knows about it ([D40](../../docs/DECISIONS.md)). It needs
+daemon knows about it ([D40](../../docs/DECISIONS-ARCHIVE.md#d40)). It needs
 Python 3 and nothing else.
 
 ## What it does
@@ -46,7 +46,7 @@ Python 3 and nothing else.
 - **`team status`** lists the roster: label, harness, guard pid, state,
   the last room message and the elapsed time. The message is shown on one
   line, its line breaks and tabs as spaces, escaped by the daemon's rules
-  ([D58](../../docs/DECISIONS.md)): every control, format or invisible
+  ([D58](../../docs/DECISIONS-ARCHIVE.md#d58)): every control, format or invisible
   character is written as `\u{hex}` unless ordinary writing needs it (a
   joiner between two emoji, a non-joiner in Persian and the other cases
   of `internal/node/escape.go`), so text a member copied from a peer

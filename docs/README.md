@@ -11,7 +11,7 @@ agent or share a room.
 | [Protocol](PROTOCOL.md) | Wire formats, MCP tools, local API and CLI |
 | [Testing](TESTING.md) | Test layers, fault cases and verification status |
 | [Trace register](TRACE.md) | Which requirements the code meets today, and the tests that show it |
-| [Decisions](DECISIONS.md) | Why the design took its current shape |
+| [Decisions](DECISIONS.md), [archive](DECISIONS-ARCHIVE.md) | Why the design took its current shape: an index of every decision, and the older entries |
 | [Releasing](RELEASING.md) | Version numbers, what is tested where, and how a release is made |
 | [Maintaining](MAINTAINING.md) | How the maintainer triages issues, discussions and pull requests, and what public input never gets to do |
 | [Changelog](../CHANGELOG.md) | What changed in each version |

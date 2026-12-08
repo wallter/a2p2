@@ -1619,20 +1619,6 @@ need not: any valid signature verifies.
 | `entry-unknown-key` | G1 `unknown_key`: a `remove` by a machine no entry carries the key of |
 | `entry-second-create` | C1 |
 
-## Choices to review
-
-1. Unknown top-level fields are allowed (kept, ignored); none inside
-   `links`, `to`, `from` or bodies.
-2. A round that stores nothing ends the summary exchange until the next
-   trigger; an author whose detail exceeds one request is skipped.
-3. A reply whose `parent` fails its check is shown without a parent rather
-   than hidden.
-4. A frontier head that is not held hides everything by that author.
-5. Integers capped at 2^53−1; `links` ≤ 100; `from` ≤ 16 heads per author.
-6. The ECDSA half of a signature is r ‖ s, not RFC 10073's DER (D75).
-7. Keys travel in `create`, `add` and `admin` entries and TLS
-   certificates, never in record headers (D75).
-
 ## 10. Attachments
 
 Formats for [DESIGN section 12](DESIGN.md#12-attachments)

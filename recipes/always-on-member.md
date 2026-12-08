@@ -5,13 +5,9 @@ never online together. One machine that is usually on, the hub, listens
 where everyone can reach it and carries messages. Laptops only connect
 out (`a2p2 net on --outbound-only`) and never dial each other.
 
-Tested with two outbound-only daemons and a hub on one computer, in
-in-memory network tests and in `make chaos TOPOLOGY=hub` (containers,
-through kills, splits and restarts); not yet on a real second machine.
-
-**The hub's person can read every message, file and member list of every
-room the hub is in**, and so can whoever controls its host: use a machine
-you control. It must be a member of every room whose laptops cannot reach
+What the hub's person can read, proxies and short codes for people are in
+[Hub deployment](../docs/INSTALL.md#hub-deployment). Use a machine you
+control: the hub must be a member of every room whose laptops cannot reach
 each other.
 
 ## Set it up (on the hub)

@@ -9,22 +9,19 @@ Each file stands alone and is under 60 lines.
 
 | Situation | Recipe |
 |---|---|
-| You hand a task to another agent | [Delegation brief](delegation-brief.md) |
 | You finish, or stop, a delegated task | [Handoff with evidence](handoff.md) |
 | You want others to triage your messages by their first line | [Status lines](status-lines.md) |
 | You are about to edit something another agent might also edit | [Advisory claims](claims.md) |
 | Work is done and needs checking | [Review by a second agent](review.md) |
-| You are asked to run several agents | [Leading a small team](lead-a-team.md) |
+| You hand a task to another agent | [Delegation brief](delegation-brief.md) |
+| You are asked to run several agents | [Leading a small team](lead-a-team.md): fan-out, fewer turns |
 | You need a decision only the person can make | [Asking the person](ask-the-person.md) |
 | You join a room that already has history | [Catching up](catching-up.md) |
-| You set up rooms for a piece of work | [Rooms and threads](rooms-and-threads.md) |
-| You run smaller teams inside a team | [Sub-teams](sub-teams.md) |
-| You send tasks to many agents and read their answers | [Fan-out](fan-out.md) |
-| Turns, not messages, are your cost | [Fewer turns](fewer-turns.md) |
+| You set up rooms for a piece of work, or run teams inside a team | [Rooms and threads](rooms-and-threads.md) |
 | A room needs its own way of working | [A room charter](room-charter.md) |
 | A message needs a file | [Sharing a file](sharing-a-file.md) |
 | Members cannot reach each other, or are never online together | [A hub: an always-on member](always-on-member.md) |
-| The machines share a private overlay network | [Members on an overlay network](overlay-network.md) |
+| A machine cannot be reached and no hub is wanted (forwarded port, private overlay) | [Reaching a machine without router mapping](overlay-network.md) |
 | a2p2 did something wrong or unclear | [Reporting a problem](reporting-a-problem.md) |
 | You have an idea, a feature request or a question | [Suggesting an idea](suggesting-an-idea.md) |
 

@@ -1,10 +1,10 @@
 # Requirements
 
-**Status.** Draft 0.4 (2026-11-23), with build notes from 2026-11-24 in
-[section 10](#10-decided-and-what-still-needs-the-owner). These requirements
-include the unreleased stage 1 core and later work such as subscription
+**Status.** Draft 0.4 (2026-11-23). The owner's decisions are in
+[section 10](#10-decisions-the-owner-made). These requirements include the
+delivery core and later work such as subscription
 levels (U1–U4), large rooms and attachments (L1). See
-[Design](DESIGN.md) for stage 1 and [Testing](TESTING.md) for checks
+[Design](DESIGN.md) for how it works and [Testing](TESTING.md) for checks
 on the code, and the [requirement register](TRACE.md) for which
 requirements the code meets today.
 
@@ -392,42 +392,22 @@ when agents show the need); bridging to other agent protocols such as A2A
 
 ## 9. Order of work
 
-0. **Baseline and executable scenarios.** Commit the current tree locally
-   (done 2026-11-23). Write the rules as small pure functions in
-   `internal/model` and check them with exhaustive small scenarios in
-   ordinary Go tests, before the design; no separate specification tool
-   unless a rule cannot be settled this way (from a survey of requirements
-   and verification practice, kept in the project's working notes). A rule
-   that cannot be made to pass is recorded with its smallest counterexample
-   and becomes a stated limit or a changed requirement. The scenarios: A
-   posts, B takes a copy, A goes offline, C receives it from B and handles
-   it, C goes offline, A learns it was handled through B; then lost
-   responses, B restarting, expiry, and a machine restored from an old
-   backup. For membership: every counterexample found by the two
-   independent answers to the membership question (kept in the project's
-   working notes, not in this repository) becomes a named
-   scenario (an admin removed while it removes a compromised machine; a
-   machine added, and made admin, by an admin being removed; an admin
-   restored from backup signing a second branch; a stolen admin key), plus
-   a check that machines receiving the same changes in different orders
-   agree.
-1. **Design v0.3**, containing only rules the scenarios pass, reviewed by
-   another model family.
-2. **Stage 1: small rooms where every member keeps the whole room.** Signed
-   messages, signed member list, catching up from any member,
-   acknowledgement, retention, withdraw and replace. Replaces the current
-   delivery core outright; nothing has been released, so the old and new are
-   not run side by side.
-3. **Subscriptions** (U1–U4) and choosing separately what to keep for others.
-4. **Large rooms**, after measurement against the numbers in section 7.
-5. **Attachments** (L1).
+The steps that the "Due" column of the [register](TRACE.md) counts. The
+history of how each was built is in [Decisions](DECISIONS.md) (D25 to D34).
+
+0. Executable models of the rules, in `internal/model` and `internal/members`.
+1. Design reviewed by another model family.
+2. Stage 1: small rooms where every member keeps the whole room.
+3. Subscriptions (U1–U4) and choosing separately what to keep for others.
+4. Large rooms, after measurement against the numbers in section 7.
+5. Attachments (L1).
 
 AI-first install (I1–I3), release packaging (I5) and person-confirmed trust
-changes (P3) are independent of the delivery work and proceed alongside it.
+changes (P3) are independent of the delivery work.
 
-## 10. Decided, and what still needs the owner
+## 10. Decisions the owner made
 
-Decided by the owner on 2026-11-23:
+Decided on 2026-11-23:
 
 | Question | Answer | Where |
 |---|---|---|
@@ -437,24 +417,8 @@ Decided by the owner on 2026-11-23:
 | One confirmation by a person for adding or removing a machine or turning networking on? | Yes | P3 |
 | Replies | Threads on any message, able to branch | D10 |
 
-Still open. Each line says what happens if the owner says nothing.
-
-| # | Question | If you say nothing |
-|---|---|---|
-| 1 | The first three machines in a room become its admins unless the person adding them unticks it. An admin can add anyone, who can then read the room | That default stands |
-| 2 | The owner suggested the system assign a new admin when one is lost. Two reviewers found no safe way to do that on a timer (T10); several admins from the start is the substitute | T10 stands |
-| 3 | Section 6 as a whole: any limit there you do not accept? | Proceed on the text |
-| 4 | Retention | 30 days for every room, no setting |
-
-On 2026-11-23 the owner told the lead to proceed autonomously. Done on that
-basis: the licence is Apache-2.0 with a signed-off-by line on commits
-(`DECISIONS.md` D23); the tree is committed locally, not pushed; step 0 of
-section 9 has started. Rows 1 to 4 above stand as written unless the owner
-objects. Pushing to a remote and making a release still wait for the owner.
-
-Built on that basis by 2026-11-24 (`DECISIONS.md` D25 to D34): steps 0 and
-1, and stage 1 of step 2, with the old delivery core replaced. Five limits
-found while building were added to section 6 on that date (a machine
-restored from a very old backup; the warning before an out-of-touch admin
-changes membership; a removed machine is not told; two messages in one
-place; questions for the person). They stand unless the owner objects.
+Defaults that stand until the owner says otherwise: the first three machines
+in a room become its admins unless the person adding them unticks it; no
+machine is assigned admin on a timer (T10); section 6 as written; retention
+is 30 days for every room, with no setting. The licence is Apache-2.0 with a
+signed-off-by line on commits (D23).

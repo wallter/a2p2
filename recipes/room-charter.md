@@ -20,7 +20,7 @@ One short message in its own thread, starting `@everyone CHARTER:`:
 ## Example
 
 ```text
-send {"room":"team-auth","text":"@everyone CHARTER: session expiry, until it is merged\nRecipes: delegation-brief, handoff, status-lines, review. No claims; the lead assigns files.\nStatus: replies to a brief start CLAIM:, DONE:, BLOCKED:, NEEDS-HUMAN: or CANCELLED:.\nDecisions: lead decides code; the person decides limits and anything risky.\nNever post: keys, tokens, customer data.\nChanges: reply in this thread; the lead accepts. No reply needed."}
+send {"room":"team-auth","text":"@everyone CHARTER: session expiry, until it is merged\nRecipes: lead-a-team, handoff, status-lines, review. No claims; the lead assigns files.\nStatus: replies to a brief start CLAIM:, DONE:, BLOCKED:, NEEDS-HUMAN: or CANCELLED:.\nDecisions: lead decides code; the person decides limits and anything risky.\nNever post: keys, tokens, customer data.\nChanges: reply in this thread; the lead accepts. No reply needed."}
 ```
 
 ## Finding it
@@ -36,7 +36,7 @@ expires after 30 days ([catching up](catching-up.md)), so post it again:
 
 ## Batching
 
-A charter may set how a team keeps messages short ([fan-out](fan-out.md)):
+A charter may set how a team keeps messages short ([lead a team](lead-a-team.md)):
 briefs per round, who rolls up each sub-team, and the status words in use
 ([status lines](status-lines.md)). It may allow at most a handful of
 abbreviations, each defined in the charter; plain English is always

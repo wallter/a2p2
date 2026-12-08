@@ -1,14 +1,13 @@
 # Design
 
-This is how the daemon works: the stage 1 delivery core. See
-[Requirements section 9](REQUIREMENTS.md#9-order-of-work) for the stages,
-[Protocol](PROTOCOL.md) for formats, [Testing](TESTING.md) for checks on
+This is how the daemon works. See [Requirements](REQUIREMENTS.md) for what
+it must do, [Protocol](PROTOCOL.md) for formats, [Testing](TESTING.md) for checks on
 the code and [Decisions](DECISIONS.md) for changes made during
 implementation.
 
 - [Records](#2-records), [room log](#3-room-log), [pull](#4-pull), and [storage](#5-storage)
 - [Reading](#6-reading-and-surfaces) and [trust changes](#7-trust-changes)
-- [Failure handling](#8-failure-handling), [how this was built](#9-how-this-was-built), and [known limits](#10-known-gaps-and-limits)
+- [Failure handling](#8-failure-handling), [build history](#9-how-this-was-built), and [known limits](#10-known-gaps-and-limits)
 
 **[M4]** is rule 4 of the [membership model](../internal/members/FINDINGS.md).
 **[R7]** is rule 7 and **[RM2]** is membership rule R2 of the
@@ -1542,15 +1541,7 @@ of the daemon's code for each fault are in the [fault matrix](TESTING.md#fault-m
 
 ## 9. How this was built
 
-The delivery core was built in seven steps, each ending with `make check`
-passing: `core` records and entries with golden vectors and fuzzing; the
-membership model promoted to `internal/members`; storage; the room log,
-invites, join and requests; pull, offers and the scheduler; the final tool
-definitions and the web page; and the differential test against the
-delivery model with the measurements. The new code was built beside the
-v0.2 daemon and the surfaces were switched over in one change, so rooms
-with other machines kept working throughout. [Decisions](DECISIONS.md)
-D27 to D34 record each step.
+Build history: [Decisions](DECISIONS.md) D27 (with [D28 to D34](DECISIONS-ARCHIVE.md#d28)).
 
 ## 10. Known gaps and limits
 
