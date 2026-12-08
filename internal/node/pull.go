@@ -940,6 +940,7 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 	if rl == nil {
 		return nil, notMember()
 	}
+	gen := rl.gen // the generation the request is applied in
 	now := r.m.now()
 	wasMember := slices.Contains(rl.st.Members, peer)
 	if wasMember {
@@ -1029,6 +1030,12 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 	if err != nil {
 		return nil, unavailable(err)
 	}
+	// The serving half of "caught up" (DESIGN section 3): peer, the key
+	// the transport authenticated and a member now, named its log heads
+	// and its entries are applied in this generation; if every head it
+	// named is accepted here, this machine holds that member's log. So a
+	// hub nobody can dial catches up when a member pulls from it.
+	r.caughtUpLocked(rl.id, peer, gen, q.Log.Heads)
 	return b, nil
 }
 
@@ -1381,9 +1388,18 @@ func (x *Exchange) pulled(room, peer string, gen int64, heads []string) {
 
 // caughtUp marks room caught up with peer's log if peer is a current
 // member and every one of heads (what it advertised) is accepted here.
+// The puller calls it at the end of an exchange with the heads of the
+// peer's last response (Exchange.pulled); the server, with the heads of a
+// request it has just applied (Exchange.serve). It is the one place the
+// rule is written.
 func (r *Rooms) caughtUp(room, peer string, gen int64, heads []string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.caughtUpLocked(room, peer, gen, heads)
+}
+
+// caughtUpLocked is caughtUp with r.mu held.
+func (r *Rooms) caughtUpLocked(room, peer string, gen int64, heads []string) {
 	rl := r.rooms[room]
 	if rl == nil || gen != 0 && rl.gen != gen || len(heads) == 0 || !slices.Contains(rl.st.Members, peer) {
 		return

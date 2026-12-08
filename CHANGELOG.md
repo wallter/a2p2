@@ -95,6 +95,17 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **A restarted hub can approve again once a member pulls from it.** A
+  daemon signs nothing for a room after a start until it has caught up
+  with the room's log from another member, and only its own pulls
+  counted. A hub whose other members all connect out only can pull from
+  nobody, so after a restart every approval needed the
+  `not_caught_up_ok` override. Serving a pull request now counts too: the
+  requester, identified by its connection, is a member, names at least
+  one log head, and every head it names is accepted once the request's
+  own entries are applied. As before, this narrows a restore from backup;
+  it cannot detect one.
+
 - **The unread notice no longer shows another session's count when two
   sessions of one harness share a directory** (issue 9). The hook sends
   `A2P2_NAME` when the harness's environment has it, and the daemon finds
