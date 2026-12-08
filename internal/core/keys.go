@@ -224,11 +224,18 @@ func (k *PrivateKey) sign(ctx string, msg []byte) ([]byte, error) {
 }
 
 // verify reports whether sig is p's composite signature of msg under ctx.
-// Both halves are always checked, and both must hold.
+// Both halves are always checked, and both must hold, unless these exact
+// bytes verified under this key before (the memo, verifymemo.go).
 func (p *PublicKey) verify(ctx string, msg, sig []byte) bool {
 	if p == nil || len(sig) != SignatureSize || len(ctx) > 255 {
 		return false
 	}
+	key := memoKeyOf(p, ctx, msg, sig)
+	if memoHas(key) {
+		verifyRemembered.Add(1)
+		return true
+	}
+	verifyChecked.Add(1)
 	m := compositeMessage(ctx, msg)
 	mlOK := mldsa.Verify(p.ml, m, sig[:MLDSASignatureSize], &mldsa.Options{Context: compositeLabel}) == nil
 	d := sha512.Sum384(m)
@@ -237,7 +244,11 @@ func (p *PublicKey) verify(ctx string, msg, sig []byte) bool {
 	// 1 ≤ r, s < n, checked here rather than left to ecdsa.Verify alone.
 	inRange := scalarInRange(r) && scalarInRange(s)
 	ecOK := ecdsa.Verify(p.ec, d[:], r, s)
-	return mlOK && inRange && ecOK
+	if !mlOK || !inRange || !ecOK {
+		return false
+	}
+	memoAdd(key)
+	return true
 }
 
 // p384N is the order of the P-384 group.

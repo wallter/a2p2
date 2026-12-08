@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -29,8 +30,23 @@ import (
 
 var sizes = []int{200, 4096, 16300}
 
-func benchKey() *core.PrivateKey {
-	return derive(make([]byte, 32))
+// benchKey is one fixed key, derived once.
+var benchKey = sync.OnceValue(func() *core.PrivateKey { return core.DeriveKey(make([]byte, 32)) })
+
+// testKeys knows benchKey's public key alone.
+func testKeys(node string) *core.PublicKey {
+	if p := benchKey().Public(); p.NodeID() == node {
+		return p
+	}
+	return nil
+}
+
+func newTestKey() *core.PrivateKey {
+	k, err := core.GenerateKey()
+	if err != nil {
+		panic(err)
+	}
+	return k
 }
 
 func fields(size int) core.RecordFields {
@@ -58,6 +74,23 @@ func BenchmarkCompositeVerify(b *testing.B) {
 	r, _ := core.NewRecord(k, fields(200))
 	h, sig := r.Header(), r.Sig()
 	pub := k.Public()
+	for b.Loop() {
+		core.ForgetVerified() // the full check, not the memo (D85)
+		if !pub.Verify("a2p2 record v3", h, sig) {
+			b.Fatal("bad")
+		}
+	}
+}
+
+// BenchmarkCompositeVerifyRemembered is the same check of bytes that
+// verified before: what a record offered back to a machine that holds it
+// costs (D85).
+func BenchmarkCompositeVerifyRemembered(b *testing.B) {
+	k := benchKey()
+	r, _ := core.NewRecord(k, fields(200))
+	h, sig := r.Header(), r.Sig()
+	pub := k.Public()
+	pub.Verify("a2p2 record v3", h, sig)
 	for b.Loop() {
 		if !pub.Verify("a2p2 record v3", h, sig) {
 			b.Fatal("bad")

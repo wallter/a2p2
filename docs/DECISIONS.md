@@ -4570,3 +4570,38 @@ times: TESTING, "The release run".
 
 **Revisit if** the release run takes more than 20 minutes on an
 unloaded machine, or the hub run is inconclusive more than once in ten.
+
+## D85. A bounded memo of composite signatures that verified (2026-12-07)
+
+Under wire v3 one composite verification costs about 0.65 ms (ML-DSA-87
+and P-384, M5 Pro, `BenchmarkCompositeVerify`), and the same bytes are
+often verified more than once in one process. Counted in a three-machine
+room on the in-memory network: an offer built from a stale summary gives
+a peer records it already holds, often its own, and the peer checked
+each again in full; 30 of 113 verifications were exact repeats.
+
+`core` now remembers each success, keyed by SHA-384 over the domain, the
+signer's whole composite public key, the message and the signature, each
+length-prefixed. A key that matches answers true without the two checks;
+anything else, one changed bit included, is checked in full, and a
+failure is never remembered. Verification is a pure function of those
+four inputs, so the answer is the one the full check would give; where
+trust is checked does not change (records and entries are still verified
+on receipt, before the store, and a fresh signature is still verified
+after signing). The memo is in memory only, two generations of 8,192
+keys (under 2 MB at most), and empty at every start, so the stored log is
+still verified in full when it loads.
+
+A remembered check costs about 6 µs instead of 650 µs; a miss adds the
+hash and an insert, a few µs. Tests:
+`TestASignatureVerifiedOnceIsRememberedOnlyForTheSameBytes`,
+`TestARecordWithAChangedSignatureIsRefusedAfterItsGoodCopyVerified`,
+`TestTheSignatureMemoIsBounded` (core) and
+`TestRecordsOfferedBackToTheirAuthorAreNotCheckedInFullAgain` (node).
+
+No dependency, protocol message, tool, command, config key or table.
+
+**Revisit if** a check ever depends on more than key, domain, message
+and signature (a revocation list consulted inside verification, say),
+or if offers stop carrying records the peer holds, which would leave the
+memo little to do.

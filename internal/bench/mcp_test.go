@@ -117,13 +117,18 @@ func m4Chunk(t *testing.T, n int, a *m4acc) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
+		seen := "" // D76: the page is confirmed by passing its seen back
 		for {
 			select {
 			case <-stop:
 				return
 			default:
 			}
-			out, err := sb.tool("inbox", map[string]any{"wait_seconds": 2})
+			in := map[string]any{"wait_seconds": 2}
+			if seen != "" {
+				in["seen"] = seen
+			}
+			out, err := sb.tool("inbox", in)
 			now := time.Now()
 			if err != nil {
 				t.Errorf("inbox: %v", err)
@@ -133,11 +138,13 @@ func m4Chunk(t *testing.T, n int, a *m4acc) {
 				Messages []struct {
 					ID string `json:"id"`
 				} `json:"messages"`
+				Seen string `json:"seen"`
 			}
 			if err := json.Unmarshal([]byte(out), &r); err != nil {
 				t.Errorf("inbox: %v", err)
 				return
 			}
+			seen = r.Seen
 			v := vis{at: now}
 			for _, m := range r.Messages {
 				v.ids = append(v.ids, m.ID)
