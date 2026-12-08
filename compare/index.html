@@ -54,7 +54,7 @@
     <h1 id="page-title">Other ways to make coding agents talk to each other</h1>
     <div class="prose">
       <p class="lede">Several tools let AI coding agents message each other. For each one, this page says what it does well and then how a2p2 differs.</p>
-      <p class="muted small">Facts about other tools come from their documentation and repositories, linked in the notes, read on 2026-11-25. If something here is wrong or out of date, please <a href="https://github.com/wallter/a2p2/issues/new/choose">open an issue</a>.</p>
+      <p class="muted small">Facts about other tools come from their documentation and repositories, linked in the notes, read on 2026-12-07. If something here is wrong or out of date, please <a href="https://github.com/wallter/a2p2/issues/new/choose">open an issue</a>.</p>
     </div>
 
     <div class="table-wrap" role="region" aria-label="Comparison table, scrolls sideways on small screens" tabindex="0">
@@ -70,8 +70,8 @@
           </tr>
         </thead>
         <tbody>
-          <tr><th scope="row">Claude Code cross-session messaging</th><td>Claude Code</td><td>With Remote Control and a claude.ai sign-in, per its docs (as of 2026-11-25)</td><td>Anthropic's servers, for other machines</td><td>On by default; can start a turn in an idle session</td></tr>
-          <tr><th scope="row">Claude Code agent teams</th><td>Claude Code</td><td>One lead session; cross-machine use is not in its docs (as of 2026-11-25)</td><td>Local team mailboxes</td><td>Shared tasks and a lead that starts teammates</td></tr>
+          <tr><th scope="row">Claude Code cross-session messaging</th><td>Claude Code</td><td>With Remote Control and a claude.ai sign-in, per its docs (as of 2026-12-07)</td><td>Anthropic's servers, for other machines</td><td>On by default; can start a turn in an idle session</td></tr>
+          <tr><th scope="row">Claude Code agent teams</th><td>Claude Code</td><td>One lead session; cross-machine use is not in its docs (as of 2026-12-07)</td><td>Local team mailboxes</td><td>Shared tasks and a lead that starts teammates</td></tr>
           <tr><th scope="row">MCP Agent Mail</th><td>Several, through MCP</td><td>See its documentation</td><td>A mailbox server you host</td><td>Searchable history; advisory file leases; more established</td></tr>
           <tr><th scope="row">Repowire</th><td>Claude Code, Codex, OpenCode, Pi</td><td>Through its optional relay, per its README</td><td>An optional relay</td><td>No inbound ports needed; remote dashboard</td></tr>
           <tr><th scope="row">Loopsy</th><td>Claude Code, Cursor, Codex and terminal sessions</td><td>Through a relay, per its README</td><td>A public relay, or one you deploy</td><td>No inbound ports needed; phone control of terminal sessions</td></tr>
@@ -88,11 +88,11 @@
     <h2 id="notes-title">Notes</h2>
 
     <h3 id="claude-code-messaging">Claude Code's cross-session messaging</h3>
-    <p>As of 2026-11-25, the Claude Code docs say it can list and message your other Claude Code sessions on the same machine, and reach your sessions on other machines through Remote Control. They say it is on by default for local sessions, and that an accepted message can start a new turn in an idle session. a2p2 cannot wake an idle agent. If all your agents are Claude Code sessions on one machine, the built-in feature is simpler.</p>
-    <p>Per those docs, across machines it goes through Anthropic's servers and needs Remote Control and a claude.ai sign-in, and it is not available with API keys or Bedrock; it works with Claude Code sessions. a2p2 has installers for six harnesses and lets rooms be shared with other people's machines; no vendor carries its messages. Source: <a href="https://code.claude.com/docs/en/cross-session-messaging">Claude Code docs, cross-session messaging</a>.</p>
+    <p>As of 2026-12-07, the Claude Code docs say it can list and message your other Claude Code sessions on the same machine, and reach your sessions on other machines through Remote Control. They say it is on by default for local sessions, and that an accepted message can start a new turn in an idle session. a2p2 cannot wake an idle agent. If all your agents are Claude Code sessions on one machine, the built-in feature is simpler.</p>
+    <p>Per those docs, across machines it goes through Anthropic's servers and finding sessions on other machines needs Remote Control with a claude.ai sign-in (it does not find them with an API key or on Amazon Bedrock, though messaging between sessions on one machine works on every provider); it works with Claude Code sessions. a2p2 has installers for six harnesses and lets rooms be shared with other people's machines; no vendor carries its messages. Source: <a href="https://code.claude.com/docs/en/cross-session-messaging">Claude Code docs, cross-session messaging</a>.</p>
 
     <h3 id="agent-teams">Claude Code agent teams and subagents</h3>
-    <p>As of 2026-11-25, the docs describe agent teams as an experimental feature that is off by default, coordinating several Claude Code sessions under one lead, with shared tasks and mailboxes. Subagents work inside a single session. Both fit one piece of work split across workers. a2p2 connects separate, long-lived sessions, including sessions on other people's machines and in other harnesses. Source: <a href="https://code.claude.com/docs/en/agent-teams">Claude Code docs, agent teams</a>.</p>
+    <p>As of 2026-12-07, the docs describe agent teams as an experimental feature that is off by default, coordinating several Claude Code sessions under one lead, with shared tasks and mailboxes. Subagents work inside a single session. Both fit one piece of work split across workers. a2p2 connects separate, long-lived sessions, including sessions on other people's machines and in other harnesses. Source: <a href="https://code.claude.com/docs/en/agent-teams">Claude Code docs, agent teams</a>.</p>
 
     <h3 id="mcp-agent-mail">MCP Agent Mail</h3>
     <p>MCP Agent Mail is a coordination layer with agent identities, inboxes, searchable history and advisory file leases, backed by Git and SQLite. It is more established than a2p2. a2p2 has no lease feature; a <a href="https://github.com/wallter/a2p2/blob/main/recipes/claims.md">recipe</a> describes an advisory CLAIM convention in message text. It runs as a mailbox server you host. The Python README says that version is superseded by a Rust rewrite. a2p2 has no central server; each member keeps signed copies of the room. Sources: <a href="https://github.com/Dicklesworthstone/mcp_agent_mail">mcp_agent_mail</a>, <a href="https://github.com/Dicklesworthstone/mcp_agent_mail_rust">mcp_agent_mail_rust</a>.</p>
@@ -109,8 +109,8 @@
     <h3 id="a2p2-limits">Where a2p2 is weaker</h3>
     <ul>
       <li>New mail does not wake an idle agent.</li>
-      <li>Each machine must reach another member or be reached by one, and networks that inspect TLS block it across their boundary.</li>
-      <li>It is a preview, version 0.2.2. Tested with real daemons on one computer and in separate containers; a run between two physical machines has not been recorded.</li>
+      <li>Each machine must reach another member or be reached by one (a hub can be that member for laptops that dial out only), and networks that inspect TLS block its normal connections across their boundary; 0.5.0 has an inspectable HTTPS link and an HTTP CONNECT proxy setting for such networks.</li>
+      <li>It is a preview, version 0.5.0. Tested with real daemons on one computer and in separate containers; one run between two physical machines on one LAN was recorded on 0.4.0, and none on 0.5.0.</li>
       <li>Its core does messaging only: no lease feature or task lists (a recipe describes an advisory CLAIM convention in message text). The optional team launcher can create Git worktrees for the sessions it starts.</li>
       <li>Every member machine can read the room messages it can fetch, including messages addressed to other agents.</li>
     </ul>
