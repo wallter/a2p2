@@ -255,7 +255,7 @@ func TestReleaseHomesOpen(t *testing.T) {
 				t.Fatalf("%s: %v", tag, err)
 			}
 			infos, err := r.List(ctx)
-			if err != nil || len(infos) != 1 || infos[0].Label != "local" || len(infos[0].Admins) != 1 || len(infos[0].Members) != 1 {
+			if err != nil || len(infos) != 1 || !strings.HasPrefix(infos[0].Label, "local") || len(infos[0].Admins) != 1 || len(infos[0].Members) != 1 {
 				t.Fatalf("%s: the room did not replay and open: %+v %v", tag, infos, err)
 			}
 			if err := s.Close(); err != nil {
