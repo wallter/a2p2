@@ -41,7 +41,7 @@ func (w *randWaiter) start(s *Surface) {
 	ch, done := w.ch, w.done
 	go func() {
 		defer close(done)
-		v, err := s.Inbox(ctx, w.agent, w.room, 0, time.Minute)
+		v, err := s.Inbox(ctx, w.agent, w.room, InboxOpts{Wait: time.Minute})
 		ch <- inboxResult{v, err, time.Now()}
 	}()
 }
@@ -353,7 +353,7 @@ func runWaitSchedule(t *testing.T, seed uint64, count func(string)) {
 						break
 					}
 				}
-				_, err := e.s.Ack(ctx, a, p.id)
+				_, err := e.s.Ack(ctx, a, p.id, "")
 				must("ack", fmt.Sprintf("%s acks %s", a, p.id[:6]), err)
 				handled[a+p.id] = true
 			}

@@ -198,7 +198,7 @@ func TestAFloodOfBriefsToAFutureLabelIsPagedLikeAnyInbox(t *testing.T) {
 	if got := e.agent("w1"); got != w1 {
 		t.Fatalf("registered as %s", got)
 	}
-	v, err := e.s.Inbox(ctx, w1, "", 0, 0)
+	v, err := e.s.Inbox(ctx, w1, "", InboxOpts{})
 	if err != nil {
 		t.Fatal(err)
 	}

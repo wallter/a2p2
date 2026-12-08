@@ -78,7 +78,7 @@ func TestAnExpiredReplacementKeepsTheMessageMarkedEditedAndNeverShowsItsFirstTex
 	}
 	// Bob was shown the replacement: his report goes through, as for any
 	// message whose text expired.
-	if _, err := r.m.Handled(ctx, mRoom, "bob", q); err != nil {
+	if _, err := r.m.Handled(ctx, mRoom, "bob", q, ""); err != nil {
 		t.Fatalf("handled by the reader shown the replacement: %v", err)
 	}
 }

@@ -36,7 +36,7 @@ func TestAnAgentShownAFileInAThreadViewMayFetchItButNotReportItHandled(t *testin
 	if err != nil || r.State != FetchHere {
 		t.Fatalf("fetch after the thread view = %+v %v", r, err)
 	}
-	if _, err := b.m.Handled(ctx, room, "agent-b", msg); err == nil {
+	if _, err := b.m.Handled(ctx, room, "agent-b", msg, ""); err == nil {
 		t.Fatal("a thread view let the agent report a room-wide post handled")
 	}
 }

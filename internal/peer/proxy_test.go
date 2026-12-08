@@ -201,7 +201,7 @@ func TestProxyJoinThroughConnectKeepsPinnedTLSAndTheProxySeesOnlyCiphertext(t *t
 	jc := NewJoinClient(idb)
 	jc.Proxy = mustProxy(t, px, "", "")
 	j := node.NewJoiner(b, jc, node.JoinerOpts{Name: "bee", Sleep: noSleep})
-	p, err := j.JoinPreview(bg, inv.Token)
+	p, err := j.JoinPreview(bg, inv.Token, false)
 	if err != nil || p.Admin != ida.NodeID() {
 		t.Fatalf("preview: %+v %v", p, err)
 	}
@@ -521,7 +521,7 @@ func TestProxyJoinToTheWrongKeyThroughConnectSendsNothing(t *testing.T) {
 	jc := NewJoinClient(idb)
 	jc.Proxy = mustProxy(t, px, "", "")
 	j := node.NewJoiner(b, jc, node.JoinerOpts{Name: "bee", Sleep: noSleep})
-	if _, err := j.JoinPreview(bg, inv.Token); !errors.Is(err, node.ErrWrongKey) {
+	if _, err := j.JoinPreview(bg, inv.Token, false); !errors.Is(err, node.ErrWrongKey) {
 		t.Fatalf("got %v, want wrong_key", err)
 	}
 	if targets, _, _ := px.seen(); len(targets) != 1 {

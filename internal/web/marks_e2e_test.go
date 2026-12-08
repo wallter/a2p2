@@ -111,7 +111,7 @@ func TestThePageTraceMarksTheAuthorAndTheHandler(t *testing.T) {
 	ask := p.Far.Send(t, node.SendInput{Agent: p.Far.S.HumanID(), Room: p.Room, Text: surfacetest.Imitation, To: []string{reader}})
 	p.Deliver(t)
 	p.Here.ReadAll(t, reader)
-	if _, err := p.Here.S.Ack(context.Background(), reader, ask); err != nil {
+	if _, err := p.Here.S.Ack(context.Background(), reader, ask, ""); err != nil {
 		t.Fatal(err)
 	}
 	bot := p.Far.Agent(t, "bot")

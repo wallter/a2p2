@@ -45,7 +45,7 @@ func TestMessagesOfOneMillisecondKeepTheOrderWrittenInEveryView(t *testing.T) {
 		if err != nil || !slices.Equal(ids(hist), want) {
 			t.Fatalf("history %v %v, want %v", ids(hist), err, want)
 		}
-		th, err := e.s.Thread(ctx, carol, root.ID)
+		th, err := e.s.Thread(ctx, carol, root.ID, "")
 		if err != nil || !slices.Equal(ids(th), want) {
 			t.Fatalf("thread %v %v, want %v", ids(th), err, want)
 		}
@@ -95,13 +95,13 @@ func TestSeenNeedsAnInboxReceiptThatSurvivesALevelChange(t *testing.T) {
 	if u, err := e.s.Unread(ctx, bob, "", true); err != nil || len(u.First) != 1 {
 		t.Fatalf("peek %+v %v", u, err)
 	}
-	if _, err := e.s.Thread(ctx, bob, m.ID); err != nil {
+	if _, err := e.s.Thread(ctx, bob, m.ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	if seen() {
 		t.Fatal("confirmed an id only peek and a thread showed")
 	}
-	if _, err := e.s.Inbox(ctx, bob, "", 0, 0); err != nil {
+	if _, err := e.s.Inbox(ctx, bob, "", InboxOpts{}); err != nil {
 		t.Fatal(err)
 	}
 	e.level(bob, "", store.LevelNone)

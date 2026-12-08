@@ -38,7 +38,7 @@ func TestThreadBranchAndHistoryMarkAMessageReplacedAfterItsReply(t *testing.T) {
 	yes := e.send(SendInput{Agent: bob, Text: "Yes", ReplyTo: q.ID})
 	e.send(SendInput{Agent: alice, Replaces: q.ID, Text: "May I force-push main?"})
 
-	th, err := e.s.Thread(ctx, bob, q.ID)
+	th, err := e.s.Thread(ctx, bob, q.ID, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestAHandledReportOrReplyToAVersionReplacedSinceTheReadIsRefused(t *testing
 	if _, err := r.m.Replace(ctx, mRoom, "alice", q, "May I delete the production database?"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.m.Handled(ctx, mRoom, "bob", q); !errors.Is(err, ErrNotAllowed) || !errors.Is(err, ErrAckTextChanged) {
+	if _, err := r.m.Handled(ctx, mRoom, "bob", q, ""); !errors.Is(err, ErrNotAllowed) || !errors.Is(err, ErrAckTextChanged) {
 		t.Fatalf("handled after a replacement since the read: %v, want %v", err, ErrAckTextChanged)
 	}
 	_, err := r.m.Send(ctx, Draft{Room: mRoom, Agent: "bob", Text: "yes", ReplyTo: q, ReplyVersion: shown[0].Version})
@@ -103,7 +103,7 @@ func TestAHandledReportOrReplyToAVersionReplacedSinceTheReadIsRefused(t *testing
 	if _, err := r.m.Replace(ctx, mRoom, "alice", q2, "May I delete the logs?"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.m.Handled(ctx, mRoom, "bob", q2); !errors.Is(err, ErrAckTextChanged) {
+	if _, err := r.m.Handled(ctx, mRoom, "bob", q2, ""); !errors.Is(err, ErrAckTextChanged) {
 		t.Fatalf("handled after a confirmed read and a replacement: %v", err)
 	}
 }
@@ -125,7 +125,7 @@ func TestAHandledReportOrReplyAfterTheNewTextIsShownGoesThrough(t *testing.T) {
 	if len(es) != 1 || es[0].Kind != EntryReplaced || es[0].Version != v1.ID {
 		t.Fatalf("inbox %+v, want the replacement", es)
 	}
-	if _, err := r.m.Handled(ctx, mRoom, "bob", q); err != nil {
+	if _, err := r.m.Handled(ctx, mRoom, "bob", q, ""); err != nil {
 		t.Fatalf("handled once the new text was shown: %v", err)
 	}
 	if _, err := r.m.Send(ctx, Draft{Room: mRoom, Agent: "bob", Text: "yes", ReplyTo: q, ReplyVersion: v1.ID}); err != nil {
@@ -134,7 +134,7 @@ func TestAHandledReportOrReplyAfterTheNewTextIsShownGoesThrough(t *testing.T) {
 	// A message never replaced: handled after a read, as before.
 	m := r.send("alice", Draft{To: r.to("bob"), Text: "plain"})
 	r.inbox("bob")
-	if _, err := r.m.Handled(ctx, mRoom, "bob", m); err != nil {
+	if _, err := r.m.Handled(ctx, mRoom, "bob", m, ""); err != nil {
 		t.Fatalf("handled a plain message: %v", err)
 	}
 }
@@ -190,7 +190,7 @@ func TestAHandledReportOrReplyWaitsForAReplacementWhoseTextIsMissingUntilItIsRep
 	if out, err := r.st.PutRecord(ctx, header, store.PutOpts{Now: r.now, MayRead: true}); err != nil || out != store.OutcomeStored {
 		t.Fatalf("put header: %s %v", out, err)
 	}
-	if _, err := r.m.Handled(ctx, mRoom, "bob", q); !errors.Is(err, ErrAckTextPending) {
+	if _, err := r.m.Handled(ctx, mRoom, "bob", q, ""); !errors.Is(err, ErrAckTextPending) {
 		t.Fatalf("handled while the replacement's text is missing: %v, want %v", err, ErrAckTextPending)
 	}
 	if _, err := r.m.Send(ctx, Draft{Room: mRoom, Agent: "bob", Text: "yes", ReplyTo: q, ReplyVersion: shown[0].Version}); !errors.Is(err, ErrReplyTextPending) {
@@ -204,14 +204,14 @@ func TestAHandledReportOrReplyWaitsForAReplacementWhoseTextIsMissingUntilItIsRep
 	if _, err := r.st.PutRecord(ctx, full, store.PutOpts{Now: r.now, MayRead: true}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.m.Handled(ctx, mRoom, "bob", q); !errors.Is(err, ErrAckTextChanged) {
+	if _, err := r.m.Handled(ctx, mRoom, "bob", q, ""); !errors.Is(err, ErrAckTextChanged) {
 		t.Fatalf("handled after the repair, before a read: %v, want %v", err, ErrAckTextChanged)
 	}
 	es := r.inbox("bob")
 	if len(es) != 1 || es[0].Version != full.ID() {
 		t.Fatalf("inbox after the repair %+v, want the replacement", es)
 	}
-	if _, err := r.m.Handled(ctx, mRoom, "bob", q); err != nil {
+	if _, err := r.m.Handled(ctx, mRoom, "bob", q, ""); err != nil {
 		t.Fatalf("handled once the repaired text was shown: %v", err)
 	}
 	if _, err := r.m.Send(ctx, Draft{Room: mRoom, Agent: "bob", Text: "no", ReplyTo: q, ReplyVersion: full.ID()}); err != nil {
@@ -238,17 +238,17 @@ func TestAHandledReportOfAnExpiredMessageNeedsItsLiveReplacementShown(t *testing
 		t.Fatal(err)
 	}
 	r.now = r.now.Add(2 * time.Hour) // the first texts expire, the replacement is live
-	if _, err := r.m.Handled(ctx, mRoom, "bob", q); !errors.Is(err, ErrAckTextChanged) {
+	if _, err := r.m.Handled(ctx, mRoom, "bob", q, ""); !errors.Is(err, ErrAckTextChanged) {
 		t.Fatalf("handled with only the expired text shown: %v, want %v", err, ErrAckTextChanged)
 	}
-	if _, err := r.m.Handled(ctx, mRoom, "bob", plain); err != nil {
+	if _, err := r.m.Handled(ctx, mRoom, "bob", plain, ""); err != nil {
 		t.Fatalf("handled an expired message never replaced: %v", err)
 	}
-	if _, err := r.m.Handled(ctx, mRoom, "bob", gone); err != nil {
+	if _, err := r.m.Handled(ctx, mRoom, "bob", gone, ""); err != nil {
 		t.Fatalf("handled a withdrawn message: %v", err)
 	}
 	r.inbox("bob")
-	if _, err := r.m.Handled(ctx, mRoom, "bob", q); err != nil {
+	if _, err := r.m.Handled(ctx, mRoom, "bob", q, ""); err != nil {
 		t.Fatalf("handled once the replacement was shown: %v", err)
 	}
 
@@ -280,7 +280,7 @@ func TestAHandledReportOfAnExpiredMessageNeedsItsLiveReplacementShown(t *testing
 	if err := r.m.Showed(ctx, mRoom, "bob", th, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.m.Handled(ctx, mRoom, "bob", q); err != nil {
+	if _, err := r.m.Handled(ctx, mRoom, "bob", q, ""); err != nil {
 		t.Fatalf("handled with every view showing only the expired notice: %v", err)
 	}
 }

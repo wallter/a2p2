@@ -130,21 +130,21 @@ func NewPair(t *testing.T) *Pair {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pv, err := p.Here.S.JoinPreview(ctx, inv.Token)
+	pv, err := p.Here.S.JoinPreview(ctx, inv.Token, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.Here.S.JoinAccept(ctx, inv.Token, pv.ID, 0); err != nil {
+	if _, err := p.Here.S.JoinAccept(ctx, inv.Token, pv.ID, 0, false); err != nil {
 		t.Fatal(err)
 	}
-	qs, err := p.Far.S.Requests(ctx)
+	qs, err := p.Far.S.Waiting(ctx)
 	if err != nil || len(qs) != 1 {
 		t.Fatalf("requests %+v %v", qs, err)
 	}
-	if _, err := p.Far.S.Confirm(ctx, qs[0].ID, true, false, ""); err != nil {
+	if _, err := p.Far.S.Confirm(ctx, qs[0].ID, true, false, "", qs[0].Text); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.Here.S.JoinAccept(ctx, inv.Token, pv.ID, 0); err != nil {
+	if _, err := p.Here.S.JoinAccept(ctx, inv.Token, pv.ID, 0, false); err != nil {
 		t.Fatal(err)
 	}
 	p.Deliver(t)
@@ -187,7 +187,7 @@ func (m *Machine) Send(t *testing.T, in node.SendInput) string {
 func (m *Machine) ReadAll(t *testing.T, agent string) []node.Entry {
 	t.Helper()
 	ctx := context.Background()
-	v, err := m.S.Inbox(ctx, agent, "", 0, 0)
+	v, err := m.S.Inbox(ctx, agent, "", node.InboxOpts{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -78,7 +78,7 @@ func (e *surfEnv) arm(agent, room string) *armedInbox {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		v, err := e.s.Inbox(ctx, agent, room, 0, time.Minute)
+		v, err := e.s.Inbox(ctx, agent, room, InboxOpts{Wait: time.Minute})
 		out <- inboxResult{v, err, time.Now()}
 	}()
 	e.t.Cleanup(func() { cancel(); <-done })
@@ -135,7 +135,7 @@ func TestAWaitingInboxIsNotWokenByTrafficItCannotSee(t *testing.T) {
 		e.send(SendInput{Agent: alice, Text: fmt.Sprintf("to carol %d", i), To: []string{carol}})
 		e.send(SendInput{Agent: bob, Text: fmt.Sprintf("bob's own %d", i)})
 	}
-	if _, err := e.s.Ack(ctx, carol, q.ID); err != nil {
+	if _, err := e.s.Ack(ctx, carol, q.ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	if a.woken() {
@@ -269,7 +269,7 @@ func TestAHandledReportWakesItsWriterAndNoOneElse(t *testing.T) {
 	e.read(bob)
 	e.read(carol)
 	wa, wb, wc := e.arm(alice, ""), e.arm(bob, ""), e.arm(carol, "")
-	if _, err := e.s.Ack(ctx, carol, q.ID); err != nil {
+	if _, err := e.s.Ack(ctx, carol, q.ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	if !wc.woken() || wa.woken() || wb.woken() {
@@ -430,7 +430,7 @@ func TestAMessageCommittedBetweenTheLookAndTheWaitWakesTheInbox(t *testing.T) {
 		if !c.shows {
 			wait = 300 * time.Millisecond
 		}
-		v, err := e.s.Inbox(ctx, bob, "", 0, wait)
+		v, err := e.s.Inbox(ctx, bob, "", InboxOpts{Wait: wait})
 		e.s.scanned = nil
 		if err != nil {
 			t.Fatal(err)
@@ -568,7 +568,7 @@ func TestNoLostWakeUpWithManyConcurrentSendersAndWaiters(t *testing.T) {
 					}
 				default:
 				}
-				v, err := e.s.Inbox(ctx, ws[i], "", 0, 2*time.Second)
+				v, err := e.s.Inbox(ctx, ws[i], "", InboxOpts{Wait: 2 * time.Second})
 				if err != nil {
 					t.Error(err)
 					return

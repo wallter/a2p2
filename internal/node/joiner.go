@@ -304,17 +304,13 @@ func fingerprintCheck(tok core.Token, got *string) func(string) error {
 // machine finished with is refused here (ErrInviteUsed); one it approved
 // and is still waiting on may be previewed again, but only on the terms
 // approved (ErrTermsChanged). A refusal is a *JoinRefused.
-func (j *Joiner) JoinPreview(ctx context.Context, token string) (Preview, error) {
-	return j.JoinPreviewWith(ctx, token, false)
-}
-
-// JoinPreviewWith is JoinPreview; links: a person here was shown the
-// token's link URLs and agreed that they may be dialled (the CLI names
-// them and asks before the preview). Without it they are left out of
-// this join altogether: not dialled, not recorded, not given to the
-// address book. They are dialled only under a link decision (the
-// transport's).
-func (j *Joiner) JoinPreviewWith(ctx context.Context, token string, links bool) (Preview, error) {
+//
+// links: a person here was shown the token's link URLs and agreed that
+// they may be dialled (the CLI names them and asks before the preview).
+// Without it they are left out of this join altogether: not dialled, not
+// recorded, not given to the address book. They are dialled only under a
+// link decision (the transport's).
+func (j *Joiner) JoinPreview(ctx context.Context, token string, links bool) (Preview, error) {
 	tok, err := core.DecodeToken(token)
 	if err != nil {
 		return Preview{}, userErr("bad invite token: %v", err)
@@ -506,14 +502,9 @@ func validJoinRoom(r *JoinRoom) bool {
 // answer's Retry-After, up to acceptTries in all. JoinAccept polls for up to wait (PROTOCOL 5.3) and
 // returns how the join stands; a join still accepted keeps being followed
 // by Resume. If the accept's answer is lost, calling JoinAccept again is
-// safe.
-func (j *Joiner) JoinAccept(ctx context.Context, token, preview string, wait time.Duration) (JoinOutcome, error) {
-	return j.JoinAcceptWith(ctx, token, preview, wait, false)
-}
-
-// JoinAcceptWith is JoinAccept; links as for JoinPreviewWith, and it must
-// be what the preview was given: the link URLs approved are those shown.
-func (j *Joiner) JoinAcceptWith(ctx context.Context, token, preview string, wait time.Duration, links bool) (JoinOutcome, error) {
+// safe. links is as for JoinPreview, and it must be what the preview was
+// given: the link URLs approved are those shown.
+func (j *Joiner) JoinAccept(ctx context.Context, token, preview string, wait time.Duration, links bool) (JoinOutcome, error) {
 	tok, err := core.DecodeToken(token)
 	if err != nil {
 		return JoinOutcome{}, userErr("bad invite token: %v", err)

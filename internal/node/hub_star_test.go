@@ -288,7 +288,7 @@ func (s *star) proposeAndConfirm(n *snode, c Change) store.Request {
 	if err != nil {
 		s.t.Fatal(err)
 	}
-	if got, err := n.r.Confirm(ctx, q.ID, true); err != nil || got.State != store.RequestApproved {
+	if got, err := n.r.Confirm(ctx, q.ID, true, ConfirmOpts{}); err != nil || got.State != store.RequestApproved {
 		s.t.Fatalf("%s confirm: %+v %v", n.name, got, err)
 	}
 	return q
@@ -470,7 +470,7 @@ func TestInAHubRoomEveryFeatureWorksThroughTheHubAlone(t *testing.T) {
 		// The second laptop's entry waits for a second admin: the hub signs
 		// it, and the first laptop admin seconds it when the entry reaches it.
 		s.proposeAndConfirm(s.hubs[0], Change{Kind: core.EntryAdmin, Target: l2.id})
-		if c, err := l1.r.Confirm(ctx, asked(l1, l2.id).ID, true); err != nil || c.State != store.RequestApproved {
+		if c, err := l1.r.Confirm(ctx, asked(l1, l2.id).ID, true, ConfirmOpts{}); err != nil || c.State != store.RequestApproved {
 			t.Fatalf("l1 seconds: %+v %v", c, err)
 		}
 		s.until("both laptops are admins everywhere", starSeen, func() bool {
@@ -491,7 +491,7 @@ func TestInAHubRoomEveryFeatureWorksThroughTheHubAlone(t *testing.T) {
 				t.Fatalf("%s lists l3 as an admin on one signature", n.name)
 			}
 		}
-		if c, err := l2.r.Confirm(ctx, q.ID, true); err != nil || c.State != store.RequestApproved {
+		if c, err := l2.r.Confirm(ctx, q.ID, true, ConfirmOpts{}); err != nil || c.State != store.RequestApproved {
 			t.Fatalf("l2 seconds: %+v %v", c, err)
 		}
 		s.until("l3 is an admin everywhere", starSeen, func() bool {
@@ -517,10 +517,10 @@ func TestInAHubRoomEveryFeatureWorksThroughTheHubAlone(t *testing.T) {
 			t.Fatal(err)
 		}
 		j := NewJoiner(l3.r, starJoinLink{s.jn, l3}, JoinerOpts{Name: l3.name})
-		if _, err := j.JoinPreview(ctx, inv.Token); err != nil {
+		if _, err := j.JoinPreview(ctx, inv.Token, false); err != nil {
 			t.Fatal(err)
 		}
-		if o, err := j.JoinAccept(ctx, inv.Token, previewOf(j, inv.Token), 0); err != nil || o.State != JoinStateAccepted {
+		if o, err := j.JoinAccept(ctx, inv.Token, previewOf(j, inv.Token), 0, false); err != nil || o.State != JoinStateAccepted {
 			t.Fatalf("accept: %+v %v", o, err)
 		}
 		// What the surface does once a join is accepted: the invite's
@@ -530,7 +530,7 @@ func TestInAHubRoomEveryFeatureWorksThroughTheHubAlone(t *testing.T) {
 		if err != nil || len(qs) != 1 || qs[0].Node != l3.id {
 			t.Fatalf("hub requests: %+v %v", qs, err)
 		}
-		if _, err := hub.r.Confirm(ctx, qs[0].ID, true); err != nil {
+		if _, err := hub.r.Confirm(ctx, qs[0].ID, true, ConfirmOpts{}); err != nil {
 			t.Fatal(err)
 		}
 		os, err := j.Resume(ctx, time.Minute)

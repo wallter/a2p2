@@ -248,7 +248,7 @@ func TestConfirmRendersAReplacementWithItsRecipientsVersionAndWholeText(t *testi
 	if len(qs) != 0 {
 		t.Fatalf("still waiting: %+v", qs)
 	}
-	in, err := d.s.Inbox(ctx, bobID, "team", 0, 0)
+	in, err := d.s.Inbox(ctx, bobID, "team", node.InboxOpts{})
 	if err != nil || len(in.Entries) != 1 {
 		t.Fatalf("bob's inbox: %+v %v", in, err)
 	}

@@ -73,13 +73,13 @@ func TestAPageCutByItsBudgetKeepsNoReceiptOfTheRest(t *testing.T) {
 	}
 	all := e.inbox(alice) // a listing of everything, confirming nothing
 	o := InboxOpts{MaxBytes: 1500, Size: pageSize}
-	v, err := e.s.InboxPage(ctx, alice, "", o)
+	v, err := e.s.Inbox(ctx, alice, "", o)
 	if err != nil || len(v.Entries) != 2 || v.More != 8 {
 		t.Fatalf("page %d more %d %v", len(v.Entries), v.More, err)
 	}
 	// What the listing of everything showed has receipts; a fresh agent's
 	// page shows what has none.
-	v, err = e.s.InboxPage(ctx, carol, "", o)
+	v, err = e.s.Inbox(ctx, carol, "", o)
 	if err != nil || len(v.Entries) != 2 {
 		t.Fatalf("carol's page %d %v", len(v.Entries), err)
 	}
@@ -96,19 +96,19 @@ func TestAPageCutByItsBudgetKeepsNoReceiptOfTheRest(t *testing.T) {
 			t.Fatalf("entry %d confirmed %v (%s), want only the page's two", i, r.Confirmed, r.Reason)
 		}
 	}
-	v, err = e.s.InboxPage(ctx, carol, "", InboxOpts{Limit: 3, MaxBytes: MaxInboxBytes, Size: pageSize})
+	v, err = e.s.Inbox(ctx, carol, "", InboxOpts{Limit: 3, MaxBytes: MaxInboxBytes, Size: pageSize})
 	if err != nil || len(v.Entries) != 3 || v.Entries[0].Text[:2] != "m2" || v.More != 5 {
 		t.Fatalf("next page %d more %d %v", len(v.Entries), v.More, err)
 	}
 	for _, bad := range []InboxOpts{{MaxBytes: MinInboxBytes - 1, Size: pageSize}, {MaxBytes: MaxInboxBytes + 1, Size: pageSize}} {
-		if _, err := e.s.InboxPage(ctx, carol, "", bad); !isUser(err) {
+		if _, err := e.s.Inbox(ctx, carol, "", bad); !isUser(err) {
 			t.Fatalf("max_bytes %d: %v", bad.MaxBytes, err)
 		}
 	}
-	if _, err := e.s.InboxPage(ctx, carol, "", InboxOpts{MaxBytes: 1000}); err == nil || isUser(err) {
+	if _, err := e.s.Inbox(ctx, carol, "", InboxOpts{MaxBytes: 1000}); err == nil || isUser(err) {
 		t.Fatalf("a budget without a size: %v", err)
 	}
-	if _, err := e.s.InboxPage(ctx, carol, "", InboxOpts{MaxBytes: 600, Size: pageSize}); !isUser(err) {
+	if _, err := e.s.Inbox(ctx, carol, "", InboxOpts{MaxBytes: 600, Size: pageSize}); !isUser(err) {
 		t.Fatalf("the first does not fit: %v", err)
 	}
 }
@@ -143,7 +143,7 @@ func TestAReadThatSetsALevelAndIsRefusedForItsBudgetChangesNothing(t *testing.T)
 		}
 		return ls[0].Level
 	}
-	_, err := e.s.InboxPage(ctx, alice, "", InboxOpts{Level: store.LevelAddressed, MaxBytes: 1000, Size: pageSize})
+	_, err := e.s.Inbox(ctx, alice, "", InboxOpts{Level: store.LevelAddressed, MaxBytes: 1000, Size: pageSize})
 	if msg := refusedFor(t, err); !strings.Contains(msg, "nothing was marked seen") || strings.Contains(msg, "level was set") {
 		t.Fatalf("refusal %q", msg)
 	}
@@ -162,7 +162,7 @@ func TestAReadThatSetsALevelAndIsRefusedForItsBudgetChangesNothing(t *testing.T)
 			t.Fatal(err)
 		}
 	}
-	_, err = e.s.InboxPage(ctx, alice, "", InboxOpts{Level: store.LevelNone, MaxBytes: MinInboxBytes, Size: pageSize})
+	_, err = e.s.Inbox(ctx, alice, "", InboxOpts{Level: store.LevelNone, MaxBytes: MinInboxBytes, Size: pageSize})
 	if msg := refusedFor(t, err); !strings.Contains(msg, "4 rooms") || !strings.Contains(msg, "a call of its own") {
 		t.Fatalf("refusal %q", msg)
 	}
@@ -171,7 +171,7 @@ func TestAReadThatSetsALevelAndIsRefusedForItsBudgetChangesNothing(t *testing.T)
 	}
 	// Fitting: the level is set, and the room-wide post it keeps out is
 	// not on the page.
-	v, err := e.s.InboxPage(ctx, alice, "", InboxOpts{Level: store.LevelAddressed, MaxBytes: 4000, Size: pageSize})
+	v, err := e.s.Inbox(ctx, alice, "", InboxOpts{Level: store.LevelAddressed, MaxBytes: 4000, Size: pageSize})
 	if err != nil || len(v.Entries) != 1 || v.Entries[0].ID != big.ID || len(v.LevelsSet) != 4 || v.More != 0 {
 		t.Fatalf("page %d more %d levels %d %v", len(v.Entries), v.More, len(v.LevelsSet), err)
 	}
@@ -215,11 +215,11 @@ func TestAnOldestEntryLargerThanAnyBudgetIsCutBetweenCharacters(t *testing.T) {
 	}
 	sent := e.send(SendInput{Agent: bob, Text: b.String()})
 	e.send(SendInput{Agent: bob, Text: "after it"})
-	_, err := e.s.InboxPage(ctx, alice, "", InboxOpts{MaxBytes: MaxInboxBytes - 1, Size: escapedSize})
+	_, err := e.s.Inbox(ctx, alice, "", InboxOpts{MaxBytes: MaxInboxBytes - 1, Size: escapedSize})
 	if msg := refusedFor(t, err); !strings.Contains(msg, fmt.Sprintf("max_bytes %d to read it with its text cut", MaxInboxBytes)) {
 		t.Fatalf("refusal %q", msg)
 	}
-	v, err := e.s.InboxPage(ctx, alice, "", InboxOpts{MaxBytes: MaxInboxBytes, Size: escapedSize})
+	v, err := e.s.Inbox(ctx, alice, "", InboxOpts{MaxBytes: MaxInboxBytes, Size: escapedSize})
 	if err != nil || len(v.Entries) != 1 || v.More != 1 {
 		t.Fatalf("page %d more %d %v", len(v.Entries), v.More, err)
 	}
@@ -268,7 +268,7 @@ func TestMessagesThatExpireBetweenPagesComeAsExpiredInTheNextPages(t *testing.T)
 		if calls == 1 {
 			at = at.Add(store.Retention + time.Hour)
 		}
-		v, err := e.s.InboxPage(ctx, alice, "", o)
+		v, err := e.s.Inbox(ctx, alice, "", o)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -333,12 +333,12 @@ func TestAWaitThatEndsWithNothingStaysWithinItsBudget(t *testing.T) {
 	e := newSurf(t)
 	alice := e.agent("alice")
 	o := InboxOpts{Wait: 150 * time.Millisecond, MaxBytes: MinInboxBytes, Size: growingSize(e, 400)}
-	_, err := e.s.InboxPage(ctx, alice, "", o)
+	_, err := e.s.Inbox(ctx, alice, "", o)
 	if msg := refusedFor(t, err); !strings.Contains(msg, "before any message") {
 		t.Fatalf("refusal %q", msg)
 	}
 	e.s.waiting = nil
-	if v, err := e.s.InboxPage(ctx, alice, "", InboxOpts{Wait: 50 * time.Millisecond, MaxBytes: MinInboxBytes, Size: pageSize}); err != nil || len(v.Entries) != 0 {
+	if v, err := e.s.Inbox(ctx, alice, "", InboxOpts{Wait: 50 * time.Millisecond, MaxBytes: MinInboxBytes, Size: pageSize}); err != nil || len(v.Entries) != 0 {
 		t.Fatalf("a wait within its budget: %d %v", len(v.Entries), err)
 	}
 }
@@ -351,7 +351,7 @@ func TestAReadThatSetsALevelAndWaitsStaysWithinItsBudget(t *testing.T) {
 	e := newSurf(t)
 	alice := e.agent("alice")
 	o := InboxOpts{Level: store.LevelAddressed, Wait: 150 * time.Millisecond, MaxBytes: 600, Size: growingSize(e, 400)}
-	_, err := e.s.InboxPage(ctx, alice, "", o)
+	_, err := e.s.Inbox(ctx, alice, "", o)
 	if msg := refusedFor(t, err); !strings.Contains(msg, "the level was set") {
 		t.Fatalf("refusal %q", msg)
 	}
@@ -373,14 +373,14 @@ func TestLevelsThatLeaveNoRoomForTheFirstEntrySayToSetTheLevelAlone(t *testing.T
 		}
 		return n
 	}
-	_, err := e.s.InboxPage(ctx, alice, "", InboxOpts{Level: store.LevelAddressed, MaxBytes: MaxInboxBytes, Size: size})
+	_, err := e.s.Inbox(ctx, alice, "", InboxOpts{Level: store.LevelAddressed, MaxBytes: MaxInboxBytes, Size: size})
 	if msg := refusedFor(t, err); !strings.Contains(msg, "a call of its own") || !strings.Contains(msg, "nothing was changed") {
 		t.Fatalf("refusal %q", msg)
 	}
 	if ls, err := e.s.Levels(ctx, alice, "", ""); err != nil || ls[0].Level != store.LevelAll {
 		t.Fatalf("level after a refused read: %+v %v", ls, err)
 	}
-	v, err := e.s.InboxPage(ctx, alice, "", InboxOpts{MaxBytes: MaxInboxBytes, Size: size})
+	v, err := e.s.Inbox(ctx, alice, "", InboxOpts{MaxBytes: MaxInboxBytes, Size: size})
 	if err != nil || len(v.Entries) != 1 || v.Entries[0].ID != big.ID || v.Entries[0].TextCut != 0 {
 		t.Fatalf("without the level: %d %v", len(v.Entries), err)
 	}
@@ -399,14 +399,14 @@ func TestAnOldestEntryLargerThanTheReadersCeilingIsCutAtIt(t *testing.T) {
 	if escapedSize(InboxView{Entries: []Entry{{Text: text}}}) > MaxInboxBytes {
 		t.Fatal("the text does not fit the general ceiling")
 	}
-	_, err := e.s.InboxPage(ctx, alice, "", InboxOpts{MaxBytes: 6999, Ceiling: 7000, Size: escapedSize})
+	_, err := e.s.Inbox(ctx, alice, "", InboxOpts{MaxBytes: 6999, Ceiling: 7000, Size: escapedSize})
 	if msg := refusedFor(t, err); !strings.Contains(msg, "max_bytes 7000 to read it with its text cut") {
 		t.Fatalf("refusal %q", msg)
 	}
-	if _, err := e.s.InboxPage(ctx, alice, "", InboxOpts{MaxBytes: 7001, Ceiling: 7000, Size: escapedSize}); err == nil {
+	if _, err := e.s.Inbox(ctx, alice, "", InboxOpts{MaxBytes: 7001, Ceiling: 7000, Size: escapedSize}); err == nil {
 		t.Fatal("a budget above the ceiling was taken")
 	}
-	v, err := e.s.InboxPage(ctx, alice, "", InboxOpts{MaxBytes: 7000, Ceiling: 7000, Size: escapedSize})
+	v, err := e.s.Inbox(ctx, alice, "", InboxOpts{MaxBytes: 7000, Ceiling: 7000, Size: escapedSize})
 	if err != nil || len(v.Entries) != 1 || v.More != 1 || v.Entries[0].TextCut == 0 || len(v.Entries[0].Text) == 0 {
 		t.Fatalf("page %d more %d %v", len(v.Entries), v.More, err)
 	}
@@ -431,17 +431,17 @@ func TestAnEntryWhoseFieldsPassTheReadersCeilingComesAloneWithoutItsText(t *test
 	e.send(SendInput{Agent: bob, Text: "after it"})
 	// Every entry's fields take 3,000 bytes besides its text.
 	wide := func(v InboxView) int { return escapedSize(v) + 3000*len(v.Entries) }
-	_, err := e.s.InboxPage(ctx, alice, "", InboxOpts{MaxBytes: 1999, Ceiling: 2000, Size: wide})
+	_, err := e.s.Inbox(ctx, alice, "", InboxOpts{MaxBytes: 1999, Ceiling: 2000, Size: wide})
 	if msg := refusedFor(t, err); !strings.Contains(msg, "max_bytes 2000") {
 		t.Fatalf("refusal %q", msg)
 	}
 	huge := func(v InboxView) int { return escapedSize(v) + 40000*len(v.Entries) }
 	for _, o := range []InboxOpts{{MaxBytes: MaxInboxBytes, Size: huge}, {MaxBytes: 2000, Ceiling: 2000, Size: huge}} {
-		if _, err := e.s.InboxPage(ctx, alice, "", o); err == nil {
+		if _, err := e.s.Inbox(ctx, alice, "", o); err == nil {
 			t.Fatalf("an entry wider than the general ceiling was returned, ceiling %d", o.Ceiling)
 		}
 	}
-	v, err := e.s.InboxPage(ctx, alice, "", InboxOpts{MaxBytes: 2000, Ceiling: 2000, Size: wide})
+	v, err := e.s.Inbox(ctx, alice, "", InboxOpts{MaxBytes: 2000, Ceiling: 2000, Size: wide})
 	if err != nil || len(v.Entries) != 1 || v.More != 1 || v.Entries[0].Key != sent.ID || v.Entries[0].Text != "" || v.Entries[0].TextCut == 0 {
 		t.Fatalf("page %+v %v", v.Entries, err)
 	}
@@ -484,7 +484,7 @@ func TestAnEntryArrivingDuringALevelReadsWaitComesWholeWithoutTheLevelList(t *te
 		return c
 	}
 	sentc := sendWhileWaiting(strings.Repeat("w", 400))
-	v, err := e.s.InboxPage(ctx, alice, "", InboxOpts{Level: store.LevelAddressed, Wait: 5 * time.Second, MaxBytes: 2000, Ceiling: 2000, Size: size})
+	v, err := e.s.Inbox(ctx, alice, "", InboxOpts{Level: store.LevelAddressed, Wait: 5 * time.Second, MaxBytes: 2000, Ceiling: 2000, Size: size})
 	sent := <-sentc
 	e.s.waiting = nil
 	if err != nil || len(v.Entries) != 1 || v.Entries[0].ID != sent.ID || v.Entries[0].TextCut != 0 || len(v.Entries[0].Text) != 400 || len(v.LevelsSet) != 0 {
@@ -501,7 +501,7 @@ func TestAnEntryArrivingDuringALevelReadsWaitComesWholeWithoutTheLevelList(t *te
 	}
 
 	sentc = sendWhileWaiting(strings.Repeat("x", 3000))
-	v, err = e.s.InboxPage(ctx, alice, "", InboxOpts{Level: store.LevelAddressed, Wait: 5 * time.Second, MaxBytes: 2000, Ceiling: 2000, Size: size})
+	v, err = e.s.Inbox(ctx, alice, "", InboxOpts{Level: store.LevelAddressed, Wait: 5 * time.Second, MaxBytes: 2000, Ceiling: 2000, Size: size})
 	<-sentc
 	e.s.waiting = nil
 	if err != nil || len(v.Entries) != 1 || v.Entries[0].TextCut == 0 || len(v.Entries[0].Text) < 1000 || len(v.LevelsSet) != 0 || size(v) > 2000 {
@@ -517,16 +517,16 @@ func TestACeilingOutOfRangeIsRefusedAndAnErrorEchoesAShortInput(t *testing.T) {
 	alice := e.agent("alice")
 	for _, c := range []int{-1, 1, MinInboxBytes - 1, MaxInboxBytes + 1} {
 		for _, mb := range []int{0, MinInboxBytes} {
-			if _, err := e.s.InboxPage(ctx, alice, "", InboxOpts{MaxBytes: mb, Ceiling: c, Size: pageSize}); err == nil {
+			if _, err := e.s.Inbox(ctx, alice, "", InboxOpts{MaxBytes: mb, Ceiling: c, Size: pageSize}); err == nil {
 				t.Fatalf("ceiling %d with max_bytes %d was taken", c, mb)
 			}
 		}
 	}
-	if _, err := e.s.InboxPage(ctx, alice, "", InboxOpts{MaxBytes: 600, Ceiling: 599, Size: pageSize}); err == nil {
+	if _, err := e.s.Inbox(ctx, alice, "", InboxOpts{MaxBytes: 600, Ceiling: 599, Size: pageSize}); err == nil {
 		t.Fatal("a ceiling under max_bytes was taken")
 	}
 	long := strings.Repeat("é", 40000)
-	_, err := e.s.InboxPage(ctx, alice, long, InboxOpts{})
+	_, err := e.s.Inbox(ctx, alice, long, InboxOpts{})
 	ue, ok := err.(*UserError)
 	if !ok || len(ue.Msg) > MaxErrorEcho+100 || !utf8.ValidString(ue.Msg) || !strings.Contains(ue.Msg, "more bytes") {
 		t.Fatalf("a room of %d bytes echoed: %v", len(long), err)

@@ -80,7 +80,7 @@ func TestADeclinedOrExpiredSendWithFilesWakesTheWaitingInbox(t *testing.T) {
 	}
 	res := stage("declined")
 	x := fileWaiter(a, "alice", room)
-	if c, err := a.r.ConfirmWith(ctx, res.Request, false, ConfirmOpts{}); err != nil || c.State != store.RequestDeclined {
+	if c, err := a.r.Confirm(ctx, res.Request, false, ConfirmOpts{}); err != nil || c.State != store.RequestDeclined {
 		t.Fatalf("decline: %+v %v", c, err)
 	}
 	if !isClosed(x) {

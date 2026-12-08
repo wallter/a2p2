@@ -288,7 +288,7 @@ func randomIngress(t *testing.T, seed uint64) {
 		if !settled && i+n > settleAt {
 			q := b.propose(room, Change{Kind: core.EntryRemove, Target: a.id})
 			// Pending until the fork arrives, if it has not yet.
-			if c, err := b.r.ConfirmWith(ctx, q.ID, true, ConfirmOpts{NotCaughtUpOK: true}); err != nil || c.State != store.RequestApproved {
+			if c, err := b.r.Confirm(ctx, q.ID, true, ConfirmOpts{NotCaughtUpOK: true}); err != nil || c.State != store.RequestApproved {
 				t.Fatalf("settling removal: %+v %v", c, err)
 			}
 			settled = true
@@ -490,7 +490,7 @@ func TestSeenAcrossRoomsConfirmsTheOthersWhenOneRoomIsSetAside(t *testing.T) {
 		t.Fatal(err)
 	}
 	agent := "alice@" + short(a.m.ID)
-	v, err := s.Inbox(ctx, agent, "", 0, 0)
+	v, err := s.Inbox(ctx, agent, "", InboxOpts{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -512,7 +512,7 @@ func TestSeenAcrossRoomsConfirmsTheOthersWhenOneRoomIsSetAside(t *testing.T) {
 	if res[0].Confirmed || res[0].Reason != SeenNotShown || !res[1].Confirmed {
 		t.Fatalf("seen results: %+v", res)
 	}
-	v, err = s.Inbox(ctx, agent, "", 0, 0)
+	v, err = s.Inbox(ctx, agent, "", InboxOpts{})
 	if err != nil {
 		t.Fatal(err)
 	}

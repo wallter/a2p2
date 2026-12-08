@@ -629,16 +629,11 @@ func (existing) Error() string { return "already reported" }
 // Handled reports that agent dealt with message ref. Only an addressee, or
 // anyone but the author on a room-wide post that asked, may report, and
 // only after a read showed it the message's text [R7]. Reporting twice returns
-// the first report.
-func (m *Machine) Handled(ctx context.Context, room, agent, ref string) (Sent, error) {
-	return m.HandledShown(ctx, room, agent, ref, "")
-}
-
-// HandledShown is Handled from a surface that names the version of ref's
-// text it showed (an entry's Version; "" names none): the report is also
-// refused unless that version is the one reads show now, so a page that
-// drew older text cannot report it handled on a newer read's receipt.
-func (m *Machine) HandledShown(ctx context.Context, room, agent, ref, version string) (Sent, error) {
+// the first report. version, if not "", is the version of ref's text the
+// surface showed (an entry's Version): the report is also refused unless
+// that version is the one reads show now, so a page that drew older text
+// cannot report it handled on a newer read's receipt.
+func (m *Machine) Handled(ctx context.Context, room, agent, ref, version string) (Sent, error) {
 	s, err := m.write(ctx, room, agent, func(v *roomView, f *core.RecordFields) error {
 		f.Kind, f.Ref = core.KindHandled, ref
 		t, err := v.get(ref)

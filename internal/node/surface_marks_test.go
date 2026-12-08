@@ -30,7 +30,7 @@ func replacedBy(t *testing.T, editor string) (other, victim *lnode, notice, thre
 		t.Fatal(err)
 	}
 	deliver(victim, other, room)
-	v, err := s.Inbox(ctx, agent, "", 0, 0)
+	v, err := s.Inbox(ctx, agent, "", InboxOpts{})
 	if err != nil || len(v.Entries) != 1 || v.Entries[0].Edited || v.Entries[0].From != "human@"+short(other.id) {
 		t.Fatalf("first read %+v %v", v.Entries, err)
 	}
@@ -42,7 +42,7 @@ func replacedBy(t *testing.T, editor string) (other, victim *lnode, notice, thre
 		t.Fatal(err)
 	}
 	deliver(victim, other, room)
-	v, err = s.Inbox(ctx, agent, "", 0, 0)
+	v, err = s.Inbox(ctx, agent, "", InboxOpts{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func replacedBy(t *testing.T, editor string) (other, victim *lnode, notice, thre
 			notice = e
 		}
 	}
-	th, err := s.Thread(ctx, agent, m.ID)
+	th, err := s.Thread(ctx, agent, m.ID, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,11 +118,11 @@ func TestTraceMarksTheAuthorAndEachHandlerFromTheFullKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	deliver(victim, other, room)
-	if _, err := s.Inbox(ctx, agent, "", 0, 0); err != nil {
+	if _, err := s.Inbox(ctx, agent, "", InboxOpts{}); err != nil {
 		t.Fatal(err)
 	}
 	victim.tick()
-	if _, err := s.Ack(ctx, agent, m.ID); err != nil {
+	if _, err := s.Ack(ctx, agent, m.ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	tr, err := s.Trace(ctx, m.ID)

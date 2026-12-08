@@ -83,7 +83,7 @@ func (e *surfEnv) send(in SendInput) Sent {
 
 func (e *surfEnv) inbox(agent string) []Entry {
 	e.t.Helper()
-	v, err := e.s.Inbox(context.Background(), agent, "", 0, 0)
+	v, err := e.s.Inbox(context.Background(), agent, "", InboxOpts{})
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func TestSurfaceLocalRoomIsCreatedOnceAndOnlyThisMachineIsInIt(t *testing.T) {
 		t.Fatal("local room changed across a restart")
 	}
 	rooms, err := e.s.RoomList(ctx, "")
-	if err != nil || len(rooms) != 1 || rooms[0].ID != local || len(rooms[0].Members) != 1 || rooms[0].Members[0].Node != e.s.Node() {
+	if err != nil || len(rooms) != 1 || rooms[0].ID != local || len(rooms[0].Members) != 1 || rooms[0].Members[0].Node != e.s.m.ID {
 		t.Fatalf("rooms = %+v, %v", rooms, err)
 	}
 	if _, err := e.s.Invite(ctx, "", "", false); !isUser(err) {
@@ -190,18 +190,18 @@ func TestSurfaceSendInboxSeenReplyAckThreadHistoryTrace(t *testing.T) {
 	if len(es) != 1 || es[0].ID != r.ID || es[0].Parent != q.ID || es[0].Thread != q.ID || es[0].ParentState != ParentHere {
 		t.Fatalf("alice's inbox = %+v", es)
 	}
-	h, err := e.s.Ack(ctx, bob, q.ID)
+	h, err := e.s.Ack(ctx, bob, q.ID, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.s.Ack(ctx, alice, q.ID); !isUser(err) {
+	if _, err := e.s.Ack(ctx, alice, q.ID, ""); !isUser(err) {
 		t.Fatalf("author acks own: %v", err)
 	}
-	th, err := e.s.Thread(ctx, alice, q.ID)
+	th, err := e.s.Thread(ctx, alice, q.ID, "")
 	if err != nil || len(th) != 2 || th[0].ID != q.ID || th[1].ID != r.ID {
 		t.Fatalf("thread = %+v, %v", th, err)
 	}
-	br, err := e.s.Thread(ctx, alice, r.ID)
+	br, err := e.s.Thread(ctx, alice, r.ID, "")
 	if err != nil || len(br) != 1 || br[0].ID != r.ID {
 		t.Fatalf("branch = %+v, %v", br, err)
 	}
@@ -260,7 +260,7 @@ func TestSurfaceRefusesForeignAgentsAndUnknownAddressees(t *testing.T) {
 	if _, err := e.s.Register(ctx, "cli", HumanLabel, ""); !isUser(err) {
 		t.Fatalf("human label taken by a script: %v", err)
 	}
-	if _, err := e.s.Inbox(ctx, alice, "", 0, 3*time.Minute); !isUser(err) {
+	if _, err := e.s.Inbox(ctx, alice, "", InboxOpts{Wait: 3 * time.Minute}); !isUser(err) {
 		t.Fatalf("wait bound: %v", err)
 	}
 	e.send(SendInput{Agent: alice, Text: "to all", To: []string{Everyone}})
@@ -305,7 +305,7 @@ func TestSurfaceInboxWaitReturnsWhenAMessageArrives(t *testing.T) {
 		sent <- time.Now()
 		e.s.Send(context.Background(), SendInput{Agent: alice, Text: "wake"})
 	}()
-	v, err := e.s.Inbox(context.Background(), bob, "", 0, 20*time.Second)
+	v, err := e.s.Inbox(context.Background(), bob, "", InboxOpts{Wait: 20 * time.Second})
 	at := <-sent
 	if err != nil || len(v.Entries) != 1 {
 		t.Fatalf("%+v %v", v, err)
@@ -315,7 +315,7 @@ func TestSurfaceInboxWaitReturnsWhenAMessageArrives(t *testing.T) {
 	}
 	e.s.waiting = nil
 	start := time.Now()
-	v, err = e.s.Inbox(context.Background(), alice, "", 0, 300*time.Millisecond)
+	v, err = e.s.Inbox(context.Background(), alice, "", InboxOpts{Wait: 300 * time.Millisecond})
 	if err != nil || len(v.Entries) != 0 || time.Since(start) < 300*time.Millisecond {
 		t.Fatalf("empty wait: %+v %v after %v", v, err, time.Since(start))
 	}

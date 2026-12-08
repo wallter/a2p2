@@ -58,7 +58,7 @@ func restartedHub(t *testing.T) (h, l1, l2 *pnode, net *memNet, room string, q s
 func confirmRefused(t *testing.T, n *pnode, id, when string) {
 	t.Helper()
 	signs := n.r.signs
-	if _, err := n.r.Confirm(context.Background(), id, true); !notCaughtUp(err) || n.r.signs != signs {
+	if _, err := n.r.Confirm(context.Background(), id, true, ConfirmOpts{}); !notCaughtUp(err) || n.r.signs != signs {
 		t.Fatalf("%s: %v, signed %d, want not_caught_up", when, err, n.r.signs-signs)
 	}
 	if n.pulled(n.roomOf(id)) {
@@ -129,7 +129,7 @@ func TestARestartedHubWhoseMembersOnlyDialOutCanApproveAfterAMemberPullsFromIt(t
 func TestBeforeAnyMemberPullsARestartedHubStillNeedsTheOverride(t *testing.T) {
 	h, _, _, _, room, q := restartedHub(t)
 	confirmRefused(t, h, q.ID, "with no member pulled")
-	cf, err := h.r.ConfirmWith(context.Background(), q.ID, true, ConfirmOpts{NotCaughtUpOK: true})
+	cf, err := h.r.Confirm(context.Background(), q.ID, true, ConfirmOpts{NotCaughtUpOK: true})
 	if err != nil || cf.State != store.RequestApproved {
 		t.Fatalf("with the override: %+v %v", cf, err)
 	}
@@ -215,7 +215,7 @@ func TestAPullFromANonMemberOrARefusedPullDoesNotUnlockSigning(t *testing.T) {
 	// l2 removed here (with the override) and not told: every head it
 	// names is still held here.
 	rm := h.propose(room, Change{Kind: core.EntryRemove, Target: l2.id, Name: "l2"})
-	if cf, err := h.r.ConfirmWith(context.Background(), rm.ID, true, ConfirmOpts{NotCaughtUpOK: true}); err != nil || cf.State != store.RequestApproved {
+	if cf, err := h.r.Confirm(context.Background(), rm.ID, true, ConfirmOpts{NotCaughtUpOK: true}); err != nil || cf.State != store.RequestApproved {
 		t.Fatalf("the removal: %+v %v", cf, err)
 	}
 	if _, err := l2.pullFrom(room, h, PullOpts{}); !isNotMember(err) {
@@ -234,7 +234,7 @@ func TestAPullFromANonMemberOrARefusedPullDoesNotUnlockSigning(t *testing.T) {
 	l3 := newPNode(t, net, "l3", newLNode(t, "l3", lclock()))
 	net.noInbound[l3.id] = true
 	add := h.propose(room, Change{Kind: core.EntryAdd, Target: l3.id, Name: "l3", History: true})
-	if cf, err := h.r.ConfirmWith(context.Background(), add.ID, true, ConfirmOpts{NotCaughtUpOK: true}); err != nil || cf.State != store.RequestApproved {
+	if cf, err := h.r.Confirm(context.Background(), add.ID, true, ConfirmOpts{NotCaughtUpOK: true}); err != nil || cf.State != store.RequestApproved {
 		t.Fatalf("adding l3: %+v %v", cf, err)
 	}
 	l3.pin(room, h.lnode)
@@ -246,7 +246,7 @@ func TestAPullFromANonMemberOrARefusedPullDoesNotUnlockSigning(t *testing.T) {
 		}
 		h.x.atRelease = nil
 		rm := h.propose(room, Change{Kind: core.EntryRemove, Target: l1.id, Name: "l1"})
-		if cf, err := h.r.ConfirmWith(context.Background(), rm.ID, true, ConfirmOpts{NotCaughtUpOK: true}); err != nil || cf.State != store.RequestApproved {
+		if cf, err := h.r.Confirm(context.Background(), rm.ID, true, ConfirmOpts{NotCaughtUpOK: true}); err != nil || cf.State != store.RequestApproved {
 			t.Errorf("removing l1: %+v %v", cf, err)
 		}
 	}
@@ -273,7 +273,7 @@ func TestAHeadListCutAtTheLimitDoesNotUnlockSigning(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := h.r.ConfirmWith(ctx, q.ID, true, ConfirmOpts{NotCaughtUpOK: true}); err != nil {
+		if _, err := h.r.Confirm(ctx, q.ID, true, ConfirmOpts{NotCaughtUpOK: true}); err != nil {
 			t.Fatal(err)
 		}
 	}

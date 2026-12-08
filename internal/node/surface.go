@@ -193,10 +193,6 @@ func (s *Surface) createLocal(ctx context.Context) error {
 	return r.pin(ctx, v)
 }
 
-// Node is this machine's node id; Name its label.
-func (s *Surface) Node() string { return s.m.ID }
-func (s *Surface) Name() string { return s.name }
-
 // LocalRoom is the id of the local room.
 func (s *Surface) LocalRoom() string { return s.local }
 
@@ -500,9 +496,6 @@ func (s *Surface) Leave(ctx context.Context, room string) error {
 	return s.r.Leave(ctx, id)
 }
 
-// Requests lists requests waiting for a person.
-func (s *Surface) Requests(ctx context.Context) ([]store.Request, error) { return s.r.Requests(ctx) }
-
 // Confirm decides a request. No agent tool or hook reaches it (P3); any
 // program running as this user can still call the socket that does.
 //
@@ -516,20 +509,17 @@ func (s *Surface) Requests(ctx context.Context) ([]store.Request, error) { retur
 // person was shown; Files.ApproveSend refuses one that is not the
 // request's current terms (terms_changed), so that what is approved is
 // what was displayed.
-func (s *Surface) Confirm(ctx context.Context, id string, approve, notCaughtUpOK bool, terms string) (Confirmation, error) {
-	return s.ConfirmShown(ctx, id, approve, notCaughtUpOK, terms, "")
-}
-
-// ConfirmShown is Confirm for a surface that showed the person the
-// request's text: with shown set, an approval is refused unless the text
-// is still the same when the decision is made (ConfirmOpts.Shown).
-func (s *Surface) ConfirmShown(ctx context.Context, id string, approve, notCaughtUpOK bool, terms, shown string) (Confirmation, error) {
+//
+// With shown set, the request's text as the surface showed it, an
+// approval is refused unless the text is still the same when the
+// decision is made (ConfirmOpts.Shown).
+func (s *Surface) Confirm(ctx context.Context, id string, approve, notCaughtUpOK bool, terms, shown string) (Confirmation, error) {
 	if approve && s.r.files != nil {
 		if q, err := s.m.st.GetRequest(ctx, id); err == nil && q.Kind == store.RequestSendFiles {
 			return s.r.files.ApproveSend(ctx, id, terms)
 		}
 	}
-	c, err := s.r.ConfirmWith(ctx, id, approve, ConfirmOpts{NotCaughtUpOK: notCaughtUpOK, Shown: shown})
+	c, err := s.r.Confirm(ctx, id, approve, ConfirmOpts{NotCaughtUpOK: notCaughtUpOK, Shown: shown})
 	if errors.Is(err, ErrNotCaughtUp) {
 		return Confirmation{ID: id, State: store.RequestFailed, Reason: ReasonNotCaughtUp}, nil
 	}
@@ -549,13 +539,9 @@ const NotCaughtUpWarning = "This machine has not checked the room's log with ano
 // addresses are the person's choice (they ran the join with that invite);
 // nothing of them goes into the address book until the person accepts
 // (JoinAccept), so a preview left there leaves nothing behind.
-func (s *Surface) JoinPreview(ctx context.Context, token string) (Preview, error) {
-	return s.JoinPreviewWith(ctx, token, false)
-}
-
-// JoinPreviewWith is JoinPreview; links: the person was shown the
-// invite's link URLs and agreed to their use (Joiner.JoinPreviewWith).
-func (s *Surface) JoinPreviewWith(ctx context.Context, token string, links bool) (Preview, error) {
+// links: the person was shown the invite's link URLs and agreed to their
+// use (Joiner.JoinPreview).
+func (s *Surface) JoinPreview(ctx context.Context, token string, links bool) (Preview, error) {
 	if s.j == nil {
 		return Preview{}, userErr("joining is not available")
 	}
@@ -565,18 +551,14 @@ func (s *Surface) JoinPreviewWith(ctx context.Context, token string, links bool)
 	if _, err := core.DecodeToken(token); err != nil {
 		return Preview{}, userErr("not an invite: %v", err)
 	}
-	return s.j.JoinPreviewWith(ctx, token, links)
+	return s.j.JoinPreview(ctx, token, links)
 }
 
 // JoinAccept accepts the preview with id preview of the invite in token,
 // approved at this machine (the CLI asks at a terminal; nothing proves who
-// answered), and waits up to wait for the outcome.
-func (s *Surface) JoinAccept(ctx context.Context, token, preview string, wait time.Duration) (JoinOutcome, error) {
-	return s.JoinAcceptWith(ctx, token, preview, wait, false)
-}
-
-// JoinAcceptWith is JoinAccept; links as the preview was given them.
-func (s *Surface) JoinAcceptWith(ctx context.Context, token, preview string, wait time.Duration, links bool) (JoinOutcome, error) {
+// answered), and waits up to wait for the outcome; links as the preview
+// was given them.
+func (s *Surface) JoinAccept(ctx context.Context, token, preview string, wait time.Duration, links bool) (JoinOutcome, error) {
 	if s.j == nil {
 		return JoinOutcome{}, userErr("joining is not available")
 	}
@@ -586,7 +568,7 @@ func (s *Surface) JoinAcceptWith(ctx context.Context, token, preview string, wai
 	if err := s.dials(); err != nil {
 		return JoinOutcome{}, err
 	}
-	o, err := s.j.JoinAcceptWith(ctx, token, preview, min(wait, MaxWait), links)
+	o, err := s.j.JoinAccept(ctx, token, preview, min(wait, MaxWait), links)
 	// The invite's addresses are dialled as given from the moment the
 	// person accepted it, which recorded the join, so that the room is
 	// pulled as soon as it is held; also when the outcome is not known yet.
@@ -1042,14 +1024,9 @@ func (s *Surface) addressees(room string, to []string) ([]core.Addressee, error)
 // Ack reports that agent handled message id. Each refusal says why: the
 // id is unknown here, the agent may not report it (not addressed, own
 // message, not shown its text yet). A report made before by the same
-// agent is returned with Already set.
-func (s *Surface) Ack(ctx context.Context, agent, id string) (Sent, error) {
-	return s.AckShown(ctx, agent, id, "")
-}
-
-// AckShown is Ack from a surface that names the version of the message's
-// text it showed (Machine.HandledShown).
-func (s *Surface) AckShown(ctx context.Context, agent, id, version string) (Sent, error) {
+// agent is returned with Already set. version, if not "", is the version
+// of the message's text the surface showed (Machine.Handled).
+func (s *Surface) Ack(ctx context.Context, agent, id, version string) (Sent, error) {
 	label, err := s.label(agent)
 	if err != nil {
 		return Sent{}, err
@@ -1062,7 +1039,7 @@ func (s *Surface) AckShown(ctx context.Context, agent, id, version string) (Sent
 		var h Sent
 		// A second report by the same agent is a success that names the
 		// first (reply reports handling, and agents then call ack too).
-		if h, err = s.m.HandledShown(ctx, room, label, id, version); err == nil {
+		if h, err = s.m.Handled(ctx, room, label, id, version); err == nil {
 			return h, nil
 		}
 	}
@@ -1092,14 +1069,7 @@ func (s *Surface) rooms(ctx context.Context) ([]store.LogRoom, error) {
 	return rs, nil
 }
 
-// Inbox shows agent what it has not confirmed, in room or in every room,
-// oldest first, at most limit entries, waiting up to wait for one: InboxPage
-// with no byte budget.
-func (s *Surface) Inbox(ctx context.Context, agent, room string, limit int, wait time.Duration) (InboxView, error) {
-	return s.InboxPage(ctx, agent, room, InboxOpts{Limit: limit, Wait: wait})
-}
-
-// InboxPage shows agent what it has not confirmed, in room or in every
+// Inbox shows agent what it has not confirmed, in room or in every
 // room, oldest first: at most o.Limit entries and, with o.MaxBytes, what
 // that budget holds (InboxOpts.page), waiting up to o.Wait for one. It
 // keeps a receipt of each entry it returns, which Seen requires
@@ -1108,7 +1078,7 @@ func (s *Surface) Inbox(ctx context.Context, agent, room string, limit int, wait
 // it again. With o.Level it first sets that level, once the page as it
 // will be at that level fits o.MaxBytes; a read refused for its budget
 // changes nothing.
-func (s *Surface) InboxPage(ctx context.Context, agent, room string, o InboxOpts) (InboxView, error) {
+func (s *Surface) Inbox(ctx context.Context, agent, room string, o InboxOpts) (InboxView, error) {
 	label, err := s.label(agent)
 	if err != nil {
 		return InboxView{}, err
@@ -1408,8 +1378,31 @@ func (s *Surface) Seen(ctx context.Context, agent string, reads []store.Read) ([
 // Thread shows the thread of message id (the whole thread when id starts
 // one, else the branch under it). It marks nothing seen; the agent may then
 // report a message whose text it showed handled (Machine.Showed).
-func (s *Surface) Thread(ctx context.Context, agent, id string) ([]Entry, error) {
-	return s.ThreadAfter(ctx, agent, id, "")
+//
+// With after set, it leaves out what was read before: only the entries
+// that follow message after in the thread's order, so re-reading a thread
+// does not repeat it.
+func (s *Surface) Thread(ctx context.Context, agent, id, after string) ([]Entry, error) {
+	if err := s.resolveIDs(ctx, &id, &after); err != nil {
+		return nil, err
+	}
+	es, err := s.thread(ctx, agent, id)
+	if err != nil {
+		return nil, err
+	}
+	if after != "" {
+		after = strings.TrimPrefix(after, "x:")
+		i := slices.IndexFunc(es, func(e Entry) bool { return e.ID == after })
+		if i < 0 {
+			return nil, codedErr(ErrorNotFound, "message %s is not in this thread here: give the id of a message the thread view showed", after)
+		}
+		es = es[i+1:]
+	}
+	label, err := s.label(agent)
+	if err == nil {
+		err = s.showed(ctx, label, es, false)
+	}
+	return es, err
 }
 
 func (s *Surface) thread(ctx context.Context, agent, id string) ([]Entry, error) {
@@ -1438,33 +1431,6 @@ func (s *Surface) thread(ctx context.Context, agent, id string) ([]Entry, error)
 		es, err = s.m.Branch(ctx, room, id)
 	}
 	return s.withLabels(ctx, es, err)
-}
-
-// ThreadAfter is Thread without what was read before: only the entries
-// that follow message after in the thread's order, so re-reading a thread
-// does not repeat it. An empty after is Thread. It marks nothing seen, as
-// Thread.
-func (s *Surface) ThreadAfter(ctx context.Context, agent, id, after string) ([]Entry, error) {
-	if err := s.resolveIDs(ctx, &id, &after); err != nil {
-		return nil, err
-	}
-	es, err := s.thread(ctx, agent, id)
-	if err != nil {
-		return nil, err
-	}
-	if after != "" {
-		after = strings.TrimPrefix(after, "x:")
-		i := slices.IndexFunc(es, func(e Entry) bool { return e.ID == after })
-		if i < 0 {
-			return nil, codedErr(ErrorNotFound, "message %s is not in this thread here: give the id of a message the thread view showed", after)
-		}
-		es = es[i+1:]
-	}
-	label, err := s.label(agent)
-	if err == nil {
-		err = s.showed(ctx, label, es, false)
-	}
-	return es, err
 }
 
 // History is the room's messages held here with their text, oldest first:

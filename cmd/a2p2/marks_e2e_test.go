@@ -72,7 +72,7 @@ func TestTheCLIPrintsTheMarksOfStoredRecordsAndNeverLetsTextStandForOne(t *testi
 	ask := m.Far.Send(t, node.SendInput{Agent: m.Far.S.HumanID(), Room: m.Room, Text: Imitation(), To: []string{reader}})
 	m.Deliver(t)
 	m.Here.ReadAll(t, reader)
-	if _, err := m.Here.S.Ack(ctx, reader, ask); err != nil {
+	if _, err := m.Here.S.Ack(ctx, reader, ask, ""); err != nil {
 		t.Fatal(err)
 	}
 	for id, want := range map[string][]string{

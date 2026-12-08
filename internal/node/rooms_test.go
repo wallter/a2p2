@@ -133,7 +133,7 @@ func (n *lnode) propose(room string, c Change) store.Request {
 func (n *lnode) confirm(id string) Confirmation {
 	n.t.Helper()
 	n.tick()
-	c, err := n.r.Confirm(context.Background(), id, true)
+	c, err := n.r.Confirm(context.Background(), id, true, ConfirmOpts{})
 	if err != nil {
 		n.t.Fatalf("%s confirm: %v", n.name, err)
 	}
@@ -397,7 +397,7 @@ func TestDecliningARequestSignsNothing(t *testing.T) {
 	room := a.create("team")
 	before, _ := a.r.Offer(room)
 	q := a.propose(room, Change{Kind: core.EntryAdd, Target: b.id, Name: "bee"})
-	got, err := a.r.Confirm(context.Background(), q.ID, false)
+	got, err := a.r.Confirm(context.Background(), q.ID, false, ConfirmOpts{})
 	if err != nil || got.State != store.RequestDeclined || got.Entry != "" {
 		t.Fatalf("decline: %+v %v", got, err)
 	}
@@ -405,7 +405,7 @@ func TestDecliningARequestSignsNothing(t *testing.T) {
 	if len(after) != len(before) || a.r.signs != 0 {
 		t.Fatalf("declining signed an entry")
 	}
-	if _, err := a.r.Confirm(context.Background(), q.ID, true); err == nil {
+	if _, err := a.r.Confirm(context.Background(), q.ID, true, ConfirmOpts{}); err == nil {
 		t.Fatal("a declined request was confirmed")
 	}
 	if len(a.requests(room)) != 0 {
@@ -617,7 +617,7 @@ func TestRequestConfirmedAfterTheStateChangedUnderneathItIsRefusedWithAReason(t 
 	b.change(room, Change{Kind: core.EntryAdd, Target: c.id, Name: "sea"})
 	a.pull(room, b)
 	before, _ := a.r.Offer(room)
-	got, err := a.r.Confirm(context.Background(), q.ID, true)
+	got, err := a.r.Confirm(context.Background(), q.ID, true, ConfirmOpts{})
 	if err != nil || got.State != store.RequestFailed || got.Reason != members.ReasonAlreadyMember || got.Entry != "" {
 		t.Fatalf("stale add: %+v %v", got, err)
 	}
@@ -643,7 +643,7 @@ func TestRequestConfirmedAfterTheStateChangedUnderneathItIsRefusedWithAReason(t 
 	if slices.Contains(a.state(room).Admins, a.id) {
 		t.Fatalf("a still an admin: %+v", a.state(room))
 	}
-	got, err = a.r.Confirm(context.Background(), q2.ID, true)
+	got, err = a.r.Confirm(context.Background(), q2.ID, true, ConfirmOpts{})
 	if err != nil || got.State != store.RequestFailed || got.Reason != members.ReasonNotAdmin {
 		t.Fatalf("not an admin: %+v %v", got, err)
 	}

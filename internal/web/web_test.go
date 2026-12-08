@@ -311,7 +311,7 @@ func TestSendAsHuman(t *testing.T) {
 	if !strings.Contains(string(hb), "hello bob") || !strings.Contains(string(hb), e.s.HumanID()) {
 		t.Errorf("history: %s", hb)
 	}
-	in, _ := e.s.Inbox(e.ctx, bob, "", 0, 0)
+	in, _ := e.s.Inbox(e.ctx, bob, "", node.InboxOpts{})
 	if len(in.Entries) != 1 || in.Entries[0].Text != "hello bob" || in.Entries[0].From != e.s.HumanID() {
 		t.Errorf("bob inbox: %+v", in)
 	}
@@ -348,7 +348,7 @@ func TestQuestionAnswerFlow(t *testing.T) {
 	if c, b := e.do(t, "POST", "/api/ack", map[string]any{"id": q.ID}, nil); c != 200 {
 		t.Fatalf("ack: %d %s", c, b)
 	}
-	in, _ := e.s.Inbox(e.ctx, alice, "", 0, 0)
+	in, _ := e.s.Inbox(e.ctx, alice, "", node.InboxOpts{})
 	if len(in.Entries) != 1 || in.Entries[0].Parent != q.ID || in.Entries[0].Text != "yes" || in.Entries[0].From != e.s.HumanID() {
 		t.Errorf("alice inbox: %+v", in)
 	}
@@ -395,11 +395,11 @@ func joinRequest(t *testing.T, admin, joiner *env, room, role string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := joiner.s.JoinPreview(joiner.ctx, inv.Token)
+	p, err := joiner.s.JoinPreview(joiner.ctx, inv.Token, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := joiner.s.JoinAccept(joiner.ctx, inv.Token, p.ID, 0); err != nil {
+	if _, err := joiner.s.JoinAccept(joiner.ctx, inv.Token, p.ID, 0, false); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -621,7 +621,7 @@ func TestPageShowsAgentLevelsAndThePersonReadsEverything(t *testing.T) {
 	if _, hb := e.do(t, "GET", "/api/history?room=local", nil, nil); !strings.Contains(string(hb), "room-wide") {
 		t.Fatalf("history: %s", hb)
 	}
-	if in, _ := e.s.Inbox(e.ctx, bob, "", 0, 0); len(in.Entries) != 0 {
+	if in, _ := e.s.Inbox(e.ctx, bob, "", node.InboxOpts{}); len(in.Entries) != 0 {
 		t.Fatalf("bob at none was shown %+v", in.Entries)
 	}
 }

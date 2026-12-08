@@ -198,7 +198,7 @@ func sgroup(t *testing.T, admin *snode, others ...*snode) string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if c, err := admin.r.Confirm(ctx, q.ID, true); err != nil || c.State != store.RequestApproved {
+		if c, err := admin.r.Confirm(ctx, q.ID, true, ConfirmOpts{}); err != nil || c.State != store.RequestApproved {
 			t.Fatalf("confirm: %+v %v", c, err)
 		}
 	}
@@ -507,7 +507,7 @@ func TestARestoredDaemonSignsNothingForARoomUntilItHasPulledItsLog(t *testing.T)
 	restoreFrom(t, a, old)
 	q := a.propose(room, Change{Kind: core.EntryAdd, Target: junkNode(1), Name: "j", History: true})
 	signs := a.r.signs
-	_, err := a.r.Confirm(context.Background(), q.ID, true)
+	_, err := a.r.Confirm(context.Background(), q.ID, true, ConfirmOpts{})
 	if !errors.Is(err, ErrNotCaughtUp) || a.r.signs != signs {
 		t.Fatalf("before pulling: %v, signed %d", err, a.r.signs-signs)
 	}
@@ -557,7 +557,7 @@ func TestTheSchedulerFollowsEachRefusalAsItsStatusSays(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := a.r.Confirm(context.Background(), q.ID, true); err != nil {
+		if _, err := a.r.Confirm(context.Background(), q.ID, true, ConfirmOpts{}); err != nil {
 			t.Fatal(err)
 		}
 		if !has(b.id) {

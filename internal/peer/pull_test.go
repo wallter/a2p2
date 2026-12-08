@@ -178,18 +178,18 @@ func group(t *testing.T, admin *pm, others ...*pm) string {
 		}
 		j := node.NewJoiner(o.r, memJoin{js: js, server: admin.node(), from: o.id.Key.Public()},
 			node.JoinerOpts{Name: o.name, Sleep: noSleep})
-		pv, err := j.JoinPreview(bg, inv.Token)
+		pv, err := j.JoinPreview(bg, inv.Token, false)
 		if err != nil {
 			t.Fatalf("%s previews: %v", o.name, err)
 		}
-		if out, err := j.JoinAccept(bg, inv.Token, pv.ID, 0); err != nil || out.State != node.JoinStateAccepted {
+		if out, err := j.JoinAccept(bg, inv.Token, pv.ID, 0, false); err != nil || out.State != node.JoinStateAccepted {
 			t.Fatalf("%s accepts: %+v %v", o.name, out, err)
 		}
 		qs, err := admin.r.Requests(bg)
 		if err != nil || len(qs) != 1 {
 			t.Fatalf("requests: %+v %v", qs, err)
 		}
-		if c, err := admin.r.Confirm(bg, qs[0].ID, true); err != nil || c.State != store.RequestApproved {
+		if c, err := admin.r.Confirm(bg, qs[0].ID, true, node.ConfirmOpts{}); err != nil || c.State != store.RequestApproved {
 			t.Fatalf("confirm: %+v %v", c, err)
 		}
 		if os, err := j.Resume(bg, time.Minute); err != nil || len(os) != 1 || os[0].State != node.JoinStateSigned {
@@ -280,7 +280,7 @@ func TestOverTLSAMessageReachesThreeMachinesAndItsHandledReportReturns(t *testin
 		t.Fatal(err)
 	}
 	start = time.Now()
-	h, err := c.m.Handled(bg, room, c.agent, id)
+	h, err := c.m.Handled(bg, room, c.agent, id, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -336,7 +336,7 @@ func TestOverTLSAPeerRemovedWhileItsPullWaitsGetsNotMember(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cf, err := a.r.Confirm(bg, q.ID, true); err != nil || cf.State != store.RequestApproved {
+	if cf, err := a.r.Confirm(bg, q.ID, true, node.ConfirmOpts{}); err != nil || cf.State != store.RequestApproved {
 		t.Fatalf("remove: %+v %v", cf, err)
 	}
 	id := a.send(room, "after the removal", false)

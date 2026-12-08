@@ -406,7 +406,7 @@ func TestAnOutboundOnlyAdminsMembershipChangesReachTheListenerAtOnce(t *testing.
 			if err != nil {
 				t.Fatal(err)
 			}
-			if c, err := b.r.Confirm(ctx, q.ID, true); err != nil || c.State != store.RequestApproved {
+			if c, err := b.r.Confirm(ctx, q.ID, true, ConfirmOpts{}); err != nil || c.State != store.RequestApproved {
 				t.Fatalf("confirm: %+v %v", c, err)
 			}
 			for {
@@ -629,7 +629,7 @@ func TestAfterARefusalAWholeLogResentDeliversTheNewEntry(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := b.r.Confirm(ctx, q.ID, true); err != nil {
+		if _, err := b.r.Confirm(ctx, q.ID, true, ConfirmOpts{}); err != nil {
 			t.Fatal(err)
 		}
 		st, err := b.x.Pull(ctx, room, a.id, PullOpts{Offer: true})
@@ -666,7 +666,7 @@ func TestAPeerThatKeepsAnsweringWithNewHeadsDoesNotHoldAnExchangeInALoop(t *test
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := b.r.Confirm(ctx, q.ID, true); err != nil {
+		if _, err := b.r.Confirm(ctx, q.ID, true, ConfirmOpts{}); err != nil {
 			t.Fatal(err)
 		}
 		k := 0

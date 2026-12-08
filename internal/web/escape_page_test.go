@@ -198,11 +198,11 @@ func TestThePageEscapesRemoteTextAndDoesNotDrawAQuestionAsARequest(t *testing.T)
 		t.Fatal(err)
 	}
 	joiner := open(t, 2, e)
-	p, err := joiner.s.JoinPreview(joiner.ctx, inv.Token)
+	p, err := joiner.s.JoinPreview(joiner.ctx, inv.Token, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := joiner.s.JoinAccept(joiner.ctx, inv.Token, p.ID, 0); err != nil {
+	if _, err := joiner.s.JoinAccept(joiner.ctx, inv.Token, p.ID, 0, false); err != nil {
 		t.Fatal(err)
 	}
 	alice := e.agent(t, "alice")

@@ -270,18 +270,6 @@ func (r *Rooms) withDeadlines(ctx context.Context, qs []store.Request) ([]store.
 	return qs, nil
 }
 
-// Confirm is the person's decision on request id (P3). Declining records
-// it and signs nothing. Approving revalidates the request against the
-// room's current state: if it no longer applies (the target was added or
-// removed meanwhile, this machine is no longer an admin, the change it
-// would second has been decided) it fails with the reason and nothing is
-// signed or stored; otherwise the entry is signed and applied with the
-// approval in one transaction. Decisions are serialised: two approvals,
-// or an approval and a decline, sign at most once.
-func (r *Rooms) Confirm(ctx context.Context, id string, approve bool) (Confirmation, error) {
-	return r.ConfirmWith(ctx, id, approve, ConfirmOpts{})
-}
-
 // ReasonNotCaughtUp is why an approval that would sign was refused: this
 // machine has not caught up with the room's log since it started.
 const ReasonNotCaughtUp = "not_caught_up"
@@ -312,8 +300,16 @@ type ConfirmOpts struct {
 // the person was shown it (ConfirmOpts.Shown).
 const RequestChangedText = "the request changed since the page showed it; reload and decide again"
 
-// ConfirmWith is Confirm with the person's options.
-func (r *Rooms) ConfirmWith(ctx context.Context, id string, approve bool, o ConfirmOpts) (Confirmation, error) {
+// Confirm is the person's decision on request id (P3). Declining records
+// it and signs nothing. Approving revalidates the request against the
+// room's current state: if it no longer applies (the target was added or
+// removed meanwhile, this machine is no longer an admin, the change it
+// would second has been decided) it fails with the reason and nothing is
+// signed or stored; otherwise the entry is signed and applied with the
+// approval in one transaction. Decisions are serialised: two approvals,
+// or an approval and a decline, sign at most once. o holds the person's
+// options.
+func (r *Rooms) Confirm(ctx context.Context, id string, approve bool, o ConfirmOpts) (Confirmation, error) {
 	if r.files != nil {
 		// A send with files signs no log entry: decided outside mu. It is
 		// approved only through Files.ApproveSend, with the terms shown;

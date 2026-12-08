@@ -228,13 +228,13 @@ func TestAnApprovalOfARequestWhoseTextChangedSinceItWasShownIsRefused(t *testing
 	if now == shown || !strings.Contains(now, "machine "+Fingerprint(other.id)+" in the room has this name too") {
 		t.Fatalf("text after the join %q (before %q)", now, shown)
 	}
-	if _, err := victim.r.ConfirmWith(ctx, q.ID, true, ConfirmOpts{Shown: shown}); err == nil || err.Error() != RequestChangedText {
+	if _, err := victim.r.Confirm(ctx, q.ID, true, ConfirmOpts{Shown: shown}); err == nil || err.Error() != RequestChangedText {
 		t.Fatalf("approval with the old text: %v", err)
 	}
 	if got, err := victim.st.GetRequest(ctx, q.ID); err != nil || got.State != store.RequestPending {
 		t.Fatalf("request after the refused approval: %+v %v", got, err)
 	}
-	c, err := victim.r.ConfirmWith(ctx, q.ID, true, ConfirmOpts{Shown: now})
+	c, err := victim.r.Confirm(ctx, q.ID, true, ConfirmOpts{Shown: now})
 	if err != nil || c.State == store.RequestPending || c.State == store.RequestFailed {
 		t.Fatalf("approval with the text shown now: %+v %v", c, err)
 	}

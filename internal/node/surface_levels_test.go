@@ -80,7 +80,7 @@ func TestAgentAtNoneIsShownNothingUntilItAsks(t *testing.T) {
 		}
 	}
 	// Skipped showed the text: bob may report it handled (D-reading).
-	if _, err := e.s.Ack(context.Background(), bob, e.skipped(bob)[0].ID); err != nil {
+	if _, err := e.s.Ack(context.Background(), bob, e.skipped(bob)[0].ID, ""); err != nil {
 		t.Fatalf("handled refused for a message skipped showed: %v", err)
 	}
 }

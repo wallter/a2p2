@@ -306,7 +306,7 @@ func TestPendingApprovalTextOfALegacyLocalRoomDoesNotChangeWhenAnotherRoomArrive
 	if after.Text != before.Text || after.RoomLabel != want {
 		t.Fatalf("the request's text changed when another room arrived:\n%q\n%q", before.Text, after.Text)
 	}
-	if c, err := s.ConfirmShown(ctx, q.ID, true, true, "", before.Text); err != nil || c.State != store.RequestApproved {
+	if c, err := s.Confirm(ctx, q.ID, true, true, "", before.Text); err != nil || c.State != store.RequestApproved {
 		t.Fatalf("approve the text shown before the other room came: %+v %v", c, err)
 	}
 }

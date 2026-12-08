@@ -102,7 +102,7 @@ func TestThePagesStateRequestKeepsNoReceiptOfWhatItReturns(t *testing.T) {
 	if len(qs) != 1 {
 		t.Fatalf("questions %+v", qs)
 	}
-	if _, err := e.s.Ack(e.ctx, e.s.HumanID(), q.ID); err == nil || err.Error() != node.ErrAckNotShown.Error() {
+	if _, err := e.s.Ack(e.ctx, e.s.HumanID(), q.ID, ""); err == nil || err.Error() != node.ErrAckNotShown.Error() {
 		t.Fatalf("ack after only the page's state request: %v, want %v", err, node.ErrAckNotShown)
 	}
 	// A seen of an entry the inbox does not list at that version keeps
@@ -112,7 +112,7 @@ func TestThePagesStateRequestKeepsNoReceiptOfWhatItReturns(t *testing.T) {
 	if e.seenOK(t, stale) {
 		t.Fatal("seen of a version never listed was confirmed")
 	}
-	if _, err := e.s.Ack(e.ctx, e.s.HumanID(), q.ID); err == nil || err.Error() != node.ErrAckNotShown.Error() {
+	if _, err := e.s.Ack(e.ctx, e.s.HumanID(), q.ID, ""); err == nil || err.Error() != node.ErrAckNotShown.Error() {
 		t.Fatalf("ack after a seen of another version: %v, want %v", err, node.ErrAckNotShown)
 	}
 	// The honest case: the page draws it and confirms it; the report goes

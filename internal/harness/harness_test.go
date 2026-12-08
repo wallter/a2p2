@@ -372,7 +372,7 @@ func hookEnv(t *testing.T) (c *localapi.Client, send func(), unread func() int) 
 		}
 	}
 	unread = func() int {
-		v, err := s.Inbox(ctx, codex, "", 0, 0)
+		v, err := s.Inbox(ctx, codex, "", node.InboxOpts{})
 		if err != nil {
 			t.Fatal(err)
 		}

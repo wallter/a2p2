@@ -111,7 +111,7 @@ func TestASendWithFilesIsApprovedOnlyWithTheTermsShown(t *testing.T) {
 		t.Fatal(err)
 	}
 	var ue *UserError
-	if _, err := a.r.Confirm(context.Background(), res.Request, true); !errors.As(err, &ue) || ue.Code != ErrorTermsChanged {
+	if _, err := a.r.Confirm(context.Background(), res.Request, true, ConfirmOpts{}); !errors.As(err, &ue) || ue.Code != ErrorTermsChanged {
 		t.Fatalf("approved without terms: %v", err)
 	}
 	for _, terms := range []string{"", strings.Repeat("0", 96)} {
@@ -141,7 +141,7 @@ func TestADeclinedSendWritesNothingAndRemovesItsStaging(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c, err := a.r.Confirm(context.Background(), res.Request, false); err != nil || c.State != store.RequestDeclined {
+	if c, err := a.r.Confirm(context.Background(), res.Request, false, ConfirmOpts{}); err != nil || c.State != store.RequestDeclined {
 		t.Fatalf("%+v %v", c, err)
 	}
 	if len(a.records(room)) != 0 {

@@ -185,7 +185,7 @@ func TestAResolvedShortCodeBindsTheInviteToTheResolvingKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = c.joiner(jn).JoinPreview(ctx, tok)
+	_, err = c.joiner(jn).JoinPreview(ctx, tok, false)
 	var refused *JoinRefused
 	if !errors.As(err, &refused) || refused.Code != CodeBadSecret {
 		t.Fatalf("another key with the token: %v", err)
@@ -293,7 +293,7 @@ func TestACancelledCodeIsDeadAtOnce(t *testing.T) {
 	if err := a.r.CancelShort(ctx, code); err != nil {
 		t.Fatal(err)
 	}
-	_, err = j.JoinPreview(ctx, tok)
+	_, err = j.JoinPreview(ctx, tok, false)
 	var refused *JoinRefused
 	if !errors.As(err, &refused) || refused.Code != CodeBadSecret && refused.Code != CodeRevoked {
 		t.Fatalf("preview after cancel: %v", err)

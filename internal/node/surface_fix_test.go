@@ -112,11 +112,11 @@ func TestNetworkingOffDialsNothingAndOutboundDials(t *testing.T) {
 
 	off := &recordingJoins{}
 	j := newSurfKey(t, 2, Network{State: NetworkOff}, off, nil)
-	_, err = j.s.JoinPreview(ctx, inv.Token)
+	_, err = j.s.JoinPreview(ctx, inv.Token, false)
 	if !isUser(err) || !strings.Contains(err.Error(), "networking is off") {
 		t.Fatalf("preview with networking off: %v", err)
 	}
-	if _, err := j.s.JoinAccept(ctx, inv.Token, "pv", 0); !isUser(err) || !strings.Contains(err.Error(), "networking is off") {
+	if _, err := j.s.JoinAccept(ctx, inv.Token, "pv", 0, false); !isUser(err) || !strings.Contains(err.Error(), "networking is off") {
 		t.Fatalf("accept with networking off: %v", err)
 	}
 	if o, err := j.s.ResumeJoins(ctx, 0); err != nil || o != nil {
@@ -134,7 +134,7 @@ func TestNetworkingOffDialsNothingAndOutboundDials(t *testing.T) {
 
 	out := &recordingJoins{}
 	o := newSurfKey(t, 3, Network{State: NetworkOutbound}, out, nil)
-	if _, err := o.s.JoinPreview(ctx, inv.Token); err == nil || isUser(err) && strings.Contains(err.Error(), "networking is off") {
+	if _, err := o.s.JoinPreview(ctx, inv.Token, false); err == nil || isUser(err) && strings.Contains(err.Error(), "networking is off") {
 		t.Fatalf("outbound preview: %v", err)
 	}
 	if out.n() == 0 {

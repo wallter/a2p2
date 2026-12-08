@@ -91,7 +91,7 @@ func TestAnAuthorSharingThisMachinesShortIDIsNeverShownAsWrittenHere(t *testing.
 			}
 		}
 	}
-	v, err := s.Inbox(ctx, agent, "", 0, 0)
+	v, err := s.Inbox(ctx, agent, "", InboxOpts{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestAnAuthorSharingThisMachinesShortIDIsNeverShownAsWrittenHere(t *testing.
 		t.Fatal(err)
 	}
 	check("recent", h)
-	th, err := s.Thread(ctx, agent, h[len(h)-1].ID)
+	th, err := s.Thread(ctx, agent, h[len(h)-1].ID, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +165,7 @@ func TestAnAgentIDWithThisMachinesFullKeyIsAccepted(t *testing.T) {
 	if sv.Human != HumanLabel+"@"+victim.id {
 		t.Fatalf("status human %q", sv.Human)
 	}
-	if _, err := s.Inbox(ctx, sv.Human, "", 0, 0); err != nil {
+	if _, err := s.Inbox(ctx, sv.Human, "", InboxOpts{}); err != nil {
 		t.Fatalf("inbox as the person by the full key: %v", err)
 	}
 	full := "claude-x@" + victim.id

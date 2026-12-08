@@ -140,7 +140,7 @@ func TestConfirmRefusesARequestWhoseActionWouldNowBeDifferent(t *testing.T) {
 		want string
 	}{{promote, ReasonActionMoved + ActionAdmitAdmin + " instead of " + ActionPromote},
 		{admitAdmin, ReasonActionMoved + ActionPromote + " instead of " + ActionAdmitAdmin}} {
-		got, err := a.r.Confirm(context.Background(), x.q.ID, true)
+		got, err := a.r.Confirm(context.Background(), x.q.ID, true, ConfirmOpts{})
 		if err != nil || got.State != store.RequestFailed || got.Reason != x.want {
 			t.Fatalf("%s: %+v %v", x.q.Action, got, err)
 		}
@@ -176,7 +176,7 @@ func TestConcurrentDecisionsOnOneRequestSignAtMostOnce(t *testing.T) {
 			wg.Add(1)
 			go func(approve bool) {
 				defer wg.Done()
-				if c, err := a.r.Confirm(context.Background(), q.ID, approve); err == nil && c.State != store.RequestFailed {
+				if c, err := a.r.Confirm(context.Background(), q.ID, approve, ConfirmOpts{}); err == nil && c.State != store.RequestFailed {
 					mu.Lock()
 					decided++
 					mu.Unlock()
@@ -534,7 +534,7 @@ func TestRemovedMachineMarksItsOwnRecordsAndGrantsOverTheHeadLimitAreRefused(t *
 	e := newLNode(t, "e", a.clock)
 	q := a.propose(room, Change{Kind: core.EntryAdd, Target: e.id, Name: "eee"})
 	signs := a.r.signs
-	_, err := a.r.Confirm(context.Background(), q.ID, true)
+	_, err := a.r.Confirm(context.Background(), q.ID, true, ConfirmOpts{})
 	if err == nil || !strings.Contains(err.Error(), short(b.id)) {
 		t.Fatalf("over the head limit: %v", err)
 	}

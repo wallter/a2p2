@@ -156,11 +156,11 @@ func TestAShortCodeOverTLSEndsInAnApprovedJoin(t *testing.T) {
 	if err != nil || tok != inv.Token {
 		t.Fatalf("resolve: %v (token equal: %v)", err, tok == inv.Token)
 	}
-	p, err := j.JoinPreview(bg, tok)
+	p, err := j.JoinPreview(bg, tok, false)
 	if err != nil || p.Room != room || p.Role != node.RoleMember {
 		t.Fatalf("preview: %+v %v", p, err)
 	}
-	if o, err := j.JoinAccept(bg, tok, p.ID, 0); err != nil || o.State != node.JoinStateAccepted {
+	if o, err := j.JoinAccept(bg, tok, p.ID, 0, false); err != nil || o.State != node.JoinStateAccepted {
 		t.Fatalf("accept: %+v %v", o, err)
 	}
 	qs, err := a.Requests(bg)

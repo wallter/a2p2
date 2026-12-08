@@ -983,7 +983,7 @@ CLI and other local API callers none unless they ask. The tool reads a
 larger `max_bytes` as 32,000 and its result's `note` says so; the local
 API refuses one. The budget counts the
 whole result the model reads, envelope and `levels` included:
-`Surface.InboxPage` takes the caller's measure (the local API passes
+`Surface.Inbox` takes the caller's measure (the local API passes
 `localapi.ToolInboxSize`, the shim's own rendering of that result) and
 finds the longest prefix that fits (`node.FitPage`, in
 `InboxOpts.page`). Receipts are written for that page only, so Seen can

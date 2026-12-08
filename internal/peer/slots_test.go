@@ -812,11 +812,11 @@ func TestAJoinerThatSharesNoRoomYetJoinsThroughTheStrangersPool(t *testing.T) {
 		t.Fatal(err)
 	}
 	j := node.NewJoiner(b, NewJoinClient(idb), node.JoinerOpts{Name: "bee", Sleep: noSleep})
-	p, err := j.JoinPreview(bg, inv.Token)
+	p, err := j.JoinPreview(bg, inv.Token, false)
 	if err != nil {
 		t.Fatalf("preview: %v", err)
 	}
-	if o, err := j.JoinAccept(bg, inv.Token, p.ID, 0); err != nil || o.State != node.JoinStateAccepted {
+	if o, err := j.JoinAccept(bg, inv.Token, p.ID, 0, false); err != nil || o.State != node.JoinStateAccepted {
 		t.Fatalf("accept: %+v %v", o, err)
 	}
 	if a.SharesRoom(idb.NodeID()) {
@@ -826,7 +826,7 @@ func TestAJoinerThatSharesNoRoomYetJoinsThroughTheStrangersPool(t *testing.T) {
 	if err != nil || len(qs) != 1 {
 		t.Fatalf("requests: %+v %v", qs, err)
 	}
-	if _, err := a.Confirm(bg, qs[0].ID, true); err != nil {
+	if _, err := a.Confirm(bg, qs[0].ID, true, node.ConfirmOpts{}); err != nil {
 		t.Fatal(err)
 	}
 	if os, err := j.Resume(bg, time.Minute); err != nil || len(os) != 1 || os[0].State != node.JoinStateSigned {
