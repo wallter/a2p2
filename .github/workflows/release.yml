@@ -3,8 +3,10 @@ name: release
 # for linux and darwin, and a2p2_windows_<arch>.exe, on amd64 and arm64 with
 # `make release`, writes
 # SHA256SUMS, and attaches them to a GitHub release made with the gh CLI,
-# with that version's section of CHANGELOG.md as the notes. Before it
-# publishes, it attests the binaries (SLSA build provenance, signed through
+# with that version's section of CHANGELOG.md as the notes, plus
+# THIRD_PARTY_NOTICES.md (the licence texts of the code in the binaries) and
+# sbom.spdx.json (an SPDX SBOM made from the built binary; D84). Before it
+# publishes, it attests the binaries and those two files (SLSA build provenance, signed through
 # Sigstore's public instance, so each release adds a public log entry naming
 # this repository, the commit and this workflow). This is the only
 # workflow that runs without a person asking; see docs/RELEASING.md.
@@ -51,9 +53,16 @@ jobs:
       - run: go vet ./...
       - name: the changelog has a section for this version; the notes carry the install block
         run: scripts/release-notes.sh "$GITHUB_REF_NAME" > notes.md && test -s notes.md
+      # Fails when a dependency's licence is not allowed or the notices are stale.
+      - run: make licences
       - run: make release VERSION="$GITHUB_REF_NAME"
       - name: the binary reports the tag
         run: test "$(dist/a2p2_linux_amd64 version)" = "a2p2 $GITHUB_REF_NAME"
+      - name: the third-party notices and the SBOM of the built binary
+        run: |
+          cp THIRD_PARTY_NOTICES.md dist/THIRD_PARTY_NOTICES.md
+          scripts/sbom.sh dist/a2p2_linux_amd64 "$GITHUB_REF_NAME" > dist/sbom.spdx.json
+          test -s dist/sbom.spdx.json
       - run: mv notes.md dist/notes.md
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -80,29 +89,37 @@ jobs:
           path: dist
       # Exactly these files, and SHA256SUMS one to one with the binaries:
       # every line is `<sha256>  <name>` and the names are the six, each
-      # once, so no binary goes out unchecked. scripts/release-test.sh runs
-      # this block.
-      - name: the files are the six binaries, and each matches SHA256SUMS
+      # once, so no binary goes out unchecked. The notices and the SBOM are
+      # not in SHA256SUMS (the installer reads only binaries from it); they
+      # are attested. scripts/release-test.sh runs this block.
+      - name: the files are the six binaries, the notices and the SBOM, and each binary matches SHA256SUMS
         working-directory: dist
         run: |
           want="SHA256SUMS
+          THIRD_PARTY_NOTICES.md
           a2p2_darwin_amd64
           a2p2_darwin_arm64
           a2p2_linux_amd64
           a2p2_linux_arm64
           a2p2_windows_amd64.exe
           a2p2_windows_arm64.exe
-          notes.md"
+          notes.md
+          sbom.spdx.json"
           test "$(ls -A | LC_ALL=C sort)" = "$want"
           bins=$(printf '%s\n' "$want" | grep '^a2p2_')
           test "$(grep -Evc '^[0-9a-f]{64}  a2p2_[a-z0-9_]+(\.exe)?$' SHA256SUMS)" = 0
           test "$(sed 's/^[0-9a-f]*  //' SHA256SUMS | LC_ALL=C sort)" = "$bins"
           sha256sum --strict -c SHA256SUMS
           test -s notes.md
+          test -s THIRD_PARTY_NOTICES.md
+          grep -q '"spdxVersion": "SPDX-2.3"' sbom.spdx.json
       # Before publish, so a release never goes out without its attestation.
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: dist/a2p2_*
+          subject-path: |
+            dist/a2p2_*
+            dist/THIRD_PARTY_NOTICES.md
+            dist/sbom.spdx.json
       - name: publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -110,5 +127,6 @@ jobs:
           pre=""
           case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
           gh release create "$GITHUB_REF_NAME" dist/a2p2_* dist/SHA256SUMS \
+            dist/THIRD_PARTY_NOTICES.md dist/sbom.spdx.json \
             --repo "$GITHUB_REPOSITORY" --title "a2p2 $GITHUB_REF_NAME" \
             --notes-file dist/notes.md --verify-tag $pre

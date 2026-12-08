@@ -4570,3 +4570,41 @@ times: TESTING, "The release run".
 
 **Revisit if** the release run takes more than 20 minutes on an
 unloaded machine, or the hub run is inconclusive more than once in ten.
+
+## D84. Releases publish third-party notices and an SBOM (2026-12-08)
+
+The release binaries are static and contain BSD-3-Clause, MIT and (the MCP
+SDK, which is moving from MIT to Apache-2.0) Apache-2.0 code. BSD and MIT
+require the licence text with a binary, and the release shipped none. Buyers
+and scanners also ask for an SBOM. Two files join the six binaries and
+`SHA256SUMS` as release assets, and both are attested like the binaries:
+
+- **`THIRD_PARTY_NOTICES.md`**, committed, written by
+  `scripts/licences.sh --write` from every module in `go list -deps
+  ./cmd/a2p2` over the six release targets: the full text of each licence
+  file at the module's root. `make licences` (in `make check`, and a step
+  of the release build job) fails when the file is stale, when a module has
+  no licence file, or when a licence read from its text is not Apache-2.0,
+  BSD-2-Clause, BSD-3-Clause, ISC or MIT. A new type, such as MPL, is a
+  decision. The SDK's LICENSE says some contributions are MIT and the rest
+  Apache-2.0, so both are named. None of the modules has an Apache NOTICE
+  file; section 4(d) would need it carried here if one appears (the
+  script copies any `NOTICE*` file it finds). `NOTICE` points to the file.
+- **`sbom.spdx.json`**, SPDX 2.3 JSON, written by `scripts/sbom.sh` from
+  `go version -m` of the built linux/amd64 binary: the modules the linker
+  recorded, with purls and the licence expressions above. It is not in
+  `SHA256SUMS`, which stays binaries only so that `install.sh` is
+  unchanged. `make verify-release` downloads both, requires their
+  attestation, and checks that the SBOM is SPDX, names the tag and lists
+  the Go modules.
+
+No new Go dependency and no new Action: shell, awk and the Go tool. The
+cost is a hand-written SPDX document with no hash of each module (the go.sum
+hash is not an SPDX checksum); a tool such as syft would add that, at the
+price of a download in the release path. `.github/dependabot.yml` (gomod and
+github-actions, weekly) was added with it. REUSE was not adopted: it needs
+a tag or `REUSE.toml` and a copy of the licence under `LICENSES/`, and
+nothing asks for it.
+
+**Revisit if** a customer needs per-module checksums in the SBOM, or the
+dependency list grows past what one notices file should hold.

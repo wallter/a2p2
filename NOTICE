@@ -1,2 +1,8 @@
 a2p2
 Copyright 2026 The a2p2 authors
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The release binaries contain third-party code under the BSD, MIT and
+Apache-2.0 licences. Their notices and licence texts are in
+THIRD_PARTY_NOTICES.md, which is also a file of every release.
