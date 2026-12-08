@@ -1662,6 +1662,49 @@ widen who can be reached, none of them a service run by anyone else.
   stays eligible for its link, also after a reload);
   only `Failed` counts (transport failures), never an authenticated refusal,
   a skipped dial or a link URL.
+- **The link server: every request verified before its body is read.**
+  `config.json` `link_listen` (absent: none) opens the inspectable link's
+  listener (PROTOCOL 11) while networking is on, beside the pinned one and
+  stopped with it: plain HTTP/1.1, loopback only unless
+  `link_listen_public` is true, which `status` warns about since room text
+  then crosses that network in clear; an address refused or not bound is
+  logged and the rest runs. It serves only `<prefix>/l/v3/<route>` and
+  reaches the node through the same interfaces as the pinned routes, so a
+  request is authenticated in exactly one way. Each listener start draws a
+  run, 16 random bytes; a request names it, so one captured before a
+  restart is refused whatever its time. The order is PROTOCOL 11.5's.
+  Before the signature (steps 0 to 7) the server reads at most the
+  envelope's head, taking from the connection up to the shortest signed
+  head at once and then one byte at a time, so that no byte of BODY is
+  read before verification; it signs nothing but `hello` answers and
+  touches no database. Behind an ingress there is no source to limit by,
+  so the limits are global or per claimed node (PROTOCOL 11.6):
+  connections, header admission, a budget of early refusals (once empty,
+  such requests are closed unanswered) kept apart from the strangers'
+  verification budget so a flood cannot shut out a joiner, a budget per
+  claimed current member, a failure budget that shuts out strangers and
+  not members, a global verification budget and 8 verifications at once.
+  Membership for these comes from two node lookups: `Rooms.KeyOf`, every
+  key a held room's log carries (historical, a map kept where entries are
+  kept and rebuilt when a room is dropped), and `Rooms.IsCurrentMember`,
+  the members of held rooms now (rebuilt wherever a room's published
+  membership changes); a former member verifies with its old key but is
+  a stranger. After verification a nonce is claimed under one lock over
+  the members' and strangers' caches, on an acceptance clock that never
+  goes back, and never released: two copies racing, or a copy replayed
+  after its sender became a member, cannot both pass, and a body cut
+  short keeps its claim. Then a body slot (16 at once, 2 per node, 64 MiB
+  reserved) is held only while the body is read, within 30 s, so a
+  stalled body holds a slot, not a verifier. Every answer from then on is
+  signed. Pulls keep the pinned route's per-peer rate and concurrency;
+  joins are all from one source, `link`, for the join route's budgets,
+  and the join server is given the key whose signature verified; a file
+  request moves at most 1 MiB, a fetch answered 200 only for the whole
+  file, and its lease and transfer slot are held until the chunk is
+  written, so a revocation before then refuses it and one during it cuts
+  it. A refusal sent before a body was read closes the connection, so the
+  HTTP server never drains an unauthenticated body. Nothing is stored: the
+  run, caches and buckets are memory only.
 - **The address others see is shown, never advertised.** The dial-back
   answer carries the IP address the responder saw the request come from
   (`saw`). `net check` shows it ("members see this machine as") and
