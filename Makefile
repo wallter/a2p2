@@ -64,13 +64,18 @@ install-test:     ## install.sh against a fake release in a temporary directory,
 release-test:     ## the workflows pin every action by commit; verify-release.sh against a fake release, offline (a few seconds)
 	scripts/release-test.sh
 
+.PHONY: pipeline-test
+pipeline-test:    ## the gate's step budgets and the chaos hub run's verdicts, on made-up inputs, no Docker (a few seconds)
+	scripts/gate-test.sh
+	python3 scripts/chaos/test_chaos.py
+
 .PHONY: web-js
 web-js:           ## the web page's script runs in Node against the real handler (skips, and says so, without node)
 	scripts/web-js.sh
 
 # The steps of check run at the same time (scripts/gate.sh): one line per
 # step with its time, then the full log of any step that failed.
-CHECK_STEPS := fmt vet crypto-imports windows licences trace recipes web-js install-test release-test demo-test test team-test
+CHECK_STEPS := fmt vet crypto-imports windows licences trace recipes web-js install-test release-test demo-test test team-test pipeline-test
 check:            ## everything CI runs except lint/vuln (which need network), steps at the same time
 	@scripts/gate.sh $(foreach s,$(CHECK_STEPS),$(s)='$(MAKE) --no-print-directory $(s)')
 
@@ -160,8 +165,14 @@ team-test: build  ## the team launcher against a fake harness and a throwaway ho
 	python3 scripts/team/test_team.py
 
 # Chaos: real daemons in Docker containers, killed, paused, disconnected and
-# partitioned from a seed (scripts/chaos). Needs Docker and minutes; not part
-# of check. Logs and the summary go to .chaos/ (git-ignored).
+# partitioned from a seed (scripts/chaos). TOPOLOGY=mesh (default): every
+# node listens but the last. TOPOLOGY=hub: one listening hub and laptops
+# that only dial out and cannot reach each other, through scripted
+# episodes (hub kills, a laptop split from the hub, a file fetched while
+# the hub dies, joins across a hub restart, a removal while cut off).
+# BUDGET=SECONDS stops and cleans up a run that takes longer. Needs Docker
+# and minutes; not part of check. Logs and the summary go to .chaos/.
 .PHONY: chaos
-chaos:            ## make chaos [NODES=3] [SEED=1] [DURATION=90]; exit 1 violation, 2 run or cleanup failed, 3 inconclusive
-	python3 scripts/chaos/chaos.py run --nodes $${NODES:-3} --seed $${SEED:-1} --duration $${DURATION:-90}
+chaos:            ## make chaos [TOPOLOGY=mesh|hub] [NODES=3|6] [SEED=1] [DURATION=90] [BUDGET=s]; exit 1 violation, 2 run failed, 3 inconclusive
+	python3 scripts/chaos/chaos.py run --topology $${TOPOLOGY:-mesh} $${NODES:+--nodes $$NODES} --seed $${SEED:-1} \
+	  --duration $${DURATION:-90} --budget $${BUDGET:-0}

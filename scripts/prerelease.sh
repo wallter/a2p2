@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The local gate before a tag (make prerelease; docs/RELEASING.md): check,
-# lint, vuln, check-linux and one chaos run at the same time, each to its
-# own log in .prerelease/. When every step passed and the tree was clean
+# lint, vuln, check-linux and two chaos runs (mesh and hub) at the same
+# time, each to its own log in .prerelease/. When every step passed and the tree was clean
 # and on the same commit from start to end, it writes .prerelease/stamp:
 # "<commit> <UTC time>", which `make tag` requires to name HEAD.
 set -u
@@ -17,12 +17,17 @@ clean0=$(git status --porcelain)
 # the web-js step of check fails here instead of being skipped.
 export A2P2_REQUIRE_NODE=1
 
+# Each step has a wall-time budget (seconds, about one and a half times
+# its time on the maintainer's Mac while other agents also ran tests; docs/TESTING.md, "The release run"): a step past it is
+# stopped and fails, so a stuck step cannot hold the release for hours.
+# The two chaos runs clean up their own containers within their budget.
 scripts/gate.sh -l "$dir" \
-  check="$MAKE --no-print-directory check" \
-  lint="$MAKE --no-print-directory lint" \
-  vuln="$MAKE --no-print-directory vuln" \
-  check-linux="$MAKE --no-print-directory check-linux" \
-  chaos="$MAKE --no-print-directory chaos"
+  check/1500="$MAKE --no-print-directory check" \
+  lint/300="$MAKE --no-print-directory lint" \
+  vuln/300="$MAKE --no-print-directory vuln" \
+  check-linux/1800="$MAKE --no-print-directory check-linux" \
+  chaos/900="$MAKE --no-print-directory chaos TOPOLOGY=mesh BUDGET=840" \
+  chaos-hub/1200="$MAKE --no-print-directory chaos TOPOLOGY=hub BUDGET=1140"
 rc=$?
 [ "$rc" = 0 ] || exit "$rc"
 

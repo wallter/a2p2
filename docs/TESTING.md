@@ -17,7 +17,9 @@ that need to replay the same steps.
 
 `make check` runs its steps at the same time (`scripts/gate.sh`): fmt,
 vet, the Windows build gate, licences, trace, recipes, web-js, the race
-tests and the launcher's tests. It prints one line per step as it ends,
+tests, the launcher's tests and `pipeline-test` (the gate's step budgets
+and the chaos hub run's verdicts on made-up inputs, without Docker:
+`scripts/gate-test.sh`, `scripts/chaos/test_chaos.py`). It prints one line per step as it ends,
 with its time, then the full log of every step that failed, and exits
 non-zero naming each failed step. A step that exits 0 and prints a line
 `gate: skip: REASON` anywhere in its log is printed as `skip  NAME  SECONDS  (REASON)`,
@@ -44,9 +46,16 @@ another:
   tests, or if a shard that exited 0 did not report each of its tests
   once (`--- PASS`, `--- FAIL` or `--- SKIP` in `-test.v` output).
 
-Every other package runs in one `go test`, at the same time as the shards.
-`SHARDS` sets the number of shards per package: by default the number of
-CPUs, at most 12; the pull-request job uses 2 and `make check-linux` 8.
+A package gets as many shards as its recorded total needs for shards of
+about max(20 s, its longest test), at most `SHARDS`, and at most `JOBS`
+shards run at once (default `SHARDS`), the longest planned first. Every
+other package runs in one `go test -p 4`, at the same time as the shards.
+`SHARDS` defaults to the number of CPUs, at most 12; the pull-request job
+uses 2 and `make check-linux` 8. Before December 2026 every slow package
+got `SHARDS` shards and they all ran at once: with ten slow packages
+`make prerelease` ran about 120 race-detector processes on the Mac and 80
+in the 8-CPU container at the same time, and tests failed at their 10 s
+deadlines (2282 s, failed, on 2026-12-07).
 `make test-timings` runs the tests and rewrites the timings file; run it
 when tests are added or become slower, so that the shards stay balanced
 and a package that has grown past 20 seconds is sharded. A missing or
@@ -721,6 +730,13 @@ lists every skip it meets.
 | Room split into two halves by the network, a daemon killed during the split, then healed | Both halves converge to the same records; handled reports arrive | `make chaos` |
 | One machine cut off for good (sabotage) | The chaos checker reports the missing records and exits non-zero | `make chaos` with `--sabotage isolate` |
 | A scheduled fault that did not take effect, or a run with nothing delivered | The chaos run is inconclusive (exit 3), not a pass | `chaos.py check DIR --unverify partition`, `--empty` |
+| Hub topology: the hub killed with `kill -9` while every laptop writes, once alone, once with a laptop killed and another paused, and taken off the network | Laptops' sends are kept and every message reaches every member once, in each author's order, through the hub alone | `make chaos TOPOLOGY=hub` (episodes `hub-down`, `hub-offline`) |
+| Hub topology: a laptop killed and started | It catches up through the hub without anyone acting | `make chaos TOPOLOGY=hub` (`kill-member`) |
+| Hub topology: one laptop's route to the hub cut for 15 to 25 seconds while both sides write, the hub killed and started inside the cut | Both sides converge after the cut ends; the inconclusive check requires a send on the cut laptop and on another one during the cut | `make chaos TOPOLOGY=hub` (`split`) |
+| Hub topology: a 9 MiB file (two chunks of 8 MiB) sent by one laptop; the hub is killed, every other laptop's agent asks for it while the hub is down, and the hub is started | Every fetch returns the sender's bytes (SHA-384 compared on the host), through the hub that carries it; inconclusive if no fetch was asked for during the outage and still waiting when the hub was started. A transfer cut in the middle of a chunk is not tested | `make chaos TOPOLOGY=hub` (`files`) |
+| Hub topology: a join request waiting on the hub when the hub is killed, and a second join tried while it is down and again after | The waiting request is listed again after the restart with the same id; both joiners become members with history and receive what follows | `make chaos TOPOLOGY=hub` (`joins`) |
+| Hub topology: a laptop cut off from the hub, removed by the hub while cut off, its route mended and the laptop restarted, then invited again | For 30 s after the mend it holds no message others sent after the removal, and no member holds one it wrote after the removal; invited again it becomes a member and holds the whole room | `make chaos TOPOLOGY=hub` (`removal`); the checker fails when it should: `chaos.py check DIR --leak` |
+| Hub topology: every approval on a hub after it restarted | The hub, whose members all dial out, never catches up with another member's log, so each approval needs the person's not_caught_up override; the run records each one | `make chaos TOPOLOGY=hub` (summary `events`); a finding, not a pass condition |
 | An entry field that describes the reading machine (`from_this_machine`), or one the chaos checker does not know | The checker compares members without the first and checks it against the author; the second is a violation, and a Go test fails first | `TestChaosCheckerKnowsEveryEntryField`; `chaos.py check DIR --add-field NAME`, `--flip-local` |
 
 ### Chaos runs of real daemons
@@ -809,6 +825,74 @@ field the checker does not know) and `--flip-local` (one entry's
 `--empty` (nothing got through) are inconclusive. `run --sabotage
 isolate` leaves one node cut off after the heal and fails the run.
 
+#### The hub run
+
+`make chaos TOPOLOGY=hub` runs the deployment where every laptop dials
+out to one central machine: `n1` listens (the hub, the room's only
+admin and no agent of its own), `n2` to `n4` are laptops that run `net on
+--outbound-only` and drop each other's packets for the whole run
+(blackhole routes, kept through every heal), and `n5`, `n6` are laptops
+that join during the run. Everything between laptops goes through the
+hub. The laptops are admitted by `--member --history` invites from the
+hub. The workload is the mesh run's on every laptop that is a member.
+Eight episodes run one after another, the first six in an order from
+the seed, each recorded as done only when its effects were seen:
+
+- `kill-member`: a laptop killed and started;
+- `split`: one laptop's route to the hub cut for 15 to 25 s while both
+  sides write, with the hub killed and started inside the cut;
+- `files`: a laptop sends a 9 MiB file (two chunks; a person confirms
+  at a pseudo-terminal); once every other laptop's agent was shown the
+  message with its file list, the hub is killed, each agent runs `fetch
+  --wait 120` while it is down, and the hub is started; each fetched
+  copy is hashed on the host against the bytes sent;
+- `hub-down`: the hub and a laptop killed together, another laptop
+  paused, then all back;
+- `hub-offline`: the hub taken off the network for 6 to 12 s;
+- `joins`: two invites made; `n5` joins and its request is seen waiting
+  on the hub; the hub is killed; `n6` tries to join while it is down; the
+  hub is started; `n5`'s request must be listed again with the same id,
+  `n6` tries again, and the hub's person approves both;
+- `blip`: a laptop's route to the hub cut for 5 to 10 s with nothing
+  else happening, then another laptop writes a marker; the summary says
+  how long the first took to hold it (recorded, not judged);
+- `removal`: a laptop's route to the hub cut, the hub's person removes it
+  while it is cut off, the laptop writes two more messages, its route is
+  mended and it is restarted (so that it pulls at once, as after a
+  sleep), and the run waits 30 s, while every laptop keeps writing, then
+  checks with the laptop's own `net check` that it reached the hub. At
+  that check no member may hold a message the removed laptop wrote after
+  the removal, and the removed laptop may hold no message another laptop
+  sent after it. Then the hub invites it again and it must become a
+  member. The hub logs a refused machine that is in none of its rooms at
+  Debug only, so the run cannot show the refusals themselves; the restart
+  and the window stand in for them.
+
+After the episodes everything is healed (the laptops stay cut off from
+each other), every member laptop sends once more, and the checks of the
+mesh run apply to every member, with two changes: what the removed
+laptop wrote or acknowledged between its cut and its return may or may
+not be held at the end (but must be held alike everywhere), and an
+agent must be shown every message sent from 5 to 10 seconds after it
+became a member, except while it was out of the room. Beyond those, the
+run is a violation if a join, the removal, the second join, a waiting
+request across the restart or a fetch fails, or if any member's member
+list differs from the expected one at the end; it is inconclusive if a
+kill of the hub or of a laptop, the split with a send on both sides, a
+fetch asked for while the hub was down, or the removed laptop's restart
+was not seen. `chaos.py check DIR --leak` puts a message
+sent after the removal into the removed laptop's copy at the check and
+must give a violation.
+
+A person approving on the hub after it restarted is always told
+`not_caught_up`: the hub checks the room's log with another member only
+by pulling from one, and every member of this room only dials out. The
+run's person accepts that risk at once and the summary counts the
+overrides (4 in each run on 2026-12-07). A serving-side rule (a pull from
+a current member whose advertised heads are all accepted counts as caught
+up) is being built separately; once it lands the count should be 0 and
+can become a check.
+
 Recorded runs on 2026-11-24, after the store gained `secure_delete` and
 its one-minute scrub (DECISIONS D43); every fault of every run was seen
 applied, and no withdrawn text was found in any member's files:
@@ -826,6 +910,67 @@ clock skew, a full disk, power loss (a kill -9 leaves the kernel's page
 cache intact, so it does not test `synchronous(FULL)`), a crash between
 showing and confirming, restores from backup, removals during faults,
 and machines on different versions.
+
+## The release run
+
+What each step of `make prerelease` proves, what it costs, and what it
+repeats. Times are from 2026-12-07 on the maintainer's Mac (18 CPUs,
+Docker with 8 CPUs and 8 GB) shared with other work: "before" is the
+baseline run on main at 7469005, "after" is this branch, run twice. The whole run is as long as its
+slowest step, `check-linux`: 2282 s and failed before, 999 s and 1054 s
+after. The budget is
+the wall time past which `scripts/prerelease.sh` stops the step and
+fails it (`scripts/gate.sh` `NAME/SECONDS`).
+
+| Step | Proves | Covers | Before | After | Budget | Repeats |
+|---|---|---|---|---|---|---|
+| `check`: `test` | every Go test once under the race detector on macOS | D1 to D10, T1 to T10, N1 to N3, U, A, L, I rows of TRACE | 1873 s, failed (tests past their 10 s deadlines) | 756 s, passed; 900 s and stopped in a second run while two other worktrees ran their own race tests | 1500 s (whole `check`) | the last `make check` before the push, when HEAD has not moved |
+| `check`: `windows`, `vet`, `fmt`, `crypto-imports`, `licences`, `trace`, `recipes`, `release-test`, `web-js` | builds, vets, the register, the allow-list, workflows pinned, the page's script | I3, I4, I5, A3, A4 | 1 to 69 s each | about the same | | CI's `make check` on pull requests |
+| `check`: `install-test`, `team-test`, `demo-test` | the installer offline, the team launcher, the two-daemon demo | I1, I2 | 220 s, 229 s, 18 s (about 60, 5 and 15 s unloaded; slow only because `test` starved them) | 114 s, 44 s, 14 s (188, 72, 18 s beside the other worktrees) | | `demo-test` repeats a part of the daemon loopback tests through the CLI |
+| `lint`, `vuln` | staticcheck, govulncheck | code health, known CVEs | 44 s, 25 s | about the same | 300 s each | CI's `make lint` |
+| `check-linux` | `go vet` and every race test on Linux | the Linux build and system calls (`tty_linux.go`, sockets, file modes) | 2282 s, failed (the same 10 s deadlines and two 30 m timeouts) | 999 s and 1054 s, passed | 1800 s | the whole `test` step, on another OS; the delivery model and budget tests are the same code on both |
+| `chaos` (mesh, 3 nodes) | real daemons kill -9'd, paused, disconnected and split; every member converges | D1, D3, D4, D6, D9, N1 (one outbound node), T9 (three admins) | 391 s: image 105 s (a Go build fighting the tests), containers 28 s, room 40 s, faults 110 s, settle 15 s, snapshot 92 s (75 s of it waiting for the scrub) | 144 s and 155 s, passed: image 4 s (cached layers), room 13 s, settle 2 s | 900 s | its message checks are repeated by the hub run; what only it covers: listeners pulling from listeners, three admins, a split into halves |
+| `chaos-hub` (new, 6 nodes) | one hub, laptops that only dial out and cannot reach each other: hub kills, a laptop split from the hub, a file fetched while the hub is down, joins across a hub restart, a removal while cut off | D1 to D6, D9, N1, T3, T5, L1 through the hub alone | (none) | 223 s passed; then 230 s inconclusive (the cut laptop had not written during the split, since fixed), 184 s inconclusive (one inbox read failed, not seen again; its error is now logged), 182 s passed | 1200 s | nothing else runs this topology |
+
+What changed and why:
+
+- The race tests no longer start every shard at once. `make test` started
+  `SHARDS` processes for every package over 20 s, and ten packages now
+  are; with `check-linux` beside it that was about 200 race-detector
+  processes, which made tests time out. Shards are now sized by recorded
+  time and at most `JOBS` run at once.
+- The hub run joins the release because it is the deployment the
+  project is aimed at, and nothing else exercised a member that can reach
+  only one other machine: removal, joins and files had been run through
+  a hub only over loopback in Go tests with no faults.
+- The chaos runs' fixed waits became polls: the snapshot read the stores'
+  files after a fixed 75 s for the scrub and asked every node for every
+  handled report again each round; it now polls the files and asks only
+  what has not yet arrived, and sets up the containers and rooms in
+  parallel.
+- Every step has a budget, so a hung step fails the release run instead
+  of holding it.
+- Nothing was dropped from the release run. The mesh run is the
+  candidate if one chaos run has to go: what only it covers is the
+  multi-admin room and listener-to-listener pulls, which Go tests cover
+  over loopback.
+
+Not covered by any step, most important first:
+
+- The inspectable link (HTTPS through an inspecting proxy, D81): a link
+  scenario belongs in the hub run once the link server and client land
+  (a hub with `--link`, laptops with `link_peers` only).
+- A hub restored from a backup or with its disk lost, and two hubs with
+  failover; the hub's restore would also hit the not_caught_up rule
+  above, which has no automatic way out in this topology.
+- Outages longer than the scheduler's back-off ceiling (5 minutes): the
+  runs keep every outage under 30 s, so the delay after a long hub outage
+  is not measured.
+- Machines on different versions in one room, a full disk, clock skew,
+  power loss, and a crash between showing and confirming.
+- A laptop that is an admin (an outbound-only admin removing another
+  laptop through the hub).
+- The real harnesses (`make e2e`), by hand before a minor release.
 
 ## Acceptance
 

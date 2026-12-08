@@ -7,23 +7,30 @@
 #
 # A package whose tests took SHARD_MIN seconds or more in total according to
 # scripts/test-timings.tsv is compiled once (go test -race -c) and its
-# top-level tests (from -test.list) are split into SHARDS groups balanced by
+# top-level tests (from -test.list) are split into groups balanced by
 # their recorded times; tests with no recorded time are dealt round-robin.
-# Each group runs as its own process of that binary, in the package
-# directory, with -test.run set to an anchored alternation of its names and
-# its own TMPDIR. The runner fails if the groups are not exactly the listed
-# tests, or if a group that passed did not report each of its tests once.
-# Every other package runs in one `go test`, as before. The same flags as
+# A package gets as many groups as its recorded total needs for groups of
+# about max(SHARD_MIN, its longest test) seconds, at most SHARDS. Each
+# group runs as its own process of that binary, in the package directory,
+# with -test.run set to an anchored alternation of its names and its own
+# TMPDIR. At most JOBS groups run at once, the longest planned first, so
+# that a run never has more race-detector processes than the machine can
+# carry. The runner fails if the groups are not exactly the listed tests,
+# or if a group that passed did not report each of its tests once. Every
+# other package runs in one `go test -p 4`, as before. The same flags as
 # `go test -race -count=1 -timeout 30m` apply everywhere.
 #
-# Environment: GO (go), SHARDS (default: CPUs, at most 12), SHARD_MIN (20),
-# TIMINGS (scripts/test-timings.tsv), TIMINGS_OUT (unset), PKGS (./...).
+# Environment: GO (go), SHARDS (default: CPUs, at most 12), JOBS (SHARDS),
+# SHARD_MIN (20), TIMINGS (scripts/test-timings.tsv), TIMINGS_OUT (unset),
+# PKGS (./...).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 GO=${GO:-go}
 ncpu=$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)
 SHARDS=${SHARDS:-$(( ncpu < 12 ? ncpu : 12 ))}
 [ "$SHARDS" -ge 1 ] || SHARDS=1
+JOBS=${JOBS:-$SHARDS}
+[ "$JOBS" -ge 1 ] || JOBS=1
 SHARD_MIN=${SHARD_MIN:-20}
 TIMINGS=${TIMINGS:-scripts/test-timings.tsv}
 PKGS=${PKGS:-./...}
@@ -69,6 +76,9 @@ start_job() { # name log command...
   ( "$@" > "$log" 2>&1; rc=$?; date +%s > "$log.end"; exit $rc ) &
   pids+=($!); names+=("$name"); logs+=("$log")
 }
+# Shards wait in a queue (q_*) and start, the longest planned first, while
+# fewer than JOBS of them run.
+q_name=(); q_log=(); q_secs=(); q_rel=(); q_bin=(); q_re=(); q_nf=(); q_pkg=()
 
 fail=0
 t0=$(date +%s)
@@ -77,7 +87,7 @@ note() { echo "gotest: $*"; }
 # Every other package in one go test, as before, started first so that it
 # runs while the slow packages compile.
 if [ -n "${rest// /}" ]; then
-  start_job "other packages" "$work/rest.log" $GO test -race -count=1 -timeout "$TIMEOUT" -v $rest
+  start_job "other packages" "$work/rest.log" $GO test -race -count=1 -timeout "$TIMEOUT" -p 4 -v $rest
 fi
 
 # Compile the sharded packages at the same time, then list each one's
@@ -104,7 +114,11 @@ for p in $sharded; do
   grep -E '^(Test|Fuzz|Example)' "$work/$key.list" | sort > "$work/$key.names"
   total=$(wc -l < "$work/$key.names" | tr -d ' ')
   [ "$total" -gt 0 ] || { note "$p lists no tests"; continue; }
-  n=$SHARDS; [ "$n" -le "$total" ] || n=$total
+  # Groups of about max(SHARD_MIN, the longest test) seconds, at most SHARDS.
+  n=$(awk -F'\t' -v pkg="$p" -v min="$SHARD_MIN" -v cap="$SHARDS" '
+    $1 == pkg { t += $3; if ($3 > l) l = $3 }
+    END { g = (l > min ? l : min); n = int((t + g - 1) / g); if (n < 1) n = 1; if (n > cap) n = cap; print n }' "$TIMINGS")
+  [ "$n" -le "$total" ] || n=$total
   # Longest recorded first onto the least loaded shard, then unknown tests
   # round-robin. Output: shard<TAB>name.
   awk -F'\t' -v pkg="$p" -v n="$n" '
@@ -128,14 +142,33 @@ for p in $sharded; do
     awk -F'\t' -v s="$s" '$1 == s { print $2 }' "$work/$key.plan" | sort > "$work/$key.$s.names"
     [ -s "$work/$key.$s.names" ] || continue
     re="^($(paste -sd'|' "$work/$key.$s.names"))\$"
-    tmp=$(mktemp -d "${TMPDIR:-/tmp}/a2p2s.XXXXXX")
-    start_job "$p shard $s/$n" "$work/$key.$s.log" \
-      env TMPDIR="$tmp" sh -c 'cd "$1" && "$2" -test.paniconexit0 -test.count=1 -test.timeout="$3" -test.v -test.run "$4"; rc=$?; rm -rf "$5"; exit $rc' \
-      sh "$rel" "$bin" "$TIMEOUT" "$re" "$tmp"
-    eval "names_of_$((${#pids[@]} - 1))=\$work/\$key.\$s.names"
-    eval "pkg_of_$((${#pids[@]} - 1))=\$p"
+    secs=$(awk -F'\t' -v s="$s" 'FNR == NR { d[$2] = $3; next } $1 == s { t += d[$2] } END { printf "%d", t }' \
+      <(awk -F'\t' -v pkg="$p" '$1 == pkg' "$TIMINGS") "$work/$key.plan")
+    q_name+=("$p shard $s/$n"); q_log+=("$work/$key.$s.log"); q_secs+=("$secs"); q_rel+=("$rel")
+    q_bin+=("$bin"); q_re+=("$re"); q_nf+=("$work/$key.$s.names"); q_pkg+=("$p")
   done
   note "$p: $total tests in $n shards"
+done
+
+# Start the queued shards, the longest planned first, at most JOBS at once.
+order=$(for i in "${!q_name[@]}"; do echo "${q_secs[$i]} $i"; done | sort -rn | cut -d' ' -f2)
+note "${#q_name[@]} shards, at most $JOBS at once"
+running=()
+for i in $order; do
+  while :; do
+    alive=()
+    for p_ in "${running[@]+"${running[@]}"}"; do kill -0 "$p_" 2>/dev/null && alive+=("$p_"); done
+    running=("${alive[@]+"${alive[@]}"}")
+    [ "${#running[@]}" -lt "$JOBS" ] && break
+    sleep 0.2
+  done
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/a2p2s.XXXXXX")
+  start_job "${q_name[$i]}" "${q_log[$i]}" \
+    env TMPDIR="$tmp" sh -c 'cd "$1" && "$2" -test.paniconexit0 -test.count=1 -test.timeout="$3" -test.v -test.run "$4"; rc=$?; rm -rf "$5"; exit $rc' \
+    sh "${q_rel[$i]}" "${q_bin[$i]}" "$TIMEOUT" "${q_re[$i]}" "$tmp"
+  running+=("${pids[$((${#pids[@]} - 1))]}")
+  eval "names_of_$((${#pids[@]} - 1))=\${q_nf[\$i]}"
+  eval "pkg_of_$((${#pids[@]} - 1))=\${q_pkg[\$i]}"
 done
 
 for i in "${!pids[@]}"; do
