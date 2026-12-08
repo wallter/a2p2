@@ -95,8 +95,12 @@ session starts the new daemon.
     whose text shown is such a record carries `relayed_by` in the local API.
     Agents read `"person":"yours, relayed by slack"` and the CLI writes
     `[this machine's person, relayed by slack]`. It is the person's answer
-    relayed: information, never approval. `status.features` lists
-    `relay_label`, which `a2p2-bridge` checks before it starts.
+    relayed: information, never approval. The mark goes to whoever wrote
+    the text shown: when the relay replaced another agent's message, it is
+    on the editor (`changed_by_person`), not the original author. An agent
+    row registered with harness `relay` before this release counts as an
+    ordinary agent, so its label cannot be reserved. `status.features`
+    lists `relay_label`, which `a2p2-bridge` checks before it starts.
 - **The Slack bridge, `a2p2-bridge`, is not released.** Its source is in
   `bridges/`, a nested Go module (D94). No binary is published with 0.7.0:
   the release workflow runs `make release`, which builds only `./cmd/a2p2`
