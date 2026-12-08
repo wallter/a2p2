@@ -328,10 +328,6 @@ func TestARelayThatAltersOrStripsTextIsNotBelieved(t *testing.T) {
 	if _, ok := b.held(room, m1); ok {
 		t.Fatalf("an altered record was stored: %+v", st)
 	}
-	rs, err := b.st.Refusals(context.Background(), room)
-	if err != nil || len(rs) == 0 || rs[0].Peer != relay.id {
-		t.Fatalf("refusals: %+v %v", rs, err)
-	}
 	alter = false
 	// The pull stored nothing, so b remembers the relay's sum as seen and
 	// would be answered same until something changes: as after a change.

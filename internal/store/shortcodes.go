@@ -11,21 +11,6 @@ import (
 	"time"
 )
 
-// schemaShortCodes is migration 18. room_invites gains code (canonical, 6
-// symbols; ” for an invite without one), code_expires, code_used (the
-// code was resolved, which bound the invite to the resolver's key) and
-// code_addrs, the addresses the invite's token carries, so that the
-// token can be given again byte for byte from them and the secret. The
-// unique index covers every retained row, so a code is never reused
-// while its invite row exists.
-const schemaShortCodes = `
-ALTER TABLE room_invites ADD COLUMN code TEXT NOT NULL DEFAULT '';
-ALTER TABLE room_invites ADD COLUMN code_expires INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE room_invites ADD COLUMN code_used INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE room_invites ADD COLUMN code_addrs TEXT NOT NULL DEFAULT '[]';
-CREATE UNIQUE INDEX room_invites_code ON room_invites (code) WHERE code != '';
-`
-
 // Limits of short codes.
 const (
 	MaxLiveCodes = 16 // codes not used, not expired and whose invite is still issued

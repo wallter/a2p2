@@ -647,34 +647,6 @@ func refusalCodeOr(err error, def string) string {
 	return def
 }
 
-func refuseAll(tx *store.Tx, room, peer string, refused map[string]int, now time.Time) error {
-	for _, code := range sortedIDs(refused) {
-		if err := tx.Refuse(room, peer, code, refused[code], now); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// countInvalid counts, as refusals of peer, the log entries it sent that
-// were invalid (bad bytes, signature or room). Held and refused entries are
-// fork evidence that members pass on, not faults of the sender.
-func (r *Rooms) countInvalid(ctx context.Context, rl *roomLog, peer string, res []EntryResult, now time.Time) error {
-	refused := map[string]int{}
-	for _, x := range res {
-		if x.Disposition == members.Invalid {
-			refused["entry_"+x.Reason]++
-		}
-	}
-	if len(refused) == 0 {
-		return nil
-	}
-	_, err := r.m.st.Exchange(ctx, rl.id, 0, func(tx *store.Tx) error {
-		return refuseAll(tx, rl.id, peer, refused, now)
-	})
-	return err
-}
-
 // ---- observations ----
 
 // observation builds the rows recording what a peer reported: for each
@@ -995,7 +967,7 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 			if err != nil {
 				return err
 			}
-			return refuseAll(tx, rl.id, peer, refused, now)
+			return nil
 		})
 		sv.ver = ver
 		if err == nil && member {
@@ -1003,14 +975,11 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 		}
 		return n, err
 	}
-	res, err := r.ingestWith(ctx, rl, 0, rawBytes(q.Log.Entries), nil, commit)
+	_, err := r.ingestWith(ctx, rl, 0, rawBytes(q.Log.Entries), nil, commit)
 	if err != nil {
 		if isNotMember(err) {
 			return nil, notMember()
 		}
-		return nil, unavailable(err)
-	}
-	if err := r.countInvalid(ctx, rl, peer, res, now); err != nil {
 		return nil, unavailable(err)
 	}
 	if !member {
@@ -1997,7 +1966,7 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 			return p, nil, err
 		}
 		if err := checkResponse(resp, p.req); err != nil {
-			return p, nil, errors.Join(err, x.refuse(ctx, room, peer, gen, CodeBadResponse, 1))
+			return p, nil, err
 		}
 		return p, resp, nil
 	}
@@ -2154,19 +2123,16 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 			takes = append(takes, au)
 		}
 	}
-	tooLarge := func(n int) error {
+	tooLarge := func(n int) {
 		st.TooLarge += n
 		clean = false
-		return x.refuse(ctx, room, peer, gen, CodeTooLarge, n)
 	}
 	from, before := x.resumed(room, peer, differ(takes, own.digests, open.Digests))
 	queue, big := chunks(own, p.base, from)
 	q2, b2 := chunks(own, p.base, before)
 	queue, big = append(queue, q2...), append(big, b2...)
 	if len(big) > 0 {
-		if err := tooLarge(len(big)); err != nil {
-			return false, err
-		}
+		tooLarge(len(big))
 	}
 	for len(queue) > 0 {
 		active := queue[0]
@@ -2190,9 +2156,7 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 			if n := len(resp.Detail); n < len(active) {
 				rest := active[n:]
 				if n == 0 {
-					if err := tooLarge(1); err != nil {
-						return false, err
-					}
+					tooLarge(1)
 					rest = rest[1:]
 				}
 				if len(rest) > 0 {
@@ -2258,14 +2222,6 @@ func mustJSON(v any) []byte {
 // CodeBadResponse counts a response refused because its shape did not fit
 // its request (PROTOCOL 4.2).
 const CodeBadResponse = "bad_response"
-
-// refuse counts n of code against peer.
-func (x *Exchange) refuse(ctx context.Context, room, peer string, gen int64, code string, n int) error {
-	_, err := x.r.m.st.Exchange(ctx, room, gen, func(tx *store.Tx) error {
-		return tx.Refuse(room, peer, code, n, x.r.m.now())
-	})
-	return err
-}
 
 // checkResponse checks a response against its request before anything of
 // it is applied: its form for the request's form; to an opening, same
@@ -2430,7 +2386,7 @@ func (x *Exchange) apply(ctx context.Context, room, peer string, gen int64, p pr
 			for _, n := range refused {
 				a.refused += n
 			}
-			return refuseAll(tx, room, peer, refused, now)
+			return nil
 		})
 		if err == nil && a.observed {
 			x.stored(room, peer, p.order)
@@ -2442,9 +2398,6 @@ func (x *Exchange) apply(ctx context.Context, room, peer string, gen int64, p pr
 		return appliedResp{gone: true}, nil
 	}
 	if err != nil {
-		return appliedResp{}, err
-	}
-	if err := r.countInvalid(ctx, rl, peer, res, now); err != nil {
 		return appliedResp{}, err
 	}
 	for _, x := range res {

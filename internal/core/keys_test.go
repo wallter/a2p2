@@ -25,15 +25,12 @@ func TestANodeIdIsTheHashOfBothPublicKeys(t *testing.T) {
 	if keyA.NodeID() != want || pub.NodeID() != want || !ValidNode(want) {
 		t.Fatalf("node id %s, want %s", keyA.NodeID(), want)
 	}
-	if got, ok := NodeIDOf(ml, ec); !ok || got != want {
-		t.Fatalf("NodeIDOf: %s %v", got, ok)
-	}
 	// Either half alone changes the id.
 	other := keyB.Public()
-	if id, _ := NodeIDOf(ml, other.P384Bytes()); id == want {
+	if keyA.NodeID() == nodeIDOf(append(append([]byte(nil), ml...), other.P384Bytes()...)) {
 		t.Fatal("the P-384 half is not bound")
 	}
-	if id, _ := NodeIDOf(other.MLDSABytes(), ec); id == want {
+	if keyA.NodeID() == nodeIDOf(append(append([]byte(nil), other.MLDSABytes()...), ec...)) {
 		t.Fatal("the ML-DSA half is not bound")
 	}
 }

@@ -30,7 +30,6 @@ const (
 	ListTries         = 8         // failed answers for a missing manifest, then it is unavailable
 	FileTransfers     = 8         // transfers at once, in each direction, for the machine
 	MaxFetchWaitMS    = 120000    // the local API's fetch wait
-	ToolFetchWaitMS   = 30000     // what the tool asks for
 	MaxRangeDigits    = 15        // digits of a Range or Content-Range offset
 	FileMinRate       = 64 << 10  // bytes a second a transfer must keep up
 	saltBytes         = 16
@@ -41,7 +40,6 @@ const (
 	WantLife        = 24 * time.Hour    // a want or a carry job lapses after this
 	GaveUpLife      = 24 * time.Hour    // a lapsed carry is answered "gave up" for this long
 	StagingLife     = 24 * time.Hour    // a send waiting for a person expires after this
-	OldVersionLife  = 24 * time.Hour    // a peer that answered as 0.1.0 is skipped this long
 	FileResponseMax = 120 * time.Second // one response or upload, in all
 	FileRateWindow  = 30 * time.Second  // FileMinRate is kept over any window this long
 	WantRepeat      = time.Minute       // a want is repeated at most this often

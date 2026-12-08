@@ -236,13 +236,6 @@ func TestTokenRefusalsAndFolding(t *testing.T) {
 	if fp, _ := KeyFingerprint(nodeA); a.Fingerprint != fp || a.Secret != vSecret() {
 		t.Fatal("fields do not round-trip")
 	}
-	s, err := DecodeSecret(strings.ToLower(strings.ReplaceAll(a.SecretText(), "1", "L")))
-	if err != nil || s != a.Secret {
-		t.Fatalf("secret text: %v", err)
-	}
-	if _, err := DecodeSecret(a.SecretText()[:25]); !errors.Is(err, ErrTokenLength) {
-		t.Fatalf("short secret: %v", err)
-	}
 	if _, err := EncodeToken(Token{}); !errors.Is(err, ErrTokenAddrs) {
 		t.Fatalf("no addresses: %v", err)
 	}
@@ -266,9 +259,6 @@ func FuzzDecodeToken(f *testing.F) {
 		again, err := DecodeToken(enc)
 		if err != nil || again.Secret != tok.Secret || again.Fingerprint != tok.Fingerprint || !slices.Equal(again.Addrs, tok.Addrs) {
 			t.Fatalf("round trip: %v", err)
-		}
-		if s2, err := DecodeSecret(tok.SecretText()); err != nil || s2 != tok.Secret {
-			t.Fatalf("secret round trip: %v", err)
 		}
 	})
 }

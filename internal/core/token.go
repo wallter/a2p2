@@ -203,22 +203,6 @@ func DecodeToken(s string) (Token, error) {
 // it. No join request carries it (PROTOCOL 5.2): they carry JoinProof.
 func (t Token) SecretText() string { return encodeField(t.Secret) }
 
-// DecodeSecret reads a join request's secret, with DecodeToken's rules.
-func DecodeSecret(s string) ([TokenSecretBytes]byte, error) {
-	if len(s) != tokenFieldChars {
-		return [16]byte{}, ErrTokenLength
-	}
-	vals := make([]int, tokenFieldChars)
-	for i := 0; i < len(s); i++ {
-		if vals[i] = crockValue(s[i]); vals[i] < 0 {
-			return [16]byte{}, ErrTokenChars
-		}
-	}
-	var out [TokenSecretBytes]byte
-	err := decodeBits(vals, out[:])
-	return out, err
-}
-
 func checkAddrs(addrs, links []string) error {
 	if n := len(addrs) + len(links); n < 1 || n > TokenMaxAddrs {
 		return ErrTokenAddrs

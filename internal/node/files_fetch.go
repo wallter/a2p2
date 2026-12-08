@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"maps"
 	"slices"
 	"sort"
 	"time"
@@ -217,15 +216,7 @@ func (f *Files) upload(ctx context.Context, room, peer string, w PullWant) error
 // cannot affirm is never asked.
 func (f *Files) holders(ctx context.Context, room, msg, sha, author string) ([]string, error) {
 	now := f.m.now()
-	f.mu.Lock() // read before the view: f.mu is never taken inside a transaction
-	old := maps.Clone(f.old)
-	f.mu.Unlock()
-	dialable := func(p string) bool {
-		if p == f.m.ID || f.t == nil || !f.t.CanDial(p) {
-			return false
-		}
-		return !now.Before(old[p]) || old[p].IsZero()
-	}
+	dialable := func(p string) bool { return p != f.m.ID && f.t != nil && f.t.CanDial(p) }
 	var out []string
 	err := f.within(ctx, room, now, func(v *roomView, st members.State, _ int64) error {
 		obs, err := v.rd.FileObs(room, msg, sha)
@@ -374,14 +365,7 @@ func (f *Files) getFrom(ctx context.Context, room, msg, sha, peer string) (bool,
 			}
 			return false, nil
 		case 404:
-			if rep.Old {
-				f.mu.Lock()
-				f.old[peer] = f.m.now().Add(core.OldVersionLife)
-				f.mu.Unlock()
-				note(store.AnswerOldVersion)
-			} else {
-				note(store.AnswerNo)
-			}
+			note(store.AnswerNo)
 			return false, nil
 		case 416:
 			_ = f.m.st.DropPart(ctx, room, msg, sha, f.m.now())

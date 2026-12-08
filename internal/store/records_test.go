@@ -293,14 +293,14 @@ func TestExpiredTextStaysExpiredWhenTheClockGoesBackOrTextIsOfferedAgain(t *test
 	m := mk(t, a, core.RecordFields{Text: "old"})
 	wantOutcome(t, put(t, s, m, t0), OutcomeStored)
 	ctx := context.Background()
-	if n, err := s.ExpireText(ctx, t0.Add(Retention-time.Millisecond)); err != nil || n != 0 {
+	if n, err := s.ExpireText(ctx, t0.Add(Retention-time.Millisecond), nil); err != nil || n != 0 {
 		t.Fatalf("expired %d early, %v", n, err)
 	}
-	if n, err := s.ExpireText(ctx, t0.Add(Retention)); err != nil || n != 1 {
+	if n, err := s.ExpireText(ctx, t0.Add(Retention), nil); err != nil || n != 1 {
 		t.Fatalf("expired %d, %v", n, err)
 	}
 	wantReason(t, s, m.ID(), ReasonExpired)
-	if _, err := s.ExpireText(ctx, t0); err != nil {
+	if _, err := s.ExpireText(ctx, t0, nil); err != nil {
 		t.Fatal(err)
 	}
 	wantOutcome(t, put(t, s, m, t0), OutcomeHeld)
@@ -551,7 +551,7 @@ func TestReopeningTheDatabaseGivesTheSameAnswers(t *testing.T) {
 	for _, rec := range []*core.VerifiedRecord{m, r, x} {
 		wantOutcome(t, put(t, s, rec, t0), OutcomeStored)
 	}
-	if _, err := s.ExpireText(ctx, t0); err != nil {
+	if _, err := s.ExpireText(ctx, t0, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Seen(ctx, "bob", testRoom, func(*Reader) (SeenPlan, error) {

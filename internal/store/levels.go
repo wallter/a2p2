@@ -14,15 +14,6 @@ import (
 	"errors"
 )
 
-const schemaLevels = `
-CREATE TABLE levels (
-  agent TEXT NOT NULL, room TEXT NOT NULL, level TEXT NOT NULL,
-  PRIMARY KEY (agent, room));
-CREATE TABLE skips (
-  agent TEXT NOT NULL, room TEXT NOT NULL, msg TEXT NOT NULL,
-  PRIMARY KEY (agent, room, msg));
-`
-
 // The levels (PROTOCOL section 7).
 const (
 	LevelAll       = "all"

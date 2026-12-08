@@ -74,9 +74,8 @@ type Files struct {
 	t  FileTransport
 	tr *transfers
 
-	wg  sync.WaitGroup
-	mu  sync.Mutex
-	old map[string]time.Time // peers that answered as 0.1.0, until when they are skipped
+	wg sync.WaitGroup
+	mu sync.Mutex
 	// writing holds the files being written, by room, message and hash: one
 	// writer from the first byte through verification and promotion.
 	writing map[[3]string]bool
@@ -113,7 +112,7 @@ type FilesOpts struct {
 // t, and makes the machine sweep files after its writes and prunes. Call
 // Start once before serving.
 func NewFiles(r *Rooms, t FileTransport, o FilesOpts) *Files {
-	f := &Files{m: r.m, r: r, t: t, tr: newTransfers(core.FileTransfers), old: map[string]time.Time{}, writing: map[[3]string]bool{},
+	f := &Files{m: r.m, r: r, t: t, tr: newTransfers(core.FileTransfers), writing: map[[3]string]bool{},
 		chunk: o.Chunk, limits: o.Limits, soon: make(chan string, 64), tried: map[string]bool{},
 		staging: make(chan struct{}, StagingAtOnce)}
 	if f.chunk <= 0 || f.chunk > core.FileChunk {
@@ -480,7 +479,6 @@ func (f *Files) receive(peer, room, msg, sha string, total, offset, length int64
 	}
 	if got != sha {
 		_ = f.m.st.NoteFileObs(ctx, room, msg, sha, peer, store.AnswerBadFile, now)
-		f.countRefusal(ctx, room, peer, store.AnswerBadFile)
 		return 0, store.ErrBadBytes
 	}
 	var items *core.Manifest
@@ -510,12 +508,6 @@ func (f *Files) receive(peer, room, msg, sha string, total, offset, length int64
 	f.sweepRoom(ctx, room) // a list may no longer list what was kept while it was pending
 	f.m.wakes.touch(room)
 	return have, nil
-}
-
-func (f *Files) countRefusal(ctx context.Context, room, peer, code string) {
-	_, _ = f.m.st.Exchange(ctx, room, 0, func(tx *store.Tx) error {
-		return tx.Refuse(room, peer, code, 1, f.m.now())
-	})
 }
 
 // errWriting: another transfer writes the same file of the same message.

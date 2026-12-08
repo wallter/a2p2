@@ -29,47 +29,10 @@ import (
 // ErrNotFound is returned when a referenced row does not exist.
 var ErrNotFound = errors.New("not found")
 
-const schema = `
-CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
-INSERT INTO meta VALUES ('seq', 0);
-CREATE TABLE rooms (
-  id TEXT PRIMARY KEY, label TEXT NOT NULL, owner TEXT NOT NULL,
-  version INTEGER NOT NULL, created_at INTEGER NOT NULL);
-CREATE TABLE members (
-  room TEXT NOT NULL, node TEXT NOT NULL, name TEXT NOT NULL, addrs TEXT NOT NULL,
-  PRIMARY KEY (room, node));
-CREATE TABLE invites (
-  secret_hash TEXT PRIMARY KEY, room TEXT NOT NULL, expires_at INTEGER NOT NULL,
-  used_by TEXT, used_at INTEGER);
-CREATE TABLE messages (
-  n INTEGER PRIMARY KEY AUTOINCREMENT,
-  id TEXT NOT NULL, room TEXT NOT NULL, from_node TEXT NOT NULL,
-  sender TEXT NOT NULL, recipients TEXT NOT NULL, kind TEXT NOT NULL,
-  reply_to TEXT NOT NULL, thread TEXT NOT NULL, seq INTEGER NOT NULL,
-  created_at INTEGER NOT NULL, expires_at INTEGER, body TEXT NOT NULL,
-  received_at INTEGER NOT NULL,
-  UNIQUE (from_node, id), UNIQUE (from_node, seq));
-CREATE INDEX messages_room ON messages (room, n);
-CREATE INDEX messages_id ON messages (id);
-CREATE TABLE deliveries (
-  msg_n INTEGER NOT NULL, node TEXT NOT NULL, state TEXT NOT NULL,
-  attempts INTEGER NOT NULL DEFAULT 0,
-  last_error TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL,
-  PRIMARY KEY (msg_n, node));
-CREATE INDEX deliveries_queue ON deliveries (state, node);
-CREATE TABLE agents (
-  id TEXT PRIMARY KEY, label TEXT NOT NULL, harness TEXT NOT NULL, cwd TEXT NOT NULL,
-  joined_n INTEGER NOT NULL, first_seen_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL);
-CREATE TABLE marks (
-  msg_n INTEGER NOT NULL, agent TEXT NOT NULL, state TEXT NOT NULL, at INTEGER NOT NULL,
-  PRIMARY KEY (msg_n, agent, state));
-`
-
-// schema is migration 1, the schema v0.2 shipped; migration 10 drops what
-// of it the next version does not use.
-//
-// migrations[i] upgrades the schema from version i to i+1. Append only.
-var migrations = []string{schema, schemaRecords, schemaLog, schemaPull, schemaKnownFrom, schemaInvites, schemaJoinPaging, schemaPeerAddrs, schemaHistory, schemaDropV02, schemaLevels, schemaReading, schemaFiles, schemaFiles2, schemaEarly, schemaActive, schemaJoinProof, schemaShortCodes}
+// migrations holds the steps after the baseline: migrations[i] upgrades the
+// schema from version baselineVersion+i to baselineVersion+i+1. Append
+// only; there are none yet.
+var migrations []string
 
 // Store wraps the database. Safe for concurrent use.
 type Store struct {
@@ -321,6 +284,14 @@ var ErrOldDatabase = errors.New("this a2p2 database was made by a2p2 0.4 or earl
 	"version 2 this version cannot use; neither it nor its write-ahead log was changed. Stop any a2p2 daemon using it, move the " +
 	"home aside (for example: mv ~/.a2p2 ~/.a2p2-v2) and start again: rooms are joined again with new invites")
 
+// ErrOldSchema is Open's refusal of a database whose schema version is
+// above 0 and below 18: it was made by a build before a2p2 0.5.0 (a
+// development build, or a first start that was cut off), and the steps that
+// would bring it to the current schema are gone. It is not changed.
+var ErrOldSchema = errors.New("this a2p2 database was made by a build before a2p2 0.5.0 (or its first start " +
+	"was cut off) and has a schema this version no longer upgrades; it was not changed. Stop any a2p2 daemon using it, " +
+	"move the home aside (for example: mv ~/.a2p2 ~/.a2p2-old) and start again")
+
 // checkNotOld looks at an existing database read-only, before the real
 // open switches it to write-ahead logging, so that a refused database and
 // its write-ahead log are left byte for byte as they were. It reads the schema version and the
@@ -365,6 +336,9 @@ func checkNotOld(path string) error {
 	if ev > 0 && uint32(eapp) != appID {
 		return fmt.Errorf("%s: %w", path, ErrOldDatabase)
 	}
+	if ev > 0 && ev < baselineVersion {
+		return fmt.Errorf("%s: %w", path, ErrOldSchema)
+	}
 	return nil
 }
 
@@ -384,27 +358,42 @@ func (s *Store) migrate() error {
 			return err
 		}
 	}
-	if v > len(migrations) {
-		return fmt.Errorf("database is version %d, this binary understands %d: upgrade a2p2", v, len(migrations))
+	latest := baselineVersion + len(migrations)
+	if v > latest {
+		return fmt.Errorf("database is version %d, this binary understands %d: upgrade a2p2", v, latest)
 	}
-	for ; v < len(migrations); v++ {
-		tx, err := s.db.Begin()
-		if err != nil {
+	if v == 0 {
+		if err := s.runStep(baseline, baselineVersion); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(migrations[v]); err != nil {
-			tx.Rollback()
-			return err
-		}
-		if _, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, v+1)); err != nil {
-			tx.Rollback()
-			return err
-		}
-		if err := tx.Commit(); err != nil {
+		v = baselineVersion
+	} else if v < baselineVersion {
+		return ErrOldSchema
+	}
+	for ; v < latest; v++ {
+		if err := s.runStep(migrations[v-baselineVersion], v+1); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// runStep runs one schema step and raises user_version to version, in one
+// transaction.
+func (s *Store) runStep(sqlText string, version int) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(sqlText); err != nil {
+		tx.Rollback()
+		return err
+	}
+	if _, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, version)); err != nil {
+		tx.Rollback()
+		return err
+	}
+	return tx.Commit()
 }
 
 // Check runs SQLite's integrity check (used by doctor).

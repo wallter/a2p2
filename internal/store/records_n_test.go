@@ -40,7 +40,7 @@ func TestPruningWithMoreUndecidedPairsThanSQLiteTakesVariablesStillExpiresText(t
 	for i := range 40000 {
 		keep[[2]string{testRoom, fmt.Sprintf("%064x", i)}] = true
 	}
-	n, err := s.ExpireTextWith(ctx, t0.Add(Retention+time.Hour), func(*Reader) (map[[2]string]bool, error) { return keep, nil })
+	n, err := s.ExpireText(ctx, t0.Add(Retention+time.Hour), func(*Reader) (map[[2]string]bool, error) { return keep, nil })
 	if err != nil {
 		t.Fatalf("prune with %d undecided pairs: %v", len(keep), err)
 	}
@@ -63,7 +63,7 @@ func TestPruningWithFewOrNoUndecidedPairsExpiresOnlyTextPastRetention(t *testing
 	young := mk(t, b, core.RecordFields{Created: t0.Add(10 * 24 * time.Hour)})
 	putUndecided(t, s, young, t0.Add(10*24*time.Hour))
 	now := t0.Add(Retention + time.Hour)
-	n, err := s.ExpireTextWith(ctx, now, func(*Reader) (map[[2]string]bool, error) {
+	n, err := s.ExpireText(ctx, now, func(*Reader) (map[[2]string]bool, error) {
 		return map[[2]string]bool{{testRoom, "someone else"}: true}, nil
 	})
 	if err != nil || n != 1 {
@@ -71,7 +71,7 @@ func TestPruningWithFewOrNoUndecidedPairsExpiresOnlyTextPastRetention(t *testing
 	}
 	wantReason(t, s, old.ID(), ReasonExpired)
 	wantReason(t, s, young.ID(), ReasonMissing)
-	if n, err := s.ExpireText(ctx, now.Add(10*24*time.Hour)); err != nil || n != 1 {
+	if n, err := s.ExpireText(ctx, now.Add(10*24*time.Hour), nil); err != nil || n != 1 {
 		t.Fatalf("second prune: %d changed, %v; want 1", n, err)
 	}
 	wantReason(t, s, young.ID(), ReasonExpired)

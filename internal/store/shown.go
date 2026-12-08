@@ -28,15 +28,6 @@ import (
 	"errors"
 )
 
-const schemaReading = `
-DROP INDEX records_history;
-CREATE INDEX records_reading ON records (room, kind, created, author, seq, id);
-CREATE TABLE shown (
-  agent TEXT NOT NULL, room TEXT NOT NULL, key TEXT NOT NULL, version TEXT NOT NULL, msg TEXT NOT NULL,
-  PRIMARY KEY (agent, room, key));
-CREATE INDEX shown_msg ON shown (agent, room, msg);
-`
-
 // TextMarkKey is the key of the text mark of message msg.
 func TextMarkKey(msg string) string { return "s:" + msg }
 

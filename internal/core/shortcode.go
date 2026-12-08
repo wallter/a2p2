@@ -6,7 +6,6 @@ package core
 // on an authenticated channel, never a credential on its own.
 
 import (
-	"crypto/rand"
 	"errors"
 	"net"
 	"strconv"
@@ -25,16 +24,6 @@ var (
 	ErrShortCode = errors.New("short code: needs 6 letters and digits, such as K7Q-4MX")
 	ErrShortHost = errors.New("short code: the part after @ is not host or host:port")
 )
-
-// NewShortCode draws a code from the system's CSPRNG: 6 symbols, canonical
-// upper case.
-func NewShortCode() string {
-	var b [ShortCodeLen]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		panic("a2p2: crypto/rand failed: " + err.Error())
-	}
-	return ShortCodeFromBytes(b)
-}
 
 // ShortCodeFromBytes is the code whose symbols are the low 5 bits of each
 // byte of b: a caller with its own source of randomness (tests) uses it.

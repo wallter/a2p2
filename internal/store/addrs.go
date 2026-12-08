@@ -13,15 +13,6 @@ import (
 	"time"
 )
 
-const schemaPeerAddrs = `
-ALTER TABLE requests ADD COLUMN not_caught_up INTEGER NOT NULL DEFAULT 0;
-CREATE TABLE peer_addrs (
-  node TEXT NOT NULL, addr TEXT NOT NULL, source TEXT NOT NULL,
-  seen_at INTEGER NOT NULL, failed_at INTEGER NOT NULL DEFAULT 0, fails INTEGER NOT NULL DEFAULT 0,
-  good INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (node, addr));
-`
-
 // Sources of an address.
 const (
 	AddrSelf = "self" // the node said so in its own authenticated request

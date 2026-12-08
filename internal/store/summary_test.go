@@ -189,13 +189,13 @@ func summaryCacheSchedule(t *testing.T, seed int64, steps int) {
 			stored(key, v, out)
 		case op == 8:
 			what = "prune"
-			if _, err := s.ExpireText(ctx, now); err != nil {
+			if _, err := s.ExpireText(ctx, now, nil); err != nil {
 				t.Fatal(err)
 			}
 		case op == 9:
 			what = "prune keeping undecided"
 			kept := [2]string{r, nodeOf(keys[k])}
-			if _, err := s.ExpireTextWith(ctx, now, func(*Reader) (map[[2]string]bool, error) {
+			if _, err := s.ExpireText(ctx, now, func(*Reader) (map[[2]string]bool, error) {
 				return map[[2]string]bool{kept: true}, nil
 			}); err != nil {
 				t.Fatal(err)

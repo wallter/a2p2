@@ -16,35 +16,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// schemaPull is migration 4.
-//
-// observed holds, per room, peer and author, the digest the peer last
-// reported for that author, its detail (PROTOCOL 4.3, as JSON) when
-// known, and when this machine learned it (its own clock). detail is NULL
-// while unknown: the digest changed and the detail has not arrived yet.
-// streams.known_from is the peer whose report set a stream's known
-// position (Tx.NoteKnown); ” if none. Beyond section 8: a row with an empty digest and detail '[]' says the
-// peer takes the author but holds nothing of it; and the row with an empty author
-// holds the peer's last log heads and held or refused entry ids, as JSON
-// {"heads":[…],"extra":[…]}, so a request carries only the entries the
-// peer lacks.
-const schemaPull = `
-CREATE TABLE observed (
-  room TEXT NOT NULL, peer TEXT NOT NULL, author TEXT NOT NULL,
-  digest TEXT NOT NULL, detail TEXT, at INTEGER NOT NULL,
-  PRIMARY KEY (room, peer, author));
-CREATE TABLE refusals (
-  room TEXT NOT NULL, peer TEXT NOT NULL, reason TEXT NOT NULL,
-  count INTEGER NOT NULL, last_at INTEGER NOT NULL,
-  PRIMARY KEY (room, peer, reason));
-`
-
-// schemaKnownFrom is migration 5: the peer whose report set a stream's
-// known position, so that the same peer's later report can lower it.
-const schemaKnownFrom = `
-ALTER TABLE streams ADD COLUMN known_from TEXT NOT NULL DEFAULT '';
-`
-
 // StreamDetail is one stream of an author's detail (PROTOCOL 4.3):
 // its epoch, contiguous position, the floor X (no position at or below it
 // is held with text or wanted), the positions above X held without text
@@ -79,14 +50,6 @@ type PeerLog struct {
 type Copy struct {
 	Peer string
 	At   time.Time
-}
-
-// Refusal counts what one peer sent that was refused, by reason code.
-type Refusal struct {
-	Peer   string
-	Reason string
-	Count  int64
-	LastAt time.Time
 }
 
 // StreamHeld is what this machine holds of one stream, for its summary:
@@ -193,27 +156,6 @@ func (s *Store) Copies(ctx context.Context, room, author, epoch string, seq int6
 		return err
 	})
 	return out, err
-}
-
-// Refusals returns the refusal counts of room, by peer then reason.
-func (s *Store) Refusals(ctx context.Context, room string) ([]Refusal, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT peer, reason, count, last_at FROM refusals WHERE room = ?
-		ORDER BY peer, reason`, room)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []Refusal
-	for rows.Next() {
-		var r Refusal
-		var at int64
-		if err := rows.Scan(&r.Peer, &r.Reason, &r.Count, &at); err != nil {
-			return nil, err
-		}
-		r.LastAt = fromMS(at)
-		out = append(out, r)
-	}
-	return out, rows.Err()
 }
 
 // Tx is one write transaction of the pull exchange: applying one request's
@@ -632,15 +574,4 @@ func (t *Tx) observe(room, peer string, at time.Time, obs []Observation, whole b
 		}
 	}
 	return t.dropHints(room, peer, keep)
-}
-
-// Refuse adds n to peer's count of reason in room.
-func (t *Tx) Refuse(room, peer, reason string, n int, at time.Time) error {
-	if n <= 0 {
-		return nil
-	}
-	_, err := t.tx.Exec(`INSERT INTO refusals (room, peer, reason, count, last_at) VALUES (?,?,?,?,?)
-		ON CONFLICT (room, peer, reason) DO UPDATE SET count = count + excluded.count, last_at = excluded.last_at`,
-		room, peer, reason, n, ms(at))
-	return err
 }

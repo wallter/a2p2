@@ -2,8 +2,10 @@ package node
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,49 +15,44 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// The databases in testdata/releases/<tag>/ were written by that tagged
+// The databases in testdata/releases/v0.4.0 were written by that tagged
 // release's own code (scripts/release-db.sh runs
 // testdata/releases/gen_test.go.txt in a copy of the tag's source): three
-// machines of one room and a second room of one machine.
+// machines of one room and a second room of one machine. Version 3 of the
+// wire (D75) changes the identity, every signature and every id, so a
+// database of a release before it cannot be continued; the test says what
+// the current code does with it: it refuses it, with the message that tells
+// the person to move the home aside, and leaves the file as it found it.
+// The earlier releases (0.2 and 0.3) were refused the same way and their
+// fixtures are gone (D89).
 //
-// Before wire version 3 (D75) these were opened, replayed and kept
-// working by every later release. Version 3 changes the identity, every
-// signature and every id, so a database of a release before it cannot be
-// continued. The test now says what the current code does with each: it
-// refuses it, with the message that tells the person to move the home
-// aside, and leaves the file as it found it.
+// testdata/releases/v0.5.0/home.sql and v0.6.0/home.sql are the other kind:
+// the homes the real release binaries made (a2p2 status, then a2p2 stop, in
+// an empty A2P2_HOME; `sqlite3 a2p2.db .dump`, then the two PRAGMA lines that
+// give user_version and application_id). The current code must open both and
+// its baseline must be the schema they have (D89).
 
-// compatReleases are the tagged releases whose databases must be in
-// testdata/releases. A release is added here when its databases are
-// committed (docs/RELEASING.md); a missing one fails the test.
-var compatReleases = []string{"v0.2.0", "v0.2.1", "v0.2.2", "v0.2.3", "v0.3.0", "v0.4.0"}
+// refusedReleases are the tagged releases whose databases the current code
+// refuses; a missing directory fails the test.
+var refusedReleases = []string{"v0.4.0"}
+
+// keptReleases are the releases whose homes the current code opens.
+var keptReleases = []string{"v0.5.0", "v0.6.0"}
 
 // TestDatabasesFromEveryEarlierReleaseAreRefusedCleanlyAndLeftAsTheyWere
-// loads the database of each machine as each tagged release left it and
+// loads the database of each machine as the 0.4 release left it and
 // opens it with the current code: store.Open fails with ErrOldDatabase,
 // whose text names the move-aside remedy, and the file is byte for byte
-// what it was. A database of version 3 is the one the current code makes.
+// what it was.
 //
 // Requirements: I5
 func TestDatabasesFromEveryEarlierReleaseAreRefusedCleanlyAndLeftAsTheyWere(t *testing.T) {
-	dirs, err := filepath.Glob(filepath.Join("testdata", "releases", "v*"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var have []string
-	for _, d := range dirs {
-		have = append(have, filepath.Base(d))
-	}
-	for _, v := range compatReleases {
-		if !slices.Contains(have, v) {
-			t.Errorf("no databases for %s in testdata/releases (scripts/release-db.sh %s)", v, v)
+	for _, v := range refusedReleases {
+		dir := filepath.Join("testdata", "releases", v)
+		if _, err := os.Stat(dir); err != nil {
+			t.Fatalf("no databases for %s in testdata/releases (scripts/release-db.sh %s)", v, v)
 		}
-	}
-	if t.Failed() {
-		t.FailNow()
-	}
-	for _, dir := range dirs {
-		t.Run(filepath.Base(dir), func(t *testing.T) {
+		t.Run(v, func(t *testing.T) {
 			for _, name := range []string{"a", "b", "c"} {
 				b, err := os.ReadFile(filepath.Join(dir, name+".sql"))
 				if err != nil {
@@ -80,7 +77,7 @@ func TestDatabasesFromEveryEarlierReleaseAreRefusedCleanlyAndLeftAsTheyWere(t *t
 				s, err := store.Open(path)
 				if err == nil {
 					s.Close()
-					t.Fatalf("%s: a database of %s was opened", name, filepath.Base(dir))
+					t.Fatalf("%s: a database of %s was opened", name, v)
 				}
 				if !errors.Is(err, store.ErrOldDatabase) || !strings.Contains(err.Error(), "move the home aside") {
 					t.Fatalf("%s: got %v", name, err)
@@ -89,6 +86,168 @@ func TestDatabasesFromEveryEarlierReleaseAreRefusedCleanlyAndLeftAsTheyWere(t *t
 					t.Fatalf("%s: the refused database was changed", name)
 				}
 			}
+		})
+	}
+}
+
+// loadReleaseHome makes a database file from the home.sql of a release.
+func loadReleaseHome(t *testing.T, tag string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", "releases", tag, "home.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "a2p2.db")
+	db, err := sql.Open("sqlite", store.FileURI(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(string(b)); err != nil {
+		t.Fatalf("%s/home.sql: %v", tag, err)
+	}
+	return path
+}
+
+// schemaOf lists a database's schema: every table and index with its SQL,
+// every column of every table (name, type, not null, default, key position),
+// every index of every table, its version and its application id.
+func schemaOf(t *testing.T, path string) []string {
+	t.Helper()
+	db, err := sql.Open("sqlite", store.FileURI(path)+"?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	var out []string
+	rows, err := db.Query(`SELECT type, name, tbl_name, coalesce(sql, '') FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tables []string
+	for rows.Next() {
+		var typ, name, tbl, text string
+		if err := rows.Scan(&typ, &name, &tbl, &text); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, strings.Join([]string{typ, name, tbl, strings.Join(strings.Fields(text), " ")}, "|"))
+		if typ == "table" {
+			tables = append(tables, name)
+		}
+	}
+	rows.Close()
+	for _, tb := range tables {
+		cols, err := db.Query(`SELECT cid, name, type, "notnull", coalesce(dflt_value, '<none>'), pk FROM pragma_table_info(?)`, tb)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for cols.Next() {
+			var cid, nn, pk int
+			var name, typ, dflt string
+			if err := cols.Scan(&cid, &name, &typ, &nn, &dflt, &pk); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, fmt.Sprintf("column|%s|%d|%s|%s|%d|%s|%d", tb, cid, name, typ, nn, dflt, pk))
+		}
+		cols.Close()
+		idx, err := db.Query(`SELECT name, "unique", origin, partial FROM pragma_index_list(?) ORDER BY name`, tb)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for idx.Next() {
+			var name, origin string
+			var uniq, partial int
+			if err := idx.Scan(&name, &uniq, &origin, &partial); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, fmt.Sprintf("index|%s|%s|%d|%s|%d", tb, name, uniq, origin, partial))
+		}
+		idx.Close()
+	}
+	var v, app int
+	if err := db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(`PRAGMA application_id`).Scan(&app); err != nil {
+		t.Fatal(err)
+	}
+	return append(out, fmt.Sprintf("version|%d|%d", v, app))
+}
+
+// TestBaselineEqualsAShippedHome: a fresh home made by the current code has
+// exactly the schema of a home made by the real 0.5.0 and 0.6.0 releases:
+// the same tables, columns (in the same order), defaults, indexes, user
+// version and application id. A home of either release therefore needs no
+// step to be at the current schema (D89).
+//
+// Requirements: I5
+func TestBaselineEqualsAShippedHome(t *testing.T) {
+	fresh := filepath.Join(t.TempDir(), "a2p2.db")
+	s, err := store.Open(fresh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got := schemaOf(t, fresh)
+	if len(got) < 100 {
+		t.Fatalf("a fresh home has only %d schema lines", len(got))
+	}
+	for _, tag := range keptReleases {
+		want := schemaOf(t, loadReleaseHome(t, tag))
+		if !slices.Equal(got, want) {
+			for i := 0; i < max(len(got), len(want)); i++ {
+				var g, w string
+				if i < len(got) {
+					g = got[i]
+				}
+				if i < len(want) {
+					w = want[i]
+				}
+				if g != w {
+					t.Fatalf("the schema of a fresh home differs from %s at line %d:\nfresh: %s\n%s: %s", tag, i, g, tag, w)
+				}
+			}
+		}
+	}
+}
+
+// TestReleaseHomesOpen: the homes the 0.5.0 and 0.6.0 releases made open
+// under the current code and read: the room and the human agent the first
+// start made are there, and the version stays 18.
+//
+// Requirements: I5
+func TestReleaseHomesOpen(t *testing.T) {
+	for _, tag := range keptReleases {
+		t.Run(tag, func(t *testing.T) {
+			path := loadReleaseHome(t, tag)
+			s, err := store.Open(path)
+			if err != nil {
+				t.Fatalf("a home of %s was refused: %v", tag, err)
+			}
+			ctx := context.Background()
+			rooms, err := s.LogRooms(ctx)
+			if err != nil || len(rooms) != 1 || rooms[0].Label != "local" || rooms[0].Left {
+				t.Fatalf("rooms of %s: %+v %v", tag, rooms, err)
+			}
+			agents, err := s.Agents(ctx)
+			if err != nil || len(agents) != 1 || agents[0].Label != "human" {
+				t.Fatalf("agents of %s: %+v %v", tag, agents, err)
+			}
+			if err := s.Check(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.Close(); err != nil {
+				t.Fatal(err)
+			}
+			for _, l := range schemaOf(t, path) {
+				if l == "version|18|1630695475" {
+					return
+				}
+			}
+			t.Fatalf("%s: the home is not at version 18 after opening", tag)
 		})
 	}
 }

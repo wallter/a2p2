@@ -11,22 +11,24 @@ import (
 	"testing"
 )
 
-// loadV02 writes the schema-version-1 fixture, a database as v0.2 left
-// it, to a fresh file and returns its path.
+// loadV02 makes a database as a2p2 0.2 left it in the one respect that
+// matters here: schema version 1 and no application id.
 func loadV02(t *testing.T) string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("testdata", "v02-schema1.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	path := filepath.Join(t.TempDir(), "a2p2.db")
 	db, err := sql.Open("sqlite", fileURI(path))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if _, err := db.Exec(string(b)); err != nil {
-		t.Fatal(err)
+	for _, q := range []string{
+		`CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL)`,
+		`CREATE TABLE messages (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL)`,
+		`PRAGMA user_version = 1`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return path
 }
@@ -93,10 +95,6 @@ func TestADatabaseFromBeforeVersion3IsRefusedAndLeftAsItWas(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	var removed int
-	if err := s.db.QueryRow(`SELECT count(*) FROM meta WHERE key = 'v02_removed'`).Scan(&removed); err != nil || removed != 0 {
-		t.Fatalf("migration 10 marked v0.2 rows removed on a new database: %d %v", removed, err)
-	}
 	if ts := tables(t, s); slices.Contains(ts, "messages") || !slices.Contains(ts, "agents") || !slices.Contains(ts, "meta") {
 		t.Fatalf("tables of a new database: %v", ts)
 	}
