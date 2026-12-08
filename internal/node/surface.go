@@ -1276,8 +1276,77 @@ func (s *Surface) rooms(ctx context.Context) ([]store.LogRoom, error) {
 // leaves out gets no receipt and is counted in More; the next read offers
 // it again. With o.Level it first sets that level, once the page as it
 // will be at that level fits o.MaxBytes; a read refused for its budget
-// changes nothing.
+// changes nothing. An empty answer for a label registered NewLabelWindow ago
+// or less says, in Earlier, how many messages the room held before (F4).
 func (s *Surface) Inbox(ctx context.Context, agent, room string, o InboxOpts) (InboxView, error) {
+	v, err := s.inboxRead(ctx, agent, room, o)
+	if err == nil && len(v.Entries) == 0 && v.More == 0 && o.Level == "" {
+		v.Earlier = s.earlierMessages(ctx, agent, room)
+	}
+	return v, err
+}
+
+// NewLabelWindow is how long after its first registration an agent label
+// with an empty inbox is told that earlier messages exist (F4). No store
+// data says "this label's first inbox" (an empty read leaves no trace and a
+// new table is not worth it), so the registration time stands for it.
+const NewLabelWindow = 10 * time.Minute
+
+// MaxEarlier is the most earlier messages counted per room.
+const MaxEarlier = 50
+
+// earlierMessages is how many messages (at most MaxEarlier per room) the
+// room, or every room, holds for an agent registered within NewLabelWindow;
+// 0 for any other agent or when none. It marks nothing and is best effort.
+func (s *Surface) earlierMessages(ctx context.Context, agent, room string) int {
+	label, err := s.label(agent)
+	if err != nil {
+		return 0
+	}
+	agents, err := s.m.st.Agents(ctx)
+	if err != nil {
+		return 0
+	}
+	fresh := false
+	for _, a := range agents {
+		if a.Label == label && s.m.now().Sub(a.FirstSeen) <= NewLabelWindow {
+			fresh = true
+		}
+	}
+	if !fresh {
+		return 0
+	}
+	var ids []string
+	if room != "" {
+		ids = []string{room}
+	} else if rs, err := s.rooms(ctx); err == nil {
+		for _, r := range rs {
+			ids = append(ids, r.ID)
+		}
+	}
+	n := 0
+	for _, id := range ids {
+		if es, err := s.History(ctx, "", id, "", MaxEarlier); err == nil {
+			n += len(es)
+		}
+	}
+	return n
+}
+
+// NewHereNote is the sentence for an empty inbox of a new label with
+// earlier messages in the room: history is the command that shows them.
+func NewHereNote(label string, earlier int, history string) string {
+	many := strconv.Itoa(earlier) + " earlier messages are"
+	switch {
+	case earlier >= MaxEarlier:
+		many = strconv.Itoa(earlier) + " or more earlier messages are"
+	case earlier == 1:
+		many = "1 earlier message is"
+	}
+	return EscapeDisplay(label) + " is new here; " + many + " in " + history + "."
+}
+
+func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts) (InboxView, error) {
 	label, err := s.label(agent)
 	if err != nil {
 		return InboxView{}, err

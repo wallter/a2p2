@@ -276,6 +276,11 @@ type (
 		// until the model passes the token back. Absent from a daemon
 		// before inbox_seen, whose page the shim confirms as returned.
 		SeenToken bool `json:"seen_token,omitempty"`
+		// Earlier: with no entries, a label registered a few minutes ago
+		// and the room holding earlier messages: how many (at most
+		// node.MaxEarlier a room), which the agent never receives
+		// (node.Surface.Inbox, F4). Absent from an older daemon.
+		Earlier int `json:"earlier,omitempty"`
 	}
 	Entries struct {
 		Entries []Entry `json:"entries"`
@@ -1259,7 +1264,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			}
 		}
 		v, err := s.Inbox(ctx, r.Agent, r.Room, o)
-		out := InboxResp{Entries: entriesOf(v.Entries), Waiting: []Wait{}, More: v.More, Levels: roomLevelsOf(v.LevelsSet)}
+		out := InboxResp{Entries: entriesOf(v.Entries), Waiting: []Wait{}, More: v.More, Earlier: v.Earlier, Levels: roomLevelsOf(v.LevelsSet)}
 		if err == nil {
 			out.MaxBytes = r.MaxBytes
 			if r.MaxBytes != 0 {

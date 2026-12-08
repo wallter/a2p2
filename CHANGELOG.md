@@ -160,6 +160,13 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - `a2p2 doctor` for Codex says "unread-notice hook installed in FILE; approve
   it in /hooks (Codex runs it only then; doctor cannot check that)" instead of
   a bare ok. Doctor still cannot read Codex's trust state (F1).
+- An agent label that registered in the last 10 minutes and finds its inbox
+  empty while its rooms hold earlier messages is told: "bob is new here; N
+  earlier messages are in a2p2 history" (CLI), or the same with `inbox
+  (recent: 20)` in the MCP result's `note`. No store data says "first inbox of
+  this label" without a new table, so the registration time stands for it
+  (`NewLabelWindow`); the note can come more than once in the window. The
+  local API's `inbox` answer gains `earlier` (F4).
 
 ## [0.6.0] - 2026-12-08
 

@@ -2247,6 +2247,9 @@ func inbox(c *cmd, args []string) error {
 		}
 		if len(res.Entries) == 0 {
 			buf.WriteString("no unread messages\n")
+			if res.Earlier > 0 {
+				buf.WriteString(node.NewHereNote(strings.SplitN(me, "@", 2)[0], res.Earlier, "a2p2 history") + "\n")
+			}
 		}
 		for _, e := range res.Entries {
 			printEntry(&buf, e)

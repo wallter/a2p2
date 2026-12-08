@@ -50,3 +50,18 @@ func TestInboxToolDescriptionAndRefusalStateTheHarnessCap(t *testing.T) {
 		}
 	}
 }
+
+// F4: a label new here that finds no mail while the room holds earlier
+// messages is told, in the result's note.
+func TestMCPInboxOfANewLabelSaysEarlierMessagesExist(t *testing.T) {
+	c := startDaemon(t)
+	a := connect(t, c, "alice")
+	agentID(t, a)
+	ok(t, a, "send", map[string]any{"text": "before bob"})
+	b := connect(t, c, "bob")
+	agentID(t, b)
+	out := ok(t, b, "inbox", nil)
+	if !strings.Contains(out, "bob is new here; 1 earlier message is in inbox (recent: 20).") {
+		t.Fatalf("bob's first inbox: %s", out)
+	}
+}

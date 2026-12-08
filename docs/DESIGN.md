@@ -1240,6 +1240,14 @@ allow 120. Codex ends a tool call after 60 seconds by default, and no other
 harness's timeout is cited, so a longer wait there would risk a cut call. It says when a wait ended with nothing, and a cancelled wait
 marks nothing seen. Results are compact JSON with `<`, `>` and `&` as
 written. Copy and handled reports stay in `a2p2 trace` and the page.
+An empty inbox of a label that first registered within the last 10
+minutes, while its rooms hold earlier messages, adds "LABEL is new here; N
+earlier messages are in a2p2 history" (the tool's `note` says `inbox (recent:
+20)`): a new label starts with nothing unread, and a person who sent
+before it existed otherwise sees only "no unread messages". The registration
+time stands for "first inbox", since the store keeps nothing else for it;
+the daemon counts at most 50 messages a room and the local API's `inbox`
+carries the number as `earlier`.
 
 **Fingerprint, network lines and waiting on a trace (issue 5).**
 `a2p2 status --fingerprint` prints this machine's 64-hex node id alone in

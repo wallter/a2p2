@@ -1145,7 +1145,9 @@ func (sh *shim) read(ctx context.Context, in inboxIn, unknown bool, confirmed in
 		budget, note = max(ceil-noteBytes(ceilNote), node.MinInboxBytes), ceilNote
 	}
 	var res localapi.InboxResp
+	var asAgent string
 	err := sh.call(ctx, func(a string) error {
+		asAgent = a
 		return sh.c.Call(ctx, "inbox", localapi.InboxReq{Agent: a, Room: in.Room, Limit: in.Limit, WaitMS: int64(in.WaitSeconds) * 1000,
 			MaxBytes: budget, Level: in.Level, Ceiling: capped}, &res)
 	})
@@ -1182,6 +1184,11 @@ func (sh *shim) read(ctx context.Context, in inboxIn, unknown bool, confirmed in
 	}
 	if note == "" && unknown {
 		note = unknownSeenNote
+	}
+	if note == "" && res.Earlier > 0 && len(res.Entries) == 0 {
+		// A label new here finds no mail from before it registered.
+		label, _, _ := strings.Cut(asAgent, "@")
+		note = node.NewHereNote(label, res.Earlier, "inbox (recent: 20)")
 	}
 	s, err := jsonOut(out)
 	if err != nil {

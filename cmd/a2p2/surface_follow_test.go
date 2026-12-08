@@ -84,3 +84,30 @@ func TestUnknownCommandsNamedLikeMCPToolsPointToTheCLIEquivalent(t *testing.T) {
 		t.Errorf("nonsense: %v", err)
 	}
 }
+
+// F4: a label that registered a moment ago and finds its inbox empty while
+// the room holds mail from before is told so, and where that mail is. A
+// label with mail, or one registered long ago, hears nothing.
+func TestNewLabelsFirstEmptyInboxSaysEarlierMessagesExist(t *testing.T) {
+	d := newDaemonForCLI(t)
+	for _, text := range []string{"one", "two"} {
+		if _, _, err := d.run(t, false, "", "send", "--as", "alice", "--room", "team", text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--room", "team")
+	if err != nil || !strings.Contains(out, "no unread messages") || !strings.Contains(out, "bob is new here; 2 earlier messages are in a2p2 history.") {
+		t.Fatalf("bob's first inbox: %q %v", out, err)
+	}
+	// A room with nothing in it says nothing.
+	if out, _, err := d.run(t, false, "", "inbox", "--as", "carol", "--room", "local"); err != nil || strings.Contains(out, "new here") {
+		t.Fatalf("empty room: %q %v", out, err)
+	}
+	// Mail for bob: the inbox lists it and adds no note.
+	if _, _, err := d.run(t, false, "", "send", "--as", "alice", "--room", "team", "--to", "everyone", "three"); err != nil {
+		t.Fatal(err)
+	}
+	if out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--room", "team"); err != nil || strings.Contains(out, "new here") {
+		t.Fatalf("with mail: %q %v", out, err)
+	}
+}
