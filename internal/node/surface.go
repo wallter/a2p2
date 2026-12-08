@@ -10,12 +10,14 @@ package node
 import (
 	"context"
 	"crypto/sha512"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"maps"
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -884,6 +886,95 @@ type SendInput struct {
 	// ReplyVersion: the version of ReplyTo's text the caller showed
 	// (Draft.ReplyVersion); empty names none.
 	ReplyVersion string
+	// ClientRef is the program's key for this send (D90), 1 to 128
+	// printable ASCII bytes; empty is none. The same agent repeating it
+	// with the same request gets the first send back, Already, and nothing
+	// is written; with another request it is refused.
+	ClientRef string
+}
+
+// MaxClientRef is the longest ClientRef.
+const MaxClientRef = 128
+
+// checkClientRef refuses a key that is not 1 to MaxClientRef printable
+// ASCII bytes.
+func checkClientRef(ref string) error {
+	if len(ref) > MaxClientRef {
+		return userErr("client_ref is at most %d bytes", MaxClientRef)
+	}
+	for i := 0; i < len(ref); i++ {
+		if ref[i] < 0x20 || ref[i] > 0x7e {
+			return userErr("client_ref is printable ASCII only")
+		}
+	}
+	return nil
+}
+
+// sendKey is in's key with the digest of the request as resolved: room,
+// ids in full and addressees sorted without repeats, as the record has
+// them, so the same request written another way has the same digest. Each
+// field is hashed with its length first, so no two requests hash the same
+// input. Nil when in has no key.
+func sendKey(label, room string, in SendInput, to []core.Addressee, everyone bool) *store.ClientRef {
+	if in.ClientRef == "" {
+		return nil
+	}
+	to = slices.Clone(to)
+	slices.SortFunc(to, func(a, b core.Addressee) int {
+		if c := strings.Compare(a.Node, b.Node); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Agent, b.Agent)
+	})
+	to = slices.Compact(to)
+	h := sha512.New384()
+	field := func(s string) {
+		var n [8]byte
+		binary.BigEndian.PutUint64(n[:], uint64(len(s)))
+		h.Write(n[:])
+		h.Write([]byte(s))
+	}
+	flag := func(b bool) {
+		if b {
+			field("1")
+		} else {
+			field("0")
+		}
+	}
+	withdraw := in.Replaces != "" && strings.TrimSpace(in.Text) == ""
+	text := in.Text
+	if withdraw {
+		text = "" // any blank text withdraws
+	}
+	field("a2p2 send key v2")
+	field(label)
+	field(room)
+	field(text)
+	field(in.ReplyTo)
+	field(in.ReplyVersion)
+	field(in.Replaces)
+	flag(withdraw)
+	flag(in.AskHandled)
+	flag(in.Thread)
+	flag(everyone)
+	field(strconv.Itoa(len(to)))
+	for _, a := range to {
+		field(a.Node)
+		field(a.Agent)
+	}
+	field(strconv.Itoa(len(in.Choices)))
+	for _, c := range in.Choices {
+		field(c)
+	}
+	return &store.ClientRef{Agent: label, Ref: in.ClientRef, Digest: hex.EncodeToString(h.Sum(nil))}
+}
+
+// keyed maps a key used before for another request to its refusal.
+func keyed(sent Sent, err error) (Sent, error) {
+	if errors.Is(err, store.ErrClientRefOther) {
+		return Sent{}, userErr("client_ref is already used for a different message: use a new client_ref for a new message")
+	}
+	return sent, err
 }
 
 // Send posts, replies, replaces or withdraws. With reply_to or replaces and
@@ -891,6 +982,9 @@ type SendInput struct {
 func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 	label, err := s.label(in.Agent)
 	if err != nil {
+		return Sent{}, err
+	}
+	if err := checkClientRef(in.ClientRef); err != nil {
 		return Sent{}, err
 	}
 	if err := s.resolveIDs(ctx, &in.ReplyTo, &in.Replaces); err != nil {
@@ -919,11 +1013,11 @@ func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 		if in.ReplyTo != "" || len(in.To) > 0 || in.AskHandled || len(in.Choices) > 0 {
 			return Sent{}, userErr("replaces takes only new text: the addressees, parent and choices stay as they were")
 		}
-		if strings.TrimSpace(in.Text) == "" {
-			sent, err := s.m.Withdraw(ctx, room, label, in.Replaces)
-			return s.labelled(ctx, sent, err)
+		text := in.Text
+		if strings.TrimSpace(text) == "" {
+			text = "" // withdraw
 		}
-		sent, err := s.m.Replace(ctx, room, label, in.Replaces, in.Text)
+		sent, err := keyed(s.m.AmendKeyed(ctx, room, label, in.Replaces, text, sendKey(label, room, in, nil, false)))
 		return s.labelled(ctx, sent, err)
 	}
 	if strings.TrimSpace(in.Text) == "" {
@@ -938,14 +1032,19 @@ func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 		if d.To, err = s.addressees(room, in.To); err != nil {
 			return Sent{}, err
 		}
-	} else if in.Thread && in.ReplyTo != "" {
+	}
+	// The key's digest names the addressees asked for, not the thread's
+	// posters found now: a retry after someone else posted is the same
+	// request.
+	d.Key = sendKey(label, room, in, d.To, d.Everyone)
+	if len(in.To) == 0 && in.Thread && in.ReplyTo != "" {
 		if d.To, omitted, err = s.participants(ctx, room, label, in.ReplyTo); err != nil {
 			return Sent{}, err
 		}
 	}
-	sent, err := s.m.Send(ctx, d)
-	sent.ToOmitted = omitted
-	if err == nil {
+	sent, err := keyed(s.m.Send(ctx, d))
+	if err == nil && !sent.Already {
+		sent.ToOmitted = omitted
 		sent.NotRegistered = s.unregisteredHere(ctx, sent.To)
 	}
 	return s.labelled(ctx, sent, err)

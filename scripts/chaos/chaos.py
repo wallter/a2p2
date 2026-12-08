@@ -713,7 +713,7 @@ def form_room(cl):
     log("room", room_id, "created on", first)
     members = [first]
     for nm in cl.names[1:]:
-        rc, inv, err = cl.a2p2(first, "room", "invite", ROOM, "--json")
+        rc, inv, err = cl.a2p2(first, "invite", ROOM, "--json")
         if rc != 0:
             raise RuntimeError("invite: " + err)
         admit(cl, nm, room_id, members, inv["token"])
@@ -1544,7 +1544,7 @@ FOREVER = 1e9
 
 
 def hub_invite(cl, room_id):
-    rc, inv, err = cl.a2p2(cl.hub, "room", "invite", ROOM, "--member", "--history", "--json")
+    rc, inv, err = cl.a2p2(cl.hub, "invite", ROOM, "--member", "--history", "--json")
     if rc != 0:
         raise RuntimeError("invite on the hub: " + err)
     return inv["token"]

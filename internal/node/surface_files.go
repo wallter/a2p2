@@ -46,6 +46,10 @@ type FileSent struct {
 // SendFiles is Send with files: it stages them and raises a request for
 // this machine's person [F6]. A replacement takes only new text and files.
 func (s *Surface) SendFiles(ctx context.Context, in SendInput, files []string) (FileSent, error) {
+	if in.ClientRef != "" {
+		// What it writes waits for the person: no message to return (D90).
+		return FileSent{}, userErr("a send with files takes no client_ref")
+	}
 	if s.r.files == nil {
 		return FileSent{}, errNoFiles
 	}

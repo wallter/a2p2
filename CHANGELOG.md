@@ -40,6 +40,49 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   skipped options are gone). This one changes no wire format, local API
   route or database.
 
+### CLI, local API and MCP
+
+- Added: `send` takes `client_ref`, a program's key for one send (a message,
+  reply, replace or withdraw). Repeated with the same request within 30 days
+  it answers the first send with `"already": true` and writes nothing; with
+  another request it is refused. `status.features` lists `send_client_ref`.
+  Schema step 18 to 19 adds the `client_refs` table (D90).
+- BREAKING: the local API is version 2, at `/v2/<name>`; `/v1` is gone except
+  `POST /v1/stop`, which every daemon takes. A daemon and a CLI, MCP server or
+  hook of different API versions refuse each other with code
+  `version_mismatch` and "the a2p2 daemon is version X and this program is Y:
+  run `a2p2 stop` and start your agent session again". `GET /version` gives a
+  daemon's build and API version. Builds of the same API version still work
+  together (D91). Part of the same step: `confirm` requires the request's
+  text for an approval and a decline (see Node above; it supersedes D58's
+  text-optional rule for older clients). `a2p2 confirm` and the page send it.
+- BREAKING: `status` no longer carries `ui`, the page's address, and no longer
+  makes a one-time code at each call; the new `ui` call answers `{"url"}`, and
+  `a2p2 ui` uses it. `status --json` prints the daemon's answer as it is.
+- BREAKING: `a2p2 room invite` is removed; `a2p2 invite ROOM` does the same
+  (with `--short`, `--history`, `--member`, `--admin` and `--cancel` as before).
+- BREAKING: `status.features` lists only what a daemon does beyond the first
+  release of API 2 (now `send_client_ref`); `inbox_max_bytes`,
+  `inbox_ceiling`, `inbox_seen` and `short_ids` are gone, and `inbox` no longer
+  takes `short_ids` (pages are measured with short ids).
+- `a2p2 inbox --level X` now sets the level and then reads the inbox at it, as
+  the MCP `inbox` with `level` does, instead of only printing the levels
+  (`--levels` still only prints them); it does not combine with `--thread`.
+- Added: `a2p2 send --choice TEXT` (repeatable) offers answers, so the CLI can
+  ask a question with choices as `ask_human` does.
+- `a2p2 send --to bob`, a bare label, now asks "did you mean bob@1a2b3c4d?"
+  when agents of that label are known here; it never sends to a guess.
+- The MCP send note says who the message is queued for and that each reads it
+  on its next inbox call; it mentions other machines only when the room has
+  some. A CLI entry whose file list has not arrived names the
+  `a2p2 inbox --thread ID` that shows it later.
+- Breaking: the MCP inbox result drops `marked_seen` (no page is marked seen
+  as it is returned) and says `confirmed`, how many messages the `seen` it was
+  passed confirmed.
+- The MCP server no longer reads older daemons: the 0.2.3 read path and its
+  note, the feature probes and full ids for a daemon without short ids are
+  removed. The bridge's client moves to `/v2`.
+
 ### Added
 
 - Fork evidence in an author's record stream raises an alert (`a2p2 alerts`,

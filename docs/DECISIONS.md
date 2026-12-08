@@ -103,8 +103,8 @@ archive.
 | D87 | A record-stream fork is an alert; a failed start-up removal is queued; foreign files are sized | 2026-12-08 | current | [here](#d87) |
 | D88 | Router port mapping removed | 2026-12-08 | current | [here](#d88) |
 | D89 | One baseline schema at version 18; refusals are no longer counted | 2026-12-08 | current | [here](#d89) |
-| D90 | `client_ref`: a key that makes a send safe to retry | 2026-12-08 | current | [below](#d90) |
-| D91 | A program-facing local API (`/v2`) | 2026-12-08 | current | [below](#d91) |
+| D90 | `client_ref`: a key that makes a send safe to retry | 2026-12-08 | current | [here](#d90) |
+| D91 | Local API version 2, checked in both directions | 2026-12-08 | current | [here](#d91) |
 | D92 | Codex tool approvals and the `listen` config key removed | 2026-12-08 | current | [here](#d92) |
 | D93 | Decisions are archived behind an index | 2026-12-08 | current | [here](#d93) |
 | D94 | The personal Slack bridge: a nested module with two dependencies | 2026-12-08 | current | [here](#d94) |
@@ -1169,6 +1169,96 @@ authors no log admits need a room without a log.
 
 **Revisit if** a home from a build before 0.5.0 must be upgraded after all (it
 would need the old steps back, from git history).
+
+<a id="d90"></a>
+
+## D90. `client_ref`: a key that makes a send safe to retry (2026-12-08)
+
+**Decision.** `send` (a new message, a reply, a replace and a withdraw) takes
+`client_ref`, 1 to 128 printable ASCII bytes chosen by the program. The daemon
+keeps, per agent, the key with the record id and a digest of the request as
+resolved: the room, the text, `to` as full ids sorted, `reply_to`,
+`reply_version` and `replaces` as full ids, whether it withdraws, `choices`,
+`ask_handled` and `thread`. The key is written in the same transaction as the
+record (`store.WriteRef`), in the new table `client_refs`, the first step after
+the baseline (schema 18 to 19). A repeat with the same key and request returns
+the first answer's id, room and time with `"already": true` and writes
+nothing; the same key with another request is refused `invalid_request`
+("client_ref is already used for a different message"). Keys are removed by the
+pruning pass 30 days after they were stored, the same horizon as text. A send
+with files takes no key: what it writes waits for the person, so there is no
+message to return. `status.features` lists `send_client_ref`.
+
+The key is the agent's, not the room's: the same key in another room is
+another request and is refused, so a program cannot post one event twice by
+changing the room.
+
+**Why now.** A program that sends after an event (the Slack bridge, D94) cannot
+tell a lost answer from a send that was not made. Without a key a retry posts
+twice; with one it is safe to retry until an answer arrives. The bridge design
+(change C1) needs it before the bridge is used.
+
+**Not done.** The key is not carried on the wire or signed: it is the local
+program's and only this daemon dedupes by it. A repeat after the key was
+pruned posts again; the bridge stops replaying an event before 29 days.
+
+**Revisit if** a program needs a key on a send with files, or a longer horizon.
+
+<a id="d91"></a>
+
+## D91. Local API version 2, checked in both directions (2026-12-08)
+
+**Decision.** The local API moves from `/v1/<name>` to `/v2/<name>` in one
+step, and the daemon no longer serves `/v1`, because this cleanup breaks
+fields that old programs read: `status.features` loses its four names
+(`inbox_max_bytes`, `inbox_ceiling`, `inbox_seen`, `short_ids`, which every
+daemon a current shim can meet has) and becomes the list of what a daemon
+does beyond the first release of API 2, starting with `send_client_ref`
+(D90); `inbox` loses `short_ids` (a page with `max_bytes` is always measured
+with short ids); the MCP inbox result drops `marked_seen` and says
+`confirmed`; and `confirm` needs the request's text as it was shown for an
+approval and a decline alike (refused `invalid_request` without it,
+`not_found` for a request that is not waiting). The `confirm` change
+supersedes D58's rule that the text was optional for clients older than
+D58: no client of API 1 can reach an API 2 daemon, so none is left that
+sends no text.
+
+The versions are checked by the API version, not the build:
+
+- every daemon from API 2 on answers `GET /version` with `{"version","api"}`;
+- a call to any path outside `/v2/` is answered 400 with the new code
+  `version_mismatch` and "the a2p2 daemon is version X and this program is
+  older or newer: run `a2p2 stop` and start your agent session again", which
+  a2p2 binaries of every version print as a refusal;
+- the client (CLI, MCP server, hooks) takes a plain 404 (a daemon of API 1)
+  or `version_mismatch` as the other side's version, asks the daemon's build
+  at `/version` or, for API 1, in `/v1/status`, and refuses with the same
+  sentence naming both builds. `a2p2 mcp` serves anyway, so every tool
+  answers that sentence instead of the harness showing a failed server, and
+  `Connect` does not try to start a second daemon;
+- `POST /v1/stop` is served by every daemon, older ones included, and is the
+  path the client's `stop` uses, so any binary can stop any daemon, as the
+  sentence asks.
+
+Two builds of the same API version work together; an addition a program
+must know of before it asks is announced in `status.features`. The MCP
+server's support for older daemons goes: the feature probes
+(`budgetedDaemon`, `ceilingDaemon`, `shortDaemon`), the 0.2.3 read path
+and its note, full ids for a daemon without short ids, and the confirmation
+of a page without a seen token.
+
+**Why now.** The cleanup breaks fields; a silent mismatch would read
+wrongly rather than fail. One version step with one clear refusal is
+simpler than per-field fallbacks, which had grown to six branches in the
+shim and two in the client.
+
+**Not done.** The bridge's own client (D94) only moves to `/v2`; it does
+not name the versions in its refusal. The `level` route stays: the MCP
+`inbox` with `level` and `peek`, `thread` or `recent` sets the level
+through it.
+
+**Revisit if** a program outside this repository needs two API versions
+served at once.
 
 <a id="d92"></a>
 

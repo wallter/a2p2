@@ -27,7 +27,7 @@ each other.
 A laptop that connects out only cannot issue an invite, and a room made on
 a laptop cannot gain a member. So:
 
-1. Hub: `a2p2 room create team`, then `a2p2 room invite team`. Send the
+1. Hub: `a2p2 room create team`, then `a2p2 invite team`. Send the
    invite privately.
 2. Laptop: `a2p2 net check --invite TOKEN` (tests the invite's address), then
    `a2p2 net on --outbound-only`, then `a2p2 join`.

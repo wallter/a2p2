@@ -28,7 +28,7 @@ func outboundDaemon(t *testing.T) *daemonForCLI {
 // where to issue it instead; the refusal keeps its stable code.
 func TestAnOutboundOnlyMachineCannotInviteAndIsToldToUseTheHubThroughTheCLI(t *testing.T) {
 	d := outboundDaemon(t)
-	_, serr, err := d.run(t, true, "", "room", "invite", "team")
+	_, serr, err := d.run(t, true, "", "invite", "team")
 	if err == nil || !strings.Contains(err.Error()+serr, node.InviteOutboundText) {
 		t.Fatalf("invite: %q %v", serr, err)
 	}

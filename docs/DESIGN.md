@@ -877,10 +877,11 @@ it (while among this machine's newest 10000 messages)" (the CLI, on
 stderr; the MCP result's `note` says the same), as the rule above holds; of
 other machines' agents it says nothing, since this machine cannot know
 them, and the list shows a local agent only what `peers` already lists.
-The MCP result's `note` for a send says "Other machines fetch it." only when
-another machine is a member of the room; where this machine is the only
-member (the local room, or a room nobody has joined) it says "Stored on this
-machine; no other machine is in this room yet." (`TestASendSaysWhenThisMachineIsTheOnlyMemberOfTheRoom`,
+The MCP result's `note` for a send says who it is queued for ("those in
+to", or everyone in the room) and that each reads it on its next inbox call,
+and adds "Other machines fetch it." only when another machine is a member of
+the room; a replace or withdraw says readers see the change on their next
+inbox call (`TestASendSaysWhenThisMachineIsTheOnlyMemberOfTheRoom`,
 `TestTheSendNoteDoesNotSayOtherMachinesFetchItInAOneMachineRoom`).
 A call that waits (`inbox`, `alerts`, `fetch`, and the rest) which the daemon
 stopping or restarting cuts short is answered 503 `unavailable` ("the a2p2
@@ -999,10 +1000,7 @@ times its 16 KiB) is returned alone at the ceiling with its text cut
 between characters to fit, and `text_cut` saying how much was left out.
 Every other field of an entry, at its largest, renders under the
 ceiling (27,527 bytes measured), so that cut always fits and no entry holds the
-queue. So no result exceeds 32,000 bytes. A daemon of 0.2.3 or earlier ignores the
-budget and has kept receipts of its whole page; the MCP server then
-returns that page whole, as 0.2.3 did, with a note that the budget was
-not applied. The budget never counts tokens and knows nothing of how full
+queue. So no result exceeds 32,000 bytes. The budget never counts tokens and knows nothing of how full
 a model's context is; the recipes tell an agent short of context to ask
 for less. A harness may still set a result aside or cut it after the
 daemon has recorded the page as seen: the sizes make that rarer (D72),
@@ -1023,11 +1021,8 @@ as the inbox call's `ceiling`, so an oldest entry that fits no smaller
 budget comes cut at the cap. An entry whose fields alone pass the cap
 comes alone with no text, over the cap but within 32,000: it is the only
 result that can pass the cap, and it never holds the queue. A note of
-the server's own comes only when the result with it fits its bound. The
-server trusts the cap only while the daemon echoes it; after a refusal or
-an answer without it, it asks status again, and a daemon whose status
-does not list `inbox_ceiling`, or a status that cannot be read, gets
-today's sizes. Any other harness reads as before. `peek`, `recent`,
+the server's own comes only when the result with it fits its bound. Any
+other harness reads as before. `peek`, `recent`,
 `skipped`, `thread` and `fetch` mark nothing seen and are not capped; an
 error repeats at most 200 bytes of any string (`node.MaxErrorEcho`). A
 read that set a level before a wait leaves the list of rooms set out of
@@ -1040,7 +1035,9 @@ server no longer confirms an unread page as it returns it. The result
 ends with `seen`, a token of 10 hex characters, and the server keeps the
 page's keys and versions under it, in memory, for its last 8 pages. An
 `inbox` call that passes the token as `seen` confirms that page (Seen),
-before it reads anything else. A page whose token never comes back stays
+before it reads anything else, and its result says how many messages
+that confirmed (`confirmed`); no result says `marked_seen`, since none
+is marked seen as it is returned. A page whose token never comes back stays
 unread: the next read shows it again, with a note counting the messages
 shown before, and peek, `whoami`, the hooks and the page keep counting
 it. So a result the harness cuts (the token is the last field), sets
@@ -1048,10 +1045,9 @@ aside in a file the model does not read, or drops, a call the client
 cancelled, a server killed after the read, and a model that never reads
 the result all leave the messages unread. The daemon measures a page
 with a token placeholder (`localapi.ToolInboxSize`) and says so in each
-inbox answer (`seen_token`); the server holds a page only on that answer,
-never on a cached capability, so a daemon replaced by an older one
-mid-session gets its pages confirmed as before and the token never takes
-a result over its budget. A call whose arguments are refused does not use
+inbox answer (`seen_token`), so the token never takes a result over its
+budget; the server holds every page with messages, and a daemon of
+another local API version is refused (D91). A call whose arguments are refused does not use
 its token; a confirmation that fails refuses the call and keeps the token
 for a retry; tokens count up from a random start, so none is given twice
 in a process.
@@ -1164,14 +1160,21 @@ a held message has, mark the entry `ids_full`, and the CLI and the tools
 then show its ids in full, so a shown id never leads elsewhere. The
 inbox checks this only for the entries within its limit, before it
 measures the page; thread, history, skipped and peek's first lines check
-what they list. The daemon lists `short_ids` in its features; the MCP
-server shows short ids only to a daemon that does, and asks its inbox
-page to be measured with them (`short_ids` in the request), so that an
-older server, which shows full ids, gets a page measured with full ids
-and still within `max_bytes`. `ack`, `replaced` and `withdrew` echo the
-id as the caller gave it. The CLI does not check the daemon's version for
-this: `status` and `doctor` already tell a person to restart an older
-daemon.
+what they list. An inbox page with `max_bytes` is measured with short
+ids, as the MCP server shows it. `ack`, `replaced` and `withdrew` echo
+the id as the caller gave it.
+
+**One local API version at a time (D91).** The daemon serves version 2
+of the local API, under `/v2/`. The CLI, the MCP server and the hooks
+refuse a daemon of another API version, and the daemon refuses a program
+of another one, both with one sentence that names the two builds and says
+to run `a2p2 stop` (which every daemon takes, whatever its version) and to
+start the agent session again. Builds of the same API version work
+together: within a version fields are only added, and what a program must
+know before it asks is in `status.features`; `status` and `doctor` still
+say when the daemon is another build. `status` carries no address of the page: only
+the `ui` call makes a one-time code, so a status an agent runs into its
+transcript holds none.
 
 **What a reply answers.** An entry whose parent's text this machine holds
 and may show carries `parent_line`: the first words of the parent's text
@@ -1325,6 +1328,16 @@ to join; the refusal (code `networking_off`; the same when the listener asked fo
 failed) says to issue the invite from an admin of the room that listens, such as an always-on member everyone can reach, and
 approve the join there, and `room create` on such a machine adds a note
 that nobody can join the room until a member that listens is in it.
+
+**A send a program can retry (D90).** A program that sends after an event,
+such as a chat bridge, cannot tell a lost answer from a send that was not
+made. It passes `client_ref`, its own key for the event, and may then repeat
+the send until an answer arrives: the key is stored with the record in one
+transaction, with a digest of the request as resolved, and a repeat with the
+same request returns the first send marked `already` and writes nothing. The
+same key with another request is refused. Keys are kept 30 days per agent and
+removed by the pruning pass. The key stays on this machine: it is not in the
+record, so only this daemon dedupes by it.
 
 ## 7. Trust changes
 

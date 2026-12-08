@@ -5,15 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
-	"net/http"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
@@ -460,112 +457,6 @@ func TestAnotherHarnessKeepsTodaysSizesWhateverTheClaudeCodeLimit(t *testing.T) 
 				t.Fatalf("above the ceiling: %d bytes, note %q", len(s), p.Note)
 			}
 		})
-	}
-}
-
-// [U4, D74, R7] Under Claude Code on a daemon that takes max_bytes but not
-// ceiling (0.3.0), the server reads as today: no cap, so no entry
-// is stranded by a cap the daemon would not cut at.
-func TestUnderClaudeCodeADaemonWithoutTheCeilingReadsAsToday(t *testing.T) {
-	c, home := startDaemonHome(t)
-	bob := newWriter(t, c, "bob")
-	pc := proxy(t, daemon.SockPath(home), func(path string, b []byte) []byte {
-		if path == "/v1/inbox" {
-			return strip(b, "ceiling")
-		}
-		return b
-	}, func(path string, status int, b []byte) (int, []byte) {
-		if status == http.StatusOK && path == "/v1/inbox" {
-			b = strip(b, "seen_token") // 0.3.0 does not measure the token (D76)
-		}
-		if status == http.StatusOK && path == "/v1/status" {
-			var m map[string]any
-			json.Unmarshal(b, &m)
-			m["features"] = []string{localapi.FeatureInboxMaxBytes}
-			b, _ = json.Marshal(m)
-		}
-		return status, b
-	})
-	a := claudeSession(t, pc, "alice", "8000")
-	for i := 0; i < 40; i++ {
-		bob.send(localapi.SendReq{Text: strings.Repeat("y", 1000)})
-	}
-	p, s := readCapped(t, a, nil)
-	if len(s) > node.DefaultInboxBytes || len(s) < 8000 || p.Note != "" || !p.MarkedSeen {
-		t.Fatalf("%d bytes, note %q", len(s), p.Note)
-	}
-}
-
-// downgradable is a proxy to a daemon that, once down is set, answers as
-// 0.3.0 does: its inbox takes max_bytes but not ceiling, and its status
-// does not list inbox_ceiling.
-func downgradable(t *testing.T, home string, down *atomic.Bool) *localapi.Client {
-	return proxy(t, daemon.SockPath(home), func(path string, b []byte) []byte {
-		if down.Load() && path == "/v1/inbox" {
-			return strip(b, "ceiling")
-		}
-		return b
-	}, func(path string, status int, b []byte) (int, []byte) {
-		if down.Load() && status == http.StatusOK && path == "/v1/inbox" {
-			b = strip(b, "seen_token") // 0.3.0 does not measure the token (D76)
-		}
-		if down.Load() && status == http.StatusOK && path == "/v1/status" {
-			var m map[string]any
-			json.Unmarshal(b, &m)
-			m["features"] = []string{localapi.FeatureInboxMaxBytes}
-			b, _ = json.Marshal(m)
-		}
-		return status, b
-	})
-}
-
-// [U4, D74, R7] The cap was learnt, then the daemon is replaced by one
-// that ignores ceiling (0.3.0 after a downgrade): an entry over the cap is
-// refused once, at the cap, and the next read, which asks the daemon's
-// status again, reads without the cap and delivers it.
-func TestUnderClaudeCodeADaemonThatStopsTakingTheCeilingDoesNotStrandAnEntry(t *testing.T) {
-	c, home := startDaemonHome(t)
-	bob := newWriter(t, c, "bob")
-	var down atomic.Bool
-	a := claudeSession(t, downgradable(t, home, &down), "alice", "8000")
-	if p, _ := readCapped(t, a, nil); len(p.Messages) != 0 {
-		t.Fatal("not empty")
-	}
-	down.Store(true)
-	big := bob.send(localapi.SendReq{Text: strings.Repeat("a", 9000)})
-	if r := refusal(t, a, "inbox", nil); r.Code != node.ErrorTooLarge {
-		t.Fatalf("first read %+v", r)
-	}
-	p, s := readCapped(t, a, nil)
-	if len(p.Messages) != 1 || p.Messages[0].ID != big || p.Messages[0].TextCut != "" || !p.MarkedSeen || len(s) > node.DefaultInboxBytes {
-		t.Fatalf("second read: %d bytes: %+v", len(s), p)
-	}
-}
-
-// [U4, D74] A status that cannot be read does not block reading: the read
-// goes on without the cap, and the cap is learnt on a later read.
-func TestUnderClaudeCodeAFailedStatusReadsWithoutTheCap(t *testing.T) {
-	c, home := startDaemonHome(t)
-	bob := newWriter(t, c, "bob")
-	var fail atomic.Bool
-	pc := proxy(t, daemon.SockPath(home), func(path string, b []byte) []byte { return b },
-		func(path string, status int, b []byte) (int, []byte) {
-			if fail.Load() && path == "/v1/status" {
-				return http.StatusInternalServerError, []byte(`{"error":"down for a test","code":"internal"}`)
-			}
-			return status, b
-		})
-	a := claudeSession(t, pc, "alice", "8000")
-	fail.Store(true)
-	for i := 0; i < 40; i++ {
-		bob.send(localapi.SendReq{Text: strings.Repeat("y", 1000)})
-	}
-	if _, s := readCapped(t, a, nil); len(s) <= 7000 || len(s) > node.DefaultInboxBytes {
-		t.Fatalf("without status: %d bytes", len(s))
-	}
-	fail.Store(false)
-	if _, s := readCapped(t, a, nil); len(s) > 7000 {
-		t.Fatalf("with status: %d bytes", len(s))
 	}
 }
 

@@ -29,18 +29,18 @@ var Routes = []string{"register", "alerts", "thread", "send", "status"}
 
 // Forbidden are routes that must never join Routes (B3): a person's
 // decisions (confirm, net), membership and room administration, reading
-// levels and the daemon's stop. TestRouteListHasNoForbiddenRoute checks
-// the two lists against each other.
+// levels, the person's page (ui) and the daemon's stop.
+// TestRouteListHasNoForbiddenRoute checks the two lists against each other.
 var Forbidden = []string{"confirm", "net", "net/check", "room/create", "room/invite", "room/invite/short",
 	"room/invite/cancel", "room/join", "room/join/short", "room/join/accept", "room/admin", "room/remove",
-	"room/leave", "room/files", "level", "stop", "requests"}
+	"room/leave", "room/files", "level", "stop", "requests", "ui"}
 
 // DaemonRoutes are the routes of the daemon this module was written
 // against (internal/localapi at the same commit), for the refusal test.
 var DaemonRoutes = []string{"register", "send", "fetch", "room/files", "inbox", "thread", "seen", "ack",
 	"history", "level", "trace", "alerts", "requests", "confirm", "room/create", "room/invite",
 	"room/invite/short", "room/invite/cancel", "room/join/short", "room/join", "room/join/accept",
-	"room/admin", "room/remove", "room/leave", "room/list", "unread", "status", "net", "net/check", "stop"}
+	"room/admin", "room/remove", "room/leave", "room/list", "unread", "status", "ui", "stop"}
 
 // ErrRouteRefused is returned for a route outside Routes; nothing is dialed.
 var ErrRouteRefused = errors.New("a2p2-bridge: route not on the bridge's allow-list")
@@ -127,8 +127,9 @@ func allowed(route string) bool {
 	return false
 }
 
-// Call posts req to /v1/<route> and decodes the answer into resp. A route
-// outside Routes is refused before anything is dialed.
+// Call posts req to /v2/<route> (the a2p2 local API 2, D91) and decodes
+// the answer into resp. A route outside Routes is refused before anything
+// is dialed.
 func (c *Client) Call(ctx context.Context, route string, req, resp any) error {
 	if !allowed(route) {
 		return fmt.Errorf("%w: %s", ErrRouteRefused, route)
@@ -139,7 +140,7 @@ func (c *Client) Call(ctx context.Context, route string, req, resp any) error {
 			return err
 		}
 	}
-	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://a2p2/v1/"+route, &body)
+	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://a2p2/v2/"+route, &body)
 	if err != nil {
 		return err
 	}

@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -52,6 +53,7 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   Use --to label@machine, for example human@1a2b3c4d.
                                   Find machine IDs with a2p2 room list ROOM.
                                   Empty text with --replaces ID withdraws your message.
+                                  --choice TEXT (repeatable) offers answers: a question.
   a2p2 send --file PATH [--file PATH]... [flags] TEXT
                                   attach up to 8 files; a person confirms on this machine before
                                   anything is sent. With --replaces, list kept files as sha384:HEX.
@@ -60,7 +62,8 @@ Talking (as the person at a terminal, or --as <label> for a script)
   a2p2 inbox [--room R] [--wait SECONDS] [--limit N] [--peek] [--thread ID]
                                   Read unread messages. Use --peek or --thread to leave seen status unchanged.
   a2p2 inbox --level all|addressed|none [--room R] --as LABEL
-                                  Set how closely an agent follows a room (--levels shows them).
+                                  Set how closely an agent follows a room, then read at that level
+                                  (--levels only shows the levels).
   a2p2 history [--room R] [-n 50] [--before ID] [--skipped --as LABEL]
                                   --skipped lists what that agent's level kept out of its inbox.
   a2p2 ack ID                     report that you handled a message you read in inbox
@@ -82,7 +85,7 @@ Rooms across machines
                                   can this machine reach its members, can they reach it, and what to do
                                   --invite --link also sends one hello to each HTTPS address in the invite
   a2p2 room create LABEL          make a room with this machine as its admin
-  a2p2 room invite ROOM [--history] [--member|--admin]
+  a2p2 invite ROOM [--history] [--member|--admin]
                                   print a one-time invite (valid 30 minutes)
   a2p2 invite ROOM --short [--history] [--member|--admin]
                                   print a code for one person, valid 10 minutes; their machine
@@ -156,17 +159,9 @@ func errorText(err error) string { return node.EscapeDisplay(err.Error()) }
 // can read it; the refusal says to restart the daemon. daemonVersion is the
 // running daemon's version. When open fails, the address is printed
 // already and the error says so.
-func showUI(w, note io.Writer, url, daemonVersion string, printOnly, remote bool, open func(string) error) error {
-	if !strings.Contains(url, "/#c=") {
-		return errors.New("the running a2p2 daemon (" + node.EscapeDisplay(daemonVersion) + ") is older than this a2p2 (" + version +
-			") and its address carries its long-lived token, so it was neither opened nor printed. " +
-			"Run a2p2 stop, then a2p2 ui, for an address that works once")
-	}
+func showUI(w, note io.Writer, url string, printOnly, remote bool, open func(string) error) error {
 	fmt.Fprintln(w, url)
 	fmt.Fprintln(note, "This address opens the page once, within 30 seconds. Run a2p2 ui again for a new one.")
-	if daemonVersion != version {
-		fmt.Fprintln(note, "The running a2p2 daemon is "+node.EscapeDisplay(daemonVersion)+" and this a2p2 is "+version+"; run a2p2 stop to start this one.")
-	}
 	if remote {
 		port := "PORT"
 		if u, err := neturl.Parse(url); err == nil && u.Port() != "" {
@@ -382,6 +377,11 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		// stdout belongs to the MCP protocol: all logging goes to stderr.
 		slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, nil)))
 		cl, err := c.client()
+		if localapi.IsVersion(err) {
+			// Serve anyway: every tool answers the refusal, which the model
+			// can pass on, rather than a server the harness says failed.
+			cl, err = daemon.Client(c.home), nil
+		}
 		if err != nil {
 			return err
 		}
@@ -627,12 +627,7 @@ func machineShown(n string, shared bool) string {
 // character that hides or reorders text is shown as \u{...}. The marks
 // after the author and [edited] are the CLI's own words.
 func printEntry(w io.Writer, e localapi.Entry) {
-	id := func(s string) string { // short unless another message here shares it
-		if e.IDsFull {
-			return s
-		}
-		return node.ShortID(s)
-	}
+	id := func(s string) string { return shownIDOf(e, s) }
 	head := node.EscapeDisplay(e.From) + authorMark(e)
 	if len(e.To) > 0 {
 		head += " → " + escapeAll(e.To, ", ")
@@ -699,6 +694,18 @@ var fileWords = map[string]string{
 	node.FileStateUnavailable: "unavailable: no member served it",
 }
 
+// shownIDOf is id, one of e's ids, as the CLI shows it: short unless
+// another message here shares its short id.
+func shownIDOf(e localapi.Entry, id string) string {
+	if e.IDsFull {
+		return id
+	}
+	return node.ShortID(id)
+}
+
+// entryID is e's message id as the CLI shows it.
+func entryID(e localapi.Entry) string { return shownIDOf(e, e.ID) }
+
 // printFiles lists the files of an entry; names come from other machines
 // and are escaped.
 func printFiles(w io.Writer, e localapi.Entry) {
@@ -710,7 +717,9 @@ func printFiles(w io.Writer, e localapi.Entry) {
 		fmt.Fprintf(w, "    file %s  %s  %s\n         sha384 %s\n", node.EscapeDisplay(f.Name), sizeText(f.Size), state, f.SHA384)
 	}
 	if e.FilesPending {
-		fmt.Fprintln(w, "    files: has files; their list is not here yet")
+		// The read already confirmed the message: say how to see the list
+		// once it comes (fresh-eyes F9).
+		fmt.Fprintf(w, "    files: has files; their list is not here yet. See it later with: a2p2 inbox --thread %s\n", entryID(e))
 	}
 	if e.FilesNote != "" {
 		fmt.Fprintf(w, "    files: %s\n", e.FilesNote)
@@ -842,25 +851,6 @@ func statusCmd(c *cmd, args []string) error {
 
 func status(c *cmd) error {
 	var st localapi.Status
-	if *c.json {
-		// Without the page's address: it carries a code that opens the
-		// page as the person, and agents run status --json into their
-		// transcripts. a2p2 ui
-		// --print gives it to a person who asks.
-		cl, err := c.client()
-		if err != nil {
-			return err
-		}
-		raw, err := cl.CallRaw(c.ctx, "status", localapi.StatusReq{}, &st)
-		if err != nil {
-			return err
-		}
-		if raw, err = withoutKey(raw, "ui"); err != nil {
-			return err
-		}
-		_, err = os.Stdout.Write(raw)
-		return err
-	}
 	return c.call("status", localapi.StatusReq{}, &st, func() {
 		fmt.Printf("machine  %s (%s)  a2p2 %s  pid %d\n", node.EscapeDisplay(st.Name), short(st.Node), st.Version, st.PID)
 		if _, line := daemonVersionNote(st.Version, version); line != "" {
@@ -1200,8 +1190,11 @@ func acceptAndWait(c *cmd, cl *localapi.Client, req localapi.AcceptReq, noWait b
 	}
 }
 
-// invite is a2p2 invite, the same as a2p2 room invite.
-func invite(c *cmd, args []string) error { return room(c, append([]string{"invite"}, args...)) }
+// invite is a2p2 invite: an invite or a short code to a room, or a short
+// code revoked.
+func invite(c *cmd, args []string) error {
+	return roomWith(c, append([]string{"invite"}, args...), true)
+}
 
 // joinShort joins with a short code (DESIGN 7): the code is resolved to
 // its invite at a machine this one already knows, and the rest is the
@@ -1302,7 +1295,11 @@ func article(role string) string {
 	return "a"
 }
 
-func room(c *cmd, args []string) error {
+func room(c *cmd, args []string) error { return roomWith(c, args, false) }
+
+// roomWith is a2p2 room, or with invite a2p2 invite, whose arguments are
+// given after "invite".
+func roomWith(c *cmd, args []string, invite bool) error {
 	history := c.fs.Bool("history", false, "invite: the joiner may read earlier history")
 	member := c.fs.Bool("member", false, "invite: as a member")
 	admin := c.fs.Bool("admin", false, "invite: as an admin")
@@ -1316,6 +1313,8 @@ func room(c *cmd, args []string) error {
 		rest = []string{"list"}
 	}
 	switch {
+	case rest[0] == "invite" && !invite:
+		return usagef("a2p2 invite ROOM [--short] [--history] [--member|--admin]: invites are a2p2 invite, not a2p2 room invite")
 	case rest[0] == "list" && len(rest) <= 2:
 		req := localapi.RoomListReq{}
 		if len(rest) == 2 {
@@ -1367,7 +1366,7 @@ func room(c *cmd, args []string) error {
 				fmt.Printf("created \"%s\" (%s).\nNote: %s.\n", node.EscapeDisplay(r.Label), r.ID, r.Note)
 				return
 			}
-			fmt.Printf("created \"%s\" (%s). Invite a machine with: a2p2 room invite %s\n", node.EscapeDisplay(r.Label), r.ID, node.EscapeDisplay(r.Label))
+			fmt.Printf("created \"%s\" (%s). Invite a machine with: a2p2 invite %s\n", node.EscapeDisplay(r.Label), r.ID, node.EscapeDisplay(r.Label))
 		})
 	case rest[0] == "invite" && len(rest) == 1 && *cancel != "":
 		if *shortCode || *member || *admin || *history {
@@ -1988,8 +1987,9 @@ func send(c *cmd, args []string) error {
 	replyTo := c.fs.String("reply-to", "", "message id this replies to")
 	askHandled := c.fs.Bool("ask-handled", false, "room-wide post: ask readers to report handling")
 	replaces := c.fs.String("replaces", "", "id of your own message: new text, or withdraw it with empty text")
-	var to, files multi
+	var to, files, choices multi
 	c.fs.Var(&to, "to", "agent ID such as human@1a2b3c4d, or everyone (repeatable)")
+	c.fs.Var(&choices, "choice", "an answer the reader may pick, which makes the message a question (repeatable, at most 8)")
 	c.fs.Var(&files, "file", "attach this file (repeatable, at most 8); with --replaces, sha384:HEX keeps a file")
 	if err := c.fs.Parse(args); err != nil {
 		return errUsage
@@ -2019,8 +2019,11 @@ func send(c *cmd, args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := c.bareTo(to); err != nil {
+		return err
+	}
 	req := localapi.SendReq{Agent: me, Room: *roomName, Text: text, To: to, ReplyTo: *replyTo, AskHandled: *askHandled,
-		Replaces: *replaces, Files: files}
+		Replaces: *replaces, Files: files, Choices: choices}
 	if len(files) > 0 {
 		var w localapi.SendFilesResp
 		return c.call("send", req, &w, func() { printSendFiles(os.Stdout, w) })
@@ -2032,6 +2035,45 @@ func send(c *cmd, args []string) error {
 			fmt.Fprintln(os.Stderr, line)
 		}
 	})
+}
+
+// bareTo refuses a --to that is a bare label (no @machine) which agents
+// known here carry, naming them (fresh-eyes F12): a label carries no
+// authority, so it is only suggested, never resolved. A bare label known
+// nowhere is left for the daemon to refuse.
+func (c *cmd) bareTo(to []string) error {
+	for _, v := range to {
+		if strings.Contains(v, "@") || v == node.HumanLabel || v == node.Everyone || !core.ValidLabel(v) {
+			continue
+		}
+		var st localapi.Status
+		cl, err := c.client()
+		if err != nil {
+			return err
+		}
+		if err := cl.Call(c.ctx, "status", localapi.StatusReq{}, &st); err != nil {
+			return err
+		}
+		var ids []string
+		add := func(id string) {
+			if l, _, _ := strings.Cut(id, "@"); l == v && !slices.Contains(ids, id) {
+				ids = append(ids, id)
+			}
+		}
+		for _, a := range st.Agents {
+			add(a.ID)
+		}
+		for _, r := range st.Rooms {
+			for _, w := range r.Agents {
+				add(w.Agent)
+			}
+		}
+		if len(ids) > 0 {
+			return &localapi.Error{User: true, Code: node.ErrorInvalid, Msg: fmt.Sprintf("--to %s needs its machine: did you mean %s?",
+				node.EscapeDisplay(v), escapeAll(ids, " or "))}
+		}
+	}
+	return nil
 }
 
 // notRegisteredLine is the one sentence for the addressees on this machine
@@ -2136,7 +2178,7 @@ func inbox(c *cmd, args []string) error {
 	limit := c.fs.Int("limit", 0, "at most this many entries")
 	peek := c.fs.Bool("peek", false, "do not mark the entries as seen")
 	thread := c.fs.String("thread", "", "show this message's thread (or the replies under it); marks nothing")
-	level := c.fs.String("level", "", "set the acting agent's level (all, addressed or none) in --room, or every room")
+	level := c.fs.String("level", "", "set the acting agent's level (all, addressed or none) in --room, or every room, then read")
 	levels := c.fs.Bool("levels", false, "show the acting agent's level in each room")
 	if err := c.fs.Parse(args); err != nil {
 		return errUsage
@@ -2148,8 +2190,12 @@ func inbox(c *cmd, args []string) error {
 	if err := notNegative("--limit", *limit); err != nil {
 		return err
 	}
+	if *level != "" && (*thread != "" || *levels) {
+		return flagError("--level sets the level and reads the inbox: leave out --thread and --levels")
+	}
 	// Reading marks the entries seen, which takes a question from the
-	// person's list; --peek, --thread and --levels mark nothing.
+	// person's list; --peek, --thread and --levels mark nothing. --level
+	// sets a level, which only an agent has, even with --peek.
 	marks := *level != "" || !*peek && *thread == "" && !*levels
 	me, err := c.who("inbox", marks)
 	if err != nil {
@@ -2159,9 +2205,9 @@ func inbox(c *cmd, args []string) error {
 	if err != nil {
 		return err
 	}
-	if *level != "" || *levels {
+	if *levels {
 		var ls localapi.LevelResp
-		return c.call("level", localapi.LevelReq{Agent: me, Room: *roomName, Level: *level}, &ls, func() {
+		return c.call("level", localapi.LevelReq{Agent: me, Room: *roomName}, &ls, func() {
 			for _, l := range ls.Levels {
 				fmt.Printf("%s\t%s\n", node.EscapeDisplay(l.RoomLabel), l.Level)
 			}
@@ -2176,7 +2222,9 @@ func inbox(c *cmd, args []string) error {
 		})
 	}
 	var res localapi.InboxResp
-	raw, err := cl.CallRaw(c.ctx, "inbox", localapi.InboxReq{Agent: me, Room: *roomName, Limit: *limit, WaitMS: waitMS}, &res)
+	// With --level the daemon sets the level before it reads, as the
+	// MCP inbox does, so the page is the one the new level shows.
+	raw, err := cl.CallRaw(c.ctx, "inbox", localapi.InboxReq{Agent: me, Room: *roomName, Limit: *limit, WaitMS: waitMS, Level: *level}, &res)
 	if err != nil {
 		return err
 	}
@@ -2186,6 +2234,9 @@ func inbox(c *cmd, args []string) error {
 	if *c.json {
 		buf.Write(raw)
 	} else {
+		for _, l := range res.Levels {
+			fmt.Fprintf(&buf, "level %s in %s\n", l.Level, node.EscapeDisplay(l.RoomLabel))
+		}
 		if len(res.Entries) == 0 {
 			buf.WriteString("no unread messages\n")
 		}

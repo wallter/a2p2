@@ -186,7 +186,7 @@ echo "alpha listens on 127.0.0.1:$PORT. beta only connects out."
 
 step "3. Alpha creates a room and an invite"
 do_ alpha 4 room create design-review
-do_ alpha 6 room invite design-review --member
+do_ alpha 6 invite design-review --member
 INVITE=$(printf '%s\n' "$OUT" | sed -n 's/^\(a2p2:[^ ]*\)$/\1/p' | head -n 1)
 [ -n "$INVITE" ] || die "no invite in the output"
 

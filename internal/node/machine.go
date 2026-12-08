@@ -479,6 +479,9 @@ type Draft struct {
 	ReplyVersion string
 	// AskHandled asks readers of a room-wide post to report handling.
 	AskHandled bool
+	// Key, if set, is the program's key for this send (D90): a repeat
+	// returns the first send, Already, and writes nothing.
+	Key *store.ClientRef
 }
 
 // Sent is what a write returns.
@@ -511,7 +514,7 @@ func (m *Machine) Send(ctx context.Context, d Draft) (Sent, error) {
 		return Sent{}, userErr("a post to everyone names no addressees")
 	}
 	var to []core.Addressee
-	s, err := m.write(ctx, d.Room, d.Agent, sendDecide(d, &to))
+	s, err := m.writeKeyed(ctx, d.Room, d.Agent, d.Key, sendDecide(d, &to))
 	s.To = to
 	return s, err
 }
@@ -589,6 +592,50 @@ func (m *Machine) Withdraw(ctx context.Context, room, agent, ref string) (Sent, 
 
 func (m *Machine) amend(ctx context.Context, room, agent, ref string, k core.Kind, text string) (Sent, error) {
 	return m.write(ctx, room, agent, amendDecide(m.ID, ref, k, text))
+}
+
+// AmendKeyed is Replace, or Withdraw when text is "", under the program's
+// key for the send (D90), as Send takes Draft.Key.
+func (m *Machine) AmendKeyed(ctx context.Context, room, agent, ref, text string, key *store.ClientRef) (Sent, error) {
+	k := core.KindReplace
+	if text == "" {
+		k = core.KindWithdraw
+	}
+	return m.writeKeyed(ctx, room, agent, key, amendDecide(m.ID, ref, k, text))
+}
+
+// errPrior ends a keyed write whose key names an earlier send.
+var errPrior = errors.New("the send key names an earlier send")
+
+// writeKeyed is write under a send key (nil: none). A key already used
+// for the same request returns that send, Already, and writes nothing;
+// one used for another request is store.ErrClientRefOther. The key is
+// stored in the record's transaction.
+func (m *Machine) writeKeyed(ctx context.Context, room, agent string, key *store.ClientRef, decide func(*roomView, *core.RecordFields) error) (Sent, error) {
+	if key == nil {
+		return m.write(ctx, room, agent, decide)
+	}
+	var prior *store.Prior
+	sent, err := m.writeWith(ctx, room, agent, decide, func(ctx context.Context, now time.Time,
+		build func(*store.Reader) (*core.VerifiedRecord, error)) (*core.VerifiedRecord, error) {
+		if m.setAside != nil {
+			// A repeat returns no earlier send of a room set aside since,
+			// as build refuses a new one there.
+			if err := m.setAside(room); err != nil {
+				return nil, err
+			}
+		}
+		r, p, err := m.st.WriteRef(ctx, now, *key, build)
+		if p != nil {
+			prior = p
+			return nil, errPrior
+		}
+		return r, err
+	})
+	if errors.Is(err, errPrior) {
+		return Sent{ID: prior.ID, Room: prior.Room, Created: prior.Created, Already: true}, nil
+	}
+	return sent, err
 }
 
 // amendDecide fills in a replace or withdraw of ref, one of self's messages.

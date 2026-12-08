@@ -15,25 +15,9 @@ import (
 // pages (ToolInboxSize, D70): the shim, a client of this API, renders with
 // the same code.
 
-// FeatureInboxMaxBytes, in Status.Features: the inbox takes max_bytes
-// and level (InboxReq, D70).
-const FeatureInboxMaxBytes = "inbox_max_bytes"
-
-// FeatureInboxCeiling, in Status.Features: the inbox takes ceiling
-// (InboxReq, D74).
-const FeatureInboxCeiling = "inbox_ceiling"
-
-// FeatureInboxSeen, in Status.Features: a budgeted inbox page is measured
-// with its seen token (ToolInbox.Seen, D76), so the shim may hold its
-// confirmation until the model passes the token back.
-const FeatureInboxSeen = "inbox_seen"
-
-// FeatureShortIDs, in Status.Features: the daemon takes a message id
-// prefix of 12 or more characters wherever it takes an id, marks entries
-// ids_full, and measures an inbox page with short ids when
-// InboxReq.ShortIDs asks (DESIGN section 6). A reader shows short ids only
-// to a daemon that lists it.
-const FeatureShortIDs = "short_ids"
+// FeatureSendClientRef, in Status.Features: send takes client_ref and a
+// repeat answers the first send with already (D90).
+const FeatureSendClientRef = "send_client_ref"
 
 // ToolSeenLen is the length of a seen token (ToolInbox.Seen): every token
 // has it, so a page measured with a placeholder fits with the real one.
@@ -189,10 +173,13 @@ type ToolEntry struct {
 // and rooms gives the id of each room label the messages name.
 type ToolInbox struct {
 	Notice string `json:"notice"`
-	// MarkedSeen: every message listed is now marked seen (false for a
-	// thread or recent view, which mark nothing).
-	MarkedSeen bool        `json:"marked_seen"`
-	Messages   []ToolEntry `json:"messages"`
+	// Confirmed: the messages of the earlier page this call's seen stood
+	// for, now confirmed as read (D76; one changed since stays unread and
+	// comes again); omitted when it confirmed none. A page is
+	// never marked seen as it is returned, so a result says nothing of
+	// its own messages being seen.
+	Confirmed int         `json:"confirmed,omitempty"`
+	Messages  []ToolEntry `json:"messages"`
 	// More: entries still unread after these, which the next inbox call
 	// offers (the limit or max_bytes left them out); omitted when none.
 	More int `json:"more,omitempty"`
@@ -277,9 +264,13 @@ func ToolView(es []Entry, local string) ToolInbox {
 	return out
 }
 
+// ToolConfirmedRoom is the confirmed count ToolInboxSize leaves room
+// for: a page is at most node.MaxInboxBytes, so it holds fewer messages.
+const ToolConfirmedRoom = node.MaxInboxBytes
+
 // ToolInboxOf is the inbox tool's result listing page, with waiting
 // streams still fetching, more entries left out and levels set; the shim
-// then sets marked_seen and waited.
+// then sets confirmed and waited.
 func ToolInboxOf(page []Entry, waiting, more int, levels []RoomLevel, local string) ToolInbox {
 	out := ToolView(page, local)
 	out.Fetching, out.More = waiting, more
@@ -288,11 +279,13 @@ func ToolInboxOf(page []Entry, waiting, more int, levels []RoomLevel, local stri
 }
 
 // ToolInboxSize is the bytes of ToolInboxOf's result: what the tool's
-// max_bytes counts. It is measured with marked_seen false, a byte longer
-// than true, with waited when page is empty, as either may be, and with a
-// seen token when it is not (FeatureInboxSeen).
+// max_bytes counts. It is measured with room for confirmed (any page a
+// seen stands for holds fewer than ToolConfirmedRoom messages), with
+// waited when page is empty, as either may be, and with a seen token when
+// it is not (D76).
 func ToolInboxSize(page []Entry, waiting, more int, levels []RoomLevel, local string) int {
 	out := ToolInboxOf(page, waiting, more, levels, local)
+	out.Confirmed = ToolConfirmedRoom
 	out.Waited = len(page) == 0
 	if len(page) > 0 {
 		out.Seen = strings.Repeat("0", ToolSeenLen)

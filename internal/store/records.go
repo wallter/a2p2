@@ -807,7 +807,8 @@ func idAt(tx *sql.Tx, room, author, epoch string, seq int64) (string, error) {
 
 // ExpireText is the pruning pass [R6]: every record whose text is held or
 // missing and whose created time is 30 days or more before now (this
-// machine's clock) is marked expired. Nothing turns an expired record back.
+// machine's clock) is marked expired, and send keys as old are removed
+// (WriteRef). Nothing turns an expired record back.
 // It returns how many records changed.
 // It leaves missing records alone whose room and author undecided returns
 // (nil: none), read in the same transaction: whether this machine may read
@@ -819,6 +820,9 @@ func (s *Store) ExpireText(ctx context.Context, now time.Time, undecided func(*R
 	var n int64
 	cutoff := ms(now.Add(-Retention))
 	err := s.tx(ctx, func(tx *sql.Tx) error {
+		if err := pruneClientRefs(tx, now); err != nil {
+			return err
+		}
 		var keep map[[2]string]bool
 		if undecided != nil {
 			var err error

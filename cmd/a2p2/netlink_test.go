@@ -250,7 +250,7 @@ func TestStatusShowsTransportAndReachability(t *testing.T) {
 				Failure: "link https://hosted.example: status 503", FailedAt: "2026-12-07T09:40:00.000Z"}}}}
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/v1/status" {
+			if r.URL.Path == "/v2/status" {
 				_ = json.NewEncoder(w).Encode(st)
 				return
 			}

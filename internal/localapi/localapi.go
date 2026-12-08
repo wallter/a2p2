@@ -36,7 +36,7 @@ func Time(t time.Time) string {
 	return t.UTC().Format("2006-01-02T15:04:05.000Z")
 }
 
-// Requests and responses. Every call is POST /v1/<name>.
+// Requests and responses. Every call is POST /v2/<name> (Prefix).
 type (
 	RegisterReq struct {
 		Harness string `json:"harness"`
@@ -70,6 +70,11 @@ type (
 		// and the answer is a SendFilesResp (PROTOCOL 10.6). With
 		// replaces, no files means the replacement has none.
 		Files []string `json:"files,omitempty"`
+		// ClientRef (1 to 128 printable ASCII bytes) is the program's key
+		// for this send, kept 30 days (D90): repeated with the same request
+		// it returns the first send with already and writes nothing; with
+		// another request it is refused. Not taken with files.
+		ClientRef string `json:"client_ref,omitempty"`
 	}
 	// SendFilesResp is the answer to a send with files: only the request
 	// a person decides and its state, waiting. No size or hash of what
@@ -156,6 +161,9 @@ type (
 		// OnlyMachine: this machine is the only member of the room, so
 		// no other machine fetches the message.
 		OnlyMachine bool `json:"only_machine,omitempty"`
+		// Already: a send with this client_ref was made before and this
+		// is its message; nothing was written now (D90).
+		Already bool `json:"already,omitempty"`
 	}
 	InboxReq struct {
 		Agent  string `json:"agent"`
@@ -169,23 +177,15 @@ type (
 		// budget comes with its text cut (text_cut). Level, when given:
 		// the call first sets the agent's level in room, or every room,
 		// as level does, and lists them in levels; a call refused for its
-		// budget sets nothing (D70). Daemons of 0.2.3 or earlier ignore both
-		// and answer without max_bytes; the status of a daemon that takes
-		// them lists the feature inbox_max_bytes.
+		// budget sets nothing (D70).
 		MaxBytes int    `json:"max_bytes,omitempty"`
 		Level    string `json:"level,omitempty"`
 		// Ceiling (max_bytes to 32,000; 0: 32,000): the most any read
 		// of this caller holds, for an MCP server whose harness shows less
 		// inline (D74). An oldest entry is cut at it rather than at 32,000;
 		// one whose fields besides its text pass it comes alone with no
-		// text. The status of a daemon that takes it lists the feature
-		// inbox_ceiling; one that does not ignores it and answers without
-		// ceiling.
+		// text.
 		Ceiling int `json:"ceiling,omitempty"`
-		// ShortIDs: the reader shows 12-character message ids
-		// (FeatureShortIDs), so the page is measured with them; without
-		// it, with full ids, as an older reader shows them.
-		ShortIDs bool `json:"short_ids,omitempty"`
 	}
 	Entry struct {
 		Key       string `json:"key"`
@@ -796,7 +796,6 @@ type (
 		Network  Network       `json:"network"`
 		Waiting  int           `json:"waiting"` // requests waiting for this machine's person
 		Listen   []string      `json:"listen"`  // addresses other machines can dial; empty: no listener
-		UI       string        `json:"ui"`      // URL of the web page with a one-time code (internal/web, session.go)
 		Version  string        `json:"version"`
 		PID      int           `json:"pid"`
 		// Levels are the local agents' reading levels other than the
@@ -812,14 +811,13 @@ type (
 		// does not load in this version: not served or pulled, nothing
 		// deleted. Absent when there are none.
 		Quarantined []Quarantined `json:"quarantined,omitempty"`
-		// Features are what this daemon does that an older one does not
-		// and a client must know before it asks: inbox_max_bytes, the
-		// inbox's max_bytes and level (D70). Absent from daemons of
-		// 0.2.3 or earlier.
-		Features []string `json:"features,omitempty"`
+		// Features are what this daemon does beyond the first release of
+		// its API version (D91), for a program to check before it asks:
+		// send_client_ref (D90).
+		Features []string `json:"features"`
 		// Unattended counts the CLI's uses of --person away from a
 		// terminal or in an agent's shell since the daemon started.
-		// Absent when there were none, and from daemons of 0.2.3 or earlier.
+		// Absent when there were none.
 		Unattended *Unattended `json:"unattended,omitempty"`
 	}
 	// Unattended is how often the person's identity was taken with
@@ -837,6 +835,12 @@ type (
 		Reason string `json:"reason"`
 	}
 	Empty struct{}
+	// UIResp is the page's address with a new one-time code (call ui,
+	// internal/web session.go). Only this call makes a code: status
+	// carries none, so its answer is safe in an agent's transcript.
+	UIResp struct {
+		URL string `json:"url"`
+	}
 )
 
 // Info is daemon-level state the API reports but does not own.
@@ -907,7 +911,7 @@ func agentOf(req any) string {
 }
 
 func handle[Req, Resp any](mux *route, name string, fn func(context.Context, Req) (Resp, error)) {
-	mux.HandleFunc("POST /v1/"+name, func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST "+Prefix+name, func(w http.ResponseWriter, r *http.Request) {
 		var req Req
 		body := http.MaxBytesReader(w, r.Body, maxBody)
 		if err := json.NewDecoder(body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
@@ -1136,7 +1140,7 @@ func PreviewOf(p node.Preview) PreviewResp {
 // StatusOf renders the machine at a glance.
 func StatusOf(st node.StatusView, listen []string, info Info) Status {
 	out := Status{Node: st.Node, Name: st.Name, Human: st.Human, Local: st.Local, IDShared: st.Shared[st.Node], Rooms: roomsOf(st.Rooms),
-		Agents: st.Agents, Peers: []Peer{}, Listen: listen, Version: info.Version, PID: info.PID, Features: []string{FeatureInboxMaxBytes, FeatureInboxCeiling, FeatureInboxSeen, FeatureShortIDs},
+		Agents: st.Agents, Peers: []Peer{}, Listen: listen, Version: info.Version, PID: info.PID, Features: []string{FeatureSendClientRef},
 		Network: statusNetwork(st), Waiting: st.Waiting, Levels: st.Levels, Reach: st.Reach}
 	if out.Levels == nil {
 		out.Levels = []store.AgentLevel{}
@@ -1167,9 +1171,6 @@ func StatusOf(st node.StatusView, listen []string, info Info) Status {
 	for _, p := range st.Peers {
 		out.Peers = append(out.Peers, Peer{Node: p.Node, Name: p.Name, IDShared: st.Shared[p.Node], Rooms: p.Rooms, Addrs: p.Addrs, Held: p.Held, LastHeard: Time(p.LastHeard),
 			Links: p.Links, Offered: p.Offered, Transport: TransportOf(p.Transport)})
-	}
-	if info.UIURL != nil {
-		out.UI = info.UIURL()
 	}
 	return out
 }
@@ -1212,13 +1213,15 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	})
 	handle(mux, "send", func(ctx context.Context, r SendReq) (any, error) {
 		in := node.SendInput{Agent: r.Agent, Room: r.Room, Text: r.Text, To: r.To, ReplyTo: r.ReplyTo,
-			AskHandled: r.AskHandled, Replaces: r.Replaces, Choices: r.Choices, Thread: r.Thread, ReplyVersion: r.ReplyVersion}
+			AskHandled: r.AskHandled, Replaces: r.Replaces, Choices: r.Choices, Thread: r.Thread, ReplyVersion: r.ReplyVersion,
+			ClientRef: r.ClientRef}
 		if len(r.Files) > 0 {
 			f, err := s.SendFiles(ctx, in, r.Files)
 			return SendFilesOf(f), err
 		}
 		m, err := s.Send(ctx, in)
-		out := SendResp{ID: m.ID, Room: m.Room, RoomLabel: m.Label, Created: Time(m.Created), ToOmitted: m.ToOmitted, OnlyMachine: m.OnlyMachine}
+		out := SendResp{ID: m.ID, Room: m.Room, RoomLabel: m.Label, Created: Time(m.Created), ToOmitted: m.ToOmitted, OnlyMachine: m.OnlyMachine,
+			Already: m.Already}
 		if err != nil || len(m.To) == 0 {
 			return out, err
 		}
@@ -1252,13 +1255,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		if r.MaxBytes != 0 {
 			local := s.LocalRoom()
 			o.Size = func(v node.InboxView) int {
-				es := entriesOf(v.Entries)
-				if !r.ShortIDs {
-					for i := range es {
-						es[i].IDsFull = true // measured as an older reader shows it
-					}
-				}
-				return ToolInboxSize(es, len(v.Waiting), v.More, roomLevelsOf(v.LevelsSet), local)
+				return ToolInboxSize(entriesOf(v.Entries), len(v.Waiting), v.More, roomLevelsOf(v.LevelsSet), local)
 			}
 		}
 		v, err := s.Inbox(ctx, r.Agent, r.Room, o)
@@ -1461,12 +1458,20 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	handle(mux, "net/check", func(ctx context.Context, _ Empty) (node.NetCheck, error) {
 		return s.NetCheck(ctx)
 	})
-	handle(mux, "stop", func(ctx context.Context, _ Empty) (Empty, error) {
+	handle(mux, "ui", func(ctx context.Context, _ Empty) (UIResp, error) {
+		if info.UIURL == nil {
+			return UIResp{}, userErr("this daemon serves no page")
+		}
+		return UIResp{URL: info.UIURL()}, nil
+	})
+	stop := func(ctx context.Context, _ Empty) (Empty, error) {
 		if info.Stop != nil {
 			go info.Stop()
 		}
 		return Empty{}, nil
-	})
+	}
+	handle(mux, "stop", stop)
+	serveVersions(mux.ServeMux, info.Version, stop)
 	return mux.ServeMux
 }
 
@@ -1484,6 +1489,15 @@ const KeyHeader = "A2P2-Local-Key"
 func (c *Client) WithKey(key func() string) *Client {
 	c.key = key
 	return c
+}
+
+// withKey sets the local key's header on hr, when c has one.
+func (c *Client) withKey(hr *http.Request) {
+	if c.key != nil {
+		if k := c.key(); k != "" {
+			hr.Header.Set(KeyHeader, k)
+		}
+	}
 }
 
 // NewClient returns a client for the daemon listening on sock.
@@ -1527,7 +1541,9 @@ func RefusalOf(err error) Refusal {
 	return Refusal{"the a2p2 daemon is unavailable: " + err.Error(), node.ErrorUnavailable, true}
 }
 
-// Call invokes POST /v1/<name>. req may be nil; resp may be nil.
+// Call invokes POST /v2/<name> (stop: StopPath, which every daemon
+// serves). req may be nil; resp may be nil. A daemon of another API
+// version is refused with VersionText (IsVersion).
 func (c *Client) Call(ctx context.Context, name string, req, resp any) error {
 	_, err := c.CallRaw(ctx, name, req, resp)
 	return err
@@ -1542,15 +1558,15 @@ func (c *Client) CallRaw(ctx context.Context, name string, req, resp any) ([]byt
 			return nil, err
 		}
 	}
-	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://a2p2/v1/"+name, &body)
+	path := Prefix + name
+	if name == "stop" {
+		path = StopPath
+	}
+	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://a2p2"+path, &body)
 	if err != nil {
 		return nil, err
 	}
-	if c.key != nil {
-		if k := c.key(); k != "" {
-			hr.Header.Set(KeyHeader, k)
-		}
-	}
+	c.withKey(hr)
 	res, err := c.hc.Do(hr)
 	if err != nil {
 		return nil, fmt.Errorf("a2p2 daemon not reachable: %w", err)
@@ -1562,15 +1578,15 @@ func (c *Client) CallRaw(ctx context.Context, name string, req, resp any) ([]byt
 		if ae.Error == "" {
 			ae.Error = res.Status
 		}
-		user := res.StatusCode == http.StatusBadRequest
-		if ae.Code == "" { // a daemon from before the codes
-			ae.Code = node.ErrorInternal
-			if user {
-				ae.Code = node.ErrorInvalid
-			}
-			ae.Retryable = node.Retryable(ae.Code)
+		if ae.Code == node.ErrorVersion || (ae.Code == "" && res.StatusCode == http.StatusNotFound) {
+			// A daemon of a later API version says so; one of API 1 has
+			// no such route and answers its mux's plain 404.
+			return nil, c.versionError(ctx)
 		}
-		return nil, &Error{Msg: ae.Error, User: user, Code: ae.Code, Retryable: ae.Retryable}
+		if ae.Code == "" {
+			ae.Code, ae.Retryable = node.ErrorInternal, node.Retryable(node.ErrorInternal)
+		}
+		return nil, &Error{Msg: ae.Error, User: res.StatusCode == http.StatusBadRequest, Code: ae.Code, Retryable: ae.Retryable}
 	}
 	raw, err := io.ReadAll(io.LimitReader(res.Body, 64<<20))
 	if err != nil || resp == nil {

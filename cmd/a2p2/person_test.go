@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -407,33 +408,24 @@ func TestLeaveAsTheLastAdminWarns(t *testing.T) {
 	}
 }
 
-// F41: a2p2 status --json, which agents run, leaves out the page's
-// address and its token; the other members keep their order and their
-// bytes as the daemon's compact answer has them. a2p2 ui --print, at a
-// terminal, still gives the address.
-func TestStatusJSONLeavesOutThePageAddress(t *testing.T) {
-	raw := []byte(`{"node":"ab","name":"m","ui":"http://127.0.0.1:7424/#token=secret","rooms":[{"id":"r","ui":"kept"}],"x":"a<b"}` + "\n")
-	got, err := withoutKey(raw, "ui")
-	want := `{"node":"ab","name":"m","rooms":[{"id":"r","ui":"kept"}],"x":"a<b"}` + "\n"
-	if err != nil || string(got) != want {
-		t.Fatalf("got %q %v", got, err)
-	}
+// F41, S2: status, which agents run into their transcripts, carries no
+// page address and makes no one-time code: only the ui call does, and
+// a2p2 ui --print at a terminal gives it.
+// Requirements: T8
+func TestStatusCarriesNoUICode(t *testing.T) {
 	const url = "http://127.0.0.1:7422/#c=0123456789abcdef"
-	d := newDaemonForCLIInfo(t, nil, localapi.Info{Version: "t", UIURL: func() string { return url }})
-	raw, err = d.cl.CallRaw(context.Background(), "status", localapi.StatusReq{}, nil)
-	if err != nil || !strings.Contains(string(raw), "0123456789abcdef") {
-		t.Fatalf("the daemon's own answer has no token: %q %v", raw, err)
+	var made atomic.Int32
+	d := newDaemonForCLIInfo(t, nil, localapi.Info{Version: "t", UIURL: func() string { made.Add(1); return url }})
+	raw, err := d.cl.CallRaw(context.Background(), "status", localapi.StatusReq{}, nil)
+	if err != nil || strings.Contains(string(raw), "0123456789abcdef") || strings.Contains(string(raw), `"ui"`) || made.Load() != 0 {
+		t.Fatalf("status: %q %v, %d codes made", raw, err, made.Load())
 	}
 	out, _, err := d.run(t, false, "", "status", "--json")
-	if err != nil || !strings.HasPrefix(out, `{"node":"`) || strings.Contains(out, `"ui"`) || strings.Contains(out, "0123456789abcdef") ||
-		!strings.Contains(out, `"rooms"`) {
+	if err != nil || !strings.HasPrefix(out, `{"node":"`) || strings.Contains(out, "0123456789abcdef") || !strings.Contains(out, `"rooms"`) || made.Load() != 0 {
 		t.Fatalf("status --json: %q %v", out, err)
 	}
-	if out, _, err := d.run(t, true, "", "ui", "--print"); err != nil || out != url+"\n" {
+	if out, _, err := d.run(t, true, "", "ui", "--print"); err != nil || out != url+"\n" || made.Load() != 1 {
 		t.Fatalf("ui --print: %q %v", out, err)
-	}
-	if _, err := withoutKey([]byte(`[1]`), "ui"); err == nil {
-		t.Fatal("not an object, yet no error")
 	}
 }
 
@@ -462,7 +454,7 @@ func TestLeaveShowsTheRoomsIDAndLeavesThatID(t *testing.T) {
 	var left []string
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/v1/room/leave" {
+			if r.URL.Path == "/v2/room/leave" {
 				var req localapi.RoomReq
 				b, _ := io.ReadAll(r.Body)
 				_ = json.Unmarshal(b, &req)
@@ -494,10 +486,10 @@ func TestLeaveWithoutALookupAsksNothingAndLeavesNothing(t *testing.T) {
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
-			case "/v1/room/list":
+			case "/v2/room/list":
 				http.Error(w, `{"error":"lookup failed","code":"internal"}`, http.StatusInternalServerError)
 				return
-			case "/v1/room/leave":
+			case "/v2/room/leave":
 				left = true
 			}
 			h.ServeHTTP(w, r)
@@ -520,7 +512,7 @@ func TestLeaveOfASetAsideRoomUsesItsID(t *testing.T) {
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
-			case "/v1/status":
+			case "/v2/status":
 				rec := httptest.NewRecorder()
 				h.ServeHTTP(rec, r)
 				var st map[string]any
@@ -528,7 +520,7 @@ func TestLeaveOfASetAsideRoomUsesItsID(t *testing.T) {
 				st["quarantined"] = []localapi.Quarantined{{ID: qid, Label: "old", Reason: "test"}, {ID: "r_two", Label: "team", Reason: "test"}}
 				_ = json.NewEncoder(w).Encode(st)
 				return
-			case "/v1/room/leave":
+			case "/v2/room/leave":
 				var req localapi.RoomReq
 				_ = json.NewDecoder(r.Body).Decode(&req)
 				left = append(left, req.Room)

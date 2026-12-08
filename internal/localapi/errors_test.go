@@ -21,7 +21,7 @@ import (
 // response object, so the test sees the wire, not the client's reading.
 func rawCall(t *testing.T, c *Client, name, body string) (int, map[string]any, string) {
 	t.Helper()
-	req, _ := http.NewRequestWithContext(context.Background(), http.MethodPost, "http://a2p2/v1/"+name, strings.NewReader(body))
+	req, _ := http.NewRequestWithContext(context.Background(), http.MethodPost, "http://a2p2"+Prefix+name, strings.NewReader(body))
 	res, err := c.hc.Do(req)
 	if err != nil {
 		t.Fatal(err)

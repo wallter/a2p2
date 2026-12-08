@@ -26,7 +26,8 @@ type heldPage struct {
 		ID   string `json:"id"`
 		Text string `json:"text"`
 	} `json:"messages"`
-	MarkedSeen bool   `json:"marked_seen"`
+	MarkedSeen *bool  `json:"marked_seen"`
+	Confirmed  int    `json:"confirmed"`
 	More       int    `json:"more"`
 	Note       string `json:"note"`
 	Seen       string `json:"seen"`
@@ -62,7 +63,7 @@ func TestAnInboxPageTheModelNeverReceivedIsShownAgain(t *testing.T) {
 	sent := []string{bob.send(localapi.SendReq{Text: "one"}), bob.send(localapi.SendReq{Text: "two"})}
 
 	first, _ := readHeld(t, a, "")
-	if !slices.Equal(ids(first), sent) || first.MarkedSeen || first.Seen == "" || first.Note != "" {
+	if !slices.Equal(ids(first), sent) || first.MarkedSeen != nil || first.Confirmed != 0 || first.Seen == "" || first.Note != "" {
 		t.Fatalf("first read: %+v", first)
 	}
 	if n := unread(t, a); n != 2 {
@@ -73,7 +74,7 @@ func TestAnInboxPageTheModelNeverReceivedIsShownAgain(t *testing.T) {
 		t.Fatalf("second read: %+v", again)
 	}
 	// Either token confirms what it stood for.
-	if p, _ := readHeld(t, a, first.Seen); len(p.Messages) != 0 {
+	if p, _ := readHeld(t, a, first.Seen); len(p.Messages) != 0 || p.Confirmed != 2 || p.MarkedSeen != nil {
 		t.Fatalf("after confirming: %+v", p)
 	}
 }
@@ -94,7 +95,7 @@ func TestAConfirmedPageIsNotShownTwice(t *testing.T) {
 	}
 	second := bob.send(localapi.SendReq{Text: "two"})
 	q, _ := readHeld(t, a, p.Seen)
-	if !slices.Equal(ids(q), []string{second}) || q.Note != "" {
+	if !slices.Equal(ids(q), []string{second}) || q.Note != "" || q.Confirmed != 1 {
 		t.Fatalf("read passing the first page's seen: %+v", q)
 	}
 	r, _ := readHeld(t, a, q.Seen)
@@ -102,7 +103,7 @@ func TestAConfirmedPageIsNotShownTwice(t *testing.T) {
 		t.Fatalf("after both confirmed: %+v", r)
 	}
 	// Passed again: not known any more, and nothing comes back.
-	if r, _ := readHeld(t, a, q.Seen); len(r.Messages) != 0 || r.Note != unknownSeenNote {
+	if r, _ := readHeld(t, a, q.Seen); len(r.Messages) != 0 || r.Note != unknownSeenNote || r.Confirmed != 0 {
 		t.Fatalf("a token passed twice: %+v", r)
 	}
 	// A seen passed with peek confirms too, and peek counts what is left.

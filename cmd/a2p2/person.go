@@ -156,12 +156,12 @@ func uiCmd(c *cmd, args []string) error {
 			return err
 		}
 	}
-	var st localapi.Status
-	if err := c.call("status", nil, &st, nil); err != nil {
+	var u localapi.UIResp
+	if err := c.call("ui", nil, &u, nil); err != nil {
 		return err
 	}
 	remote := !*printOnly && getenv("SSH_CONNECTION") != ""
-	return showUI(os.Stdout, os.Stderr, st.UI, st.Version, *printOnly || remote, remote, openURL)
+	return showUI(os.Stdout, os.Stderr, u.URL, *printOnly || remote, remote, openURL)
 }
 
 // openURL is openBrowser (tty_unix.go, tty_windows.go); tests replace it.

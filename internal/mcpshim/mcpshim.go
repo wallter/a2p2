@@ -54,12 +54,6 @@ type shim struct {
 	// selfMu lets one call fetch them while others wait.
 	selfMu      sync.Mutex
 	local, node string
-	// budgeted: the daemon's status listed inbox_max_bytes (budgeted).
-	budgeted bool
-	// ceilinged: it listed inbox_ceiling (ceilingDaemon).
-	ceilinged bool
-	// short: it listed short_ids (shortDaemon).
-	short bool
 	// inline is the largest inbox result this harness shows inline, 0
 	// when not known (inlineCap); floored: its limit is below the floor.
 	inline  int
@@ -298,41 +292,6 @@ func line(s string, n int) string                     { return localapi.ToolLine
 func lines(ss []string) []string                      { return localapi.ToolLines(ss) }
 func person(from string, here bool) string            { return localapi.ToolPerson(from, here) }
 func view(es []localapi.Entry, local string) inboxOut { return localapi.ToolView(es, local) }
-
-// shortDaemon says whether the daemon takes the short message ids the
-// tools show (localapi.FeatureShortIDs), from its status. Only a yes is
-// kept. A daemon that does not is shown full ids, which it resolves.
-func (sh *shim) shortDaemon(ctx context.Context) bool {
-	sh.selfMu.Lock()
-	ok := sh.short
-	sh.selfMu.Unlock()
-	if ok {
-		return true
-	}
-	st, err := sh.status(ctx)
-	ok = err == nil && slices.Contains(st.Features, localapi.FeatureShortIDs)
-	sh.selfMu.Lock()
-	sh.short = ok
-	sh.selfMu.Unlock()
-	return ok
-}
-
-// shown is message id id as a result shows it: short when the daemon
-// takes short ids.
-func (sh *shim) shown(ctx context.Context, id string) string {
-	if sh.shortDaemon(ctx) {
-		return node.ShortID(id)
-	}
-	return id
-}
-
-// fullIDs marks es to be shown with full ids, for a daemon that does not
-// take short ones.
-func fullIDs(es []localapi.Entry) {
-	for i := range es {
-		es[i].IDsFull = true
-	}
-}
 
 // Field names shared by every result: a machine is "machine" (its short
 // id, or its full key with id_shared when another machine known here has
@@ -634,21 +593,24 @@ type sent struct {
 	Note          string   `json:"note"`
 }
 
-// Notes of a send that reached the room: other machines fetch it, unless
-// this machine is the room's only member.
+// Notes of a send that reached the room: who it is queued for and when
+// they read it, and that other machines fetch it when the room has any.
 const (
-	noteFetch = "Other machines fetch it."
-	noteAlone = "Stored on this machine; no other machine is in this room yet."
+	noteForTo       = "Queued for those in to: each reads it on its next inbox call."
+	noteForEveryone = "Queued for everyone in the room: each reads it on its next inbox call."
+	noteFetch       = " Other machines fetch it."
+	noteReplaced    = "Readers see the new text on their next inbox call."
+	noteWithdrew    = "Readers see it withdrawn on their next inbox call."
 )
 
 func sentOf(m localapi.SendResp, local string) sent {
-	to := m.To
+	to, note := m.To, noteForTo
 	if len(to) == 0 {
-		to = []string{"everyone"}
+		to, note = []string{"everyone"}, noteForEveryone
 	}
-	s := sent{ID: m.ID, roomRef: ref(m.Room, m.RoomLabel, local), To: lines(to), Note: noteFetch}
-	if m.OnlyMachine {
-		s.Note = noteAlone
+	s := sent{ID: m.ID, roomRef: ref(m.Room, m.RoomLabel, local), To: lines(to), Note: note}
+	if !m.OnlyMachine {
+		s.Note += noteFetch
 	}
 	if len(m.NotRegistered) > 0 {
 		s.Note += " " + noteHeld(lines(m.NotRegistered))
@@ -684,13 +646,12 @@ func (sh *shim) send(ctx context.Context, in sendIn) (string, error) {
 		return "", err
 	}
 	out := sentOf(m, sh.localRoom(ctx))
-	out.ID = sh.shown(ctx, m.ID)
+	out.ID = node.ShortID(m.ID)
 	switch { // the id as the caller gave it, which told it apart
 	case in.Replaces != "" && strings.TrimSpace(in.Text) == "":
-		out.Withdrew, out.To = in.Replaces, nil
+		out.Withdrew, out.To, out.Note = in.Replaces, nil, noteWithdrew
 	case in.Replaces != "":
-		out.Replaced, out.To = in.Replaces, nil
-		out.Note += " " + noteNoFiles
+		out.Replaced, out.To, out.Note = in.Replaces, nil, noteReplaced+" "+noteNoFiles
 	}
 	return jsonOut(out)
 }
@@ -793,7 +754,7 @@ func (sh *shim) reply(ctx context.Context, in replyIn) (string, error) {
 		return "", err
 	}
 	out := sentOf(m, sh.localRoom(ctx))
-	out.ID = sh.shown(ctx, m.ID)
+	out.ID = node.ShortID(m.ID)
 	if m.ToOmitted > 0 {
 		out.Note = fmt.Sprintf("Addressed to at most %d agents: %d who posted in the thread were left out. %s",
 			len(m.To), m.ToOmitted, out.Note)
@@ -847,7 +808,7 @@ func (sh *shim) askHuman(ctx context.Context, in askIn) (string, error) {
 		AnswerFrom string `json:"answer_from"`
 	}
 	out := asked{sentOf(m, local), line(from, 0)}
-	out.ID = sh.shown(ctx, m.ID)
+	out.ID = node.ShortID(m.ID)
 	out.Note = "The answer is a reply to " + out.ID + " (its parent) by the person on this machine, " + out.AnswerFrom +
 		": from_this_machine true and person \"" + personYours + "\". Its from shows the short id unless another machine shares it. " +
 		"In inbox, or in skipped if your level is none. A human on another machine is that machine's person, never the answer. " +
@@ -873,7 +834,7 @@ func (sh *shim) ack(ctx context.Context, in ackIn) (string, error) {
 	// A repeat (often after reply already reported it) is a success that
 	// names the first report.
 	// handled is the id as the caller gave it, which told it apart.
-	return jsonOut(ackOut{Handled: in.ID, Report: sh.shown(ctx, r.Handled), Already: r.Already})
+	return jsonOut(ackOut{Handled: in.ID, Report: node.ShortID(r.Handled), Already: r.Already})
 }
 
 // ackOut is the result of ack: the message handled, the report's id, and
@@ -978,35 +939,25 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 	// end, so the page is confirmed now, once every argument has been
 	// checked and before anything else is read. A confirmation that
 	// fails refuses the call and keeps the token for a retry.
-	unknown := false
+	unknown, confirmed := false, 0
 	if in.Seen != "" {
-		known, err := sh.confirm(ctx, in.Seen)
+		n, known, err := sh.confirm(ctx, in.Seen)
 		if err != nil {
 			return "", err
 		}
-		unknown = !known
+		unknown, confirmed = !known, n
 	}
 	if in.Fetch != "" {
 		return sh.fetch(ctx, in.Room, in.Fetch, in.WaitSeconds)
 	}
 	// A read sets its level in the daemon's inbox call, which checks the
-	// budget first (D70); a daemon of 0.2.3 or earlier does not, and the shim
-	// sets it first, as 0.2.3 did.
+	// budget first (D70); the other views set it first.
 	reading := !in.Peek && in.Thread == "" && in.Recent == 0 && !in.Skipped
 	var levels []localapi.RoomLevel
-	if in.Level != "" {
-		budgeted := false
-		if reading {
-			var err error
-			if budgeted, err = sh.budgetedDaemon(ctx); err != nil {
-				return "", err
-			}
-		}
-		if !budgeted {
-			var err error
-			if levels, err = sh.setLevel(ctx, in.Room, in.Level); err != nil {
-				return "", err
-			}
+	if in.Level != "" && !reading {
+		var err error
+		if levels, err = sh.setLevel(ctx, in.Room, in.Level); err != nil {
+			return "", err
 		}
 	}
 	if in.Peek {
@@ -1027,17 +978,12 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 			return "", err
 		}
 		local := sh.localRoom(ctx)
-		if !sh.shortDaemon(ctx) {
-			fullIDs(es.Entries)
-		}
 		out := view(es.Entries, local)
 		out.Levels, out.LevelsUnlisted = localapi.ToolLevels(levels, local)
+		out.Confirmed = confirmed
 		return jsonOut(out)
 	}
-	if levels != nil {
-		in.Level = "" // set already: the daemon is older
-	}
-	return sh.read(ctx, in, levels, unknown)
+	return sh.read(ctx, in, unknown, confirmed)
 }
 
 // setLevel sets the agent's level in room, or every room.
@@ -1051,30 +997,6 @@ func (sh *shim) setLevel(ctx context.Context, room, level string) ([]localapi.Ro
 	}
 	return ls.Levels, err
 }
-
-// budgetedDaemon says whether the daemon's inbox takes max_bytes and
-// level (localapi.FeatureInboxMaxBytes), from its status. Only a yes is
-// kept: a daemon restarted newer is asked again.
-func (sh *shim) budgetedDaemon(ctx context.Context) (bool, error) {
-	sh.selfMu.Lock()
-	ok := sh.budgeted
-	sh.selfMu.Unlock()
-	if ok {
-		return true, nil
-	}
-	st, err := sh.status(ctx)
-	if err != nil {
-		return false, err
-	}
-	ok = slices.Contains(st.Features, localapi.FeatureInboxMaxBytes)
-	sh.selfMu.Lock()
-	sh.budgeted = ok
-	sh.selfMu.Unlock()
-	return ok, nil
-}
-
-// oldDaemonNote is what a read says when the daemon ignored max_bytes.
-const oldDaemonNote = "The a2p2 daemon is older than this tool, so max_bytes was not applied to this read. Run a2p2 stop to start the new daemon."
 
 // ceilingNote is what a read says when its max_bytes was above the
 // ceiling, which earlier builds allowed up to 40,000 (D72): the read is
@@ -1142,37 +1064,6 @@ func claudeLimitOf(v string) int {
 	return int(limit)
 }
 
-// ceilingDaemon says whether the daemon's inbox takes ceiling
-// (localapi.FeatureInboxCeiling), as budgetedDaemon does for max_bytes.
-// When its status cannot be read it says no, and asks again next time: a
-// read without the cap is today's read, and better than none.
-func (sh *shim) ceilingDaemon(ctx context.Context) bool {
-	sh.selfMu.Lock()
-	ok := sh.ceilinged
-	sh.selfMu.Unlock()
-	if ok {
-		return true
-	}
-	st, err := sh.status(ctx)
-	if err != nil {
-		slog.Warn("reading the daemon's features failed; reading without the harness's cap", "err", err)
-		return false
-	}
-	ok = slices.Contains(st.Features, localapi.FeatureInboxCeiling)
-	sh.selfMu.Lock()
-	sh.ceilinged = ok
-	sh.selfMu.Unlock()
-	return ok
-}
-
-// distrustCeiling makes the next read ask the daemon's status again: its
-// answer did not show it applied the ceiling sent, or it refused the read.
-func (sh *shim) distrustCeiling() {
-	sh.selfMu.Lock()
-	sh.ceilinged = false
-	sh.selfMu.Unlock()
-}
-
 // Notes of a read under a harness's cap (D74), one at most per result.
 func capNote(cap int) string {
 	return fmt.Sprintf("max_bytes above %d was read as %d, the most this harness shows inline.", cap, cap)
@@ -1196,28 +1087,20 @@ func noteBytes(note string) int {
 
 // read is inbox reading unread messages. The daemon returns, oldest
 // first, what fits the budget with the levels the call sets, keeping a
-// receipt of exactly that, and the shim confirms what it returned. A
-// daemon of 0.2.3 or earlier ignores the budget and the level: it listed a page
-// of its own, with a receipt of each entry, so the shim returns that page
-// whole and confirms it, as 0.2.3 did, and says the budget was not
-// applied (D70); the level was set first (inbox).
+// receipt of exactly that, and the shim holds the page until the model
+// passes its seen token back (D76).
 //
-// Under a harness with a known cap (inlineCap) and a daemon that takes a
-// ceiling, the cap is the ceiling: the default is at most the cap, a
-// larger max_bytes is read as the cap, and the daemon cuts at the cap an
-// oldest entry that fits no smaller budget (D74). The cap is trusted only
-// while the daemon's answers echo it; a refusal or an answer without it
-// makes the next read ask its status again.
+// Under a harness with a known cap (inlineCap) the cap is the ceiling:
+// the default is at most the cap, a larger max_bytes is read as the cap,
+// and the daemon cuts at the cap an oldest entry that fits no smaller
+// budget (D74).
 //
 // The budget sent is never under MinInboxBytes. A note of the shim's own
 // is added only when the result with it still fits its bound (the cap or
 // ceiling, or the ceiling for a result already over the cap): the bound
 // matters more than the explanation.
-func (sh *shim) read(ctx context.Context, in inboxIn, levels []localapi.RoomLevel, unknown bool) (string, error) {
-	capped := 0
-	if sh.inline > 0 && sh.ceilingDaemon(ctx) {
-		capped = sh.inline
-	}
+func (sh *shim) read(ctx context.Context, in inboxIn, unknown bool, confirmed int) (string, error) {
+	capped := sh.inline
 	ceil, ceilNote := node.MaxInboxBytes, ceilingNote
 	if capped > 0 {
 		ceil, ceilNote = capped, capNote(capped)
@@ -1234,63 +1117,31 @@ func (sh *shim) read(ctx context.Context, in inboxIn, levels []localapi.RoomLeve
 		budget, note = max(ceil-noteBytes(ceilNote), node.MinInboxBytes), ceilNote
 	}
 	var res localapi.InboxResp
-	var agent string
-	short := sh.shortDaemon(ctx)
 	err := sh.call(ctx, func(a string) error {
-		agent = a
 		return sh.c.Call(ctx, "inbox", localapi.InboxReq{Agent: a, Room: in.Room, Limit: in.Limit, WaitMS: int64(in.WaitSeconds) * 1000,
-			MaxBytes: budget, Level: in.Level, Ceiling: capped, ShortIDs: short}, &res)
+			MaxBytes: budget, Level: in.Level, Ceiling: capped}, &res)
 	})
 	if err != nil {
-		if capped > 0 {
-			// A daemon that no longer takes the ceiling refuses at the cap
-			// an entry it would cut only at 32,000: ask again first.
-			sh.distrustCeiling()
-		}
 		return "", err
 	}
-	old := res.MaxBytes == 0
-	if old && in.Level != "" {
-		// Its status listed the feature, but the daemon answering now is
-		// older (a downgrade since): it read at the level it had. Nothing
-		// it listed is lost, as it is all returned; the level is set now.
-		sh.selfMu.Lock()
-		sh.budgeted = false
-		sh.selfMu.Unlock()
-		if levels, err = sh.setLevel(ctx, in.Room, in.Level); err != nil {
-			return "", err
-		}
+	levels := res.Levels
+	if in.Level != "" && len(levels) == 0 && len(res.Entries) > 0 {
+		// Set before a wait, and left out of the result to fit
+		// (node.InboxOpts.page).
+		note = levelsNotNote
 	}
-	if !old {
-		levels = res.Levels
-		if in.Level != "" && len(levels) == 0 && len(res.Entries) > 0 {
-			// Set before a wait, and left out of the result to fit
-			// (node.InboxOpts.page).
-			note = levelsNotNote
-		}
-	}
-	if capped > 0 && res.Ceiling != capped {
-		sh.distrustCeiling()
-	}
-	more := res.More
-	if old {
-		more = 0
-	}
-	local := sh.localRoom(ctx)
-	if !short {
-		fullIDs(res.Entries)
-	}
-	out := localapi.ToolInboxOf(res.Entries, len(res.Waiting), more, levels, local)
+	out := localapi.ToolInboxOf(res.Entries, len(res.Waiting), res.More, levels, sh.localRoom(ctx))
 	out.Waited = in.WaitSeconds > 0 && len(res.Entries) == 0
+	out.Confirmed = confirmed
 	var page []localapi.SeenEntry
 	for _, e := range res.Entries {
 		page = append(page, localapi.SeenEntry{Key: e.Key, Version: e.Version})
 	}
-	if len(page) > 0 && res.SeenToken {
+	if len(page) > 0 {
 		// Held until the model passes the token back (D76): a result the
 		// harness cuts, sets aside or drops is not confirmed, and its
-		// messages come again. The daemon said it measured this page
-		// with a token, so the token never takes it over its budget.
+		// messages come again. The daemon measured this page with a
+		// token, so the token never takes it over its budget.
 		again := sh.offeredBefore(page)
 		out.Seen = sh.hold(page)
 		switch {
@@ -1300,31 +1151,6 @@ func (sh *shim) read(ctx context.Context, in inboxIn, levels []localapi.RoomLeve
 		case again > 0:
 			note = fmt.Sprintf(againNote, again)
 		}
-	} else if len(page) > 0 {
-		// A daemon whose answer does not say it measured the token
-		// (before inbox_seen): confirmed as it is returned, as before D76.
-		seen := localapi.SeenReq{Agent: agent, Entries: page}
-		confirmed := 0
-		var sr localapi.SeenResp
-		if err := sh.c.Call(ctx, "seen", seen, &sr); err != nil {
-			slog.Warn("marking messages seen failed", "err", err)
-		} else {
-			for _, r := range sr.Results {
-				if r.OK {
-					confirmed++
-				}
-			}
-			out.MarkedSeen = confirmed == len(res.Entries)
-		}
-		if !old {
-			// What it returned but could not mark seen stays unread too:
-			// more counts every entry this call leaves unread.
-			out.More += len(res.Entries) - confirmed
-		}
-	}
-	if old {
-		out.Note = oldDaemonNote // the daemon bounded nothing
-		return jsonOut(out)
 	}
 	if note == "" && unknown {
 		note = unknownSeenNote
@@ -1367,11 +1193,6 @@ func (sh *shim) peek(ctx context.Context, room string, levels []localapi.RoomLev
 		labels[c.Room] = r.Label
 		out.Unread += c.Count
 		out.Rooms = append(out.Rooms, peekRoom{r, c.Count})
-	}
-	if !sh.shortDaemon(ctx) {
-		for i := range u.First {
-			u.First[i].IDsFull = true
-		}
 	}
 	out.First = append(out.First, peekLines(u.First, labels)...)
 	return jsonOut(out)
@@ -1449,23 +1270,23 @@ func (sh *shim) offeredBefore(page []localapi.SeenEntry) int {
 // not confirm (a version changed since, a room set aside) stays unread
 // and comes again. When the confirmation fails the page is kept, so that
 // the token can be passed again, and the error is returned.
-func (sh *shim) confirm(ctx context.Context, tok string) (known bool, err error) {
+func (sh *shim) confirm(ctx context.Context, tok string) (n int, known bool, err error) {
 	sh.pendMu.Lock()
 	page, ok := sh.pending[tok]
 	sh.pendMu.Unlock()
 	if !ok {
-		return false, nil
+		return 0, false, nil
 	}
 	err = sh.call(ctx, func(agent string) error {
 		return sh.c.Call(ctx, "seen", localapi.SeenReq{Agent: agent, Entries: page}, nil)
 	})
 	if err != nil {
 		slog.Warn("marking messages seen failed", "err", err)
-		return true, err
+		return 0, true, err
 	}
 	sh.pendMu.Lock()
 	defer sh.pendMu.Unlock()
 	delete(sh.pending, tok)
 	sh.order = slices.DeleteFunc(sh.order, func(t string) bool { return t == tok })
-	return true, nil
+	return len(page), true, nil
 }

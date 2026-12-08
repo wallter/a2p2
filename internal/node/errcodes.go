@@ -51,6 +51,10 @@ const (
 	// ErrorShortUnpinned: this machine does not know the key of the
 	// machine a short code was to be resolved at; use a long invite.
 	ErrorShortUnpinned = "short_unpinned"
+	// ErrorVersion: the daemon and the program calling it speak different
+	// versions of the local API (D91); stopping the daemon lets the newer
+	// binary start one.
+	ErrorVersion = "version_mismatch"
 )
 
 // errorRetryable is every code with whether the same call may succeed if
@@ -72,12 +76,13 @@ var errorRetryable = map[string]bool{
 	ErrorShortNoCode:      false,
 	ErrorShortUnsupported: false,
 	ErrorShortUnpinned:    false,
+	ErrorVersion:          false,
 }
 
 // ErrorCodes lists every code, in the order above.
 var ErrorCodes = []string{ErrorInvalid, ErrorNotFound, ErrorNotAllowed, ErrorNotShown, ErrorAlreadyDone,
 	ErrorNotRegistered, ErrorTooLarge, ErrorNetworkingOff, ErrorNotCaughtUp, ErrorTermsChanged, ErrorRateLimited, ErrorUnavailable,
-	ErrorInternal, ErrorShortNoCode, ErrorShortUnsupported, ErrorShortUnpinned}
+	ErrorInternal, ErrorShortNoCode, ErrorShortUnsupported, ErrorShortUnpinned, ErrorVersion}
 
 // Retryable reports whether repeating a call refused with code may succeed
 // without changing it. An unknown code is not retryable.

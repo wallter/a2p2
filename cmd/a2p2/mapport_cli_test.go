@@ -16,7 +16,7 @@ import (
 func statusWith(n localapi.Network) func(http.Handler) http.Handler {
 	return func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/v1/status" {
+			if r.URL.Path == "/v2/status" {
 				_ = json.NewEncoder(w).Encode(localapi.Status{Network: n})
 				return
 			}
@@ -70,7 +70,7 @@ func TestNetOnWithoutAnAddressIgnoresAConfigListen(t *testing.T) {
 	var got localapi.NetReq
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/v1/net" {
+			if r.URL.Path == "/v2/net" {
 				_ = json.NewDecoder(r.Body).Decode(&got)
 				http.Error(w, `{"error":"stop here"}`, http.StatusBadRequest)
 				return

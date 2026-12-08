@@ -55,13 +55,10 @@ func TestAHomeBelowVersion18IsRefused(t *testing.T) {
 	}
 }
 
-// TestAFreshHomeIsAtTheBaselineAndReopens: a new database is made in one
-// step at the baseline version, with no step after it, and opening it again
-// changes nothing (D89).
+// TestAFreshHomeIsAtTheBaselineAndReopens: a new database is made from
+// the baseline and the steps after it, at the latest version, and opening
+// it again changes nothing (D89).
 func TestAFreshHomeIsAtTheBaselineAndReopens(t *testing.T) {
-	if len(migrations) != 0 {
-		t.Skip("steps after the baseline exist; TestBaselineEqualsAShippedHome covers version 18")
-	}
 	path := filepath.Join(t.TempDir(), "a2p2.db")
 	for i := 0; i < 2; i++ {
 		s, err := Open(path)
@@ -74,7 +71,7 @@ func TestAFreshHomeIsAtTheBaselineAndReopens(t *testing.T) {
 		if err := s.Close(); err != nil {
 			t.Fatal(err)
 		}
-		if v != baselineVersion || app != appID {
+		if v != baselineVersion+len(migrations) || app != appID {
 			t.Fatalf("open %d: version %d, application id %d", i, v, app)
 		}
 	}

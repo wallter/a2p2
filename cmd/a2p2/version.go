@@ -1,8 +1,15 @@
 package main
 
-import "runtime/debug"
+import (
+	"runtime/debug"
 
-func init() { version = resolveVersion(version, debug.ReadBuildInfo) }
+	"github.com/wallter/a2p2/internal/localapi"
+)
+
+func init() {
+	version = resolveVersion(version, debug.ReadBuildInfo)
+	localapi.Program = version // named when a daemon of another API refuses (D91)
+}
 
 // resolveVersion keeps a version given by -ldflags. Without one (a plain
 // `go install github.com/wallter/a2p2/cmd/a2p2@v1.2.3` or `go build`), it
