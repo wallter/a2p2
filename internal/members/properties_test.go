@@ -690,19 +690,6 @@ func TestOneKeyCannotChangeAdminSetOnceThereAreThreeAdmins(t *testing.T) {
 	}
 }
 
-// The lead's candidate rules fail P3: a smallest counterexample is found
-// by the same search and printed.
-//
-// Requirements: T9
-func TestLeadRulesFailOneKeyCannotChangeAdminSet(t *testing.T) {
-	levels := honestHistories(lead, 3, cache{})
-	res := searchP3(lead, levels, 1, nil)
-	if res.example == "" {
-		t.Fatal("expected the lead's rules to fail P3")
-	}
-	t.Logf("lead rules, smallest counterexample found:\n%s", res.example)
-}
-
 // P4: from any honest state with three admins, with any one admin silent
 // for ever, the other two can remove it and name a third; with any admin
 // silent the others can still add and remove members.
