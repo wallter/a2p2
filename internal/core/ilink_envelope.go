@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"io"
+	"math"
 )
 
 // The envelope (PROTOCOL 11.3), exactly these bytes with no whitespace
@@ -64,7 +65,7 @@ func readObject(r *bufio.Reader, max int, over error) ([]byte, error) {
 	depth := 0
 	inStr, esc := false, false
 	for {
-		if len(buf) == max {
+		if len(buf) >= max {
 			return nil, over
 		}
 		c, err := readByte(r)
@@ -150,8 +151,8 @@ func ReadILinkHead(r *bufio.Reader) (ILinkHead, error) {
 // exact octets and their ILinkHash; BODY's shape is the caller's to check,
 // after comparing the hash with `h`.
 func ReadILinkJSONBody(r *bufio.Reader, max int64) (body []byte, sum string, err error) {
-	if max < 0 {
-		return nil, "", ErrILinkTooLarge
+	if max < 0 || max > math.MaxInt64-2 {
+		return nil, "", ilinkBad("body limit")
 	}
 	b, err := io.ReadAll(io.LimitReader(r, max+2))
 	if err != nil {
@@ -185,15 +186,17 @@ func ReadILinkFileParams(r *bufio.Reader) (params []byte, sum string, err error)
 }
 
 // ReadILinkChunk reads CHUNK, the rest of a file message after
-// ReadILinkFileParams: 0 to ILinkChunkMax bytes (0 when the message carries
-// none), consuming at most ILinkChunkMax+1. The caller compares the length
-// with `cl` (absent: 0) and the hash with `ch`.
-func ReadILinkChunk(r *bufio.Reader) (chunk []byte, sum string, err error) {
-	chunk, err = io.ReadAll(io.LimitReader(r, ILinkChunkMax+1))
+// ReadILinkFileParams: at most limit bytes, limit being the signed `cl` (0 when
+// the message carries no chunk), clamped to 0..ILinkChunkMax. It consumes
+// at most limit+1 bytes, so a chunk past `cl` costs one byte to find. The
+// caller still compares the length with `cl` and the hash with `ch`.
+func ReadILinkChunk(r *bufio.Reader, limit int64) (chunk []byte, sum string, err error) {
+	limit = min(max(limit, 0), ILinkChunkMax)
+	chunk, err = io.ReadAll(io.LimitReader(r, limit+1))
 	if err != nil {
 		return nil, "", err
 	}
-	if len(chunk) > ILinkChunkMax {
+	if int64(len(chunk)) > limit {
 		return nil, "", ErrILinkTooLarge
 	}
 	return chunk, ILinkHash(chunk), nil
@@ -203,7 +206,7 @@ func ReadILinkChunk(r *bufio.Reader) (chunk []byte, sum string, err error) {
 // octets as given and SIG as Base64 (empty when sig is nil, for a hello
 // request only).
 func WriteILinkHead(w io.Writer, auth, sig []byte) error {
-	if len(auth) == 0 || len(auth) > ILinkAuthMax || auth[0] != '{' {
+	if len(auth) < 2 || len(auth) > ILinkAuthMax || auth[0] != '{' || auth[len(auth)-1] != '}' {
 		return ilinkBad("auth")
 	}
 	if sig != nil && len(sig) != SignatureSize {
@@ -224,6 +227,9 @@ func WriteILinkHead(w io.Writer, auth, sig []byte) error {
 func WriteILinkEnvelope(w io.Writer, auth, sig, body, chunk []byte) error {
 	if len(chunk) > ILinkChunkMax {
 		return ErrILinkTooLarge
+	}
+	if len(body) == 0 {
+		return ilinkBad("empty body")
 	}
 	if err := WriteILinkHead(w, auth, sig); err != nil {
 		return err

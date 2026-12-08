@@ -205,9 +205,16 @@ func (a ILinkFileAnswer) Encode(op string, st int) ([]byte, error) {
 	if !ok {
 		return nil, ilinkBad("status")
 	}
-	if len(required) == 2 { // total and offset
-		w.int("total", a.Total)
+	if !utf8.ValidString(a.Detail) {
+		return nil, ilinkBad("bad detail")
+	}
+	// Total and a non-zero Offset are written whatever the status, so
+	// that the parse below refuses them where they are forbidden.
+	w.int("total", a.Total)
+	if len(required) == 2 { // total and offset: offset 0 is written too
 		w.zeroInt("offset", a.Offset)
+	} else {
+		w.int("offset", a.Offset)
 	}
 	w.int("have", a.Have)
 	w.str("state", a.State)
@@ -276,6 +283,8 @@ func CheckILinkFileRequest(a ILinkRequestAuth, p ILinkFileParams) error {
 	switch {
 	case a.Route != ILinkFile:
 		return ilinkBad("not a file request")
+	case p.Op != ILinkGet && p.Op != ILinkPut:
+		return ilinkBad("bad op")
 	case p.Op == ILinkPut && (a.ChunkLen == 0 || a.ChunkHash == ""):
 		return ilinkBad("missing ch")
 	case p.Op != ILinkPut && chunk:
@@ -295,9 +304,12 @@ func CheckILinkFileRequest(a ILinkRequestAuth, p ILinkFileParams) error {
 func CheckILinkFileAnswer(op string, a ILinkResponseAuth, ans ILinkFileAnswer) error {
 	chunk := a.ChunkLen != 0 || a.ChunkHash != ""
 	get := op == ILinkGet && (a.Status == 200 || a.Status == 206)
+	_, _, known := fileAnswerFields(op, a.Status)
 	switch {
 	case a.Route != ILinkFile:
 		return ilinkBad("not a file answer")
+	case op != ILinkGet && op != ILinkPut, !known:
+		return ilinkBad("bad op or status")
 	case get && (a.ChunkLen == 0 || a.ChunkHash == ""):
 		return ilinkBad("missing ch")
 	case !get && chunk:
