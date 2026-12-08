@@ -44,7 +44,7 @@ Most testing is local, on purpose: it keeps the hosted CI small.
 | Gate | Where | What |
 |---|---|---|
 | `make check` | locally, before every push | fmt, vet, the Windows build gate, licences, the requirement register, the recipes check, the race tests, the launcher's tests, all at the same time; the slow test packages run as shards ([TESTING.md](TESTING.md#how-make-test-runs)) |
-| `make prerelease` | locally, before every tag | `make check`, `make lint`, `make vuln`, the same tests on Linux in a container (`make check-linux`), and one `make chaos` run at its default length (real daemons killed and partitioned in containers; a shorter run is reported inconclusive), all at the same time, each to its own log in `.prerelease/`. When every step passed on a clean tree it writes `.prerelease/stamp` with the commit and the time |
+| `make prerelease` | locally, before every tag | `make check`, `make lint`, `make vuln`, the same tests on Linux in a container (`make check-linux`), and two chaos runs at their default length: the mesh (`make chaos`) and the hub deployment (`make chaos TOPOLOGY=hub`: one listening hub, laptops that only dial out), real daemons killed and partitioned in containers. All run at the same time, each to its own log in `.prerelease/` and each within a wall-time budget past which it is stopped and fails ([TESTING.md](TESTING.md#the-release-run) says what each proves and costs). When every step passed on a clean tree it writes `.prerelease/stamp` with the commit and the time |
 | `make e2e-local`, `make e2e HARNESS=...` | locally, by hand, before a minor release | real harnesses; these spend model tokens or need local models |
 | CI on GitHub | pull requests that touch code, and on request | one Linux job: `make check` (two shards on the two-core runner) and `make lint`. A run by hand chooses with `what`: `linux` (the default), `windows` or `all`; the Windows job runs `go build`, `go vet` and `go test` on `windows-latest` without the deep `internal/node` schedules, with full output only for a failing package and every skipped test listed |
 | Release workflow on GitHub | a pushed `v*` tag | A build job with a read-only token: `go vet`, the changelog section exists, build, the binary reports the tag. Then a publish job that holds the write scopes and runs no repository code: the files match `SHA256SUMS`, attest, publish. It does not repeat the tests: they ran in `make prerelease` on the same commit, and `make tag` refuses a commit without that stamp |
@@ -64,7 +64,7 @@ publish that commit untested. Do not tag by hand.
    compare links at the bottom, commit and push.
 2. For a minor release, or when a harness changed: run the real-harness
    checks by hand and record the versions in [HARNESSES.md](HARNESSES.md).
-3. `make prerelease` (about four minutes, most of it the chaos run). Fix
+3. `make prerelease` (PRERELEASE_TIME, most of it the Linux tests and the hub chaos run). Fix
    what it finds and run it again; a release does not go out on a failure
    or on an inconclusive chaos run. The log of each step is in
    `.prerelease/`.
