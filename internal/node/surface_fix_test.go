@@ -143,7 +143,7 @@ func TestNetworkingOffDialsNothingAndOutboundDials(t *testing.T) {
 	if _, err := o.s.CreateRoom(ctx, "mine"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := o.s.Invite(ctx, "mine", "member", false); !isUser(err) || !strings.Contains(err.Error(), "networking is outbound") {
+	if _, err := o.s.Invite(ctx, "mine", "member", false); !isUser(err) || !strings.Contains(err.Error(), "only dials out") {
 		t.Fatalf("invite without a listener: %v", err)
 	}
 }
@@ -353,5 +353,59 @@ func TestQuestionsForThePersonAreListedUntilAnsweredWhateverTheBacklog(t *testin
 	}
 	if got := ids(); len(got) != 1 || got[0] != q2.ID {
 		t.Fatalf("after answering: %v", got)
+	}
+}
+
+// An outbound-only machine cannot be reached, so it cannot issue an
+// invite; the refusal keeps its code and names the way out.
+func TestAnOutboundOnlyMachineCannotInviteAndIsToldToUseTheHub(t *testing.T) {
+	ctx := context.Background()
+	o := newSurfKey(t, 4, Network{State: NetworkOutbound}, &recordingJoins{}, nil)
+	if _, err := o.s.CreateRoom(ctx, "mine"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := o.s.Invite(ctx, "mine", "member", false)
+	var ue *UserError
+	if !errors.As(err, &ue) || ue.Code != ErrorNetworkingOff || ue.Msg != InviteOutboundText {
+		t.Fatalf("invite from an outbound-only machine: %#v", err)
+	}
+	if !strings.Contains(ue.Msg, "issue the invite from a member that listens") {
+		t.Fatal(ue.Msg)
+	}
+	// Off is a different case: the person is told to turn the listener on.
+	off := newSurfKey(t, 5, Network{State: NetworkOff}, &recordingJoins{}, nil)
+	if _, err := off.s.CreateRoom(ctx, "mine"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := off.s.Invite(ctx, "mine", "member", false); err == nil || strings.Contains(err.Error(), "only dials out") {
+		t.Fatalf("invite with networking off: %v", err)
+	}
+}
+
+func TestARoomCreatedOnAnOutboundOnlyMachineSaysNoOneCanJoinYet(t *testing.T) {
+	ctx := context.Background()
+	o := newSurfKey(t, 6, Network{State: NetworkOutbound}, &recordingJoins{}, nil)
+	info, err := o.s.CreateRoom(ctx, "mine")
+	if err != nil || info.Note != RoomOutboundNote {
+		t.Fatalf("outbound-only: %q %v", info.Note, err)
+	}
+	l := newSurfKey(t, 7, Network{State: NetworkOn, Listen: "127.0.0.1:7423"}, nil, []string{"127.0.0.1:7423"})
+	if info, err := l.s.CreateRoom(ctx, "mine"); err != nil || info.Note != "" {
+		t.Fatalf("listening: %q %v", info.Note, err)
+	}
+}
+
+// A listener that failed to bind leaves the machine dialling out only, so
+// the same guidance applies though the decision says on.
+func TestAnInviteAndANewRoomOnAMachineWhoseListenerFailedGetTheOutboundGuidance(t *testing.T) {
+	ctx := context.Background()
+	o := newSurfKey(t, 8, Network{State: NetworkOn, Listen: "127.0.0.1:7423"}, &recordingJoins{}, nil)
+	o.s.fault = func() string { return "address in use" }
+	info, err := o.s.CreateRoom(ctx, "mine")
+	if err != nil || info.Note != RoomOutboundNote {
+		t.Fatalf("create: %q %v", info.Note, err)
+	}
+	if _, err := o.s.Invite(ctx, "mine", "member", false); err == nil || err.Error() != InviteOutboundText {
+		t.Fatalf("invite: %v", err)
 	}
 }

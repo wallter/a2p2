@@ -37,6 +37,9 @@ func newDaemonForCLIWith(t *testing.T, wrap func(http.Handler) http.Handler) *da
 	return newDaemonForCLIInfo(t, wrap, localapi.Info{Version: "t"})
 }
 
+// cliTestNetwork is the networking state the next test daemon applies.
+var cliTestNetwork node.Network
+
 // newDaemonForCLIInfo is newDaemonForCLIWith whose local API reports info.
 func newDaemonForCLIInfo(t *testing.T, wrap func(http.Handler) http.Handler, info localapi.Info) *daemonForCLI {
 	t.Helper()
@@ -54,7 +57,7 @@ func newDaemonForCLIInfo(t *testing.T, wrap func(http.Handler) http.Handler, inf
 	if err := node.NewFiles(rooms, nil, node.FilesOpts{}).Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	s, err := node.OpenSurface(ctx, m, rooms, node.SurfaceOpts{Name: "m"})
+	s, err := node.OpenSurface(ctx, m, rooms, node.SurfaceOpts{Name: "m", Network: cliTestNetwork})
 	if err != nil {
 		t.Fatal(err)
 	}

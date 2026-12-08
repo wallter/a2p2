@@ -285,6 +285,21 @@ func (s *Surface) roomOf(ctx context.Context, id string) (string, error) {
 	return found, err
 }
 
+// dialsOnly: this machine listens on nothing, by choice (outbound) or
+// because the listener it asked for failed (on, with a fault).
+func (s *Surface) dialsOnly() bool {
+	return s.net.State == NetworkOutbound || s.net.State == NetworkOn && s.fault() != ""
+}
+
+// InviteOutboundText is the refusal of an invite on a machine that only
+// dials out, and the way out of it.
+const InviteOutboundText = "this machine only dials out, so no one can reach it to join; issue the invite from a member " +
+	"that listens and is an admin of the room, such as an always-on member everyone can reach, and approve the join there"
+
+// RoomOutboundNote is said beside a room created on a machine that only
+// dials out.
+const RoomOutboundNote = "nobody can join this room until a member that listens is in it, or until this machine listens"
+
 // CreateRoom creates a room with this machine as its only member and admin.
 func (s *Surface) CreateRoom(ctx context.Context, label string) (RoomInfo, error) {
 	if !core.ValidLabel(label) {
@@ -299,6 +314,9 @@ func (s *Surface) CreateRoom(ctx context.Context, label string) (RoomInfo, error
 	}
 	info, err := s.r.Info(ctx, id)
 	s.named(ctx, []RoomInfo{info})
+	if s.dialsOnly() {
+		info.Note = RoomOutboundNote
+	}
 	return info, err
 }
 
@@ -339,6 +357,9 @@ func (s *Surface) Invite(ctx context.Context, room, role string, history bool) (
 	if len(addrs) == 0 && len(s.links) > 0 {
 		return Invitation{}, codedErr(ErrorNetworkingOff, "this machine advertises only an https:// link address, and an invite needs at least one host:port address "+
 			"until joining over the link is supported; a joiner dials only host:port addresses")
+	}
+	if len(addrs) == 0 && s.dialsOnly() {
+		return Invitation{}, codedErr(ErrorNetworkingOff, InviteOutboundText)
 	}
 	if len(addrs) == 0 {
 		return Invitation{}, codedErr(ErrorNetworkingOff, "networking is %s here, so no machine could reach this one to join; "+

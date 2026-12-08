@@ -215,7 +215,7 @@ func printNetCheck(nc node.NetCheck) {
 	case nc.State == node.NetworkOn:
 		fmt.Printf("network    on, but not listening: %s\n", esc(nc.Fault))
 	case nc.State == node.NetworkOutbound:
-		fmt.Println("network    outbound only, listening on nothing")
+		fmt.Println("network    outbound only, listening on nothing; invite and approve joins from an admin that listens")
 	default:
 		fmt.Println("network    off: nothing was tried")
 	}

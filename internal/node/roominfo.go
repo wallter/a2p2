@@ -52,17 +52,19 @@ type RoomInfo struct {
 	// member for MaybeRemovedAfter (a display rule; nothing is left or
 	// deleted).
 	MayBeRemoved bool
-	ID           string
-	Label        string
-	CreateID     string
-	Gen          int64
-	Members      []MemberInfo
-	Admins       []string
-	Pending      []LogChange // waiting for a matching entry from another admin [M4]
-	NoEffect     []LogChange // with reasons (A4)
-	Forks        []ForkInfo
-	Limits       []string
-	Requests     []store.Request // waiting for this machine's person
+	// Note is a one-line remark for the person who just created the room.
+	Note     string
+	ID       string
+	Label    string
+	CreateID string
+	Gen      int64
+	Members  []MemberInfo
+	Admins   []string
+	Pending  []LogChange // waiting for a matching entry from another admin [M4]
+	NoEffect []LogChange // with reasons (A4)
+	Forks    []ForkInfo
+	Limits   []string
+	Requests []store.Request // waiting for this machine's person
 }
 
 // Limits stated for a room's shape (REQUIREMENTS section 6).
