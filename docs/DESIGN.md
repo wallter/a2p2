@@ -848,6 +848,18 @@ it (while among this machine's newest 10000 messages)" (the CLI, on
 stderr; the MCP result's `note` says the same), as the rule above holds; of
 other machines' agents it says nothing, since this machine cannot know
 them, and the list shows a local agent only what `peers` already lists.
+The MCP result's `note` for a send says "Other machines fetch it." only when
+another machine is a member of the room; where this machine is the only
+member (the local room, or a room nobody has joined) it says "Stored on this
+machine; no other machine is in this room yet." (`TestASendSaysWhenThisMachineIsTheOnlyMemberOfTheRoom`,
+`TestTheSendNoteDoesNotSayOtherMachinesFetchItInAOneMachineRoom`).
+A call that waits (`inbox`, `alerts`, `fetch`, and the rest) which the daemon
+stopping or restarting cuts short is answered 503 `unavailable` ("the a2p2
+daemon stopped while waiting; run the command again"), never as an internal
+error (`TestAWaitCutShortByTheDaemonStoppingSaysSoAndCanBeRepeated`). A flag a
+command does not have is answered by one line naming it and pointing to
+`a2p2 NAME -h`, not by Go's list of every flag
+(`TestAnUnknownFlagIsAnsweredInOneLineNamingIt`).
 An agent registered before this rule existed keeps its cursors as they
 were.
 

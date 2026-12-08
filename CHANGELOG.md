@@ -95,6 +95,18 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **A wait cut short by the daemon stopping says so.** `a2p2 inbox --wait`
+  (and `alerts`, and the MCP tools) used to print "internal error: context
+  canceled" when the daemon stopped or restarted. They now say "the a2p2
+  daemon stopped while waiting; run the command again", with the code
+  `unavailable`, which is retryable.
+- **A send in a room with no other machine no longer says "Other machines
+  fetch it."** The MCP result's note says the message is stored on this
+  machine and that no other machine is in the room yet. With another
+  machine in the room it reads as before.
+- **A wrong flag gets one line.** `a2p2 history --limit 5` used to print
+  Go's list of every flag. Every command now says `unknown flag -limit;
+  a2p2 history -h lists its flags`. `-h` still lists them.
 - **The unread notice no longer shows another session's count when two
   sessions of one harness share a directory** (issue 9). The hook sends
   `A2P2_NAME` when the harness's environment has it, and the daemon finds

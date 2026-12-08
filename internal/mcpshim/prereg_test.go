@@ -64,3 +64,16 @@ func TestTheLargestSendResultWithTheNotRegisteredNoteStaysSmall(t *testing.T) {
 		t.Fatalf("send result of %d bytes", len(out))
 	}
 }
+
+// The send note: "Other machines fetch it." unless this machine is the
+// room's only member, where it says the message stays here.
+func TestTheSendNoteDoesNotSayOtherMachinesFetchItInAOneMachineRoom(t *testing.T) {
+	id := strings.Repeat("a", 32)
+	if s := sentOf(localapi.SendResp{ID: id, Room: "r_x"}, ""); s.Note != "Other machines fetch it." {
+		t.Fatalf("note %q", s.Note)
+	}
+	s := sentOf(localapi.SendResp{ID: id, Room: "r_x", OnlyMachine: true}, "")
+	if s.Note != "Stored on this machine; no other machine is in this room yet." {
+		t.Fatalf("note %q", s.Note)
+	}
+}

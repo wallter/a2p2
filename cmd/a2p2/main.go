@@ -202,10 +202,45 @@ type cmd struct {
 	person *bool
 	home   string
 	cl     *localapi.Client
+	flags  flagSink
+}
+
+// flagSink keeps what the flag package says about a bad flag, so that the
+// command can answer in one line instead of Go's dump of every flag.
+type flagSink struct{ msg string }
+
+func (k *flagSink) Write(p []byte) (int, error) {
+	if k.msg == "" {
+		k.msg, _, _ = strings.Cut(strings.TrimSpace(string(p)), "\n")
+	}
+	return len(p), nil
+}
+
+// flagError is a usage error that is its own one line.
+type flagError string
+
+func (e flagError) Error() string        { return string(e) }
+func (e flagError) Is(target error) bool { return target == errUsage }
+
+// flagLine is the one line for a flag error: the unknown flag or the bad
+// value, then where the flags are listed.
+func flagLine(name, msg string) string {
+	if f, ok := strings.CutPrefix(msg, "flag provided but not defined: "); ok {
+		msg = "unknown flag " + f
+	}
+	return msg + "; a2p2 " + name + " -h lists its flags"
 }
 
 func newCmd(ctx context.Context, name string) *cmd {
 	c := &cmd{ctx: ctx, fs: flag.NewFlagSet(name, flag.ContinueOnError), home: daemon.Home()}
+	c.fs.SetOutput(&c.flags)
+	c.fs.Usage = func() { // only -h reaches here without a message to give
+		if c.flags.msg == "" {
+			c.fs.SetOutput(os.Stderr)
+			fmt.Fprintf(os.Stderr, "Usage of %s:\n", name)
+			c.fs.PrintDefaults()
+		}
+	}
 	c.json = c.fs.Bool("json", false, "print JSON")
 	c.as = c.fs.String("as", "", "act as this agent label instead of the person")
 	c.person = c.fs.Bool("person", false, "act as the person without a terminal or in an agent's shell; status counts it")
@@ -269,6 +304,9 @@ func ask(prompt string) string {
 func run(ctx context.Context, name string, args []string) (err error) {
 	c := newCmd(ctx, name)
 	defer func() {
+		if errors.Is(err, errUsage) && c.flags.msg != "" {
+			err = flagError(flagLine(name, c.flags.msg))
+		}
 		var apiErr *localapi.Error
 		if !*c.json && errors.As(err, &apiErr) && apiErr.User {
 			err = cliError(apiErr)

@@ -492,6 +492,9 @@ type Sent struct {
 	Already bool
 	// Label is the room's label (filled in by Surface).
 	Label string
+	// OnlyMachine: this machine is the room's only member now, so no other
+	// machine will fetch what was written (filled in by Surface).
+	OnlyMachine bool
 	// ToOmitted is how many thread participants a reply to the thread
 	// left out at the addressee limit (Surface, SendInput.Thread).
 	ToOmitted int

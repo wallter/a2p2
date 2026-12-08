@@ -321,3 +321,20 @@ func TestReplyIsNotACommandButTheErrorPointsAtSendReplyTo(t *testing.T) {
 		t.Fatalf("a2p2 nosuchcommand: %v", err)
 	}
 }
+
+// A flag a command does not have, or a bad value, is answered in one line
+// that names it and says where the flags are listed, not with Go's dump of
+// every flag; -h still lists them.
+func TestAnUnknownFlagIsAnsweredInOneLineNamingIt(t *testing.T) {
+	for _, name := range []string{"history", "send", "status", "room", "ack", "install"} {
+		err := run(context.Background(), name, []string{"--limit", "5"})
+		want := "unknown flag -limit; a2p2 " + name + " -h lists its flags"
+		if err == nil || !errors.Is(err, errUsage) || errorText(err) != want {
+			t.Errorf("%s --limit 5: %v, want %q", name, err, want)
+		}
+	}
+	err := run(context.Background(), "history", []string{"-n", "many"})
+	if err == nil || !strings.HasPrefix(errorText(err), "invalid value \"many\" for flag -n") || strings.Contains(errorText(err), "\n") {
+		t.Errorf("bad value: %v", err)
+	}
+}

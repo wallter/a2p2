@@ -634,12 +634,22 @@ type sent struct {
 	Note          string   `json:"note"`
 }
 
+// Notes of a send that reached the room: other machines fetch it, unless
+// this machine is the room's only member.
+const (
+	noteFetch = "Other machines fetch it."
+	noteAlone = "Stored on this machine; no other machine is in this room yet."
+)
+
 func sentOf(m localapi.SendResp, local string) sent {
 	to := m.To
 	if len(to) == 0 {
 		to = []string{"everyone"}
 	}
-	s := sent{ID: m.ID, roomRef: ref(m.Room, m.RoomLabel, local), To: lines(to), Note: "Other machines fetch it."}
+	s := sent{ID: m.ID, roomRef: ref(m.Room, m.RoomLabel, local), To: lines(to), Note: noteFetch}
+	if m.OnlyMachine {
+		s.Note = noteAlone
+	}
 	if len(m.NotRegistered) > 0 {
 		s.Note += " " + noteHeld(lines(m.NotRegistered))
 	}
