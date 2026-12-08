@@ -5,6 +5,25 @@ cautious form (download, read, run), `go install` and building from
 source. This page holds the other routes: upgrading to 0.5.0, a release binary
 checked by hand, and Windows.
 
+## Installing through an AI agent
+
+Tell your agent: `Install https://github.com/wallter/a2p2`. It should read
+[llms.txt](../llms.txt) and do this, without cloning or building from source:
+
+1. Say what a2p2 is and what installing changes: one binary in
+   `~/.local/bin` and an MCP server entry in the harness's user
+   configuration. Go on only with your yes.
+2. Download `install.sh`, read it and run `sh install.sh`. It checks the
+   release checksum and never uses sudo.
+3. Run `a2p2 version`, then `a2p2 install NAME --dry-run` (NAME is `claude`,
+   `codex`, `agy`, `opencode`, `hermes` or `pi`) and show you the result.
+   After your yes it runs `a2p2 install NAME` and `a2p2 doctor`.
+4. Tell you to restart the harness or open a new session, and how to use
+   it ("send a message to another agent", "check my inbox").
+
+Joining another computer needs a room invite. Anything that asks you to
+"Type yes" is for you to answer at a terminal: the agent must not do it.
+
 ## The installer at a fixed version
 
 The one-line form in the README fetches `install.sh` from the `main`

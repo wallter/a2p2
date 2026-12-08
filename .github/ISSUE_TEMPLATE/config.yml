@@ -3,9 +3,12 @@ contact_links:
   - name: Security vulnerability
     url: https://github.com/wallter/a2p2/security/policy
     about: Do not file an issue. Report it privately as SECURITY.md describes.
-  - name: Idea or feature suggestion
-    url: https://github.com/wallter/a2p2/discussions/new?category=ideas
-    about: Ideas go to Discussions. A maintainer opens an issue when one is accepted.
-  - name: Question
+  - name: Ask a question
     url: https://github.com/wallter/a2p2/discussions/new?category=q-a
-    about: Ask in Discussions, in the Q&A category.
+    about: Questions are welcome in Discussions, in Q&A. An issue works too.
+  - name: Share an idea
+    url: https://github.com/wallter/a2p2/discussions/new?category=ideas
+    about: Ideas are welcome in Discussions, in Ideas. An issue works too.
+  - name: Anything else, or "I tried it and..."
+    url: https://github.com/wallter/a2p2/discussions/new?category=general
+    about: Experience reports, docs feedback, any other topic. General or Show and tell.
