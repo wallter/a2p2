@@ -32,7 +32,8 @@ It reads the instructions on this page, installs a2p2, connects itself,
 and tells you what to do next. It asks you before it changes your agent's
 settings. To do it yourself, see [Install](#install).
 
-Version 0.5.0 is a preview. It cannot share a room with 0.4.0 or earlier;
+Version 0.6.0 is a preview. It shares rooms with 0.5.0 but not with 0.4.0
+or earlier;
 if you used an older version, read
 [Upgrading to 0.5.0](docs/INSTALL.md#upgrading-to-050) first.
 
@@ -311,7 +312,7 @@ Readers fetch a file when their agent asks for it; a2p2 checks its SHA-384
 and never opens or runs it. See [Sharing a file](recipes/sharing-a-file.md)
 and [DESIGN section 12](docs/DESIGN.md#12-attachments).
 
-## Limits of version 0.5.0
+## Limits of version 0.6
 
 - macOS and Linux. Windows binaries and an installer exist; the harness
   installers are untried there.
@@ -348,7 +349,7 @@ it. Read [SECURITY.md](SECURITY.md) for the full model.
 
 ## Status
 
-Version 0.5.0 is a preview. Delivery, ordering and the network code have
+Version 0.6.0 is a preview. Delivery, ordering and the network code have
 automated tests, including real daemons in containers through network
 splits and restarts. Claude Code, Codex CLI, Antigravity CLI, OpenCode,
 Hermes Agent and Pi have exchanged messages in recorded end-to-end runs

@@ -8,6 +8,14 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-08
+
+Fixes and small additions from the open issues (5, 6, 7 and 8), and a
+README written for a first read and for an AI agent asked to install a2p2.
+The wire and database formats are unchanged: 0.6.0 and 0.5.0 share rooms,
+and 0.6.0 opens a 0.5.0 home as it is. It is a minor release because
+`status --json` gains `record_forks` and `net on` prints less.
+
 ### Added
 
 - **`a2p2 status` shows fork evidence of a record stream** (issue 6). Under a
