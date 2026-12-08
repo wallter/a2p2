@@ -506,6 +506,19 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	if err != nil {
 		return false, err
 	}
+	// The proxy a person named, with its credentials from their file
+	// (D80); never one from this process's environment. A proxy that
+	// cannot be built dials nothing rather than dialling around it.
+	creds, err := readProxyCredentials(r.home, netw.Request)
+	if err != nil {
+		slog.Warn("proxy-credentials not read", "err", err)
+	}
+	proxy, err := proxyDialer(netw, creds)
+	if err != nil {
+		slog.Error("the decision's proxy cannot be used; nothing is dialled", "err", err)
+		r.setFault("the proxy cannot be used: " + err.Error())
+		netw = node.Network{State: node.NetworkOff, Request: netw.Request, At: netw.At}
+	}
 	var peerLn net.Listener
 	if netw.State == node.NetworkOn {
 		// "tcp": an unspecified host gives one socket for IPv4 and IPv6; a
@@ -577,9 +590,13 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	for _, n := range book.SetLinkPeers(r.cfg.LinkPeers) {
 		slog.Warn("link_peers: an entry is not a node id and a link URL; left out", "node", n)
 	}
+	if proxy != nil {
+		book.SetProxied(proxy.Applies)
+	}
 	usable := liveUsable() // unique-local IPv6 only within its own site, on every dial path
 	pulls := peer.NewPullClient(r.id, book)
 	pulls.Usable = usable
+	pulls.Proxy = proxy
 	defer pulls.Close()
 	// Port mapping, when a person asked for it (a2p2 net on --map-port),
 	// and the removal of any an earlier run left (DESIGN 11).
@@ -590,8 +607,31 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		}
 	})
 	adv := &advert{base: addrs}
-	x := node.NewExchange(rooms, pulls, node.ExchangeOpts{Book: book, Addrs: addrs, AddrsNow: adv.now, Links: linkAdv})
-	files := node.NewFiles(rooms, peer.NewFileClient(pulls), node.FilesOpts{})
+	jc := peer.NewJoinClient(r.id)
+	jc.Usable = usable
+	jc.Proxy = proxy
+	// Reachability (PROTOCOL 4.7): the prober tries members' addresses for
+	// a2p2 net check and dials back for members that ask; a run that
+	// listens asks members to dial back to it. A proxy is only for a
+	// machine that connects out only, so the dial-back answerer, which
+	// needs a listener, never uses it.
+	prober := peer.NewProber(r.id)
+	prober.Usable = usable
+	prober.Proxy = proxy
+	// The Chooser sends each call over the pinned link or, under a link
+	// decision, to a link URL a person gave (D81); without one it is the
+	// pinned clients alone. It keeps each peer's reachability for status
+	// and alerts in every mode.
+	var lc *peer.ILinkClient
+	if netw.Link {
+		lc = peer.NewILinkClient(r.id)
+		lc.Proxy = proxy
+		defer lc.Close()
+	}
+	chooser := peer.NewChooser(pulls, peer.NewFileClient(pulls), jc, book,
+		peer.ChooserOpts{Link: lc, LinkOnly: netw.LinkOnly, Prober: prober})
+	x := node.NewExchange(rooms, chooser, node.ExchangeOpts{Book: book, Addrs: addrs, AddrsNow: adv.now, Links: linkAdv})
+	files := node.NewFiles(rooms, chooser, node.FilesOpts{})
 	x.UseFiles(files)
 	if err := files.Start(parent); err != nil {
 		return false, err
@@ -599,14 +639,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	if o.Exchange != nil {
 		o.Exchange(x)
 	}
-	jc := peer.NewJoinClient(r.id)
-	jc.Usable = usable
-	joiner := node.NewJoiner(rooms, jc, node.JoinerOpts{Name: r.cfg.Name, Addrs: addrs})
-	// Reachability (PROTOCOL 4.7): the prober tries members' addresses for
-	// a2p2 net check and dials back for members that ask; a run that
-	// listens asks members to dial back to it.
-	prober := peer.NewProber(r.id)
-	prober.Usable = usable
+	joiner := node.NewJoiner(rooms, chooser, node.JoinerOpts{Name: r.cfg.Name, Addrs: addrs})
 	if peerLn != nil {
 		reach = node.NewReacher(pulls, node.ReachOpts{Members: rooms.OtherMembers, Book: book,
 			Addrs: func() []string { return addrs }, Candidates: func() []string { return mappedAddr(keeper) }})
@@ -616,7 +649,9 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		Addrs: adv.now, Network: netw, NetworkFault: r.getFault, NotMember: x.NotMemberSince,
 		Probe: prober, Reach: reach, Mapping: func() *node.PortMapping { return mappingView(keeper, mapErr) },
 		NotAdvertised: dropped, Links: linkAdv,
-		InviteExtra: func() []string { return mappedAddr(keeper) },
+		InviteExtra:          func() []string { return mappedAddr(keeper) },
+		SaveProxyCredentials: func(id, c string) error { return writeProxyCredentials(r.home, id, c) },
+		ProxyAuth:            proxy != nil && creds != "", Transports: chooser,
 		OnNetwork: func(node.Network) {
 			select {
 			case r.restart <- struct{}{}:
@@ -698,6 +733,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		start(func() { node.NewScheduler(x, node.SchedOpts{}).Run(ctx) })
 		start(func() { resumeJoins(ctx, surf) })
 		start(func() { files.Run(ctx, time.Minute) })
+		start(func() { chooser.Run(ctx) }) // re-probes pinned addresses in fallback
 	}
 	if reach != nil {
 		start(func() { reach.Run(ctx) })

@@ -58,14 +58,14 @@ func TestNetworkingIsOffUntilAPersonsDecisionIsRecorded(t *testing.T) {
 	if n, err := LoadNetwork(ctx, e.st); err != nil || n.State != NetworkOff || n.Request != "" {
 		t.Fatalf("no decision: %+v %v", n, err)
 	}
-	if _, err := e.s.SetNetwork(ctx, Network{State: NetworkOn, Listen: "not an address"}); !isUser(err) {
+	if _, err := e.s.SetNetwork(ctx, Network{State: NetworkOn, Listen: "not an address"}, ""); !isUser(err) {
 		t.Fatalf("bad address: %v", err)
 	}
-	if _, err := e.s.SetNetwork(ctx, Network{State: "sideways"}); !isUser(err) {
+	if _, err := e.s.SetNetwork(ctx, Network{State: "sideways"}, ""); !isUser(err) {
 		t.Fatalf("bad state: %v", err)
 	}
 	for _, want := range []Network{{State: NetworkOn, Listen: "127.0.0.1:7423"}, {State: NetworkOutbound}, {State: NetworkOff}} {
-		got, err := e.s.SetNetwork(ctx, want)
+		got, err := e.s.SetNetwork(ctx, want, "")
 		if err != nil || got.Request == "" {
 			t.Fatalf("set %+v: %+v %v", want, got, err)
 		}

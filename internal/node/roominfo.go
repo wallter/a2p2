@@ -83,7 +83,10 @@ const (
 	// AlertQuestion: a message for this machine's person not yet answered
 	// or dismissed (Surface.Questions).
 	AlertQuestion = "question"
-	// AlertNetwork: networking is on but this machine does not listen.
+	// AlertNetwork: networking is on but this machine does not listen; a
+	// decision changed the proxy or the link in the last 24 hours; a peer
+	// is reached over the link because its pinned addresses fail; or a
+	// peer has gone 10 minutes without a verified answer.
 	AlertNetwork = "network"
 	// AlertRemoved: every other member keeps refusing this machine.
 	AlertRemoved = "removed"
@@ -102,6 +105,8 @@ type Alert struct {
 	Room  string
 	Text  string
 	Since time.Time // zero for a fork: when evidence arrived is not kept
+	// Node is the peer a network alert is about; empty for others.
+	Node string
 }
 
 // Info returns what a person is shown about room.
@@ -326,7 +331,7 @@ func (r *Rooms) wantedText(ctx context.Context, m store.MissingRecord) (bool, er
 // seconding request names the machine as the room records it.
 func requestText(q store.Request, label string, members []MemberInfo) string {
 	if q.Kind == store.RequestNetwork {
-		return "networking " + q.Action + ": " + NetworkText(Network{State: q.Action, Listen: q.Name})
+		return "networking " + q.Action + ": " + NetworkText(networkOf(q))
 	}
 	m := "machine " + Fingerprint(q.Node) + machineNames(q, members)
 	room := "room " + Isolate(EscapeDisplay(label)) + " (" + q.Room + ")"

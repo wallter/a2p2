@@ -11,7 +11,9 @@ import (
 
 // RequestNetwork is the kind of a person's decision on networking: Action
 // is the state chosen (off, outbound or on) and Name the address listened
-// on when on. Such a request belongs to no room and is recorded decided.
+// on when on; Role holds its words and, with the word proxy, Draft the
+// proxy and its NO_PROXY list as JSON, never credentials (D80). Such a
+// request belongs to no room and is recorded decided.
 const RequestNetwork = "network"
 
 // RecordDecision stores q as already decided (approved at q.DecidedAt): a
@@ -19,8 +21,8 @@ const RequestNetwork = "network"
 func (s *Store) RecordDecision(ctx context.Context, q Request) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		_, err := tx.Exec(`INSERT INTO requests (id, kind, action, room, node, name, role, history, seconds, created_at,
-			state, decided_at, admins) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, q.ID, q.Kind, q.Action, q.Room, q.Node, q.Name,
-			q.Role, q.History, q.Seconds, ms(q.Created), RequestApproved, ms(q.DecidedAt), q.Admins)
+			state, decided_at, admins, draft) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, q.ID, q.Kind, q.Action, q.Room, q.Node, q.Name,
+			q.Role, q.History, q.Seconds, ms(q.Created), RequestApproved, ms(q.DecidedAt), q.Admins, q.Draft)
 		return err
 	})
 }
@@ -36,6 +38,26 @@ func (s *Store) LatestDecision(ctx context.Context, kind string) (Request, bool,
 		return Request{}, false, nil
 	}
 	return q, err == nil, err
+}
+
+// RecentDecisions are the approved requests of kind recorded last, the
+// latest first, at most n: in the order LatestDecision uses.
+func (s *Store) RecentDecisions(ctx context.Context, kind string, n int) ([]Request, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+requestCols+` FROM requests
+		WHERE kind = ? AND state = ? ORDER BY rowid DESC LIMIT ?`, kind, RequestApproved, n)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Request
+	for rows.Next() {
+		q, err := scanRequest(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, q)
+	}
+	return out, rows.Err()
 }
 
 // schemaHistory is migration 9: history pages by (created, id) without

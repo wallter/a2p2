@@ -34,11 +34,11 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// The transports a peer can be on.
+// The transports a peer can be on (node's).
 const (
-	TransportPinned   = "pinned"
-	TransportLink     = "link"            // link only, a person's decision
-	TransportFallback = "link (fallback)" // pinned addresses failing
+	TransportPinned   = node.TransportPinned
+	TransportLink     = node.TransportLink
+	TransportFallback = node.TransportFallback
 )
 
 // Re-probing in fallback: one probe per peer this often (±20 %).
@@ -80,6 +80,7 @@ type Chooser struct {
 	book  ChooserBook
 	o     ChooserOpts
 	now   func() time.Time
+	start time.Time // when this Chooser began to watch: unreachable from here at most
 
 	mu    sync.Mutex
 	peers map[string]*reach
@@ -99,12 +100,15 @@ type reach struct {
 	failedAt    time.Time
 	nextProbe   time.Time
 	probed      map[string]time.Time // pinned address: when last probed in fallback
+	// dialable is when the peer was first seen with something to dial,
+	// zero while it has nothing: unreachable is counted from there.
+	dialable time.Time
 }
 
 // NewChooser chooses between pc, fc, jc (pinned) and o.Link, reading the
 // predicate and link URLs from book.
 func NewChooser(pc *PullClient, fc *FileClient, jc *JoinClient, book ChooserBook, o ChooserOpts) *Chooser {
-	return &Chooser{pull: pc, files: fc, joins: jc, book: book, o: o, now: time.Now, peers: map[string]*reach{}}
+	return &Chooser{pull: pc, files: fc, joins: jc, book: book, o: o, now: time.Now, start: time.Now(), peers: map[string]*reach{}}
 }
 
 // route is the transport for peer now, with the link URLs to try and,
@@ -160,37 +164,54 @@ func (c *Chooser) note(ctx context.Context, peer, via string, verified bool, err
 	}
 }
 
-// touch makes sure peer is known, so that the re-probe sees it.
+// touch makes sure peer is known, so that the re-probe sees it; a call
+// to it means it has something to dial from now on, if not before.
 func (c *Chooser) touch(peer string) {
 	c.mu.Lock()
-	c.entry(peer)
+	if r := c.entry(peer); r.dialable.IsZero() {
+		r.dialable = c.now()
+	}
 	c.mu.Unlock()
 }
 
 // PeerTransport is a peer's transport and, separately, its reachability.
-type PeerTransport struct {
-	// Transport is pinned, link or link (fallback).
-	Transport string `json:"transport"`
-	// FallbackSince is when the pinned addresses began to fail, in
-	// fallback (the alert's time).
-	FallbackSince time.Time `json:"fallback_since,omitzero"`
-	// Verified is the last verified success, over VerifiedVia.
-	Verified    time.Time `json:"verified,omitzero"`
-	VerifiedVia string    `json:"verified_via,omitempty"`
-	// Failure is why the last attempt failed, at FailedAt; empty after a
-	// success.
-	Failure  string    `json:"failure,omitempty"`
-	FailedAt time.Time `json:"failed_at,omitzero"`
-}
+type PeerTransport = node.PeerTransport
 
-// Status is peer's transport and reachability.
+var _ node.TransportView = (*Chooser)(nil)
+
+// Status is peer's transport and reachability (node.TransportView). With
+// something to dial (a pinned address, or on the link a URL a person
+// gave), UnreachableSince is the last verified success, or when the
+// Chooser first saw the peer with something to dial (its start at the
+// earliest), whichever is later.
 func (c *Chooser) Status(peer string) PeerTransport {
-	t, _, since := c.route(peer)
+	t, urls, since := c.route(peer)
 	out := PeerTransport{Transport: t, FallbackSince: since}
+	dialable := len(urls) > 0
+	if t == TransportPinned && c.files != nil {
+		dialable = c.files.CanDial(peer)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if r := c.peers[peer]; r != nil {
 		out.Verified, out.VerifiedVia, out.Failure, out.FailedAt = r.verified, r.verifiedVia, r.failure, r.failedAt
+	}
+	if !dialable {
+		if r := c.peers[peer]; r != nil {
+			r.dialable = time.Time{}
+		}
+		return out
+	}
+	r := c.entry(peer)
+	if r.dialable.IsZero() {
+		r.dialable = c.now()
+		if r.dialable.Before(c.start) {
+			r.dialable = c.start
+		}
+	}
+	out.UnreachableSince = r.dialable
+	if out.Verified.After(r.dialable) {
+		out.UnreachableSince = out.Verified
 	}
 	return out
 }
@@ -291,15 +312,13 @@ func (c *Chooser) CanDial(peer string) bool {
 	return c.files.CanDial(peer)
 }
 
-type joinServerKey struct{}
-
 // WithJoinServer names, for a join over the link, the admin machine's
 // node id (the token's fingerprint, which is the node id's bytes): a link
 // hello must name its audience before the server's key is known, and
-// node.JoinTransport does not carry it. The daemon's joiner sets it
-// (unit L6b).
+// node.JoinTransport does not carry it. The joiner sets it
+// (node.WithJoinServer, which this is).
 func WithJoinServer(ctx context.Context, server string) context.Context {
-	return context.WithValue(ctx, joinServerKey{}, server)
+	return node.WithJoinServer(ctx, server)
 }
 
 // ErrLinkJoinNoServer: a link URL to join through, without the admin
@@ -334,7 +353,7 @@ func (c *Chooser) Join(ctx context.Context, addrs []string, check func(string) e
 		}
 		last = err
 	}
-	server, _ := ctx.Value(joinServerKey{}).(string)
+	server := node.JoinServerOf(ctx)
 	for _, u := range links {
 		if server == "" {
 			return node.JoinReply{}, errors.Join(last, ErrLinkJoinNoServer)

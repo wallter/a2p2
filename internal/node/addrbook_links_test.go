@@ -295,9 +295,10 @@ func TestALinkURLInAddrsIsHeldByThePeerAndNotDialled(t *testing.T) {
 }
 
 // An invite carries the link URL of the machine that makes it beside its
-// host:port addresses (8 in all, 2 links at most) and a joiner that
-// accepts it has the URL given again by SeedBook at the next start; the
-// join dials only the host:port addresses.
+// host:port addresses (8 in all, 2 links at most) and a joiner whose
+// person agreed to the link URLs (a2p2 join names them and asks) has them
+// given again by SeedBook at the next start; without that agreement
+// nothing of them is recorded.
 //
 // Requirements: T3; N2
 func TestAnInviteCarriesTheMachinesLinkURLAndSeedBookGivesItAgainFromTheRecordedJoin(t *testing.T) {
@@ -343,6 +344,32 @@ func TestAnInviteCarriesTheMachinesLinkURLAndSeedBookGivesItAgainFromTheRecorded
 		t.Fatal("an invite with no address at all")
 	}
 
+	// A joiner whose person did not agree to the link URLs: the join
+	// goes through and nothing of them is kept.
+	token0, err := a.r.Invite(ctx, room, "member", true, []string{addrOf(a), linkA, linkB})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := newLNode(t, "c", clock)
+	cbook := NewAddrBook()
+	cs, err := OpenSurface(ctx, c.m, c.r, SurfaceOpts{Name: "c", Book: cbook, Joiner: c.joiner(jn), Network: Network{State: NetworkOutbound}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p0, err := cs.JoinPreview(ctx, token0.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cs.JoinAccept(ctx, token0.Token, p0.ID, 0); err != nil {
+		t.Fatal(err)
+	}
+	if got := cbook.LinkURLs(a.id); len(got) != 0 {
+		t.Fatalf("link URLs kept without the person's agreement: %v", got)
+	}
+	if js, _ := c.m.st.Joins(ctx, ""); len(js) != 1 || strings.Contains(strings.Join(js[0].Addrs, ","), "https://") {
+		t.Fatalf("join recorded with link URLs: %+v", js)
+	}
+
 	// The joiner accepts: the record keeps the link URL, SeedBook gives it.
 	token, err := a.r.Invite(ctx, room, "member", true, []string{addrOf(a), linkA, linkB})
 	if err != nil {
@@ -353,14 +380,14 @@ func TestAnInviteCarriesTheMachinesLinkURLAndSeedBookGivesItAgainFromTheRecorded
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := bs.JoinPreview(ctx, token.Token)
+	p, err := bs.JoinPreviewWith(ctx, token.Token, true)
 	if err != nil {
-		t.Fatalf("preview dialled the host:port address and not a link: %v", err)
+		t.Fatalf("preview: %v", err)
 	}
 	if got := bbook.LinkURLs(a.id); len(got) != 0 {
 		t.Fatalf("a preview gave a link URL: %v", got)
 	}
-	if _, err := bs.JoinAccept(ctx, token.Token, p.ID, 0); err != nil {
+	if _, err := bs.JoinAcceptWith(ctx, token.Token, p.ID, 0, true); err != nil {
 		t.Fatal(err)
 	}
 	if got := bbook.LinkURLs(a.id); !slices.Equal(got, []string{linkA, linkB}) {
@@ -435,7 +462,7 @@ func TestAcceptanceWithAChangedLinkURLIsRefusedAndNothingIsRecorded(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := s.JoinPreview(ctx, inv.Token)
+	p, err := s.JoinPreviewWith(ctx, inv.Token, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -446,7 +473,7 @@ func TestAcceptanceWithAChangedLinkURLIsRefusedAndNothingIsRecorded(t *testing.T
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.JoinAccept(ctx, changed, p.ID, 0); err == nil || !strings.Contains(err.Error(), "link addresses") {
+		if _, err := s.JoinAcceptWith(ctx, changed, p.ID, 0, true); err == nil || !strings.Contains(err.Error(), "link addresses") {
 			t.Fatalf("%s link list: %v", name, err)
 		}
 		if js, _ := b.m.st.Joins(ctx, ""); len(js) != 0 {
@@ -456,7 +483,12 @@ func TestAcceptanceWithAChangedLinkURLIsRefusedAndNothingIsRecorded(t *testing.T
 			t.Fatalf("%s link list: the book holds %v", name, got)
 		}
 	}
-	if _, err := s.JoinAccept(ctx, inv.Token, p.ID, 0); err != nil {
+	// Accepting without the agreement the preview was given is a change
+	// of the link list too.
+	if _, err := s.JoinAccept(ctx, inv.Token, p.ID, 0); err == nil || !strings.Contains(err.Error(), "link addresses") {
+		t.Fatalf("accept without the agreement: %v", err)
+	}
+	if _, err := s.JoinAcceptWith(ctx, inv.Token, p.ID, 0, true); err != nil {
 		t.Fatal(err)
 	}
 	if got := book.LinkURLs(a.id); !slices.Equal(got, []string{linkA}) {
@@ -470,7 +502,7 @@ func TestAcceptanceWithAChangedLinkURLIsRefusedAndNothingIsRecorded(t *testing.T
 	}
 	tok.Links = []string{"https://evil.example"}
 	changed, _ := core.EncodeToken(tok)
-	if _, err := s2.JoinAccept(ctx, changed, p.ID, 0); err == nil || !strings.Contains(err.Error(), "link addresses") {
+	if _, err := s2.JoinAcceptWith(ctx, changed, p.ID, 0, true); err == nil || !strings.Contains(err.Error(), "link addresses") {
 		t.Fatalf("after a restart: %v", err)
 	}
 }

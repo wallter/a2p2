@@ -1703,7 +1703,7 @@ widen who can be reached, none of them a service run by anyone else.
   address as the pulls dial it and reports one they would not as not
   tried, with why; an address a person types for `net check HOST:PORT`
   is dialled as typed.
-- **A proxy can be supplied to the dialers; nothing sets it yet.**
+- **A person can name an HTTP proxy for peer dials (D80).**
   `peer.ProxyDialer` (`internal/peer/proxy.go`) reaches an address with
   `CONNECT host:port` through an `http://` proxy, with Basic credentials
   from the URL if it has any, and returns the raw connection; the pinned
@@ -1717,11 +1717,26 @@ widen who can be reached, none of them a service run by anyone else.
   probes, never by dial-back answers; a name another machine gave is
   refused rather than handed to the proxy to resolve, since the address
   rule could not check it. With the field unset, dialling is as before.
-  Nothing in the daemon, the configuration or the CLI sets it: that is
-  unit L6, and the proxy will be the choice of a person, never of the
-  daemon's environment.
+  Only a networking decision sets it: `a2p2 net on --outbound-only
+  --proxy URL` or `--proxy env`, which reads `HTTPS_PROXY` and `NO_PROXY`
+  from the person's terminal when they decide. An `https://` or SOCKS
+  proxy, a proxy on a machine that listens (dial-back answers go to the
+  asker's address) and credentials in the recorded URL are refused. The
+  decision records the word `proxy` in its role and the URL without user
+  information and the `NO_PROXY` list as JSON in its draft column; the
+  credentials go to `proxy-credentials` in the home (mode 0600, replaced
+  by rename, removed by a decision without a proxy) under the id of their
+  decision, written before it is recorded; the daemon adds them back to
+  the URL when it builds the dialer for the run, and only if the id is
+  the decision's, so a decision that failed to record, or one recorded
+  concurrently, never runs with another's credentials. Before the
+  `yes` the CLI shows the proxy's host and port, whether it has
+  credentials (never them) and the `NO_PROXY` list. The daemon never reads
+  a proxy from its own environment. Under a proxy, a name another machine
+  gave is skipped at the dial and does not count in `PinnedFailing`
+  either way (`AddrBook.SetProxied`); status lists it as held.
 - **Link URLs are an address kind of their own; only the link client
-  dials them, and the daemon does not use it yet (unit L6b).**
+  dials them.**
   A link URL (`https://host[:port][/prefix]`, PROTOCOL 5.1; `core.ParseLinkURL`)
   is the address of the inspectable link and is kept apart from host:port
   addresses: in a token (the 78-character code is unchanged; after the
@@ -1739,7 +1754,9 @@ widen who can be reached, none of them a service run by anyone else.
   `peers` of a response) is held in memory, at most 2 per node, shown by
   `OfferedLinks` ("offered by the member, not dialled") and never
   dialled, because a machine behind a proxy cannot check where a name
-  resolves and members do not choose what it dials (D71); a member's own
+  resolves and members do not choose what it dials (D71); `status` and
+  `net check` list it per member with "add it to link_peers in
+  config.json to use it", and a person adopts it that way; a member's own
   held URL is passed on in `peers` (its room is reserved before the pinned
   addresses are capped), one a person gave here is not; an advertisement
   from the member itself replaces its earlier links, even with none in it,
@@ -1750,11 +1767,18 @@ widen who can be reached, none of them a service run by anyone else.
   host:port address; an invite needs at least one host:port address until
   joins over the link exist, so a machine with only a link URL issues none
   and says why); a value that is not a link URL is left out and
-  listed with the addresses not advertised. The joiner still hands the
-  join transport only the host:port addresses of a token (passing its
-  link URLs and the admin's node id is unit L6b), and accepting it is bound to the link URLs
-  of the token the preview was made from: a token with others is refused
-  and nothing of it is recorded. `AddrBook.PinnedFailing(peer)` is the one
+  listed with the addresses not advertised. An invite's link URLs are
+  used only if the person agreed: `a2p2 join` names them and asks before
+  the preview dials anything (only under a decision with `--link`; at no
+  terminal it does not ask), and the preview and the accept carry that
+  answer (`links` in the local API). Without it the link URLs are left
+  out of the join altogether: not dialled, recorded or given to the book.
+  With it the joiner hands the join transport the host:port addresses and
+  then the link URLs, and the admin's node id from the token
+  (`node.WithJoinServer`), also for the polls that follow an accepted
+  join. Accepting is bound to the link URLs of the token the preview was
+  made from, and to the same answer: a token with others is refused and
+  nothing of it is recorded. `AddrBook.PinnedFailing(peer)` is the one
   predicate for moving a peer to its link (units L3 and L4): failing only
   if the peer has a pinned address that is dialled (an address the rule
   refuses never is) and every such address, good or never verified, has
@@ -1816,8 +1840,7 @@ widen who can be reached, none of them a service run by anyone else.
   it. A refusal sent before a body was read closes the connection, so the
   HTTP server never drains an unauthenticated body. Nothing is stored: the
   run, caches and buckets are memory only.
-- **The link client and the per-peer choice: built and tested against
-  the link server in-process; the daemon does not build them yet.** `peer.ILinkClient` (`internal/peer/ilink_client.go`)
+- **The link client and the per-peer choice (D81).** `peer.ILinkClient` (`internal/peer/ilink_client.go`)
   pulls, joins and moves files to a link URL (PROTOCOL 11): plain HTTPS
   verified against the system's roots, through the person's
   `ProxyDialer` when it applies (the proxy resolves the name; otherwise
@@ -1881,8 +1904,43 @@ widen who can be reached, none of them a service run by anyone else.
   reports the transport (`pinned`, `link`, `link (fallback)` with the time
   pinned began failing) apart from reachability: the last verified
   success (a signed answer or a pinned session) with its time and
-  transport, and the current failure. The daemon, the decision, the
-  alerts and the joiner's admin id are unit L6b.
+  transport, and the current failure, and, when the peer has something
+  to dial, since when it has gone without a verified success (the last
+  one, or the Chooser's start).
+  The daemon builds a Chooser in every run and gives it to the exchange,
+  the file transfers and the joiner; with no `link` in the decision it
+  has no link client and is the pinned clients alone, but still keeps
+  reachability. `a2p2 net on --outbound-only --link [--link-only]` records
+  the words `link` and `link_only`; the prompt says that the network's
+  operator, or the platform in front of a member, can read room text,
+  membership, keys and addresses over the link and cannot forge, change
+  or replay a message. The link client goes through the decision's proxy
+  when it applies.
+- **Network alerts and status for the proxy and the link.** Three kinds
+  of `network` alert are derived, never stored, so they survive a
+  restart and need no acknowledgement: for 24 hours after a decision that
+  adds, changes or drops a proxy or the link ("networking decision ID at
+  TIME: what changed", against the decision before it; a later decision
+  that repeats the settings does not end it); a peer is counted as
+  unreachable from its last verified answer or from when the Chooser
+  first saw it with something to dial; for the whole of
+  a peer's automatic fallback ("PEER: pinned connections fail since
+  TIME; using its HTTPS address, which the network operator can read",
+  from the predicate, so from its first moment); and, while networking is
+  not off and in every mode, for a peer with something to dial and no
+  verified success for 10 minutes ("PEER unreachable over TRANSPORT since
+  TIME: REASON"). `status` shows the proxy without credentials (and
+  whether it has some), whether the link is on and in which mode, and per
+  member its transport on one line and, on the next, its last verified
+  answer and current failure, its link URLs and the ones members offered.
+  `net check` shows the same per member, and probes a member's pinned
+  addresses only where the pulls would dial them: none under
+  `--link-only` for a member with a link URL a person gave, and no name
+  another machine gave that the proxy would resolve. With `--invite` it
+  lists the invite's link URLs and contacts them only with `--link`, one
+  fixed `hello` each. The `HOST:PORT` and `--invite` forms go through the
+  decision's proxy, read from the daemon or, when none runs, from the
+  home's database; when the decision cannot be read, nothing is dialled.
 - **The address others see is shown, never advertised.** The dial-back
   answer carries the IP address the responder saw the request come from
   (`saw`). `net check` shows it ("members see this machine as") and

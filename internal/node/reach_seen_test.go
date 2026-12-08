@@ -126,17 +126,17 @@ func TestPortMappingIsRecordedInTheNetworkingDecisionAndNeedsAListener(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SetNetwork(context.Background(), Network{State: NetworkOutbound, MapPort: true}); err == nil {
+	if _, err := s.SetNetwork(context.Background(), Network{State: NetworkOutbound, MapPort: true}, ""); err == nil {
 		t.Fatal("port mapping accepted with outbound only")
 	}
-	if _, err := s.SetNetwork(context.Background(), Network{State: NetworkOn, Listen: "0.0.0.0:7423", MapPort: true}); err != nil {
+	if _, err := s.SetNetwork(context.Background(), Network{State: NetworkOn, Listen: "0.0.0.0:7423", MapPort: true}, ""); err != nil {
 		t.Fatal(err)
 	}
 	n, err := LoadNetwork(context.Background(), a.st)
 	if err != nil || !n.MapPort || n.State != NetworkOn || !strings.Contains(NetworkText(n), "forward the listening port") {
 		t.Fatalf("loaded %+v %v", n, err)
 	}
-	if _, err := s.SetNetwork(context.Background(), Network{State: NetworkOn, Listen: "0.0.0.0:7423"}); err != nil {
+	if _, err := s.SetNetwork(context.Background(), Network{State: NetworkOn, Listen: "0.0.0.0:7423"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	if n, _ := LoadNetwork(context.Background(), a.st); n.MapPort {
@@ -163,7 +163,7 @@ func TestANetworkingDecisionFromBeforeIPv6StaysIPv4OnlyUntilDecidedAgain(t *test
 		t.Fatal(err)
 	}
 	clock = clock.Add(time.Second)
-	if _, err := s.SetNetwork(context.Background(), Network{State: NetworkOn, Listen: "0.0.0.0:7423"}); err != nil {
+	if _, err := s.SetNetwork(context.Background(), Network{State: NetworkOn, Listen: "0.0.0.0:7423"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	n, _ = LoadNetwork(context.Background(), a.st)
