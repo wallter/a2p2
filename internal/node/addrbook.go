@@ -661,8 +661,10 @@ func (b *AddrBook) LinkURLs(node string) []string {
 	return out
 }
 
-// canDial says whether node has a pinned address that the dial rule
-// accepts (Rule), or a link URL a person gave.
+// canDial says whether this machine holds a way to dial node: a pinned
+// (host:port) address, or a link URL a person gave. An address the dial
+// rule refuses counts: it is tried, fails fast and is noted, and so ages
+// out as a failing address does.
 func (b *AddrBook) canDial(node string) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -673,13 +675,11 @@ func (b *AddrBook) canDial(node string) bool {
 	if e == nil {
 		return false
 	}
+	if len(e.addrs) > 0 {
+		return true
+	}
 	for _, l := range e.links {
 		if l.given {
-			return true
-		}
-	}
-	for _, a := range e.addrs {
-		if _, why := b.rule(node, a.Addr); why == "" {
 			return true
 		}
 	}

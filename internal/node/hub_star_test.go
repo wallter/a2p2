@@ -9,6 +9,7 @@ package node
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -136,11 +137,32 @@ func (s *star) until(what string, bound time.Duration, ok func() bool) time.Dura
 	return s.net.clock.Now().Sub(start)
 }
 
-// everyoneHolds waits until each of ns holds record id.
+// everyoneHolds waits until each of ns holds record id, all within bound
+// of the call.
 func (s *star) everyoneHolds(what, id string, bound time.Duration, ns ...*snode) {
 	s.t.Helper()
-	for _, n := range ns {
-		s.until(fmt.Sprintf("%s at %s", what, n.name), bound, func() bool { return n.holds(s.room, id) })
+	s.eachShows(what, bound, ns, func(n *snode) bool { return n.holds(s.room, id) })
+}
+
+// eachShows waits until ok is true of each of ns, all within bound of the
+// call: one deadline for the operation, not one for each machine.
+func (s *star) eachShows(what string, bound time.Duration, ns []*snode, ok func(n *snode) bool) {
+	s.t.Helper()
+	start := s.net.clock.Now()
+	for {
+		var behind []string
+		for _, n := range ns {
+			if !ok(n) {
+				behind = append(behind, n.name)
+			}
+		}
+		if len(behind) == 0 {
+			return
+		}
+		if took := s.net.clock.Now().Sub(start); took > bound {
+			s.t.Fatalf("%s: not at %v %v later", what, behind, took)
+		}
+		s.net.run(s.t, 10*time.Millisecond)
 	}
 }
 
@@ -160,10 +182,10 @@ func (s *star) text(n *snode, root, id string) (text string, edited, shown bool)
 	return "", false, false
 }
 
-// showsText waits until n shows text for id.
-func (s *star) showsText(n *snode, root, id, text string, edited bool) {
+// everyoneShows waits until each of ns shows text for id in root's thread.
+func (s *star) everyoneShows(root, id, text string, edited bool, ns ...*snode) {
 	s.t.Helper()
-	s.until(fmt.Sprintf("%s shows %q", n.name, text), starSeen, func() bool {
+	s.eachShows(fmt.Sprintf("%q shown", text), starSeen, ns, func(n *snode) bool {
 		got, ed, shown := s.text(n, root, id)
 		return shown && got == text && ed == edited
 	})
@@ -309,9 +331,7 @@ func TestInAHubRoomEveryFeatureWorksThroughTheHubAlone(t *testing.T) {
 		l1, l2, l3 := s.laps[0], s.laps[1], s.laps[2]
 		id := l1.send(s.room, "hello through the hub")
 		s.everyoneHolds("the message", id, starSeen, s.hubs[0], l2, l3)
-		for _, n := range []*snode{s.hubs[0], l2, l3} {
-			s.showsText(n, id, id, "hello through the hub", false)
-		}
+		s.everyoneShows(id, id, "hello through the hub", false, s.hubs[0], l2, l3)
 	})
 	run("reply", 3, func(t *testing.T, s *star) {
 		l1, l2, l3 := s.laps[0], s.laps[1], s.laps[2]
@@ -322,9 +342,7 @@ func TestInAHubRoomEveryFeatureWorksThroughTheHubAlone(t *testing.T) {
 			t.Fatal(err)
 		}
 		s.everyoneHolds("the reply", r.ID, starSeen, s.hubs[0], l1, l3)
-		for _, n := range []*snode{s.hubs[0], l1, l3} {
-			s.showsText(n, root, r.ID, "an answer", false)
-		}
+		s.everyoneShows(root, r.ID, "an answer", false, s.hubs[0], l1, l3)
 	})
 	run("edit", 3, func(t *testing.T, s *star) {
 		l1, l2, l3 := s.laps[0], s.laps[1], s.laps[2]
@@ -335,9 +353,7 @@ func TestInAHubRoomEveryFeatureWorksThroughTheHubAlone(t *testing.T) {
 			t.Fatal(err)
 		}
 		s.everyoneHolds("the replacement", e.ID, starSeen, s.hubs[0], l2, l3)
-		for _, n := range []*snode{s.hubs[0], l2, l3} {
-			s.showsText(n, id, id, "second draft", true)
-		}
+		s.everyoneShows(id, id, "second draft", true, s.hubs[0], l2, l3)
 	})
 	run("withdraw", 3, func(t *testing.T, s *star) {
 		l1, l2, l3 := s.laps[0], s.laps[1], s.laps[2]
@@ -415,6 +431,12 @@ func TestInAHubRoomEveryFeatureWorksThroughTheHubAlone(t *testing.T) {
 		}
 		after := l3.send(s.room, "from a removed machine")
 		s.net.run(t, 30*time.Second)
+		// Asked outright, the hub refuses the removed laptop and keeps nothing of it.
+		_, err := l3.x.Pull(context.Background(), s.room, s.hubs[0].id, PullOpts{Offer: true})
+		var perr *PullError
+		if !errors.As(err, &perr) || perr.Status != 403 || perr.Code != CodeNotMember {
+			t.Fatalf("the hub answered a removed laptop: %v", err)
+		}
 		for _, n := range []*snode{s.hubs[0], l1, l2} {
 			if n.holds(s.room, after) {
 				t.Fatalf("%s took a record of a removed machine", n.name)
@@ -426,42 +448,60 @@ func TestInAHubRoomEveryFeatureWorksThroughTheHubAlone(t *testing.T) {
 	run("promotion with two laptop admins", 3, func(t *testing.T, s *star) {
 		l1, l2, l3 := s.laps[0], s.laps[1], s.laps[2]
 		ctx := context.Background()
+		// asked is the request to second the promotion of target that
+		// reaches n by pull.
+		asked := func(n *snode, target string) store.Request {
+			var q store.Request
+			s.until(n.name+" is asked to second the promotion", starSeen, func() bool {
+				qs, err := n.r.Requests(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, r := range qs {
+					if r.Kind == "admin" && r.Node == target {
+						q = r
+					}
+				}
+				return q.ID != ""
+			})
+			return q
+		}
 		s.hubPromotes(l1)
 		// The second laptop's entry waits for a second admin: the hub signs
 		// it, and the first laptop admin seconds it when the entry reaches it.
 		s.proposeAndConfirm(s.hubs[0], Change{Kind: core.EntryAdmin, Target: l2.id})
-		var q store.Request
-		s.until("l1 is asked to second the promotion", starSeen, func() bool {
-			qs, err := l1.r.Requests(ctx)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, r := range qs {
-				if r.Kind == "admin" && r.Node == l2.id {
-					q = r
-				}
-			}
-			return q.ID != ""
-		})
-		if c, err := l1.r.Confirm(ctx, q.ID, true); err != nil || c.State != store.RequestApproved {
+		if c, err := l1.r.Confirm(ctx, asked(l1, l2.id).ID, true); err != nil || c.State != store.RequestApproved {
 			t.Fatalf("l1 seconds: %+v %v", c, err)
 		}
+		s.until("both laptops are admins everywhere", starSeen, func() bool {
+			for _, n := range s.all() {
+				if _, admins := s.state(n); !slices.Contains(admins, l1.id) || !slices.Contains(admins, l2.id) {
+					return false
+				}
+			}
+			return true
+		})
+		// A third promotion needs two admins, and the two that sign it are
+		// laptops: l1 proposes, l2 seconds, the hub only carries the entries.
+		s.proposeAndConfirm(l1, Change{Kind: core.EntryAdmin, Target: l3.id})
+		q := asked(l2, l3.id)
+		s.net.run(t, 30*time.Second)
 		for _, n := range s.all() {
-			s.until(n.name+" lists both laptops as admins", starSeen, func() bool {
-				_, admins := s.state(n)
-				return slices.Contains(admins, l1.id) && slices.Contains(admins, l2.id)
-			})
+			if _, admins := s.state(n); slices.Contains(admins, l3.id) {
+				t.Fatalf("%s lists l3 as an admin on one signature", n.name)
+			}
 		}
-		// Both laptop admins can invite no one (they take no connections)
-		// but can change the room: l2 removes l3 on its own, through the hub.
-		s.proposeAndConfirm(l2, Change{Kind: core.EntryRemove, Target: l3.id})
-		s.removed[l3.id] = s.net.clock.Now()
-		for _, n := range []*snode{s.hubs[0], l1} {
-			s.until(n.name+" no longer lists l3", starSeen, func() bool {
-				m, _ := s.state(n)
-				return !slices.Contains(m, l3.id)
-			})
+		if c, err := l2.r.Confirm(ctx, q.ID, true); err != nil || c.State != store.RequestApproved {
+			t.Fatalf("l2 seconds: %+v %v", c, err)
 		}
+		s.until("l3 is an admin everywhere", starSeen, func() bool {
+			for _, n := range s.all() {
+				if _, admins := s.state(n); !slices.Contains(admins, l3.id) {
+					return false
+				}
+			}
+			return true
+		})
 	})
 	run("leave and rejoin by a hub invite", 3, func(t *testing.T, s *star) {
 		l1, l2, l3 := s.laps[0], s.laps[1], s.laps[2]
@@ -520,10 +560,12 @@ func TestWithTwoHubsLosingOneKeepsEveryLaptopDelivering(t *testing.T) {
 		s.net.down[hub.id] = true
 		s.net.memNet.mu.Unlock()
 		worst := time.Duration(0)
+		var outage []string
 		for round := range 6 {
 			for _, w := range s.laps {
 				at := s.net.clock.Now()
 				id := w.send(s.room, fmt.Sprintf("round %d", round))
+				outage = append(outage, id)
 				for _, n := range append([]*snode{other}, s.laps...) {
 					s.until(fmt.Sprintf("round %d of %s at %s with the first hub lost", round, w.name, n.name), 2*time.Minute, func() bool { return n.holds(s.room, id) })
 				}
@@ -536,6 +578,9 @@ func TestWithTwoHubsLosingOneKeepsEveryLaptopDelivering(t *testing.T) {
 		s.net.memNet.mu.Lock()
 		s.net.down[hub.id] = false
 		s.net.memNet.mu.Unlock()
+		for _, id := range outage {
+			s.everyoneHolds("a message sent while the first hub was lost", id, 10*time.Minute, hub)
+		}
 		last := s.laps[1].send(s.room, "after the hub returned")
 		s.everyoneHolds("a message after the hub returned", last, 2*time.Minute, s.all()...)
 		s.noLaptopDialledAnother()
