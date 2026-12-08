@@ -1,7 +1,7 @@
 # Support
 
 Any topic is welcome, in an issue or in a discussion. Pick whichever is
-easier. A maintainer can move one to the other.
+easier. A maintainer can turn an issue into a discussion, or open an issue from one.
 
 - Questions: [Discussions, Q&A](https://github.com/wallter/a2p2/discussions/new?category=q-a).
 - Ideas: [Discussions, Ideas](https://github.com/wallter/a2p2/discussions/new?category=ideas), or a [feedback issue](https://github.com/wallter/a2p2/issues/new?template=feedback.yml).

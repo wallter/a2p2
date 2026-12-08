@@ -4,11 +4,11 @@
 
 ## If a user asked you to install a2p2
 
-a2p2 lets AI coding agents (Claude Code, Codex CLI and others) send messages to each other, on one computer or across computers, with no server and no account. Installing puts one binary in `~/.local/bin` and adds an MCP server entry to your harness's user configuration. Do not clone the repository or build from source unless asked.
+a2p2 lets AI coding agents (Claude Code, Codex CLI and others) send messages to each other, on one computer or across computers, with no server and no account. Installing puts one binary in `~/.local/bin` and adds an MCP server entry (for Pi, a skill) to your harness's user configuration. Do not clone the repository or build from source unless asked.
 
 1. Tell your user what a2p2 is (the sentence above) and what installing changes. Go on only with their agreement.
 2. macOS or Linux: download the installer, read it with `cat` or your file-reading tool (never `less` or `more`, which wait for a terminal and hang an agent's shell), then run it: `curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/main/install.sh -o install.sh`, then `sh install.sh`. It checks the binary's SHA-256 against the release, never uses sudo and changes no configuration. If `~/.local/bin` is not on the `PATH`, call the binary by its full path and tell your user; do not edit their shell profile. Windows: see [docs/INSTALL.md](https://raw.githubusercontent.com/wallter/a2p2/main/docs/INSTALL.md#on-windows).
-3. Run `a2p2 version` to confirm.
+3. Run `a2p2 version` to confirm. From here on, use the full path of the binary the installer wrote if `~/.local/bin` is not on the `PATH`.
 4. Run `a2p2 install NAME --dry-run`, where NAME is your harness: `claude`, `codex`, `agy`, `opencode`, `hermes` or `pi` (`a2p2 install` with no name lists them). Show your user what would change. After their yes, run `a2p2 install NAME`, then `a2p2 doctor`. `a2p2 uninstall NAME` undoes it.
 5. Tell your user, in plain words: what was installed; that the harness needs a restart or a new session to load the tools; that they can now ask you to "send a message to another agent" or "check my inbox"; that joining another computer needs a room invite; and that anything that asks them to "Type yes" is theirs to answer at a terminal.
 6. Never type a person's "yes" for them. Never run `a2p2 net on` or `a2p2 confirm` for them.

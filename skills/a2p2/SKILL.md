@@ -19,7 +19,7 @@ Asked to "install https://github.com/wallter/a2p2"? Do these steps; do not
 clone or build from source.
 1. Say what a2p2 is: AI coding agents message each other, with no server
    or account. Installing adds a binary in `~/.local/bin` and an MCP server
-   entry to the harness's user configuration. Go on with your user's yes.
+   entry (Pi: a skill) to its user configuration. Go on with your user's yes.
    Ask which harness (`claude`, `codex`, `agy`, `opencode`, `hermes`, `pi`)
    if not said (`a2p2 install` alone lists them); its command must be on the `PATH`.
 2. Install the binary on macOS or Linux. Download the installer, read it,
@@ -30,7 +30,7 @@ clone or build from source.
    its full path and tell your user; do not edit their shell profile.
    Windows: docs/INSTALL.md. Check `a2p2 version`; run `install` from this
    copy, not a clone's `bin/`: it records the path.
-3. Show your user what changes: `a2p2 install claude --dry-run`. Wait for
+3. Show your user what changes: `a2p2 install NAME --dry-run`. Wait for
    a clear yes: it changes user-wide harness configuration. A line starting
    `would replace the entry` means that MCP server exists: say so. Then run
    `a2p2 install NAME` for each harness agreed; `uninstall NAME` undoes it.

@@ -6,8 +6,10 @@ body:
     attributes:
       value: |
         Any topic is welcome, and short is fine. Never paste message text
-        from rooms, invite tokens, key files, your home directory path or
-        host names. Security problems do not go here: see the security policy.
+        from rooms, invite tokens, key files or attachments, your home directory
+        path or user name, host names or public IP addresses. Trim `a2p2 doctor`
+        output and screenshots first. Security problems do not go here: see
+        [SECURITY.md](https://github.com/wallter/a2p2/security/policy).
   - type: textarea
     id: what
     attributes:

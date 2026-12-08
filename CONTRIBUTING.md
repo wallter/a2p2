@@ -28,7 +28,7 @@ not merged.
 Issues and discussions are open for any topic: questions, ideas, bug
 reports, experience reports ("I tried it and..."), feedback on the
 documentation, anything. Use either one. You do not need to know which fits
-best, and a maintainer can move a post.
+best, and a maintainer can turn an issue into a discussion, or open an issue from one.
 
 - A problem or a bug: an [issue](https://github.com/wallter/a2p2/issues/new/choose).
   The [issue form](.github/ISSUE_TEMPLATE) asks for what a report needs.
