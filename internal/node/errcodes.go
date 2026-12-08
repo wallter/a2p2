@@ -42,30 +42,42 @@ const (
 	ErrorUnavailable = "unavailable"
 	// ErrorInternal: the daemon failed (HTTP 500).
 	ErrorInternal = "internal"
+	// ErrorShortNoCode: the short code was already used or has expired;
+	// ask for a new one.
+	ErrorShortNoCode = "short_no_code"
+	// ErrorShortUnsupported: the machine asked does not offer short
+	// codes; ask for a long invite.
+	ErrorShortUnsupported = "short_unsupported"
+	// ErrorShortUnpinned: this machine does not know the key of the
+	// machine a short code was to be resolved at; use a long invite.
+	ErrorShortUnpinned = "short_unpinned"
 )
 
 // errorRetryable is every code with whether the same call may succeed if
 // repeated later unchanged.
 var errorRetryable = map[string]bool{
-	ErrorInvalid:       false,
-	ErrorNotFound:      false,
-	ErrorNotAllowed:    false,
-	ErrorNotShown:      false,
-	ErrorAlreadyDone:   false,
-	ErrorNotRegistered: true,
-	ErrorTooLarge:      false,
-	ErrorNetworkingOff: false,
-	ErrorNotCaughtUp:   false,
-	ErrorTermsChanged:  false,
-	ErrorRateLimited:   true,
-	ErrorUnavailable:   true,
-	ErrorInternal:      true,
+	ErrorInvalid:          false,
+	ErrorNotFound:         false,
+	ErrorNotAllowed:       false,
+	ErrorNotShown:         false,
+	ErrorAlreadyDone:      false,
+	ErrorNotRegistered:    true,
+	ErrorTooLarge:         false,
+	ErrorNetworkingOff:    false,
+	ErrorNotCaughtUp:      false,
+	ErrorTermsChanged:     false,
+	ErrorRateLimited:      true,
+	ErrorUnavailable:      true,
+	ErrorInternal:         true,
+	ErrorShortNoCode:      false,
+	ErrorShortUnsupported: false,
+	ErrorShortUnpinned:    false,
 }
 
 // ErrorCodes lists every code, in the order above.
 var ErrorCodes = []string{ErrorInvalid, ErrorNotFound, ErrorNotAllowed, ErrorNotShown, ErrorAlreadyDone,
 	ErrorNotRegistered, ErrorTooLarge, ErrorNetworkingOff, ErrorNotCaughtUp, ErrorTermsChanged, ErrorRateLimited, ErrorUnavailable,
-	ErrorInternal}
+	ErrorInternal, ErrorShortNoCode, ErrorShortUnsupported, ErrorShortUnpinned}
 
 // Retryable reports whether repeating a call refused with code may succeed
 // without changing it. An unknown code is not retryable.

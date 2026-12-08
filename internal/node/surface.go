@@ -136,6 +136,9 @@ func OpenSurface(ctx context.Context, m *Machine, r *Rooms, o SurfaceOpts) (*Sur
 	if s.fault == nil {
 		s.fault = func() string { return "" }
 	}
+	if s.j != nil {
+		s.j.setBook(s.book)
+	}
 	if s.net.State == "" {
 		s.net.State = NetworkOff
 	}
@@ -325,23 +328,62 @@ func (s *Surface) RoomList(ctx context.Context, room string) ([]RoomInfo, error)
 // joiner reaches it at its addresses. An invite decides nothing: the
 // admin machine's person approves the accept it leads to.
 func (s *Surface) Invite(ctx context.Context, room, role string, history bool) (Invitation, error) {
-	id, err := s.ResolveRoom(ctx, room)
+	id, addrs, err := s.inviteTarget(ctx, room)
 	if err != nil {
 		return Invitation{}, err
 	}
+	return s.r.Invite(ctx, id, role, history, addrs)
+}
+
+// InviteShort is Invite with a short code (Rooms.InviteShort): the code
+// resolves for ShortCodeTTL at this machine, for a joiner that already
+// pins it.
+func (s *Surface) InviteShort(ctx context.Context, room, role string, history bool) (ShortInvitation, error) {
+	id, addrs, err := s.inviteTarget(ctx, room)
+	if err != nil {
+		return ShortInvitation{}, err
+	}
+	return s.r.InviteShort(ctx, id, role, history, addrs)
+}
+
+// CancelShort kills a short code made here and revokes its invite.
+func (s *Surface) CancelShort(ctx context.Context, code string) error {
+	return s.r.CancelShort(ctx, code)
+}
+
+// ResolveShort resolves a short code at the introducer (at empty) or at
+// at, host[:port], into the long token that JoinPreview and JoinAccept
+// take (Joiner.ResolveShort).
+func (s *Surface) ResolveShort(ctx context.Context, code, at string) (string, error) {
+	if s.j == nil {
+		return "", userErr("joining is not available")
+	}
+	if err := s.dials(); err != nil {
+		return "", err
+	}
+	return s.j.ResolveShort(ctx, code, at)
+}
+
+// inviteTarget is the room an invite is for and the addresses it
+// carries.
+func (s *Surface) inviteTarget(ctx context.Context, room string) (string, []string, error) {
+	id, err := s.ResolveRoom(ctx, room)
+	if err != nil {
+		return "", nil, err
+	}
 	if id == s.local {
-		return Invitation{}, codedErr(ErrorNotAllowed, "the local room is this machine only; create a room to share: a2p2 room create LABEL")
+		return "", nil, codedErr(ErrorNotAllowed, "the local room is this machine only; create a room to share: a2p2 room create LABEL")
 	}
 	addrs := s.addrs()
 	// An invite needs a host:port address to be usable: a joiner dials only
 	// those until link joins exist (units L3 and L4), so a link URL alone
 	// would make a token nobody can preview.
 	if len(addrs) == 0 && len(s.links) > 0 {
-		return Invitation{}, codedErr(ErrorNetworkingOff, "this machine advertises only an https:// link address, and an invite needs at least one host:port address "+
+		return "", nil, codedErr(ErrorNetworkingOff, "this machine advertises only an https:// link address, and an invite needs at least one host:port address "+
 			"until joining over the link is supported; a joiner dials only host:port addresses")
 	}
 	if len(addrs) == 0 {
-		return Invitation{}, codedErr(ErrorNetworkingOff, "networking is %s here, so no machine could reach this one to join; "+
+		return "", nil, codedErr(ErrorNetworkingOff, "networking is %s here, so no machine could reach this one to join; "+
 			"a person can turn the listener on at a terminal: a2p2 net on", s.net.State)
 	}
 	// Only beside an advertised address: a mapping alone issues no invite,
@@ -354,7 +396,7 @@ func (s *Surface) Invite(ctx context.Context, room, role string, history bool) (
 	if room := MaxAddrs - len(s.links); len(addrs) > room {
 		addrs = addrs[:room]
 	}
-	return s.r.Invite(ctx, id, role, history, append(addrs, s.links...))
+	return id, append(addrs, s.links...), nil
 }
 
 // ownLinks keeps the valid link URLs of a machine's own advertisement, at

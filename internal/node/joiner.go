@@ -154,6 +154,11 @@ type Joiner struct {
 	// the cursor, the entries kept and the bounds, carried from one run of
 	// follow to the next. Only memory: a restart starts them again.
 	runs map[string]*paging
+	// introNode and introAddrs are the introducer (SetIntroducer); book
+	// the address book (Surface gives it). Under mu.
+	introNode  string
+	introAddrs []string
+	book       *AddrBook
 }
 
 type previewed struct {

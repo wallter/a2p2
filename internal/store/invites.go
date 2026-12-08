@@ -141,6 +141,14 @@ type Invite struct {
 	Shown         Terms
 	RequestState  string
 	RequestReason string
+	// Code is the invite's short code (canonical), empty for none;
+	// CodeExpires when it stops resolving; CodeUsed whether it was
+	// resolved (or cancelled); CodeAddrs, as JSON, the addresses its token
+	// carries (migration 18).
+	Code        string
+	CodeExpires time.Time
+	CodeUsed    bool
+	CodeAddrs   string
 }
 
 // Undecided reports whether no person has decided the invite's request
@@ -165,15 +173,15 @@ func (s *Store) CreateInvite(ctx context.Context, inv Invite) error {
 
 const inviteCols = `i.secret_hash, i.room, i.role, i.history, i.created_at, i.expires_at, i.bound_key, i.name, i.addrs,
 	i.state, i.request, i.reason, i.shown_member, i.shown_role, i.shown_history, coalesce(q.state, ''), coalesce(q.reason, ''),
-	i.secret, i.bound_pub`
+	i.secret, i.bound_pub, i.code, i.code_expires, i.code_used, i.code_addrs`
 
 func scanInvite(sc interface{ Scan(...any) error }) (Invite, error) {
 	var inv Invite
-	var created, expires int64
+	var created, expires, codeExp int64
 	var addrs string
 	err := sc.Scan(&inv.SecretHash, &inv.Room, &inv.Role, &inv.History, &created, &expires, &inv.BoundKey, &inv.Name,
 		&addrs, &inv.State, &inv.Request, &inv.Reason, &inv.Shown.Member, &inv.Shown.Role, &inv.Shown.History,
-		&inv.RequestState, &inv.RequestReason, &inv.Secret, &inv.BoundPub)
+		&inv.RequestState, &inv.RequestReason, &inv.Secret, &inv.BoundPub, &inv.Code, &codeExp, &inv.CodeUsed, &inv.CodeAddrs)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Invite{}, ErrNotFound
 	}
@@ -181,6 +189,9 @@ func scanInvite(sc interface{ Scan(...any) error }) (Invite, error) {
 		return Invite{}, err
 	}
 	inv.Created, inv.Expires, inv.Addrs = fromMS(created), fromMS(expires), parseAddrs(addrs)
+	if codeExp != 0 {
+		inv.CodeExpires = fromMS(codeExp)
+	}
 	return inv, nil
 }
 

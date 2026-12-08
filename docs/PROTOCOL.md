@@ -1412,6 +1412,9 @@ the code is `node.ErrorCodes`):
 | `rate_limited` | yes | another machine is limiting requests |
 | `unavailable` | yes | the daemon was not reached (reported by clients and the MCP shim, never by the daemon) |
 | `internal` | yes | the daemon failed (500) |
+| `short_no_code` | no | the short code was already used or has expired; ask for a new one |
+| `short_unsupported` | no | the machine asked does not offer short codes (a plain 404); ask for a long invite |
+| `short_unpinned` | no | this machine does not know the key of the machine the short code was to be resolved at; use a long invite |
 
 Responses are JSON with `<`, `>` and `&` written as they are, not
 escaped. CLI `--json` prints the response unchanged: strings as stored,

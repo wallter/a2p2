@@ -33,7 +33,11 @@ type RequestView struct {
 	Seconding    bool // matches an entry another admin already signed
 	Created      time.Time
 	Deadline     time.Time // the invite's expiry, for a request an invite raised
-	Text         string
+	// ShortCode, for a request raised through an invite with a short
+	// code, is that code (canonical; core.FormatShortCode shows it):
+	// display only, not part of what is approved.
+	ShortCode string
+	Text      string
 	// Warning, when set, is said beside Text before the person decides:
 	// a removal of the one member this machine has reached lately
 	// (OnlyReachedWarning). It is not part of what is approved, and is
@@ -64,7 +68,7 @@ func (s *Surface) Describe(ctx context.Context, q store.Request) (RequestView, e
 	v := RequestView{ID: q.ID, Kind: q.Kind, Action: q.Action, Room: q.Room, RoomLabel: label, Machine: q.Node,
 		Fingerprint: Fingerprint(q.Node), Name: q.Name, NameFrom: nameFrom(q), RecordedName: recordedName(members, q.Node),
 		Role: q.Role, History: q.History, Seconding: q.Seconds != "",
-		Created: q.Created, Deadline: q.Deadline, Text: requestText(q, label, members)}
+		Created: q.Created, Deadline: q.Deadline, ShortCode: q.ShortCode, Text: requestText(q, label, members)}
 	if q.Action == ActionRemove && q.Room != "" && s.r != nil && s.r.OnlyReached(q.Room, q.Node) {
 		v.Warning = OnlyReachedWarning(q.Node, recordedName(members, q.Node))
 	}
