@@ -203,6 +203,7 @@ type cmd struct {
 	home   string
 	cl     *localapi.Client
 	flags  flagSink
+	sub    string // the subcommand whose flags were being read, for its -h line
 }
 
 // flagSink keeps what the flag package says about a bad flag, so that the
@@ -305,7 +306,11 @@ func run(ctx context.Context, name string, args []string) (err error) {
 	c := newCmd(ctx, name)
 	defer func() {
 		if errors.Is(err, errUsage) && c.flags.msg != "" {
-			err = flagError(flagLine(name, c.flags.msg))
+			shown := name
+			if c.sub != "" {
+				shown = c.sub
+			}
+			err = flagError(flagLine(shown, c.flags.msg))
 		}
 		var apiErr *localapi.Error
 		if !*c.json && errors.As(err, &apiErr) && apiErr.User {
@@ -354,7 +359,8 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		h := c.fs.String("harness", "", "harness running this hook")
 		ev := c.fs.String("event", "", "hook event name")
 		if err := c.fs.Parse(args); err != nil {
-			return nil // a hook must never break a turn
+			fmt.Fprintln(os.Stderr, "a2p2 hook:", c.flags.msg) // stderr only: a hook must never break a turn
+			return nil
 		}
 		cl, ok := daemon.Running(ctx, c.home) // never start a daemon from a hook
 		if !ok {

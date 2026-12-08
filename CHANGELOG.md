@@ -106,7 +106,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   machine in the room it reads as before.
 - **A wrong flag gets one line.** `a2p2 history --limit 5` used to print
   Go's list of every flag. Every command now says `unknown flag -limit;
-  a2p2 history -h lists its flags`. `-h` still lists them.
+  a2p2 history -h lists its flags`. `-h` still lists them. A mistyped flag in a
+  hook prints its line on stderr and still exits cleanly.
 - **The unread notice no longer shows another session's count when two
   sessions of one harness share a directory** (issue 9). The hook sends
   `A2P2_NAME` when the harness's environment has it, and the daemon finds

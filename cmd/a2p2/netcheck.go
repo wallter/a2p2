@@ -33,6 +33,7 @@ type addrCheckOut struct {
 
 func netCheck(c *cmd, args []string) error {
 	invite := c.fs.Bool("invite", false, "check the addresses and key of an invite (token as argument or on stdin)")
+	c.sub = "net check"
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil {
 		return errUsage
 	}

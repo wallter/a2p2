@@ -1391,8 +1391,8 @@ false): the text is its author's replacement (D62).
 ## 7. Local API and CLI
 
 Socket calls use `POST /v1/<name>` with JSON requests and responses.
-Errors return `{"error","code","retryable"}` with 400 (user error) or
-500: `error` is a plain sentence saying what to do, `code` one of the
+Errors return `{"error","code","retryable"}` with 400 (user error), 503
+(`unavailable`: the daemon stopped while the call waited) or 500: `error` is a plain sentence saying what to do, `code` one of the
 codes below, and `retryable` whether the same call, repeated later
 unchanged, may succeed. The codes are few and never renamed (the list in
 the code is `node.ErrorCodes`):

@@ -338,3 +338,11 @@ func TestAnUnknownFlagIsAnsweredInOneLineNamingIt(t *testing.T) {
 		t.Errorf("bad value: %v", err)
 	}
 }
+
+// The line for a flag error of a subcommand points to that subcommand's -h.
+func TestAFlagErrorOfNetCheckPointsToNetCheckHelp(t *testing.T) {
+	err := run(context.Background(), "net", []string{"check", "--typo"})
+	if want := "unknown flag -typo; a2p2 net check -h lists its flags"; err == nil || errorText(err) != want {
+		t.Fatalf("got %v, want %q", err, want)
+	}
+}

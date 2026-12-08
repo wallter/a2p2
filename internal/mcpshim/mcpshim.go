@@ -208,7 +208,7 @@ func refusalOf(err error) localapi.Refusal {
 	switch {
 	case errors.As(err, new(inputError)):
 		return localapi.Refusal{Error: err.Error(), Code: node.ErrorInvalid}
-	case errors.As(err, &ue) && !ue.User:
+	case errors.As(err, &ue) && !ue.User && ue.Code != node.ErrorUnavailable: // unavailable says what happened itself
 		r := localapi.RefusalOf(err)
 		r.Error = "the a2p2 daemon failed: " + r.Error
 		return r
