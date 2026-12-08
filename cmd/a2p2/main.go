@@ -1133,11 +1133,18 @@ func join(c *cmd, args []string) error {
 			// the admin machine's answer: escaped
 			return fmt.Sprintf("joined room %s as %s.%s", node.EscapeDisplay(o.Room), node.EscapeDisplay(o.Role),
 				map[bool]string{true: " " + node.EscapeDisplay(o.Note), false: ""}[o.Note != ""])
-		case "accepted":
-			return joinPendingText
 		}
-		return node.EscapeDisplay(o.State) + ": " + node.EscapeDisplay(o.Reason)
+		return joinTokenOutcomeText(o)
 	})
+}
+
+// joinTokenOutcomeText is the last line of a2p2 join TOKEN, but for a
+// signed join.
+func joinTokenOutcomeText(o localapi.AcceptResp) string {
+	if o.State == "accepted" {
+		return joinPendingText
+	}
+	return node.EscapeDisplay(o.State) + ": " + node.EscapeDisplay(o.Reason)
 }
 
 // joinPendingText is the last line of a2p2 join TOKEN --no-wait (and of one
@@ -1145,7 +1152,7 @@ func join(c *cmd, args []string) error {
 // join again with the same invite previews it again on the terms approved
 // and waits; the room is in room list once the admin's approval is applied.
 const joinPendingText = "Waiting for the admin's approval; the daemon keeps checking. " +
-	"`a2p2 room list` shows the room once it is approved, or run this join again to wait here."
+	"`a2p2 room list` shows the room once it is approved, or run this join again, without --no-wait, to wait here."
 
 // joinShortPendingText is the same for a short code, which cannot be run
 // again: resolving it used it up and the invite behind it is never shown.

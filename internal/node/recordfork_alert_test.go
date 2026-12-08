@@ -66,6 +66,8 @@ func TestRecordStreamForkRaisesAlertForADay(t *testing.T) {
 	if _, out := put(bad, 1, "", "two"); out != store.OutcomeFork {
 		t.Fatalf("outcome %s, want fork", out)
 	}
+	first := now
+	now = now.Add(6 * time.Hour) // the second position's evidence is newer
 	put(bad, 2, b1.ID(), "next")
 	if _, out := put(bad, 2, b1.ID(), "next, differently"); out != store.OutcomeFork {
 		t.Fatalf("outcome %s, want fork", out)
@@ -77,11 +79,11 @@ func TestRecordStreamForkRaisesAlertForADay(t *testing.T) {
 		strings.Contains(as[0].Text, short(g1.Author())) {
 		t.Fatalf("fork alerts %+v", as)
 	}
-	now = now.Add(RecordForkAlertFor - time.Minute)
+	now = first.Add(RecordForkAlertFor + time.Minute) // past the oldest evidence's day, not the newest's
 	if as := forkAlerts(t, e.s); len(as) != 1 {
 		t.Fatalf("alert gone before 24 hours: %+v", as)
 	}
-	now = now.Add(time.Minute)
+	now = first.Add(6*time.Hour + RecordForkAlertFor)
 	if as := forkAlerts(t, e.s); len(as) != 0 {
 		t.Fatalf("alert after 24 hours: %+v", as)
 	}

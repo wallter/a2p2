@@ -719,7 +719,17 @@ func removeStaging(parent *os.Root, name string) (others, otherBytes int64, abse
 	for _, e := range ents {
 		if !stagingName(e.Name()) || !e.Type().IsRegular() {
 			others++
-			if fi, ierr := e.Info(); ierr == nil {
+			if e.IsDir() { // what is inside it is the person's too
+				_ = fs.WalkDir(sub.FS(), e.Name(), func(_ string, w fs.DirEntry, werr error) error {
+					if werr != nil || !w.Type().IsRegular() {
+						return nil
+					}
+					if fi, ierr := w.Info(); ierr == nil {
+						otherBytes += fi.Size()
+					}
+					return nil
+				})
+			} else if fi, ierr := e.Info(); ierr == nil {
 				otherBytes += fi.Size()
 			}
 			continue
@@ -1074,7 +1084,8 @@ func (s *Store) removeUnnamed(ctx context.Context) error {
 			return nil // within a live staging directory
 		case len(parts) == 5 && validRoomID(parts[1]) && parts[2] == "part" && validMsgID(parts[3]) && core.ValidSHA384(parts[4]):
 			if d.Type().IsRegular() {
-				s.removeOrQueue(ctx, p, trashRow{kind: "part", room: parts[1], msg: parts[3], sha: parts[4]}, d) // none outlives a start
+				// none outlives a start
+				return s.removeOrQueue(ctx, p, trashRow{kind: "part", room: parts[1], msg: parts[3], sha: parts[4]}, d)
 			}
 			return nil
 		default:
@@ -1090,7 +1101,7 @@ func (s *Store) removeUnnamed(ctx context.Context) error {
 			return e
 		})
 		if !live {
-			s.removeOrQueue(ctx, p, t, d)
+			return s.removeOrQueue(ctx, p, t, d)
 		}
 		return nil
 	})
@@ -1100,10 +1111,10 @@ func (s *Store) removeUnnamed(ctx context.Context) error {
 // removal fails the file is queued with its size and room, as any other
 // failed removal is (D87), so it counts against the budgets and the sweep
 // retries it; the file is never left neither counted nor retried.
-func (s *Store) removeOrQueue(ctx context.Context, p string, t trashRow, d fs.DirEntry) {
+func (s *Store) removeOrQueue(ctx context.Context, p string, t trashRow, d fs.DirEntry) error {
 	err := os.Remove(p)
 	if err == nil || errors.Is(err, fs.ErrNotExist) {
-		return
+		return nil
 	}
 	var size int64
 	if fi, ierr := d.Info(); ierr == nil {
@@ -1111,9 +1122,16 @@ func (s *Store) removeOrQueue(ctx context.Context, p string, t trashRow, d fs.Di
 	}
 	rel, rerr := filepath.Rel(s.root, p)
 	if rerr != nil {
-		return
+		return nil
 	}
-	_ = s.tx(ctx, func(tx *sql.Tx) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if t.kind == "part" {
+			// a queued part replaces its live want's reservation in the
+			// usage: charge at least what the want declared
+			var want int64
+			_ = tx.QueryRow(`SELECT size FROM file_wants WHERE room = ? AND msg = ? AND sha256 = ?`, t.room, t.msg, t.sha).Scan(&want)
+			size = max(size, want)
+		}
 		return trash(tx, filepath.ToSlash(rel), t.kind, t.room, t.msg, t.sha, size, "", time.Now())
 	})
 }

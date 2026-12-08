@@ -1204,7 +1204,9 @@ reads the refusal counts yet (a gap in A4, TRACE.md). Fork evidence of a
 record stream raises one `fork` alert per author machine and room (D87),
 derived from the `forks` table and not stored, as the `network` alerts are:
 it names the machine (name and short id), the room and the number of
-positions, tells what to ask its person (restored from a backup, or its
+positions (evidence is a record that conflicts with the chain the author
+signed: a second record at a position, or one whose predecessor differs),
+tells what to ask its person (restored from a backup, or its
 folder copied to another computer) and says that otherwise its key may be
 stolen and it should be removed from the room. It is shown for 24 hours
 after the newest evidence of that author in that room was recorded, in
@@ -2330,9 +2332,11 @@ How a message carries files (requirement L1), added in 0.2.0. **[F1]** to
    completes the queue, drops every partial transfer, which starts again
    from zero, and removes only what carries a name a2p2 generates (a
    blob, a part, a request's staging, a temporary file) that no row
-   names; where that removal fails the file is queued like any other failed
-   removal, with its size and room, so it counts against the budgets and
-   the sweep retries it (D87). Any other file under `blobs/` is left and
+   names; where that removal of a blob or a part fails the file is queued
+   like any other failed removal, with its size and room (a part, at least
+   what its live want declared), so it counts against the budgets and the
+   sweep retries it (D87); a temporary file or a numbered file of an orphan
+   staging directory is not queued. Any other file under `blobs/` is left and
    counted in `status` as unknown, with the total of their sizes
    (`unknown_bytes` in `status --json`). An orphan staging directory loses only the files a2p2
    names there; if anything else is left, it and the directory stay and

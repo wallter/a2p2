@@ -42,8 +42,9 @@ type LogChange struct {
 // already holds is refused and kept; nothing is delivered from it. The alert
 // for it (recordForkAlerts) names the machine and what to do.
 func RecordForkText(n int) string {
-	return "signed records conflict at " + positionsText(n) + " of its authors' streams; the second was refused and kept as evidence. " +
-		"Run a2p2 alerts for the machine and what to ask."
+	return "signed records conflict at " + positionsText(n) + " of its authors' streams; the conflicting record was refused and kept as evidence. " +
+		"a2p2 alerts names the machine and what to ask for 24 hours after the newest evidence: ask the person of that author's machine " +
+		"whether it was restored from a copy, or whether two programs share its key."
 }
 
 // ForkInfo is evidence that one key signed two entries at one position.
@@ -285,7 +286,7 @@ func (r *Rooms) recordForkAlerts(ctx context.Context, rooms []RoomInfo) ([]Alert
 				who = Isolate(name) + " " + who
 			}
 			out = append(out, Alert{Kind: AlertFork, ID: "rf-" + info.ID + "-" + short(fa.Author), Room: info.ID, Since: fa.Newest,
-				Text: "Machine " + who + " signed two different messages at " + positionsText(fa.Positions) + " in room " +
+				Text: "Machine " + who + " signed conflicting messages at " + positionsText(fa.Positions) + " in room " +
 					Isolate(EscapeDisplay(info.Label)) + " (" + info.ID + "). Ask its person whether they restored it from a backup or " +
 					"copied its a2p2 folder to another computer. If neither, its key may be stolen: remove it from the room."})
 		}
