@@ -1092,7 +1092,7 @@ func joinShort(c *cmd, arg string, noWait bool) error {
 	if pv.Member {
 		fmt.Fprintln(os.Stderr, "This machine is a member already: approving fetches the room's log and changes nothing.")
 	}
-	if ask("Join? (type yes): ") != "yes" {
+	if ask("Join? Type yes: ") != "yes" {
 		return errors.New("not joined")
 	}
 	if !noWait {

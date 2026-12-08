@@ -174,7 +174,7 @@ func TestJoinWithAShortCodeShowsTheRoomAsksAndNeverPrintsTheInvite(t *testing.T)
 	}
 	until := inv.Expires.Local().Format("15:04")
 	wantErr := "Room \"field\" from hub (" + short(aNode) + "): join as a member, " +
-		"without earlier history; until " + until + ".\nJoin? (type yes): Waiting for approval... "
+		"without earlier history; until " + until + ".\nJoin? Type yes: Waiting for approval... "
 	if serr != wantErr {
 		t.Fatalf("joiner text:\n%q\nwant:\n%q", serr, wantErr)
 	}

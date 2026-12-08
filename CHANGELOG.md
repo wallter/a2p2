@@ -8,6 +8,12 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- **`a2p2 join CODE` asks "Join? Type yes:"** like every other prompt, so
+  scripts and terminal helpers that answer "Type yes:" answer it too (it
+  asked "Join? (type yes):").
+
 ## [0.5.0] - 2026-12-07
 
 Wire version 3 moves every machine identity, signature and connection to
