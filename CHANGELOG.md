@@ -171,6 +171,12 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   yes/no" and, for agents of this machine, "read" once the daemon has their
   Seen or handled report; other machines' agents get no read state. The local
   API's `trace` gains `to` (F3).
+- `status` and `net check` show a peer that has nothing to dial and connects
+  in as "outbound-only: it dials us (last ...)", not as "failing since ...: pinned:
+  peer: no usable address". The refusal of an invite on an outbound-only
+  machine names the hub (a member that listens, always on, an admin of the
+  room; INSTALL, Hub deployment). The next-retry line for a down hub is not
+  done (F10).
 
 ## [0.6.0] - 2026-12-08
 

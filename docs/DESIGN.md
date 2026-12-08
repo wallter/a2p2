@@ -1340,9 +1340,12 @@ running.
 
 An outbound-only machine cannot issue an invite, since nobody can dial it
 to join; the refusal (code `networking_off`; the same when the listener asked for
-failed) says to issue the invite from an admin of the room that listens, such as an always-on member everyone can reach, and
-approve the join there, and `room create` on such a machine adds a note
+failed) says to issue the invite from the hub (a member that listens, is always on and is an
+admin of the room; INSTALL, Hub deployment) and approve the join there, and `room create` on such a machine adds a note
 that nobody can join the room until a member that listens is in it.
+`status` and `net check` show a peer with no address to dial, whose only
+failure is "no usable address" and that connects in, as "outbound-only: it
+dials us" instead of a failure; without such a connection the failure stays.
 
 **A send a program can retry (D90).** A program that sends after an event,
 such as a chat bridge, cannot tell a lost answer from a send that was not

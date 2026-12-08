@@ -302,8 +302,8 @@ func (s *Surface) dialsOnly() bool {
 
 // InviteOutboundText is the refusal of an invite on a machine that only
 // dials out, and the way out of it.
-const InviteOutboundText = "this machine only dials out, so no one can reach it to join; issue the invite from a member " +
-	"that listens and is an admin of the room, such as an always-on member everyone can reach, and approve the join there"
+const InviteOutboundText = "this machine only dials out, so no one can reach it to join; issue the invite from the hub: " +
+	"a member that listens, is always on, and is an admin of the room (docs/INSTALL.md, Hub deployment), and approve the join there"
 
 // RoomOutboundNote is said beside a room created on a machine that only
 // dials out.

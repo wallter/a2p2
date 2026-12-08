@@ -369,7 +369,7 @@ func TestAnOutboundOnlyMachineCannotInviteAndIsToldToUseTheHub(t *testing.T) {
 	if !errors.As(err, &ue) || ue.Code != ErrorNetworkingOff || ue.Msg != InviteOutboundText {
 		t.Fatalf("invite from an outbound-only machine: %#v", err)
 	}
-	if !strings.Contains(ue.Msg, "issue the invite from a member that listens") {
+	if !strings.Contains(ue.Msg, "issue the invite from the hub") {
 		t.Fatal(ue.Msg)
 	}
 	// Off is a different case: the person is told to turn the listener on.

@@ -171,3 +171,21 @@ func TestTraceWordsForARecipientOnAnotherMachineGiveNoReadState(t *testing.T) {
 		t.Fatalf("%s", out.String())
 	}
 }
+
+// F10: a peer with nothing to dial that connects in is outbound-only and
+// working, not failing; one that never connects in keeps the failure.
+func TestAnOutboundOnlyPeerThatDialsUsIsNotShownAsFailing(t *testing.T) {
+	tr := &localapi.Transport{Transport: "pinned", Failure: "pinned: peer: no usable address", FailedAt: "2026-12-08T10:00:00Z"}
+	got := strings.Join(peerLinkLines(tr, nil, nil, true, "5 min ago"), "\n")
+	if !strings.Contains(got, "outbound-only: it dials us (last 5 min ago)") || strings.Contains(got, "failing since") {
+		t.Errorf("a peer that dials us: %q", got)
+	}
+	got = strings.Join(peerLinkLines(tr, nil, nil, true, ""), "\n")
+	if !strings.Contains(got, "failing since") {
+		t.Errorf("a peer that never connected in: %q", got)
+	}
+	got = strings.Join(peerLinkLines(tr, nil, nil, false, "5 min ago"), "\n")
+	if !strings.Contains(got, "failing since") {
+		t.Errorf("a peer with an address keeps its failure: %q", got)
+	}
+}

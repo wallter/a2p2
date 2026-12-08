@@ -933,7 +933,7 @@ func status(c *cmd) error {
 				if h := heldText(p.Held); h != "" {
 					fmt.Println("    " + h)
 				}
-				for _, l := range peerLinkLines(p.Transport, p.Links, p.Offered) {
+				for _, l := range peerLinkLines(p.Transport, p.Links, p.Offered, len(p.Addrs) == 0 && len(p.Links) == 0, heardAgo(p.LastHeard)) {
 					fmt.Println("    " + l)
 				}
 			}
