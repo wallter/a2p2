@@ -61,13 +61,14 @@ func TestE2EAButtonAnswerReachesTheRealDaemonMarkedRelayedBySlack(t *testing.T) 
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Poll: 50 * time.Millisecond,
 		RetryEvery: 50 * time.Millisecond, PostEvery: time.Millisecond})
 	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- e.Run(ctx) }()
+	var runErr error
+	done := make(chan struct{}) // closed when Run returns, so any number may wait
+	go func() { runErr = e.Run(ctx); close(done) }()
 	defer func() { cancel(); <-done; st.Close() }()
 	if !sl.WaitConnected(10 * time.Second) {
 		select {
-		case err := <-done:
-			t.Fatalf("the bridge stopped: %v", err)
+		case <-done:
+			t.Fatalf("the bridge stopped: %v", runErr)
 		default:
 			t.Fatal("the bridge did not connect to Socket Mode")
 		}

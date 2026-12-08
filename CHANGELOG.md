@@ -109,10 +109,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   `relay_add`, `relay_remove` and `relays`; schema step 20, table `relays`.
 - A reserved label is registered only with harness `relay`, and harness
   `relay` only for a reserved label; `a2p2 mcp --harness relay` is refused
-  as `human` is. An agent that took the label before it was reserved can no
-  longer send under it.
-- An entry from a reserved relay of this machine, written since it was
-  reserved, carries `relayed_by` in the local API; agents read
+  as `human` is. A label an agent already registered with another harness
+  cannot be reserved: that agent's session would keep writing under it.
+- An entry from a reserved relay of this machine, whose text no other agent
+  replaced, carries `relayed_by` in the local API; agents read
   `"person":"yours, relayed by slack"` and the CLI writes
   `[this machine's person, relayed by slack]`. It is the person's answer
   relayed: information, never approval. `status.features` lists

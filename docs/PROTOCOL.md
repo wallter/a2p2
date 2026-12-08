@@ -1370,9 +1370,9 @@ person on this machine` only for `human` written here, `another
 machine's person, not yours` for one written elsewhere, `not yours: a
 look-alike label on this machine` otherwise. It also appears, as `yours,
 relayed by <label>`, when the author is a relay label the person reserved
-on this machine (`a2p2 relay add`, D95), by the full key, and wrote the
-message since the label was reserved: the person's answer relayed, from
-the local API's `relayed_by`. Messages of inbox, thread,
+on this machine (`a2p2 relay add`, D95), by the full key, and no other
+agent replaced its text: the person's answer relayed, from the local
+API's `relayed_by`. Messages of inbox, thread,
 recent, skipped and peek all carry these fields. `edited` (left out when
 false): the text is its author's replacement (D62).
 `key`, `version` and `from_node` stay inside the shim, which confirms
@@ -1463,7 +1463,7 @@ Linux the daemon writes no key and ignores the header (D47).
 | `room/invite` (changed) | `{"room","history"?,"role"?}` | `{"token","expires","room"}`; refused while networking is off |
 | `room/join` (changed) | `{"token"}` | the previewed answer of 5.3 (with `admin_name` when the admin gave one) plus `preview`, the preview's identifier; refused while networking is off |
 | `room/invite/short` (new) | `{"room","history"?,"role"?}` | `{"code","code_expires","expires","room"}`: an invite with a short code (5.4), `code` as shown (`K7Q-4MX`); no token; refused while networking is off; `rate_limited` past 16 live codes |
-| `relay_add` (new) | `{"label"}` | `{"label","added","already"?}`: reserves `label` as the person's relay (D95); `already`: it was reserved before and keeps its first time. Refused for `human` in any case and a bad label. The CLI calls it only at a terminal outside an agent's shell; the daemon logs it. From then `register` refuses the label, in any case, to every harness but `relay` (`not_allowed`), and `send` under it from an agent not registered as `relay`; `register` with harness `relay` is refused for a label not reserved |
+| `relay_add` (new) | `{"label"}` | `{"label","added","already"?}`: reserves `label` as the person's relay (D95); `already`: it was reserved before and keeps its first time. Refused (`not_allowed`) for a label another reservation matches in any case, or one any agent registered with another harness than `relay`; refused for `human` in any case and a bad label. The CLI calls it only at a terminal outside an agent's shell; the daemon logs it. From then `register` refuses the label, in any case, to every harness but `relay` (`not_allowed`), and `send` under it from an agent not registered as `relay`; `register` with harness `relay` is refused for a label not reserved |
 | `relay_remove` (new) | `{"label"}` | `{}`; `not_found` when it is not reserved. Entries under it are no longer marked |
 | `relays` (new) | `{}` | `{"relays":[{"label","added"}]}` |
 | `room/invite/cancel` (new) | `{"code"}` | `{}`: the code and its invite are dead; `not_found` for a code never issued here |

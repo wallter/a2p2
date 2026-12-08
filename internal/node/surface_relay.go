@@ -5,16 +5,16 @@ package node
 // relays a button tap. Only harness relay registers a reserved label, and
 // harness relay registers only a reserved label; an agent's MCP server
 // refuses that harness as it refuses human. An entry whose author is a
-// reserved relay of this machine, by the full key, written since it was
-// reserved, is the person's answer relayed: the surfaces mark it, from
+// reserved relay of this machine, by the full key, whose text no other
+// agent replaced, is the person's answer relayed: the surfaces mark it, from
 // the reservation, never from text. It stays information, never approval:
 // nothing a relay sends confirms a request.
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
-	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
@@ -44,37 +44,27 @@ func relayLabel(label string) (string, error) {
 
 // AddRelay reserves label as the person's relay. The CLI calls it only at
 // a terminal outside an agent's shell (a2p2 relay add); the daemon log
-// records it. already: it was reserved before, and keeps its first time.
+// records it. A label any agent registered with another harness is
+// refused: that agent's session keeps the id, so it would write as the
+// relay once the relay registers. already: it was reserved before.
 func (s *Surface) AddRelay(ctx context.Context, label string) (r store.Relay, already bool, err error) {
 	l, err := relayLabel(label)
 	if err != nil {
 		return store.Relay{}, false, err
 	}
-	rs, err := s.m.st.Relays(ctx)
-	if err != nil {
-		return store.Relay{}, false, err
-	}
-	for _, x := range rs {
-		if x.Label != l && strings.EqualFold(x.Label, l) {
-			// Reservations are compared in any case at register: two
-			// that differ only in case would make it ambiguous.
-			return store.Relay{}, false, codedErr(ErrorNotAllowed, "%q is already reserved as %q; a2p2 relay list shows them", l, x.Label)
-		}
-	}
-	added, err := s.m.st.AddRelay(ctx, l, s.m.now())
-	if err != nil {
+	r, added, err := s.m.st.AddRelay(ctx, l, RelayHarness, s.m.now())
+	var taken *store.ErrRelayTaken
+	switch {
+	case errors.As(err, &taken) && taken.Harness != "":
+		return store.Relay{}, false, codedErr(ErrorNotAllowed, "the label %q was registered here by an agent (harness %s), "+
+			"which could keep writing under it: reserve another label, and give the bridge that label", l, taken.Harness)
+	case errors.As(err, &taken):
+		return store.Relay{}, false, codedErr(ErrorNotAllowed, "%q is already reserved as %q; a2p2 relay list shows them", l, taken.Other)
+	case err != nil:
 		return store.Relay{}, false, err
 	}
 	if added {
 		slog.Warn("relay label reserved by the person (a2p2 relay add)", "label", l)
-	}
-	if rs, err = s.m.st.Relays(ctx); err != nil {
-		return store.Relay{}, false, err
-	}
-	for _, x := range rs {
-		if x.Label == l {
-			r = x
-		}
 	}
 	return r, !added, nil
 }
@@ -100,17 +90,26 @@ func (s *Surface) RemoveRelay(ctx context.Context, label string) error {
 // Relays lists the reserved relay labels.
 func (s *Surface) Relays(ctx context.Context) ([]store.Relay, error) { return s.m.st.Relays(ctx) }
 
-// relays is the reserved labels with when each was reserved.
-func (s *Surface) relays(ctx context.Context) (map[string]time.Time, error) {
+// relays is the set of reserved labels.
+func (s *Surface) relays(ctx context.Context) (map[string]bool, error) {
 	rs, err := s.m.st.Relays(ctx)
 	if err != nil || len(rs) == 0 {
 		return nil, err
 	}
-	out := make(map[string]time.Time, len(rs))
+	out := make(map[string]bool, len(rs))
 	for _, r := range rs {
-		out[r.Label] = r.Added
+		out[r.Label] = true
 	}
 	return out, nil
+}
+
+// withRelays is x with the reserved labels, to mark entries: only entry
+// rendering loads them, so a failure here never changes how ids are
+// written elsewhere (AgentIDs).
+func (s *Surface) withRelays(ctx context.Context, x idForms) (idForms, error) {
+	var err error
+	x.relays, err = s.relays(ctx)
+	return x, err
 }
 
 // checkRelayRegister refuses a reserved label, in any case, to any harness
@@ -162,14 +161,14 @@ func (s *Surface) checkRelaySender(ctx context.Context, label string) error {
 }
 
 // relayOf is the reserved relay label e's author is, or "": an author of
-// this machine (by the full key) under a reserved label, in an entry
-// created since the label was reserved.
-func relayOf(rs map[string]time.Time, e Entry) string {
-	if !e.Here || len(rs) == 0 {
+// this machine (by the full key) under a reserved label, whose text shown
+// no other agent wrote (ChangedBy is empty: any agent of this machine can
+// replace a message, and the replacement is its text, not the relay's).
+func relayOf(rs map[string]bool, e Entry) string {
+	if !e.Here || e.ChangedBy != "" || len(rs) == 0 {
 		return ""
 	}
-	l := fromLabel(e)
-	if since, ok := rs[l]; ok && !e.Created.Before(since) {
+	if l := fromLabel(e); rs[l] {
 		return l
 	}
 	return ""

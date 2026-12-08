@@ -206,8 +206,8 @@ type (
 		// known machine's too, so from and to name it in full.
 		FromThisMachine bool `json:"from_this_machine"`
 		// RelayedBy: the author is this reserved relay label of this
-		// machine, by its full key, and wrote it since the label was
-		// reserved: the person's answer relayed (D95).
+		// machine, by its full key, and no other agent replaced the text
+		// shown: the person's answer relayed (D95).
 		RelayedBy     string   `json:"relayed_by,omitempty"`
 		IDShared      bool     `json:"id_shared,omitempty"`
 		AuthorRemoved bool     `json:"author_removed,omitempty"`

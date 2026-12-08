@@ -2059,6 +2059,9 @@ func (s *Surface) Unread(ctx context.Context, agent, room string, lines bool) (U
 	}
 	// One snapshot of the memberships for every room's entries.
 	x, err := s.ids(ctx, entryNodes(all))
+	if err == nil {
+		x, err = s.withRelays(ctx, x)
+	}
 	if err != nil {
 		return UnreadView{}, err
 	}

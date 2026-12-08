@@ -1367,16 +1367,18 @@ reservation is a row of the local table `relays` (label and when it was
 reserved), never sent. `register` refuses a reserved label, in any case,
 to every harness but `relay`, and the harness `relay` to a label not
 reserved; `a2p2 mcp` refuses the harness name `relay` as it refuses
-`human`, and the CLI never registers with it. A send under a reserved
-label from an agent not registered as the relay (one that took the
-label before it was reserved) is refused. An entry whose author is a
-reserved relay of this machine, by the full key, created since the label
-was reserved, carries `relayed_by` in the local API and the agent's
+`human`, and the CLI never registers with it. A label that any agent
+registered with another harness, in any case, cannot be reserved (an MCP
+session keeps its agent id and would write as the relay once the relay
+registered), and a send under a reserved label from an agent not
+registered as the relay is refused. Two reservations never differ only
+in case. An entry whose author is a reserved relay of this machine, by
+the full key, and whose text shown no other agent replaced
+(`changed_by` empty), carries `relayed_by` in the local API and the agent's
 `person` reads `yours, relayed by slack`; the CLI writes
 `[this machine's person, relayed by slack]` after the author. The mark is
-decided from the reservation, never from text, and ends for new entries
-when the reservation is removed (it is read each time, so old entries
-lose it too). Like `person`, it says where an answer was written, not
+decided from the reservation each time an entry is shown, never from
+text, so removing the reservation ends it for old and new entries. Like `person`, it says where an answer was written, not
 who typed it: the bar to forge it is the same as for `human`, a program
 of this user speaking raw local API calls. It is information, never
 approval: nothing a relay sends decides a request.

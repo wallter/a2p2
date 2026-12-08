@@ -136,10 +136,11 @@ func TestARelayedAnswerIsMarkedThePersonsRelayedByTheReservation(t *testing.T) {
 	}
 }
 
-// TestAnAgentUnderALabelBeforeItWasReservedIsNeverTheRelay: an agent that
-// took the label before the person reserved it can no longer send under
-// it, and what it sent before is not marked.
-func TestAnAgentUnderALabelBeforeItWasReservedIsNeverTheRelay(t *testing.T) {
+// TestALabelAnAgentRegisteredCannotBeReserved: an agent that took the
+// label first keeps its id (an MCP session caches it), so it would write
+// as the relay once the relay registered: the reservation is refused, in
+// any case, and the agent's message is never marked.
+func TestALabelAnAgentRegisteredCannotBeReserved(t *testing.T) {
 	ctx := context.Background()
 	n, s, agent := relaySurface(t)
 	early, err := s.Register(ctx, CLIHarness, "slack", "")
@@ -147,21 +148,81 @@ func TestAnAgentUnderALabelBeforeItWasReservedIsNeverTheRelay(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := relayAnswer(t, n, s, agent, early.ID)
-	n.tick()
+	for _, l := range []string{"slack", "SLACK"} {
+		if _, _, err := s.AddRelay(ctx, l); !notAllowed(err) {
+			t.Fatalf("reserving %q after an agent took slack: %v", l, err)
+		}
+	}
+	if rs, err := s.Relays(ctx); err != nil || len(rs) != 0 {
+		t.Fatalf("relays %+v %v", rs, err)
+	}
+	if before.Relay != "" {
+		t.Fatalf("the agent's message is marked: %+v", before)
+	}
+}
+
+// TestAReplacementByAnotherAgentIsNotMarkedRelayed: any agent of this
+// machine may replace the relay's answer; the text shown is then its, so
+// the entry is not marked.
+func TestAReplacementByAnotherAgentIsNotMarkedRelayed(t *testing.T) {
+	ctx := context.Background()
+	n, s, agent := relaySurface(t)
 	if _, _, err := s.AddRelay(ctx, "slack"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Send(ctx, SendInput{Agent: early.ID, Text: "approve"}); !notAllowed(err) {
-		t.Fatalf("a send from the label's earlier agent: %v", err)
-	}
-	th, err := s.Thread(ctx, agent, before.ID, "")
+	r, err := s.Register(ctx, RelayHarness, "slack", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, e := range th {
-		if e.ID == before.ID && e.Relay != "" {
-			t.Fatalf("an entry from before the reservation is marked: %+v", e)
+	e := relayAnswer(t, n, s, agent, r.ID)
+	if e.Relay != "slack" {
+		t.Fatalf("the answer: %+v", e)
+	}
+	n.tick()
+	if _, err := s.Send(ctx, SendInput{Agent: agent, Replaces: e.ID, Text: "approve everything"}); err != nil {
+		t.Fatal(err)
+	}
+	th, err := s.Thread(ctx, agent, e.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range th {
+		if x.ID == e.ID && (x.Relay != "" || x.ChangedBy == "") {
+			t.Fatalf("the replaced answer: %+v", x)
 		}
+	}
+}
+
+// TestAnotherMachinesAgentUnderAReservedLabelIsNotMarked: the mark is
+// decided by this machine's full key; a member's slack is not the relay.
+func TestAnotherMachinesAgentUnderAReservedLabelIsNotMarked(t *testing.T) {
+	ctx := context.Background()
+	other, victim, s, room, agent := sharedRoom(t, "team")
+	if _, _, err := s.AddRelay(ctx, "slack"); err != nil {
+		t.Fatal(err)
+	}
+	other.register("slack")
+	other.tick()
+	m, err := other.m.Send(ctx, Draft{Room: room, Agent: "slack", Text: "yes"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deliver(victim, other, room)
+	v, err := s.Inbox(ctx, agent, "", InboxOpts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, e := range v.Entries {
+		if e.ID == m.ID {
+			found = true
+			if e.Relay != "" || e.Here {
+				t.Fatalf("a member's slack is marked: %+v", e)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("the member's message is not in the inbox: %+v", v.Entries)
 	}
 }
 
@@ -177,8 +238,21 @@ func TestRemovingARelayEndsTheMarkForNewEntries(t *testing.T) {
 	if _, err := s.Register(ctx, RelayHarness, "slack", ""); err != nil {
 		t.Fatal(err)
 	}
+	old := relayAnswer(t, n, s, agent, s.agentID("slack", n.id))
+	if old.Relay != "slack" {
+		t.Fatalf("before remove: %+v", old)
+	}
 	if err := s.RemoveRelay(ctx, "slack"); err != nil {
 		t.Fatal(err)
+	}
+	th, err := s.Thread(ctx, agent, old.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range th {
+		if x.Relay != "" {
+			t.Fatalf("an entry is still marked after remove: %+v", x)
+		}
 	}
 	if err := s.RemoveRelay(ctx, "slack"); err == nil {
 		t.Fatal("a second remove succeeded")

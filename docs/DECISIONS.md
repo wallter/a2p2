@@ -1394,11 +1394,14 @@ it, and the bridge is the answer to the most asked-for integration.
 - **Register.** A reserved label, in any case, is refused to every
   harness but `relay`; harness `relay` is refused for a label not
   reserved. `a2p2 mcp` refuses the harness name `relay` as it refuses
-  `human`; the CLI never uses it. A send under a reserved label from an
-  agent that took it before the reservation, so is not registered as
-  `relay`, is refused.
+  `human`; the CLI never uses it. A label any agent registered with
+  another harness, in any case, cannot be reserved: an MCP session keeps
+  its agent id, so it would write as the relay once the relay registered.
+  A send under a reserved label from an agent not registered as `relay`
+  is refused as well.
 - **The mark.** An entry whose author is a reserved relay of this
-  machine by the full key, created since the reservation, carries
+  machine by the full key, and whose text shown no other agent of the
+  machine wrote (a replacement by another agent is its text), carries
   `relayed_by` in the local API, `person: "yours, relayed by <label>"`
   for agents and `[this machine's person, relayed by <label>]` in the
   CLI. It is decided from the reservation each time it is shown, so

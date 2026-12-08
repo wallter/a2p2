@@ -75,8 +75,8 @@ type Entry struct {
 	IDShared bool
 	ToIDs    []string // with IDShared: the addressees as shown
 	// Relay: the author is this reserved relay label of this machine, by
-	// the full key, and wrote this entry since the label was reserved
-	// (D95): the person's answer relayed (filled in by Surface).
+	// the full key, and no other agent wrote the text shown (D95): the
+	// person's answer relayed (filled in by Surface).
 	Relay string
 	// AuthorRemoved: the author is not a member of the room now, in this
 	// machine's view [RM1]. Always false in a room without a log.
