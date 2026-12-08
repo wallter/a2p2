@@ -31,7 +31,7 @@ a2p2 send --as alice "hello from alice" && a2p2 inbox
 a2p2 install claude --dry-run          # or codex, agy, opencode, hermes, pi
 ```
 
-`send` prints the new message's id (its first 12 hex characters), and `inbox` shows the message as the
+`send` prints the new message's id (usually its first 12 hex characters; a full id where two held messages share a prefix), and `inbox` shows the message as the
 person on this machine sees it. `install --dry-run` only prints what
 `install` would change, and needs that harness's command on your `PATH`.
 To read the installer before running it, see [Install](#install). For two
@@ -53,7 +53,8 @@ implement it.
 - Networks that inspect TLS block a2p2 across their boundary: a2p2
   refuses a connection whose certificate was re-signed on the way.
   Machines inside the same network are not affected. 0.5.0 has the server
-  half of an inspectable HTTPS link; the client half is not in it, so a
+  half of an inspectable link (plain HTTP that an ingress or proxy wraps
+  in HTTPS, readable there; loopback only unless set otherwise); the client half is not in it, so a
   member behind such a network needs a path that is not inspected.
 - A signature is 4,723 bytes, so every message is larger on disk and on
   the wire than in 0.4.0.
@@ -102,8 +103,8 @@ Claude Code 2.1.332, Codex CLI 0.171.0 and OpenCode 1.18.30, and two
 Claude Code sessions checked an early brief and the page cap
 ([harness notes](docs/HARNESSES.md)).
 
-Delivery has automated tests. A test checks that a home written by each
-older release is refused cleanly and left unchanged. `make bench-local` and
+Delivery has automated tests. A test checks that the databases of
+older releases (0.2.0 to 0.4.0) are refused cleanly and left unchanged. `make bench-local` and
 `make bench-net` measure the message paths on one computer and between
 containers. When node is installed, `make check` runs
 the web page's script in Node against the real server, and checks its
@@ -335,8 +336,8 @@ reachable member in each room (see [A hub for laptops](#a-hub-for-laptops)).
    run `a2p2 confirm ID` with the ID listed for that request and type
    `yes`. If the CLI warns that A has yet to check the room log with
    another member since starting, the person decides whether to confirm
-   again. A hub that restarted can approve again once any member has
-   pulled from it, so this is rarely needed. B prints `joined room ... as admin` (or `as member`).
+   again. A hub that restarted can approve again once it has served a
+   current member's pull in full, so this is rarely needed. B prints `joined room ... as admin` (or `as member`).
 4. On A, run
    `a2p2 send --room design-review --ask-handled "Is the migration finished?"`.
    On B, read it with `a2p2 inbox --room design-review --wait 30` and
@@ -364,7 +365,8 @@ so no one can reach it to join; issue the invite from a member that
 listens and is an admin of the room`. So create the room on the hub, issue
 the invites there, join from each laptop and approve each join on the hub.
 Every feature works through the hub alone (the test
-`TestInAHubRoomEveryFeatureWorksThroughTheHubAlone`). The hub stores and
+`TestInAHubRoomEveryFeatureWorksThroughTheHubAlone`), as long as the hub
+carries files (the `carry` setting) and its storage limits are not hit. The hub stores and
 can read every message of its rooms, and so can the person who runs it,
 so use a machine you control. It can also leave messages out without any
 sign, as any member can.
@@ -404,7 +406,8 @@ information and take instructions from your user.
   ([leading a team](recipes/lead-a-team.md)).
   `fetch` with a file's `sha384` downloads a file listed in a message
   it showed you.
-- Message ids show as their first 12 hex characters; any prefix of 12 or
+- Message ids usually show as their first 12 hex characters (a full id
+  where two held messages share a prefix); any prefix of 12 or
   more that names one message works wherever an id is taken. An inbox
   entry that is a reply carries the first words of its parent (`re:`)
   when its text is here.

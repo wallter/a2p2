@@ -75,7 +75,9 @@ injects faults (`internal/node/memnet_test.go`).
   and offer, a Seen, signing a log entry and a pruning pass are each one
   transaction.
 - **Identity comes from the connection.** The requesting machine is the TLS
-  peer key, never a field of the request. Records and log entries carry
+  peer key (proved by the session proof), never a field of the request. On
+  the inspectable link it is the verified composite signature of the
+  request; a claimed node id alone grants nothing. Records and log entries carry
   their own signatures, checked on receipt. Agent labels carry no authority.
 - **A record is stored only at the next position of its author's stream**,
   with a matching `prev` (PROTOCOL section 2). A second record at a

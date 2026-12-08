@@ -111,7 +111,8 @@ not open a home that they made.
   again with new invites`.
 - Close the agent sessions that use a2p2, run `a2p2 stop` with the old
   binary, install 0.5.0, and start from a fresh home: move the old one
-  aside (`mv ~/.a2p2 ~/.a2p2-v2`, or the directory in `A2P2_HOME`) or
+  aside (`mv ~/.a2p2 ~/.a2p2-v2`, or the directory in `A2P2_HOME`; the new name
+  must not exist yet, or `mv` puts the home inside it) or
   point `A2P2_HOME` at a new directory. The old home is never deleted or
   converted, so going back is moving it back with the old binary.
 - The new home has a new machine identity (a 64-character node id).
@@ -132,7 +133,9 @@ One always-on member listens at an address everyone can reach. Laptops run
 else. Create each room on the hub, issue the invites there, join from
 each laptop and approve each join on the hub, because a laptop that only
 dials out cannot issue an invite. Every feature works through the hub
-alone (the test `TestInAHubRoomEveryFeatureWorksThroughTheHubAlone`). The
+alone (the test `TestInAHubRoomEveryFeatureWorksThroughTheHubAlone`), as
+long as the hub carries files (the `carry` setting) and its storage limits
+are not hit. The
 hub stores and can read every message of its rooms, so does the person who
 runs it, and it can leave messages out without any sign. Use a machine you
 control. Steps are in
@@ -151,7 +154,9 @@ sessions that use a2p2 (they start the daemon), run `a2p2 stop`, and copy
 the whole directory (`~/.a2p2`, or `A2P2_HOME`). To go back, stop a2p2
 again, put the copy in place of the home and install the older binary.
 What this machine wrote or read since the copy is gone from it; messages
-other members still hold come back when it pulls from them.
+other members still hold come back when it pulls from them, if they run a
+version that can share the room. A 0.5.0 room never comes back to 0.4.0:
+keep the 0.5.0 home before you restore an older one.
 
 ## On Windows
 
