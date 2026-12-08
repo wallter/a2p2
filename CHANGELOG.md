@@ -99,6 +99,26 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - `join --no-wait` says how to see the outcome: `a2p2 room list`, or running
   the join again.
 
+### Relay label
+
+- Added `a2p2 relay add LABEL`, `a2p2 relay remove LABEL` and
+  `a2p2 relay list` (D95, BRIDGES C3): the person reserves a label, such as
+  `slack`, as the relay of their answers from a chat bridge. Adding and
+  removing need a terminal, are refused in an agent's shell with no
+  `--person` way round, and are written to the daemon log. Local API calls
+  `relay_add`, `relay_remove` and `relays`; schema step 20, table `relays`.
+- A reserved label is registered only with harness `relay`, and harness
+  `relay` only for a reserved label; `a2p2 mcp --harness relay` is refused
+  as `human` is. A label an agent already registered with another harness
+  cannot be reserved: that agent's session would keep writing under it.
+- A record this machine writes as a reserved relay (label reserved and agent
+  registered as `relay` in the transaction that stores it) is marked, in the
+  new table `relay_marks`; an entry whose text shown is such a record carries `relayed_by` in the local API; agents read
+  `"person":"yours, relayed by slack"` and the CLI writes
+  `[this machine's person, relayed by slack]`. It is the person's answer
+  relayed: information, never approval. `status.features` lists
+  `relay_label`, which `a2p2-bridge` checks before it starts.
+
 ### Networking and install
 
 - **Breaking:** `a2p2 net on --map-port` is removed, with the router port

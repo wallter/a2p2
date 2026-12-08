@@ -75,6 +75,9 @@ func personHarness(harness string) error {
 	if node.IsPerson(core.CleanLabel(harness)) {
 		return inputError("the harness name human is reserved for the person on this machine: a2p2 mcp acts as an agent")
 	}
+	if node.IsRelayHarness(harness) {
+		return inputError("the harness name relay is reserved for the person's relay (a2p2 relay add): a2p2 mcp acts as an agent")
+	}
 	return nil
 }
 
@@ -1245,7 +1248,7 @@ func peekLines(first []localapi.FirstLine, labels map[string]string) []peekLine 
 		}
 		out = append(out, peekLine{ID: id, Room: labels[f.Room], From: line(f.From, 0),
 			Edited: f.Edited, ChangedBy: line(f.ChangedBy, 0), ChangedByPerson: person(f.ChangedBy, f.FromThisMachine),
-			FromThisMachine: f.FromThisMachine, Person: person(f.From, f.FromThisMachine), IDShared: f.IDShared, Line: line(f.Line, 0)})
+			FromThisMachine: f.FromThisMachine, Person: localapi.ToolPersonOf(f.From, f.FromThisMachine, f.RelayedBy), IDShared: f.IDShared, Line: line(f.Line, 0)})
 	}
 	return out
 }

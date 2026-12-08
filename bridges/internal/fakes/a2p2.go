@@ -39,8 +39,8 @@ type Sent struct {
 
 // A2P2 is a fake daemon's local API on a Unix socket. It implements the
 // routes the bridge calls with the semantics the design gives them,
-// including those the core does not have yet: CORE PENDING, send's
-// client_ref (C1) and the relay harness check (C3).
+// send's client_ref (C1, D90) and the relay harness check (C3, D95)
+// included; bridges/e2e-relay.sh runs the bridge against the real daemon.
 type A2P2 struct {
 	Home string
 

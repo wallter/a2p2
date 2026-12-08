@@ -136,7 +136,7 @@ func (s *Surface) marked(ctx context.Context, es []Entry) ([]Entry, error) {
 	if err != nil {
 		return es, err
 	}
-	return s.markWith(x, es), nil
+	return s.markRelays(ctx, s.markWith(x, es))
 }
 
 // entryNodes are the machine keys of the authors and addressees of es.

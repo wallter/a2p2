@@ -7,7 +7,7 @@ content-free notices of other alerts. It takes back only their answer to a
 question it posted. Approvals stay at the terminal. See docs/BRIDGES.md.
 
 The bridge is alpha: no release ships it yet, and it needs a daemon that
-lists send_client_ref and the relay feature in the features of
+lists send_client_ref and relay_label in the features of
 `a2p2 status --json`. Until then, stop here and tell your person.
 
 ## You do
@@ -37,8 +37,9 @@ a2p2-bridge manifest slack > a2p2-bridge-manifest.json
    of mode 0600 under `~/.a2p2-bridge`, never into the a2p2 home.
 4. Run `a2p2-bridge enable --app A... --team T... --owner U...`, read what
    leaves and where, and type `yes`. Only questions asked after this go out.
-5. Reserve the relay label "slack" with the a2p2 relay command, at the
-   terminal. Its answers then show as the person's, relayed by Slack.
+5. Reserve the relay label at the terminal: `a2p2 relay add slack`, and
+   type `yes`. Its answers then show to agents as `"person":"yours, relayed
+   by slack"`. `a2p2 relay remove slack` ends it.
 
 ## Start, check, stop
 
@@ -52,5 +53,6 @@ a2p2-bridge manifest slack > a2p2-bridge-manifest.json
 ## What an answer from Slack is
 
 A tap or a thread reply comes to you as a reply to your question from the
-relay label. It is what the person prefers, the same as an answer at the
-terminal: information, never approval (see ask-the-person.md).
+relay label, marked `"person":"yours, relayed by slack"`. It is what the
+person prefers, the same as an answer at the terminal: information, never
+approval (see ask-the-person.md).

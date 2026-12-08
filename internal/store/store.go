@@ -34,6 +34,7 @@ var ErrNotFound = errors.New("not found")
 // only.
 var migrations = []string{
 	clientRefsStep, // 19
+	relaysStep,     // 20
 }
 
 // Store wraps the database. Safe for concurrent use.
@@ -474,14 +475,25 @@ const ActiveEvery = time.Minute
 // registration only when the stored one is older than ActiveEvery, so
 // registering never moves it backward or rewrites it in a burst. It returns
 // the last-active time as stored.
+//
+// In the same transaction it refuses (ErrRelayTaken) a label reserved as
+// a relay, in any case, unless harness is relay and the label is exactly
+// the reservation, and harness relay for a label not reserved (D95): so a
+// reservation and a registration never interleave, and every agent under
+// a reserved label registered as the relay after it was reserved.
 func (s *Store) TouchAgent(ctx context.Context, a Agent, now time.Time) (time.Time, error) {
 	var active int64
-	err := s.db.QueryRowContext(ctx, `INSERT INTO agents (id, label, harness, cwd, first_seen_at, last_seen_at, last_active_at)
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		if err := relayRegister(tx, a.Label, a.Harness); err != nil {
+			return err
+		}
+		return tx.QueryRow(`INSERT INTO agents (id, label, harness, cwd, first_seen_at, last_seen_at, last_active_at)
 		VALUES (?,?,?,?,?,?,?)
 		ON CONFLICT (id) DO UPDATE SET harness = excluded.harness, cwd = excluded.cwd, last_seen_at = excluded.last_seen_at,
 			last_active_at = CASE WHEN last_active_at < excluded.last_active_at - ? THEN excluded.last_active_at ELSE last_active_at END
 		RETURNING last_active_at`,
-		a.ID, a.Label, a.Harness, a.Cwd, ms(now), ms(now), ms(now), ActiveEvery.Milliseconds()).Scan(&active)
+			a.ID, a.Label, a.Harness, a.Cwd, ms(now), ms(now), ms(now), ActiveEvery.Milliseconds()).Scan(&active)
+	})
 	return fromMS(active), err
 }
 

@@ -430,7 +430,7 @@ func (s *Store) Write(ctx context.Context, now time.Time, build func(*Reader) (*
 		if out != OutcomeStored {
 			return &NotPlaced{out}
 		}
-		return nil
+		return markRelay(tx, r)
 	})
 	if err != nil {
 		return nil, err

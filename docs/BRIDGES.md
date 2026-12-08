@@ -244,6 +244,10 @@ an agent can type. Three ways, in decision D1:
   recipe then names this mark as the person's answer relayed: still
   information, never approval. Spoofing it needs a same-user program
   speaking raw socket calls, the same bar as posting as `human` today.
+  Built (D95; DESIGN section 6): the mark is `relayed_by` in the local
+  API, decided and stored when the record is written; a label an agent
+  already registered cannot be reserved, and a replacement by another
+  agent is not marked.
 - (b) The bridge answers as `human`, with "(answered from Slack)" in the
   text. No core change, and `person: yours` is as true as for a terminal
   answer, but the agent cannot tell that it came through Slack.
@@ -389,7 +393,7 @@ None changes the wire or the signed formats.
 | # | Change | Verdict |
 |---|---|---|
 | C1 | **`client_ref` on `send`** (new, replace and withdraw alike): 1 to 128 printable ASCII bytes, scoped to (agent, resolved room). The daemon stores `client_ref → {record id, digest}` in the **same transaction** as the send. `digest` is SHA-256 of the normalised request: text, `to` resolved to full ids and sorted, `reply_to` and `replaces` as full ids, choices, `thread`, `ask_handled`. Same ref and digest: the first result, with `already: true`, and no new record. Same ref, other digest: `invalid_request` ("client_ref already used for a different message"). Kept 30 days, the replay horizon: the bridge never replays a queued event older than 29 days and reports it instead. Keys name the event: `slack:<team>:<channel>:<ts>:answer`, `...:button:<nonce>`. New table and migration, DECISIONS entry, `status.features` `send_client_ref`. | **Accept, phase 1** |
-| C3 | **Relay label** (D1 a): `a2p2 relay add|remove <label>` at a terminal, recorded; a local table of reserved labels; `register` refuses a reserved label unless harness `relay`; MCP shim and agent shells refuse harness `relay`; entries mark `person: "yours, relayed by <label>"`. New CLI command and table, DECISIONS entry. | **Accept if D1 = a, phase 1** |
+| C3 | **Relay label** (D1 a): `a2p2 relay add|remove <label>` at a terminal, recorded; a local table of reserved labels; `register` refuses a reserved label unless harness `relay`; MCP shim and agent shells refuse harness `relay`; entries mark `person: "yours, relayed by <label>"`. New CLI command and table, DECISIONS entry. | **Built** (D95): `a2p2 relay add|remove|list`, table `relays`, `relayed_by` in the local API, `status.features` `relay_label` |
 | C4 | `alerts` takes `known` and waits for a change (3.4) | Optional; polling every 5 s is enough |
 | C2 | `follow` with an arrival cursor | **Dropped.** An insertion cursor misses text repairs, expiry and late-resolved references, and full mirroring is not planned. If mirroring is wanted later, it needs an events table written in the same transaction as each change, epochs, resync, and `shown` marks for `fetch`. |
 | C5 | Close a question on any local reply | **Rejected** (any local agent could dismiss it) |
@@ -616,7 +620,6 @@ because it is the likelier approved destination at a company.
   (`bots.info` needs the `users:read` scope), only the app-level
   token's; tokens are kept in a 0600 file, not the keychain; the
   display escaping also escapes a joiner inside an emoji sequence.
-- **Needs from the core:** the daemon must list `send_client_ref` (C1)
-  and the relay feature (C3; the bridge checks for `relay_label`, the
-  name to align with the core) in `status.features`; without them the
-  bridge refuses to start.
+- **Needs from the core:** the daemon must list `send_client_ref` (C1,
+  D90) and `relay_label` (C3, D95) in `status.features`; both are built,
+  and without them the bridge refuses to start.

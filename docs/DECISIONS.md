@@ -108,6 +108,7 @@ archive.
 | D92 | Codex tool approvals and the `listen` config key removed | 2026-12-08 | current | [here](#d92) |
 | D93 | Decisions are archived behind an index | 2026-12-08 | current | [here](#d93) |
 | D94 | The personal Slack bridge: a nested module with two dependencies | 2026-12-08 | current | [here](#d94) |
+| D95 | Relay labels: the person's answers relayed by a bridge, marked from a reservation | 2026-12-08 | current | [here](#d95) |
 
 Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
 
@@ -1368,3 +1369,60 @@ core. One new binary and one new module.
 **Revisit if** the bridge gets its own release cadence (move it to its own
 repository), or a scoped local credential lands (BRIDGES 4.7), which would
 replace the client-side route list.
+
+<a id="d95"></a>
+
+## D95. Relay labels: the person's answers relayed by a bridge, marked from a reservation (2026-12-08)
+
+The personal Slack bridge (D94) relays the person's answer to an
+`ask_human` question from a Slack button. The asking agent must be able
+to tell that answer from any agent's message, and an agent must not be
+able to produce the same mark (BRIDGES 3.5 and D1 a; C3). Text cannot
+carry it, and posting as `human` would hide that the answer came through
+Slack. This is needed now because the bridge refuses to start without
+it, and the bridge is the answer to the most asked-for integration.
+
+- **A CLI command, `a2p2 relay add|remove LABEL` and `a2p2 relay
+  list`.** Adding and removing are the person's acts, like `confirm`:
+  refused in an agent's shell and away from a terminal, with no
+  `--person` way round; adding asks for `yes`. The daemon log records
+  both. Listing needs neither. Three local API calls back it,
+  `relay_add`, `relay_remove` and `relays`, which no MCP tool reaches.
+- **Two tables in migration step 20:** `relays` (label, added) and
+  `relay_marks` (room, record, label), the records written as the relay.
+  Local only; nothing about them is sent to other machines, so no
+  protocol message and no wire change.
+- **Register.** A reserved label, in any case, is refused to every
+  harness but `relay`; harness `relay` is refused for a label not
+  reserved. `a2p2 mcp` refuses the harness name `relay` as it refuses
+  `human`; the CLI never uses it. A label any agent registered with
+  another harness, in any case, cannot be reserved: an MCP session keeps
+  its agent id, so it would write as the relay once the relay registered.
+  A send under a reserved label from an agent not registered as `relay`
+  is refused as well.
+- **The mark is a fact of publication.** The transaction that stores a
+  record this machine writes decides whether it is the relay's: its
+  label reserved and its agent registered with harness `relay` then; it
+  stores that in `relay_marks`. Registering re-checks the reservation in
+  the transaction that writes the agent's row. An entry whose text shown
+  is such a record, by the full key, carries `relayed_by` in the local
+  API, `person: "yours, relayed by <label>"` for agents and
+  `[this machine's person, relayed by <label>]` in the CLI. A
+  replacement is judged by its own writer. `relay remove` ends the mark
+  for what is written after it; answers relayed before keep theirs.
+  Deciding it when shown, from the current reservation, was rejected in
+  review: a write racing a reservation, or a session older than it,
+  could gain the mark. `status.features` gains `relay_label`, which the
+  bridge checks.
+- **What it is not.** The bar to forge it is the same as for `human`: a
+  program of the same user speaking raw local API calls. The mark is the
+  person's answer relayed: information, never approval. A relay cannot
+  decide a request, and the `ask-the-person` recipe says so.
+
+Rejected: (b) the bridge posting as `human`, which an agent cannot tell
+from a terminal answer, and (c) an ordinary label, whose answers count
+only as hints (BRIDGES 3.5).
+
+**Revisit if** a scoped local credential lands (BRIDGES 4.7), which could
+bind the relay to the bridge's credential instead of the harness name,
+or if a question's alert should close on a relayed answer.

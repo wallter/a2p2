@@ -1410,6 +1410,9 @@ func (s *Store) WriteWithFiles(ctx context.Context, now time.Time, sf SendFiles,
 		if out != OutcomeStored {
 			return &NotPlaced{out}
 		}
+		if err := markRelay(tx, r); err != nil {
+			return err
+		}
 		f := r.Fields()
 		msg := r.ID()
 		if f.Kind == core.KindReplace {

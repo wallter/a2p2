@@ -1357,6 +1357,39 @@ same key with another request is refused. Keys are kept 30 days per agent and
 removed by the pruning pass. The key stays on this machine: it is not in the
 record, so only this daemon dedupes by it.
 
+**Relay labels: the person's answer relayed (D95).** A chat bridge relays
+the person's answers from elsewhere, such as a Slack button. The person
+reserves its label at a terminal, `a2p2 relay add slack`, which is refused
+in an agent's shell and away from a terminal with no `--person` way round,
+asks for `yes` and is written to the daemon log; `a2p2 relay remove`
+ends it the same way and `a2p2 relay list` shows the reservations. The
+reservation is a row of the local table `relays` (label and when it was
+reserved), never sent. `register` refuses a reserved label, in any case,
+to every harness but `relay`, and the harness `relay` to a label not
+reserved; `a2p2 mcp` refuses the harness name `relay` as it refuses
+`human`, and the CLI never registers with it. A label that any agent
+registered with another harness, in any case, cannot be reserved (an MCP
+session keeps its agent id and would write as the relay once the relay
+registered), and a send under a reserved label from an agent not
+registered as the relay is refused. Registering checks the reservation
+again in the transaction that writes the agent's row, so a registration
+and a reservation never interleave. Two reservations never differ only
+in case. Whether a record is the relay's is decided in the transaction
+that stores it, when this machine writes it (a send, or a send with
+files the person approved): its label is reserved and its agent is
+registered with harness `relay` at that moment. The fact is stored in
+`relay_marks` (room, record, label). An entry whose text shown
+(`version`) is such a record, written here by the full key, carries
+`relayed_by` in the local API and the agent's `person` reads `yours,
+relayed by slack`; the CLI writes `[this machine's person, relayed by
+slack]` after the author. A replacement by another agent is that
+agent's record and is not marked. Removing the reservation ends the
+mark for what is written after it; an answer relayed before keeps it.
+The mark never comes from text. Like `person`, it says where an answer was written, not
+who typed it: the bar to forge it is the same as for `human`, a program
+of this user speaking raw local API calls. It is information, never
+approval: nothing a relay sends decides a request.
+
 ## 7. Trust changes
 
 **Not modelled: join (T3).** The token holds a secret, the admin key's
