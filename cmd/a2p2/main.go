@@ -365,7 +365,7 @@ func run(ctx context.Context, name string, args []string) (err error) {
 	case "room":
 		return room(c, args)
 	case "invite":
-		return room(c, append([]string{"invite"}, args...))
+		return invite(c, args)
 	case "confirm":
 		return confirm(c, args)
 	case "alerts":
@@ -937,10 +937,28 @@ func join(c *cmd, args []string) error {
 	if ask("Join on these terms? Type yes: ") != "yes" {
 		return errors.New("not joined")
 	}
-	req := localapi.AcceptReq{Token: token, Preview: pv.Preview}
 	if !*noWait {
-		req.WaitMS = 60000
 		fmt.Fprintln(os.Stderr, "Waiting for approval. Run a2p2 confirm on the admin machine to review the request.")
+	}
+	return acceptAndWait(c, cl, localapi.AcceptReq{Token: token, Preview: pv.Preview}, *noWait, func(o localapi.AcceptResp) string {
+		switch o.State {
+		case "signed":
+			// the admin machine's answer: escaped
+			return fmt.Sprintf("joined room %s as %s.%s", node.EscapeDisplay(o.Room), node.EscapeDisplay(o.Role),
+				map[bool]string{true: " " + node.EscapeDisplay(o.Note), false: ""}[o.Note != ""])
+		case "accepted":
+			return "Invite accepted on this machine. Waiting for admin approval. The daemon will keep checking."
+		}
+		return node.EscapeDisplay(o.State) + ": " + node.EscapeDisplay(o.Reason)
+	})
+}
+
+// acceptAndWait accepts the approved preview and, unless noWait, waits up
+// to 30 minutes for the admin machine's person; it prints the outcome as
+// text says, or the answer as received with --json.
+func acceptAndWait(c *cmd, cl *localapi.Client, req localapi.AcceptReq, noWait bool, text func(localapi.AcceptResp) string) error {
+	if !noWait {
+		req.WaitMS = 60000
 	}
 	deadline := time.Now().Add(30 * time.Minute)
 	for {
@@ -949,25 +967,19 @@ func join(c *cmd, args []string) error {
 		if err != nil {
 			return err
 		}
-		if o.State != "accepted" || *noWait || time.Now().After(deadline) {
+		if o.State != "accepted" || noWait || time.Now().After(deadline) {
 			if *c.json {
 				_, err := os.Stdout.Write(raw)
 				return err
 			}
-			switch o.State {
-			case "signed":
-				// the admin machine's answer: escaped
-				fmt.Printf("joined room %s as %s.%s\n", node.EscapeDisplay(o.Room), node.EscapeDisplay(o.Role),
-					map[bool]string{true: " " + node.EscapeDisplay(o.Note), false: ""}[o.Note != ""])
-			case "accepted":
-				fmt.Println("Invite accepted on this machine. Waiting for admin approval. The daemon will keep checking.")
-			default:
-				fmt.Printf("%s: %s\n", node.EscapeDisplay(o.State), node.EscapeDisplay(o.Reason))
-			}
+			fmt.Println(text(o))
 			return nil
 		}
 	}
 }
+
+// invite is a2p2 invite, the same as a2p2 room invite.
+func invite(c *cmd, args []string) error { return room(c, append([]string{"invite"}, args...)) }
 
 // joinShort joins with a short code (DESIGN 7): the code is resolved to
 // its invite at a machine this one already knows, and the rest is the
@@ -991,7 +1003,7 @@ func joinShort(c *cmd, arg string, noWait bool) error {
 		return err
 	}
 	var pv localapi.PreviewResp
-	if err := cl.Call(c.ctx, "room/join", localapi.JoinReq{Token: res.Token}, &pv); err != nil {
+	if err := cl.Call(c.ctx, "room/join", localapi.JoinReq(res), &pv); err != nil {
 		return err
 	}
 	fmt.Fprintln(os.Stderr, shortPreviewText(pv))
@@ -1001,34 +1013,24 @@ func joinShort(c *cmd, arg string, noWait bool) error {
 	if ask("Join? (type yes): ") != "yes" {
 		return errors.New("not joined")
 	}
-	req := localapi.AcceptReq{Token: res.Token, Preview: pv.Preview}
 	if !noWait {
-		req.WaitMS = 60000
 		fmt.Fprint(os.Stderr, "Waiting for approval... ")
 	}
-	deadline := time.Now().Add(30 * time.Minute)
-	for {
-		var o localapi.AcceptResp
-		raw, err := cl.CallRaw(c.ctx, "room/join/accept", req, &o)
-		if err != nil {
-			return err
-		}
-		if o.State != "accepted" || noWait || time.Now().After(deadline) {
-			if *c.json {
-				_, err := os.Stdout.Write(raw)
-				return err
-			}
-			fmt.Println(joinOutcomeText(o))
-			return nil
-		}
-	}
+	return acceptAndWait(c, cl, localapi.AcceptReq{Token: res.Token, Preview: pv.Preview}, noWait, func(o localapi.AcceptResp) string {
+		return joinOutcomeText(o, pv.Room.Label)
+	})
 }
 
-// joinOutcomeText is the last line of a2p2 join CODE.
-func joinOutcomeText(o localapi.AcceptResp) string {
+// joinOutcomeText is the last line of a2p2 join CODE; label is the
+// room's label the person approved (o.Room is its id).
+func joinOutcomeText(o localapi.AcceptResp, label string) string {
 	switch o.State {
-	case "signed": // the admin machine's answer: escaped
-		return "joined " + node.EscapeDisplay(o.Room) + "."
+	case "signed": // the admin machine's answer: escaped; a note says if the terms differ from the preview
+		name := approvalText(node.Isolate(node.EscapeDisplay(label)), "  ")
+		if o.Note != "" {
+			return "joined " + name + " as " + node.EscapeDisplay(o.Role) + ". " + node.EscapeDisplay(o.Note)
+		}
+		return "joined " + name + "."
 	case "accepted":
 		return "accepted here; the admin's person has not decided yet. The daemon will keep checking."
 	}

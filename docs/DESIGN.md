@@ -1274,7 +1274,8 @@ names the code. In this version the code resolves at the admin itself,
 so no machine is trusted beyond the one already deciding the join; a hub
 that introduces a laptop admin waits for relayed joins. A known code
 (told to the wrong person) is outside the guessing bound of D83:
-`a2p2 invite --cancel CODE` kills it and its invite at once. There is no
+`a2p2 invite --cancel CODE` kills it and its invite at once, and fails
+the request it raised if that still waits. There is no
 agent tool for codes: a person issues and types them. A machine without
 the route answers a plain 404, which the joiner reports as unsupported.
 

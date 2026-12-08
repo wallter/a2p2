@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -9,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/localapi"
@@ -86,7 +90,7 @@ func TestInviteShortPrintsTheCodeTextAndCancelKillsIt(t *testing.T) {
 	if _, err := a.s.CreateRoom(context.Background(), "field"); err != nil {
 		t.Fatal(err)
 	}
-	out, _, err := a.run(t, false, "", "room", "invite", "field", "--short")
+	out, _, err := a.run(t, false, "", "invite", "field", "--short")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +109,7 @@ func TestInviteShortPrintsTheCodeTextAndCancelKillsIt(t *testing.T) {
 	if strings.Contains(out, "a2p2:") {
 		t.Fatal("the long invite was printed")
 	}
-	out, _, err = a.run(t, false, "", "room", "invite", "--cancel", code)
+	out, _, err = a.run(t, false, "", "invite", "--cancel", code)
 	if err != nil || out != "Cancelled "+code+": the code and its invite no longer work.\n" {
 		t.Fatalf("cancel: %q %v", out, err)
 	}
@@ -140,43 +144,57 @@ func TestJoinWithAShortCodeShowsTheRoomAsksAndNeverPrintsTheInvite(t *testing.T)
 	if _, _, err := b.run(t, false, "yes\n", "join", code); err == nil || !strings.Contains(err.Error(), "terminal") {
 		t.Fatalf("without a terminal: %v", err)
 	}
-	out, serr, err := b.run(t, true, "yes\n", "join", strings.ToLower(code), "--no-wait")
+	// The admin's person, meanwhile: the request names its code; approve.
+	approved := make(chan error, 1)
+	go func() {
+		deadline := time.Now().Add(30 * time.Second)
+		for time.Now().Before(deadline) {
+			var qs localapi.RequestsResp
+			if err := a.cl.Call(ctx, "requests", localapi.Empty{}, &qs); err == nil && len(qs.Requests) == 1 {
+				var listed bytes.Buffer
+				printTerms(&listed, qs.Requests[0])
+				if !strings.Contains(listed.String(), "  via short code "+code+"\n") {
+					approved <- fmt.Errorf("the request does not name its code:\n%s", listed.String())
+					return
+				}
+				var cf localapi.ConfirmResp
+				approved <- a.cl.Call(ctx, "confirm", localapi.ConfirmReq{ID: qs.Requests[0].ID, Approve: true}, &cf)
+				return
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		approved <- errors.New("no request reached the admin")
+	}()
+	out, serr, err := b.run(t, true, "yes\n", "join", strings.ToLower(code))
 	if err != nil {
 		t.Fatalf("join: %v\n%s", err, serr)
 	}
+	if err := <-approved; err != nil {
+		t.Fatal(err)
+	}
 	until := inv.Expires.Local().Format("15:04")
 	wantErr := "Room \"field\" from hub (" + short(aNode) + "): join as a member, " +
-		"without earlier history; until " + until + ".\nJoin? (type yes): "
+		"without earlier history; until " + until + ".\nJoin? (type yes): Waiting for approval... "
 	if serr != wantErr {
 		t.Fatalf("joiner text:\n%q\nwant:\n%q", serr, wantErr)
 	}
-	if !strings.HasPrefix(out, "accepted here") {
+	if out != "joined field.\n" {
 		t.Fatalf("outcome: %q", out)
 	}
 	if strings.Contains(out+serr, inv.Token) || strings.Contains(out+serr, "a2p2:") {
 		t.Fatal("the long invite was printed")
-	}
-	qs, err := a.s.Waiting(ctx)
-	if err != nil || len(qs) != 1 {
-		t.Fatalf("requests: %+v %v", qs, err)
-	}
-	listed, _, _ := a.run(t, false, "", "confirm")
-	if !strings.Contains(listed, "  via short code "+code+"\n") {
-		t.Fatalf("the request does not name its code:\n%s", listed)
-	}
-	if _, _, err := a.run(t, true, "yes\n", "confirm", qs[0].ID); err != nil {
-		t.Fatal(err)
 	}
 }
 
 // joinOutcomeText ends the joiner's "Waiting for approval... " line.
 func TestJoinShortOutcomeTexts(t *testing.T) {
 	for o, want := range map[localapi.AcceptResp]string{
-		{State: "signed", Room: "field"}:       "joined field.",
-		{State: "refused", Reason: "declined"}: "refused: declined",
-		{State: "accepted"}:                    "accepted here; the admin's person has not decided yet. The daemon will keep checking.",
+		{State: "signed", Room: "r_1"}: "joined field.",
+		{State: "signed", Room: "r_1", Role: "admin", Note: "the log made this machine an admin"}: "joined field as admin. the log made this machine an admin",
+		{State: "refused", Reason: "declined"}:                                                    "refused: declined",
+		{State: "accepted"}:                                                                       "accepted here; the admin's person has not decided yet. The daemon will keep checking.",
 	} {
-		if got := joinOutcomeText(o); got != want {
+		if got := joinOutcomeText(o, "field"); got != want {
 			t.Errorf("%+v: %q, want %q", o, got, want)
 		}
 	}

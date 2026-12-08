@@ -127,20 +127,17 @@ func (r *Rooms) InviteShort(ctx context.Context, room, role string, history bool
 }
 
 // CancelShort kills code at once and revokes its invite, in one
-// transaction. If the code was used and the request it raised waits for a
-// person, the code is dead but the request stays: decline it.
+// transaction. If the code was used and the request it raised still waits
+// for a person, that request fails in the same transaction.
 func (r *Rooms) CancelShort(ctx context.Context, code string) error {
 	c, err := core.ParseShortCode(code)
 	if err != nil {
 		return userErr("%v", err)
 	}
-	inv, err := r.m.st.CancelShortCode(ctx, c, ReasonShortCancelled, r.m.now())
+	_, err = r.m.st.CancelShortCode(ctx, c, ReasonShortCancelled, r.m.now())
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		return codedErr(ErrorNotFound, "no invite here has the code %s", core.FormatShortCode(c))
-	case errors.Is(err, store.ErrInviteState) && inv.State == store.InviteAccepted && inv.Undecided():
-		return codedErr(ErrorAlreadyDone, "the code %s is dead, but it was used and its request waits for a decision; "+
-			"decline the request to refuse the join", core.FormatShortCode(c))
 	case errors.Is(err, store.ErrInviteState):
 		return nil // used and decided, revoked or expired: the code is dead
 	}

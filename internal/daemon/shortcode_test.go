@@ -34,7 +34,7 @@ func TestTheIntroducerIsANodeIDAtHostPortAndABadOneIsRefused(t *testing.T) {
 	for _, bad := range []string{
 		"", "hub.example.net:7423", someNode, someNode + "@", someNode + "@hub.example.net",
 		someNode + "@hub.example.net:0", someNode + "@hub.example.net:70000", someNode + "@:7423",
-		someNode[:8] + "@hub.example.net:7423", "SECRETVALUE@hub.example.net:7423",
+		someNode[:8] + "@hub.example.net:7423", someNode + "@bad host:7423", someNode + "@hub.example.net:07423", "SECRETVALUE@hub.example.net:7423",
 	} {
 		_, _, err := ParseIntroducer(bad)
 		if err == nil {
@@ -92,7 +92,7 @@ func TestTwoDaemonsJoinWithAShortCodeThroughTheIntroducer(t *testing.T) {
 		t.Fatalf("short invite = %+v", inv)
 	}
 	tok := call[localapi.ResolveShortResp](b, "room/join/short", localapi.ResolveShortReq{Code: strings.ToLower(inv.Code)})
-	pv := call[localapi.PreviewResp](b, "room/join", localapi.JoinReq{Token: tok.Token})
+	pv := call[localapi.PreviewResp](b, "room/join", localapi.JoinReq(tok))
 	if pv.Room.ID != room || pv.Admin != a.node || pv.Role != node.RoleMember || pv.AdminName != "alpha" {
 		t.Fatalf("preview = %+v", pv)
 	}

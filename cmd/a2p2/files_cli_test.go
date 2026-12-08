@@ -126,6 +126,8 @@ func (d *daemonForCLI) run(t *testing.T, atTerminal bool, answers string, name s
 		err = uiCmd(c, args)
 	case "join":
 		err = join(c, args)
+	case "invite":
+		err = invite(c, args)
 	default:
 		t.Fatalf("no command %s here", name)
 	}

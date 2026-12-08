@@ -1055,7 +1055,9 @@ decoding ignores `-` and case and reads `I` and `L` as `1` and `O` as
 resolves for 10 minutes from its invite's creation; the invite keeps its
 30 minutes. At most 16 codes are live on one machine, and no two invite
 rows the machine still holds share a code. Cancelling a code revokes its
-invite in the same transaction.
+invite, and fails its request if one waits, in the same transaction.
+Each issue and resolve first retires every unused code whose life has
+ended, so a clock set back does not revive it.
 
 `POST /p/v3/short` over the peer link (section 0) of the pinned listener
 only; the inspectable link (section 11) does not offer it. The joiner
@@ -1064,7 +1066,10 @@ sends it only to a machine it already pins: the `introducer` of its
 (default port 7423), a machine known at that address (the introducer, a
 member of a room held there, or the admin of a join recorded there).
 Inside the handshake it checks the server's node id against those pins
-and sends nothing on a mismatch. The request carries no other identity:
+and sends nothing on a mismatch. An address where two pinned machines
+are known is refused (`short_unpinned`) before any dial, unless one of
+them is the introducer, which is then the only pin; a bracketed host
+must be IPv6. A 503 (`unavailable`) is reported as `rate_limited`. The request carries no other identity:
 the requester is the key its certificate and session proof show.
 
 ```json

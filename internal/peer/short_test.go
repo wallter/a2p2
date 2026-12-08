@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -182,5 +183,65 @@ func TestShortRouteRefusesOversizeBodies(t *testing.T) {
 	}
 	if h.bodies.Load() != 0 {
 		t.Fatal("an oversize body reached the handler")
+	}
+}
+
+// ilinkShortFake is a link server's node that also offers short codes,
+// as the daemon's handler does.
+type ilinkShortFake struct {
+	*ilinkFake
+	shorts atomic.Int64
+}
+
+func (f *ilinkShortFake) HandleShort(context.Context, *core.PublicKey, string, []byte) node.JoinReply {
+	f.shorts.Add(1)
+	return node.JoinReply{Status: http.StatusOK, Body: []byte(`{"token":"x"}`)}
+}
+
+// The inspectable link never offers short codes, even when its node does:
+// the code and the token would be readable there (D83).
+//
+// Requirements: T3; PROTOCOL 5.4
+func TestTheInspectableLinkDoesNotResolveShortCodes(t *testing.T) {
+	f := &ilinkShortFake{ilinkFake: newILinkFake()}
+	s, err := NewILinkServer(newID(t), f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{ILinkRoutePath + "short", pathShortV3} {
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, httptest.NewRequest(http.MethodPost, p, strings.NewReader(`{"v":3,"op":"resolve","code":"K7Q4MX"}`)))
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("%s: %d", p, w.Code)
+		}
+	}
+	if f.shorts.Load() != 0 {
+		t.Fatal("the link handed a resolve to the node")
+	}
+}
+
+// Past a source's bodies-read budget, a resolve is refused 429 before its
+// body is read: the handler sees only the bodies within the budget.
+//
+// Requirements: T3; PROTOCOL 5.4
+func TestShortRouteRefusesPastTheReadBudgetBeforeReadingTheBody(t *testing.T) {
+	saved := joinReads
+	joinReads = 3
+	t.Cleanup(func() { joinReads = saved })
+	id := newID(t)
+	h := &shortH{}
+	addr := serve(t, id, h, nil)
+	c := keyClient(t, newID(t))
+	for i := 0; i < 3; i++ {
+		if code, err := post(c, addr, pathShortV3, `{}`); err != nil || code != 404 {
+			t.Fatalf("within the budget %d: %d %v", i, code, err)
+		}
+	}
+	big := `{"v":3,"op":"resolve","code":"` + strings.Repeat("A", 100) + `"}`
+	if code, err := post(c, addr, pathShortV3, big); err != nil || code != 429 {
+		t.Fatalf("past the budget: %d %v", code, err)
+	}
+	if n := h.bodies.Load(); n != 3 {
+		t.Fatalf("bodies handed over: %d", n)
 	}
 }

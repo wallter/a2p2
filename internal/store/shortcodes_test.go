@@ -180,12 +180,58 @@ func TestShortCancel(t *testing.T) {
 	if err := s.AcceptInvite(ctx, shortInvite(1).SecretHash, kb, nil, "bee", nil, memberTerms, q, func() time.Time { return t0 }); err != nil {
 		t.Fatal(err)
 	}
-	inv, err := s.CancelShortCode(ctx, "BBBBBB", "gone", t0)
-	if !errors.Is(err, ErrInviteState) || inv.State != InviteAccepted {
-		t.Fatalf("cancel accepted: %+v %v", inv, err)
+	// Accepted, its request waiting: the invite is revoked and the
+	// request fails in the same transaction (review: an open
+	// confirmation screen cannot approve it).
+	if _, err := s.CancelShortCode(ctx, "BBBBBB", "gone", t0); err != nil {
+		t.Fatalf("cancel accepted: %v", err)
 	}
-	if inv, _ = s.GetInvite(ctx, shortInvite(1).SecretHash); inv.State != InviteAccepted || !inv.CodeUsed || inv.CodeExpires.After(t0) {
+	if inv, _ = s.GetInvite(ctx, shortInvite(1).SecretHash); inv.State != InviteRevoked || !inv.CodeUsed ||
+		inv.CodeExpires.After(t0) || inv.RequestState != RequestFailed {
 		t.Fatalf("after: %+v", inv)
+	}
+	if _, err := s.CancelShortCode(ctx, "BBBBBB", "gone", t0); !errors.Is(err, ErrInviteState) {
+		t.Fatalf("cancel again: %v", err)
+	}
+}
+
+// A clock set back cannot revive expired codes nor lift the cap: a code
+// whose life ended at the latest time seen is retired for good, and no
+// code resolves at a time before its invite was made.
+//
+// Review of D83 (clock rollback)
+func TestShortCodesExpiredOnceStayDeadWhenTheClockGoesBack(t *testing.T) {
+	s, ctx := shortStore(t)
+	kb := nodeOf(testKey("b"))
+	for i := range MaxLiveCodes {
+		if _, err := s.CreateShortInvite(ctx, shortInvite(i), nil, t0.Add(10*time.Minute), fixedDraw(fmt.Sprintf("A%05d", i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	later := t0.Add(11 * time.Minute)
+	for i := range MaxLiveCodes {
+		inv := shortInvite(100 + i)
+		inv.Created, inv.Expires = later, later.Add(30*time.Minute)
+		if _, err := s.CreateShortInvite(ctx, inv, nil, later.Add(10*time.Minute), fixedDraw(fmt.Sprintf("B%05d", i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The clock is put back: the first batch stays dead; the second does
+	// not resolve before its invites were made; no new code is issued
+	// past the cap.
+	if _, _, err := s.ResolveShortCode(ctx, "A00000", kb, nil, at(t0.Add(time.Minute)), testBudget); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expired code after the clock went back: %v", err)
+	}
+	if _, _, err := s.ResolveShortCode(ctx, "B00000", kb, nil, at(t0.Add(time.Minute)), testBudget); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("a code before its invite was made: %v", err)
+	}
+	inv := shortInvite(999)
+	inv.Created, inv.Expires = t0.Add(time.Minute), t0.Add(31*time.Minute)
+	if _, err := s.CreateShortInvite(ctx, inv, nil, t0.Add(11*time.Minute), fixedDraw("C00000")); !errors.Is(err, ErrTooManyCodes) {
+		t.Fatalf("past the cap after the clock went back: %v", err)
+	}
+	if _, _, err := s.ResolveShortCode(ctx, "B00001", kb, nil, at(later.Add(time.Minute)), testBudget); err != nil {
+		t.Fatalf("a live code: %v", err)
 	}
 }
 

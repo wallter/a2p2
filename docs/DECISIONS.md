@@ -4578,7 +4578,12 @@ with its D78 proof, the joiner's `yes` and the admin's person approving.
   at most 8 times; no two invite rows held share a code.
 - **Cancel.** `a2p2 invite --cancel CODE` revokes the invite and kills
   the code in one transaction, so a code told to the wrong person dies at
-  once.
+  once; if it was already used and its request waits for the person,
+  that request fails in the same transaction.
+- **Clock.** Each issue and resolve first retires, durably, every unused
+  code whose life has ended, and no code resolves at a time before its
+  invite was made, so a clock set back neither revives codes nor lifts
+  the cap of 16.
 - **Capability.** A machine without the route answers the mux's plain
   404; a supporting machine's `no_code` always carries a JSON error body,
   so the joiner reports `short_unsupported` and never confuses the two.
@@ -4603,9 +4608,13 @@ alias of `room invite`; `join` accepting `CODE[@host[:port]]`. Config
 key `introducer`. Route `POST /p/v3/short` with op `resolve` (PROTOCOL
 5.4; protocol message). Local API calls `room/invite/short`,
 `room/invite/cancel` and `room/join/short`. Error codes
-`short_no_code`, `short_unsupported` and `short_unpinned`. Migration:
-columns `code`, `code_expires` and `code_used` on `room_invites`, with a
-unique index over `code`, and the budget's level. No new table, crypto
+`short_no_code`, `short_unsupported` and `short_unpinned`; a
+`CODE@host` where two pinned machines share the address is refused
+`short_unpinned` before anything is sent (the introducer wins if it is
+one of them). Migration 18: columns `code`, `code_expires`, `code_used`
+and `code_addrs` (the token's addresses, so the token is rebuilt byte
+for byte) on `room_invites`, with a unique index over `code`; the
+budget's level is a key of the existing `meta` table. No new table, crypto
 or signing domain; the wire version is unchanged, since an old machine
 answers the new route with a 404 the joiner understands.
 

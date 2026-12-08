@@ -19,7 +19,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -73,8 +72,7 @@ func ParseIntroducer(s string) (nodeID, addr string, err error) {
 	if !ok || !core.ValidNode(id) {
 		return "", "", fmt.Errorf("%s; the node id is not one (fix \"introducer\" in config.json)", want)
 	}
-	host, port, err := net.SplitHostPort(a)
-	if p, perr := strconv.Atoi(port); err != nil || host == "" || perr != nil || p < 1 || p > 65535 {
+	if !core.ValidAddr(a) {
 		return "", "", fmt.Errorf("%s; the address is not host:port (fix \"introducer\" in config.json)", want)
 	}
 	return id, a, nil
