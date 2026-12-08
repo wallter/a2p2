@@ -74,3 +74,30 @@ func TestSendWithChoicesAsksAQuestion(t *testing.T) {
 		t.Fatal("nine choices were taken")
 	}
 }
+
+// TestABareToNamesTheAgentsItMayMean: `send --to bob` where an agent
+// labelled bob is known here is refused with "did you mean bob@...?",
+// never sent to it (a label carries no authority); a bare label known
+// nowhere is refused by the daemon as before.
+// Requirements: A1
+func TestABareToNamesTheAgentsItMayMean(t *testing.T) {
+	d := newDaemonForCLI(t)
+	ctx := context.Background()
+	bob, err := d.s.Register(ctx, "test", "bob", "/w/bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.s.Register(ctx, "test", "w", "/w/w"); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = d.run(t, false, "", "send", "--as", "w", "--to", "bob", "hi")
+	if err == nil || !strings.Contains(err.Error(), "did you mean "+bob.ID+"?") {
+		t.Fatalf("bare --to bob: %v", err)
+	}
+	if _, _, err := d.run(t, false, "", "send", "--as", "w", "--to", "nobody", "hi"); err == nil || strings.Contains(err.Error(), "did you mean") {
+		t.Fatalf("bare --to nobody: %v", err)
+	}
+	if out, _, err := d.run(t, false, "", "send", "--as", "w", "--to", bob.ID, "hi"); err != nil || out == "" {
+		t.Fatalf("--to %s: %q %v", bob.ID, out, err)
+	}
+}

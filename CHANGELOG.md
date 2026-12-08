@@ -68,6 +68,12 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   (`--levels` still only prints them); it does not combine with `--thread`.
 - Added: `a2p2 send --choice TEXT` (repeatable) offers answers, so the CLI can
   ask a question with choices as `ask_human` does.
+- `a2p2 send --to bob`, a bare label, now asks "did you mean bob@1a2b3c4d?"
+  when agents of that label are known here; it never sends to a guess.
+- The MCP send note says who the message is queued for and that each reads it
+  on its next inbox call; it mentions other machines only when the room has
+  some. A CLI entry whose file list has not arrived names the
+  `a2p2 inbox --thread ID` that shows it later.
 - The MCP server no longer reads older daemons: the 0.2.3 read path and its
   note, the feature probes and full ids for a daemon without short ids are
   removed. The bridge's client moves to `/v2`.
