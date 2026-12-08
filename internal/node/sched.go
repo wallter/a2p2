@@ -10,6 +10,9 @@ package node
 //     (rotating); a newly chosen rotating anchor is first probed with a
 //     short wait (10 s). The transport tries each of a member's addresses
 //     in turn (N2).
+//     A member this machine holds no way to dial (no pinned address, no
+//     link URL a person gave) is passed over, by the start pulls too, while
+//     any member can be dialled, and looked at again at each pick.
 //   - A local write or newly stored records: the waiting pulls of the room
 //     are abandoned and issued again at once, with offers. A request that
 //     carries an offer or log entries does not wait and is never abandoned:
@@ -413,6 +416,37 @@ func (s *Scheduler) eligibleLocked(room string, members, heads []string) []strin
 		}
 		return compareStr(a, b)
 	})
+	return s.dialable(out, members)
+}
+
+// dialable keeps, of the eligible members in order, those this machine
+// holds a way to dial: a pinned address, or a link URL a person gave. A member with neither (a laptop that only connects
+// out) can only fail fast and back off, so an anchor does not take it
+// while any member of the room can be dialled, even one backing off now.
+// It is looked at at each pick, so a member that gains an address is taken
+// from the next. If no member of the room can be dialled, or there is no
+// address book, the list is as it was.
+func (s *Scheduler) dialable(in, members []string) []string {
+	b := s.x.book
+	if b == nil {
+		return in
+	}
+	some := false
+	for _, p := range members {
+		if p != s.x.r.m.ID && b.canDial(p) {
+			some = true
+			break
+		}
+	}
+	if !some {
+		return in
+	}
+	var out []string
+	for _, p := range in {
+		if b.canDial(p) {
+			out = append(out, p)
+		}
+	}
 	return out
 }
 
