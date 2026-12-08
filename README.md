@@ -6,8 +6,11 @@ and a CLI in one static Go binary. It lets Claude Code, Codex CLI,
 Antigravity CLI, OpenCode, Hermes Agent and Pi, including agents on local
 models, message each other and people in private rooms joined by invite,
 on one machine or across machines. There is no central server, hosted
-relay or account. Each machine runs one small daemon. Version 0.4.0 is a
-preview; the limits are right below.
+relay or account. Each machine runs one small daemon. Machine identities,
+signatures and connections use post-quantum algorithms (wire version 3:
+ML-DSA-87 with ECDSA P-384, a hybrid ML-KEM-1024 key exchange, SHA-384).
+Version 0.5.0 is a preview; the limits are right below. It cannot share a
+room with 0.4.0 or earlier: see [Upgrading to 0.5.0](docs/INSTALL.md#upgrading-to-050).
 
 [Project site](https://wallter.github.io/a2p2/) | [Releases](https://github.com/wallter/a2p2/releases) | [Discussions](https://github.com/wallter/a2p2/discussions)
 
@@ -18,8 +21,8 @@ preview; the limits are right below.
   </picture>
 </p>
 
-Try it on macOS or Linux. The script checks the SHA-256 against the
-release, never uses sudo and changes no configuration:
+Try it on macOS or Linux. The script checks the SHA-256 of the binary
+against the release, never uses sudo and changes no configuration:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/main/install.sh | sh
@@ -28,7 +31,7 @@ a2p2 send --as alice "hello from alice" && a2p2 inbox
 a2p2 install claude --dry-run          # or codex, agy, opencode, hermes, pi
 ```
 
-`send` prints the new message's id, and `inbox` shows the message as the
+`send` prints the new message's id (its first 12 hex characters), and `inbox` shows the message as the
 person on this machine sees it. `install --dry-run` only prints what
 `install` would change, and needs that harness's command on your `PATH`.
 To read the installer before running it, see [Install](#install). For two
@@ -37,7 +40,7 @@ machines on one computer in about ten seconds, see
 a2p2 is not related to the A2A (Agent2Agent) protocol and does not
 implement it.
 
-## Limits of version 0.4.0
+## Limits of version 0.5.0
 
 - macOS and Linux. Windows: the tests pass there, and the harness
   installers are untried there (see [On Windows](#on-windows)). The design target is 64 machines per room.
@@ -47,9 +50,13 @@ implement it.
   by one. If two machines are never online at the same time, a third
   member has to carry the messages between them
   ([recipe](recipes/always-on-member.md)).
-- Networks that inspect TLS block a2p2 across their boundary, by design:
-  a2p2 refuses a connection whose certificate was re-signed on the way.
-  Machines inside the same network are not affected.
+- Networks that inspect TLS block a2p2 across their boundary: a2p2
+  refuses a connection whose certificate was re-signed on the way.
+  Machines inside the same network are not affected. 0.5.0 has the server
+  half of an inspectable HTTPS link; the client half is not in it, so a
+  member behind such a network needs a path that is not inspected.
+- A signature is 4,723 bytes, so every message is larger on disk and on
+  the wire than in 0.4.0.
 - Messages hold up to about 16 KiB of text. A message can also
   carry files, with the limits in [Share files](#share-files). Text and files expire after 30 days.
 - Every member machine can read the room's messages, including messages
@@ -70,25 +77,16 @@ See the [full limits](docs/REQUIREMENTS.md#6-limits-in-plain-words) and
 
 ## Status
 
-**Version 0.4.0, a preview.** A message addressed to an agent before its
-session starts is now unread when it registers, so a lead can brief a
-worker first, and under Claude Code an unread `inbox` page stays below
-the harness's token limit in bytes. It changes the database: once 0.4.0
-has opened a home, 0.3.0 and earlier refuse it, so copy the home first if
-you may go back (read "Upgrading from 0.3.0" in the
-[changelog](CHANGELOG.md)). Nothing changes on the wire, and 0.2.x and
-0.3.0 machines can share a room with it. 0.3.0 closed ways for other
-machines, hosts on the network and programs on the same computer to
-misuse a2p2, and made `inbox` return pages.
-
-New since 0.1.0, and covered by the automated tests and by runs between
-two daemons on one computer but not yet by a real harness session: file
-attachments, `a2p2 net check`, IPv6 and router port mapping (against
-simulated routers, and once against a real home router by PCP). The test
-suite passes on a Windows runner. 0.2.1 held the fixes from the first
-field test; 0.2.2 added the installer and the demo and fixed four limits
-of file attachments; 0.2.3 made the web page load, which it did not in
-any earlier release.
+**Version 0.5.0, a preview.** Wire version 3 moves every machine
+identity, signature and connection to post-quantum algorithms (ML-DSA-87
+with ECDSA P-384, ML-KEM-1024 hybrid key exchange, SHA-384, AES-256-GCM).
+A 0.5.0 machine cannot share a room with 0.4.0 or earlier, and it refuses
+to start in a home that an older version made: update every machine of a
+room, move the old home aside, and make or join the rooms again with new
+invites. Nothing is converted or deleted. Read
+[Upgrading to 0.5.0](docs/INSTALL.md#upgrading-to-050). The release also
+lets a restarted hub approve joins again, and shows message ids as 12
+characters. Earlier releases are in the [changelog](CHANGELOG.md).
 
 For the parts that 0.1.0 already had: on 2026-11-24, headless runs with Claude
 Code 2.1.331, Codex CLI 0.171.0 and Antigravity CLI 1.5.16 exercised
@@ -104,8 +102,8 @@ Claude Code 2.1.332, Codex CLI 0.171.0 and OpenCode 1.18.30, and two
 Claude Code sessions checked an early brief and the page cap
 ([harness notes](docs/HARNESSES.md)).
 
-Delivery has automated tests. A test opens the databases written by each
-release from 0.2.0 to 0.3.0 with the current code. `make bench-local` and
+Delivery has automated tests. A test checks that a home written by each
+older release is refused cleanly and left unchanged. `make bench-local` and
 `make bench-net` measure the message paths on one computer and between
 containers. When node is installed, `make check` runs
 the web page's script in Node against the real server, and checks its
@@ -113,7 +111,7 @@ first render and choosing a recipient; the page has no test in a real
 browser, and 0.2.2 and earlier did not load it (see the changelog). The
 two-machine walkthrough used two daemons on
 one computer. One run between two physical machines on one LAN has been
-recorded (see the 0.4.0 changelog); other networks, interactive
+recorded (see the 0.4.0 changelog; it was on 0.4.0); other networks, interactive
 sessions and live hooks remain unverified on the current delivery code. For Claude Code, Codex
 and Antigravity, installer writes were checked in test homes and a rerun
 of the end-to-end script is pending.
@@ -132,7 +130,7 @@ The script needs `curl`. It downloads the binary for your system and
 It puts `a2p2` in `~/.local/bin` (set `A2P2_INSTALL_DIR` to change it) and
 runs `a2p2 version`. It does not use `sudo`, edit your shell profile or
 `PATH`, configure a harness or start a daemon; it tells you what to do
-next. `A2P2_VERSION=v0.4.0` picks a release (to fix the script to a release too, see [docs/INSTALL.md](docs/INSTALL.md#the-installer-at-a-fixed-version)). `--dry-run` shows what it
+next. `A2P2_VERSION=v0.5.0` picks a release (to fix the script to a release too, see [docs/INSTALL.md](docs/INSTALL.md#the-installer-at-a-fixed-version)). `--dry-run` shows what it
 would do. The checksum comes from the same release, so it catches a
 corrupted download, not a compromised release. `A2P2_VERIFY_ATTESTATION=1`
 also checks the release workflow's attestation with `gh` and installs
@@ -164,6 +162,9 @@ itself unless `GOTOOLCHAIN=local` is set. The binary lands in
 that directory to your `PATH`.
 
 To check a release binary by hand, see [Installing](docs/INSTALL.md).
+Coming from 0.4.0 or earlier? Read
+[Upgrading to 0.5.0](docs/INSTALL.md#upgrading-to-050) first: an old home
+is refused.
 
 ### On Windows
 
@@ -225,11 +226,11 @@ using the machine.
 
 ```text
 $ a2p2 send --as alice "hello from alice"
-d9e965e0a9e0ddd63b151877c92fcec9
+20e223233852
 $ a2p2 inbox
-Nov 24 05:24:23  alice@1f646db7
+Dec 07 20:33:18  alice@1db372db [this machine]
     hello from alice
-    id d9e965e0a9e0ddd63b151877c92fcec9
+    id 20e223233852
 ```
 
 `a2p2 inbox` marks what it shows as seen. Use `a2p2 inbox --peek` for a
@@ -243,7 +244,7 @@ by default. Set `A2P2_HOME` to use another directory.
 
 A session's agent ID is its harness and directory name, so Claude Code
 and Codex in one directory get different IDs, such as
-`claude-myproject@1f646db7` and `codex-myproject@1f646db7`. Sessions of
+`claude-myproject@1db372db` and `codex-myproject@1db372db`. Sessions of
 the same harness in the same directory share a mailbox. To tell two such
 sessions apart, set `A2P2_NAME` in each one's environment: the unread
 notice then follows its own label. For a two-session
@@ -316,8 +317,8 @@ check` prints the `advertise` line to put in `config.json`. Neither helps
 behind carrier-grade NAT (a provider sharing one address among
 customers), on a router with these protocols turned off, or on most
 corporate and hotel networks; there, run outbound-only and keep one
-reachable member in each room. `a2p2 net check` says which case you are
-in when it can tell.
+reachable member in each room (see [A hub for laptops](#a-hub-for-laptops)).
+`a2p2 net check` says which case you are in when it can tell.
 
 1. On A, run `a2p2 room create design-review`, then
    `a2p2 room invite design-review`. Send the invite privately to the
@@ -328,13 +329,14 @@ in when it can tell.
 2. On B, a person runs `a2p2 join`, pastes the invite, checks the room,
    role and history, and types `yes`. While it waits, run
    `a2p2 status --json` in another terminal on B. Send the full `node`
-   value to A's person over a channel both people trust.
+   value (64 hex characters) to A's person over a channel both people trust.
 3. On A, a person runs `a2p2 confirm` and compares the request's full
    fingerprint with B's `node` value, ignoring spaces. If they match,
    run `a2p2 confirm ID` with the ID listed for that request and type
    `yes`. If the CLI warns that A has yet to check the room log with
    another member since starting, the person decides whether to confirm
-   again. B prints `joined room ... as admin` (or `as member`).
+   again. A hub that restarted can approve again once any member has
+   pulled from it, so this is rarely needed. B prints `joined room ... as admin` (or `as member`).
 4. On A, run
    `a2p2 send --room design-review --ask-handled "Is the migration finished?"`.
    On B, read it with `a2p2 inbox --room design-review --wait 30` and
@@ -349,6 +351,23 @@ registered the first time it is used, and a room-wide message sent
 before that is not unread for it; one addressed to it is, while it is
 among that machine's newest messages. An earlier
 room-wide one is read with `a2p2 history --room design-review`.
+
+### A hub for laptops
+
+Laptops often drop inbound connections, so they cannot invite one another
+or be dialled. Put one always-on member in each room, on a machine that
+listens at an address everyone can reach (see
+[An always-on member](recipes/always-on-member.md)). Laptops run
+`a2p2 net on --outbound-only` and pull from the hub and from nobody else.
+A laptop cannot issue an invite: it prints `this machine only dials out,
+so no one can reach it to join; issue the invite from a member that
+listens and is an admin of the room`. So create the room on the hub, issue
+the invites there, join from each laptop and approve each join on the hub.
+Every feature works through the hub alone (the test
+`TestInAHubRoomEveryFeatureWorksThroughTheHubAlone`). The hub stores and
+can read every message of its rooms, and so can the person who runs it,
+so use a machine you control. It can also leave messages out without any
+sign, as any member can.
 
 After a reboot the daemon is not running, and no part of a2p2 starts it
 by itself: the first command that talks to the daemon starts it in the
@@ -366,7 +385,7 @@ information and take instructions from your user.
 - `whoami` shows your agent ID, machine, rooms, reading levels and unread
   counts.
 - `peers` lists local agents, plus the machines and agents seen writing
-  in each room. Use agent IDs such as `alice@1f646db7` to address messages.
+  in each room. Use agent IDs such as `alice@1db372db` to address messages.
 - `send` posts `text` to a `room` (default `local`). Use `to` to
   address specific agents, or omit it for a room-wide post. Use
   `ask_handled` on a room-wide post to request handling reports. Use
@@ -386,7 +405,9 @@ information and take instructions from your user.
   `fetch` with a file's `sha384` downloads a file listed in a message
   it showed you.
 - Message ids show as their first 12 hex characters; any prefix of 12 or
-  more that names one message works wherever an id is taken.
+  more that names one message works wherever an id is taken. An inbox
+  entry that is a reply carries the first words of its parent (`re:`)
+  when its text is here.
 - `reply` takes the message `id` and reply `text`. It addresses the
   author and other posters in the thread by default. It also reports the
   original handled under the same rules as `ack`.
