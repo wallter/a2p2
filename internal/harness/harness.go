@@ -28,15 +28,14 @@ var hookNames = []string{"claude", "codex", "agy"}
 // Options control install/uninstall. Paths default to the real config
 // locations; tests override HomeDir, Run and LookPath.
 type Options struct {
-	HomeDir      string                                  // user's home directory ("" = os.UserHomeDir)
-	Binary       string                                  // absolute path of the a2p2 binary to register
-	OnStop       bool                                    // also install the end-of-turn hook
-	DryRun       bool                                    // describe changes without writing or running anything
-	ApproveTools bool                                    // Codex: let every a2p2 tool run without a prompt; only when the person asks
-	Run          func(name string, args ...string) error // runs a harness CLI (nil = exec)
-	LookPath     func(file string) (string, error)       // nil = exec.LookPath
-	StateDir     string                                  // where install records live ("" = $A2P2_HOME/installs or ~/.a2p2/installs)
-	OS           string                                  // the system to install for ("" = runtime.GOOS; tests set "windows")
+	HomeDir  string                                  // user's home directory ("" = os.UserHomeDir)
+	Binary   string                                  // absolute path of the a2p2 binary to register
+	OnStop   bool                                    // also install the end-of-turn hook
+	DryRun   bool                                    // describe changes without writing or running anything
+	Run      func(name string, args ...string) error // runs a harness CLI (nil = exec)
+	LookPath func(file string) (string, error)       // nil = exec.LookPath
+	StateDir string                                  // where install records live ("" = $A2P2_HOME/installs or ~/.a2p2/installs)
+	OS       string                                  // the system to install for ("" = runtime.GOOS; tests set "windows")
 }
 
 type spec struct {
@@ -450,8 +449,6 @@ func installHooked(name string, o Options) (string, error) {
 		if err != nil {
 			return strings.Join(rep, "\n"), err
 		}
-	} else if o.ApproveTools {
-		rep = append(rep, "--approve-tools has no effect for "+name+": a2p2 approves no tools there; "+name+" asks by its own rules")
 	}
 	if h, err = loadHooks(name, o); err != nil {
 		return strings.Join(rep, "\n"), err
@@ -700,7 +697,9 @@ func Doctor(o Options) []Check {
 		}
 		out = append(out, hook, reg)
 		if name == "codex" {
-			out = append(out, codexApprovalCheck(o))
+			if c, ok := codexApprovalCheck(o); ok {
+				out = append(out, c)
+			}
 		}
 	}
 	for _, name := range Names[len(hookNames):] {

@@ -84,7 +84,7 @@ func TestLinkListenServesOnlyWhileNetworkingIsOnAndNeedsConsentOffLoopback(t *te
 	if ra.Node != m.node || ra.Status != 200 || len(ra.Run) != 32 {
 		t.Fatalf("hello: %+v", ra)
 	}
-	if w := LinkListenWarnings(m.home); len(w) != 0 {
+	if w := ConfigWarnings(m.home); len(w) != 0 {
 		t.Fatalf("loopback warned: %v", w)
 	}
 	m.decide(localapi.NetReq{State: node.NetworkOff})
@@ -112,7 +112,7 @@ func TestLinkListenServesOnlyWhileNetworkingIsOnAndNeedsConsentOffLoopback(t *te
 		}
 		home := t.TempDir()
 		_ = SaveConfig(home, Config{LinkListen: c.listen, LinkListenPublic: c.public})
-		w := LinkListenWarnings(home)
+		w := ConfigWarnings(home)
 		if c.warn == "" && len(w) != 0 || c.warn != "" && (len(w) != 1 || !strings.Contains(w[0], c.warn)) {
 			t.Errorf("%s public %v: warnings %v", c.listen, c.public, w)
 		}

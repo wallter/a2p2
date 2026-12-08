@@ -39,6 +39,29 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - `join --no-wait` says how to see the outcome: `a2p2 room list`, or running
   the join again.
 
+### Networking and install
+
+- **Breaking:** `a2p2 net on --map-port` is removed, with the router port
+  mapping behind it (PCP, NAT-PMP, UPnP; D88). The flag and the local API's
+  `map_port` are refused with what to do instead: forward the port by hand
+  and name it in `advertise`, use a hub (INSTALL, Hub deployment), or an
+  overlay network (recipes/overlay-network.md). A decision that asked for
+  mapping still listens, without it, and `status` says so until you run
+  `a2p2 net on` again. A mapping an earlier version made stays on the router
+  until its lease ends (2 hours were asked) or you remove it there; a2p2
+  removes its record (`portmap.json`) and sends nothing to the router.
+- **Breaking:** `status --json` and `net check --json` no longer carry
+  `mapping`, `network.map_port` or `network.map_port_earlier`; a decision
+  that asked for mapping shows `map_port_removed`.
+- **Breaking:** `a2p2 install codex --approve-tools` is removed (D92). a2p2
+  no longer writes a tool approval into Codex's `config.toml`; the install
+  report gives the line to add by hand. Install and uninstall still remove
+  an approval an earlier version wrote.
+- **Breaking:** the `listen` key of `config.json` is no longer read (D92):
+  `a2p2 net on` listens on the address you give it, or `0.0.0.0:7423`. A
+  key a2p2 does not read, `listen` included, is now named in the daemon's
+  log and in `status` instead of being ignored silently.
+
 ## [0.6.0] - 2026-12-08
 
 Fixes and small additions from the open issues (5, 6, 7 and 8), and a

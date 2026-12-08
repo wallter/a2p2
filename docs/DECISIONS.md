@@ -4811,6 +4811,63 @@ JSON field (`files.unknown_bytes`).
 **Revisit if** members need to learn of a fork from each other, which needs
 a protocol message.
 
+## D88. Router port mapping removed (2026-12-08)
+
+Supersedes the port-mapping parts of D48 and D68. `a2p2 net on --map-port`
+asked the router of the local network to forward the listening port (PCP,
+NAT-PMP, UPnP), with a record file for cleanup, a keeper that renewed and
+removed mappings, dial-back verification of the mapped address and its
+place first in invites. It was the only code that talked to a router, the
+router's answers carry no authentication, and it was about 2,000 lines of
+production code and 2,400 of tests. The core case does not need it:
+laptops connect out, and one member listens, usually a hub on an
+always-on machine. For the rest there is a port forwarded by hand and named
+in `advertise`, a hub (INSTALL, Hub deployment) or an overlay network
+(recipes/overlay-network.md), and every message that offered mapping now
+points there.
+
+What happens to earlier state, so nothing changes silently (rulings 7 and
+8 of the 2026-12-08 cleanup):
+
+- A decision with the role word `map_port` (0.6 and earlier, with or
+  without `map_port_v2`) loads as a plain `on`. It listens as decided, so
+  its exposure only shrinks; it keeps the IPv4-only scope of a role
+  without `ipv6`, which is kept as it was. `status`, `net check` and the
+  daemon's log say that nothing is mapped and what to do instead
+  (`map_port_removed`) until a person decides again. No migration.
+- `portmap.json` is removed at start and nothing is sent to any router. A
+  mapping an earlier version left stays until its lease ends (two hours
+  were asked; a router may keep it longer, and a permanent UPnP rule until
+  someone removes it there). The release notes say so.
+- The local API refuses a `net` request with `map_port` instead of
+  ignoring it, and `net on --map-port` is refused before anything is asked,
+  both with the pointer above. `status` loses `mapping`, `network.map_port`
+  and `network.map_port_earlier`; each was optional and its absence already
+  meant "none", so an earlier client reads the new daemon correctly, and the
+  local API path stays `/v1`.
+- Kept: the dial-back still dials at most two ports of the asker's source
+  address, since a port forwarded by hand may be advertised under another
+  number than the listening one, and 0.6 machines still ask that way.
+
+Removed with it: `internal/daemon/portmap`, `daemon/mapport.go`, reading the
+default gateway (`netsys_*`), `RunOpts.Gateway` and `Mapper`, the mapped
+address in what is advertised (`ExchangeOpts.AddrsNow`) and in invites
+(`SurfaceOpts.InviteExtra`), the reacher's candidates, verification window
+and nudges, and the "behind another NAT" advice that compared the router's
+answer with what members see.
+
+Tests: `TestAStoredMapPortDecisionLoadsAsPlainOn`,
+`TestAStoredMapPortDecisionListensWithoutMappingAndSaysSo`,
+`TestNetOnRefusesMapPortWithAPointerToTheHub`,
+`TestStatusSaysAStoredMapPortDecisionMapsNothing`.
+
+No new dependency, protocol message, tool, command, table or config key; one
+optional JSON field (`network.map_port_removed`, `net/check`'s
+`map_port_removed`).
+
+**Revisit if** people without a hub or an overlay network ask for direct
+reach between home routers often enough to carry a router client again.
+
 ## D89. One baseline schema at version 18; refusals are no longer counted (2026-12-08)
 
 **Decision.** The 18 `store.migrations` strings, with their backfills and the
@@ -4848,3 +4905,42 @@ authors no log admits need a room without a log.
 
 **Revisit if** a home from a build before 0.5.0 must be upgraded after all (it
 would need the old steps back, from git history).
+
+## D92. Codex tool approvals and the `listen` config key removed (2026-12-08)
+
+**Codex approvals.** `a2p2 install codex --approve-tools` wrote
+`default_tools_approval_mode = "approve"` under `[mcp_servers.a2p2]` in
+Codex's `config.toml`, through a hand-written TOML reader that had to find
+the person's own key in any spelling and refuse shapes it could not read.
+Writing a person's tool-approval policy is policy, not mechanism (bare
+core). The flag and the writing are gone; the install report gives the
+line for a person to add by hand. Kept, because a person's config must
+come back as it was: the snapshot and restore of existing entries, and the
+revocation of the lines earlier versions wrote (both markers, `# added by
+a2p2 install --approve-tools` and the older `# added by a2p2 install`), on
+reinstall, after a failed `codex mcp add` and on uninstall, with the TOML
+rules revocation needs (never inside a multi-line string). Doctor names a
+line a2p2 wrote only while one remains. An old command line with
+`--approve-tools` fails with the flag parser's unknown-flag error.
+
+**The `listen` key.** `config.json`'s `listen` was only the default address
+`a2p2 net on` offered, a second way to say what `net on ADDR` says, and it
+never turned networking on. It is no longer read: `net on` takes ADDR or
+`0.0.0.0:7423`. A key a2p2 does not read is no longer ignored silently: the
+daemon logs it at start and `status` prints it (`daemon.ConfigWarnings`,
+which also carries the `link_listen` warnings), saying what to do instead
+for a retired key. The introducer is parsed once at start, and
+`SaveConfig`, which only tests called, is a test helper.
+
+Tests: `TestCodexInstallApprovesNothingAndSaysHowToDoItByHand`,
+`TestCodexReinstallRemovesTheApprovalEarlierVersionsAddedUnasked`,
+`TestCodexUninstallRemovesTheApprovalAnEarlierVersionAddedOnRequest`,
+`TestCodexRevokeLeavesThePersonsOwnKeyInEverySpelling`,
+`TestARetiredOrUnknownConfigKeyIsWarnedAbout`,
+`TestNetworkingIsOffOnANewHomeAndAConfigListenIsIgnoredWithAWarning`.
+
+No new dependency, protocol message, tool, command, table or config key;
+one config key and one install flag fewer.
+
+**Revisit if** Codex gains a per-server approval a2p2 could set without
+editing the person's file, or people need a different default port often.

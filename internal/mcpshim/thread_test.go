@@ -4,7 +4,9 @@ import (
 	"context"
 	"net"
 	"os"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -72,7 +74,7 @@ func newNetDaemon(t *testing.T, name string) *netDaemon {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(home) })
-	if err := daemon.SaveConfig(home, daemon.Config{Name: name, UI: "127.0.0.1:0"}); err != nil {
+	if err := os.WriteFile(filepath.Join(home, "config.json"), []byte(`{"name":`+strconv.Quote(name)+`,"ui":"127.0.0.1:0"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")

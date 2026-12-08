@@ -18,7 +18,7 @@ import (
 	"github.com/wallter/a2p2/internal/peer"
 )
 
-const netUsage = "a2p2 net on [ADDR] [--map-port] | net on --outbound-only [--proxy env|URL|none] [--link] [--link-only] | net off"
+const netUsage = "a2p2 net on [ADDR] | net on --outbound-only [--proxy env|URL|none] [--link] [--link-only] | net off"
 
 // proxyChoice is a proxy as the person named it: url without credentials,
 // creds (user:password, escaped as in a URL) apart, noProxy, and whether

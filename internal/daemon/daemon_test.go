@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -21,7 +20,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wallter/a2p2/internal/daemon/portmap"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/peer"
@@ -125,37 +123,6 @@ type machine struct {
 	mu        sync.Mutex
 	xx        *node.Exchange // the current run's pull exchange
 	onHandler func(path string, enter bool)
-	// router, if set, is the fake router port mapping talks to; without
-	// one a test machine finds no gateway, so no test reaches a real one.
-	router portmap.Mapper
-	// local, if valid, is this machine's address on the fake router's
-	// network; otherwise 127.0.0.1, where the test listener is.
-	local netip.Addr
-	// gw, if valid, is the fake router's address; otherwise 127.0.0.1.
-	gw netip.Addr
-}
-
-func (m *machine) gateway() (gw, local netip.Addr, err error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.router == nil {
-		return netip.Addr{}, netip.Addr{}, errors.New("no router in tests")
-	}
-	local = netip.MustParseAddr("127.0.0.1")
-	if m.local.IsValid() {
-		local = m.local
-	}
-	gw = netip.MustParseAddr("127.0.0.1")
-	if m.gw.IsValid() {
-		gw = m.gw
-	}
-	return gw, local, nil
-}
-
-func (m *machine) mapper(netip.Addr, netip.Addr) portmap.Mapper {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.router
 }
 
 // newMachine starts a machine with networking on, decided through the
@@ -204,8 +171,7 @@ func (m *machine) start() {
 		}
 		done <- RunWith(context.Background(), m.home, "test", RunOpts{
 			Listen: listen, Ready: func() { close(ready) },
-			Exchange: func(x *node.Exchange) { m.setX(x) }, Handler: m.hook,
-			Gateway: m.gateway, Mapper: m.mapper})
+			Exchange: func(x *node.Exchange) { m.setX(x) }, Handler: m.hook})
 	}()
 	select {
 	case <-ready:
@@ -618,12 +584,19 @@ func TestDaemonServesOnlyTheNewPath(t *testing.T) {
 	}
 }
 
-func TestNetworkingIsOffOnANewHomeAndAConfigListenDoesNotTurnItOn(t *testing.T) {
+// A new home has networking off; a "listen" key in config.json, which
+// earlier versions offered as net on's default, turns nothing on and is
+// warned about (D92).
+func TestNetworkingIsOffOnANewHomeAndAConfigListenIsIgnoredWithAWarning(t *testing.T) {
 	m := newMachineWith(t, "solo", func(home string) {
-		if err := SaveConfig(home, Config{Name: "solo", UI: "127.0.0.1:0", Listen: "127.0.0.1:0"}); err != nil {
+		body := `{"name":"solo","ui":"127.0.0.1:0","listen":"127.0.0.1:0"}`
+		if err := os.WriteFile(filepath.Join(home, "config.json"), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	})
+	if w := ConfigWarnings(m.home); len(w) != 1 || !strings.Contains(w[0], `"listen" in config.json is no longer read`) {
+		t.Fatalf("warnings %q", w)
+	}
 	st := call[localapi.Status](m, "status", localapi.Empty{})
 	if st.Network.State != node.NetworkOff || len(st.Listen) != 0 || st.Network.Request != "" {
 		t.Fatalf("new home: %+v listen %v", st.Network, st.Listen)

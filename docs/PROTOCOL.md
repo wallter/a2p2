@@ -690,7 +690,8 @@ Responder, in order:
    request came over loopback, and any port from 1 was.
 5. Of the rest, the responder dials only the IP address the request came
    from, on at most two ports the asker names (the first two such
-   addresses asked: its listening port and a mapped external port). Every
+   addresses asked: its listening port and, for a port forwarded by hand
+   under another number, the advertised one). Every
    other address is answered in `not_tried`, without a dial. To have an
    IPv6 address checked, the asker sends the request over IPv6.
 6. The addresses left are dialled at once, all within 3 seconds together:
@@ -721,8 +722,7 @@ it advertises, up to three members it can reach over that family (members
 whose addresses completed a pinned handshake first), over that family and
 about that family's addresses only: 20 seconds after it starts, so after
 every networking decision, then every hour, or after 10 minutes when no
-member answered, and when the router's mapping changes, at most every 5
-minutes. It never asks a member about a family twice within an hour
+member answered. It never asks a member about a family twice within an hour
 otherwise, except when a person runs `a2p2 net check`, which asks over each
 family the members it reached over it. A family with no such member is
 reported in `not_checked` ("not checked: no member reachable over IPv6"). The answer is `yes` if any
@@ -744,10 +744,10 @@ most 64, 8 at a time; each a TCP connection within 3 s and a pinned
 handshake and session proof within 5 s, then closed) and, if one was reached and this
 machine listens, asks the members reached to dial back, without the
 hourly limit. It answers `{"state","listening","listen"?,"fault"?,
-"ipv4_only"?,"advertised":[…],"not_advertised"?,"members":[{"room","room_label","node",
+"ipv4_only"?,"map_port_removed"?,"advertised":[…],"not_advertised"?,"members":[{"room","room_label","node",
 "name"?,"reached","addrs":[{"addr","result","ms","node"?,"detail"?}],
 "connects_in"?}],
-"reach":{…},"mapping"?,"forward"?,"advice"}`. `result` is `reached`,
+"reach":{…},"forward"?,"advice"}`. `result` is `reached`,
 `refused`, `timed_out`, `wrong_key` (the certificate offered names another
 key; the server has not proved it holds that key), `intercepted` (more
 than one certificate, or a leaf with another kind of key or not signed by
@@ -780,8 +780,7 @@ certificate is presented). Neither needs a daemon, a terminal or
 networking on.
 
 **Addresses a machine gives (DESIGN 11).** `addrs` in pulls and invites
-lists, at most 8: the router's mapped address while verified (below),
-then IPv4 interface addresses (not loopback, not link-local), then global
+lists, at most 8: IPv4 interface addresses (not loopback, not link-local), then global
 IPv6 (a temporary address only where its interface has no stable one;
 never deprecated or tentative ones), then unique-local IPv6. IPv6 is
 listened on and advertised only under a networking decision whose role
@@ -792,92 +791,23 @@ dialler skips a peer's unique-local address, on every dial path (pulls,
 dial-backs, probes, joins), unless it holds one in the same `/48` now.
 A peer's own list in a pull replaces the addresses earlier learned from
 that peer itself; an empty list changes nothing. An invite's list is the
-same, except that the router's mapped address, if live, goes first
-whether or not a member has reached it (DESIGN 11).
+same.
 
-**Mapped addresses.** `saw` is never a candidate: one lying member could
-otherwise make this machine publish someone else's address. The only
-candidate is the external address in the router's answer to a mapping
-this machine asked for under the recorded decision. It goes first in the
-dial-back's `addrs`, and is advertised while a member reached it within
-the last 3 hours, the mapping still exists and its lease has not run out
-(whatever the renewal state). A new mapping (another external address or
-port, or the same one after it stopped being the mapping, or after a
-restart) starts unconfirmed. It is withdrawn when the window passes or
-after 2 checks in a row in which members tried it and none reached it;
-one such check does not withdraw it. A person who forwarded a port
-by hand sets `advertise` in `config.json`; `net/check` gives the line in
-`forward` when members see a public address that is not advertised and
-no mapping was asked for.
+**What members see.** `saw` is never advertised: one lying member could
+otherwise make this machine publish someone else's address. A person who
+forwarded a port by hand sets `advertise` in `config.json`; `net/check`
+gives the line in `forward` when members see a public address that is not
+advertised.
 
-**Port mapping.** `net` takes `"map_port": true` with `on`, refused with
-`off` and `outbound`; it is recorded in the networking decision's role
-(words `ipv6`, `map_port` and `map_port_v2`, no new column; older daemons
-ignore it), and `status`'s `network` carries `map_port`. A decision with
-`map_port` but not `map_port_v2` was recorded by 0.2.3 or earlier and is
-not applied: `network` carries `map_port_earlier` and `mapping.error`
-says why. A mapping is asked for only while
-such a decision applies and the listener is bound to the wildcard address
-or to this machine's address on the gateway's network, which is the
-source address the system selects for the gateway (a route lookup by
-connecting a UDP socket, which sends nothing); otherwise `mapping.error`
-says why. The gateway is the default route's next hop (the lowest metric
-on Linux, the unscoped route on macOS). Before each request that could
-create a mapping, what would remove it (protocol, gateway, this machine's
-address, internal port, external port even before any external address is
-known, lifetime, PCP nonce, UPnP control URL and service) is written to
-`portmap.json` in the home: a new temporary file created exclusively with
-mode 0600, synced, renamed over the old one, and the directory synced. A
-definite refusal or no answer at all removes it again (a PCP request with
-no answer is first sent one deletion, not waited for, but a renewal
-is not); NAT-PMP's version
-refusal to a PCP request does not. A run adds at most 8; a request past
-that, or one the file could not hold, is not sent. The file is read
-strictly: an unknown field, a value out of range, a field of another
-protocol, more than 16 mappings, a mapping on another router than this
-network's, or a file that does not parse, and nothing is sent to any
-router, the file is kept, and `mapping.error` says that the record cannot
-be used and what to remove by hand. The daemon asks: PCP MAP (RFC 6887, UDP 5351, TCP,
-the listening port as internal and suggested external port, lifetime
-7,200 s, a random nonce kept for renewal and deletion); if the answer is
-NAT-PMP's version refusal (version 0, opcode 129, result 1) and no PCP
-answer with the nonce comes in any of the tries, NAT-PMP (RFC
-6886, opcode 2, then opcode 0 for the external address); if neither
-answers, UPnP IGD (an SSDP `M-SEARCH` for `InternetGatewayDevice:1`, only
-a 200 answer with that `ST` from the gateway's IP, the description and
-control URL followed only when their host is the gateway's IP,
-`AddPortMapping` for TCP with lease 7,200 s, the next three ports up to
-65535 on error 718, lease 0 only on error 725, then
-`GetExternalIPAddress`). Only a default gateway with a private IPv4
-address is asked for a mapping; recorded ones are still deleted on the
-gateway they name. A lifetime granted over what was asked counts as what
-was asked. A grant with lifetime 0, external port 0, or an external
-address that is not public (private, 100.64.0.0/10, loopback,
-link-local, multicast, 0.0.0.0/8, 240.0.0.0/4, or any IPv6 address),
-which is then deleted, a SOAP 200
-that is not a complete `…Response` envelope, and a datagram of the wrong
-length are not taken for success; only an HTTP 500 that is a complete SOAP
-`Fault` with a numeric UPnP `errorCode` is taken for a refusal (to try the
-next port, a permanent lease, or to count a removal as done). Each UDP request is sent up to 3 times,
-waiting 250 ms, 500 ms, then 1 s. The mapping is renewed at half the
-lifetime granted, however short (hourly when permanent); a failed
-renewal keeps it (it still exists until it expires) and is retried within
-5 minutes and before it expires. Everything recorded is deleted, each
-deletion reaching only this machine's own mapping: PCP by lifetime 0 with
-the nonce kept from the request (the server deletes only the mapping of
-that client and nonce), NAT-PMP by lifetime 0 for the internal port (the
-router deletes only the sending host's mapping), and UPnP by
-`GetSpecificPortMappingEntry` for the recorded external port, then
-`DeletePortMapping` only if that entry forwards to this machine's address
-and internal port with the description `a2p2` (error 714 counts as
-removed; an entry that is someone else's is left and forgotten). Each
-takes at most 2 s. This happens when the listener stops,
-on `net off`, on a decision without `map_port`, and on a stop; and at
-every start, whatever the decision, for what an earlier run left. A
-removal that fails stays recorded, is shown in `mapping.not_removed` and
-is retried every 5 minutes, at stop and at the next start. `status` and
-`net/check` carry `mapping`: `{"protocol"?,"external"?,"expires"?,
-"reached","error"?,"not_removed"?}`.
+**No port mapping (D88).** `net` refuses `"map_port": true` with an error
+that points to a hub, a port forwarded by hand and an overlay network.
+A networking decision whose role holds `map_port` (written by 0.6 and
+earlier, with `map_port_v2` from 0.5) applies as a plain `on`, keeping
+the IPv4-only scope of a role without `ipv6`; `status`'s `network` and
+`net/check` carry `map_port_removed` until a person decides again. The
+daemon removes `portmap.json` at start and sends nothing to any router.
+`status` and `net/check` no longer carry `mapping`, and `network` no
+longer carries `map_port` or `map_port_earlier`.
 
 ## 5. Join
 

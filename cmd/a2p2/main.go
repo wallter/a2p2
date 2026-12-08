@@ -37,10 +37,9 @@ var version = "dev" // set by -ldflags at release
 const usage = `a2p2 - peer-to-peer messaging for AI agents and the people who run them
 
 Getting started
-  a2p2 install claude|codex|agy|opencode|hermes|pi [--on-stop] [--dry-run] [--approve-tools]
+  a2p2 install claude|codex|agy|opencode|hermes|pi [--on-stop] [--dry-run]
                                   connect a harness (undo with: a2p2 uninstall NAME)
                                   --on-stop also checks for messages when a turn ends.
-                                  --approve-tools (Codex) lets every a2p2 tool, send included, run without a prompt.
   a2p2 ui [--print]               open the local web page; --print only prints its address
                                   The address works once, within 30 seconds: do not log or share it.
                                   At a terminal only, never in an agent's shell, unless --person is given.
@@ -70,8 +69,7 @@ Talking (as the person at a terminal, or --as <label> for a script)
 
 Rooms across machines
   a2p2 net on [ADDR]              listen for other machines and connect out
-                                  Without ADDR, use the configured address or 0.0.0.0:7423.
-  a2p2 net on [ADDR] --map-port   also ask the router to forward the port (opens it to the internet)
+                                  Without ADDR, 0.0.0.0:7423.
   a2p2 net on --outbound-only     connect out only: pull rooms and follow joins, listen on nothing
   a2p2 net on --outbound-only --proxy http://HOST:PORT|env|none
                                   reach members through an HTTP proxy you name (env: this terminal's
@@ -487,11 +485,10 @@ func ack(c *cmd, args []string) error {
 func installArgs(fs *flag.FlagSet, name string, args []string) (string, harness.Options, error) {
 	onStop := fs.Bool("on-stop", false, "also check for mail when the agent finishes a turn (may start another turn)")
 	dry := fs.Bool("dry-run", false, "show what would change")
-	approve := fs.Bool("approve-tools", false, "Codex: let every a2p2 tool, send included, run without a prompt")
 	if err := fs.Parse(permute(fs, args)); err != nil || fs.NArg() != 1 {
-		return "", harness.Options{}, usagef("a2p2 %s <%s> [--on-stop] [--dry-run] [--approve-tools]", name, strings.Join(harness.Names, "|"))
+		return "", harness.Options{}, usagef("a2p2 %s <%s> [--on-stop] [--dry-run]", name, strings.Join(harness.Names, "|"))
 	}
-	return fs.Arg(0), harness.Options{OnStop: *onStop, DryRun: *dry, ApproveTools: *approve}, nil
+	return fs.Arg(0), harness.Options{OnStop: *onStop, DryRun: *dry}, nil
 }
 
 // ackText is what a2p2 ack prints: a repeated ack names the first report
@@ -801,6 +798,9 @@ func printNetwork(w io.Writer, st localapi.Status) {
 	default:
 		fmt.Fprintln(w, "network  off, this machine only. To connect to other machines, run a2p2 net on.")
 	}
+	if st.Network.MapPortRemoved {
+		fmt.Fprintln(w, "         not mapped: "+node.MapPortRemovedText)
+	}
 	if st.Network.State != "off" {
 		reach := "reachable by peers: " + st.Reach.State
 		if st.Reach.Checked != "" {
@@ -811,9 +811,6 @@ func printNetwork(w io.Writer, st localapi.Status) {
 			reach += " (" + node.EscapeDisplay(st.Reach.Why) + ")"
 		}
 		fmt.Fprintln(w, "         "+reach+"; a2p2 net check explains")
-	}
-	if st.Mapping != nil {
-		fmt.Fprintln(w, "         "+mappingText(st.Mapping))
 	}
 }
 
@@ -884,7 +881,7 @@ func status(c *cmd) error {
 		for _, w := range homeWarnings(c.home) {
 			fmt.Println("WARNING  " + node.EscapeDisplay(w))
 		}
-		for _, w := range daemon.LinkListenWarnings(c.home) {
+		for _, w := range daemon.ConfigWarnings(c.home) {
 			fmt.Println("WARNING  " + node.EscapeDisplay(w))
 		}
 		fmt.Println("rooms")
@@ -1698,17 +1695,20 @@ func netCmd(c *cmd, args []string) error {
 		return netCheck(c, args[1:]) // observes only: no decision, no terminal needed
 	}
 	outbound := c.fs.Bool("outbound-only", false, "connect out only; listen on nothing")
-	mapPort := c.fs.Bool("map-port", false, "also ask the router to forward the listening port")
+	mapPort := c.fs.Bool("map-port", false, "removed (D88): refused with what to do instead")
 	proxyArg := c.fs.String("proxy", "", "with --outbound-only: env (this terminal's HTTPS_PROXY and NO_PROXY), http://host:port, or none")
 	link := c.fs.Bool("link", false, "with --outbound-only: also use members' HTTPS addresses a person gave, readable by the network's operator")
 	linkOnly := c.fs.Bool("link-only", false, "with --outbound-only: reach members with such an address only there")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil {
 		return errUsage
 	}
+	if *mapPort {
+		return node.MapPortGone
+	}
 	rest := c.fs.Args()
 	extra := (*proxyArg != "" && *proxyArg != "none") || *link || *linkOnly
 	if len(rest) == 0 || (rest[0] != "on" && rest[0] != "off") || len(rest) > 2 ||
-		rest[0] == "off" && (len(rest) > 1 || *outbound || *mapPort || extra) || *outbound && (len(rest) > 1 || *mapPort) {
+		rest[0] == "off" && (len(rest) > 1 || *outbound || extra) || *outbound && len(rest) > 1 {
 		return usagef(netUsage)
 	}
 	if extra && !*outbound {
@@ -1740,9 +1740,6 @@ func netCmd(c *cmd, args []string) error {
 		}
 		advertise = cfg.Advertise
 		req.Listen = daemon.DefaultListen
-		if cfg.Listen != "" {
-			req.Listen = cfg.Listen
-		}
 		if len(rest) == 2 {
 			req.Listen = rest[1]
 		}
@@ -1764,40 +1761,14 @@ func netCmd(c *cmd, args []string) error {
 		}
 		fmt.Fprintln(os.Stderr, advertisedWarning)
 	}
-	if *mapPort {
-		req.MapPort = true
-		fmt.Fprintln(os.Stderr, node.MapPortText)
-	}
 	for _, l := range netExtraText(px, req.Link, req.LinkOnly) {
 		fmt.Fprintln(os.Stderr, l)
-	}
-	// Port mapping an earlier version recorded is not applied (D68): say
-	// what this decision does with it. Only a running daemon is asked;
-	// none is started before the person says yes.
-	cl, ok := c.cl, c.cl != nil
-	if !ok {
-		cl, ok = daemon.Running(c.ctx, c.home)
-	}
-	if ok {
-		var st localapi.Status
-		if cl.Call(c.ctx, "status", localapi.StatusReq{}, &st) == nil && st.Network.MapPortEarlier {
-			s := "Port mapping was turned on by an earlier version of a2p2 and is off since the upgrade; this decision "
-			switch {
-			case *mapPort:
-				s += "turns it on again."
-			case req.State == "on":
-				s += "keeps it off. Add --map-port to turn it on again."
-			default:
-				s += "keeps it off."
-			}
-			fmt.Fprintln(os.Stderr, s)
-		}
 	}
 	fmt.Fprintln(os.Stderr, "The daemon applies it as soon as it is recorded.")
 	if ask("Apply this? Type yes: ") != "yes" {
 		return errors.New("nothing changed")
 	}
-	cl, err = c.client()
+	cl, err := c.client()
 	if err != nil {
 		return err
 	}

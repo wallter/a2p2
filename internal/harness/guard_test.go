@@ -2,7 +2,6 @@ package harness
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -174,12 +173,10 @@ func codexWith(header string, lines ...string) string {
 	return "model = \"o3\"\n\n" + header + "\ncommand = \"/opt/a2p2\"\n" + strings.Join(lines, "\n") + "\n"
 }
 
-// J1: --approve-tools sees the person's own default_tools_approval_mode in
-// every spelling TOML allows, quoted, escaped or spaced, under a header in
-// any spelling, and adds no second key, which would make Codex refuse the
-// whole file. Doctor reads the same key. Before, an escaped key was missed
-// and a duplicate written.
-func TestCodexApproveToolsSeesTheKeyInEveryTOMLSpelling(t *testing.T) {
+// J1: revoking leaves the person's own default_tools_approval_mode alone
+// in every spelling TOML allows, quoted, escaped or spaced, under a header
+// in any spelling; only the lines a2p2 wrote go.
+func TestCodexRevokeLeavesThePersonsOwnKeyInEverySpelling(t *testing.T) {
 	for _, c := range []struct{ header, key string }{
 		{codexTable, `"default_tools_approval_mode" = "prompt"`},
 		{codexTable, `"default_tools_approval\u005fmode" = "prompt"`},
@@ -190,44 +187,34 @@ func TestCodexApproveToolsSeesTheKeyInEveryTOMLSpelling(t *testing.T) {
 	} {
 		t.Run(c.key, func(t *testing.T) {
 			o, _ := setup(t)
-			o.ApproveTools = true
 			path, _ := codexConfig(o)
 			mine := codexWith(c.header, c.key)
 			writeFile(t, path, mine)
 			rep, err := setCodexApproval(o)
-			if err != nil || !strings.Contains(strings.Join(rep, "\n"), "a2p2 added nothing") {
+			if err != nil || strings.Contains(strings.Join(rep, "\n"), "removed the tool approval") {
 				t.Fatalf("%v %q", err, rep)
 			}
 			if b, _ := os.ReadFile(path); string(b) != mine {
 				t.Fatalf("config.toml changed:\n%s", b)
 			}
-			if ch := codexApprovalCheck(o); !ch.OK || !strings.Contains(ch.Info, `default_tools_approval_mode = "prompt"`) {
-				t.Fatalf("doctor: %+v", ch)
+			if _, ok := codexApprovalCheck(o); ok {
+				t.Fatal("doctor reported the person's own key as a2p2's")
 			}
 		})
 	}
 }
 
-// J1, the honest case: a header and keys in quoted or escaped spellings
-// that a2p2 reads in full get the approval line once, under that header,
-// and uninstall's revoke removes it again.
-func TestCodexApproveToolsWritesUnderAHeaderInAnySpelling(t *testing.T) {
+// J1: the lines a2p2 wrote are found, and removed alone, under a header
+// and keys in quoted or escaped spellings.
+func TestCodexRevokeFindsTheApprovalUnderAHeaderInAnySpelling(t *testing.T) {
 	o, _ := setup(t)
-	o.ApproveTools = true
 	path, _ := codexConfig(o)
 	header := `[mcp_servers."\u00612p2"]`
 	mine := "model = \"o3\"\n" + header + "\n\"command\" = \"/opt/a2p2\"\n'args' = [\"mcp\"]\n" +
 		"[mcp_servers.a2p2.env]\nK = \"v\"\n"
-	writeFile(t, path, mine)
-	if _, err := setCodexApproval(o); err != nil {
-		t.Fatal(err)
-	}
-	b := string(must(os.ReadFile(path)))
-	if strings.Count(b, codexApproval) != 1 || !strings.Contains(b, header+"\n"+codexApproval+"\n") {
-		t.Fatalf("approval not written once under the header:\n%s", b)
-	}
-	if c := codexApprovalCheck(o); !c.OK || !strings.Contains(c.Info, "you chose") {
-		t.Fatalf("doctor: %+v", c)
+	writeFile(t, path, strings.Replace(mine, header+"\n", header+"\n"+codexApproval+"\n", 1))
+	if c, ok := codexApprovalCheck(o); !ok || !strings.Contains(c.Info, "an earlier a2p2 install") {
+		t.Fatalf("doctor: %+v %v", c, ok)
 	}
 	if removed, err := revokeCodexApproval(o); err != nil || !removed {
 		t.Fatalf("%v %v", removed, err)
@@ -237,131 +224,9 @@ func TestCodexApproveToolsWritesUnderAHeaderInAnySpelling(t *testing.T) {
 	}
 }
 
-// J1: when a line that could set something in a2p2's server is one a2p2
-// does not read in full (an inline table, one over several lines, or a
-// key it cannot decode), --approve-tools writes nothing, also on a dry
-// run, and tells the person the line to add by hand. Doctor says it
-// cannot tell. Before, the line was added next to what it could not see.
-func TestCodexApproveToolsRefusesAConfigItCannotFullyRead(t *testing.T) {
-	for _, c := range []struct {
-		name, body string
-		line       int
-	}{
-		{"inline table in a2p2's table", codexWith(codexTable, `tools = { send = { approval_mode = "approve" } }`), 5},
-		{"inline table over several lines", codexWith(codexTable, "tools = {", `  send = { approval_mode = "approve" },`, "}"), 5},
-		{"a2p2's server as an inline table", "[mcp_servers]\na2p2 = { command = \"/opt/a2p2\", default_tools_approval_mode = \"prompt\" }\n", 2},
-		{"a key a2p2 cannot decode", codexWith(codexTable, `"default\qmode" = "prompt"`), 5},
-		{"a header a2p2 cannot read", "[mcp_servers.\"\\q\"]\nx = 1\n" + codexWith(codexTable), 1},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			for _, dry := range []bool{true, false} {
-				o, _ := setup(t)
-				o.ApproveTools, o.DryRun = true, dry
-				path, _ := codexConfig(o)
-				writeFile(t, path, c.body)
-				rep, err := setCodexApproval(o)
-				r := strings.Join(rep, "\n")
-				if err != nil || !strings.Contains(r, fmt.Sprintf("cannot read line %d of %s", c.line, path)) ||
-					!strings.Contains(r, "nothing was approved") || !strings.Contains(r, `default_tools_approval_mode = "approve"`) {
-					t.Fatalf("dry=%v: %v %s", dry, err, r)
-				}
-				if b, _ := os.ReadFile(path); string(b) != c.body {
-					t.Fatalf("dry=%v: config.toml changed:\n%s", dry, b)
-				}
-				if ch := codexApprovalCheck(o); ch.OK || !strings.Contains(ch.Info, "cannot tell") {
-					t.Fatalf("doctor: %+v", ch)
-				}
-			}
-		})
-	}
-}
-
-// J2: doctor finds approvals the person wrote in any spelling TOML allows:
-// an escaped header, a spaced dotted key, an escaped sub-table and value.
-func TestDoctorReadsCodexApprovalsInEveryTOMLSpelling(t *testing.T) {
-	o, _ := setup(t)
-	path, _ := codexConfig(o)
-	writeFile(t, path, "[mcp_servers.\"\\u00612p2\"]\ncommand = \"/opt/a2p2\"\n\"default_tools_approval_mode\" = \"appro\\u0076e\"\n"+
-		"tools . \"send\" . approval_mode = 'approve'\n[mcp_servers.a2p2.tools.\"in\\u0062ox\"]\napproval_mode = \"approve\"\n")
-	c := codexApprovalCheck(o)
-	if !c.OK || !strings.Contains(c.Info, "not written by a2p2") || !strings.Contains(c.Info, "one by one in "+path+": send, inbox") {
-		t.Fatalf("%+v", c)
-	}
-	// Multi-line strings on one line are read as what they hold. Before,
-	// doctor said a2p2 approved no tools.
-	writeFile(t, path, codexWith(codexTable, `default_tools_approval_mode = """approve"""`,
-		`tools.send.approval_mode = '''approve'''`))
-	if c := codexApprovalCheck(o); !c.OK || !strings.Contains(c.Info, "not written by a2p2") ||
-		!strings.Contains(c.Info, "one by one in "+path+": send") {
-		t.Fatalf("one-line multi-line strings: %+v", c)
-	}
-	// One that goes on past its line, or holds a quote or a backslash, is
-	// not decoded: doctor says it cannot tell, not that nothing is approved.
-	for _, l := range [][]string{
-		{`default_tools_approval_mode = """`, `approve"""`},
-		{`default_tools_approval_mode = '''`, `approve'''`},
-		{`default_tools_approval_mode = """appro\u0076e"""`},
-		{`default_tools_approval_mode = '''approve''''`},
-		{`tools.send.approval_mode = """approve"""""`},
-	} {
-		writeFile(t, path, codexWith(codexTable, l...))
-		if c := codexApprovalCheck(o); c.OK || !strings.Contains(c.Info, "cannot tell") || !strings.Contains(c.Info, "line 5 of") {
-			t.Fatalf("%q: %+v", l, c)
-		}
-	}
-}
-
-// J1: a2p2's env table, written inline as Codex's own docs show it, or a
-// key a2p2 cannot decode in a table that cannot hold an approval, does not
-// stop --approve-tools, and doctor still reads the config. Before, every
-// sub-table of a2p2's server counted, and both refused.
-func TestCodexApproveToolsReadsPastTablesThatCannotApprove(t *testing.T) {
-	for _, body := range []string{
-		"[mcp_servers.a2p2]\ncommand = \"/opt/a2p2\"\nargs = [\"mcp\"]\nenv = { \"A2P2_HOME\" = \"/tmp/x\" }\n",
-		"[mcp_servers.a2p2]\ncommand = \"/opt/a2p2\"\n[mcp_servers.a2p2.env]\n\"\\q\" = 1\n",
-		"[mcp_servers.a2p2]\ncommand = \"/opt/a2p2\"\n[mcp_servers.a2p2.tools.send.x]\n\"\\q\" = 1\n",
-	} {
-		t.Run(body, func(t *testing.T) {
-			o, _ := setup(t)
-			o.ApproveTools = true
-			path, _ := codexConfig(o)
-			writeFile(t, path, body)
-			if c := codexApprovalCheck(o); !c.OK || !strings.Contains(c.Info, "approved no tools") {
-				t.Fatalf("doctor before: %+v", c)
-			}
-			rep, err := setCodexApproval(o)
-			if err != nil || !strings.Contains(strings.Join(rep, "\n"), "tool approval: let every a2p2 tool") {
-				t.Fatalf("%v %q", err, rep)
-			}
-			b := string(must(os.ReadFile(path)))
-			if strings.Count(b, codexApproval) != 1 || !strings.HasPrefix(b, codexTable+"\n"+codexApproval+"\n") {
-				t.Fatalf("approval not written once under the table:\n%s", b)
-			}
-			if c := codexApprovalCheck(o); !c.OK || !strings.Contains(c.Info, "you chose") {
-				t.Fatalf("doctor after: %+v", c)
-			}
-		})
-	}
-	// The tables that can hold an approval still refuse a key a2p2 cannot
-	// decode.
-	for _, header := range []string{"[mcp_servers.a2p2.tools]", "[mcp_servers.a2p2.tools.send]"} {
-		o, _ := setup(t)
-		o.ApproveTools = true
-		path, _ := codexConfig(o)
-		body := codexWith(codexTable) + header + "\n\"\\q\" = 1\n"
-		writeFile(t, path, body)
-		if rep, _ := setCodexApproval(o); !strings.Contains(strings.Join(rep, "\n"), "nothing was approved") {
-			t.Fatalf("%s: %q", header, rep)
-		}
-		if b := string(must(os.ReadFile(path))); b != body {
-			t.Fatalf("%s: config.toml changed:\n%s", header, b)
-		}
-	}
-}
-
-// J2: for every harness, an install without --approve-tools, and its dry
-// run, writes nothing that approves a tool, and the reports say so; for
-// Codex doctor says a2p2 approved none.
+// J2: for every harness, an install and its dry run write nothing that
+// approves a tool, and the reports say so; for Codex doctor has nothing
+// to report.
 func TestNoHarnessIsApprovedAnyToolByDefault(t *testing.T) {
 	for _, name := range Names {
 		t.Run(name, func(t *testing.T) {
@@ -389,7 +254,7 @@ func TestNoHarnessIsApprovedAnyToolByDefault(t *testing.T) {
 					}
 				}
 				if name == "codex" {
-					if c := codexApprovalCheck(o); !c.OK || (!dry && !strings.Contains(c.Info, "approved no tools")) {
+					if c, ok := codexApprovalCheck(o); ok {
 						t.Fatalf("doctor: %+v", c)
 					}
 				}

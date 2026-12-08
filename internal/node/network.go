@@ -30,15 +30,12 @@ const (
 type Network struct {
 	State  string // off, outbound or on
 	Listen string // the address listened on, when on
-	// MapPort: with on, the router is asked to forward the listening port
-	// (a2p2 net on --map-port; DESIGN 11). Recorded in the decision's role
-	// as "map_port", with "map_port_v2" from this version on.
-	MapPort bool
-	// MapPortEarlier: a decision with map_port that an earlier version
-	// recorded (its role lacks "map_port_v2"). It is not applied: that
-	// person agreed under the earlier text and code (D68), so nothing is
-	// mapped until a person decides again; status and net on say so.
-	MapPortEarlier bool
+	// MapPortRemoved: with on, the decision also asked the router to
+	// forward the listening port (a2p2 net on --map-port of 0.6 and
+	// earlier). This version maps nothing (D88): the decision applies as
+	// a plain on, and status and the daemon's log say so
+	// (MapPortRemovedText) until a person decides again.
+	MapPortRemoved bool
 	// IPv4Only: with on, a decision recorded before IPv6 was part of one
 	// (its role lacks "ipv6"). Its listener and addresses stay IPv4 until
 	// the person decides again (DESIGN 11).
@@ -74,9 +71,7 @@ func networkOf(q store.Request) Network {
 	n := Network{State: q.Action, Listen: q.Name, Request: q.ID, At: q.DecidedAt}
 	switch n.State {
 	case NetworkOn:
-		mapPort := slices.Contains(role, roleMapPort)
-		n.MapPort = mapPort && slices.Contains(role, roleMapPortV2)
-		n.MapPortEarlier = mapPort && !n.MapPort
+		n.MapPortRemoved = slices.Contains(role, roleMapPort)
 		n.IPv4Only = !slices.Contains(role, roleIPv6)
 	case NetworkOutbound:
 		n.Link = slices.Contains(role, roleLink)
@@ -102,15 +97,14 @@ func LoadNetwork(ctx context.Context, st *store.Store) (Network, error) {
 	return networkOf(q), nil
 }
 
-// The words of a networking decision's role: roleMapPort asks for port
-// mapping, and roleMapPortV2 marks it as decided under this version's
-// text and checks (an earlier version wrote roleMapPort alone; it reads
-// the new word as nothing); roleIPv6 marks a decision taken knowing that a wildcard
-// listener also takes IPv6 (every on decision from this version).
+// The words of a networking decision's role: roleMapPort is what 0.6 and
+// earlier wrote for port mapping (with "map_port_v2" from 0.5 on), only
+// read now (Network.MapPortRemoved); roleIPv6 marks a decision taken
+// knowing that a wildcard listener also takes IPv6 (every on decision
+// since 0.5).
 const (
-	roleMapPort   = "map_port"
-	roleMapPortV2 = "map_port_v2"
-	roleIPv6      = "ipv6"
+	roleMapPort = "map_port"
+	roleIPv6    = "ipv6"
 	// roleProxy: peer dials go through the proxy the decision's draft
 	// names (D80); roleLink and roleLinkOnly: the inspectable link (D81).
 	roleProxy    = "proxy"
@@ -183,31 +177,20 @@ func ProxyText(proxy, noProxy string, credentials bool) string {
 		"the proxy may read that. Dialled directly (NO_PROXY): " + direct + "."
 }
 
-// MapPortText is what a person is told before deciding on port mapping.
-const MapPortText = "This machine will also ask the router of this network to forward the listening port to it " +
-	"(PCP, NAT-PMP or UPnP), which opens that port on the router to the whole internet. Anyone can then connect; " +
-	"only room members get anything from it, since every connection must prove a member's key first. The mapping " +
-	"is renewed while networking is on and removed by a2p2 net off or a2p2 stop. After a crash it stays until " +
-	"the next start removes it or the router lets it lapse: a2p2 asks for 2 hours, but a router may keep it " +
-	"longer, and one that grants only permanent mappings keeps it until it is removed. The router's answers " +
-	"are not authenticated, so another device on this network can answer in its place."
-
-// MapPortEarlierText is what status and net on say of a decision with
-// port mapping that an earlier version recorded (Network.MapPortEarlier).
-const MapPortEarlierText = "not mapped: port mapping was turned on by an earlier version of a2p2, and this " +
-	"version asks again before it maps, since the router's answers are checked differently now; " +
-	"run a2p2 net on --map-port at a terminal to turn it on again, or a2p2 net on to keep it off"
+// MapPortRemovedText is what status and the daemon's log say of a
+// decision that asked for port mapping (Network.MapPortRemoved).
+const MapPortRemovedText = "this decision also asked the router to forward the listening port, which a2p2 no " +
+	"longer does, so nothing is mapped; a mapping an earlier version made stays on the router until its " +
+	"lease ends or it is removed there. To be reachable, forward the port by hand and name the address in " +
+	"\"advertise\", let members reach a hub (docs/INSTALL.md, Hub deployment) or use an overlay network " +
+	"(recipes/overlay-network.md); a2p2 net on again records a decision without it"
 
 // NetworkText says exactly what choosing n does, for the person deciding.
 func NetworkText(n Network) string {
 	switch n.State {
 	case NetworkOn:
-		s := "listen for other machines on " + n.Listen + listenScope(n) + ", and connect out to the machines in this " +
-			"machine's rooms and to admin machines of joins"
-		if n.MapPort {
-			s += "; and ask the router to forward the listening port from the internet"
-		}
-		return s
+		return "listen for other machines on " + n.Listen + listenScope(n) + ", and connect out to the machines in " +
+			"this machine's rooms and to admin machines of joins"
 	case NetworkOutbound:
 		s := "listen on no address; connect out only, to the machines in this machine's rooms and to " +
 			"admin machines of joins"
@@ -274,9 +257,6 @@ func (s *Surface) SetNetwork(ctx context.Context, n Network, credentials string)
 	}
 	switch n.State {
 	case NetworkOff, NetworkOutbound:
-		if n.MapPort {
-			return Network{}, userErr("port mapping needs networking on with a listener: a2p2 net on --map-port")
-		}
 		n.Listen = ""
 	case NetworkOn:
 		host, port, err := net.SplitHostPort(n.Listen)
@@ -293,9 +273,6 @@ func (s *Surface) SetNetwork(ctx context.Context, n Network, credentials string)
 	switch {
 	case n.State == NetworkOn:
 		role = []string{roleIPv6}
-		if n.MapPort {
-			role = append(role, roleMapPort, roleMapPortV2)
-		}
 	case n.State == NetworkOutbound:
 		if n.Proxy != "" {
 			role = append(role, roleProxy)
@@ -322,7 +299,7 @@ func (s *Surface) SetNetwork(ctx context.Context, n Network, credentials string)
 	if err := s.m.st.RecordDecision(ctx, q); err != nil {
 		return Network{}, err
 	}
-	n.Request, n.IPv4Only, n.At = q.ID, false, time.UnixMilli(now.UnixMilli()).UTC() // as stored
+	n.Request, n.IPv4Only, n.MapPortRemoved, n.At = q.ID, false, false, time.UnixMilli(now.UnixMilli()).UTC() // as stored
 	if s.onNet != nil {
 		s.onNet(n)
 	}
@@ -341,3 +318,9 @@ func (s *Surface) dials() error {
 	}
 	return nil
 }
+
+// MapPortGone refuses a request for port mapping from an earlier client:
+// a2p2 no longer asks routers to forward a port (D88).
+var MapPortGone = userErr("a2p2 no longer asks the router to forward a port (--map-port was removed): forward " +
+	"the port by hand and name the address in \"advertise\", let members reach a hub (docs/INSTALL.md, Hub " +
+	"deployment) or use an overlay network (recipes/overlay-network.md)")
