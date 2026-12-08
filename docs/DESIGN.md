@@ -484,6 +484,12 @@ of a network.
 
 A server holds a waiting pull at most 60 s; client and server deadlines
 exceed it by 30 s. A rotating anchor is first probed with a 10 s pull; failure moves on.
+An anchor does not take a member that this machine holds no way to dial (no
+pinned address, no link URL a person gave) while any member of the room can
+be dialled, as with a laptop that only connects out in a room that has a
+member that listens; it looks again at each pick, so a member that gains an
+address is taken from then on (`TestTheRotatingAnchorSkipsMembersWithNoAddressAndTakesOneThatGainsOne`).
+In a room where nobody has an address, every member is tried as before.
 Waiting pulls to one peer share one HTTP/2 connection.
 
 **Budget (PROTOCOL 4.6).** Every pull request this machine sends a peer,

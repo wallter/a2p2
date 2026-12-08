@@ -661,6 +661,31 @@ func (b *AddrBook) LinkURLs(node string) []string {
 	return out
 }
 
+// canDial says whether node has a pinned address that the dial rule
+// accepts (Rule), or a link URL a person gave.
+func (b *AddrBook) canDial(node string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.cfg[node] != "" {
+		return true
+	}
+	e := b.m[node]
+	if e == nil {
+		return false
+	}
+	for _, l := range e.links {
+		if l.given {
+			return true
+		}
+	}
+	for _, a := range e.addrs {
+		if _, why := b.rule(node, a.Addr); why == "" {
+			return true
+		}
+	}
+	return false
+}
+
 // OfferedLinks are the link URLs other members listed for node that are
 // held and not dialled, for status and net check: "offered by the member,
 // not dialled; add it to link_peers to use it". One a person gave is not
