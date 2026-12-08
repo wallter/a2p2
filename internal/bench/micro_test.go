@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -29,8 +30,23 @@ import (
 
 var sizes = []int{200, 4096, 16300}
 
-func benchKey() *core.PrivateKey {
-	return derive(make([]byte, 32))
+// benchKey is one fixed key, derived once.
+var benchKey = sync.OnceValue(func() *core.PrivateKey { return core.DeriveKey(make([]byte, 32)) })
+
+// testKeys knows benchKey's public key alone.
+func testKeys(node string) *core.PublicKey {
+	if p := benchKey().Public(); p.NodeID() == node {
+		return p
+	}
+	return nil
+}
+
+func newTestKey() *core.PrivateKey {
+	k, err := core.GenerateKey()
+	if err != nil {
+		panic(err)
+	}
+	return k
 }
 
 func fields(size int) core.RecordFields {
@@ -56,8 +72,42 @@ func BenchmarkCompositeSign(b *testing.B) {
 func BenchmarkCompositeVerify(b *testing.B) {
 	k := benchKey()
 	r, _ := core.NewRecord(k, fields(200))
+	h := r.Header()
+	pub := k.Public()
+	// Distinct signed messages, so that each check is a full one and not
+	// the memo's (D85); the memo is emptied between batches, untimed.
+	const batch = 64
+	msgs, sigs := make([][]byte, batch), make([][]byte, batch)
+	for i := range batch {
+		msgs[i] = append(h[:len(h):len(h)], byte(i))
+		var err error
+		if sigs[i], err = k.Sign("a2p2 record v3", msgs[i]); err != nil {
+			b.Fatal(err)
+		}
+	}
+	i := 0
+	for b.Loop() {
+		if i%batch == 0 {
+			b.StopTimer()
+			core.ForgetVerified()
+			b.StartTimer()
+		}
+		if !pub.Verify("a2p2 record v3", msgs[i%batch], sigs[i%batch]) {
+			b.Fatal("bad")
+		}
+		i++
+	}
+}
+
+// BenchmarkCompositeVerifyRemembered is the same check of bytes that
+// verified before: what a record offered back to a machine that holds it
+// costs (D85).
+func BenchmarkCompositeVerifyRemembered(b *testing.B) {
+	k := benchKey()
+	r, _ := core.NewRecord(k, fields(200))
 	h, sig := r.Header(), r.Sig()
 	pub := k.Public()
+	pub.Verify("a2p2 record v3", h, sig)
 	for b.Loop() {
 		if !pub.Verify("a2p2 record v3", h, sig) {
 			b.Fatal("bad")

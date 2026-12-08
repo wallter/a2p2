@@ -147,7 +147,12 @@ and never taken from a field. A record or log-entry signature is the
 composite of RFC 10073 (ML-DSA-87 and ECDSA P-384 over the same message,
 the ECDSA half as 96 bytes `r || s`), always 4,723 bytes, and **both
 halves must verify**: a signature with one bad half is refused
-`bad_signature`, and both are always checked. Ids and content hashes are
+`bad_signature`, and both are always checked. The one exception is
+bytes already checked: a record or entry signature that verified in
+full is remembered in memory, keyed by a hash of the domain, the whole
+key, the message and the signature, and the same bytes again are not
+checked a second time (D85); any changed byte is checked in full, a
+failure is never remembered, and the memo is empty at every start. Ids and content hashes are
 SHA-384 (record, entry and node ids 64 hex; body, file, manifest, digest
 and terms hashes 96 hex).
 

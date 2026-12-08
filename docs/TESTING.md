@@ -118,6 +118,8 @@ Rows marked "model" include tests of the rules in `internal/members` or
 | A message is read before its file list arrives, then the list arrives | The agent fetches the file with no second read | `TestAnAgentShownAMessageBeforeItsFileListArrivedMayFetchOnceItIsHeld` |
 | Lost response | The retry gives one copy in order | `TestRealExchangeAgreesWithTheDeliveryModelOnEveryShortSchedule`, model `TestLostReplyRetryAndRestartsGiveOneCopyInOrder` |
 | A record or log entry whose signature has one good half and one bad half (ML-DSA-87 good and P-384 bad, or the reverse) | Refused `bad_signature`: both halves are always computed and checked | `TestARecordWithAGoodMLDSAHalfAndABadP384HalfIsRefused`, `TestARecordWithABadMLDSAHalfAndAGoodP384HalfIsRefused` |
+| A signature that verified once comes again: the same bytes, or the same record with one bit of its signature changed, or the same signature under another key, domain or message (D85) | The same bytes are answered from the in-memory memo; any other is checked in full, and a failure is never remembered, so the changed copy is still refused `bad_signature` | `TestASignatureVerifiedOnceIsRememberedOnlyForTheSameBytes`, `TestARecordWithAChangedSignatureIsRefusedAfterItsGoodCopyVerified`, `TestTheSignatureMemoIsBounded`, `TestOnlyRecordAndEntrySignaturesAreRemembered` (session, binding, join and link signatures are never remembered) |
+| An offer built from a stale summary gives a peer its own records again | Placed as held with no full signature check (counted) | `TestRecordsOfferedBackToTheirAuthorAreNotCheckedInFullAgain` |
 | A peer's TLS handshake negotiates a group other than SecP384r1MLKEM1024 (X25519 only, as client or as server), or TLS 1.2 | No handshake; `checkLink` refuses it again on both sides | `TestAPeerOfferingOnlyX25519IsRefused`, `TestTheLinkNegotiatesAES256AndTheHybridKEM` |
 | A peer's certificate holds an Ed25519 key (wire version 2); or its binding is missing, doubled, names another key, binds another TLS key, is signed by another identity or under another domain; or its TLS key is the identity's own ML-DSA-87 half, even with a binding the identity validly signed | Refused as client's and as server's certificate during the handshake; nothing reaches a handler | `TestAnEd25519PeerCertificateIsRefused`, `TestServerRejectsBadClientCerts`, `TestTheTLSKeyIsNotAComponentOfTheIdentity`, `TestACertificateReusingTheIdentitysMLDSAHalfIsRefused` |
 | Someone holds a member's ML-DSA-87 half (and so its TLS key and binding) but not its P-384 key | The TLS handshake completes; its session proof is refused (`0x02`) before any route, slot or handler; the member itself is served | `TestAPeerHoldingOnlyTheMLDSAHalfCannotPull` |
@@ -1151,6 +1153,15 @@ containers through kills, pauses and network splits (see
 - End-to-end throughput and memory. There are membership benchmarks and
   measurements of request and response bytes, including
   `TestPullSizesInASixtyFourMachineRoomAfterThirtyDaysOfDailyRestarts`.
+  The signature memo (D85), measured on 2026-12-07 on an M5 Pro under a
+  shared load of about 20 to 40, `internal/bench` before and after built
+  side by side and run alternately six times (medians): a full composite
+  verification 506 µs before, 512 µs after (the memo's hash and insert);
+  the same bytes verified again 505 µs before, 4.9 µs after; a record's
+  sign and self-check 1.04 ms and 1.05 ms; an in-process 200 B send
+  1.49 ms and 1.48 ms. In counts, a peer offered back 20 of its own
+  records checked all 20 in full before and none after
+  (`TestRecordsOfferedBackToTheirAuthorAreNotCheckedInFullAgain`).
   `make bench-local` measures real daemons but is not in the gate. The
   gate checks only query plans, not time:
   `TestPerRecordLookupsSeekOnTheirKeyNotOnTheWholeRoom` (D56) requires
