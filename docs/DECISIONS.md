@@ -4659,7 +4659,7 @@ key by the people, designed separately and built only if wanted.
 relayed joins first), the budget is seen spent by strangers in practice,
 or a page for codes is wanted.
 
-## D84. Releases publish third-party notices and an SBOM (2026-12-08)
+## D84. Releases publish third-party notices and an SBOM (2026-12-07)
 
 The release binaries are static and contain BSD-3-Clause, MIT and (the MCP
 SDK, which is moving from MIT to Apache-2.0) Apache-2.0 code. BSD and MIT

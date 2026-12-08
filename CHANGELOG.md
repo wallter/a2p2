@@ -259,6 +259,12 @@ to see the files.
   lists `inbox_seen`; an older daemon confirms as before until `a2p2
   stop`. The CLI, the page and hooks are unchanged (D76).
 - **Dependencies and CI actions upgraded.** The MCP SDK 1.8.0 to 1.9.0, modernc.org/sqlite 1.63.0 to 1.64.0, golang.org/x/sys 0.50.0, actions/checkout 7.0.1, actions/setup-go 7.1.0, the chaos image busybox 1.38.0 and the bench image alpine 3.25; Go stays at 1.27.4, staticcheck 0.8.2 and govulncheck 1.10.0, the latest releases.
+- **A record or log entry that arrives twice is not verified twice (D85).**
+  A machine remembers, in a bounded memory memo, the exact bytes of each
+  record and log-entry signature that verified; the same bytes again under
+  the same key cost about 5 µs instead of 0.5 ms. Anything that differs is
+  checked in full, failures are never remembered, and other signatures
+  (session, join, link) are always checked in full.
 - **Every command that talks to the daemon starts about 1 ms sooner on
   macOS.** Before it dials, a client checks the directories above its
   home, and that check asked the system's user database whether the
