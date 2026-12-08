@@ -28,27 +28,27 @@ func pageState(t *testing.T, host, session string) int {
 	return res.StatusCode
 }
 
-// F14: the address status gives (and a2p2 ui opens, so xdg-open and the
-// browser carry it in their arguments) holds only a one-time code: each
-// status gives a new one, and the code is no session. A session lasts the
+// F14: the address the ui call gives (and a2p2 ui opens, so xdg-open and
+// the browser carry it in their arguments) holds only a one-time code: each
+// call gives a new one, and the code is no session. A session lasts the
 // daemon process, across a networking decision applied in place, and
 // ends with the process.
 func TestThePagesAddressCarriesOnlyAOneTimeCode(t *testing.T) {
 	m := newMachineWith(t, "a", nil)
 	links := map[string]bool{}
 	for i := 0; i < 3; i++ {
-		st := call[localapi.Status](m, "status", localapi.Empty{})
-		u, err := url.Parse(st.UI)
+		ui := call[localapi.UIResp](m, "ui", localapi.Empty{})
+		u, err := url.Parse(ui.URL)
 		if err != nil || !strings.HasPrefix(u.Fragment, "c=") || u.Scheme != "http" {
-			t.Fatalf("status ui %q", st.UI)
+			t.Fatalf("ui %q", ui.URL)
 		}
 		if pageState(t, u.Host, strings.TrimPrefix(u.Fragment, "c=")) != 401 || pageState(t, u.Host, u.Fragment) != 401 {
 			t.Fatal("the address's code works as a session")
 		}
-		links[st.UI] = true
+		links[ui.URL] = true
 	}
 	if len(links) != 3 {
-		t.Fatalf("status gave one address twice: %v", links)
+		t.Fatalf("ui gave one address twice: %v", links)
 	}
 	host, session := m.uiSession()
 	if pageState(t, host, session) != 200 {

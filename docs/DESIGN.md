@@ -1170,7 +1170,9 @@ to run `a2p2 stop` (which every daemon takes, whatever its version) and to
 start the agent session again. Builds of the same API version work
 together: within a version fields are only added, and what a program must
 know before it asks is in `status.features`; `status` and `doctor` still
-say when the daemon is another build.
+say when the daemon is another build. `status` carries no address of the page: only
+the `ui` call makes a one-time code, so a status an agent runs into its
+transcript holds none.
 
 **What a reply answers.** An entry whose parent's text this machine holds
 and may show carries `parent_line`: the first words of the parent's text

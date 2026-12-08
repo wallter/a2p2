@@ -348,7 +348,8 @@ rails against mistakes and steered agents.
   off your list or taking the page's address by mistake or because a
   message told it to. It is not a boundary: any program running as you
   can pass `--person`, drive a terminal, unset those variables or call
-  the socket, whose `status` call still returns the address. The count
+  the socket, whose `ui` call still returns the address (`status` carries
+  none, so an agent's transcript of it holds no code). The count
   starts again when the daemon restarts.
 - A limit to know: an agent whose harness a2p2 does not recognise (none
   of the variables above is set) is taken for you. It reads your inbox,
@@ -415,7 +416,7 @@ rails against mistakes and steered agents.
   browser's duplicate command shares the session, as the browser copies
   the tab's storage. On a shared machine, run `a2p2 ui --print` and paste the address
   into a browser that is already open. A program running as your user
-  can still get a code from `a2p2 status` and decide on the page (a guard
+  can still get a code from the socket's `ui` call and decide on the page (a guard
   rail, as for the socket). If another user takes the page's port first,
   the daemon serves on another one and its log says so. A tab left open
   from an earlier run draws nothing a listener answers unless the answer

@@ -158,17 +158,9 @@ func errorText(err error) string { return node.EscapeDisplay(err.Error()) }
 // can read it; the refusal says to restart the daemon. daemonVersion is the
 // running daemon's version. When open fails, the address is printed
 // already and the error says so.
-func showUI(w, note io.Writer, url, daemonVersion string, printOnly, remote bool, open func(string) error) error {
-	if !strings.Contains(url, "/#c=") {
-		return errors.New("the running a2p2 daemon (" + node.EscapeDisplay(daemonVersion) + ") is older than this a2p2 (" + version +
-			") and its address carries its long-lived token, so it was neither opened nor printed. " +
-			"Run a2p2 stop, then a2p2 ui, for an address that works once")
-	}
+func showUI(w, note io.Writer, url string, printOnly, remote bool, open func(string) error) error {
 	fmt.Fprintln(w, url)
 	fmt.Fprintln(note, "This address opens the page once, within 30 seconds. Run a2p2 ui again for a new one.")
-	if daemonVersion != version {
-		fmt.Fprintln(note, "The running a2p2 daemon is "+node.EscapeDisplay(daemonVersion)+" and this a2p2 is "+version+"; run a2p2 stop to start this one.")
-	}
 	if remote {
 		port := "PORT"
 		if u, err := neturl.Parse(url); err == nil && u.Port() != "" {
@@ -849,25 +841,6 @@ func statusCmd(c *cmd, args []string) error {
 
 func status(c *cmd) error {
 	var st localapi.Status
-	if *c.json {
-		// Without the page's address: it carries a code that opens the
-		// page as the person, and agents run status --json into their
-		// transcripts. a2p2 ui
-		// --print gives it to a person who asks.
-		cl, err := c.client()
-		if err != nil {
-			return err
-		}
-		raw, err := cl.CallRaw(c.ctx, "status", localapi.StatusReq{}, &st)
-		if err != nil {
-			return err
-		}
-		if raw, err = withoutKey(raw, "ui"); err != nil {
-			return err
-		}
-		_, err = os.Stdout.Write(raw)
-		return err
-	}
 	return c.call("status", localapi.StatusReq{}, &st, func() {
 		fmt.Printf("machine  %s (%s)  a2p2 %s  pid %d\n", node.EscapeDisplay(st.Name), short(st.Node), st.Version, st.PID)
 		if _, line := daemonVersionNote(st.Version, version); line != "" {

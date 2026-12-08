@@ -54,6 +54,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   run `a2p2 stop` and start your agent session again". `GET /version` gives a
   daemon's build and API version. Builds of the same API version still work
   together (D91).
+- BREAKING: `status` no longer carries `ui`, the page's address, and no longer
+  makes a one-time code at each call; the new `ui` call answers `{"url"}`, and
+  `a2p2 ui` uses it. `status --json` prints the daemon's answer as it is.
 - BREAKING: `status.features` lists only what a daemon does beyond the first
   release of API 2 (now `send_client_ref`); `inbox_max_bytes`,
   `inbox_ceiling`, `inbox_seen` and `short_ids` are gone, and `inbox` no longer

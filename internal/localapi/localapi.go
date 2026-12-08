@@ -796,7 +796,6 @@ type (
 		Network  Network       `json:"network"`
 		Waiting  int           `json:"waiting"` // requests waiting for this machine's person
 		Listen   []string      `json:"listen"`  // addresses other machines can dial; empty: no listener
-		UI       string        `json:"ui"`      // URL of the web page with a one-time code (internal/web, session.go)
 		Version  string        `json:"version"`
 		PID      int           `json:"pid"`
 		// Levels are the local agents' reading levels other than the
@@ -836,6 +835,12 @@ type (
 		Reason string `json:"reason"`
 	}
 	Empty struct{}
+	// UIResp is the page's address with a new one-time code (call ui,
+	// internal/web session.go). Only this call makes a code: status
+	// carries none, so its answer is safe in an agent's transcript.
+	UIResp struct {
+		URL string `json:"url"`
+	}
 )
 
 // Info is daemon-level state the API reports but does not own.
@@ -1167,9 +1172,6 @@ func StatusOf(st node.StatusView, listen []string, info Info) Status {
 		out.Peers = append(out.Peers, Peer{Node: p.Node, Name: p.Name, IDShared: st.Shared[p.Node], Rooms: p.Rooms, Addrs: p.Addrs, Held: p.Held, LastHeard: Time(p.LastHeard),
 			Links: p.Links, Offered: p.Offered, Transport: TransportOf(p.Transport)})
 	}
-	if info.UIURL != nil {
-		out.UI = info.UIURL()
-	}
 	return out
 }
 
@@ -1455,6 +1457,12 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	// off and decides nothing.
 	handle(mux, "net/check", func(ctx context.Context, _ Empty) (node.NetCheck, error) {
 		return s.NetCheck(ctx)
+	})
+	handle(mux, "ui", func(ctx context.Context, _ Empty) (UIResp, error) {
+		if info.UIURL == nil {
+			return UIResp{}, userErr("this daemon serves no page")
+		}
+		return UIResp{URL: info.UIURL()}, nil
 	})
 	stop := func(ctx context.Context, _ Empty) (Empty, error) {
 		if info.Stop != nil {

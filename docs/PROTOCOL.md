@@ -1471,10 +1471,10 @@ The socket is open to any program running as the same user: `confirm`, `net`,
 use is recorded, which is a guard rail and not a lock (REQUIREMENTS 6).
 
 The web page (`a2p2 ui`; `a2p2 ui --print` prints its address and opens
-nothing) uses its own routes on loopback. Its address, the `ui` of
-`status`, is `http://HOST:PORT/#c=CODE`: a new one-time code at each
-`status`, good once and for 30 seconds (a daemon before 0.2.4 put its
-long-lived token after the `#`). `POST /api/session` with `{"code"}` and
+nothing) uses its own routes on loopback. Its address, the `url` of the
+`ui` call (`{}` → `{"url"}`), is `http://HOST:PORT/#c=CODE`: a new one-time
+code at each `ui` call, good once and for 30 seconds; `status` carries no
+address and makes no code. `POST /api/session` with `{"code"}` and
 the page's exact `Origin` answers `{"session","run"}`; a code unknown or
 expired, or traded before, is answered 401, and a second trade also
 ends the first trade's session. On Linux a trade from a connection whose

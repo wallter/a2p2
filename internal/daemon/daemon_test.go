@@ -242,14 +242,14 @@ func (m *machine) hook(path string, enter bool) {
 // the session.
 func (m *machine) uiSession() (host, session string) {
 	m.t.Helper()
-	st := call[localapi.Status](m, "status", localapi.Empty{})
-	u, err := url.Parse(st.UI)
+	ui := call[localapi.UIResp](m, "ui", localapi.Empty{})
+	u, err := url.Parse(ui.URL)
 	if err != nil {
 		m.t.Fatal(err)
 	}
 	code, ok := strings.CutPrefix(u.Fragment, "c=")
 	if !ok {
-		m.t.Fatalf("the page's link carries no one-time code: %q", st.UI)
+		m.t.Fatalf("the page's link carries no one-time code: %q", ui.URL)
 	}
 	req, _ := http.NewRequest("POST", "http://"+u.Host+"/api/session", strings.NewReader(`{"code":"`+code+`"}`))
 	req.Header.Set("Content-Type", "application/json")
