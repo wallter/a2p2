@@ -43,7 +43,7 @@ Most testing is local, on purpose: it keeps the hosted CI small.
 
 | Gate | Where | What |
 |---|---|---|
-| `make check` | locally, before every push | fmt, vet, the Windows build gate, licences, the requirement register, the recipes check, the race tests, the launcher's tests, all at the same time; the slow test packages run as shards ([TESTING.md](TESTING.md#how-make-test-runs)) |
+| `make check` | locally, before every push | fmt, vet, the Windows build gate, licences, the requirement register, the recipes check, the race tests, the launcher's tests, all at the same time; the slow test packages run as shards ([TESTING.md](TESTING.md#how-make-check-and-make-test-run)) |
 | `make prerelease` | locally, before every tag | `make check`, `make lint`, `make vuln`, the same tests on Linux in a container (`make check-linux`), and two chaos runs at their default length: the mesh (`make chaos`) and the hub deployment (`make chaos TOPOLOGY=hub`: one listening hub, laptops that only dial out), real daemons killed and partitioned in containers. All run at the same time, each to its own log in `.prerelease/` and each within a wall-time budget past which it is stopped and fails ([TESTING.md](TESTING.md#the-release-run) says what each proves and costs). When every step passed on a clean tree it writes `.prerelease/stamp` with the commit and the time |
 | `make e2e-local`, `make e2e HARNESS=...` | locally, by hand, before a minor release | real harnesses; these spend model tokens or need local models |
 | CI on GitHub | pull requests that touch code, and on request | one Linux job: `make check` (two shards on the two-core runner) and `make lint`. A run by hand chooses with `what`: `linux` (the default), `windows` or `all`; the Windows job runs `go build`, `go vet` and `go test` on `windows-latest` without the deep `internal/node` schedules, with full output only for a failing package and every skipped test listed |
@@ -93,15 +93,20 @@ publish that commit untested. Do not tag by hand.
    then checks that this machine's binary
    reports the tag, and prints the asset list and the first lines of the
    notes. Read the notes once.
-   Then write that release's databases for the compatibility test with
-   `scripts/release-db.sh vX.Y.Z` and commit
-   `internal/node/testdata/releases/vX.Y.Z/`, and add the tag to
-   `compatReleases` in `internal/node/release_compat_test.go`. It runs a
-   generator with the tag's own code, in a copy of its source, and starts
-   no daemon. It replaces the directory only with a complete new set.
-   (Since wire version 3 the test checks that every release before it is
-   refused cleanly, D75. The first release made by version 3 code needs the
-   old open-and-replay test again, for the schema that release writes.)
+   Then record that release's database for the compatibility test
+   (`internal/node/release_compat_test.go`). The homes of 0.5.0 and 0.6.0,
+   in `internal/node/testdata/releases/vX.Y.Z/home.sql`, were made by
+   running the release binary (`a2p2 status`, then `a2p2 stop`, in an empty
+   `A2P2_HOME`) and `sqlite3 a2p2.db .dump`, then the two PRAGMA lines for
+   `user_version` and `application_id`. Do the same for a new release and add its tag to
+   `keptReleases`, which the current code must open. A release whose home
+   the current code refuses (v0.4.0 and the older ones) is listed in
+   `refusedReleases` instead, and the test checks that it is refused
+   cleanly and the file left as it was (D75, D89).
+   `scripts/release-db.sh vX.Y.Z` is the older way: it runs a generator with
+   the tag's own code, in a copy of its source, and writes `a.sql`,
+   `b.sql`, `c.sql` for the open-and-replay test; the current test does not
+   read those.
 6. For a release candidate (wire protocol or database changes only), do
    steps 3 to 5 with `vX.Y.Z-rc.N`, try the binaries, then tag the final
    version on the same commit: its stamp still holds.
