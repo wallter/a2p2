@@ -296,9 +296,22 @@ var terminal = isTerminal
 
 var stdin = bufio.NewReader(os.Stdin)
 
+// stdinEnded is set when input ended (EOF, or a read error): a terminal
+// reads again after its end-of-file character and would wait for more, so
+// every later prompt is refused without reading.
+var stdinEnded bool
+
+// ask prints the prompt and returns the answer, "" once input has ended,
+// which every prompt takes as a refusal.
 func ask(prompt string) string {
+	if stdinEnded {
+		return ""
+	}
 	fmt.Fprint(os.Stderr, prompt)
-	line, _ := stdin.ReadString('\n')
+	line, err := stdin.ReadString('\n')
+	if err != nil {
+		stdinEnded = true
+	}
 	return strings.TrimSpace(line)
 }
 
