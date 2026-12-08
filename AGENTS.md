@@ -24,6 +24,7 @@ go test -race -count=20 ./internal/node        # hunt a flaky test
 make trace                      # docs/TRACE.md matches the requirements and the tests
 make fuzz                       # fuzz the record and entry decoders (FUZZTIME=10m for longer)
 make lint vuln                  # staticcheck, govulncheck (need network)
+make licences                   # only allow-listed direct dependencies; prints their licence files
 make check-linux                # go vet and the race tests on Linux in a Docker container
 make chaos                      # real daemons in Docker containers through kills and network splits
 make prerelease                 # before a tag: check, lint, vuln, check-linux and one chaos run at once; writes the stamp
@@ -54,7 +55,7 @@ export A2P2_HOME=$(mktemp -d) && bin/a2p2 status && bin/a2p2 send --as alice hi
 | `internal/members` | Who is a member and an admin of a room, from signed log entries; pure |
 | `internal/store` | SQLite: records, room logs, requests, invites, peers and read state |
 | `internal/node` | Behaviour: `Machine`, `Rooms`, `Joiner`, `JoinServer`, `Exchange`, `Scheduler` and `Surface` |
-| `internal/peer` | Machine key and pinned mutual TLS serving `/p/v3/join` and `/p/v3/pull` |
+| `internal/peer` | Machine key and pinned mutual TLS serving `/p/v3/join` and `/p/v3/pull`; also the inspectable HTTP link server (`/l/v3`) |
 | `internal/localapi` | JSON over HTTP over the Unix socket, server and client |
 | `internal/mcpshim` | Stdio MCP server backed by the local API |
 | `internal/harness` | Install, uninstall, hook output and doctor for each harness |
@@ -74,7 +75,9 @@ injects faults (`internal/node/memnet_test.go`).
   and offer, a Seen, signing a log entry and a pruning pass are each one
   transaction.
 - **Identity comes from the connection.** The requesting machine is the TLS
-  peer key, never a field of the request. Records and log entries carry
+  peer key (proved by the session proof), never a field of the request. On
+  the inspectable link it is the verified composite signature of the
+  request; a claimed node id alone grants nothing. Records and log entries carry
   their own signatures, checked on receipt. Agent labels carry no authority.
 - **A record is stored only at the next position of its author's stream**,
   with a matching `prev` (PROTOCOL section 2). A second record at a

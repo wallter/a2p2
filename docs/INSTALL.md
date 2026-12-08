@@ -2,8 +2,8 @@
 
 The [README](../README.md#install) has the one-line installer, the
 cautious form (download, read, run), `go install` and building from
-source. This page holds the other routes: a release binary checked by
-hand, and Windows.
+source. This page holds the other routes: upgrading to 0.5.0, a release binary
+checked by hand, and Windows.
 
 ## The installer at a fixed version
 
@@ -14,9 +14,9 @@ release's tag and name the version. Release tags cannot be moved or
 deleted (a rule of the repository):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/v0.4.0/install.sh -o install.sh
+curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/v0.5.0/install.sh -o install.sh
 less install.sh
-A2P2_VERSION=v0.4.0 sh install.sh
+A2P2_VERSION=v0.5.0 sh install.sh
 ```
 
 The checksum the script checks comes from the same release, so this
@@ -95,20 +95,68 @@ installing, run `a2p2 stop` so the daemon that is still running is
 replaced by this version; `a2p2 status` and `a2p2 doctor` say when it is
 not.
 
+## Upgrading to 0.5.0
+
+Version 0.5.0 uses wire version 3 (post-quantum identity, signatures and
+connections). It cannot share a room with 0.4.0 or earlier, and it does
+not open a home that they made.
+
+- Every machine of a room must move to 0.5.0 together. A room is split
+  while some machines are on the old version and some on the new.
+- On start, the daemon refuses an old home and changes nothing in it:
+  `this a2p2 home was made by a2p2 0.4 or earlier, whose Ed25519 key and
+  wire version 2 this version cannot use; nothing in it was changed. Stop
+  any a2p2 daemon using it, move the home aside (for example: mv ~/.a2p2
+  ~/.a2p2-v2) and start again: a new key is made and rooms are joined
+  again with new invites`.
+- Close the agent sessions that use a2p2, run `a2p2 stop` with the old
+  binary, install 0.5.0, and start from a fresh home: move the old one
+  aside (`mv ~/.a2p2 ~/.a2p2-v2`, or the directory in `A2P2_HOME`; the new name
+  must not exist yet, or `mv` puts the home inside it) or
+  point `A2P2_HOME` at a new directory. The old home is never deleted or
+  converted, so going back is moving it back with the old binary.
+- The new home has a new machine identity (a 64-character node id).
+  Create the rooms again and issue invites again; old invites do not work.
+  The old messages stay in the old home.
+- Register each agent's label again: a label is registered the first time
+  an agent uses a2p2 in the new home. Run `a2p2 install NAME` again if the
+  binary's path changed, then `a2p2 doctor`.
+- To have laptops that drop inbound connections in a room, run one
+  always-on member that listens and make the rooms on it. See
+  [A hub for laptops](../README.md#a-hub-for-laptops) and
+  [An always-on member](../recipes/always-on-member.md).
+
+## Hub deployment
+
+One always-on member listens at an address everyone can reach. Laptops run
+`a2p2 net on --outbound-only`: they pull from the hub and from nobody
+else. Create each room on the hub, issue the invites there, join from
+each laptop and approve each join on the hub, because a laptop that only
+dials out cannot issue an invite. Every feature works through the hub
+alone (the test `TestInAHubRoomEveryFeatureWorksThroughTheHubAlone`), as
+long as the hub carries files (the `carry` setting) and its storage limits
+are not hit. The
+hub stores and can read every message of its rooms, so does the person who
+runs it, and it can leave messages out without any sign. Use a machine you
+control. Steps are in
+[An always-on member](../recipes/always-on-member.md).
+
 ## Going back to an older version
 
 A release that changes the database schema says so in the
 [changelog](../CHANGELOG.md). After a new version has opened your home
 once, an older a2p2 refuses it: `database is version N, this binary
-understands M: upgrade a2p2`. Version 0.4.0 is one
-(migration 15): once it has opened a home, 0.3.0 and earlier refuse it.
-There is no downgrade. If you may need to
+understands M: upgrade a2p2`. Version 0.5.0 is the break: a 0.5.0 home
+(schema 17) is refused by 0.4.0, and 0.5.0 refuses a home made by 0.4.0 or
+earlier. There is no downgrade. If you may need to
 go back, keep a copy of the home made before upgrading: close the agent
 sessions that use a2p2 (they start the daemon), run `a2p2 stop`, and copy
 the whole directory (`~/.a2p2`, or `A2P2_HOME`). To go back, stop a2p2
 again, put the copy in place of the home and install the older binary.
 What this machine wrote or read since the copy is gone from it; messages
-other members still hold come back when it pulls from them.
+other members still hold come back when it pulls from them, if they run a
+version that can share the room. A 0.5.0 room never comes back to 0.4.0:
+keep the 0.5.0 home before you restore an older one.
 
 ## On Windows
 
