@@ -34,6 +34,7 @@ var ErrNotFound = errors.New("not found")
 // only.
 var migrations = []string{
 	clientRefsStep, // 19
+	relaysStep,     // 20
 }
 
 // Store wraps the database. Safe for concurrent use.

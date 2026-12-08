@@ -204,10 +204,14 @@ type (
 		// FromThisMachine: the author is this machine, by its full key.
 		// IDShared: the author's or an addressee's short id is another
 		// known machine's too, so from and to name it in full.
-		FromThisMachine bool     `json:"from_this_machine"`
-		IDShared        bool     `json:"id_shared,omitempty"`
-		AuthorRemoved   bool     `json:"author_removed,omitempty"`
-		To              []string `json:"to,omitempty"`
+		FromThisMachine bool `json:"from_this_machine"`
+		// RelayedBy: the author is this reserved relay label of this
+		// machine, by its full key, and wrote it since the label was
+		// reserved: the person's answer relayed (D95).
+		RelayedBy     string   `json:"relayed_by,omitempty"`
+		IDShared      bool     `json:"id_shared,omitempty"`
+		AuthorRemoved bool     `json:"author_removed,omitempty"`
+		To            []string `json:"to,omitempty"`
 		// AskHandled: the post asked for handled reports.
 		AskHandled  bool   `json:"ask_handled,omitempty"`
 		Parent      string `json:"parent,omitempty"`
@@ -753,6 +757,7 @@ type (
 		ChangedBy       string `json:"changed_by,omitempty"`
 		Edited          bool   `json:"edited,omitempty"`
 		FromThisMachine bool   `json:"from_this_machine"`
+		RelayedBy       string `json:"relayed_by,omitempty"` // as on an entry (D95)
 		IDShared        bool   `json:"id_shared,omitempty"`
 		IDsFull         bool   `json:"ids_full,omitempty"`
 		Line            string `json:"line"`
@@ -1002,7 +1007,7 @@ func waitOf(ms int64) (time.Duration, error) {
 // EntryOf renders a node entry (PROTOCOL section 7, Entry).
 func EntryOf(e node.Entry) Entry {
 	out := Entry{Key: e.Key, Version: e.Version, Edited: e.Edited, Kind: e.Kind, ID: e.ID, Room: e.Room, RoomLabel: e.RoomLabel,
-		From: e.From, FromNode: e.FromNode, ChangedBy: e.ChangedBy, FromThisMachine: e.Here, IDShared: e.IDShared, AuthorRemoved: e.AuthorRemoved, Parent: e.Parent, Thread: e.Thread,
+		From: e.From, FromNode: e.FromNode, ChangedBy: e.ChangedBy, FromThisMachine: e.Here, RelayedBy: e.Relay, IDShared: e.IDShared, AuthorRemoved: e.AuthorRemoved, Parent: e.Parent, Thread: e.Thread,
 		ParentState: e.ParentState, ParentLine: e.ParentLine, IDsFull: e.IDsFull, Late: e.Late, Created: Time(e.Created), Text: e.Text, TextCut: e.TextCut, Choices: e.Choices,
 		AskHandled: e.AskHandled, Skipped: e.Skipped, FilesPending: e.FilesPending, FilesNote: e.FilesNote,
 		Request: e.Request, State: e.RequestState, Reason: e.RequestReason}
@@ -1168,7 +1173,7 @@ func PreviewOf(p node.Preview) PreviewResp {
 // StatusOf renders the machine at a glance.
 func StatusOf(st node.StatusView, listen []string, info Info) Status {
 	out := Status{Node: st.Node, Name: st.Name, Human: st.Human, Local: st.Local, IDShared: st.Shared[st.Node], Rooms: roomsOf(st.Rooms),
-		Agents: st.Agents, Peers: []Peer{}, Listen: listen, Version: info.Version, PID: info.PID, Features: []string{FeatureSendClientRef},
+		Agents: st.Agents, Peers: []Peer{}, Listen: listen, Version: info.Version, PID: info.PID, Features: []string{FeatureSendClientRef, FeatureRelayLabel},
 		Network: statusNetwork(st), Waiting: st.Waiting, Levels: st.Levels, Reach: st.Reach}
 	if out.Levels == nil {
 		out.Levels = []store.AgentLevel{}
@@ -1317,6 +1322,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		}
 		return out, err
 	})
+	relayRoutes(mux, s)
 	handle(mux, "ack", func(ctx context.Context, r AckReq) (AckResp, error) {
 		h, err := s.Ack(ctx, r.Agent, r.ID, "")
 		return AckResp{Handled: h.ID, Already: h.Already}, err
@@ -1457,7 +1463,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			out.Rooms = append(out.Rooms, RoomCount{Room: c.Room, Label: c.Label, Count: c.Count})
 		}
 		for _, f := range u.First {
-			out.First = append(out.First, FirstLine{ID: f.ID, Room: f.Room, From: f.From, ChangedBy: f.ChangedBy, Edited: f.Edited, FromThisMachine: f.Here, IDShared: f.IDShared, IDsFull: f.IDsFull, Line: f.Line})
+			out.First = append(out.First, FirstLine{ID: f.ID, Room: f.Room, From: f.From, ChangedBy: f.ChangedBy, Edited: f.Edited, FromThisMachine: f.Here, RelayedBy: f.Relay, IDShared: f.IDShared, IDsFull: f.IDsFull, Line: f.Line})
 		}
 		return out, err
 	})

@@ -736,6 +736,9 @@ func (s *Surface) Register(ctx context.Context, harness, label, cwd string) (sto
 	if !core.ValidLabel(label) {
 		return store.Agent{}, userErr("bad agent label %q", label)
 	}
+	if err := s.checkRelayRegister(ctx, harness, label); err != nil {
+		return store.Agent{}, err
+	}
 	now := s.m.now()
 	a := store.Agent{ID: s.agentID(label, s.m.ID), Label: label, Harness: harness, Cwd: cwd, LastSeen: now}
 	if harness == CLIHarness {
@@ -985,6 +988,9 @@ func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 		return Sent{}, err
 	}
 	if err := checkClientRef(in.ClientRef); err != nil {
+		return Sent{}, err
+	}
+	if err := s.checkRelaySender(ctx, label); err != nil {
 		return Sent{}, err
 	}
 	if err := s.resolveIDs(ctx, &in.ReplyTo, &in.Replaces); err != nil {
@@ -2021,9 +2027,10 @@ type FirstLine struct {
 	From      string
 	ChangedBy string
 	Edited    bool
-	Here      bool // the author is this machine (Entry.Here)
-	IDShared  bool // the author's short id is another known machine's too
-	IDsFull   bool // its short id would not resolve (Entry.IDsFull)
+	Here      bool   // the author is this machine (Entry.Here)
+	Relay     string // the author is a reserved relay (Entry.Relay)
+	IDShared  bool   // the author's short id is another known machine's too
+	IDsFull   bool   // its short id would not resolve (Entry.IDsFull)
 	Line      string
 }
 
@@ -2080,7 +2087,7 @@ func (s *Surface) Unread(ctx context.Context, agent, room string, lines bool) (U
 			}
 			if lines && len(u.First) < maxFirstLines {
 				u.First = append(u.First, FirstLine{ID: e.ID, Room: r.ID, From: e.From, ChangedBy: e.ChangedBy, Edited: e.Edited,
-					Here: e.Here, IDShared: e.IDShared, Line: firstLine(e)})
+					Here: e.Here, Relay: e.Relay, IDShared: e.IDShared, Line: firstLine(e)})
 			}
 		}
 	}

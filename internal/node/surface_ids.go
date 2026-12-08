@@ -17,6 +17,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
@@ -26,6 +27,9 @@ import (
 // whose short id another key known here shares.
 type idForms struct {
 	shared map[string]bool
+	// relays are the reserved relay labels with when each was reserved
+	// (D95), to mark the entries of this machine's relays.
+	relays map[string]time.Time
 }
 
 // node is machine key n as shown: its short id, or the full key when
@@ -88,7 +92,11 @@ func (s *Surface) ids(ctx context.Context, extra []string) (idForms, error) {
 		}
 		keys = append(keys, st.Members...)
 	}
-	return idForms{shared: sharedShort(keys)}, nil
+	relays, err := s.relays(ctx)
+	if err != nil {
+		return idForms{}, err
+	}
+	return idForms{shared: sharedShort(keys), relays: relays}, nil
 }
 
 // fromLabel is the agent label of an entry's author.
@@ -157,6 +165,7 @@ func (s *Surface) markWith(x idForms, es []Entry) []Entry {
 	for i := range es {
 		e := &es[i]
 		e.Here = e.FromNode == s.m.ID
+		e.Relay = relayOf(x.relays, *e)
 		if x.shared[e.FromNode] {
 			e.From, e.IDShared = x.agent(fromLabel(*e), e.FromNode), true
 			if l, _, ok := strings.Cut(e.ChangedBy, "@"); ok {

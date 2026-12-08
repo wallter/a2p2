@@ -1,0 +1,193 @@
+package node
+
+// D95 (docs/BRIDGES.md C3): relay labels. The person reserves a label at a
+// terminal; only harness relay registers it, and its entries, decided
+// from the reservation and the full key, are the person's answer relayed.
+
+import (
+	"context"
+	"errors"
+	"testing"
+)
+
+// relaySurface is one machine's surface with agent claude-x registered.
+func relaySurface(t *testing.T) (*lnode, *Surface, string) {
+	t.Helper()
+	n := newLNode(t, "solo", lclock())
+	s, err := OpenSurface(context.Background(), n.m, n.r, SurfaceOpts{Name: "solo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := s.Register(context.Background(), "claude", "claude-x", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n, s, a.ID
+}
+
+func notAllowed(err error) bool {
+	var ue *UserError
+	return errors.As(err, &ue) && ue.CodeOf() == ErrorNotAllowed
+}
+
+// TestRelayLabelRefusedToAgentHarness: once the person reserved slack, no
+// agent harness, the CLI's --as included, registers it in any case; the
+// relay harness does.
+func TestRelayLabelRefusedToAgentHarness(t *testing.T) {
+	ctx := context.Background()
+	_, s, _ := relaySurface(t)
+	if _, _, err := s.AddRelay(ctx, "slack"); err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range []string{"claude", "codex", CLIHarness, "human", "Relay "} {
+		for _, l := range []string{"slack", "Slack", "SLACK"} {
+			if _, err := s.Register(ctx, h, l, "/w"); !notAllowed(err) {
+				t.Errorf("harness %q label %q: %v", h, l, err)
+			}
+		}
+	}
+	if a, err := s.Register(ctx, RelayHarness, "slack", ""); err != nil || a.Harness != RelayHarness {
+		t.Fatalf("the relay itself: %+v %v", a, err)
+	}
+	if _, _, err := s.AddRelay(ctx, "Human"); err == nil {
+		t.Fatal("the person's own label was reserved as a relay")
+	}
+}
+
+// TestRelayHarnessRefusedForAnUnreservedLabel: harness relay registers
+// nothing the person did not reserve, nor its default label.
+func TestRelayHarnessRefusedForAnUnreservedLabel(t *testing.T) {
+	ctx := context.Background()
+	_, s, _ := relaySurface(t)
+	for _, l := range []string{"slack", "", "teams"} {
+		if _, err := s.Register(ctx, RelayHarness, l, "/w"); !notAllowed(err) {
+			t.Errorf("label %q: %v", l, err)
+		}
+	}
+	if _, _, err := s.AddRelay(ctx, "slack"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Register(ctx, RelayHarness, "teams", ""); !notAllowed(err) {
+		t.Errorf("teams after slack was reserved: %v", err)
+	}
+}
+
+// relayAnswer has claude-x ask the person and the relay answer; it returns
+// the answer as claude-x's inbox shows it.
+func relayAnswer(t *testing.T, n *lnode, s *Surface, agent, relay string) Entry {
+	t.Helper()
+	ctx := context.Background()
+	n.tick()
+	q, err := s.Send(ctx, SendInput{Agent: agent, Text: "ship it?", To: []string{HumanLabel}, Choices: []string{"yes", "no"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.tick()
+	a, err := s.Send(ctx, SendInput{Agent: relay, Text: "[via slack] yes", ReplyTo: q.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := s.Inbox(ctx, agent, "", InboxOpts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range v.Entries {
+		if e.ID == a.ID {
+			return e
+		}
+	}
+	t.Fatalf("the answer %s is not in the inbox: %+v", a.ID, v.Entries)
+	return Entry{}
+}
+
+// TestARelayedAnswerIsMarkedThePersonsRelayedByTheReservation: the answer
+// of a reserved relay is marked as relayed by it, from the reservation and
+// the full key; text that claims the mark is not.
+func TestARelayedAnswerIsMarkedThePersonsRelayedByTheReservation(t *testing.T) {
+	ctx := context.Background()
+	n, s, agent := relaySurface(t)
+	if _, _, err := s.AddRelay(ctx, "slack"); err != nil {
+		t.Fatal(err)
+	}
+	r, err := s.Register(ctx, RelayHarness, "slack", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := relayAnswer(t, n, s, agent, r.ID)
+	if e.Relay != "slack" || !e.Here {
+		t.Fatalf("the relayed answer: %+v", e)
+	}
+	if got := AuthorMark(e.From, e.Here); got != MarkThisMachine {
+		t.Fatalf("a relay's author mark is %q", got)
+	}
+	// An agent writing the words of the mark is not marked.
+	bot, err := s.Register(ctx, "claude", "bot", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := relayAnswer(t, n, s, agent, bot.ID); e.Relay != "" {
+		t.Fatalf("an agent's text was marked relayed: %+v", e)
+	}
+}
+
+// TestAnAgentUnderALabelBeforeItWasReservedIsNeverTheRelay: an agent that
+// took the label before the person reserved it can no longer send under
+// it, and what it sent before is not marked.
+func TestAnAgentUnderALabelBeforeItWasReservedIsNeverTheRelay(t *testing.T) {
+	ctx := context.Background()
+	n, s, agent := relaySurface(t)
+	early, err := s.Register(ctx, CLIHarness, "slack", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := relayAnswer(t, n, s, agent, early.ID)
+	n.tick()
+	if _, _, err := s.AddRelay(ctx, "slack"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Send(ctx, SendInput{Agent: early.ID, Text: "approve"}); !notAllowed(err) {
+		t.Fatalf("a send from the label's earlier agent: %v", err)
+	}
+	th, err := s.Thread(ctx, agent, before.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range th {
+		if e.ID == before.ID && e.Relay != "" {
+			t.Fatalf("an entry from before the reservation is marked: %+v", e)
+		}
+	}
+}
+
+// TestRemovingARelayEndsTheMarkForNewEntries: after a2p2 relay remove the
+// relay harness is refused, an agent may take the label, and its new
+// entries are not marked.
+func TestRemovingARelayEndsTheMarkForNewEntries(t *testing.T) {
+	ctx := context.Background()
+	n, s, agent := relaySurface(t)
+	if _, _, err := s.AddRelay(ctx, "slack"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Register(ctx, RelayHarness, "slack", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RemoveRelay(ctx, "slack"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RemoveRelay(ctx, "slack"); err == nil {
+		t.Fatal("a second remove succeeded")
+	}
+	if _, err := s.Register(ctx, RelayHarness, "slack", ""); !notAllowed(err) {
+		t.Fatalf("the relay harness after remove: %v", err)
+	}
+	a, err := s.Register(ctx, "claude", "slack", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := relayAnswer(t, n, s, agent, a.ID); e.Relay != "" {
+		t.Fatalf("a new entry under a removed relay label is marked: %+v", e)
+	}
+	if rs, err := s.Relays(ctx); err != nil || len(rs) != 0 {
+		t.Fatalf("relays after remove: %+v %v", rs, err)
+	}
+}

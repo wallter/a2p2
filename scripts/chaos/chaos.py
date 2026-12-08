@@ -949,6 +949,7 @@ ENTRY_SHARED = (
 ENTRY_LOCAL = (
     "room_label",         # the room's label as shown here, told apart from this machine's other rooms
     "from_this_machine",  # the author is the reading machine; checked against from_node instead
+    "relayed_by",         # the author is a relay label reserved on the reading machine (D95)
     "id_shared",          # another machine known here has the same short id
     "late",               # this agent confirmed a later record of the author; checked on its own
     "skipped",            # this agent's level kept it out of its inbox

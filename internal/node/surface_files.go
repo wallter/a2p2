@@ -57,6 +57,9 @@ func (s *Surface) SendFiles(ctx context.Context, in SendInput, files []string) (
 	if err != nil {
 		return FileSent{}, err
 	}
+	if err := s.checkRelaySender(ctx, label); err != nil {
+		return FileSent{}, err
+	}
 	if err := s.resolveIDs(ctx, &in.ReplyTo, &in.Replaces); err != nil {
 		return FileSent{}, err
 	}
