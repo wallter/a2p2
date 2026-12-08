@@ -1220,6 +1220,20 @@ func (rd *Reader) Read(agent, room, key string) (Read, bool, error) {
 	return r, true, nil
 }
 
+// HasRead reports whether agent has confirmed anything in any room (one
+// lookup on the leading column of the reads primary key).
+func (rd *Reader) HasRead(agent string) (bool, error) {
+	var one int
+	err := rd.tx.QueryRow(`SELECT 1 FROM reads WHERE agent = ? LIMIT 1`, agent).Scan(&one)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	return true, nil
+}
+
 // ReadsOf returns agent's confirmations in room of entries concerning
 // message msg (by index).
 func (rd *Reader) ReadsOf(agent, room, msg string) ([]Read, error) {
