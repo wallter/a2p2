@@ -1222,8 +1222,8 @@ written. Copy and handled reports stay in `a2p2 trace` and the page.
 groups of four, as `confirm` shows a joiner's (`--json`: `{"node",
 "fingerprint"}`), for the person to send to the other admin. After a
 decision `a2p2 net on` and `off` print the network lines of status, not the
-whole of it. `a2p2 trace ID --wait N` asks again every second, for at most
-N seconds (up to 120), and returns at the first new copy report or handled
+whole of it (`--json` keeps the whole status). `a2p2 trace ID --wait N` asks again every second, for at most
+N seconds (up to 120), and returns at the first copy report from a new machine or the first handled
 report, or when the message is handled.
 
 **Who wrote it.** Any member can post under any label, `human` included,

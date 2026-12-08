@@ -828,25 +828,19 @@ func statusCmd(c *cmd, args []string) error {
 	if !*fp {
 		return status(c)
 	}
-	var st localapi.Status
-	return c.callNode(&st, func() { fmt.Println(node.Fingerprint(st.Node)) })
-}
-
-// callNode asks status for the machine's id; --json prints just the node
-// and its fingerprint, never the rest of status.
-func (c *cmd) callNode(st *localapi.Status, human func()) error {
 	cl, err := c.client()
 	if err != nil {
 		return err
 	}
-	if err := cl.Call(c.ctx, "status", localapi.StatusReq{}, st); err != nil {
+	var st localapi.Status
+	if err := cl.Call(c.ctx, "status", localapi.StatusReq{}, &st); err != nil {
 		return err
 	}
-	if *c.json {
+	if *c.json { // just the node and its fingerprint, never the rest of status
 		return writeJSON(os.Stdout, map[string]string{"node": st.Node, "fingerprint": node.Fingerprint(st.Node)})
 	}
-	human()
-	return nil
+	_, err = fmt.Fprintln(os.Stdout, node.Fingerprint(st.Node))
+	return err
 }
 
 func status(c *cmd) error {
@@ -965,7 +959,8 @@ func traceCmd(c *cmd, args []string) error {
 
 // trace prints a message's trace. With wait it asks again every
 // traceWatchEvery until a copy report or a handled report is new, the
-// message is handled, or wait is over; then it prints the latest.
+// message is handled, or wait is over (each ask is cut off then too); it
+// prints the latest answer it got.
 func trace(c *cmd, id string, wait time.Duration) error {
 	cl, err := c.client()
 	if err != nil {
@@ -977,20 +972,26 @@ func trace(c *cmd, id string, wait time.Duration) error {
 		return err
 	}
 	if wait > 0 && len(t.Handled) == 0 {
-		first := len(t.Copies) + len(t.Handled)
-		for deadline := time.Now().Add(wait); time.Now().Before(deadline); {
+		base := t
+		id = t.ID // the full id: a prefix could name another message later
+		ctx, cancel := context.WithTimeout(c.ctx, wait)
+		defer cancel()
+	poll:
+		for !traceChanged(base, t) {
 			select {
-			case <-c.ctx.Done():
-				return c.ctx.Err()
-			case <-time.After(min(traceWatchEvery, time.Until(deadline))):
+			case <-ctx.Done():
+				break poll
+			case <-time.After(traceWatchEvery):
 			}
-			t = localapi.TraceResp{}
-			if raw, err = cl.CallRaw(c.ctx, "trace", localapi.IDReq{ID: id}, &t); err != nil {
+			var next localapi.TraceResp
+			nraw, err := cl.CallRaw(ctx, "trace", localapi.IDReq{ID: id}, &next)
+			if err != nil {
+				if ctx.Err() != nil && c.ctx.Err() == nil {
+					break poll // the wait is over; print the last answer
+				}
 				return err
 			}
-			if len(t.Handled) > 0 || len(t.Copies)+len(t.Handled) != first {
-				break
-			}
+			t, raw = next, nraw
 		}
 	}
 	if *c.json {
@@ -999,6 +1000,25 @@ func trace(c *cmd, id string, wait time.Duration) error {
 	}
 	printTrace(os.Stdout, t)
 	return nil
+}
+
+// traceChanged says whether now has news over base: the message is handled,
+// or a machine or an agent reports that was not in base (a machine that
+// stopped reporting is not news).
+func traceChanged(base, now localapi.TraceResp) bool {
+	if len(now.Handled) > 0 {
+		return true
+	}
+	known := make(map[string]bool, len(base.Copies))
+	for _, cp := range base.Copies {
+		known[cp.Node] = true
+	}
+	for _, cp := range now.Copies {
+		if !known[cp.Node] {
+			return true
+		}
+	}
+	return false
 }
 
 // The words for a copy report and for the state of a message's text; the

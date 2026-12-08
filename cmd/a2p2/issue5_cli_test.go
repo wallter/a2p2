@@ -105,3 +105,24 @@ func TestTraceWaitReturnsWhenTheMessageIsHandledAndOtherwiseWhenTimeIsUp(t *test
 		t.Fatalf("trace --wait for a handled report: %q %v after %s", out, err, time.Since(start))
 	}
 }
+
+// A copy report from a machine not in the first answer is news, even when
+// the number of reports stays the same; one fewer is not.
+func TestTraceWaitCountsANewReportingMachineAsNewsAndAMissingOneAsNot(t *testing.T) {
+	cp := func(n string) localapi.Copy { return localapi.Copy{Node: n} }
+	base := localapi.TraceResp{Copies: []localapi.Copy{cp("a")}}
+	for _, c := range []struct {
+		now  localapi.TraceResp
+		want bool
+	}{
+		{localapi.TraceResp{Copies: []localapi.Copy{cp("a")}}, false},
+		{localapi.TraceResp{Copies: []localapi.Copy{cp("a"), cp("b")}}, true},
+		{localapi.TraceResp{Copies: []localapi.Copy{cp("b")}}, true},
+		{localapi.TraceResp{}, false},
+		{localapi.TraceResp{Handled: []localapi.Handled{{Agent: "x"}}}, true},
+	} {
+		if got := traceChanged(base, c.now); got != c.want {
+			t.Errorf("%+v: changed %v, want %v", c.now, got, c.want)
+		}
+	}
+}

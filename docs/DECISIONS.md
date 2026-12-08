@@ -4753,15 +4753,17 @@ the person wanted the result of one decision.
 `status --fingerprint` prints the node id through `node.Fingerprint`, the
 function `confirm` uses, so the groups agree. `trace --wait N` (N up to
 120, as every wait) asks the local API again each second and returns at
-the first change in the number of copy and handled reports, at a handled
-report, or at the end of N; no new API call, and a cancelled wait changes
+the first copy report from a machine not seen at the first answer, at a
+handled report, or at the end of N (each ask is cut off then too); no new API call, and a cancelled wait changes
 nothing. `net on` and `off` print the network lines of status after a
-decision. Joining later with a pending `join --no-wait` is not added: the
+decision (with `--json` it still prints the whole status, the schema scripts
+have). Joining later with a pending `join --no-wait` is not added: the
 daemon holds no list of pending joins to wait for without the token.
 
 Tests: `TestStatusFingerprintPrintsTheFullNodeIDAloneInGroupsOfFour`,
 `TestStatusFingerprintWithJSONPrintsOnlyTheNodeAndTheFingerprint`,
 `TestTraceWaitReturnsWhenTheMessageIsHandledAndOtherwiseWhenTimeIsUp`,
+`TestTraceWaitCountsANewReportingMachineAsNewsAndAMissingOneAsNot`,
 `TestNetOnPrintsOnlyTheNetworkLinesAfterTheDecision`.
 
 No dependency, protocol message, tool, command, config key or table: two
