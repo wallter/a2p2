@@ -149,11 +149,30 @@ func TestAWaitingInboxIsNotWokenByTrafficItCannotSee(t *testing.T) {
 	if n := looks.Load(); n-1 > fallbacks.Load() {
 		t.Fatalf("bob's inbox looked %d times with %d fallback looks: a look that no wake or fallback explains", n, fallbacks.Load())
 	}
-	m := e.send(SendInput{Agent: alice, Text: "for bob", To: []string{bob}})
-	if !a.woken() {
-		t.Fatal("a message to bob did not wake his inbox")
+	// A fallback look during the traffic above ends the waiter armed first
+	// and registers a new one (Surface.Inbox loops), so the wake is counted
+	// rather than read from the first waiter. Every fallback look calls its
+	// hook before it looks again, so once the call has returned, a round in
+	// which neither count moved is a message that woke nothing. A round in
+	// which only a fallback look found the message tells nothing and is
+	// repeated with a new message; a wake that never comes fails every one.
+	for round := 0; ; round++ {
+		a.x = e.waiterAfter(bob, nil)
+		w0, f0 := e.s.m.wakes.inboxWoken(), fallbacks.Load()
+		m := e.send(SendInput{Agent: alice, Text: fmt.Sprintf("for bob %d", round), To: []string{bob}})
+		onlyEntry(t, a.result(t), m.ID)
+		if e.s.m.wakes.inboxWoken() > w0 {
+			break
+		}
+		if fallbacks.Load() == f0 {
+			t.Fatal("a message to bob did not wake his inbox")
+		}
+		if round == 4 {
+			t.Fatal("in 5 rounds a message to bob never woke his inbox; a fallback look found each")
+		}
+		e.read(bob)
+		a = e.arm(bob, "")
 	}
-	onlyEntry(t, a.result(t), m.ID)
 }
 
 // [wake] At level addressed a room-wide post does not wake the waiter; a
