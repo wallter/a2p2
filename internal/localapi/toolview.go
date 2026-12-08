@@ -15,6 +15,10 @@ import (
 // pages (ToolInboxSize, D70): the shim, a client of this API, renders with
 // the same code.
 
+// FeatureSendClientRef, in Status.Features: send takes client_ref and a
+// repeat answers the first send with already (D90).
+const FeatureSendClientRef = "send_client_ref"
+
 // FeatureInboxMaxBytes, in Status.Features: the inbox takes max_bytes
 // and level (InboxReq, D70).
 const FeatureInboxMaxBytes = "inbox_max_bytes"

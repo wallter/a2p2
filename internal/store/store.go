@@ -31,8 +31,10 @@ var ErrNotFound = errors.New("not found")
 
 // migrations holds the steps after the baseline: migrations[i] upgrades the
 // schema from version baselineVersion+i to baselineVersion+i+1. Append
-// only; there are none yet.
-var migrations []string
+// only.
+var migrations = []string{
+	clientRefsStep, // 19
+}
 
 // Store wraps the database. Safe for concurrent use.
 type Store struct {

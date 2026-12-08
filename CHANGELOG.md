@@ -40,6 +40,14 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   skipped options are gone). This one changes no wire format, local API
   route or database.
 
+### CLI, local API and MCP
+
+- Added: `send` takes `client_ref`, a program's key for one send (a message,
+  reply, replace or withdraw). Repeated with the same request within 30 days
+  it answers the first send with `"already": true` and writes nothing; with
+  another request it is refused. `status.features` lists `send_client_ref`.
+  Schema step 18 to 19 adds the `client_refs` table (D90).
+
 ### Added
 
 - Fork evidence in an author's record stream raises an alert (`a2p2 alerts`,

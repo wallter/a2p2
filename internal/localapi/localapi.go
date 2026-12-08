@@ -70,6 +70,11 @@ type (
 		// and the answer is a SendFilesResp (PROTOCOL 10.6). With
 		// replaces, no files means the replacement has none.
 		Files []string `json:"files,omitempty"`
+		// ClientRef (1 to 128 printable ASCII bytes) is the program's key
+		// for this send, kept 30 days (D90): repeated with the same request
+		// it returns the first send with already and writes nothing; with
+		// another request it is refused. Not taken with files.
+		ClientRef string `json:"client_ref,omitempty"`
 	}
 	// SendFilesResp is the answer to a send with files: only the request
 	// a person decides and its state, waiting. No size or hash of what
@@ -156,6 +161,9 @@ type (
 		// OnlyMachine: this machine is the only member of the room, so
 		// no other machine fetches the message.
 		OnlyMachine bool `json:"only_machine,omitempty"`
+		// Already: a send with this client_ref was made before and this
+		// is its message; nothing was written now (D90).
+		Already bool `json:"already,omitempty"`
 	}
 	InboxReq struct {
 		Agent  string `json:"agent"`
@@ -1136,7 +1144,7 @@ func PreviewOf(p node.Preview) PreviewResp {
 // StatusOf renders the machine at a glance.
 func StatusOf(st node.StatusView, listen []string, info Info) Status {
 	out := Status{Node: st.Node, Name: st.Name, Human: st.Human, Local: st.Local, IDShared: st.Shared[st.Node], Rooms: roomsOf(st.Rooms),
-		Agents: st.Agents, Peers: []Peer{}, Listen: listen, Version: info.Version, PID: info.PID, Features: []string{FeatureInboxMaxBytes, FeatureInboxCeiling, FeatureInboxSeen, FeatureShortIDs},
+		Agents: st.Agents, Peers: []Peer{}, Listen: listen, Version: info.Version, PID: info.PID, Features: []string{FeatureInboxMaxBytes, FeatureInboxCeiling, FeatureInboxSeen, FeatureShortIDs, FeatureSendClientRef},
 		Network: statusNetwork(st), Waiting: st.Waiting, Levels: st.Levels, Reach: st.Reach}
 	if out.Levels == nil {
 		out.Levels = []store.AgentLevel{}
@@ -1212,13 +1220,15 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	})
 	handle(mux, "send", func(ctx context.Context, r SendReq) (any, error) {
 		in := node.SendInput{Agent: r.Agent, Room: r.Room, Text: r.Text, To: r.To, ReplyTo: r.ReplyTo,
-			AskHandled: r.AskHandled, Replaces: r.Replaces, Choices: r.Choices, Thread: r.Thread, ReplyVersion: r.ReplyVersion}
+			AskHandled: r.AskHandled, Replaces: r.Replaces, Choices: r.Choices, Thread: r.Thread, ReplyVersion: r.ReplyVersion,
+			ClientRef: r.ClientRef}
 		if len(r.Files) > 0 {
 			f, err := s.SendFiles(ctx, in, r.Files)
 			return SendFilesOf(f), err
 		}
 		m, err := s.Send(ctx, in)
-		out := SendResp{ID: m.ID, Room: m.Room, RoomLabel: m.Label, Created: Time(m.Created), ToOmitted: m.ToOmitted, OnlyMachine: m.OnlyMachine}
+		out := SendResp{ID: m.ID, Room: m.Room, RoomLabel: m.Label, Created: Time(m.Created), ToOmitted: m.ToOmitted, OnlyMachine: m.OnlyMachine,
+			Already: m.Already}
 		if err != nil || len(m.To) == 0 {
 			return out, err
 		}

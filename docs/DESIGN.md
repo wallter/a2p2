@@ -1326,6 +1326,16 @@ failed) says to issue the invite from an admin of the room that listens, such as
 approve the join there, and `room create` on such a machine adds a note
 that nobody can join the room until a member that listens is in it.
 
+**A send a program can retry (D90).** A program that sends after an event,
+such as a chat bridge, cannot tell a lost answer from a send that was not
+made. It passes `client_ref`, its own key for the event, and may then repeat
+the send until an answer arrives: the key is stored with the record in one
+transaction, with a digest of the request as resolved, and a repeat with the
+same request returns the first send marked `already` and writes nothing. The
+same key with another request is refused. Keys are kept 30 days per agent and
+removed by the pruning pass. The key stays on this machine: it is not in the
+record, so only this daemon dedupes by it.
+
 ## 7. Trust changes
 
 **Not modelled: join (T3).** The token holds a secret, the admin key's

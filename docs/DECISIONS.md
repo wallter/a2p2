@@ -1170,6 +1170,40 @@ authors no log admits need a room without a log.
 **Revisit if** a home from a build before 0.5.0 must be upgraded after all (it
 would need the old steps back, from git history).
 
+<a id="d90"></a>
+
+## D90. `client_ref`: a key that makes a send safe to retry (2026-12-08)
+
+**Decision.** `send` (a new message, a reply, a replace and a withdraw) takes
+`client_ref`, 1 to 128 printable ASCII bytes chosen by the program. The daemon
+keeps, per agent, the key with the record id and a digest of the request as
+resolved: the room, the text, `to` as full ids sorted, `reply_to`,
+`reply_version` and `replaces` as full ids, whether it withdraws, `choices`,
+`ask_handled` and `thread`. The key is written in the same transaction as the
+record (`store.WriteRef`), in the new table `client_refs`, the first step after
+the baseline (schema 18 to 19). A repeat with the same key and request returns
+the first answer's id, room and time with `"already": true` and writes
+nothing; the same key with another request is refused `invalid_request`
+("client_ref is already used for a different message"). Keys are removed by the
+pruning pass 30 days after they were stored, the same horizon as text. A send
+with files takes no key: what it writes waits for the person, so there is no
+message to return. `status.features` lists `send_client_ref`.
+
+The key is the agent's, not the room's: the same key in another room is
+another request and is refused, so a program cannot post one event twice by
+changing the room.
+
+**Why now.** A program that sends after an event (the Slack bridge, D94) cannot
+tell a lost answer from a send that was not made. Without a key a retry posts
+twice; with one it is safe to retry until an answer arrives. The bridge design
+(change C1) needs it before the bridge is used.
+
+**Not done.** The key is not carried on the wire or signed: it is the local
+program's and only this daemon dedupes by it. A repeat after the key was
+pruned posts again; the bridge stops replaying an event before 29 days.
+
+**Revisit if** a program needs a key on a send with files, or a longer horizon.
+
 <a id="d92"></a>
 
 ## D92. Codex tool approvals and the `listen` config key removed (2026-12-08)
