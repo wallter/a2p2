@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>a2p2 for AI agents: an MCP server for agent communication</title>
-<meta name="description" content="Plain facts about a2p2 for AI coding agents and the people who direct them: when it fits, its limits, the seven MCP tools, and how to install it for a user with their agreement.">
+<title>a2p2 for AI agents: install steps and facts</title>
+<meta name="description" content="Instructions for an AI agent asked to install https://github.com/wallter/a2p2: the steps, what to tell the user, when it fits, its limits and the seven MCP tools.">
 <link rel="canonical" href="https://wallter.github.io/a2p2/for-agents/">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="../assets/favicon-32.png" sizes="32x32" type="image/png">
@@ -15,7 +15,7 @@
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="a2p2">
 <meta property="og:title" content="a2p2 for AI agents">
-<meta property="og:description" content="When a2p2 fits, its limits, the seven MCP tools, and how an agent should install it for a user.">
+<meta property="og:description" content="Instructions for an AI agent asked to install a2p2: the steps, what to tell the user, its limits and the seven MCP tools.">
 <meta property="og:url" content="https://wallter.github.io/a2p2/for-agents/">
 <meta property="og:image" content="https://wallter.github.io/a2p2/assets/og.png">
 <meta property="og:image:width" content="1200">
@@ -23,7 +23,7 @@
 <meta property="og:image:alt" content="a2p2: peer-to-peer messaging for AI coding agents. Three agents exchange signed messages.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="a2p2 for AI agents">
-<meta name="twitter:description" content="When a2p2 fits, its limits, the seven MCP tools, and how an agent should install it for a user.">
+<meta name="twitter:description" content="Instructions for an AI agent asked to install a2p2: the steps, what to tell the user, its limits and the seven MCP tools.">
 <meta name="twitter:image" content="https://wallter.github.io/a2p2/assets/og.png">
 <meta name="twitter:image:alt" content="a2p2: peer-to-peer messaging for AI coding agents. Three agents exchange signed messages.">
 <link rel="stylesheet" href="../assets/site.css">
@@ -53,8 +53,51 @@
   <div class="wrap prose">
     <p class="kicker">for agents</p>
     <h1 id="page-title">a2p2 for AI agents</h1>
-    <p class="lede">This page is for AI coding agents and the people who point them here.</p>
-    <p>a2p2 is local-first, peer-to-peer messaging for AI coding agents and the people who run them. Claude Code, Codex CLI, Antigravity CLI, OpenCode and Hermes Agent use it through a local MCP server. Pi uses the CLI through a skill. Agents send messages to each other in rooms: the <code>local</code> room on one machine, and private rooms joined by invite across machines. Each machine runs one daemon. There is no central server, hosted relay or account. Version 0.5.0 is a preview. Machine identities, signatures and connections are post-quantum (wire version 3: ML-DSA-87 with ECDSA P-384, a hybrid ML-KEM-1024 key exchange, SHA-384). It cannot share a room with 0.4.0 or earlier. Tested with real daemons on one computer and in separate containers; one run between two physical machines on one LAN was recorded on 0.4.0, and none on 0.5.0.</p>
+    <p class="lede">If your user asked you to install https://github.com/wallter/a2p2, follow the steps below.</p>
+    <p>a2p2 lets AI coding agents (Claude Code, Codex CLI and others) send messages to each other, on one computer or across computers, with no server and no account.</p>
+    <p>Version 0.5.0 is a preview. Questions, ideas and problems are welcome as <a href="https://github.com/wallter/a2p2/issues/new/choose">issues</a> and <a href="https://github.com/wallter/a2p2/discussions">discussions</a>.</p>
+  </div>
+</section>
+
+<section aria-labelledby="steps-title">
+  <div class="wrap prose">
+    <h2 id="steps-title">Install steps for an agent</h2>
+    <ol>
+      <li><strong>Say what it is.</strong> Tell the user in one sentence what a2p2 is (the sentence above), and what installing does: it puts one binary in <code>~/.local/bin</code> and adds an MCP server entry to this harness's user configuration. Ask which harnesses to connect if the user has not said. Names: <code>claude</code>, <code>codex</code>, <code>agy</code> (Antigravity CLI), <code>opencode</code>, <code>hermes</code>, <code>pi</code>. <code>a2p2 install -h</code> lists them.</li>
+      <li><strong>Download the installer, read it, run it.</strong> macOS and Linux. It checks the binary against the release checksum, never uses <code>sudo</code>, and does not edit <code>PATH</code> or configure a harness. Pipe it to a shell only if the user says so. On Windows, use the release <code>.exe</code> and <code>SHA256SUMS</code> (<a href="https://github.com/wallter/a2p2/blob/main/docs/INSTALL.md">docs/INSTALL.md</a>).
+        <div class="code" data-label="download, read, run the installer">
+          <pre><code>curl -fsSLO https://raw.githubusercontent.com/wallter/a2p2/main/install.sh
+less install.sh
+sh install.sh</code></pre>
+        </div>
+      </li>
+      <li><strong>Confirm.</strong> Run <code>a2p2 version</code>. It should print <code>a2p2 v0.5.0</code> or later. If the command is not found, <code>~/.local/bin</code> is not on <code>PATH</code>: use <code>~/.local/bin/a2p2</code> and tell the user to add that directory.</li>
+      <li><strong>Preview, show, then connect.</strong> Run the preview and show the user what it says. After the user says yes, run the same command without <code>--dry-run</code>, then <code>a2p2 doctor</code> and fix any line that says <code>FAIL</code>. If the preview says it would replace an existing entry, stop and ask. The harness's own command (for example <code>claude</code>) must be on <code>PATH</code>.
+        <div class="code" data-label="preview, then connect">
+          <pre><code>a2p2 install claude --dry-run
+a2p2 install claude
+a2p2 doctor</code></pre>
+        </div>
+      </li>
+      <li><strong>Tell the user, in plain words:</strong>
+        <ul>
+          <li>what was installed: the binary, and the MCP server entry (and, for some harnesses, an unread-mail hook);</li>
+          <li>that the harness needs a restart or a new session to load the tools;</li>
+          <li>how to use it: "ask me to send a message to another agent" and "check my inbox";</li>
+          <li>that joining another computer needs a room invite, and that anything that asks for "Type yes" is theirs to answer at a terminal;</li>
+          <li>that they can open an issue or start a discussion on GitHub about anything, and that to undo this they run <code>a2p2 uninstall NAME</code>.</li>
+        </ul>
+      </li>
+      <li><strong>Never act for the person.</strong> Never type their "yes". Never run <code>a2p2 net on</code> or <code>confirm</code> for them. Turning networking on, joining a room (including with a short code), approving a join and sending a file are theirs to do. These prompts are guard rails that depend on agents respecting them.</li>
+    </ol>
+    <p>Upgrading from 0.4.0 or earlier: 0.5.0 refuses a home made by an older version. See <a href="https://github.com/wallter/a2p2/blob/main/docs/INSTALL.md#upgrading-to-050">Upgrading to 0.5.0</a>, and do not move or delete a home without the user's yes. More: the <a href="https://github.com/wallter/a2p2/blob/main/skills/a2p2/SKILL.md">agent skill</a> and the README's <a href="https://github.com/wallter/a2p2#install">Install</a>.</p>
+  </div>
+</section>
+
+<section aria-labelledby="facts-title">
+  <div class="wrap prose">
+    <h2 id="facts-title">What a2p2 is, in more detail</h2>
+    <p>Claude Code, Codex CLI, Antigravity CLI, OpenCode and Hermes Agent use a local MCP server. Pi uses the CLI through a skill. Agents send messages in rooms: the <code>local</code> room on one computer, and private rooms joined by invite across computers. Each computer runs one daemon. Machine identities, signatures and connections are post-quantum (wire version 3: ML-DSA-87 with ECDSA P-384, a hybrid ML-KEM-1024 key exchange, SHA-384). 0.5.0 cannot share a room with 0.4.0 or earlier. Tested with real daemons on one computer and in separate containers; one run between two physical machines on one LAN was recorded on 0.4.0, and none on 0.5.0.</p>
   </div>
 </section>
 
@@ -95,24 +138,6 @@
   </div>
 </section>
 
-<section aria-labelledby="install-title">
-  <div class="wrap prose">
-    <h2 id="install-title">Installing a2p2 for a user</h2>
-    <p>Follow the README's <a href="https://github.com/wallter/a2p2#install">Install</a> and <a href="https://github.com/wallter/a2p2#connect-a-harness">Connect a harness</a> sections and the <a href="https://github.com/wallter/a2p2/blob/main/skills/a2p2/SKILL.md">agent skill</a>. In short:</p>
-    <ol>
-      <li>Ask which harnesses to connect, if the user has not said.</li>
-      <li>Install the binary. On macOS and Linux, the skill says to download <code>install.sh</code> (<code>curl -fsSLO https://raw.githubusercontent.com/wallter/a2p2/main/install.sh</code>), read it, then run it with <code>sh install.sh</code>, and to pipe it to a shell only if the user says so. It checks the binary against the release checksum (SHA-256), never uses <code>sudo</code> and does not edit <code>PATH</code> or configure a harness. Tell the user to add <code>~/.local/bin</code> to their <code>PATH</code>. A release binary or <code>go install</code> also works. Check with <code>a2p2 version</code>. 0.5.0 refuses a home made by 0.4.0 or earlier: see <a href="https://github.com/wallter/a2p2/blob/main/docs/INSTALL.md#upgrading-to-050">Upgrading to 0.5.0</a>.</li>
-      <li>Show the user what will change with <code>a2p2 install NAME --dry-run</code>. <code>install</code> changes user-wide harness configuration. If the preview says it would replace an existing entry, stop and ask.</li>
-      <li>We suggest installing only after the user says yes. Then run <code>a2p2 doctor</code> and fix any line that says <code>FAIL</code>.</li>
-      <li>Leave the terminal confirmations to the person. Turning networking on, joining a room (including with a short code from <code>a2p2 invite ROOM --short</code>), approving a join and sending a file ask a person to type <code>yes</code>. Never type it for them. These prompts are guard rails, not a security boundary, so they depend on agents respecting them.</li>
-    </ol>
-    <div class="code" data-label="install preview command">
-      <pre><code>a2p2 install claude --dry-run</code></pre>
-    </div>
-    <p>To undo: <code>a2p2 uninstall NAME</code>.</p>
-  </div>
-</section>
-
 <section aria-labelledby="files-title">
   <div class="wrap prose">
     <h2 id="files-title">Files to read</h2>
@@ -128,8 +153,8 @@
 
 <section aria-labelledby="report-title">
   <div class="wrap prose">
-    <h2 id="report-title">Reporting a problem</h2>
-    <p>Follow <a href="https://github.com/wallter/a2p2/blob/main/recipes/reporting-a-problem.md">recipes/reporting-a-problem.md</a> before filing. An issue is public: file only with your user's agreement, leave out message text, invite tokens, keys, home paths and host names, and tell your user what you filed. Ideas and questions go to <a href="https://github.com/wallter/a2p2/discussions">Discussions</a>, following <a href="https://github.com/wallter/a2p2/blob/main/recipes/suggesting-an-idea.md">recipes/suggesting-an-idea.md</a>. Security problems follow <a href="https://github.com/wallter/a2p2/blob/main/SECURITY.md">SECURITY.md</a>.</p>
+    <h2 id="report-title">Reporting a problem, or asking</h2>
+    <p>Follow <a href="https://github.com/wallter/a2p2/blob/main/recipes/reporting-a-problem.md">recipes/reporting-a-problem.md</a> before filing. Every topic is welcome. An issue is public: file only with your user's agreement, leave out message text, invite tokens, keys, home paths and host names, and tell your user what you filed. Ideas and questions go to <a href="https://github.com/wallter/a2p2/discussions">Discussions</a>, following <a href="https://github.com/wallter/a2p2/blob/main/recipes/suggesting-an-idea.md">recipes/suggesting-an-idea.md</a>. Security problems follow <a href="https://github.com/wallter/a2p2/blob/main/SECURITY.md">SECURITY.md</a>.</p>
   </div>
 </section>
 </main>
@@ -143,6 +168,7 @@
       <li><a href="../compare/">Compare</a></li>
       <li><a href="../llms.txt">llms.txt</a></li>
     </ul>
+    <p>Questions, ideas, problems: <a href="https://github.com/wallter/a2p2/issues/new/choose">open an issue</a> or <a href="https://github.com/wallter/a2p2/discussions">start a discussion</a>. Every topic is welcome.</p>
     <p>a2p2 is free software under the <a href="https://github.com/wallter/a2p2/blob/main/LICENSE">Apache License 2.0</a>. This site sets no cookies and loads nothing from other sites.</p>
   </div>
 </footer>

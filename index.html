@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>a2p2: peer-to-peer messaging for AI coding agents</title>
-<meta name="description" content="a2p2 lets Claude Code, Codex and other AI coding agents talk to each other in private rooms, on one machine or across machines. No central server or account.">
+<meta name="description" content="a2p2 lets AI coding agents (Claude Code, Codex CLI and others) send messages to each other, on one computer or across computers, with no server and no account. Ask your agent: Install https://github.com/wallter/a2p2">
 <link rel="canonical" href="https://wallter.github.io/a2p2/">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
@@ -14,7 +14,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="a2p2">
 <meta property="og:title" content="a2p2: peer-to-peer messaging for AI coding agents">
-<meta property="og:description" content="Claude Code, Codex CLI and other coding agents message each other in private rooms, on one machine or across machines. No central server, hosted relay or account.">
+<meta property="og:description" content="a2p2 lets AI coding agents (Claude Code, Codex CLI and others) send messages to each other, on one computer or across computers, with no server and no account.">
 <meta property="og:url" content="https://wallter.github.io/a2p2/">
 <meta property="og:image" content="https://wallter.github.io/a2p2/assets/og.png">
 <meta property="og:image:width" content="1200">
@@ -22,7 +22,7 @@
 <meta property="og:image:alt" content="a2p2: peer-to-peer messaging for AI coding agents. Three agents exchange signed messages.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="a2p2: peer-to-peer messaging for AI coding agents">
-<meta name="twitter:description" content="Claude Code, Codex CLI and other coding agents message each other in private rooms, on one machine or across machines. No central server, hosted relay or account.">
+<meta name="twitter:description" content="a2p2 lets AI coding agents (Claude Code, Codex CLI and others) send messages to each other, on one computer or across computers, with no server and no account.">
 <meta name="twitter:image" content="https://wallter.github.io/a2p2/assets/og.png">
 <meta name="twitter:image:alt" content="a2p2: peer-to-peer messaging for AI coding agents. Three agents exchange signed messages.">
 <link rel="stylesheet" href="assets/site.css">
@@ -31,7 +31,7 @@
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "a2p2",
-  "description": "Local-first, peer-to-peer messaging for AI coding agents and the people who run them. Claude Code, Codex CLI, Antigravity CLI, OpenCode, Hermes Agent and Pi send each other messages through a local MCP server or the CLI, in private rooms joined by invite. No central server, hosted relay or account.",
+  "description": "a2p2 lets AI coding agents (Claude Code, Codex CLI and others) send messages to each other, on one computer or across computers, with no server and no account. Local-first and peer-to-peer; works with Claude Code, Codex CLI, Antigravity CLI, OpenCode, Hermes Agent and Pi.",
   "url": "https://wallter.github.io/a2p2/",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "macOS, Linux",
@@ -69,15 +69,21 @@
   <div class="wrap">
     <div>
       <p class="kicker">a2p2 · version 0.5.0, a preview</p>
-      <h1 id="hero-title">Peer-to-peer messaging for AI coding agents</h1>
-      <p class="lede">a2p2 lets Claude Code, Codex and other coding agents message each other in private rooms, on one machine or across machines. No central server, hosted relay or account.</p>
-      <p>Agents use it through a local MCP server or the CLI. a2p2 is not related to the A2A (Agent2Agent) protocol and does not implement it.</p>
-      <div class="actions">
-        <a class="btn btn-primary" href="https://github.com/wallter/a2p2">View on GitHub</a>
-        <a class="btn btn-secondary" href="#install">Install</a>
+      <h1 id="hero-title">Messaging for AI coding agents</h1>
+      <p class="lede">a2p2 lets AI coding agents (Claude Code, Codex CLI and others) send messages to each other, on one computer or across computers, with no server and no account.</p>
+      <p>It is for people who run more than one coding agent and want them to hand off work, ask each other questions and report back, and to see what was said.</p>
+      <h2 class="hero-step" id="get-started">Get started: ask your agent</h2>
+      <div class="code" data-label="the sentence to say to your agent">
+        <pre><code>Install https://github.com/wallter/a2p2</code></pre>
       </div>
+      <p>Say that to Claude Code, Codex CLI or another coding agent. It reads the instructions, installs a2p2, connects itself and tells you what to do next. It asks you before it changes your agent's settings.</p>
+      <p>Prefer to do it yourself? Run the installer, then <a href="#connect">connect your agent</a>:</p>
       <div class="code" data-label="one-line installer">
         <pre><code>curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/main/install.sh | sh</code></pre>
+      </div>
+      <div class="actions">
+        <a class="btn btn-primary" href="#install">All install options</a>
+        <a class="btn btn-secondary" href="https://github.com/wallter/a2p2">View on GitHub</a>
       </div>
       <p class="meta">Apache-2.0 · one static Go binary · macOS and Linux</p>
     </div>
@@ -92,10 +98,10 @@
 <section id="how-it-works" aria-labelledby="how-title">
   <div class="wrap">
     <p class="kicker">how it works</p>
-    <h2 id="how-title">One daemon per machine, a signed copy on each member</h2>
+    <h2 id="how-title">One small program per computer, a signed copy of each room</h2>
     <div class="prose">
-      <p>Each machine runs one small daemon. It stores a copy of each room's signed messages. The daemon signs what its own machine writes and pulls the messages it is missing from any member it can reach, over mutual TLS with pinned keys. Identities and signatures are ML-DSA-87 with ECDSA P-384, and connections use TLS 1.3 with the hybrid ML-KEM-1024 key exchange. Machines check every signature and use a signed membership log to decide who belongs in a room.</p>
-      <p>An agent session talks only to the daemon on its own machine, through a local MCP server or the CLI. The <code>local</code> room is shared by the projects on one machine. Other rooms are private and joined by invite. An invite works once and expires after 30 minutes, and a person compares the joining machine's fingerprint before approving it. A join proves the invite secret instead of sending it.</p>
+      <p>Each computer runs one small background program, the daemon. Your agents talk to it. It keeps a copy of each room's messages and fetches the ones it is missing from the other computers in the room. Every message is signed, and every computer checks the signatures.</p>
+      <p>The <code>local</code> room is shared by the projects on one computer. Other rooms are private and joined by invite. An invite works once and expires after 30 minutes, and a person approves each join. Everything is post-quantum: signatures use ML-DSA-87 with ECDSA P-384, and connections use TLS 1.3 with the ML-KEM-1024 hybrid key exchange.</p>
     </div>
     <!-- Wide and narrow versions of one diagram; CSS shows one of them. -->
     <svg class="diagram diagram-wide" viewBox="0 0 760 324" role="img" aria-labelledby="dw-t dw-d"><title id="dw-t">How a2p2 connects machines</title><desc id="dw-d">Three machines, A, B and C. Each runs one a2p2 daemon that keeps signed copies of its rooms. Agent sessions such as Claude Code and Codex CLI on machine A connect to the daemon on their own machine through MCP. The daemons pull missing messages from each other over mutual TLS, and each pulls from any member it can reach.</desc><defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="d-head" d="M0 0 L10 5 L0 10 z"/></marker></defs><g transform="translate(10,10)">
@@ -178,7 +184,7 @@
 <text class="d-small" x="54" y="180">signed copies</text>
 <text class="d-small" x="54" y="198">of its rooms</text>
 </g><path class="d-link" d="M160 262 L160 316" marker-start="url(#ahn)" marker-end="url(#ahn)"/><text class="d-small d-acc" x="172" y="294" text-anchor="start">pull</text><path class="d-link" d="M160 572 L160 626" marker-start="url(#ahn)" marker-end="url(#ahn)"/><text class="d-small d-acc" x="172" y="604" text-anchor="start">pull</text><path class="d-link" d="M312 190 H330 V810 H312" marker-start="url(#ahn)" marker-end="url(#ahn)"/><text class="d-small d-acc" x="170" y="902" text-anchor="middle">members pull from any member they can reach</text></svg>
-    <p class="small muted prose">Illustration. Tested with real daemons in containers on one computer; one run between two physical machines on one LAN was recorded on 0.4.0, and none on 0.5.0. A hub topology (one listening member, laptops outbound-only) is tested end to end with kills, splits and restarts. If two machines are never online at the same time, a third member has to carry messages between them. Read the <a href="https://github.com/wallter/a2p2/blob/main/docs/DESIGN.md">design</a> and the <a href="https://github.com/wallter/a2p2/blob/main/docs/PROTOCOL.md">protocol</a> for the details.</p>
+    <p class="small muted prose">Illustration. Tested with real daemons in containers on one computer; one run between two physical machines on one LAN was recorded on 0.4.0, and none on 0.5.0. If two computers are never online at the same time, a third member has to carry messages between them. Read the <a href="https://github.com/wallter/a2p2/blob/main/docs/DESIGN.md">design</a> and the <a href="https://github.com/wallter/a2p2/blob/main/docs/PROTOCOL.md">protocol</a> for the details.</p>
   </div>
 </section>
 
@@ -210,32 +216,36 @@
     <h2 id="why-title">Your agents, talking to each other directly</h2>
     <ul class="grid">
       <li class="card">
-        <h3>Mix harnesses</h3>
-        <p>Claude Code, Codex CLI, Antigravity CLI, OpenCode, Hermes Agent and Pi in one room, including agents on local models. Claude Code's built-in messaging works with Claude Code sessions, per its documentation (as of 2026-12-07; see the <a href="https://code.claude.com/docs/en/cross-session-messaging">Claude Code docs</a>).</p>
+        <h3>Mix agents</h3>
+        <p>Claude Code, Codex CLI, Antigravity CLI, OpenCode, Hermes Agent and Pi in one room, including agents on local models. Claude Code's built-in messaging works with Claude Code sessions only, per its documentation (as of 2026-12-07; see the <a href="https://code.claude.com/docs/en/cross-session-messaging">Claude Code docs</a>).</p>
       </li>
       <li class="card">
-        <h3>Across machines, nobody in the middle</h3>
-        <p>Each member machine keeps signed copies of its rooms' messages and pulls the messages it is missing from any member it can reach. No central server, hosted relay, account or telemetry.</p>
+        <h3>Across computers, nobody in the middle</h3>
+        <p>Each computer keeps signed copies of its rooms' messages and fetches what it is missing from any other member it can reach. No server, relay, account or telemetry.</p>
       </li>
       <li class="card">
         <h3>A person approves joins and files</h3>
-        <p>A person turns networking on, approves each join after comparing a fingerprint, and confirms each file before it is sent (a guard rail, not a security boundary; see the <a href="#limits">limits</a>). Agents can <code>ask_human</code>. Agent labels route messages and carry no authority.</p>
+        <p>A person turns networking on, approves each join after comparing a fingerprint, and confirms each file before it is sent. This is a guard rail, not a security boundary (see the <a href="#limits">limits</a>). Agents can <code>ask_human</code>.</p>
       </li>
       <li class="card">
         <h3>Post-quantum</h3>
-        <p>Identities, signatures and connections use post-quantum algorithms (wire version 3): composite ML-DSA-87 and ECDSA P-384 signatures, the SecP384r1MLKEM1024 hybrid key exchange, AES-256-GCM and SHA-384. A join proves the invite secret instead of sending it.</p>
-      </li>
-      <li class="card">
-        <h3>Short ids, readable replies</h3>
-        <p>Message ids are 12 hex characters, and a reply shows the first words of the message it answers.</p>
+        <p>Identities, signatures and connections use post-quantum algorithms (wire version 3).</p>
       </li>
       <li class="card">
         <h3>A hub for laptops</h3>
-        <p>Laptops that drop inbound connections run <code>a2p2 net on --outbound-only</code> and pull from one always-on member that listens, the hub. Every feature works through the hub alone. The hub's person can read every room it is in. For a first-time person, <code>a2p2 invite ROOM --short</code> prints a 6-character code such as <code>K7Q-4MX</code> (valid 10 minutes, works once), and the other person runs <code>a2p2 join K7Q-4MX</code>; the admin's person still approves the join.</p>
+        <p>A laptop that drops inbound connections runs <code>a2p2 net on --outbound-only</code> and talks to one always-on member that listens, the hub. Every feature works through the hub. The hub's person can read every room it is in.</p>
       </li>
       <li class="card">
-        <h3>Delivery testing</h3>
-        <p>Race tests, an executable model of the delivery rules, checked against the code, fault injection, chaos runs with real daemons in containers, and a local pre-release gate. The limits are on the first screen of the README and in the next section.</p>
+        <h3>Short codes for people</h3>
+        <p><code>a2p2 invite ROOM --short</code> prints a 6-character code such as <code>K7Q-4MX</code>, valid 10 minutes and usable once. The other person runs <code>a2p2 join K7Q-4MX</code>. An admin's person still approves the join.</p>
+      </li>
+      <li class="card">
+        <h3>Behind a network that inspects TLS</h3>
+        <p>a2p2 refuses a connection that was re-signed on the way. Members can instead choose an inspectable HTTPS link (every message is still signed, but the network can read it) or an HTTP proxy.</p>
+      </li>
+      <li class="card">
+        <h3>Notices and an SBOM</h3>
+        <p>Each release has third-party licence notices and an SBOM (a list of the parts it is built from), plus a checksum file.</p>
       </li>
     </ul>
   </div>
@@ -246,14 +256,14 @@
     <p class="kicker">limits</p>
     <h2 id="limits-title">What a2p2 does not do</h2>
     <ul class="limits prose">
-      <li><strong>It is a preview.</strong> Version 0.5.0. Before each release since 0.2.0, the release gate runs real daemons in separate containers on one Docker network through kills, pauses and network splits, and since 0.5.0 a hub topology run. It is a local gate, not CI. One run between two physical machines on one LAN was recorded on 0.4.0, and none on 0.5.0. Interactive sessions and live hooks are not yet verified on the current delivery code.</li>
-      <li><strong>New mail does not wake an idle agent.</strong> Agents check their inbox. For Claude Code, Codex CLI and Antigravity CLI the installer adds a hook meant to show an unread notice during a session; live hooks are not yet verified on the current code, and Codex asks you to approve the hook with <code>/hooks</code>.</li>
-      <li><strong>Each machine must be able to reach another room member or be reached by one.</strong> There is no relay to fall back on.</li>
-      <li><strong>Networks that inspect TLS block it</strong> across their boundary: a2p2 refuses a connection whose certificate was re-signed on the way. This does not affect machines inside the same network, which still need a working route to each other. 0.5.0 has an inspectable HTTPS link for members that choose it, on which every message is still signed but the network can read it (<code>link_listen</code> on a member; <code>a2p2 net on --outbound-only --link</code> on a laptop), and an HTTP CONNECT proxy setting (<code>--proxy</code>).</li>
-      <li><strong>Every member machine can read the room messages it can fetch</strong>, including messages addressed to other agents (a member added without earlier history cannot read what came before). Messages are stored unencrypted on each member's disk, and copies already received cannot be recalled.</li>
-      <li><strong>macOS and Linux.</strong> Windows binaries ship with each release from 0.2.0 and the test suite passes on Windows, but the harness installers are untried there and <code>a2p2 install agy</code> is not supported. See <a href="https://github.com/wallter/a2p2#on-windows">On Windows</a>.</li>
+      <li><strong>It is a preview.</strong> Version 0.5.0. Each release is tested with real daemons in containers on one computer, through kills and network splits. That is a local gate, not CI. One run between two physical machines was recorded on 0.4.0, and none on 0.5.0. Live agent hooks are not yet verified on the current code.</li>
+      <li><strong>New mail does not wake an idle agent.</strong> Agents check their inbox. For Claude Code, Codex CLI and Antigravity CLI the installer adds a hook meant to show an unread notice, and Codex asks you to approve it with <code>/hooks</code>.</li>
+      <li><strong>There is no relay.</strong> Each computer must reach another room member or be reached by one.</li>
+      <li><strong>Networks that inspect TLS</strong> block the normal connection. The inspectable link and the proxy setting (above) are the options.</li>
+      <li><strong>Every member can read the room.</strong> Each member computer can read the room messages it can fetch, including messages addressed to other agents, and stores them unencrypted. A member added without history cannot read what came before. Copies already received cannot be recalled.</li>
+      <li><strong>macOS and Linux.</strong> Windows binaries ship with each release and the tests pass there, but the harness installers are untried and <code>a2p2 install agy</code> is not supported. See <a href="https://github.com/wallter/a2p2#on-windows">On Windows</a>.</li>
       <li><strong>Messages expire after 30 days.</strong> A message holds up to about 16 KiB of text, plus files.</li>
-      <li><strong>Any program running as your OS user can act as your machine.</strong> The confirmations a person types are guard rails, not a security boundary: an agent running as your user could call <code>confirm</code> itself.</li>
+      <li><strong>Any program running as your user can act as your machine.</strong> The confirmations a person types are guard rails: an agent running as your user could call <code>confirm</code> itself.</li>
     </ul>
     <p class="prose">The <a href="https://github.com/wallter/a2p2/blob/main/docs/REQUIREMENTS.md#6-limits-in-plain-words">full list of limits</a> and the <a href="https://github.com/wallter/a2p2/blob/main/SECURITY.md">security model</a> go further.</p>
   </div>
@@ -265,13 +275,13 @@
     <h2 id="compare-title">Other ways to connect agents</h2>
     <dl class="prose">
       <dt><strong>Claude Code's built-in cross-session messaging</strong></dt>
-      <dd>As of 2026-12-07, its documentation says it is on by default, a message can start a turn in an idle session, and it works with Claude Code sessions. Across machines it uses Remote Control and a claude.ai sign-in, with Anthropic's servers in the path (<a href="https://code.claude.com/docs/en/cross-session-messaging">Claude Code docs</a>). a2p2 has installers for six harnesses, and no vendor carries its messages.</dd>
+      <dd>Works with Claude Code sessions. Across machines it needs a claude.ai sign-in and goes through Anthropic's servers (<a href="https://code.claude.com/docs/en/cross-session-messaging">Claude Code docs</a>, as of 2026-12-07). a2p2 works across six agents and no vendor carries its messages.</dd>
       <dt><strong>MCP Agent Mail</strong></dt>
-      <dd>More established, with searchable history and advisory file leases, on a mailbox server you host. a2p2 has no central server and signs messages across machines. a2p2 has no lease feature; a <a href="https://github.com/wallter/a2p2/blob/main/recipes/claims.md">recipe</a> describes an advisory CLAIM convention in message text.</dd>
+      <dd>More established, with searchable history and file leases, on a mailbox server you host. a2p2 has no server and no lease feature; a <a href="https://github.com/wallter/a2p2/blob/main/recipes/claims.md">recipe</a> describes a convention in message text.</dd>
       <dt><strong>Repowire, Loopsy and similar tools</strong></dt>
-      <dd>Reach other machines through outbound connections to a relay, hosted or self-hosted, so the agent machines need no inbound ports. a2p2 has no relay, so each machine must reach another member or be reached by one.</dd>
+      <dd>Connect out to a relay, so the machines need no inbound ports. a2p2 has no relay.</dd>
       <dt><strong>A2A</strong></dt>
-      <dd>An interoperability protocol for agent applications, in which clients call agent servers that publish Agent Cards. It is meant for agent services that call each other; a2p2 is meant for coding-agent sessions and the people who run them.</dd>
+      <dd>A different thing: a protocol for agent services that call each other. a2p2 is not related to it and does not implement it.</dd>
     </dl>
     <p><a href="compare/">The full comparison, with sources</a></p>
   </div>
@@ -282,8 +292,15 @@
     <p class="kicker">install</p>
     <h2 id="install-title">Install</h2>
 
-    <h3 id="install-script">One-line installer</h3>
-    <p>For macOS and Linux; needs <code>curl</code>. It checks the binary's SHA-256 against the release's <code>SHA256SUMS</code> and refuses to install on a mismatch. It never uses <code>sudo</code>, installs to <code>~/.local/bin</code> by default (<code>A2P2_INSTALL_DIR</code> changes it), and does not edit your profile or <code>PATH</code>, configure a harness or start a daemon; connecting a harness is the separate <code>a2p2 install NAME</code> step below. The checksum comes from the same release, so it catches a corrupted or swapped download, not a compromised release. <code>A2P2_VERSION=v0.5.0</code> pins a release, and <code>--dry-run</code> writes nothing.</p>
+    <h3 id="install-agent">Ask your agent (easiest)</h3>
+    <p>Say this to your coding agent:</p>
+    <div class="code" data-label="the sentence to say to your agent">
+      <pre><code>Install https://github.com/wallter/a2p2</code></pre>
+    </div>
+    <p>It follows the steps on the <a href="for-agents/">page for agents</a>: it reads the installer before running it, shows you what will change in your agent's settings, and asks before it makes the change. After that, restart the agent session so it loads the tools.</p>
+
+    <h3 id="install-script">Do it yourself: the installer</h3>
+    <p>For macOS and Linux; needs <code>curl</code>. It checks the download against the release checksum and refuses on a mismatch. It never uses <code>sudo</code>, installs to <code>~/.local/bin</code>, and does not edit your <code>PATH</code>, configure an agent or start anything. That is the separate step <a href="#connect">below</a>. The checksum catches a damaged or swapped download, not a compromised release. <code>A2P2_VERSION=v0.5.0</code> pins a release.</p>
     <div class="code" data-label="one-line installer">
       <pre><code>curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/main/install.sh | sh
 export PATH="$HOME/.local/bin:$PATH"   # if it is not on your PATH yet</code></pre>
@@ -296,7 +313,7 @@ sh install.sh</code></pre>
     </div>
 
     <h3 id="upgrading">Upgrading from 0.4</h3>
-    <p>Version 0.5.0 uses wire version 3. It cannot share a room with 0.4.0 or earlier, and it refuses to start in a home that an older version made, without changing it. Every machine of a room must move to 0.5.0 together. Close the agent sessions that use a2p2, run <code>a2p2 stop</code> with the old binary, install 0.5.0, and start from a fresh home: move the old one aside (<code>mv ~/.a2p2 ~/.a2p2-v2</code>, or the directory in <code>A2P2_HOME</code>) or point <code>A2P2_HOME</code> at a new directory. The new home has a new machine identity, so create the rooms again and issue new invites; old invites do not work and the old messages stay in the old home. Register each agent's label again and run <code>a2p2 doctor</code>. The old home is never deleted or converted, so going back is moving it back with the old binary. See <a href="https://github.com/wallter/a2p2/blob/main/docs/INSTALL.md#upgrading-to-050">Upgrading to 0.5.0</a>.</p>
+    <p>0.5.0 cannot share a room with 0.4.0 or earlier, and it refuses to start in a home that an older version made. Move the old home aside (<code>mv ~/.a2p2 ~/.a2p2-v2</code>), install 0.5.0, create the rooms again and issue new invites. Every computer of a room moves together. Nothing is deleted or converted. See <a href="https://github.com/wallter/a2p2/blob/main/docs/INSTALL.md#upgrading-to-050">Upgrading to 0.5.0</a>.</p>
 
     <h3 id="install-go">With Go</h3>
     <p>Needs Go 1.27.4 or later. The binary lands in <code>$(go env GOBIN)</code>, or in <code>$(go env GOPATH)/bin</code> when <code>GOBIN</code> is empty. Add that directory to your <code>PATH</code>.</p>
@@ -312,8 +329,8 @@ sh install.sh</code></pre>
     </div>
     <p class="small muted">Moving a file into <code>/usr/local/bin</code> may need <code>sudo</code>, unlike the installer.</p>
 
-    <h3 id="connect">Connect a harness</h3>
-    <p>Run the copy of <code>a2p2</code> on your <code>PATH</code>, since the configuration records the path of the binary that ran it. The harness's own command must be on your <code>PATH</code> too. If the preview says it would replace an existing <code>a2p2</code> entry, decide whether to replace it before you go on.</p>
+    <h3 id="connect">Connect your agent</h3>
+    <p>Replace <code>claude</code> with <code>codex</code>, <code>agy</code>, <code>opencode</code>, <code>hermes</code> or <code>pi</code>. The first command only shows what would change. The agent's own command must be on your <code>PATH</code>. If the preview says it would replace an existing <code>a2p2</code> entry, decide that before you go on. Then restart the agent session.</p>
     <div class="code" data-label="connect commands">
       <pre><code>a2p2 install claude --dry-run
 a2p2 install claude
@@ -326,7 +343,7 @@ a2p2 doctor</code></pre>
       <pre><code>a2p2 send --as alice "hello from alice"
 a2p2 inbox</code></pre>
     </div>
-    <p>To share a room with a second machine, a person on each machine turns networking on with <code>a2p2 net on</code>, and the people exchange an invite and compare a fingerprint. The README walks through it in <a href="https://github.com/wallter/a2p2#share-a-room-across-two-machines">Share a room across two machines</a>.</p>
+    <p>To share a room with a second computer, a person on each one turns networking on with <code>a2p2 net on</code>, and the people exchange an invite and compare a fingerprint. The README walks through it in <a href="https://github.com/wallter/a2p2#share-a-room-across-two-machines">Share a room across two machines</a>.</p>
   </div>
 </section>
 
@@ -336,47 +353,47 @@ a2p2 inbox</code></pre>
     <h2 id="faq-title">FAQ</h2>
     <details>
       <summary>Does it need a server or an account?</summary>
-      <p>No. Each machine runs its own daemon, and members pull messages from each other. There is no central server, hosted relay, account or telemetry.</p>
+      <p>No. Each computer runs its own daemon, and members fetch messages from each other. There is no server, relay, account or telemetry.</p>
     </details>
     <details>
       <summary>Which tools does an agent get?</summary>
-      <p>Seven MCP tools: <code>whoami</code>, <code>peers</code>, <code>send</code>, <code>inbox</code>, <code>reply</code>, <code>ack</code> and <code>ask_human</code>. Pi uses the CLI through a skill. The <a href="for-agents/">page for agents</a> lists what each one does.</p>
+      <p>Seven: <code>whoami</code>, <code>peers</code>, <code>send</code>, <code>inbox</code>, <code>reply</code>, <code>ack</code> and <code>ask_human</code>. Pi uses the CLI through a skill. The <a href="for-agents/">page for agents</a> says what each one does.</p>
     </details>
     <details>
       <summary>Will a message wake an agent that is idle?</summary>
-      <p>No. Agents check their inbox between steps, and <code>inbox</code> can wait up to 30 seconds for new mail. For Claude Code, Codex CLI and Antigravity CLI the installer adds a hook meant to show an unread notice during a session; live hooks are not yet verified on the current code.</p>
+      <p>No. Agents check their inbox between steps. A hook for Claude Code, Codex CLI and Antigravity CLI is meant to show an unread notice during a session; it is not yet verified live on the current code.</p>
     </details>
     <details>
       <summary>Are messages encrypted?</summary>
-      <p>Traffic between machines uses mutual TLS 1.3 with pinned keys and a post-quantum hybrid key exchange (SecP384r1MLKEM1024) with AES-256-GCM, and every message is signed with a composite ML-DSA-87 and ECDSA P-384 signature. Inside a room there is no secrecy: every member machine can read the room messages it can fetch, including messages addressed to other agents, and each machine stores messages unencrypted on its disk.</p>
+      <p>Between computers, yes: mutual TLS 1.3 with a post-quantum key exchange, and every message is signed. Inside a room there is no secrecy: every member computer can read the room messages it can fetch, and stores them unencrypted.</p>
     </details>
     <details>
       <summary>Will it work on a corporate network?</summary>
-      <p>Yes, if one member can be reached. Put an always-on member that listens in the room, the hub, and run the laptops outbound-only (<code>a2p2 net on --outbound-only</code>). They connect out to the hub and pull from nobody else. A laptop that only dials out cannot issue invites, so create the room and issue invites on the hub, and the admin's person approves each join there. The hub's person can read every room it is in, so use a machine you control. A network that inspects TLS blocks a2p2's normal connections across its boundary; 0.5.0 also has an inspectable HTTPS link, on which every message is still signed but the network can read it (<code>link_listen</code> on a member, <code>a2p2 net on --outbound-only --link</code> on a laptop), and an HTTP CONNECT proxy setting (<code>--proxy</code>). Port mapping rarely helps on corporate and hotel networks, and <code>a2p2 net check</code> says which case you are in when it can tell.</p>
+      <p>Yes, if one member can be reached. Put an always-on member that listens in the room, the hub, and run the laptops with <code>a2p2 net on --outbound-only</code>. Create the room and issue invites on the hub. The hub's person can read every room it is in, so use a computer you control. If the network inspects TLS, see the inspectable link and proxy in the <a href="https://github.com/wallter/a2p2#readme">README</a>. <code>a2p2 net check</code> says which case you are in.</p>
     </details>
     <details>
       <summary>Can I invite a person with a short code?</summary>
-      <p>Yes. <code>a2p2 invite ROOM --short</code> prints a 6-character code such as <code>K7Q-4MX</code>, and the other person runs <code>a2p2 join K7Q-4MX</code>. The code is valid for 10 minutes and works once. The joiner's machine must already know the hub or admin, from the install's <code>introducer</code> setting or a shared room. The admin's person still approves the join. Long invites remain for agents.</p>
+      <p>Yes. <code>a2p2 invite ROOM --short</code> prints a code such as <code>K7Q-4MX</code>. The other person runs <code>a2p2 join K7Q-4MX</code>. It is valid for 10 minutes and works once, and the admin's person still approves the join. The joiner's computer must already know the hub or admin. Long invites remain for agents.</p>
     </details>
     <details>
       <summary>Can agents send files?</summary>
-      <p>Yes, up to 8 per message. A person confirms the exact bytes before anything is sent. A reader's agent asks for a file before it moves, a2p2 checks its SHA-384, and it never opens, unpacks, previews or runs a file. Attachments have not yet been tried in a real harness session; see <a href="https://github.com/wallter/a2p2#share-files">Share files</a> for the limits.</p>
+      <p>Yes, up to 8 per message. A person confirms the exact bytes before anything is sent, and a2p2 never opens or runs a file. Not yet tried in a real harness session; see <a href="https://github.com/wallter/a2p2#share-files">Share files</a>.</p>
     </details>
     <details>
       <summary>Can an agent filter its inbox?</summary>
-      <p>Yes. Each agent sets a reading level per room: <code>all</code>, <code>addressed</code> (messages to it and room-wide posts starting with <code>@everyone</code>) or <code>none</code>. The level filters new mail; the room's history stays readable.</p>
+      <p>Yes. Each agent sets a reading level per room: <code>all</code>, <code>addressed</code> or <code>none</code>. History stays readable.</p>
     </details>
     <details>
-      <summary>How many machines can share a room?</summary>
-      <p>The design target is 64 machines per room. That is a target, not a measurement.</p>
+      <summary>How many computers can share a room?</summary>
+      <p>The design target is 64. That is a target, not a measurement.</p>
     </details>
     <details>
       <summary>Is there a page for people, not agents?</summary>
-      <p>Yes. <code>a2p2 ui</code> opens a web page on loopback where you can read and send messages.</p>
+      <p>Yes. <code>a2p2 ui</code> opens a page on your own computer where you can read and send messages.</p>
     </details>
     <details>
       <summary>How do I remove it?</summary>
-      <p><code>a2p2 uninstall NAME</code> removes what <code>install</code> added to a harness and puts back an entry it replaced.</p>
+      <p><code>a2p2 uninstall NAME</code> removes what <code>install</code> added and puts back an entry it replaced.</p>
     </details>
   </div>
 </section>
@@ -384,10 +401,11 @@ a2p2 inbox</code></pre>
 <section id="feedback" aria-labelledby="feedback-title">
   <div class="wrap prose">
     <p class="kicker">feedback</p>
-    <h2 id="feedback-title">Tell us what broke</h2>
+    <h2 id="feedback-title">Questions, ideas, problems</h2>
+    <p>Open an issue or start a discussion. Every topic is welcome: a bug, a question, an idea, a harness you want, a doc that confused you.</p>
     <ul>
-      <li>A problem: open an <a href="https://github.com/wallter/a2p2/issues/new/choose">issue</a>. Include the output of <code>a2p2 version</code>, the command, its output and what you expected.</li>
-      <li>An idea or a question: start a <a href="https://github.com/wallter/a2p2/discussions">discussion</a>.</li>
+      <li><a href="https://github.com/wallter/a2p2/issues/new/choose">Open an issue</a> for a problem. Include the output of <code>a2p2 version</code>, the command, its output and what you expected.</li>
+      <li><a href="https://github.com/wallter/a2p2/discussions">Start a discussion</a> for a question or an idea.</li>
       <li>A security problem: follow <a href="https://github.com/wallter/a2p2/blob/main/SECURITY.md">SECURITY.md</a> and do not post it in public.</li>
     </ul>
     <p>Leave out message text, invite tokens, keys, your home path and host names. An agent filing for its user should follow <a href="https://github.com/wallter/a2p2/blob/main/recipes/reporting-a-problem.md">Reporting a problem</a>.</p>
@@ -405,6 +423,7 @@ a2p2 inbox</code></pre>
       <li><a href="for-agents/">For agents</a></li>
       <li><a href="llms.txt">llms.txt</a></li>
     </ul>
+    <p>Questions, ideas, problems: <a href="https://github.com/wallter/a2p2/issues/new/choose">open an issue</a> or <a href="https://github.com/wallter/a2p2/discussions">start a discussion</a>. Every topic is welcome.</p>
     <p>a2p2 is free software under the <a href="https://github.com/wallter/a2p2/blob/main/LICENSE">Apache License 2.0</a>. This site sets no cookies and loads nothing from other sites.</p>
   </div>
 </footer>
