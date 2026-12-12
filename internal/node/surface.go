@@ -271,7 +271,7 @@ func taggedLabel(name string, r store.LogRoom) bool {
 // roomOf finds the room holding record id (a message, or the record a
 // notice's key names).
 func (s *Surface) roomOf(ctx context.Context, id string) (string, error) {
-	id = strings.TrimPrefix(id, "x:")
+	_, id = cutNotice(id)
 	rooms, err := s.m.st.LogRooms(ctx)
 	if err != nil {
 		return "", err
@@ -1722,7 +1722,7 @@ func (s *Surface) Thread(ctx context.Context, agent, id, after string) ([]Entry,
 		return nil, err
 	}
 	if after != "" {
-		after = strings.TrimPrefix(after, "x:")
+		_, after = cutNotice(after)
 		i := slices.IndexFunc(es, func(e Entry) bool { return e.ID == after })
 		if i < 0 {
 			return nil, codedErr(ErrorNotFound, "message %s is not in this thread here: give the id of a message the thread view showed", after)
@@ -1867,7 +1867,8 @@ func historyLimit(limit int) (int, error) {
 
 // placeOf is the message a page's before names, held in room.
 func placeOf(v *roomView, room, before, what string) (store.Held, error) {
-	h, ok, err := v.rd.Record(room, strings.TrimPrefix(before, "x:"))
+	_, id := cutNotice(before)
+	h, ok, err := v.rd.Record(room, id)
 	if err != nil {
 		return store.Held{}, err
 	}
