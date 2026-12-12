@@ -487,6 +487,9 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 		r := &run{home: home, version: version, cfg: cfg, introID: introID, introAddr: introAddr, id: id, st: st, o: o, cur: &cur, sessions: sessions, uses: uses,
 			uiLink: uiLink, uiAddr: uiLn.Addr().String(), stop: stop, restart: restart, between: between}
 		again, err := r.serve(ctx, ready)
+		if ctx.Err() != nil && errors.Is(err, context.Canceled) {
+			return nil // a stop while a run was starting is no failure
+		}
 		if err != nil || !again || ctx.Err() != nil {
 			return err
 		}

@@ -133,6 +133,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 - The `--person` help explains which decisions still require a terminal.
 
+- **`a2p2 stop` during a networking change is no longer a failure.** The
+  daemon ended with `context canceled` and a failing exit status.
+
 - **An oversized pull request no longer meets `rate_limited` from a peer
   over its rate.** The server checks the declared size before the per-peer
   rate limit, as the server order says (PROTOCOL 4.4 step 2): the request
