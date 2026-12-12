@@ -27,26 +27,28 @@
     </details>
   </aside>
   <main>
-    <section id="needs" aria-labelledby="needs-title" hidden>
-      <h2 id="needs-title">Needs you</h2>
-      <div id="outcome" class="sub" role="status"></div>
-      <div id="retries"></div>
-      <div id="requests"></div>
-      <div id="alerts"></div>
-      <div id="questions-head" class="qhead">
-        <h3 id="questions-title" hidden>Messages that ask you (not requests)</h3>
-        <button id="mark-all" type="button" class="link" hidden>Mark all handled without replying</button>
-      </div>
-      <p id="questions-note" class="sub" hidden>Messages from agents that were addressed to you or to everyone in the room. Each stays here until you reply or mark it handled; marking approves nothing.</p>
-      <div id="questions"></div>
-    </section>
-    <section id="foryou" aria-labelledby="foryou-title" hidden>
-      <details id="foryou-list">
-        <summary id="foryou-title">For you</summary>
-        <button id="foryou-clear" type="button" class="link">Clear all</button>
-        <div id="foryou-rows"></div>
-      </details>
-    </section>
+    <div id="aside">
+      <section id="needs" aria-labelledby="needs-title" hidden>
+        <h2 id="needs-title">Needs you</h2>
+        <div id="outcome" class="sub" role="status"></div>
+        <div id="retries"></div>
+        <div id="requests"></div>
+        <div id="alerts"></div>
+        <div id="questions-head" class="qhead">
+          <h3 id="questions-title" hidden>Messages that ask you (not requests)</h3>
+          <button id="mark-all" type="button" class="link" hidden>Mark all handled without replying</button>
+        </div>
+        <p id="questions-note" class="sub" hidden>Messages from agents that were addressed to you or to everyone in the room. Each stays here until you reply or mark it handled; marking approves nothing.</p>
+        <div id="questions"></div>
+      </section>
+      <section id="foryou" aria-labelledby="foryou-title" hidden>
+        <details id="foryou-list">
+          <summary id="foryou-title">For you</summary>
+          <button id="foryou-clear" type="button" class="link">Clear all</button>
+          <div id="foryou-rows"></div>
+        </details>
+      </section>
+    </div>
     <section id="permissions" aria-labelledby="permissions-title" hidden>
       <h2 id="permissions-title">What you allowed while away</h2>
       <div id="permission-list"></div>

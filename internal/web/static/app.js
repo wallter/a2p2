@@ -608,11 +608,11 @@ function renderNeeds() {
 // and the room, and whether it was asked of everyone in the room.
 // A message addressed only to other agents is not the person's to answer
 // and is never among the questions (node.Surface.Questions).
-function askedBy(m) {
-  const whom = (m.to || []).includes(S.st.human) ? ", asked of you" : ", asked of everyone in the room";
+const askedBy = (m) => [...sentBy(m), (m.to || []).includes(S.st.human) ? ", asked of you" : ", asked of everyone in the room"];
+function sentBy(m) {
   const marks = authorMarks(m);
   return [iso(escapeDisplay(m.from)), marks.length ? " (" + marks.join(", ") + ")" : "", " on ",
-    iso(machineName(m.from_node, m.room)), " in ", ...roomNode(m.room), whom];
+    iso(machineName(m.from_node, m.room)), " in ", ...roomNode(m.room)];
 }
 const ASK_NOTE = "A message, not a request: a choice sends that text as your reply, and approves nothing.";
 const HIDDEN_CHOICE = "This choice holds characters that do not show, that change how text reads, or blanks that " +
@@ -809,7 +809,7 @@ function renderForYou() {
     const row = el("div", "frow");
     row.dataset.key = m.key;
     row.dataset.version = m.version;
-    row.append(el("div", "sub", ...askedBy(m)),
+    row.append(el("div", "sub", ...sentBy(m)),
       el("div", "row", el("span", "ftext", escapeDisplay(m.text || "")),
         btn("Show", "link", () => { openRoom(m.room); openThread(m.thread || m.id); }),
         btn("Clear", "link", () => clearReply(m))));

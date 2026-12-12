@@ -163,7 +163,7 @@ func TestAReplyToThePersonIsDrawnUnderForYouAndNotAsAQuestionCard(t *testing.T) 
 	if n.SectionHidden || n.Open || n.Title != "For you (2)" || n.Rows != 2 {
 		t.Fatalf("the For you section: %+v", n)
 	}
-	if !strings.Contains(n.Texts[0], "everything is in order") || !strings.Contains(n.Texts[0], "asked of you") {
+	if !strings.Contains(n.Texts[0], "everything is in order") || strings.Contains(n.Texts[0], "asked of") {
 		t.Errorf("the first row, newest first, with who and where: %q", n.Texts[0])
 	}
 	if !strings.Contains(n.Texts[1], "all done, ready <b>now</b>") {

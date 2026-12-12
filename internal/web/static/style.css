@@ -53,8 +53,8 @@ code { background: var(--bg); padding: .1rem .3rem; border-radius: .2rem; }
 #connection, .notice { padding: .65rem 1rem; background: var(--tint); color: var(--warn); }
 #authfail { margin: 3rem auto; padding: 1.5rem; max-width: 36rem; background: var(--panel); }
 #authfail p { margin-top: .75rem; }
-#app, main, #conversation, #side, #needs, #stream { min-width: 0; }
-#side, #needs, #permissions, #compose, dialog { background: var(--panel); }
+#app, main, #conversation, #side, #aside, #needs, #stream { min-width: 0; }
+#side, #needs, #foryou, #permissions, #compose, dialog { background: var(--panel); }
 #side { padding: 1rem; }
 #rooms-title, #node h2, #roomfiles h2 {
   margin: 1.25rem 0 .45rem;
@@ -203,7 +203,11 @@ dialog td, dialog th { text-align: left; border-bottom: 1px solid var(--line); p
   #side { border-right: 1px solid var(--line); overflow-y: auto; }
   main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
   #conversation { grid-area: 2 / 1; min-height: 0; }
-  #needs { grid-area: 2 / 2; width: clamp(20rem, 29vw, 29rem); border: 0; border-left: 1px solid var(--line); overflow-y: auto; }
+  /* What is for the person, in one column that is gone when it is empty. */
+  #aside { grid-area: 2 / 2; min-height: 0; overflow-y: auto; }
+  #aside:has(> section:not([hidden])) { border-left: 1px solid var(--line); background: var(--panel); }
+  #aside > section { width: clamp(20rem, 29vw, 29rem); border: 0; }
+  #needs:not([hidden]) + #foryou { border-top: 1px solid var(--line); }
   #stream { flex: 1; min-height: 0; }
 }
 .meta .actions { margin-left: auto; display: inline-flex; gap: .5rem; white-space: nowrap; }
