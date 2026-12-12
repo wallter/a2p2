@@ -1057,7 +1057,7 @@ func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 	if err == nil && !sent.Already {
 		sent.ToOmitted = omitted
 		sent.NotRegistered = s.unregisteredHere(ctx, sent.To)
-		sent.Quiet = s.quietMachines(ctx, sent.To)
+		sent.Quiet = s.quietMachines(ctx, sent.Room, sent.To)
 	}
 	return s.labelled(ctx, sent, err)
 }
@@ -1087,24 +1087,35 @@ func (s *Surface) unregisteredHere(ctx context.Context, to []core.Addressee) []c
 }
 
 // quietMachines returns the machines of the addressees in to, other than
-// this one, not heard from for QuietAfter, each once in the order of to
-// (D96). Like unregisteredHere it never fails a committed send.
-func (s *Surface) quietMachines(ctx context.Context, to []core.Addressee) []QuietMachine {
+// this one and members of room now, not heard from for QuietAfter, each
+// once in the order of to (D96). A machine no longer a member is left
+// out: the message does not wait for it. Like unregisteredHere it never
+// fails a committed send.
+func (s *Surface) quietMachines(ctx context.Context, room string, to []core.Addressee) []QuietMachine {
+	var nodes []string
+	for _, a := range to {
+		if a.Node != s.m.ID && !slices.Contains(nodes, a.Node) {
+			nodes = append(nodes, a.Node)
+		}
+	}
+	if len(nodes) == 0 {
+		return nil
+	}
+	st, err := s.r.State(room)
+	if err != nil {
+		return nil
+	}
+	nodes = slices.DeleteFunc(nodes, func(n string) bool { return !slices.Contains(st.Members, n) })
 	var out []QuietMachine
 	now := s.m.now()
 	_ = s.m.st.View(ctx, func(rd *store.Reader) error {
-		heard, err := rd.LastHeard()
+		heard, err := rd.LastHeard(nodes...)
 		if err != nil {
 			return err
 		}
-		seen := map[string]bool{s.m.ID: true}
-		for _, a := range to {
-			if seen[a.Node] {
-				continue
-			}
-			seen[a.Node] = true
-			if at := heard[a.Node]; now.Sub(at) > QuietAfter {
-				out = append(out, QuietMachine{Node: a.Node, LastHeard: at})
+		for _, n := range nodes {
+			if at := heard[n]; now.Sub(at) > QuietAfter {
+				out = append(out, QuietMachine{Node: n, LastHeard: at})
 			}
 		}
 		return nil

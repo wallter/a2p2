@@ -29,6 +29,6 @@ func QuietText(ms []QuietMachine) string {
 	if n := len(ms) - maxQuietNamed; n > 0 {
 		who += fmt.Sprintf(" and %d more", n)
 	}
-	return fmt.Sprintf("Not heard from for over %d minutes, perhaps asleep or offline, so an answer may take long; the message waits: %s",
+	return fmt.Sprintf("This machine has had no direct contact for over %d minutes with: %s. Perhaps asleep or offline, so an answer may take long; the message is saved and waits",
 		int(node.QuietAfter/time.Minute), who)
 }

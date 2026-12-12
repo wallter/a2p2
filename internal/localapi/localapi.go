@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -1273,7 +1274,12 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			out.NotRegistered = s.AgentIDs(ctx, m.NotRegistered)
 		}
 		for _, q := range m.Quiet {
-			_, id, _ := strings.Cut(s.AgentIDs(ctx, []core.Addressee{{Agent: node.HumanLabel, Node: q.Node}})[0], "@")
+			// the machine's id as out.To has it
+			i := slices.IndexFunc(m.To, func(a core.Addressee) bool { return a.Node == q.Node })
+			if i < 0 || i >= len(out.To) {
+				continue
+			}
+			_, id, _ := strings.Cut(out.To[i], "@")
 			out.Quiet = append(out.Quiet, QuietMachine{Machine: id, LastHeard: Time(q.LastHeard)})
 		}
 		return out, nil

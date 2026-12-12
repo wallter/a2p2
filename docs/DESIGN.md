@@ -814,7 +814,8 @@ background, for at most half a second, so a read never waits for the
 database's write lock, and a write that fails is tried again by the next
 call. An agent's id may be written with the short or the full machine key.
 The `peers` tool lists each local agent's `last_active` in `local_agents`
-(the 25 most recently registered), and the CLI `status` and the local API's
+(those that registered in the last 7 days, the 25 most recent of them;
+`local_agents_omitted` counts the rest, D96), and the CLI `status` and the local API's
 `status` show it too; a label that registered long ago and is not active
 may be dead, which `last_seen` alone could not say. The unread hook sends
 `A2P2_NAME` so that sessions sharing a harness and a directory are told

@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -107,10 +108,18 @@ func (rd *Reader) Observed(room, peer string) ([]Observation, error) {
 }
 
 // LastHeard is when each peer last showed this machine what it holds, over
-// every room; a peer never observed is absent. A waiting pull that ends
-// with nothing new counts, so a peer that is up and idle stays recent.
-func (rd *Reader) LastHeard() (map[string]time.Time, error) {
-	rows, err := rd.tx.Query(`SELECT peer, MAX(at) FROM observed GROUP BY peer`)
+// every room, for the peers named, or for all without names; a peer never
+// observed is absent. A waiting pull that ends with nothing new counts, so
+// a peer that is up and idle stays recent.
+func (rd *Reader) LastHeard(peers ...string) (map[string]time.Time, error) {
+	q, args := `SELECT peer, MAX(at) FROM observed`, make([]any, len(peers))
+	if len(peers) > 0 {
+		q += ` WHERE peer IN (?` + strings.Repeat(",?", len(peers)-1) + `)`
+		for i, p := range peers {
+			args[i] = p
+		}
+	}
+	rows, err := rd.tx.Query(q+` GROUP BY peer`, args...)
 	if err != nil {
 		return nil, err
 	}

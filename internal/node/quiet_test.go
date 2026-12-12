@@ -6,6 +6,7 @@ package node
 import (
 	"context"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -123,5 +124,39 @@ func TestRecentAgentsLeavesOutFinishedWorkersAndCountsThem(t *testing.T) {
 	}
 	if all[0].ID != "old0" || all[6].ID != "me" {
 		t.Fatal("the caller's list was reordered")
+	}
+}
+
+// [D96] The time is the newest over every room: a machine heard from in
+// another room is not quiet, whatever the room of the send last saw.
+func TestAMachineHeardFromInAnotherRoomIsNotQuiet(t *testing.T) {
+	a, b, s, room, agent, clock := quietRig(t)
+	other := a.create("other")
+	a.change(other, Change{Kind: core.EntryAdd, Target: b.id, Name: "bee", History: true})
+	b.pin(other, a.lnode)
+	*clock = clock.Add(3 * QuietAfter)
+	b.mustPull(other, a, PullOpts{})
+	sent, err := s.Send(context.Background(), SendInput{Agent: agent, Room: room, Text: "brief", To: []string{"w1@" + short(a.id)}})
+	if err != nil || len(sent.Quiet) != 0 {
+		t.Fatalf("quiet %+v %v", sent.Quiet, err)
+	}
+}
+
+// [D96] A machine that is no longer a member is not said to be quiet: the
+// message does not wait for it.
+func TestAMachineRemovedFromTheRoomIsNotCalledQuiet(t *testing.T) {
+	other, _, s, room, _ := sharedRoom(t, "ops")
+	to := []core.Addressee{{Agent: "w1", Node: other.id}}
+	if q := s.quietMachines(context.Background(), room, to); len(q) != 1 {
+		t.Fatalf("a member never heard from: %+v", q)
+	}
+	st, err := s.r.State(room)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Members = slices.DeleteFunc(slices.Clone(st.Members), func(n string) bool { return n == other.id })
+	s.r.setState(room, &st)
+	if q := s.quietMachines(context.Background(), room, to); len(q) != 0 {
+		t.Fatalf("a removed machine: %+v", q)
 	}
 }

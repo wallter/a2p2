@@ -1460,6 +1460,10 @@ what this machine knew: `peers` had the time, `send` did not.
   each is heard from within the hour; a retry backs off to 5 minutes at
   most. A shorter limit would call members of larger rooms quiet. It is a
   documented constant, not a config key: nobody has asked to tune it.
+- **Members only, and direct contact only.** A machine removed from the
+  room is not named, since the message does not wait for it. The sentence
+  says this machine had no direct contact: two machines that only dial out
+  can be in touch through a hub and never hear from each other.
 - **No oracle.** Only members' machines can be addressed, and what is said
   of them is what `peers` already shows a local agent.
 
@@ -1481,7 +1485,7 @@ active; the finished ones still fill the list.
 
 No wire, schema, tool definition or CLI flag changes. The largest `send`
 result, with 32 addressees on 32 quiet machines, all with full keys, is
-9,134 bytes (`TestTheLargestSendResultWithTheNotRegisteredNoteStaysSmall`).
+9,240 bytes (`TestTheLargestSendResultWithTheNotRegisteredNoteStaysSmall`).
 
 **Revisit if** quiet machines are named that are up (a room over 60
 machines, or a longer waiting pull), or a lead needs to find a worker idle
