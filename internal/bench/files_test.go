@@ -98,9 +98,8 @@ func newSlowLink(t testing.TB, addr, target string, rate int64) *slowLink {
 }
 
 // sendFile has agent on p send one file of size random bytes to room,
-// approved as the person does; it returns the hash and how long the
-// staging and the approval took.
-func (p *proc) sendFile(agent, room string, size int64) (sha string, staged, approved time.Duration) {
+// and returns the hash and how long the send took.
+func (p *proc) sendFile(agent, room string, size int64) (sha string, took time.Duration) {
 	p.t.Helper()
 	path := filepath.Join(p.t.TempDir(), fmt.Sprintf("data-%d.bin", size))
 	f, err := os.Create(path)
@@ -114,16 +113,10 @@ func (p *proc) sendFile(agent, room string, size int64) (sha string, staged, app
 	f.Close()
 	start := time.Now()
 	w := call[localapi.SendFilesResp](p.t, p.c, "send", localapi.SendReq{Agent: agent, Room: room, Text: "a file", Files: []string{path}})
-	staged = time.Since(start)
-	for _, q := range call[localapi.RequestsResp](p.t, p.c, "requests", localapi.Empty{}).Requests {
-		if q.ID == w.Request {
-			start = time.Now()
-			call[localapi.ConfirmResp](p.t, p.c, "confirm", localapi.ConfirmReq{ID: q.ID, Text: q.Text, Approve: true, Terms: q.Terms})
-			return hex.EncodeToString(h.Sum(nil)), staged, time.Since(start)
-		}
+	if w.State != node.RequestSent {
+		p.t.Fatalf("send = %+v", w)
 	}
-	p.t.Fatal("no request")
-	return "", 0, 0
+	return hex.EncodeToString(h.Sum(nil)), time.Since(start)
 }
 
 // shown waits until agent was shown a message listing sha.
@@ -169,7 +162,7 @@ func TestM10Files(t *testing.T) {
 			room := call[localapi.Room](t, a.c, "room/create", localapi.RoomReq{Room: "bench"}).ID
 			join(t, a, b, room)
 			ann, bea := a.agent("ann"), b.agent("bea")
-			sha, staged, approved := a.sendFile(ann, room, c.size)
+			sha, took := a.sendFile(ann, room, c.size)
 			b.shown(bea, room, sha)
 			before, start, l := link.moved.Load(), time.Now(), &lat{}
 			var r localapi.FetchResp
@@ -189,8 +182,8 @@ func TestM10Files(t *testing.T) {
 			}
 			d := time.Since(start)
 			result(t, "M10 fetch", c.name, l, 0, "")
-			note("%s: %s after %d calls in %.2f s, %.0f MB/s; the link carried %.2f times the file; staging %.2f s, approval %.2f s", c.name, r.State, n,
-				d.Seconds(), float64(c.size)/1e6/d.Seconds(), float64(link.moved.Load()-before)/float64(c.size), staged.Seconds(), approved.Seconds())
+			note("%s: %s after %d calls in %.2f s, %.0f MB/s; the link carried %.2f times the file; sending %.2f s", c.name, r.State, n,
+				d.Seconds(), float64(c.size)/1e6/d.Seconds(), float64(link.moved.Load()-before)/float64(c.size), took.Seconds())
 		})
 	}
 }

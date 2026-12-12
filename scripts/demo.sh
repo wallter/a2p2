@@ -266,15 +266,12 @@ poll alpha 'handled report' 40 trace "$MID" && ! printf '%s\n' "$OUT" | grep -q 
 emit "$OUT"
 
 if [ "$withfile" = 1 ]; then
-  step "10. A file from alpha to beta (a person confirms the bytes on alpha)"
+  step "10. A file from alpha to beta (agents send files as they send messages)"
   HF=$(mktemp -d "$TMPBASE/a2p2demo.XXXXXX") || die "mktemp"
   printf 'demo file\nline two\n' > "$HF/note.txt"
   SENT=$(cat "$HF/note.txt")
   do_ alpha 3 send --as planner --room design-review --file "$HF/note.txt" "A small file"
-  FQID=$(printf '%s\n' "$OUT" | sed -n 's/^request \(q_[0-9a-f]*\) waiting.*/\1/p' | head -n 1)
-  [ -n "$FQID" ] || die "no request for the file"
-  do_pty alpha 12 confirm "$FQID"
-  FMID=$(printf '%s\n' "$OUT" | sed -n 's/^.*approved (\([0-9a-f]\{64\}\)).*/\1/p' | head -n 1)
+  FMID=$(printf '%s\n' "$OUT" | sed -n 's/^\([0-9a-f]\{12,64\}\)$/\1/p' | head -n 1)
   [ -n "$FMID" ] || die "no message id for the file"
   # The message can arrive before its file list does, and a plain inbox would
   # mark it seen without the list; --peek leaves it unread until it is whole.

@@ -115,6 +115,7 @@ archive.
 | D99 | One background command waits for hours, and its end wakes the agent | 2026-12-12 | current | [here](#d99) |
 | D100 | A service's daemon waits for one that runs already and takes over | 2026-12-12 | current | [here](#d100) |
 | D101 | Replies to the person are listed apart from what needs them | 2026-12-12 | current | [here](#d101) |
+| D102 | Agents send files as they send messages; only a secret asks | 2026-12-12 | current | [here](#d102) |
 
 Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
 
@@ -1734,3 +1735,38 @@ answer and a question could wait behind replies.
 **Not done.** No new field in the signed format: the rule reads entries the
 format already has. An agent asking within a reply (no choices) is listed
 under "For you", not "Needs you"; it can use `ask_human`.
+
+<a id="d102"></a>
+
+## D102. Agents send files as they send messages; only a secret asks (2026-12-12)
+
+Every file an agent sent waited for the person to confirm it. In a day of
+two computers working together that stopped the work each time, and the person
+approved every one. A permission with an end date, a number of sends and a
+size was built first and dropped before any release: it was one more thing to
+run at a terminal, and its limits protected nothing. An agent can paste a
+file's contents as text with nobody asked, and only computers the person let
+in are in the room.
+
+- **The rule.** A send with files goes out at once. It waits for the person
+  when they want to be asked first in that room, or when a file looks as if it
+  held a secret: `.ssh`, `.aws` and their like, `.env`, `*.key`, or a private
+  key in its first 4 KiB. The list is short and fixed in code.
+- **The setting** is per room and off: a box on the page, or `a2p2 room files
+  ROOM ask` and `send` at a terminal. No agent tool reaches it. It adds a
+  column to `room_files` (migration 23).
+- **The same path.** Such a send is staged, recorded as a request and approved
+  through the code a person's approval uses, so every check stays. Whatever
+  would refuse it there leaves it waiting.
+- **What went out alone** is listed on the page, "Done while you were away",
+  until the person has seen it. The list also drops a setup permission (D98)
+  once it was seen; it comes back when something new happens under it.
+
+Migration 22 is what the dropped permission left in two homes; nothing reads
+its columns.
+
+**Not done.** No limit on how many or how large beyond those all files have.
+No setting for the whole computer.
+
+**Revisit if** people share rooms with computers they do not run themselves:
+then asking first may be the better default for such a room.

@@ -574,7 +574,7 @@ type sendIn struct {
 	ReplyTo    string   `json:"reply_to,omitempty" jsonschema:"message id; defaults to its room and author"`
 	AskHandled bool     `json:"ask_handled,omitempty" jsonschema:"room-wide: ask for handled reports"`
 	Replaces   string   `json:"replaces,omitempty" jsonschema:"your message id; empty text withdraws"`
-	Files      []string `json:"files,omitempty" jsonschema:"local paths; a person confirms"`
+	Files      []string `json:"files,omitempty" jsonschema:"local paths"`
 }
 
 func (sh *shim) post(ctx context.Context, req localapi.SendReq) (localapi.SendResp, error) {
@@ -715,7 +715,8 @@ const (
 	noteComing   = "Asked of its author, who sends it when it next connects: fetch again later."
 )
 
-// sendFiles is send with files: a request waits for this machine's person.
+// sendFiles is send with files: sent, or a request that waits for this
+// machine's person (D102).
 func (sh *shim) sendFiles(ctx context.Context, req localapi.SendReq, files []string) (string, error) {
 	req.Files = files
 	var w localapi.SendFilesResp
@@ -728,9 +729,13 @@ func (sh *shim) sendFiles(ctx context.Context, req localapi.SendReq, files []str
 	}
 	// Only the request and its state: no size or hash of what was staged.
 	type out struct {
-		Request string `json:"request"`
+		Request string `json:"request,omitempty"`
 		State   string `json:"state"`
-		Note    string `json:"note"`
+		Message string `json:"message,omitempty"`
+		Note    string `json:"note,omitempty"`
+	}
+	if w.State == node.RequestSent {
+		return jsonOut(out{State: w.State, Message: w.Message})
 	}
 	return jsonOut(out{Request: w.Request, State: w.State, Note: noteConfirm})
 }

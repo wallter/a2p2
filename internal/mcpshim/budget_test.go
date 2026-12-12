@@ -593,6 +593,7 @@ func TestMoreCountsEveryEntryTheReadLeavesUnread(t *testing.T) {
 	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	askFirst(t, c, "local")
 	for i := 0; i < 2; i++ {
 		var w struct {
 			Request string `json:"request"`
@@ -720,6 +721,7 @@ func TestEntriesWithEveryMarkFitMaxBytesToTheByte(t *testing.T) {
 	if _, isErr := call(t, d, "send", map[string]any{"replaces": other, "text": "dave's edit"}); isErr {
 		t.Log("an edit by another agent of the machine is refused: changed_by is not covered")
 	}
+	askFirst(t, c, "local")
 	var w struct {
 		Request string `json:"request"`
 	}

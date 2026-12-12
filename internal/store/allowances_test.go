@@ -15,7 +15,7 @@ import (
 var backToSchema20 = []string{`DROP TABLE allowances`, `DROP INDEX room_invites_allowance`, `DROP INDEX joins_allowance`,
 	`ALTER TABLE room_invites DROP COLUMN allowance`, `ALTER TABLE room_invites DROP COLUMN allowed_by`,
 	`ALTER TABLE requests DROP COLUMN allowance`, `ALTER TABLE requests DROP COLUMN allowed_by`,
-	`ALTER TABLE joins DROP COLUMN allowance`, `PRAGMA user_version = 20`}
+	`ALTER TABLE joins DROP COLUMN allowance`, `ALTER TABLE room_files DROP COLUMN ask`, `PRAGMA user_version = 20`}
 
 var errRule = errors.New("the rule says no")
 

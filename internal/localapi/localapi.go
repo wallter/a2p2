@@ -78,12 +78,13 @@ type (
 		// another request it is refused. Not taken with files.
 		ClientRef string `json:"client_ref,omitempty"`
 	}
-	// SendFilesResp is the answer to a send with files: only the request
-	// a person decides and its state, waiting. No size or hash of what
-	// was staged is told to the agent that asked (the person sees them).
+	// SendFilesResp is the answer to a send with files: state sent with the
+	// message's id, or waiting for the person to decide the request (D102).
+	// No size or hash of what was staged is told to the agent that asked.
 	SendFilesResp struct {
 		Request string `json:"request"`
 		State   string `json:"state"`
+		Message string `json:"message,omitempty"`
 	}
 	// FileInfo is one file of a send or a message.
 	FileInfo struct {
@@ -128,6 +129,7 @@ type (
 	RoomFilesReq struct {
 		Room string `json:"room"`
 		Mode string `json:"mode,omitempty"`
+		Ask  *bool  `json:"ask,omitempty"` // ask the person before agents here send files into the room (D102)
 	}
 	// RoomFiles: held is the bytes the room's files take here (held,
 	// partial, staged, copied and reserved), budget the room's limit.
@@ -136,6 +138,9 @@ type (
 		Mode   string `json:"mode"`
 		Held   int64  `json:"held"`
 		Budget int64  `json:"budget"`
+		// Ask: the person is asked before agents here send files into the
+		// room; else only about a file that looks like a secret (D102).
+		Ask bool `json:"ask"`
 	}
 	// FilesUsage is what files take on this machine, and its limit;
 	// unknown counts files under blobs/ with a name a2p2 does not
@@ -1050,12 +1055,12 @@ func FetchOf(r node.FetchResult) FetchResp {
 
 // RoomFilesOf renders a room's files setting.
 func RoomFilesOf(v node.RoomFilesView) RoomFiles {
-	return RoomFiles{Room: v.Room, Mode: v.Mode, Held: v.Held, Budget: v.Budget}
+	return RoomFiles{Room: v.Room, Mode: v.Mode, Held: v.Held, Budget: v.Budget, Ask: v.Ask}
 }
 
 // SendFilesOf renders the answer to a send with files.
 func SendFilesOf(r node.FileSent) SendFilesResp {
-	return SendFilesResp{Request: r.Request, State: r.State}
+	return SendFilesResp{Request: r.Request, State: r.State, Message: r.Message}
 }
 
 // roomLevelsOf is ls as the API gives them; nil for none.
@@ -1302,6 +1307,13 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	// room/files is a person's setting for a room's files: off, carry or
 	// keep. Like net, no agent tool or hook calls it.
 	handle(mux, "room/files", func(ctx context.Context, r RoomFilesReq) (RoomFiles, error) {
+		if r.Ask != nil {
+			if r.Mode != "" {
+				return RoomFiles{}, &node.UserError{Code: node.ErrorInvalid, Msg: "set mode or ask, not both at once"}
+			}
+			v, err := s.AskBeforeFiles(ctx, r.Room, *r.Ask)
+			return RoomFilesOf(v), err
+		}
 		v, err := s.RoomFiles(ctx, r.Room, r.Mode)
 		return RoomFilesOf(v), err
 	})

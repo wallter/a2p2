@@ -10,7 +10,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
-	"github.com/wallter/a2p2/internal/store"
 )
 
 // These run real daemons over pinned mutual TLS on loopback, with real
@@ -42,17 +41,10 @@ func sendFile(t *testing.T, m *machine, agent, room, name, data string) (string,
 		t.Fatal(err)
 	}
 	w := call[localapi.SendFilesResp](m, "send", localapi.SendReq{Agent: agent, Room: room, Text: "numbers attached", Files: []string{p}})
-	for _, q := range call[localapi.RequestsResp](m, "requests", localapi.Empty{}).Requests {
-		if q.ID == w.Request {
-			c := call[localapi.ConfirmResp](m, "confirm", localapi.ConfirmReq{ID: q.ID, Text: q.Text, Approve: true, Terms: q.Terms})
-			if c.State != store.RequestApproved || c.Effect == "" {
-				t.Fatalf("confirm = %+v", c)
-			}
-			return c.Effect, core.SHA384Hex([]byte(data))
-		}
+	if w.State != node.RequestSent {
+		t.Fatalf("send = %+v", w)
 	}
-	t.Fatalf("no request %s", w.Request)
-	return "", ""
+	return w.Message, core.SHA384Hex([]byte(data))
 }
 
 // within retries cond until it holds or d passes.

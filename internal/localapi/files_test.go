@@ -62,6 +62,9 @@ func newFilesMachine(t *testing.T) *filesMachine {
 	m.alice = call[store.Agent](t, m.c, "register", RegisterReq{Harness: "test", Label: "alice"}).ID
 	m.bob = call[store.Agent](t, m.c, "register", RegisterReq{Harness: "test", Label: "bob"}).ID
 	call[Room](t, m.c, "room/create", RoomReq{Room: "team"})
+	// these tests hold a send until its approval
+	ask := true
+	call[RoomFiles](t, m.c, "room/files", RoomFilesReq{Room: "team", Ask: &ask})
 	return m
 }
 

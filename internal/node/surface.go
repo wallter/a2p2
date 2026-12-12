@@ -595,7 +595,7 @@ func (s *Surface) decideSendShown(ctx context.Context, id string, approve bool, 
 		if err := same(); err != nil {
 			return Confirmation{}, err
 		}
-		return s.r.files.confirmSend(ctx, q, false, nil)
+		return s.r.files.confirmSend(ctx, q, sendApproval{})
 	}
 	return s.r.files.approveSend(ctx, q, terms, same)
 }

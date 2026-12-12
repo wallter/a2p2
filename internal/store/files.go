@@ -511,6 +511,29 @@ func (s *Store) SetFileMode(ctx context.Context, room, mode string, now time.Tim
 	})
 }
 
+// SetFilesAsk sets whether the person is asked before agents here send
+// files into room (D102).
+func (s *Store) SetFilesAsk(ctx context.Context, room string, ask bool, now time.Time) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if err := checkGen(tx, room, 0); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`INSERT INTO room_files (room, mode, ask, decided_at) VALUES (?,?,?,?)
+			ON CONFLICT (room) DO UPDATE SET ask = excluded.ask, decided_at = excluded.decided_at`, room, FilesCarry, ask, ms(now))
+		return err
+	})
+}
+
+// FilesAsk reports whether the person is asked before agents here send
+// files into room.
+func (rd *Reader) FilesAsk(room string) (ask bool, err error) {
+	err = rd.tx.QueryRow(`SELECT ask FROM room_files WHERE room = ?`, room).Scan(&ask)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return ask, err
+}
+
 // NoteFileObs records a peer's dated answer about sha for msg.
 func (s *Store) NoteFileObs(ctx context.Context, room, msg, sha, peer, answer string, at time.Time) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
@@ -1283,6 +1306,20 @@ func (s *Store) CheckStaged(req string, n int, sha string, size int64) error {
 	return nil
 }
 
+// StagedHead is the first bytes, at most max, of file n staged for request
+// req.
+func (s *Store) StagedHead(req string, n, max int) ([]byte, error) {
+	if !validReqID(req) {
+		return nil, ErrBadPath
+	}
+	f, err := os.Open(s.abs(stageRel(req, n)))
+	if err != nil {
+		return nil, fileErr("read", err)
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, int64(max)))
+}
+
 // CreateSendRequest stores a request to send files, with its draft and
 // terms, after its files are staged: the staging is the row's, and a
 // start removes staging no pending request names. The budget is checked
@@ -1339,6 +1376,10 @@ type SendFiles struct {
 	// Clock is read inside the transaction that publishes, for the
 	// request's expiry [B6]; nil uses the time WriteWithFiles was given.
 	Clock func() time.Time
+	// Alone is the label of the agent whose send goes out with nobody
+	// asked (D102), kept as the request's AllowedBy; "" when a person
+	// approved.
+	Alone string
 }
 
 // WriteWithFiles is Write for a send with files [F10]. Under fileMu, the
@@ -1435,8 +1476,8 @@ func (s *Store) WriteWithFiles(ctx context.Context, now time.Time, sf SendFiles,
 		if err := listTx(tx, sf.Room, msg, msha, m); err != nil {
 			return err
 		}
-		res, err := tx.Exec(`UPDATE requests SET state = ?, decided_at = ?, entries = ? WHERE id = ? AND state = ?`,
-			RequestApproved, ms(now), r.ID(), sf.Request, RequestPending)
+		res, err := tx.Exec(`UPDATE requests SET state = ?, decided_at = ?, entries = ?, allowed_by = ? WHERE id = ? AND state = ?`,
+			RequestApproved, ms(now), r.ID(), sf.Alone, sf.Request, RequestPending)
 		if err != nil {
 			return err
 		}

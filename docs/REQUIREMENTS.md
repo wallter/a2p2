@@ -232,8 +232,10 @@ there is no server.
 
 - **L1 Attachments.** A message can refer to a file by name, size and hash.
   Any member with the bytes can serve them; each agent decides whether to
-  fetch; fetched files are verified and never opened automatically. Sending
-  a local file needs a person's confirmation. Built for 0.2.0 ([DESIGN
+  fetch; fetched files are verified and never opened automatically. Agents
+  send files as they send messages; a file that looks like a secret, and
+  every file where the person wants to be asked, waits for the person's
+  confirmation (D102). Built for 0.2.0 ([DESIGN
   section 12](DESIGN.md#12-attachments)); the agent and person surfaces
   have not been tried with a real harness.
 

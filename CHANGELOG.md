@@ -8,6 +8,21 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Changed
+
+- **Agents send files as they send messages.** Nobody is asked any more,
+  also in rooms you have already. A file that looks as if it held a secret,
+  such as a key or `.env`, still waits for you. To be asked before every file
+  of a room, tick the box in the page's room panel or run `a2p2 room files
+  ROOM ask`. The page lists what went out until you have seen it. `send` with
+  `files` answers with state `sent` and the message's id (D102).
+
+### Fixed
+
+- **"I have seen this" takes the card away.** The record of a setup
+  permission stayed on the page after it was pressed while the permission was
+  open. It comes back when something new happens under it.
+
 ### Added
 
 - **An idle agent can be woken by a message.** `a2p2 inbox --wait` waits up

@@ -1679,18 +1679,16 @@ def run_hub(o, cl, log):
             text = "d %s %d file" % (sender, n)
             t_send, wall0 = now(), time.time()
             rc, res, err = cl.a2p2(sender, "send", "--json", "--as", AGENT, "--room", ROOM, "--file", inner, text)
-            qid = (res or {}).get("request")
-            ans = confirm_at(cl, sender, qid, 1, events) if rc == 0 and qid else {}
-            # The approval of a send with files names the message in effect.
-            eff = ans.get("effect") or ""
-            mid = eff if ans.get("state") == "approved" and re.fullmatch(r"[0-9a-f]{64}", eff) else None
+            ans = res or {}
+            eff = ans.get("message") or ""
+            mid = eff if rc == 0 and ans.get("state") == "sent" and re.fullmatch(r"[0-9a-f]{64}", eff) else None
             book.add("sends", {"node": sender, "kind": "d", "n": n, "text": text, "ok": bool(mid), "id": mid,
                                "err": "" if mid else (err or json.dumps(ans))[-300:], "reply_to": None, "ask": False,
                                "replaces": None, "t0": round(t_send, 2), "t1": round(now(), 2),
                                "wall0": wall0, "wall1": time.time()})
         rec["id"] = mid
         if not mid:
-            return episode("files", False, why="the send with a file was not approved: %s" % (err or ans))
+            return episode("files", False, why="the send with a file did not go out: %s" % (err or ans))
         receivers = [nm for nm in first if nm != sender]
         rec["receivers"] = receivers
 

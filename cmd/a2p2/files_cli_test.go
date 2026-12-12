@@ -200,6 +200,9 @@ func TestRoomFilesChangesTheSettingOnlyAtATerminalAfterAYes(t *testing.T) {
 // staged gets the one refusal.
 func TestSendWithAFilePrintsTheRequestAloneAndSendsAnAbsolutePath(t *testing.T) {
 	d := newDaemonForCLI(t)
+	if _, err := d.s.AskBeforeFiles(context.Background(), "team", true); err != nil {
+		t.Fatal(err)
+	}
 	dir, err := filepath.EvalSymlinks(t.TempDir()) // the daemon shows the path resolved
 	if err != nil {
 		t.Fatal(err)
@@ -227,6 +230,9 @@ func TestSendWithAFilePrintsTheRequestAloneAndSendsAnAbsolutePath(t *testing.T) 
 // carries the terms shown.
 func TestConfirmRendersAReplacementWithItsRecipientsVersionAndWholeText(t *testing.T) {
 	d := newDaemonForCLI(t)
+	if _, err := d.s.AskBeforeFiles(context.Background(), "team", true); err != nil {
+		t.Fatal(err)
+	}
 	ctx := context.Background()
 	alice, err := d.s.Register(ctx, "test", "alice", "")
 	if err != nil {

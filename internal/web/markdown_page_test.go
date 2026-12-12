@@ -157,6 +157,9 @@ func mdSetup(t *testing.T) (*env, string) {
 	if err := os.WriteFile(p, []byte("data"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := e.s.AskBeforeFiles(e.ctx, "team", true); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := e.s.SendFiles(e.ctx, node.SendInput{Agent: alice, Room: "team", Text: "**not bold** `code` # not a heading"}, []string{p}); err != nil {
 		t.Fatal(err)
 	}

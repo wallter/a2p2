@@ -14,9 +14,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -35,7 +35,8 @@ type FileSend struct {
 	Files    []string
 }
 
-// FileSendResult is what asking returns: nothing is written yet.
+// FileSendResult is what asking returns: state sent with the Message's id,
+// or waiting for the person (D102).
 type FileSendResult struct {
 	Request  string            `json:"request"`
 	State    string            `json:"state"`
@@ -43,6 +44,7 @@ type FileSendResult struct {
 	To       []core.Addressee  `json:"to,omitempty"`
 	Replaces string            `json:"replaces,omitempty"`
 	Files    []core.FileRef    `json:"files"`
+	Message  string            `json:"message,omitempty"`
 	Draft    store.SendDraft   `json:"-"`
 	Terms    string            `json:"-"`
 	Paths    map[string]string `json:"-"`
@@ -337,6 +339,7 @@ func (f *Files) RequestSend(ctx context.Context, s FileSend) (FileSendResult, er
 	if _, err := core.EncodeManifest(draftManifest(d, strings.Repeat("00", 16))); err != nil {
 		return fail(badFile("the files break a manifest rule: " + err.Error()))
 	}
+	d.Secret = f.secretOf(id, d.Files)
 	draft, err := json.Marshal(d)
 	if err != nil {
 		return fail(err)
@@ -358,6 +361,13 @@ func (f *Files) RequestSend(ctx context.Context, s FileSend) (FileSendResult, er
 	res = FileSendResult{Request: id, State: "waiting", Room: s.Room, To: s.To, Replaces: s.Replaces, Draft: d, Terms: q.Terms}
 	for _, x := range d.Files {
 		res.Files = append(res.Files, core.FileRef{Name: x.Name, Size: x.Size, SHA384: x.SHA384, Type: x.Type})
+	}
+	// It goes out at once, as a message does (D102); whatever stands
+	// against that, the send waits for the person.
+	if msg, err := f.sendAlone(ctx, q, d); err == nil {
+		res.State, res.Message = RequestSent, msg
+	} else {
+		slog.Info("a send with files waits for the person", "request", q.ID, "why", err)
 	}
 	return res, nil
 }
@@ -396,7 +406,7 @@ func memberSet(rd *store.Reader, room string) (int, string, error) {
 			keys = append(keys, m.Node)
 		}
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 	h := sha512.New384()
 	h.Write([]byte("a2p2 members 1\n"))
 	for _, k := range keys {
@@ -467,7 +477,20 @@ func (f *Files) approveSend(ctx context.Context, q store.Request, terms string, 
 	if q.State == store.RequestPending && (terms == "" || terms != q.Terms) {
 		return Confirmation{}, errSendNeedsTerms
 	}
-	return f.confirmSend(ctx, q, true, shown)
+	return f.confirmSend(ctx, q, sendApproval{yes: true, shown: shown})
+}
+
+// sendApproval is a decision on a send with files: the person's, or the
+// one that needs nobody (sendAlone).
+type sendApproval struct {
+	yes bool
+	// shown, if set, is checked inside the transaction that publishes, and
+	// before a byte is copied: its error (errShownChanged) decides nothing.
+	shown func() error
+	// alone, if set, is the agent whose send goes out with nobody asked
+	// (D102). It can only send: what would fail or close a request a
+	// person approved leaves this one to the person (errLeftToPerson).
+	alone string
 }
 
 // errShownChanged: what the text of a send with files was built from
@@ -475,8 +498,8 @@ func (f *Files) approveSend(ctx context.Context, q store.Request, terms string, 
 // surface says RequestChangedText.
 var errShownChanged = &UserError{Msg: RequestChangedText}
 
-// confirmSend is a person's decision on a send with files.
-func (f *Files) confirmSend(ctx context.Context, q store.Request, approve bool, shown func() error) (Confirmation, error) {
+// confirmSend is the decision how on a send with files.
+func (f *Files) confirmSend(ctx context.Context, q store.Request, how sendApproval) (Confirmation, error) {
 	now := f.m.now()
 	if q.State == store.RequestFailed || q.State == store.RequestDeclined {
 		return Confirmation{ID: q.ID, State: q.State, Reason: q.Reason}, nil
@@ -485,6 +508,9 @@ func (f *Files) confirmSend(ctx context.Context, q store.Request, approve bool, 
 		return Confirmation{}, &UserError{errNotPendingText, ErrorAlreadyDone}
 	}
 	decide := func(state, reason string) (Confirmation, error) {
+		if how.alone != "" {
+			return Confirmation{}, fmt.Errorf("%w: %s", errLeftToPerson, reason)
+		}
 		if err := f.m.st.DecideSend(ctx, q.ID, state, reason, now); err != nil {
 			if errors.Is(err, store.ErrNotFound) {
 				return Confirmation{}, &UserError{errNotPendingText, ErrorAlreadyDone}
@@ -496,7 +522,7 @@ func (f *Files) confirmSend(ctx context.Context, q store.Request, approve bool, 
 		f.m.wakes.touch(q.Room)
 		return Confirmation{ID: q.ID, State: state, Reason: reason}, nil
 	}
-	if !approve {
+	if !how.yes {
 		return decide(store.RequestDeclined, "")
 	}
 	var d store.SendDraft
@@ -525,7 +551,7 @@ func (f *Files) confirmSend(ctx context.Context, q store.Request, approve bool, 
 			return decide(store.RequestFailed, store.ReasonSendReplaced)
 		}
 	}
-	sf := store.SendFiles{Request: q.ID, Room: q.Room, Clock: f.m.now} // the expiry by the clock inside the transaction [B6]
+	sf := store.SendFiles{Request: q.ID, Room: q.Room, Clock: f.m.now, Alone: how.alone} // the expiry by the clock inside the transaction [B6]
 	var rnd [16]byte
 	f.m.rand(rnd[:])
 	salt, err := core.NewSalt(rnd[:])
@@ -540,10 +566,19 @@ func (f *Files) confirmSend(ctx context.Context, q store.Request, approve bool, 
 		sf.Files = append(sf.Files, x.StagedFile)
 	}
 	decideAll := f.publishDecide(q.Room, d, core.SHA384Hex(sf.Manifest))
-	if shown != nil {
+	if how.shown != nil {
 		publish := decideAll
 		decideAll = func(v *roomView, rf *core.RecordFields) error {
-			if err := shown(); err != nil {
+			if err := how.shown(); err != nil {
+				return err
+			}
+			return publish(v, rf)
+		}
+	}
+	if how.alone != "" {
+		publish := decideAll
+		decideAll = func(v *roomView, rf *core.RecordFields) error {
+			if err := asksFirst(v, q.Room); err != nil {
 				return err
 			}
 			return publish(v, rf)
@@ -567,7 +602,12 @@ func (f *Files) confirmSend(ctx context.Context, q store.Request, approve bool, 
 	}
 	sent, err := f.m.writeWith(ctx, q.Room, d.Agent, decideAll, func(ctx context.Context, now time.Time,
 		build func(*store.Reader) (*core.VerifiedRecord, error)) (*core.VerifiedRecord, error) {
-		_ = hookAt("files:publish") // tests: time spent putting the bytes in place
+		// tests: time spent putting the bytes in place; an error here
+		// fails the approval before any byte is copied, and the request
+		// stays waiting for the person
+		if err := hookAt("files:publish"); err != nil {
+			return nil, err
+		}
 		return f.m.st.WriteWithFiles(ctx, now, sf, man, build)
 	})
 	switch {

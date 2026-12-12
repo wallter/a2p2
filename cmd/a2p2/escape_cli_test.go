@@ -209,6 +209,9 @@ func (cb *confirmBodies) wrap(h http.Handler) http.Handler {
 func TestConfirmSendsTheTextItShowedAndDecidesNothingWhenItChanged(t *testing.T) {
 	cb := &confirmBodies{stale: true}
 	d := newDaemonForCLIWith(t, cb.wrap)
+	if _, err := d.s.AskBeforeFiles(context.Background(), "team", true); err != nil {
+		t.Fatal(err)
+	}
 	ctx := context.Background()
 	alice, err := d.s.Register(ctx, "test", "alice", "")
 	if err != nil {

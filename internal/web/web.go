@@ -65,6 +65,7 @@ func Handler(s *node.Surface, ss *Sessions) http.Handler {
 	mux.HandleFunc("POST /api/ack", sv.api(sv.ack))
 	mux.HandleFunc("POST /api/confirm", sv.api(sv.confirm))
 	mux.HandleFunc("POST /api/permission/dismiss", sv.api(sv.dismissPermission))
+	mux.HandleFunc("POST /api/sent/seen", sv.api(sv.seenSent))
 	mux.HandleFunc("GET /api/file", sv.raw(sv.file))
 	mux.HandleFunc("POST /api/room-files", sv.api(sv.roomFiles))
 	return sv.guard(mux)
@@ -264,6 +265,9 @@ func (sv *server) state(r *http.Request) (any, error) {
 		}
 	}
 	out["questions"], out["replies"] = asked, replies
+	if out["sent"], err = sv.sentAlone(ctx); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
@@ -435,19 +439,66 @@ func (sv *server) dismissPermission(r *http.Request) (any, error) {
 	return localapi.Empty{}, sv.s.DismissAllow(r.Context(), in.ID, in.Rev)
 }
 
+// sentAlone lists the sends with files that went out with nobody asked and
+// that the person has not marked as seen.
+func (sv *server) sentAlone(ctx context.Context) (any, error) {
+	type file struct {
+		Name string `json:"name"`
+		Size int64  `json:"size"`
+	}
+	type sent struct {
+		Request string `json:"request"`
+		Agent   string `json:"agent"`
+		Room    string `json:"room"`
+		Message string `json:"message"`
+		At      string `json:"at"`
+		Files   []file `json:"files"`
+	}
+	out := []sent{}
+	xs, err := sv.s.SentAlone(ctx)
+	for _, x := range xs {
+		o := sent{Request: x.Request, Agent: x.Agent, Room: x.Room, Message: x.Message, At: localapi.Time(x.At)}
+		for _, f := range x.Files {
+			o.Files = append(o.Files, file{f.Name, f.Size})
+		}
+		out = append(out, o)
+	}
+	return out, err
+}
+
+// seenSent records that the person saw the sends with files the page
+// listed as gone out with nobody asked (D102).
+func (sv *server) seenSent(r *http.Request) (any, error) {
+	if r.Header.Get("Origin") != "http://"+r.Host {
+		return nil, &node.UserError{Msg: "this must come from the page itself (its exact Origin)"}
+	}
+	var in struct {
+		Requests []string `json:"requests"`
+	}
+	if err := decode(r, &in); err != nil {
+		return nil, err
+	}
+	return localapi.Empty{}, sv.s.SeenSentAlone(r.Context(), in.Requests)
+}
+
 // roomFiles reads a room's files setting and, with mode (off, carry or
-// keep), first sets it. It is a person's decision, so, as confirm, it
+// keep) or ask, first sets it. It is a person's decision, so, as confirm, it
 // must carry the page's exact Origin.
 func (sv *server) roomFiles(r *http.Request) (any, error) {
 	var in struct {
 		Room string `json:"room"`
 		Mode string `json:"mode"`
+		Ask  *bool  `json:"ask"`
 	}
 	if err := decode(r, &in); err != nil {
 		return nil, err
 	}
-	if in.Mode != "" && r.Header.Get("Origin") != "http://"+r.Host {
+	if (in.Mode != "" || in.Ask != nil) && r.Header.Get("Origin") != "http://"+r.Host {
 		return nil, &node.UserError{Msg: "a files setting must come from the page itself (its exact Origin)"}
+	}
+	if in.Ask != nil {
+		v, err := sv.s.AskBeforeFiles(r.Context(), in.Room, *in.Ask)
+		return localapi.RoomFilesOf(v), err
 	}
 	v, err := sv.s.RoomFiles(r.Context(), in.Room, in.Mode)
 	return localapi.RoomFilesOf(v), err

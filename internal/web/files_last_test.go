@@ -27,6 +27,9 @@ func TestThePageShowsTheReplacementOfABroadcastReplyAsABroadcast(t *testing.T) {
 	if err := os.WriteFile(p, []byte("abc"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := e.s.AskBeforeFiles(e.ctx, "team", true); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := e.s.SendFiles(e.ctx, node.SendInput{Agent: alice, Replaces: reply.ID, Text: "for all, with a file"}, []string{p}); err != nil {
 		t.Fatal(err)
 	}

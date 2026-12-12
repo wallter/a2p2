@@ -170,7 +170,7 @@
           "type": "boolean"
         },
         "files": {
-          "description": "local paths; a person confirms",
+          "description": "local paths",
           "items": {
             "type": "string"
           },

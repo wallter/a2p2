@@ -134,6 +134,9 @@ func (n *fnode) sendFiles(room, agent, text string, paths ...string) (string, Fi
 	if err != nil {
 		n.t.Fatal(err)
 	}
+	if res.State == RequestSent {
+		return res.Message, res
+	}
 	c, err := n.f.ApproveSend(context.Background(), res.Request, res.Terms)
 	if err != nil || c.State != store.RequestApproved {
 		n.t.Fatalf("approve: %+v %v", c, err)
@@ -187,5 +190,18 @@ func fileRoom(t *testing.T, a, b *fnode, more ...*fnode) string {
 		o.register("agent-" + o.name)
 	}
 	a.register("alice")
+	// The person is asked here, so that a test can hold a send before its
+	// approval; files_alone_test.go has what goes out alone.
+	for _, n := range append([]*fnode{a}, all...) {
+		n.askFirst(room, true)
+	}
 	return room
+}
+
+// askFirst sets whether n's person is asked before files go into room.
+func (n *fnode) askFirst(room string, ask bool) {
+	n.t.Helper()
+	if err := n.st.SetFilesAsk(context.Background(), room, ask, n.m.now()); err != nil {
+		n.t.Fatal(err)
+	}
 }

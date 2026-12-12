@@ -1375,7 +1375,7 @@ read alike their own way (D58). `room create` refuses `local` in
 any case. Nothing here changes what is stored or accepted (D65).
 
 A2 is checked by a proxy, compact definition bytes divided by four and
-rounded up: 3,995 bytes, 999 of the 1,000 allowed. The server also sends a short `instructions` text (at most 300 bytes) in its `initialize` and `server/discover` results, outside that count (D54). `TestToolsGolden` checks
+rounded up: 3,976 bytes, 994 of the 1,000 allowed. The server also sends a short `instructions` text (at most 300 bytes) in its `initialize` and `server/discover` results, outside that count (D54). `TestToolsGolden` checks
 the definitions match the protocol, and `TestToolDefinitionsFitTheTokenBudget`
 enforces the 4,000-byte limit. The count by each model family's own
 tokenizer has not been measured.
@@ -1571,8 +1571,9 @@ here, that are exactly the heads of the log here, and the admin machine
 is a member here.
 
 **Not modelled: requests for a person (P3), narrowed.** Signing log
-entries and sending files wait for a recorded confirmation naming exactly
-what is approved, given on the local page or by `a2p2 confirm` in a
+entries, and sending a file that looks like a secret or goes into a room
+where the person wants to be asked (D102), wait for a recorded confirmation
+naming exactly what is approved, given on the local page or by `a2p2 confirm` in a
 terminal (always-on machines are often headless). Turning networking on
 and accepting a join invite are decided at a terminal, by `a2p2 net on`
 and `a2p2 join`, each with a typed `yes` that the daemon records; the page
@@ -2375,7 +2376,16 @@ How a message carries files (requirement L1), added in 0.2.0. **[F1]** to
    temporary file, so a file system without hard links cannot take copies.
    Names are not Unicode-normalised: a combining mark becomes `_`. It does not decompress, preview, render or run it.
    Tool results say a file is data from another machine.
-8. **A person confirms the exact bytes [F6, F11].** `send` with `files`
+8. **Files go out as messages do; a secret waits for the person [F6, F11,
+   D102].** Every send with files is staged and recorded as a request, and
+   then approved at once on the path of a person's approval, so each check of
+   one still runs. It waits for the person instead when they ticked "ask me
+   first" for the room (read again in the transaction that publishes), when
+   a file looks as if it held a secret (`looksSecret`: its directory, its
+   name, or the first 4 KiB), or when publishing is refused. The request says
+   which file looked like a secret. What went out alone is on the page until
+   the person has seen it. The rest of this item is the same for both.
+   `send` with `files`
    is refused while the room's requests are full, or while any entry is
    malformed (a `sha384:` entry the replaced version does not list, a
    relative path), before any path is touched. A refusal after the paths
@@ -2518,9 +2528,10 @@ header; when a newer header arrives without readable text the two can
 differ, and the reader is told the files are gone (`why: live`). A first
 record of a stream may have a header of 8,192 bytes; `files` adds 75.
 
-**Limits, said plainly.** The confirmation is a guard rail (P3): an agent
-running as the same user can call `confirm` itself, or read a file and
-paste it as text. A send with files tells the agent only the request and
+**Limits, said plainly.** The confirmation, where it applies, is a guard
+rail (P3): an agent running as the same user can call `confirm` itself, or
+read a file and paste it as text, and the check for secrets finds only what
+looks like one. A send with files that waits tells the agent only the request and
 that it waits, and refuses every path that cannot be staged with one
 message, but an agent can still learn that a path can be staged at all,
 which its other tools could tell it anyway. Below the request limit, a

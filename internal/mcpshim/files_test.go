@@ -13,14 +13,49 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// L1, P3: send with files only raises a request, which no tool can
-// approve; after the person approves, a reader's inbox lists the file and
+// askFirst has the person asked before agents send files into room.
+func askFirst(t *testing.T, c *localapi.Client, room string) {
+	t.Helper()
+	ask := true
+	if err := c.Call(context.Background(), "room/files", localapi.RoomFilesReq{Room: room, Ask: &ask}, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// L1: a send with files goes out as a message does, and the answer is the
+// message's id, as for a send without files; nothing more is told about it
+// in the sender's inbox (D102).
+func TestASendWithFilesGoesOutAtOnceAndAnswersWithItsMessage(t *testing.T) {
+	c := startDaemon(t)
+	a, b := connect(t, c, "alice"), connect(t, c, "bob")
+	agentID(t, b)
+	file := filepath.Join(t.TempDir(), "build.log")
+	if err := os.WriteFile(file, []byte("built"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var w map[string]string
+	out := ok(t, a, "send", map[string]any{"text": "the log", "files": []string{file}})
+	if err := json.Unmarshal([]byte(out), &w); err != nil || w["state"] != "sent" || len(w["message"]) != 64 || len(w) != 2 {
+		t.Fatalf("send with files = %s", out)
+	}
+	es := parseEntries(t, ok(t, b, "inbox", nil))
+	if len(es) != 1 || es[0].ID != node.ShortID(w["message"]) || len(es[0].Files) != 1 {
+		t.Fatalf("inbox = %+v", es)
+	}
+	if s := ok(t, a, "inbox", nil); !isEmpty(t, s) {
+		t.Fatalf("the sender is told twice: %s", s)
+	}
+}
+
+// L1, P3: where the person wants to be asked, send with files only raises
+// a request, which no tool can approve; after the person approves, a reader's inbox lists the file and
 // inbox fetch returns its state and a path, never its bytes; the agent
 // that asked is told it was sent; a replacement without files says so.
 func TestASendWithFilesWaitsForThePersonAndFetchReturnsAPathNotBytes(t *testing.T) {
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")
 	agentID(t, b)
+	askFirst(t, c, "local")
 	body := "secret build output 12345"
 	file := filepath.Join(t.TempDir(), "build.log")
 	if err := os.WriteFile(file, []byte(body), 0o600); err != nil {

@@ -3,7 +3,7 @@
 const $ = (id) => document.getElementById(id);
 // onscreen: key -> version of every entry as
 // rendered; only that is ever confirmed. qShown: the same for question cards.
-const S = { st: null, unread: [], questions: [], replies: [], qKeys: new Set(), waiting: 0, alerts: [], requests: [], room: null, msgs: [], older: [], notes: [], more: true, reply: null, sigs: {}, toSig: "", gen: 0, shown: null, toRoom: null, outcome: "", risky: new Set(), onscreen: new Map(), qShown: new Map(), qDrawn: new Map(), fyShown: new Map(), fyDrawn: new Map(), raw: new Set(), bodies: new Map(), retries: [], notesShown: new Map(), boundary: "", toChosen: "" };
+const S = { st: null, unread: [], questions: [], replies: [], sent: [], qKeys: new Set(), waiting: 0, alerts: [], requests: [], room: null, msgs: [], older: [], notes: [], more: true, reply: null, sigs: {}, toSig: "", gen: 0, shown: null, toRoom: null, outcome: "", risky: new Set(), onscreen: new Map(), qShown: new Map(), qDrawn: new Map(), fyShown: new Map(), fyDrawn: new Map(), raw: new Set(), bodies: new Map(), retries: [], notesShown: new Map(), boundary: "", toChosen: "" };
 // Sign-in (PROTOCOL 7). The address a2p2 ui opens carries a one-time code
 // (#c=...), which works once and for 30 seconds; the page trades it for a
 // session, kept in this tab only. run is a random value the daemon keeps
@@ -455,12 +455,20 @@ function renderRoomFiles() {
   label.htmlFor = "files-mode";
   const rid = r.id;
   box.append(el("div", "row", label, sel, btn("Set files setting", "", () => setRoomFiles(rid, sel.value))));
+  const ask = el("input");
+  ask.type = "checkbox"; ask.id = "files-ask"; ask.checked = !!f.ask;
+  ask.addEventListener("change", () => setRoomFiles(rid, "", ask.checked));
+  const askLabel = el("label", "", "Ask me before agents on this computer send files here");
+  askLabel.htmlFor = "files-ask";
+  box.append(el("div", "row", ask, askLabel),
+    el("div", "sub", "A file that looks like a secret, such as a key, always asks first."));
   if (filesNote) box.append(el("div", "sub", filesNote));
 }
-async function setRoomFiles(rid, mode) {
+async function setRoomFiles(rid, mode, ask) {
   try {
-    const v = await api("/api/room-files", { room: rid, mode });
-    filesNote = "Files setting is now " + v.mode + ".";
+    const v = await api("/api/room-files", ask === undefined ? { room: rid, mode } : { room: rid, ask });
+    filesNote = ask === undefined ? "Files setting is now " + v.mode + "."
+      : v.ask ? "Agents on this computer now ask you before they send files here." : "Agents on this computer now send files here without asking.";
   } catch (e) { filesNote = "Could not change the files setting: " + e.message; }
   S.sigs.files = "";
   if (document.activeElement) document.activeElement.blur();
@@ -1164,20 +1172,32 @@ async function openRoom(id) {
   $("stream").scrollTop = $("stream").scrollHeight;
 }
 let busy = false, again = false;
-// The setup permissions (D98): open ones, and each record until a person
-// dismisses it. The page ends and gives none: a2p2 allow at a terminal does.
+// What happened with nobody asked, each until the person has seen it: the
+// setup permissions (D98), which come back when something new happens under
+// them, and the files agents here sent (D102). The page gives and ends no
+// permission: a2p2 allow at a terminal does, and a2p2 status shows open ones.
 function renderPermissions() {
-  const ps = S.st.permissions || [];
-  const sig = JSON.stringify(ps);
-  $("permissions").hidden = !ps.length;
+  const ps = (S.st.permissions || []).filter((p) => p.new), sent = S.sent;
+  const sig = JSON.stringify([ps, sent]);
+  $("permissions").hidden = !ps.length && !sent.length;
   if (sig === S.sigs.p) return;
   S.sigs.p = sig;
-  $("permission-list").replaceChildren(...ps.map((p) => {
+  const files = sent.map((x) => el("div", "", ...isolated(x.agent), " sent ", ...isolated(x.files.map((f) => f.name + " (" + sizeText(f.size) + ")").join(", ")),
+    " to ", ...roomNode(x.room), " ", el("span", "sub", fmt(x.at))));
+  const card = files.length ? [el("div", "qcard", ...files)] : [];
+  if (files.length) card[0].append(el("div", "row", btn("I have seen this", "", () => seenSent(sent, card[0]))));
+  $("permission-list").replaceChildren(...card, ...ps.map((p) => {
     const card = el("div", "qcard", el("div", "", ...isolated(p.title)));
     for (const l of p.lines || []) card.append(el("div", "sub", ...isolated(l)));
-    if (p.new) card.append(el("div", "row", btn("I have seen this", "", () => dismissPermission(p, card))));
+    card.append(el("div", "row", btn("I have seen this", "", () => dismissPermission(p, card))));
     return card;
   }));
+}
+async function seenSent(sent, card) {
+  try {
+    await api("/api/sent/seen", { requests: sent.map((x) => x.request) });
+    refresh(true);
+  } catch (e) { card.append(el("div", "warnline", "Not marked as seen: " + e.message)); }
 }
 async function dismissPermission(p, card) {
   try {
@@ -1192,7 +1212,7 @@ async function refresh(force) {
     const request = ++stateRequest;
     const d = await api("/api/state");
     S.st = d.status; S.unread = d.unread || []; S.waiting = d.waiting || 0; S.alerts = d.alerts || []; S.requests = d.requests || [];
-    S.questions = d.questions || []; S.replies = d.replies || [];
+    S.questions = d.questions || []; S.replies = d.replies || []; S.sent = d.sent || [];
     // Both have their own sections: neither is counted in a badge nor
     // confirmed by the stream's own seen.
     S.qKeys = new Set(S.questions.concat(S.replies).map((m) => m.key));

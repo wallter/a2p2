@@ -121,7 +121,7 @@ func TestEveryToolMakesOnlyAgentCalls(t *testing.T) {
 		{"a", "inbox", map[string]any{"room": "nope", "wait_seconds": 1, "limit": 3}},
 		{"a", "whoami", map[string]any{}},
 		{"a", "peers", map[string]any{}},
-		// files: a send with files only raises a request; fetch never
+		// files: a send with files goes out or waits; fetch never
 		// confirms, and nothing reaches the room's files setting
 		{"a", "send", map[string]any{"text": "the log", "files": []string{file}}},
 		{"a", "send", map[string]any{"text": "v3", "replaces": id, "files": []string{"sha384:" + sha}}},

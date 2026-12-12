@@ -1047,7 +1047,8 @@ inbox." (41; the server instructions and the `whoami` result say it),
 "; fetch requests a file" (23; the `fetch` parameter says it), and `ack`'s
 "; give its id after reading it" became ", after reading it" (12; `id` is
 its only parameter): 4,098 − 106 = 3,992. D72 made `max_bytes` say
-"(0: default 18000)", 3 bytes more: 3,995.
+"(0: default 18000)", 3 bytes more: 3,995. D102 shortened the text of
+`send`'s `files` to "local paths", 19 bytes less: 3,976.
 
 The server also sends `instructions` in the `initialize` result (and in
 the `server/discover` result of the newest MCP revision, which the SDK
@@ -1240,7 +1241,7 @@ left out of the list (section 10.7).
           "type": "boolean"
         },
         "files": {
-          "description": "local paths; a person confirms",
+          "description": "local paths",
           "items": {
             "type": "string"
           },
@@ -1553,7 +1554,8 @@ The CLI follows the socket calls above. See `a2p2 help` for the full syntax.
   `[asks for handled reports]`; `inbox --peek` marks nothing.
 - `net on [<addr>] [--outbound-only]` and `net off` change network state.
 
-`confirm`, `net`, `room leave`, a change of `room files` and the
+`confirm`, `net`, `room leave`, a change of `room files` (`off`, `carry`
+or `keep`; `send` or `ask`, D102) and the
 approval step of `join` require a terminal on stdin. `relay add LABEL`
 and `relay remove LABEL` require one too and are refused in an agent's
 shell, with no `--person` way round; `relay list` needs neither. Without one, `join`
@@ -1878,14 +1880,14 @@ it and to other requests for files from that holder (10.3, D97).
 
 | Call | Request | Response |
 |---|---|---|
-| `send` (changed) | adds `"files":["<path>",…]` (1–8): an absolute path, or `"sha384:<hex>"` naming verified bytes this machine holds for the version being replaced, kept by listing it again. With `replaces`, absent means the replacement has no files. Approval of a replacement checks again that the replaced version is still the winning one, readable here, and lists each kept file; otherwise the request fails and its staging is removed | `{"request","state":"waiting"}` only: nothing is written, and the agent learns no size or hash of what was staged. Refused before anything is read: `too_large` (over 8 files), `invalid_request` (a path not absolute, empty text, choices). With 32 of this machine's requests waiting in the room: `rate_limited`, before any path is touched. A path that cannot be staged, for any reason (missing, unreadable, not a regular file once opened, a remote or device path, one of a2p2's own files, over 256 MiB or a budget, the requests filled while staging), is refused with `invalid_request` and the one message "cannot attach that path: not a readable regular file within the limits"; the reason goes to the daemon's debug log without the path. The same bytes listed twice are listed once |
+| `send` (changed) | adds `"files":["<path>",…]` (1–8): an absolute path, or `"sha384:<hex>"` naming verified bytes this machine holds for the version being replaced, kept by listing it again. With `replaces`, absent means the replacement has no files. Approval of a replacement checks again that the replaced version is still the winning one, readable here, and lists each kept file; otherwise the request fails and its staging is removed | `{"request","state":"sent","message"}`: the message went out at once and `message` is its id. Or `{"request","state":"waiting"}`: nothing is written until the person decides, because they want to be asked first in this room (`room/files` `ask`), a file looks as if it held a secret, or publishing was refused (D102). The agent learns no size or hash of what was staged. Refused before anything is read: `too_large` (over 8 files), `invalid_request` (a path not absolute, empty text, choices). With 32 of this machine's requests waiting in the room: `rate_limited`, before any path is touched. A path that cannot be staged, for any reason (missing, unreadable, not a regular file once opened, a remote or device path, one of a2p2's own files, over 256 MiB or a budget, the requests filled while staging), is refused with `invalid_request` and the one message "cannot attach that path: not a readable regular file within the limits"; the reason goes to the daemon's debug log without the path. The same bytes listed twice are listed once |
 | `fetch` (new) | `{"agent","room"?,"sha384","message"?,"wait_ms"?}` (≤ 120,000; the tool sends at most 30,000). `message` picks the message when several list the same bytes. The agent must have been shown the version that lists the file: by its inbox, or by a thread, history or skipped view, which mark a message with files as shown for this purpose (only an inbox read lets it report the message handled); a read the agent confirmed counts too. On the author's machine the agent that wrote the winning version may fetch without being shown it; every other id, the person's included, needs one of those marks, and is answered `not_shown` without one | `{"state","room","message","name","path"?,"size","have"?,"from"?,"reason"?,"holders"?:[{"node","at","answer"}]}`; `state` is `here` (with `path`), `partial`, `coming`, `fetching`, `unavailable`, `gone` (`reason`: `withdrawn`, `replaced`, `expired`, `before_you_joined`) or `too_large`. `fetching`: `wait_ms` (at least a second) ended, or the caller left, while this machine was still downloading; the download goes on, `have` is what is here, and a later `fetch` of any agent joins it (D97). Refused `rate_limited` while 64 downloads run or wait |
 | `requests` (changed) | | kind `send_files`: `agent`, `room`, the effective recipients `to` (agent ids, or `["everyone"]` with `members`, the member count; for a replacement, those of the message it replaces), `reply_to` and, for a reply to its author, `reply_author`, `replaces` (`{"id","version","line"}`: the message, the version replaced and its first line), `text_line` (the first line) and `body` (the whole text, each line escaped), `files:[{"path","name","size","sha384","type"?,"kept"?}]` with `path` escaped (10.8) and `"sha384:<hex>"` for a kept file, `terms` |
 | `confirm` (changed) | adds `"terms"`: an approval of a `send_files` request must carry the `terms` the person was shown, and is refused `terms_changed` with nothing decided and nothing sent if they are missing or not the request's current terms; there is no other way to approve one. A decline needs none. The approval covers `terms`: SHA-384 over `a2p2 send files 3`, room, agent, the effective recipients (each, or `everyone`, the member count and the SHA-384 over `a2p2 members 1` and the members' sorted keys, one per line; for a replacement, those of the message it replaces), the thread parent, `replaces` and the version of it replaced, the whole text's hash and each file's path, size and SHA-384. Approval copies each staged file into a new private file while hashing and publishes only if its size and digest are the approved ones | `approved` with `effect` the message id; expires as `declined` after 24 hours |
 | `trace` (changed) | | adds `files:[{"sha384","name","size","state","holders"}]` |
 | `trace` (changed, U7) | | adds `to:[{"agent","node","this_machine","id_shared"?,"known_here"?,"read"?}]`, the signed addressees; `known_here` (a label registered on this machine) and `read` (this daemon has the agent's Seen or handled report) only for an agent of this machine, never for another machine's (F3) |
-| `room/files` (new) | `{"room","mode"?:"off"\|"carry"\|"keep"}`; a person's setting, not in agent tools | `{"room","mode","held","budget"}` |
-| `status` (changed) | | adds `files:{"held","budget","unknown"?}` for the machine (`unknown`: files under `blobs/` with a name a2p2 does not generate, which the last start left alone) and, on each room, `files:{"room","mode","held","budget"}` |
+| `room/files` (new) | `{"room","mode"?:"off"\|"carry"\|"keep"}` or `{"room","ask":true\|false}`; a person's setting, not in agent tools. `ask`: the person is asked before agents on this computer send files into the room (D102) | `{"room","mode","held","budget","ask"}` |
+| `status` (changed) | | adds `files:{"held","budget","unknown"?}` for the machine (`unknown`: files under `blobs/` with a name a2p2 does not generate, which the last start left alone) and, on each room, `files:{"room","mode","held","budget","ask"}` |
 
 `Entry` adds `files:[{"sha384","name","size","type"?,"state"}]` for the
 version shown, `files_pending` and `files_note`. A new `Entry` kind
@@ -1893,7 +1895,8 @@ version shown, `files_pending` and `files_note`. A new `Entry` kind
 `id` the message) or `declined` (with `reason`, as `expired`): it has
 `key` and `request` the request id, and `state`. `seen` confirms it like
 any entry; it is recorded in the `shown` table with key `q:<request id>`,
-and is shown only to the agent that asked.
+and is shown only to the agent that asked. A send that went out at once
+makes no such entry: its answer said so.
 
 What a request shows is escaped by `EscapeDisplay`
 (`internal/node/escape.go`): every control, format, line separator and
@@ -2165,7 +2168,7 @@ Code tests are in `internal/node` (`files_test.go`, `files_compat_test.go`,
 `files_differential_test.go`, `files_memnet_test.go`, `files_review_test.go`),
 `internal/store` (`files_test.go`, `stage_unix_test.go`) and
 `internal/mcpshim` (`TestToolsGolden`, `TestToolDefinitionsFitTheTokenBudget`
-at 3,995 bytes). The scenarios above run there over the in-memory
+at 3,976 bytes). The scenarios above run there over the in-memory
 transport and are compared with the model by a differential test. Fault
 matrix rows are in [TESTING.md](TESTING.md) and rows in
 [TRACE.md](TRACE.md).

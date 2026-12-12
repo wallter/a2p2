@@ -308,9 +308,17 @@ an invite.
   user.
 - Files follow the permission of the text they belong to: a machine serves
   a file only to a current member that may read that message, and deletes
-  it when the message goes. A person confirms the exact bytes of a file an
-  agent sends, as a guard rail only: an agent running as your user can call
-  `confirm` or paste the contents as text. a2p2 verifies a fetched file's
+  it when the message goes. Agents on your computer send files
+  into a room as they send messages, with nobody asked: an agent running as
+  your user can paste a file's contents as text anyway, and the room's
+  members are the computers you let in. Two guard rails remain, against
+  mistakes and not against an agent that means harm. A file that looks as if
+  it held a secret (in `.ssh` and its like, named `.env` or `*.key`, or
+  starting with a private key) waits for your confirmation of its exact
+  bytes; and you can ask to be asked first for every file of a room
+  (`a2p2 room files ROOM ask`, or the box in the page's room panel). The
+  page lists what went out alone until you have seen it. a2p2's own keys
+  and database are never sent. a2p2 verifies a fetched file's
   hash and never opens, unpacks or runs it; treat it as data from another
   machine, and take care with whatever program opens it. A member that
   fetched a file keeps it after removal.

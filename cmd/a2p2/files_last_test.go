@@ -15,6 +15,9 @@ import (
 // member count, never to the parent's author, and approves those terms.
 func TestConfirmShowsTheReplacementOfABroadcastReplyAsABroadcast(t *testing.T) {
 	d := newDaemonForCLI(t)
+	if _, err := d.s.AskBeforeFiles(context.Background(), "team", true); err != nil {
+		t.Fatal(err)
+	}
 	ctx := context.Background()
 	alice, err := d.s.Register(ctx, "test", "alice", "")
 	if err != nil {

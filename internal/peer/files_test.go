@@ -66,11 +66,10 @@ func sendFile(t *testing.T, p *pm, f *node.Files, room, name, data string) (stri
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := f.ApproveSend(bg, res.Request, res.Terms)
-	if err != nil || c.State != store.RequestApproved {
-		t.Fatalf("%+v %v", c, err)
+	if res.State != node.RequestSent {
+		t.Fatalf("%+v", res)
 	}
-	return c.Entry, res.Files[0].SHA384
+	return res.Message, res.Files[0].SHA384
 }
 
 func showAll(t *testing.T, p *pm, room string) {

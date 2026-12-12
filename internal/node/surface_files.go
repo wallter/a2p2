@@ -113,13 +113,17 @@ func (s *Surface) SendFiles(ctx context.Context, in SendInput, files []string) (
 			return FileSent{}, userErr("a file is an absolute path, or sha384:<hex> to keep one of the version replaced")
 		}
 	}
+	// Read before asking: once the send may have gone out, nothing may
+	// turn it into an error that asks for it again.
+	rl, err := s.roomLabel(ctx, room)
+	if err != nil {
+		return FileSent{}, err
+	}
 	res, err := s.r.files.RequestSend(ctx, FileSend{Draft: d, Replaces: in.Replaces, Files: files})
 	if err != nil {
 		return FileSent{}, cannotAttachErr(err, files)
 	}
-	out := FileSent{FileSendResult: res}
-	out.Label, err = s.roomLabel(ctx, room)
-	return out, err
+	return FileSent{FileSendResult: res, Label: rl}, nil
 }
 
 // CannotAttach is the one refusal of a send whose paths cannot be staged,
@@ -230,6 +234,9 @@ type RoomFilesView struct {
 	Mode   string // off, carry or keep
 	Held   int64  // bytes held, partial, staged, copied and reserved in the room
 	Budget int64  // the room's budget
+	// Ask: the person is asked before agents here send files into the room
+	// (D102); else only about files that look like secrets.
+	Ask bool
 }
 
 // RoomFiles reads room's files setting and, with mode, first sets it: a
@@ -257,6 +264,9 @@ func (s *Surface) RoomFiles(ctx context.Context, room, mode string) (RoomFilesVi
 	v.Budget, _ = s.m.st.FileBudgets()
 	err = s.m.st.View(ctx, func(rd *store.Reader) (err error) {
 		if v.Mode, err = rd.FileMode(id); err != nil {
+			return err
+		}
+		if v.Ask, err = rd.FilesAsk(id); err != nil {
 			return err
 		}
 		v.Held, _, err = rd.FileUsage(id)
@@ -287,6 +297,9 @@ func (s *Surface) filesStatus(ctx context.Context, rooms []RoomInfo) (FilesUsage
 			v := RoomFilesView{Room: r.ID, Budget: rb}
 			var err error
 			if v.Mode, err = rd.FileMode(r.ID); err != nil {
+				return err
+			}
+			if v.Ask, err = rd.FilesAsk(r.ID); err != nil {
 				return err
 			}
 			if v.Held, u.Held, err = rd.FileUsage(r.ID); err != nil {
@@ -390,6 +403,9 @@ func (s *Surface) describeSend(ctx context.Context, q store.Request, v *RequestV
 	// The recipients are the ones the terms bind, as the draft holds them
 	// (for a replacement, the replaced message's addressees): no
 	// addressee is everyone, a reply sent to everyone included [L2].
+	if d.Secret != "" {
+		v.Warning = "this waits for you because " + Isolate(EscapeDisplay(d.Secret)) + " looks as if it held a secret, such as a key or a password"
+	}
 	sv := &SendView{Everyone: d.Everyone || len(d.To) == 0,
 		Parent: d.Parent, Replaces: d.Replaces, Base: d.Base, TextLine: EscapeDisplay(firstLineOf(d.Text)),
 		Body: EscapeDisplayLines(d.Text), Terms: q.Terms}
@@ -538,7 +554,9 @@ func (s *Surface) requestEntries(ctx context.Context, label, room string) ([]Ent
 	var out []Entry
 	told := map[string]map[string]string{}
 	for _, q := range qs {
-		if q.Kind != store.RequestSendFiles || q.State == store.RequestPending {
+		// One that went out alone has nothing to tell: the answer to the
+		// send said so (D102).
+		if q.Kind != store.RequestSendFiles || q.State == store.RequestPending || q.AllowedBy != "" {
 			continue
 		}
 		var d store.SendDraft

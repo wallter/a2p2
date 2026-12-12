@@ -211,6 +211,9 @@ type SendDraft struct {
 	// when the agent asked: the terms bind that set, not only its size [L2].
 	MemberSet string      `json:"member_set,omitempty"`
 	Files     []DraftFile `json:"files"`
+	// Secret names the file that looks as if it held a secret: the person
+	// is asked, and told why (D102).
+	Secret string `json:"secret,omitempty"`
 }
 
 // DraftFile is one file of a draft: staged, or kept from the version

@@ -379,8 +379,8 @@ func TestInAHubRoomEveryFeatureWorksThroughTheHubAlone(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if c, err := s.files[l1].ApproveSend(ctx, res.Request, res.Terms); err != nil || c.State != store.RequestApproved {
-			t.Fatalf("approve: %+v %v", c, err)
+		if res.State != RequestSent {
+			t.Fatalf("send: %+v", res)
 		}
 		sha := res.Files[0].SHA384
 		for _, rd := range []*snode{l2, l3} {

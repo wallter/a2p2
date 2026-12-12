@@ -97,7 +97,7 @@ Rooms across machines
   a2p2 room admin ROOM MACHINE    ask to make a member an admin (confirm to sign)
   a2p2 room remove ROOM MACHINE   ask to remove a member (confirm to sign)
   a2p2 room leave ROOM            stop carrying a room and delete its data here (asks at a terminal)
-  a2p2 room files ROOM [off|carry|keep]
+  a2p2 room files ROOM [off|carry|keep|send|ask]
                                   show or set what this machine does with the room's files:
                                   off: hold only what this machine's agents fetch; carry (default):
                                   also fetch a file a member asks this machine for; keep: every file
@@ -1518,21 +1518,30 @@ func roomWith(c *cmd, args []string, invite bool) error {
 			if !terminal() {
 				return errors.New("run this room files command in a terminal to change the setting")
 			}
-			req.Mode = rest[2]
-			fmt.Fprintf(os.Stderr, "Room %s: files %s (%s)\n", node.EscapeDisplay(rest[1]), node.EscapeDisplay(req.Mode), filesModeWords[req.Mode])
+			what := rest[2]
+			if ask := what == filesAskWord; ask || what == filesSendWord {
+				req.Ask = &ask
+			} else {
+				req.Mode = what
+			}
+			fmt.Fprintf(os.Stderr, "Room %s: files %s (%s)\n", node.EscapeDisplay(rest[1]), node.EscapeDisplay(what), filesModeWords[what])
 			if ask("Change it? Type yes: ") != "yes" {
 				return errors.New("nothing changed")
 			}
 		}
 		var r localapi.RoomFiles
 		return c.call("room/files", req, &r, func() {
-			fmt.Printf("files %s: %s of %s held for this room\n", r.Mode, sizeText(r.Held), sizeText(r.Budget))
+			sends := filesSendWord
+			if r.Ask {
+				sends = filesAskWord
+			}
+			fmt.Printf("files %s: %s of %s held for this room\n%s: %s\n", r.Mode, sizeText(r.Held), sizeText(r.Budget), sends, filesModeWords[sends])
 		})
 	case rest[0] == "leave" && len(rest) == 2:
 		return leave(c, rest[1])
 	}
 	return usagef("a2p2 room create LABEL | invite ROOM [--short] [--history] [--member|--admin] | invite --cancel CODE | admin ROOM MACHINE | remove ROOM MACHINE | " +
-		"files ROOM [off|carry|keep] | leave ROOM | list [ROOM]")
+		"files ROOM [off|carry|keep|send|ask] | leave ROOM | list [ROOM]")
 }
 
 // The daemon describes the action, room ID, full fingerprint, role, history
@@ -2234,15 +2243,28 @@ func notRegisteredLine(ids []string) string {
 // records are looked through when a label registers.
 var heldWindow = fmt.Sprintf(" (while among this machine's newest %d messages)", store.RegisterWindow)
 
+// The words for whether the person is asked before agents on this computer
+// send files into a room (D102).
+const (
+	filesSendWord = "send"
+	filesAskWord  = "ask"
+)
+
 // filesModeWords says what each files setting of a room does.
 var filesModeWords = map[string]string{
 	store.FilesOff:   "this machine does not carry other members' files for the room",
 	store.FilesCarry: "this machine carries a file a member asks it for, within its budget",
 	store.FilesKeep:  "this machine fetches and keeps every file of the room, within its budget",
+	filesSendWord:    "agents on this machine send files into the room as they send messages; a file that looks like a secret asks you first",
+	filesAskWord:     "you are asked before agents on this machine send files into the room",
 }
 
-// printSendFiles shows a send with files waiting for a person.
+// printSendFiles shows what became of a send with files.
 func printSendFiles(w io.Writer, r localapi.SendFilesResp) {
+	if r.State == node.RequestSent {
+		fmt.Fprintln(w, node.ShortID(r.Message))
+		return
+	}
 	fmt.Fprintf(w, "request %s %s: a person must confirm on this machine; nothing is sent until then\n", r.Request, r.State)
 	fmt.Fprintf(w, "Review it with: a2p2 confirm %s\n", r.Request)
 }
