@@ -358,16 +358,13 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 		slog.Warn(w)
 	}
 	// One daemon per home: hold an exclusive lock for the process lifetime.
-	lock, err := os.OpenFile(filepath.Join(home, "lock"), os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return err
-	}
-	defer lock.Close()
-	if err := takeLock(ctx, home, lock, o.WaitLock); errors.Is(err, errWaitEnded) {
+	lock, err := takeLock(ctx, home, o.WaitLock)
+	if errors.Is(err, errWaitEnded) {
 		return nil
 	} else if err != nil {
 		return err
 	}
+	defer lock.Close()
 	cfg, warn, err := loadConfig(home)
 	if err != nil {
 		return err

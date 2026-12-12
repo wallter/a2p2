@@ -2,6 +2,9 @@ package daemon
 
 import (
 	"context"
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -23,7 +26,7 @@ func TestWaitingDaemonTakesOverWhenTheOtherEnds(t *testing.T) {
 		t.Fatalf("the waiting daemon ended while the other ran: %v", err)
 	case <-ready:
 		t.Fatal("two daemons run for one home")
-	case <-time.After(2 * lockLook):
+	case <-time.After(2 * lockRest):
 	}
 	m.stop()
 	select {
@@ -60,6 +63,65 @@ func TestSecondDaemonIsRefusedWithoutWait(t *testing.T) {
 	m := newMachine(t, "lock")
 	err := RunWith(context.Background(), m.home, "test", RunOpts{})
 	if err == nil || !strings.Contains(err.Error(), "already running") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// A home restored while the service's daemon waits has a new lock file: the
+// one that counts is the one at the path, not the one seen first.
+func TestWaitingDaemonFollowsAReplacedLockFile(t *testing.T) {
+	home := t.TempDir()
+	old, err := openLock(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	got := make(chan error, 1)
+	go func() {
+		f, err := takeLock(ctx, home, true)
+		if err == nil {
+			f.Close()
+		}
+		got <- err
+	}()
+	time.Sleep(2 * lockPoll) // it has most likely seen the old file by now
+	path := filepath.Join(home, "lock")
+	if err := os.Rename(path, path+".old"); err != nil {
+		t.Skip("an open file cannot be renamed here:", err)
+	}
+	held, err := openLock(home)
+	if err != nil {
+		t.Skip("the waiting daemon had the new file first:", err)
+	}
+	old.Close()
+	select {
+	case err := <-got:
+		t.Fatalf("took the old file's lock while the new one is held: %v", err)
+	case <-time.After(2*lockRest + lockPoll):
+	}
+	held.Close()
+	if err := <-got; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Only a lock another daemon holds is waited for; any other failure ends
+// the start with its reason.
+func TestWaitingDaemonReportsALockThatCannotBeTaken(t *testing.T) {
+	home := t.TempDir()
+	if err := os.Mkdir(filepath.Join(home, "lock"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := takeLock(context.Background(), home, true); err == nil || errors.Is(err, errWaitEnded) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestWaitingDaemonToldToEndTakesNoFreeLock(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := takeLock(ctx, t.TempDir(), true); !errors.Is(err, errWaitEnded) {
 		t.Fatalf("err = %v", err)
 	}
 }
