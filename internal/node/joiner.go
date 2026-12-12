@@ -505,6 +505,12 @@ func validJoinRoom(r *JoinRoom) bool {
 // safe. links is as for JoinPreview, and it must be what the preview was
 // given: the link URLs approved are those shown.
 func (j *Joiner) JoinAccept(ctx context.Context, token, preview string, wait time.Duration, links bool) (JoinOutcome, error) {
+	return j.joinAccept(ctx, token, preview, wait, links, nil)
+}
+
+// joinAccept is JoinAccept; with under, no person approved the preview: a
+// setup permission must cover it, judged as the join is recorded (D98).
+func (j *Joiner) joinAccept(ctx context.Context, token, preview string, wait time.Duration, links bool, under *store.Under) (JoinOutcome, error) {
 	tok, err := core.DecodeToken(token)
 	if err != nil {
 		return JoinOutcome{}, userErr("bad invite token: %v", err)
@@ -556,9 +562,15 @@ func (j *Joiner) JoinAccept(ctx context.Context, token, preview string, wait tim
 		return JoinOutcome{}, ErrRoomChanged
 	}
 	now := j.r.m.now()
-	rec, _, err := j.r.m.st.AddJoin(ctx, store.Join{Invite: h, Room: p.Room, Label: p.Label, CreateID: p.Create,
+	jn := store.Join{Invite: h, Room: p.Room, Label: p.Label, CreateID: p.Create,
 		Role: p.Role, History: p.History, Member: p.Member, Admin: p.Admin, AdminName: p.AdminName, Addrs: slices.Concat(tok.Addrs, tok.Links), Gen: pv.gen,
-		Expires: p.Expires, Created: now})
+		Expires: p.Expires, Created: now}
+	var rec store.Join
+	if under != nil {
+		rec, _, err = j.r.m.st.AddAllowedJoin(ctx, jn, *under)
+	} else {
+		rec, _, err = j.r.m.st.AddJoin(ctx, jn)
+	}
 	switch {
 	case err != nil:
 		return JoinOutcome{}, err
@@ -734,13 +746,28 @@ func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.D
 	left := JoinOutcome{State: JoinStateRefused, Room: jn.Room, Reason: ReasonJoinLeft}
 	fail := func(reason string) (JoinOutcome, error) {
 		o, err := j.end(ctx, jn, JoinOutcome{State: JoinStateRefused, Room: jn.Room, Reason: reason})
-		if err == nil && pg.pinned {
-			// Nothing stays installed by a join that failed.
-			if err := j.r.Leave(ctx, jn.Room); err != nil && !errors.Is(err, ErrNoRoom) {
-				return JoinOutcome{}, err
-			}
+		// What an earlier run pinned goes too if the log gave more than a
+		// permission covers (D98): that must not stay because of a restart.
+		mine := pg.pinned || reason == ReasonGaveMore && jn.PinnedGen != 0
+		if err != nil || !mine || o.Reason != reason { // ended meanwhile: the room is no longer this join's
+			return o, err
 		}
-		return o, err
+		// Nothing stays installed by a join that failed.
+		if err := j.r.leaveAt(ctx, jn.Room, pg.gen); err != nil && !errors.Is(err, ErrNoRoom) {
+			return JoinOutcome{}, err
+		}
+		return o, nil
+	}
+	// gone is the outcome once the generation this join applies under is
+	// not here. Left or replaced, it never comes back, so the join ends;
+	// still the store's, only this run's memory lacks it (the pin was cut
+	// short), and the next start goes on.
+	gone := func() (JoinOutcome, error) {
+		gen, held, err := j.r.m.st.RoomGen(ctx, jn.Room)
+		if err != nil || held && gen == pg.gen {
+			return left, err
+		}
+		return j.end(ctx, jn, left)
 	}
 	for {
 		if done, err := ended(); err != nil || done {
@@ -794,7 +821,7 @@ func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.D
 			case err != nil:
 				return JoinOutcome{}, err
 			case reason == ReasonJoinLeft:
-				return left, nil
+				return gone()
 			case reason != "":
 				return fail(reason)
 			case a.More:
@@ -803,11 +830,17 @@ func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.D
 				}
 				continue
 			}
+			if err := hookAt("join:verify"); err != nil { // tests: the daemon stops with the log applied
+				return JoinOutcome{}, err
+			}
 			o, reason := j.verify(jn, pg, a.Heads)
 			switch {
 			case reason == ReasonJoinLeft:
-				return left, nil
+				return gone()
 			case reason != "":
+				return fail(reason)
+			}
+			if reason := joinedAs(jn, o.Role, o.History); reason != "" {
 				return fail(reason)
 			}
 			return j.end(ctx, jn, o)

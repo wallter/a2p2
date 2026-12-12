@@ -75,6 +75,10 @@ type Invite struct {
 	CodeExpires time.Time
 	CodeUsed    bool
 	CodeAddrs   string
+	// Allowance is the permission the invite was made under (D98), empty
+	// for none, and AllowedBy the label of the agent that made it.
+	Allowance string
+	AllowedBy string
 }
 
 // Undecided reports whether no person has decided the invite's request
@@ -90,16 +94,20 @@ func (s *Store) CreateInvite(ctx context.Context, inv Invite) error {
 		if err := checkGen(tx, inv.Room, 0); err != nil {
 			return err
 		}
-		_, err := tx.Exec(`INSERT INTO room_invites (secret_hash, room, role, history, created_at, expires_at, state, secret)
-			VALUES (?,?,?,?,?,?,?,?)`, inv.SecretHash, inv.Room, inv.Role, inv.History, ms(inv.Created), ms(inv.Expires), InviteIssued,
-			inv.Secret)
-		return err
+		return insertInvite(tx, inv)
 	})
+}
+
+func insertInvite(tx *sql.Tx, inv Invite) error {
+	_, err := tx.Exec(`INSERT INTO room_invites (secret_hash, room, role, history, created_at, expires_at, state, secret,
+		allowance, allowed_by) VALUES (?,?,?,?,?,?,?,?,?,?)`, inv.SecretHash, inv.Room, inv.Role, inv.History, ms(inv.Created),
+		ms(inv.Expires), InviteIssued, inv.Secret, inv.Allowance, inv.AllowedBy)
+	return err
 }
 
 const inviteCols = `i.secret_hash, i.room, i.role, i.history, i.created_at, i.expires_at, i.bound_key, i.name, i.addrs,
 	i.state, i.request, i.reason, i.shown_member, i.shown_role, i.shown_history, coalesce(q.state, ''), coalesce(q.reason, ''),
-	i.secret, i.bound_pub, i.code, i.code_expires, i.code_used, i.code_addrs`
+	i.secret, i.bound_pub, i.code, i.code_expires, i.code_used, i.code_addrs, i.allowance, i.allowed_by`
 
 func scanInvite(sc interface{ Scan(...any) error }) (Invite, error) {
 	var inv Invite
@@ -107,7 +115,8 @@ func scanInvite(sc interface{ Scan(...any) error }) (Invite, error) {
 	var addrs string
 	err := sc.Scan(&inv.SecretHash, &inv.Room, &inv.Role, &inv.History, &created, &expires, &inv.BoundKey, &inv.Name,
 		&addrs, &inv.State, &inv.Request, &inv.Reason, &inv.Shown.Member, &inv.Shown.Role, &inv.Shown.History,
-		&inv.RequestState, &inv.RequestReason, &inv.Secret, &inv.BoundPub, &inv.Code, &codeExp, &inv.CodeUsed, &inv.CodeAddrs)
+		&inv.RequestState, &inv.RequestReason, &inv.Secret, &inv.BoundPub, &inv.Code, &codeExp, &inv.CodeUsed, &inv.CodeAddrs,
+		&inv.Allowance, &inv.AllowedBy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Invite{}, ErrNotFound
 	}
@@ -195,13 +204,24 @@ func (s *Store) ExpireInvite(ctx context.Context, hash string, now time.Time) (i
 // composite public key, is kept with the binding, unless the invite is
 // accepted or decided already. Expiry is judged by clock, read inside
 // the transaction. It returns the invite after.
-func (s *Store) OpenInvite(ctx context.Context, hash, key string, pub []byte, name string, addrs []string, shown Terms, clock func() time.Time) (inv Invite, err error) {
+// may judges an undecided invite made under a setup permission (D98),
+// before anything else is done with it; its error binds nothing.
+func (s *Store) OpenInvite(ctx context.Context, hash, key string, pub []byte, name string, addrs []string, shown Terms, clock func() time.Time, may func(Allowance, time.Time) error) (inv Invite, err error) {
 	expired := false
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		if inv, err = getInvite(tx, `i.secret_hash = ?`, hash); err != nil {
 			return err
 		}
 		now := clock()
+		if inv.Allowance != "" && (inv.State == InviteIssued || inv.State == InvitePreviewed) && now.Before(inv.Expires) {
+			a, err := getAllowance(tx, inv.Allowance)
+			if err != nil {
+				return err
+			}
+			if err := may(a, now); err != nil {
+				return err
+			}
+		}
 		if inv.BoundKey != "" && inv.BoundKey != key {
 			return ErrInviteBound
 		}
@@ -422,6 +442,9 @@ type Join struct {
 	Reason    string
 	Created   time.Time
 	Updated   time.Time
+	// Allowance is the permission the join was accepted under (D98), empty
+	// when a person accepted it.
+	Allowance string
 }
 
 // Terms are the terms the join was approved on.
@@ -437,15 +460,22 @@ func (s *Store) AddJoin(ctx context.Context, j Join) (got Join, added bool, err 
 		} else if !errors.Is(err, ErrNotFound) {
 			return err
 		}
-		_, err := tx.Exec(`INSERT INTO joins (invite, room, label, create_id, role, history, member, admin, addrs, gen,
-			expires_at, state, reason, created_at, updated_at, admin_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			j.Invite, j.Room, j.Label, j.CreateID, j.Role, j.History, j.Member, j.Admin, jsonText(j.Addrs), j.Gen,
-			ms(j.Expires), JoinAccepted, "", ms(j.Created), ms(j.Created), j.AdminName)
+		if err := insertJoin(tx, j); err != nil {
+			return err
+		}
 		got, added = j, true
 		got.State, got.Updated = JoinAccepted, j.Created
-		return err
+		return nil
 	})
 	return got, added, err
+}
+
+func insertJoin(tx *sql.Tx, j Join) error {
+	_, err := tx.Exec(`INSERT INTO joins (invite, room, label, create_id, role, history, member, admin, addrs, gen,
+		expires_at, state, reason, created_at, updated_at, admin_name, allowance) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		j.Invite, j.Room, j.Label, j.CreateID, j.Role, j.History, j.Member, j.Admin, jsonText(j.Addrs), j.Gen,
+		ms(j.Expires), JoinAccepted, "", ms(j.Created), ms(j.Created), j.AdminName, j.Allowance)
+	return err
 }
 
 // GetJoin returns the join recorded for invite, or ErrNotFound.
@@ -465,19 +495,23 @@ func (s *Store) EndJoin(ctx context.Context, invite, state, reason string, now t
 		if n, _ := res.RowsAffected(); n != 1 {
 			return ErrNotFound
 		}
-		return nil
+		j, err := getJoin(tx, invite)
+		if err != nil {
+			return err
+		}
+		return joinDone(tx, j, state, now)
 	})
 }
 
 const joinCols = `invite, room, label, create_id, role, history, member, admin, addrs, gen, expires_at,
-	state, reason, created_at, updated_at, pinned_gen, admin_name`
+	state, reason, created_at, updated_at, pinned_gen, admin_name, allowance`
 
 func scanJoin(sc interface{ Scan(...any) error }) (Join, error) {
 	var j Join
 	var addrs string
 	var exp, created, updated int64
 	err := sc.Scan(&j.Invite, &j.Room, &j.Label, &j.CreateID, &j.Role, &j.History, &j.Member, &j.Admin, &addrs, &j.Gen,
-		&exp, &j.State, &j.Reason, &created, &updated, &j.PinnedGen, &j.AdminName)
+		&exp, &j.State, &j.Reason, &created, &updated, &j.PinnedGen, &j.AdminName, &j.Allowance)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Join{}, ErrNotFound
 	}

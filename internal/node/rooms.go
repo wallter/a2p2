@@ -778,8 +778,12 @@ func (r *Rooms) Gen(room string) (int64, error) {
 //
 // The room's files are deleted after mu is released, so that leaving a
 // room with many files does not stall the other rooms [F68].
-func (r *Rooms) Leave(ctx context.Context, room string) error {
-	err := r.leave(ctx, room)
+func (r *Rooms) Leave(ctx context.Context, room string) error { return r.leaveAt(ctx, room, 0) }
+
+// leaveAt is Leave of the room only while it is held at generation gen (0:
+// any): a room left and joined again since stays.
+func (r *Rooms) leaveAt(ctx context.Context, room string, gen int64) error {
+	err := r.leave(ctx, room, gen)
 	if err == nil {
 		_ = hookAt("leave:trash") // tests: mu is released here
 		r.m.st.RunTrash(ctx)
@@ -787,7 +791,7 @@ func (r *Rooms) Leave(ctx context.Context, room string) error {
 	return err
 }
 
-func (r *Rooms) leave(ctx context.Context, room string) error {
+func (r *Rooms) leave(ctx context.Context, room string, gen int64) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	rl := r.rooms[room]
@@ -804,7 +808,7 @@ func (r *Rooms) leave(ctx context.Context, room string) error {
 		r.m.wakes.touch(room, roomSet)
 		return nil
 	}
-	if rl == nil {
+	if rl == nil || gen != 0 && rl.gen != gen {
 		return ErrNoRoom
 	}
 	// The room is gone for State before the commit, so no decision is
@@ -979,7 +983,8 @@ func (r *Rooms) Receive(ctx context.Context, room string, gen int64, wires ...[]
 // completion is the request a batch approves.
 type completion struct {
 	request, entry string
-	notCaughtUp    bool // approved with ConfirmOpts.NotCaughtUpOK
+	notCaughtUp    bool         // approved with ConfirmOpts.NotCaughtUpOK
+	under          *store.Under // approved under a permission, not by a person (D98)
 }
 
 func (r *Rooms) ingest(ctx context.Context, rl *roomLog, gen int64, wires [][]byte, done *completion) ([]EntryResult, error) {
@@ -1310,6 +1315,7 @@ func (r *Rooms) stage(ctx context.Context, rl *roomLog, gen int64, batch []*core
 	b.Requests, b.Fail, b.FailReason = x.reqs, x.stale, ReasonNotWaiting
 	if done != nil {
 		b.Complete, b.Entries, b.NotCaughtUp = done.request, done.entry, done.notCaughtUp
+		b.Under = done.under
 	}
 	perm := r.permKey(st)
 	if p, member := st.Permissions[r.m.ID]; member && perm != rl.perm {
