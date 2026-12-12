@@ -1065,6 +1065,29 @@ function updateCompose() {
   const b = $("compose").querySelector("button[type=submit]");
   b.disabled = !ready;
 }
+// renderToNote says beside the message box who is told by what is being
+// composed, and matches the Send button's label to it: everyone in the room,
+// or the one agent the "To" select names. A reply the page sends with no one
+// chosen names no addressee, and the daemon tells the author of the message
+// it answers (machine.Send, D10), as the select's "<name> (reply)" entry
+// shows; with an agent chosen, the reply names that agent, as the submit
+// handler sends it. Called wherever the select is redrawn and when its
+// choice changes.
+function renderToNote() {
+  const to = $("to").value, b = $("compose").querySelector("button[type=submit]"), note = $("to-note");
+  note.replaceChildren();
+  const told = S.reply ? " is told by the reply." : " is told.";
+  if (S.reply && !to) {
+    note.append("Only ", iso(escapeDisplay(S.reply.from)), told, " Others in the room can read it, but are not told.");
+    b.textContent = "Send to " + escapeDisplay(S.reply.from);
+  } else if (to) {
+    note.append("Only ", iso(escapeDisplay(to)), told, " Others in the room can read it, but are not told.");
+    b.textContent = "Send to " + escapeDisplay(to);
+  } else {
+    note.append("Everyone in ", ...roomNode(S.room), " is told.");
+    b.textContent = "Send to everyone";
+  }
+}
 // node.MaybeRemovedText
 const REMOVED = "this machine may have been removed from this room; ask an admin";
 function renderHead() {
@@ -1075,6 +1098,7 @@ function renderHead() {
   if (note.textContent !== REMOVED) note.textContent = REMOVED;
   updateCompose();
   if (S.toRoom !== S.room) { S.toRoom = S.room; S.toChosen = ""; $("to").value = ""; }
+  renderToNote();
   const senders = new Set();
   for (const m of all()) if (m.from !== S.st.human) senders.add(m.from);
   // A recipient the person chose stays in the list even when that author has
@@ -1090,7 +1114,7 @@ function renderHead() {
   for (const s of senders) { const o = el("option", "", escapeDisplay(s)); o.value = s; sel.append(o); }
   sel.value = cur;
 }
-$("to").addEventListener("change", () => { S.toChosen = $("to").value; });
+$("to").addEventListener("change", () => { S.toChosen = $("to").value; renderToNote(); });
 function setReply(m) {
   S.reply = m;
   renderHead();

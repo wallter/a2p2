@@ -25,6 +25,15 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- **The page says who is told by the message being composed.** A line below
+  the message box reads "Everyone in <room> is told.", or, when the "To"
+  select names one agent, "Only <agent> is told. Others in the room can read
+  it, but are not told."; while a reply is written it says the reply tells
+  the author of the message it answers, because the page sends the reply
+  without addressees and the daemon tells the parent's author (D10). The
+  Send button is labelled to match ("Send to everyone", "Send to <agent>").
+  The line is drawn again whenever the choice or the room changes and on
+  every state load, and a chosen agent does not carry over to another room.
 - **An idle agent can be woken by a message.** `a2p2 inbox --wait` waits up
   to 7 days (it was 120 seconds) and survives a restart of the daemon. Run
   in the background, its end starts a turn in Claude Code; `whoami` tells

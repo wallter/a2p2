@@ -569,9 +569,45 @@ async function markdownScenario(out) {
     const sel = $("to");
     out.toOptions = sel.options.map((o) => o.value);
     const author = out.toOptions.find((v) => v !== "");
+    // What the line below the message box and the Send button say, for the
+    // tests of who is told (page_script_test.go).
+    const toState = () => ({ note: $("to-note").textContent, button: $("compose").querySelector("button[type=submit]").textContent });
     if (author) {
+      // Nobody chosen: everyone in the room is told.
+      out.scenario.everyoneNote = toState();
+      // While a reply is written: the page sends the reply without
+      // addressees, and the daemon tells the author of the message it
+      // answers (machine.Send, D10).
+      if (inPage("all().some((m) => m.id)")) {
+        inPage("setReply(all().find((m) => m.id))");
+        out.scenario.replyNote = Object.assign({ to: sel.value }, toState());
+        $("replying").querySelectorAll("button").find((b) => b.textContent === "Cancel reply").dispatch("click");
+        await idle("cancelling the reply");
+      }
       sel.value = author;
       sel.dispatch("change");
+      out.scenario.agentNote = toState();
+      // Choosing an agent and then changing the room: the choice does not
+      // carry over, and the line names the new room. A room with the same
+      // label is preferred, so a test with two alike rooms switches to the
+      // other one. The switch needs the page's own state to keep working;
+      // where the daemon is gone (a test of a listener that changes under
+      // the page) it is skipped and the scenario carries on.
+      const roomIds = $("rooms").children.map((li) => li.firstChild.dataset.room);
+      const labelOf = (id) => inPage("roomParts(" + JSON.stringify(id) + ")[0]");
+      const other = roomIds.find((r) => r !== roomId && labelOf(r) === labelOf(roomId)) || roomIds.find((r) => r !== roomId);
+      const clickRoom = (id) => $("rooms").children.map((li) => li.firstChild).find((b) => b.dataset.room === id).dispatch("click");
+      const alive = await inPage("api('/api/state').then(() => true, () => false)");
+      if (alive) {
+        clickRoom(other);
+        await idle("changing the room");
+        out.scenario.roomChange = Object.assign({ room: other }, toState(), { to: sel.value });
+        clickRoom(roomId);
+        await idle("the room again");
+        // The recipient is chosen again in the room the scenario runs in.
+        sel.value = author;
+        sel.dispatch("change");
+      }
       dropHistory = true;
       inPage("refresh(true)");
       await idle("the reload without the author");
@@ -594,6 +630,7 @@ async function markdownScenario(out) {
       // send is pending is kept; the box is cleared when nothing was typed.
       sel.value = "";
       sel.dispatch("change"); // the person chose the whole room again
+      out.scenario.everyoneAgainNote = toState();
       posts.length = 0;
       $("text").value = "only once";
       $("compose").dispatch("submit");
