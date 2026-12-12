@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -31,7 +32,7 @@ type lnode struct {
 	m     *Machine
 	r     *Rooms
 	clock *time.Time
-	n     uint64
+	n     atomic.Uint64
 }
 
 func newLNode(t *testing.T, name string, clock *time.Time) *lnode {
@@ -62,9 +63,8 @@ func (n *lnode) open() {
 	n.m = NewMachine(st, n.key, MachineOpts{
 		Now: func() time.Time { return *n.clock },
 		Rand: func(b []byte) {
-			n.n++
 			var c [8]byte
-			binary.BigEndian.PutUint64(c[:], n.n)
+			binary.BigEndian.PutUint64(c[:], n.n.Add(1)) // sends run at the same time
 			s := sha256.Sum256(append([]byte(n.name), c[:]...))
 			copy(b, s[:])
 		},
