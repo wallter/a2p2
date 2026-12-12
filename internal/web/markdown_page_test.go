@@ -424,6 +424,26 @@ func TestMarkdownShownAsWrittenKeepsEveryNewlineAndSpace(t *testing.T) {
 	}
 }
 
+func TestEveryMarkdownClassHasAStyle(t *testing.T) {
+	js, err := os.ReadFile("static/markdown.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css, err := os.ReadFile("static/style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	classes := regexp.MustCompile(`"(md-[a-z]+)"`).FindAllSubmatch(js, -1)
+	if len(classes) == 0 {
+		t.Fatal("markdown.js sets no class")
+	}
+	for _, c := range classes {
+		if !strings.Contains(string(css), "."+string(c[1])+" {") {
+			t.Errorf("style.css has no rule for .%s", c[1])
+		}
+	}
+}
+
 func TestMarkdownEachViewKeepsItsOwnShowAsWrittenChoice(t *testing.T) {
 	e, thread := mdSetup(t)
 	p := mdRun(t, e, nil, nil, thread).Page

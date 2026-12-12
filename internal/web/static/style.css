@@ -119,9 +119,12 @@ summary { cursor: pointer; }
 .md ul, .md ol { margin: .3rem 0; padding-inline-start: 1.4rem; }
 .md blockquote { margin: .3rem 0; padding-inline-start: .7rem; border-inline-start: 3px solid var(--control); color: var(--muted); }
 .md code { font-family: ui-monospace, monospace; background: var(--line); border-radius: .25rem; padding: 0 .25rem; }
+.md .md-code { margin: .3rem 0; }
+.md .md-info { color: var(--muted); font-size: .75rem; font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
 .md pre.md-pre { margin: .3rem 0; padding: .5rem .7rem; background: var(--line); border-radius: .4rem; overflow-x: auto; white-space: pre; }
 .md pre.md-pre code { background: transparent; padding: 0; }
 .md hr { border: 0; border-top: 1px solid var(--line); margin: .5rem 0; }
+.md .md-table { display: block; overflow-x: auto; }
 .md table { border-collapse: collapse; margin: .3rem 0; }
 .md th, .md td { border: 1px solid var(--line); padding: .15rem .5rem; text-align: start; }
 .qcard .row, .send-row, .meta { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
