@@ -25,6 +25,7 @@ type mdNode struct {
 	Cls   string   `json:"cls"`
 	Role  string   `json:"role"`
 	Level string   `json:"level"`
+	Value string   `json:"value"`
 	Attrs []string `json:"attrs"`
 	Kids  []mdNode `json:"kids"`
 }
@@ -250,7 +251,7 @@ func TestMarkdownDrawsTheSubsetAsElementsAndNothingElse(t *testing.T) {
 		var out []string
 		for _, n := range ns {
 			for _, a := range n.Attrs {
-				if a != "role" && a != "aria-level" {
+				if a != "role" && a != "aria-level" && a != "value" {
 					out = append(out, a)
 				}
 			}
@@ -260,8 +261,29 @@ func TestMarkdownDrawsTheSubsetAsElementsAndNothingElse(t *testing.T) {
 	}
 	for _, ts := range tr {
 		if a := attrs(ts); len(a) != 0 {
-			t.Errorf("attributes besides role and aria-level: %v", a)
+			t.Errorf("attributes besides role, aria-level and value: %v", a)
 		}
+	}
+}
+
+// A person may answer "3": each item keeps the number it was typed with,
+// a list that changes kind starts another, and a number the browser would
+// write differently is not made an item.
+func TestMarkdownListsKeepTheNumbersAsTyped(t *testing.T) {
+	e, thread := mdSetup(t)
+	tr := mdRun(t, e, []string{"3. delete it\n1. keep it\n- other\n  7. nested\n  - dash", "007. bond\n99999999999. large"}, nil, thread).MD.Trees
+	var got []string
+	for _, l := range mdAll(tr[0]).find("li") {
+		got = append(got, l.Value)
+	}
+	if s := strings.Join(got, ","); s != "3,1,,7," {
+		t.Errorf("numbers %q", s)
+	}
+	if l := mdAll(tr[0]); len(l.find("ol")) != 2 || len(l.find("ul")) != 2 {
+		t.Errorf("numbered and dashed items share a list: %+v", tr[0])
+	}
+	if l := mdAll(tr[1]); len(l.find("li")) != 0 || l.text() != "007. bond\n99999999999. large" {
+		t.Errorf("numbers that would be drawn differently: %+v", tr[1])
 	}
 }
 

@@ -338,7 +338,7 @@ async function needsScenario(out) {
 // when the stream was drawn again.
 function ser(n) {
   if (n.nodeType === 3) return { t: n.data };
-  return { tag: n.tagName.toLowerCase(), cls: n.className, role: n.attrs.role || "", level: n.attrs["aria-level"] || "",
+  return { tag: n.tagName.toLowerCase(), cls: n.className, role: n.attrs.role || "", level: n.attrs["aria-level"] || "", value: n.attrs.value || "",
     attrs: Object.keys(n.attrs), kids: n.children.map(ser) };
 }
 async function markdownScenario(out) {

@@ -27,7 +27,8 @@ const MD = {
   maxAriaLevel: 6,
 };
 const MD_HEADING = /^(#{1,6}) +(\S.*)$/;
-const MD_ITEM = /^( *)([-*]|\d+\.) +(\S.*)$/;
+// A number is an item's only as the browser writes it: no leading zero, and small.
+const MD_ITEM = /^( *)([-*]|(?:0|[1-9]\d{0,8})\.) +(\S.*)$/;
 const MD_RULE = /^-{3,}$/;
 const MD_DASHES = /^:?-+:?$/;
 
@@ -108,27 +109,31 @@ function mdTable(lines, i, ctx) {
   });
   return { node: t, next: j };
 }
+const mdNumbered = (m) => m[2].endsWith(".");
+// mdItems draws items (MD_ITEM matches and the matches nested in each) as
+// one list per run of one kind; a numbered item keeps its number as typed.
+function mdItems(items, ctx) {
+  const lists = [];
+  let kind = null;
+  for (const { m, sub } of items) {
+    if (mdNumbered(m) !== kind) { kind = mdNumbered(m); lists.push(el(kind ? "ol" : "ul")); }
+    const li = el("li", "", ...mdInline(m[3], ctx, 0));
+    if (kind) li.setAttribute("value", String(parseInt(m[2], 10)));
+    if (sub.length) li.append(...mdItems(sub, ctx));
+    lists[lists.length - 1].append(li);
+  }
+  return lists;
+}
 function mdList(lines, i, ctx) {
   const top = [];
   let j = i;
   for (; j < lines.length; j++) {
     const m = MD_ITEM.exec(lines[j]);
     if (!m) break;
-    if (m[1].length >= 2 && top.length) top[top.length - 1].sub.push(m);
+    if (m[1].length >= 2 && top.length) top[top.length - 1].sub.push({ m, sub: [] });
     else top.push({ m, sub: [] });
   }
-  const make = (ms) => {
-    const l = el(/^\d/.test(ms[0][2]) ? "ol" : "ul");
-    for (const x of ms) l.append(el("li", "", ...mdInline(x[3], ctx, 0)));
-    return l;
-  };
-  const l = el(/^\d/.test(top[0].m[2]) ? "ol" : "ul");
-  for (const t of top) {
-    const li = el("li", "", ...mdInline(t.m[3], ctx, 0));
-    if (t.sub.length) li.append(make(t.sub));
-    l.append(li);
-  }
-  return { node: l, next: j };
+  return { nodes: mdItems(top, ctx), next: j };
 }
 function mdBlocks(lines, ctx, depth) {
   const out = [];
@@ -154,7 +159,7 @@ function mdBlocks(lines, ctx, depth) {
       out.push(depth >= MD.maxQuoteDepth ? el("p", "", lines.slice(i, j).join("\n")) : el("blockquote", "", ...mdBlocks(inner, ctx, depth + 1)));
       i = j; continue;
     }
-    if (MD_ITEM.test(line)) { const r = mdList(lines, i, ctx); out.push(r.node); i = r.next; continue; }
+    if (MD_ITEM.test(line)) { const r = mdList(lines, i, ctx); out.push(...r.nodes); i = r.next; continue; }
     if (line.includes("|") && i + 1 < lines.length && mdIsSeparator(lines[i + 1])) { const r = mdTable(lines, i, ctx); out.push(r.node); i = r.next; continue; }
     for (j = i + 1; j < lines.length && lines[j].trim() && !mdStarts(lines[j]); j++);
     out.push(el("p", "", ...mdInline(lines.slice(i, j).join("\n"), ctx, 0)));
