@@ -42,7 +42,7 @@ class Element {
     k.parentNode = this;
     return k;
   }
-  append(...kids) { for (const k of kids) this.children.push(this._adopt(k)); this._changed(); }
+  append(...kids) { for (const k of kids) { const a = this._adopt(k); this.children.push(a); } this._changed(); }
   appendChild(k) { this.append(k); return k; }
   replaceChildren(...kids) { this.children = []; this.append(...kids); }
   _changed() {}
@@ -126,12 +126,13 @@ const scripts = [];
     if (!VOID.has(tag) && !/\/>$/.test(m[0])) stack.push(e);
   }
 }
-if (!scripts.includes("/app.js")) errors.push("index.html has no <script src=\"/app.js\">");
+if (!scripts.includes("/app.js") || !scripts.includes("/markdown.js")) errors.push("index.html has no <script src=\"/app.js\"> and <script src=\"/markdown.js\">");
 const posts = [];
 const calls = []; // every POST the page made: {path, body}
 let dropHistory = false;
 // NEEDS_SPEC (JSON) drives needsScenario: see there.
-const spec = process.env.NEEDS_SPEC ? JSON.parse(process.env.NEEDS_SPEC) : null;
+const spec = process.env.NEEDS_SPEC_FILE ? JSON.parse(fs.readFileSync(process.env.NEEDS_SPEC_FILE, "utf8")) :
+  process.env.NEEDS_SPEC ? JSON.parse(process.env.NEEDS_SPEC) : null;
 let paused = false, holdSend = null, pauseEnded = null;
 const pauseDone = new Promise((r) => { pauseEnded = r; });
 const stdinLine = () => new Promise((r) => { process.stdin.once("data", r); });
@@ -330,11 +331,72 @@ async function needsScenario(out) {
   n.calls = calls.map((c) => c.path + " " + JSON.stringify(c.body));
 }
 
+// markdownScenario (spec.md: {inputs, hostile}): the tree markdown.js builds
+// for each input (escapeText first, as the page does), the time and size of
+// the tree for each hostile input, and what the page draws: the stream, a
+// question card, a request card, the toggle, and how often the renderer ran
+// when the stream was drawn again.
+function ser(n) {
+  if (n.nodeType === 3) return { t: n.data };
+  return { tag: n.tagName.toLowerCase(), cls: n.className, role: n.attrs.role || "", level: n.attrs["aria-level"] || "",
+    attrs: Object.keys(n.attrs), kids: n.children.map(ser) };
+}
+async function markdownScenario(out) {
+  const render = inPage("renderMarkdown"), esc = inPage("escapeText");
+  const m = out.md = { trees: spec.md.inputs.map((s) => render(esc(s)).map(ser)), hostile: [] };
+  for (const s of spec.md.hostile) {
+    const t0 = Date.now(), nodes = render(esc(s));
+    let count = 0, depth = 0;
+    const walk = (n, d) => { count++; depth = Math.max(depth, d); for (const k of n.children || []) walk(k, d + 1); };
+    for (const n of nodes) walk(n, 1);
+    m.hostile.push({ ms: Date.now() - t0, count, depth, len: s.length });
+  }
+  const tags = (e) => e._all(() => true).map((c) => c.tagName.toLowerCase());
+  const link = (root) => root.querySelectorAll("button").find((b) => /^Show (as written|formatted)$/.test(b.textContent));
+  dropHistory = false; // the first scenario emptied the history; the room's messages are drawn again
+  inPage("refresh(true)");
+  await idle("the history again");
+  let renders = 0;
+  const orig = win.renderMarkdown;
+  win.renderMarkdown = (t) => { renders++; return orig(t); };
+  inPage("S.sigs.s = ''; S.sigs.n = ''");
+  inPage("refresh(true)");
+  await idle("the redraw");
+  m.rendersOnRedraw = renders;
+  const page = out.mdPage = {};
+  const msg = $("msgs").children.find((d) => d.textContent.includes("Heading"));
+  const body = (d) => d.querySelectorAll("div.body")[0];
+  page.stream = { tags: tags(body(msg)), text: body(msg).textContent, link: link(msg).textContent };
+  link(msg).dispatch("click");
+  page.written = { tags: tags(body(msg)), text: body(msg).textContent, link: link(msg).textContent };
+  inPage("S.sigs.s = ''");
+  inPage("refresh(true)");
+  await idle("the redraw as written");
+  const again = $("msgs").children.find((d) => d.textContent.includes("Heading"));
+  page.writtenKept = { tags: tags(body(again)), link: link(again).textContent };
+  link(again).dispatch("click");
+  page.formatted = { tags: tags(body(again)), link: link(again).textContent };
+  const q = $("questions").children[0];
+  page.question = { tags: tags(q), text: q.querySelectorAll("div.txt")[0].textContent, link: link(q) ? link(q).textContent : "" };
+  const r = $("requests").children[0];
+  page.request = { tags: tags(r), text: r.textContent };
+  page.choices = $("questions").querySelectorAll("button.choice").map((b) => b.textContent);
+  page.alerts = $("alerts").textContent;
+  inPage("openThread(" + JSON.stringify(spec.md.thread) + ")");
+  await idle("the thread");
+  const dlg = $("tracebody");
+  page.threadTags = dlg ? tags(dlg) : [];
+}
+
 (async () => {
   const out = { errors, scenario: {} };
   try {
     out.appHiddenBefore = $("app").hidden;
-    vm.runInContext(fs.readFileSync(appPath, "utf8"), ctx, { filename: "app.js" });
+    // every script index.html names, in order, from the directory of APP_JS
+    for (const src of scripts) {
+      const file = require("path").join(require("path").dirname(appPath), require("path").basename(src));
+      vm.runInContext(fs.readFileSync(file, "utf8"), ctx, { filename: src });
+    }
     await idle("the first refresh");
     out.connectionHidden = $("connection").hidden;
     out.connection = $("connection").hidden ? "" : $("connection").textContent;
@@ -410,7 +472,8 @@ async function needsScenario(out) {
         marks: b.querySelectorAll("p").concat(b.querySelectorAll("td")).map((x) => x.querySelectorAll("span.mark").map((k) => k.textContent)) });
     }
     if (probePath) await escapeScenario(out);
-    if (spec) await needsScenario(out);
+    if (spec && spec.md) await markdownScenario(out);
+    else if (spec) await needsScenario(out);
   } catch (e) {
     errors.push("harness: " + e.message);
   }

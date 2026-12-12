@@ -256,6 +256,15 @@ an invite.
   without it or if it changed. A seconding request says that
   the other admin chose the name it carries, shows the name the room
   records, and says when other members have that name. On the page, a
+  message's text is drawn as markdown (`markdown.js`) only in the stream,
+  the thread view and the cards of messages that ask the person, and only
+  after the escape rules above ran: it builds elements with `textContent`
+  and never markup, so HTML in a message shows as typed, no link is
+  clickable (`[label](url)` shows the label and the whole url in
+  brackets) and no image is loaded. The page's content security policy is
+  unchanged. Every message has a "Show as written" link for the escaped
+  text unchanged. Requests, the text a person approves, file terms,
+  alerts and choices are never drawn as markdown. A
   message that asks the person is drawn apart from requests, says who
   asked and of whom, and its choices are plain buttons; a choice its
   button cannot show exactly as it is sent is not sent. `--json` output

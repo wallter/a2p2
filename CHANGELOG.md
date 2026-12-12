@@ -10,6 +10,16 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- **The page draws message text as markdown.** In the stream, the thread
+  view and the cards of messages that ask you, a message's headings, lists,
+  quotes, code, bold, italic, rules and simple tables are drawn as such. It
+  is a display aid for text from other machines: the existing escaping runs
+  first, the renderer builds elements from text only, HTML shows as typed,
+  `[label](url)` shows the label and the whole url as text (no link is
+  clickable, no image loads), and anything malformed shows as typed. Each
+  message has a "Show as written" link for the exact escaped text.
+  Requests, file terms, alerts and choices stay literal. The CLI and MCP
+  output do not change.
 - **The reply box in the "Needs you" cards takes several lines.** It is a
   text area, as the message box is: Enter sends, Shift+Enter starts a new
   line, Enter that confirms an input method's composition does neither, and

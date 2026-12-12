@@ -1550,7 +1550,23 @@ space or blank braille as one space, without the invisible characters
 the rules keep, and without case) are shown with their ids; `status`
 does the same without NFC (`node.LabelKey`). The CLI's output and the text of MCP tool results
 escape what other machines wrote the same way; `--json` prints the
-stored strings. A message that asks the person (choices, or addressed
+stored strings. After that escaping, the page draws the text of a message
+in the stream, in the thread view and in the cards of messages that ask the
+person as markdown (`static/markdown.js`, served at `/markdown.js` under the
+same content security policy): paragraphs, headings (styled divs with
+`role=heading` below the page's own, no larger than a message's header
+line), lists with one level of nesting, quotes, fenced and inline code,
+bold, italic, rules and simple pipe tables, all built as elements with
+`textContent`, never markup. HTML shows as typed; `[label](url)` shows the
+label and the whole url in brackets, never a link; no image is loaded;
+anything malformed or unclosed shows as typed. Quotes nest to 4 and inline
+marks to 2, and one budget of 8 scan steps per character (and a floor)
+bounds the work, after which the rest shows as typed. A "Show as written"
+link in each message's meta line (in the first line of a card) shows the
+escaped text unchanged; replying uses the raw text. Requests, file terms,
+alerts and choices stay literal text, and the CLI and MCP output do not
+change. The stream keeps what it drew for a message at its version, so a
+redraw does not render it again. A message that asks the person (choices, or addressed
 to `human`) is drawn under its own heading, apart from requests, with who asked, from which machine as
 that room records it, and whether it was asked of the person or of
 everyone; it says it approves nothing, and its choices are plain buttons.

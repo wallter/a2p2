@@ -3,7 +3,7 @@
 const $ = (id) => document.getElementById(id);
 // onscreen: key -> version of every entry as
 // rendered; only that is ever confirmed. qShown: the same for question cards.
-const S = { st: null, unread: [], questions: [], qKeys: new Set(), waiting: 0, alerts: [], requests: [], room: null, msgs: [], older: [], notes: [], more: true, reply: null, sigs: {}, toSig: "", gen: 0, shown: null, toRoom: null, outcome: "", risky: new Set(), onscreen: new Map(), qShown: new Map(), qDrawn: new Map(), notesShown: new Map(), boundary: "", toChosen: "" };
+const S = { st: null, unread: [], questions: [], qKeys: new Set(), waiting: 0, alerts: [], requests: [], room: null, msgs: [], older: [], notes: [], more: true, reply: null, sigs: {}, toSig: "", gen: 0, shown: null, toRoom: null, outcome: "", risky: new Set(), onscreen: new Map(), qShown: new Map(), qDrawn: new Map(), raw: new Set(), bodies: new Map(), notesShown: new Map(), boundary: "", toChosen: "" };
 // Sign-in (PROTOCOL 7). The address a2p2 ui opens carries a one-time code
 // (#c=...), which works once and for 30 seconds; the page trades it for a
 // session, kept in this tab only. run is a random value the daemon keeps
@@ -567,7 +567,7 @@ function renderNeeds() {
     const prev = existing.get(m.key);
     existing.delete(m.key);
     if (prev && prev.dataset.version === m.version) {
-      prev.firstChild.replaceChildren(...askedBy(m));
+      prev.firstChild.replaceChildren(...askedBy(m), " ", prev.md.link);
       continue;
     }
     const input = el("textarea");
@@ -592,8 +592,10 @@ function renderNeeds() {
         ? showQuestionError(m, error, HIDDEN_CHOICE) : answer(c)));
     }
     row.append(input, btn("Send reply", "", () => answer(input.value)), btn("Mark handled without replying", "link", () => dismissQuestion(m, error)));
-    const card = el("div", "qcard ask", el("div", "sub", ...askedBy(m)), el("div", "sub", ASK_NOTE),
-      el("div", "txt", escapeText(m.text || "")), row, error);
+    const md = messageBody(m, m.text || "", "txt md");
+    const card = el("div", "qcard ask", el("div", "sub", ...askedBy(m), " ", md.link), el("div", "sub", ASK_NOTE),
+      md.body, row, error);
+    card.md = md;
     card.dataset.key = m.key;
     card.dataset.version = m.version;
     if (prev) prev.replaceWith(card); else box.append(card);
@@ -838,6 +840,26 @@ async function download(m, f, redraw) {
   refresh(true);
 }
 
+// messageBody draws a message's text: the escaped text (escapeText) shown as
+// markdown (markdown.js), or as written when the person chose that for this
+// message (S.raw, by key; it is a display choice, nothing is sent or
+// confirmed by it). The reply and the daemon always use the raw text. It
+// returns the body element and the link that toggles it in place.
+function messageBody(m, text, cls) {
+  const escaped = escapeText(text);
+  const body = el("div", cls);
+  const link = btn("Show as written", "link", () => {
+    if (S.raw.has(m.key)) S.raw.delete(m.key); else S.raw.add(m.key);
+    draw();
+  });
+  const draw = () => {
+    const raw = S.raw.has(m.key);
+    body.replaceChildren(...(raw ? [escaped] : renderMarkdown(escaped)));
+    link.textContent = raw ? "Show formatted" : "Show as written";
+  };
+  draw();
+  return { body, link };
+}
 // Notices stay in S.notes until the room is left, so they remain visible
 // after being confirmed.
 function renderStream(force) {
@@ -852,13 +874,19 @@ function renderStream(force) {
   const atBottom = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 40;
   const box = $("msgs");
   box.replaceChildren();
+  // A message already drawn at this version is not rendered again.
+  const drawn = new Map();
   for (const m of list) {
     const meta = entryMeta(m);
+    const k = m.key + "@" + m.version + (S.raw.has(m.key) ? "w" : "f");
+    const b = S.bodies.get(k) || messageBody(m, m.text, "body md");
+    drawn.set(k, b);
     meta.append(el("span", "actions", btn("Reply", "link", () => setReply(m)), btn("Thread", "link", () => openThread(m.thread || m.id)),
-      btn("Trace", "link", () => openTrace(m.id))));
-    const d = el("div", "msg" + (m.from === S.st.human && m.from_this_machine ? " mine" : ""), meta, el("div", "body", escapeText(m.text)), filesOf(m));
+      btn("Trace", "link", () => openTrace(m.id)), b.link));
+    const d = el("div", "msg" + (m.from === S.st.human && m.from_this_machine ? " mine" : ""), meta, b.body, filesOf(m));
     box.append(d);
   }
+  S.bodies = drawn;
   // A notice is drawn with what it says: a replacement with its new text,
   // so that confirming it confirms text the person saw.
   S.notesShown = new Map();
@@ -947,7 +975,11 @@ async function openThread(id) {
   try {
     const t = await api("/api/thread?id=" + encodeURIComponent(id));
     const kids = [el("h2", "", "Thread " + fp(id))];
-    for (const m of t.entries || []) kids.push(el("div", "thr", entryMeta(m), el("div", "body", escapeText(m.text || m.kind)), filesOf(m, () => openThread(id))));
+    for (const m of t.entries || []) {
+      const meta = entryMeta(m), b = messageBody(m, m.text || m.kind, "body md");
+      meta.append(el("span", "actions", b.link));
+      kids.push(el("div", "thr", meta, b.body, filesOf(m, () => openThread(id))));
+    }
     if (kids.length === 1) kids.push(el("div", "sub", "Nothing in this thread."));
     showDialog(...kids);
   } catch (e) { showDialog(el("h2", "", "Could not open thread"), el("p", "", e.message)); }

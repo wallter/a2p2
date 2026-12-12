@@ -231,7 +231,7 @@ func (e *env) state(t *testing.T) pageState {
 
 func TestStaticAssetsAndHeaders(t *testing.T) {
 	e := setup(t)
-	for _, p := range []string{"/", "/app.js", "/style.css"} {
+	for _, p := range []string{"/", "/app.js", "/markdown.js", "/style.css"} {
 		resp, err := http.Get(e.srv.URL + p)
 		if err != nil {
 			t.Fatal(err)
