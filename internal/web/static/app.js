@@ -570,13 +570,18 @@ function renderNeeds() {
       prev.firstChild.replaceChildren(...askedBy(m));
       continue;
     }
-    const input = el("input");
+    const input = el("textarea");
+    input.rows = 1;
     input.placeholder = "Write a reply";
     input.setAttribute("aria-label", "Reply to \u2068" + escapeDisplay(m.from) + "\u2069 in " + roomLabel(m.room));
     const error = el("div", "question-error");
     error.setAttribute("role", "alert");
     const answer = (t) => t.trim() && sendAnswer(m, t.trim(), error);
-    input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); answer(input.value); } });
+    // As the message box: Enter sends, Shift+Enter breaks the line, and Enter
+    // that confirms an IME composition does neither. The box grows with its
+    // text up to its CSS max-height, then scrolls.
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); answer(input.value); } });
+    input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = input.scrollHeight + "px"; });
     const row = el("div", "row");
     // A choice is the asker's text, sent as the person's own reply: it is
     // drawn escaped, in the plain style (never as an approval button), and
@@ -689,7 +694,7 @@ async function dismissAll() {
   }
   let handled = 0, drafts = 0, busyOnes = 0, failed = 0, firstError = "";
   for (const { m, card } of drawn) {
-    const input = card.querySelector("input");
+    const input = card.querySelector("textarea");
     if (input && input.value.trim()) { drafts++; continue; }
     if (answering.has(m.key)) { busyOnes++; continue; }
     answering.add(m.key);

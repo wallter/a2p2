@@ -284,13 +284,33 @@ async function needsScenario(out) {
   const texts = () => cards().map((c) => c.querySelector("div.txt").textContent);
   const n = out.needs = { before: { title: $("questions-title").hidden, button: $("mark-all").hidden, label: $("mark-all").textContent,
     note: $("questions-note").hidden ? "" : $("questions-note").textContent, cards: texts(), requests: $("requests").children.length } };
-  if (spec.draft) card(spec.draft).querySelector("input").value = "half a reply";
+  if (spec.keys) {
+    // Enter sends, Shift+Enter and Enter during IME composition do not; the box grows with its text.
+    const c = card(spec.keys), ta = c.querySelector("textarea");
+    n.keys = { tag: ta.tagName, sent: [] };
+    const press = async (extra) => {
+      calls.length = 0;
+      ta.dispatch("keydown", Object.assign({ key: "Enter", shiftKey: false, isComposing: false }, extra));
+      await idle("a key");
+      n.keys.sent.push(calls.filter((x) => x.path === "/api/send").map((x) => x.body.text));
+    };
+    ta.value = "line one\nline two";
+    await press({ shiftKey: true });
+    await press({ isComposing: true });
+    ta.scrollHeight = 123;
+    ta.dispatch("input");
+    n.keys.height = ta.style.height;
+    await press({});
+    n.keys.after = texts();
+    return;
+  }
+  if (spec.draft) card(spec.draft).querySelector("textarea").value = "half a reply";
   if (spec.replying) {
     const c = card(spec.replying);
     holdSend = new Promise((r) => { n.release = r; });
-    c.querySelector("input").value = "my reply";
+    c.querySelector("textarea").value = "my reply";
     c.querySelectorAll("button").find((b) => b.textContent === "Send reply").dispatch("click");
-    c.querySelector("input").value = "";
+    c.querySelector("textarea").value = "";
     await sleep(50);
   }
   calls.length = 0;

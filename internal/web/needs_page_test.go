@@ -25,6 +25,7 @@ type needsSpec struct {
 	Replying string `json:"replying,omitempty"`
 	FailID   string `json:"failId,omitempty"`
 	Pause    bool   `json:"pause,omitempty"`
+	Keys     string `json:"keys,omitempty"`
 }
 
 type needsResult struct {
@@ -38,9 +39,15 @@ type needsResult struct {
 			Cards    []string `json:"cards"`
 			Requests int      `json:"requests"`
 		} `json:"before"`
-		Acks             []struct{ ID, Version string } `json:"acks"`
-		Paths            []string                       `json:"paths"`
-		AcksBeforeRelese int                            `json:"acksBeforeRelease"`
+		Acks  []struct{ ID, Version string } `json:"acks"`
+		Paths []string                       `json:"paths"`
+		Keys  *struct {
+			Tag    string     `json:"tag"`
+			Sent   [][]string `json:"sent"`
+			Height string     `json:"height"`
+			After  []string   `json:"after"`
+		} `json:"keys"`
+		AcksBeforeRelese int `json:"acksBeforeRelease"`
 		After            struct {
 			Cards    []string `json:"cards"`
 			Outcome  string   `json:"outcome"`
@@ -235,5 +242,20 @@ func TestMarkAllHandledOneFailureDoesNotStopTheRest(t *testing.T) {
 	}
 	if st := e.state(t); len(st.Requests) != 1 {
 		t.Errorf("requests %+v", st.Requests)
+	}
+}
+
+func TestTheReplyBoxOfAQuestionCardIsATextareaThatEnterSendsAndShiftEnterBreaks(t *testing.T) {
+	e, _ := needsEnv(t)
+	got := needsRun(t, e, needsSpec{Keys: "first question"}, nil)
+	k := got.Needs.Keys
+	if k == nil || k.Tag != "TEXTAREA" {
+		t.Fatalf("the reply box: %+v, want a textarea", k)
+	}
+	if len(k.Sent) != 3 || len(k.Sent[0]) != 0 || len(k.Sent[1]) != 0 || len(k.Sent[2]) != 1 || k.Sent[2][0] != "line one\nline two" {
+		t.Errorf("sent after Shift+Enter, Enter while composing, Enter: %q; want nothing, nothing, the two lines", k.Sent)
+	}
+	if k.Height != "123px" {
+		t.Errorf("the box did not grow with its text: height %q", k.Height)
 	}
 }

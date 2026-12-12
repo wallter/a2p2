@@ -1314,7 +1314,10 @@ that arrives or changes afterwards stays, one whose reply is being sent is
 left alone, and so is one with a draft reply typed in its card, which the
 outcome line says. A failure is shown as a single one is, and the others are
 still handled. It never decides a request and never touches an alert. The
-send and reply results of the MCP server tell an agent that addressing this
+reply box of each message is a text area that grows with its text (to a
+limit set in the page's style, then scrolls); as in the message box, Enter
+sends, Shift+Enter breaks the line and Enter during an input method's
+composition does neither. The send and reply results of the MCP server tell an agent that addressing this
 machine's person puts such a message on that list.
 The surface compares the short ids of this machine, every member of
 every room held and the authors and addressees shown; a key whose short

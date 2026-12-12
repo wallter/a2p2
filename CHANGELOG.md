@@ -10,6 +10,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- **The reply box in the "Needs you" cards takes several lines.** It is a
+  text area, as the message box is: Enter sends, Shift+Enter starts a new
+  line, Enter that confirms an input method's composition does neither, and
+  the box grows with its text up to a limit, then scrolls. A draft in it
+  still survives a redraw.
 - **The page's "Needs you" list can be cleared in one press.** Messages
   addressed to the person stayed until each was marked handled one by one.
   With two or more under "Messages that ask you (not requests)", a button
