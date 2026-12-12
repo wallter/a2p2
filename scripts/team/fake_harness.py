@@ -104,7 +104,9 @@ def main():
         time.sleep(3600)
         return 0
     kid = kickoff(m, room)
-    m.tool("inbox", room=room)  # nothing new: an empty poll
+    # Other members write to the room too, so poll until nothing is new.
+    while m.tool("inbox", room=room)[0].get("messages"):
+        pass
     if mode == "ok":
         m.tool("reply", id=kid, text="plan: say hello and finish")
         m.tool("ack", id="0" * 32)  # refused: not_found, to exercise the refusal count
