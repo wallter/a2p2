@@ -79,6 +79,8 @@ type Files struct {
 	// writing holds the files being written, by room, message and hash: one
 	// writer from the first byte through verification and promotion.
 	writing map[[3]string]bool
+	// pulls holds the downloads agents' fetches started, by the same key.
+	pulls map[[3]string]*pulling
 
 	// chunk is the most bytes of one response or upload (FileChunk; tests
 	// lower it).
@@ -112,7 +114,7 @@ type FilesOpts struct {
 // t, and makes the machine sweep files after its writes and prunes. Call
 // Start once before serving.
 func NewFiles(r *Rooms, t FileTransport, o FilesOpts) *Files {
-	f := &Files{m: r.m, r: r, t: t, tr: newTransfers(core.FileTransfers), writing: map[[3]string]bool{},
+	f := &Files{m: r.m, r: r, t: t, tr: newTransfers(core.FileTransfers), writing: map[[3]string]bool{}, pulls: map[[3]string]*pulling{},
 		chunk: o.Chunk, limits: o.Limits, soon: make(chan string, 64), tried: map[string]bool{},
 		staging: make(chan struct{}, StagingAtOnce)}
 	if f.chunk <= 0 || f.chunk > core.FileChunk {

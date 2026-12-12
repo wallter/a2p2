@@ -2161,7 +2161,14 @@ How a message carries files (requirement L1), added in 0.2.0. **[F1]** to
    since no holder can have other bytes, and nothing it lists is fetched.
    File bytes move only when an agent that was shown the version listing
    them asks (on the author's machine too, except the agent that wrote
-   the version fetched), or the machine carries or keeps them (item 5). The page fetches as
+   the version fetched), or the machine carries or keeps them (item 5). A download an agent asked for is
+   the machine's, one per message and file: it goes on when the agent's
+   wait ends or its call is cut, for at most two hours (`DownloadLife`),
+   and later fetches join it. One file moves from a machine at a time, so
+   a second waits for the first (D97,
+   `TestADownloadOutlivesTheWaitOfTheFetchThatStartedItAndTheNextFetchJoinsIt`,
+   `TestASecondFileOfTheSameMachineWaitsForTheFirst`).
+   The page fetches as
    the person's own id, so it serves a file only of a message one of its
    views (inbox, history, thread) has shown; those views mark it shown
    without marking it seen.
@@ -2367,7 +2374,7 @@ budget, or when it may not read the text; the reader is then told
 copy held only by a machine nobody can dial, other than the author, is
 not reachable (`TestAWantGoesOnlyToTheMessagesAuthorNeverToAnotherHolder`);
 under `carry` the listener asked first already holds it. A reader is told
-`here`, `partial`, `coming`, `not asked`, `fetchable`, `unavailable` (who
+`here`, `partial`, `fetching`, `coming`, `not asked`, `fetchable`, `unavailable` (who
 said no or gave up, when), `list pending`, `list unavailable`, `list
 invalid` or `gone` and why.
 

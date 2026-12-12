@@ -340,6 +340,7 @@ func (f *Files) getFrom(ctx context.Context, room, msg, sha, peer string) (bool,
 	}
 	defer l.end()
 	offset, total, done := int64(0), c.ref.Size, false
+	busyFor := 0 // busy answers to the part asked for now
 	defer func() {
 		if !done && offset > 0 {
 			_ = f.m.st.DropPart(context.WithoutCancel(ctx), room, msg, sha, f.m.now())
@@ -357,6 +358,23 @@ func (f *Files) getFrom(ctx context.Context, room, msg, sha, peer string) (bool,
 		}
 		switch rep.Status {
 		case 200, 206:
+			busyFor = 0
+		case 429, 503:
+			// Busy says nothing about the file. Part way, the same part is
+			// asked for again, so what is here is not thrown away.
+			if offset == 0 {
+				return false, errHolderBusy
+			}
+			if busyFor++; busyFor >= core.BusyTries {
+				note(store.AnswerFailed)
+				return false, nil
+			}
+			select {
+			case <-l.ctx.Done():
+				return false, nil
+			case <-time.After(min(max(rep.RetryAfter, 0), core.BusyRetry)):
+			}
+			continue
 		case 202:
 			if rep.State == FileGaveUp {
 				note(store.AnswerGaveUp)
@@ -488,6 +506,10 @@ func (f *Files) fetchList(ctx context.Context, room string, fr store.FileRecord,
 		return
 	}
 	if _, err := f.download(ctx, room, fr.Msg, fr.Manifest, hs); err == nil {
+		return
+	} else if isBusy(err) {
+		// a file is moving from that machine: not an answer about the list
+		f.soonAfter(room, core.ListRetrySoon)
 		return
 	}
 	// The first ask after the header arrived is not a failed answer: a
@@ -749,15 +771,20 @@ func (f *Files) fetchOne(ctx context.Context, o FetchOpts, room, msg string, c f
 			res.State = FetchTooLarge
 			return res, nil
 		}
-		hs, err := f.holders(ctx, room, msg, o.SHA384, c.mf.Author)
-		if err != nil {
+		wait := min(max(o.Wait, 0), time.Duration(core.MaxFetchWaitMS)*time.Millisecond)
+		p := f.pull(room, msg, o.SHA384, c.mf.Author)
+		ended := p.wait(ctx, max(wait, time.Second))
+		if err := ctx.Err(); err != nil {
 			return res, err
 		}
-		wait := min(max(o.Wait, 0), time.Duration(core.MaxFetchWaitMS)*time.Millisecond)
-		dctx, cancel := context.WithTimeout(ctx, max(wait, time.Second))
-		from, _ = f.download(dctx, room, msg, o.SHA384, hs)
-		cancel()
+		if ended {
+			if p.err != nil {
+				return res, p.err
+			}
+			from = p.from
+		}
 		_ = hookAt("files:downloaded") // tests: the room left during the download [F1 of the fifth review]
+		var err error
 		if c, err = f.check(ctx, room, msg, o.SHA384, ""); err != nil {
 			return res, err
 		}
@@ -766,6 +793,10 @@ func (f *Files) fetchOne(ctx context.Context, o FetchOpts, room, msg string, c f
 				return *g, nil
 			}
 			return res, errNotShownFile
+		}
+		if c.how == "" && !ended {
+			res.State, res.Have = FetchFetching, c.part.Have
+			return res, nil
 		}
 		if c.how == "" {
 			return f.notHere(ctx, res, room, msg, o.SHA384, c)

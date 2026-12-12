@@ -24,6 +24,15 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   short-lived workers listed every finished one. Both count the ones left
   out, and `a2p2 status --json` still lists all (D96).
 
+### Fixed
+
+- **A large file or a slow link no longer makes a fetch start over.** A
+  download was deleted when the fetch's wait ended, so a file that needed
+  longer never arrived and was called `unavailable`. The download now goes
+  on; the fetch answers `fetching` with how much is here, and a later
+  fetch joins it. A second file from the same machine waits for the first
+  instead of failing, and a busy holder is asked again (D97).
+
 ## [0.7.0] - 2026-12-08
 
 0.7.0 is an alpha clean-up release with breaking changes in the local API

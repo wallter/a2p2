@@ -28,17 +28,27 @@ type transfers struct {
 	max   int
 	peers map[[2]string]bool
 	count int
+	free  chan struct{} // closed, and replaced, when a transfer ends
 }
 
 func newTransfers(max int) *transfers {
-	return &transfers{max: max, peers: map[[2]string]bool{}}
+	return &transfers{max: max, peers: map[[2]string]bool{}, free: make(chan struct{})}
 }
 
 // Why a transfer was not started.
 var (
 	errPeerBusy = errors.New("files: a transfer with this peer in this direction is in progress")
 	errAllBusy  = errors.New("files: the machine's file transfers are all in use")
+	// errHolderBusy: the machine asked answered 429 or 503.
+	errHolderBusy = errors.New("files: the machine asked is busy")
 )
+
+// freed is closed when a transfer next ends.
+func (t *transfers) freed() <-chan struct{} {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.free
+}
 
 // take reserves a slot for one transfer with peer in dir.
 func (t *transfers) take(peer, dir string) (func(), error) {
@@ -60,6 +70,8 @@ func (t *transfers) take(peer, dir string) (func(), error) {
 			defer t.mu.Unlock()
 			delete(t.peers, k)
 			t.count--
+			close(t.free)
+			t.free = make(chan struct{})
 		})
 	}, nil
 }

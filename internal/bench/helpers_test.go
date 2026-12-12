@@ -5,13 +5,13 @@ package bench
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -153,11 +153,21 @@ func (p *proc) run(args ...string) (string, error) {
 // it is stopped with `a2p2 stop` and its home removed at cleanup.
 func startDaemon(t testing.TB, name string) *proc {
 	t.Helper()
+	return startDaemonAt(t, name)
+}
+
+// startDaemonAt is startDaemon with the addresses the daemon advertises.
+func startDaemonAt(t testing.TB, name string, advertise ...string) *proc {
+	t.Helper()
+	cfg, err := json.Marshal(map[string]any{"name": name, "ui": "127.0.0.1:0", "advertise": advertise})
+	if err != nil {
+		t.Fatal(err)
+	}
 	p := &proc{t: t, bin: binary(t), home: tmpHome(t)}
 	if err := os.Mkdir(filepath.Join(p.home, "fakehome"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(p.home, "config.json"), []byte(`{"name":`+strconv.Quote(name)+`,"ui":"127.0.0.1:0"}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(p.home, "config.json"), cfg, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(p.stop)

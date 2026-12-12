@@ -2217,6 +2217,8 @@ func printFetch(out, notes io.Writer, r localapi.FetchResp) {
 		line += ": " + node.EscapeDisplay(r.Reason) // can quote a member's answer
 	case r.State == node.FetchPartial:
 		line += fmt.Sprintf(": %s of %s", sizeText(r.Have), sizeText(r.Size))
+	case r.State == node.FetchFetching:
+		line += fmt.Sprintf(": %s of %s; the download goes on, fetch again for the file", sizeText(r.Have), sizeText(r.Size))
 	case r.State == node.FetchComing:
 		line += ": asked of its author, who sends it when it next connects; fetch again later"
 	case r.State == node.FetchTooLarge:

@@ -110,6 +110,7 @@ archive.
 | D94 | The personal Slack bridge: a nested module with two dependencies | 2026-12-08 | current | [here](#d94) |
 | D95 | Relay labels: the person's answers relayed by a bridge, marked from a reservation | 2026-12-08 | current | [here](#d95) |
 | D96 | A send names machines that have gone quiet, and listings leave out finished agents | 2026-12-12 | current | [here](#d96) |
+| D97 | A download is the machine's and outlives the fetch that asked for it | 2026-12-12 | current | [here](#d97) |
 
 Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
 
@@ -1490,3 +1491,42 @@ result, with 32 addressees on 32 quiet machines, all with full keys, is
 **Revisit if** quiet machines are named that are up (a room over 60
 machines, or a longer waiting pull), or a lead needs to find a worker idle
 for more than a week.
+
+<a id="d97"></a>
+
+## D97. A download is the machine's and outlives the fetch that asked for it (2026-12-12)
+
+A fetch's download ran inside the call: when the agent's wait ended, at
+once by default and at most 120 seconds later, what had arrived was
+deleted and the next fetch began at byte 0. A file that needs longer than
+the wait never arrived, however often it was asked for, and the agent was
+told `unavailable: no member served it`. The bench (`M10`, two daemons on
+one computer, the link held to 20 Mbit/s): ten fetches of a 16 MiB file
+without a wait ended without it after the link had carried 2.85 times its
+size. The protocol had the state `fetching` for this; nothing returned it.
+
+- **The rule.** A fetch starts the machine's one download of that message
+  and file, or joins it, and waits as long as its caller said. If the
+  download is still going it answers `fetching` with `have`. The download
+  ends when the file is held, no holder serves it, this machine may no
+  longer keep it (its lease, D49, is unchanged), the daemon stops, or
+  after `DownloadLife`, two hours. The agent's copy is still made only
+  inside a fetch, after the same checks.
+- **Busy is not an answer about the file.** One transfer per peer per
+  direction stays. A second file of the same machine now waits for the
+  first; it was `unavailable`. A holder that answers 429 or 503 is asked
+  again after `BusyRetry`, for the same part, at most `BusyTries` times in
+  a row; one such answer part way used to delete the whole part.
+- **Measured after.** The same ten fetches needed five, in 8.1 s, and the
+  link carried the file once; 256 MiB over loopback took 1.1 s before and
+  after. Two runs.
+
+**Not done.** A transfer that fails part way (the connection drops, the
+daemon stops) still starts again from zero: continuing would keep
+unverified bytes across transfers, which [B2] rules out today. While a
+file moves from a machine, a file list from the same machine waits for it,
+asked again every 5 seconds.
+
+**Revisit if** transfers are cut often enough in use that starting again
+matters (then: parts verified by chunk hashes in the manifest), or if a
+list waiting behind a long transfer is noticed.
