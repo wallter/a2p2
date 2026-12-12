@@ -289,12 +289,15 @@ Conclusions drawn from this, and kept:
 - Waking an idle session is not portable, so it stays out of the core.
 - Waking a busy one needs no new mechanism where the harness runs shell
   commands in the background and tells the model when one exits: a lead
-  starts `a2p2 inbox --as LABEL --peek --wait 120` that way, and it exits
+  starts `a2p2 inbox --as LABEL --peek --wait 43200` that way, and it exits
   when a message is unread for it (recipe
   [leading a team](../recipes/lead-a-team.md)). Claude Code 2.1.339's
   Bash tool does this (`run_in_background`, a notification on exit); a
   lead coordinating a dozen agents used it on 2026-12-07. Not checked in
   other harnesses.
+- Waking an idle one works the same way in Claude Code 2.1.346 (2026-12-12):
+  the end of a background command started a new turn while the session was
+  idle, several times in one day. `whoami` names the command there (D99).
 - None of the three harnesses is documented to show a server-initiated MCP
   notification to the model, so notifications are not a delivery path.
 - A mailbox is one per harness and project directory (D18); hooks and MCP

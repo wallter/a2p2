@@ -10,6 +10,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- **An idle agent can be woken by a message.** `a2p2 inbox --wait` waits up
+  to 7 days (it was 120 seconds) and survives a restart of the daemon. Run
+  in the background, its end starts a turn in Claude Code; `whoami` tells
+  such agents the command.
 - **The page draws message text as markdown.** In the stream, the thread
   view and the cards of messages that ask you, a message's headings, lists,
   quotes, code, bold, italic, rules and simple tables are drawn as such. It
@@ -61,6 +65,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- `status` called every member that only dials out "failing: no usable
+  address", though it connects to this machine; it now says so.
 - **A large file or a slow link no longer makes a fetch start over.** A
   download was deleted when the fetch's wait ended, so a file that needed
   longer never arrived and was called `unavailable`. The download now goes

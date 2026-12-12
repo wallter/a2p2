@@ -69,7 +69,8 @@ connect a harness first (below). Then:
    it shows as read.
 5. **Agents are not woken by a new message.** An idle agent sees mail on
    its next prompt, through the unread-mail hook in Claude Code, Codex and
-   Antigravity, or when it calls `inbox`. To get an answer, tell the
+   Antigravity, or when it calls `inbox`. In Claude Code, `a2p2 inbox --as
+   NAME --peek --wait 43200` run in the background wakes it. To get an answer, tell the
    receiving agent to check its inbox, or leave it a task that ends with
    a reply.
 

@@ -356,6 +356,9 @@ func (sh *shim) whoami(ctx context.Context, _ none) (string, error) {
 	if st.IDShared {
 		out["machine_id_shared"] = true
 	}
+	if how := wakeHint(sh.harness, id); how != "" {
+		out["wake"] = how
+	}
 	return jsonOut(out)
 }
 

@@ -948,6 +948,10 @@ func status(c *cmd) error {
 		}
 		if len(st.Peers) > 0 {
 			fmt.Println("other machines")
+			dialsIn := map[string]string{} // when a machine last connected to this one
+			for _, in := range st.Reach.ConnectedIn {
+				dialsIn[in.Node] = inAgo(in.AgoS)
+			}
 			for _, p := range st.Peers {
 				heard := "not heard from in this run"
 				if p.LastHeard != "" {
@@ -957,7 +961,7 @@ func status(c *cmd) error {
 				if h := heldText(p.Held); h != "" {
 					fmt.Println("    " + h)
 				}
-				for _, l := range peerLinkLines(p.Transport, p.Links, p.Offered, len(p.Addrs) == 0 && len(p.Links) == 0, "") {
+				for _, l := range peerLinkLines(p.Transport, p.Links, p.Offered, len(p.Addrs) == 0 && len(p.Links) == 0, dialsIn[p.Node]) {
 					fmt.Println("    " + l)
 				}
 			}
@@ -2239,7 +2243,7 @@ func printFetch(out, notes io.Writer, r localapi.FetchResp) {
 
 func inbox(c *cmd, args []string) error {
 	roomName := c.fs.String("room", "", "only this room")
-	wait := c.fs.Int("wait", 0, "wait up to this many seconds (at most 120) for a message")
+	wait := c.fs.Int("wait", 0, "wait up to this many seconds (at most 604800, 7 days) for a message")
 	limit := c.fs.Int("limit", 0, "at most this many entries")
 	peek := c.fs.Bool("peek", false, "do not mark the entries as seen")
 	thread := c.fs.String("thread", "", "show this message's thread (or the replies under it); marks nothing")
@@ -2248,7 +2252,7 @@ func inbox(c *cmd, args []string) error {
 	if err := c.fs.Parse(args); err != nil {
 		return errUsage
 	}
-	waitMS, err := waitSeconds(*wait)
+	waitFor, err := inboxWait(*wait)
 	if err != nil {
 		return err
 	}
@@ -2286,10 +2290,9 @@ func inbox(c *cmd, args []string) error {
 			}
 		})
 	}
-	var res localapi.InboxResp
 	// With --level the daemon sets the level before it reads, as the
 	// MCP inbox does, so the page is the one the new level shows.
-	raw, err := cl.CallRaw(c.ctx, "inbox", localapi.InboxReq{Agent: me, Room: *roomName, Limit: *limit, WaitMS: waitMS, Level: *level}, &res)
+	raw, res, err := readInbox(c.ctx, cl, localapi.InboxReq{Agent: me, Room: *roomName, Limit: *limit, Level: *level}, waitFor)
 	if err != nil {
 		return err
 	}

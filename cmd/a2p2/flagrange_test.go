@@ -9,13 +9,13 @@ import (
 	"testing"
 )
 
-// A person who types --wait 600 is told about --wait and seconds, not about
+// A person who types --wait 604801 is told about --wait and seconds, not about
 // the local API's wait_ms field, and nothing is registered or sent first.
 func TestWaitOutOfRangeIsReportedInTheFlagsTerms(t *testing.T) {
 	d := newDaemonForCLI(t)
-	for _, args := range [][]string{{"inbox", "--as", "w", "--wait", "600"}, {"inbox", "--as", "w", "--wait", "-1"}} {
+	for _, args := range [][]string{{"inbox", "--as", "w", "--wait", "604801"}, {"inbox", "--as", "w", "--wait", "-1"}} {
 		_, _, err := d.run(t, false, "", args[0], args[1:]...)
-		if err == nil || !strings.Contains(err.Error(), "--wait takes 0 to 120 seconds") || strings.Contains(err.Error(), "wait_ms") {
+		if err == nil || !strings.Contains(err.Error(), "--wait takes 0 to 604800 seconds") || strings.Contains(err.Error(), "wait_ms") {
 			t.Fatalf("%v: %v", args, err)
 		}
 	}

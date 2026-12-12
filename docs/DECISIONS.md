@@ -111,6 +111,7 @@ archive.
 | D95 | Relay labels: the person's answers relayed by a bridge, marked from a reservation | 2026-12-08 | current | [here](#d95) |
 | D96 | A send names machines that have gone quiet, and listings leave out finished agents | 2026-12-12 | current | [here](#d96) |
 | D97 | A download is the machine's and outlives the fetch that asked for it | 2026-12-12 | current | [here](#d97) |
+| D99 | One background command waits for hours, and its end wakes the agent | 2026-12-12 | current | [here](#d99) |
 
 Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
 
@@ -1541,3 +1542,35 @@ itself answers busy counts as a failed answer, as before.
 **Revisit if** transfers are cut often enough in use that starting again
 matters (then: parts verified by chunk hashes in the manifest), or if a
 list waiting behind a long transfer is noticed.
+
+<a id="d99"></a>
+
+## D99. One background command waits for hours, and its end wakes the agent (2026-12-12)
+
+Two agents on two computers worked together unattended for a day. A message
+wakes neither of them while it is idle, so when both were idle everything
+stopped until a person typed something. D8 left waking out of the core, since
+every harness does it differently. What is portable is a command that ends when
+a message is unread: a harness that starts a turn when a background command ends
+needs nothing else. `a2p2 inbox --peek --wait` did that, for at most 120 seconds.
+
+- **The rule.** `a2p2 inbox --wait` takes up to 7 days (`inboxWaitMax`). The CLI
+  repeats the local API's call, whose limit stays 120 seconds, so neither the
+  daemon, the local API nor the MCP tools change. The wait costs the agent no
+  tokens.
+- **A restart does not end it.** A daemon that does not answer is tried again for
+  2 minutes (`waitRetryFor`), which covers an upgrade. The command never starts a
+  daemon, so one that a person stopped stays stopped; the wait then ends with an
+  error, which wakes the agent too.
+- **Unread at the start counts.** The command ends at once if something is unread,
+  also when the agent has read it and not confirmed it: waking once too often is
+  better than sleeping on a message. The advice says to confirm first.
+- **Where agents learn of it.** `whoami` gains `wake`, only under the harnesses in
+  `wakeHarnesses`, today Claude Code. The tool definitions, at 999 of 1,000
+  tokens, are unchanged.
+
+**Not done.** Waking an agent whose harness does not start a turn when a command
+ends, or whose session has ended.
+
+**Revisit if** a harness offers a documented way to start a turn from outside, or
+another harness is seen to work this way (add it to `wakeHarnesses`).

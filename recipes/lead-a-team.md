@@ -27,7 +27,8 @@ when the text is the same for all: every addressee reads all of it.
   once, ending "No reply needed."
 - Wait in `inbox {"room":"team-auth","wait_seconds":30}` between steps
   (30 is the most; nothing wakes an idle agent, but a background
-  `a2p2 inbox --as lead --peek --wait 120` can). Check each handoff's
+  `a2p2 inbox --as lead --peek --wait 43200` can, where the harness starts a
+  turn when it ends). Check each handoff's
   evidence, have work [reviewed](review.md), merge one worktree at a time
   yourself, and keep decisions in the repository, not the room.
 
