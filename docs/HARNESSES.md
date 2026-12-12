@@ -17,6 +17,7 @@ The latest run of each harness. "e2e" is `scripts/e2e/run.sh` (or
 | Claude Code | 2.1.337 | 2026-12-07 | haiku | seen token and continued session pass in 2 of 2 runs; the outbound check failed in both because the model took the nonce for a room name (a prompt flaw) |
 | Codex CLI | 0.171.0 | 2026-12-08 | gpt-6.2-sol | e2e 6 of 6 on the 0.7.0 release candidate, run twice. The model passes `max_bytes` on every inbox call, so one `recent` read per run is refused and retried. The first run showed the new-label hint misleading it after it had confirmed its mail; fixed before the release (a label that has confirmed a message gets no hint) |
 | Antigravity CLI | 1.5.18 | 2026-11-27 | `gemini-4-neon-medium` | e2e 4 of 4 (macOS). Not run since |
+| OpenCode | 2.5.1 | 2026-12-12 | `qwen3.6:35b-a3b`, `qwen4:35b-a3b` (Ollama) | `local.sh` 6 of 6 on Linux (0.7.0) with qwen3.6 (1 run) and 12 of 12 with qwen4 (2 runs), with the 1.x config `local.sh` writes, unchanged; see [OpenCode 2.5.1](#opencode-251-github-release-linux-x64) |
 | OpenCode | 1.19.6 | 2026-11-27 | `qwen3.6:35b-a3b` (Ollama) | `local.sh` 6 of 6 on Linux (0.4.0) |
 | OpenCode | 1.18.30 | 2026-11-27 | `qwen3.6:32k` (Ollama) | `local.sh` 6 of 6 on macOS (build v0.3.0-14, before 0.4.0) |
 | Hermes Agent | 0.19.0 | 2026-11-27 | `qwen3.6:35b-a3b` | `local.sh` 6 of 6 on Linux (0.4.0; the toolset is `a2p2` in 0.19.0, `mcp-a2p2` in 0.15.2) |
@@ -369,6 +370,53 @@ per-run configuration below.
   and starts in the project directory, so the default label is
   `opencode-<directory>`.
 - `opencode mcp add` only prompts, so it cannot be used by an installer.
+
+### OpenCode 2.5.1 (GitHub release, Linux x64)
+
+Verified first-hand on 2026-12-12 with a2p2 0.7.0 (3 `local.sh` runs: 1 on
+`qwen3.6:35b-a3b`, 2 on `qwen4:35b-a3b`; 5 more headless runs for the
+probes below), the binary's sha256 matching the digest GitHub lists, with
+`HOME` and every `XDG_*` directory in a scratch directory. a2p2 needed no
+change: the `mcp` entry `a2p2 install opencode` writes, and the
+`local.sh` config (`provider`, `mcp`, `permission`), both written for 1.x,
+work as they are.
+
+- **1.x keys still work, and the file is not rewritten.** `opencode debug
+  config` shows 2.x reading `mcp.a2p2` as `mcp.servers.a2p2` (`enabled: true`
+  as `disabled: false`), `provider` as `providers` (`npm` as `package:
+  "aisdk:@ai-sdk/openai-compatible"`, `options` as `settings`), `permission`
+  as a `permissions` array (`bash` as action `shell`; `a2p2_*` kept) and
+  `agent` as `agents`, in memory. The file on disk was byte for byte the
+  same afterwards, and 2.x created no `opencode.jsonc` or `$schema` key.
+  After `a2p2 install opencode` and `uninstall` the global file came and
+  went as before; `doctor` reported the server in place. 1.19.6 reads the
+  same files (`debug config`).
+- **New in 2.x: Code Mode, on by default.** The model is not given
+  `a2p2_<tool>`; it gets a generic `execute` tool (and `search`) and writes
+  `tools["a2p2"]["whoami"]()` as JavaScript. All three `local.sh` runs and
+  the run on the installer's global file passed this way. `"codemode":
+  false` on the server entry gives the direct tool names (`a2p2_whoami`,
+  seen in one run); 1.19.6 accepts and drops the key (`debug config` only;
+  not run end to end). a2p2 does not set it.
+- **Permissions still match `a2p2_*`**: `{"permission":{"a2p2_*":"deny"}}`
+  made the tools unavailable (the model got "Unknown tool" in Code Mode and
+  found nothing in direct mode), so the installer note about the
+  `permission` setting holds.
+- **Headless:** `opencode run -m ollama/<model> [--format json] "$PROMPT"
+  </dev/null` as before. 2.x talks to a background service by default;
+  `--standalone` runs a private server. `run` was used without it, and no
+  `opencode` process was left running afterwards.
+- The MCP server starts in the project directory with OpenCode's
+  environment (`A2P2_HOME`, `HOME` and the `XDG_*` variables were seen from
+  inside it), plus whatever `environment` the entry sets. The default label
+  is `opencode-<directory>`.
+- **Read, not run:** the web documentation (opencode.ai/docs/config,
+  `/mcp-servers`) describes the new schema (`mcp.servers`, `providers` with
+  `settings`, a `permissions` array of `{action, resource, effect}`, `disabled`
+  instead of `enabled`, `cwd`, `codemode`); `opencode upgrade --major` is
+  said to replace 1.x. Not tested: that upgrade, an interactive session, a
+  config the person wrote with `mcp.servers` (a2p2 would not find its entry
+  there), and Windows or macOS builds.
 
 ### Hermes Agent 0.15.2 (PyPI `hermes-agent[mcp]`, in a virtual environment)
 
