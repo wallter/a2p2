@@ -29,7 +29,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 prompt=$(cat "$src")
 case "$who" in
   sol)   model=${A2P2_CODEX_SOL:-gpt-6.2-sol} ;;
-  astra) model=${A2P2_CODEX_ASTRA:-gpt-6.2-astra} ;;
+  astra) model=${A2P2_CODEX_ASTRA:-gpt-6.3-astra} ;;
   luna)  model=${A2P2_CODEX_LUNA:-gpt-6-luna} ;;
   agy)   model= ;;
   *) echo "unknown reviewer: $who" >&2; exit 2 ;;
