@@ -1740,13 +1740,17 @@ func (s *Surface) thread(ctx context.Context, agent, id string) ([]Entry, error)
 	if _, err := s.label(agent); err != nil {
 		return nil, err
 	}
+	_, id = cutNotice(id) // a notice's key names its message
 	room, err := s.roomOf(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 	var thread string
 	err = s.m.st.View(ctx, func(rd *store.Reader) error {
-		h, _, err := rd.Record(room, id)
+		h, ok, err := rd.Record(room, id)
+		if err == nil && !ok {
+			err = ErrNotHeld // pruned since roomOf found it
+		}
 		if err == nil {
 			thread = h.Record.Fields().Thread
 		}

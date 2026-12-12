@@ -84,6 +84,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 - The notice that a message's author is no longer a member can be confirmed.
   It was refused as `not_shown`, so the agent was told again at every read.
+- The `inbox` tool's `confirmed` counts only the messages the daemon marked
+  read. One replaced in the meantime was counted although it stayed unread.
+- `a2p2 install` names a backup of the hook file only when there is one. For
+  a file it had created itself it named a backup that did not exist.
+- A long file name cut for a download no longer ends in a space or a dot.
 - **A daemon run by a service can no longer be shut out.** If a command
   started a daemon while the service was down, the service failed again and
   again. `a2p2 daemon --wait` waits and takes over when the other ends; the

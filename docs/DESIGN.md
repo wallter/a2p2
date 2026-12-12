@@ -1329,8 +1329,8 @@ handled without replying" does for a question: a confirmed seen, then the
 handled report with the version drawn, and the same retry. "Clear all", inside
 the list so that it shows only when the replies do, does that for exactly the replies drawn at the press,
 one after another, and never for a question, a request or a reply that
-arrives afterwards. The "Needs you" count and the unread badge leave both
-lists out. A sentence under the "Messages that ask you" heading says each
+arrives afterwards. The "Needs you" count leaves the replies
+out, and the unread badge leaves out both lists. A sentence under the "Messages that ask you" heading says each
 stays until the person replies or marks it handled, and marking approves
 nothing. With two or more of them, a
 button beside the heading, "Mark all handled without replying", does for each

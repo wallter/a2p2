@@ -193,7 +193,10 @@ const win = {
             await sleep(5);
           }
         }
-        process.stdout.write("PAUSE\n"); await stdinLine(); pauseEnded(); }
+        process.stdout.write("PAUSE\n"); await stdinLine();
+        // refreshPaused: the page sees the change while the report is still held.
+        if (spec.refreshPaused) { inPage("refresh(true)"); await idle("a refresh during the press"); }
+        pauseEnded(); }
       // failId: the report of this message fails like a dropped connection, failTimes times (default 1).
       if (spec.failId && JSON.parse(o.body).id === spec.failId && (failures.get(spec.failId) || 0) < (spec.failTimes || 1)) {
         failures.set(spec.failId, (failures.get(spec.failId) || 0) + 1);
@@ -214,6 +217,18 @@ const win = {
       return new Response(body, { status: r.status, headers: r.headers });
     }
     if (o && o.method === "POST" && path.startsWith("/api/send")) posts.push(JSON.parse(o.body));
+    // asksLater: from the pause on, the daemon lists this reply as a question, at the same version.
+    if (spec && spec.asksLater && paused && path === "/api/state") {
+      return tracked(fetch(new URL(path, base), o).then(async (r) => {
+        const d = await r.json(), h = new Headers(r.headers), is = (m) => m.id === spec.asksLater;
+        h.delete("content-length");
+        d.questions = d.questions.concat(d.replies.filter(is));
+        d.replies = d.replies.filter((m) => !is(m));
+        return new Response(JSON.stringify(d), { status: r.status, headers: h });
+      }));
+    }
+    // missThread: this machine does not hold the first message of this thread.
+    if (spec && spec.missThread && path === "/api/thread?id=" + spec.missThread) return tracked(fetch(new URL("/api/thread?id=" + "f".repeat(64), base), o));
     // The daemon's own answer, emptied: its headers (the run) are kept.
     if (dropHistory && path.startsWith("/api/history")) {
       return tracked(fetch(new URL(path, base), o).then((r) => {
@@ -407,7 +422,9 @@ async function needsScenario(out) {
 // foryouScenario reports the page's "For you" list. With spec.clear it
 // presses "Clear all" and reports what it drew and the calls it made.
 // spec.pause holds the first handled report, so the test can send another
-// reply while the press is under way.
+// reply while the press is under way. With spec.twice it presses twice, with
+// spec.row it presses that button of the newest row instead, and with
+// spec.retry then the first button under "retries".
 async function foryouScenario(out) {
   const rows = () => $("foryou-rows").children;
   const n = out.foryou = {
@@ -415,15 +432,27 @@ async function foryouScenario(out) {
     title: $("foryou-title").textContent, rows: rows().length, texts: rows().map((r) => r.textContent),
     questions: $("questions").children.map((c) => c.textContent), requests: $("requests").children.length,
   };
-  if (!spec.clear) return;
+  if (!spec.clear && !spec.row) return;
   calls.length = 0;
-  $("foryou-clear").dispatch("click");
+  if (spec.row) {
+    rows()[0].querySelectorAll("button").find((b) => b.textContent === spec.row).dispatch("click");
+  } else {
+    $("foryou-clear").dispatch("click");
+    if (spec.twice) $("foryou-clear").dispatch("click");
+  }
   if (spec.pause) await pauseDone;
   await idle("clear all");
   n.acks = calls.filter((c) => c.path === "/api/ack").map((c) => c.body);
   n.seen = calls.filter((c) => c.path === "/api/seen").length;
   n.paths = calls.map((c) => c.path);
   n.outcome = $("outcome").textContent;
+  n.dialog = $("tracebody").textContent;
+  if (spec.retry) {
+    calls.length = 0;
+    $("retries").querySelector("button").dispatch("click");
+    await idle("the retry");
+    n.retried = calls.map((c) => ({ path: c.path, ...c.body }));
+  }
   inPage("S.sigs.fy = ''");
   inPage("refresh(true)");
   await idle("a refresh after the press");

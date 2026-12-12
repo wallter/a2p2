@@ -463,6 +463,7 @@ func installHooked(name string, o Options) (string, error) {
 			changed = append(changed, ev)
 		}
 	}
+	existed := h.existed // before write: only a file that was there is kept
 	if len(changed) == 0 {
 		rep = append(rep, fmt.Sprintf("hooks already up to date in %s", h.path))
 	} else {
@@ -472,7 +473,7 @@ func installHooked(name string, o Options) (string, error) {
 			}
 		}
 		rep = append(rep, fmt.Sprintf("%supdate hook(s) %s in %s", p, strings.Join(changed, ", "), h.path))
-		if h.existed {
+		if existed {
 			rep = append(rep, "the file as it was before a2p2 first changed it is kept at "+h.path+bakSuffix+
 				" until uninstall restores it")
 		}

@@ -388,7 +388,17 @@ func TestAVoidedNoticeIsConfirmedThroughTheSurface(t *testing.T) {
 	if len(es) != 1 || es[0].Kind != EntryVoided || es[0].ID != msg {
 		t.Fatalf("inbox: %+v, want one voided notice of %s", es, msg)
 	}
-	res, err := s.Seen(ctx, "alice@"+short(a.id), []store.Read{{Key: es[0].Key, Version: es[0].Version}})
+	// No call breaks on the key in place of a message id.
+	me := "alice@" + short(a.id)
+	for _, key := range []string{"v:" + msg, "x:" + msg} {
+		if got, err := s.Thread(ctx, me, key, ""); err != nil || len(got) != 0 {
+			t.Errorf("thread %s: %+v %v, want nothing of a removed author", key, got, err)
+		}
+		_, _ = s.Trace(ctx, key)
+		_, _ = s.Ack(ctx, me, key, "")
+		_, _ = s.Send(ctx, SendInput{Agent: me, Text: "x", ReplyTo: key})
+	}
+	res, err := s.Seen(ctx, me, []store.Read{{Key: es[0].Key, Version: es[0].Version}})
 	if err != nil || !res[0].Confirmed {
 		t.Fatalf("seen: %+v %v", res, err)
 	}

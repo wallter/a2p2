@@ -22,22 +22,32 @@ type foryouSpec struct {
 	// the test can send another reply while the press is under way.
 	Clear bool `json:"clear,omitempty"`
 	Pause bool `json:"pause,omitempty"`
+	// See foryouScenario and fetch in page_harness.js.
+	Twice         bool   `json:"twice,omitempty"`
+	Row           string `json:"row,omitempty"`
+	Retry         bool   `json:"retry,omitempty"`
+	RefreshPaused bool   `json:"refreshPaused,omitempty"`
+	AsksLater     string `json:"asksLater,omitempty"`
+	MissThread    string `json:"missThread,omitempty"`
+	FailID        string `json:"failId,omitempty"`
 }
 
 type foryouResult struct {
 	Errors []string `json:"errors"`
 	Foryou struct {
-		SectionHidden bool                           `json:"sectionHidden"`
-		Open          bool                           `json:"open"`
-		Title         string                         `json:"title"`
-		Rows          int                            `json:"rows"`
-		Texts         []string                       `json:"texts"`
-		Questions     []string                       `json:"questions"`
-		Requests      int                            `json:"requests"`
-		Acks          []struct{ ID, Version string } `json:"acks"`
-		Seen          int                            `json:"seen"`
-		Paths         []string                       `json:"paths"`
-		Outcome       string                         `json:"outcome"`
+		SectionHidden bool                                 `json:"sectionHidden"`
+		Open          bool                                 `json:"open"`
+		Title         string                               `json:"title"`
+		Rows          int                                  `json:"rows"`
+		Texts         []string                             `json:"texts"`
+		Questions     []string                             `json:"questions"`
+		Requests      int                                  `json:"requests"`
+		Acks          []struct{ ID, Version string }       `json:"acks"`
+		Seen          int                                  `json:"seen"`
+		Paths         []string                             `json:"paths"`
+		Outcome       string                               `json:"outcome"`
+		Dialog        string                               `json:"dialog"`
+		Retried       []struct{ Path, ID, Version string } `json:"retried"`
 		After         *struct {
 			Title     string   `json:"title"`
 			Hidden    bool     `json:"hidden"`
@@ -249,5 +259,81 @@ func TestClearAllForYouLeavesAReplyThatArrivesAfterThePress(t *testing.T) {
 	}
 	if qs := e.questions(t); len(qs) != 1 || qs[0].Text != "Ship it?" {
 		t.Errorf("questions %+v, want the question to stay", qs)
+	}
+}
+
+// A reply that changes while the press is under way is left: one with a new
+// version, and one that became a question at the same version (its parent
+// arrived and does not fit).
+func TestClearAllForYouLeavesAReplyThatChangesAfterThePress(t *testing.T) {
+	for _, asks := range []bool{false, true} {
+		e, alice, _ := foryouEnv(t)
+		rs := e.replies(t) // oldest first; the page clears the newest first
+		later := rs[0]
+		spec := foryouSpec{Clear: true, Pause: true, RefreshPaused: true}
+		if asks {
+			spec.AsksLater = later.ID
+		}
+		n := foryouRun(t, e, spec, func() {
+			if !asks {
+				if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Text: "wait, not done", Replaces: later.ID}); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}).Foryou
+		if len(n.Acks) != 1 || n.Acks[0].ID != rs[1].ID || n.Seen != 1 {
+			t.Errorf("asks %v: acked %v, seen calls %d, want only the reply that did not change", asks, n.Acks, n.Seen)
+		}
+		if !strings.Contains(n.Outcome, "1 of 2 cleared.") || !strings.Contains(n.Outcome, "1 left because it changed") {
+			t.Errorf("asks %v: the outcome line: %q", asks, n.Outcome)
+		}
+		if left := e.replies(t); len(left) != 1 || left[0].ID != later.ID {
+			t.Errorf("asks %v: the daemon lists %+v, want the changed one", asks, left)
+		}
+	}
+}
+
+// A second press before the first ends starts no second batch.
+func TestClearAllForYouPressedTwiceRunsOnce(t *testing.T) {
+	e, _, _ := foryouEnv(t)
+	n := foryouRun(t, e, foryouSpec{Clear: true, Twice: true}, nil).Foryou
+	if len(n.Acks) != 2 || n.Seen != 2 || !strings.Contains(n.Outcome, "2 of 2 cleared.") {
+		t.Errorf("acks %v, seen calls %d, outcome %q", n.Acks, n.Seen, n.Outcome)
+	}
+}
+
+// One row's Clear whose report is lost keeps a retry for the version drawn,
+// and touches no other reply.
+func TestClearOfOneReplyIsRetriedForTheVersionDrawn(t *testing.T) {
+	e, _, _ := foryouEnv(t)
+	rs := e.replies(t)
+	n := foryouRun(t, e, foryouSpec{Row: "Clear", FailID: rs[1].ID, Retry: true}, nil).Foryou
+	if !strings.Contains(n.Outcome, "Could not clear") || !strings.Contains(n.Outcome, "retry below") {
+		t.Errorf("the outcome line: %q", n.Outcome)
+	}
+	if len(n.Retried) != 1 || n.Retried[0].Path != "/api/ack" || n.Retried[0].ID != rs[1].ID || n.Retried[0].Version != rs[1].Version {
+		t.Errorf("the retry: %+v, want the report of %s@%s", n.Retried, rs[1].ID, rs[1].Version)
+	}
+	if left := e.replies(t); len(left) != 1 || left[0].ID != rs[0].ID {
+		t.Errorf("replies left %+v, want the other one", left)
+	}
+}
+
+// Show opens the reply's thread, and what is held around the reply when the
+// thread's first message is not here yet.
+func TestShowOpensTheReplyWithAndWithoutItsThread(t *testing.T) {
+	for _, missing := range []bool{false, true} {
+		e, _, parent := foryouEnv(t)
+		spec := foryouSpec{Row: "Show"}
+		if missing {
+			spec.MissThread = parent
+		}
+		n := foryouRun(t, e, spec, nil).Foryou
+		if !strings.Contains(n.Dialog, "everything is in order") || strings.Contains(n.Dialog, "Could not open") {
+			t.Errorf("missing %v: the dialog: %q", missing, n.Dialog)
+		}
+		if len(n.Acks) != 0 {
+			t.Errorf("missing %v: Show reported something handled: %v", missing, n.Acks)
+		}
 	}
 }

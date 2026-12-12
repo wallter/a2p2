@@ -563,7 +563,7 @@ func safeName(name string) string {
 	out := strings.Trim(b.String(), ". ")
 	for len(out) > 200 {
 		_, size := utf8.DecodeLastRuneInString(out)
-		out = out[:len(out)-size]
+		out = strings.TrimRight(out[:len(out)-size], ". ") // the cut can end at one
 	}
 	if out == "" {
 		return "file"

@@ -1354,7 +1354,8 @@ func (sh *shim) offeredBefore(page []localapi.SeenEntry) int {
 	return n
 }
 
-// confirm marks seen the page tok stands for, and forgets it. known is
+// confirm marks seen the page tok stands for, and forgets it. n is how many
+// of its messages the daemon confirmed. known is
 // false when tok is not a page this server holds. What the daemon does
 // not confirm (a version changed since, a room set aside) stays unread
 // and comes again. When the confirmation fails the page is kept, so that
@@ -1366,8 +1367,10 @@ func (sh *shim) confirm(ctx context.Context, tok string) (n int, known bool, err
 	if !ok {
 		return 0, false, nil
 	}
+	var res localapi.SeenResp
 	err = sh.call(ctx, func(agent string) error {
-		return sh.c.Call(ctx, "seen", localapi.SeenReq{Agent: agent, Entries: page}, nil)
+		res = localapi.SeenResp{}
+		return sh.c.Call(ctx, "seen", localapi.SeenReq{Agent: agent, Entries: page}, &res)
 	})
 	if err != nil {
 		slog.Warn("marking messages seen failed", "err", err)
@@ -1377,7 +1380,12 @@ func (sh *shim) confirm(ctx context.Context, tok string) (n int, known bool, err
 	defer sh.pendMu.Unlock()
 	delete(sh.pending, tok)
 	sh.order = slices.DeleteFunc(sh.order, func(t string) bool { return t == tok })
-	return len(page), true, nil
+	for _, r := range res.Results {
+		if r.OK {
+			n++
+		}
+	}
+	return n, true, nil
 }
 
 // roomArg names the room of a scoped inbox in the new-label note.

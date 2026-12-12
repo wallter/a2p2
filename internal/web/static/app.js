@@ -611,6 +611,7 @@ function renderNeeds() {
 const askedBy = (m) => [...sentBy(m), (m.to || []).includes(S.st.human) ? ", asked of you" : ", asked of everyone in the room"];
 function sentBy(m) {
   const marks = authorMarks(m);
+  marks.push(...removedMark(m));
   return [iso(escapeDisplay(m.from)), marks.length ? " (" + marks.join(", ") + ")" : "", " on ",
     iso(machineName(m.from_node, m.room)), " in ", ...roomNode(m.room)];
 }
@@ -659,10 +660,12 @@ async function confirmSeen(entries) {
   S.replies = S.replies.filter((m) => !ok.has(m.key));
   return ok;
 }
-// A question is confirmed only for the version the card showed. A reply
-// under "For you" is confirmed the same way, for the version its row
-// showed (fyShown).
-const questionOnScreen = (m) => S.qShown.get(m.key) === m.version || S.fyShown.get(m.key) === m.version;
+// A question is confirmed only for the version the card showed, a reply
+// under "For you" only for the version its row showed. Each looks at its own
+// list: a reply can become a question at the same version, when its parent
+// arrives and does not fit.
+const questionOnScreen = (m) => S.qShown.get(m.key) === m.version;
+const replyOnScreen = (m) => S.fyShown.get(m.key) === m.version;
 // Seen may commit even if its answer is lost. Keep a retry until the
 // report succeeds, is refused, or a fresh state lists the question.
 let stateRequest = 0;
@@ -694,8 +697,8 @@ async function reportHandled(r, needsSeen) {
     r.busy = false;
   }
 }
-async function finishQuestion(m) {
-  if (!questionOnScreen(m)) throw new Error("the question changed; read the new version first");
+async function finishQuestion(m, onScreen = questionOnScreen) {
+  if (!onScreen(m)) throw new Error("the question changed; read the new version first");
   let r = S.retries.find((x) => x.m.key === m.key && x.m.version === m.version);
   if (!r) { r = { m }; S.retries.push(r); }
   if (r.busy) throw new Error("already marking this question handled");
@@ -794,7 +797,7 @@ function showQuestionError(m, error, message) {
 function renderForYou() {
   const rs = S.replies;
   $("foryou").hidden = !rs.length;
-  const sig = JSON.stringify(rs.map((m) => [m.key, m.version, roomLabel(m.room)]));
+  const sig = JSON.stringify(rs.map((m) => [m.key, m.version, m.thread, roomLabel(m.room), m.from, machineName(m.from_node, m.room), removedMark(m), ...authorMarks(m)]));
   if (sig === S.sigs.fy) return;
   S.sigs.fy = sig;
   $("foryou-title").textContent = "For you (" + rs.length + ")";
@@ -811,7 +814,7 @@ function renderForYou() {
     row.dataset.version = m.version;
     row.append(el("div", "sub", ...sentBy(m)),
       el("div", "row", el("span", "ftext", escapeDisplay(m.text || "")),
-        btn("Show", "link", () => { openRoom(m.room); openThread(m.thread || m.id); }),
+        btn("Show", "link", () => { openRoom(m.room); openThread(m.thread || m.id, m.id); }),
         btn("Clear", "link", () => clearReply(m))));
     box.append(row);
   }
@@ -822,7 +825,7 @@ async function clearReply(m) {
   if (answering.has(m.key)) return;
   answering.add(m.key);
   try {
-    await finishQuestion(m);
+    await finishQuestion(m, replyOnScreen);
   } catch (e) {
     S.outcome = "Could not clear " + questionName(m) + ": " + e.message +
       (S.retries.some((r) => r.m.key === m.key && r.m.version === m.version) ? " (retry below)." : ".");
@@ -836,7 +839,13 @@ async function clearReply(m) {
 // press and no other: never a question, a request or an alert, and not a
 // reply that arrives or changes afterwards. Each failure is named in the
 // outcome line and the others are still cleared.
+// A second press before the first ends does nothing.
 async function clearAllForYou() {
+  if ($("foryou-clear").disabled) return;
+  $("foryou-clear").disabled = true;
+  try { await clearDrawnReplies(); } finally { $("foryou-clear").disabled = false; }
+}
+async function clearDrawnReplies() {
   const drawn = [];
   for (const row of $("foryou-rows").children) {
     const m = S.fyDrawn.get(row.dataset.key);
@@ -846,9 +855,9 @@ async function clearAllForYou() {
   const failures = [];
   for (const m of drawn) {
     if (answering.has(m.key)) continue; // a Clear is already under way for it
-    if (!questionOnScreen(m)) { changed++; continue; }
+    if (!replyOnScreen(m)) { changed++; continue; }
     answering.add(m.key);
-    try { await finishQuestion(m); handled++; } catch (e) { failures.push({ m, message: e.message }); }
+    try { await finishQuestion(m, replyOnScreen); handled++; } catch (e) { failures.push({ m, message: e.message }); }
     finally { answering.delete(m.key); }
   }
   const parts = [handled + " of " + drawn.length + " cleared."];
@@ -867,6 +876,7 @@ $("foryou-clear").addEventListener("click", clearAllForYou);
 // and whether its text is a replacement (edited, D62). Any member machine
 // can post as human, so a human on another machine is never drawn as
 // this machine's person.
+const removedMark = (m) => m.author_removed ? ["removed machine"] : [];
 function authorMarks(m) {
   const from = String(m.from || "");
   const label = from.split("@")[0];
@@ -905,7 +915,7 @@ function entryMeta(m) {
   for (const k of authorMarks(m)) meta.append(el("span", "mark", k));
   if (m.to && m.to.length) meta.append(el("span", "", "to " + m.to.map(escapeDisplay).join(", ")));
   if (m.parent) meta.append(el("span", "", "reply to " + fp(m.parent) + (m.parent_state && m.parent_state !== "here" ? " (" + m.parent_state + ")" : "")));
-  if (m.author_removed) meta.append(el("span", "mark", "removed machine"));
+  for (const t of removedMark(m)) meta.append(el("span", "mark", t));
   if (m.late) meta.append(el("span", "mark", "late"));
   if (m.ask_handled) meta.append(el("span", "mark", "asks for handled reports"));
   return meta;
@@ -1113,7 +1123,10 @@ async function openTrace(id) {
       el("h2", "", "Handled"), (t.handled || []).length ? ht : el("div", "sub", "No handling reports yet."));
   } catch (e) { showDialog(el("h2", "", "Could not open message trace"), el("p", "", e.message)); }
 }
-async function openThread(id) {
+// openThread shows the thread of message id. When this machine does not hold
+// it (a reply can arrive before the thread's first message), it shows what is
+// held around message held instead.
+async function openThread(id, held) {
   try {
     const t = await api("/api/thread?id=" + encodeURIComponent(id));
     const kids = [el("h2", "", "Thread " + fp(id))];
@@ -1124,7 +1137,10 @@ async function openThread(id) {
     }
     if (kids.length === 1) kids.push(el("div", "sub", "Nothing in this thread."));
     showDialog(...kids);
-  } catch (e) { showDialog(el("h2", "", "Could not open thread"), el("p", "", e.message)); }
+  } catch (e) {
+    if (e.status >= 400 && e.status < 500 && held && held !== id) return openThread(held);
+    showDialog(el("h2", "", "Could not open thread"), el("p", "", e.message));
+  }
 }
 
 // ---- data flow ----
