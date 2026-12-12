@@ -8,6 +8,7 @@ package node
 import (
 	"context"
 	"errors"
+	"maps"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -88,25 +89,37 @@ func (p *pulling) wait(ctx context.Context, d time.Duration) bool {
 	return false
 }
 
-// delay notes that peer asked not to be asked for a file before d is over.
+// unasked: the holder was not asked, so nothing is known of its answer.
+func unasked(err error) bool {
+	hb := holderBusy{}
+	return busyHere(err) || errors.As(err, &hb) && hb.skipped
+}
+
+// delay notes that peer asked not to be asked for a file before d, at most
+// core.HolderDelayMax, is over.
 func (f *Files) delay(peer string, d time.Duration) {
 	if d <= 0 {
 		return
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.later[peer] = time.Now().Add(d)
+	f.later[peer] = time.Now().Add(min(d, core.HolderDelayMax))
+}
+
+// dropDelays forgets the delays that are over; a holder may never be asked
+// again. Each tick does it.
+func (f *Files) dropDelays() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	now := time.Now()
+	maps.DeleteFunc(f.later, func(_ string, t time.Time) bool { return !now.Before(t) })
 }
 
 // delayOf is what is left of the delay peer asked for.
 func (f *Files) delayOf(peer string) time.Duration {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	d := time.Until(f.later[peer])
-	if d <= 0 {
-		delete(f.later, peer)
-	}
-	return d
+	return time.Until(f.later[peer])
 }
 
 // busyHere: the transfer was not started because another of this

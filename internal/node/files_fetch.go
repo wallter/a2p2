@@ -321,7 +321,7 @@ func (f *Files) fetchRule(msg, sha, peer string) rule {
 
 // download fetches sha for msg from the first of holders that serves it,
 // each asked at most once, each from byte 0. It returns who served it. If
-// none did and one was not asked because this machine was busy (busyHere),
+// none did and one was not asked (unasked), because this machine was busy,
 // the error says that, whatever the others answered.
 func (f *Files) download(ctx context.Context, room, msg, sha string, holders []string) (string, error) {
 	var last error = errNoHolder
@@ -330,11 +330,14 @@ func (f *Files) download(ctx context.Context, room, msg, sha string, holders []s
 		if done {
 			return p, nil
 		}
-		if err != nil && !busyHere(last) {
-			last = err
-		}
 		if ctx.Err() != nil {
 			return "", ctx.Err()
+		}
+		if isLocal(err) {
+			return "", err // no other holder can help
+		}
+		if err != nil && !unasked(last) {
+			last = err
 		}
 	}
 	return "", last
@@ -348,14 +351,16 @@ var errNoHolder = errors.New("files: no holder served the file")
 // keep the file from start to end [B2]; one that fails starts again from
 // zero (no part outlives its transfer).
 func (f *Files) getFrom(ctx context.Context, room, msg, sha, peer string) (bool, error) {
-	if d := f.delayOf(peer); d > 0 {
-		return false, holderBusy{d, true}
-	}
+	_ = hookAt("files:take") // tests: the holder asks another attempt for a delay now
 	release, err := f.tr.take(peer, dirIn)
 	if err != nil {
 		return false, err
 	}
 	defer release()
+	// Under the slot: the attempt that had it before may have been told.
+	if d := f.delayOf(peer); d > 0 {
+		return false, holderBusy{d, true}
+	}
 	unlock, ok := f.writer(room, msg, sha)
 	if !ok {
 		return false, errWriting
@@ -494,6 +499,7 @@ func (f *Files) Tick(ctx context.Context) {
 	}
 	f.r.mu.Unlock()
 	sort.Strings(rooms)
+	f.dropDelays()
 	for _, room := range rooms {
 		f.sweepRoom(ctx, room)
 		f.tickRoom(ctx, room)
@@ -584,7 +590,7 @@ func (f *Files) fetchList(ctx context.Context, room string, fr store.FileRecord,
 		if !c.wanting {
 			want()
 		}
-		return // nobody was asked; a later tick does
+		return // one that may have it was not asked; a later tick does
 	}
 	// The first ask after the header arrived is not a failed answer: a
 	// member that holds the list may be getting it at this moment (from an

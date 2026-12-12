@@ -3,9 +3,12 @@ package node
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
+	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -375,5 +378,74 @@ func TestAFetchWithNetworkingOffQueuesAWantThoughAMemberSaidNotYet(t *testing.T)
 	r, err := b.fetch(room, "agent-b", shas[0])
 	if ws := b.wants(t, room); err != nil || r.State != FetchComing || len(ws) != 1 {
 		t.Fatalf("%+v %v, wants %+v", r, err, ws)
+	}
+}
+
+// A delay given to the attempt before holds for one that was already
+// waiting for the slot; it is kept to for at most core.HolderDelayMax, and
+// forgotten when it is over.
+//
+// Requirements: L1
+func TestADelayAskedOfOneDownloadHoldsForTheNextOneAlreadyUnderWay(t *testing.T) {
+	b, room, shas, _ := slowFile(t, "one delay")
+	l := &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*FileReply, error) {
+		return &FileReply{Status: 503}, nil
+	}}
+	b.f.t = l
+	author := b.authorOf(t)
+	testHook = func(p string) error {
+		if p == "files:take" {
+			b.f.delay(author, 1000*time.Hour)
+		}
+		return nil
+	}
+	defer func() { testHook = nil }()
+	_, err := b.f.getFrom(context.Background(), room, b.msgOf(t, room, shas[0]), shas[0], author)
+	if l.gets.Load() != 0 || !unasked(err) {
+		t.Fatalf("asked %d times: %v", l.gets.Load(), err)
+	}
+	if d := b.f.delayOf(author); d > core.HolderDelayMax {
+		t.Fatalf("kept to for %s", d)
+	}
+	b.f.mu.Lock()
+	b.f.later[author] = time.Now().Add(-time.Second)
+	b.f.mu.Unlock()
+	b.f.dropDelays()
+	if len(b.f.later) != 0 {
+		t.Fatal("a delay that is over is kept")
+	}
+}
+
+// What is known of a list does not depend on who is asked last: a holder
+// not asked because of its delay, then one that fails, is not a failed try.
+//
+// Requirements: L1
+func TestAFailureAfterAHolderThatWasNotAskedIsNotTheAnswer(t *testing.T) {
+	b, room, shas, _ := slowFile(t, "order")
+	author, msg := b.authorOf(t), b.msgOf(t, room, shas[0])
+	other := strings.Repeat("ab", len(author)/2)
+	b.f.t = &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*FileReply, error) {
+		return nil, errors.New("connection lost")
+	}}
+	b.f.delay(other, time.Minute)
+	for _, order := range [][]string{{other, author}, {author, other}} {
+		if _, err := b.f.download(context.Background(), room, msg, shas[0], order); !unasked(err) {
+			t.Fatalf("%v", err)
+		}
+	}
+}
+
+// A write that fails is this machine's failure, a read that fails is the
+// connection's.
+//
+// Requirements: L1
+func TestAFailedWriteIsToldFromAFailedRead(t *testing.T) {
+	failing, w := io.Pipe()
+	failing.CloseWithError(errors.New("disk full")) // every write to w fails
+	if _, err := io.Copy(localWriter{w}, strings.NewReader("bytes")); !isLocal(err) {
+		t.Fatalf("a failed write: %v", err)
+	}
+	if _, err := io.Copy(localWriter{io.Discard}, iotest.ErrReader(errors.New("connection lost"))); err == nil || isLocal(err) {
+		t.Fatalf("a failed read: %v", err)
 	}
 }

@@ -46,6 +46,7 @@ const (
 	FileRateWindow  = 30 * time.Second  // FileMinRate is kept over any window this long
 	DownloadLife    = 2 * time.Hour     // one download in all; a file of MaxFileSize at FileMinRate takes 68 minutes
 	BusyRetry       = time.Second       // a busy holder is asked again after this, or later if it says so
+	HolderDelayMax  = time.Hour         // the longest delay a holder may ask for that is kept to
 	BusyLong        = 30 * time.Second  // a transfer part way ends if its holder asks for a longer pause than this
 	WantRepeat      = time.Minute       // a want is repeated at most this often
 	ListRetryFirst  = time.Minute       // backoff for a missing manifest, doubling
