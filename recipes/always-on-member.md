@@ -18,12 +18,10 @@ each other.
    `Restart=always` and `RestartSec=3`, and `[Install]` holding `WantedBy=default.target`;
    then `systemctl --user enable --now a2p2` (a person runs `loginctl
    enable-linger "$USER"`). On macOS use a launchd agent. Commands that
-   need a daemon start one if none runs, so one may be there before the
-   service's: with `--wait` the service's daemon takes over when that one ends.
-   Run `a2p2 stop` once to hand over now. To upgrade, or to keep the daemon
-   off, run `systemctl --user stop a2p2` and then `a2p2 stop`, as a daemon
-   started by a command may still run. Replace the program, then
-   `systemctl --user start a2p2`.
+   need a daemon start one if none runs; with `--wait` the service's daemon
+   takes over when that one ends (`a2p2 stop` ends it now). To upgrade, or to
+   keep the daemon off, run `systemctl --user stop a2p2`, then `a2p2 stop` for
+   one a command started. Replace the program, `systemctl --user start a2p2`.
 3. A person runs `a2p2 net on` at a terminal and types `yes`. It listens on
    `0.0.0.0:7423`; open it in the firewalls.
 
