@@ -1517,8 +1517,15 @@ size. The protocol had the state `fetching` for this; nothing returned it.
 - **Busy is not an answer about the file.** One transfer per peer per
   direction stays. A second file of the same machine now waits for the
   first; it was `unavailable`. A holder that answers 429 or 503 is asked
-  again after `BusyRetry`, for the same part, at most `BusyTries` times in
-  a row; one such answer part way used to delete the whole part.
+  again after `BusyRetry` or the delay it asks for, the longer, for the
+  same part, at most `BusyTries` times in a row; one such answer part way
+  used to delete the whole part. Part way a delay above `BusyLong`, 30
+  seconds, ends the transfer, since it holds this machine's slot.
+- **Nobody is waiting any more.** What a fetch did after a failed download
+  is now the download's: it leaves the want for an author that only dials
+  out. A failure of this machine's own store is an error, not
+  `unavailable`. With networking off the files get no transport, so a
+  fetch cannot start a download that goes on alone; it leaves a want.
 - **Measured after.** The same ten fetches needed five, in 8.1 s, and the
   link carried the file once; 256 MiB over loopback took 1.1 s before and
   after. Two runs.
@@ -1527,7 +1534,8 @@ size. The protocol had the state `fetching` for this; nothing returned it.
 daemon stops) still starts again from zero: continuing would keep
 unverified bytes across transfers, which [B2] rules out today. While a
 file moves from a machine, a file list from the same machine waits for it,
-asked again every 5 seconds by one timer per room; a list whose holder
+asked again every 5 seconds by one timer per room (the want to an author
+that only dials out does not wait); a list whose holder
 itself answers busy counts as a failed answer, as before.
 
 **Revisit if** transfers are cut often enough in use that starting again

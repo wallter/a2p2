@@ -1756,9 +1756,11 @@ budget holds that total, which it reserves; the range is the one it asked
 for. Each response must finish within 120 seconds and keep at least
 64 KiB a second over any 30 seconds; otherwise it is cut and counted as
 `slow`. A 429 or 503 says nothing about the file: before the first byte
-the holder is asked again after a second or when a transfer of the
-requester ends, part way the same part is asked for again, and after 30
-such answers in a row it is left (D97). The server checks step 4 again before each response, and cancels a
+the holder is asked again after a second, part way the same part is asked
+for again, in both cases no sooner than its `Retry-After` says. After 30
+such answers in a row it is left, and part way also when it asks for more
+than 30 seconds (D97). A holder not asked because the requester's own
+transfers were in use is asked when one of them ends. The server checks step 4 again before each response, and cancels a
 response in progress when it commits a withdraw, a replacement, a removal,
 a narrower grant or a void that ends it. When the held bytes reach the
 size the requester compares the SHA-384 of the whole; on a match it moves

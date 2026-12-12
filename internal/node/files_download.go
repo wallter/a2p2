@@ -18,7 +18,7 @@ import (
 type pulling struct {
 	done chan struct{}
 	from string // who served it
-	err  error  // the holders could not be read; not that none served
+	err  error  // this machine failed (its store); not that none served
 }
 
 // errDownloads: core.MaxDownloads are running or waiting.
@@ -39,13 +39,17 @@ func (f *Files) pull(room, msg, sha, author string) (*pulling, error) {
 	}
 	p := &pulling{done: make(chan struct{})}
 	if !f.backgroundLocked(func() {
-		ctx, cancel := context.WithTimeout(f.base, core.DownloadLife)
+		ctx, cancel := context.WithTimeout(f.base, f.life)
 		defer cancel()
 		hs, err := f.holders(ctx, room, msg, sha, author)
 		if err == nil {
-			p.from, _ = f.downloadInTurn(ctx, room, msg, sha, hs)
+			if p.from, err = f.downloadInTurn(ctx, room, msg, sha, hs); err != nil && !isLocal(err) {
+				err = f.wantAfter(f.base, room, msg, sha) // none served it
+			}
 		}
-		p.err = err
+		if f.base.Err() == nil {
+			p.err = err
+		}
 		f.mu.Lock()
 		delete(f.pulls, k)
 		f.mu.Unlock()
@@ -55,6 +59,20 @@ func (f *Files) pull(room, msg, sha, author string) (*pulling, error) {
 	}
 	f.pulls[k] = p
 	return p, nil
+}
+
+// wantAfter issues the want for a file no holder served, if its author
+// cannot be dialled: the fetch that asked may have returned already, and
+// nothing else would ask the author.
+func (f *Files) wantAfter(ctx context.Context, room, msg, sha string) error {
+	c, err := f.check(ctx, room, msg, sha, "")
+	if err != nil || !c.listed || c.how != "" {
+		return err
+	}
+	if _, err = f.notHere(ctx, FetchResult{}, room, msg, sha, c); errors.Is(err, errNotShownFile) {
+		return nil // withdrawn or replaced meanwhile
+	}
+	return err
 }
 
 // wait waits for p until d passed or ctx ended; false if p goes on.
@@ -77,9 +95,9 @@ func busyHere(err error) bool {
 }
 
 // downloadInTurn is download, asking a holder that was busy again: when a
-// transfer here ends if this machine was what was busy, after busyRetry if
-// the holder was. A holder that answers busy is given up after
-// core.BusyTries. It ends when this machine may no longer keep the file,
+// transfer here ends if this machine was what was busy; if the holder was,
+// after busyRetry or the delay it asked for, the longer. A holder that
+// answers busy is given up after core.BusyTries. It ends when this machine may no longer keep the file,
 // though its turn has not come.
 func (f *Files) downloadInTurn(ctx context.Context, room, msg, sha string, holders []string) (string, error) {
 	refused := map[string]int{}
@@ -100,9 +118,12 @@ func (f *Files) downloadInTurn(ctx context.Context, room, msg, sha string, holde
 			if ctx.Err() != nil {
 				return "", ctx.Err()
 			}
-			if errors.Is(err, errHolderBusy) {
+			if isLocal(err) {
+				return "", err
+			}
+			if hb := (holderBusy{}); errors.As(err, &hb) {
 				refused[p]++
-				next[p] = time.Now().Add(f.busyRetry)
+				next[p] = time.Now().Add(max(f.busyRetry, hb.after))
 			}
 			if busyHere(err) || errors.Is(err, errHolderBusy) && refused[p] < core.BusyTries {
 				busy = append(busy, p)
@@ -112,7 +133,7 @@ func (f *Files) downloadInTurn(ctx context.Context, room, msg, sha string, holde
 			return "", last
 		}
 		if ok, _, _, err := f.ask(ctx, room, f.m.now(), f.keepRule(msg, sha)); err != nil {
-			return "", err
+			return "", localError{err}
 		} else if !ok {
 			return "", ErrFileGone
 		}

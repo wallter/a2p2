@@ -288,10 +288,10 @@ func TestAWithdrawEndsADownloadWaitingForItsTurn(t *testing.T) {
 	}
 	defer release()
 	sha := res.Files[0].SHA384
+	a.tick() // the machines share the clock, which the download reads
 	if r, err := b.f.Fetch(context.Background(), FetchOpts{Agent: "agent-b", Room: room, SHA384: sha}); err != nil || r.State != FetchFetching {
 		t.Fatalf("%+v %v", r, err)
 	}
-	a.tick()
 	if _, err := a.m.Withdraw(context.Background(), room, "alice", msg); err != nil {
 		t.Fatal(err)
 	}

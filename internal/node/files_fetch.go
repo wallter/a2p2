@@ -320,7 +320,9 @@ func (f *Files) fetchRule(msg, sha, peer string) rule {
 }
 
 // download fetches sha for msg from the first of holders that serves it,
-// each asked at most once, each from byte 0. It returns who served it.
+// each asked at most once, each from byte 0. It returns who served it. If
+// none did and one was not asked because this machine was busy (busyHere),
+// the error says that, whatever the others answered.
 func (f *Files) download(ctx context.Context, room, msg, sha string, holders []string) (string, error) {
 	var last error = errNoHolder
 	for _, p := range holders {
@@ -328,7 +330,7 @@ func (f *Files) download(ctx context.Context, room, msg, sha string, holders []s
 		if done {
 			return p, nil
 		}
-		if err != nil {
+		if err != nil && !busyHere(last) {
 			last = err
 		}
 		if ctx.Err() != nil {
@@ -359,7 +361,7 @@ func (f *Files) getFrom(ctx context.Context, room, msg, sha, peer string) (bool,
 	note := func(a string) { _ = f.m.st.NoteFileObs(ctx, room, msg, sha, peer, a, f.m.now()) }
 	c, err := f.check(ctx, room, msg, sha, "")
 	if err != nil {
-		return false, err
+		return false, localError{err}
 	}
 	if !c.listed || c.listBad && c.isList {
 		return false, ErrFileGone
@@ -369,7 +371,7 @@ func (f *Files) getFrom(ctx context.Context, room, msg, sha, peer string) (bool,
 	}
 	if c.hasPart {
 		if err := f.m.st.DropPart(ctx, room, msg, sha, f.m.now()); err != nil {
-			return false, err
+			return false, localError{err}
 		}
 	}
 	keep := f.keepRule(msg, sha)
@@ -408,16 +410,18 @@ func (f *Files) getFrom(ctx context.Context, room, msg, sha, peer string) (bool,
 			// Busy says nothing about the file. Part way, the same part is
 			// asked for again, so what is here is not thrown away.
 			if offset == 0 {
-				return false, errHolderBusy
+				return false, holderBusy{rep.RetryAfter}
 			}
-			if busyFor++; busyFor >= core.BusyTries {
+			// A longer delay than BusyLong would hold this machine's slot
+			// and the part for nothing: another holder may serve it.
+			if busyFor++; busyFor >= core.BusyTries || rep.RetryAfter > core.BusyLong {
 				note(store.AnswerFailed)
 				return false, nil
 			}
 			select {
 			case <-l.ctx.Done():
 				return false, nil
-			case <-time.After(f.busyRetry):
+			case <-time.After(max(f.busyRetry, rep.RetryAfter)):
 			}
 			continue
 		case 202:
@@ -550,10 +554,22 @@ func (f *Files) fetchList(ctx context.Context, room string, fr store.FileRecord,
 	if err != nil {
 		return
 	}
+	want := func() bool { // an author that cannot be dialled is asked by a want
+		if c.mf.Author == f.m.ID || f.t != nil && f.t.CanDial(c.mf.Author) {
+			return false
+		}
+		_, _ = f.issueWant(ctx, store.FileWant{Room: room, Msg: fr.Msg, Version: fr.Record, SHA384: fr.Manifest,
+			Author: c.mf.Author, List: true, At: now})
+		return true
+	}
 	if _, err := f.download(ctx, room, fr.Msg, fr.Manifest, hs); err == nil {
 		return
 	} else if busyHere(err) {
-		// a file is moving to this machine: not an answer about the list
+		// A file is moving to this machine: not an answer about the list.
+		// The author's want does not wait for that.
+		if !c.wanting {
+			want()
+		}
 		f.soonBusy(room)
 		return
 	}
@@ -567,12 +583,8 @@ func (f *Files) fetchList(ctx context.Context, room string, fr store.FileRecord,
 	if first && len(hs) > 0 {
 		f.soonAfter(room, core.ListRetrySoon)
 	}
-	if c.mf.Author != f.m.ID && (f.t == nil || !f.t.CanDial(c.mf.Author)) {
-		_, _ = f.issueWant(ctx, store.FileWant{Room: room, Msg: fr.Msg, Version: fr.Record, SHA384: fr.Manifest,
-			Author: c.mf.Author, List: true, At: now})
-		if !c.wanting {
-			return // the first answer to a want is not a failed answer
-		}
+	if want() && !c.wanting {
+		return // the first answer to a want is not a failed answer
 	}
 	if first && !have {
 		return

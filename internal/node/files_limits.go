@@ -43,6 +43,20 @@ var (
 	errHolderBusy = errors.New("files: the machine asked is busy")
 )
 
+// holderBusy is errHolderBusy with the delay the holder asked for.
+type holderBusy struct{ after time.Duration }
+
+func (holderBusy) Error() string        { return errHolderBusy.Error() }
+func (holderBusy) Is(target error) bool { return target == errHolderBusy }
+
+// localError is a failure of this machine's own (its store), which says
+// nothing about a holder or the file.
+type localError struct{ error }
+
+func (e localError) Unwrap() error { return e.error }
+
+func isLocal(err error) bool { return errors.As(err, new(localError)) }
+
 // freed is closed when a transfer next ends.
 func (t *transfers) freed() <-chan struct{} {
 	t.mu.Lock()

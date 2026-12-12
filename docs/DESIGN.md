@@ -2165,7 +2165,12 @@ How a message carries files (requirement L1), added in 0.2.0. **[F1]** to
    the machine's, one per message and file: it goes on when the agent's
    wait ends or its call is cut, for at most two hours (`DownloadLife`),
    and later fetches join it; it ends with the daemon's run, so turning
-   networking off stops it (`TestNoDownloadOutlivesTheDaemonsRun`). At
+   networking off stops it (`TestNoDownloadOutlivesTheDaemonsRun`). When
+   no member served the file and its author only dials out, the download
+   leaves a want for the author, though the fetch that asked has returned
+   (`TestAnAuthorThatOnlyDialsOutIsAskedThoughTheFetchReturnedBeforeTheOthersAnswered`).
+   With networking off a fetch dials nobody: it leaves a want, which is
+   acted on when networking is on again. At
    most 64 run or wait their turn (`TestDownloadsWaitingAreBounded`). One file moves from a machine at a time, so
    a second waits for the first (D97,
    `TestADownloadOutlivesTheWaitOfTheFetchThatStartedItAndTheNextFetchJoinsIt`,

@@ -93,6 +93,7 @@ type Files struct {
 	// busyRetry is the pause before a busy holder is asked again
 	// (BusyRetry; tests lower it).
 	busyRetry time.Duration
+	life      time.Duration // core.DownloadLife; shorter in tests
 	// limits of one transfer
 	limits func() RateLimits
 
@@ -124,7 +125,7 @@ type FilesOpts struct {
 // t, and makes the machine sweep files after its writes and prunes. Call
 // Start once before serving.
 func NewFiles(r *Rooms, t FileTransport, o FilesOpts) *Files {
-	f := &Files{m: r.m, r: r, t: t, tr: newTransfers(core.FileTransfers), writing: map[[3]string]bool{}, pulls: map[[3]string]*pulling{}, soonDue: map[string]bool{}, busyRetry: core.BusyRetry,
+	f := &Files{m: r.m, r: r, t: t, tr: newTransfers(core.FileTransfers), writing: map[[3]string]bool{}, pulls: map[[3]string]*pulling{}, soonDue: map[string]bool{}, busyRetry: core.BusyRetry, life: core.DownloadLife,
 		chunk: o.Chunk, limits: o.Limits, soon: make(chan string, 64), tried: map[string]bool{},
 		staging: make(chan struct{}, StagingAtOnce)}
 	f.base, f.stop = context.WithCancel(context.Background())

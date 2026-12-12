@@ -32,6 +32,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   on; the fetch answers `fetching` with how much is here, and a later
   fetch joins it. A second file from the same machine waits for the first
   instead of failing, and a busy holder is asked again (D97).
+- **A fetch with networking off no longer connects to other machines.** It
+  leaves a request that is acted on when networking is on again.
 
 ## [0.7.0] - 2026-12-08
 

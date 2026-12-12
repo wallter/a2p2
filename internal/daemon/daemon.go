@@ -675,7 +675,11 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	chooser := peer.NewChooser(pulls, peer.NewFileClient(pulls), jc, book,
 		peer.ChooserOpts{Link: lc, LinkOnly: netw.LinkOnly, Prober: prober})
 	x := node.NewExchange(rooms, chooser, node.ExchangeOpts{Book: book, Addrs: addrs, Links: linkAdv})
-	files := node.NewFiles(rooms, chooser, node.FilesOpts{})
+	var fileTransport node.FileTransport // none with networking off: nothing is dialled, a fetch queues a want
+	if netw.State != node.NetworkOff {
+		fileTransport = chooser
+	}
+	files := node.NewFiles(rooms, fileTransport, node.FilesOpts{})
 	x.UseFiles(files)
 	if err := files.Start(parent); err != nil {
 		return false, err
