@@ -1426,3 +1426,60 @@ only as hints (BRIDGES 3.5).
 **Revisit if** a scoped local credential lands (BRIDGES 4.7), which could
 bind the relay to the bridge's credential instead of the harness name,
 or if a question's alert should close on a relayed answer.
+
+## D96. A send names machines that have gone quiet, and listings leave out finished agents (2026-12-12)
+
+Two things met while using a2p2 to hand work to another computer, after
+two weeks in which that computer was off.
+
+**A send to a silent machine looked like any other.** The result said
+"Other machines fetch it." whether the addressee's machine was heard from
+a second or a fortnight ago. Delivery was right (the message waits, D1),
+but the sender, usually an agent deciding whether to wait, was not told
+what this machine knew: `peers` had the time, `send` did not.
+
+- **The rule.** `send` and `reply` name the addressees' machines, other
+  than this one, not heard from for more than `node.QuietAfter`, one hour,
+  each once, with when they last were. The local API's result gains
+  `quiet`; the MCP result's `note` and a CLI line on stderr say it in one
+  sentence that names at most three machines and counts the rest. It is
+  said only of machines that were addressed, so a room-wide message says
+  nothing; `peers` and `status` show every machine's time.
+- **What "heard from" means.** The newest row of the `observed` table for
+  that machine over every room: when it last showed this machine what it
+  holds. A waiting pull that ends with nothing new writes it, in either
+  direction, so an idle machine that is up, outbound-only included, stays
+  recent (`TestAnIdleMemberThatIsUpIsNeverCalledQuiet`). It is local
+  knowledge and no proof either way: a machine can be up and unreachable
+  from here, or reached through another member.
+- **Why an hour.** Waiting pulls last 60 s and the rotating anchor moves
+  to the next member at each end, so in a room of up to some 60 machines
+  each is heard from within the hour; a retry backs off to 5 minutes at
+  most. A shorter limit would call members of larger rooms quiet. It is a
+  documented constant, not a config key: nobody has asked to tune it.
+- **No oracle.** Only members' machines can be addressed, and what is said
+  of them is what `peers` already shows a local agent.
+
+**Listings were mostly finished workers.** Labels are never deleted. After
+one evening of short-lived workers this machine had 27, two of them
+alive, and `peers` listed 25. D77 has since added when each was last
+active; the finished ones still fill the list.
+
+- **The rule.** `peers` and the text of `status` list this machine's
+  agents registered within `node.AgentRecentFor`, 7 days, newest first
+  (`peers` at most 25, as before), and count the rest. A harness registers
+  its label at each start, and the CLI at each use.
+  `status --json` and the local API still give every agent.
+- **What is not changed.** A label left out can still be addressed and
+  reads its messages. `agents_seen_writing` is not filtered by age: for
+  another machine's agents that list is the only place their ids are.
+- **Declined: deleting old labels.** D73 notes that forgetting an agent
+  must say whether its briefs return. Hiding needs no such rule.
+
+No wire, schema, tool definition or CLI flag changes. The largest `send`
+result, with 32 addressees on 32 quiet machines, all with full keys, is
+9,134 bytes (`TestTheLargestSendResultWithTheNotRegisteredNoteStaysSmall`).
+
+**Revisit if** quiet machines are named that are up (a room over 60
+machines, or a longer waiting pull), or a lead needs to find a worker idle
+for more than a week.

@@ -928,12 +928,16 @@ func status(c *cmd) error {
 		if len(st.Agents) == 0 {
 			fmt.Println("  none registered")
 		}
-		for _, a := range st.Agents {
+		agents, omitted := node.RecentAgents(st.Agents, time.Now(), len(st.Agents))
+		for _, a := range agents {
 			active := "no calls recorded"
 			if !a.LastActive.IsZero() {
 				active = a.LastActive.Local().Format("Jan 02 15:04")
 			}
 			fmt.Printf("  %-32s %-8s last seen %s, last active %s\n", a.ID, a.Harness, a.LastSeen.Local().Format("Jan 02 15:04"), active)
+		}
+		if omitted > 0 {
+			fmt.Printf("  and %d not seen for %d days (a2p2 status --json lists them)\n", omitted, int(node.AgentRecentFor/(24*time.Hour)))
 		}
 		if len(st.Peers) > 0 {
 			fmt.Println("other machines")
@@ -2082,6 +2086,9 @@ func send(c *cmd, args []string) error {
 		fmt.Println(node.ShortID(m.ID))
 		if line := notRegisteredLine(m.NotRegistered); line != "" {
 			fmt.Fprintln(os.Stderr, line)
+		}
+		if len(m.Quiet) > 0 {
+			fmt.Fprintln(os.Stderr, localapi.QuietText(m.Quiet))
 		}
 	})
 }

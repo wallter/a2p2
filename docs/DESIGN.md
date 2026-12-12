@@ -898,6 +898,10 @@ not a member is logged at INFO, once an hour per machine
 (`TestARefusedNonMemberIsLoggedAtInfoOncePerHourPerPeer`). An agent shown a
 message before its file list arrived may fetch once the list is held
 (`TestAnAgentShownAMessageBeforeItsFileListArrivedMayFetchOnceItIsHeld`).
+Of the addressees' machines `send` names, in `quiet`, those not heard from
+for an hour (`QuietAfter`), with when they last were: the message is
+committed and waits for them (D96,
+`TestSendNamesTheAddresseesMachineThatHasBeenSilentSinceItsLastPull`).
 An agent registered before this rule existed keeps its cursors as they
 were.
 

@@ -17,7 +17,6 @@ import (
 	"os"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -360,6 +359,8 @@ func (sh *shim) whoami(ctx context.Context, _ none) (string, error) {
 	return jsonOut(out)
 }
 
+// What peers lists at most: local agents seen within node.AgentRecentFor,
+// newest first, and the machines and writers of each room.
 const (
 	maxLocalAgents = 25
 	maxListed      = 64
@@ -523,13 +524,7 @@ func (sh *shim) peers(ctx context.Context, _ none) (string, error) {
 		}
 		rooms = append(rooms, x)
 	}
-	agents := append([]store.Agent(nil), st.Agents...)
-	sort.SliceStable(agents, func(i, j int) bool { return agents[i].LastSeen.After(agents[j].LastSeen) })
-	omitted := 0
-	if len(agents) > maxLocalAgents {
-		omitted = len(agents) - maxLocalAgents
-		agents = agents[:maxLocalAgents]
-	}
+	agents, omitted := node.RecentAgents(st.Agents, time.Now(), maxLocalAgents)
 	type agent struct {
 		Agent   string `json:"agent"`
 		Harness string `json:"harness"`
@@ -620,6 +615,9 @@ func sentOf(m localapi.SendResp, local string) sent {
 	}
 	if len(m.NotRegistered) > 0 {
 		s.Note += " " + noteHeld(lines(m.NotRegistered))
+	}
+	if len(m.Quiet) > 0 {
+		s.Note += " " + localapi.QuietText(m.Quiet) + "."
 	}
 	return s
 }

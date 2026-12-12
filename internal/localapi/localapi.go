@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"reflect"
+	"strings"
 	"sync"
 	"time"
 
@@ -164,6 +165,15 @@ type (
 		// Already: a send with this client_ref was made before and this
 		// is its message; nothing was written now (D90).
 		Already bool `json:"already,omitempty"`
+		// Quiet: machines of the addressees not heard from for
+		// node.QuietAfter; the message waits for them (D96).
+		Quiet []QuietMachine `json:"quiet,omitempty"`
+	}
+	// QuietMachine is a machine, by its id as entries show it, and when
+	// it was last heard from (absent: never).
+	QuietMachine struct {
+		Machine   string `json:"machine"`
+		LastHeard string `json:"last_heard,omitempty"`
 	}
 	InboxReq struct {
 		Agent  string `json:"agent"`
@@ -1261,6 +1271,10 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		out.To = s.AgentIDs(ctx, m.To) // a shared short id in full; never fails a committed send
 		if len(m.NotRegistered) > 0 {
 			out.NotRegistered = s.AgentIDs(ctx, m.NotRegistered)
+		}
+		for _, q := range m.Quiet {
+			_, id, _ := strings.Cut(s.AgentIDs(ctx, []core.Addressee{{Agent: node.HumanLabel, Node: q.Node}})[0], "@")
+			out.Quiet = append(out.Quiet, QuietMachine{Machine: id, LastHeard: Time(q.LastHeard)})
 		}
 		return out, nil
 	})

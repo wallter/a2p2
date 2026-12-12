@@ -1057,6 +1057,7 @@ func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 	if err == nil && !sent.Already {
 		sent.ToOmitted = omitted
 		sent.NotRegistered = s.unregisteredHere(ctx, sent.To)
+		sent.Quiet = s.quietMachines(ctx, sent.To)
 	}
 	return s.labelled(ctx, sent, err)
 }
@@ -1078,6 +1079,32 @@ func (s *Surface) unregisteredHere(ctx context.Context, to []core.Addressee) []c
 			}
 			if !ok {
 				out = append(out, a)
+			}
+		}
+		return nil
+	})
+	return out
+}
+
+// quietMachines returns the machines of the addressees in to, other than
+// this one, not heard from for QuietAfter, each once in the order of to
+// (D96). Like unregisteredHere it never fails a committed send.
+func (s *Surface) quietMachines(ctx context.Context, to []core.Addressee) []QuietMachine {
+	var out []QuietMachine
+	now := s.m.now()
+	_ = s.m.st.View(ctx, func(rd *store.Reader) error {
+		heard, err := rd.LastHeard()
+		if err != nil {
+			return err
+		}
+		seen := map[string]bool{s.m.ID: true}
+		for _, a := range to {
+			if seen[a.Node] {
+				continue
+			}
+			seen[a.Node] = true
+			if at := heard[a.Node]; now.Sub(at) > QuietAfter {
+				out = append(out, QuietMachine{Node: a.Node, LastHeard: at})
 			}
 		}
 		return nil
@@ -2354,6 +2381,10 @@ func (s *Surface) peers(ctx context.Context, rooms []RoomInfo) ([]PeerView, erro
 	byNode := map[string]*PeerView{}
 	var order []string
 	err := s.m.st.View(ctx, func(rd *store.Reader) error {
+		heard, err := rd.LastHeard()
+		if err != nil {
+			return err
+		}
 		for _, r := range rooms {
 			for _, m := range r.Members {
 				if m.Node == s.m.ID {
@@ -2361,7 +2392,7 @@ func (s *Surface) peers(ctx context.Context, rooms []RoomInfo) ([]PeerView, erro
 				}
 				p := byNode[m.Node]
 				if p == nil {
-					p = &PeerView{Node: m.Node, Name: m.Name}
+					p = &PeerView{Node: m.Node, Name: m.Name, LastHeard: heard[m.Node]}
 					if s.book != nil {
 						p.Addrs, p.Held = s.book.Addrs(m.Node), s.book.Held(m.Node)
 						p.Links, p.Offered = s.book.LinkURLs(m.Node), s.book.OfferedLinks(m.Node)
@@ -2374,15 +2405,6 @@ func (s *Surface) peers(ctx context.Context, rooms []RoomInfo) ([]PeerView, erro
 					order = append(order, m.Node)
 				}
 				p.Rooms = append(p.Rooms, r.ID)
-				obs, err := rd.Observed(r.ID, m.Node)
-				if err != nil {
-					return err
-				}
-				for _, o := range obs {
-					if o.At.After(p.LastHeard) {
-						p.LastHeard = o.At
-					}
-				}
 			}
 		}
 		return nil

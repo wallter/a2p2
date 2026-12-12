@@ -8,6 +8,22 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+
+- **`send` says when an addressee's machine has gone quiet.** A message to
+  an agent on a machine that is asleep or offline was accepted with the
+  same words as any other, so an agent could wait for an answer that was
+  days away. `send`, `reply` and `a2p2 send` now name the addressees'
+  machines not heard from for over an hour, with when they last were. The
+  message is committed and delivered as before (D96).
+
+### Changed
+
+- **`peers` and the text of `status` list the agents that registered in the
+  last 7 days.** Labels are never deleted, so a machine that runs
+  short-lived workers listed every finished one. Both count the ones left
+  out, and `a2p2 status --json` still lists all (D96).
+
 ## [0.7.0] - 2026-12-08
 
 0.7.0 is an alpha clean-up release with breaking changes in the local API

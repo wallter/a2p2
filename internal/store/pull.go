@@ -106,6 +106,27 @@ func (rd *Reader) Observed(room, peer string) ([]Observation, error) {
 	return out, rows.Err()
 }
 
+// LastHeard is when each peer last showed this machine what it holds, over
+// every room; a peer never observed is absent. A waiting pull that ends
+// with nothing new counts, so a peer that is up and idle stays recent.
+func (rd *Reader) LastHeard() (map[string]time.Time, error) {
+	rows, err := rd.tx.Query(`SELECT peer, MAX(at) FROM observed GROUP BY peer`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]time.Time{}
+	for rows.Next() {
+		var peer string
+		var at int64
+		if err := rows.Scan(&peer, &at); err != nil {
+			return nil, err
+		}
+		out[peer] = fromMS(at)
+	}
+	return out, rows.Err()
+}
+
 // Copies returns the peers whose last observed summary said they held the
 // text of the record at (author, epoch, seq) of room, with when that was
 // learned, ordered by peer [R5]. Only observed summaries are used.

@@ -47,15 +47,18 @@ func TestALeadBriefsAWorkerBeforeItsSessionStartsAndTheWorkerReadsItFirst(t *tes
 
 // [A2] The largest send result the note can make: 32 addressees (core.MaxTo),
 // each a 64-character label written with a full 64-hex machine key (a
-// shared short id), none registered. It stays under 10,000 bytes, well
+// shared short id), none registered, with every machine quiet as well
+// (D96). It stays under 10,000 bytes, well
 // within the 10,000-token output limit D72 measured against.
 func TestTheLargestSendResultWithTheNotRegisteredNoteStaysSmall(t *testing.T) {
 	var ids []string
+	var quiet []localapi.QuietMachine
 	for i := 0; i < core.MaxTo; i++ {
 		ids = append(ids, fmt.Sprintf("%064d@%064x", i, i))
+		quiet = append(quiet, localapi.QuietMachine{Machine: fmt.Sprintf("%064x", i), LastHeard: "2026-11-28T19:51:23.719Z"})
 	}
 	out, err := jsonOut(sentOf(localapi.SendResp{ID: strings.Repeat("a", 32), Room: "r_" + strings.Repeat("b", 32),
-		RoomLabel: strings.Repeat("c", 64), To: ids, NotRegistered: ids}, ""))
+		RoomLabel: strings.Repeat("c", 64), To: ids, NotRegistered: ids, Quiet: quiet}, ""))
 	if err != nil {
 		t.Fatal(err)
 	}

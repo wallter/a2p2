@@ -506,6 +506,23 @@ type Sent struct {
 	// registers (D73). Nothing is said of other machines' agents:
 	// this machine cannot know them.
 	NotRegistered []core.Addressee
+	// Quiet: the addressees' machines not heard from for QuietAfter
+	// (Surface.Send, D96). The message is committed and waits for them.
+	Quiet []QuietMachine
+}
+
+// QuietAfter is how long a machine may go unheard before a send to one of
+// its agents says so (D96). A member that is up is heard from at least
+// every SchedWait by one that keeps a pull waiting on it, and through the
+// rotating anchor once a minute for each member of the room, so an hour
+// means asleep, offline or unreachable in a room of up to some 60 machines.
+const QuietAfter = time.Hour
+
+// QuietMachine is a machine not heard from for QuietAfter; LastHeard is
+// zero if it never was.
+type QuietMachine struct {
+	Node      string
+	LastHeard time.Time
 }
 
 // Send writes a message. Once it returns, the message is committed (D1).
