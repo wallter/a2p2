@@ -32,6 +32,15 @@ type needsSpec struct {
 	FailSend       bool `json:"failSend,omitempty"`
 	ReleaseOnPause bool `json:"releaseOnPause,omitempty"`
 	Retry          bool `json:"retry,omitempty"`
+	// FailTimes: the report of FailID fails this many times (default 1), like
+	// a dropped connection; RefuseID: the daemon refuses it for good.
+	FailTimes int    `json:"failTimes,omitempty"`
+	RefuseID  string `json:"refuseId,omitempty"`
+	// LoseSeen: the first Seen is lost, "after" the daemon committed it or
+	// "before" it was received. StaleRetry: the retry reports another version.
+	LoseSeen           string `json:"loseSeen,omitempty"`
+	StaleRetry         bool   `json:"staleRetry,omitempty"`
+	PauseBeforeRefresh bool   `json:"pauseBeforeRefresh,omitempty"`
 }
 
 type needsResult struct {
@@ -328,5 +337,75 @@ func TestTheReplyBoxOfAQuestionCardIsATextareaThatEnterSendsAndShiftEnterBreaks(
 	}
 	if k.Height != "123px" {
 		t.Errorf("the box did not grow with its text: height %q", k.Height)
+	}
+}
+
+func TestMarkAllHandledSeenCommittedButItsAnswerLostKeepsARetry(t *testing.T) {
+	e, _ := needsEnv(t)
+	qs := e.questions(t)
+	got := needsRun(t, e, needsSpec{LoseSeen: "after", Retry: true}, nil)
+	n := got.Needs
+	if len(n.AfterRefresh.Retries) != 1 || !strings.Contains(n.AfterRefresh.Retries[0], "first question") {
+		t.Fatalf("the question whose Seen answer was lost has left the list with no retry: %q", n.AfterRefresh.Retries)
+	}
+	if len(n.Retried.Acks) != 1 || n.Retried.Acks[0].ID != qs[0].ID || n.Retried.Rows != 0 {
+		t.Errorf("the retry: %+v", n.Retried)
+	}
+}
+
+func TestMarkAllHandledSeenLostBeforeTheDaemonGotItLeavesTheCardAsTheRetry(t *testing.T) {
+	e, _ := needsEnv(t)
+	got := needsRun(t, e, needsSpec{LoseSeen: "before"}, nil)
+	n := got.Needs
+	if len(n.AfterRefresh.Retries) != 0 {
+		t.Errorf("the question is still listed, so its card is the retry; a row is drawn too: %q", n.AfterRefresh.Retries)
+	}
+	if left := e.questions(t); len(left) != 1 || left[0].Text != "first question" {
+		t.Errorf("the daemon lists %+v, want only the first", left)
+	}
+}
+
+func TestMarkAllHandledARetryIsDroppedWhenTheQuestionWasEditedMeanwhile(t *testing.T) {
+	e, alice := needsEnv(t)
+	qs := e.questions(t)
+	got := needsRun(t, e, needsSpec{FailID: qs[1].ID, PauseBeforeRefresh: true}, func() {
+		if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: "team", Text: "second question, edited", Replaces: qs[1].ID}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if len(got.Needs.RetryRows) != 1 {
+		t.Fatalf("no retry offered before the edit: %q", got.Needs.RetryRows)
+	}
+	if len(got.Needs.AfterRefresh.Retries) != 0 {
+		t.Errorf("a newer version is listed, so the old version's retry must go: %q", got.Needs.AfterRefresh.Retries)
+	}
+}
+
+func TestMarkAllHandledARefusedForGoodReportIsSaidOnceAndNotOffered(t *testing.T) {
+	e, _ := needsEnv(t)
+	qs := e.questions(t)
+	got := needsRun(t, e, needsSpec{RefuseID: qs[1].ID}, nil)
+	if o := got.Needs.OutcomeAtEnd; strings.Count(o, "refused for good") != 1 {
+		t.Errorf("the outcome line: %q", o)
+	}
+	if len(got.Needs.RetryRows) != 0 || len(got.Needs.AfterRefresh.Retries) != 0 {
+		t.Errorf("a refusal that cannot pass is offered again: %q", got.Needs.RetryRows)
+	}
+	// A retry of a version the daemon will refuse is dropped when it is.
+	e, _ = needsEnv(t)
+	qs = e.questions(t)
+	got = needsRun(t, e, needsSpec{FailID: qs[1].ID, Retry: true, StaleRetry: true}, nil)
+	if got.Needs.Retried.Rows != 0 || !strings.Contains(got.Needs.Retried.Outcome, "refused for good") {
+		t.Errorf("a retry refused for good: %+v", got.Needs.Retried)
+	}
+}
+
+func TestMarkAllHandledARetryThatFailsAgainStaysAndSaysSo(t *testing.T) {
+	e, _ := needsEnv(t)
+	qs := e.questions(t)
+	got := needsRun(t, e, needsSpec{FailID: qs[1].ID, FailTimes: 2, Retry: true}, nil)
+	r := got.Needs.Retried
+	if r.Rows != 1 || !strings.HasPrefix(r.Outcome, "Could not mark") || !strings.Contains(r.Outcome, "second question") {
+		t.Errorf("a retry that failed again: %+v", r)
 	}
 }

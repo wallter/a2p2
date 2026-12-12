@@ -54,7 +54,7 @@ function mdUrlEnd(s, from, ctx) {
   for (let k = from; k < s.length && ctx.steps >= 0; k++) {
     ctx.steps--;
     const ch = s[k];
-    if (ch === " " || ch === "\n" || ch === "\t") return -1;
+    if (/\s/.test(ch)) return -1;
     if (ch === "(") depth++;
     else if (ch === ")" && depth-- === 0) return k;
   }
@@ -115,31 +115,38 @@ const mdCells = (l) => {
 };
 const mdIsSeparator = (l) => l.includes("-") && mdCells(l).length > 0 && mdCells(l).every((c) => MD_DASHES.test(c));
 function mdTable(lines, i, ctx) {
-  const rows = [lines[i]];
+  const rows = [i];
   let j = i + 2;
-  while (j < lines.length && lines[j].includes("|") && lines[j].trim()) rows.push(lines[j++]);
+  while (j < lines.length && lines[j].includes("|") && lines[j].trim()) rows.push(j++);
   const t = el("table", "md-table");
-  rows.forEach((r, k) => {
+  let next = j;
+  for (const [k, at] of rows.entries()) {
+    if (k > 0 && ctx.steps < 0) { next = at; break; } // budget spent: the other rows as typed
     const tr = el("tr");
-    for (const c of mdCells(r)) tr.append(el(k === 0 ? "th" : "td", "", ...mdInline(c, ctx, 0)));
+    for (const c of mdCells(lines[at])) tr.append(el(k === 0 ? "th" : "td", "", ...mdInline(c, ctx, 0)));
     t.append(tr);
-  });
-  return { node: t, next: j };
+  }
+  return { node: t, next };
 }
 const mdNumbered = (m) => m[2].endsWith(".");
 // mdItems draws items (MD_ITEM matches and the matches nested in each) as
 // one list per run of one kind; a numbered item keeps its number as typed.
 function mdItems(items, ctx) {
   const lists = [];
-  let kind = null;
-  for (const { m, sub } of items) {
+  let kind = null, stop = -1;
+  for (const { m, sub, at } of items) {
+    if (ctx.steps < 0) { stop = at; break; } // budget spent: this line and the rest as typed
     if (mdNumbered(m) !== kind) { kind = mdNumbered(m); lists.push(el(kind ? "ol" : "ul")); }
     const li = el("li", "", ...mdInline(m[3], ctx, 0));
     if (kind) li.setAttribute("value", String(parseInt(m[2], 10)));
-    if (sub.length) li.append(...mdItems(sub, ctx));
     lists[lists.length - 1].append(li);
+    if (sub.length) {
+      const r = mdItems(sub, ctx);
+      li.append(...r.lists);
+      if (r.stop >= 0) { stop = r.stop; break; }
+    }
   }
-  return lists;
+  return { lists, stop };
 }
 function mdList(lines, i, ctx) {
   const top = [];
@@ -147,27 +154,31 @@ function mdList(lines, i, ctx) {
   for (; j < lines.length; j++) {
     const m = MD_ITEM.exec(lines[j]);
     if (!m) break;
-    if (m[1].length >= 2 && top.length) top[top.length - 1].sub.push({ m, sub: [] });
-    else top.push({ m, sub: [] });
+    if (m[1].length >= 2 && top.length) top[top.length - 1].sub.push({ m, sub: [], at: j });
+    else top.push({ m, sub: [], at: j });
   }
-  return { nodes: mdItems(top, ctx), next: j };
+  const r = mdItems(top, ctx);
+  return { nodes: r.lists, next: r.stop >= 0 ? r.stop : j };
 }
 function mdBlocks(lines, ctx, depth) {
   const out = [];
-  let i = 0, failedFence = Infinity;
+  let i = 0;
   while (i < lines.length) {
     const line = lines[i];
     let m, j;
     if (ctx.steps < 0) { out.push(el("p", "", lines.slice(i).join("\n"))); break; } // budget spent: the rest as typed
     if (!line.trim()) { i++; continue; }
-    if ((m = MD_FENCE.exec(line)) && m[1].length < failedFence) {
+    if ((m = MD_FENCE.exec(line))) {
       for (j = i + 1; j < lines.length && !mdCloses(lines[j], m[1].length); j++);
+      ctx.steps -= j - i;
       const info = m[2].trim();
       if (j < lines.length) {
         out.push(el("div", "md-code", info ? el("div", "md-info", info) : null, el("pre", "md-pre", el("code", "", lines.slice(i + 1, j).join("\n")))));
         i = j + 1; continue;
       }
-      failedFence = m[1].length; // no later line closes this length or a longer one
+      // Unclosed: this line and the rest of the block are shown as typed.
+      out.push(el("p", "", lines.slice(i).join("\n")));
+      break;
     }
     if ((m = MD_HEADING.exec(line))) {
       const h = el("div", "md-h", ...mdInline(m[2], ctx, 0));

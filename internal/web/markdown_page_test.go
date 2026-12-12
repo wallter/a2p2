@@ -678,3 +678,58 @@ func TestMarkdownDrawsPunctuationInsideAPlainLineExactlyAsTyped(t *testing.T) {
 		}
 	}
 }
+
+func TestMarkdownAnUnclosedFenceAndTheRestOfItsBlockShowAsTyped(t *testing.T) {
+	e, thread := mdSetup(t)
+	in := "before\n\n```py\n**not bold** `not code` [a](b)\n- not a list\n# not a heading"
+	got := mdRun(t, e, []string{in, "> ```\n> **x** `y`"}, nil, thread)
+	all := mdAll(got.MD.Trees[0])
+	if !strings.HasSuffix(all.text(), "```py\n**not bold** `not code` [a](b)\n- not a list\n# not a heading") {
+		t.Errorf("drawn %q", all.text())
+	}
+	for _, tag := range []string{"strong", "code", "ul", "li", "pre"} {
+		if len(all.find(tag)) != 0 {
+			t.Errorf("a %s was drawn inside an unclosed fence", tag)
+		}
+	}
+	if q := mdAll(got.MD.Trees[1]); len(q.find("strong")) != 0 || len(q.find("code")) != 0 || !strings.Contains(q.text(), "**x** `y`") {
+		t.Errorf("an unclosed fence in a quote: %q", q.text())
+	}
+}
+
+func TestMarkdownLinkUrlWithAnyBlankShowsAsTyped(t *testing.T) {
+	e, thread := mdSetup(t)
+	got := mdRun(t, e, []string{"[m](http://x/a\u00a0b) t", "[m](http://x/a\u2003b) t", "[m](http://x/a\u3000b) t"}, nil, thread)
+	for i, tr := range got.MD.Trees {
+		if x := mdAll(tr).text(); strings.Contains(x, "m [") {
+			t.Errorf("input %d: drawn as a link: %q", i, x)
+		}
+	}
+}
+
+func TestMarkdownBudgetSpentInAListATableOrAQuoteTheRemainingLinesShowAsTyped(t *testing.T) {
+	e, thread := mdSetup(t)
+	long := strings.Repeat("[", 16*1024)
+	got := mdRun(t, e, []string{
+		"- " + long + "\n- **b** x\n  - `c`\n1. d *e*",
+		"| a |\n|---|\n| " + long + " |\n| **b** |\n| `c` |",
+		"> " + long + "\n> # Head\n> - item\n> **b**",
+	}, nil, thread)
+	l := mdAll(got.MD.Trees[0])
+	if len(l.find("li")) != 1 || len(l.find("strong")) != 0 || len(l.find("code")) != 0 || len(l.find("em")) != 0 || !strings.HasSuffix(l.text(), "- **b** x\n  - `c`\n1. d *e*") {
+		t.Errorf("a list: li %d, drawn tail %q", len(l.find("li")), l.text()[len(l.text())-40:])
+	}
+	tb := mdAll(got.MD.Trees[1])
+	if len(tb.find("tr")) != 2 || len(tb.find("strong")) != 0 || len(tb.find("code")) != 0 || !strings.HasSuffix(tb.text(), "| **b** |\n| `c` |") {
+		t.Errorf("a table: tr %d, drawn tail %q", len(tb.find("tr")), tb.text()[len(tb.text())-30:])
+	}
+	q := mdAll(got.MD.Trees[2])
+	for _, n := range q.find("div") {
+		if n.Role == "heading" {
+			t.Errorf("a heading was drawn in a quote after the budget was spent")
+		}
+	}
+	if len(q.find("ul")) != 0 || len(q.find("strong")) != 0 || !strings.HasSuffix(q.text(), "# Head\n- item\n**b**") {
+		t.Errorf("a quote: %q", q.text()[len(q.text())-30:])
+	}
+}

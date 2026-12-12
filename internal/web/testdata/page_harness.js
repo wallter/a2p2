@@ -134,7 +134,8 @@ let dropHistory = false;
 const spec = process.env.NEEDS_SPEC_FILE ? JSON.parse(fs.readFileSync(process.env.NEEDS_SPEC_FILE, "utf8")) :
   process.env.NEEDS_SPEC ? JSON.parse(process.env.NEEDS_SPEC) : null;
 let paused = false, holdSend = null, releaseSend = null, pauseEnded = null;
-const failedOnce = new Set();
+const failures = new Map(); // id -> how many acks were failed
+let seenLost = false;
 const pauseDone = new Promise((r) => { pauseEnded = r; });
 const stdinLine = () => new Promise((r) => { process.stdin.once("data", r); });
 const stored = new Map(); // sessionStorage
@@ -183,10 +184,29 @@ const win = {
       if (spec.pause && !paused) {
         paused = true;
         // The held reply ends (it fails) while the press waits for this report.
-        if (spec.releaseOnPause && releaseSend) { releaseSend(); await sleep(300); }
+        if (spec.releaseOnPause && releaseSend) {
+          // wait for the page's own event: the held reply has ended and its card is free again
+          const busyBefore = inPage("answering.size");
+          releaseSend();
+          for (let n = 0; inPage("answering.size") >= busyBefore; n++) {
+            if (n > 1000) { errors.push("the held reply did not end"); break; }
+            await sleep(5);
+          }
+        }
         process.stdout.write("PAUSE\n"); await stdinLine(); pauseEnded(); }
-      // A failure the daemon itself reports: an id it does not know.
-      if (spec.failId && JSON.parse(o.body).id === spec.failId && !failedOnce.has(spec.failId) && failedOnce.add(spec.failId)) o = { ...o, body: JSON.stringify({ id: "zzzzzzzz" }) };
+      // failId: the report of this message fails like a dropped connection, failTimes times (default 1).
+      if (spec.failId && JSON.parse(o.body).id === spec.failId && (failures.get(spec.failId) || 0) < (spec.failTimes || 1)) {
+        failures.set(spec.failId, (failures.get(spec.failId) || 0) + 1);
+        throw new Error("network down");
+      }
+      // refuseId: the daemon refuses it for good (an id it does not know).
+      if (spec.refuseId && JSON.parse(o.body).id === spec.refuseId) o = { ...o, body: JSON.stringify({ id: "zzzzzzzz" }) };
+    }
+    // loseSeen "after": the daemon commits the first Seen and its answer is lost; "before": the request is lost.
+    if (spec && o && o.method === "POST" && path === "/api/seen" && spec.loseSeen && !seenLost) {
+      seenLost = true;
+      if (spec.loseSeen === "after") await tracked(fetch(new URL(path, base), { ...o, headers: { ...o.headers, Origin: new URL(base).origin } }));
+      throw new Error("network down");
     }
     // A browser sends the page's Origin with every POST; Node does not.
     if (o && o.method === "POST") o = { ...o, headers: { ...o.headers, Origin: new URL(base).origin } };
@@ -336,6 +356,7 @@ async function needsScenario(out) {
     await idle("the held reply");
   }
   n.outcomeAtEnd = $("outcome").textContent;
+  if (spec.pauseBeforeRefresh) { process.stdout.write("PAUSE\n"); await stdinLine(); }
   n.retryRows = $("retries").children.map((c) => c.textContent);
   inPage("S.sigs.n = ''");
   inPage("refresh(true)");
@@ -343,6 +364,8 @@ async function needsScenario(out) {
   n.afterRefresh = { outcome: $("outcome").textContent, retries: $("retries").children.map((c) => c.textContent) };
   if (spec.retry) {
     const b = $("retries").querySelectorAll("button")[0];
+    // staleRetry: the version it reports is not the message's any more
+    if (spec.staleRetry) inPage("S.retries[0].m = Object.assign({}, S.retries[0].m, { version: 'stale' })");
     calls.length = 0;
     b.dispatch("click");
     await idle("the retry");

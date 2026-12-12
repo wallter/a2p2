@@ -241,7 +241,7 @@ async function api(path, body) {
     try { j = await r.json(); } catch (e) { /* non-JSON */ }
     if (r.status === 401) { showAuthFail(); throw new Error("unauthorized"); }
     if (!fromRun(r)) throw new Error(signedOut || "request failed (" + r.status + ")");
-    if (!r.ok) throw new Error((j && j.error) || "request failed (" + r.status + ")");
+    if (!r.ok) throw Object.assign(new Error((j && j.error) || "request failed (" + r.status + ")"), { status: r.status });
     if (isState && (!j || j.run !== run)) {
       showAuthFail("This page belongs to an earlier run of the a2p2 daemon, or something else answers on its port.");
       throw new Error(signedOut);
@@ -662,15 +662,24 @@ async function reportHandled(m) {
 }
 async function finishQuestion(m) {
   if (!questionOnScreen(m)) throw new Error("the question changed; read the new version first");
-  const ok = await confirmSeen([m]); // handling may be reported only for text confirmed seen
-  if (!ok.has(m.key)) throw new Error("could not confirm the question as read; it stays listed");
-  // version: the text the card drew; the daemon refuses if it changed since
+  // From here the outcome of Seen may be unknown (its answer can be lost
+  // after the daemon committed it), so the question is a pending retry until
+  // the report is made or a refresh lists the question again.
+  const r = noteRetry(m, "the daemon's answer was not received");
+  r.busy = true;
   try {
+    const ok = await confirmSeen([m]); // handling may be reported only for text confirmed seen
+    if (!ok.has(m.key)) { dropRetry(r); throw new Error("could not confirm the question as read; it stays listed"); }
+    // version: the text the card drew; the daemon refuses if it changed since
     await reportHandled(m);
+    dropRetry(r);
   } catch (e) {
-    e.afterSeen = true; // the question has left the list: a retry is offered (S.retries)
+    if (e.status >= 400 && e.status < 500) { // refused for good: said once, not offered again
+      dropRetry(r);
+      e.message += " (refused for good; not offered again)";
+    } else r.message = e.message;
     throw e;
-  }
+  } finally { r.busy = false; }
   S.sigs.n = "";
   refresh(true);
 }
@@ -688,7 +697,6 @@ async function sendAnswer(m, text, error) {
     await finishQuestion(m);
   } catch (e) {
     const message = (sent ? "Reply sent. Could not mark the question handled. " : "Could not send the reply. ") + e.message;
-    if (e.afterSeen) noteRetry(m, message);
     showQuestionError(m, error, message);
   } finally { answering.delete(m.key); }
 }
@@ -696,7 +704,6 @@ async function dismissQuestion(m, error) {
   if (answering.has(m.key)) return;
   answering.add(m.key);
   try { await finishQuestion(m); } catch (e) {
-    if (e.afterSeen) noteRetry(m, e.message);
     showQuestionError(m, error, e.message);
   } finally { answering.delete(m.key); }
 }
@@ -712,8 +719,11 @@ function questionName(m) {
 // acknowledgement.
 function noteRetry(m, message) {
   const r = S.retries.find((x) => x.m.key === m.key && x.m.version === m.version);
-  if (r) r.message = message; else S.retries.push({ m, message });
+  if (r) { r.message = message; return r; }
+  S.retries.push({ m, message });
+  return S.retries[S.retries.length - 1];
 }
+const dropRetry = (r) => { S.retries = S.retries.filter((x) => x !== r); };
 const retrying = new Set();
 async function retryAck(r) {
   if (retrying.has(r)) return;
@@ -724,7 +734,8 @@ async function retryAck(r) {
     S.outcome = "Marked handled: " + questionName(r.m) + ".";
   } catch (e) {
     r.message = e.message;
-    S.outcome = "Still could not mark " + questionName(r.m) + " handled: " + e.message;
+    if (e.status >= 400 && e.status < 500) { dropRetry(r); r.message += " (refused for good; not offered again)"; }
+    S.outcome = "Could not mark " + questionName(r.m) + " handled: " + r.message;
   } finally { retrying.delete(r); }
   S.sigs.n = "";
   refresh(true);
@@ -752,12 +763,11 @@ async function dismissAll() {
     answering.add(m.key);
     try { await finishQuestion(m); handled++; } catch (e) {
       failures.push({ m, message: e.message });
-      if (e.afterSeen) noteRetry(m, e.message);
       showQuestionError(m, card.querySelector("div.question-error"), e.message);
     } finally { answering.delete(m.key); }
   }
   const parts = [handled + " of " + drawn.length + " marked handled."];
-  for (const f of failures) parts.push("Not handled: " + questionName(f.m) + ": " + f.message + (S.retries.some((r) => r.m.key === f.m.key && r.m.version === f.m.version) ? " (retry below)." : " (shown on the message)."));
+  for (const f of failures) parts.push("Not handled: " + questionName(f.m) + ": " + f.message + (S.retries.some((r) => r.m.key === f.m.key && r.m.version === f.m.version) ? " (retry below)." : "."));
   if (left.draft) parts.push(left.draft + " left because a draft reply is typed in " + (left.draft === 1 ? "it" : "them") + ".");
   if (left.reply) parts.push(left.reply + " left because a reply is being sent.");
   if (left.changed) parts.push(left.changed + " left because it changed after the press.");
@@ -1067,6 +1077,9 @@ async function refresh(force) {
     const d = await api("/api/state");
     S.st = d.status; S.unread = d.unread || []; S.waiting = d.waiting || 0; S.alerts = d.alerts || []; S.requests = d.requests || [];
     S.questions = d.questions || []; S.qKeys = new Set(S.questions.map((m) => m.key));
+    // A retry is dropped when the daemon lists its question again, at this version
+    // (the card is the retry) or a newer one (the old version can no longer be reported).
+    S.retries = S.retries.filter((r) => r.busy || !S.questions.some((q) => q.id === r.m.id));
     $("app").hidden = false; $("authfail").hidden = true;
     if (!room()) switchTo((rooms().find((r) => r.id === S.st.local) || rooms()[0] || {}).id || null);
     const gen = S.gen, rid = S.room;
