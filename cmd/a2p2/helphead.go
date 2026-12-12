@@ -17,7 +17,7 @@ var helpHeads = map[string]string{
 	"history":   "a2p2 history [flags]\n  Show a room's earlier messages, read or not; nothing is marked seen.",
 	"ack":       "a2p2 ack ID\n  Report a message you read as handled. It takes no note: to say something, a2p2 send --reply-to ID TEXT.",
 	"trace":     "a2p2 trace ID [--wait SECONDS]\n  Show which machines hold a copy of a message and who handled it.",
-	"fetch":     "a2p2 fetch SHA384 [flags]\n  Copy a verified file of a message you were shown into this directory; it is never opened.",
+	"fetch":     "a2p2 fetch SHA384 [flags]\n  Copy a verified file of a message you were shown to a folder under the a2p2 home and print its path; it is never opened.",
 	"status":    "a2p2 status [--fingerprint]\n  List this machine's rooms, agent IDs and network settings.",
 	"doctor":    "a2p2 doctor\n  Check the daemon and each harness connection, and say what to fix.",
 	"join":      "a2p2 join [TOKEN] [--no-wait]   or   a2p2 join CODE[@HOST[:PORT]]\n  Preview an invite or short code, approve it here, then wait for the admin.",
