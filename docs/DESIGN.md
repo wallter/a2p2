@@ -1722,7 +1722,7 @@ have to ask a colleague. `a2p2 net check` reports the networking state,
 whether the listener is bound, the addresses advertised, and for every
 other member of every room each known address tried now: a TCP connection,
 then the pinned TLS handshake, closed without a request, with the outcome
-(reached, refused, timed out, wrong key, intercepted, not an a2p2 machine,
+(reached, refused, timed out, wrong key, legacy, intercepted, not an a2p2 machine,
 unreachable) and the time taken. It ends with one sentence saying what to do. It
 observes and decides nothing; with networking off it dials nothing.
 `a2p2 net check HOST:PORT` and `--invite` test addresses before any room
@@ -1739,8 +1739,12 @@ person and not the daemon. No other code opens a
 connection: no update check, no telemetry, no lookup of its own (D11, with
 its 2026-11-25 note; [SECURITY](../SECURITY.md#what-a2p2-connects-to)).
 
-**Two diagnoses.** The checks accept and refuse as before; only what the
-tool says differs. When the far end presents more than one certificate,
+**Connection diagnoses.** A single self-signed Ed25519 certificate with
+matching issuer and subject and the public key in lowercase hex as its
+common name gives the result `legacy`. The connection is refused. The
+address and member checks advise upgrading the other machine.
+
+Otherwise, when the far end presents more than one certificate,
 or a leaf that holds another kind of key or is not signed by its own key,
 and the leaf's subject is a machine's key, the certificate is not the
 other machine's own: the result is `intercepted`. The line shows the
@@ -1764,7 +1768,8 @@ address inside a subnet attached to one of this machine's interfaces (up,
 not loopback, not point-to-point, with a plain mask longer than 0 and not
 link-local), the system has the route and refuses it at once, so the
 advice says a VPN or firewall on this machine is probably blocking
-local-network access. A neighbour that does not answer fails after
+local-network access. On macOS the advice also points to Local Network
+permission for the app that started a2p2. A neighbour that does not answer fails after
 seconds and keeps the ordinary advice; so does a link-local destination,
 whose zone is unknown. The same sentence ends the daemon's check when no
 member could be reached and a member's address failed that way. Which

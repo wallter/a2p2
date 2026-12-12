@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,6 +25,7 @@ const (
 	ProbeTimeout     = "timed_out"   // no answer within the dial or handshake timeout
 	ProbeWrongKey    = "wrong_key"   // the certificate offered names another key than expected (not proof that key is held)
 	ProbeNotA2P2     = "not_a2p2"    // something answered TCP, but not an a2p2 machine's TLS
+	ProbeLegacy      = "legacy"      // the refused certificate matches a2p2 through 0.4.0
 	ProbeIntercepted = "intercepted" // a TLS-inspecting proxy answered: re-signed certificate (Issuer says by whom)
 	ProbeUnreachable = "unreachable" // no route, network down, or another dial error
 	ProbeNotTried    = "not_tried"   // over the limit of one check, or not routable from here (Detail says)
@@ -329,6 +331,8 @@ var (
 	cgnat = netip.MustParsePrefix("100.64.0.0/10") // shared address space (RFC 6598)
 )
 
+const LegacyAdvice = "The other machine appears to run a2p2 0.4.0 or older. Upgrade a2p2 on that machine."
+
 // InterceptedDetail is the address line's reason for an intercepted
 // result. issuer is the name the certificate claims, already bounded and
 // escaped (it is untrusted; nothing here verifies it).
@@ -361,6 +365,14 @@ func InterceptedAdvice(addr, issuer string, short bool) string {
 const OnLinkAdvice = "The address is on a network this machine is attached to, yet cannot be reached: a VPN or " +
 	"firewall on this machine is probably blocking local-network access. Reach the other machine another way, " +
 	"for example its public address with a forwarded port, or a member both machines can reach."
+
+func OnLinkAdviceFor(goos string) string {
+	if goos == "darwin" {
+		return OnLinkAdvice + " Check System Settings > Privacy & Security > Local Network. " +
+			"The permission belongs to the app that started a2p2."
+	}
+	return OnLinkAdvice
+}
 
 // Advice is the one sentence that ends a check: what to do.
 func Advice(nc NetCheck) string {
@@ -417,11 +429,13 @@ func Advice(nc NetCheck) string {
 		return fmt.Sprintf("No member has said where it listens, and none has connected in within the last %d "+
 			"minutes: each may connect out only and be asleep or offline; nothing to fix on this machine.",
 			int(InboundFor/time.Minute))
+	case len(reached) == 0 && firstAddr(nc, ProbeLegacy, false) != nil:
+		return "No member could be reached. " + LegacyAdvice
 	case len(reached) == 0 && firstAddr(nc, ProbeIntercepted, false) != nil:
 		a := firstAddr(nc, ProbeIntercepted, false)
 		return "No member could be reached. " + InterceptedAdvice(a.Addr, a.Issuer, true)
 	case len(reached) == 0 && firstAddr(nc, ProbeUnreachable, true) != nil:
-		return "No member could be reached. " + OnLinkAdvice
+		return "No member could be reached. " + OnLinkAdviceFor(runtime.GOOS)
 	case len(reached) == 0:
 		return "No member could be reached from here: check that this network lets connections out (a firewall, " +
 			"proxy or VPN may block them) and that at least one member is running with networking on."

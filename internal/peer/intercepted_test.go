@@ -69,6 +69,11 @@ func startInspector(t *testing.T, issuer string, chain bool) inspector {
 	if chain {
 		cert.Certificate = append(cert.Certificate, caDER)
 	}
+	return inspector{addr: serveProbeCert(t, cert), node: id}
+}
+
+func serveProbeCert(t *testing.T, cert tls.Certificate) string {
+	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -87,7 +92,44 @@ func startInspector(t *testing.T, issuer string, chain bool) inspector {
 			}()
 		}
 	}()
-	return inspector{addr: ln.Addr().String(), node: id}
+	return ln.Addr().String()
+}
+
+// Requirements: T7, N2
+func TestLegacyCertRefused(t *testing.T) {
+	pub, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := hex.EncodeToString(pub)
+	cert := certFor(t, pub, key, id)
+	der := cert.Certificate[0]
+	if _, err := ownCert(cert.Certificate); err == nil {
+		t.Fatal("accepted a legacy certificate")
+	}
+	addr := serveProbeCert(t, cert)
+	p := NewProber(newID(t))
+	for _, got := range []node.AddrCheck{p.ProbeWith(bg, addr, nil), p.Probe(bg, id, addr)} {
+		if got.Result != "legacy" || got.Node != "" || got.Issuer != "" ||
+			!strings.Contains(got.Detail, "0.4.0 or older") || !strings.Contains(got.Detail, "Upgrade") {
+			t.Errorf("legacy probe: %+v", got)
+		}
+	}
+	in := startInspector(t, "Example CA", false)
+	if got := p.Probe(bg, in.node, in.addr); got.Result != node.ProbeIntercepted {
+		t.Errorf("CA-issued leaf: %+v", got)
+	}
+	bad := append([]byte(nil), der...)
+	bad[len(bad)-1] ^= 1
+	for name, raw := range map[string][][]byte{
+		"wrong CN":      certFor(t, pub, key, newID(t).NodeID()).Certificate,
+		"chain":         {der, der},
+		"bad signature": {bad},
+	} {
+		if _, err := certNode(raw); !errors.As(err, new(*Intercepted)) {
+			t.Errorf("%s: want Intercepted, got %v", name, err)
+		}
+	}
 }
 
 // A network that inspects TLS re-signs the listener's certificate: the leaf

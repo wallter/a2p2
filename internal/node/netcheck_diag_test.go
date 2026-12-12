@@ -64,3 +64,18 @@ func TestMemberNetCheckClosesWithTheInterceptedAndOnLinkAdvice(t *testing.T) {
 		t.Fatal("the short and the full advice differ by the options only")
 	}
 }
+
+// Requirements: N2
+func TestOnLinkPermissionAdviceOnlyOnMacOS(t *testing.T) {
+	got := OnLinkAdviceFor("darwin")
+	if !strings.HasPrefix(got, OnLinkAdvice) ||
+		!strings.Contains(got, "System Settings > Privacy & Security > Local Network") ||
+		!strings.Contains(got, "app that started a2p2") {
+		t.Errorf("macOS advice: %q", got)
+	}
+	for _, platform := range []string{"linux", "windows", "freebsd"} {
+		if got := OnLinkAdviceFor(platform); got != OnLinkAdvice {
+			t.Errorf("%s advice changed: %q", platform, got)
+		}
+	}
+}

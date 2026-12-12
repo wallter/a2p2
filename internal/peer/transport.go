@@ -162,8 +162,8 @@ func issuerText(c *x509.Certificate) string {
 func certNode(rawCerts [][]byte) (string, error) {
 	id, err := ownCert(rawCerts)
 	if err != nil {
-		if icpt := resigned(rawCerts); icpt != nil {
-			return "", icpt
+		if reason := certRefusal(rawCerts); reason != nil {
+			return "", reason
 		}
 		return "", err
 	}
@@ -199,19 +199,29 @@ func ownCert(rawCerts [][]byte) (string, error) {
 	return id, nil
 }
 
-// resigned says whether refused certificates look like a machine's
-// certificate re-signed on the way, as a TLS-inspecting proxy does: the
-// leaf still names a machine's key as its CN, but it comes with a chain,
-// holds another kind of key, or is not signed by its own key. A single
-// certificate signed by its own key is not that, whatever its CN; nor is a
-// server whose leaf names no machine key.
-func resigned(rawCerts [][]byte) *Intercepted {
+// certRefusal names the reason for a refused certificate, or returns nil
+// when there is nothing better to say than the plain refusal. It changes
+// only what the person is told.
+//
+// errLegacyCert: the machine's own certificate from a2p2 0.4.0 or older.
+// The machine id was the Ed25519 public key then, so the CN proves it.
+//
+// Intercepted: it looks like a machine's certificate re-signed on the way,
+// as a TLS-inspecting proxy does: the leaf still names a machine's key as
+// its CN, but it comes with a chain, holds another kind of key, or is not
+// signed by its own key. A single certificate signed by its own ML-DSA key
+// is not that, whatever its CN; nor is a server whose leaf names no
+// machine key.
+func certRefusal(rawCerts [][]byte) error {
 	if len(rawCerts) == 0 {
 		return nil
 	}
 	c, err := x509.ParseCertificate(rawCerts[0])
 	if err != nil || !core.ValidNode(c.Subject.CommonName) {
 		return nil
+	}
+	if len(rawCerts) == 1 && isLegacyCert(c) {
+		return errLegacyCert
 	}
 	if _, ok := c.PublicKey.(*mldsa.PublicKey); ok && len(rawCerts) == 1 &&
 		c.CheckSignature(c.SignatureAlgorithm, c.RawTBSCertificate, c.Signature) == nil {

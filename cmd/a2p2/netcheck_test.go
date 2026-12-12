@@ -102,3 +102,25 @@ func TestNetCheckOfAnInviteOrAnAddressGoesThroughTheCommandsOwnParsing(t *testin
 		t.Fatalf("a bad token: %v", err)
 	}
 }
+
+func TestPersonHelpKeepsTerminalRule(t *testing.T) {
+	for _, args := range [][]string{{"-h"}, {"on", "-h"}, {"off", "-h"}, {"check", "-h"}} {
+		c := newCmd(t.Context(), "net")
+		if err := netCmd(c, args); !errors.Is(err, errUsage) || !c.help {
+			t.Fatalf("net %v: expected help, got %v", args, err)
+		}
+		got := c.helpText.String()
+		if !strings.Contains(got, "net on and net off require a terminal") ||
+			!strings.Contains(got, "net check needs none") || strings.Contains(got, "without a terminal") {
+			t.Errorf("net %v: %s", args, got)
+		}
+	}
+	for _, name := range []string{"join", "confirm", "room", "relay"} {
+		if got := newCmd(t.Context(), name).fs.Lookup("person").Usage; !strings.Contains(got, "still require a terminal") {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+	if got := newCmd(t.Context(), "send").fs.Lookup("person").Usage; !strings.Contains(got, "without a terminal") {
+		t.Errorf("send: %s", got)
+	}
+}

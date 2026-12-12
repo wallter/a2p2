@@ -749,7 +749,9 @@ hourly limit. It answers `{"state","listening","listen"?,"fault"?,
 "connects_in"?}],
 "reach":{…},"forward"?,"advice"}`. `result` is `reached`,
 `refused`, `timed_out`, `wrong_key` (the certificate offered names another
-key; the server has not proved it holds that key), `intercepted` (more
+key; the server has not proved it holds that key), `legacy` (one self-signed
+Ed25519 certificate with identical issuer and subject and the public key
+in lowercase hex as its common name, refused), `intercepted` (otherwise, more
 than one certificate, or a leaf with another kind of key or not signed by
 its own key, with a machine's key as subject: not the other machine's own
 certificate, most likely a TLS-inspecting proxy; the address carries

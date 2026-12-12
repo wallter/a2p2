@@ -70,6 +70,13 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - **A fetch with networking off no longer connects to other machines.** It
   leaves a request that is acted on when networking is on again.
 
+- `net check` asks for an upgrade when a2p2 0.4.0 or older answers.
+
+- On macOS, `net check` points to Local Network permission when an address
+  on an attached network is unreachable at once.
+
+- The `--person` help explains which decisions still require a terminal.
+
 ## [0.7.0] - 2026-12-08
 
 0.7.0 is an alpha clean-up release with breaking changes in the local API

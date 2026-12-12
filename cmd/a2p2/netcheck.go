@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"strings"
 	"time"
 
@@ -235,6 +236,7 @@ func addrLine(r node.AddrCheck) string {
 		node.ProbeTimeout:     "timed out",
 		node.ProbeWrongKey:    "certificate key mismatch",
 		node.ProbeNotA2P2:     "not an a2p2 machine",
+		node.ProbeLegacy:      "upgrade required",
 		node.ProbeIntercepted: "intercepted",
 		node.ProbeUnreachable: "unreachable",
 		node.ProbeNotTried:    "not tried",
@@ -259,7 +261,8 @@ func addrAdvice(out addrCheckOut) string {
 	best := ""
 	addr := ""
 	var top node.AddrCheck
-	rank := map[string]int{node.ProbeReached: 7, node.ProbeWrongKey: 6, node.ProbeIntercepted: 5, node.ProbeNotA2P2: 4, node.ProbeRefused: 3,
+	rank := map[string]int{node.ProbeReached: 8, node.ProbeWrongKey: 7, node.ProbeLegacy: 6, node.ProbeIntercepted: 5,
+		node.ProbeNotA2P2: 4, node.ProbeRefused: 3,
 		node.ProbeTimeout: 2, node.ProbeUnreachable: 1}
 	for _, r := range out.Addrs {
 		if best == "" || rank[r.Result] > rank[best] {
@@ -278,6 +281,8 @@ func addrAdvice(out addrCheckOut) string {
 			"invite there; ask its person for a new one."
 	case node.ProbeNotA2P2:
 		return "Something answers at " + addr + ", but it is not an a2p2 machine: check the port."
+	case node.ProbeLegacy:
+		return node.LegacyAdvice
 	case node.ProbeIntercepted:
 		return node.InterceptedAdvice(addr, top.Issuer, false)
 	case node.ProbeRefused:
@@ -287,7 +292,7 @@ func addrAdvice(out addrCheckOut) string {
 			"if it cannot accept connections, it can still take part by connecting out."
 	}
 	if best == node.ProbeUnreachable && top.OnLink {
-		return node.OnLinkAdvice
+		return node.OnLinkAdviceFor(runtime.GOOS)
 	}
 	return "The address cannot be reached from this network; check the address and this machine's connection."
 }

@@ -264,7 +264,14 @@ func newCmd(ctx context.Context, name string) *cmd {
 	}
 	c.json = c.fs.Bool("json", false, "print JSON")
 	c.as = c.fs.String("as", "", "act as this agent label instead of the person")
-	c.person = c.fs.Bool("person", false, "act as the person without a terminal or in an agent's shell; status counts it")
+	personHelp := "act as the person without a terminal or in an agent's shell; status counts it"
+	switch name {
+	case "net":
+		personHelp = "no effect here. net on and net off require a terminal. net check needs none."
+	case "join", "confirm", "room", "relay":
+		personHelp = "no effect here. Decisions still require a terminal."
+	}
+	c.person = c.fs.Bool("person", false, personHelp)
 	return c
 }
 
