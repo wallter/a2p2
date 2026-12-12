@@ -90,7 +90,7 @@ a company is asked to approve.
   was enabled; a team bridge joins without history, which is its cutover.
 - B9. No files leave in the first phases.
 - B10. The bridge refuses, best effort, to relay an a2p2 invite token
-  (`a2p2:` prefix). Short codes are not matched: they look like ticket ids.
+  (`a2p2:` prefix).
 
 **What comes in**
 

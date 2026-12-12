@@ -20,7 +20,7 @@ func SaveConfig(home string, c Config) error {
 // unknown one says it is ignored, and the keys a2p2 reads draw nothing.
 func TestARetiredOrUnknownConfigKeyIsWarnedAbout(t *testing.T) {
 	home := t.TempDir()
-	body := `{"name":"a","UI":"127.0.0.1:0","advertise":["192.0.2.1:7423"],"introducer":"","listen":"0.0.0.0:7423","colour":"red"}`
+	body := `{"name":"a","UI":"127.0.0.1:0","advertise":["192.0.2.1:7423"],"listen":"0.0.0.0:7423","colour":"red"}`
 	if err := os.WriteFile(filepath.Join(home, "config.json"), []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func TestARetiredOrUnknownConfigKeyIsWarnedAbout(t *testing.T) {
 		!strings.Contains(strings.Join(w, "\n"), `"colour", which a2p2 does not read`) {
 		t.Fatalf("warnings %q", w)
 	}
-	if err := SaveConfig(home, Config{Name: "a", UI: "127.0.0.1:0", Introducer: "x@y:1"}); err != nil {
+	if err := SaveConfig(home, Config{Name: "a", UI: "127.0.0.1:0", Advertise: []string{"192.0.2.1:7423"}}); err != nil {
 		t.Fatal(err)
 	}
 	if w := ConfigWarnings(home); len(w) != 0 {

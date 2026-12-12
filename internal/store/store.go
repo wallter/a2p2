@@ -33,11 +33,12 @@ var ErrNotFound = errors.New("not found")
 // schema from version baselineVersion+i to baselineVersion+i+1. Append
 // only.
 var migrations = []string{
-	clientRefsStep, // 19
-	relaysStep,     // 20
-	allowancesStep, // 21
-	unusedStep,     // 22
-	filesAskStep,   // 23
+	clientRefsStep,  // 19
+	relaysStep,      // 20
+	allowancesStep,  // 21
+	unusedStep,      // 22
+	filesAskStep,    // 23
+	inviteCodesStep, // 24
 }
 
 // Store wraps the database. Safe for concurrent use.

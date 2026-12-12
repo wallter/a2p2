@@ -55,27 +55,6 @@ type Config struct {
 	// LinkListenPublic allows a link_listen address that is not loopback:
 	// room text then crosses that network in plain HTTP, and status warns.
 	LinkListenPublic bool `json:"link_listen_public,omitempty"`
-	// Introducer is "<node id>@host:port": the machine a2p2 join CODE
-	// resolves short codes at (DESIGN 7), usually an always-on member.
-	// Its node id is pinned from here, so the joiner never dials an
-	// unpinned machine with a code. Absent: codes need CODE@host of a
-	// machine this one already knows.
-	Introducer string `json:"introducer,omitempty"`
-}
-
-// ParseIntroducer splits config.json's introducer, "<node id>@host:port",
-// into the node id and its address; the reason it gives never holds a
-// value from the file.
-func ParseIntroducer(s string) (nodeID, addr string, err error) {
-	const want = "introducer must be \"<node id>@host:port\": the full node id of the machine (a2p2 status on it), then its address"
-	id, a, ok := strings.Cut(strings.TrimSpace(s), "@")
-	if !ok || !core.ValidNode(id) {
-		return "", "", fmt.Errorf("%s; the node id is not one (fix \"introducer\" in config.json)", want)
-	}
-	if !core.ValidAddr(a) {
-		return "", "", fmt.Errorf("%s; the address is not host:port (fix \"introducer\" in config.json)", want)
-	}
-	return id, a, nil
 }
 
 const (
@@ -389,12 +368,6 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 	if err := CheckUIAddr(uiAddr); err != nil {
 		return err
 	}
-	var introID, introAddr string
-	if cfg.Introducer != "" {
-		if introID, introAddr, err = ParseIntroducer(cfg.Introducer); err != nil {
-			return err
-		}
-	}
 	umask(0o077) // everything the daemon creates is private to this user
 	removeMapRecord(home)
 	id, err := peer.LoadIdentity(home)
@@ -484,7 +457,7 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 	ready := o.Ready
 	for {
 		restart := make(chan struct{}, 1)
-		r := &run{home: home, version: version, cfg: cfg, introID: introID, introAddr: introAddr, id: id, st: st, o: o, cur: &cur, sessions: sessions, uses: uses,
+		r := &run{home: home, version: version, cfg: cfg, id: id, st: st, o: o, cur: &cur, sessions: sessions, uses: uses,
 			uiLink: uiLink, uiAddr: uiLn.Addr().String(), stop: stop, restart: restart, between: between}
 		again, err := r.serve(ctx, ready)
 		if ctx.Err() != nil && errors.Is(err, context.Canceled) {
@@ -509,19 +482,17 @@ var stopping = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 type run struct {
 	home, version string
 	cfg           Config
-	// introID and introAddr are config.json's introducer, parsed at start.
-	introID, introAddr string
-	id                 *peer.Identity
-	st                 *store.Store
-	o                  RunOpts
-	cur                *atomic.Pointer[handlers]
-	sessions           *web.Sessions
-	uses               *localapi.PersonUses
-	uiLink             func() string // the page's address with a new one-time code
-	uiAddr             string
-	stop               func()
-	between            *handlers // served while no run is serving
-	restart            chan struct{}
+	id            *peer.Identity
+	st            *store.Store
+	o             RunOpts
+	cur           *atomic.Pointer[handlers]
+	sessions      *web.Sessions
+	uses          *localapi.PersonUses
+	uiLink        func() string // the page's address with a new one-time code
+	uiAddr        string
+	stop          func()
+	between       *handlers // served while no run is serving
+	restart       chan struct{}
 
 	mu    sync.Mutex
 	fault string // why networking on does not listen; empty when it does
@@ -708,9 +679,6 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		o.Exchange(x)
 	}
 	joiner := node.NewJoiner(rooms, chooser, node.JoinerOpts{Name: r.cfg.Name, Addrs: addrs})
-	if r.introID != "" {
-		joiner.SetIntroducer(r.introID, []string{r.introAddr})
-	}
 	if peerLn != nil {
 		reach = node.NewReacher(pulls, node.ReachOpts{Members: rooms.OtherMembers, Book: book,
 			Addrs: func() []string { return addrs }})
@@ -982,15 +950,6 @@ func (h peerHandler) Handle(ctx context.Context, key *core.PublicKey, source str
 	}
 	defer h.g.leave()
 	return h.JoinServer.Handle(ctx, key, source, body)
-}
-
-// HandleShort serves /p/v3/short (peer.ShortHandler) inside the gate.
-func (h peerHandler) HandleShort(ctx context.Context, key *core.PublicKey, source string, body []byte) node.JoinReply {
-	if !h.g.enter() {
-		return node.JoinReply{Status: http.StatusServiceUnavailable, RetryAfter: node.JoinRetry}
-	}
-	defer h.g.leave()
-	return h.JoinServer.HandleShort(ctx, key, source, body)
 }
 
 // daemonStart is how long a client waits for a daemon that starts to

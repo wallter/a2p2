@@ -150,7 +150,7 @@ func (r *Rooms) Info(ctx context.Context, room string) (RoomInfo, error) {
 			return RoomInfo{}, err
 		}
 		if err == nil {
-			q.Deadline, q.ShortCode = inv.Expires, inv.Code
+			q.Deadline = inv.Expires
 		}
 		info.Requests = append(info.Requests, q)
 	}

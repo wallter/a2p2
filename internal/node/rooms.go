@@ -94,9 +94,6 @@ func hookAt(point string) error {
 // Rooms holds the membership of every room with a log on this machine.
 type Rooms struct {
 	m *Machine
-	// shortDraw, if set (tests), draws short codes instead of m's
-	// randomness.
-	shortDraw func() string
 	// stateVer counts the changes to states (setState): a decision made
 	// on text built from them checks it has not moved (Surface.Confirm).
 	stateVer atomic.Uint64

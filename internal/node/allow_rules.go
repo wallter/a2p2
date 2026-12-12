@@ -173,7 +173,7 @@ func mayInvite(f store.AllowanceFacts, soleAdmin bool) error {
 	switch {
 	case inv.Room != a.Room:
 		return uncovered(whyOtherRoom)
-	case !ordinary(inv.Role, inv.History) || inv.Code != "":
+	case !ordinary(inv.Role, inv.History):
 		return uncovered(whyInviteTerms)
 	case !soleAdmin:
 		return uncovered(whySoleAdmin)

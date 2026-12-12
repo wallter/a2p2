@@ -469,9 +469,6 @@ type (
 		Seconding    bool   `json:"seconding,omitempty"`
 		Created      string `json:"created"`
 		Deadline     string `json:"deadline,omitempty"`
-		// ShortCode is the short code a join request came through, as a
-		// person reads it (K7Q-4MX); empty for a long invite.
-		ShortCode string `json:"short_code,omitempty"`
 		// Text says exactly what approving it does.
 		Text string `json:"text"`
 		// Warning, when set, is said beside text before deciding; it is
@@ -554,29 +551,6 @@ type (
 		// yes to their use (a2p2 join asks); without it they are left out
 		// of the join (D81).
 		Links bool `json:"links,omitempty"`
-	}
-	// InviteShortResp is a short invite (DESIGN 7): the code a person
-	// reads out, and when it and its invite expire. The long token is
-	// never given: a person types the code.
-	InviteShortResp struct {
-		Code        string `json:"code"`
-		CodeExpires string `json:"code_expires"`
-		Expires     string `json:"expires"`
-		Room        string `json:"room"`
-	}
-	CodeReq struct {
-		Code string `json:"code"`
-	}
-	// ResolveShortReq names a code and, optionally, the host[:port] of
-	// the machine to resolve it at (a2p2 join CODE@host).
-	ResolveShortReq struct {
-		Code string `json:"code"`
-		At   string `json:"at,omitempty"`
-	}
-	// ResolveShortResp is the long token the code stands for, for the CLI
-	// to preview and accept; the CLI never prints it.
-	ResolveShortResp struct {
-		Token string `json:"token"`
 	}
 	JoinRoom struct {
 		ID     string `json:"id"`
@@ -1116,9 +1090,6 @@ func RequestOf(q node.RequestView) Request {
 	out := Request{ID: q.ID, Kind: q.Kind, Action: q.Action, Room: q.Room, RoomLabel: q.RoomLabel, Node: q.Machine,
 		Fingerprint: q.Fingerprint, Name: q.Name, NameFrom: q.NameFrom, RecordedName: q.RecordedName, Role: q.Role, History: q.History, Seconding: q.Seconding,
 		Created: Time(q.Created), Deadline: Time(q.Deadline), Text: q.Text, Warning: q.Warning}
-	if q.ShortCode != "" {
-		out.ShortCode = core.FormatShortCode(q.ShortCode)
-	}
 	if s := q.Send; s != nil {
 		out.Agent, out.To, out.ReplyTo, out.TextLine, out.Terms = s.Agent, s.To, s.Parent, s.TextLine, s.Terms
 		out.ReplyAuthor, out.Body = s.ParentAuthor, s.Body
@@ -1417,22 +1388,6 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	handle(mux, "room/invite", func(ctx context.Context, r InviteReq) (InviteResp, error) {
 		inv, err := s.Invite(ctx, r.Room, r.Role, r.History)
 		return InviteResp{Token: inv.Token, Expires: Time(inv.Expires), Room: inv.Room}, err
-	})
-	// Short codes (DESIGN 7): for a person at a terminal; no MCP tool.
-	handle(mux, "room/invite/short", func(ctx context.Context, r InviteReq) (InviteShortResp, error) {
-		inv, err := s.InviteShort(ctx, r.Room, r.Role, r.History)
-		if err != nil {
-			return InviteShortResp{}, err
-		}
-		return InviteShortResp{Code: core.FormatShortCode(inv.Code), CodeExpires: Time(inv.CodeExpires),
-			Expires: Time(inv.Expires), Room: inv.Room}, nil
-	})
-	handle(mux, "room/invite/cancel", func(ctx context.Context, r CodeReq) (Empty, error) {
-		return Empty{}, s.CancelShort(ctx, r.Code)
-	})
-	handle(mux, "room/join/short", func(ctx context.Context, r ResolveShortReq) (ResolveShortResp, error) {
-		tok, err := s.ResolveShort(ctx, r.Code, r.At)
-		return ResolveShortResp{Token: tok}, err
 	})
 	handle(mux, "room/join", func(ctx context.Context, r JoinReq) (PreviewResp, error) {
 		p, err := s.JoinPreview(ctx, r.Token, r.Links)

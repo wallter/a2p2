@@ -45,15 +45,6 @@ const (
 	ErrorNoPermission = "no_permission"
 	// ErrorInternal: the daemon failed (HTTP 500).
 	ErrorInternal = "internal"
-	// ErrorShortNoCode: the short code was already used or has expired;
-	// ask for a new one.
-	ErrorShortNoCode = "short_no_code"
-	// ErrorShortUnsupported: the machine asked does not offer short
-	// codes; ask for a long invite.
-	ErrorShortUnsupported = "short_unsupported"
-	// ErrorShortUnpinned: this machine does not know the key of the
-	// machine a short code was to be resolved at; use a long invite.
-	ErrorShortUnpinned = "short_unpinned"
 	// ErrorVersion: the daemon and the program calling it speak different
 	// versions of the local API (D91); stopping the daemon lets the newer
 	// binary start one.
@@ -63,30 +54,27 @@ const (
 // errorRetryable is every code with whether the same call may succeed if
 // repeated later unchanged.
 var errorRetryable = map[string]bool{
-	ErrorInvalid:          false,
-	ErrorNotFound:         false,
-	ErrorNotAllowed:       false,
-	ErrorNotShown:         false,
-	ErrorAlreadyDone:      false,
-	ErrorNotRegistered:    true,
-	ErrorTooLarge:         false,
-	ErrorNetworkingOff:    false,
-	ErrorNotCaughtUp:      false,
-	ErrorTermsChanged:     false,
-	ErrorRateLimited:      true,
-	ErrorUnavailable:      true,
-	ErrorNoPermission:     false,
-	ErrorInternal:         true,
-	ErrorShortNoCode:      false,
-	ErrorShortUnsupported: false,
-	ErrorShortUnpinned:    false,
-	ErrorVersion:          false,
+	ErrorInvalid:       false,
+	ErrorNotFound:      false,
+	ErrorNotAllowed:    false,
+	ErrorNotShown:      false,
+	ErrorAlreadyDone:   false,
+	ErrorNotRegistered: true,
+	ErrorTooLarge:      false,
+	ErrorNetworkingOff: false,
+	ErrorNotCaughtUp:   false,
+	ErrorTermsChanged:  false,
+	ErrorRateLimited:   true,
+	ErrorUnavailable:   true,
+	ErrorNoPermission:  false,
+	ErrorInternal:      true,
+	ErrorVersion:       false,
 }
 
 // ErrorCodes lists every code, in the order above.
 var ErrorCodes = []string{ErrorInvalid, ErrorNotFound, ErrorNotAllowed, ErrorNotShown, ErrorAlreadyDone,
 	ErrorNotRegistered, ErrorTooLarge, ErrorNetworkingOff, ErrorNotCaughtUp, ErrorTermsChanged, ErrorRateLimited, ErrorUnavailable,
-	ErrorInternal, ErrorShortNoCode, ErrorShortUnsupported, ErrorShortUnpinned, ErrorVersion, ErrorNoPermission}
+	ErrorInternal, ErrorVersion, ErrorNoPermission}
 
 // Retryable reports whether repeating a call refused with code may succeed
 // without changing it. An unknown code is not retryable.

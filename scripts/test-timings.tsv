@@ -45,12 +45,8 @@ github.com/wallter/a2p2/cmd/a2p2	TestInboxSaysHowManyMoreAreUnreadWhenItsLimitLe
 github.com/wallter/a2p2/cmd/a2p2	TestInboxShowsFilesAndWhatBecameOfASendWithFiles	0.00
 github.com/wallter/a2p2/cmd/a2p2	TestInstallAndUninstallAcceptFlagsOnEitherSideOfTheHarnessName	0.00
 github.com/wallter/a2p2/cmd/a2p2	TestInstallReportsEndWithANewline	0.00
-github.com/wallter/a2p2/cmd/a2p2	TestInviteShortPrintsTheCodeTextAndCancelKillsIt	0.10
 github.com/wallter/a2p2/cmd/a2p2	TestJSONOutputWritesAngleBracketsAndAmpersandsAsWritten	0.00
-github.com/wallter/a2p2/cmd/a2p2	TestJoinPendingTextsSayHowToSeeTheOutcome	0.00
 github.com/wallter/a2p2/cmd/a2p2	TestJoinPromptNamesLinkURLBeforeDial	0.18
-github.com/wallter/a2p2/cmd/a2p2	TestJoinShortOutcomeTexts	0.00
-github.com/wallter/a2p2/cmd/a2p2	TestJoinWithAShortCodeShowsTheRoomAsksAndNeverPrintsTheInvite	5.41
 github.com/wallter/a2p2/cmd/a2p2	TestLeaveAsTheLastAdminWarns	0.00
 github.com/wallter/a2p2/cmd/a2p2	TestLeaveOfASetAsideRoomUsesItsID	0.13
 github.com/wallter/a2p2/cmd/a2p2	TestLeavePromptIsolatesARightToLeftLabel	0.00
@@ -169,13 +165,11 @@ github.com/wallter/a2p2/internal/core	TestManifestRules	0.00
 github.com/wallter/a2p2/internal/core	TestMarkedForEveryoneMatchesTheDeliveryModel	0.00
 github.com/wallter/a2p2/internal/core	TestNothingLargeIsAllocatedBeforeTheSizeChecks	0.01
 github.com/wallter/a2p2/internal/core	TestOnlyRecordAndEntrySignaturesAreRemembered	0.02
-github.com/wallter/a2p2/internal/core	TestParseShortJoin	0.00
 github.com/wallter/a2p2/internal/core	TestRecordAndEntryCannotBeTakenForEachOther	0.01
 github.com/wallter/a2p2/internal/core	TestRecordFieldsPerKindAndSeq	0.09
 github.com/wallter/a2p2/internal/core	TestRefusalsNeverContainBodiesOrValues	0.02
 github.com/wallter/a2p2/internal/core	TestRelayCannotAlterAnySignedField	29.50
 github.com/wallter/a2p2/internal/core	TestRelayMayDropTextAndTheHeaderStillVerifies	0.01
-github.com/wallter/a2p2/internal/core	TestShortCodeVectors	0.00
 github.com/wallter/a2p2/internal/core	TestStoredPartsGiveTheSameRecord	0.01
 github.com/wallter/a2p2/internal/core	TestStrictJSON	0.00
 github.com/wallter/a2p2/internal/core	TestTheCompositeMessageIsTheRFC10073Representative	0.00
@@ -198,7 +192,6 @@ github.com/wallter/a2p2/internal/core	TestWritersRefuseRatherThanDrop	0.23
 github.com/wallter/a2p2/internal/core	TestZeroVerifiedValuesHoldNothing	0.00
 github.com/wallter/a2p2/internal/daemon	TestAConfiguredIPv6AddressIsNotAdvertisedUnderAnIPv4OnlyDecision	0.00
 github.com/wallter/a2p2/internal/daemon	TestADaemonLogWithinItsSizeIsLeftAlone	0.00
-github.com/wallter/a2p2/internal/daemon	TestADaemonWithABadIntroducerRefusesToStart	0.00
 github.com/wallter/a2p2/internal/daemon	TestADirectoryAboveTheHomeCountsOnlyIfAnotherUserCanReachIt	0.00
 github.com/wallter/a2p2/internal/daemon	TestADirectoryAboveTheHomeIsRefusedOnlyWhereAnotherUserCanReplaceIt	0.00
 github.com/wallter/a2p2/internal/daemon	TestAHomeReachedThroughALinkIntoASharedDirectoryIsRefused	0.00
@@ -247,12 +240,10 @@ github.com/wallter/a2p2/internal/daemon	TestStopReleasesAHeldPullAtOnce	5.48
 github.com/wallter/a2p2/internal/daemon	TestStopRightAfterANetworkingDecisionStillStopsTheDaemon	1.00
 github.com/wallter/a2p2/internal/daemon	TestTheDaemonLogIsRotatedBySizeAndOneOldFileKept	0.00
 github.com/wallter/a2p2/internal/daemon	TestTheHomeCheckAsksForTheUsersGroupOnlyWhenADirectoryNeedsIt	0.00
-github.com/wallter/a2p2/internal/daemon	TestTheIntroducerIsANodeIDAtHostPortAndABadOneIsRefused	0.00
 github.com/wallter/a2p2/internal/daemon	TestThePageClosesARequestWhoseBodyIsSentSlowly	0.96
 github.com/wallter/a2p2/internal/daemon	TestThePageListensOnlyOnALiteralLoopbackAddress	0.00
 github.com/wallter/a2p2/internal/daemon	TestThePagesAddressCarriesOnlyAOneTimeCode	0.30
 github.com/wallter/a2p2/internal/daemon	TestThePeerListenerOnAnUnspecifiedHostTakesIPv4AndIPv6	0.00
-github.com/wallter/a2p2/internal/daemon	TestTwoDaemonsJoinWithAShortCodeThroughTheIntroducer	5.67
 github.com/wallter/a2p2/internal/daemon	TestTwoDaemonsOnLoopbackPairSendReplyAckAndTrace	2.91
 github.com/wallter/a2p2/internal/daemon	TestTwoMachinesThatOnlyDialOutShareAFileThroughTheMemberThatListensAndCarries	13.24
 github.com/wallter/a2p2/internal/daemon	TestWindowsHomeCreatedByA2p2IsAcceptedAsPrivate	0.00
@@ -653,7 +644,6 @@ github.com/wallter/a2p2/internal/node	TestABriefWhoseTextIsNotHereYetHoldsBackOn
 github.com/wallter/a2p2/internal/node	TestABucketInUseIsNeverDroppedAndPeersPastTheCapShareOne	0.01
 github.com/wallter/a2p2/internal/node	TestABudgetChargesNothingForARequestCancelledAtAnyPoint	0.00
 github.com/wallter/a2p2/internal/node	TestABurstOfTwoThousandMessagesArrivesInAFewExchanges	42.63
-github.com/wallter/a2p2/internal/node	TestACancelledCodeIsDeadAtOnce	0.15
 github.com/wallter/a2p2/internal/node	TestACatchUpPageOfAHundredThousandRecordStreamReadsOnTheOrderOfItsLimit	220.44
 github.com/wallter/a2p2/internal/node	TestACeilingOutOfRangeIsRefusedAndAnErrorEchoesAShortInput	0.07
 github.com/wallter/a2p2/internal/node	TestAChoiceIsShownExactlyAsItIsSentOrRefused	0.00
@@ -715,7 +705,6 @@ github.com/wallter/a2p2/internal/node	TestALocalAgentsReplacementOfThePersonsMes
 github.com/wallter/a2p2/internal/node	TestALocalWriteReissuesTheWaitingPullsAtOnceWithAnOffer	0.32
 github.com/wallter/a2p2/internal/node	TestALogBatchIsCutByBytesAndContinued	1.38
 github.com/wallter/a2p2/internal/node	TestALoneMessageCostsAFixedNumberOfRequestsAndNoTokenWait	0.98
-github.com/wallter/a2p2/internal/node	TestALostResolveAnswerIsGivenAgainOnlyToTheBoundKey	0.16
 github.com/wallter/a2p2/internal/node	TestAMachineAdmittedByEntriesInItsOwnRequestIsStillServed	0.22
 github.com/wallter/a2p2/internal/node	TestAMachineSharingThisMachinesShortIDIsShownInFull	0.23
 github.com/wallter/a2p2/internal/node	TestAMachineThatOnlyOpensRequestsConverges	1.53
@@ -797,7 +786,6 @@ github.com/wallter/a2p2/internal/node	TestARequestQueueThatFillsWhileFilesAreSta
 github.com/wallter/a2p2/internal/node	TestARequestQueuedWhenItsPeerIsRemovedIsNeverSent	0.26
 github.com/wallter/a2p2/internal/node	TestARequestStagedFromTheMachineKeyBeforeTheFixIsNotPublished	0.31
 github.com/wallter/a2p2/internal/node	TestARequestThatExpiresWhileItsFilesArePutInPlaceIsNotPublished	0.22
-github.com/wallter/a2p2/internal/node	TestAResolvedShortCodeBindsTheInviteToTheResolvingKey	0.16
 github.com/wallter/a2p2/internal/node	TestAResponseBlockedOnTheNetworkIsCutWhenItsPermissionEnds	0.41
 github.com/wallter/a2p2/internal/node	TestAResponseInProgressStopsWhenItsTextExpiresByTheClock	0.34
 github.com/wallter/a2p2/internal/node	TestAResponseThatDoesNotFitItsRequestIsRefusedBeforeAnythingIsApplied	1.47
@@ -835,9 +823,6 @@ github.com/wallter/a2p2/internal/node	TestASendWithFilesWhoseRoomIsLeftDuringThe
 github.com/wallter/a2p2/internal/node	TestASendWithFilesWhoseTextChangedAfterTheCheckIsNotDecided	0.22
 github.com/wallter/a2p2/internal/node	TestAServerRestoredWithFewEntriesMissingIsHealedByOneResend	0.64
 github.com/wallter/a2p2/internal/node	TestASettledForkWhoseDependantIsDroppedStillReplays	14.67
-github.com/wallter/a2p2/internal/node	TestAShortCodeAgainstAMachineWithoutTheFeatureSaysUnsupported	0.12
-github.com/wallter/a2p2/internal/node	TestAShortCodeEndsInTheSameJoinAsItsLongToken	0.16
-github.com/wallter/a2p2/internal/node	TestAShortCodeResolvesOnlyOverPinnedTLSToAMachineTheJoinerAlreadyPins	0.27
 github.com/wallter/a2p2/internal/node	TestAShortIDPrefixResolvesWhereverAMessageIDIsTaken	0.24
 github.com/wallter/a2p2/internal/node	TestASlowTransferIsCut	0.02
 github.com/wallter/a2p2/internal/node	TestAStagedSendOverTheBudgetIsRefusedBeforeAByteIsCopied	0.18
@@ -961,7 +946,6 @@ github.com/wallter/a2p2/internal/node	TestEscapeDisplayCoversEveryControlAndForm
 github.com/wallter/a2p2/internal/node	TestEscapeDisplayLinesKeepsLinesAndEscapesTheRest	0.00
 github.com/wallter/a2p2/internal/node	TestEscapeDisplayTextKeepsWritingAndShowsWhatHides	0.00
 github.com/wallter/a2p2/internal/node	TestEscapeDisplayWritesEveryHidingCharacterAsAnEscape	0.00
-github.com/wallter/a2p2/internal/node	TestEveryCandidateCodeIsChargedBeforeLookup	0.18
 github.com/wallter/a2p2/internal/node	TestEveryInviteASurfaceIssuesCanBePreviewed	0.45
 github.com/wallter/a2p2/internal/node	TestEveryNotHeldAnswerIsTheSameBytes	0.43
 github.com/wallter/a2p2/internal/node	TestEveryNotMemberRefusalForgetsTheLogAndMutesEntriesAndOffers	1.02
@@ -1174,7 +1158,6 @@ github.com/wallter/a2p2/internal/node	TestSendNeverNamesALabelOfAnotherMachine	0
 github.com/wallter/a2p2/internal/node	TestServerDetailThatDoesNotFitIsAskedAgainAndTooLargeIsSkipped	26.88
 github.com/wallter/a2p2/internal/node	TestSharedShortIDsAreFoundOnlyForDifferentKeys	0.00
 github.com/wallter/a2p2/internal/node	TestSharesRoomDoesNotWaitForTheRoomsLock	0.15
-github.com/wallter/a2p2/internal/node	TestShortResolveRefusesMalformedBodies	0.11
 github.com/wallter/a2p2/internal/node	TestSkippedHistoryPagesThroughEverythingALevelKeptOut	9.17
 github.com/wallter/a2p2/internal/node	TestSkippedListsAHeaderWhoseTextNeverArrivedAsExpired	0.09
 github.com/wallter/a2p2/internal/node	TestSourceGroupKeysIPv4ByAddressAndIPv6BySlash64	0.00
@@ -1225,7 +1208,6 @@ github.com/wallter/a2p2/internal/node	TestThreadBranchAndHistoryMarkAMessageRepl
 github.com/wallter/a2p2/internal/node	TestTidyDropsWhatTheExchangeKeptOfAPeerRemovedHere	0.32
 github.com/wallter/a2p2/internal/node	TestTraceMarksTheAuthorAndEachHandlerFromTheFullKey	0.21
 github.com/wallter/a2p2/internal/node	TestTraceSavedMeansTheHeaderIsHeldAndAnUnknownIDIsAnError	0.09
-github.com/wallter/a2p2/internal/node	TestTwoInvitesNeverHoldTheSameCode	0.09
 github.com/wallter/a2p2/internal/node	TestTwoListeningMachinesTakingTurnsEveryTwoSecondsReachEachOtherAtOnce	1.44
 github.com/wallter/a2p2/internal/node	TestTwoMachinesNeverAwakeTogetherExchangeMessagesThroughOffersToARelay	0.89
 github.com/wallter/a2p2/internal/node	TestTwoTransfersOfTheSameFileNeverWriteTheSamePart	0.54
@@ -1270,9 +1252,6 @@ github.com/wallter/a2p2/internal/peer	TestAProbeShowsOnlyAThrowawayCertificateAn
 github.com/wallter/a2p2/internal/peer	TestAProofFromAnotherSessionIsRefused	0.24
 github.com/wallter/a2p2/internal/peer	TestARefusedConnectionIsClosedWithoutWritingAnAlert	0.04
 github.com/wallter/a2p2/internal/peer	TestARefusedNonMemberIsLoggedAtInfoOncePerHourPerPeer	0.00
-github.com/wallter/a2p2/internal/peer	TestAShortCodeAgainstAMachineWithoutTheFeatureSaysUnsupported	0.24
-github.com/wallter/a2p2/internal/peer	TestAShortCodeIsSentOnlyToThePinnedKey	0.04
-github.com/wallter/a2p2/internal/peer	TestAShortCodeOverTLSEndsInAnApprovedJoin	0.33
 github.com/wallter/a2p2/internal/peer	TestASlowMembershipLookupIsCutAtTheHandshakeDeadline	1.73
 github.com/wallter/a2p2/internal/peer	TestAStartFailsWhenTheNewIdentityCannotBeMadeDurable	0.02
 github.com/wallter/a2p2/internal/peer	TestAStoredVerifiedAddressOnLoopbackOrLinkLocalIsHeldAndNotDialled	0.34
@@ -1448,9 +1427,6 @@ github.com/wallter/a2p2/internal/peer	TestRefusedPeerRequestsDoNotGrowLog	10.59
 github.com/wallter/a2p2/internal/peer	TestReprobeOfAMembersNameFollowsTheAddressRule	0.06
 github.com/wallter/a2p2/internal/peer	TestServerRefusesOversizeAndBadRoutes	0.60
 github.com/wallter/a2p2/internal/peer	TestServerRejectsBadClientCerts	0.48
-github.com/wallter/a2p2/internal/peer	TestShortRouteLimitsEachSourceAddressBeforeReadingTheBody	0.67
-github.com/wallter/a2p2/internal/peer	TestShortRouteRefusesOversizeBodies	0.05
-github.com/wallter/a2p2/internal/peer	TestShortRouteRefusesPastTheReadBudgetBeforeReadingTheBody	0.06
 github.com/wallter/a2p2/internal/peer	TestStartsRacingOnANewHomeShareOneIdentity	0.07
 github.com/wallter/a2p2/internal/peer	TestStrangerHandshakesAreChargedToTheSourceBudget	0.10
 github.com/wallter/a2p2/internal/peer	TestStrangersFromManySourcesCannotTakeMembersSlots	1.42
@@ -1461,7 +1437,6 @@ github.com/wallter/a2p2/internal/peer	TestTheDialRefusesAnAddressTheRuleRefusesF
 github.com/wallter/a2p2/internal/peer	TestTheFileRouteServesAndResumesOverPinnedTLS	1.78
 github.com/wallter/a2p2/internal/peer	TestTheIdentityCleanupRemovesOnlyItsOwnTemporaryFiles	0.02
 github.com/wallter/a2p2/internal/peer	TestTheIdentityFileHoldsBothHalvesPrivately	0.03
-github.com/wallter/a2p2/internal/peer	TestTheInspectableLinkDoesNotResolveShortCodes	0.00
 github.com/wallter/a2p2/internal/peer	TestTheLinkNegotiatesAES256AndTheHybridKEM	0.09
 github.com/wallter/a2p2/internal/peer	TestTheNoConnectionHelperFailsAfterOneForbiddenConnection	0.00
 github.com/wallter/a2p2/internal/peer	TestThePullLoopMakesNoRequestForAnAddressTheRuleRefuses	0.07
@@ -1578,11 +1553,6 @@ github.com/wallter/a2p2/internal/store	TestRegistrationKeepsALaterLastActiveAndR
 github.com/wallter/a2p2/internal/store	TestReopeningTheDatabaseGivesTheSameAnswers	0.09
 github.com/wallter/a2p2/internal/store	TestScrubReportsAWriteAheadLogThatAReaderKeptFromTruncating	5.15
 github.com/wallter/a2p2/internal/store	TestSeenAppliesItsPlansReadsHeadsAndCursors	0.05
-github.com/wallter/a2p2/internal/store	TestShortCancel	0.08
-github.com/wallter/a2p2/internal/store	TestShortCodeExpiryHoldsAgainstAClockSetBack	0.06
-github.com/wallter/a2p2/internal/store	TestShortInviteIssueDrawsAgainAndCapsLiveCodes	0.08
-github.com/wallter/a2p2/internal/store	TestShortResolveBindsChargesAndAnswersOnlyTheBoundKeyAgain	0.09
-github.com/wallter/a2p2/internal/store	TestShortResolveRaceBindsOneKey	0.09
 github.com/wallter/a2p2/internal/store	TestSplitLookupsReadTheOldRowsOnceWhateverTheStoredColumnsSay	0.11
 github.com/wallter/a2p2/internal/store	TestStagingCopiesFromTheHandleItOpenedAndRefusesAFifo	0.07
 github.com/wallter/a2p2/internal/store	TestStagingNeverFollowsALinkAtTheLastComponentWhenItOpens	0.07

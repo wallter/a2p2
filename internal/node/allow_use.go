@@ -114,8 +114,8 @@ func (s *Surface) AllowedNet(ctx context.Context, by string, want Network) (Netw
 }
 
 // AllowedInvite makes an invite to room under its permission: for an
-// ordinary member, without history, short code or link URL, for
-// AllowInviteTTL, whatever the agent wanted.
+// ordinary member, without history or link URL, for AllowInviteTTL,
+// whatever the agent wanted.
 func (s *Surface) AllowedInvite(ctx context.Context, by, room string) (Invitation, error) {
 	id, err := s.ResolveRoom(ctx, room)
 	if err != nil {

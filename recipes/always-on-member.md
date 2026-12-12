@@ -5,7 +5,7 @@ never online together. One machine that is usually on, the hub, listens
 where everyone can reach it and carries messages. Laptops only connect
 out (`a2p2 net on --outbound-only`) and never dial each other.
 
-What the hub's person can read, proxies and short codes for people are in
+What the hub's person can read and proxies are in
 [Hub deployment](../docs/INSTALL.md#hub-deployment). Use a machine you
 control: the hub must be a member of every room whose laptops cannot reach
 each other.
@@ -37,9 +37,6 @@ a laptop cannot gain a member. So:
 3. Hub, over SSH: `a2p2 confirm`, comparing the full fingerprint with the
    laptop's (README, two-machine steps). The hub's person approves every join.
 4. Laptop: `a2p2 net check` says whether it reaches the hub.
-5. For people: with `"introducer": "<hub node id>@HOST:7423"` in a laptop's
-   `config.json`, `a2p2 invite team --short` on the hub prints a code such as
-   `K7Q-4MX` (10 minutes, once); the person types `a2p2 join K7Q-4MX`.
 
 ## When something fails
 

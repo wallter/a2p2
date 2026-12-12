@@ -31,15 +31,15 @@ var Routes = []string{"register", "alerts", "thread", "send", "status"}
 // decisions (confirm, net), membership and room administration, reading
 // levels, the person's page (ui) and the daemon's stop.
 // TestRouteListHasNoForbiddenRoute checks the two lists against each other.
-var Forbidden = []string{"confirm", "net", "net/check", "room/create", "room/invite", "room/invite/short",
-	"room/invite/cancel", "room/join", "room/join/short", "room/join/accept", "room/admin", "room/remove",
+var Forbidden = []string{"confirm", "net", "net/check", "room/create", "room/invite",
+	"room/join", "room/join/accept", "room/admin", "room/remove",
 	"room/leave", "room/files", "level", "stop", "requests", "ui"}
 
 // DaemonRoutes are the routes of the daemon this module was written
 // against (internal/localapi at the same commit), for the refusal test.
 var DaemonRoutes = []string{"register", "send", "fetch", "room/files", "inbox", "thread", "seen", "ack",
 	"history", "level", "trace", "alerts", "requests", "confirm", "room/create", "room/invite",
-	"room/invite/short", "room/invite/cancel", "room/join/short", "room/join", "room/join/accept",
+	"room/join", "room/join/accept",
 	"room/admin", "room/remove", "room/leave", "room/list", "unread", "status", "ui", "stop"}
 
 // ErrRouteRefused is returned for a route outside Routes; nothing is dialed.
