@@ -55,8 +55,8 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   Empty text with --replaces ID withdraws your message.
                                   --choice TEXT (repeatable) offers answers: a question.
   a2p2 send --file PATH [--file PATH]... [flags] TEXT
-                                  attach up to 8 files; a person confirms on this machine before
-                                  anything is sent. With --replaces, list kept files as sha384:HEX.
+                                  attach up to 8 files. One that looks as if it held a secret waits for
+                                  a person's confirm. With --replaces, list kept files as sha384:HEX.
   a2p2 fetch SHA384 [--room R] [--message ID] [--wait SECONDS]
                                   copy a verified file of a message you were shown; never opened
   a2p2 inbox [--room R] [--wait SECONDS] [--limit N] [--peek] [--thread ID]
@@ -86,12 +86,14 @@ Rooms across machines
                                   --invite --link also sends one hello to each HTTPS address in the invite
   a2p2 room create LABEL          make a room with this machine as its admin
   a2p2 invite ROOM [--history] [--member|--admin]
-                                  print a one-time invite (valid 30 minutes)
+                                  print a one-time invite (valid 30 minutes); makes the room if there
+                                  is none and asks to turn networking on if it is off
   a2p2 invite ROOM --short [--history] [--member|--admin]
                                   print a code for one person, valid 10 minutes; their machine
                                   must already know this one (introducer, or a room in common)
   a2p2 invite --cancel CODE       revoke a short code and its invite at once
-  a2p2 join [TOKEN] [--no-wait]   preview an invite, approve it here, then wait for the admin
+  a2p2 join [TOKEN] [--no-wait]   preview an invite, approve it here, then wait for the admin;
+                                  asks to turn networking on if it is off
   a2p2 join CODE[@HOST[:PORT]]    the same with a short code, resolved at a machine this one knows
   a2p2 room list [ROOM]           members, admins, changes waiting, limits
   a2p2 room admin ROOM MACHINE    ask to make a member an admin (confirm to sign)
@@ -132,7 +134,7 @@ Docs and source: https://github.com/wallter/a2p2
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Print(usage)
+		fmt.Print(shortUsage)
 		return
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -371,7 +373,7 @@ func run(ctx context.Context, name string, args []string) (err error) {
 	}()
 	switch name {
 	case "help", "-h", "--help":
-		fmt.Print(usage)
+		fmt.Print(helpFor(args))
 		return nil
 	case "version", "--version":
 		fmt.Println("a2p2", version)
@@ -1186,6 +1188,9 @@ func join(c *cmd, args []string) error {
 	if err != nil {
 		return err
 	}
+	if _, err := needNet(c, cl); err != nil {
+		return err
+	}
 	// The invite's link URLs are named, and agreed to, before anything is
 	// dialled (D81): without a yes they are left out of the join.
 	links := joinLinks(c, cl, token)
@@ -1490,6 +1495,17 @@ func roomWith(c *cmd, args []string, invite bool) error {
 		}
 		if asAgent() {
 			if ok, err := allowedInvite(c, rest[1]); ok {
+				return err
+			}
+		}
+		cl, err := c.client()
+		if err != nil {
+			return err
+		}
+		if listens, err := needNet(c, cl); err != nil {
+			return err
+		} else if listens {
+			if err := roomToInvite(c, cl, rest[1]); err != nil {
 				return err
 			}
 		}
@@ -1863,7 +1879,6 @@ func netCmd(c *cmd, args []string) error {
 		return err
 	}
 	req := localapi.NetReq{State: "off"}
-	var advertise []string // config.json's advertise, which replaces the detected addresses
 	switch {
 	case rest[0] == "on" && *outbound:
 		req.State = "outbound"
@@ -1871,32 +1886,20 @@ func netCmd(c *cmd, args []string) error {
 		req.Link, req.LinkOnly = *link || *linkOnly, *linkOnly
 	case rest[0] == "on":
 		req.State = "on"
-		cfg, err := daemon.LoadConfig(c.home)
-		if err != nil {
-			return err
-		}
-		advertise = cfg.Advertise
 		req.Listen = daemon.DefaultListen
 		if len(rest) == 2 {
 			req.Listen = rest[1]
 		}
 	}
-	what := map[string]string{
-		"off":      "This machine will stop listening for connections and connecting to other machines.",
-		"outbound": "This machine will connect out to room members and to admins when joining a room. It will accept no incoming connections.",
-		"on":       "This machine will listen on " + addressText(req.Listen) + ". Anyone who can reach this address can connect. Only room members can fetch room messages. This machine will also connect out.",
-	}[req.State]
-	fmt.Fprintln(os.Stderr, what)
-	if req.State == "on" {
-		if len(advertise) > 0 {
-			// The daemon gives these instead of the addresses it detects
-			// (less any the listener cannot serve, which status names), so
-			// the detected ones FamiliesText lists would be wrong here.
-			fmt.Fprintln(os.Stderr, "It advertises the addresses set in config.json instead of the ones it detects: "+escapeAll(advertise, ", ")+".")
-		} else {
-			fmt.Fprintln(os.Stderr, daemon.FamiliesText(req.Listen))
+	switch req.State {
+	case "on":
+		if err := netTerms(c, req.Listen); err != nil {
+			return err
 		}
-		fmt.Fprintln(os.Stderr, advertisedWarning)
+	case "outbound":
+		fmt.Fprintln(os.Stderr, "This machine will connect out to room members and to admins when joining a room. It will accept no incoming connections.")
+	default:
+		fmt.Fprintln(os.Stderr, "This machine will stop listening for connections and connecting to other machines.")
 	}
 	for _, l := range netExtraText(px, req.Link, req.LinkOnly) {
 		fmt.Fprintln(os.Stderr, l)
@@ -1919,19 +1922,15 @@ func netCmd(c *cmd, args []string) error {
 // netApplied waits until the daemon applies the decision res, and shows it.
 func netApplied(c *cmd, cl *localapi.Client, res localapi.NetResp) error {
 	fmt.Fprintf(os.Stderr, "recorded as decision %s\n", res.Request)
-	// The daemon applies it by itself; wait to show the result.
-	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(200 * time.Millisecond) {
-		var st localapi.Status
-		if cl.Call(c.ctx, "status", localapi.StatusReq{}, &st) == nil && st.Network.Request == res.Request &&
-			st.Network.Reason != "being applied" {
-			if *c.json {
-				return status(c)
-			}
-			printNetwork(os.Stdout, st) // the decision's result, not the whole status
-			return nil
-		}
+	st, err := netWait(c, cl, res)
+	if err != nil {
+		return err
 	}
-	return errors.New("the decision is recorded; the daemon has not applied it yet. Run a2p2 status to check")
+	if *c.json {
+		return status(c)
+	}
+	printNetwork(os.Stdout, st) // the decision's result, not the whole status
+	return nil
 }
 
 // daemonVersionNote compares the running daemon's version with this

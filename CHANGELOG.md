@@ -10,6 +10,12 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Connecting two computers takes three commands**: `a2p2 invite ROOM`,
+  `a2p2 join` on the other computer, `a2p2 confirm`. While networking is off,
+  `invite` and `join` show what `net on` shows and ask for the same typed yes;
+  `invite` makes the room if there is none (D104).
+- **`a2p2 help` fits on a screen**; `a2p2 help all` lists every command and
+  `a2p2 help COMMAND` one (D104).
 - **Agents send files as they send messages.** Nobody is asked any more,
   also in rooms you have already. A file that looks as if it held a secret,
   such as a key or `.env`, still waits for you. To be asked before every file

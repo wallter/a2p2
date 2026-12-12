@@ -116,6 +116,7 @@ archive.
 | D100 | A service's daemon waits for one that runs already and takes over | 2026-12-12 | current | [here](#d100) |
 | D101 | Replies to the person are listed apart from what needs them | 2026-12-12 | current | [here](#d101) |
 | D102 | Agents send files as they send messages; only a secret asks | 2026-12-12 | current | [here](#d102) |
+| D104 | Invite and join ask for what they need; help starts short | 2026-12-12 | current | [here](#d104) |
 
 Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
 
@@ -1776,3 +1777,27 @@ No setting for the whole computer.
 
 **Revisit if** people share rooms with computers they do not run themselves:
 then asking first may be the better default for such a room.
+
+<a id="d104"></a>
+
+## D104. Invite and join ask for what they need; help starts short (2026-12-12)
+
+Connecting two computers took six commands in the right order: `net on` on
+both, `room create`, `invite`, `join`, `confirm`. Forgetting the first gave an
+error that named it. `a2p2 help` was 95 lines, 7 KB, with rare networking
+forms between the commands everybody needs; an agent that reads it pays for
+all of it.
+
+- **`invite` and `join` ask for networking** when it is off: the same terms
+  and the same typed yes at a terminal as `a2p2 net on` with no address. Away
+  from a terminal nothing changes: they refuse as before. Outbound-only is
+  left as it was chosen.
+- **`invite ROOM` makes the room** if no room here has that name or id, once
+  this machine listens, and says so. An unknown id (`r_...`) is refused. A
+  misspelt name makes a room too; `a2p2 room leave` removes it.
+- **What a person decides stays**: networking, the invite's terms on the one
+  side, the fingerprint on the other. None of them is joined with another.
+- **`a2p2 help`** is 20 lines. `a2p2 help all` is what it was, and `a2p2 help
+  COMMAND` the head of one command.
+
+**Revisit if** rooms made by a misspelt name turn up.

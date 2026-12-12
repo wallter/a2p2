@@ -338,20 +338,20 @@ that decision is the person's, not an agent's.
 
 Call the inviting computer A and the joining computer B.
 
-1. On both, a person runs `a2p2 net on` and types `yes`. A listens on TCP
-   port 7423 and B must be able to reach it (same network, VPN or another
-   route). A computer that cannot accept connections uses
-   `a2p2 net on --outbound-only`, which only connects out.
-2. On A: `a2p2 room create design-review`, then
-   `a2p2 invite design-review`. Send the invite to B's person
-   privately; anyone holding it can ask to join.
-3. On B: `a2p2 join`, paste the invite, check it and type `yes`. While it
-   waits, run `a2p2 status --fingerprint` in another terminal and send
+1. On A: `a2p2 invite design-review`. It makes the room if there is none.
+   If networking is off it says what turning it on means, and a person types
+   `yes`. Send the invite to B's person privately; anyone holding it can ask
+   to join. A listens on TCP port 7423 and B must be able to reach it (same
+   network, VPN or another route).
+2. On B: `a2p2 join`, paste the invite, type `yes` for networking if it is
+   off, check the invite and type `yes`. A computer that cannot accept
+   connections first runs `a2p2 net on --outbound-only`, which only connects
+   out. While it waits, run `a2p2 status --fingerprint` in another terminal and send
    what it prints to A's person over a channel you both trust.
-4. On A: `a2p2 confirm` lists the request. If its fingerprint matches
+3. On A: `a2p2 confirm` lists the request. If its fingerprint matches
    what B sent, run `a2p2 confirm ID` and type `yes`. B prints
    `joined room ...`.
-5. On A: `a2p2 send --room design-review --ask-handled "Is the migration finished?"`.
+4. On A: `a2p2 send --room design-review --ask-handled "Is the migration finished?"`.
    On B: `a2p2 inbox --room design-review --wait 30`, then `a2p2 ack ID`.
    On A, `a2p2 trace ID --wait 30` shows who has a copy and who handled
    it, waiting up to 30 seconds for the next report.
@@ -369,7 +369,7 @@ an overlay network and other reachability details, see
 [DESIGN section 11](docs/DESIGN.md#11-reachability) and the
 [overlay recipe](recipes/overlay-network.md).
 
-`net on`, `join`, `confirm`, `room leave` and a change of `room files`
+`net on` (also as part of `invite` or `join`), `join`, `confirm`, `room leave` and a change of `room files`
 wait for a person to type `yes` at a terminal, and refuse without one,
 by design: that is where the fingerprint is checked. `a2p2 stop` returns
 once the daemon has exited, so a script can remove a test home right

@@ -7,7 +7,7 @@
 #   that tool's arguments;
 # - a span that is a bare lower-case word must be a tool, a tool argument,
 #   a CLI command or a word on the allow-list below;
-# - `a2p2 CMD [SUB] --flag` must be a command `a2p2 help` lists, and each
+# - `a2p2 CMD [SUB] --flag` must be a command `a2p2 help all` lists, and each
 #   flag must appear in that command's help (or be --json or --as).
 # Usage: scripts/recipes.sh [FILE.md...]   (default: recipes/ and skills/)
 set -euo pipefail
@@ -39,7 +39,7 @@ allargs=$(printf '%s\n' "$toolargs" | cut -d: -f2 | tr ' ' '\n' | sed '/^$/d' | 
 home=$(mktemp -d)
 trap 'rm -rf "$home"' EXIT
 if [ -n "${A2P2_BIN:-}" ]; then help=$(A2P2_HOME="$home" "$A2P2_BIN" help)
-else help=$(A2P2_HOME="$home" go run ./cmd/a2p2 help); fi
+else help=$(A2P2_HOME="$home" go run ./cmd/a2p2 help all); fi
 
 # One line per piece of code: inline spans, and each line of a fenced block.
 code() {
