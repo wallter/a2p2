@@ -95,15 +95,16 @@ func unasked(err error) bool {
 	return busyHere(err) || errors.As(err, &hb) && hb.skipped
 }
 
-// delay notes that peer asked not to be asked for a file before d, at most
-// core.HolderDelayMax, is over.
-func (f *Files) delay(peer string, d time.Duration) {
+// delay records the holder's delay and returns it for this download too.
+func (f *Files) delay(peer string, d time.Duration) time.Duration {
 	if d <= 0 {
-		return
+		return 0
 	}
+	d = min(d, core.HolderDelayMax)
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.later[peer] = time.Now().Add(min(d, core.HolderDelayMax))
+	f.later[peer] = time.Now().Add(d)
+	return d
 }
 
 // dropDelays forgets the delays that are over; a holder may never be asked

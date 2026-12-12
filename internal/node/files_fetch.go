@@ -321,8 +321,8 @@ func (f *Files) fetchRule(msg, sha, peer string) rule {
 
 // download fetches sha for msg from the first of holders that serves it,
 // each asked at most once, each from byte 0. It returns who served it. If
-// none did and one was not asked (unasked), because this machine was busy,
-// the error says that, whatever the others answered.
+// none did, a busy slot here takes priority over a skipped holder.
+// Either takes priority over a remote failure.
 func (f *Files) download(ctx context.Context, room, msg, sha string, holders []string) (string, error) {
 	var last error = errNoHolder
 	for _, p := range holders {
@@ -336,7 +336,7 @@ func (f *Files) download(ctx context.Context, room, msg, sha string, holders []s
 		if isLocal(err) {
 			return "", err // no other holder can help
 		}
-		if err != nil && !unasked(last) {
+		if err != nil && (busyHere(err) || !unasked(last)) {
 			last = err
 		}
 	}
@@ -415,22 +415,22 @@ func (f *Files) getFrom(ctx context.Context, room, msg, sha, peer string) (bool,
 		case 200, 206:
 			busyFor = 0
 		case 429, 503:
-			f.delay(peer, rep.RetryAfter)
+			after := f.delay(peer, rep.RetryAfter)
 			// Busy says nothing about the file. Part way, the same part is
 			// asked for again, so what is here is not thrown away.
 			if offset == 0 {
-				return false, holderBusy{rep.RetryAfter, false}
+				return false, holderBusy{after, false}
 			}
 			// A longer delay than BusyLong would hold this machine's slot
 			// and the part for nothing: another holder may serve it.
-			if busyFor++; busyFor >= core.BusyTries || rep.RetryAfter > core.BusyLong {
+			if busyFor++; busyFor >= core.BusyTries || after > core.BusyLong {
 				note(store.AnswerFailed)
 				return false, nil
 			}
 			select {
 			case <-l.ctx.Done():
 				return false, nil
-			case <-time.After(max(f.busyRetry, rep.RetryAfter)):
+			case <-time.After(max(f.busyRetry, after)):
 			}
 			continue
 		case 202:

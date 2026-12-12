@@ -518,19 +518,19 @@ function sendTerms(r) {
   return t;
 }
 function renderNeeds() {
-  const qs = S.questions;
+  const qs = S.questions, retries = S.retries.filter((r) => !r.busy);
   const alerts = S.alerts.filter((a) => a.kind === "fork" || a.kind === "missing");
   const sig = JSON.stringify([
     S.requests, alerts.map((a) => [a.id, roomLabel(a.room), a.text, a.since]),
-    qs.map((m) => [m.key, m.version, roomLabel(m.room)]), S.outcome, [...S.risky], S.retries.map((r) => [r.m.key, r.m.version, r.message]),
+    qs.map((m) => [m.key, m.version, roomLabel(m.room)]), S.outcome, [...S.risky], retries.map((r) => [r.m.key, r.m.version, r.message]),
   ]);
-  $("needs").hidden = !(qs.length || alerts.length || S.requests.length || S.outcome || S.retries.length);
+  $("needs").hidden = !(qs.length || alerts.length || S.requests.length || S.outcome || retries.length);
   if (sig === S.sigs.n) return;
   S.sigs.n = sig;
   const count = qs.length + alerts.length + S.requests.length;
   $("needs-title").textContent = count ? "Needs you (" + count + ")" : "Update";
   if ($("outcome").textContent !== S.outcome) $("outcome").textContent = S.outcome;
-  $("retries").replaceChildren(...S.retries.map((r) => el("div", "warnline", "Not marked handled: " + questionName(r.m) + ": " + r.message + " ",
+  $("retries").replaceChildren(...retries.map((r) => el("div", "warnline", "Not marked handled: " + questionName(r.m) + ": " + r.message + " ",
     btn("Retry marking handled", "", () => retryAck(r)))));
   const rq = $("requests");
   rq.replaceChildren();
@@ -648,38 +648,55 @@ async function confirmSeen(entries) {
   if (!entries.length) return ok;
   const r = await api("/api/seen", { entries: entries.map((m) => ({ key: m.key, version: m.version })) });
   const asked = new Set(entries.map((m) => m.key));
-  for (const x of (r && r.results) || []) if (x.ok && asked.has(x.key)) ok.add(x.key);
+  const unknown = new Error("The daemon did not say which messages it marked read.");
+  if (!Array.isArray(r?.results) || r.results.length !== asked.size) throw unknown;
+  for (const x of r.results) {
+    if (typeof x?.ok !== "boolean" || !asked.delete(x.key)) throw unknown;
+    if (x.ok) ok.add(x.key);
+  }
   S.unread = S.unread.filter((m) => !ok.has(m.key));
   S.questions = S.questions.filter((m) => !ok.has(m.key));
   return ok;
 }
 // A question is confirmed only for the version the card showed.
 const questionOnScreen = (m) => S.qShown.get(m.key) === m.version;
-// reportHandled is the one place the page reports a question handled: the
-// version drawn, so the daemon refuses it if the text changed since.
-async function reportHandled(m) {
-  await api("/api/ack", { id: m.id, version: m.version });
+// Seen may commit even if its answer is lost. Keep a retry until the
+// report succeeds, is refused, or a fresh state lists the question.
+let stateRequest = 0;
+const dropRetry = (r) => { S.retries = S.retries.filter((x) => x !== r); };
+async function reportHandled(r, needsSeen) {
+  const m = r.m;
+  r.busy = true;
+  try {
+    if (r.message) renderNeeds();
+    if (needsSeen) {
+      const ok = await confirmSeen([m]);
+      if (!ok.has(m.key)) {
+        dropRetry(r);
+        throw new Error("could not confirm the question as read; it stays listed");
+      }
+    }
+    needsSeen = false;
+    await api("/api/ack", { id: m.id, version: m.version });
+    dropRetry(r);
+  } catch (e) {
+    if (!needsSeen && e.status >= 400 && e.status < 500) {
+      dropRetry(r);
+      e.message += " (refused for good; not offered again)";
+    }
+    r.message = e.message;
+    throw e;
+  } finally {
+    r.after = stateRequest;
+    r.busy = false;
+  }
 }
 async function finishQuestion(m) {
   if (!questionOnScreen(m)) throw new Error("the question changed; read the new version first");
-  // From here the outcome of Seen may be unknown (its answer can be lost
-  // after the daemon committed it), so the question is a pending retry until
-  // the report is made or a refresh lists the question again.
-  const r = noteRetry(m, "the daemon's answer was not received");
-  r.busy = true;
-  try {
-    const ok = await confirmSeen([m]); // handling may be reported only for text confirmed seen
-    if (!ok.has(m.key)) { dropRetry(r); throw new Error("could not confirm the question as read; it stays listed"); }
-    // version: the text the card drew; the daemon refuses if it changed since
-    await reportHandled(m);
-    dropRetry(r);
-  } catch (e) {
-    if (e.status >= 400 && e.status < 500) { // refused for good: said once, not offered again
-      dropRetry(r);
-      e.message += " (refused for good; not offered again)";
-    } else r.message = e.message;
-    throw e;
-  } finally { r.busy = false; }
+  let r = S.retries.find((x) => x.m.key === m.key && x.m.version === m.version);
+  if (!r) { r = { m }; S.retries.push(r); }
+  if (r.busy) throw new Error("already marking this question handled");
+  await reportHandled(r, true);
   S.sigs.n = "";
   refresh(true);
 }
@@ -713,31 +730,14 @@ function questionName(m) {
   const cs = Array.from(m.text || "");
   return escapeDisplay(m.from) + ' "' + escapeDisplay(cs.slice(0, 40).join("")) + (cs.length > 40 ? "..." : "") + '"';
 }
-// S.retries holds the messages whose handled report failed after the
-// message was confirmed seen: it has left the list, so the card cannot
-// offer the report again. Each is drawn with a retry of the same versioned
-// acknowledgement.
-function noteRetry(m, message) {
-  const r = S.retries.find((x) => x.m.key === m.key && x.m.version === m.version);
-  if (r) { r.message = message; return r; }
-  S.retries.push({ m, message });
-  return S.retries[S.retries.length - 1];
-}
-const dropRetry = (r) => { S.retries = S.retries.filter((x) => x !== r); };
-const retrying = new Set();
 async function retryAck(r) {
-  if (retrying.has(r)) return;
-  retrying.add(r);
+  if (r.busy || !S.retries.includes(r)) return;
   try {
-    await reportHandled(r.m);
-    S.retries = S.retries.filter((x) => x !== r);
+    await reportHandled(r, false);
     S.outcome = "Marked handled: " + questionName(r.m) + ".";
   } catch (e) {
-    r.message = e.message;
-    if (e.status >= 400 && e.status < 500) { dropRetry(r); r.message += " (refused for good; not offered again)"; }
-    S.outcome = "Could not mark " + questionName(r.m) + " handled: " + r.message;
-  } finally { retrying.delete(r); }
-  S.sigs.n = "";
+    S.outcome = "Could not mark " + questionName(r.m) + " handled: " + e.message;
+  }
   refresh(true);
 }
 // dismissAll handles, as the single button does, the questions drawn at the
@@ -1074,12 +1074,13 @@ async function refresh(force) {
   if (busy) { if (force) again = true; return; }
   busy = true;
   try {
+    const request = ++stateRequest;
     const d = await api("/api/state");
     S.st = d.status; S.unread = d.unread || []; S.waiting = d.waiting || 0; S.alerts = d.alerts || []; S.requests = d.requests || [];
     S.questions = d.questions || []; S.qKeys = new Set(S.questions.map((m) => m.key));
-    // A retry is dropped when the daemon lists its question again, at this version
-    // (the card is the retry) or a newer one (the old version can no longer be reported).
-    S.retries = S.retries.filter((r) => r.busy || !S.questions.some((q) => q.id === r.m.id));
+    // Only a request started after the last attempt tells us whether
+    // the card is back or a newer version has replaced it.
+    S.retries = S.retries.filter((r) => r.busy || request <= r.after || !S.questions.some((q) => q.id === r.m.id));
     $("app").hidden = false; $("authfail").hidden = true;
     if (!room()) switchTo((rooms().find((r) => r.id === S.st.local) || rooms()[0] || {}).id || null);
     const gen = S.gen, rid = S.room;

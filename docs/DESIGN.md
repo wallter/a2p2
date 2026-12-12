@@ -906,6 +906,20 @@ committed and waits for them (D96,
 An agent registered before this rule existed keeps its cursors as they
 were.
 
+**A long CLI wait (D99).** `a2p2 inbox --wait` accepts up to 7 days.
+Registration starts the daemon if needed. The wait never starts one.
+Above 120 seconds the CLI repeats calls of at most 120 seconds. It sends
+`--level` once, with zero wait, and keeps the levels for text and JSON.
+A lost answer to that change ends the command. For later reads and reads
+without a change, a lost connection or a shutdown reply (`unavailable`)
+allows up to two minutes of retries. Other refusals end the wait.
+
+Each call has five seconds beyond its own wait for the socket and reply.
+The overall deadline bounds calls, pauses and retries. At that deadline
+the CLI returns the last empty answer or, if the daemon is away, the
+error. Under Claude Code, `whoami` gives a background command with the
+registered label in `wake`.
+
 **Waiting and looking again.** An inbox with a wait registers before it
 looks, so a write committed after the look always ends the wait. A
 message or handled report this machine writes wakes only the waiters it
@@ -1244,8 +1258,8 @@ Each tool carries annotations: `whoami` and `peers` are read-only; `send`
 is destructive, since `replaces` rewrites or withdraws a message; `ack` is
 idempotent. The inbox tool waits at most 30 seconds, except under Claude Code,
 which takes the daemon's 120 (less when `MCP_TOOL_TIMEOUT` is set under 130
-seconds); the cap is in the tool's description. The CLI and the local API
-allow 120. Codex ends a tool call after 60 seconds by default, and no other
+seconds). The cap is in the tool's description. The local API allows
+120 seconds per call. Codex ends a tool call after 60 seconds by default, and no other
 harness's timeout is cited, so a longer wait there would risk a cut call. It says when a wait ended with nothing, and a cancelled wait
 marks nothing seen. Results are compact JSON with `<`, `>` and `&` as
 written. Copy and handled reports stay in `a2p2 trace` and the page.
@@ -1315,8 +1329,16 @@ left alone, and so is one with a draft reply typed in its card, which the
 outcome line says. The busy and draft state is taken at the press and looked
 at again before each card. A failure is shown as a single one is, named in the
 outcome line by who and first words, with a retry of its report when it has
-already left the list; the others are still handled. It never decides a request and never touches an alert. The
-reply box of each message is a text area that grows with its text (to a
+already left the list. The others are still handled. It never decides a
+request or touches an alert.
+
+A missing or malformed Seen result leaves the outcome unknown. The page
+keeps a retry unless Seen explicitly declined the key. While Seen or the
+report is in progress the retry is hidden and cannot run. Only a state
+request started after the last attempt ended can retire the retry by
+listing the question again. Its card then shows the same or newer text.
+
+The reply box of each message is a text area that grows with its text (to a
 limit set in the page's style, then scrolls); as in the message box, Enter
 sends, Shift+Enter breaks the line and Enter during an input method's
 composition does neither. The send and reply results of the MCP server tell an agent that addressing this
@@ -2219,6 +2241,11 @@ How a message carries files (requirement L1), added in 0.2.0. **[F1]** to
    a second waits for the first (D97,
    `TestADownloadOutlivesTheWaitOfTheFetchThatStartedItAndTheNextFetchJoinsIt`,
    `TestASecondFileOfTheSameMachineWaitsForTheFirst`).
+   A holder's 429 or 503 delays requests to that holder by at most
+   one hour. The download that got the reply uses the same limit.
+   If no holder serves a file list, a busy local slot calls for a prompt
+   retry even if another holder was skipped or failed. A skipped holder
+   alone also keeps a remote failure from counting against the list.
    The page fetches as
    the person's own id, so it serves a file only of a message one of its
    views (inbox, history, thread) has shown; those views mark it shown

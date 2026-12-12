@@ -1,12 +1,10 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,45 +18,18 @@ func shortTurns(t *testing.T, turn, retry, retryFor time.Duration) {
 	t.Cleanup(func() { inboxTurn, waitRetry, waitRetryFor = a, b, c })
 }
 
-// sendsSoon sends a message to bob after d.
-func sendsSoon(t *testing.T, d *daemonForCLI, after time.Duration) {
-	ctx := context.Background()
-	alice, err := d.s.Register(ctx, "test", "alice", "/w/alice")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := d.s.Register(ctx, "test", "bob", "/w/bob"); err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan error, 1)
-	go func() {
-		time.Sleep(after)
-		_, err := d.s.Send(ctx, node.SendInput{Agent: alice.ID, Room: "local", Text: "wake up"})
-		done <- err
-	}()
-	t.Cleanup(func() {
-		if err := <-done; err != nil {
-			t.Error(err)
-		}
-	})
-}
-
 // A wait longer than one call to the daemon ends when a message arrives,
 // not at the end of a call, and --peek leaves it unread.
 //
 // Requirements: A1
 func TestInboxWaitsOverManyCallsAndEndsWhenAMessageArrives(t *testing.T) {
 	shortTurns(t, 100*time.Millisecond, 10*time.Millisecond, time.Second)
-	var calls atomic.Int32
-	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasSuffix(r.URL.Path, "/inbox") {
-				calls.Add(1)
-			}
-			h.ServeHTTP(w, r)
-		})
+	d := inboxSteps(t, func(x inboxStep) bool {
+		if x.n == 4 {
+			x.wakeBob(t)
+		}
+		return false
 	})
-	sendsSoon(t, d, 500*time.Millisecond)
 	start := time.Now()
 	for range 2 { // the second finds it still unread
 		out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--wait", "3600")
@@ -66,8 +37,8 @@ func TestInboxWaitsOverManyCallsAndEndsWhenAMessageArrives(t *testing.T) {
 			t.Fatalf("%q %v", out, err)
 		}
 	}
-	if n := calls.Load(); n < 4 || time.Since(start) > 30*time.Second {
-		t.Fatalf("%d calls in %s", n, time.Since(start))
+	if time.Since(start) > 30*time.Second {
+		t.Fatalf("wait took %s", time.Since(start))
 	}
 	if out, _, err := d.run(t, false, "", "inbox", "--as", "carol", "--wait", "0"); err != nil || !strings.Contains(out, "no unread") {
 		t.Fatalf("without a wait: %q %v", out, err)
@@ -80,21 +51,16 @@ func TestInboxWaitsOverManyCallsAndEndsWhenAMessageArrives(t *testing.T) {
 // Requirements: A1
 func TestALongWaitOutlivesARestartOfTheDaemonButNotItsEnd(t *testing.T) {
 	shortTurns(t, 100*time.Millisecond, 20*time.Millisecond, 500*time.Millisecond)
-	var away atomic.Int32
-	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasSuffix(r.URL.Path, "/inbox") && away.Add(-1) >= 0 {
-				panic(http.ErrAbortHandler) // the connection ends without an answer
-			}
-			h.ServeHTTP(w, r)
-		})
+	d := inboxSteps(t, func(x inboxStep) bool {
+		if x.n != 4 {
+			panic(http.ErrAbortHandler)
+		}
+		x.wakeBob(t)
+		return false
 	})
-	sendsSoon(t, d, 300*time.Millisecond)
-	away.Store(3)
 	if out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--wait", "3600"); err != nil || !strings.Contains(out, "wake up") {
 		t.Fatalf("after a restart: %q %v", out, err)
 	}
-	away.Store(1 << 30)
 	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--wait", "3600"); err == nil || !strings.Contains(err.Error(), "has not answered for") {
 		t.Fatalf("a daemon that stays away: %v", err)
 	}

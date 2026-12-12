@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -32,37 +34,107 @@ func inboxWait(sec int) (time.Duration, error) {
 	return time.Duration(sec) * time.Second, nil
 }
 
-// readInbox makes the inbox call q and repeats it until it has entries or
-// wait is over. It starts no daemon: one that stops is waited for, for
-// waitRetryFor, and then its error is returned. With wait 0 it is one call.
-func readInbox(ctx context.Context, cl *localapi.Client, q localapi.InboxReq, wait time.Duration) ([]byte, localapi.InboxResp, error) {
+// Allow five seconds beyond the daemon's wait for the socket and the
+// reply. Even a call without a wait can stall.
+const waitMargin = 5 * time.Second
+
+type inboxClient interface {
+	CallRaw(context.Context, string, any, any) ([]byte, error)
+}
+
+// Registration starts the daemon if needed. During the wait we only
+// reconnect. A long wait sets the level in one call that is never retried.
+func readInbox(ctx context.Context, cl inboxClient, q localapi.InboxReq, wait time.Duration) ([]byte, localapi.InboxResp, error) {
+	if wait == 0 {
+		return inboxPage(ctx, cl, q, 0, time.Now().Add(waitMargin))
+	}
 	end := time.Now().Add(wait)
-	var away time.Time // since when the daemon has not answered
-	for {
-		var res localapi.InboxResp
-		q.WaitMS = max(0, min(time.Until(end), inboxTurn)).Milliseconds()
-		raw, err := cl.CallRaw(ctx, "inbox", q, &res)
+	limit := end // shortened during an outage
+	var levels []localapi.RoomLevel
+	var raw []byte
+	var res localapi.InboxResp
+	var last error
+	for time.Now().Before(limit) {
+		left := time.Until(limit)
+		turn := min(inboxTurn, left)
 		switch {
-		case err == nil:
-			if len(res.Entries) > 0 || !time.Now().Before(end) {
-				return raw, res, nil
+		case q.Level != "" && wait > node.MaxWait:
+			turn = 0
+		case turn == left && (raw == nil || last != nil):
+			// Leave time for one empty answer before the final call.
+			turn -= min(waitMargin, left/2)
+		case turn < time.Millisecond:
+			// The API takes whole milliseconds. Keep the last answer.
+			select {
+			case <-ctx.Done():
+				return nil, res, ctx.Err()
+			case <-time.After(left):
 			}
-			away = time.Time{}
-			q.Level = "" // set by the first call
 			continue
-		case wait <= node.MaxWait || ctx.Err() != nil || errors.As(err, new(*localapi.Error)) || localapi.IsVersion(err):
+		}
+		body, page, err := inboxPage(ctx, cl, q, turn, limit)
+		if ctx.Err() != nil {
+			return nil, res, ctx.Err()
+		}
+		// The deadline can cut off the final call. Keep the last answer.
+		if !time.Now().Before(end) && (errors.Is(err, context.DeadlineExceeded) || len(page.Entries) > 0) {
+			if raw == nil && last == nil {
+				last = context.DeadlineExceeded
+			}
+			break
+		}
+		if err == nil {
+			raw, res, last = body, page, nil
+			if len(res.Entries) != 0 {
+				break
+			}
+			if q.Level != "" {
+				levels, q.Level = page.Levels, ""
+			}
+			limit = end
+			continue
+		}
+		if wait <= node.MaxWait || q.Level != "" || localapi.RefusalOf(err).Code != node.ErrorUnavailable {
 			return nil, res, err
 		}
-		if away.IsZero() {
-			away = time.Now()
+		if last == nil {
+			if until := time.Now().Add(waitRetryFor); until.Before(end) {
+				limit = until
+			}
 		}
-		if time.Since(away) >= waitRetryFor {
-			return nil, res, fmt.Errorf("the daemon has not answered for %s: %w", waitRetryFor, err)
-		}
+		last = err
 		select {
 		case <-ctx.Done():
 			return nil, res, ctx.Err()
-		case <-time.After(waitRetry):
+		case <-time.After(min(waitRetry, time.Until(limit))):
 		}
 	}
+	if last != nil {
+		if limit.Before(end) {
+			last = fmt.Errorf("the daemon has not answered for %s: %w", waitRetryFor, last)
+		}
+		return nil, res, last
+	}
+	if len(levels) == 0 {
+		return raw, res, nil
+	}
+	res.Levels = levels
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	err := enc.Encode(res)
+	return buf.Bytes(), res, err
+}
+
+func inboxPage(ctx context.Context, cl inboxClient, q localapi.InboxReq, turn time.Duration, limit time.Time) ([]byte, localapi.InboxResp, error) {
+	q.WaitMS = turn.Milliseconds()
+	timeout := time.Duration(q.WaitMS)*time.Millisecond + waitMargin
+	if end := time.Now().Add(timeout); end.Before(limit) {
+		limit = end
+	}
+	call, cancel := context.WithDeadline(ctx, limit)
+	defer cancel()
+	var page localapi.InboxResp
+	raw, err := cl.CallRaw(call, "inbox", q, &page)
+	return raw, page, err
 }

@@ -36,8 +36,9 @@ type needsSpec struct {
 	// a dropped connection; RefuseID: the daemon refuses it for good.
 	FailTimes int    `json:"failTimes,omitempty"`
 	RefuseID  string `json:"refuseId,omitempty"`
-	// LoseSeen: the first Seen is lost, "after" the daemon committed it or
-	// "before" it was received. StaleRetry: the retry reports another version.
+	// LoseSeen changes the first Seen response. StaleRetry reports another version.
+	OldState           bool   `json:"oldState,omitempty"`
+	PauseSeen          bool   `json:"pauseSeen,omitempty"`
 	LoseSeen           string `json:"loseSeen,omitempty"`
 	StaleRetry         bool   `json:"staleRetry,omitempty"`
 	PauseBeforeRefresh bool   `json:"pauseBeforeRefresh,omitempty"`
@@ -73,6 +74,10 @@ type needsResult struct {
 			Rows    int                            `json:"rows"`
 			Outcome string                         `json:"outcome"`
 		} `json:"retried"`
+		DuringSeen *struct {
+			Rows int `json:"rows"`
+			Acks int `json:"acks"`
+		} `json:"duringSeen"`
 		AcksBeforeRelese int `json:"acksBeforeRelease"`
 		After            struct {
 			Cards    []string `json:"cards"`
@@ -407,5 +412,39 @@ func TestMarkAllHandledARetryThatFailsAgainStaysAndSaysSo(t *testing.T) {
 	r := got.Needs.Retried
 	if r.Rows != 1 || !strings.HasPrefix(r.Outcome, "Could not mark") || !strings.Contains(r.Outcome, "second question") {
 		t.Errorf("a retry that failed again: %+v", r)
+	}
+}
+
+// Requirements: A3, D5
+func TestMarkAllHandledOldStateCannotDropAFailedReport(t *testing.T) {
+	e, _ := needsEnv(t)
+	first := e.questions(t)[0]
+	n := needsRun(t, e, needsSpec{OldState: true, FailID: first.ID, Retry: true}, nil).Needs
+	if len(n.AfterRefresh.Retries) != 1 || len(n.Retried.Acks) != 1 || n.Retried.Acks[0].ID != first.ID || n.Retried.Rows != 0 {
+		t.Fatalf("after the old state and a fresh one: %+v, retry %+v", n.AfterRefresh, n.Retried)
+	}
+}
+
+// Requirements: A3, D5
+func TestMarkAllHandledIncompleteSeenKeepsAUsableRetry(t *testing.T) {
+	for _, how := range []string{"truncated", "missing ok"} {
+		t.Run(how, func(t *testing.T) {
+			e, _ := needsEnv(t)
+			first := e.questions(t)[0]
+			n := needsRun(t, e, needsSpec{LoseSeen: how, Retry: true}, nil).Needs
+			if len(n.Acks) != 2 || len(n.AfterRefresh.Retries) != 1 || len(n.Retried.Acks) != 1 ||
+				n.Retried.Acks[0].ID != first.ID || n.Retried.Acks[0].Version != first.Version || n.Retried.Rows != 0 {
+				t.Fatalf("reports %v, after refresh %+v, retry %+v", n.Acks, n.AfterRefresh, n.Retried)
+			}
+		})
+	}
+}
+
+// Requirements: A3, D5
+func TestMarkAllHandledNoRetryOrReportWhileSeenWaits(t *testing.T) {
+	e, _ := needsEnv(t)
+	n := needsRun(t, e, needsSpec{PauseSeen: true}, nil).Needs
+	if n.DuringSeen == nil || n.DuringSeen.Rows != 0 || n.DuringSeen.Acks != 0 || len(n.Acks) != 3 {
+		t.Fatalf("during Seen %+v, all reports %v", n.DuringSeen, n.Acks)
 	}
 }

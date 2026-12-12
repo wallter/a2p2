@@ -1,22 +1,29 @@
 package mcpshim
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
 
-// The advice on being woken names this agent's own label, and is given only
-// where a background command's end was seen to start a turn.
-//
 // Requirements: A1
 func TestWhoamiSaysHowToBeWokenOnlyWhereItWorks(t *testing.T) {
-	how := wakeHint("claude", "api-work@1a2b3c4d")
-	if !strings.Contains(how, "a2p2 inbox --as api-work --peek --wait 43200.") {
-		t.Fatalf("%q", how)
-	}
-	for _, h := range []string{"codex", "agy", "opencode", ""} {
-		if how := wakeHint(h, "x@1a2b3c4d"); how != "" {
-			t.Errorf("%s: %q", h, how)
+	c := startDaemon(t)
+	for _, h := range []string{"claude", "codex", "agy", "opencode", ""} {
+		cs := connectAs(t, c, h, "api work") // registered as api-work
+		var who map[string]any
+		if err := json.Unmarshal([]byte(ok(t, cs, "whoami", nil)), &who); err != nil {
+			t.Fatal(err)
+		}
+		id, _ := who["agent"].(string)
+		label, _, found := strings.Cut(id, "@")
+		if !found || label != "api-work" {
+			t.Fatalf("%q registered as %q", h, id)
+		}
+		wake, present := who["wake"]
+		how, _ := wake.(string)
+		if present != (h == "claude") || present && !strings.Contains(how, "a2p2 inbox --as "+label+" --peek --wait 43200.") {
+			t.Errorf("%q: wake %v (present %v)", h, wake, present)
 		}
 	}
 }

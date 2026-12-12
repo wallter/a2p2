@@ -202,14 +202,17 @@ const win = {
       // refuseId: the daemon refuses it for good (an id it does not know).
       if (spec.refuseId && JSON.parse(o.body).id === spec.refuseId) o = { ...o, body: JSON.stringify({ id: "zzzzzzzz" }) };
     }
-    // loseSeen "after": the daemon commits the first Seen and its answer is lost; "before": the request is lost.
-    if (spec && o && o.method === "POST" && path === "/api/seen" && spec.loseSeen && !seenLost) {
-      seenLost = true;
-      if (spec.loseSeen === "after") await tracked(fetch(new URL(path, base), { ...o, headers: { ...o.headers, Origin: new URL(base).origin } }));
-      throw new Error("network down");
-    }
     // A browser sends the page's Origin with every POST; Node does not.
     if (o && o.method === "POST") o = { ...o, headers: { ...o.headers, Origin: new URL(base).origin } };
+    if (spec && path === "/api/seen" && spec.loseSeen && !seenLost) {
+      seenLost = true;
+      if (spec.loseSeen === "before") throw new Error("network down");
+      const r = await tracked(fetch(new URL(path, base), o));
+      if (spec.loseSeen === "after") throw new Error("network down");
+      const { key } = JSON.parse(o.body).entries[0];
+      const body = spec.loseSeen === "truncated" ? '{"results":[' : JSON.stringify({ results: [{ key }] });
+      return new Response(body, { status: r.status, headers: r.headers });
+    }
     if (o && o.method === "POST" && path.startsWith("/api/send")) posts.push(JSON.parse(o.body));
     // The daemon's own answer, emptied: its headers (the run) are kept.
     if (dropHistory && path.startsWith("/api/history")) {
@@ -344,7 +347,32 @@ async function needsScenario(out) {
     await sleep(50);
   }
   calls.length = 0;
-  $("mark-all").dispatch("click");
+  if (spec.oldState) {
+    // Take the snapshot now. Deliver it only after the report failed.
+    const fetchPage = win.fetch;
+    win.fetch = async (...args) => {
+      win.fetch = fetchPage;
+      const state = await fetchPage(...args);
+      await inPage("dismissAll()");
+      return state;
+    };
+    await inPage("refresh(true)");
+  } else {
+    if (spec.pauseSeen) {
+      const fetchPage = win.fetch;
+      win.fetch = async (path, opts) => {
+        if (path === "/api/seen") {
+          win.fetch = fetchPage;
+          await inPage("refresh(true)");
+          const rows = $("retries").children.length;
+          await inPage("retryAck(S.retries[0])"); // even a stale click must do nothing
+          n.duringSeen = { rows, acks: calls.filter((c) => c.path === "/api/ack").length };
+        }
+        return fetchPage(path, opts);
+      };
+    }
+    $("mark-all").dispatch("click");
+  }
   if (spec.pause) await pauseDone;
   await idle("mark all");
   n.acks = calls.filter((c) => c.path === "/api/ack").map((c) => c.body);
@@ -362,7 +390,7 @@ async function needsScenario(out) {
   inPage("refresh(true)");
   await idle("a refresh after the press");
   n.afterRefresh = { outcome: $("outcome").textContent, retries: $("retries").children.map((c) => c.textContent) };
-  if (spec.retry) {
+  if (spec.retry && $("retries").children.length) {
     const b = $("retries").querySelectorAll("button")[0];
     // staleRetry: the version it reports is not the message's any more
     if (spec.staleRetry) inPage("S.retries[0].m = Object.assign({}, S.retries[0].m, { version: 'stale' })");

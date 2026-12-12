@@ -1518,8 +1518,10 @@ size. The protocol had the state `fetching` for this; nothing returned it.
 - **Busy is not an answer about the file.** One transfer per peer per
   direction stays. A second file of the same machine now waits for the
   first; it was `unavailable`. A holder that answers 429 or 503 is asked
-  again after `BusyRetry` or the delay it asks for, the longer, for the
-  same part, at most `BusyTries` times in a row; one such answer part way
+  again for the same part after the longer of `BusyRetry` and the delay
+  it asks for. The machine caps that delay at one hour (`HolderDelayMax`)
+  for this download and all others from the holder. It tries at most
+  `BusyTries` times in a row. One such answer part way
   used to delete the whole part. Part way a delay above `BusyLong`, 30
   seconds, ends the transfer, since it holds this machine's slot.
 - **Nobody is waiting any more.** What a fetch did after a failed download
@@ -1558,10 +1560,15 @@ needs nothing else. `a2p2 inbox --peek --wait` did that, for at most 120 seconds
   repeats the local API's call, whose limit stays 120 seconds, so neither the
   daemon, the local API nor the MCP tools change. The wait costs the agent no
   tokens.
-- **A restart does not end it.** A daemon that does not answer is tried again for
-  2 minutes (`waitRetryFor`), which covers an upgrade. The command never starts a
-  daemon, so one that a person stopped stays stopped; the wait then ends with an
-  error, which wakes the agent too.
+- **A restart during a long wait.** Like other commands, the CLI starts the
+  daemon if needed at registration. During the wait it starts none. After a
+  lost connection or a shutdown reply (`unavailable`) it retries for up to
+  2 minutes (`waitRetryFor`), within the original deadline. A daemon that
+  stays away ends the wait with an error, which wakes the agent too.
+- **Set the level once.** Above 120 seconds, the first call with `--level`
+  asks for no wait. Its answer supplies the levels for the final output.
+  A lost answer ends the command. Repeating the change could undo one
+  made by another session.
 - **Unread at the start counts.** The command ends at once if something is unread,
   also when the agent has read it and not confirmed it: waking once too often is
   better than sleeping on a message. The advice says to confirm first.
