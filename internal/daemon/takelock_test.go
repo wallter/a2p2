@@ -42,6 +42,37 @@ func TestWaitingDaemonTakesOverWhenTheOtherEnds(t *testing.T) {
 	}
 }
 
+// While a service's daemon waits, a client that finds no daemon leaves the
+// start to it; once the service is gone, clients start one again.
+func TestAClientLeavesTheStartToAWaitingService(t *testing.T) {
+	m := newMachine(t, "lock")
+	started := 0
+	old := startDaemon
+	startDaemon = func(string) error { started++; return errors.New("a client started a daemon") }
+	t.Cleanup(func() { startDaemon = old })
+	if serviceStands(m.home) {
+		t.Fatal("a daemon without --wait counts as a service")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- RunWith(ctx, m.home, "test", RunOpts{WaitLock: true}) }()
+	for !serviceStands(m.home) {
+		time.Sleep(lockPoll / 10)
+	}
+	m.stop()
+	if _, err := Connect(context.Background(), m.home); err != nil || started != 0 {
+		t.Fatalf("connect while the service takes over: %v, %d daemons started", err, started)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("ended with %v", err)
+	}
+	if _, err := Connect(context.Background(), m.home); err == nil || started != 1 {
+		t.Fatalf("connect with no service: %v, %d daemons started", err, started)
+	}
+}
+
 // Stopping the service while its daemon waits is no failure.
 func TestWaitingDaemonEndsCleanlyWhenToldTo(t *testing.T) {
 	m := newMachine(t, "lock")

@@ -57,9 +57,39 @@ func takeLock(ctx context.Context, home string, wait bool) (*os.File, error) {
 	}
 }
 
+// serviceLock is the file a service's daemon (a2p2 daemon --wait) keeps
+// locked while it runs or waits: clients leave starting the daemon to it.
+const serviceLock = "lock.service"
+
+// takeServiceLock takes the service's lock for life. A client that looks at
+// it holds it for an instant, so it tries for a moment; without it (another
+// service's daemon has it) the daemon works as before.
+func takeServiceLock(home string) *os.File {
+	for range 20 {
+		if f, err := openLockFile(home, serviceLock, os.O_CREATE); err == nil {
+			return f
+		}
+		time.Sleep(lockPoll / 10)
+	}
+	slog.Warn("another daemon is this home's service already", "home", home)
+	return nil
+}
+
+// serviceStands reports whether a service's daemon runs or waits for home.
+func serviceStands(home string) bool {
+	f, err := openLockFile(home, serviceLock, 0)
+	if err != nil {
+		return lockHeld(err)
+	}
+	f.Close()
+	return false
+}
+
 // openLock opens the home's lock file and locks it. Closing it unlocks it.
-func openLock(home string) (*os.File, error) {
-	f, err := os.OpenFile(filepath.Join(home, "lock"), os.O_CREATE|os.O_RDWR, 0o600)
+func openLock(home string) (*os.File, error) { return openLockFile(home, "lock", os.O_CREATE) }
+
+func openLockFile(home, name string, create int) (*os.File, error) {
+	f, err := os.OpenFile(filepath.Join(home, name), create|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
 	}

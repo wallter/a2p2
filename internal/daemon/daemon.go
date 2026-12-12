@@ -358,6 +358,11 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 		slog.Warn(w)
 	}
 	// One daemon per home: hold an exclusive lock for the process lifetime.
+	if o.WaitLock {
+		if service := takeServiceLock(home); service != nil {
+			defer service.Close()
+		}
+	}
 	lock, err := takeLock(ctx, home, o.WaitLock)
 	if errors.Is(err, errWaitEnded) {
 		return nil
@@ -985,8 +990,13 @@ func (h peerHandler) HandleShort(ctx context.Context, key *core.PublicKey, sourc
 	return h.JoinServer.HandleShort(ctx, key, source, body)
 }
 
-// Connect returns a client for the daemon of home, starting the daemon in the
-// background if it is not running.
+// daemonStart is how long a client waits for a daemon that starts to
+// answer.
+const daemonStart = 5 * time.Second
+
+// Connect returns a client for the daemon of home. If none runs it leaves
+// the start to the service's daemon, if one waits (D100); else, or if that
+// one does not answer in time, it starts the daemon in the background.
 func Connect(ctx context.Context, home string) (*localapi.Client, error) {
 	if err := PrepareHome(home); err != nil {
 		return nil, err
@@ -998,34 +1008,56 @@ func Connect(ctx context.Context, home string) (*localapi.Client, error) {
 	case localapi.IsVersion(err):
 		return nil, err // a daemon of another API runs: starting one cannot help
 	}
+	if serviceStands(home) {
+		if err := answers(ctx, c, daemonStart); err == nil {
+			return c, nil
+		} else if localapi.IsVersion(err) {
+			return nil, err
+		}
+	}
+	if err := startDaemon(home); err != nil {
+		return nil, err
+	}
+	if err := answers(ctx, c, daemonStart); err != nil {
+		if localapi.IsVersion(err) {
+			return nil, err // another binary's daemon took the home first
+		}
+		return nil, fmt.Errorf("the a2p2 daemon did not start; see %s", filepath.Join(home, "daemon.log"))
+	}
+	return c, nil
+}
+
+// answers waits up to d for the daemon of c to answer; a daemon of another
+// API is an answer too (localapi.IsVersion).
+func answers(ctx context.Context, c *localapi.Client, d time.Duration) error {
+	for deadline := time.Now().Add(d); ; time.Sleep(50 * time.Millisecond) {
+		err := ping(ctx, c)
+		if err == nil || localapi.IsVersion(err) || ctx.Err() != nil || time.Now().After(deadline) {
+			return err
+		}
+	}
+}
+
+// startDaemon starts the daemon of home in the background; tests replace it.
+var startDaemon = func(home string) error {
 	exe, err := os.Executable()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	// The daemon, under the home's lock, keeps the log's size (logfile.go).
 	logf, err := os.OpenFile(logPath(home), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer logf.Close()
 	cmd := daemonCmd(exe, home)
 	cmd.Stdout, cmd.Stderr = logf, logf
 	if cmd, err = startDetached(cmd); err != nil { // survive the caller's terminal
 
-		return nil, fmt.Errorf("start daemon: %w", err)
+		return fmt.Errorf("start daemon: %w", err)
 	}
 	go cmd.Wait()
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		switch err := ping(ctx, c); {
-		case err == nil:
-			return c, nil
-		case localapi.IsVersion(err):
-			return nil, err // another binary's daemon took the home first
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	return nil, fmt.Errorf("the a2p2 daemon did not start; see %s", filepath.Join(home, "daemon.log"))
+	return nil
 }
 
 // daemonCmd is the command that starts the daemon of home. With an

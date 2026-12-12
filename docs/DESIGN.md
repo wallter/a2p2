@@ -1390,7 +1390,8 @@ is shown.
 
 **One daemon per home.** The daemon holds the home's lock for life. A second
 one ends with an error, or with `a2p2 daemon --wait`, meant for a service,
-waits and takes over when the first has ended (D100).
+waits and takes over when the first has ended. While such a daemon runs or
+waits, clients that find no daemon leave the start to it (D100).
 
 **Networking and stopping.** A person's networking decision (`a2p2 net`)
 is recorded as a decided request, and the daemon applies it at once,

@@ -93,7 +93,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   the a2p2 home, and the command prints the path.
 - **A daemon run by a service can no longer be shut out.** If a command
   started a daemon while the service was down, the service failed again and
-  again. `a2p2 daemon --wait` waits and takes over when the other ends; the
+  again. `a2p2 daemon --wait` waits and takes over when the other ends;
+  commands leave the start to it while it waits, so an upgrade ends with the
+  service's daemon. The
   [recipe](recipes/always-on-member.md) uses it. Change an existing service
   to `ExecStart=… daemon --wait` and `Restart=always` (D100).
 - `status` called every member that only dials out "failing: no usable

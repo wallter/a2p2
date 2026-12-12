@@ -1704,7 +1704,13 @@ seemed well, but nothing would have restarted that daemon after a crash.
   `a2p2 stop` hands over to the service's daemon. An upgrade stops the service
   first: a daemon that waits is still the old program.
 
-**Not done.** Clients do not look for a service before they start a daemon: each
+- **Clients leave the start to it** (added the same day, after a tool server
+  again won the race in an upgrade). A daemon with `--wait` keeps the file
+  `lock.service` locked while it runs or waits. A client that finds no daemon
+  and that lock held waits up to five seconds for the service's daemon, and only
+  then starts one of its own. A crash frees the lock, as it does the home's.
+
+**Not done.** Clients do not ask the system for a service that is stopped: each
 system has its own kind, and a client must work without one.
 
 **Revisit if** a2p2 installs the service itself.
