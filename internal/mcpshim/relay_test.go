@@ -29,7 +29,7 @@ func TestAnMCPServerRefusesTheRelayHarness(t *testing.T) {
 		}
 		cctx, cancel := context.WithCancel(ctx)
 		cancel()
-		if err := Run(cctx, c, h, "slack", "/w", "v0"); err == nil || !strings.Contains(err.Error(), "harness name relay is reserved") {
+		if err := Run(cctx, c, h, "slack", "/w", "", "v0"); err == nil || !strings.Contains(err.Error(), "harness name relay is reserved") {
 			t.Errorf("harness %q: Run: %v", h, err)
 		}
 	}

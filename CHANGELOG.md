@@ -31,6 +31,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- **A worker can ask its lead.** `a2p2 mcp --lead AGENT` serves an agent that
+  works for another one on this computer, such as a local model in a sandbox:
+  it can send to that agent and read its answers, and nothing else (D105).
 - **An idle agent can be woken by a message.** `a2p2 inbox --wait` waits up
   to 7 days (it was 120 seconds) and survives a restart of the daemon. Run
   in the background, its end starts a turn in Claude Code; `whoami` tells

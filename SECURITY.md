@@ -206,7 +206,9 @@ an invite.
   labelled `human` in any case says whether it is this machine's person
   (`person`). Only `human` written on this machine is; on this machine
   only the person's own path registers that label, in any case, and
-  `a2p2 mcp` refuses the harness name `human`. `ask_human` names the
+  `a2p2 mcp` refuses the harness name `human`. An agent in a sandbox gets
+  `a2p2 mcp --lead AGENT`, which takes no file, room or addressee: the full
+  server runs outside the sandbox and reads files for it. `ask_human` names the
   person by this machine's full key. A machine whose short id another
   machine known here shares is written with its full key and marked
   `id_shared`, in tool results, the local API and status; a short id

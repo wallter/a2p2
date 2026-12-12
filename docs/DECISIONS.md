@@ -117,6 +117,7 @@ archive.
 | D101 | Replies to the person are listed apart from what needs them | 2026-12-12 | current | [here](#d101) |
 | D102 | Agents send files as they send messages; only a secret asks | 2026-12-12 | current | [here](#d102) |
 | D104 | Invite and join ask for what they need; help starts short | 2026-12-12 | current | [here](#d104) |
+| D105 | A worker's tool server: two tools, one lead | 2026-12-12 | current | [here](#d105) |
 
 Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
 
@@ -1801,3 +1802,31 @@ all of it.
   COMMAND` the head of one command.
 
 **Revisit if** rooms made by a misspelt name turn up.
+
+<a id="d105"></a>
+
+## D105. A worker's tool server: two tools, one lead (2026-12-12)
+
+An agent can hand work to others on the same computer, for example to a local
+model in a sandbox. Such a worker should ask when its task is unclear, hear
+corrections while it works and report at the end. The full tool server is
+wrong for it in two ways. It runs outside the sandbox with the user's rights,
+so `send` with `files` would read any file of the user for the worker. And its
+seven definitions take about 1,000 tokens of a small model's attention.
+
+- **`a2p2 mcp --lead AGENT`** serves two tools in about 200 tokens: `send`
+  (text, and the message it answers), which goes to the lead and nobody else,
+  and `inbox` (wait, seen). Both are in the local room. Files, other rooms,
+  other agents, the person, levels, threads and history are not arguments, so
+  there is nothing to refuse.
+- **The lead** is one agent on this machine, never the person. It is fixed by
+  whoever starts the server, outside the sandbox.
+- **What others say in the room** is kept out: the worker's level there is
+  `addressed`.
+- **The way in** is the harness's: a sandbox gets one socket that leads to
+  this process's standard input and output. a2p2 opens none.
+
+Tried before: a filter in front of the full server. It had to know every tool
+and argument, and broke a client by dropping a field it did not know.
+
+**Revisit if** a worker must hand over files: then from its own folder only.

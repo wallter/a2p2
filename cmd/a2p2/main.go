@@ -126,6 +126,9 @@ This machine
   a2p2 stop | daemon | version
   a2p2 daemon --wait              for a service: if a daemon runs already, take over when it ends
   a2p2 mcp --harness NAME [--name LABEL]     stdio MCP server (launched by harnesses)
+  a2p2 mcp --harness NAME --name LABEL --lead AGENT
+                                  the same for a worker, as in a sandbox: it can only send to AGENT,
+                                  on this machine, and read what is sent to it; never files
   a2p2 hook --harness NAME --event EVENT     unread notice (launched by harness hooks)
 
 Most commands accept --json. State lives in $A2P2_HOME (default ~/.a2p2).
@@ -402,6 +405,7 @@ func run(ctx context.Context, name string, args []string) (err error) {
 	case "mcp":
 		h := c.fs.String("harness", "mcp", "harness launching this server")
 		label := c.fs.String("name", os.Getenv("A2P2_NAME"), "agent label (default: <harness>-<directory>)")
+		lead := c.fs.String("lead", "", "serve a worker of this agent on this machine: it can only send to it and read its inbox")
 		if err := c.fs.Parse(args); err != nil {
 			return errUsage
 		}
@@ -420,7 +424,7 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		if cwd == "" {
 			cwd, _ = os.Getwd()
 		}
-		return mcpshim.Run(ctx, cl, *h, *label, cwd, version)
+		return mcpshim.Run(ctx, cl, *h, *label, cwd, *lead, version)
 
 	case "hook":
 		h := c.fs.String("harness", "", "harness running this hook")

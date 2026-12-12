@@ -1282,3 +1282,14 @@ containers through kills, pauses and network splits (see
   `Writers`, `MissingBetween` and the inbox's walk of unread stream tails
   still grow with a room's history or its unread backlog, and nothing
   bounds their time.
+
+### Workers and setup (D104, D105)
+
+| Scenario | What must hold | Test |
+|---|---|---|
+| A worker passes a file, a room, another agent or another tool to its server | Nothing is taken; the lead gets nothing of it | `TestAWorkerReachesOnlyItsLead` |
+| A worker asks while others talk in the room | Its lead is told; the answer reaches it and the talk does not | `TestAWorkerAndItsLeadTalk` |
+| The lead is the person, or on another machine | Refused before anything is served | `TestTheLeadIsAnAgentOnThisMachine` |
+| `invite` or `join` with networking off, no yes or no terminal | Networking stays off and no room is made | `TestInviteAndJoinNeedThePersonForNetworking` |
+| `invite NAME` on a new machine | One yes turns networking on; the room is made once | `TestInviteTurnsNetworkingOnAndMakesTheRoom` |
+| `invite` with an unknown room id, or on an outbound-only machine | Refused, no room made | `TestInviteToAnUnknownIDMakesNoRoom`, `TestInviteOnAnOutboundOnlyMachineMakesNoRoom` |

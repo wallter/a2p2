@@ -17,6 +17,11 @@ build:            ## build bin/a2p2
 test:             ## unit, property and integration tests with the race detector, slow packages sharded [SHARDS=n]
 	GO=$(GO) scripts/gotest.sh
 
+# Without the race detector more shards fit: most tests wait, not compute.
+.PHONY: quick
+quick:            ## the same tests without the race detector, for a look while changing code; make check before a merge
+	GO=$(GO) RACE=0 SHARDS=$${SHARDS:-24} scripts/gotest.sh
+
 test-timings:     ## run the tests and rewrite scripts/test-timings.tsv, by which the shards are balanced
 	GO=$(GO) TIMINGS_OUT=scripts/test-timings.tsv scripts/gotest.sh
 

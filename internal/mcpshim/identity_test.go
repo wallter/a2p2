@@ -146,7 +146,7 @@ func TestAnMCPServerRefusesThePersonsHarness(t *testing.T) {
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel() // so that a Run that did start returns at once
-		if err := Run(ctx, c, h, "", "/w", "v0"); err == nil || !strings.Contains(err.Error(), "reserved for the person") {
+		if err := Run(ctx, c, h, "", "/w", "", "v0"); err == nil || !strings.Contains(err.Error(), "reserved for the person") {
 			t.Errorf("harness %q: Run: %v", h, err)
 		}
 	}

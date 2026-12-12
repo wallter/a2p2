@@ -22,7 +22,7 @@
 #
 # Environment: GO (go), SHARDS (default: CPUs, at most 12), JOBS (SHARDS),
 # SHARD_MIN (20), TIMINGS (scripts/test-timings.tsv), TIMINGS_OUT (unset),
-# PKGS (./...).
+# PKGS (./...), RACE (1; 0 leaves the race detector out: make quick).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 GO=${GO:-go}
@@ -35,6 +35,8 @@ SHARD_MIN=${SHARD_MIN:-20}
 TIMINGS=${TIMINGS:-scripts/test-timings.tsv}
 PKGS=${PKGS:-./...}
 TIMEOUT=30m
+# make check never sets RACE=0.
+race=-race; [ "${RACE:-1}" != 0 ] || race=
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/a2p2test.XXXXXX") || exit 2
 cleanup() { rm -rf "$work"; }
@@ -87,7 +89,7 @@ note() { echo "gotest: $*"; }
 # Every other package in one go test, as before, started first so that it
 # runs while the slow packages compile.
 if [ -n "${rest// /}" ]; then
-  start_job "other packages" "$work/rest.log" $GO test -race -count=1 -timeout "$TIMEOUT" -p 4 -v $rest
+  start_job "other packages" "$work/rest.log" $GO test $race -count=1 -timeout "$TIMEOUT" -p 4 -v $rest
 fi
 
 # Compile the sharded packages at the same time, then list each one's
@@ -96,7 +98,7 @@ cpids=()
 for p in $sharded; do
   rel=${p#"$mod"}; rel=.${rel}; [ "$rel" = . ] && rel=./
   key=$(printf '%s' "$rel" | tr '/.' '__')
-  ( $GO test -race -c -o "$work/$key.test" "$rel" > "$work/$key.build.log" 2>&1; echo $? > "$work/$key.build.rc" ) &
+  ( $GO test $race -c -o "$work/$key.test" "$rel" > "$work/$key.build.log" 2>&1; echo $? > "$work/$key.build.rc" ) &
   cpids+=($!)
 done
 [ "${#cpids[@]}" = 0 ] || wait "${cpids[@]}"

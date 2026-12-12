@@ -31,7 +31,8 @@ import (
 
 // Run serves MCP on stdin/stdout until the harness closes the stream.
 // stdout belongs to the protocol; everything else goes to stderr via slog.
-func Run(ctx context.Context, c *localapi.Client, harness, label, cwd, version string) error {
+// With lead set it serves a worker of that agent (worker.go).
+func Run(ctx context.Context, c *localapi.Client, harness, label, cwd, lead, version string) error {
 	if err := personHarness(harness); err != nil {
 		return err
 	}
@@ -41,6 +42,14 @@ func Run(ctx context.Context, c *localapi.Client, harness, label, cwd, version s
 	// register again.
 	_ = c.Call(ctx, "register", localapi.RegisterReq{Harness: harness, Label: label, Cwd: cwd}, nil)
 	s := NewServer(c, harness, label, cwd, version)
+	if lead != "" {
+		sh := newShim(c, harness, label, cwd)
+		id, err := sh.leadID(ctx, lead)
+		if err != nil {
+			return err
+		}
+		s = newWorkerServer(sh, id, version)
+	}
 	return s.Run(ctx, &mcp.StdioTransport{})
 }
 
@@ -118,15 +127,19 @@ const Instructions = "a2p2 carries messages between AI agents and the people who
 // MaxInstructionsBytes is the limit a test holds Instructions to.
 const MaxInstructionsBytes = 300
 
+func newShim(c *localapi.Client, harness, label, cwd string) *shim {
+	sh := &shim{c: c, harness: harness, label: label, cwd: cwd, maxWait: waitCap(harness, os.Getenv)}
+	sh.inline, sh.floored = inlineCap(harness, os.Getenv)
+	return sh
+}
+
 // NewServer builds the MCP server with its seven tools.
 func NewServer(c *localapi.Client, harness, label, cwd, version string) *mcp.Server {
-	sh := &shim{c: c, harness: harness, label: label, cwd: cwd}
-	sh.inline, sh.floored = inlineCap(harness, os.Getenv)
+	sh := newShim(c, harness, label, cwd)
 	s := mcp.NewServer(&mcp.Implementation{Name: "a2p2", Version: version}, &mcp.ServerOptions{Instructions: Instructions})
 	add(s, "whoami", descWhoami, readOnly, sh.whoami)
 	add(s, "peers", descPeers, readOnly, sh.peers)
 	add(s, "send", descSend, destructive, sh.send)
-	sh.maxWait = waitCap(harness, os.Getenv)
 	add(s, "inbox", fmt.Sprintf("%s wait_seconds max %d.", descInbox, sh.maxWait), adds, sh.inbox)
 	add(s, "reply", descReply, adds, sh.reply)
 	add(s, "ack", descAck, addsOnce, sh.ack)

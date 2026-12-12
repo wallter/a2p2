@@ -1289,7 +1289,8 @@ the author's full key with this machine's, and a message labelled
 `human` in any case says `person`: this machine's person only when
 written here as exactly `human`, which only the person's own path
 registers (the reservation ignores case, and `a2p2 mcp` refuses the
-harness name `human`). `ask_human` addresses this machine's person by
+harness name `human`). A worker's server (`a2p2 mcp --lead`, D105) has no
+argument that names a file, a room or an addressee. `ask_human` addresses this machine's person by
 its full key and names it in `answer_from` by the full key; the answer
 is the reply to the question with `from_this_machine` and `person`
 yours. Any program run as the same OS user can still send as `human`
