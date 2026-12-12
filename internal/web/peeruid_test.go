@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -187,14 +189,25 @@ func TestTheClientOfARealLoopbackConnectionIsThisUser(t *testing.T) {
 		defer ln.Close()
 		// Bound before it connects, so its port is held by address.
 		dd := &net.Dialer{LocalAddr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 2)}}
-		decoy, err := dd.Dial("tcp", ln.Addr().String())
-		if err != nil {
-			t.Fatal(err)
+		var conn net.Conn
+		for try := 1; conn == nil; try++ {
+			decoy, err := dd.Dial("tcp", ln.Addr().String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer decoy.Close()
+			from := net.TCPAddrFromAddrPort(netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), netip.MustParseAddrPort(decoy.LocalAddr().String()).Port()))
+			// An older connection may still hold that port on 127.0.0.1:
+			// take the next decoy then.
+			conn, err = (&net.Dialer{LocalAddr: from}).Dial("tcp", srv.Listener.Addr().String())
+			if err != nil && (try == 20 || !errors.Is(err, syscall.EADDRINUSE)) {
+				t.Fatal(err)
+			}
+			if err != nil {
+				conn = nil
+			}
 		}
-		defer decoy.Close()
-		from := net.TCPAddrFromAddrPort(netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), netip.MustParseAddrPort(decoy.LocalAddr().String()).Port()))
-		d := &net.Dialer{LocalAddr: from}
-		client = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, n, a string) (net.Conn, error) { return d.DialContext(ctx, n, a) }}}
+		client = &http.Client{Transport: &http.Transport{DialContext: func(context.Context, string, string) (net.Conn, error) { return conn, nil }}}
 	}
 	res, err := client.Get(srv.URL)
 	if err != nil {
