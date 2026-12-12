@@ -133,7 +133,8 @@ let dropHistory = false;
 // NEEDS_SPEC (JSON) drives needsScenario: see there.
 const spec = process.env.NEEDS_SPEC_FILE ? JSON.parse(fs.readFileSync(process.env.NEEDS_SPEC_FILE, "utf8")) :
   process.env.NEEDS_SPEC ? JSON.parse(process.env.NEEDS_SPEC) : null;
-let paused = false, holdSend = null, pauseEnded = null;
+let paused = false, holdSend = null, releaseSend = null, pauseEnded = null;
+const failedOnce = new Set();
 const pauseDone = new Promise((r) => { pauseEnded = r; });
 const stdinLine = () => new Promise((r) => { process.stdin.once("data", r); });
 const stored = new Map(); // sessionStorage
@@ -172,12 +173,20 @@ const win = {
   fetch: async (p, o) => {
     const path = String(p);
     if (o && o.method === "POST") calls.push({ path, body: JSON.parse(o.body || "null") });
-    if (spec && o && o.method === "POST" && path === "/api/send" && holdSend) await holdSend;
+    if (spec && o && o.method === "POST" && path === "/api/send" && holdSend) {
+      await holdSend;
+      // The held reply is refused by the daemon (a room it does not have).
+      if (spec.failSend) o = { ...o, body: JSON.stringify({ ...JSON.parse(o.body), room: "zzzz" }) };
+    }
     if (spec && o && o.method === "POST" && path === "/api/ack") {
       // Held once, so that the test can change the room while the press is under way.
-      if (spec.pause && !paused) { paused = true; process.stdout.write("PAUSE\n"); await stdinLine(); pauseEnded(); }
+      if (spec.pause && !paused) {
+        paused = true;
+        // The held reply ends (it fails) while the press waits for this report.
+        if (spec.releaseOnPause && releaseSend) { releaseSend(); await sleep(300); }
+        process.stdout.write("PAUSE\n"); await stdinLine(); pauseEnded(); }
       // A failure the daemon itself reports: an id it does not know.
-      if (spec.failId && JSON.parse(o.body).id === spec.failId) o = { ...o, body: JSON.stringify({ id: "zzzzzzzz" }) };
+      if (spec.failId && JSON.parse(o.body).id === spec.failId && !failedOnce.has(spec.failId) && failedOnce.add(spec.failId)) o = { ...o, body: JSON.stringify({ id: "zzzzzzzz" }) };
     }
     // A browser sends the page's Origin with every POST; Node does not.
     if (o && o.method === "POST") o = { ...o, headers: { ...o.headers, Origin: new URL(base).origin } };
@@ -308,7 +317,7 @@ async function needsScenario(out) {
   if (spec.draft) card(spec.draft).querySelector("textarea").value = "half a reply";
   if (spec.replying) {
     const c = card(spec.replying);
-    holdSend = new Promise((r) => { n.release = r; });
+    holdSend = new Promise((r) => { n.release = r; releaseSend = r; });
     c.querySelector("textarea").value = "my reply";
     c.querySelectorAll("button").find((b) => b.textContent === "Send reply").dispatch("click");
     c.querySelector("textarea").value = "";
@@ -325,6 +334,19 @@ async function needsScenario(out) {
     n.release();
     holdSend = null;
     await idle("the held reply");
+  }
+  n.outcomeAtEnd = $("outcome").textContent;
+  n.retryRows = $("retries").children.map((c) => c.textContent);
+  inPage("S.sigs.n = ''");
+  inPage("refresh(true)");
+  await idle("a refresh after the press");
+  n.afterRefresh = { outcome: $("outcome").textContent, retries: $("retries").children.map((c) => c.textContent) };
+  if (spec.retry) {
+    const b = $("retries").querySelectorAll("button")[0];
+    calls.length = 0;
+    b.dispatch("click");
+    await idle("the retry");
+    n.retried = { acks: calls.filter((c) => c.path === "/api/ack").map((c) => c.body), rows: $("retries").children.length, outcome: $("outcome").textContent };
   }
   n.after = { cards: texts(), outcome: $("outcome").textContent, button: $("mark-all").hidden, requests: $("requests").children.length,
     errors: cards().map((c) => c.querySelector("div.question-error").textContent) };
@@ -343,7 +365,7 @@ function ser(n) {
 }
 async function markdownScenario(out) {
   const render = inPage("renderMarkdown"), esc = inPage("escapeText");
-  const m = out.md = { trees: spec.md.inputs.map((s) => render(esc(s)).map(ser)), hostile: [] };
+  const m = out.md = { trees: spec.md.inputs.map((s) => render(esc(s)).map(ser)), escaped: spec.md.inputs.map(esc), hostile: [] };
   for (const s of spec.md.hostile) {
     const t0 = Date.now(), nodes = render(esc(s));
     let count = 0, depth = 0;
@@ -366,9 +388,9 @@ async function markdownScenario(out) {
   const page = out.mdPage = {};
   const msg = $("msgs").children.find((d) => d.textContent.includes("Heading"));
   const body = (d) => d.querySelectorAll("div.body")[0];
-  page.stream = { tags: tags(body(msg)), text: body(msg).textContent, link: link(msg).textContent };
+  page.stream = { tags: tags(body(msg)), text: body(msg).textContent, link: link(msg).textContent, cls: body(msg).className };
   link(msg).dispatch("click");
-  page.written = { tags: tags(body(msg)), text: body(msg).textContent, link: link(msg).textContent };
+  page.written = { tags: tags(body(msg)), text: body(msg).textContent, link: link(msg).textContent, cls: body(msg).className };
   inPage("S.sigs.s = ''");
   inPage("refresh(true)");
   await idle("the redraw as written");
@@ -382,10 +404,28 @@ async function markdownScenario(out) {
   page.request = { tags: tags(r), text: r.textContent };
   page.choices = $("questions").querySelectorAll("button.choice").map((b) => b.textContent);
   page.alerts = $("alerts").textContent;
+  // Each view keeps its own choice: the stream's copy is shown as written
+  // (it is formatted now), then the thread and the card are opened.
+  const streamMsg = () => $("msgs").children.find((d) => d.textContent.includes("Heading"));
+  link(streamMsg()).dispatch("click");
   inPage("openThread(" + JSON.stringify(spec.md.thread) + ")");
   await idle("the thread");
   const dlg = $("tracebody");
   page.threadTags = dlg ? tags(dlg) : [];
+  const entry = () => dlg.querySelectorAll("div.thr").find((d) => d.textContent.includes("Heading"));
+  page.thread = { link: link(entry()).textContent, tags: tags(entry()) };
+  link(entry()).dispatch("click");
+  page.threadAfter = { link: link(entry()).textContent, tags: tags(entry()), cls: entry().querySelectorAll("div.body")[0].className };
+  page.streamAfterThread = { link: link(streamMsg()).textContent, tags: tags(streamMsg()) };
+  const askCopy = $("msgs").children.find((d) => d.textContent.includes("Ask"));
+  link(askCopy).dispatch("click");
+  inPage("S.sigs.n = ''");
+  inPage("refresh(true)");
+  await idle("the redraw after the toggles");
+  const card = $("questions").children[0];
+  page.cardAfterStreamToggle = { link: link(card).textContent, tags: tags(card), cls: card.querySelectorAll("div.txt")[0].className };
+  link(card).dispatch("click");
+  page.cardWritten = { link: link(card).textContent, tags: tags(card), cls: card.querySelectorAll("div.txt")[0].className, text: card.querySelectorAll("div.txt")[0].textContent };
 }
 
 (async () => {

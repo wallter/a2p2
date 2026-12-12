@@ -29,6 +29,9 @@ const MD = {
 const MD_HEADING = /^(#{1,6}) +(\S.*)$/;
 // A number is an item's only as the browser writes it: no leading zero, and small.
 const MD_ITEM = /^( *)([-*]|(?:0|[1-9]\d{0,8})\.) +(\S.*)$/;
+// An opening fence is three or more backticks and an info string with none;
+// it is closed by a line of at least as many and nothing else but blanks.
+const MD_FENCE = /^(`{3,})([^`]*)$/;
 const MD_RULE = /^-{3,}$/;
 const MD_DASHES = /^:?-+:?$/;
 
@@ -44,6 +47,20 @@ function mdFindSingle(s, from, ctx) {
   while (j >= 0 && (s[j - 1] === "*" || s[j + 1] === "*")) j = mdFind(s, "*", j + 1, ctx);
   return j;
 }
+// mdUrlEnd is the index of the ")" that closes the "(" before from, parentheses
+// inside the url balanced, or -1: a blank before it, or no such ")".
+function mdUrlEnd(s, from, ctx) {
+  let depth = 0;
+  for (let k = from; k < s.length && ctx.steps >= 0; k++) {
+    ctx.steps--;
+    const ch = s[k];
+    if (ch === " " || ch === "\n" || ch === "\t") return -1;
+    if (ch === "(") depth++;
+    else if (ch === ")" && depth-- === 0) return k;
+  }
+  return -1;
+}
+const mdCloses = (l, n) => { const t = l.trimEnd(); return t.length >= n && /^`+$/.test(t); };
 // mdSpan reads the mark at s[i] and returns {nodes, end}, or null: typed.
 function mdSpan(s, i, ctx, depth) {
   const c = s[i];
@@ -53,11 +70,11 @@ function mdSpan(s, i, ctx, depth) {
   }
   if (c === "[") {
     const mid = mdFind(s, "](", i + 1, ctx);
-    const end = mid < 0 ? -1 : mdFind(s, ")", mid + 2, ctx);
+    const end = mid < 0 ? -1 : mdUrlEnd(s, mid + 2, ctx);
     if (end < 0) return null;
     const label = s.slice(i + 1, mid), url = s.slice(mid + 2, end);
-    ctx.steps -= label.length + url.length;
-    if (!label || !url || /[\s[\]]/.test(url) || label.includes("[") || label.includes("\n")) return null;
+    ctx.steps -= label.length;
+    if (!label || !url || /[[\]]/.test(url) || label.includes("[") || label.includes("\n")) return null;
     return { nodes: [label + " [" + url + "]"], end: end + 1 };
   }
   const bold = s[i + 1] === "*", mark = bold ? "**" : "*", from = i + mark.length;
@@ -137,14 +154,20 @@ function mdList(lines, i, ctx) {
 }
 function mdBlocks(lines, ctx, depth) {
   const out = [];
-  let i = 0;
+  let i = 0, failedFence = Infinity;
   while (i < lines.length) {
     const line = lines[i];
     let m, j;
+    if (ctx.steps < 0) { out.push(el("p", "", lines.slice(i).join("\n"))); break; } // budget spent: the rest as typed
     if (!line.trim()) { i++; continue; }
-    if (line.startsWith("```")) {
-      for (j = i + 1; j < lines.length && !lines[j].startsWith("```"); j++);
-      if (j < lines.length) { out.push(el("pre", "md-pre", el("code", "", lines.slice(i + 1, j).join("\n")))); i = j + 1; continue; }
+    if ((m = MD_FENCE.exec(line)) && m[1].length < failedFence) {
+      for (j = i + 1; j < lines.length && !mdCloses(lines[j], m[1].length); j++);
+      const info = m[2].trim();
+      if (j < lines.length) {
+        out.push(el("div", "md-code", info ? el("div", "md-info", info) : null, el("pre", "md-pre", el("code", "", lines.slice(i + 1, j).join("\n")))));
+        i = j + 1; continue;
+      }
+      failedFence = m[1].length; // no later line closes this length or a longer one
     }
     if ((m = MD_HEADING.exec(line))) {
       const h = el("div", "md-h", ...mdInline(m[2], ctx, 0));

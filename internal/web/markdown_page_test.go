@@ -3,6 +3,7 @@ package web
 import (
 	"bufio"
 	"encoding/json"
+	"math/rand"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -59,12 +60,14 @@ type mdPageState struct {
 	Tags []string `json:"tags"`
 	Text string   `json:"text"`
 	Link string   `json:"link"`
+	Cls  string   `json:"cls"`
 }
 
 type mdResult struct {
 	Errors []string `json:"errors"`
 	MD     struct {
 		Trees   [][]mdNode `json:"trees"`
+		Escaped []string   `json:"escaped"`
 		Hostile []struct {
 			MS, Count, Depth, Len int
 		} `json:"hostile"`
@@ -79,6 +82,12 @@ type mdResult struct {
 		Request     mdPageState `json:"request"`
 		Choices     []string    `json:"choices"`
 		ThreadTags  []string    `json:"threadTags"`
+
+		Thread                mdPageState `json:"thread"`
+		ThreadAfter           mdPageState `json:"threadAfter"`
+		StreamAfterThread     mdPageState `json:"streamAfterThread"`
+		CardAfterStreamToggle mdPageState `json:"cardAfterStreamToggle"`
+		CardWritten           mdPageState `json:"cardWritten"`
 	} `json:"mdPage"`
 }
 
@@ -395,6 +404,257 @@ func TestMarkdownScriptHasNoWayToMakeMarkupOrALink(t *testing.T) {
 		app, _ := os.ReadFile(f)
 		if regexp.MustCompile(`innerHTML|insertAdjacentHTML`).Match(app) {
 			t.Errorf("%s writes markup", f)
+		}
+	}
+}
+
+func TestMarkdownShownAsWrittenKeepsEveryNewlineAndSpace(t *testing.T) {
+	e, thread := mdSetup(t)
+	p := mdRun(t, e, nil, nil, thread).Page
+	// A body shown as written must not keep the md class, whose white-space
+	// collapses runs of blanks and newlines; plain bodies are pre-wrap.
+	for name, cls := range map[string]string{"stream": p.Written.Cls, "thread": p.ThreadAfter.Cls, "card": p.CardWritten.Cls} {
+		if strings.Contains(" "+cls+" ", " md ") {
+			t.Errorf("%s: shown as written with class %q", name, cls)
+		}
+	}
+	css, _ := os.ReadFile("static/style.css")
+	if !regexp.MustCompile(`(?m)^\.qcard \.txt, \.body \{[^}]*white-space: pre-wrap`).Match(css) {
+		t.Errorf("style.css: .body and .txt are not pre-wrap")
+	}
+}
+
+func TestMarkdownEachViewKeepsItsOwnShowAsWrittenChoice(t *testing.T) {
+	e, thread := mdSetup(t)
+	p := mdRun(t, e, nil, nil, thread).Page
+	// The stream's copy was shown as written; the thread opened after it
+	// starts formatted, and its own click does not change the stream's copy.
+	if p.Thread.Link != "Show as written" {
+		t.Errorf("the thread view followed the stream's choice: link %q", p.Thread.Link)
+	}
+	if p.ThreadAfter.Link != "Show formatted" {
+		t.Errorf("the thread's own click: %+v", p.ThreadAfter)
+	}
+	if p.StreamAfterThread.Link != "Show formatted" {
+		t.Errorf("the stream's copy changed with the thread's click: %+v", p.StreamAfterThread)
+	}
+	// The stream's copy of the question was shown as written; its card was not.
+	if p.CardAfterStreamToggle.Link != "Show as written" {
+		t.Errorf("the card followed the stream's choice: %+v", p.CardAfterStreamToggle)
+	}
+	if p.CardWritten.Link != "Show formatted" || !strings.Contains(p.CardWritten.Text, "## Ask\n- one\n- two") {
+		t.Errorf("the card's own click: %+v", p.CardWritten)
+	}
+}
+
+// drawn is the text of the nodes as read: an item keeps its typed number
+// (the value attribute), an info string, a link's brackets and all.
+func (n mdNode) drawn() string {
+	if n.Tag == "" {
+		return n.T
+	}
+	s := ""
+	if n.Tag == "li" && n.Value != "" {
+		s += n.Value + "."
+	}
+	for _, k := range n.Kids {
+		s += k.drawn()
+	}
+	return s
+}
+
+func TestMarkdownFencesAreClosedOnlyByTheirOwnLine(t *testing.T) {
+	e, thread := mdSetup(t)
+	got := mdRun(t, e, []string{
+		"```js\nfoo\n```x\nbar\n```",
+		"````\n```\n````",
+		"```\ncode\n```   \nafter",
+		"```py\nnever closed",
+		"``` a`b\nnot a fence\n```",
+		"```\nshort\n``\n```",
+	}, nil, thread)
+	tr := got.MD.Trees
+	pre := mdAll(tr[0]).find("pre")
+	if len(pre) != 1 || pre[0].text() != "foo\n```x\nbar" {
+		t.Errorf("a code line starting with three backticks ended the fence: %+v", tr[0])
+	}
+	if !strings.Contains(mdAll(tr[0]).drawn(), "js") || len(mdAll(tr[0]).find("div")) == 0 {
+		t.Errorf("the info string was not shown: %q", mdAll(tr[0]).drawn())
+	}
+	infos := 0
+	for _, d := range mdAll(tr[0]).find("div") {
+		if strings.Contains(d.Cls, "md-info") && d.text() == "js" {
+			infos++
+		}
+	}
+	if infos != 1 {
+		t.Errorf("want the info string in one md-info element: %+v", tr[0])
+	}
+	if pre := mdAll(tr[1]).find("pre"); len(pre) != 1 || pre[0].text() != "```" {
+		t.Errorf("a four-backtick fence holds a three-backtick line: %+v", tr[1])
+	}
+	if pre := mdAll(tr[2]).find("pre"); len(pre) != 1 || pre[0].text() != "code" || !strings.Contains(mdAll(tr[2]).text(), "after") {
+		t.Errorf("trailing blanks on a closing fence: %+v", tr[2])
+	}
+	if len(mdAll(tr[3]).find("pre")) != 0 || mdAll(tr[3]).text() != "```py\nnever closed" {
+		t.Errorf("an unclosed fence shows as typed: %q", mdAll(tr[3]).text())
+	}
+	if len(mdAll(tr[4]).find("pre")) != 0 || !strings.Contains(mdAll(tr[4]).text(), "not a fence") {
+		t.Errorf("an opening line with a backtick in its info is not a fence: %+v", tr[4])
+	}
+	if pre := mdAll(tr[5]).find("pre"); len(pre) != 1 || pre[0].text() != "short\n``" {
+		t.Errorf("a shorter run does not close: %+v", tr[5])
+	}
+}
+
+func TestMarkdownLinkUrlKeepsBalancedParenthesesOrShowsAsTyped(t *testing.T) {
+	e, thread := mdSetup(t)
+	got := mdRun(t, e, []string{
+		"[manual](https://example.com/a_(b)) rest",
+		"[m](http://x/(a) tail",
+		"[m](http://x/a)) tail",
+		"[m](http://x/((a)(b))) t",
+	}, nil, thread)
+	want := []string{
+		"manual [https://example.com/a_(b)] rest",
+		"[m](http://x/(a) tail",
+		"m [http://x/a]) tail",
+		"m [http://x/((a)(b))] t",
+	}
+	for i, w := range want {
+		if g := mdAll(got.MD.Trees[i]).text(); g != w {
+			t.Errorf("input %d: drawn %q, want %q", i, g, w)
+		}
+	}
+}
+
+func TestMarkdownOnceTheBudgetIsSpentTheRestShowsAsTyped(t *testing.T) {
+	e, thread := mdSetup(t)
+	in := strings.Repeat("[", 16*1024) + "\n\n# Heading\n\n- item\n\n```\ncode\n```"
+	got := mdRun(t, e, []string{in}, nil, thread)
+	tr := mdAll(got.MD.Trees[0])
+	for _, tag := range []string{"pre", "ul", "li"} {
+		if len(tr.find(tag)) != 0 {
+			t.Errorf("a %s was drawn after the budget was spent", tag)
+		}
+	}
+	for _, n := range got.MD.Trees[0] {
+		if n.Role == "heading" {
+			t.Errorf("a heading was drawn after the budget was spent")
+		}
+	}
+	if !strings.HasSuffix(tr.text(), "\n# Heading\n\n- item\n\n```\ncode\n```") {
+		t.Errorf("the rest is not shown as typed: %q", tr.text()[len(tr.text())-60:])
+	}
+}
+
+// The marks the renderer may take from the text. Everything else a sender
+// typed, which is not blank, must be drawn, in order:
+//   - '#' (heading level) and '>' (quote), '|' and the separator row's '-'
+//     and ':' (table), '-' '*' (bullet, rule, bold, italic), '`' (fences and
+//     inline code), '[' ']' '(' ')' (a link is drawn as label [url], so
+//     these two kinds of bracket are the only ones it may change), '.' only
+//     with a number, which is kept by the value attribute.
+const mdMarks = "#>|-:*`[]()"
+
+// mdLost reports the first non-blank character of escaped that is not a mark
+// and is not found in order in drawn, or "".
+func mdLost(escaped, drawn string) string {
+	blank := func(r rune) bool { return r == ' ' || r == '\n' || r == '\t' }
+	var e, d []rune
+	for _, r := range escaped {
+		if !blank(r) {
+			e = append(e, r)
+		}
+	}
+	for _, r := range drawn {
+		if !blank(r) {
+			d = append(d, r)
+		}
+	}
+	p := 0
+	for i, c := range e {
+		for p < len(d) && d[p] != c && strings.ContainsRune("[]", d[p]) {
+			p++ // a bracket the link drawing added
+		}
+		if p < len(d) && d[p] == c {
+			p++
+			continue
+		}
+		if strings.ContainsRune(mdMarks, c) {
+			continue
+		}
+		return string(e[max(0, i-8):min(len(e), i+8)])
+	}
+	return ""
+}
+
+func mdGenerated(n int) []string {
+	rng := rand.New(rand.NewSource(7))
+	pieces := []string{"word", "two words", "x_y", "a.b", "3", "12.", "1. ", "- ", "* ", "# ", "###### ", "> ", ">> ", "|", " | ", "|---|", "---", "-", "**", "*", "`", "``", "```", "```go", "````", "[a](http://x/y)", "[b](http://x/(c))", "[", "](", ")", "(", "<b>", "</i>", "&amp;", "\\", "~", "_u_", "\n", "\n", "\n\n", "  ", "\t", "é", "日本", "\u202e", "\x1b"}
+	out := make([]string, n)
+	for i := range out {
+		var b strings.Builder
+		for k := 0; k < 3+rng.Intn(40); k++ {
+			b.WriteString(pieces[rng.Intn(len(pieces))])
+			if rng.Intn(3) == 0 {
+				b.WriteByte(' ')
+			}
+		}
+		out[i] = b.String()
+	}
+	return out
+}
+
+func TestMarkdownNeverLosesACharacterTheSenderTypedThatIsNotAMark(t *testing.T) {
+	e, thread := mdSetup(t)
+	inputs := []string{
+		"# Title\n\n1. one\n2. two\n10. ten\n- a\n  - b\n  3. c",
+		"```js\nfoo\n```x\nbar\n```",
+		"| a | b |\n|:-:|---|\n| 1 | 2 |\n| 3 | 4 | 5 |",
+		"[manual](https://example.com/a_(b)) and [x](y z) and ![i](u)",
+		"**bold *nested* more** and *it* and `co*de` and **unclosed",
+		"> q1\n>> q2\n> back\n\ntext --- text\n----",
+		"a  b   c\n  indented\n\ttabbed",
+		"2 * 3 * 4 and a_b_c and 5 > 3 and x|y and 1.5 and 3.",
+	}
+	inputs = append(inputs, mdGenerated(400)...)
+	got := mdRun(t, e, inputs, nil, thread)
+	bad := 0
+	for i, in := range inputs {
+		drawn := mdAll(got.MD.Trees[i]).drawn()
+		if lost := mdLost(got.MD.Escaped[i], drawn); lost != "" {
+			bad++
+			if bad <= 8 {
+				t.Errorf("input %q\n  drawn %q\n  lost near %q", in, drawn, lost)
+			}
+		}
+	}
+	if bad > 8 {
+		t.Errorf("%d inputs lost characters in all", bad)
+	}
+}
+
+// The marks the property test lets the renderer drop are dropped only where
+// they are marks: one line of words with the same punctuation in the middle
+// of it (no emphasis pair, no line start) is drawn exactly as typed.
+func TestMarkdownDrawsPunctuationInsideAPlainLineExactlyAsTyped(t *testing.T) {
+	e, thread := mdSetup(t)
+	rng := rand.New(rand.NewSource(11))
+	pieces := []string{"word", "(b)", "[y]", "p|q", "m:", "5", ">", "3", "-", "#", "a.b", "1.", "x_y", "(", ")", "]", "[", "|", ":", "--", "->", "=>", "&amp;", "<i>", "\\", "~", "é"}
+	var inputs []string
+	for i := 0; i < 300; i++ {
+		parts := []string{"start"}
+		for k := 0; k < 2+rng.Intn(12); k++ {
+			parts = append(parts, pieces[rng.Intn(len(pieces))])
+		}
+		inputs = append(inputs, strings.Join(parts, " "))
+	}
+	got := mdRun(t, e, inputs, nil, thread)
+	for i, in := range inputs {
+		if g, w := strings.ReplaceAll(mdAll(got.MD.Trees[i]).drawn(), " ", ""), strings.ReplaceAll(in, " ", ""); g != w {
+			t.Errorf("input %q drawn as %q", in, mdAll(got.MD.Trees[i]).drawn())
+			return
 		}
 	}
 }

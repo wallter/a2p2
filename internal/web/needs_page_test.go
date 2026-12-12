@@ -26,6 +26,12 @@ type needsSpec struct {
 	FailID   string `json:"failId,omitempty"`
 	Pause    bool   `json:"pause,omitempty"`
 	Keys     string `json:"keys,omitempty"`
+	// FailSend: the held reply is refused by the daemon. ReleaseOnPause: it
+	// ends while the press waits at its first report. Retry: the retry
+	// button of the first message left with one is pressed.
+	FailSend       bool `json:"failSend,omitempty"`
+	ReleaseOnPause bool `json:"releaseOnPause,omitempty"`
+	Retry          bool `json:"retry,omitempty"`
 }
 
 type needsResult struct {
@@ -47,6 +53,17 @@ type needsResult struct {
 			Height string     `json:"height"`
 			After  []string   `json:"after"`
 		} `json:"keys"`
+		OutcomeAtEnd string   `json:"outcomeAtEnd"`
+		RetryRows    []string `json:"retryRows"`
+		AfterRefresh struct {
+			Outcome string   `json:"outcome"`
+			Retries []string `json:"retries"`
+		} `json:"afterRefresh"`
+		Retried struct {
+			Acks    []struct{ ID, Version string } `json:"acks"`
+			Rows    int                            `json:"rows"`
+			Outcome string                         `json:"outcome"`
+		} `json:"retried"`
 		AcksBeforeRelese int `json:"acksBeforeRelease"`
 		After            struct {
 			Cards    []string `json:"cards"`
@@ -228,20 +245,74 @@ func TestMarkAllHandledLeavesAMessageWhoseReplyIsInProgress(t *testing.T) {
 	}
 }
 
-func TestMarkAllHandledOneFailureDoesNotStopTheRest(t *testing.T) {
+func TestMarkAllHandledOneFailureNamesTheMessageKeepsItAfterARefreshAndCanBeRetried(t *testing.T) {
 	e, _ := needsEnv(t)
 	qs := e.questions(t)
-	got := needsRun(t, e, needsSpec{FailID: qs[1].ID}, nil)
-	// The report of the middle one is refused by the daemon; the report
-	// of the other two is still made.
+	got := needsRun(t, e, needsSpec{FailID: qs[1].ID, Retry: true}, nil)
+	// The report of the middle one is refused by the daemon (after its text
+	// was confirmed seen, so it has left the list); the other two are still
+	// reported.
 	if len(got.Needs.Acks) != 3 {
 		t.Errorf("tried %v, want all three", got.acked())
 	}
-	if o := got.Needs.After.Outcome; !strings.Contains(o, "2 of 3 marked handled") || !strings.Contains(o, "1 failed") {
-		t.Errorf("the outcome line does not show the failure: %q", o)
+	n := got.Needs
+	for _, o := range []string{n.OutcomeAtEnd, n.AfterRefresh.Outcome} {
+		if !strings.Contains(o, "2 of 3 marked handled") || !strings.Contains(o, `Not handled: alice@`) || !strings.Contains(o, `"second question"`) {
+			t.Errorf("the outcome line does not say which message failed: %q", o)
+		}
+	}
+	if len(n.RetryRows) != 1 || len(n.AfterRefresh.Retries) != 1 || !strings.Contains(n.AfterRefresh.Retries[0], "second question") || !strings.Contains(n.AfterRefresh.Retries[0], "Retry") {
+		t.Errorf("the failed message is not offered again, or not after a refresh: %q, %q", n.RetryRows, n.AfterRefresh.Retries)
+	}
+	if len(n.Retried.Acks) != 1 || n.Retried.Acks[0].ID != qs[1].ID || n.Retried.Acks[0].Version != qs[1].Version || n.Retried.Rows != 0 {
+		t.Errorf("the retry: %+v, want one report of %s at %s and no row left", n.Retried, qs[1].ID, qs[1].Version)
 	}
 	if st := e.state(t); len(st.Requests) != 1 {
 		t.Errorf("requests %+v", st.Requests)
+	}
+}
+
+func TestMarkAllHandledOnAPausedBatchLeavesAnEditedQuestionAndALateOne(t *testing.T) {
+	e, alice := needsEnv(t)
+	qs := e.questions(t)
+	got := needsRun(t, e, needsSpec{Pause: true}, func() {
+		if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: "team", Text: "second question, edited", Replaces: qs[1].ID}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: "team", Text: "late question", To: []string{e.s.HumanID()}}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	left := map[string]bool{}
+	for _, q := range e.questions(t) {
+		left[q.Text] = true
+	}
+	if !left["late question"] || !left["second question, edited"] || left["first question"] || left["third question"] {
+		t.Errorf("the daemon still lists %v: want the late and the edited one, and not the other two", left)
+	}
+	for _, a := range got.Needs.Acks {
+		if a.ID == qs[1].ID && a.Version == qs[1].Version {
+			// A report of the old version is sent only to be refused; the edited text must not count as handled.
+			t.Logf("the page sent the old version's report; the daemon refuses it")
+		}
+	}
+	if o := got.Needs.After.Outcome; !strings.Contains(o, "second question") && !strings.Contains(o, "changed") {
+		t.Errorf("the outcome line does not mention the edited question: %q", o)
+	}
+}
+
+func TestMarkAllHandledLeavesACardWhoseReplyFailsBeforeItsTurn(t *testing.T) {
+	e, _ := needsEnv(t)
+	got := needsRun(t, e, needsSpec{Replying: "third question", Pause: true, ReleaseOnPause: true, FailSend: true}, nil)
+	if len(got.Needs.Acks) != 2 {
+		t.Errorf("handled %v, want the first two; the third had a reply under way at the press", got.acked())
+	}
+	left := e.questions(t)
+	if len(left) != 1 || left[0].Text != "third question" {
+		t.Errorf("the daemon lists %+v, want only the third, whose reply failed and which was not marked handled", left)
+	}
+	if o := got.Needs.After.Outcome; !strings.Contains(o, "reply is being sent") {
+		t.Errorf("the outcome line: %q", o)
 	}
 }
 

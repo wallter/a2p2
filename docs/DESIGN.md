@@ -1312,8 +1312,10 @@ the handled report with the version drawn), one after another. It handles
 only the messages, at the versions, drawn when it was pressed: a message
 that arrives or changes afterwards stays, one whose reply is being sent is
 left alone, and so is one with a draft reply typed in its card, which the
-outcome line says. A failure is shown as a single one is, and the others are
-still handled. It never decides a request and never touches an alert. The
+outcome line says. The busy and draft state is taken at the press and looked
+at again before each card. A failure is shown as a single one is, named in the
+outcome line by who and first words, with a retry of its report when it has
+already left the list; the others are still handled. It never decides a request and never touches an alert. The
 reply box of each message is a text area that grows with its text (to a
 limit set in the page's style, then scrolls); as in the message box, Enter
 sends, Shift+Enter breaks the line and Enter during an input method's
@@ -1559,11 +1561,14 @@ line), lists with one level of nesting, quotes, fenced and inline code,
 bold, italic, rules and simple pipe tables, all built as elements with
 `textContent`, never markup. HTML shows as typed; `[label](url)` shows the
 label and the whole url in brackets, never a link; no image is loaded;
-anything malformed or unclosed shows as typed. Quotes nest to 4 and inline
+anything malformed or unclosed shows as typed (a fence is closed only by a
+line of at least as many backticks and blanks, and shows its info string; a
+link url keeps balanced parentheses). Quotes nest to 4 and inline
 marks to 2, and one budget of 8 scan steps per character (and a floor)
-bounds the work, after which the rest shows as typed. A "Show as written"
+bounds the work, after which the rest of the text shows as typed. A "Show as written"
 link in each message's meta line (in the first line of a card) shows the
-escaped text unchanged; replying uses the raw text. Requests, file terms,
+escaped text unchanged, as plain pre-wrapped text, the choice kept per view
+(stream, thread, card); replying uses the raw text. Requests, file terms,
 alerts and choices stay literal text, and the CLI and MCP output do not
 change. The stream keeps what it drew for a message at its version, so a
 redraw does not render it again. A message that asks the person (choices, or addressed

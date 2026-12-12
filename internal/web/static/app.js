@@ -3,7 +3,7 @@
 const $ = (id) => document.getElementById(id);
 // onscreen: key -> version of every entry as
 // rendered; only that is ever confirmed. qShown: the same for question cards.
-const S = { st: null, unread: [], questions: [], qKeys: new Set(), waiting: 0, alerts: [], requests: [], room: null, msgs: [], older: [], notes: [], more: true, reply: null, sigs: {}, toSig: "", gen: 0, shown: null, toRoom: null, outcome: "", risky: new Set(), onscreen: new Map(), qShown: new Map(), qDrawn: new Map(), raw: new Set(), bodies: new Map(), notesShown: new Map(), boundary: "", toChosen: "" };
+const S = { st: null, unread: [], questions: [], qKeys: new Set(), waiting: 0, alerts: [], requests: [], room: null, msgs: [], older: [], notes: [], more: true, reply: null, sigs: {}, toSig: "", gen: 0, shown: null, toRoom: null, outcome: "", risky: new Set(), onscreen: new Map(), qShown: new Map(), qDrawn: new Map(), raw: new Set(), bodies: new Map(), retries: [], notesShown: new Map(), boundary: "", toChosen: "" };
 // Sign-in (PROTOCOL 7). The address a2p2 ui opens carries a one-time code
 // (#c=...), which works once and for 30 seconds; the page trades it for a
 // session, kept in this tab only. run is a random value the daemon keeps
@@ -522,14 +522,16 @@ function renderNeeds() {
   const alerts = S.alerts.filter((a) => a.kind === "fork" || a.kind === "missing");
   const sig = JSON.stringify([
     S.requests, alerts.map((a) => [a.id, roomLabel(a.room), a.text, a.since]),
-    qs.map((m) => [m.key, m.version, roomLabel(m.room)]), S.outcome, [...S.risky],
+    qs.map((m) => [m.key, m.version, roomLabel(m.room)]), S.outcome, [...S.risky], S.retries.map((r) => [r.m.key, r.m.version, r.message]),
   ]);
-  $("needs").hidden = !(qs.length || alerts.length || S.requests.length || S.outcome);
+  $("needs").hidden = !(qs.length || alerts.length || S.requests.length || S.outcome || S.retries.length);
   if (sig === S.sigs.n) return;
   S.sigs.n = sig;
   const count = qs.length + alerts.length + S.requests.length;
   $("needs-title").textContent = count ? "Needs you (" + count + ")" : "Update";
   if ($("outcome").textContent !== S.outcome) $("outcome").textContent = S.outcome;
+  $("retries").replaceChildren(...S.retries.map((r) => el("div", "warnline", "Not marked handled: " + questionName(r.m) + ": " + r.message + " ",
+    btn("Retry marking handled", "", () => retryAck(r)))));
   const rq = $("requests");
   rq.replaceChildren();
   for (const r of S.requests) {
@@ -592,7 +594,7 @@ function renderNeeds() {
         ? showQuestionError(m, error, HIDDEN_CHOICE) : answer(c)));
     }
     row.append(input, btn("Send reply", "", () => answer(input.value)), btn("Mark handled without replying", "link", () => dismissQuestion(m, error)));
-    const md = messageBody(m, m.text || "", "txt md");
+    const md = messageBody(m, m.text || "", "txt", "card");
     const card = el("div", "qcard ask", el("div", "sub", ...askedBy(m), " ", md.link), el("div", "sub", ASK_NOTE),
       md.body, row, error);
     card.md = md;
@@ -653,12 +655,22 @@ async function confirmSeen(entries) {
 }
 // A question is confirmed only for the version the card showed.
 const questionOnScreen = (m) => S.qShown.get(m.key) === m.version;
+// reportHandled is the one place the page reports a question handled: the
+// version drawn, so the daemon refuses it if the text changed since.
+async function reportHandled(m) {
+  await api("/api/ack", { id: m.id, version: m.version });
+}
 async function finishQuestion(m) {
   if (!questionOnScreen(m)) throw new Error("the question changed; read the new version first");
   const ok = await confirmSeen([m]); // handling may be reported only for text confirmed seen
   if (!ok.has(m.key)) throw new Error("could not confirm the question as read; it stays listed");
   // version: the text the card drew; the daemon refuses if it changed since
-  await api("/api/ack", { id: m.id, version: m.version });
+  try {
+    await reportHandled(m);
+  } catch (e) {
+    e.afterSeen = true; // the question has left the list: a retry is offered (S.retries)
+    throw e;
+  }
   S.sigs.n = "";
   refresh(true);
 }
@@ -675,41 +687,80 @@ async function sendAnswer(m, text, error) {
     sent = true;
     await finishQuestion(m);
   } catch (e) {
-    showQuestionError(m, error, (sent ? "Reply sent. Could not mark the question handled. " : "Could not send the reply. ") + e.message);
+    const message = (sent ? "Reply sent. Could not mark the question handled. " : "Could not send the reply. ") + e.message;
+    if (e.afterSeen) noteRetry(m, message);
+    showQuestionError(m, error, message);
   } finally { answering.delete(m.key); }
 }
 async function dismissQuestion(m, error) {
   if (answering.has(m.key)) return;
   answering.add(m.key);
-  try { await finishQuestion(m); } catch (e) { showQuestionError(m, error, e.message); } finally { answering.delete(m.key); }
+  try { await finishQuestion(m); } catch (e) {
+    if (e.afterSeen) noteRetry(m, e.message);
+    showQuestionError(m, error, e.message);
+  } finally { answering.delete(m.key); }
+}
+// questionName is a message as the outcome line names it: who wrote it and
+// its first words, escaped.
+function questionName(m) {
+  const cs = Array.from(m.text || "");
+  return escapeDisplay(m.from) + ' "' + escapeDisplay(cs.slice(0, 40).join("")) + (cs.length > 40 ? "..." : "") + '"';
+}
+// S.retries holds the messages whose handled report failed after the
+// message was confirmed seen: it has left the list, so the card cannot
+// offer the report again. Each is drawn with a retry of the same versioned
+// acknowledgement.
+function noteRetry(m, message) {
+  const r = S.retries.find((x) => x.m.key === m.key && x.m.version === m.version);
+  if (r) r.message = message; else S.retries.push({ m, message });
+}
+const retrying = new Set();
+async function retryAck(r) {
+  if (retrying.has(r)) return;
+  retrying.add(r);
+  try {
+    await reportHandled(r.m);
+    S.retries = S.retries.filter((x) => x !== r);
+    S.outcome = "Marked handled: " + questionName(r.m) + ".";
+  } catch (e) {
+    r.message = e.message;
+    S.outcome = "Still could not mark " + questionName(r.m) + " handled: " + e.message;
+  } finally { retrying.delete(r); }
+  S.sigs.n = "";
+  refresh(true);
 }
 // dismissAll handles, as the single button does, the questions drawn at the
 // press and no other: not one that arrives or changes afterwards, not one
 // whose reply is under way, and not one with a draft typed in its card.
-// Requests and alerts are not touched. Each failure is shown as a single
-// one is, and the others are still handled.
+// Those two are taken at the press and looked at again before each card,
+// since an earlier card can take long. Requests and alerts are not touched.
+// Each failure is named in the outcome line (who, first words) and shown as
+// a single one is, and the others are still handled.
 async function dismissAll() {
   const drawn = [];
   for (const card of $("questions").children) {
     const m = S.qDrawn.get(card.dataset.key);
-    if (m && m.version === card.dataset.version) drawn.push({ m, card });
+    if (!m || m.version !== card.dataset.version) continue;
+    const draft = () => { const t = card.querySelector("textarea"); return !!t && !!t.value.trim(); };
+    drawn.push({ m, card, draft, held: answering.has(m.key) ? "reply" : draft() ? "draft" : "" });
   }
-  let handled = 0, drafts = 0, busyOnes = 0, failed = 0, firstError = "";
-  for (const { m, card } of drawn) {
-    const input = card.querySelector("textarea");
-    if (input && input.value.trim()) { drafts++; continue; }
-    if (answering.has(m.key)) { busyOnes++; continue; }
+  const left = { reply: 0, draft: 0, changed: 0 }, failures = [];
+  let handled = 0;
+  for (const { m, card, draft, held } of drawn) {
+    const why = held || (answering.has(m.key) ? "reply" : draft() ? "draft" : !questionOnScreen(m) ? "changed" : "");
+    if (why) { left[why]++; continue; }
     answering.add(m.key);
     try { await finishQuestion(m); handled++; } catch (e) {
-      failed++;
-      firstError = firstError || e.message;
+      failures.push({ m, message: e.message });
+      if (e.afterSeen) noteRetry(m, e.message);
       showQuestionError(m, card.querySelector("div.question-error"), e.message);
     } finally { answering.delete(m.key); }
   }
   const parts = [handled + " of " + drawn.length + " marked handled."];
-  if (failed) parts.push(failed + " failed (" + firstError + "), shown on the message.");
-  if (drafts) parts.push(drafts + " left because a draft reply is typed in " + (drafts === 1 ? "it" : "them") + ".");
-  if (busyOnes) parts.push(busyOnes + " left because a reply is being sent.");
+  for (const f of failures) parts.push("Not handled: " + questionName(f.m) + ": " + f.message + (S.retries.some((r) => r.m.key === f.m.key && r.m.version === f.m.version) ? " (retry below)." : " (shown on the message)."));
+  if (left.draft) parts.push(left.draft + " left because a draft reply is typed in " + (left.draft === 1 ? "it" : "them") + ".");
+  if (left.reply) parts.push(left.reply + " left because a reply is being sent.");
+  if (left.changed) parts.push(left.changed + " left because it changed after the press.");
   S.outcome = parts.join(" ");
   S.sigs.n = "";
   refresh(true);
@@ -841,19 +892,22 @@ async function download(m, f, redraw) {
 }
 
 // messageBody draws a message's text: the escaped text (escapeText) shown as
-// markdown (markdown.js), or as written when the person chose that for this
-// message (S.raw, by key; it is a display choice, nothing is sent or
-// confirmed by it). The reply and the daemon always use the raw text. It
+// markdown (markdown.js), or as written (plain, pre-wrap) when the person
+// chose that. The choice is kept per view (S.raw holds "view:key": the
+// stream, a thread and a question card redraw on their own, so each link
+// says what its own click does); it is a display choice, nothing is sent or
+// confirmed by it. The reply and the daemon always use the raw text. It
 // returns the body element and the link that toggles it in place.
-function messageBody(m, text, cls) {
-  const escaped = escapeText(text);
+function messageBody(m, text, cls, view) {
+  const escaped = escapeText(text), id = view + ":" + m.key;
   const body = el("div", cls);
   const link = btn("Show as written", "link", () => {
-    if (S.raw.has(m.key)) S.raw.delete(m.key); else S.raw.add(m.key);
+    if (S.raw.has(id)) S.raw.delete(id); else S.raw.add(id);
     draw();
   });
   const draw = () => {
-    const raw = S.raw.has(m.key);
+    const raw = S.raw.has(id);
+    body.className = raw ? cls : cls + " md";
     body.replaceChildren(...(raw ? [escaped] : renderMarkdown(escaped)));
     link.textContent = raw ? "Show formatted" : "Show as written";
   };
@@ -878,8 +932,8 @@ function renderStream(force) {
   const drawn = new Map();
   for (const m of list) {
     const meta = entryMeta(m);
-    const k = m.key + "@" + m.version + (S.raw.has(m.key) ? "w" : "f");
-    const b = S.bodies.get(k) || messageBody(m, m.text, "body md");
+    const k = m.key + "@" + m.version;
+    const b = S.bodies.get(k) || messageBody(m, m.text, "body", "stream");
     drawn.set(k, b);
     meta.append(el("span", "actions", btn("Reply", "link", () => setReply(m)), btn("Thread", "link", () => openThread(m.thread || m.id)),
       btn("Trace", "link", () => openTrace(m.id)), b.link));
@@ -976,7 +1030,7 @@ async function openThread(id) {
     const t = await api("/api/thread?id=" + encodeURIComponent(id));
     const kids = [el("h2", "", "Thread " + fp(id))];
     for (const m of t.entries || []) {
-      const meta = entryMeta(m), b = messageBody(m, m.text || m.kind, "body md");
+      const meta = entryMeta(m), b = messageBody(m, m.text || m.kind, "body", "thread");
       meta.append(el("span", "actions", b.link));
       kids.push(el("div", "thr", meta, b.body, filesOf(m, () => openThread(id))));
     }

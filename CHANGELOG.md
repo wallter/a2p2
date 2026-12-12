@@ -19,7 +19,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   clickable, no image loads), and anything malformed shows as typed. Each
   message has a "Show as written" link for the exact escaped text.
   Requests, file terms, alerts and choices stay literal. The CLI and MCP
-  output do not change.
+  output do not change. A code line that starts with three backticks no
+  longer ends a fence (only a line of at least as many backticks does), an
+  info string is shown, a link url keeps balanced parentheses, and once the
+  renderer's work budget is spent the rest shows as typed. "Show as written"
+  is plain pre-wrapped text and is kept per view.
 - **The reply box in the "Needs you" cards takes several lines.** It is a
   text area, as the message box is: Enter sends, Shift+Enter starts a new
   line, Enter that confirms an input method's composition does neither, and
@@ -33,6 +37,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   that arrives or changes afterwards, one whose reply is being sent and one
   with a draft typed in its card (the outcome line says so), and never
   decides a request. A sentence under the heading says what the list is.
+  A failure is named in the outcome line (who and the first words) and a
+  retry of the report is offered when the message has already left the list.
 - **`send` and `reply` say when they put an item on the person's list.** A
   result addressed to this machine's person now ends its note with "It stays
   on your person's Needs you list until they reply, mark it handled, or you
