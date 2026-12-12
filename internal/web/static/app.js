@@ -3,7 +3,7 @@
 const $ = (id) => document.getElementById(id);
 // onscreen: key -> version of every entry as
 // rendered; only that is ever confirmed. qShown: the same for question cards.
-const S = { st: null, unread: [], questions: [], qKeys: new Set(), waiting: 0, alerts: [], requests: [], room: null, msgs: [], older: [], notes: [], more: true, reply: null, sigs: {}, toSig: "", gen: 0, shown: null, toRoom: null, outcome: "", risky: new Set(), onscreen: new Map(), qShown: new Map(), notesShown: new Map(), boundary: "", toChosen: "" };
+const S = { st: null, unread: [], questions: [], qKeys: new Set(), waiting: 0, alerts: [], requests: [], room: null, msgs: [], older: [], notes: [], more: true, reply: null, sigs: {}, toSig: "", gen: 0, shown: null, toRoom: null, outcome: "", risky: new Set(), onscreen: new Map(), qShown: new Map(), qDrawn: new Map(), notesShown: new Map(), boundary: "", toChosen: "" };
 // Sign-in (PROTOCOL 7). The address a2p2 ui opens carries a one-time code
 // (#c=...), which works once and for 30 seconds; the page trades it for a
 // session, kept in this tab only. run is a random value the daemon keeps
@@ -554,12 +554,16 @@ function renderNeeds() {
   al.replaceChildren();
   for (const a of alerts) al.append(el("div", "warnline", a.kind + " in ", ...roomNode(a.room), ": " + escapeDisplay(a.text) + (a.since ? " (since " + fmt(a.since) + ")" : "")));
   $("questions-title").hidden = !qs.length;
+  $("questions-note").hidden = !qs.length;
+  $("mark-all").hidden = qs.length < 2;
   const box = $("questions");
   // Keep a draft and its focused control when unrelated alerts or mail arrive.
   const existing = new Map(Array.from(box.children, (card) => [card.dataset.key, card]));
   S.qShown = new Map();
+  S.qDrawn = new Map();
   for (const m of qs) {
     S.qShown.set(m.key, m.version);
+    S.qDrawn.set(m.key, m);
     const prev = existing.get(m.key);
     existing.delete(m.key);
     if (prev && prev.dataset.version === m.version) {
@@ -672,6 +676,38 @@ async function dismissQuestion(m, error) {
   answering.add(m.key);
   try { await finishQuestion(m); } catch (e) { showQuestionError(m, error, e.message); } finally { answering.delete(m.key); }
 }
+// dismissAll handles, as the single button does, the questions drawn at the
+// press and no other: not one that arrives or changes afterwards, not one
+// whose reply is under way, and not one with a draft typed in its card.
+// Requests and alerts are not touched. Each failure is shown as a single
+// one is, and the others are still handled.
+async function dismissAll() {
+  const drawn = [];
+  for (const card of $("questions").children) {
+    const m = S.qDrawn.get(card.dataset.key);
+    if (m && m.version === card.dataset.version) drawn.push({ m, card });
+  }
+  let handled = 0, drafts = 0, busyOnes = 0, failed = 0, firstError = "";
+  for (const { m, card } of drawn) {
+    const input = card.querySelector("input");
+    if (input && input.value.trim()) { drafts++; continue; }
+    if (answering.has(m.key)) { busyOnes++; continue; }
+    answering.add(m.key);
+    try { await finishQuestion(m); handled++; } catch (e) {
+      failed++;
+      firstError = firstError || e.message;
+      showQuestionError(m, card.querySelector("div.question-error"), e.message);
+    } finally { answering.delete(m.key); }
+  }
+  const parts = [handled + " of " + drawn.length + " marked handled."];
+  if (failed) parts.push(failed + " failed (" + firstError + "), shown on the message.");
+  if (drafts) parts.push(drafts + " left because a draft reply is typed in " + (drafts === 1 ? "it" : "them") + ".");
+  if (busyOnes) parts.push(busyOnes + " left because a reply is being sent.");
+  S.outcome = parts.join(" ");
+  S.sigs.n = "";
+  refresh(true);
+}
+$("mark-all").addEventListener("click", dismissAll);
 function showQuestionError(m, error, message) {
   // A partial success may remove the card on the next poll.
   if (error.isConnected && S.questions.some((q) => q.key === m.key && q.version === m.version)) error.textContent = message;

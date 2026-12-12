@@ -1332,7 +1332,7 @@ unread for it (while among this machine's newest 10000 messages)."
 when the daemon's `not_registered` names any, and after that "This
 machine has had no direct contact for over 60 minutes with: ", up to three
 machines with their last time and ". Perhaps asleep or offline, so an answer
-may take long; the message is saved and waits." when its `quiet` names any), `reply`
+may take long; the message is saved and waits." when its `quiet` names any); when a `send` or `reply` result's `to` holds this machine's person (`human@` and the start, at least 8 hex, of this machine's key; not another machine's person, not a room-wide post, not `replaces`, not `ask_human`), the note's last sentence is "It stays on your person's Needs you list until they reply, mark it handled, or you withdraw it.", `reply`
 also `handled_report`, `ask_human` also `answer_from`, the person's id
 by this machine's full key (`human@<full key>`), which does not change
 when machines join or leave. The answer is the reply whose `parent` is

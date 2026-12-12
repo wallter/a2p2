@@ -10,6 +10,20 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- **The page's "Needs you" list can be cleared in one press.** Messages
+  addressed to the person stayed until each was marked handled one by one.
+  With two or more under "Messages that ask you (not requests)", a button
+  "Mark all handled without replying" handles exactly the messages drawn when
+  it is pressed, the way the single button does. It leaves alone a message
+  that arrives or changes afterwards, one whose reply is being sent and one
+  with a draft typed in its card (the outcome line says so), and never
+  decides a request. A sentence under the heading says what the list is.
+- **`send` and `reply` say when they put an item on the person's list.** A
+  result addressed to this machine's person now ends its note with "It stays
+  on your person's Needs you list until they reply, mark it handled, or you
+  withdraw it." Room-wide posts, `ask_human` and another machine's person
+  are unchanged.
+
 - **`send` says when an addressee's machine has gone quiet.** A message to
   an agent on a machine that is asleep or offline was accepted with the
   same words as any other, so an agent could wait for an answer that was

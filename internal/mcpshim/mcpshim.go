@@ -622,6 +622,31 @@ func sentOf(m localapi.SendResp, local string) sent {
 	return s
 }
 
+// needsYouNote is said of a send or reply addressed to this machine's
+// person: the message does not go away until the person acts or the sender
+// withdraws it (the page's "Needs you" list).
+const needsYouNote = "It stays on your person's Needs you list until they reply, mark it handled, or you withdraw it."
+
+// minMachinePrefix is the fewest characters of a machine key an addressee
+// may show and still be taken as this machine (the shortest id results show).
+const minMachinePrefix = 8
+
+// addressesThisPerson reports whether to holds the person of the machine
+// whose key is self: the exact label human at the machine, by the start of
+// its key or in full. A person of another machine, an agent labelled "Human" and an
+// unknown self are not.
+func addressesThisPerson(to []string, self string) bool {
+	if self == "" {
+		return false
+	}
+	for _, a := range to {
+		if l, m, ok := strings.Cut(a, "@"); ok && l == node.HumanLabel && len(m) >= minMachinePrefix && strings.HasPrefix(self, m) {
+			return true
+		}
+	}
+	return false
+}
+
 // noteHeld names addressees on this machine that have not registered yet
 // (D73): the message waits for each, and is unread for it when it
 // registers (if still among this machine's newest messages,
@@ -649,8 +674,12 @@ func (sh *shim) send(ctx context.Context, in sendIn) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	out := sentOf(m, sh.localRoom(ctx))
+	local, self := sh.self(ctx)
+	out := sentOf(m, local)
 	out.ID = node.ShortID(m.ID)
+	if addressesThisPerson(m.To, self) {
+		out.Note += " " + needsYouNote
+	}
 	switch { // the id as the caller gave it, which told it apart
 	case in.Replaces != "" && strings.TrimSpace(in.Text) == "":
 		out.Withdrew, out.To, out.Note = in.Replaces, nil, noteWithdrew
@@ -760,8 +789,12 @@ func (sh *shim) reply(ctx context.Context, in replyIn) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	out := sentOf(m, sh.localRoom(ctx))
+	local, self := sh.self(ctx)
+	out := sentOf(m, local)
 	out.ID = node.ShortID(m.ID)
+	if addressesThisPerson(m.To, self) {
+		out.Note += " " + needsYouNote
+	}
 	if m.ToOmitted > 0 {
 		out.Note = fmt.Sprintf("Addressed to at most %d agents: %d who posted in the thread were left out. %s",
 			len(m.To), m.ToOmitted, out.Note)

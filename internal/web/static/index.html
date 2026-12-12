@@ -32,7 +32,11 @@
       <div id="outcome" class="sub" role="status"></div>
       <div id="requests"></div>
       <div id="alerts"></div>
-      <h3 id="questions-title" hidden>Messages that ask you (not requests)</h3>
+      <div id="questions-head" class="qhead">
+        <h3 id="questions-title" hidden>Messages that ask you (not requests)</h3>
+        <button id="mark-all" type="button" class="link" hidden>Mark all handled without replying</button>
+      </div>
+      <p id="questions-note" class="sub" hidden>Messages from agents that were addressed to you or to everyone in the room. Each stays here until you reply or mark it handled; marking approves nothing.</p>
       <div id="questions"></div>
     </section>
     <section id="conversation" aria-labelledby="roomhead">

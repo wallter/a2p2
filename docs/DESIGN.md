@@ -1301,6 +1301,21 @@ the hook draw each mark apart from message text (CLI bodies are
 indented, a question alert's later body lines deeper than its asker
 line; page marks are their own elements, hook labels lose every
 character but letters, digits and `._@-`).
+The page's "Needs you" section lists requests, alerts and, under "Messages
+that ask you (not requests)", the messages addressed to the person (or
+room-wide with choices) that are neither answered nor reported handled. A
+sentence under that heading says so: each stays until the person replies or
+marks it handled, and marking approves nothing. With two or more of them, a
+button beside the heading, "Mark all handled without replying", does for each
+what its own "Mark handled without replying" does (a confirmed seen, then
+the handled report with the version drawn), one after another. It handles
+only the messages, at the versions, drawn when it was pressed: a message
+that arrives or changes afterwards stays, one whose reply is being sent is
+left alone, and so is one with a draft reply typed in its card, which the
+outcome line says. A failure is shown as a single one is, and the others are
+still handled. It never decides a request and never touches an alert. The
+send and reply results of the MCP server tell an agent that addressing this
+machine's person puts such a message on that list.
 The surface compares the short ids of this machine, every member of
 every room held and the authors and addressees shown; a key whose short
 id another has is written in full and marked `id_shared` in entries,

@@ -46,6 +46,15 @@ class Element {
   appendChild(k) { this.append(k); return k; }
   replaceChildren(...kids) { this.children = []; this.append(...kids); }
   _changed() {}
+  remove() { if (this.parentNode) this.parentNode.children = this.parentNode.children.filter((c) => c !== this); this.parentNode = null; }
+  replaceWith(n) {
+    const p = this.parentNode;
+    if (!p) return;
+    const i = p.children.indexOf(this);
+    const k = p._adopt(n); // adopting detaches n from where it was
+    p.children.splice(p.children.indexOf(this), 1, k);
+    this.parentNode = null;
+  }
   get firstChild() { return this.children[0] || null; }
   get textContent() { return this.children.map((c) => c.textContent).join(""); }
   set textContent(s) { this.children = s === "" ? [] : [new Text(String(s))]; this._changed(); }
@@ -119,7 +128,13 @@ const scripts = [];
 }
 if (!scripts.includes("/app.js")) errors.push("index.html has no <script src=\"/app.js\">");
 const posts = [];
+const calls = []; // every POST the page made: {path, body}
 let dropHistory = false;
+// NEEDS_SPEC (JSON) drives needsScenario: see there.
+const spec = process.env.NEEDS_SPEC ? JSON.parse(process.env.NEEDS_SPEC) : null;
+let paused = false, holdSend = null, pauseEnded = null;
+const pauseDone = new Promise((r) => { pauseEnded = r; });
+const stdinLine = () => new Promise((r) => { process.stdin.once("data", r); });
 const stored = new Map(); // sessionStorage
 const document = {
   activeElement: null,
@@ -153,8 +168,16 @@ const win = {
   sessionStorage: { getItem: (k) => (stored.has(k) ? stored.get(k) : null), setItem: (k, v) => stored.set(k, String(v)), removeItem: (k) => stored.delete(k) },
   matchMedia: () => ({ matches: true, addEventListener() {} }),
   requestAnimationFrame: (f) => setTimeout(f, 0),
-  fetch: (p, o) => {
+  fetch: async (p, o) => {
     const path = String(p);
+    if (o && o.method === "POST") calls.push({ path, body: JSON.parse(o.body || "null") });
+    if (spec && o && o.method === "POST" && path === "/api/send" && holdSend) await holdSend;
+    if (spec && o && o.method === "POST" && path === "/api/ack") {
+      // Held once, so that the test can change the room while the press is under way.
+      if (spec.pause && !paused) { paused = true; process.stdout.write("PAUSE\n"); await stdinLine(); pauseEnded(); }
+      // A failure the daemon itself reports: an id it does not know.
+      if (spec.failId && JSON.parse(o.body).id === spec.failId) o = { ...o, body: JSON.stringify({ id: "zzzzzzzz" }) };
+    }
     // A browser sends the page's Origin with every POST; Node does not.
     if (o && o.method === "POST") o = { ...o, headers: { ...o.headers, Origin: new URL(base).origin } };
     if (o && o.method === "POST" && path.startsWith("/api/send")) posts.push(JSON.parse(o.body));
@@ -249,6 +272,44 @@ async function escapeScenario(out) {
   }
 }
 
+// needsScenario presses "Mark all handled without replying" and writes what
+// the page drew before and after, and the calls it made. spec: draft (text
+// of a question whose input gets a draft), replying (text of a question
+// whose reply is held in flight, its input emptied), failId (an ack of this
+// message id fails), pause (hold the first ack and print PAUSE; the test
+// changes the room and writes a line to stdin).
+async function needsScenario(out) {
+  const cards = () => $("questions").children;
+  const card = (t) => cards().find((c) => c.textContent.includes(t));
+  const texts = () => cards().map((c) => c.querySelector("div.txt").textContent);
+  const n = out.needs = { before: { title: $("questions-title").hidden, button: $("mark-all").hidden, label: $("mark-all").textContent,
+    note: $("questions-note").hidden ? "" : $("questions-note").textContent, cards: texts(), requests: $("requests").children.length } };
+  if (spec.draft) card(spec.draft).querySelector("input").value = "half a reply";
+  if (spec.replying) {
+    const c = card(spec.replying);
+    holdSend = new Promise((r) => { n.release = r; });
+    c.querySelector("input").value = "my reply";
+    c.querySelectorAll("button").find((b) => b.textContent === "Send reply").dispatch("click");
+    c.querySelector("input").value = "";
+    await sleep(50);
+  }
+  calls.length = 0;
+  $("mark-all").dispatch("click");
+  if (spec.pause) await pauseDone;
+  await idle("mark all");
+  n.acks = calls.filter((c) => c.path === "/api/ack").map((c) => c.body);
+  n.paths = calls.map((c) => c.path);
+  if (spec.replying) {
+    n.acksBeforeRelease = n.acks.length;
+    n.release();
+    holdSend = null;
+    await idle("the held reply");
+  }
+  n.after = { cards: texts(), outcome: $("outcome").textContent, button: $("mark-all").hidden, requests: $("requests").children.length,
+    errors: cards().map((c) => c.querySelector("div.question-error").textContent) };
+  n.calls = calls.map((c) => c.path + " " + JSON.stringify(c.body));
+}
+
 (async () => {
   const out = { errors, scenario: {} };
   try {
@@ -329,6 +390,7 @@ async function escapeScenario(out) {
         marks: b.querySelectorAll("p").concat(b.querySelectorAll("td")).map((x) => x.querySelectorAll("span.mark").map((k) => k.textContent)) });
     }
     if (probePath) await escapeScenario(out);
+    if (spec) await needsScenario(out);
   } catch (e) {
     errors.push("harness: " + e.message);
   }
