@@ -863,6 +863,10 @@ type (
 		// terminal or in an agent's shell since the daemon started.
 		// Absent when there were none.
 		Unattended *Unattended `json:"unattended,omitempty"`
+		// UIFault is why the page is off: the daemon could not listen on
+		// any address for it and runs without the page; the ui call is
+		// refused with the reason. Absent when the page serves.
+		UIFault string `json:"ui_fault,omitempty"`
 	}
 	// Unattended is how often the person's identity was taken with
 	// --person where no person was seen typing, the last time and the
@@ -890,7 +894,12 @@ type (
 // Info is daemon-level state the API reports but does not own.
 type Info struct {
 	Version string
+	// UIURL gives the page's address with a new one-time code; nil when
+	// the daemon serves no page. UIFault then says why the page is off,
+	// when the daemon could not listen for it: the ui call is refused
+	// with the reason, and status carries it.
 	UIURL   func() string
+	UIFault string
 	PID     int
 	Stop    func() // asks the daemon to shut down
 	// Uses keeps the count of unattended --person uses; the daemon makes
@@ -1201,6 +1210,7 @@ func StatusOf(st node.StatusView, listen []string, info Info) Status {
 		out.Permissions = append(out.Permissions, PermissionOf(a))
 	}
 	out.Files = FilesUsage{Held: st.Files.Held, Budget: st.Files.Budget, Unknown: st.Files.Unknown, UnknownBytes: st.Files.UnknownBytes}
+	out.UIFault = info.UIFault
 	for _, q := range st.Quarantined {
 		out.Quarantined = append(out.Quarantined, Quarantined{ID: q.Room, Label: q.Label, Reason: q.Reason})
 	}
@@ -1533,6 +1543,9 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	})
 	handle(mux, "ui", func(ctx context.Context, _ Empty) (UIResp, error) {
 		if info.UIURL == nil {
+			if info.UIFault != "" {
+				return UIResp{}, &node.UserError{Code: node.ErrorNotFound, Msg: "the page could not be opened: " + info.UIFault}
+			}
 			return UIResp{}, userErr("this daemon serves no page")
 		}
 		return UIResp{URL: info.UIURL()}, nil

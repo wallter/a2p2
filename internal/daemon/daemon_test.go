@@ -118,7 +118,8 @@ type machine struct {
 	done chan error
 	node string
 
-	realBind bool // listen on the decided address, not through ln
+	realBind bool                                    // listen on the decided address, not through ln
+	uiListen func(addr string) (net.Listener, error) // the page's listener hook, when set
 
 	mu        sync.Mutex
 	xx        *node.Exchange // the current run's pull exchange
@@ -170,7 +171,7 @@ func (m *machine) start() {
 			listen = func(string) (net.Listener, error) { return m.ln.view(), nil }
 		}
 		done <- RunWith(context.Background(), m.home, "test", RunOpts{
-			Listen: listen, Ready: func() { close(ready) },
+			Listen: listen, UIListen: m.uiListen, Ready: func() { close(ready) },
 			Exchange: func(x *node.Exchange) { m.setX(x) }, Handler: m.hook})
 	}()
 	select {

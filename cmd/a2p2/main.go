@@ -910,7 +910,11 @@ func status(c *cmd) error {
 		if st.Files.Unknown > 0 {
 			fmt.Printf("         %d unknown files (%s) under blobs/ in the state directory, left alone: a2p2 did not write them\n", st.Files.Unknown, sizeText(st.Files.UnknownBytes))
 		}
-		fmt.Println("ui       run a2p2 ui to open the local page")
+		if st.UIFault != "" {
+			fmt.Println("ui       off: " + node.EscapeDisplay(st.UIFault))
+		} else {
+			fmt.Println("ui       run a2p2 ui to open the local page")
+		}
 		if u := st.Unattended; u != nil {
 			fmt.Println("person   " + personUseText(*u))
 		}
