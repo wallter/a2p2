@@ -489,9 +489,31 @@ func TestOverTLSAnOversizedBodyGets413BeforeItIsRead(t *testing.T) {
 	}
 }
 
+// PROTOCOL 4.4 step 2 orders "declared size, then the rate limit for this
+// peer, both before the body is read": a request that declares a body over
+// the limit is refused 413 `too_large` even from a peer over its rate, and
+// spends no token of it. The requester then halves its offer (4.5) instead
+// of waiting out a Retry-After that an oversized request never earns.
+//
+// Requirements: PROTOCOL 4.4 step 2, 4.5
+func TestOverTLSAnOversizedRequestOverItsRateGets413(t *testing.T) {
+	set(t, &pullRateBurst, 1)
+	set(t, &pullRatePerSec, 0.001)
+	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
+	// Spend the one token of the bucket with a small request.
+	if st, _, _ := rawPost(t, b.id, a, []byte("not json"), -1); st != 400 {
+		t.Fatalf("first: %d", st)
+	}
+	// Now over the rate: the declared size is still checked first.
+	st, body, _ := rawPost(t, b.id, a, nil, node.MaxRequestBytes+1)
+	if st != http.StatusRequestEntityTooLarge || string(body) != `{"error":"too_large"}` {
+		t.Fatalf("oversized over the rate: %d %s; want 413 too_large", st, body)
+	}
+}
+
 // Malformed and non-strict JSON (PROTOCOL section 0) get 400.
 //
-// Requirements: PROTOCOL section 0, 4.4 step 2
+// Requirements: PROTOCOL section 0, 4.4 step 3
 func TestOverTLSMalformedOrNonStrictJSONGets400(t *testing.T) {
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
 	room := group(t, a, b)

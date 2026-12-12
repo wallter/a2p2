@@ -127,7 +127,14 @@ func newPullServer(closing context.Context, h PullHandler) *pullServer {
 
 func (s *pullServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	from := requestNode(r) // step 1: from the certificate, never the body
-	// The rate limit for this peer, before anything of the body is read.
+	// Step 2: the declared size, then the rate limit for this peer, both
+	// before the body is read. A request that declares too large a body is
+	// refused 413 without spending a token of the rate (PROTOCOL 4.5: the
+	// requester halves its offer instead of waiting out the Retry-After).
+	if r.ContentLength > maxPullBody {
+		pullRefuse(w, &node.PullError{Status: http.StatusRequestEntityTooLarge, Code: node.CodeTooLarge})
+		return
+	}
 	lim := s.lim
 	if strangerRequest(r) {
 		lim = s.strangers
@@ -145,11 +152,9 @@ func (s *pullServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var once sync.Once
 	leave := func() { once.Do(func() { s.leave(from) }) }
 	defer leave()
-	// Step 2: size before reading, strict JSON, version and field limits.
-	if r.ContentLength > maxPullBody {
-		pullRefuse(w, &node.PullError{Status: http.StatusRequestEntityTooLarge, Code: node.CodeTooLarge})
-		return
-	}
+	// Step 3: the body, read to the limit — a request that declared no size,
+	// or more than it sends, is caught here — then strict JSON at every
+	// level, version and field limits.
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxPullBody))
 	if err != nil {
 		var tooBig *http.MaxBytesError

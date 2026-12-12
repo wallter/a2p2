@@ -759,6 +759,16 @@ func (s *Store) ListFailed(ctx context.Context, room, record string, now time.Ti
 	})
 }
 
+// AskListAgain forgets that record's manifest became unavailable (F12), so
+// that its bounded tries start over. One still being tried keeps its count
+// and its wait, and an invalid one stays invalid.
+func (s *Store) AskListAgain(ctx context.Context, room, record string) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`DELETE FROM file_lists WHERE room = ? AND record = ? AND state = ?`, room, record, ListUnavailable)
+		return err
+	})
+}
+
 // MarkListInvalid records that the manifest sha, obtained for message msg,
 // matched its hash and broke a rule: invalid for good for msg's versions
 // that commit to it, with nothing it lists fetched.

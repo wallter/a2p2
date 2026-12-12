@@ -620,6 +620,153 @@ func TestAManifestThatDoesNotArriveIsUnavailableAfterBoundedTriesUntilAskedAgain
 	}
 }
 
+// A list that became unavailable is asked again when an agent runs fetch
+// naming the message (PROTOCOL 10.2): the counted answers are forgotten,
+// the next round asks, and the message reads with its list once it
+// arrives. The agent that was shown the message then fetches its file.
+//
+// Requirements: L1
+func TestAFileListThatBecameUnavailableIsAskedAgainWhenFetchNamesTheMessage(t *testing.T) {
+	ns := filesNet(t, "a", "b")
+	a, b := ns[0], ns[1]
+	room := fileRoom(t, a, b)
+	msg, res := a.sendFiles(room, "alice", "x", writeSource(t, "x.txt", "never listed"))
+	b.pullAll(room, a)
+	a.net.down[a.id] = true
+	for i := 0; i < core.ListTries+2; i++ {
+		*b.clock = b.clock.Add(core.ListRetryMax)
+		b.tickFiles()
+	}
+	var l store.FileList
+	_ = b.st.View(context.Background(), func(rd *store.Reader) (err error) {
+		l, _, err = rd.FileList(room, msg)
+		return err
+	})
+	if l.State != store.ListUnavailable || l.Fails != core.ListTries {
+		t.Fatalf("list %+v", l)
+	}
+	*b.clock = b.clock.Add(core.WantLife) // the want lapsed
+	b.tickFiles()
+	a.net.down[a.id] = false
+	// The fetch names the message: the list is asked for again although
+	// nothing here lists the file yet.
+	_, _ = b.f.Fetch(context.Background(), FetchOpts{Agent: "agent-b", Room: room, Message: msg, SHA384: res.Files[0].SHA384,
+		Wait: time.Duration(core.MaxFetchWaitMS) * time.Millisecond})
+	b.f.Wait()
+	*b.clock = b.clock.Add(core.ListRetryMax)
+	b.tickFiles()
+	if !listHere(t, b, room, msg) {
+		t.Fatal("the list was not asked again")
+	}
+	e := entryOf(t, b.inbox(room, "agent-b"), msg)
+	if e.FilesNote != "" || len(e.Files) != 1 {
+		t.Fatalf("entry %+v", e)
+	}
+	if r, err := b.fetch(room, "agent-b", res.Files[0].SHA384); err != nil || r.State != FetchHere {
+		t.Fatalf("fetch: %+v %v", r, err)
+	}
+}
+
+// An invalid list stays invalid when a fetch names the message: invalid
+// is for good, since the header's hash admits no other bytes.
+//
+// Requirements: L1, T3
+func TestAFetchNamingAMessageLeavesAnInvalidFileListInvalid(t *testing.T) {
+	ns := filesNet(t, "a", "b")
+	a, b := ns[0], ns[1]
+	room := fileRoom(t, a, b)
+	// a record whose committed manifest breaks a rule (a name with a slash)
+	bad := []byte(`{"v":1,"salt":"` + strings.Repeat("0a", 16) + `","files":[{"name":"a/b","size":1,"sha384":"` + strings.Repeat("a", 96) + `"}]}`)
+	msha := core.SHA384Hex(bad)
+	msg := a.sendWithManifest(room, "alice", "bad list", msha, bad)
+	b.pullAll(room, a)
+	b.tickFiles()
+	var l store.FileList
+	_ = b.st.View(context.Background(), func(rd *store.Reader) (err error) {
+		l, _, err = rd.FileList(room, msg)
+		return err
+	})
+	if l.State != store.ListInvalid {
+		t.Fatalf("list %+v", l)
+	}
+	_, _ = b.f.Fetch(context.Background(), FetchOpts{Agent: "agent-b", Room: room, Message: msg, SHA384: msha,
+		Wait: time.Duration(core.MaxFetchWaitMS) * time.Millisecond})
+	b.f.Wait()
+	*b.clock = b.clock.Add(core.ListRetryMax)
+	b.tickFiles()
+	_ = b.st.View(context.Background(), func(rd *store.Reader) (err error) {
+		l, _, err = rd.FileList(room, msg)
+		return err
+	})
+	if l.State != store.ListInvalid {
+		t.Fatalf("list after a fetch naming the message: %+v", l)
+	}
+	e := entryOf(t, b.inbox(room, "agent-b"), msg)
+	if e.FilesNote != "invalid file list" || len(e.Files) != 0 {
+		t.Fatalf("entry %+v", e)
+	}
+}
+
+// A fetch that names no message changes nothing: the list stays
+// unavailable and the manifest does not arrive, however many rounds pass
+// with its author reachable and its want lapsed.
+//
+// Requirements: L1
+func TestAFetchThatNamesNoMessageLeavesAnUnavailableFileListAlone(t *testing.T) {
+	ns := filesNet(t, "a", "b")
+	a, b := ns[0], ns[1]
+	room := fileRoom(t, a, b)
+	msg, _ := a.sendFiles(room, "alice", "x", writeSource(t, "x.txt", "never listed"))
+	b.pullAll(room, a)
+	a.net.down[a.id] = true
+	for i := 0; i < core.ListTries+2; i++ {
+		*b.clock = b.clock.Add(core.ListRetryMax)
+		b.tickFiles()
+	}
+	var l store.FileList
+	_ = b.st.View(context.Background(), func(rd *store.Reader) (err error) {
+		l, _, err = rd.FileList(room, msg)
+		return err
+	})
+	if l.State != store.ListUnavailable || l.Fails != core.ListTries {
+		t.Fatalf("list %+v", l)
+	}
+	*b.clock = b.clock.Add(core.WantLife) // the want lapsed
+	b.tickFiles()
+	a.net.down[a.id] = false
+	var msha string
+	_ = b.st.View(context.Background(), func(rd *store.Reader) (err error) {
+		frs, err := rd.FileRecords(room)
+		if err != nil {
+			return err
+		}
+		for _, fr := range frs {
+			if fr.Msg == msg {
+				msha = fr.Manifest
+			}
+		}
+		return err
+	})
+	if msha == "" {
+		t.Fatal("no version of the message commits to a manifest")
+	}
+	_, _ = b.f.Fetch(context.Background(), FetchOpts{Agent: "agent-b", Room: room, SHA384: msha,
+		Wait: time.Duration(core.MaxFetchWaitMS) * time.Millisecond})
+	b.f.Wait()
+	*b.clock = b.clock.Add(core.ListRetryMax)
+	b.tickFiles()
+	_ = b.st.View(context.Background(), func(rd *store.Reader) (err error) {
+		l, _, err = rd.FileList(room, msg)
+		return err
+	})
+	if l.State != store.ListUnavailable || l.Fails != core.ListTries {
+		t.Fatalf("list %+v after a fetch naming no message", l)
+	}
+	if listHere(t, b, room, msg) {
+		t.Fatal("the list arrived without a fetch naming the message")
+	}
+}
+
 // Requirements: L1, T3
 func TestAManifestThatMatchesItsHashButIsInvalidIsInvalidForGoodAndNothingIsFetched(t *testing.T) {
 	ns := filesNet(t, "a", "b")

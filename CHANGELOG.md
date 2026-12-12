@@ -133,6 +133,19 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 - The `--person` help explains which decisions still require a terminal.
 
+- **An oversized pull request no longer meets `rate_limited` from a peer
+  over its rate.** The server checks the declared size before the per-peer
+  rate limit, as the server order says (PROTOCOL 4.4 step 2): the request
+  is refused `too_large` (413) without spending a token, and the requester
+  halves its offer and retries (4.5) instead of waiting out a
+  `Retry-After` for a body it will not send.
+
+- **A file list that became `unavailable` is asked again.** An agent's
+  `fetch` naming the message forgets the counted answers, and the list is
+  obtained once more at the next round (PROTOCOL 10.2); before, it stayed
+  unavailable for good. An invalid list stays invalid, and a fetch naming
+  no message changes nothing.
+
 ## [0.7.0] - 2026-12-08
 
 0.7.0 is an alpha clean-up release with breaking changes in the local API
