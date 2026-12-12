@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
@@ -58,6 +59,9 @@ func agentDir() string {
 	d, _ := os.Getwd()
 	return d
 }
+
+// agentDirName is the directory's name, as an agent's default label ends.
+func agentDirName() string { return filepath.Base(agentDir()) }
 
 // asSet reports whether --as was given, even as an empty string.
 func (c *cmd) asSet() bool {

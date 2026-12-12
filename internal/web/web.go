@@ -64,6 +64,7 @@ func Handler(s *node.Surface, ss *Sessions) http.Handler {
 	mux.HandleFunc("POST /api/seen", sv.api(sv.seen))
 	mux.HandleFunc("POST /api/ack", sv.api(sv.ack))
 	mux.HandleFunc("POST /api/confirm", sv.api(sv.confirm))
+	mux.HandleFunc("POST /api/permission/dismiss", sv.api(sv.dismissPermission))
 	mux.HandleFunc("GET /api/file", sv.raw(sv.file))
 	mux.HandleFunc("POST /api/room-files", sv.api(sv.roomFiles))
 	return sv.guard(mux)
@@ -410,6 +411,20 @@ func (sv *server) confirm(r *http.Request) (any, error) {
 	// or no longer the request's, again under the decision lock.
 	c, err := sv.s.Confirm(r.Context(), in.ID, in.Approve, in.NotCaughtUpOK, in.Terms, in.Text)
 	return localapi.ConfirmResp{ID: c.ID, State: c.State, Reason: c.Reason, Entries: c.Entries, Effect: c.Effect}, err
+}
+
+// dismissPermission records that the person saw a setup permission's record
+// as the page showed it (D98). As confirm, it must carry the page's exact
+// Origin. The page cannot give or extend a permission.
+func (sv *server) dismissPermission(r *http.Request) (any, error) {
+	if r.Header.Get("Origin") != "http://"+r.Host {
+		return nil, &node.UserError{Msg: "this must come from the page itself (its exact Origin)"}
+	}
+	var in localapi.AllowDismissReq
+	if err := decode(r, &in); err != nil {
+		return nil, err
+	}
+	return localapi.Empty{}, sv.s.DismissAllow(r.Context(), in.ID, in.Rev)
 }
 
 // roomFiles reads a room's files setting and, with mode (off, carry or

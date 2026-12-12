@@ -100,6 +100,9 @@ const (
 	AlertNetwork = "network"
 	// AlertRemoved: every other member keeps refusing this machine.
 	AlertRemoved = "removed"
+	// AlertPermission: a setup permission was given, used or ended, and a
+	// person has not dismissed its record since (D98).
+	AlertPermission = "permission"
 )
 
 // MissingAlertAfter is how long a record's text may be missing before a

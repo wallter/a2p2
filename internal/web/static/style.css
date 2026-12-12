@@ -54,7 +54,7 @@ code { background: var(--bg); padding: .1rem .3rem; border-radius: .2rem; }
 #authfail { margin: 3rem auto; padding: 1.5rem; max-width: 36rem; background: var(--panel); }
 #authfail p { margin-top: .75rem; }
 #app, main, #conversation, #side, #needs, #stream { min-width: 0; }
-#side, #needs, #compose, dialog { background: var(--panel); }
+#side, #needs, #permissions, #compose, dialog { background: var(--panel); }
 #side { padding: 1rem; }
 #rooms-title, #node h2, #roomfiles h2 {
   margin: 1.25rem 0 .45rem;
@@ -93,7 +93,7 @@ summary { cursor: pointer; }
 .mem + .mem { margin-top: .3rem; }
 .dot { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; margin-right: .4rem; background: var(--muted); }
 .dot.ok { background: var(--ok); }
-#needs { padding: 1rem; border-block: 1px solid var(--line); }
+#needs, #permissions { padding: 1rem; border-block: 1px solid var(--line); }
 #needs-title { margin-bottom: .7rem; }
 .qcard {
   margin: 0 0 .75rem;

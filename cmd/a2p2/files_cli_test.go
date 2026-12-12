@@ -145,6 +145,8 @@ func (d *daemonForCLI) run(t *testing.T, atTerminal bool, answers string, name s
 		err = invite(c, args)
 	case "relay":
 		err = relayCmd(c, args)
+	case "allow":
+		err = allowCmd(c, args)
 	default:
 		t.Fatalf("no command %s here", name)
 	}

@@ -144,6 +144,46 @@ changed.
 For laptops that drop inbound connections, run one always-on member that
 listens and make the rooms on it: [Hub deployment](#hub-deployment).
 
+## Let your agent connect two computers
+
+Connecting two computers asks a person several times. To let your agents do
+it while you are away, allow it once on each computer, in your own terminal.
+
+1. On each computer, read its full id: `a2p2 status --fingerprint`.
+2. On the computer with the room (make it first with
+   `a2p2 room create gpu`):
+
+   ```sh
+   a2p2 allow setup --room gpu --machine "ID OF THE OTHER" --for 3d
+   ```
+
+3. On the computer that joins:
+
+   ```sh
+   a2p2 allow setup --join --from "ID OF THE FIRST" --for 3d
+   ```
+
+Each shows what it allows, with the address it may listen on and the time
+it ends, and asks you to type yes. Then tell your agent to connect them. It
+runs, with no terminal:
+
+- on the first: `a2p2 net on`, then `a2p2 invite gpu`;
+- on the second: `a2p2 net on`, then `a2p2 join` with the invite on
+  standard input, within 10 minutes.
+
+How the invite gets from one to the other is up to you and your agent, for
+example over SSH. If the second computer cannot reach the first, nothing
+here changes that: see [Hub deployment](#hub-deployment).
+
+When you are back, `a2p2 status` or the page shows what happened: which
+computer was let in, the port opened, and what was refused.
+`a2p2 allow dismiss` marks it as read. `a2p2 allow stop` ends a permission
+early; `a2p2 net off` and `a2p2 room remove` undo what was set up. Without
+`--for` a permission lasts an hour, and only then may you leave out
+`--machine`; anyone who gets the invite could then use it. What this means
+for security is in [SECURITY.md](../SECURITY.md). It works only for a room
+whose one admin is the first computer.
+
 ## Hub deployment
 
 One always-on member listens at an address everyone can reach. Laptops run

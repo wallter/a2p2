@@ -16,6 +16,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"slices"
 	"sort"
@@ -574,8 +575,16 @@ func (s *JoinServer) open(ctx context.Context, inv store.Invite, key *core.Publi
 	if rl == nil {
 		return joinRefusal(CodeRevoked), nil
 	}
-	inv, err := r.m.st.OpenInvite(ctx, inv.SecretHash, from, key.Bytes(), q.Name, q.Addrs, terms, r.m.now)
+	if err := hookAt("join:open"); err != nil { // tests: a permission ends while the open is under way
+		return JoinReply{}, err
+	}
+	may := func(a store.Allowance, now time.Time) error { return mayOpen(a, from, now) }
+	permission := inv.Allowance
+	inv, err := r.m.st.OpenInvite(ctx, inv.SecretHash, from, key.Bytes(), q.Name, q.Addrs, terms, r.m.now, may)
+	var no *AllowRefused
 	switch {
+	case errors.As(err, &no):
+		return joinRefusal(r.openRefused(ctx, permission, err)), nil
 	case errors.Is(err, store.ErrInviteBound):
 		return joinRefusal(CodeBadSecret), nil
 	case errors.Is(err, store.ErrInviteExpired):
@@ -704,7 +713,20 @@ func (s *JoinServer) accept(ctx context.Context, h string, key *core.PublicKey, 
 	case err != nil:
 		return JoinReply{}, err
 	}
+	if inv.Allowance != "" {
+		// Accepted, whatever follows: a join the permission does not cover
+		// waits for a person, and the joiner polls for the outcome either way.
+		if err := r.approveAllowed(ctx, rl, withRequest(inv, req.ID), false); err != nil {
+			slog.Warn("join not approved by its setup permission; it waits for a person", "room", rl.id, "request", req.ID, "err", err)
+		}
+	}
 	return joinReply(http.StatusAccepted, JoinAnswer{State: JoinStateAccepted, RetryMS: JoinRetry.Milliseconds()}), nil
+}
+
+// withRequest is inv as the accept that raised request id left it.
+func withRequest(inv store.Invite, id string) store.Invite {
+	inv.Request = id
+	return inv
 }
 
 // phaseLocked is phase with r.mu held.

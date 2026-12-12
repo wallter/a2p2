@@ -1461,6 +1461,41 @@ expired invite or not, until the joiner is removed, which `poll` then says.
 A machine that left locally but is still listed needs a fresh invite,
 preview and confirmation. No choice means no history.
 
+**Setup permissions: a confirmation given in advance (D98).** A person may
+allow, at a terminal on each computer, that agents connect them while
+nobody is there. A permission is a row of the local table `allowances`: for
+one room whose only admin is this machine, or for one join from one named
+admin machine; with the machines named (required over one hour), the places,
+the networking it may turn on from off, and the date and time it ends. What
+it covers is decided by pure functions (`internal/node/allow_rules.go`) that
+the store runs inside the transaction that acts:
+
+- An invite made under it carries its id and is for an ordinary member,
+  without history, short code or link URL, for 10 minutes. The admin
+  machine compares the key TLS proved with the machines named before it
+  binds the invite.
+- After the accept is stored, the admin machine approves the request by
+  itself if the permission covers it: the checks, the place taken, the
+  approval and the signed `add` are one transaction. Anything else leaves
+  the request waiting for the person, and the place free. `not_caught_up`
+  is never overridden. Waiting joins are decided again at start and every
+  minute.
+- The joining machine compares the admin the token names before it dials,
+  the preview's role and history before it accepts, and what the signed log
+  gives it before it keeps the room. Its place is taken when the join
+  completes; until then it accepts no other, and keeps its networking, since
+  the admin may have signed while it was away.
+- A permission ends with its time, its last place, a clock more than two
+  minutes behind the latest time it saw, a newer one for the same, the
+  person's `a2p2 allow stop`, `net off`, `room remove` or `room leave`.
+  Networking it turned on goes back to off if it ended unused. It never
+  starts the link listener (`link_listen`), which needs the person's own
+  `net on`.
+- Its record is shown in `status`, the alerts and the page until a person
+  dismisses the state they saw.
+
+Nothing of it is on the wire: the entry is signed as for a person.
+
 **Short codes (D83).** For a person who cannot paste a long invite, an
 admin machine that listens can issue the invite with a 6-character code
 (`a2p2 invite ROOM --short`), valid 10 minutes, for a joiner whose
@@ -1604,7 +1639,7 @@ An emoji sequence in a choice is shown and sent as it is.
 
 | Change | Entries | Confirmed on |
 |---|---|---|
-| Add a machine | one `add` by any admin [M3] | that admin and the joiner |
+| Add a machine | one `add` by any admin [M3] | that admin and the joiner, or in advance (D98) |
 | Remove a non-admin | one `remove` [M3] | that admin |
 | Make an admin, one admin so far | one `admin` [M4] | that admin (and a new joiner) |
 | Make an admin, more admins | matching `admin` from two [M4] | both |
@@ -1724,7 +1759,8 @@ What remains partly resolved, as REQUIREMENTS section 6 limits:
 | Two records signed by one author at one position look equal in summaries, so machines can hold different branches unnoticed and a copy report for that author can be wrong | Only a faulty or dishonest author machine can do it, since a restore starts a new stream (`TestKnownGapForkedStreamsLookEqualAndGiveAWrongCopyReport`) |
 | A removed machine is not told; its pulls are refused with an answer that says nothing | It sees refusals from every member; `poll` on its invite says `removed` (PROTOCOL 5.3) |
 
-Open: P3 against a same-user agent; stream state grows until compaction is
+Open: P3 against a same-user agent, which can also use or give a setup
+permission (D98); stream state grows until compaction is
 designed (1,920 streams per 64-machine room after 30 days, from 64
 machines of the delivery model, not real nodes;
 `TestStreamCostForSixtyFourMachinesOverThirtyDays`, which runs with

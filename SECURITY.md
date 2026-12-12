@@ -365,6 +365,31 @@ rails against mistakes and steered agents.
   and if its shell has a terminal, as some harnesses give their agents,
   it sends, acks and opens the page as you without `--person`. Give such
   an agent its own name with `--as`, or keep it out of your shell.
+- Setup permissions (`a2p2 allow setup`, D98) let agents on a computer
+  connect two computers while you are away: turn networking on at the
+  address you were shown, make invites, and let a computer in, or accept
+  one invite. Giving, stopping and dismissing one needs a terminal outside
+  an agent's shell and takes no `--person`. Know what that is worth:
+  - Any program running as you can use an open permission, whatever label
+    it gives, and can drive a terminal to give one, as it can `confirm`.
+    Until now that bought one request you would have seen waiting; a
+    permission can be open for days. You are told of each one, in
+    `status`, the alerts and the page, until you dismiss it.
+  - **Without a computer's id** (an hour at most) whoever holds an invite
+    made under it gets in, if they can reach your computer before the
+    right one does. They can then read and write what is said in that room
+    from then on, and get the addresses of its members; not earlier
+    messages, and not your other rooms. The invite works once and for 10
+    minutes, but an agent that a hostile message steers can make a new one
+    while the place is free.
+  - **With the id** only that computer can open the invite: a leaked one is
+    worthless to others, and a stranger cannot use it up. That is why more
+    than an hour needs it. Compare the ids when you give the permission:
+    nobody does it later. The joining computer always names the admin's
+    id, so that a swapped invite cannot take it into a stranger's room.
+  - The port stays open after a computer was let in, also when a laptop
+    moves to another network, until `a2p2 net off`. If the permission ends
+    unused it closes within a minute.
 - `room leave` deletes the room's data here and asks at a terminal
   first, naming the room by its id. `status --json` leaves out the
   page's address and its code; `ui --print` prints it. `ui` takes no

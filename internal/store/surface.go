@@ -18,13 +18,31 @@ const RequestNetwork = "network"
 
 // RecordDecision stores q as already decided (approved at q.DecidedAt): a
 // person's decision that signs nothing, such as turning networking on.
+// Turning networking off ends every open permission (D98) with it.
 func (s *Store) RecordDecision(ctx context.Context, q Request) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO requests (id, kind, action, room, node, name, role, history, seconds, created_at,
-			state, decided_at, admins, draft) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, q.ID, q.Kind, q.Action, q.Room, q.Node, q.Name,
-			q.Role, q.History, q.Seconds, ms(q.Created), RequestApproved, ms(q.DecidedAt), q.Admins, q.Draft)
-		return err
+		if err := insertDecision(tx, q); err != nil {
+			return err
+		}
+		if q.Kind == RequestNetwork && q.Action == networkOff {
+			// The person turned networking off: what was allowed in advance
+			// must not turn it on again (D98).
+			return endAllowances(tx, q.DecidedAt, EndedNetOff, `1`)
+		}
+		return nil
 	})
+}
+
+// networkOff is the action of a networking decision that turns it off
+// (node.NetworkOff).
+const networkOff = "off"
+
+func insertDecision(tx *sql.Tx, q Request) error {
+	_, err := tx.Exec(`INSERT INTO requests (id, kind, action, room, node, name, role, history, seconds, created_at,
+		state, decided_at, admins, draft, allowance, allowed_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, q.ID, q.Kind, q.Action,
+		q.Room, q.Node, q.Name, q.Role, q.History, q.Seconds, ms(q.Created), RequestApproved, ms(q.DecidedAt), q.Admins, q.Draft,
+		q.Allowance, q.AllowedBy)
+	return err
 }
 
 // LatestDecision is the approved request of kind recorded last, if any:

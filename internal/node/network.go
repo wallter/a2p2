@@ -55,6 +55,10 @@ type Network struct {
 	Request string
 	// At is when the decision was recorded.
 	At time.Time
+	// Allowance is the setup permission it was decided under (D98), empty
+	// for a person's own: the daemon then listens on Listen and nowhere
+	// else, since that is all the person was shown.
+	Allowance string
 }
 
 // netExtra is what a networking decision records beyond its state and
@@ -68,7 +72,7 @@ type netExtra struct {
 // networkOf reads a recorded networking decision.
 func networkOf(q store.Request) Network {
 	role := strings.Fields(q.Role)
-	n := Network{State: q.Action, Listen: q.Name, Request: q.ID, At: q.DecidedAt}
+	n := Network{State: q.Action, Listen: q.Name, Request: q.ID, At: q.DecidedAt, Allowance: q.Allowance}
 	switch n.State {
 	case NetworkOn:
 		n.MapPortRemoved = slices.Contains(role, roleMapPort)
@@ -259,9 +263,8 @@ func (s *Surface) SetNetwork(ctx context.Context, n Network, credentials string)
 	case NetworkOff, NetworkOutbound:
 		n.Listen = ""
 	case NetworkOn:
-		host, port, err := net.SplitHostPort(n.Listen)
-		if err != nil || port == "" || strings.ContainsAny(host, " /") {
-			return Network{}, userErr("listen on host:port, for example 0.0.0.0:7423")
+		if err := checkListen(n.Listen); err != nil {
+			return Network{}, err
 		}
 	default:
 		return Network{}, userErr("networking is off, outbound or on")

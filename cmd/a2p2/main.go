@@ -110,6 +110,13 @@ Requests and decisions
   a2p2 alerts [--wait SECONDS]    list alerts or wait for one to arrive
   a2p2 relay add|remove LABEL     reserve a label as the relay of your answers, as a chat bridge's, or end it
   a2p2 relay list                 list the reserved relay labels
+  a2p2 allow setup --room ROOM [--machine ID]... [--machines N] [--for 1h]
+                                  let agents here connect other computers to ROOM without asking you;
+                                  over 1 hour (at most 7d) needs each computer's full id
+  a2p2 allow setup --join --from ID [--for 1h]
+                                  the same on the computer that joins; ID is the one with the room
+  a2p2 allow list | stop [ID] | dismiss [ID]
+                                  what was allowed and what it was used for; end it; mark it as read
 
 This machine
   a2p2 status [--fingerprint]     list rooms, agent IDs and network settings;
@@ -468,6 +475,8 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		return uiCmd(c, args)
 	case "relay":
 		return relayCmd(c, args)
+	case "allow":
+		return allowCmd(c, args)
 	}
 
 	// Everything below talks to the daemon.
@@ -888,6 +897,10 @@ func status(c *cmd) error {
 		if st.Waiting > 0 {
 			fmt.Printf("requests %d pending. Run a2p2 confirm to review.\n", st.Waiting)
 		}
+		if len(st.Permissions) > 0 {
+			fmt.Println("allowed  while you were away (a2p2 allow dismiss marks it as read, a2p2 allow stop ends it)")
+			printPermissions(st.Permissions)
+		}
 		fmt.Printf("files    %s held of %s on this machine\n", sizeText(st.Files.Held), sizeText(st.Files.Budget))
 		if st.Files.Unknown > 0 {
 			fmt.Printf("         %d unknown files (%s) under blobs/ in the state directory, left alone: a2p2 did not write them\n", st.Files.Unknown, sizeText(st.Files.UnknownBytes))
@@ -1144,6 +1157,15 @@ func join(c *cmd, args []string) error {
 	if core.LooksLikeShortCode(token) {
 		return joinShort(c, token, *noWait)
 	}
+	if asAgent() {
+		cl, err := c.client()
+		if err != nil {
+			return err
+		}
+		if ok, err := allowedJoin(c, cl, token, *noWait); ok {
+			return err
+		}
+	}
 	if token == "" || token == "-" {
 		prompt := ""
 		if terminal() {
@@ -1170,7 +1192,7 @@ func join(c *cmd, args []string) error {
 		fmt.Fprintln(os.Stderr, "This machine is a member already: approving fetches the room's log and changes nothing.")
 	}
 	if !terminal() {
-		return errors.New("run a2p2 join in a terminal and paste the invite to accept it")
+		return personNeeded("run a2p2 join in a terminal and paste the invite to accept it")
 	}
 	if ask("Join on these terms? Type yes: ") != "yes" {
 		return errors.New("not joined")
@@ -1178,15 +1200,17 @@ func join(c *cmd, args []string) error {
 	if !*noWait {
 		fmt.Fprintln(os.Stderr, "Waiting for approval. Run a2p2 confirm on the admin machine to review the request.")
 	}
-	return acceptAndWait(c, cl, localapi.AcceptReq{Token: token, Preview: pv.Preview, Links: links}, *noWait, func(o localapi.AcceptResp) string {
-		switch o.State {
-		case "signed":
-			// the admin machine's answer: escaped
-			return fmt.Sprintf("joined room %s as %s.%s", node.EscapeDisplay(o.Room), node.EscapeDisplay(o.Role),
-				map[bool]string{true: " " + node.EscapeDisplay(o.Note), false: ""}[o.Note != ""])
-		}
-		return joinTokenOutcomeText(o)
-	})
+	return acceptAndWait(c, cl, localapi.AcceptReq{Token: token, Preview: pv.Preview, Links: links}, *noWait, joinTokenText)
+}
+
+// joinTokenText is the last line of a2p2 join TOKEN.
+func joinTokenText(o localapi.AcceptResp) string {
+	if o.State == "signed" {
+		// the admin machine's answer: escaped
+		return fmt.Sprintf("joined room %s as %s.%s", node.EscapeDisplay(o.Room), node.EscapeDisplay(o.Role),
+			map[bool]string{true: " " + node.EscapeDisplay(o.Note), false: ""}[o.Note != ""])
+	}
+	return joinTokenOutcomeText(o)
 }
 
 // joinTokenOutcomeText is the last line of a2p2 join TOKEN, but for a
@@ -1233,13 +1257,23 @@ var (
 // to 30 minutes for the admin machine's person; it prints the outcome as
 // text says, or the answer as received with --json.
 func acceptAndWait(c *cmd, cl *localapi.Client, req localapi.AcceptReq, noWait bool, text func(localapi.AcceptResp) string) error {
-	if !noWait {
-		req.WaitMS = 60000
+	return waitJoin(c, noWait, func(waitMS int64, o *localapi.AcceptResp) ([]byte, error) {
+		req.WaitMS = waitMS
+		return cl.CallRaw(c.ctx, "room/join/accept", req, o)
+	}, text)
+}
+
+// waitJoin asks accept, again while the join waits for the admin machine
+// and unless noWait for up to 30 minutes, and prints the outcome.
+func waitJoin(c *cmd, noWait bool, accept func(waitMS int64, o *localapi.AcceptResp) ([]byte, error), text func(localapi.AcceptResp) string) error {
+	waitMS := int64(60000)
+	if noWait {
+		waitMS = 0
 	}
 	deadline := time.Now().Add(30 * time.Minute)
 	for {
 		var o localapi.AcceptResp
-		raw, err := cl.CallRaw(c.ctx, "room/join/accept", req, &o)
+		raw, err := accept(waitMS, &o)
 		if err != nil {
 			return err
 		}
@@ -1448,6 +1482,11 @@ func roomWith(c *cmd, args []string, invite bool) error {
 			req.Role = "member"
 		} else if *admin {
 			req.Role = "admin"
+		}
+		if asAgent() {
+			if ok, err := allowedInvite(c, rest[1]); ok {
+				return err
+			}
 		}
 		if *shortCode {
 			var inv localapi.InviteShortResp
@@ -1738,6 +1777,8 @@ func printAlert(w io.Writer, a localapi.Alert) {
 		default:
 			fmt.Fprintf(w, "Networking\n  %s\n  Choose another address with a2p2 net on ADDR, or run a2p2 net off\n", a.Text)
 		}
+	case node.AlertPermission:
+		fmt.Fprintf(w, "Setup permission %s\n  %s\n  Mark it as read with a2p2 allow dismiss %s\n", a.ID, approvalText(a.Text, "    "), a.ID)
 	case node.AlertRemoved:
 		fmt.Fprintf(w, "Room %s\n  %s\n", a.Room, approvalText(a.Text, "    "))
 	default:
@@ -1782,8 +1823,27 @@ func netCmd(c *cmd, args []string) error {
 	if err != nil {
 		return err
 	}
+	if rest[0] == "on" && !extra && asAgent() {
+		req := localapi.AllowNetReq{By: c.agentName()}
+		if *outbound {
+			req.State = node.NetworkOutbound
+		} else if len(rest) == 2 {
+			req.State, req.Listen = node.NetworkOn, rest[1]
+		}
+		cl, err := c.client()
+		if err != nil {
+			return err
+		}
+		var res localapi.NetResp
+		if err := cl.Call(c.ctx, "allow/net", req, &res); !notAllowed(err) {
+			if err != nil {
+				return err
+			}
+			return netApplied(c, cl, res)
+		}
+	}
 	if !terminal() {
-		return errors.New("run this networking command in a terminal to review and apply it")
+		return personNeeded("run this networking command in a terminal to review and apply it")
 	}
 	if err := daemon.CheckHome(c.home); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -1839,6 +1899,11 @@ func netCmd(c *cmd, args []string) error {
 	if err := cl.Call(c.ctx, "net", req, &res); err != nil {
 		return err
 	}
+	return netApplied(c, cl, res)
+}
+
+// netApplied waits until the daemon applies the decision res, and shows it.
+func netApplied(c *cmd, cl *localapi.Client, res localapi.NetResp) error {
 	fmt.Fprintf(os.Stderr, "recorded as decision %s\n", res.Request)
 	// The daemon applies it by itself; wait to show the result.
 	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(200 * time.Millisecond) {

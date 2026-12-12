@@ -417,6 +417,28 @@ func (r *Rooms) Confirm(ctx context.Context, id string, approve bool, o ConfirmO
 		}
 		return Confirmation{ID: id, State: store.RequestApproved, Effect: EffectApplied, Reason: ReasonNoGrant}, nil
 	}
+	c, reason, err := r.signApproved(ctx, rl, q, invited, completion{notCaughtUp: override})
+	switch {
+	case errors.Is(err, store.ErrInviteExpired):
+		// The invite ran out while this was being signed: nothing was stored.
+		if _, err := r.m.st.ExpireInvites(ctx, r.m.now()); err != nil {
+			return Confirmation{}, err
+		}
+		return Confirmation{ID: id, State: store.RequestFailed, Reason: store.ReasonInviteExpired}, nil
+	case err != nil:
+		return Confirmation{}, err
+	case reason != "":
+		return fail(reason)
+	}
+	return c, nil
+}
+
+// signApproved signs what request q approves and stores it with the
+// approval in one transaction. reason says why the entry would have no
+// effect; then nothing is stored and the request is as it was. invited:
+// an invite raised q, so it must admit its machine. done holds how it was
+// approved. The caller holds r.mu, and has checked q (check, maySign).
+func (r *Rooms) signApproved(ctx context.Context, rl *roomLog, q store.Request, invited bool, done completion) (c Confirmation, reason string, err error) {
 	// An add that also makes an admin is the add, then this machine's own
 	// admin entry naming the new member, both under this one approval.
 	steps := []store.Request{q}
@@ -430,7 +452,7 @@ func (r *Rooms) Confirm(ctx context.Context, id string, approve bool, o ConfirmO
 	for _, step := range steps {
 		v, err := r.sign(ctx, rl, step, signed...)
 		if err != nil {
-			return Confirmation{}, err
+			return Confirmation{}, "", err
 		}
 		signed = append(signed, v)
 	}
@@ -445,42 +467,36 @@ func (r *Rooms) Confirm(ctx context.Context, id string, approve bool, o ConfirmO
 	}
 	dry, err := members.ResolveRoom(rl.createID, append(acc, signed...))
 	if err != nil {
-		return Confirmation{}, err
+		return Confirmation{}, "", err
 	}
 	var wires [][]byte
 	var ids []string
 	for _, v := range signed {
 		if eff := dry.Effects[v.ID()]; !eff.Applied && eff.Reason != members.ReasonNeedsSecond {
-			return fail(eff.Reason)
+			return Confirmation{}, eff.Reason, nil
 		}
 		wires, ids = append(wires, v.Wire()), append(ids, v.ID())
 	}
 	if invited && !slices.Contains(dry.Members, q.Node) {
 		// The joiner was shown that it would be admitted (DESIGN 7).
-		return fail(ReasonNotAdmitted)
+		return Confirmation{}, ReasonNotAdmitted, nil
 	}
-	res, err := r.ingest(ctx, rl, 0, wires, &completion{request: id, entry: strings.Join(ids, ","), notCaughtUp: override})
-	if errors.Is(err, store.ErrInviteExpired) {
-		// The invite ran out while this was being signed: nothing was stored.
-		if _, err := r.m.st.ExpireInvites(ctx, r.m.now()); err != nil {
-			return Confirmation{}, err
-		}
-		return Confirmation{ID: id, State: store.RequestFailed, Reason: store.ReasonInviteExpired}, nil
-	}
+	done.request, done.entry = q.ID, strings.Join(ids, ",")
+	res, err := r.ingest(ctx, rl, 0, wires, &done)
 	if err != nil {
-		return Confirmation{}, err
+		return Confirmation{}, "", err
 	}
 	for _, x := range res {
 		if x.Disposition != members.Accepted {
-			return Confirmation{}, errors.New("own entry not accepted: " + x.Reason)
+			return Confirmation{}, "", errors.New("own entry not accepted: " + x.Reason)
 		}
 	}
 	last := ids[len(ids)-1]
-	c := Confirmation{ID: id, State: store.RequestApproved, Entry: last, Effect: EffectApplied, Entries: ids}
+	c = Confirmation{ID: q.ID, State: store.RequestApproved, Entry: last, Effect: EffectApplied, Entries: ids}
 	if eff := rl.st.Effects[last]; !eff.Applied {
 		c.Effect, c.Reason = EffectPending, eff.Reason
 	}
-	return c, nil
+	return c, "", nil
 }
 
 // maySign enforces "since starting, a daemon signs no entry for a room

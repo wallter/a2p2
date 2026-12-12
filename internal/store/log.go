@@ -102,6 +102,10 @@ type Request struct {
 	// approves (PROTOCOL 10.6).
 	Draft string
 	Terms string
+	// Allowance is the permission this was decided under (D98), empty when
+	// a person decided, and AllowedBy the label of the agent that used it.
+	Allowance string
+	AllowedBy string
 	// Cap, if above zero, is checked when a request this machine started
 	// (Seconds empty) is created, in the same transaction: it fails with
 	// ErrTooManyPending while Cap such requests wait in the room. Not
@@ -175,6 +179,10 @@ type LogBatch struct {
 	// NotCaughtUp records, with Complete, that the person approved it
 	// before the room's log was caught up with (ConfirmOpts).
 	NotCaughtUp bool
+	// Under, with Complete, approves it under a permission instead of by a
+	// person (D98): its rule is checked and its place taken in this
+	// transaction, and an error from the rule writes nothing.
+	Under *Under
 	// Access, if set, is called after the rows are written, with a Reader
 	// over the same transaction.
 	Access func(*Reader) (Access, error)
@@ -294,6 +302,17 @@ func applyLog(tx *sql.Tx, b LogBatch) (int64, error) {
 		if err := checkGen(tx, b.Room, b.Gen); err != nil {
 			return err
 		}
+		// The place of a permission first: its rule judges the room as it
+		// was before this batch writes the member it lets in.
+		if b.Complete != "" && b.Under != nil {
+			if err := b.Under.approve(tx, b.Complete); err != nil {
+				return err
+			}
+		} else if b.Complete != "" {
+			if err := confirmedByPerson(tx, b.Complete, b.Now); err != nil {
+				return err
+			}
+		}
 		if err := tx.QueryRow(`SELECT coalesce(max(batch), 0) + 1 FROM log WHERE room = ?`, b.Room).Scan(&batch); err != nil {
 			return err
 		}
@@ -345,6 +364,12 @@ func applyLog(tx *sql.Tx, b LogBatch) (int64, error) {
 			}
 			if n, _ := res.RowsAffected(); n != 1 {
 				return errors.New("request is not pending")
+			}
+			// A removal the person approved ends what they allowed for the
+			// room in advance (D98).
+			if err := endAllowances(tx, b.Now, EndedRemoval, `kind = 'room' AND room = ? AND EXISTS
+				(SELECT 1 FROM requests WHERE id = ? AND kind = ?)`, b.Room, b.Complete, string(core.EntryRemove)); err != nil {
+				return err
 			}
 		}
 		for _, id := range b.Fail {
@@ -712,13 +737,14 @@ func (s *Store) SecondingRequests(ctx context.Context, room string, pendingOnly 
 	return out, rows.Err()
 }
 
-const requestCols = `id, kind, action, room, node, name, role, history, seconds, created_at, state, decided_at, entries, reason, admins, not_caught_up, draft, terms`
+const requestCols = `id, kind, action, room, node, name, role, history, seconds, created_at, state, decided_at, entries, reason, admins, not_caught_up, draft, terms, allowance, allowed_by`
 
 func scanRequest(sc interface{ Scan(...any) error }) (Request, error) {
 	var q Request
 	var created, decided int64
 	if err := sc.Scan(&q.ID, &q.Kind, &q.Action, &q.Room, &q.Node, &q.Name, &q.Role, &q.History, &q.Seconds,
-		&created, &q.State, &decided, &q.Entries, &q.Reason, &q.Admins, &q.NotCaughtUp, &q.Draft, &q.Terms); err != nil {
+		&created, &q.State, &decided, &q.Entries, &q.Reason, &q.Admins, &q.NotCaughtUp, &q.Draft, &q.Terms,
+		&q.Allowance, &q.AllowedBy); err != nil {
 		return Request{}, err
 	}
 	q.Created = fromMS(created)
@@ -813,6 +839,9 @@ func (s *Store) LeaveRoom(ctx context.Context, room string, now time.Time) (int6
 			if _, err := tx.Exec(q, room); err != nil {
 				return err
 			}
+		}
+		if err := endAllowances(tx, now, EndedLeft, `kind = 'room' AND room = ?`, room); err != nil {
+			return err
 		}
 		_, err = tx.Exec(`UPDATE rooms SET gen = ?, left_at = ? WHERE id = ?`, gen, ms(now), room)
 		return err

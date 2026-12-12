@@ -40,6 +40,9 @@ const (
 	// ErrorUnavailable: the daemon could not be reached (reported by the
 	// MCP shim and clients, never by the daemon itself).
 	ErrorUnavailable = "unavailable"
+	// ErrorNoPermission: no setup permission covers this (D98), so a person
+	// must do it, or allow it, on this computer.
+	ErrorNoPermission = "no_permission"
 	// ErrorInternal: the daemon failed (HTTP 500).
 	ErrorInternal = "internal"
 	// ErrorShortNoCode: the short code was already used or has expired;
@@ -72,6 +75,7 @@ var errorRetryable = map[string]bool{
 	ErrorTermsChanged:     false,
 	ErrorRateLimited:      true,
 	ErrorUnavailable:      true,
+	ErrorNoPermission:     false,
 	ErrorInternal:         true,
 	ErrorShortNoCode:      false,
 	ErrorShortUnsupported: false,
@@ -82,7 +86,7 @@ var errorRetryable = map[string]bool{
 // ErrorCodes lists every code, in the order above.
 var ErrorCodes = []string{ErrorInvalid, ErrorNotFound, ErrorNotAllowed, ErrorNotShown, ErrorAlreadyDone,
 	ErrorNotRegistered, ErrorTooLarge, ErrorNetworkingOff, ErrorNotCaughtUp, ErrorTermsChanged, ErrorRateLimited, ErrorUnavailable,
-	ErrorInternal, ErrorShortNoCode, ErrorShortUnsupported, ErrorShortUnpinned, ErrorVersion}
+	ErrorInternal, ErrorShortNoCode, ErrorShortUnsupported, ErrorShortUnpinned, ErrorVersion, ErrorNoPermission}
 
 // Retryable reports whether repeating a call refused with code may succeed
 // without changing it. An unknown code is not retryable.

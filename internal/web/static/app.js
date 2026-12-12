@@ -1070,6 +1070,27 @@ async function openRoom(id) {
   $("stream").scrollTop = $("stream").scrollHeight;
 }
 let busy = false, again = false;
+// The setup permissions (D98): open ones, and each record until a person
+// dismisses it. The page ends and gives none: a2p2 allow at a terminal does.
+function renderPermissions() {
+  const ps = S.st.permissions || [];
+  const sig = JSON.stringify(ps);
+  $("permissions").hidden = !ps.length;
+  if (sig === S.sigs.p) return;
+  S.sigs.p = sig;
+  $("permission-list").replaceChildren(...ps.map((p) => {
+    const card = el("div", "qcard", el("div", "", ...isolated(p.title)));
+    for (const l of p.lines || []) card.append(el("div", "sub", ...isolated(l)));
+    if (p.new) card.append(el("div", "row", btn("I have seen this", "", () => dismissPermission(p, card))));
+    return card;
+  }));
+}
+async function dismissPermission(p, card) {
+  try {
+    await api("/api/permission/dismiss", { id: p.id, rev: p.rev });
+    refresh(true);
+  } catch (e) { card.append(el("div", "warnline", "Not dismissed: " + e.message)); }
+}
 async function refresh(force) {
   if (busy) { if (force) again = true; return; }
   busy = true;
@@ -1084,6 +1105,7 @@ async function refresh(force) {
     $("app").hidden = false; $("authfail").hidden = true;
     if (!room()) switchTo((rooms().find((r) => r.id === S.st.local) || rooms()[0] || {}).id || null);
     const gen = S.gen, rid = S.room;
+    renderPermissions();
     renderNeeds();
     if (rid) {
       const h = await loadHistory(rid);

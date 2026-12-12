@@ -2244,6 +2244,9 @@ type StatusView struct {
 	// RecordForks is, per room id, how many positions of record streams
 	// hold fork evidence (store.Reader.ForkPositions); absent when none.
 	RecordForks map[string]int
+	// Allowances are the setup permissions open now, and those that ended
+	// and were not dismissed since (D98).
+	Allowances []AllowanceView
 }
 
 // WriterView is an agent seen writing in a room.
@@ -2334,7 +2337,11 @@ func (s *Surface) Status(ctx context.Context) (StatusView, error) {
 	}); err != nil {
 		return StatusView{}, err
 	}
-	return StatusView{RecordForks: forks, Node: s.m.ID, Name: s.name, Human: ids.agent(HumanLabel, s.m.ID), Shared: ids.shared, Local: s.local, Rooms: rooms, Agents: agents,
+	allowances, err := s.shownAllowances(ctx)
+	if err != nil {
+		return StatusView{}, err
+	}
+	return StatusView{Allowances: allowances, RecordForks: forks, Node: s.m.ID, Name: s.name, Human: ids.agent(HumanLabel, s.m.ID), Shared: ids.shared, Local: s.local, Rooms: rooms, Agents: agents,
 		Peers: peers, Waiting: waiting, Network: s.net, Decided: decided, Fault: s.fault(), ProxyAuth: s.proxyAuth, Writers: writers,
 		Levels: levels, Reach: s.ReachNow(), Files: files, RoomFiles: roomFiles,
 		Quarantined: s.r.Quarantined()}, nil
@@ -2450,6 +2457,11 @@ func (s *Surface) Alerts(ctx context.Context, wait time.Duration) ([]Alert, erro
 		} else {
 			return nil, err
 		}
+		vs, err := s.shownAllowances(ctx)
+		if err != nil {
+			return nil, err
+		}
+		as = append(as, allowanceAlerts(vs)...)
 		if f := s.fault(); f != "" && s.net.State == NetworkOn {
 			as = append(as, Alert{Kind: AlertNetwork, Text: "networking is on, " + f})
 		}

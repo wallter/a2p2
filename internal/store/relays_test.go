@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -113,9 +114,9 @@ func TestAnAgentRegisteredAsRelayBeforeD95CannotBecomeTheRelay(t *testing.T) {
 	ctx := context.Background()
 	s, path := openTest(t)
 	// Back to schema 19, with a pre-D95 agent of harness relay.
-	for _, q := range []string{`DROP TABLE relays`, `DROP TABLE relay_marks`,
+	for _, q := range append(slices.Clone(backToSchema20), `DROP TABLE relays`, `DROP TABLE relay_marks`,
 		`INSERT INTO agents (id, label, harness, cwd, first_seen_at, last_seen_at, last_active_at) VALUES ('slack@x', 'slack', 'relay', '', 0, 0, 0)`,
-		`PRAGMA user_version = 19`} {
+		`PRAGMA user_version = 19`) {
 		if _, err := s.db.Exec(q); err != nil {
 			t.Fatal(q, err)
 		}

@@ -174,7 +174,7 @@ func TestShortCancel(t *testing.T) {
 	if _, _, err := s.ResolveShortCode(ctx, "BBBBBB", kb, nil, at(t0), testBudget); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.OpenInvite(ctx, shortInvite(1).SecretHash, kb, nil, "bee", nil, memberTerms, func() time.Time { return t0 }); err != nil {
+	if _, err := s.OpenInvite(ctx, shortInvite(1).SecretHash, kb, nil, "bee", nil, memberTerms, func() time.Time { return t0 }, nil); err != nil {
 		t.Fatal(err)
 	}
 	q := Request{ID: "q_1", Kind: "add", Action: "admit", Room: logRoom, Node: kb, Name: "bee", Created: t0}
