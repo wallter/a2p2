@@ -96,7 +96,7 @@ archive.
 | D80 | Peer dials can go through an HTTP proxy that a person names | 2026-12-07 | current | [archive](DECISIONS-ARCHIVE.md#d80) |
 | D81 | An inspectable link: HTTPS that an intermediary can read, every message signed by machine keys | 2026-12-07 | current | [here](#d81) |
 | D82 | The release run is sized to the machine and tests the hub deployment | 2026-12-07 | current | [archive](DECISIONS-ARCHIVE.md#d82) |
-| D83 | Short invite codes for people: a 6-character code resolved at a machine the joiner already pins | 2026-12-07 | current | [archive](DECISIONS-ARCHIVE.md#d83) |
+| D83 | Short invite codes for people: a 6-character code resolved at a machine the joiner already pins | 2026-12-07 | superseded by D103 | [archive](DECISIONS-ARCHIVE.md#d83) |
 | D84 | Releases publish third-party notices and an SBOM | 2026-12-07 | current | [archive](DECISIONS-ARCHIVE.md#d84) |
 | D85 | A bounded memo of composite signatures that verified | 2026-12-07 | current | [archive](DECISIONS-ARCHIVE.md#d85) |
 | D86 | Two flags and a shorter answer for scripts: status --fingerprint, trace --wait, net on's result | 2026-12-08 | current | [archive](DECISIONS-ARCHIVE.md#d86) |
@@ -116,6 +116,7 @@ archive.
 | D100 | A service's daemon waits for one that runs already and takes over | 2026-12-12 | current | [here](#d100) |
 | D101 | Replies to the person are listed apart from what needs them | 2026-12-12 | current | [here](#d101) |
 | D102 | Agents send files as they send messages; only a secret asks | 2026-12-12 | current | [here](#d102) |
+| D103 | Short invite codes removed | 2026-12-12 | current | [here](#d103) |
 
 Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
 
@@ -1776,3 +1777,47 @@ No setting for the whole computer.
 
 **Revisit if** people share rooms with computers they do not run themselves:
 then asking first may be the better default for such a room.
+
+<a id="d103"></a>
+
+## D103. Short invite codes removed (2026-12-12)
+
+Supersedes D83. `a2p2 invite ROOM --short` issued an invite with a
+6-symbol code beside its long token; the joiner typed
+`a2p2 join CODE[@HOST[:PORT]]`, and a machine it already pinned — the
+configured introducer, a member of a room in common, or the admin of a
+join recorded here — resolved the code into the long token over pinned
+mutual TLS (POST /p/v3/short). It was unused. The long token passes
+along without trouble: an agent or a chat carries it to the joining
+machine, it is pasted once, and `a2p2 join` walks the rest.
+The permission of D98 connects two computers with nobody present, which
+was the case the code's introducer served; the code added a route on
+every machine, a candidate budget, three error codes, a config key and a
+join that could not be run again, for typing six symbols instead of
+pasting a token.
+
+What went: `a2p2 invite ROOM --short`, `a2p2 invite --cancel CODE` and
+`a2p2 join CODE[@HOST[:PORT]]` (a join argument that is not an invite
+gets the error it always got: not an invite); the `introducer` config
+key, which the daemon now warns about as any key it does not read; the
+route `/p/v3/short` with its candidate budget; the local API calls
+`room/invite/short`, `room/invite/cancel` and `room/join/short`; the
+error codes `short_no_code`, `short_unsupported` and `short_unpinned`;
+the code in `core`, `node`, `peer` and `store`; and the lines of status,
+the page and the CLI that existed only for codes.
+
+What happens to earlier state (migration 24): the code columns of
+room_invites, the unique index over them and the budget row go. The
+invites made for a code are ordinary invites — their secret, state,
+expiry and binding are ordinary columns — and stay, usable as any
+invite is; none is deleted.
+
+Tests: `TestAnInviteMadeForACodeIsAnOrdinaryInviteOnceTheCodesAreGone`.
+
+No new dependency, protocol message, tool, command, table or config
+key; one route, three local API calls, three error codes, one config key
+and two invite flags fewer.
+
+**Revisit if** people who cannot paste a long invite ask for a way to
+join by typing something short; then a code the room's own admins can
+resolve is the place to look again.

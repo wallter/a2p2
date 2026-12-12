@@ -165,8 +165,8 @@ func joinV3Route(j JoinHandler) http.Handler {
 }
 
 // strangerRoute serves a route a key the server has not pinned may call
-// (/p/v3/join, /p/v3/short): the source limits of the join exchange, a
-// bounded body, then handle with the key the session proof showed. poll
+// (/p/v3/join): the source limits of the join exchange, a bounded body,
+// then handle with the key the session proof showed. poll
 // says whether a read body is charged as a poll rather than an open.
 func strangerRoute(handle func(ctx context.Context, key *core.PublicKey, source string, body []byte) node.JoinReply,
 	maxBody int64, poll func(body []byte) bool) http.Handler {

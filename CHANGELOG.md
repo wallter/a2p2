@@ -153,6 +153,13 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - **A decided send with files keeps no copy of its message's text,** and is
   removed after 30 days; before, both stayed in the database for good.
 
+### Removed
+
+- **Short invite codes** (D103, superseding D83): `a2p2 invite ROOM --short`,
+  `a2p2 invite --cancel CODE`, `a2p2 join CODE[@HOST]` and the `introducer`
+  config key are gone, unused; the long invite passes fine, and invites made
+  for a code stay as ordinary invites.
+
 ## [0.7.0] - 2026-12-08
 
 0.7.0 is an alpha clean-up release with breaking changes in the local API

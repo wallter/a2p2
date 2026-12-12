@@ -1490,7 +1490,7 @@ it covers is decided by pure functions (`internal/node/allow_rules.go`) that
 the store runs inside the transaction that acts:
 
 - An invite made under it carries its id and is for an ordinary member,
-  without history, short code or link URL, for 10 minutes. The admin
+  without history or link URL, for 10 minutes. The admin
   machine compares the key TLS proved with the machines named before it
   binds the invite.
 - After the accept is stored, the admin machine approves the request by
@@ -1514,30 +1514,6 @@ the store runs inside the transaction that acts:
   dismisses the state they saw.
 
 Nothing of it is on the wire: the entry is signed as for a person.
-
-**Short codes (D83).** For a person who cannot paste a long invite, an
-admin machine that listens can issue the invite with a 6-character code
-(`a2p2 invite ROOM --short`), valid 10 minutes, for a joiner whose
-machine already pins it: through a room they share, the admin of a join
-recorded there, or `introducer` in `config.json` (`"<node id>@host:port"`,
-set by whoever installs the machine, usually naming an always-on
-member). `a2p2 join CODE` sends the code to the introducer, and `a2p2
-join CODE@host[:port]` to a machine known at that address; the joiner
-never sends a code to a machine it does not pin, and checks the key
-inside the handshake (PROTOCOL 5.4). Over that pinned TLS the code works
-like a one-time password: the admin machine charges a global candidate
-budget before looking it up, binds the invite to the joiner's key as a
-first `open` does, marks the code used and answers with the long token,
-which the joiner never shows. The join then runs as above: preview, the
-joiner's `yes`, accept, and the admin's person approving a request that
-names the code. In this version the code resolves at the admin itself,
-so no machine is trusted beyond the one already deciding the join; a hub
-that introduces a laptop admin waits for relayed joins. A known code
-(told to the wrong person) is outside the guessing bound of D83:
-`a2p2 invite --cancel CODE` kills it and its invite at once, and fails
-the request it raised if that still waits. There is no
-agent tool for codes: a person issues and types them. A machine without
-the route answers a plain 404, which the joiner reports as unsupported.
 
 The joiner pins the label the person approved: a create entry whose
 label is not the preview's is refused, and so is a new room whose label

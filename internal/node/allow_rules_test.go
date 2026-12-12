@@ -153,7 +153,6 @@ func TestAllowInviteAndOpenRules(t *testing.T) {
 		{"another room", func(f *store.AllowanceFacts) { f.Invite.Room = "r2" }, true, whyOtherRoom},
 		{"an admin", func(f *store.AllowanceFacts) { f.Invite.Role = RoleAdmin }, true, whyInviteTerms},
 		{"history", func(f *store.AllowanceFacts) { f.Invite.History = true }, true, whyInviteTerms},
-		{"a short code", func(f *store.AllowanceFacts) { f.Invite.Code = "K7Q4MX" }, true, whyInviteTerms},
 		{"one open for the one place", func(f *store.AllowanceFacts) { f.OpenInvites = 1 }, true, whyInviteOpen},
 		{"one open, one of two places used", func(f *store.AllowanceFacts) {
 			f.OpenInvites, f.Allowance.Places, f.Allowance.Used = 1, 2, 1

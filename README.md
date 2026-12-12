@@ -362,10 +362,8 @@ message sent before that is not unread for it (`a2p2 history` shows it).
 
 `a2p2 net check` tells you whether the computers can reach each other and
 what to change; `a2p2 net check --invite` tests an invite before you use
-it. If two computers already know each other, `a2p2 invite ROOM --short`
-gives a six-character code instead of a long invite
-([recipe](recipes/always-on-member.md)). For IPv6, a port you forward by hand,
-an overlay network and other reachability details, see
+it. For IPv6, a port you forward by hand, an overlay network and other
+reachability details, see
 [DESIGN section 11](docs/DESIGN.md#11-reachability) and the
 [overlay recipe](recipes/overlay-network.md).
 

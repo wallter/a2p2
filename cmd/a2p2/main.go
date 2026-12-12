@@ -87,12 +87,7 @@ Rooms across machines
   a2p2 room create LABEL          make a room with this machine as its admin
   a2p2 invite ROOM [--history] [--member|--admin]
                                   print a one-time invite (valid 30 minutes)
-  a2p2 invite ROOM --short [--history] [--member|--admin]
-                                  print a code for one person, valid 10 minutes; their machine
-                                  must already know this one (introducer, or a room in common)
-  a2p2 invite --cancel CODE       revoke a short code and its invite at once
   a2p2 join [TOKEN] [--no-wait]   preview an invite, approve it here, then wait for the admin
-  a2p2 join CODE[@HOST[:PORT]]    the same with a short code, resolved at a machine this one knows
   a2p2 room list [ROOM]           members, admins, changes waiting, limits
   a2p2 room admin ROOM MACHINE    ask to make a member an admin (confirm to sign)
   a2p2 room remove ROOM MACHINE   ask to remove a member (confirm to sign)
@@ -1156,12 +1151,9 @@ func printTrace(w io.Writer, t localapi.TraceResp) {
 func join(c *cmd, args []string) error {
 	noWait := c.fs.Bool("no-wait", false, "do not wait for the admin machine's person")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil || c.fs.NArg() > 1 {
-		return usagef("a2p2 join [TOKEN] [--no-wait]: one invite (starting with a2p2:) or one short code, not several")
+		return usagef("a2p2 join [TOKEN] [--no-wait]: one invite (starting with a2p2:), not several")
 	}
 	token := c.fs.Arg(0)
-	if core.LooksLikeShortCode(token) {
-		return joinShort(c, token, *noWait)
-	}
 	if asAgent() {
 		cl, err := c.client()
 		if err != nil {
@@ -1234,11 +1226,6 @@ func joinTokenOutcomeText(o localapi.AcceptResp) string {
 const joinPendingText = "Accepted here. Waiting for the admin's approval; the daemon keeps checking. " +
 	"`a2p2 room list` shows the room once it is approved, or run this join again, without --no-wait, to wait here."
 
-// joinShortPendingText is the same for a short code, which cannot be run
-// again: resolving it used it up and the invite behind it is never shown.
-const joinShortPendingText = "Accepted here. Waiting for the admin's approval; the daemon keeps checking. " +
-	"`a2p2 room list` shows the room once it is approved. The code cannot be used again: ask for a new one if this is refused."
-
 // stopDaemon tells the daemon to stop and returns once it has gone, so a
 // script can remove the home right after.
 func stopDaemon(c *cmd, cl *localapi.Client) error {
@@ -1293,109 +1280,9 @@ func waitJoin(c *cmd, noWait bool, accept func(waitMS int64, o *localapi.AcceptR
 	}
 }
 
-// invite is a2p2 invite: an invite or a short code to a room, or a short
-// code revoked.
+// invite is a2p2 invite: an invite to a room.
 func invite(c *cmd, args []string) error {
 	return roomWith(c, append([]string{"invite"}, args...), true)
-}
-
-// joinShort joins with a short code (DESIGN 7): the code is resolved to
-// its invite at a machine this one already knows, and the rest is the
-// invite's join. A person must be at the terminal before the code is
-// sent, since resolving uses it up. The invite the code stands for is
-// never printed: it is passed back to the daemon only.
-func joinShort(c *cmd, arg string, noWait bool) error {
-	if !terminal() {
-		return errors.New("run a2p2 join CODE in a terminal: a short code is for a person to type")
-	}
-	code, at, err := core.ParseShortJoin(arg)
-	if err != nil {
-		return usagef("a2p2 join CODE[@HOST[:PORT]], for example a2p2 join K7Q-4MX")
-	}
-	cl, err := c.client()
-	if err != nil {
-		return err
-	}
-	var res localapi.ResolveShortResp
-	if err := cl.Call(c.ctx, "room/join/short", localapi.ResolveShortReq{Code: code, At: at}, &res); err != nil {
-		return err
-	}
-	var pv localapi.PreviewResp
-	if err := cl.Call(c.ctx, "room/join", localapi.JoinReq{Token: res.Token}, &pv); err != nil {
-		return err
-	}
-	fmt.Fprintln(os.Stderr, shortPreviewText(pv))
-	if pv.Member {
-		fmt.Fprintln(os.Stderr, "This machine is a member already: approving fetches the room's log and changes nothing.")
-	}
-	if ask("Join? Type yes: ") != "yes" {
-		return errors.New("not joined")
-	}
-	if !noWait {
-		fmt.Fprint(os.Stderr, "Waiting for approval... ")
-	}
-	return acceptAndWait(c, cl, localapi.AcceptReq{Token: res.Token, Preview: pv.Preview}, noWait, func(o localapi.AcceptResp) string {
-		return joinOutcomeText(o, pv.Room.Label)
-	})
-}
-
-// joinOutcomeText is the last line of a2p2 join CODE; label is the
-// room's label the person approved (o.Room is its id).
-func joinOutcomeText(o localapi.AcceptResp, label string) string {
-	switch o.State {
-	case "signed": // the admin machine's answer: escaped; a note says if the terms differ from the preview
-		name := approvalText(node.Isolate(node.EscapeDisplay(label)), "  ")
-		if o.Note != "" {
-			return "joined " + name + " as " + node.EscapeDisplay(o.Role) + ". " + node.EscapeDisplay(o.Note)
-		}
-		return "joined " + name + "."
-	case "accepted":
-		return joinShortPendingText
-	}
-	return node.EscapeDisplay(o.State) + ": " + node.EscapeDisplay(o.Reason)
-}
-
-// shortInviteText is what a2p2 invite ROOM --short prints (DESIGN 7).
-func shortInviteText(inv localapi.InviteShortResp) string {
-	code := node.EscapeDisplay(inv.Code)
-	return "Code for one person, valid 10 minutes:   " + code + "\n" +
-		"They run:   a2p2 join " + code + "\n" +
-		"Their machine must already know this one (installed with it, or already in a room with it).\n" +
-		"To stop it: a2p2 invite --cancel " + code + "\n"
-}
-
-// cancelText is what a2p2 invite --cancel CODE prints.
-func cancelText(code string) string {
-	return "Cancelled " + node.EscapeDisplay(code) + ": the code and its invite no longer work."
-}
-
-// shortPreviewText is the invite a person accepts or not after a short
-// code: the room's label and the admin's name were chosen on another
-// machine, so they are escaped and isolated, and the name is shown beside
-// the fingerprint.
-func shortPreviewText(pv localapi.PreviewResp) string {
-	hist := "without earlier history"
-	if pv.History {
-		hist = "with earlier history"
-	}
-	from := short(pv.Admin)
-	if pv.AdminName != "" {
-		from = node.Isolate(node.EscapeDisplay(pv.AdminName)) + " (" + short(pv.Admin) + ")"
-	}
-	until := node.EscapeDisplay(pv.Expires)
-	if tm, err := time.Parse(time.RFC3339, pv.Expires); err == nil {
-		until = tm.Local().Format("15:04")
-	}
-	return approvalText(fmt.Sprintf("Room \"%s\" from %s: join as %s %s, %s; until %s.",
-		node.Isolate(node.EscapeDisplay(pv.Room.Label)), from, article(pv.Role), pv.Role, hist, until), "  ")
-}
-
-// article is "an" before admin, "a" before member.
-func article(role string) string {
-	if strings.HasPrefix(role, "a") {
-		return "an"
-	}
-	return "a"
 }
 
 func room(c *cmd, args []string) error { return roomWith(c, args, false) }
@@ -1406,8 +1293,6 @@ func roomWith(c *cmd, args []string, invite bool) error {
 	history := c.fs.Bool("history", false, "invite: the joiner may read earlier history")
 	member := c.fs.Bool("member", false, "invite: as a member")
 	admin := c.fs.Bool("admin", false, "invite: as an admin")
-	shortCode := c.fs.Bool("short", false, "invite: a short code for one person, valid 10 minutes")
-	cancel := c.fs.String("cancel", "", "invite: revoke this short code and its invite")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil {
 		return errUsage
 	}
@@ -1417,7 +1302,7 @@ func roomWith(c *cmd, args []string, invite bool) error {
 	}
 	switch {
 	case rest[0] == "invite" && !invite:
-		return usagef("a2p2 invite ROOM [--short] [--history] [--member|--admin]: invites are a2p2 invite, not a2p2 room invite")
+		return usagef("a2p2 invite ROOM [--history] [--member|--admin]: invites are a2p2 invite, not a2p2 room invite")
 	case rest[0] == "list" && len(rest) <= 2:
 		req := localapi.RoomListReq{}
 		if len(rest) == 2 {
@@ -1471,14 +1356,7 @@ func roomWith(c *cmd, args []string, invite bool) error {
 			}
 			fmt.Printf("created \"%s\" (%s). Invite a machine with: a2p2 invite %s\n", node.EscapeDisplay(r.Label), r.ID, node.EscapeDisplay(r.Label))
 		})
-	case rest[0] == "invite" && len(rest) == 1 && *cancel != "":
-		if *shortCode || *member || *admin || *history {
-			return usagef("a2p2 invite --cancel CODE")
-		}
-		return c.call("room/invite/cancel", localapi.CodeReq{Code: *cancel}, &localapi.Empty{}, func() {
-			fmt.Println(cancelText(*cancel))
-		})
-	case rest[0] == "invite" && len(rest) == 2 && *cancel == "":
+	case rest[0] == "invite" && len(rest) == 2:
 		if *member && *admin {
 			return usagef("--member or --admin, not both")
 		}
@@ -1492,10 +1370,6 @@ func roomWith(c *cmd, args []string, invite bool) error {
 			if ok, err := allowedInvite(c, rest[1]); ok {
 				return err
 			}
-		}
-		if *shortCode {
-			var inv localapi.InviteShortResp
-			return c.call("room/invite/short", req, &inv, func() { fmt.Print(shortInviteText(inv)) })
 		}
 		var inv localapi.InviteResp
 		return c.call("room/invite", req, &inv, func() {
@@ -1540,7 +1414,7 @@ func roomWith(c *cmd, args []string, invite bool) error {
 	case rest[0] == "leave" && len(rest) == 2:
 		return leave(c, rest[1])
 	}
-	return usagef("a2p2 room create LABEL | invite ROOM [--short] [--history] [--member|--admin] | invite --cancel CODE | admin ROOM MACHINE | remove ROOM MACHINE | " +
+	return usagef("a2p2 room create LABEL | invite ROOM [--history] [--member|--admin] | admin ROOM MACHINE | remove ROOM MACHINE | " +
 		"files ROOM [off|carry|keep|send|ask] | leave ROOM | list [ROOM]")
 }
 
@@ -1560,9 +1434,6 @@ func printTerms(w io.Writer, q localapi.Request) {
 	}
 	if q.Deadline != "" {
 		fmt.Fprintf(w, "  Invite expires %s\n", clock(q.Deadline))
-	}
-	if q.ShortCode != "" {
-		fmt.Fprintf(w, "  via short code %s\n", node.EscapeDisplay(q.ShortCode))
 	}
 }
 

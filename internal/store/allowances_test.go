@@ -11,11 +11,17 @@ import (
 )
 
 // backToSchema20 takes migration 21 away again, as a home of the version
-// before it has it.
+// before it has it. The code columns of room_invites come back with it:
+// a home of that version has them, and migration 24 drops them again.
 var backToSchema20 = []string{`DROP TABLE allowances`, `DROP INDEX room_invites_allowance`, `DROP INDEX joins_allowance`,
 	`ALTER TABLE room_invites DROP COLUMN allowance`, `ALTER TABLE room_invites DROP COLUMN allowed_by`,
 	`ALTER TABLE requests DROP COLUMN allowance`, `ALTER TABLE requests DROP COLUMN allowed_by`,
-	`ALTER TABLE joins DROP COLUMN allowance`, `ALTER TABLE room_files DROP COLUMN ask`, `PRAGMA user_version = 20`}
+	`ALTER TABLE joins DROP COLUMN allowance`, `ALTER TABLE room_files DROP COLUMN ask`,
+	`ALTER TABLE room_invites ADD COLUMN code TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE room_invites ADD COLUMN code_expires INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE room_invites ADD COLUMN code_used INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE room_invites ADD COLUMN code_addrs TEXT NOT NULL DEFAULT '[]'`,
+	`CREATE UNIQUE INDEX room_invites_code ON room_invites (code) WHERE code != ''`, `PRAGMA user_version = 20`}
 
 var errRule = errors.New("the rule says no")
 
@@ -48,7 +54,7 @@ func testAllowance(id string) Allowance {
 func pendingUnder(t *testing.T, s *Store, id string, n int) string {
 	t.Helper()
 	ctx := context.Background()
-	inv := shortInvite(n)
+	inv := testInvite(n)
 	if err := s.CreateAllowedInvite(ctx, inv, under(id, yes)); err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +74,7 @@ func pendingUnder(t *testing.T, s *Store, id string, n int) string {
 // still waits, and the count says one, also after the file is opened
 // again.
 func TestAllowanceTwoJoinsAtOnceForOnePlace(t *testing.T) {
-	s, ctx := shortStore(t)
+	s, ctx := logStore(t)
 	if err := s.AddAllowance(ctx, testAllowance("p")); err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +114,7 @@ func TestAllowanceTwoJoinsAtOnceForOnePlace(t *testing.T) {
 // The check, the count and the approval are one transaction: a failure
 // after them, or a rule that says no, leaves none of them behind.
 func TestAllowanceApprovalThatFailsKeepsThePlace(t *testing.T) {
-	s, ctx := shortStore(t)
+	s, ctx := logStore(t)
 	if err := s.AddAllowance(ctx, testAllowance("p")); err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +157,7 @@ func TestAllowanceApprovalThatFailsKeepsThePlace(t *testing.T) {
 // Every other act is refused by its rule without a trace, and a second
 // permission for the room ends the first and no other.
 func TestAllowanceActsWriteNothingWhenRefused(t *testing.T) {
-	s, ctx := shortStore(t)
+	s, ctx := logStore(t)
 	join := Allowance{ID: "j", Kind: AllowJoin, Machines: []string{"admin"}, Places: 1, Net: "outbound", Created: t0, Expires: t0.Add(time.Hour)}
 	for _, a := range []Allowance{testAllowance("p0"), join, testAllowance("p")} {
 		if err := s.AddAllowance(ctx, a); err != nil {
@@ -163,10 +169,10 @@ func TestAllowanceActsWriteNothingWhenRefused(t *testing.T) {
 			t.Fatalf("%s ended %q", id, a.Why)
 		}
 	}
-	if err := s.CreateAllowedInvite(ctx, shortInvite(1), under("p", no)); !errors.Is(err, errRule) {
+	if err := s.CreateAllowedInvite(ctx, testInvite(1), under("p", no)); !errors.Is(err, errRule) {
 		t.Fatal(err)
 	}
-	if _, err := s.GetInvite(ctx, shortInvite(1).SecretHash); !errors.Is(err, ErrNotFound) {
+	if _, err := s.GetInvite(ctx, testInvite(1).SecretHash); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("a refused invite is stored: %v", err)
 	}
 	d := Request{ID: "d1", Kind: RequestNetwork, Action: "on", Name: "0.0.0.0:7423", Created: t0, DecidedAt: t0}
@@ -197,7 +203,7 @@ func TestAllowanceActsWriteNothingWhenRefused(t *testing.T) {
 // A join takes its place when the admin machine let this one in, not when
 // it was accepted: one that is refused or expires leaves it free.
 func TestAllowanceJoinTakesItsPlaceWhenItCompletes(t *testing.T) {
-	s, ctx := shortStore(t)
+	s, ctx := logStore(t)
 	a := Allowance{ID: "j", Kind: AllowJoin, Machines: []string{"admin"}, Places: 1, Created: t0, Expires: t0.Add(time.Hour)}
 	if err := s.AddAllowance(ctx, a); err != nil {
 		t.Fatal(err)
@@ -235,8 +241,8 @@ func TestAllowanceJoinTakesItsPlaceWhenItCompletes(t *testing.T) {
 // A home of the version before opens, keeps its invites, decisions and
 // joins, and none of them counts as made under a permission.
 func TestAllowanceMigrationKeepsAHomeOfTheVersionBefore(t *testing.T) {
-	s, ctx := shortStore(t)
-	if err := s.CreateInvite(ctx, shortInvite(1)); err != nil {
+	s, ctx := logStore(t)
+	if err := s.CreateInvite(ctx, testInvite(1)); err != nil {
 		t.Fatal(err)
 	}
 	d := Request{ID: "d1", Kind: RequestNetwork, Action: "on", Name: "0.0.0.0:7423", Created: t0, DecidedAt: t0}
@@ -251,14 +257,14 @@ func TestAllowanceMigrationKeepsAHomeOfTheVersionBefore(t *testing.T) {
 			t.Fatal(q, err)
 		}
 	}
-	path := shortPaths[s]
+	path := storePaths[s]
 	s.Close()
 	s, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	inv, err := s.GetInvite(ctx, shortInvite(1).SecretHash)
+	inv, err := s.GetInvite(ctx, testInvite(1).SecretHash)
 	if err != nil || inv.Allowance != "" || inv.Role != "member" {
 		t.Fatalf("invite: %+v %v", inv, err)
 	}

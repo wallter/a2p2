@@ -262,7 +262,7 @@ func (r *Rooms) withDeadlines(ctx context.Context, qs []store.Request) ([]store.
 		inv, err := r.m.st.InviteByRequest(ctx, q.ID)
 		switch {
 		case err == nil:
-			qs[i].Deadline, qs[i].ShortCode = inv.Expires, inv.Code
+			qs[i].Deadline = inv.Expires
 		case !errors.Is(err, store.ErrNotFound):
 			return nil, err
 		}

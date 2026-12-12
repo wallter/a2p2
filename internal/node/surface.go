@@ -146,9 +146,6 @@ func OpenSurface(ctx context.Context, m *Machine, r *Rooms, o SurfaceOpts) (*Sur
 	if s.fault == nil {
 		s.fault = func() string { return "" }
 	}
-	if s.j != nil {
-		s.j.setBook(s.book)
-	}
 	if s.net.State == "" {
 		s.net.State = NetworkOff
 	}
@@ -357,35 +354,6 @@ func (s *Surface) Invite(ctx context.Context, room, role string, history bool) (
 		return Invitation{}, err
 	}
 	return s.r.Invite(ctx, id, role, history, addrs)
-}
-
-// InviteShort is Invite with a short code (Rooms.InviteShort): the code
-// resolves for ShortCodeTTL at this machine, for a joiner that already
-// pins it.
-func (s *Surface) InviteShort(ctx context.Context, room, role string, history bool) (ShortInvitation, error) {
-	id, addrs, err := s.inviteTarget(ctx, room)
-	if err != nil {
-		return ShortInvitation{}, err
-	}
-	return s.r.InviteShort(ctx, id, role, history, addrs)
-}
-
-// CancelShort kills a short code made here and revokes its invite.
-func (s *Surface) CancelShort(ctx context.Context, code string) error {
-	return s.r.CancelShort(ctx, code)
-}
-
-// ResolveShort resolves a short code at the introducer (at empty) or at
-// at, host[:port], into the long token that JoinPreview and JoinAccept
-// take (Joiner.ResolveShort).
-func (s *Surface) ResolveShort(ctx context.Context, code, at string) (string, error) {
-	if s.j == nil {
-		return "", userErr("joining is not available")
-	}
-	if err := s.dials(); err != nil {
-		return "", err
-	}
-	return s.j.ResolveShort(ctx, code, at)
 }
 
 // inviteTarget is the room an invite is for and the addresses it
