@@ -309,6 +309,9 @@ func removeMapRecord(home string) {
 
 // RunOpts are for tests: what Run takes from its caller instead of making.
 type RunOpts struct {
+	// WaitLock waits for a daemon already running for the home to end and
+	// takes over, instead of failing (a2p2 daemon --wait, for services).
+	WaitLock bool
 	// Listen, if set, makes the peer listener of each run with networking
 	// on, instead of listening on the decided address.
 	Listen func(addr string) (net.Listener, error)
@@ -341,7 +344,7 @@ func CheckUIAddr(addr string) error {
 	return nil
 }
 
-// RunWith is Run with test options. The home's lock, key, database, the
+// RunWith is Run with options, most of them for tests. The home's lock, key, database, the
 // page's listener and sessions, and the local socket last the whole process.
 // The machine itself (rooms, surfaces, pull and join, and networking) is a
 // run inside it, started again in place when a person records a
@@ -360,8 +363,10 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 		return err
 	}
 	defer lock.Close()
-	if err := tryLock(lock); err != nil {
-		return fmt.Errorf("another a2p2 daemon is already running for %s", home)
+	if err := takeLock(ctx, home, lock, o.WaitLock); errors.Is(err, errWaitEnded) {
+		return nil
+	} else if err != nil {
+		return err
 	}
 	cfg, warn, err := loadConfig(home)
 	if err != nil {

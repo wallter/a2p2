@@ -1374,6 +1374,10 @@ That room is shown in `status`, `room list` and the page as "this machine
 may have been removed from this room; ask an admin"; it only changes what
 is shown.
 
+**One daemon per home.** The daemon holds the home's lock for life. A second
+one ends with an error, or with `a2p2 daemon --wait`, meant for a service,
+waits and takes over when the first has ended (D100).
+
 **Networking and stopping.** A person's networking decision (`a2p2 net`)
 is recorded as a decided request, and the daemon applies it at once,
 without a restart; `status` shows "being applied" until it has. If `on`

@@ -176,8 +176,8 @@ A release that changes the database schema says so in the
 once, an older a2p2 refuses it: `database is version N, this binary
 understands M: upgrade a2p2`. There is no downgrade. If you may need to go
 back, keep a copy of the home made before upgrading: close the agent
-sessions that use a2p2 (they start the daemon), run `a2p2 stop`, and copy
-the whole directory (`~/.a2p2`, or `A2P2_HOME`). To go back, stop a2p2
+sessions that use a2p2 (they start the daemon), run `a2p2 stop` (a daemon run by a
+service starts again: stop the service instead), and copy the whole directory (`~/.a2p2`, or `A2P2_HOME`). To go back, stop a2p2
 again, put the copy in place of the home and install the older binary.
 What this machine wrote or read since the copy is gone from it; messages
 other members still hold come back when it pulls from them, if they run a

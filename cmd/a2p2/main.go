@@ -115,6 +115,7 @@ This machine
   a2p2 status [--fingerprint]     list rooms, agent IDs and network settings;
                                   --fingerprint prints only this machine's, to send to the other admin
   a2p2 stop | daemon | version
+  a2p2 daemon --wait              for a service: if a daemon runs already, take over when it ends
   a2p2 mcp --harness NAME [--name LABEL]     stdio MCP server (launched by harnesses)
   a2p2 hook --harness NAME --event EVENT     unread notice (launched by harness hooks)
 
@@ -370,8 +371,12 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		return nil
 
 	case "daemon":
+		wait := c.fs.Bool("wait", false, "if a daemon runs already, wait for it to end and take over (for a service)")
+		if err := c.fs.Parse(args); err != nil {
+			return errUsage
+		}
 		slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
-		return daemon.Run(ctx, c.home, version)
+		return daemon.RunWith(ctx, c.home, version, daemon.RunOpts{WaitLock: *wait})
 
 	case "stop":
 		cl, ok := daemon.Running(ctx, c.home)

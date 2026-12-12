@@ -14,11 +14,14 @@ each other.
 
 1. Install the release binary, checked as the README does.
 2. Run the daemon at boot: `~/.config/systemd/user/a2p2.service` with
-   `[Service]` holding `ExecStart=%h/.local/bin/a2p2 daemon` and
-   `Restart=on-failure`, and `[Install]` holding `WantedBy=default.target`;
+   `[Service]` holding `ExecStart=%h/.local/bin/a2p2 daemon --wait`,
+   `Restart=always` and `RestartSec=3`, and `[Install]` holding `WantedBy=default.target`;
    then `systemctl --user enable --now a2p2` (a person runs `loginctl
-   enable-linger "$USER"`). On macOS use a launchd agent. If a daemon
-   already runs, run `a2p2 stop` first.
+   enable-linger "$USER"`). On macOS use a launchd agent. Any a2p2
+   command starts a daemon if none runs, so one may be there before the
+   service's: with `--wait` the service's daemon takes over when that one ends.
+   Run `a2p2 stop` once to hand over now. After an upgrade run `a2p2 stop` too;
+   to keep the daemon off, use `systemctl --user stop a2p2`.
 3. A person runs `a2p2 net on` at a terminal and types `yes`. It listens on
    `0.0.0.0:7423`; open it in the firewalls.
 
