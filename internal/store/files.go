@@ -1043,6 +1043,9 @@ var windowsReserved = map[string]bool{"CON": true, "PRN": true, "AUX": true, "NU
 	"COM1": true, "COM2": true, "COM3": true, "COM4": true, "COM5": true, "COM6": true, "COM7": true, "COM8": true, "COM9": true,
 	"LPT1": true, "LPT2": true, "LPT3": true, "LPT4": true, "LPT5": true, "LPT6": true, "LPT7": true, "LPT8": true, "LPT9": true}
 
+// maxSafeName is the most bytes of a name SafeName makes (PROTOCOL 10.8).
+const maxSafeName = 200
+
 // SafeName is a manifest name made safe as one path element (PROTOCOL
 // 10.8): every character other than a letter, a digit, a space or ._-+()
 // becomes _ ; no leading or trailing dots or spaces; a Windows reserved
@@ -1060,17 +1063,20 @@ func SafeName(name string) string {
 			b.WriteByte('_')
 		}
 	}
-	out := strings.Trim(b.String(), ". ")
-	for len(out) > 200 {
-		_, size := lastRune(out)
-		out = strings.TrimRight(out[:len(out)-size], ". ")
+	cut := func(s string) string {
+		for len(s) > maxSafeName {
+			_, size := lastRune(s)
+			s = strings.TrimRight(s[:len(s)-size], ". ")
+		}
+		return s
 	}
+	out := cut(strings.Trim(b.String(), ". "))
 	if out == "" {
 		out = "file"
 	}
 	stem := strings.ToUpper(strings.SplitN(out, ".", 2)[0])
 	if windowsReserved[strings.TrimRight(stem, " ")] {
-		out = "_" + out
+		out = cut("_" + out)
 	}
 	return out
 }

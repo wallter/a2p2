@@ -251,6 +251,9 @@ func TestAFetchedNameCannotLeaveTheRoomsDirectoryOrOverwrite(t *testing.T) {
 			t.Errorf("SafeName(%q) = %q, want %q", in, got, want)
 		}
 	}
+	if n := SafeName("CON." + strings.Repeat("a", 196)); len(n) > 200 || !strings.HasPrefix(n, "_CON.") {
+		t.Errorf("a reserved name of 200 bytes became %d bytes: %q", len(n), n)
+	}
 	if n := SafeName(strings.Repeat("é", 300)); len(n) > 200 {
 		t.Errorf("name of %d bytes", len(n))
 	}
