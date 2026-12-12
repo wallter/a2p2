@@ -348,6 +348,9 @@ var errNoHolder = errors.New("files: no holder served the file")
 // keep the file from start to end [B2]; one that fails starts again from
 // zero (no part outlives its transfer).
 func (f *Files) getFrom(ctx context.Context, room, msg, sha, peer string) (bool, error) {
+	if d := f.delayOf(peer); d > 0 {
+		return false, holderBusy{d, true}
+	}
 	release, err := f.tr.take(peer, dirIn)
 	if err != nil {
 		return false, err
@@ -407,10 +410,11 @@ func (f *Files) getFrom(ctx context.Context, room, msg, sha, peer string) (bool,
 		case 200, 206:
 			busyFor = 0
 		case 429, 503:
+			f.delay(peer, rep.RetryAfter)
 			// Busy says nothing about the file. Part way, the same part is
 			// asked for again, so what is here is not thrown away.
 			if offset == 0 {
-				return false, holderBusy{rep.RetryAfter}
+				return false, holderBusy{rep.RetryAfter, false}
 			}
 			// A longer delay than BusyLong would hold this machine's slot
 			// and the part for nothing: another holder may serve it.
@@ -460,7 +464,9 @@ func (f *Files) getFrom(ctx context.Context, room, msg, sha, peer string) (bool,
 			return false, err
 		case err != nil:
 			offset = 0
-			note(store.AnswerFailed)
+			if !isLocal(err) { // a failed disk here is not the holder's answer
+				note(store.AnswerFailed)
+			}
 			return false, err
 		case have >= total:
 			done = true
@@ -572,6 +578,13 @@ func (f *Files) fetchList(ctx context.Context, room string, fr store.FileRecord,
 		}
 		f.soonBusy(room)
 		return
+	} else if isLocal(err) {
+		return // nothing was learned about the list; a later tick asks
+	} else if hb := (holderBusy{}); errors.As(err, &hb) && hb.skipped {
+		if !c.wanting {
+			want()
+		}
+		return // nobody was asked; a later tick does
 	}
 	// The first ask after the header arrived is not a failed answer: a
 	// member that holds the list may be getting it at this moment (from an
@@ -937,7 +950,7 @@ func (f *Files) notHere(ctx context.Context, res FetchResult, room, msg, sha str
 		res.State, res.Reason = FetchUnavailable, "not_carried"
 	case c.hasPart:
 		res.State, res.Have = FetchPartial, c.part.Have
-	case c.wanting || notYet:
+	case c.wanting || notYet && f.t != nil: // without a transport no holder is asked again
 		res.State = FetchComing
 	case !c.selfAuth && (f.t == nil || !f.t.CanDial(c.mf.Author)):
 		_, err := f.issueWant(ctx, store.FileWant{Room: room, Msg: msg, Version: c.mf.Winner.ID, SHA384: sha,

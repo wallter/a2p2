@@ -3,6 +3,7 @@ package node
 import (
 	"context"
 	"errors"
+	"os"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -248,12 +249,131 @@ func TestAStoreFailureDuringADownloadIsNotCalledUnavailable(t *testing.T) {
 // With no transport (networking off) a fetch dials nobody and queues a
 // want, which is asked when networking is on again.
 //
-// Requirements: L1, N4
+// Requirements: L1
 func TestAFetchWithoutATransportDialsNobodyAndQueuesAWant(t *testing.T) {
 	b, room, shas, g := slowFile(t, "networking is off")
 	b.f.t = nil
 	r, err := b.fetch(room, "agent-b", shas[0])
 	if err != nil || r.State != FetchComing || g.gets != 0 {
 		t.Fatalf("%+v %v after %d requests", r, err, g.gets)
+	}
+}
+
+// Part way, a holder that asks for up to core.BusyLong keeps the transfer;
+// one that asks for more ends it, and leaves no part and no slot.
+//
+// Requirements: L1
+func TestAHolderThatAsksForALongPausePartWayEndsTheTransfer(t *testing.T) {
+	for _, tc := range []struct {
+		after time.Duration
+		want  string
+	}{{time.Second, FetchHere}, {core.BusyLong + time.Second, FetchUnavailable}} {
+		b, room, shas, g := slowFile(t, "pause part way")
+		close(g.open)
+		l := &offsetLink{FileTransport: b.f.t, after: tc.after}
+		b.f.t = l
+		r, err := b.fetch(room, "agent-b", shas[0])
+		if err != nil || r.State != tc.want {
+			t.Fatalf("a pause of %s: %+v %v", tc.after, r, err)
+		}
+		b.f.Wait()
+		b.f.tr.mu.Lock()
+		slots := b.f.tr.count
+		b.f.tr.mu.Unlock()
+		if slots != 0 {
+			t.Fatalf("%d slots in use", slots)
+		}
+		if tc.want == FetchHere {
+			if l.offsets[1] != l.offsets[2] || l.offsets[1] == 0 {
+				t.Fatalf("not the same part again: %v", l.offsets)
+			}
+			continue
+		}
+		if len(l.offsets) != 2 || b.fileStateOf(t, room, shas[0]) != FileStateNotFetched {
+			t.Fatalf("asked at %v, state %s", l.offsets, b.fileStateOf(t, room, shas[0]))
+		}
+	}
+}
+
+// offsetLink answers the first GET past the first chunk with 503 and after.
+type offsetLink struct {
+	FileTransport
+	after   time.Duration
+	offsets []int64
+	said    bool
+}
+
+func (l *offsetLink) GetFile(ctx context.Context, peer string, q FileGet) (*FileReply, error) {
+	l.offsets = append(l.offsets, q.Offset)
+	if q.Offset > 0 && !l.said {
+		l.said = true
+		return &FileReply{Status: 503, RetryAfter: l.after}, nil
+	}
+	return l.FileTransport.GetFile(ctx, peer, q)
+}
+
+// The delay a holder asked for holds for this machine's ticks too, which
+// fetch what is already wanted.
+//
+// Requirements: L1
+func TestATickDoesNotAskAHolderBeforeTheDelayItAskedFor(t *testing.T) {
+	b, room, shas, _ := slowFile(t, "wanted")
+	l := &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*FileReply, error) {
+		return &FileReply{Status: 503, RetryAfter: time.Hour}, nil
+	}}
+	b.f.t = l
+	if _, err := b.f.issueWant(context.Background(), store.FileWant{Room: room, Msg: b.msgOf(t, room, shas[0]), Version: b.msgOf(t, room, shas[0]),
+		SHA384: shas[0], Author: b.authorOf(t), Size: 6, At: b.m.now()}); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		b.tickFiles()
+	}
+	if n := l.gets.Load(); n != 1 {
+		t.Fatalf("asked %d times", n)
+	}
+}
+
+// A disk that fails while bytes arrive is this machine's failure: the
+// fetch says so, not that nobody served the file.
+//
+// Requirements: L1
+func TestADiskFailureWhileBytesArriveIsNotCalledUnavailable(t *testing.T) {
+	b, room, shas, g := slowFile(t, "no room on the disk")
+	close(g.open)
+	blocked := b.m.st.CopyPath("blobs/" + room + "/part")
+	if err := os.RemoveAll(blocked); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(blocked, nil, 0o600); err != nil { // no directory can be made here
+		t.Fatal(err)
+	}
+	if r, err := b.fetch(room, "agent-b", shas[0]); err == nil {
+		t.Fatalf("%+v, no error", r)
+	}
+	msg := b.msgOf(t, room, shas[0])
+	var obs []store.FileObs
+	if err := b.m.st.View(context.Background(), func(rd *store.Reader) (err error) {
+		obs, err = rd.FileObs(room, msg, shas[0])
+		return err
+	}); err != nil || len(obs) != 0 {
+		t.Fatalf("held against the other machine: %+v %v", obs, err)
+	}
+}
+
+// Networking off, and a member once said "not yet": the want is recorded
+// all the same, since no holder will be asked again.
+//
+// Requirements: L1
+func TestAFetchWithNetworkingOffQueuesAWantThoughAMemberSaidNotYet(t *testing.T) {
+	b, room, shas, _ := slowFile(t, "not yet")
+	msg := b.msgOf(t, room, shas[0])
+	if err := b.m.st.NoteFileObs(context.Background(), room, msg, shas[0], b.authorOf(t), store.AnswerNotYet, b.m.now()); err != nil {
+		t.Fatal(err)
+	}
+	b.f.t = nil
+	r, err := b.fetch(room, "agent-b", shas[0])
+	if ws := b.wants(t, room); err != nil || r.State != FetchComing || len(ws) != 1 {
+		t.Fatalf("%+v %v, wants %+v", r, err, ws)
 	}
 }

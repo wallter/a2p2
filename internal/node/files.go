@@ -94,6 +94,9 @@ type Files struct {
 	// (BusyRetry; tests lower it).
 	busyRetry time.Duration
 	life      time.Duration // core.DownloadLife; shorter in tests
+	// later is when a holder that answered busy with a delay may be asked
+	// for a file again, for every download and tick alike. Under mu.
+	later map[string]time.Time
 	// limits of one transfer
 	limits func() RateLimits
 
@@ -125,7 +128,7 @@ type FilesOpts struct {
 // t, and makes the machine sweep files after its writes and prunes. Call
 // Start once before serving.
 func NewFiles(r *Rooms, t FileTransport, o FilesOpts) *Files {
-	f := &Files{m: r.m, r: r, t: t, tr: newTransfers(core.FileTransfers), writing: map[[3]string]bool{}, pulls: map[[3]string]*pulling{}, soonDue: map[string]bool{}, busyRetry: core.BusyRetry, life: core.DownloadLife,
+	f := &Files{m: r.m, r: r, t: t, tr: newTransfers(core.FileTransfers), writing: map[[3]string]bool{}, pulls: map[[3]string]*pulling{}, soonDue: map[string]bool{}, busyRetry: core.BusyRetry, life: core.DownloadLife, later: map[string]time.Time{},
 		chunk: o.Chunk, limits: o.Limits, soon: make(chan string, 64), tried: map[string]bool{},
 		staging: make(chan struct{}, StagingAtOnce)}
 	f.base, f.stop = context.WithCancel(context.Background())
@@ -445,14 +448,14 @@ func (f *Files) receive(peer, room, msg, sha string, total, offset, length int64
 	}()
 	p, err := f.m.st.ReservePart(ctx, room, msg, sha, total, now)
 	if err != nil {
-		return 0, err
+		return 0, ofStore(err)
 	}
 	if p.Size != total || p.Have != offset {
 		return p.Have, errors.New("files: the range does not continue the part")
 	}
 	w, err := f.m.st.OpenPart(p, offset)
 	if err != nil {
-		return p.Have, err
+		return p.Have, ofStore(err)
 	}
 	rr := LimitRate(&leasedReader{r: io.LimitReader(body, length), l: l}, f.limits())
 	if cl, ok := body.(io.Closer); ok {
@@ -462,12 +465,12 @@ func (f *Files) receive(peer, room, msg, sha string, total, offset, length int64
 		after := context.AfterFunc(l.ctx, func() { cl.Close() })
 		defer after()
 	}
-	n, err := io.Copy(w, rr)
+	n, err := io.Copy(localWriter{w}, rr)
 	if err == nil && n != length {
 		err = io.ErrUnexpectedEOF
 	}
 	if serr := w.Sync(); err == nil {
-		err = serr
+		err = ofStore(serr)
 	}
 	w.Close()
 	if rr.Slow() {
@@ -480,7 +483,7 @@ func (f *Files) receive(peer, room, msg, sha string, total, offset, length int64
 		return offset, err
 	}
 	if err := f.m.st.PartHave(ctx, p, offset+n); err != nil {
-		return offset, err
+		return offset, ofStore(err)
 	}
 	have = offset + n
 	if have < total {
@@ -489,7 +492,7 @@ func (f *Files) receive(peer, room, msg, sha string, total, offset, length int64
 	p.Have = have
 	got, err := f.m.st.PartSHA384(p)
 	if err != nil {
-		return have, err
+		return have, ofStore(err)
 	}
 	if got != sha {
 		_ = f.m.st.NoteFileObs(ctx, room, msg, sha, peer, store.AnswerBadFile, now)
@@ -499,7 +502,7 @@ func (f *Files) receive(peer, room, msg, sha string, total, offset, length int64
 	if isList {
 		b, err := f.m.st.PartBytes(p, core.MaxManifestBytes)
 		if err != nil {
-			return have, err
+			return have, ofStore(err)
 		}
 		m, perr := core.ParseManifest(b)
 		if perr != nil {
@@ -516,7 +519,7 @@ func (f *Files) receive(peer, room, msg, sha string, total, offset, length int64
 		if errors.Is(err, store.ErrNotFound) {
 			return 0, ErrFileGone
 		}
-		return 0, err
+		return 0, ofStore(err)
 	}
 	_ = f.m.st.NoteFileObs(ctx, room, msg, sha, peer, store.AnswerHas, now)
 	f.sweepRoom(ctx, room) // a list may no longer list what was kept while it was pending

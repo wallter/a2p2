@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/store"
 )
 
 // Directions of a transfer, from this machine's side.
@@ -43,8 +44,12 @@ var (
 	errHolderBusy = errors.New("files: the machine asked is busy")
 )
 
-// holderBusy is errHolderBusy with the delay the holder asked for.
-type holderBusy struct{ after time.Duration }
+// holderBusy is errHolderBusy with the delay the holder asked for, or what
+// is left of it when the holder was not asked again because of it.
+type holderBusy struct {
+	after   time.Duration
+	skipped bool // not asked: its delay is not over
+}
 
 func (holderBusy) Error() string        { return errHolderBusy.Error() }
 func (holderBusy) Is(target error) bool { return target == errHolderBusy }
@@ -56,6 +61,26 @@ type localError struct{ error }
 func (e localError) Unwrap() error { return e.error }
 
 func isLocal(err error) bool { return errors.As(err, new(localError)) }
+
+// ofStore is err as a localError, unless it is one of the store's answers
+// about the file or its budget.
+func ofStore(err error) error {
+	for _, answer := range []error{nil, store.ErrNotFound, store.ErrNoSpace, store.ErrBadBytes, store.ErrStale} {
+		if errors.Is(err, answer) {
+			return err
+		}
+	}
+	return localError{err}
+}
+
+// localWriter marks the errors of w as this machine's, so that a copy tells
+// a failed disk from a failed connection.
+type localWriter struct{ w io.Writer }
+
+func (l localWriter) Write(b []byte) (int, error) {
+	n, err := l.w.Write(b)
+	return n, ofStore(err)
+}
 
 // freed is closed when a transfer next ends.
 func (t *transfers) freed() <-chan struct{} {

@@ -88,6 +88,27 @@ func (p *pulling) wait(ctx context.Context, d time.Duration) bool {
 	return false
 }
 
+// delay notes that peer asked not to be asked for a file before d is over.
+func (f *Files) delay(peer string, d time.Duration) {
+	if d <= 0 {
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.later[peer] = time.Now().Add(d)
+}
+
+// delayOf is what is left of the delay peer asked for.
+func (f *Files) delayOf(peer string) time.Duration {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	d := time.Until(f.later[peer])
+	if d <= 0 {
+		delete(f.later, peer)
+	}
+	return d
+}
+
 // busyHere: the transfer was not started because another of this
 // machine's is in progress; it may start when that one ends.
 func busyHere(err error) bool {
@@ -122,7 +143,9 @@ func (f *Files) downloadInTurn(ctx context.Context, room, msg, sha string, holde
 				return "", err
 			}
 			if hb := (holderBusy{}); errors.As(err, &hb) {
-				refused[p]++
+				if !hb.skipped {
+					refused[p]++
+				}
 				next[p] = time.Now().Add(max(f.busyRetry, hb.after))
 			}
 			if busyHere(err) || errors.Is(err, errHolderBusy) && refused[p] < core.BusyTries {

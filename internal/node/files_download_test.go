@@ -249,7 +249,7 @@ func TestTwoDownloadsFromABusyHolderDoNotWakeEachOther(t *testing.T) {
 // downloads end with it: nothing more is asked, no part is left, and none
 // starts after.
 //
-// Requirements: L1, N4
+// Requirements: L1
 func TestNoDownloadOutlivesTheDaemonsRun(t *testing.T) {
 	b, room, shas, g := slowFile(t, "cut by net off", "never started")
 	go func() {
