@@ -1548,6 +1548,9 @@ func roomWith(c *cmd, args []string, invite bool) error {
 // and second signature in Text. Keep those terms together for review.
 func printTerms(w io.Writer, q localapi.Request) {
 	fmt.Fprintf(w, "Request %s\n  If approved: %s\n", q.ID, approvalText(q.Text, "    "))
+	if q.Warning != "" { // escaped and isolated by the daemon, as Text is
+		fmt.Fprintf(w, "  WARNING: %s\n", approvalText(q.Warning, "    "))
+	}
 	if q.Kind == store.RequestSendFiles {
 		printSendTerms(w, q)
 		return
@@ -1560,9 +1563,6 @@ func printTerms(w io.Writer, q localapi.Request) {
 	}
 	if q.ShortCode != "" {
 		fmt.Fprintf(w, "  via short code %s\n", node.EscapeDisplay(q.ShortCode))
-	}
-	if q.Warning != "" { // escaped and isolated by the daemon, as Text is
-		fmt.Fprintf(w, "  WARNING: %s\n", approvalText(q.Warning, "    "))
 	}
 }
 
@@ -2263,6 +2263,10 @@ var filesModeWords = map[string]string{
 func printSendFiles(w io.Writer, r localapi.SendFilesResp) {
 	if r.State == node.RequestSent {
 		fmt.Fprintln(w, node.ShortID(r.Message))
+		return
+	}
+	if r.State == node.RequestDeclined {
+		fmt.Fprintf(w, "request %s declined: nothing was sent\n", r.Request)
 		return
 	}
 	fmt.Fprintf(w, "request %s %s: a person must confirm on this machine; nothing is sent until then\n", r.Request, r.State)

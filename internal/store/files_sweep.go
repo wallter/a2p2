@@ -506,7 +506,10 @@ func sweepTx(tx *sql.Tx, room, self string, now time.Time, aside bool) (int, err
 			if err == nil {
 				err = dropPartFrom(tx, room, w.Msg, w.SHA384, w.Lapsed, now)
 			}
-		case !w.Lapsed.IsZero() && !now.Before(w.Lapsed.Add(core.GaveUpLife)):
+		case !w.Lapsed.IsZero() && !now.Before(w.Lapsed.Add(core.GaveUpLife)),
+			w.List && (!w.Lapsed.IsZero() || !now.Before(w.At.Add(core.WantLife)) || w.Tries >= core.WantTries):
+			// one for a missing list goes at once: the list's next retry
+			// makes a new one
 			err = exec(`DELETE FROM file_wants WHERE room = ? AND msg = ? AND sha256 = ?`, room, w.Msg, w.SHA384)
 			if err == nil {
 				err = dropPartFrom(tx, room, w.Msg, w.SHA384, w.Lapsed, now)

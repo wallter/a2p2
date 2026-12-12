@@ -47,19 +47,26 @@ func looksSecret(path string, head []byte) bool {
 		slices.ContainsFunc(secretText, func(t []byte) bool { return bytes.Contains(head, t) })
 }
 
-// secretOf is the name of the first file staged for request id that looks
-// as if it held a secret, or cannot be looked at; "" for none. A file kept
-// from the version replaced has gone out already.
-func (f *Files) secretOf(id string, files []store.DraftFile) string {
-	for _, x := range files {
-		if x.Kept {
-			continue
-		}
-		if head, err := f.m.st.StagedHead(id, x.N, secretHead); err != nil || looksSecret(x.Path, head) {
-			return x.Name
+// secretOf is the name of file n staged for request id if it looks as if it
+// held a secret, or cannot be looked at; "" if not. Both names count: the one
+// asked for and, for a link, the one it led to.
+func (f *Files) secretOf(id string, n int, asked, path string) string {
+	head, err := f.m.st.StagedHead(id, n, secretHead)
+	for _, p := range []string{asked, path} {
+		if err != nil || looksSecret(p, head) {
+			return filepath.Base(p)
 		}
 	}
 	return ""
+}
+
+// sentID is the id that names the message of the approved send q: for a
+// replacement the message replaced, as every other call takes it.
+func sentID(q store.Request, d store.SendDraft) string {
+	if d.Replaces != "" {
+		return d.Replaces
+	}
+	return q.Entries
 }
 
 // errLeftToPerson: a send does not go out alone, or met what only a
@@ -74,7 +81,8 @@ func (f *Files) sendAlone(ctx context.Context, q store.Request, d store.SendDraf
 		return "", errLeftToPerson
 	}
 	c, err := f.confirmSend(ctx, q, sendApproval{yes: true, alone: d.Agent})
-	return c.Entry, err
+	q.Entries = c.Entry
+	return sentID(q, d), err
 }
 
 // asksFirst is errLeftToPerson when the person wants to be asked before
@@ -98,6 +106,10 @@ type FilesSentAlone struct {
 	Files     []core.FileRef // name and size
 }
 
+// sentAloneMax is the most SentAlone lists: the rest follow once these were
+// seen.
+const sentAloneMax = 50
+
 // SentAlone lists the sends with files that agents here made with nobody
 // asked and the person has not marked as seen, the newest first.
 func (s *Surface) SentAlone(ctx context.Context) ([]FilesSentAlone, error) {
@@ -108,6 +120,9 @@ func (s *Surface) SentAlone(ctx context.Context) ([]FilesSentAlone, error) {
 	var out []FilesSentAlone
 	seen := map[string]map[string]string{}
 	for _, q := range slices.Backward(qs) {
+		if len(out) == sentAloneMax {
+			break
+		}
 		var d store.SendDraft
 		if q.Kind != store.RequestSendFiles || q.AllowedBy == "" || json.Unmarshal([]byte(q.Draft), &d) != nil || d.Agent == HumanLabel {
 			continue
@@ -123,7 +138,7 @@ func (s *Surface) SentAlone(ctx context.Context) ([]FilesSentAlone, error) {
 		if _, ok := seen[q.Room][requestMark(q.ID)]; ok {
 			continue
 		}
-		x := FilesSentAlone{Request: q.ID, Agent: d.Agent, Room: q.Room, Message: q.Entries, At: q.DecidedAt}
+		x := FilesSentAlone{Request: q.ID, Agent: d.Agent, Room: q.Room, Message: sentID(q, d), At: q.DecidedAt}
 		if x.RoomLabel, err = s.roomLabel(ctx, q.Room); err != nil {
 			return nil, err
 		}
@@ -160,6 +175,11 @@ func (s *Surface) AskBeforeFiles(ctx context.Context, room string, ask bool) (Ro
 	id, err := s.ResolveRoom(ctx, room)
 	if err != nil {
 		return RoomFilesView{}, err
+	}
+	if s.r != nil {
+		if err := s.r.setAsideErr(id); err != nil {
+			return RoomFilesView{}, err
+		}
 	}
 	if err := s.m.st.SetFilesAsk(ctx, id, ask, s.m.now()); err != nil {
 		return RoomFilesView{}, err

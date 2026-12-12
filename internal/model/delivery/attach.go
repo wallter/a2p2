@@ -79,7 +79,7 @@ import (
 //   - F12 Manifest states. A manifest that matches its hash but is not
 //     valid is invalid for good and nothing it lists is fetched; fetching
 //     a missing manifest stops after ListTries failed answers until
-//     someone asks again (AskList).
+//     someone asks again (AskList); the daemon does so itself, every hour.
 
 // Limits of the model, as in PROTOCOL section 10.
 const (

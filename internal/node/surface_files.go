@@ -579,10 +579,7 @@ func (s *Surface) requestEntries(ctx context.Context, label, room string) ([]Ent
 		e := Entry{Key: q.ID, Kind: EntryRequest, ID: q.ID, Room: q.Room, From: s.agentID(label, s.m.ID), FromNode: s.m.ID,
 			Created: q.DecidedAt, Request: q.ID, RequestState: RequestDeclined, RequestReason: q.Reason}
 		if q.State == store.RequestApproved {
-			e.RequestState, e.RequestReason, e.ID = RequestSent, "", q.Entries
-			if d.Replaces != "" {
-				e.ID = d.Replaces
-			}
+			e.RequestState, e.RequestReason, e.ID = RequestSent, "", sentID(q, d)
 		} else if q.State == store.RequestFailed && q.Reason == "" {
 			e.RequestReason = "failed"
 		}

@@ -2278,7 +2278,7 @@ How a message carries files (requirement L1), added in 0.2.0. **[F1]** to
    held here, so it travels at once, and an agent's fetch with a wait
    keeps waiting while the file is coming. Until it arrives a
    reader sees "has files; list not here yet". After 8 failed answers,
-   with backoff, it is `unavailable` until a person or agent asks again. A
+   with backoff, it is `unavailable`, and still retried every hour. A
    manifest that matches its hash but breaks a rule is `invalid` for good,
    since no holder can have other bytes, and nothing it lists is fetched.
    File bytes move only when an agent that was shown the version listing

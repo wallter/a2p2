@@ -737,6 +737,9 @@ func (sh *shim) sendFiles(ctx context.Context, req localapi.SendReq, files []str
 	if w.State == node.RequestSent {
 		return jsonOut(out{State: w.State, Message: w.Message})
 	}
+	if w.State == node.RequestDeclined {
+		return jsonOut(out{Request: w.Request, State: w.State})
+	}
 	return jsonOut(out{Request: w.Request, State: w.State, Note: noteConfirm})
 }
 

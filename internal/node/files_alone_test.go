@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -50,8 +51,16 @@ func TestAnAgentsFileGoesOutAsAMessageDoesUnlessThePersonWantsToBeAsked(t *testi
 	if r, err := b.fetch(room, "agent-b", core.SHA384Hex([]byte("the report"))); err != nil || r.State != FetchHere {
 		t.Fatalf("fetch: %+v %v", r, err)
 	}
-	if r := a.ask(room, res.Message, writeSource(t, "report2.txt", "the second report")); r.State != RequestSent {
-		t.Fatalf("a replacement: %+v", r)
+	// a replacement answers with the id of the message, which every other
+	// call takes, not with its own record's
+	for _, text := range []string{"the second report", "the third report"} {
+		r := a.ask(room, res.Message, writeSource(t, "report2.txt", text))
+		if r.State != RequestSent || r.Message != res.Message {
+			t.Fatalf("a replacement: %+v", r)
+		}
+		if f, err := a.f.Fetch(context.Background(), FetchOpts{Agent: "alice", Room: room, Message: r.Message, SHA384: core.SHA384Hex([]byte(text))}); err != nil || f.State != FetchHere {
+			t.Fatalf("fetch by the id answered: %+v %v", f, err)
+		}
 	}
 	a.askFirst(room, true)
 	n := len(a.records(room))
@@ -95,7 +104,12 @@ func TestAFileThatLooksLikeASecretWaitsForThePerson(t *testing.T) {
 	if err := os.WriteFile(inSSH, []byte("Host x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{inSSH, writeSource(t, ".env.local", "A=1"), writeSource(t, "Server.PEM", "x"),
+	// a link that says what it is, to a name that does not
+	link := filepath.Join(t.TempDir(), ".env")
+	if err := os.Symlink(writeSource(t, "runtime.conf", "PASSWORD=x"), link); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{inSSH, link, writeSource(t, ".env.local", "A=1"), writeSource(t, "Server.PEM", "x"),
 		writeSource(t, "notes.txt", "-----BEGIN OPENSSH PRIVATE KEY-----\nabc")} {
 		r := a.ask(room, "", p)
 		if r.State != "waiting" {
@@ -141,5 +155,61 @@ func TestWhatWentOutAloneIsListedUntilThePersonHasSeenIt(t *testing.T) {
 	}
 	if xs, err := s.SentAlone(ctx); err != nil || len(xs) != 0 {
 		t.Fatalf("after it was seen: %+v %v", xs, err)
+	}
+}
+
+// The same bytes under a plain name and under the name of a secret are
+// staged once, and the secret's name still counts.
+func TestASecretListedAfterItsOwnCopyStillWaits(t *testing.T) {
+	ns := filesNet(t, "a", "b")
+	a := ns[0]
+	room := fileRoom(t, a, ns[1])
+	a.askFirst(room, false)
+	r, err := a.askSend(room, writeSource(t, "copy.txt", "A=1"), writeSource(t, ".env", "A=1"))
+	if err != nil || r.State != "waiting" || len(r.Files) != 1 {
+		t.Fatalf("%+v %v", r, err)
+	}
+}
+
+// The person may decide a send while it is being published: the answer is
+// what they decided, not that it waits.
+func TestASendDeclinedWhileItIsPublishedSaysSo(t *testing.T) {
+	ns := filesNet(t, "a", "b")
+	a := ns[0]
+	room := fileRoom(t, a, ns[1])
+	a.askFirst(room, false)
+	testHook = func(p string) error {
+		if p != "files:publish" {
+			return nil
+		}
+		qs, err := a.st.Requests(context.Background(), room, store.RequestPending)
+		if err != nil || len(qs) != 1 {
+			t.Errorf("%+v %v", qs, err)
+			return err
+		}
+		return a.st.DecideSend(context.Background(), qs[0].ID, store.RequestDeclined, "", a.m.now())
+	}
+	t.Cleanup(func() { testHook = nil })
+	if r := a.ask(room, "", writeSource(t, "x.txt", "x")); r.State != RequestDeclined || r.Message != "" || len(a.records(room)) != 0 {
+		t.Fatalf("%+v", r)
+	}
+}
+
+// A decided send keeps no copy of the message's text, which a withdrawal or
+// the expiry of the message would miss, and goes itself after the retention.
+func TestADecidedSendKeepsNoTextAndGoesAfterTheRetention(t *testing.T) {
+	ns := filesNet(t, "a", "b")
+	a := ns[0]
+	room := fileRoom(t, a, ns[1])
+	_, res := a.sendFiles(room, "alice", "only for you", writeSource(t, "x.txt", "x"))
+	q, err := a.st.GetRequest(context.Background(), res.Request)
+	if err != nil || q.Draft == "" || strings.Contains(q.Draft, "only for you") || !strings.Contains(q.Draft, "x.txt") {
+		t.Fatalf("%q %v", q.Draft, err)
+	}
+	if _, err := a.st.ExpireText(context.Background(), a.clock.Add(store.Retention), nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.st.GetRequest(context.Background(), res.Request); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("still there: %v", err)
 	}
 }

@@ -55,7 +55,9 @@ func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 
 	allowed := e.allowSetup(t, ids[1])
 
-	out, err := exec.Command(nodeBin, "testdata/page_harness.js", "static/index.html", "static/app.js", e.srv.URL, "c="+e.ss.Code(), ids[0]).Output()
+	page := exec.Command(nodeBin, "testdata/page_harness.js", "static/index.html", "static/app.js", e.srv.URL, "c="+e.ss.Code(), ids[0])
+	page.Env = append(os.Environ(), "SEE_PERMISSION=1")
+	out, err := page.Output()
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, out)
 	}
@@ -69,6 +71,7 @@ func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 		Rooms            []string `json:"rooms"`
 		Roomhead         string   `json:"roomhead"`
 		Permissions      string   `json:"permissions"`
+		PermissionsSeen  *string  `json:"permissionsSeen"`
 		Stream           string   `json:"stream"`
 		Node             string   `json:"node"`
 		ToOptions        []string `json:"toOptions"`
@@ -124,6 +127,9 @@ func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 	}
 	if !strings.Contains(got.Permissions, "open until") || !strings.Contains(got.Permissions, allowed.Machines[0]) || !strings.Contains(got.Permissions, "I have seen this") {
 		t.Errorf("the setup permission is not shown: %q", got.Permissions)
+	}
+	if got.PermissionsSeen == nil || *got.PermissionsSeen != "" {
+		t.Error("the open permission stayed on the page after it was seen")
 	}
 	if !strings.Contains(got.Stream, "hello from alice") {
 		t.Errorf("the stream does not show alice's message: %q", got.Stream)

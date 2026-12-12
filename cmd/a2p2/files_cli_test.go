@@ -284,3 +284,24 @@ func TestConfirmRendersAReplacementWithItsRecipientsVersionAndWholeText(t *testi
 		t.Fatalf("approve with the terms shown: %v", err)
 	}
 }
+
+// A send that waits because a file looks like a secret says so where the
+// person decides it, and one that does not look so goes out (D102).
+func TestConfirmSaysWhichFileLooksLikeASecret(t *testing.T) {
+	d := newDaemonForCLI(t)
+	dir := t.TempDir()
+	for _, n := range []string{"server.key", "plain.txt"} {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte(n), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if out, _, err := d.run(t, true, "", "send", "--room", "team", "--file", filepath.Join(dir, "plain.txt"), "x"); err != nil || strings.Contains(out, "waiting") {
+		t.Fatalf("a plain file: %q %v", out, err)
+	}
+	if out, _, err := d.run(t, true, "", "send", "--room", "team", "--file", filepath.Join(dir, "server.key"), "x"); err != nil || !strings.Contains(out, "waiting") {
+		t.Fatalf("a key: %q %v", out, err)
+	}
+	if out, _, err := d.run(t, false, "", "confirm"); err != nil || !strings.Contains(out, "WARNING") || !strings.Contains(out, "server.key") || !strings.Contains(out, "secret") {
+		t.Fatalf("confirm: %q %v", out, err)
+	}
+}

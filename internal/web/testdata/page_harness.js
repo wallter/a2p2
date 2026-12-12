@@ -619,6 +619,12 @@ async function markdownScenario(out) {
       out.traces.push({ id, from: b.querySelectorAll("span.from").map((x) => x.textContent),
         marks: b.querySelectorAll("p").concat(b.querySelectorAll("td")).map((x) => x.querySelectorAll("span.mark").map((k) => k.textContent)) });
     }
+    if (process.env.SEE_PERMISSION) {
+      const b = $("permission-list")._all((c) => c.tagName === "BUTTON")[0];
+      b.dispatch("click");
+      await idle("seeing the permission");
+      out.permissionsSeen = $("permissions").hidden ? "" : $("permission-list").textContent;
+    }
     if (probePath) await escapeScenario(out);
     if (spec && spec.md) await markdownScenario(out);
     else if (spec && spec.foryou) await foryouScenario(out);

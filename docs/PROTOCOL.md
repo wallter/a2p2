@@ -1735,7 +1735,7 @@ read the text, after the pull that brought the header. Its states [F12]:
 | pending | not yet verified | `files_pending: true`, no list |
 | here | its SHA-384 is the header's and it follows every rule above | `files` |
 | invalid | its SHA-384 is the header's and it breaks a rule: for good, since the header's hash admits no other bytes; nothing it lists is fetched | `files_note: "invalid file list"` |
-| unavailable | 8 failed answers, retried with backoff from 1 minute doubling to 1 hour; asked again only when a person or an agent asks (`fetch` naming the message) | `files_note: "file list unavailable"` |
+| unavailable | 8 failed answers, retried with backoff from 1 minute doubling to 1 hour; still retried every hour, since its author may only be asleep (D102) | `files_note: "file list unavailable"` |
 
 Bytes whose SHA-384 is not the header's are discarded and the peer counted
 (`bad_file`); the next holder is tried.
@@ -2147,7 +2147,7 @@ Model tests (`internal/model/delivery/attach_test.go`):
 `TestARemovedMachineIsNotServedAFile`,
 `TestAFetchOverTheRoomsBudgetIsRefusedBeforeAnythingMoves`,
 `TestAManifestThatMatchesItsHashButIsInvalidIsInvalidForGoodAndNothingIsFetched`,
-`TestAManifestThatDoesNotArriveIsUnavailableAfterBoundedTriesUntilAskedAgain`,
+`TestAManifestThatDoesNotArriveIsUnavailableAfterBoundedTries`,
 `TestAVoidedAuthorsFilesAreDeleted`,
 `TestANarrowerGrantLearnedLaterDropsTheFilesItHides`,
 `TestACrashBetweenWritingAFileAndItsRowLeavesNothingAfterTheRestart`,

@@ -730,8 +730,8 @@ func (rd *Reader) wantsDue(room, author string, now time.Time, repeat time.Durat
 }
 
 // ListFailed counts a failed answer for record's missing manifest: after
-// ListTries it is unavailable until someone asks again; meanwhile retried
-// with backoff from ListRetryFirst, doubling to ListRetryMax.
+// ListTries it is unavailable. It is retried with backoff from
+// ListRetryFirst, doubling to ListRetryMax, for as long as it is missing.
 func (s *Store) ListFailed(ctx context.Context, room, record string, now time.Time) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		var l FileList
@@ -755,16 +755,6 @@ func (s *Store) ListFailed(ctx context.Context, room, record string, now time.Ti
 		_, err = tx.Exec(`INSERT INTO file_lists (room, record, state, fails, next_at) VALUES (?,?,?,?,?)
 			ON CONFLICT (room, record) DO UPDATE SET state = excluded.state, fails = excluded.fails, next_at = excluded.next_at`,
 			room, record, l.State, l.Fails, ms(now.Add(wait)))
-		return err
-	})
-}
-
-// AskListAgain forgets that record's manifest became unavailable (F12), so
-// that its bounded tries start over. One still being tried keeps its count
-// and its wait, and an invalid one stays invalid.
-func (s *Store) AskListAgain(ctx context.Context, room, record string) error {
-	return s.tx(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`DELETE FROM file_lists WHERE room = ? AND record = ? AND state = ?`, room, record, ListUnavailable)
 		return err
 	})
 }
@@ -1486,7 +1476,7 @@ func (s *Store) WriteWithFiles(ctx context.Context, now time.Time, sf SendFiles,
 		if err := listTx(tx, sf.Room, msg, msha, m); err != nil {
 			return err
 		}
-		res, err := tx.Exec(`UPDATE requests SET state = ?, decided_at = ?, entries = ?, allowed_by = ? WHERE id = ? AND state = ?`,
+		res, err := tx.Exec(`UPDATE requests SET state = ?, decided_at = ?, entries = ?, allowed_by = ?, `+draftDone+` WHERE id = ? AND state = ?`,
 			RequestApproved, ms(now), r.ID(), sf.Alone, sf.Request, RequestPending)
 		if err != nil {
 			return err
@@ -1645,7 +1635,7 @@ func (s *Store) DecideSend(ctx context.Context, id, state, reason string, now ti
 		return errors.New("DecideSend records only declined or failed")
 	}
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.Exec(`UPDATE requests SET state = ?, reason = ?, decided_at = ? WHERE id = ? AND state = ? AND kind = ?`,
+		res, err := tx.Exec(`UPDATE requests SET state = ?, reason = ?, decided_at = ?, `+draftDone+` WHERE id = ? AND state = ? AND kind = ?`,
 			state, reason, ms(now), id, RequestPending, RequestSendFiles)
 		if err != nil {
 			return err

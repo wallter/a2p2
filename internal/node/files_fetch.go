@@ -542,7 +542,8 @@ func (f *Files) tickRoom(ctx context.Context, room string) {
 }
 
 // fetchList fetches the manifest of fr if fr is its message's winning
-// version, its list is neither invalid nor unavailable and a retry is due.
+// version, its list is not invalid and a retry is due. An unavailable one is
+// retried too, every ListRetryMax: its author may only have been asleep.
 func (f *Files) fetchList(ctx context.Context, room string, fr store.FileRecord, now time.Time) {
 	c, err := f.check(ctx, room, fr.Msg, fr.Manifest, "")
 	if err != nil || !c.listed || !c.isList || c.mf.Winner.ID != fr.Record || c.how != "" {
@@ -556,7 +557,7 @@ func (f *Files) fetchList(ctx context.Context, room string, fr store.FileRecord,
 	}); err != nil {
 		return
 	}
-	if have && (l.State == store.ListInvalid || l.State == store.ListUnavailable || now.Before(l.Next)) {
+	if have && (l.State == store.ListInvalid || now.Before(l.Next)) {
 		return
 	}
 	// Bytes held for another message are not this message's list: it is
@@ -698,19 +699,6 @@ type FetchOpts struct {
 
 var errNotShownFile = &UserError{Code: ErrorNotShown, Msg: "no message shown to this agent lists that file; read it first"}
 
-// askListAgain has the list of msg asked for again if its bounded tries
-// are used up: an agent asked. They start over, with their waits.
-func (f *Files) askListAgain(ctx context.Context, room, msg string) error {
-	var mf *store.MessageFiles
-	if err := f.m.st.View(ctx, func(rd *store.Reader) (err error) {
-		mf, err = rd.MessageFiles(room, msg, f.m.ID, f.m.now())
-		return err
-	}); err != nil || mf == nil || mf.Winner == nil {
-		return err
-	}
-	return f.m.st.AskListAgain(ctx, room, mf.Winner.ID)
-}
-
 // Fetch is an agent's request for the bytes of one file: of a message whose
 // winning version the agent was shown and lists the file [F4, F5]. The
 // bytes are verified, then copied under files/<room>/ for the agent; they
@@ -731,13 +719,6 @@ func (f *Files) Fetch(ctx context.Context, o FetchOpts) (FetchResult, error) {
 	}
 	var gone *FetchResult
 	for _, room := range rooms {
-		if o.Message != "" {
-			// before the file is looked for: a list that is not here names
-			// none (PROTOCOL 10.2)
-			if err := f.askListAgain(ctx, room, o.Message); err != nil {
-				return FetchResult{}, err
-			}
-		}
 		var msgs []string
 		if err := f.m.st.View(ctx, func(rd *store.Reader) (err error) {
 			msgs, err = rd.MessagesListing(room, o.SHA384)

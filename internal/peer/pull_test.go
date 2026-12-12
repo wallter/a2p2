@@ -500,15 +500,18 @@ func TestOverTLSAnOversizedRequestOverItsRateGets413(t *testing.T) {
 	set(t, &pullRateBurst, 1)
 	set(t, &pullRatePerSec, 0.001)
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
-	// Spend the one token of the bucket with a small request.
+	oversized := func(when string) {
+		t.Helper()
+		if st, body, _ := rawPost(t, b.id, a, nil, node.MaxRequestBytes+1); st != http.StatusRequestEntityTooLarge || string(body) != `{"error":"too_large"}` {
+			t.Fatalf("oversized %s: %d %s; want 413 too_large", when, st, body)
+		}
+	}
+	oversized("first")
+	// It spent nothing: the one token of the bucket is still there.
 	if st, _, _ := rawPost(t, b.id, a, []byte("not json"), -1); st != 400 {
-		t.Fatalf("first: %d", st)
+		t.Fatalf("the request after it: %d", st)
 	}
-	// Now over the rate: the declared size is still checked first.
-	st, body, _ := rawPost(t, b.id, a, nil, node.MaxRequestBytes+1)
-	if st != http.StatusRequestEntityTooLarge || string(body) != `{"error":"too_large"}` {
-		t.Fatalf("oversized over the rate: %d %s; want 413 too_large", st, body)
-	}
+	oversized("over the rate")
 }
 
 // Malformed and non-strict JSON (PROTOCOL section 0) get 400.

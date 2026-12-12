@@ -318,6 +318,9 @@ func (f *Files) RequestSend(ctx context.Context, s FileSend) (FileSendResult, er
 			}
 			df = store.DraftFile{StagedFile: store.StagedFile{N: i, SHA384: sf.SHA384, Size: sf.Size}, Path: sf.Path, Name: name,
 				Links: sf.Links}
+			if d.Secret == "" {
+				d.Secret = f.secretOf(id, i, p, sf.Path)
+			}
 		}
 		if seen[df.SHA384] {
 			// The same bytes again are listed once: a manifest lists each
@@ -339,7 +342,6 @@ func (f *Files) RequestSend(ctx context.Context, s FileSend) (FileSendResult, er
 	if _, err := core.EncodeManifest(draftManifest(d, strings.Repeat("00", 16))); err != nil {
 		return fail(badFile("the files break a manifest rule: " + err.Error()))
 	}
-	d.Secret = f.secretOf(id, d.Files)
 	draft, err := json.Marshal(d)
 	if err != nil {
 		return fail(err)
@@ -366,8 +368,23 @@ func (f *Files) RequestSend(ctx context.Context, s FileSend) (FileSendResult, er
 	// against that, the send waits for the person.
 	if msg, err := f.sendAlone(ctx, q, d); err == nil {
 		res.State, res.Message = RequestSent, msg
+		return res, nil
 	} else {
 		slog.Info("a send with files waits for the person", "request", q.ID, "why", err)
+	}
+	// Unless the person decided it meanwhile, or the room was left.
+	if q, err = f.m.st.GetRequest(ctx, q.ID); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			err = ErrNotAllowed
+		}
+		return res, err
+	}
+	switch q.State {
+	case store.RequestPending:
+	case store.RequestApproved:
+		res.State, res.Message = RequestSent, sentID(q, d)
+	default:
+		res.State = RequestDeclined
 	}
 	return res, nil
 }

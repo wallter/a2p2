@@ -482,13 +482,13 @@ function requestCard(r, row) {
   // changes nothing and keeps a page served by an older daemon safe.
   const c = el("div", "qcard", el("div", "sub", "Request " + fp(r.id)), el("div", "txt", ...isolated(r.text)));
   const due = r.deadline && !String(r.deadline).startsWith("0001") ? (fmt(r.deadline) || r.deadline) : "";
+  if (r.warning) c.append(el("div", "warnline", "Warning: ", ...isolated(r.warning))); // escaped and isolated by the daemon, as r.text
   if (r.kind === "send_files") {
     c.append(sendTerms(r));
     if (due) c.append(el("div", "sub", "Expires " + due + ", declined unless approved"));
   } else {
     if (r.name && r.kind !== "network") c.append(el("div", "sub", NAME_NOTES[r.name_from] || NAME_NOTES[""]));
     if (due) c.append(el("div", "sub", "Invite expires " + due));
-    if (r.warning) c.append(el("div", "warnline", "Warning: ", ...isolated(r.warning))); // escaped and isolated by the daemon, as r.text
   }
   c.append(row);
   return c;

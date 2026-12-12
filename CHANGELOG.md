@@ -143,11 +143,12 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   halves its offer and retries (4.5) instead of waiting out a
   `Retry-After` for a body it will not send.
 
-- **A file list that became `unavailable` is asked again.** An agent's
-  `fetch` naming the message forgets the counted answers, and the list is
-  obtained once more at the next round (PROTOCOL 10.2); before, it stayed
-  unavailable for good. An invalid list stays invalid, and a fetch naming
-  no message changes nothing.
+- **A file list that became `unavailable` still arrives.** It was given up on
+  after about three hours, so the files of a machine that slept overnight
+  never came. It is now asked for every hour for as long as it is missing.
+
+- **A decided send with files keeps no copy of its message's text,** and is
+  removed after 30 days; before, both stayed in the database for good.
 
 ## [0.7.0] - 2026-12-08
 

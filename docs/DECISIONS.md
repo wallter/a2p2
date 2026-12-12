@@ -1765,7 +1765,13 @@ in are in the room.
 Migration 22 is what the dropped permission left in two homes; nothing reads
 its columns.
 
+- **A missing file list is never given up on**; it is asked for every hour. It
+  was given up on after eight tries, about three hours, until somebody asked
+  again, which no agent tool could.
+
 **Not done.** No limit on how many or how large beyond those all files have.
+A send with files takes no `client_ref` (D90): an agent whose connection broke
+during one looks at the room before it sends again.
 No setting for the whole computer.
 
 **Revisit if** people share rooms with computers they do not run themselves:
