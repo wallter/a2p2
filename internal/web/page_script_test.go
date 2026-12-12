@@ -12,12 +12,25 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
+// toNote is what the line below the message box (#to-note) and the Send
+// button said; Room names the room the harness switched to (roomChange), and
+// To the value of the "To" select at the capture.
+type toNote struct {
+	Note   string `json:"note"`
+	Button string `json:"button"`
+	To     string `json:"to"`
+	Room   string `json:"room,omitempty"`
+}
+
 // TestPageScriptDrawsTheSidebarInNode runs static/app.js, unchanged, in Node
 // against the real handler, with a small stand-in for the DOM
 // (testdata/page_harness.js), and requires that the first refresh finishes
 // without an error and that the sidebar lists every room. A second part
 // drives a recipient chosen from the author list across a poll that no
-// longer holds that author's messages.
+// longer holds that author's messages, and checks the line below the message
+// box and the Send button: who is told with nobody chosen, with one agent
+// chosen, again after going back to everyone, after a room change (the
+// choice does not carry over) and while a reply is written.
 //
 // It exists because 0.2.2 shipped a page that never drew: a `const roomLabel`
 // inside renderSide made an earlier call to the file's own roomLabel throw
@@ -76,15 +89,20 @@ func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 		Node             string   `json:"node"`
 		ToOptions        []string `json:"toOptions"`
 		Scenario         struct {
-			Author        string           `json:"author"`
-			ToAfterReload string           `json:"toAfterReload"`
-			Posts         []map[string]any `json:"posts"`
-			RefusedPosts  []map[string]any `json:"refusedPosts"`
-			RefusedErr    string           `json:"refusedErr"`
-			DoublePosts   []map[string]any `json:"doublePosts"`
-			DoubleLeft    string           `json:"doubleLeft"`
-			DraftPosts    []map[string]any `json:"draftPosts"`
-			DraftLeft     string           `json:"draftLeft"`
+			Author            string           `json:"author"`
+			ToAfterReload     string           `json:"toAfterReload"`
+			Posts             []map[string]any `json:"posts"`
+			RefusedPosts      []map[string]any `json:"refusedPosts"`
+			RefusedErr        string           `json:"refusedErr"`
+			DoublePosts       []map[string]any `json:"doublePosts"`
+			DoubleLeft        string           `json:"doubleLeft"`
+			DraftPosts        []map[string]any `json:"draftPosts"`
+			DraftLeft         string           `json:"draftLeft"`
+			EveryoneNote      toNote           `json:"everyoneNote"`
+			ReplyNote         toNote           `json:"replyNote"`
+			AgentNote         toNote           `json:"agentNote"`
+			EveryoneAgainNote toNote           `json:"everyoneAgainNote"`
+			RoomChange        toNote           `json:"roomChange"`
 		} `json:"scenario"`
 	}
 	if err := json.Unmarshal(out, &got); err != nil {
@@ -160,5 +178,28 @@ func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 	}
 	if len(sc.DraftPosts) != 1 || sc.DraftLeft != "typed while pending" {
 		t.Errorf("typing during a send: posts %v, text left %q; want one post and the typed text kept", sc.DraftPosts, sc.DraftLeft)
+	}
+
+	// The line below the message box and the Send button say who is told,
+	// and follow the choice, the room and the reply.
+	team0 := "Everyone in team (" + ids[0] + ") is told."
+	if sc.EveryoneNote.Note != team0 || sc.EveryoneNote.Button != "Send to everyone" {
+		t.Errorf("with nobody chosen: note %q, button %q; want %q and %q", sc.EveryoneNote.Note, sc.EveryoneNote.Button, team0, "Send to everyone")
+	}
+	if sc.ReplyNote.To != "" ||
+		sc.ReplyNote.Note != "Only "+sc.Author+" is told by the reply. Others in the room can read it, but are not told." ||
+		sc.ReplyNote.Button != "Send to "+sc.Author {
+		t.Errorf("while a reply is written: %+v; want the author of the message answered, whom the daemon tells for a reply without addressees", sc.ReplyNote)
+	}
+	if sc.AgentNote.Note != "Only "+sc.Author+" is told. Others in the room can read it, but are not told." ||
+		sc.AgentNote.Button != "Send to "+sc.Author {
+		t.Errorf("with one agent chosen: %+v", sc.AgentNote)
+	}
+	if sc.EveryoneAgainNote.Note != team0 || sc.EveryoneAgainNote.Button != "Send to everyone" {
+		t.Errorf("after going back to everyone: %+v", sc.EveryoneAgainNote)
+	}
+	if sc.RoomChange.Room != ids[1] || sc.RoomChange.To != "" ||
+		sc.RoomChange.Note != "Everyone in team ("+ids[1]+") is told." || sc.RoomChange.Button != "Send to everyone" {
+		t.Errorf("after changing the room: %+v; the choice must not carry over and the line must name the new room", sc.RoomChange)
 	}
 }
