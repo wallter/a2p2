@@ -61,6 +61,11 @@ func TestAClientLeavesTheStartToAWaitingService(t *testing.T) {
 		time.Sleep(lockPoll / 10)
 	}
 	m.stop()
+	gone, giveUp := context.WithCancel(context.Background())
+	giveUp()
+	if _, err := Connect(gone, m.home); err == nil || started != 0 {
+		t.Fatalf("a caller that gave up: %v, %d daemons started", err, started)
+	}
 	if _, err := Connect(context.Background(), m.home); err != nil || started != 0 {
 		t.Fatalf("connect while the service takes over: %v, %d daemons started", err, started)
 	}

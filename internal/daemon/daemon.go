@@ -1015,12 +1015,18 @@ func Connect(ctx context.Context, home string) (*localapi.Client, error) {
 			return nil, err
 		}
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err // the caller gave up: nobody asks for a daemon now
+	}
 	if err := startDaemon(home); err != nil {
 		return nil, err
 	}
 	if err := answers(ctx, c, daemonStart); err != nil {
 		if localapi.IsVersion(err) {
 			return nil, err // another binary's daemon took the home first
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
 		}
 		return nil, fmt.Errorf("the a2p2 daemon did not start; see %s", filepath.Join(home, "daemon.log"))
 	}
@@ -1030,10 +1036,17 @@ func Connect(ctx context.Context, home string) (*localapi.Client, error) {
 // answers waits up to d for the daemon of c to answer; a daemon of another
 // API is an answer too (localapi.IsVersion).
 func answers(ctx context.Context, c *localapi.Client, d time.Duration) error {
-	for deadline := time.Now().Add(d); ; time.Sleep(50 * time.Millisecond) {
+	ctx, cancel := context.WithTimeout(ctx, d)
+	defer cancel()
+	for {
 		err := ping(ctx, c)
-		if err == nil || localapi.IsVersion(err) || ctx.Err() != nil || time.Now().After(deadline) {
+		if err == nil || localapi.IsVersion(err) {
 			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(50 * time.Millisecond):
 		}
 	}
 }
