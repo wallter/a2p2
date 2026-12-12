@@ -404,6 +404,33 @@ async function needsScenario(out) {
   n.calls = calls.map((c) => c.path + " " + JSON.stringify(c.body));
 }
 
+// foryouScenario reports the page's "For you" list. With spec.clear it
+// presses "Clear all" and reports what it drew and the calls it made.
+// spec.pause holds the first handled report, so the test can send another
+// reply while the press is under way.
+async function foryouScenario(out) {
+  const rows = () => $("foryou-rows").children;
+  const n = out.foryou = {
+    sectionHidden: $("foryou").hidden, open: $("foryou-list").open,
+    title: $("foryou-title").textContent, rows: rows().length, texts: rows().map((r) => r.textContent),
+    questions: $("questions").children.map((c) => c.textContent), requests: $("requests").children.length,
+  };
+  if (!spec.clear) return;
+  calls.length = 0;
+  $("foryou-clear").dispatch("click");
+  if (spec.pause) await pauseDone;
+  await idle("clear all");
+  n.acks = calls.filter((c) => c.path === "/api/ack").map((c) => c.body);
+  n.seen = calls.filter((c) => c.path === "/api/seen").length;
+  n.paths = calls.map((c) => c.path);
+  n.outcome = $("outcome").textContent;
+  inPage("S.sigs.fy = ''");
+  inPage("refresh(true)");
+  await idle("a refresh after the press");
+  n.after = { title: $("foryou-title").textContent, hidden: $("foryou").hidden, rows: rows().length, texts: rows().map((r) => r.textContent),
+    questions: $("questions").children.map((c) => c.textContent), outcome: $("outcome").textContent };
+}
+
 // markdownScenario (spec.md: {inputs, hostile}): the tree markdown.js builds
 // for each input (escapeText first, as the page does), the time and size of
 // the tree for each hostile input, and what the page draws: the stream, a
@@ -565,6 +592,7 @@ async function markdownScenario(out) {
     }
     if (probePath) await escapeScenario(out);
     if (spec && spec.md) await markdownScenario(out);
+    else if (spec && spec.foryou) await foryouScenario(out);
     else if (spec) await needsScenario(out);
   } catch (e) {
     errors.push("harness: " + e.message);

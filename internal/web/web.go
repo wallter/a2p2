@@ -251,11 +251,19 @@ func (sv *server) state(r *http.Request) (any, error) {
 		requests = append(requests, localapi.RequestOf(q))
 	}
 	out["unread"], out["waiting"], out["alerts"], out["requests"] = unread, len(in.Waiting), alerts, requests
+	// questions holds the messages that ask; replies the answers to the
+	// person (a parent, no choices), listed apart under "For you".
+	// Both are always arrays, never null.
 	asked := make([]localapi.Entry, 0, len(questions))
+	replies := make([]localapi.Entry, 0, len(questions))
 	for _, e := range questions {
-		asked = append(asked, localapi.EntryOf(e))
+		if node.Asks(e) {
+			asked = append(asked, localapi.EntryOf(e))
+		} else {
+			replies = append(replies, localapi.EntryOf(e))
+		}
 	}
-	out["questions"] = asked
+	out["questions"], out["replies"] = asked, replies
 	return out, nil
 }
 

@@ -2475,6 +2475,9 @@ func (s *Surface) Alerts(ctx context.Context, wait time.Duration) ([]Alert, erro
 			return nil, err
 		}
 		for _, q := range qs {
+			if !Asks(q) {
+				continue // a reply to the person is not a question: it waits under "For you"
+			}
 			who := EscapeDisplay(q.From)
 			if m := AuthorMark(q.From, q.Here); m != "" {
 				who += " [" + m + "]"

@@ -66,6 +66,15 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **The page lists a reply to the person apart from what asks.** A message
+  addressed to the person that only answers — a reply with no choices —
+  waits under "For you", a collapsed list with "Show" and "Clear" on each
+  row, instead of among the messages that ask. "Clear all" handles exactly
+  the replies drawn when it is pressed; only a message that asks stays
+  under "Needs you" and in alerts (D101).
+- **`send` with `reply_to`, and `reply`, addressed to the person, say so
+  in their note:** it is on your person's "For you" list until they clear
+  it.
 - **`peers` and the text of `status` list the agents that registered in the
   last 7 days.** Labels are never deleted, so a machine that runs
   short-lived workers listed every finished one. Both count the ones left

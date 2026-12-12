@@ -27,6 +27,54 @@ func TestAlertsListQuestionsWaitingForThePerson(t *testing.T) {
 	}
 }
 
+// A message asks when it carries choices or is not a reply; every other
+// message listed for the person is a reply to read and clear (D101).
+func TestAsksTellsTheAsksFromTheReplies(t *testing.T) {
+	for _, tc := range []struct {
+		e    Entry
+		want bool
+	}{
+		{Entry{Choices: []string{"yes"}}, true},                // choices, no parent
+		{Entry{}, true},                                        // no choices, no parent
+		{Entry{Choices: []string{"yes"}, Parent: "m_1"}, true}, // choices, and a parent
+		{Entry{Parent: "m_1"}, false},                          // a reply: a parent, no choices
+	} {
+		if got := Asks(tc.e); got != tc.want {
+			t.Errorf("Asks(%+v) = %v, want %v", tc.e, got, tc.want)
+		}
+	}
+}
+
+// A reply addressed to the person is listed for them (Questions is not
+// changed), but it is not a question: no alert is written for it, while
+// the message that asks beside it is.
+func TestAlertsDoNotListAReplyToThePersonAsAQuestion(t *testing.T) {
+	ctx := context.Background()
+	e := newSurf(t)
+	alice := e.agent("alice")
+	human := e.s.HumanID()
+	h := e.send(SendInput{Agent: human, Text: "status?"})
+	r := e.send(SendInput{Agent: alice, ReplyTo: h.ID, Text: "all done", To: []string{human}})
+	q := e.send(SendInput{Agent: alice, Text: "Ship it?", To: []string{human}})
+	qs, err := e.s.Questions(ctx)
+	if err != nil || len(qs) != 2 {
+		t.Fatalf("questions %+v %v, want the reply and the question both listed", qs, err)
+	}
+	as, err := e.s.Alerts(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kinds []string
+	for _, a := range as {
+		if a.Kind == AlertQuestion {
+			kinds = append(kinds, a.ID)
+		}
+	}
+	if len(kinds) != 1 || kinds[0] != q.ID {
+		t.Errorf("question alerts %v, want only %s, not the reply %s", kinds, q.ID, r.ID)
+	}
+}
+
 // A question the person had read, then replaced by its author, is a
 // question again: its replacement is listed with the new text.
 func TestAReplacementOfAQuestionIsAQuestion(t *testing.T) {

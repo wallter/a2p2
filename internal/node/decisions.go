@@ -145,3 +145,10 @@ func (s *Surface) Questions(ctx context.Context) ([]Entry, error) {
 	sortEntries(out)
 	return s.marked(ctx, out)
 }
+
+// Asks reports whether e asks this machine's person something: it carries
+// choices, or it is not a reply (its Parent is empty). Questions lists
+// both; the page draws the asks as questions and a message that is not an
+// ask — a reply with no choices — for the person to read and clear under
+// "For you" (D101).
+func Asks(e Entry) bool { return len(e.Choices) > 0 || e.Parent == "" }

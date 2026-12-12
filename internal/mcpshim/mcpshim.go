@@ -625,10 +625,17 @@ func sentOf(m localapi.SendResp, local string) sent {
 	return s
 }
 
-// needsYouNote is said of a send or reply addressed to this machine's
-// person: the message does not go away until the person acts or the sender
-// withdraws it (the page's "Needs you" list).
+// needsYouNote is said of a send addressed to this machine's person that
+// asks (a reply says forYouNote): the message does not go away until the
+// person replies, marks it handled, or the sender withdraws it (the page's
+// "Needs you" list).
 const needsYouNote = "It stays on your person's Needs you list until they reply, mark it handled, or you withdraw it."
+
+// forYouNote is said instead of needsYouNote of a send or reply addressed
+// to this machine's person that is itself a reply (the reply tool, or send
+// with reply_to, with no choices): the page lists it under "For you" until
+// the person clears it (D101).
+const forYouNote = "It is on your person's For you list until they clear it."
 
 // minMachinePrefix is the fewest characters of a machine key an addressee
 // may show and still be taken as this machine (the shortest id results show).
@@ -681,7 +688,13 @@ func (sh *shim) send(ctx context.Context, in sendIn) (string, error) {
 	out := sentOf(m, local)
 	out.ID = node.ShortID(m.ID)
 	if addressesThisPerson(m.To, self) {
-		out.Note += " " + needsYouNote
+		// A send with reply_to is a reply (the send tool offers no
+		// choices), so it waits under "For you", not "Needs you".
+		if in.ReplyTo != "" {
+			out.Note += " " + forYouNote
+		} else {
+			out.Note += " " + needsYouNote
+		}
 	}
 	switch { // the id as the caller gave it, which told it apart
 	case in.Replaces != "" && strings.TrimSpace(in.Text) == "":
@@ -796,7 +809,7 @@ func (sh *shim) reply(ctx context.Context, in replyIn) (string, error) {
 	out := sentOf(m, local)
 	out.ID = node.ShortID(m.ID)
 	if addressesThisPerson(m.To, self) {
-		out.Note += " " + needsYouNote
+		out.Note += " " + forYouNote // the reply tool always makes a reply, with no choices
 	}
 	if m.ToOmitted > 0 {
 		out.Note = fmt.Sprintf("Addressed to at most %d agents: %d who posted in the thread were left out. %s",

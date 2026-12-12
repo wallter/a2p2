@@ -89,10 +89,12 @@ type needsResult struct {
 	} `json:"needs"`
 }
 
-// needsRun has the page press the button over the room's questions and
-// returns what it drew. onPause, when the spec pauses, runs while the first
-// handled report is held.
-func needsRun(t *testing.T, e *env, spec needsSpec, onPause func()) needsResult {
+// runHarness has the page's script (static/app.js) run in node against the
+// real handler with spec (as NEEDS_SPEC) over room, and returns the harness's
+// last output line. onPause, when the spec pauses, runs while the press is
+// held. It needs node on PATH; without it the test is skipped, unless
+// A2P2_REQUIRE_NODE is set.
+func runHarness(t *testing.T, e *env, spec any, onPause func()) string {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("not run on Windows: the harness has not been tried there")
@@ -139,9 +141,17 @@ func needsRun(t *testing.T, e *env, spec needsSpec, onPause func()) needsResult 
 	if err := cmd.Wait(); err != nil {
 		t.Fatalf("node: %v\n%s", err, last)
 	}
+	return last
+}
+
+// needsRun has the page press the button over the room's questions and
+// returns what it drew. onPause, when the spec pauses, runs while the first
+// handled report is held.
+func needsRun(t *testing.T, e *env, spec needsSpec, onPause func()) needsResult {
+	t.Helper()
 	var got needsResult
-	if err := json.Unmarshal([]byte(last), &got); err != nil {
-		t.Fatalf("harness output %q: %v", last, err)
+	if err := json.Unmarshal([]byte(runHarness(t, e, spec, onPause)), &got); err != nil {
+		t.Fatalf("harness output: %v", err)
 	}
 	if len(got.Errors) > 0 {
 		t.Errorf("errors: %v", got.Errors)

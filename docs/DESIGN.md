@@ -1316,10 +1316,23 @@ indented, a question alert's later body lines deeper than its asker
 line; page marks are their own elements, hook labels lose every
 character but letters, digits and `._@-`).
 The page's "Needs you" section lists requests, alerts and, under "Messages
-that ask you (not requests)", the messages addressed to the person (or
-room-wide with choices) that are neither answered nor reported handled. A
-sentence under that heading says so: each stays until the person replies or
-marks it handled, and marking approves nothing. With two or more of them, a
+that ask you (not requests)", the messages that ask this machine's person:
+addressed to them (or room-wide with choices) and either carrying choices
+or not a reply — a message asks when it has choices or no parent
+(node.Asks); a reply with no choices is listed for the person apart, under
+"For you". Only a message that asks is alerted. "For you" is a collapsed
+list, closed at first, its open state kept over refreshes, newest first:
+each row draws who and where as a question card does, the text escaped on
+one line and cut by the style's ellipsis, never markup, and "Show" (the
+room and the thread) and "Clear". "Clear" does for a reply what "Mark
+handled without replying" does for a question: a confirmed seen, then the
+handled report with the version drawn, and the same retry. "Clear all", inside
+the list so that it shows only when the replies do, does that for exactly the replies drawn at the press,
+one after another, and never for a question, a request or a reply that
+arrives afterwards. The "Needs you" count and the unread badge leave both
+lists out. A sentence under the "Messages that ask you" heading says each
+stays until the person replies or marks it handled, and marking approves
+nothing. With two or more of them, a
 button beside the heading, "Mark all handled without replying", does for each
 what its own "Mark handled without replying" does (a confirmed seen, then
 the handled report with the version drawn), one after another. It handles
@@ -1342,7 +1355,8 @@ The reply box of each message is a text area that grows with its text (to a
 limit set in the page's style, then scrolls); as in the message box, Enter
 sends, Shift+Enter breaks the line and Enter during an input method's
 composition does neither. The send and reply results of the MCP server tell an agent that addressing this
-machine's person puts such a message on that list.
+machine's person puts such a message on that list — on "Needs you" while
+the message asks, on "For you" once it is a reply with no choices (D101).
 The surface compares the short ids of this machine, every member of
 every room held and the authors and addressees shown; a key whose short
 id another has is written in full and marked `id_shared` in entries,

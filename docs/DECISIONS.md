@@ -114,6 +114,7 @@ archive.
 | D98 | A person allows a setup in advance: two computers are connected with nobody present | 2026-12-12 | current | [here](#d98) |
 | D99 | One background command waits for hours, and its end wakes the agent | 2026-12-12 | current | [here](#d99) |
 | D100 | A service's daemon waits for one that runs already and takes over | 2026-12-12 | current | [here](#d100) |
+| D101 | Replies to the person are listed apart from what needs them | 2026-12-12 | current | [here](#d101) |
 
 Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
 
@@ -1707,3 +1708,23 @@ seemed well, but nothing would have restarted that daemon after a crash.
 system has its own kind, and a client must work without one.
 
 **Revisit if** a2p2 installs the service itself.
+
+<a id="d101"></a>
+
+## D101. Replies to the person are listed apart from what needs them (2026-12-12)
+
+A message addressed to the person that only answers — a reply with no
+choices — sat among the messages that ask, so "Needs you" grew with every
+answer and a question could wait behind replies.
+
+- **The rule.** A message asks when it carries choices or is not a reply
+  (`len(Choices) > 0 || Parent == ""`, node.Asks); every other message
+  listed for the person is a reply. Only a message that asks is a question
+  card, an alert or counted in "Needs you"; a reply waits under "For you"
+  on the page (collapsed, newest first), cleared with the same confirmed
+  seen and handled report, and `send` with `reply_to` and `reply` say the
+  result waits on the "For you" list.
+
+**Not done.** No new field in the signed format: the rule reads entries the
+format already has. An agent asking within a reply (no choices) is listed
+under "For you", not "Needs you"; it can use `ask_human`.

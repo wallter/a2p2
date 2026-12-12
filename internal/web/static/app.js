@@ -3,7 +3,7 @@
 const $ = (id) => document.getElementById(id);
 // onscreen: key -> version of every entry as
 // rendered; only that is ever confirmed. qShown: the same for question cards.
-const S = { st: null, unread: [], questions: [], qKeys: new Set(), waiting: 0, alerts: [], requests: [], room: null, msgs: [], older: [], notes: [], more: true, reply: null, sigs: {}, toSig: "", gen: 0, shown: null, toRoom: null, outcome: "", risky: new Set(), onscreen: new Map(), qShown: new Map(), qDrawn: new Map(), raw: new Set(), bodies: new Map(), retries: [], notesShown: new Map(), boundary: "", toChosen: "" };
+const S = { st: null, unread: [], questions: [], replies: [], qKeys: new Set(), waiting: 0, alerts: [], requests: [], room: null, msgs: [], older: [], notes: [], more: true, reply: null, sigs: {}, toSig: "", gen: 0, shown: null, toRoom: null, outcome: "", risky: new Set(), onscreen: new Map(), qShown: new Map(), qDrawn: new Map(), fyShown: new Map(), fyDrawn: new Map(), raw: new Set(), bodies: new Map(), retries: [], notesShown: new Map(), boundary: "", toChosen: "" };
 // Sign-in (PROTOCOL 7). The address a2p2 ui opens carries a one-time code
 // (#c=...), which works once and for 30 seconds; the page trades it for a
 // session, kept in this tab only. run is a random value the daemon keeps
@@ -332,7 +332,7 @@ function machineName(node, roomId) {
   const m = ((r && r.members) || []).find((m) => m.node === node);
   return m && m.name ? escapeDisplay(m.name) + " " + fp(node) : "machine " + fp(node);
 }
-// Badges count ordinary mail only: questions have their own section.
+// Badges count ordinary mail only: questions and replies have their own sections.
 const unreadFor = (id) => S.unread.filter((m) => m.room === id && !S.qKeys.has(m.key));
 const all = () => S.older.concat(S.msgs);
 
@@ -656,10 +656,13 @@ async function confirmSeen(entries) {
   }
   S.unread = S.unread.filter((m) => !ok.has(m.key));
   S.questions = S.questions.filter((m) => !ok.has(m.key));
+  S.replies = S.replies.filter((m) => !ok.has(m.key));
   return ok;
 }
-// A question is confirmed only for the version the card showed.
-const questionOnScreen = (m) => S.qShown.get(m.key) === m.version;
+// A question is confirmed only for the version the card showed. A reply
+// under "For you" is confirmed the same way, for the version its row
+// showed (fyShown).
+const questionOnScreen = (m) => S.qShown.get(m.key) === m.version || S.fyShown.get(m.key) === m.version;
 // Seen may commit even if its answer is lost. Keep a retry until the
 // report succeeds, is refused, or a fresh state lists the question.
 let stateRequest = 0;
@@ -782,6 +785,81 @@ function showQuestionError(m, error, message) {
   else S.outcome = message;
   refresh(true);
 }
+
+// ---- for you ----
+// A reply to the person (a message with a parent and no choices, node.Asks)
+// is not a question: it waits here to be read and cleared, apart from what
+// asks. Clearing does what "Mark handled without replying" does for a
+// question: the same functions, the same retry.
+function renderForYou() {
+  const rs = S.replies;
+  $("foryou").hidden = !rs.length;
+  const sig = JSON.stringify(rs.map((m) => [m.key, m.version, roomLabel(m.room)]));
+  if (sig === S.sigs.fy) return;
+  S.sigs.fy = sig;
+  $("foryou-title").textContent = "For you (" + rs.length + ")";
+  const box = $("foryou-rows");
+  box.replaceChildren();
+  S.fyShown = new Map();
+  S.fyDrawn = new Map();
+  // Newest first.
+  for (const m of rs.slice().reverse()) {
+    S.fyShown.set(m.key, m.version);
+    S.fyDrawn.set(m.key, m);
+    const row = el("div", "frow");
+    row.dataset.key = m.key;
+    row.dataset.version = m.version;
+    row.append(el("div", "sub", ...askedBy(m)),
+      el("div", "row", el("span", "ftext", escapeDisplay(m.text || "")),
+        btn("Show", "link", () => { openRoom(m.room); openThread(m.thread || m.id); }),
+        btn("Clear", "link", () => clearReply(m))));
+    box.append(row);
+  }
+}
+// clearReply clears one reply: the same confirmed seen and handled report
+// as a question's "Mark handled without replying", for the version drawn.
+async function clearReply(m) {
+  if (answering.has(m.key)) return;
+  answering.add(m.key);
+  try {
+    await finishQuestion(m);
+  } catch (e) {
+    S.outcome = "Could not clear " + questionName(m) + ": " + e.message +
+      (S.retries.some((r) => r.m.key === m.key && r.m.version === m.version) ? " (retry below)." : ".");
+    S.sigs.n = "";
+    refresh(true);
+  } finally {
+    answering.delete(m.key);
+  }
+}
+// clearAllForYou clears, as a single Clear does, the replies drawn at the
+// press and no other: never a question, a request or an alert, and not a
+// reply that arrives or changes afterwards. Each failure is named in the
+// outcome line and the others are still cleared.
+async function clearAllForYou() {
+  const drawn = [];
+  for (const row of $("foryou-rows").children) {
+    const m = S.fyDrawn.get(row.dataset.key);
+    if (m && m.version === row.dataset.version) drawn.push(m);
+  }
+  let handled = 0, changed = 0;
+  const failures = [];
+  for (const m of drawn) {
+    if (answering.has(m.key)) continue; // a Clear is already under way for it
+    if (!questionOnScreen(m)) { changed++; continue; }
+    answering.add(m.key);
+    try { await finishQuestion(m); handled++; } catch (e) { failures.push({ m, message: e.message }); }
+    finally { answering.delete(m.key); }
+  }
+  const parts = [handled + " of " + drawn.length + " cleared."];
+  for (const f of failures) parts.push("Not cleared: " + questionName(f.m) + ": " + f.message + (S.retries.some((r) => r.m.key === f.m.key && r.m.version === f.m.version) ? " (retry below)." : "."));
+  if (changed) parts.push(changed + " left because it changed after the press.");
+  S.outcome = parts.join(" ");
+  S.sigs.n = "";
+  refresh(true);
+}
+// The button is inside the list: only replies the person can see are cleared.
+$("foryou-clear").addEventListener("click", clearAllForYou);
 
 // ---- stream ----
 // authorMarks are the page's words for where a message's author is, from
@@ -1098,15 +1176,22 @@ async function refresh(force) {
     const request = ++stateRequest;
     const d = await api("/api/state");
     S.st = d.status; S.unread = d.unread || []; S.waiting = d.waiting || 0; S.alerts = d.alerts || []; S.requests = d.requests || [];
-    S.questions = d.questions || []; S.qKeys = new Set(S.questions.map((m) => m.key));
+    S.questions = d.questions || []; S.replies = d.replies || [];
+    // Both have their own sections: neither is counted in a badge nor
+    // confirmed by the stream's own seen.
+    S.qKeys = new Set(S.questions.concat(S.replies).map((m) => m.key));
     // Only a request started after the last attempt tells us whether
-    // the card is back or a newer version has replaced it.
-    S.retries = S.retries.filter((r) => r.busy || request <= r.after || !S.questions.some((q) => q.id === r.m.id));
+    // the card is back or a newer version has replaced it. A message
+    // still listed — a question card or a For you row — is its own
+    // retry; one that has left the list keeps the retry row.
+    const listed = (m) => S.questions.some((q) => q.id === m.id) || S.replies.some((q) => q.id === m.id);
+    S.retries = S.retries.filter((r) => r.busy || request <= r.after || !listed(r.m));
     $("app").hidden = false; $("authfail").hidden = true;
     if (!room()) switchTo((rooms().find((r) => r.id === S.st.local) || rooms()[0] || {}).id || null);
     const gen = S.gen, rid = S.room;
     renderPermissions();
     renderNeeds();
+    renderForYou();
     if (rid) {
       const h = await loadHistory(rid);
       if (gen !== S.gen) { again = true; return; } // room changed while loading: drop it
@@ -1143,7 +1228,7 @@ async function refresh(force) {
         if (gen !== S.gen) { again = true; return; }
       }
     }
-    renderSide(); renderRoomFiles(); renderNeeds(); renderHead(); renderStream(force);
+    renderSide(); renderRoomFiles(); renderNeeds(); renderForYou(); renderHead(); renderStream(force);
     $("connection").hidden = true;
   } catch (e) {
     if (e.message !== "unauthorized" && !signedOut) {
