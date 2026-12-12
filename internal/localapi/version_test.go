@@ -3,6 +3,7 @@ package localapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -75,6 +76,10 @@ func TestADaemonOfAPI2RefusesAProgramOfAnotherVersionButStillStops(t *testing.T)
 	long := Prefix + strings.Repeat("x", 4000)
 	if st, m := do(http.MethodPost, long, `{}`); st != http.StatusNotFound || m["code"] != node.ErrorInvalid || len(m["error"].(string)) > 100 {
 		t.Fatalf("unknown call: %d %v", st, m)
+	}
+	var unknown *Error
+	if err := c.Call(context.Background(), "no/such", Empty{}, nil); !errors.As(err, &unknown) || !unknown.Unknown {
+		t.Fatalf("the client does not tell a call the daemon lacks: %v", err)
 	}
 	if st, _ := do(http.MethodPost, StopPath, `{}`); st != http.StatusOK {
 		t.Fatalf("stop: %d", st)

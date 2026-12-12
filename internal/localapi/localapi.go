@@ -847,6 +847,9 @@ type (
 		// does not load in this version: not served or pulled, nothing
 		// deleted. Absent when there are none.
 		Quarantined []Quarantined `json:"quarantined,omitempty"`
+		// Permissions are the setup permissions open now and those that
+		// ended and were not dismissed since (D98).
+		Permissions []Permission `json:"permissions,omitempty"`
 		// Features are what this daemon does beyond the first release of
 		// its API version (D91), for a program to check before it asks:
 		// send_client_ref (D90).
@@ -1189,6 +1192,9 @@ func StatusOf(st node.StatusView, listen []string, info Info) Status {
 	if out.Levels == nil {
 		out.Levels = []store.AgentLevel{}
 	}
+	for _, a := range st.Allowances {
+		out.Permissions = append(out.Permissions, PermissionOf(a))
+	}
 	out.Files = FilesUsage{Held: st.Files.Held, Budget: st.Files.Budget, Unknown: st.Files.Unknown, UnknownBytes: st.Files.UnknownBytes}
 	for _, q := range st.Quarantined {
 		out.Quarantined = append(out.Quarantined, Quarantined{ID: q.Room, Label: q.Label, Reason: q.Reason})
@@ -1343,6 +1349,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		return out, err
 	})
 	relayRoutes(mux, s)
+	allowRoutes(mux, s)
 	handle(mux, "ack", func(ctx context.Context, r AckReq) (AckResp, error) {
 		h, err := s.Ack(ctx, r.Agent, r.ID, "")
 		return AckResp{Handled: h.ID, Already: h.Already}, err
@@ -1573,6 +1580,8 @@ type Error struct {
 	User      bool
 	Code      string
 	Retryable bool
+	// Unknown: the daemon has no such call; it is older than this program.
+	Unknown bool
 }
 
 func (e *Error) Error() string { return e.Msg }
@@ -1640,7 +1649,8 @@ func (c *Client) CallRaw(ctx context.Context, name string, req, resp any) ([]byt
 		if ae.Code == "" {
 			ae.Code, ae.Retryable = node.ErrorInternal, node.Retryable(node.ErrorInternal)
 		}
-		return nil, &Error{Msg: ae.Error, User: res.StatusCode == http.StatusBadRequest, Code: ae.Code, Retryable: ae.Retryable}
+		return nil, &Error{Msg: ae.Error, User: res.StatusCode == http.StatusBadRequest, Code: ae.Code, Retryable: ae.Retryable,
+			Unknown: res.StatusCode == http.StatusNotFound}
 	}
 	raw, err := io.ReadAll(io.LimitReader(res.Body, 64<<20))
 	if err != nil || resp == nil {

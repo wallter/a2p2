@@ -271,6 +271,7 @@ async function escapeScenario(out) {
     button.dispatch("click");
     await idle("opening the room");
     out.roomhead = $("roomhead").textContent;
+    out.permissions = $("permissions").hidden ? "" : $("permission-list").textContent;
     out.stream = $("msgs").textContent;
     // Each message and notice drawn: its author, marks and body, each read from its own element.
     out.drawn = $("msgs").children.map((d) => ({ cls: d.className, from: (d.querySelector("span.from") || { textContent: "" }).textContent,

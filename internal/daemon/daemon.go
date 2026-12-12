@@ -550,7 +550,11 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	// Networking is what a person last decided (a2p2 net, recorded in
 	// requests); with no decision it is off. An address that
 	// cannot be bound leaves the machine running, connecting out, and
-	// saying why it does not listen.
+	// saying why it does not listen. What a setup permission turned on and
+	// nobody used is off first, if the permission ended meanwhile (D98).
+	if _, err := rooms.SettleNetwork(parent); err != nil {
+		return false, err
+	}
 	netw, err := node.LoadNetwork(parent, st)
 	if err != nil {
 		return false, err
@@ -597,8 +601,14 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	// The inspectable link's listener (PROTOCOL 11), only while networking
 	// is on and config.json names it; a refusal or a failed bind leaves
 	// the rest running and is logged (status warns from the config).
+	// Nor is it served under a setup permission (D98), whose person was
+	// shown the peer listener's address alone, until they run net on.
+	linkCovered := netw.Allowance == ""
+	if !linkCovered && r.cfg.LinkListen != "" {
+		slog.Warn("link listener not started: networking was turned on under a setup permission, which does not cover it", "link_listen", r.cfg.LinkListen)
+	}
 	var linkLn net.Listener
-	if netw.State == node.NetworkOn && r.cfg.LinkListen != "" {
+	if netw.State == node.NetworkOn && linkCovered && r.cfg.LinkListen != "" {
 		if err := checkLinkListen(r.cfg.LinkListen, r.cfg.LinkListenPublic); err != nil {
 			slog.Error("link listener not started", "link_listen", r.cfg.LinkListen, "err", err)
 		} else if linkLn, err = net.Listen("tcp", r.cfg.LinkListen); err != nil {
@@ -619,7 +629,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	}()
 	addrs, dropped := advertised(r.cfg, peerLn, netw.IPv4Only)
 	var linkAdv []string
-	if u := r.cfg.LinkAdvertise; u != "" && netw.State == node.NetworkOn {
+	if u := r.cfg.LinkAdvertise; u != "" && netw.State == node.NetworkOn && linkCovered {
 		if err := checkLinkAdvertise(u); err != nil {
 			dropped = append(dropped, "link_advertise ("+err.Error()+")")
 		} else {
@@ -779,6 +789,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		start(func() { reach.Run(ctx) })
 	}
 	start(func() { prune(ctx, m) })
+	start(func() { settleAllowed(ctx, surf, rooms) })
 	r.cur.Store(&handlers{
 		ui: g.wrap(web.Handler(surf, r.sessions)),
 		api: g.wrap(localapi.Handler(surf, localapi.Info{
@@ -859,6 +870,27 @@ func resumeJoins(ctx context.Context, s *node.Surface) {
 		case <-ctx.Done():
 			return
 		case <-time.After(node.JoinRetry):
+		}
+	}
+}
+
+// settleAllowed ends the setup permissions whose time is over, and decides
+// again the joins that wait under one (D98): at start, since a restart may
+// have come between an accept and its approval, and then every minute.
+func settleAllowed(ctx context.Context, s *node.Surface, r *node.Rooms) {
+	t := time.NewTicker(time.Minute)
+	defer t.Stop()
+	for {
+		if err := s.SettleAllowances(ctx); err != nil && ctx.Err() == nil {
+			slog.Warn("looking at the setup permissions", "err", err)
+		}
+		if err := r.DecideAllowed(ctx); err != nil && ctx.Err() == nil {
+			slog.Warn("deciding the joins under setup permissions", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
 		}
 	}
 }
