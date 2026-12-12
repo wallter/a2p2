@@ -113,6 +113,7 @@ archive.
 | D97 | A download is the machine's and outlives the fetch that asked for it | 2026-12-12 | current | [here](#d97) |
 | D98 | A person allows a setup in advance: two computers are connected with nobody present | 2026-12-12 | current | [here](#d98) |
 | D99 | One background command waits for hours, and its end wakes the agent | 2026-12-12 | current | [here](#d99) |
+| D100 | A service's daemon waits for one that runs already and takes over | 2026-12-12 | current | [here](#d100) |
 
 Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
 
@@ -1682,3 +1683,24 @@ ends, or whose session has ended.
 
 **Revisit if** a harness offers a documented way to start a turn from outside, or
 another harness is seen to work this way (add it to `wakeHarnesses`).
+
+<a id="d100"></a>
+
+## D100. A service's daemon waits for one that runs already and takes over (2026-12-12)
+
+Every a2p2 command and tool server starts a daemon if none answers. On an
+always-on machine the daemon belongs to a service. During an upgrade the
+service was down for a tenth of a second, a tool server started a daemon of its
+own, and the service then failed every three seconds on the home's lock. All
+seemed well, but nothing would have restarted that daemon after a crash.
+
+- **The rule.** `a2p2 daemon --wait` waits while another daemon holds the lock
+  and takes over when it ends. Once the lock is free it leaves it so for a
+  second, as `a2p2 stop` looks for a free lock. Without the flag nothing changes.
+- **The recipe** for an always-on member uses it, with `Restart=always`, so that
+  `a2p2 stop` after an upgrade leads to the service's daemon.
+
+**Not done.** Clients do not look for a service before they start a daemon: each
+system has its own kind, and a client must work without one.
+
+**Revisit if** a2p2 installs the service itself.

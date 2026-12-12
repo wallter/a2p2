@@ -73,6 +73,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **A daemon run by a service can no longer be shut out.** If a command
+  started a daemon while the service was down, the service failed again and
+  again. `a2p2 daemon --wait` waits and takes over when the other ends; the
+  [recipe](recipes/always-on-member.md) uses it. Change an existing service
+  to `ExecStart=… daemon --wait` and `Restart=always` (D100).
 - `status` called every member that only dials out "failing: no usable
   address", though it connects to this machine; it now says so.
 - **A large file or a slow link no longer makes a fetch start over.** A
