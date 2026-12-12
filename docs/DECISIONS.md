@@ -111,6 +111,7 @@ archive.
 | D95 | Relay labels: the person's answers relayed by a bridge, marked from a reservation | 2026-12-08 | current | [here](#d95) |
 | D96 | A send names machines that have gone quiet, and listings leave out finished agents | 2026-12-12 | current | [here](#d96) |
 | D97 | A download is the machine's and outlives the fetch that asked for it | 2026-12-12 | current | [here](#d97) |
+| D98 | A person allows a setup in advance: two computers are connected with nobody present | 2026-12-12 | current | [here](#d98) |
 
 Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
 
@@ -1541,3 +1542,103 @@ itself answers busy counts as a failed answer, as before.
 **Revisit if** transfers are cut often enough in use that starting again
 matters (then: parts verified by chunk hashes in the manifest), or if a
 list waiting behind a long transfer is noticed.
+
+<a id="d98"></a>
+
+## D98. A person allows a setup in advance: two computers are connected with nobody present (2026-12-12)
+
+An agent can install a2p2, make a room and make an invite. Connecting a
+second computer then needed a person four times, at two terminals:
+networking on each, `join` on one, `confirm` on the other. The owner asked
+for a setup that agents finish while he is away, for days if need be. This
+is needed now because his agents run on several computers and each new one
+waited for him.
+
+A person gives a **setup permission** once on each computer:
+`a2p2 allow setup --room ROOM --machine ID` where the room is, and
+`a2p2 allow setup --join --from ID` on the one that joins. The agents then
+use the commands they always used. The design was reviewed for security
+before it was built, and its nine changes are part of these rules:
+
+1. **Time and ids.** One hour if no time is given, seven days at most. Over
+   one hour, the full id of every computer that may join is required. The
+   joining side always names the admin's id. At most five computers. The
+   limits are constants (`internal/node/allow_rules.go`), not settings,
+   which a program could change unseen; the daemon enforces them.
+2. **The id is compared with the key TLS proved,** before the invite is
+   bound to it and again when signing. A stranger is answered as with a
+   wrong secret and cannot use the invite up. On the joining side the id
+   is compared before anything is dialled.
+3. **What an invite under it is.** An ordinary member, no history, no short
+   code, no link URL, valid 10 minutes, whatever the agent asked for; at
+   most one open per free place. Only the action `admit` is approved, for
+   a computer the room's log has never named. The joining side accepts
+   nothing more than that either, and drops the room if the signed log
+   gives it more than the preview said.
+4. **Who gives it.** A person at a terminal, not in an agent's shell, and
+   with no `--person` way round, as `relay add` (D95). A refused agent is
+   told that a person must allow it, not the command. A second permission
+   for a room, or from the same admin, replaces the first.
+5. **The record.** Given, ends, invites made, computers let in with their
+   full ids, the port, refusals, the label of the agent that used it. It is
+   in `status`, the alerts and the page until a person dismisses it, also
+   when it ended unused, and comes back when something is added.
+6. **Networking.** The room side may turn on the one address shown, once and
+   only from off; the joining side outbound only. A configured
+   `link_listen` or `link_advertise` is not served then: the person was not
+   shown it. If the permission ends
+   unused, what it turned on goes back to off, unless the person decided
+   about networking since, another permission is open or was used, or a
+   join it accepted has no answer yet. The person's `net off`, `room remove` and `room leave` end permissions.
+7. **The end** is a stored date and time. The latest time seen is kept; a
+   clock more than two minutes behind it ends the permission. All of it is
+   checked inside the transaction that acts.
+8. **The place** is taken in the transaction that signs, and never given
+   back. Whatever stands against a join leaves it waiting for the person
+   and the place free. The daemon decides waiting joins again at start and
+   every minute, until their invite expires.
+9. **Only a room whose one admin is this computer,** stored by its id. With
+   other admins, they could not see that no person looked.
+
+- **New:** the command `a2p2 allow` (`setup`, `list`, `stop`, `dismiss`);
+  the table `allowances` and columns on `room_invites`, `requests` and
+  `joins` in migration step 21; nine local API calls `allow/...`, which no
+  MCP tool reaches; the refusal code `no_permission`; the alert kind
+  `permission`. Nothing is sent to other machines: the log entry is signed
+  as before, so there is no wire change.
+- **Calls of their own.** An agent acts through `allow/net`, `allow/invite`
+  and `allow/join`. A field on `net` or `room/join/accept` would be ignored
+  by an older daemon, which would then act with the person's authority. To
+  an agent, a daemon without these calls is one without a permission.
+- **The rules are pure functions** in one file, run by the store inside
+  its transaction (`store.Under`).
+- **A join the person confirms** although its invite was made under a
+  permission has that permission's place, so no further computer gets it.
+
+**What is given up.** Nobody compares fingerprints while the person is
+away. With the ids named, the person compared them when giving the
+permission, and a leaked or swapped invite is worthless to others. Without
+an id (at most an hour), whoever holds the invite gets in. Any program
+running as the person can use a permission, or drive a terminal to give
+one, as it can `confirm` today; the prize is larger (SECURITY.md).
+
+Rejected: approving by itself whenever an invite was made here (an agent
+that reads a hostile message could let a computer in); a permission without
+an end (forgotten and open); proof over SSH (most people have none between
+their computers); taking the place at the accept (a join that fails would
+block the real one); naming the room by its label on the joining side (a
+stranger chooses the label).
+
+**Known limits.** The admin machine the person named is trusted until the
+signed log is read to its end: a log that gives this computer more than the
+permission covers is held meanwhile, and dropped then. Permissions are
+ordered by the clock, so after a correction of the clock networking may go
+off although another permission was used; a person turns it on again.
+
+**Not done.** Rooms with several admins; admin role or history under a
+permission; a system password or fingerprint reader as proof of a person;
+keeping rooms when a release changes computers' identities.
+
+**Revisit if** a scoped local credential lands (BRIDGES 4.7), which could
+bind a permission to one agent, or if people give permissions without ids
+because the ids are too long to carry.

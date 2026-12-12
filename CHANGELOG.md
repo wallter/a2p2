@@ -10,6 +10,14 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- **Agents can connect two computers while you are away.** You allow it once
+  on each computer, at a terminal: `a2p2 allow setup --room ROOM --machine
+  ID` and `a2p2 allow setup --join --from ID`, for an hour or up to 7 days.
+  Your agents then turn networking on, make the invite, join and are let in
+  with nobody present, for exactly the computers, the room and the address
+  you named. `status`, the alerts and the page show what was done until you
+  dismiss it. More than an hour needs the computers' full ids. The database
+  gets one new table (schema 21); the wire format does not change (D98).
 - **`send` says when an addressee's machine has gone quiet.** A message to
   an agent on a machine that is asleep or offline was accepted with the
   same words as any other, so an agent could wait for an answer that was
