@@ -2164,7 +2164,9 @@ How a message carries files (requirement L1), added in 0.2.0. **[F1]** to
    the version fetched), or the machine carries or keeps them (item 5). A download an agent asked for is
    the machine's, one per message and file: it goes on when the agent's
    wait ends or its call is cut, for at most two hours (`DownloadLife`),
-   and later fetches join it. One file moves from a machine at a time, so
+   and later fetches join it; it ends with the daemon's run, so turning
+   networking off stops it (`TestNoDownloadOutlivesTheDaemonsRun`). At
+   most 64 run or wait their turn (`TestDownloadsWaitingAreBounded`). One file moves from a machine at a time, so
    a second waits for the first (D97,
    `TestADownloadOutlivesTheWaitOfTheFetchThatStartedItAndTheNextFetchJoinsIt`,
    `TestASecondFileOfTheSameMachineWaitsForTheFirst`).

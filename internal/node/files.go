@@ -79,12 +79,20 @@ type Files struct {
 	// writing holds the files being written, by room, message and hash: one
 	// writer from the first byte through verification and promotion.
 	writing map[[3]string]bool
+	// base ends when Close is called: with it every transfer this machine
+	// started, so none outlives the daemon's run and its view of who is a
+	// member. stop ends it.
+	base context.Context
+	stop context.CancelFunc
 	// pulls holds the downloads agents' fetches started, by the same key.
 	pulls map[[3]string]*pulling
 
 	// chunk is the most bytes of one response or upload (FileChunk; tests
 	// lower it).
 	chunk int64
+	// busyRetry is the pause before a busy holder is asked again
+	// (BusyRetry; tests lower it).
+	busyRetry time.Duration
 	// limits of one transfer
 	limits func() RateLimits
 
@@ -93,6 +101,8 @@ type Files struct {
 	// list is due (PROTOCOL 10.2: the manifest follows the pull that
 	// brought the header). Sends never block; a full channel drops.
 	soon chan string
+	// soonDue holds the rooms with a retry of soonBusy waiting.
+	soonDue map[string]bool
 	// tried holds the records whose list was asked for once since start:
 	// that first ask is not a failed answer (the holders may be fetching
 	// it at the same moment), the second one is.
@@ -114,9 +124,10 @@ type FilesOpts struct {
 // t, and makes the machine sweep files after its writes and prunes. Call
 // Start once before serving.
 func NewFiles(r *Rooms, t FileTransport, o FilesOpts) *Files {
-	f := &Files{m: r.m, r: r, t: t, tr: newTransfers(core.FileTransfers), writing: map[[3]string]bool{}, pulls: map[[3]string]*pulling{},
+	f := &Files{m: r.m, r: r, t: t, tr: newTransfers(core.FileTransfers), writing: map[[3]string]bool{}, pulls: map[[3]string]*pulling{}, soonDue: map[string]bool{}, busyRetry: core.BusyRetry,
 		chunk: o.Chunk, limits: o.Limits, soon: make(chan string, 64), tried: map[string]bool{},
 		staging: make(chan struct{}, StagingAtOnce)}
+	f.base, f.stop = context.WithCancel(context.Background())
 	if f.chunk <= 0 || f.chunk > core.FileChunk {
 		f.chunk = core.FileChunk
 	}

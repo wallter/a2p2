@@ -118,6 +118,23 @@ func (f *Files) soonAfter(room string, d time.Duration) {
 	time.AfterFunc(d, func() { f.Soon(room) })
 }
 
+// soonBusy is soonAfter ListRetrySoon, at most one waiting per room
+// however many lists wait for the same busy machine.
+func (f *Files) soonBusy(room string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.soonDue[room] {
+		return
+	}
+	f.soonDue[room] = true
+	time.AfterFunc(core.ListRetrySoon, func() {
+		f.mu.Lock()
+		delete(f.soonDue, room)
+		f.mu.Unlock()
+		f.Soon(room)
+	})
+}
+
 // checkWants is the response check of a want field.
 func checkWants(ws []PullWant) bool {
 	if len(ws) > core.MaxWants {
@@ -141,15 +158,43 @@ func (f *Files) answerWants(room, peer string, ws []PullWant) {
 	if len(ws) == 0 {
 		return
 	}
-	f.wg.Add(1)
-	go func() {
-		defer f.wg.Done()
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	f.background(func() {
+		ctx, cancel := context.WithTimeout(f.base, 10*time.Minute)
 		defer cancel()
 		for _, w := range ws {
 			_ = f.upload(ctx, room, peer, w)
 		}
+	})
+}
+
+// background runs fn in a goroutine that Close waits for; false, and fn
+// does not run, once Close was called.
+func (f *Files) background(fn func()) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.backgroundLocked(fn)
+}
+
+func (f *Files) backgroundLocked(fn func()) bool {
+	if f.base.Err() != nil {
+		return false
+	}
+	f.wg.Add(1)
+	go func() {
+		defer f.wg.Done()
+		fn()
 	}()
+	return true
+}
+
+// Close ends every upload and download started in the background and
+// waits for them. The daemon calls it when a run ends: the next run has
+// its own transport and membership, and reconciles the parts on disk.
+func (f *Files) Close() {
+	f.mu.Lock() // none starts between the end of base and the wait
+	f.stop()
+	f.mu.Unlock()
+	f.wg.Wait()
 }
 
 // Wait waits for the uploads and downloads started in the background.
@@ -372,7 +417,7 @@ func (f *Files) getFrom(ctx context.Context, room, msg, sha, peer string) (bool,
 			select {
 			case <-l.ctx.Done():
 				return false, nil
-			case <-time.After(min(max(rep.RetryAfter, 0), core.BusyRetry)):
+			case <-time.After(f.busyRetry):
 			}
 			continue
 		case 202:
@@ -507,9 +552,9 @@ func (f *Files) fetchList(ctx context.Context, room string, fr store.FileRecord,
 	}
 	if _, err := f.download(ctx, room, fr.Msg, fr.Manifest, hs); err == nil {
 		return
-	} else if isBusy(err) {
-		// a file is moving from that machine: not an answer about the list
-		f.soonAfter(room, core.ListRetrySoon)
+	} else if busyHere(err) {
+		// a file is moving to this machine: not an answer about the list
+		f.soonBusy(room)
 		return
 	}
 	// The first ask after the header arrived is not a failed answer: a
@@ -772,7 +817,10 @@ func (f *Files) fetchOne(ctx context.Context, o FetchOpts, room, msg string, c f
 			return res, nil
 		}
 		wait := min(max(o.Wait, 0), time.Duration(core.MaxFetchWaitMS)*time.Millisecond)
-		p := f.pull(room, msg, o.SHA384, c.mf.Author)
+		p, err := f.pull(room, msg, o.SHA384, c.mf.Author)
+		if err != nil {
+			return res, err
+		}
 		ended := p.wait(ctx, max(wait, time.Second))
 		if err := ctx.Err(); err != nil {
 			return res, err
@@ -784,7 +832,6 @@ func (f *Files) fetchOne(ctx context.Context, o FetchOpts, room, msg string, c f
 			from = p.from
 		}
 		_ = hookAt("files:downloaded") // tests: the room left during the download [F1 of the fifth review]
-		var err error
 		if c, err = f.check(ctx, room, msg, o.SHA384, ""); err != nil {
 			return res, err
 		}

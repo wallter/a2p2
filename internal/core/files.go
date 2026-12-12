@@ -32,6 +32,7 @@ const (
 	MaxFetchWaitMS    = 120000    // the local API's fetch wait
 	MaxRangeDigits    = 15        // digits of a Range or Content-Range offset
 	FileMinRate       = 64 << 10  // bytes a second a transfer must keep up
+	MaxDownloads      = 64        // downloads agents asked for, running or waiting their turn
 	BusyTries         = 30        // busy answers of one holder, then a download leaves it
 	saltBytes         = 16
 )

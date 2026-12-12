@@ -21,22 +21,25 @@ type pulling struct {
 	err  error  // the holders could not be read; not that none served
 }
 
+// errDownloads: core.MaxDownloads are running or waiting.
+var errDownloads = &UserError{Code: ErrorRateLimited, Msg: "too many files are being downloaded; fetch this one when one of them is here"}
+
 // pull starts the download of sha for msg, or joins the one in progress.
 // It ends when the file is held, when no holder serves it, when this
-// machine may no longer keep it, or after core.DownloadLife.
-func (f *Files) pull(room, msg, sha, author string) *pulling {
+// machine may no longer keep it, at Close, or after core.DownloadLife.
+func (f *Files) pull(room, msg, sha, author string) (*pulling, error) {
 	k := [3]string{room, msg, sha}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if p := f.pulls[k]; p != nil {
-		return p
+		return p, nil
+	}
+	if len(f.pulls) >= core.MaxDownloads {
+		return nil, errDownloads
 	}
 	p := &pulling{done: make(chan struct{})}
-	f.pulls[k] = p
-	f.wg.Add(1)
-	go func() {
-		defer f.wg.Done()
-		ctx, cancel := context.WithTimeout(context.Background(), core.DownloadLife)
+	if !f.backgroundLocked(func() {
+		ctx, cancel := context.WithTimeout(f.base, core.DownloadLife)
 		defer cancel()
 		hs, err := f.holders(ctx, room, msg, sha, author)
 		if err == nil {
@@ -47,8 +50,11 @@ func (f *Files) pull(room, msg, sha, author string) *pulling {
 		delete(f.pulls, k)
 		f.mu.Unlock()
 		close(p.done)
-	}()
-	return p
+	}) {
+		return nil, context.Canceled // the run is ending
+	}
+	f.pulls[k] = p
+	return p, nil
 }
 
 // wait waits for p until d passed or ctx ended; false if p goes on.
@@ -64,21 +70,28 @@ func (p *pulling) wait(ctx context.Context, d time.Duration) bool {
 	return false
 }
 
-// isBusy: the transfer was not started because another is in progress,
-// here or on the machine asked, so the same holder may serve it later.
-func isBusy(err error) bool {
-	return errors.Is(err, errPeerBusy) || errors.Is(err, errAllBusy) || errors.Is(err, errWriting) || errors.Is(err, errHolderBusy)
+// busyHere: the transfer was not started because another of this
+// machine's is in progress; it may start when that one ends.
+func busyHere(err error) bool {
+	return errors.Is(err, errPeerBusy) || errors.Is(err, errAllBusy) || errors.Is(err, errWriting)
 }
 
-// downloadInTurn is download, asking a holder that was busy again when a
-// transfer here ends, or after core.BusyRetry. A holder that itself
-// answers busy is given up after core.BusyTries.
+// downloadInTurn is download, asking a holder that was busy again: when a
+// transfer here ends if this machine was what was busy, after busyRetry if
+// the holder was. A holder that answers busy is given up after
+// core.BusyTries. It ends when this machine may no longer keep the file,
+// though its turn has not come.
 func (f *Files) downloadInTurn(ctx context.Context, room, msg, sha string, holders []string) (string, error) {
 	refused := map[string]int{}
+	next := map[string]time.Time{} // when a holder that answered busy is asked again
 	for {
 		var busy []string
 		last := errNoHolder
 		for _, p := range holders {
+			if time.Now().Before(next[p]) {
+				busy = append(busy, p)
+				continue
+			}
 			from, err := f.download(ctx, room, msg, sha, []string{p})
 			if err == nil {
 				return from, nil
@@ -89,20 +102,26 @@ func (f *Files) downloadInTurn(ctx context.Context, room, msg, sha string, holde
 			}
 			if errors.Is(err, errHolderBusy) {
 				refused[p]++
+				next[p] = time.Now().Add(f.busyRetry)
 			}
-			if isBusy(err) && refused[p] < core.BusyTries {
+			if busyHere(err) || errors.Is(err, errHolderBusy) && refused[p] < core.BusyTries {
 				busy = append(busy, p)
 			}
 		}
 		if len(busy) == 0 {
 			return "", last
 		}
+		if ok, _, _, err := f.ask(ctx, room, f.m.now(), f.keepRule(msg, sha)); err != nil {
+			return "", err
+		} else if !ok {
+			return "", ErrFileGone
+		}
 		holders = busy
 		select {
 		// Taken after asking, or the end of the attempt just made would
-		// wake it; one that ended meanwhile costs a BusyRetry.
+		// wake it; one that ended meanwhile costs a busyRetry.
 		case <-f.tr.freed():
-		case <-time.After(core.BusyRetry):
+		case <-time.After(f.busyRetry):
 		case <-ctx.Done():
 			return "", ctx.Err()
 		}

@@ -37,10 +37,11 @@ func newSlowLink(t testing.TB, addr, target string, rate int64) *slowLink {
 	l := &slowLink{addr: addr}
 	tokens := make(chan struct{})
 	const piece = 16 << 10
+	done := make(chan struct{})
+	t.Cleanup(func() { close(done) })
 	if rate > 0 {
 		tick := time.NewTicker(time.Duration(float64(piece) / float64(rate) * float64(time.Second)))
-		done := make(chan struct{})
-		t.Cleanup(func() { tick.Stop(); close(done) })
+		t.Cleanup(tick.Stop)
 		go func() {
 			for {
 				select {
@@ -75,7 +76,11 @@ func newSlowLink(t testing.TB, addr, target string, rate int64) *slowLink {
 					n, err := up.Read(buf)
 					if n > 0 {
 						if rate > 0 {
-							<-tokens
+							select {
+							case <-tokens:
+							case <-done:
+								return
+							}
 						}
 						l.moved.Add(int64(n))
 						if _, werr := c.Write(buf[:n]); werr != nil {

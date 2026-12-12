@@ -733,6 +733,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		r.cur.Store(r.between)
 		g.close()
 		wg.Wait()
+		files.Close() // before the transports and the store close
 	}()
 	var h filesPeerHandler
 	if peerLn != nil || linkLn != nil {

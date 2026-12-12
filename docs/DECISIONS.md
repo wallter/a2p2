@@ -1509,8 +1509,10 @@ size. The protocol had the state `fetching` for this; nothing returned it.
   and file, or joins it, and waits as long as its caller said. If the
   download is still going it answers `fetching` with `have`. The download
   ends when the file is held, no holder serves it, this machine may no
-  longer keep it (its lease, D49, is unchanged), the daemon stops, or
-  after `DownloadLife`, two hours. The agent's copy is still made only
+  longer keep it (its lease, D49, is unchanged; a download waiting its
+  turn asks too), the daemon's run ends (`Files.Close`: networking turned
+  off or changed, or a stop), or after `DownloadLife`, two hours. At most
+  `MaxDownloads`, 64, run or wait; a fetch past that is `rate_limited`. The agent's copy is still made only
   inside a fetch, after the same checks.
 - **Busy is not an answer about the file.** One transfer per peer per
   direction stays. A second file of the same machine now waits for the
@@ -1525,7 +1527,8 @@ size. The protocol had the state `fetching` for this; nothing returned it.
 daemon stops) still starts again from zero: continuing would keep
 unverified bytes across transfers, which [B2] rules out today. While a
 file moves from a machine, a file list from the same machine waits for it,
-asked again every 5 seconds.
+asked again every 5 seconds by one timer per room; a list whose holder
+itself answers busy counts as a failed answer, as before.
 
 **Revisit if** transfers are cut often enough in use that starting again
 matters (then: parts verified by chunk hashes in the manifest), or if a

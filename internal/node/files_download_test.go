@@ -2,12 +2,17 @@ package node
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/store"
 )
 
 // gatedLink holds each GET of a chunk past the first until open is closed,
@@ -18,11 +23,30 @@ type gatedLink struct {
 	mu   sync.Mutex
 	busy int // answers 429 to this many GETs past the first chunk
 	gets int
+	zero int // GETs from offset 0
+}
+
+// held waits until a GET past the first chunk is held.
+func (g *gatedLink) held(t *testing.T) {
+	t.Helper()
+	for range 500 {
+		g.mu.Lock()
+		n := g.gets
+		g.mu.Unlock()
+		if n >= 2 {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("no second chunk was asked for")
 }
 
 func (g *gatedLink) GetFile(ctx context.Context, peer string, q FileGet) (*FileReply, error) {
 	g.mu.Lock()
 	g.gets++
+	if q.Offset == 0 {
+		g.zero++
+	}
 	busy := q.Offset > 0 && g.busy > 0
 	if busy {
 		g.busy--
@@ -65,6 +89,7 @@ func slowFile(t *testing.T, data ...string) (b *fnode, room string, shas []strin
 	}
 	b.f.Wait()
 	g = &gatedLink{FileTransport: b.f.t, open: make(chan struct{})}
+	b.f.busyRetry = time.Millisecond
 	b.f.t = g
 	return b, room, shas, g
 }
@@ -112,11 +137,18 @@ func TestADownloadOutlivesTheWaitOfTheFetchThatStartedItAndTheNextFetchJoinsIt(t
 func TestADownloadOutlivesACallerThatGoesAway(t *testing.T) {
 	b, room, shas, g := slowFile(t, "gone before the end")
 	ctx, cancel := context.WithCancel(context.Background())
-	time.AfterFunc(50*time.Millisecond, cancel)
-	_, _ = b.f.Fetch(ctx, FetchOpts{Agent: "agent-b", Room: room, SHA384: shas[0], Wait: time.Minute})
+	gone := make(chan struct{})
+	go func() {
+		defer close(gone)
+		_, _ = b.f.Fetch(ctx, FetchOpts{Agent: "agent-b", Room: room, SHA384: shas[0], Wait: time.Minute})
+	}()
+	g.held(t)
+	cancel()
+	<-gone
 	close(g.open)
-	if r, err := b.fetch(room, "agent-b", shas[0]); err != nil || r.State != FetchHere {
-		t.Fatalf("%+v %v", r, err)
+	b.f.Wait() // the download ends with nobody asking
+	if r, err := b.fetch(room, "agent-b", shas[0]); err != nil || r.State != FetchHere || g.zero != 1 {
+		t.Fatalf("%+v %v; %d requests from the start", r, err, g.zero)
 	}
 }
 
@@ -182,12 +214,155 @@ func TestABusyHolderIsAskedAgainAfterAPauseNotAtOnce(t *testing.T) {
 	b, room, shas, _ := slowFile(t, "not now")
 	l := &busyLink{FileTransport: b.f.t}
 	b.f.t = l
+	b.f.busyRetry = time.Second
 	r, err := b.f.Fetch(context.Background(), FetchOpts{Agent: "agent-b", Room: room, SHA384: shas[0]})
 	if err != nil || r.State != FetchFetching {
 		t.Fatalf("%+v %v", r, err)
 	}
 	time.Sleep(1500 * time.Millisecond)
 	if l.asked() < 2 || l.asked() > 4 {
-		t.Fatalf("asked %d times in 2.5 s", l.asked())
+		t.Fatalf("asked %d times in about 2.5 s", l.asked())
 	}
+}
+
+// Two downloads waiting for one busy holder do not wake each other: each
+// keeps its own pause, though an attempt of one frees a slot.
+//
+// Requirements: L1
+func TestTwoDownloadsFromABusyHolderDoNotWakeEachOther(t *testing.T) {
+	b, room, shas, _ := slowFile(t, "one", "two")
+	l := &busyLink{FileTransport: b.f.t}
+	b.f.t = l
+	b.f.busyRetry = time.Hour
+	for _, sha := range shas {
+		if r, err := b.f.Fetch(context.Background(), FetchOpts{Agent: "agent-b", Room: room, SHA384: sha}); err != nil || r.State != FetchFetching {
+			t.Fatalf("%+v %v", r, err)
+		}
+	}
+	if l.asked() != 2 {
+		t.Fatalf("asked %d times, not once for each file", l.asked())
+	}
+	b.f.Close()
+}
+
+// When the daemon's run ends (networking turned off, or changed), its
+// downloads end with it: nothing more is asked, no part is left, and none
+// starts after.
+//
+// Requirements: L1, N4
+func TestNoDownloadOutlivesTheDaemonsRun(t *testing.T) {
+	b, room, shas, g := slowFile(t, "cut by net off", "never started")
+	go func() {
+		_, _ = b.f.Fetch(context.Background(), FetchOpts{Agent: "agent-b", Room: room, SHA384: shas[0], Wait: time.Minute})
+	}()
+	g.held(t)
+	b.f.Close() // returns only when the download ended
+	asked := g.gets
+	close(g.open)
+	if _, err := b.f.Fetch(context.Background(), FetchOpts{Agent: "agent-b", Room: room, SHA384: shas[1]}); err == nil {
+		t.Fatal("a download started after Close")
+	}
+	if g.gets != asked {
+		t.Fatalf("%d requests after Close", g.gets-asked)
+	}
+	if b.fileStateOf(t, room, shas[0]) != FileStateNotFetched {
+		t.Fatal("a part was left")
+	}
+}
+
+// A file withdrawn while its download waits for its turn ends the wait.
+//
+// Requirements: L1, T5
+func TestAWithdrawEndsADownloadWaitingForItsTurn(t *testing.T) {
+	ns := filesNet(t, "a", "b")
+	a, b := ns[0], ns[1]
+	room := fileRoom(t, a, b)
+	msg, res := a.sendFiles(room, "alice", "soon withdrawn", writeSource(t, "x.txt", "not for long"))
+	b.pullAll(room, a)
+	b.tickFiles()
+	b.inbox(room, "agent-b")
+	b.f.busyRetry = time.Millisecond
+	release, err := b.f.tr.take(a.id, dirIn) // another file is moving
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	sha := res.Files[0].SHA384
+	if r, err := b.f.Fetch(context.Background(), FetchOpts{Agent: "agent-b", Room: room, SHA384: sha}); err != nil || r.State != FetchFetching {
+		t.Fatalf("%+v %v", r, err)
+	}
+	a.tick()
+	if _, err := a.m.Withdraw(context.Background(), room, "alice", msg); err != nil {
+		t.Fatal(err)
+	}
+	b.mustPull(room, a.pnode, PullOpts{Offer: true})
+	b.f.Wait() // returns only when the download gave up its turn
+}
+
+// Downloads that wait are bounded: past core.MaxDownloads a new one is
+// refused, and one in progress is still joined.
+//
+// Requirements: L1
+func TestDownloadsWaitingAreBounded(t *testing.T) {
+	b, room, shas, g := slowFile(t, "the one in progress", "one too many")
+	ask := func(sha string) (FetchResult, error) {
+		return b.f.Fetch(context.Background(), FetchOpts{Agent: "agent-b", Room: room, SHA384: sha})
+	}
+	if r, err := ask(shas[0]); err != nil || r.State != FetchFetching {
+		t.Fatalf("%+v %v", r, err)
+	}
+	b.f.mu.Lock()
+	for i := range core.MaxDownloads - 1 {
+		b.f.pulls[[3]string{"other", fmt.Sprint(i), ""}] = &pulling{done: make(chan struct{})}
+	}
+	b.f.mu.Unlock()
+	var ue *UserError
+	if _, err := ask(shas[1]); !errors.As(err, &ue) || ue.Code != ErrorRateLimited {
+		t.Fatalf("past the bound: %v", err)
+	}
+	if r, err := ask(shas[0]); err != nil || r.State != FetchFetching {
+		t.Fatalf("joining: %+v %v", r, err)
+	}
+	close(g.open)
+	b.f.Wait()
+}
+
+// Many file lists that wait for one busy machine schedule one retry.
+//
+// Requirements: L1
+func TestListsWaitingForABusyMachineScheduleOneRetry(t *testing.T) {
+	ns := filesNet(t, "a", "b")
+	a, b := ns[0], ns[1]
+	room := fileRoom(t, a, b)
+	for _, n := range []string{"1", "2", "3"} {
+		a.sendFiles(room, "alice", "list "+n, writeSource(t, n, n))
+	}
+	b.pullAll(room, a)
+	release, err := b.f.tr.take(a.id, dirIn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	b.tickFiles()
+	b.f.mu.Lock()
+	defer b.f.mu.Unlock()
+	if len(b.f.soonDue) != 1 || len(b.f.tried) != 0 {
+		t.Fatalf("%d retries due, %d lists counted as asked", len(b.f.soonDue), len(b.f.tried))
+	}
+}
+
+// fileStateOf is what an entry says of file sha.
+func (n *fnode) fileStateOf(t *testing.T, room, sha string) string {
+	t.Helper()
+	var msgs []string
+	var out string
+	if err := n.m.st.View(context.Background(), func(rd *store.Reader) (err error) {
+		if msgs, err = rd.MessagesListing(room, sha); err == nil && len(msgs) == 1 {
+			out = itemState(rd, room, msgs[0], sha)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
