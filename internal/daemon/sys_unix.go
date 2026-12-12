@@ -286,6 +286,9 @@ func tryLock(f *os.File) error {
 	return syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 }
 
+// lockHeld reports whether tryLock failed because another holds the lock.
+func lockHeld(err error) bool { return err == syscall.EWOULDBLOCK }
+
 func unlock(f *os.File) { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }
 
 func umask(mask int) int { return syscall.Umask(mask) }

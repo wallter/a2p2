@@ -178,6 +178,12 @@ func tryLock(f *os.File) error {
 	return nil
 }
 
+// lockHeld reports whether tryLock failed because another holds the lock.
+func lockHeld(err error) bool {
+	const errorLockViolation = syscall.Errno(33)
+	return errors.Is(err, errorLockViolation) || errors.Is(err, syscall.ERROR_IO_PENDING)
+}
+
 func unlock(f *os.File) {
 	var ov syscall.Overlapped
 	_, _, _ = procUnlockFileEx.Call(f.Fd(), 0, 1, 0, uintptr(unsafe.Pointer(&ov)))

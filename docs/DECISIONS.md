@@ -1587,7 +1587,7 @@ another harness is seen to work this way (add it to `wakeHarnesses`).
 
 ## D100. A service's daemon waits for one that runs already and takes over (2026-12-12)
 
-Every a2p2 command and tool server starts a daemon if none answers. On an
+Tool servers and commands that need a daemon start one if none answers. On an
 always-on machine the daemon belongs to a service. During an upgrade the
 service was down for a tenth of a second, a tool server started a daemon of its
 own, and the service then failed every three seconds on the home's lock. All
@@ -1595,9 +1595,12 @@ seemed well, but nothing would have restarted that daemon after a crash.
 
 - **The rule.** `a2p2 daemon --wait` waits while another daemon holds the lock
   and takes over when it ends. Once the lock is free it leaves it so for a
-  second, as `a2p2 stop` looks for a free lock. Without the flag nothing changes.
+  second, as `a2p2 stop` looks for a free lock. A `stop` held up for longer than
+  that says the daemon still runs; that is wrong but does no harm, so `stop` does
+  not learn to tell two daemons apart. Without the flag nothing changes.
 - **The recipe** for an always-on member uses it, with `Restart=always`, so that
-  `a2p2 stop` after an upgrade leads to the service's daemon.
+  `a2p2 stop` hands over to the service's daemon. An upgrade stops the service
+  first: a daemon that waits is still the old program.
 
 **Not done.** Clients do not look for a service before they start a daemon: each
 system has its own kind, and a client must work without one.
