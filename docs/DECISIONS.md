@@ -109,6 +109,7 @@ archive.
 | D93 | Decisions are archived behind an index | 2026-12-08 | current | [here](#d93) |
 | D94 | The personal Slack bridge: a nested module with two dependencies | 2026-12-08 | current | [here](#d94) |
 | D95 | Relay labels: the person's answers relayed by a bridge, marked from a reservation | 2026-12-08 | current | [here](#d95) |
+| D96 | A send names machines that have gone quiet, and listings leave out finished agents | 2026-12-12 | current | [here](#d96) |
 
 Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
 
@@ -1426,6 +1427,8 @@ only as hints (BRIDGES 3.5).
 **Revisit if** a scoped local credential lands (BRIDGES 4.7), which could
 bind the relay to the bridge's credential instead of the harness name,
 or if a question's alert should close on a relayed answer.
+
+<a id="d96"></a>
 
 ## D96. A send names machines that have gone quiet, and listings leave out finished agents (2026-12-12)
 
