@@ -73,6 +73,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- The notice that a message's author is no longer a member can be confirmed.
+  It was refused as `not_shown`, so the agent was told again at every read.
 - **A daemon run by a service can no longer be shut out.** If a command
   started a daemon while the service was down, the service failed again and
   again. `a2p2 daemon --wait` waits and takes over when the other ends; the

@@ -372,6 +372,31 @@ func TestVoidedAuthorsTextLeavesBranchAndItsReadersAreTold(t *testing.T) {
 	}
 }
 
+// The notice is confirmed through the Surface too, which every client uses:
+// its key names the message, as an expired notice's does. Refused there, it
+// came back at every read.
+//
+// Requirements: RM1; members rule M13
+func TestAVoidedNoticeIsConfirmedThroughTheSurface(t *testing.T) {
+	ctx := context.Background()
+	a, room, msg := shrinkAdmitted(t)
+	s, err := OpenSurface(ctx, a.m, a.r, SurfaceOpts{Name: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	es := a.inbox(room, "alice")
+	if len(es) != 1 || es[0].Kind != EntryVoided || es[0].ID != msg {
+		t.Fatalf("inbox: %+v, want one voided notice of %s", es, msg)
+	}
+	res, err := s.Seen(ctx, "alice@"+short(a.id), []store.Read{{Key: es[0].Key, Version: es[0].Version}})
+	if err != nil || !res[0].Confirmed {
+		t.Fatalf("seen: %+v %v", res, err)
+	}
+	if es := a.inbox(room, "alice"); len(es) != 0 {
+		t.Fatalf("told again: %+v", es)
+	}
+}
+
 // A newly admitted machine's agents start exactly at the admitter's
 // positions, with history or without; history decides only whether
 // earlier text is readable [R8].

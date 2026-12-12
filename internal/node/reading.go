@@ -1204,7 +1204,7 @@ func (v *roomView) decide(g *agentState, agent string, h *rec, heads map[string]
 		if !relevant(h, v.self, agent) || !g.inTime(h, v.self) || g.keptOut(h) {
 			return nil, nil, nil
 		}
-		for _, k := range []string{h.id, "x:" + h.id} {
+		for _, k := range []string{h.id, expiredMark + h.id} {
 			if seen, err := g.confirmed(k); err != nil || seen {
 				return nil, nil, err
 			}
@@ -1431,7 +1431,7 @@ func (v *roomView) voided(g *agentState) ([]Entry, error) {
 		if !v.hidden(x.author) {
 			continue
 		}
-		key := "v:" + x.id
+		key := voidedMark + x.id
 		if seen, err := g.confirmed(key); err != nil || seen {
 			if err != nil {
 				return nil, err
@@ -1449,7 +1449,7 @@ func (v *roomView) voided(g *agentState) ([]Entry, error) {
 // newest replacement's text, expired here: Edited when it was replaced.
 // It shows no text, so it names no writer of one (ChangedBy is empty).
 func (v *roomView) expiredEntry(h *rec) (*Entry, error) {
-	e, err := v.entry(h, EntryExpired, "x:"+h.id)
+	e, err := v.entry(h, EntryExpired, expiredMark+h.id)
 	if err != nil {
 		return nil, err
 	}

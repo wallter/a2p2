@@ -38,8 +38,26 @@ func ShortID(id string) string {
 	return id
 }
 
+// The marks before a message id in the key of a notice about it: its text
+// expired here, or its author is no longer admitted.
+const (
+	expiredMark = "x:"
+	voidedMark  = "v:"
+)
+
+// cutNotice splits an entry's key into a notice's mark, if it has one, and
+// the message id.
+func cutNotice(key string) (mark, id string) {
+	for _, m := range []string{expiredMark, voidedMark} {
+		if id, ok := strings.CutPrefix(key, m); ok {
+			return m, id
+		}
+	}
+	return "", key
+}
+
 // resolveID is message id id in full: a prefix of MinIDPrefix to 63 hex
-// characters (either case, and after "x:", which it keeps) becomes the one
+// characters (either case, and after a notice's mark, which it keeps) becomes the one
 // message of the rooms held here, whose author is not hidden, that it
 // starts. Anything else is returned as given, and the caller's exact
 // lookup decides. A prefix that names no message is also returned as
@@ -47,10 +65,7 @@ func ShortID(id string) string {
 // is refused without naming them; one shorter than MinIDPrefix is
 // refused.
 func (s *Surface) resolveID(ctx context.Context, id string) (string, error) {
-	keep := ""
-	if rest, ok := strings.CutPrefix(id, "x:"); ok {
-		keep, id = "x:", rest
-	}
+	keep, id := cutNotice(id)
 	low := strings.ToLower(id)
 	if !isLowerHex(low) || len(low) >= fullIDLen {
 		if len(low) == fullIDLen && isLowerHex(low) {

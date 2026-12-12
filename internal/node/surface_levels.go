@@ -8,7 +8,6 @@ package node
 import (
 	"context"
 	"errors"
-	"strings"
 
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -119,7 +118,7 @@ func (s *Surface) Skipped(ctx context.Context, agent, room, before string, limit
 	}
 	var at *Entry
 	if before != "" {
-		broom, err := s.roomOf(ctx, strings.TrimPrefix(before, "x:"))
+		broom, err := s.roomOf(ctx, before)
 		if err == nil {
 			err = s.m.view(ctx, broom, func(v *roomView) error {
 				h, err := placeOf(v, broom, before, "this machine's rooms")
