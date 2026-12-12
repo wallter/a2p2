@@ -907,7 +907,7 @@ func (s *Store) View(ctx context.Context, fn func(*Reader) error) error {
 	defer tx.Rollback()
 	txStates.Store(tx, &txState{s: s})
 	defer txStates.Delete(tx)
-	return fn(&Reader{tx: tx})
+	return endedBy(ctx, fn(&Reader{tx: tx}))
 }
 
 // Seen runs plan over the current state, inside one write transaction, and

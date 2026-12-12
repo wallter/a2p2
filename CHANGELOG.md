@@ -133,6 +133,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 - The `--person` help explains which decisions still require a terminal.
 
+- A caller that leaves during a read no longer writes an error about a
+  finished transaction to the log.
+
 - **`a2p2 stop` during a networking change is no longer a failure.** The
   daemon ended with `context canceled` and a failing exit status.
 

@@ -427,11 +427,11 @@ func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
 	defer txStates.Delete(tx)
 	if err := fn(tx); err != nil {
 		tx.Rollback()
-		return err
+		return endedBy(ctx, err)
 	}
 	s.changes.Add(1)
 	if len(ts.notes) == 0 && len(ts.drop) == 0 {
-		return tx.Commit()
+		return endedBy(ctx, tx.Commit())
 	}
 	// The notes reach the cache before any read can see what they say:
 	// a read asks the cache under its lock, held from before the commit.
@@ -439,10 +439,19 @@ func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
 	defer s.texts.mu.Unlock()
 	if err := tx.Commit(); err != nil {
 		s.texts.dropped() // committed or not: read again
-		return err
+		return endedBy(ctx, err)
 	}
 	s.texts.committed(ts)
 	return nil
+}
+
+// endedBy is err, or ctx's own error where err only says that the
+// transaction was rolled back because ctx ended.
+func endedBy(ctx context.Context, err error) error {
+	if errors.Is(err, sql.ErrTxDone) && ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return err
 }
 
 // txHook, when set, is told of every transaction once it ends: whether it
