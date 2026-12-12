@@ -294,6 +294,10 @@ type RunOpts struct {
 	// Listen, if set, makes the peer listener of each run with networking
 	// on, instead of listening on the decided address.
 	Listen func(addr string) (net.Listener, error)
+	// UIListen, if set, makes the page's listener, instead of net.Listen
+	// on the address config.json's ui names: a test makes the page's
+	// listen fail with it, to see the daemon run without the page.
+	UIListen func(addr string) (net.Listener, error)
 	// Ready, if set, is called once every listener serves, the first time.
 	Ready func()
 	// Exchange, if set, is given each run's pull exchange once it exists.
@@ -412,24 +416,38 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 
 	// Web UI: loopback only (checked above), a session required. If the
 	// port is taken, any port on the same address, said in the log: another
-	// local user may be answering on the usual one. The sessions last the
-	// process, never stored; a link carries a one-time code (web.Sessions).
+	// local user may be answering on the usual one. If it cannot listen at
+	// all, the daemon runs without the page -- messages, the socket and
+	// networking do not need it -- and says why once in the log; the ui
+	// call and status say it too. The sessions last the process, never
+	// stored; a link carries a one-time code (web.Sessions).
 	sessions := web.NewSessions()
 	uses := &localapi.PersonUses{} // --person away from a terminal, counted for status
-	uiLn, err := net.Listen("tcp", uiAddr)
-	if err != nil {
-		host, _, _ := net.SplitHostPort(uiAddr)
-		if uiLn, err = net.Listen("tcp", net.JoinHostPort(host, "0")); err != nil {
-			return fmt.Errorf("ui listener: %w", err)
-		}
-		slog.Warn("the page's address is taken, by another program or user; the page is on another port "+
-			"(a2p2 ui opens the right one)", "wanted", uiAddr, "ui", uiLn.Addr().String())
+	uiListen := func(addr string) (net.Listener, error) { return net.Listen("tcp", addr) }
+	if o.UIListen != nil {
+		uiListen = o.UIListen
 	}
-	uiLink := func() string { return sessions.Link(uiLn.Addr().String()) }
-	uiSrv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { cur.Load().ui.ServeHTTP(w, r) }),
-		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: uiReadTimeout, BaseContext: base}
-	servers = append(servers, uiSrv)
-	go uiSrv.Serve(uiLn)
+	var uiLn net.Listener
+	uiFault := ""
+	if uiLn, err = uiListen(uiAddr); err != nil {
+		host, _, _ := net.SplitHostPort(uiAddr)
+		if uiLn, err = uiListen(net.JoinHostPort(host, "0")); err != nil {
+			uiFault, uiLn = err.Error(), nil
+			slog.Warn("the page is off: it could not listen on its address or on any free port; "+
+				"the daemon runs without it", "wanted", uiAddr, "err", err)
+		} else {
+			slog.Warn("the page's address is taken, by another program or user; the page is on another port "+
+				"(a2p2 ui opens the right one)", "wanted", uiAddr, "ui", uiLn.Addr().String())
+		}
+	}
+	var uiLink func() string
+	if uiLn != nil {
+		uiLink = func() string { return sessions.Link(uiLn.Addr().String()) }
+		uiSrv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { cur.Load().ui.ServeHTTP(w, r) }),
+			ReadHeaderTimeout: 5 * time.Second, ReadTimeout: uiReadTimeout, BaseContext: base}
+		servers = append(servers, uiSrv)
+		go uiSrv.Serve(uiLn)
+	}
 
 	// Local API on the Unix socket. We hold the lock, so a leftover socket
 	// file is stale and safe to remove.
@@ -455,10 +473,14 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 	go apiSrv.Serve(apiLn)
 
 	ready := o.Ready
+	uiShown := "off" // the log's ui field: where the page is, or that it is off
+	if uiLn != nil {
+		uiShown = uiLn.Addr().String()
+	}
 	for {
 		restart := make(chan struct{}, 1)
 		r := &run{home: home, version: version, cfg: cfg, id: id, st: st, o: o, cur: &cur, sessions: sessions, uses: uses,
-			uiLink: uiLink, uiAddr: uiLn.Addr().String(), stop: stop, restart: restart, between: between}
+			uiLink: uiLink, uiAddr: uiShown, uiFault: uiFault, stop: stop, restart: restart, between: between}
 		again, err := r.serve(ctx, ready)
 		if ctx.Err() != nil && errors.Is(err, context.Canceled) {
 			return nil // a stop while a run was starting is no failure
@@ -488,8 +510,9 @@ type run struct {
 	cur           *atomic.Pointer[handlers]
 	sessions      *web.Sessions
 	uses          *localapi.PersonUses
-	uiLink        func() string // the page's address with a new one-time code
+	uiLink        func() string // the page's address with a new one-time code; nil when the page is off
 	uiAddr        string
+	uiFault       string // why the page is off, when the daemon could not listen for it
 	stop          func()
 	between       *handlers // served while no run is serving
 	restart       chan struct{}
@@ -771,7 +794,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	r.cur.Store(&handlers{
 		ui: g.wrap(web.Handler(surf, r.sessions)),
 		api: g.wrap(localapi.Handler(surf, localapi.Info{
-			Version: r.version, UIURL: r.uiLink, PID: os.Getpid(), Stop: r.stop, Uses: r.uses,
+			Version: r.version, UIURL: r.uiLink, UIFault: r.uiFault, PID: os.Getpid(), Stop: r.stop, Uses: r.uses,
 		})),
 	})
 	slog.Info("a2p2 daemon started", "node", core.ShortNode(m.ID), "name", r.cfg.Name, "home", r.home,

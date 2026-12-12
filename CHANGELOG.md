@@ -16,6 +16,14 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   `invite` makes the room if there is none (D104).
 - **`a2p2 help` fits on a screen**; `a2p2 help all` lists every command and
   `a2p2 help COMMAND` one (D104).
+- **The daemon starts even when the page cannot listen.** When the page's
+  address and every free port refuse to listen (a machine that forbids the
+  program to listen on TCP loopback, for example), the daemon no longer
+  refuses to start: it logs one warning naming what was wanted and the
+  error, and runs without the page. The Unix socket, the rooms, the
+  exchange with others and networking work as before; `a2p2 ui` answers
+  that the page could not be opened and why; `status` says on its ui line,
+  and in its JSON in `ui_fault`, that the page is off and why.
 - **Agents send files as they send messages.** Nobody is asked any more,
   also in rooms you have already. A file that looks as if it held a secret,
   such as a key or `.env`, still waits for you. To be asked before every file

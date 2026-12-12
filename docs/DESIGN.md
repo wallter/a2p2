@@ -60,6 +60,16 @@ The page answers only a Host that is `localhost` or a loopback address
 literal (any `127.x.y.z` or `::1`, so a `ui` setting the daemon accepts
 works); a request for any other name is refused 403.
 
+The page listens on the loopback address `ui` in `config.json` (default
+`127.0.0.1:7422`); if that port is taken, any free port on the same
+address, said in the log. If it cannot listen at all -- a machine that
+forbids the program to listen on TCP loopback, for example -- the daemon
+runs without the page: messages, the Unix socket and networking do not
+need it. The log holds one warning naming what was wanted and the error,
+`a2p2 ui` answers that the page could not be opened and why, and `status`
+says on its ui line, and in its JSON (`ui_fault`), that the page is off and
+why.
+
 The loopback page has no long-lived secret in any address. Each `status`
 call (and so `a2p2 ui`) gives the page's address with a new one-time
 code (`#c=`), good once and for 30 seconds. The page trades it with `POST
