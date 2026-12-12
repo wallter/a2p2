@@ -1480,7 +1480,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		if id == "" {
 			a, ok, err := s.AgentFor(ctx, core.CleanLabel(r.Harness), r.Label, r.Cwd)
 			if err != nil || !ok {
-				return Unread{}, err
+				return Unread{FromHere: []string{}}, err
 			}
 			id = a.ID
 		}

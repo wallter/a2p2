@@ -267,3 +267,37 @@ func TestAllowJoinCutOffAfterItsPinCompletesAtTheNextStart(t *testing.T) {
 	wantUsed(t, b, pb.ID, 1, store.EndedUsed)
 	wantNodes(t, "members as b holds them", b.state(room).Members, a.id, b.id)
 }
+
+// The person leaves the room while a join under a permission is under way:
+// the agent that asks again is told that it was refused, with the reason,
+// not an outcome without a state.
+func TestAllowAgentIsToldOfAJoinWhoseRoomWasLeft(t *testing.T) {
+	ctx := context.Background()
+	_, _, a, b, room := allowPair(t)
+	ready(t, a, b, room)
+	tok, sign := waitingJoin(t, a, b, room)
+	sign() // a signs; b's join is still accepted, its room not yet held
+	// b reads the signed log and pins the room, then the run is cut off
+	// before it ends the join: the join waits, the room is held here.
+	hook(t, "join:verify", func() error { return errors.New("cut off") })
+	if _, err := b.s.j.Resume(ctx, 0); err == nil {
+		t.Fatal("the run was not cut off")
+	}
+	testHook = nil
+	// The person leaves the room while the join is in progress: the store
+	// records the join left, and b's permission to join is not a room
+	// permission, so it stays open.
+	if err := b.r.Leave(ctx, room); err != nil {
+		t.Fatal(err)
+	}
+	// The agent asks again with the same invite: it is told how the join
+	// ended, not an outcome with no state.
+	o, err := b.s.AllowedJoin(ctx, "codex-b", tok, 0)
+	if err != nil {
+		t.Fatalf("the join asked again: %v", err)
+	}
+	if o.State != JoinStateRefused {
+		t.Fatalf("the join asked again after its room was left: state %q reason %q, want %s",
+			o.State, o.Reason, JoinStateRefused)
+	}
+}

@@ -243,7 +243,7 @@ func joinEnded(rec store.Join, admin string) (JoinOutcome, bool) {
 		return JoinOutcome{}, false
 	}
 	o := JoinOutcome{State: map[string]string{store.JoinSigned: JoinStateSigned, store.JoinExpired: JoinStateExpired,
-		store.JoinRemoved: JoinStateRemoved, store.JoinRefused: JoinStateRefused}[rec.State], Room: rec.Room, Reason: rec.Reason}
+		store.JoinRemoved: JoinStateRemoved, store.JoinRefused: JoinStateRefused, store.JoinLeft: JoinStateRefused}[rec.State], Room: rec.Room, Reason: rec.Reason}
 	if o.State == JoinStateSigned {
 		o.Role = RoleMember
 	}

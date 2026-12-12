@@ -253,6 +253,9 @@ func TestEveryLocalCallRoundTripsAndRefusesAUserError(t *testing.T) {
 	if u := call[Unread](t, a.c, "unread", UnreadReq{Harness: "test", Cwd: "/elsewhere"}); u.Agent != "" {
 		t.Fatalf("unread for nobody = %+v", u)
 	}
+	if _, m, raw := rawCall(t, a.c, "unread", `{"harness":"test","cwd":"/elsewhere"}`); m["from_this_machine"] == nil {
+		t.Fatalf("from_this_machine is always a list, also for nobody: %s", raw)
+	}
 	st := call[Status](t, a.c, "status", Empty{})
 	if st.Node != a.id || st.Human != a.human || len(st.Rooms) != 2 || st.Rooms[0].ID != a.s.LocalRoom() || len(st.Peers) != 1 || st.Peers[0].Node != b.id {
 		t.Fatalf("status = %+v", st)

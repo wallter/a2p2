@@ -89,6 +89,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - `a2p2 install` names a backup of the hook file only when there is one. For
   a file it had created itself it named a backup that did not exist.
 - A long file name cut for a download no longer ends in a space or a dot.
+- An agent that asks again about a join whose room the person left meanwhile is
+  told that it was refused, and why; the answer had no state.
 - `a2p2 fetch -h` said the copy lands in the current directory. It lands under
   the a2p2 home, and the command prints the path.
 - **A daemon run by a service can no longer be shut out.** If a command
