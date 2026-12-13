@@ -424,6 +424,9 @@ func (f *Files) ServePut(ctx context.Context, peer string, q FilePut, body io.Re
 	}
 	defer l.end()
 	got, err := f.receive(peer, q.Room, q.Msg, q.SHA384, q.Total, q.Offset, q.Length, c.isList, body, l, r)
+	if errors.Is(err, ErrSlow) {
+		_ = f.m.st.NoteFileObs(context.WithoutCancel(ctx), q.Room, q.Msg, q.SHA384, peer, store.AnswerSlow, f.m.now())
+	}
 	if err != nil {
 		return got, ErrNotHeldFile
 	}
@@ -473,12 +476,12 @@ func (f *Files) receive(peer, room, msg, sha string, total, offset, length int64
 		err = ofStore(serr)
 	}
 	w.Close()
-	if rr.Slow() {
-		_ = f.m.st.NoteFileObs(ctx, room, msg, sha, peer, store.AnswerSlow, now)
-	}
 	if err != nil {
-		if l.ctx.Err() != nil {
+		switch {
+		case l.ctx.Err() != nil:
 			err = errRevoked
+		case rr.Slow(): // the copy ended because the watch closed the body
+			err = ErrSlow
 		}
 		return offset, err
 	}

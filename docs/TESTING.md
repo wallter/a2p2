@@ -1290,3 +1290,4 @@ containers through kills, pauses and network splits (see
 | A worker started with an empty lead, or with its lead's label | It does not start | `TestAnEmptyLeadIsRefused`, `TestTheLeadIsAnAgentOnThisMachine` |
 | A reply was sent and the page's refresh stalls | The note and the button say that the next message goes to the room | `TestPageScriptDrawsTheSidebarInNode` |
 | A name without its machine: one agent here or on another machine, two, none | Reaches the one and says whom; with two or none nothing is sent | `TestANameWithoutItsMachineReachesTheOneAgentThatHasIt`, `TestSendToANameWithoutItsMachine` |
+| A holder sends a few bytes and then holds the connection | The download is cut and that holder's answer is `slow`, not `failed` | `TestADownloadCutForBeingSlowIsCountedSlow` |

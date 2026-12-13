@@ -469,7 +469,10 @@ func (f *Files) getFrom(ctx context.Context, room, msg, sha, peer string) (bool,
 			return false, err
 		case err != nil:
 			offset = 0
-			if !isLocal(err) { // a failed disk here is not the holder's answer
+			switch {
+			case errors.Is(err, ErrSlow):
+				note(store.AnswerSlow)
+			case !isLocal(err): // a failed disk here is not the holder's answer
 				note(store.AnswerFailed)
 			}
 			return false, err
