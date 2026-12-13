@@ -82,9 +82,18 @@ missing=$(comm -13 "$tmp/row.sorted" "$tmp/all.anchors" | tr '\n' ' ')
 [ -z "$missing" ] || bad "$log: entries with no index row: $missing"
 
 # --- 4. no conflict markers of a merge, in any tracked file -----------------
-if marks=$(git grep -nE '^(<<<<<<<|>>>>>>>) ' 2>/dev/null); then
-  bad "conflict markers: $marks"
-fi
+# A marker line is seven or more < or > alone or before a space (a wider
+# conflict-marker-size too); git grep exits 1 when nothing matches, and
+# anything above 1 is an error of the check itself.
+set +e
+marks=$(git grep -nE '^(<{7,}|>{7,})( |$)')
+rc=$?
+set -e
+case $rc in
+  0) bad "conflict markers: $marks" ;;
+  1) ;;
+  *) bad "the conflict-marker check could not run (git grep exit $rc)" ;;
+esac
 
 # --- 3. the documents' relative links ---------------------------------------
 # Every relative link in README.md, AGENTS.md, CONTRIBUTING.md, SECURITY.md

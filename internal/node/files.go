@@ -471,6 +471,9 @@ func (f *Files) receive(peer, room, msg, sha string, total, offset, length int64
 	if err == nil && n != length {
 		err = io.ErrUnexpectedEOF
 	}
+	// Read now: the watch may still fire during the sync below, and a
+	// local error after a copy that ended well is not the peer's.
+	slow := err != nil && rr.Slow()
 	if serr := w.Sync(); err == nil {
 		err = ofStore(serr)
 	}
@@ -479,7 +482,7 @@ func (f *Files) receive(peer, room, msg, sha string, total, offset, length int64
 		switch {
 		case l.ctx.Err() != nil:
 			err = errRevoked
-		case rr.Slow(): // the copy ended because the watch closed the body
+		case slow: // the copy ended because the watch closed the body
 			err = ErrSlow
 		}
 		return offset, err

@@ -71,7 +71,7 @@ func join(c *cmd, args []string) error {
 		fmt.Fprintln(os.Stderr, "This machine is a member already: approving fetches the room's log and changes nothing.")
 	}
 	if !terminal() {
-		return personNeeded("a2p2 join and paste the invite")
+		return errors.New("only a person can do this, at a terminal; ask yours to run: a2p2 join, and paste the invite")
 	}
 	if !askYes("Join on these terms? Type yes: ") {
 		return errors.New("not joined")

@@ -120,20 +120,20 @@ func netCmd(c *cmd, args []string) error {
 		}
 	}
 	if !terminal() {
-		cmdline := "a2p2 net " + strings.Join(rest, " ")
+		words := append([]string{"a2p2", "net"}, rest...)
 		if *outbound {
-			cmdline += " --outbound-only"
+			words = append(words, "--outbound-only")
 		}
 		if *proxyArg != "" {
-			cmdline += " --proxy " + *proxyArg
+			words = append(words, "--proxy", *proxyArg)
 		}
 		if *link {
-			cmdline += " --link"
+			words = append(words, "--link")
 		}
 		if *linkOnly {
-			cmdline += " --link-only"
+			words = append(words, "--link-only")
 		}
-		return personNeeded(cmdline)
+		return personNeeded(words...)
 	}
 	if err := daemon.CheckHome(c.home); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err

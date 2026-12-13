@@ -47,6 +47,10 @@ func fileIdent(f *os.File) (string, error) {
 	return fmt.Sprintf("%x:%x:%x", uint64(sys.Dev), uint64(sys.Ino), st.ModTime().UnixNano()), nil
 }
 
+// oNonBlock: an open of a FIFO returns at once instead of waiting for a
+// writer.
+const oNonBlock = syscall.O_NONBLOCK
+
 // driveRemote: Unix has no drive letters.
 func driveRemote(string) bool { return false }
 

@@ -486,7 +486,7 @@ func TestTerminalRefusalsNameTheCommandThePersonRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, _, err := b.run(t, false, "", "join", strings.TrimSpace(out)); err == nil ||
-		!strings.Contains(err.Error(), "ask yours to run: a2p2 join and paste the invite") ||
+		!strings.Contains(err.Error(), "ask yours to run: a2p2 join, and paste the invite") ||
 		strings.Contains(err.Error(), "a2p2:") {
 		t.Fatalf("join: %v", err)
 	}

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
@@ -209,9 +210,31 @@ func notAllowed(err error) bool {
 // exact command line the person runs there, arguments and all (D98: it
 // never names a command that would let an agent decide it, nor suggests a
 // way around the terminal).
-func personNeeded(command string) error {
-	return errors.New("only a person can do this, at a terminal; ask yours to run: " + command)
+func personNeeded(words ...string) error {
+	return errors.New("only a person can do this, at a terminal; ask yours to run: " + shellLine(words))
 }
+
+// shellLine is words as one line a person can paste into a POSIX shell
+// and get exactly those words: a word of anything but plain characters is
+// single-quoted, so an argument the caller chose cannot add shell syntax.
+// A word with a control character is not shown at all.
+func shellLine(words []string) string {
+	out := make([]string, 0, len(words))
+	for _, w := range words {
+		switch {
+		case w != "" && strings.Trim(w, plainShell) == "":
+			out = append(out, w)
+		case strings.ContainsFunc(w, unicode.IsControl):
+			out = append(out, "'...'")
+		default:
+			out = append(out, "'"+strings.ReplaceAll(w, "'", `'\''`)+"'")
+		}
+	}
+	return strings.Join(out, " ")
+}
+
+// plainShell are the characters a word may hold and need no quotes.
+const plainShell = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@%+=:,./_-"
 
 // allowedInvite prints an invite made under a permission for room. ok is
 // false when there is none, and nothing was done.

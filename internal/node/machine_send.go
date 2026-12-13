@@ -50,6 +50,9 @@ type Sent struct {
 	// name (Surface fills it): for a replace or withdraw the id the message
 	// keeps, which ID's record replaces; for a new message, ID.
 	Message string
+	// ReplyVersion: for a reply, the version of the parent's text it
+	// answers, read in the reply's transaction ("" when none is live).
+	ReplyVersion string
 	// To is a message's addressees as written; empty is everyone.
 	To []core.Addressee
 	// Already: a handled report that was held before this call.
@@ -92,13 +95,15 @@ func (m *Machine) Send(ctx context.Context, d Draft) (Sent, error) {
 		return Sent{}, userErr("a post to everyone names no addressees")
 	}
 	var to []core.Addressee
-	s, err := m.writeKeyed(ctx, d.Room, d.Agent, d.Key, sendDecide(d, &to))
-	s.To = to
+	var replied string
+	s, err := m.writeKeyed(ctx, d.Room, d.Agent, d.Key, sendDecide(d, &to, &replied))
+	s.To, s.ReplyVersion = to, replied
 	return s, err
 }
 
-// sendDecide fills in a message from d; to receives its addressees.
-func sendDecide(d Draft, to *[]core.Addressee) func(v *roomView, f *core.RecordFields) error {
+// sendDecide fills in a message from d; to receives its addressees and
+// replied, for a reply, the version of the parent's text it answers.
+func sendDecide(d Draft, to *[]core.Addressee, replied *string) func(v *roomView, f *core.RecordFields) error {
 	return func(v *roomView, f *core.RecordFields) error {
 		f.Kind, f.Text, f.Choices, f.AskHandled = core.KindMessage, d.Text, d.Choices, d.AskHandled
 		f.To = slices.Clone(d.To)
@@ -111,6 +116,9 @@ func sendDecide(d Draft, to *[]core.Addressee) func(v *roomView, f *core.RecordF
 				return ErrNotHeld
 			}
 			if err := replyShown(v, d, p); err != nil {
+				return err
+			}
+			if *replied, _, err = currentVersion(v, d.Agent, p); err != nil {
 				return err
 			}
 			f.Parent, f.Thread = p.id, p.f.Thread

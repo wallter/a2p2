@@ -39,6 +39,14 @@ func TestAHomeOfVersion24BroughtTo25MatchesANewHomeAndKeepsItsRows(t *testing.T)
 	if _, err := db.Exec(string(text)); err != nil {
 		t.Fatalf("build the home of version 24: %v", err)
 	}
+	// a file send that expired under version 24 kept its text; one still
+	// waiting keeps it
+	for _, r := range []struct{ id, state string }{{"r_expired", "declined"}, {"r_waiting", "pending"}} {
+		if _, err := db.Exec(`INSERT INTO requests (id, kind, room, node, name, role, action, history, seconds, created_at, state, draft)
+			VALUES (?, 'send_files', 'r', 'n', '', '', '', 0, '', 1, ?, '{"text":"secret plan","files":[]}')`, r.id, r.state); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -47,6 +55,15 @@ func TestAHomeOfVersion24BroughtTo25MatchesANewHomeAndKeepsItsRows(t *testing.T)
 		t.Fatal(err)
 	}
 	defer migrated.Close()
+	for id, want := range map[string]bool{"r_expired": false, "r_waiting": true} {
+		var draft string
+		if err := migrated.db.QueryRow(`SELECT draft FROM requests WHERE id = ?`, id).Scan(&draft); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(draft, "secret plan") != want || !strings.Contains(draft, `"files"`) {
+			t.Fatalf("%s after the step: %s", id, draft)
+		}
+	}
 
 	var v int
 	if err := migrated.db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil || v != baselineVersion {

@@ -35,6 +35,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
     any command starts the daemon. The agent-shell notice is one short
     line; the held-for line says how an agent registers; `--level
     addressed` says it means messages whose `--to` names the agent.
+  - After review: the command line a refusal gives the person quotes each
+    word, so an argument cannot add shell syntax; a re-fetch opens the old
+    copy once without waiting on a FIFO and reads at most its size; a search
+    of every room marks shown only the page it returns; an answer from the
+    terminal closes only the version of the question it answered.
   - `a2p2 net check HOST:PORT` exits 1 when the address did not answer as
     an a2p2 machine.
   - `a2p2 join` takes a paste that lost the `a2p2:` head when the rest

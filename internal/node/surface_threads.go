@@ -82,7 +82,7 @@ func (s *Surface) thread(ctx context.Context, agent, id string) ([]Entry, error)
 // out of its inbox (Skipped), and the agent may then report a message
 // whose text it showed handled (Machine.Showed).
 func (s *Surface) History(ctx context.Context, agent, room, before string, limit int) ([]Entry, error) {
-	return s.history(ctx, agent, room, before, limit, "")
+	return s.history(ctx, agent, room, before, limit, "", true)
 }
 
 // Search is History's read filtered to the messages whose text holds
@@ -96,7 +96,7 @@ func (s *Surface) Search(ctx context.Context, agent, room, match, before string,
 		return nil, err
 	}
 	if room != "" {
-		return s.history(ctx, agent, room, before, limit, match)
+		return s.history(ctx, agent, room, before, limit, match, true)
 	}
 	if before != "" {
 		return nil, userErr("--before names a message of one room: give --room with it")
@@ -107,7 +107,7 @@ func (s *Surface) Search(ctx context.Context, agent, room, match, before string,
 	}
 	var out []Entry
 	for _, r := range rs {
-		es, err := s.history(ctx, agent, r.ID, "", limit, match)
+		es, err := s.history(ctx, agent, r.ID, "", limit, match, false)
 		if err != nil {
 			return nil, err
 		}
@@ -117,12 +117,24 @@ func (s *Surface) Search(ctx context.Context, agent, room, match, before string,
 	if len(out) > limit {
 		out = out[len(out)-limit:]
 	}
+	// Only what this page shows is marked shown: an entry of another
+	// room that the limit left out must not let the agent fetch its files.
+	if agent != "" {
+		label, err := s.label(agent)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.showed(ctx, label, out, false); err != nil {
+			return nil, err
+		}
+	}
 	return out, nil
 }
 
 // history is History's body with match: only the entries whose text holds
-// it, a case-insensitive substring, are kept ("" keeps all).
-func (s *Surface) history(ctx context.Context, agent, room, before string, limit int, match string) ([]Entry, error) {
+// it, a case-insensitive substring, are kept ("" keeps all). With mark,
+// what it returns is marked shown to agent.
+func (s *Surface) history(ctx context.Context, agent, room, before string, limit int, match string, mark bool) ([]Entry, error) {
 	id, err := s.ResolveRoom(ctx, room)
 	if err != nil {
 		return nil, err
@@ -197,7 +209,7 @@ func (s *Surface) history(ctx context.Context, agent, room, before string, limit
 		return nil, err
 	}
 	slices.Reverse(out)
-	if label != "" {
+	if label != "" && mark {
 		if err := s.showed(ctx, label, out, false); err != nil {
 			return nil, err
 		}

@@ -49,8 +49,10 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			return out, nil
 		}
 		m, err := s.Send(ctx, in)
-		if err == nil && r.ReplyTo != "" {
-			s.Answered(ctx, r.Agent, r.ReplyTo, r.ReplyVersion)
+		if err == nil && r.ReplyTo != "" && m.ReplyVersion != "" {
+			// the version the reply answered, read when it was written: a
+			// newer question arriving after it stays a question
+			s.Answered(ctx, r.Agent, r.ReplyTo, m.ReplyVersion)
 		}
 		out := SendResp{ID: m.ID, Message: m.Message, Room: m.Room, RoomLabel: m.Label, Created: Time(m.Created), ToOmitted: m.ToOmitted,
 			OnlyMachine: m.OnlyMachine, Already: m.Already}

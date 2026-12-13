@@ -3,6 +3,7 @@ package node
 // Whom a message is for: the room's members, the parents of a reply, and the names an addressee may be given by.
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"sort"
@@ -69,8 +70,14 @@ func (s *Surface) participants(ctx context.Context, room, sender, parent string)
 	return out, omitted, nil
 }
 
+// maxGivenTo bounds the names a send may give before any is looked up: an
+// agent may name one addressee in more than one way (a short name and its
+// full id), so twice the limit on the agents themselves (core.MaxTo).
+const maxGivenTo = 2 * core.MaxTo
+
 // addressees resolves agent ids (label@short node) against the room's
-// current members.
+// current members. The limit is on the agents named, each counted once
+// however it was written.
 func (s *Surface) addressees(ctx context.Context, room string, to []string) ([]core.Addressee, error) {
 	st, err := s.r.State(room)
 	if err != nil {
@@ -83,8 +90,8 @@ func (s *Surface) addressees(ctx context.Context, room string, to []string) ([]c
 			continue
 		}
 		given[a] = true
-		if len(given) > core.MaxTo { // before anything is looked up for it
-			return nil, userErr("a message names at most %d agents; use everyone to reach the whole room", core.MaxTo)
+		if len(given) > maxGivenTo { // before anything is looked up for it
+			return nil, tooManyTo()
 		}
 		if a == Everyone {
 			return nil, userErr("everyone is the only addressee when given")
@@ -119,7 +126,18 @@ func (s *Surface) addressees(ctx context.Context, room string, to []string) ([]c
 		}
 		out = append(out, core.Addressee{Node: got[0], Agent: l})
 	}
+	slices.SortFunc(out, func(a, b core.Addressee) int {
+		return cmp.Or(strings.Compare(a.Node, b.Node), strings.Compare(a.Agent, b.Agent))
+	})
+	if out = slices.Compact(out); len(out) > core.MaxTo {
+		return nil, tooManyTo()
+	}
 	return out, nil
+}
+
+// tooManyTo refuses a send that names more agents than a message may.
+func tooManyTo() error {
+	return userErr("a message names at most %d agents; use everyone to reach the whole room", core.MaxTo)
 }
 
 // agentNamed is the one agent with this label that room knows: registered

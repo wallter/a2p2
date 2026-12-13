@@ -144,9 +144,9 @@ func (s *Surface) Questions(ctx context.Context) ([]Entry, error) {
 
 // Answered closes the question id when agent, who has just answered it, is
 // the person: it is read (D109). The page does so itself, with the text it
-// had drawn. With version, the text the person was shown, newer text stays a
-// question. It never fails the committed answer: the question then stays
-// listed.
+// had drawn. Only version, the text the answer answered, is closed: newer
+// text stays a question. It never fails the committed answer: the question
+// then stays listed.
 func (s *Surface) Answered(ctx context.Context, agent, id, version string) {
 	if label, err := s.label(agent); err != nil || label != HumanLabel {
 		return
@@ -159,7 +159,7 @@ func (s *Surface) Answered(ctx context.Context, agent, id, version string) {
 		return
 	}
 	for _, q := range qs {
-		if q.ID != id || version != "" && version != q.Version {
+		if q.ID != id || version != q.Version {
 			continue
 		}
 		if err := s.m.Showed(ctx, q.Room, HumanLabel, []Entry{q}, true); err != nil {

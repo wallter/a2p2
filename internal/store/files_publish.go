@@ -261,27 +261,21 @@ func reusableCopy(tx *sql.Tx, root *os.Root, q CopyReq) (string, bool, error) {
 		if err := rows.Scan(&p, &ident); err != nil {
 			return "", false, err
 		}
-		// Looked at, never opened, until known a regular file: a FIFO in
-		// place of the copy must not block the open (PROTOCOL 10.8).
-		if st, err := root.Lstat(path.Base(p)); err != nil || !st.Mode().IsRegular() {
-			continue
-		}
-		if got, err := identOf(root, path.Base(p)); err != nil || got != ident {
-			continue
-		}
-		// The identity holds a modification time a program can set back:
-		// the bytes are read again, so what is handed out is the file.
-		if sameBytes(root, path.Base(p), q.Size, q.SHA384) {
+		if sameCopy(root, path.Base(p), ident, q.Size, q.SHA384) {
 			return p, true, nil
 		}
 	}
 	return "", false, rows.Err()
 }
 
-// sameBytes reports whether name under root is a regular file of size
-// bytes whose SHA-384 is sha (hex), opened without following a link.
-func sameBytes(root *os.Root, name string, size int64, sha string) bool {
-	f, err := root.OpenFile(name, os.O_RDONLY|oNoFollow, 0) // Lstat above: a regular file
+// sameCopy reports whether name under root is still the copy that was
+// published: opened once, never through a link and never waiting (a FIFO
+// put in its place must not block, PROTOCOL 10.8), a regular file of size
+// bytes with the identity recorded then, and, since that identity holds a
+// modification time a program can set back, bytes whose SHA-384 is sha.
+// At most size+1 bytes are read, so a file still growing ends the read.
+func sameCopy(root *os.Root, name, ident string, size int64, sha string) bool {
+	f, err := root.OpenFile(name, os.O_RDONLY|oNoFollow|oNonBlock, 0)
 	if err != nil {
 		return false
 	}
@@ -289,7 +283,10 @@ func sameBytes(root *os.Root, name string, size int64, sha string) bool {
 	if st, err := f.Stat(); err != nil || !st.Mode().IsRegular() || st.Size() != size {
 		return false
 	}
+	if got, err := fileIdent(f); err != nil || got != ident {
+		return false
+	}
 	h := sha512.New384()
-	n, err := io.Copy(h, f)
+	n, err := io.Copy(h, io.LimitReader(f, size+1))
 	return err == nil && n == size && hex.EncodeToString(h.Sum(nil)) == sha
 }

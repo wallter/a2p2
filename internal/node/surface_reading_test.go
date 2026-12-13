@@ -227,3 +227,41 @@ func TestSearchFindsTheMessagesWhoseTextHoldsTheWordAndMarksNothingSeen(t *testi
 		t.Fatalf("search marked seen: inbox = %+v", got)
 	}
 }
+
+// [D109] A search of every room marks shown only the entries of the page
+// it returns: an older match of another room that the limit left out is
+// not shown, so the agent cannot fetch its files by hash.
+func TestASearchOfEveryRoomMarksShownOnlyWhatItReturns(t *testing.T) {
+	ctx := context.Background()
+	e := newSurf(t)
+	alice, bob := e.agent("alice"), e.agent("bob")
+	team, err := e.s.CreateRoom(ctx, "team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	older := e.send(SendInput{Agent: alice, Text: "unicorn plans", Room: "team", To: []string{bob}}).ID
+	newer := e.send(SendInput{Agent: alice, Text: "unicorn here", To: []string{bob}}).ID
+	local, err := e.s.ResolveRoom(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	shown := func(room, id string) bool {
+		t.Helper()
+		var ok bool
+		if err := e.s.m.view(ctx, room, func(v *roomView) error {
+			var err error
+			ok, err = v.rd.ShownText("bob", room, id)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	es, err := e.s.Search(ctx, bob, "", "unicorn", "", 1)
+	if err != nil || !slices.Equal(ids(es), []string{newer}) {
+		t.Fatalf("search: %v %v", ids(es), err)
+	}
+	if !shown(local, newer) || shown(team.ID, older) {
+		t.Fatalf("shown: newer %v, older %v", shown(local, newer), shown(team.ID, older))
+	}
+}

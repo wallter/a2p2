@@ -221,6 +221,8 @@ CREATE TABLE file_trash (
 // registrations.at, the addrs and seen_at of room_members, and the three
 // columns of a file permission that was tried and dropped before any
 // release (D102). No index covers any of them, so none is dropped first.
+// It also takes the text out of file sends that ended while version 24
+// still kept it (draftDone).
 const dropDeadStep = `
 DROP TABLE refusals;
 ALTER TABLE rooms DROP COLUMN joined_at;
@@ -230,4 +232,5 @@ ALTER TABLE room_members DROP COLUMN seen_at;
 ALTER TABLE allowances DROP COLUMN bytes_limit;
 ALTER TABLE allowances DROP COLUMN bytes_used;
 ALTER TABLE allowances DROP COLUMN members;
+UPDATE requests SET ` + draftDone + ` WHERE kind = 'send_files' AND state != 'pending';
 `

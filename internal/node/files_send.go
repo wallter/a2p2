@@ -437,7 +437,13 @@ func (f *Files) RequestSend(ctx context.Context, s FileSend) (FileSendResult, er
 	case err != nil:
 		return fail(err)
 	}
-	res = FileSendResult{Request: id, State: "waiting", Room: s.Room, To: s.To, Replaces: s.Replaces, Draft: d, Terms: q.Terms}
+	// To is the audience the terms name: a plain reply's parent author, a
+	// replacement's original addressees; nil for everyone.
+	var to []core.Addressee
+	if !d.Everyone {
+		to = d.To
+	}
+	res = FileSendResult{Request: id, State: "waiting", Room: s.Room, To: to, Replaces: s.Replaces, Draft: d, Terms: q.Terms}
 	for _, x := range d.Files {
 		res.Files = append(res.Files, core.FileRef{Name: x.Name, Size: x.Size, SHA384: x.SHA384, Type: x.Type})
 	}
@@ -736,7 +742,7 @@ func (f *Files) publishDecide(room string, d store.SendDraft, msha string) func(
 	} else {
 		var to []core.Addressee
 		fields = sendDecide(Draft{Room: room, Agent: d.Agent, Text: d.Text, To: d.To, Everyone: d.Everyone,
-			ReplyTo: d.Parent, AskHandled: d.AskHandled}, &to)
+			ReplyTo: d.Parent, AskHandled: d.AskHandled}, &to, new(string))
 	}
 	return func(v *roomView, rf *core.RecordFields) error {
 		if err := fields(v, rf); err != nil {

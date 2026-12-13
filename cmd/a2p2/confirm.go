@@ -45,11 +45,11 @@ func confirm(c *cmd, args []string) error {
 		})
 	}
 	if !terminal() {
-		cmdline := "a2p2 confirm " + id
+		words := []string{"a2p2", "confirm", id}
 		if *decline {
-			cmdline += " --decline"
+			words = append(words, "--decline")
 		}
-		return personNeeded(cmdline)
+		return personNeeded(words...)
 	}
 	cl, err := c.client()
 	if err != nil {

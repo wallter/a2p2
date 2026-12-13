@@ -141,7 +141,7 @@ func roomWith(c *cmd, args []string, invite bool) error {
 				req.Mode = what
 			}
 			fmt.Fprintf(os.Stderr, "Room %s: files %s (%s)\n", node.EscapeDisplay(rest[1]), node.EscapeDisplay(what), filesModeWords[what])
-			if ask("Change it? Type yes: ") != "yes" {
+			if !askYes("Change it? Type yes: ") {
 				return errors.New("nothing changed")
 			}
 		}

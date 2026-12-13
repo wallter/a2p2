@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/wallter/a2p2/internal/localapi"
@@ -346,14 +347,19 @@ func TestSearchFindsTheWordInEveryRoomAndHistoryDoesTheSame(t *testing.T) {
 // [D109] fetch waits up to 30 seconds by default for bytes still coming;
 // --wait 0 asks and returns at once.
 func TestFetchWaitsByDefaultAndZeroReturnsAtOnce(t *testing.T) {
-	var waits []int64
+	var (
+		mu    sync.Mutex
+		waits []int64
+	)
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if strings.HasSuffix(r.URL.Path, "/fetch") {
 				b, _ := io.ReadAll(r.Body)
 				var req localapi.FetchReq
 				if json.Unmarshal(b, &req) == nil {
+					mu.Lock()
 					waits = append(waits, req.WaitMS)
+					mu.Unlock()
 				}
 				r.Body = io.NopCloser(bytes.NewReader(b))
 			}
@@ -366,6 +372,8 @@ func TestFetchWaitsByDefaultAndZeroReturnsAtOnce(t *testing.T) {
 			t.Fatalf("%v: a file no message lists is refused", args)
 		}
 	}
+	mu.Lock()
+	defer mu.Unlock()
 	if len(waits) != 2 || waits[0] != 30000 || waits[1] != 0 {
 		t.Fatalf("waits: %v", waits)
 	}

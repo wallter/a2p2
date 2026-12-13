@@ -43,3 +43,28 @@ func TestThePageShowsTheReplacementOfABroadcastReplyAsABroadcast(t *testing.T) {
 	}
 	e.approve(t, q)
 }
+
+// A reply with a file and no addressee goes to the parent's author, and
+// the send's result says so, as for a reply without a file (review of D108).
+func TestAReplyWithAFileSaysItGoesToTheParentsAuthor(t *testing.T) {
+	e, alice := setupFiles(t)
+	bob := e.agent(t, "bob")
+	parent, err := e.s.Send(e.ctx, node.SendInput{Agent: bob, Room: "team", Text: "send me the log"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(t.TempDir(), "log.txt")
+	if err := os.WriteFile(p, []byte("a line"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.s.AskBeforeFiles(e.ctx, "team", true); err != nil {
+		t.Fatal(err)
+	}
+	r, err := e.s.SendFiles(e.ctx, node.SendInput{Agent: alice, ReplyTo: parent.ID, Text: "here"}, []string{p})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.To) != 1 || r.To[0].Agent != "bob" {
+		t.Fatalf("to %+v", r.To)
+	}
+}
