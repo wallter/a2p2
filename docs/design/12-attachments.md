@@ -3,7 +3,8 @@
 How a message carries files (requirement L1), added in 0.2.0. **[F1]** to
 **[F12]** are rules of the
 [delivery model](../../internal/model/delivery/FINDINGS.md#attachments)
-(`attach.go`) that the code is tested against; formats are in
+(`attach.go` and the `attach_*.go` files) that the code is tested
+against; formats are in
 [Protocol section 10](../protocol/10a-transfer.md#10-attachments).
 
 1. **The header says only that there are files.** A `message` or `replace`

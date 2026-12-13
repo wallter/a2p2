@@ -4,8 +4,10 @@ package store
 // its wants and its copies.
 
 import (
+	"context"
 	"database/sql"
 	"errors"
+	"slices"
 
 	"github.com/wallter/a2p2/internal/core"
 )
@@ -132,4 +134,90 @@ func (rd *Reader) FileCopy(room, msg, sha, agent string) (FileCopy, bool, error)
 		return FileCopy{}, false, nil
 	}
 	return c, err == nil, err
+}
+
+// FileRooms lists the rooms that have any file row or pending send.
+func (s *Store) FileRooms(ctx context.Context) ([]string, error) {
+	var out []string
+	err := s.View(ctx, func(rd *Reader) error {
+		rows, err := rd.tx.Query(`SELECT room FROM file_for UNION SELECT room FROM file_parts UNION SELECT room FROM file_copies
+			UNION SELECT room FROM file_wants UNION SELECT room FROM file_obs UNION SELECT room FROM file_lists
+			UNION SELECT room FROM requests WHERE kind = ? AND state = ?`, RequestSendFiles, RequestPending)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var r string
+			if err := rows.Scan(&r); err != nil {
+				return err
+			}
+			out = append(out, r)
+		}
+		return rows.Err()
+	})
+	slices.Sort(out)
+	return out, err
+}
+
+// FileRecord is a version that commits to a manifest, and its message.
+type FileRecord struct {
+	Record, Msg, Manifest string
+	OK                    bool // the manifest is here and its items stored
+}
+
+// FileRecords lists room's versions that commit to a manifest.
+func (rd *Reader) FileRecords(room string) ([]FileRecord, error) {
+	rows, err := rd.tx.Query(`SELECT f.record, f.manifest, f.ok, r.kind, r.ref FROM file_sets f
+		JOIN records r ON r.room = f.room AND r.id = f.record WHERE f.room = ? ORDER BY f.record`, room)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []FileRecord
+	for rows.Next() {
+		var fr FileRecord
+		var kind, ref string
+		if err := rows.Scan(&fr.Record, &fr.Manifest, &fr.OK, &kind, &ref); err != nil {
+			return nil, err
+		}
+		fr.Msg = fr.Record
+		if kind == string(core.KindReplace) {
+			fr.Msg = ref
+		}
+		out = append(out, fr)
+	}
+	return out, rows.Err()
+}
+
+// MessagesListing lists the messages of room with a version that commits
+// to sha as its manifest or lists it.
+func (rd *Reader) MessagesListing(room, sha string) ([]string, error) {
+	rows, err := rd.tx.Query(`SELECT DISTINCT CASE r.kind WHEN ?3 THEN r.ref ELSE r.id END FROM records r
+		WHERE r.room = ?1 AND r.id IN (SELECT record FROM file_sets WHERE room = ?1 AND manifest = ?2
+		UNION SELECT record FROM file_items WHERE room = ?1 AND sha256 = ?2) ORDER BY 1`, room, sha, string(core.KindReplace))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var m string
+		if err := rows.Scan(&m); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// ShownVersion reports whether a read showed agent version of message msg
+// in room: a receipt or text mark at that version, or a confirmation of
+// it.
+func (rd *Reader) ShownVersion(agent, room, msg, version string) (bool, error) {
+	var n int
+	err := rd.tx.QueryRow(`SELECT (SELECT count(*) FROM shown WHERE agent = ?1 AND room = ?2 AND msg = ?3 AND version = ?4)
+		+ (SELECT count(*) FROM reads WHERE agent = ?1 AND room = ?2 AND msg = ?3 AND version = ?4)`,
+		agent, room, msg, version).Scan(&n)
+	return n > 0, err
 }

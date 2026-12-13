@@ -1,0 +1,197 @@
+package store
+
+// Requests waiting for a person: creating, listing, deciding and
+// seconding them, and leaving a room.
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+)
+
+// CreateRequest stores a new pending request.
+func (s *Store) CreateRequest(ctx context.Context, q Request) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if err := checkGen(tx, q.Room, 0); err != nil {
+			return err
+		}
+		return insertRequest(tx, q)
+	})
+}
+
+func insertRequest(tx *sql.Tx, q Request) error {
+	if q.Seconds == "" {
+		if err := checkOwnPending(tx, q.Room, q.Cap); err != nil {
+			return err
+		}
+	}
+	_, err := tx.Exec(`INSERT INTO requests (id, kind, action, room, node, name, role, history, seconds, created_at, state, admins, draft, terms)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, q.ID, q.Kind, q.Action, q.Room, q.Node, q.Name, q.Role, q.History, q.Seconds,
+		ms(q.Created), RequestPending, q.Admins, q.Draft, q.Terms)
+	return err
+}
+
+// checkOwnPending fails with ErrTooManyPending while max (if above zero)
+// requests this machine started wait in room. Requests raised to second
+// another admin's entries have their own budgets (node.raise), so another
+// machine's entries never fill this one.
+func checkOwnPending(tx *sql.Tx, room string, max int) error {
+	if max <= 0 {
+		return nil
+	}
+	var n int
+	if err := tx.QueryRow(`SELECT count(*) FROM requests WHERE room = ? AND state = ? AND seconds = ''`, room, RequestPending).Scan(&n); err != nil {
+		return err
+	}
+	if n >= max {
+		return ErrTooManyPending
+	}
+	return nil
+}
+
+// Seconding is a request raised to second another admin's entry, without
+// the columns raising does not read.
+type Seconding struct {
+	ID, Seconds, State, Reason string
+}
+
+// SecondingRequests lists room's requests raised to second another
+// admin's entry, oldest first; with pendingOnly, only those waiting.
+func (s *Store) SecondingRequests(ctx context.Context, room string, pendingOnly bool) ([]Seconding, error) {
+	q := `SELECT id, seconds, state, reason FROM requests WHERE room = ? AND seconds != ''`
+	args := []any{room}
+	if pendingOnly {
+		q += ` AND state = ?`
+		args = append(args, RequestPending)
+	}
+	rows, err := s.db.QueryContext(ctx, q+` ORDER BY created_at, rowid`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Seconding
+	for rows.Next() {
+		var x Seconding
+		if err := rows.Scan(&x.ID, &x.Seconds, &x.State, &x.Reason); err != nil {
+			return nil, err
+		}
+		out = append(out, x)
+	}
+	return out, rows.Err()
+}
+
+const requestCols = `id, kind, action, room, node, name, role, history, seconds, created_at, state, decided_at, entries, reason, admins, not_caught_up, draft, terms, allowance, allowed_by`
+
+func scanRequest(sc interface{ Scan(...any) error }) (Request, error) {
+	var q Request
+	var created, decided int64
+	if err := sc.Scan(&q.ID, &q.Kind, &q.Action, &q.Room, &q.Node, &q.Name, &q.Role, &q.History, &q.Seconds,
+		&created, &q.State, &decided, &q.Entries, &q.Reason, &q.Admins, &q.NotCaughtUp, &q.Draft, &q.Terms,
+		&q.Allowance, &q.AllowedBy); err != nil {
+		return Request{}, err
+	}
+	q.Created = fromMS(created)
+	if decided != 0 {
+		q.DecidedAt = fromMS(decided)
+	}
+	return q, nil
+}
+
+// Requests lists requests, oldest first: of one room if room is set, and
+// in one state if state is set.
+func (s *Store) Requests(ctx context.Context, room, state string) ([]Request, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+requestCols+` FROM requests
+		WHERE (? = '' OR room = ?) AND (? = '' OR state = ?) ORDER BY created_at, rowid`, room, room, state, state)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Request
+	for rows.Next() {
+		q, err := scanRequest(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, q)
+	}
+	return out, rows.Err()
+}
+
+// GetRequest returns one request, or ErrNotFound.
+func (s *Store) GetRequest(ctx context.Context, id string) (Request, error) {
+	q, err := scanRequest(s.db.QueryRowContext(ctx, `SELECT `+requestCols+` FROM requests WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Request{}, ErrNotFound
+	}
+	return q, err
+}
+
+// DecideRequest records a pending request as declined or failed (with
+// reason). Approval is recorded by ApplyLog, with the entry it signed.
+func (s *Store) DecideRequest(ctx context.Context, id, state, reason string, now time.Time) error {
+	if state != RequestDeclined && state != RequestFailed {
+		return errors.New("DecideRequest records only declined or failed")
+	}
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.Exec(`UPDATE requests SET state = ?, reason = ?, decided_at = ? WHERE id = ? AND state = ?`,
+			state, reason, ms(now), id, RequestPending)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			return ErrNotFound
+		}
+		return nil
+	})
+}
+
+// LeaveRoom is leaving a room locally (DESIGN section 7): the room's
+// records, reading state, log, member cache and requests are deleted, and
+// the room row stays as a tombstone with the next generation, so a
+// response prepared before is refused (ErrStaleGeneration). It returns the
+// new generation.
+func (s *Store) LeaveRoom(ctx context.Context, room string, now time.Time) (int64, error) {
+	var gen int64
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		g, left, err := roomGen(tx, room)
+		if err != nil {
+			return err
+		}
+		if left {
+			return ErrLeft
+		}
+		gen = g + 1
+		if err := leaveFiles(tx, room, now); err != nil {
+			return err
+		}
+		dropText(tx, room)
+		for _, q := range []string{
+			`DELETE FROM records WHERE room = ?`, `DELETE FROM streams WHERE room = ?`,
+			`DELETE FROM forks WHERE room = ?`, `DELETE FROM cursors WHERE room = ?`,
+			`DELETE FROM reads WHERE room = ?`, `DELETE FROM read_heads WHERE room = ?`,
+			`DELETE FROM log WHERE room = ?`, `DELETE FROM room_members WHERE room = ?`,
+			`DELETE FROM requests WHERE room = ?`,
+			`DELETE FROM observed WHERE room = ?`,
+			// refusals is never written now; a home of 0.5 or 0.6 may still hold rows.
+			`DELETE FROM refusals WHERE room = ?`,
+			`DELETE FROM room_invites WHERE room = ?`,
+			`DELETE FROM levels WHERE room = ?`, `DELETE FROM skips WHERE room = ?`, `DELETE FROM shown WHERE room = ?`,
+			`DELETE FROM relay_marks WHERE room = ?`,
+			`UPDATE joins SET state = 'left', reason = 'the room was left here' WHERE room = ? AND state = 'accepted'`,
+		} {
+			if _, err := tx.Exec(q, room); err != nil {
+				return err
+			}
+		}
+		if err := endAllowances(tx, now, EndedLeft, `kind = 'room' AND room = ?`, room); err != nil {
+			return err
+		}
+		_, err = tx.Exec(`UPDATE rooms SET gen = ?, left_at = ? WHERE id = ?`, gen, ms(now), room)
+		return err
+	})
+	// The room's files are queued in this transaction; the caller runs
+	// the queue (RunTrash) once it holds no lock other work waits for,
+	// and the background timer and every start run it too.
+	return gen, err
+}
