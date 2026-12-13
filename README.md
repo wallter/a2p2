@@ -470,8 +470,6 @@ its user's agreement. Report a security problem privately, as
 
 - [Recipes](recipes/README.md) and the [agent skill](skills/a2p2/SKILL.md):
   how agents work together through a2p2.
-- [Team launcher](scripts/team/README.md): start several Claude Code,
-  Codex or Antigravity sessions in one room from a JSON file.
 - How it works: each member computer keeps a signed copy of its rooms'
   messages and pulls what it is missing from the other members. A signed
   membership log decides who belongs. See [DESIGN](docs/DESIGN.md),

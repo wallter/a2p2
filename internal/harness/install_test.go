@@ -154,11 +154,11 @@ func tree(t *testing.T, root string) map[string]string {
 	return out
 }
 
-// I2, addition (d): after install, a second install, an install with the
-// end-of-turn hook and uninstall, every file and directory of the home is
-// as it was before: a2p2's hook entries, its Codex approval, its backups
-// and its markers are all gone, and a file or directory it created is
-// removed. Both an empty home and one with the harness's files present.
+// I2, addition (d): after install and uninstall, every file and directory
+// of the home is as it was before: a2p2's hook entries, its Codex
+// approval, its backups and its markers are all gone, and a file or
+// directory it created is removed. Both an empty home and one with the
+// harness's files present.
 func TestUninstallLeavesTheWholeHomeAsItWasBeforeInstall(t *testing.T) {
 	for _, name := range hookNames {
 		for _, seeded := range []bool{false, true} {
@@ -179,11 +179,8 @@ func TestUninstallLeavesTheWholeHomeAsItWasBeforeInstall(t *testing.T) {
 				os.WriteFile(reg, []byte(body), 0o644)
 			}
 			before := tree(t, o.HomeDir)
-			for _, onStop := range []bool{false, false, true} {
-				o.OnStop = onStop
-				if _, err := Install(name, o); err != nil {
-					t.Fatal(err)
-				}
+			if _, err := Install(name, o); err != nil {
+				t.Fatal(err)
 			}
 			if reflect.DeepEqual(tree(t, o.HomeDir), before) {
 				t.Fatalf("%s: install changed nothing", name)

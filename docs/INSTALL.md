@@ -197,8 +197,9 @@ a Windows machine to run it on. Download it and read it before running it:
 `irm https://raw.githubusercontent.com/wallter/a2p2/main/install.ps1 -OutFile install.ps1`.
 
 a2p2 runs on Windows 10 (1803 or later) and 11. Its test suite passes on
-a Windows Server 2025 runner on amd64 (2026-11-24). Not tried there:
-`a2p2 install` with a real harness, the page in a Windows browser,
+a Windows Server 2025 runner on amd64 (2026-11-24). `a2p2 install` is
+not supported there: it says so in one line, and no harness is set up by
+a2p2 on Windows (D112). Not tried there: the page in a Windows browser,
 another Windows user trying to reach your daemon, and arm64 (built, not
 run). From version 0.2.0 each release also has
 `a2p2_windows_amd64.exe` and `a2p2_windows_arm64.exe`, listed in
@@ -207,11 +208,10 @@ run). From version 0.2.0 each release also has
 `go install` works as in the README and puts `a2p2.exe` in
 `%USERPROFILE%\go\bin`.
 
-- Put `a2p2.exe` in a directory whose path has no spaces and that only
-  you can change: the hooks name it in a command a shell runs, and
-  `a2p2 install` refuses a path that each shell would need quoted
-  differently. Every hook and MCP server then runs that file as you. If
-  your user name has a space, let `install.ps1` make the directory
+- Put `a2p2.exe` in a directory only you can change: every a2p2 command
+  runs that file as you, and a program another user could place there
+  runs as you too. If your user name has a space, let `install.ps1` make
+  the directory
   (`$env:A2P2_INSTALL_DIR = 'C:\a2p2'`, a folder that does not exist
   yet): it gives a directory it creates an access list for you, SYSTEM
   and Administrators only. A folder made by hand directly under `C:\`
@@ -221,10 +221,12 @@ run). From version 0.2.0 each release also has
   "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F"` (in PowerShell, write
   `$env:USERNAME` for `%USERNAME%`). The command keeps access granted on
   the folder itself, so run `icacls DIR` afterwards and remove any other
-  user it lists. `a2p2 install` does not check this on Windows yet.
+  user it lists.
 - State lives in `%USERPROFILE%\.a2p2` (or `A2P2_HOME`). a2p2 creates it
   readable by your user only and refuses one that other users can open.
 - Decisions (`confirm`, `net`, approving a join) need a console window:
   Windows Terminal, PowerShell or `cmd`. Git Bash's mintty is not one.
-- `a2p2 install agy` is not supported on Windows. Hermes's configuration
+- `a2p2 install` is not supported on Windows and says so; a2p2 itself
+  builds, runs and uninstalls there. `a2p2 uninstall` still removes what
+  an earlier version installed. Hermes's configuration
   is looked for in `%LOCALAPPDATA%\hermes` unless `HERMES_HOME` is set.

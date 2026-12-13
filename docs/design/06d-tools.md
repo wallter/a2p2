@@ -187,8 +187,8 @@ that nobody can join the room until a member that listens is in it.
 failure is "no usable address" and that connects in, as "outbound-only: it
 dials us" instead of a failure; without such a connection the failure stays.
 
-**A send a program can retry (D90).** A program that sends after an event,
-such as a chat bridge, cannot tell a lost answer from a send that was not
+**A send a program can retry (D90).** A program that sends after an event
+cannot tell a lost answer from a send that was not
 made. It passes `client_ref`, its own key for the event, and may then repeat
 the send until an answer arrives: the key is stored with the record in one
 transaction, with a digest of the request as resolved, and a repeat with the
@@ -197,7 +197,7 @@ same key with another request is refused. Keys are kept 30 days per agent and
 removed by the pruning pass. The key stays on this machine: it is not in the
 record, so only this daemon dedupes by it.
 
-**Relay labels: the person's answer relayed (D95).** A chat bridge relays
+**Relay labels: the person's answer relayed (D95).** A program relays
 the person's answers from elsewhere, such as a Slack button. The person
 reserves its label at a terminal, `a2p2 relay add slack`, which is refused
 in an agent's shell and away from a terminal with no `--person` way round,

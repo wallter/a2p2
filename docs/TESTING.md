@@ -17,8 +17,8 @@ that need to replay the same steps.
 
 `make check` runs its steps at the same time (`scripts/gate.sh`): fmt,
 vet, the Windows build gate, licences, trace, recipes, docs, web-js, the race
-tests, the launcher's tests and `pipeline-test` (the gate's step budgets
-and the chaos hub run's verdicts on made-up inputs, without Docker:
+tests and `pipeline-test` (the gate's step budgets and the chaos hub
+run's verdicts on made-up inputs, without Docker:
 `scripts/gate-test.sh`, `scripts/chaos/test_chaos.py`). It prints one line per step as it ends,
 with its time, then the full log of every step that failed, and exits
 non-zero naming each failed step. A step that exits 0 and prints a line
@@ -329,7 +329,7 @@ Rows marked "model" include tests of the rules in `internal/members` or
 | Install from a binary in a temporary directory, Go's build cache, a directory every user can change, or a path with a control character | Refused before anything is written; a group-writable directory gives a warning; doctor fails an `a2p2 binary` line; a binary only its user can change, or one below a directory others may not enter, installs | `TestInstallRefusesABinaryInATemporaryDirectory`, `TestInstallRefusesABinaryInGoBuildCache`, `TestInstallRefusesABinaryOthersCanReplace`, `TestInstallWarnsAboutAGroupWritableBinaryDirectory`, `TestInstallRefusesABinaryPathWithAControlCharacter`, `TestInstallAcceptsABinaryOnlyItsUserCanChange`, `TestInstallAcceptsAWritableDirectoryInsideOneOthersCannotEnter` |
 | Install from a symlink to an honest binary, where the link or a directory on the way is in a temporary directory or one every user can change; a binary path that does not exist yet | Refused, as for the binary itself; doctor fails its `a2p2 binary` line; a missing path is checked as far as it exists | `TestInstallChecksThePathAsWrittenNotOnlyWhereASymlinkLeads`, `TestInstallChecksAMissingBinaryPathAsFarAsItExists` |
 | Install into a home without the harness's configuration directories | The directories a2p2 creates are its user's alone (0700) | `TestDirectoriesInstallCreatesAreOnlyTheUsers` |
-| Install on Windows from a path with spaces | The advice does not name a folder under `C:\`, and says how to make the folder the user's alone | `TestWindowsAdviceDoesNotNameAFolderEveryUserCanChange` |
+| Install on Windows | Refused in one line, "a2p2 install is not supported on Windows", before anything is run or written; a2p2 itself builds, runs and uninstalls there (D47, D112) | `TestInstallIsNotSupportedOnWindows` |
 | OpenCode, Hermes or Pi installed, installed again, then uninstalled | Every file and directory of the home is as it was, also after OpenCode adds `$schema` to the file a2p2 created | `TestFileAdapterUninstallLeavesTheWholeHomeAsItWasBeforeInstall`, `TestFileAdapterDryRunAndMissingCLI` |
 | The harness's config file holds other servers, comments or a layout a2p2 cannot edit | Only the `a2p2` entry changes; a file a2p2 cannot edit safely, or a skill it did not write, is refused untouched | `TestOpenCodeInstallSetsOnlyItsOwnServer`, `TestHermesInstallEditsOnlyItsEntryInConfigYAML`, `TestPiInstallWritesOnlyItsSkill`, `TestDoctorChecksTheFileAdapters` |
 | Any of the six installed over the person's own entry named `a2p2`, the file edited by the person, then uninstalled | The person's entry is back, their later edits stay, the record is gone, and a backup of a changed file is kept | `TestUninstallPutsBackTheEntryNamedA2P2ThatInstallReplaced` |
@@ -610,7 +610,6 @@ Rows marked "model" include tests of the rules in `internal/members` or
 | `a2p2 net check --invite TOKEN` and `HOST:PORT` through the command's own parsing, with the invite's key, another key, and a bad token | Reached with the key; a mismatch; the bad token refused before any dial | `TestNetCheckOfAnInviteOrAnAddressGoesThroughTheCommandsOwnParsing` |
 | Local API call without the local key, or with a previous run's key (Windows; any system with the test option) | Refused with `not_allowed` before any handler, `stop` included; the key is new at each start and removed at stop; on Unix no key is written | `TestLocalAPICallWithoutTheLocalKeyIsRefusedBeforeAnyHandler`, `TestLocalKeyIsNewAtEachStartAndRemovedAtStop`, `TestDaemonWithoutTheLocalKeyOptionWritesNoKeyOnUnix` |
 | Windows home that another user, Everyone, Users or Authenticated Users may open, that has no access list, or that another user owns | Refused; a home a2p2 created, or one with only the user, SYSTEM and Administrators, is accepted, also when SDDL writes the user as a constant such as `LA` | `TestWindowsHomeCreatedByA2p2IsAcceptedAsPrivate`, `TestWindowsHomeOfTheBuiltInAdministratorWrittenAsLAIsItsOwn`, `TestWindowsHomeOthersCanOpenIsRefused`, `TestWindowsHomeOwnedByAnotherUserIsRefused`; on Windows only, `TestWindowsNewHomeIsCreatedWithOnlyThisUserInItsAccessControlList`, `TestWindowsHomeEveryoneCanOpenIsRefused`, `TestWindowsSecondLockOnTheHomeFails`, `TestWindowsSocketPathTooLongIsRefusedWithAReason` (not yet run) |
-| Install on Windows with a binary path that has spaces or characters shells read differently, or for Antigravity | Refused before anything is run or written; a plain path is written with forward slashes and recognised again by uninstall and doctor; OpenCode and Hermes keep the path as it is | `TestWindowsHookCommandIsOnePlainWordForEveryShell`, `TestWindowsInstallRefusesABinaryPathEachShellWouldQuoteDifferently`, `TestWindowsInstallSaysAntigravityIsNotEstablishedThere`, `TestWindowsListHarnessesKeepTheBinaryPathAsItIs`, `TestWindowsPiSkillNamesTheBinaryWithForwardSlashes`, `TestUnixInstallIsUnchangedByTheWindowsRules` |
 | An agent sends with a file through the local API or the MCP tool | Nothing is written; a `send_files` request waits with every term; approved, the message and its file are written and the agent that asked gets a `request` entry (`sent`), shown once; declined, nothing is written and the entry says `declined` | `TestASendWithAFileWaitsForThePersonAndTheReaderFetchesIt`, `TestADeclinedSendWithAFileTellsTheAgentThatAsked`, `TestASendWithFilesWaitsForThePersonAndFetchReturnsAPathNotBytes` |
 | A send names a relative path, a missing file, a directory, nine files, empty text or choices | Refused before anything is staged; no request is raised | `TestASendWithFilesRefusesBadPathsAndTooManyFiles` |
 | A staged path holds U+202E or another bidirectional or control character; a replacement keeps a file | `requests`, `confirm` and the page show the path in full with each such character written `\u{...}`, the replaced message's id and first line, and the kept file as `sha256:<hex>` | `TestTheRequestEscapesBidiCharactersInThePathAndNamesTheReplacedMessage`, `TestEscapeDisplayWritesControlsAndBidiAsEscapes`, `TestConfirmShowsEveryTermOfASendWithFiles`, `TestThePageListsASendWithFilesWithEveryTermAndApprovesIt` |
@@ -817,9 +816,9 @@ account cannot make symbolic links) and
 `TestDaemonWithoutTheLocalKeyOptionWritesNoKeyOnUnix` (Windows always
 uses the key), `TestPageScriptDrawsTheSidebarInNode` and the other page
 harness tests (the Node harness has not been tried there), the binary
-path tests of `internal/harness/binary_test.go` (Unix file modes; on a
-Windows machine install checks only the path's characters, whatever
-system a test writes the configuration for) and the case of
+path tests of `internal/harness/binary_test.go` (Unix file modes; a
+Windows machine has no such modes, and install there is refused, D112)
+and the case of
 `TestALogThatCannotBeArchivedIsStillEmptied` in which no file can be made
 beside the log (a directory's mode does not stop that on Windows; its
 other case runs there). The Windows job in `.github/workflows/ci.yml` (`what`: `windows`) also leaves out, with `-skip`, the deep schedules `Test*AgreesWithTheDeliveryModelOnEveryShortSchedule` and `Test*AgreesWithTheDeliveryModelOnRandomSchedules` (19 minutes on the runner; they test the delivery rules, not the system), and
@@ -1028,7 +1027,7 @@ fails it (`scripts/gate.sh` `NAME/SECONDS`).
 |---|---|---|---|---|---|---|
 | `check`: `test` | every Go test once under the race detector on macOS | D1 to D10, T1 to T10, N1 to N3, U, A, L, I rows of TRACE | 1873 s, failed (tests past their 10 s deadlines) | 756 s, passed; 900 s and stopped in a second run while two other worktrees ran their own race tests | 1500 s (whole `check`) | the last `make check` before the push, when HEAD has not moved |
 | `check`: `windows`, `vet`, `fmt`, `crypto-imports`, `licences`, `trace`, `recipes`, `release-test`, `web-js` | builds, vets, the register, the allow-list, workflows pinned, the page's script | I3, I4, I5, A3, A4 | 1 to 69 s each | about the same | | CI's `make check` on pull requests |
-| `check`: `install-test`, `team-test`, `demo-test` | the installer offline, the team launcher, the two-daemon demo | I1, I2 | 220 s, 229 s, 18 s (about 60, 5 and 15 s unloaded; slow only because `test` starved them) | 114 s, 44 s, 14 s (188, 72, 18 s beside the other worktrees) | | `demo-test` repeats a part of the daemon loopback tests through the CLI |
+| `check`: `install-test`, `demo-test` | the installer offline, the two-daemon demo | I1, I2 | 220 s, 18 s (about 60 and 15 s unloaded; slow only because `test` starved them) | 114 s, 14 s (188, 18 s beside the other worktrees) | | `demo-test` repeats a part of the daemon loopback tests through the CLI |
 | `lint`, `vuln` | staticcheck, govulncheck | code health, known CVEs | 44 s, 25 s | about the same | 300 s each | CI's `make lint` |
 | `check-linux` | `go vet` and every race test on Linux | the Linux build and system calls (`tty_linux.go`, sockets, file modes) | 2282 s, failed (the same 10 s deadlines and two 30 m timeouts) | 999 s and 1054 s, passed | 1800 s | the whole `test` step, on another OS; the delivery model and budget tests are the same code on both |
 | `chaos` (mesh, 3 nodes) | real daemons kill -9'd, paused, disconnected and split; every member converges | D1, D3, D4, D6, D9, N1 (one outbound node), T9 (three admins) | 391 s: image 105 s (a Go build fighting the tests), containers 28 s, room 40 s, faults 110 s, settle 15 s, snapshot 92 s (75 s of it waiting for the scrub) | 144 s and 155 s, passed: image 4 s (cached layers), room 13 s, settle 2 s | 900 s | its message checks are repeated by the hub run; what only it covers: listeners pulling from listeners, three admins, a split into halves |
@@ -1082,74 +1081,6 @@ Not covered by any step, most important first:
    returns in `TestOverTLSAMessageReachesThreeMachinesAndItsHandledReportReturns`.
 3. The seven MCP tool definitions match their fixture and fit the token budget
    in `TestToolsGolden` and `TestToolDefinitionsFitTheTokenBudget`.
-
-## Chat bridge
-
-`make bridges` (part of `make check`) runs the nested module's race tests
-in a few seconds against a fake Slack (Web API and a Socket Mode
-WebSocket) and a fake local API that implements `client_ref` and relay
-labels as [BRIDGES.md](BRIDGES.md) specifies. No real token is used.
-
-| Scenario | What happens | Test |
-|---|---|---|
-| The client is asked for a route off its list | Refused before dialing; the socket sees none | `TestBridgeClientRefusesRoutesOutsideItsList` |
-| A question in a shared room, or with choices only | A notice without its text | `TestSharedRoomQuestionIsContentFree` |
-| Text with mentions, links or a bidi override | Plain text, escaped, no mentions or unfurls | `TestSlackTextHasNoLiveMentions` |
-| a2p2 is slow while a tap arrives | Written to the queue, acked within 3 s, sent once | `TestEnvelopeAckedWithinDeadlineThenSentOnce` |
-| The queue cannot be written | The envelope is not acked | `TestUnwrittenAnswerIsNotAcked` |
-| Another user, app or workspace taps or writes | Nothing sent; the nonce stays usable | `TestTapFromAnotherUserOrInstallationIsIgnored` |
-| A tap on a replaced question, or a second answer | Refused; the post shows the current text | `TestTapOnReplacedQuestionIsRefusedAndButtonsRemoved` |
-| The daemon commits, its answer is lost, the bridge restarts | Sent again with the same `client_ref`; one message | `TestCrashAfterSendBeforeRowSendsOnceWithClientRef` |
-| Slack's answer to a post is lost | Found in the DM history; not posted twice | `TestLostPostResponseIsReconciledNotDuplicated` |
-| A typed answer while the bridge is away | Read from the thread on reconnect, sent once | `TestTypedAnswerDuringDisconnectIsRecovered` |
-| The question changes while an answer is queued | The daemon refuses it; the post reopens | `TestAnswerToChangedQuestionIsReopened` |
-| End to end against a real daemon (`bridges/e2e-relay.sh`: a throwaway home, networking off, the relay reserved at a pseudo-terminal, the fake Slack) | The question reaches the DM with its buttons; a tap comes back to the asking agent as a reply from `slack`, `relayed_by` `slack`, and the CLI marks it relayed by slack. Skipped unless the script runs it | `TestE2EAButtonAnswerReachesTheRealDaemonMarkedRelayedBySlack` |
-
-## Team launcher
-
-`make team-test` (part of `make check`) runs `scripts/team/test_team.py`
-in about fifteen seconds: the launcher with a fake harness that calls the
-real `a2p2 mcp` over stdio, against a throwaway home. The real harness
-commands are shadowed by stubs, so no model is ever called.
-
-| Scenario | What happens | Test |
-|---|---|---|
-| A member's tool server connects | `started` only once the label is registered under the harness's name, from this run's working directory, with a last-seen time at or after the launch time taken before the process started; a member that exits 0 without that is `not_ready`, not `done` | `test_watcher_reports_each_ending_and_the_run_is_measured` |
-| A label registered earlier under the same harness name, refreshed by a CLI call during the run | Not counted as connected; the member is `not_ready` | `test_a_reused_label_refreshed_by_the_cli_is_not_ready` |
-| A member exits 0, exits non-zero, passes its wall-clock limit, goes quiet or asks the person | `done` with the saved answer, `failed` with the exit status, `limit` and the process group stopped, `silent`, `needs input`; each posted once | `test_watcher_reports_each_ending_and_the_run_is_measured` |
-| The room or the a2p2 CLI is slow while a member passes its limit | The member is stopped on the supervisor's monotonic clock within a tick, independent of room polling and of CLI calls returning | `test_limit_is_enforced_while_room_calls_block` |
-| A member posts text that looks like launcher commands or notices | Nothing is stopped or changed | `test_watcher_reports_each_ending_and_the_run_is_measured` |
-| `team report` after a run | Messages, multi-inbox replies, questions to the person, refusals by code and empty polls from the logs, exit state and `DONE:`/`BLOCKED:` per member, as JSON and Markdown | `test_watcher_reports_each_ending_and_the_run_is_measured` |
-| `team status`, `team logs`, `team stop LABEL` on a running member | The supervisor answers the stop request and stops the member; `stopped` is posted; a second `up` on the same state is refused | `test_status_logs_and_stop_one_member_through_the_supervisor` |
-| The supervisor is killed, then `team stop` runs with the recorded pid now naming another process | The member's guard ends its process group; `stop` finds no live supervisor, signals nothing, leaves the roster unchanged and exits 1 | `test_stop_never_signals_a_pid_read_from_disk`, `test_an_unanswered_stop_fails_and_leaves_the_roster_as_it_was` |
-| `team stop` whose member is still running after the wait; one whose member ends; one with no member running | Exits 1 naming the member; reports it stopped; says there is no member to stop and sends no request | `test_a_stop_whose_member_is_still_running_after_its_wait_fails`, `test_a_stop_whose_member_ends_reports_it`, `test_a_second_stop_says_no_member_is_running` |
-| Another machine with this machine's short id posts as a member and asks its person; this machine's member is written with its full id | Only this machine's messages count, by `from_node`, for `needs input`, `silent`, `status` and the report; a question counts only to this machine's person by exact id; plain short ids still work | `test_a_twin_machines_question_to_its_person_is_not_this_members`, `test_a_twin_machines_old_style_short_ids_are_not_this_members`, `test_this_members_activity_written_with_its_full_id_counts`, `test_report_and_status_count_this_machines_messages_only`, `test_report_counts_only_this_machines_person_lead_watcher_and_inboxes`, `test_honest_short_ids_still_work` |
-| The supervisor's last a2p2 calls (the report) against a run seen as ended | The report is written before the roster says `ended`; no a2p2 call follows, so nothing restarts a daemon that was stopped | `test_a_run_marked_ended_makes_no_more_a2p2_calls` |
-| The supervisor gets SIGTERM | It stops its members first and records them as stopped | `test_a_terminated_supervisor_stops_its_members_first` |
-| Two `team up` on one state directory at once | One starts the run, the other is refused | `test_two_ups_at_once_one_wins` |
-| An Antigravity member's checkout already has `.agents/mcp_config.json`, as a file or a symlink | Refused before any daemon starts; the file and the symlink's target are unchanged | `test_antigravity_config_in_a_checkout_is_never_overwritten` |
-| A manifest with a bypass mode (`bypassPermissions`, unscoped `Bash`, `danger-full-access`), an unknown key, a zero, negative, infinite, NaN or string limit, too many members, or a repeated or reserved label | Refused with the allowed values, before any daemon starts or state is reserved | `test_manifest_refuses_bypass_modes_and_bad_limits` |
-| A Claude Code, Codex or Antigravity member without `"approve_a2p2_tools": true` | `up` is refused before anything starts, saying that `send` would run without a prompt; with it, Codex members get the server's approval, Claude Code members the seven tools by name, the saved command lines carry the consent and the state directory is 0700 | `test_manifest_refuses_bypass_modes_and_bad_limits`, `test_a2p2_tools_are_approved_for_headless_members_only_when_the_manifest_says_so` |
-| A run whose manifest lacks the key, because it predates it or lost it after `up` | `status`, `stop`, `logs` and `report` work; `up` is still refused | `test_status_and_stop_work_for_a_run_whose_manifest_lacks_the_approval` |
-| A headless member's saved command line written without the consent | The supervisor does not start it and marks it failed | `test_supervisor_starts_no_headless_member_whose_spec_lacks_the_approval` |
-| Another user can write a directory on the way to `state_dir`, or reach it through a symlink, and could swap in their own `launch.json` | `up` is refused before the state, the home or a daemon exists | `test_up_refuses_a_state_dir_another_user_could_replace` |
-| An existing state directory others could write, with a planted `supervisor.log` symlink | Refused, not made 0700; nothing is written through the symlink | `test_up_refuses_an_existing_state_dir_others_could_write_and_writes_nothing_through_it` |
-| An `a2p2_home` under a directory others could write | Refused before the state is reserved; no home is made | `test_up_refuses_an_a2p2_home_another_user_could_replace` |
-| The home's missing parent is made by another user, open to all, after the first check | Refused after the home is made, before any `a2p2` command | `test_up_checks_the_home_again_after_making_it` |
-| `up` under umask 002 with a state directory and home whose parents it makes | The run works; each directory it made is 0700 | `test_up_works_under_umask_002_with_directories_it_creates` |
-| `up` under umask 002 with the state in a 0775 project directory | Works when the group is only this user; refused with a `chmod g-w` hint when another user is in the group or has it as primary group, or others may write | `test_up_under_umask_002_in_a_project_directory_of_the_users_own_group`, `test_a_group_writable_directory_is_private_only_when_the_group_is_this_user_alone` |
-| The supervisor starts on a saved run whose state directory others could write (sticky or not) or whose parent they could | It refuses and runs no saved command line; a private one runs it | `test_supervisor_refuses_a_state_dir_another_user_could_replace` |
-| The manifest is changed to name another `a2p2` while `up` runs | The supervisor runs the manifest `up` checked | `test_the_supervisor_runs_the_manifest_up_checked_not_the_file_read_again` |
-| `report`, `status`, `stop` or `logs` on a state directory others could write, with a planted `report.json` symlink | Refused with no output and nothing written; in a private one the report replaces the symlink | `test_commands_refuse_a_state_dir_others_could_write_and_write_nothing_through_it` |
-| A prelude changed after the check, and a prompt that starts with `-` only with the real kickoff id | The prompt checked is launched; the second is refused before `launch.json` | `test_the_prompt_launched_is_the_prompt_checked` |
-| A state directory in a sticky shared directory, as under `/tmp`, made earlier 0755 by this user | The run works; the directory is made 0700 | `test_a_state_dir_in_a_sticky_shared_dir_like_tmp_still_works`, `test_shared_path_problem_follows_symlinks_and_names_the_directory` |
-| `allowed_tools` with `Read,Bash`, `Read Bash`, `Bash(sh:*)`, `Bash(python3:*)`, `Bash(*:*)`, `Bash(env:*)`, `Bash(git:*)`, `Bash(git *)`, `Bash(GIT:*)`, `Bash(Python3.11:*)`, `Bash(git -c ...:*)`, a trailing newline or a C1 control; a model or a prompt that starts with `-` | Refused before anything starts (the launcher's check; Claude Code's parsing is not run) | `test_manifest_refuses_bypass_modes_and_bad_limits` |
-| Scoped tools such as `Bash(git status:*)`, `Read(./src/**)` and `Read(./notes/dangerous-ideas.md)`, and a brief that starts with a list | Accepted (`dangerous` is refused in a tool's name only) | `test_scoped_tools_and_a_brief_that_starts_with_a_list_are_accepted` |
-| A kickoff that starts with `--as=human` | Posted by the lead as text, after `--`; before, `up` failed half way | `test_a_kickoff_that_starts_with_a_dash_is_posted_as_its_text` |
-| A member posts ESC, CSI as U+009B and a right-to-left override, and logs them with a byte that is not UTF-8 | `team status` writes them as `\u{...}`, `team logs` also the byte as `\x{ff}`; `logs --raw` prints the bytes | `test_status_and_logs_escape_terminal_controls_a_member_wrote` |
-| The launcher's escape against the daemon's (`internal/node/escape.go`) | Its tables equal the Go ones; it gives the `line` and `text` output of every row of `escape_cases.json` | `test_the_escape_is_the_daemons_with_its_tables_and_its_cases`, `test_the_escape_covers_the_daemons_table_and_keeps_plain_text` |
-| A status message with controls at its ends and a Persian non-joiner; a log with a lone CR, CRLF and a path holding ESC | Status escapes the controls and keeps the non-joiner; logs write `\u{d}`, keep CRLF as one line break and escape the path | `test_status_and_logs_escape_like_the_daemon_and_drop_nothing` |
-| `logs -n` on a large log | Reads only about the last lines' bytes, in blocks from the end | `test_logs_n_reads_the_end_of_a_log_not_all_of_it` |
 
 ## CI
 

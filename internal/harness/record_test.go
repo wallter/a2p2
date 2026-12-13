@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -257,6 +258,19 @@ func TestOpenCodeAndPiRefuseWhatTheyCannotEditExactly(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(jsonc); !strings.Contains(string(b), "// mine") {
 		t.Errorf("opencode.jsonc edited: %s", b)
+	}
+}
+
+// skipWithoutSymlinks skips a test on a Windows account that may not make
+// symbolic links (that needs Developer Mode or an administrator).
+func skipWithoutSymlinks(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		return
+	}
+	d := t.TempDir()
+	if err := os.Symlink(filepath.Join(d, "x"), filepath.Join(d, "l")); err != nil {
+		t.Skipf("this Windows account cannot make symbolic links: %v", err)
 	}
 }
 

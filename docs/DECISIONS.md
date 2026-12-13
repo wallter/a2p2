@@ -53,7 +53,7 @@ archive.
 | D37 | The working record is kept outside the repository | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d37) |
 | D38 | The last core items before publishing | 2026-11-24 | partly superseded by D60 | [archive](DECISIONS-ARCHIVE.md#d38) |
 | D39 | Team conventions ship as an optional skill and recipes | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d39) |
-| D40 | A team launcher as a separate layer on top of a2p2 | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d40) |
+| D40 | A team launcher as a separate layer on top of a2p2 | 2026-11-24 | superseded by D112 | [archive](DECISIONS-ARCHIVE.md#d40) |
 | D41 | Each agent chooses how closely it follows a room | 2026-11-24 | partly superseded by D45 | [archive](DECISIONS-ARCHIVE.md#d41) |
 | D42 | A chaos harness of real daemons in containers | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d42) |
 | D43 | Dropped text leaves the store's files, not only its tables | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d43) |
@@ -82,7 +82,7 @@ archive.
 | D66 | The CLI takes the person's identity only where a person is likely | 2026-11-25 | current | [archive](DECISIONS-ARCHIVE.md#d66) |
 | D67 | A one-time code opens the page, the daemon log is rotated, and a home under a shared directory is refused | 2026-11-25 | current | [archive](DECISIONS-ARCHIVE.md#d67) |
 | D68 | Port mapping checks what a host answering as the router says | 2026-11-25 | current | [archive](DECISIONS-ARCHIVE.md#d68) |
-| D69 | The team launcher keeps its state from other users and its options from manifest values | 2026-11-25 | current | [archive](DECISIONS-ARCHIVE.md#d69) |
+| D69 | The team launcher keeps its state from other users and its options from manifest values | 2026-11-25 | superseded by D112 | [archive](DECISIONS-ARCHIVE.md#d69) |
 | D70 | The reader sets a byte budget on the inbox, and the daemon pages by it | 2026-11-26 | current | [here](#d70) |
 | D71 | What a key that is not a member leaves behind, and what a member makes this machine dial | 2026-11-27 | current | [archive](DECISIONS-ARCHIVE.md#d71) |
 | D72 | The inbox's byte sizes follow measured tokens: 18,000 by default, 32,000 at most | 2026-11-27 | current | [archive](DECISIONS-ARCHIVE.md#d72) |
@@ -107,7 +107,7 @@ archive.
 | D91 | Local API version 2, checked in both directions | 2026-12-08 | current | [here](#d91) |
 | D92 | Codex tool approvals and the `listen` config key removed | 2026-12-08 | current | [here](#d92) |
 | D93 | Decisions are archived behind an index | 2026-12-08 | current | [here](#d93) |
-| D94 | The personal Slack bridge: a nested module with two dependencies | 2026-12-08 | current | [here](#d94) |
+| D94 | The personal Slack bridge: a nested module with two dependencies | 2026-12-08 | superseded by D112 | [archive](DECISIONS-ARCHIVE.md#d94) |
 | D95 | Relay labels: the person's answers relayed by a bridge, marked from a reservation | 2026-12-08 | current | [here](#d95) |
 | D96 | A send names machines that have gone quiet, and listings leave out finished agents | 2026-12-12 | current | [here](#d96) |
 | D97 | A download is the machine's and outlives the fetch that asked for it | 2026-12-12 | current | [here](#d97) |
@@ -126,6 +126,7 @@ archive.
 | D109 | What first-time users stumbled on | 2026-12-12 | current | [here](#d109) |
 | D111 | The local API carries only what its programs read | 2026-12-12 | current | [here](#d111) |
 | D113 | An invite makes a member; a lost admin is left behind with a new room | 2026-12-13 | current | [here](#d113) |
+| D112 | The chat bridge, the team launcher, the end-of-turn hook and the Windows harness hooks removed | 2026-12-13 | current | [here](#d112) |
 
 Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
 
@@ -1340,53 +1341,6 @@ No dependency, protocol message, tool, command, table or config key.
 **Revisit if** the archive grows past what one file can hold, or if a
 reader needs the index to carry a one-line reason for each decision.
 
-<a id="d94"></a>
-
-## D94. The personal Slack bridge: a nested module with two dependencies (2026-12-08)
-
-People asked that a2p2 work with Slack, Teams and Discord. The need that
-matters most is answering an agent's `ask_human` question away from the
-terminal, on a laptop that takes no inbound connections. The design is
-docs/BRIDGES.md; this entry records phase 1 as built.
-
-- **Outside the daemon** (as D36 keeps policy out of the core): a separate
-  binary, `a2p2-bridge`, that uses only its daemon's local API and adds no
-  connection to the daemon. It runs with its person's authority and limits
-  itself to an allow-list of routes (`register`, `alerts`, `thread`,
-  `send`, `status`) enforced in its client before dialing, with a test
-  that every other route of the daemon is refused.
-- **A nested module, `bridges/`,** with its own `go.mod`, so the root
-  module keeps its three direct dependencies (D9). Two direct
-  dependencies there: `github.com/slack-go/slack` v0.36.0 (BSD-2-Clause,
-  the maintained Go client with Socket Mode; the latest release on
-  2026-12-08) and `github.com/gorilla/websocket` v1.5.3 (BSD-2-Clause,
-  which slack-go's Socket Mode uses; direct only because the tests'
-  fake Socket Mode server and the dialer option use it).
-  `scripts/licences.sh` checks the module with its own allow-list
-  (`make bridges`, part of `make check`) and writes
-  `bridges/THIRD_PARTY_NOTICES.md`.
-- **Not released** until a live test on a managed laptop has passed
-  (BRIDGES decision D4): no release target builds it.
-- **What leaves and comes in:** only `local` questions to this machine's
-  person carry text; everything else is a content-free notice. Only an
-  answer to a question the bridge posted comes in, from the configured
-  owner's Slack id, bound to the question's id and version by a
-  single-use nonce. No free text, no files, no approvals.
-- **State and secrets** in `$A2P2_BRIDGE_HOME` (default `~/.a2p2-bridge`,
-  mode 0700): `config.json`, `state.jsonl`, `secrets/slack.json`, each
-  mode 0600. Tokens are read at a terminal, never from argv. Keychain
-  storage is later.
-- **Needs two core changes** that are separate decisions: `client_ref` on
-  `send` (BRIDGES C1) and the relay label (C3). The bridge refuses to
-  start against a daemon whose `status.features` lacks them.
-
-No protocol message, MCP tool, `a2p2` command, config key or table in the
-core. One new binary and one new module.
-
-**Revisit if** the bridge gets its own release cadence (move it to its own
-repository), or a scoped local credential lands (BRIDGES 4.7), which would
-replace the client-side route list.
-
 <a id="d95"></a>
 
 ## D95. Relay labels: the person's answers relayed by a bridge, marked from a reservation (2026-12-08)
@@ -2155,3 +2109,45 @@ tests the new one.
 
 **Revisit if** rooms need to outlive their admins in place, which would
 need a second, signed authority rather than a weaker vote.
+<a id="d112"></a>
+
+## D112. The chat bridge, the team launcher, the end-of-turn hook and the Windows harness hooks removed (2026-12-13)
+
+Supersedes D94 (the chat bridge) and D40 and D69 (the team launcher).
+Four parts nobody uses go, by the owner's decision of 2026-12-13: there
+are two users of a2p2, neither uses these, there is no compatibility to
+keep, and every line removed is one less to keep. The daemon, its wire
+formats and its local API do not change.
+
+- **The chat bridge** (D94): the nested module `bridges/` and its
+  `a2p2-bridge` binary, `docs/BRIDGES.md` and its design page, the
+  recipe, `make bridges` and its place in `make check`, and the bridges
+  licence check (`MODULE=bridges` in `scripts/licences.sh`, which served
+  it alone). The relay label (D95) and `client_ref` (D90) stay: they are
+  the daemon's, for any program, and `a2p2 relay` remains.
+- **The team launcher** (D40, D69): `scripts/team`, `make team-test` and
+  its place in `make check`, and its sections of the README, the harness
+  notes, SECURITY and the testing docs.
+- **`a2p2 install --on-stop`** (the end-of-turn hook D18 made opt-in):
+  the flag, `harness.Options.OnStop` and the `Stop` hook install wrote.
+  Install writes no `Stop` hook at all now. A `Stop` hook an earlier
+  version installed is still recognised as a2p2's, and uninstall removes
+  it; the hook command still answers `--event Stop` for such a hook
+  until it is removed.
+- **Installing harness hooks on Windows**: `internal/harness/windows.go`
+  and its tests, with the plain-word path rule they kept. `a2p2 install`
+  on Windows now says plainly it is not supported there; a2p2 itself
+  still builds, runs and uninstalls there (D47), and uninstall still
+  finds a Hermes home an earlier version wrote.
+
+No protocol message, MCP tool, `a2p2` command, config key or table goes;
+one CLI flag, one harness option, one nested module and one script
+directory do.
+
+Tests: `TestInstallIsNotSupportedOnWindows`,
+`TestExistingSurvivesIdempotentInstallAndUninstall`, and
+`TestOwnershipIsExact` (an uninstall still removes a `Stop` hook an
+earlier version wrote, and keeps a foreign command beside it).
+
+**Revisit if** a user asks for a bridge, a launcher, an end-of-turn
+check of mail, or an install on Windows; each was unused when it went.

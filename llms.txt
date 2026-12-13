@@ -35,7 +35,6 @@ All machines of a room run the same a2p2 version. A laptop that drops inbound co
 - [Attachments](https://github.com/wallter/a2p2/blob/main/docs/design/12-attachments.md#12-attachments) and [their protocol](https://github.com/wallter/a2p2/blob/main/docs/protocol/10a-transfer.md#10-attachments): how files are confirmed, served, limited and deleted.
 - [Security](https://raw.githubusercontent.com/wallter/a2p2/main/SECURITY.md): the trust model and vulnerability reporting.
 - [Recipes](https://raw.githubusercontent.com/wallter/a2p2/main/recipes/README.md): optional conventions for team coordination, for reporting a problem and for suggesting an idea.
-- [Team launcher](https://raw.githubusercontent.com/wallter/a2p2/main/scripts/team/README.md): starts Claude Code, Codex CLI or Antigravity CLI sessions from a JSON manifest.
 
 ## Development
 

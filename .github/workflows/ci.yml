@@ -47,7 +47,7 @@ jobs:
         with:
           go-version-file: go.mod
       # fmt, vet, the Windows build gate, the licence check, the requirement
-      # register, the recipes check, the race tests and the launcher's tests.
+      # register, the recipes check and the race tests.
       # Two cores: the slow packages run as two shards (scripts/gotest.sh).
       - run: make check SHARDS=2
       # staticcheck at a pinned version, downloaded by `go run`.

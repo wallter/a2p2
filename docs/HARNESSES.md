@@ -67,7 +67,7 @@ What these runs established, and still holds:
   `.claude/settings.json`; Codex `[mcp_servers.a2p2]` in
   `.codex/config.toml` and the hook in `.codex/hooks.json`; `agy`
   `.gemini/config/mcp_config.json` and the `PreInvocation` hook in
-  `.gemini/config/hooks.json`. No `Stop` hook without `--on-stop`.
+  `.gemini/config/hooks.json`.
 - **Under Claude Code's output cap (D74).** With `MAX_MCP_OUTPUT_TOKENS`
   unset the model read 6 messages of 5,000 bytes in two `inbox` calls (the
   default page, 18,000 bytes); with 8,000 it called `inbox` six times, once
@@ -82,10 +82,6 @@ What these runs established, and still holds:
   showed 0 unread on the next turn; a new MCP server per `-p` turn did not
   bring old messages back. The case where a model never passes the token
   was not seen.
-- **Team launcher.** `scripts/team/team up --wait` started Codex and Claude
-  Code (haiku) on 2026-11-24; both registered within five seconds, read the
-  kickoff, replied and exited 0; Codex's `reply` reached both members as
-  the thread rule says.
 - **Pi, OpenCode, Hermes.** See [local models](#local-models-opencode-hermes-agent-and-pi).
 
 - **Tool-call time limit and `inbox` `wait_seconds` (2026-12-08).** Claude
@@ -101,9 +97,9 @@ What these runs established, and still holds:
 
 - Interactive (terminal UI) sessions in any harness.
 - Hooks firing inside a real session: that the hook's text reaches the
-  model in Codex or Antigravity CLI, and the end-of-turn (`Stop`) hook in
-  any harness. Claude Code's turn-start hook text reached the model only in
-  a 2026-11-22 print-mode run, before the delivery rewrite.
+  model in Codex or Antigravity CLI. Claude Code's turn-start hook text
+  reached the model only in a 2026-11-22 print-mode run, before the
+  delivery rewrite.
 - A real installed configuration in a person's own harness settings.
 - That `agy --mode plan --sandbox` holds a headless run to reading files
   under the repository in every case (see Findings: each
@@ -185,7 +181,6 @@ the original as `<file>.a2p2.bak`. What it does today:
 | Where the harness CLI records the server (seen in a fake home) | `~/.claude.json`, `mcpServers.a2p2` | `~/.codex/config.toml`, `[mcp_servers.a2p2]` | `~/.gemini/config/mcp_config.json` |
 | Hook file | `~/.claude/settings.json`, under `hooks` | `~/.codex/hooks.json`, under `hooks` | `~/.gemini/config/hooks.json`, events at the top level |
 | Turn-start hook | `UserPromptSubmit` | `UserPromptSubmit` | `PreInvocation` (unverified name) |
-| End-of-turn hook, only with `--on-stop` | `Stop` | `Stop` | `Stop` |
 
 Each hook entry runs `$BIN hook --harness <name> --event <event>` with a
 5-second timeout; for Claude Code and Codex the entry is wrapped as
@@ -297,31 +292,17 @@ Conclusions drawn from this, and kept:
 - A mailbox is one per harness and project directory (D18); hooks and MCP
   servers are not matched by process tree.
 
-## Windows: from documentation, not run
+## Windows
 
-Collected on 2026-11-24 from each harness's official documentation (the
-pages below); no harness has been run on Windows with a2p2, and no
-harness version is recorded because none was run. `%USERPROFILE%` is
-what Go's `os.UserHomeDir` returns there, so a2p2 looks in the same
-places under it as under `~` elsewhere, except for Hermes.
-
-| Harness | Configuration a2p2 edits on Windows | Hook shell on Windows | What `a2p2 install` does there |
-|---|---|---|---|
-| Claude Code | `%USERPROFILE%\.claude\settings.json`; MCP through `claude mcp add` (code.claude.com/docs/en/settings) | Git Bash if installed, otherwise PowerShell; a hook may name its shell (code.claude.com/docs/en/hooks) | Installs; the hook names the binary with forward slashes as one plain word |
-| Codex CLI | `CODEX_HOME`, default `%USERPROFILE%\.codex` (`config.toml`, `hooks.json`) (learn.chatgpt.com/docs/config-file/config-advanced) | Not documented | Installs, as for Claude Code |
-| Antigravity CLI | Not documented for Windows | Not documented | Refuses, saying so |
-| OpenCode | `%USERPROFILE%\.config\opencode\opencode.json` (the documented `~/.config/opencode`), or under `XDG_CONFIG_HOME` (opencode.ai/docs/config) | No shell: the MCP command is a list | Installs; the path is kept as it is |
-| Hermes Agent | `HERMES_HOME`, default `%LOCALAPPDATA%\hermes` with the Windows installer (hermes-agent.nousresearch.com/docs/getting-started/installation) | No shell: command and arguments | Installs to `config.yaml` there; the path is kept as it is |
-| Pi | `PI_CODING_AGENT_DIR`, default `%USERPROFILE%\.pi\agent` (pi-mono `packages/coding-agent/docs/configuration.md`) | The skill tells the model to use bash; Pi's shell on Windows is not documented | Installs; the skill names the binary as for Claude Code |
-
-Where a hook or the skill names the binary, a shell runs it, and the three
-a hook could meet on Windows (cmd, PowerShell, bash) quote differently. A
-path of letters, digits and `/ . _ - :` is one word as it is in all of
-them, so that is the only form written; any other path is refused with a
-sentence saying where to copy `a2p2.exe` (D47). The inferences here
-(`%USERPROFILE%` for `~`, and the Codex and Pi defaults) are from
-documentation that does not name Windows; the first dispatched run on
-Windows, and a real session there, are what would confirm them.
+a2p2 itself builds, runs and uninstalls on Windows (D47: the home's
+access control list and the local key). `a2p2 install` is not supported
+there and says so in one line (D112); no harness has been run on Windows
+with a2p2. `a2p2 uninstall` still removes what an earlier version
+installed: it looks under `%USERPROFILE%` (what Go's `os.UserHomeDir`
+returns) in the same places as under `~` elsewhere, except for Hermes,
+whose Windows installer keeps its home in `%LOCALAPPDATA%\hermes`, or in
+`$HERMES_HOME` when that is set
+(hermes-agent.nousresearch.com/docs/getting-started/installation).
 
 ## Local models: OpenCode, Hermes Agent and Pi
 

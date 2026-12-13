@@ -57,8 +57,8 @@ func (r *rec) run(name string, args ...string) error {
 
 func setup(t *testing.T) (Options, *rec) {
 	r := &rec{fail: map[string]bool{"mcp remove": true}}
-	// OS: these tests are of the Unix layout on every system; windows_test.go
-	// sets "windows".
+	// OS: these tests are of the Unix layout on every system;
+	// TestInstallIsNotSupportedOnWindows sets "windows".
 	return Options{HomeDir: t.TempDir(), StateDir: filepath.Join(t.TempDir(), "installs"), Binary: "/opt/a2p2", Run: r.run,
 		LookPath: func(f string) (string, error) { return "/bin/" + f, nil }, OS: "linux"}, r
 }
@@ -132,7 +132,27 @@ func TestInstallFresh(t *testing.T) {
 	}
 }
 
-func TestExistingSurvivesIdempotentOnStopUninstall(t *testing.T) {
+// D112: on Windows install is not supported and says so in one line,
+// before anything is run or written; a2p2 itself still builds, runs and
+// uninstalls there.
+func TestInstallIsNotSupportedOnWindows(t *testing.T) {
+	for _, name := range Names {
+		o, r := setup(t)
+		o.OS = "windows"
+		before := tree(t, o.HomeDir)
+		if _, err := Install(name, o); err == nil || !strings.Contains(err.Error(), "not supported on Windows") {
+			t.Errorf("%s: %v", name, err)
+		}
+		if len(r.calls) != 0 {
+			t.Errorf("%s: ran the harness CLI %v", name, r.calls)
+		}
+		if after := tree(t, o.HomeDir); !reflect.DeepEqual(after, before) {
+			t.Errorf("%s: wrote something: %v", name, after)
+		}
+	}
+}
+
+func TestExistingSurvivesIdempotentInstallAndUninstall(t *testing.T) {
 	for _, name := range hookNames {
 		o, r := setup(t)
 		body := seed(t, name, o)
@@ -155,18 +175,6 @@ func TestExistingSurvivesIdempotentOnStopUninstall(t *testing.T) {
 		if b, _ := os.ReadFile(p); (name != "agy" && !strings.Contains(string(b), "1.50")) || !strings.Contains(string(b), "echo hi") || !strings.Contains(string(b), `"other"`) {
 			t.Errorf("%s: unrelated content lost: %s", name, b)
 		}
-		o.OnStop = true
-		Install(name, o)
-		if count(t, p, name) != 2 {
-			t.Errorf("%s: OnStop should add Stop entry", name)
-		}
-		o.OnStop = false
-		Install(name, o)
-		if count(t, p, name) != 1 {
-			t.Errorf("%s: dropping OnStop should remove Stop entry", name)
-		}
-		o.OnStop = true
-		Install(name, o)
 		r.calls = nil
 		if _, err := Uninstall(name, o); err != nil {
 			t.Fatal(err)
@@ -483,7 +491,7 @@ func TestNoticeSanitisesLabels(t *testing.T) {
 
 func TestHookCmdShellSafe(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("runs the hook command with sh; Windows installs write only plain words (windows_test.go)")
+		t.Skip("runs the hook command with sh")
 	}
 	for _, dir := range []string{"plain", "with space", "$(touch x)", "back`touch x`tick", `dq"uote`, "sq'uote", `both"'$HOME`} {
 		work := t.TempDir()
@@ -531,19 +539,23 @@ func TestOwnershipIsExact(t *testing.T) {
 	}
 	o, _ := setup(t)
 	p := hookPath("claude", o)
-	body := `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"my-wrapper hook --harness claude --event Stop"},{"type":"command","command":"echo a2p2 hook --harness claude --event Stop"}]}]}}`
+	// A Stop entry an earlier a2p2 wrote, beside a foreign command in the
+	// same entry: install writes no Stop hook, and uninstall still
+	// recognises the earlier one as a2p2's and removes it, keeping the
+	// foreign command (D112).
+	body := `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"my-wrapper hook --harness claude --event Stop"},{"type":"command","command":"/opt/a2p2 hook --harness claude --event Stop"}]}]}}`
 	os.MkdirAll(filepath.Dir(p), 0o755)
 	os.WriteFile(p, []byte(body), 0o600)
-	o.OnStop = true
 	if _, err := Install("claude", o); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Uninstall("claude", o); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(readJSON(t, p), func() any { var v any; json.Unmarshal([]byte(body), &v); return v }()) {
+	want := `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"my-wrapper hook --harness claude --event Stop"}]}]}}`
+	if !reflect.DeepEqual(readJSON(t, p), func() any { var v any; json.Unmarshal([]byte(want), &v); return v }()) {
 		b, _ := os.ReadFile(p)
-		t.Fatalf("user hooks changed: %s", b)
+		t.Fatalf("the Stop hook an earlier a2p2 wrote was not removed as its own, or user hooks changed: %s", b)
 	}
 }
 

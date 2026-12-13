@@ -39,8 +39,27 @@ var hermesAdapter = fileAdapter{
 	notes: []string{"no hook installed for Hermes; its tools appear as mcp_a2p2_<tool>, and it needs a model context of at least 64K tokens"},
 }
 
+// hermesDir is HERMES_HOME, or its default: ~/.hermes, and on Windows
+// %LOCALAPPDATA%\hermes, where Hermes's Windows installer puts it. An
+// install on Windows is refused (D112); this finds a home an earlier
+// version wrote, so uninstall and doctor still reach it.
+func hermesDir(o Options) (string, error) {
+	if o.targetOS() != "windows" {
+		return envOr(o, "HERMES_HOME", ".hermes")
+	}
+	if o.HomeDir == "" {
+		if v := os.Getenv("HERMES_HOME"); v != "" {
+			return v, nil
+		}
+		if v := os.Getenv("LOCALAPPDATA"); v != "" {
+			return filepath.Join(v, "hermes"), nil
+		}
+	}
+	return envOr(o, "HERMES_HOME", "AppData", "Local", "hermes")
+}
+
 func hermesPath(o Options) (string, error) {
-	dir, err := hermesDir(o) // windows.go
+	dir, err := hermesDir(o)
 	return filepath.Join(dir, "config.yaml"), err
 }
 

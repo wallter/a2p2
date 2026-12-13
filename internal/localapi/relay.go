@@ -6,8 +6,8 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// Relay labels (D95): the person's answers relayed from elsewhere, as by
-// a chat bridge. a2p2 relay add and remove call these at a terminal,
+// Relay labels (D95): the person's answers relayed from elsewhere, by a
+// program of theirs. a2p2 relay add and remove call these at a terminal,
 // outside an agent's shell; no MCP tool reaches them.
 type (
 	RelayReq struct {

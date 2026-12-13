@@ -119,7 +119,6 @@ it is about.
 | 7. Trust changes | [07-trust-changes.md](design/07-trust-changes.md) | Joining, invites, admin requests, permissions and removals | internal/node, internal/store, internal/peer |
 | 8. Failure handling | [08-failure-handling.md](design/08-failure-handling.md) | The fault table: sleep, crash, lost disk, restore, clock, removal, forks, relay and withholder | internal/node, internal/model/delivery |
 | 9. How this was built | [09-how-this-was-built.md](design/09-how-this-was-built.md) | Build history: the decisions log | — |
-| 9a. Chat bridges | [09a-chat-bridges.md](design/09a-chat-bridges.md) | The chat bridges beside the daemon: separate programs with their own local API client | bridges/ |
 | 10. Known gaps and limits | [10-known-gaps-and-limits.md](design/10-known-gaps-and-limits.md) | The design review's findings and what was accepted | — |
 | 11a. Reachability: net check | [11a-net-check.md](design/11a-net-check.md) | net check, everything a2p2 contacts, connection diagnoses, dial-back and members that connect in | internal/peer, internal/node, cmd/a2p2 |
 | 11b. Reachability: addresses | [11b-addresses.md](design/11b-addresses.md) | N1, IPv6 and the rule for addresses from another machine's word | internal/node, internal/peer |

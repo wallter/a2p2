@@ -40,7 +40,7 @@ func installHead(name string) string {
 	if name == "uninstall" {
 		verb = "Remove what install added to a harness's settings."
 	}
-	return fmt.Sprintf("a2p2 %s <%s> [--on-stop] [--dry-run]\n  %s\n  Harnesses: %s.", name, strings.Join(harness.Names, "|"), verb, strings.Join(harness.Names, ", "))
+	return fmt.Sprintf("a2p2 %s <%s> [--dry-run]\n  %s\n  Harnesses: %s.", name, strings.Join(harness.Names, "|"), verb, strings.Join(harness.Names, ", "))
 }
 
 // helpHead is the top of name's -h, or "" when there is none.
