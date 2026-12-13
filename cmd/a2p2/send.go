@@ -76,11 +76,17 @@ func send(c *cmd, args []string) error {
 			id = m.ID
 		}
 		fmt.Println(node.ShortID(id))
+		switch {
+		case *replaces != "" && text == "":
+			fmt.Fprintln(os.Stderr, "withdrew "+node.ShortID(id))
+		case *replaces != "":
+			fmt.Fprintln(os.Stderr, "replaced the text of "+node.ShortID(id))
+		}
 		if len(choices) > 0 && toThePerson(to) {
 			// A question: where the person answers it, in the reply's
 			// own form, naming this message by the id just printed; on
 			// stderr, so stdout stays the id alone.
-			fmt.Fprintln(os.Stderr, "the person answers in a2p2 ui, or in their terminal: a2p2 send --reply-to "+node.ShortID(id)+" <choice>")
+			fmt.Fprintln(os.Stderr, "the person answers in a2p2 ui, or in their own terminal (not an agent's shell): a2p2 send --reply-to "+node.ShortID(id)+" <choice>")
 		}
 		if bareName(to) {
 			fmt.Fprintln(os.Stderr, "to "+escapeAll(m.To, ", "))

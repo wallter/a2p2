@@ -95,7 +95,7 @@ func TestSendWithChoicesSaysWhereThePersonAnswers(t *testing.T) {
 	if len(id) != 12 {
 		t.Fatalf("send --choice: stdout %q", out)
 	}
-	want := "the person answers in a2p2 ui, or in their terminal: a2p2 send --reply-to " + id + " <choice>"
+	want := "the person answers in a2p2 ui, or in their own terminal (not an agent's shell): a2p2 send --reply-to " + id + " <choice>"
 	if !strings.Contains(errOut, want) {
 		t.Fatalf("stderr %q lacks %q", errOut, want)
 	}
@@ -143,5 +143,28 @@ func TestSendToANameWithoutItsMachine(t *testing.T) {
 	}
 	if _, serr, err := d.run(t, false, "", "send", "--as", "w", "--to", bob.ID, "hi"); err != nil || strings.Contains(serr, "to bob") {
 		t.Fatalf("--to %s: %q %v", bob.ID, serr, err)
+	}
+}
+
+// A replace says on stderr what it did, so a withdraw is not a bare id:
+// "replaced the text of ID" or "withdrew ID"; stdout stays the id alone
+// (trials, round 4).
+func TestSendReplacesSaysWhetherItReplacedOrWithdrew(t *testing.T) {
+	d := newDaemonForCLI(t)
+	if _, err := d.s.Register(context.Background(), "test", "w", "/w/w"); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := d.run(t, false, "", "send", "--as", "w", "first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := strings.TrimSpace(out)
+	out, errOut, err := d.run(t, false, "", "send", "--as", "w", "--replaces", id, "second")
+	if err != nil || strings.TrimSpace(out) != id || !strings.Contains(errOut, "replaced the text of "+id) {
+		t.Fatalf("replace: %q %q %v", out, errOut, err)
+	}
+	out, errOut, err = d.run(t, false, "", "send", "--as", "w", "--replaces", id, "")
+	if err != nil || strings.TrimSpace(out) != id || !strings.Contains(errOut, "withdrew "+id) {
+		t.Fatalf("withdraw: %q %q %v", out, errOut, err)
 	}
 }

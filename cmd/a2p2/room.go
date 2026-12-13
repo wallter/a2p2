@@ -119,7 +119,8 @@ func roomWith(c *cmd, args []string, invite bool) error {
 				role = adminNote
 			}
 			fmt.Fprintf(os.Stderr, "\nOne use, expires %s. Anyone holding it can ask to join, so send it privately. %s\n"+
-				"On the other machine, run a2p2 join and paste the invite. Then run a2p2 confirm here to review the request.\n", clock(inv.Expires), role)
+				"On the other machine, run a2p2 join and paste the invite (its networking must be on: a2p2 net on, or net on --outbound-only). "+
+				"Then run a2p2 confirm here to review the request.\n", clock(inv.Expires), role)
 		})
 	case (rest[0] == "admin" || rest[0] == "remove") && len(rest) == 3:
 		var r localapi.ChangeResp

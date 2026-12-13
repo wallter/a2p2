@@ -68,7 +68,8 @@ func join(c *cmd, args []string) error {
 		fmt.Fprintln(os.Stderr, "This machine is a member already: approving fetches the room's log and changes nothing.")
 	}
 	if !terminal() {
-		return errors.New("only a person can do this, at a terminal; ask yours to run: a2p2 join, and paste the invite")
+		return errors.New("only a person can do this, at a terminal; ask yours to run: a2p2 join, and paste the invite " +
+			"(an invite is a secret: pasted, it stays out of the shell's history)")
 	}
 	if !askYes("Join on these terms? Type yes: ") {
 		return errors.New("not joined")
@@ -127,8 +128,15 @@ func waitJoin(c *cmd, noWait bool, accept func(waitMS int64, o *localapi.AcceptR
 	if noWait {
 		waitMS = 0
 	}
-	deadline := time.Now().Add(30 * time.Minute)
-	for {
+	began := time.Now()
+	deadline := began.Add(30 * time.Minute)
+	for round := 0; ; round++ {
+		if round > 0 && !*c.json {
+			// Each round waits a minute: say so, and that leaving is safe.
+			fmt.Fprintf(os.Stderr, "still waiting for the admin machine's person (%d min); "+
+				"stopping here is safe: the daemon finishes the join, and a2p2 room list shows the room\n",
+				int(time.Since(began).Minutes()))
+		}
 		var o localapi.AcceptResp
 		raw, err := accept(waitMS, &o)
 		if err != nil {

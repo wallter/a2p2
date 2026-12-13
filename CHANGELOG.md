@@ -126,6 +126,13 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   fetching; `net check` naming an unreached room that shares its label
   with another.
 
+- From the fourth round of first-use trials: `a2p2 join` says each
+  minute that it is still waiting and that stopping is safe; a replace
+  or withdraw says which it did; the invite says the other machine's
+  networking must be on; the person's answer hint says their own
+  terminal, not an agent's shell; join's refusal says why the invite is
+  pasted.
+
 - Found by the seventh bug hunt: a dial-back from a machine in no room
   here is refused as not a member before its body is read, as PROTOCOL
   4.7 orders the checks.

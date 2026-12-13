@@ -90,7 +90,11 @@ naming exactly what is approved, given on the local page or by `a2p2 confirm` in
 terminal (always-on machines are often headless). Turning networking on
 and accepting a join invite are decided at a terminal, by `a2p2 net on`
 and `a2p2 join`, each with a typed `yes` that the daemon records; the page
-offers neither. No decision goes through agent tools. A same-user agent
+offers neither. The invite is pasted, never given on the command line, so
+it stays out of the shell's history. After the yes, `join` waits up to 30
+minutes for the admin machine's person and says on stderr each minute that
+it is still waiting and that stopping is safe: the daemon finishes the
+join, and `a2p2 room list` shows the room. No decision goes through agent tools. A same-user agent
 set on bypassing it can; an OS-separated approver may come later.
 
 **The CLI and the person's identity.** Without `--as` the CLI acts as
