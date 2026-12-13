@@ -668,8 +668,8 @@ func TestARemovalOfAnAdminIsRaisedPastAFullPerSignerBudget(t *testing.T) {
 	}
 }
 
-// The room-wide budget holds: with 32 seconding requests pending (as 0.2.3
-// could leave them, all for one flooding admin), another admin's ordinary
+// The room-wide budget holds: with 32 seconding requests pending (all
+// left by one flooding admin), another admin's ordinary
 // waiting entry is not raised, but its removal of the flooder is.
 //
 // Requirements: T9, P3; security review F1 (room-wide budget, inherited rows)

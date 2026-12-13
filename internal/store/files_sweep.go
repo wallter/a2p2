@@ -520,7 +520,7 @@ func sweepTx(tx *sql.Tx, room, self string, now time.Time, aside bool) (int, err
 				err = dropLapsedPart(tx, room, w.Msg, w.SHA384, now)
 			}
 		case !w.Lapsed.IsZero():
-			// lapsed by a 0.2.3 binary, which kept the part (F10)
+			// lapsed, with a part an upload left still there (F10)
 			err = dropPartFrom(tx, room, w.Msg, w.SHA384, w.Lapsed, now)
 		}
 		if err != nil {

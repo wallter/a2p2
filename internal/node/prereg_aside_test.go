@@ -1,7 +1,7 @@
 package node
 
 // D73 and a room set aside (D57): a label registered while a room is set
-// aside starts at the current end of that room's streams, as in 0.3.0;
+// aside starts at the current end of that room's streams;
 // only a known frontier whose head is not held yet defers a stream.
 
 import (
@@ -46,8 +46,7 @@ func entryTexts(es []Entry) []string {
 
 // [U3, D73] A label registered while its room is set aside, everything
 // admitted: when the room opens again, the room-wide history from before
-// the registration is not unread for it (as in 0.3.0), and what is written
-// after is.
+// the registration is not unread for it, and what is written after is.
 func TestALabelRegisteredWhileItsRoomIsSetAsideDoesNotReadTheOldHistoryWhenItOpens(t *testing.T) {
 	a := newLNode(t, "a", lclock())
 	a.register("alice")

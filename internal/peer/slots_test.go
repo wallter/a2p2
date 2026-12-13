@@ -663,7 +663,7 @@ func TestOneIPv6Slash64CannotRefuseOtherJoiners(t *testing.T) {
 
 // One address of an IPv6 /64 that spends its own join budget does not
 // spend another's: a second host of the same /64 is admitted as often as
-// one address was in 0.2.3, and both together stay within the /64's.
+// its own budget allows, and both together stay within the /64's.
 //
 // Requirements: T3; PROTOCOL 5.3
 func TestOneAddressOfASharedSlash64KeepsItsOwnJoinBudget(t *testing.T) {

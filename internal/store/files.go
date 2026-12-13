@@ -610,8 +610,7 @@ func dropLapsedPart(tx *sql.Tx, room, msg, sha string, now time.Time) error {
 // dropPartFrom is dropLapsedPart for a part reserved no later than
 // before (zero: any). A want that lapsed at before took no upload after
 // it, so a part reserved later is an agent's fetch in progress and stays;
-// one reserved earlier is what an upload left, as a 0.2.3 binary did when
-// its want lapsed.
+// one reserved earlier is what an upload left.
 func dropPartFrom(tx *sql.Tx, room, msg, sha string, before, now time.Time) error {
 	q, args := `DELETE FROM file_parts WHERE room = ? AND msg = ? AND sha256 = ?`, []any{room, msg, sha}
 	if !before.IsZero() {

@@ -281,7 +281,7 @@ func TestPendingApprovalTextOfALegacyLocalRoomDoesNotChangeWhenAnotherRoomArrive
 	room := y.create(LocalLabel)
 	y.change(room, Change{Kind: core.EntryAdd, Target: b.id, Name: "bee", History: true})
 	y.change(room, Change{Kind: core.EntryAdmin, Target: b.id})
-	b.pin(room, y.lnode) // as 0.2.3 held it
+	b.pin(room, y.lnode)
 	b.mustPull(room, y, PullOpts{})
 	s, err := OpenSurface(ctx, b.m, b.r, SurfaceOpts{Name: "b", Book: NewAddrBook()})
 	if err != nil {
@@ -321,7 +321,7 @@ func TestRefusedLegacyJoinNamesARoomLabelledLocalAsItIsShown(t *testing.T) {
 	jn.serve(y)
 	room := y.create(LocalLabel)
 	y.change(room, Change{Kind: core.EntryAdd, Target: b.id, Name: "bee"})
-	b.pin(room, y) // as 0.2.3 held it
+	b.pin(room, y)
 	b.pull(room, y)
 	legacyJoin(t, jn, y, b, room, "payroll")
 	got := b.resume(b.joiner(jn), time.Minute)

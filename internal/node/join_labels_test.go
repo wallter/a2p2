@@ -242,7 +242,7 @@ func TestJoinOfARoomLabelledLocalOrWithControlsIsRefused(t *testing.T) {
 		}
 	}
 
-	// Approved under 0.2.3, which had no such rule: the record is there,
+	// Approved without the label rule: the record is there,
 	// and the answer is refused when it arrives.
 	room := a.create(LocalLabel)
 	tok := mustToken(t, a.invite(room, RoleMember, false))
@@ -300,7 +300,7 @@ func TestStoredRoomLabelledLocalStillOpensAndIsNotShownAsTheLocalRoom(t *testing
 	rl := y.r.rooms[room]
 	create := rl.ents[rl.createID].Wire()
 	y.r.mu.Unlock()
-	if _, err := e.s.r.PinRoom(ctx, create); err != nil { // as 0.2.3 stored it
+	if _, err := e.s.r.PinRoom(ctx, create); err != nil {
 		t.Fatal(err)
 	}
 	e.restart()
@@ -531,10 +531,10 @@ func TestResumedPinnedJoinFromANonMemberCannotWriteAfterJoiningAnotherWay(t *tes
 	}
 }
 
-// legacyJoin records, as 0.2.3 did, a join of a's room under the label
+// legacyJoin records a join of a's room under the label
 // the hostile preview showed, and sends the accept with the preview the
-// server really showed. pin, as 0.2.3 did after the first page, pins the
-// room by its create entry without comparing the labels.
+// server really showed; pin pins the room by its create entry, without
+// comparing the labels.
 func legacyJoin(t *testing.T, jn *joinNet, a, b *lnode, room, label string) {
 	t.Helper()
 	ctx := context.Background()
@@ -569,8 +569,8 @@ func legacyJoin(t *testing.T, jn *joinNet, a, b *lnode, room, label string) {
 // room is held under here (a preview raced by a pin of the room) is
 // refused after a restart before any entry of it is applied; the room
 // stays held and working. (A join pinned by its own earlier run was
-// pinned under the label it approved; 0.2.3's joins that were not cannot
-// be in a home at schema 18.)
+// pinned under the label it approved; only a preview that raced its pin
+// leaves another label.)
 func TestPendingLegacyJoinUnderAnotherLabelIsRefusedAndTheRoomStays(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -793,7 +793,7 @@ func TestLegacyRoomLabelledLocalIsShownWithItsIdEverywhere(t *testing.T) {
 	b := newPNode(t, net, "b", newLNode(t, "b", clock))
 	room := y.create(LocalLabel)
 	y.change(room, Change{Kind: core.EntryAdd, Target: b.id, Name: "bee", History: true})
-	b.pin(room, y.lnode) // as 0.2.3 held it
+	b.pin(room, y.lnode)
 	s, err := OpenSurface(ctx, b.m, b.r, SurfaceOpts{Name: "b", Book: NewAddrBook()})
 	if err != nil {
 		t.Fatal(err)
@@ -883,7 +883,7 @@ func TestARoomLabelledLocalFromElsewhereIsShownOneWayEverywhere(t *testing.T) {
 	b := newPNode(t, net, "b", newLNode(t, "b", clock))
 	room := y.create(LocalLabel)
 	y.change(room, Change{Kind: core.EntryAdd, Target: b.id, Name: "bee", History: true})
-	b.pin(room, y.lnode) // as 0.2.3 held it
+	b.pin(room, y.lnode)
 	s, err := OpenSurface(ctx, b.m, b.r, SurfaceOpts{Name: "b", Book: NewAddrBook()})
 	if err != nil {
 		t.Fatal(err)

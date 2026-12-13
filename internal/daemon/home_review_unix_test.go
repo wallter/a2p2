@@ -140,7 +140,7 @@ func TestAHomeUnderASharedDirectoryNoOtherUserCanReachStarts(t *testing.T) {
 	}
 }
 
-// GPT, second review: the database of a user upgrading from 0.2.3 must
+// GPT, second review: the database of an existing home must
 // stay reachable whatever a directory above it allows. Under a directory
 // its group can change (staff on macOS), the daemon starts on the existing
 // home and its messages, and status says why it warns. Under one every
