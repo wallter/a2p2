@@ -75,29 +75,28 @@ func TestSendWithChoicesAsksAQuestion(t *testing.T) {
 	}
 }
 
-// TestABareToNamesTheAgentsItMayMean: `send --to bob` where an agent
-// labelled bob is known here is refused with "did you mean bob@...?",
-// never sent to it (a label carries no authority); a bare label known
-// nowhere is refused by the daemon as before.
+// `send --to bob` reaches the one bob known here and says who that is
+// (D108); a name known nowhere is refused.
 // Requirements: A1
-func TestABareToNamesTheAgentsItMayMean(t *testing.T) {
+func TestSendToANameWithoutItsMachine(t *testing.T) {
 	d := newDaemonForCLI(t)
-	ctx := context.Background()
-	bob, err := d.s.Register(ctx, "test", "bob", "/w/bob")
+	bob, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.s.Register(ctx, "test", "w", "/w/w"); err != nil {
+	if _, err := d.s.Register(t.Context(), "test", "w", "/w/w"); err != nil {
 		t.Fatal(err)
 	}
-	_, _, err = d.run(t, false, "", "send", "--as", "w", "--to", "bob", "hi")
-	if err == nil || !strings.Contains(err.Error(), "did you mean "+bob.ID+"?") {
-		t.Fatalf("bare --to bob: %v", err)
+	if _, serr, err := d.run(t, false, "", "send", "--as", "w", "--to", "bob", "hi"); err != nil || !strings.Contains(serr, "to "+bob.ID) {
+		t.Fatalf("--to bob: %q %v", serr, err)
 	}
-	if _, _, err := d.run(t, false, "", "send", "--as", "w", "--to", "nobody", "hi"); err == nil || strings.Contains(err.Error(), "did you mean") {
-		t.Fatalf("bare --to nobody: %v", err)
+	if v, err := d.s.Inbox(t.Context(), bob.ID, "", node.InboxOpts{}); err != nil || len(v.Entries) != 1 {
+		t.Fatalf("bob has %d messages, %v", len(v.Entries), err)
 	}
-	if out, _, err := d.run(t, false, "", "send", "--as", "w", "--to", bob.ID, "hi"); err != nil || out == "" {
-		t.Fatalf("--to %s: %q %v", bob.ID, out, err)
+	if _, _, err := d.run(t, false, "", "send", "--as", "w", "--to", "nobody", "hi"); err == nil || !strings.Contains(err.Error(), "no agent") {
+		t.Fatalf("--to nobody: %v", err)
+	}
+	if _, serr, err := d.run(t, false, "", "send", "--as", "w", "--to", bob.ID, "hi"); err != nil || strings.Contains(serr, "to bob") {
+		t.Fatalf("--to %s: %q %v", bob.ID, serr, err)
 	}
 }

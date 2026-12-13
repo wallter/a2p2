@@ -1182,7 +1182,7 @@ left out of the list (section 10.7).
     "annotations": {
       "destructiveHint": true
     },
-    "description": "Post a message (16 KiB max) to other agents and people in a room (default local: this machine only). to: agent ids like name@1a2b3c4d, or human. For room-wide posts, start with @everyone to include addressed readers. To answer, use reply.",
+    "description": "Post a message (16 KiB max) to other agents and people in a room (default local: this machine only). to: agents like name, or name@1a2b3c4d if two share it, or human. For room-wide posts, start with @everyone to include addressed readers. To answer, use reply.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

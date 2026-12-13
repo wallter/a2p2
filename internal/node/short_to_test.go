@@ -1,0 +1,47 @@
+package node_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/surfacetest"
+)
+
+// A name without its machine reaches the one agent of that name the room
+// knows, here or on another member's machine (D108). With two the sender is
+// told both ids, and nothing is sent.
+func TestANameWithoutItsMachineReachesTheOneAgentThatHasIt(t *testing.T) {
+	p := surfacetest.NewPair(t)
+	ctx := t.Context()
+	agent := func(m *surfacetest.Machine, label string) string {
+		t.Helper()
+		a, err := m.S.Register(ctx, "test", label, "/w/"+label)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a.ID
+	}
+	me, far := agent(p.Here, "me"), agent(p.Far, "lead")
+	send := func(to string) (node.Sent, error) {
+		return p.Here.S.Send(ctx, node.SendInput{Agent: me, Room: p.Room, Text: "hi", To: []string{to}})
+	}
+	if _, err := send("lead"); err == nil || !strings.Contains(err.Error(), "no agent") {
+		t.Fatalf("before lead wrote here: %v", err)
+	}
+	if _, err := p.Far.S.Send(ctx, node.SendInput{Agent: far, Room: p.Room, Text: "hello"}); err != nil {
+		t.Fatal(err)
+	}
+	p.Deliver(t)
+	if s, err := send("lead"); err != nil || len(s.To) != 1 || s.To[0].Node != p.Far.ID || s.To[0].Agent != "lead" {
+		t.Fatalf("to the other machine's lead: %+v %v", s.To, err)
+	}
+	here := agent(p.Here, "lead")
+	if _, err := send("lead"); err == nil || !strings.Contains(err.Error(), here) || !strings.Contains(err.Error(), far) {
+		t.Fatalf("with two leads: %v", err)
+	}
+	// In the local room only this machine's agents can be meant.
+	if s, err := p.Here.S.Send(ctx, node.SendInput{Agent: me, Text: "hi", To: []string{"lead"}}); err != nil || len(s.To) != 1 || s.To[0].Node != p.Here.ID {
+		t.Fatalf("in the local room: %+v %v", s.To, err)
+	}
+}

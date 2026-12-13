@@ -96,7 +96,7 @@ func (s *Surface) SendFiles(ctx context.Context, in SendInput, files []string) (
 	} else if len(in.To) == 1 && in.To[0] == Everyone {
 		d.Everyone = true
 	} else if len(in.To) > 0 {
-		if d.To, err = s.addressees(room, in.To); err != nil {
+		if d.To, err = s.addressees(ctx, room, in.To); err != nil {
 			return FileSent{}, err
 		}
 	} else if in.Thread && in.ReplyTo != "" {

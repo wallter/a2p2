@@ -2063,9 +2063,6 @@ func send(c *cmd, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := c.bareTo(to); err != nil {
-		return err
-	}
 	req := localapi.SendReq{Agent: me, Room: *roomName, Text: text, To: to, ReplyTo: *replyTo, AskHandled: *askHandled,
 		Replaces: *replaces, Files: files, Choices: choices}
 	if len(files) > 0 {
@@ -2075,6 +2072,9 @@ func send(c *cmd, args []string) error {
 	var m localapi.SendResp
 	return c.call("send", req, &m, func() {
 		fmt.Println(node.ShortID(m.ID))
+		if bareName(to) {
+			fmt.Fprintln(os.Stderr, "to "+escapeAll(m.To, ", "))
+		}
 		if line := notRegisteredLine(m.NotRegistered); line != "" {
 			fmt.Fprintln(os.Stderr, line)
 		}
@@ -2084,43 +2084,12 @@ func send(c *cmd, args []string) error {
 	})
 }
 
-// bareTo refuses a --to that is a bare label (no @machine) which agents
-// known here carry, naming them (fresh-eyes F12): a label carries no
-// authority, so it is only suggested, never resolved. A bare label known
-// nowhere is left for the daemon to refuse.
-func (c *cmd) bareTo(to []string) error {
-	for _, v := range to {
-		if strings.Contains(v, "@") || v == node.HumanLabel || v == node.Everyone || !core.ValidLabel(v) {
-			continue
-		}
-		var st localapi.Status
-		cl, err := c.client()
-		if err != nil {
-			return err
-		}
-		if err := cl.Call(c.ctx, "status", localapi.StatusReq{}, &st); err != nil {
-			return err
-		}
-		var ids []string
-		add := func(id string) {
-			if l, _, _ := strings.Cut(id, "@"); l == v && !slices.Contains(ids, id) {
-				ids = append(ids, id)
-			}
-		}
-		for _, a := range st.Agents {
-			add(a.ID)
-		}
-		for _, r := range st.Rooms {
-			for _, w := range r.Agents {
-				add(w.Agent)
-			}
-		}
-		if len(ids) > 0 {
-			return &localapi.Error{User: true, Code: node.ErrorInvalid, Msg: fmt.Sprintf("--to %s needs its machine: did you mean %s?",
-				node.EscapeDisplay(v), escapeAll(ids, " or "))}
-		}
-	}
-	return nil
+// bareName says whether one of to is a name without its machine, which the
+// daemon completed (D108).
+func bareName(to []string) bool {
+	return slices.ContainsFunc(to, func(v string) bool {
+		return !strings.Contains(v, "@") && v != node.HumanLabel && v != node.Everyone
+	})
 }
 
 // notRegisteredLine is the one sentence for the addressees on this machine

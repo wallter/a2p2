@@ -119,6 +119,7 @@ archive.
 | D103 | Short invite codes removed | 2026-12-12 | current | [here](#d103) |
 | D104 | Invite and join ask for what they need; help starts short | 2026-12-12 | current | [here](#d104) |
 | D105 | A worker's tool server: two tools, one lead | 2026-12-12 | current | [here](#d105) |
+| D108 | A name without its machine reaches the one agent that has it | 2026-12-12 | current | [here](#d108) |
 
 Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
 
@@ -1889,3 +1890,22 @@ Tried before: a filter in front of the full server. It had to know every tool
 and argument, and broke a client by dropping a field it did not know.
 
 **Revisit if** a worker must hand over files: then from its own folder only.
+
+<a id="d108"></a>
+
+## D108. A name without its machine reaches the one agent that has it (2026-12-12)
+
+`a2p2 send --to bob` was refused with "did you mean bob@1a2b3c4d?" even when
+there was only one bob, and the tools refused it with less help. The sender
+then typed, or paid for, the same message twice.
+
+- **One match is taken.** The daemon looks among the agents registered on this
+  machine and those seen writing in the room from a member's machine, and the
+  answer's `to` (the command line: a second line) says whom it reached.
+- **Two matches are a question** that names both ids, and nothing is sent. No
+  match is refused.
+- **Labels still carry no authority.** A member that names its agent like one
+  of yours makes the name ambiguous, never its own. Where who it is matters,
+  give the whole id. A worker's lead stays the one its launcher named (D105).
+
+**Revisit if** a message reaches the wrong agent this way.

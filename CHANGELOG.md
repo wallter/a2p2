@@ -45,6 +45,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   it can send to that agent and read its answers, and nothing else (D105).
 - **Slack bridge: an answered question could stay at "being sent"** when two
   edits of its post overtook each other. The next poll now puts it right.
+- **`send --to bob` works without bob's machine** when one agent has that name,
+  in the command line and the tools (D108).
 - **The page says who is told by the message being composed.** A line below
   the message box reads "Goes to everyone in <room>. ...", or, when the "To"
   select names one agent, "Only <agent> is told. Others in the room can read

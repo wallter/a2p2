@@ -1293,3 +1293,4 @@ containers through kills, pauses and network splits (see
 | Invite to a new room while the port is taken; eight invites at once | No room; one room | `TestInviteMakesNoRoomWhenThePortIsTaken`, `TestInvitesAtTheSameTimeMakeOneRoom` |
 | A worker started with an empty lead, or with its lead's label | It does not start | `TestAnEmptyLeadIsRefused`, `TestTheLeadIsAnAgentOnThisMachine` |
 | A reply was sent and the page's refresh stalls | The note and the button say that the next message goes to the room | `TestPageScriptDrawsTheSidebarInNode` |
+| A name without its machine: one agent here or on another machine, two, none | Reaches the one and says whom; with two or none nothing is sent | `TestANameWithoutItsMachineReachesTheOneAgentThatHasIt`, `TestSendToANameWithoutItsMachine` |

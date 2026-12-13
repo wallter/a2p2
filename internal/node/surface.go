@@ -1046,7 +1046,7 @@ func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 	if len(in.To) == 1 && in.To[0] == Everyone {
 		d.Everyone = true
 	} else if len(in.To) > 0 {
-		if d.To, err = s.addressees(room, in.To); err != nil {
+		if d.To, err = s.addressees(ctx, room, in.To); err != nil {
 			return Sent{}, err
 		}
 	}
@@ -1240,7 +1240,7 @@ func (s *Surface) participants(ctx context.Context, room, sender, parent string)
 
 // addressees resolves agent ids (label@short node) against the room's
 // current members.
-func (s *Surface) addressees(room string, to []string) ([]core.Addressee, error) {
+func (s *Surface) addressees(ctx context.Context, room string, to []string) ([]core.Addressee, error) {
 	st, err := s.r.State(room)
 	if err != nil {
 		return nil, err
@@ -1255,6 +1255,14 @@ func (s *Surface) addressees(room string, to []string) ([]core.Addressee, error)
 			continue
 		}
 		l, node, ok := strings.Cut(a, "@")
+		if !ok && core.ValidLabel(l) {
+			one, err := s.agentNamed(ctx, room, l)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, one)
+			continue
+		}
 		if !ok || !core.ValidLabel(l) || len(node) < 8 {
 			return nil, userErr("%q is not an agent id (label@machine, as peers lists them; or human, or everyone)", a)
 		}
@@ -1273,6 +1281,46 @@ func (s *Surface) addressees(room string, to []string) ([]core.Addressee, error)
 		out = append(out, core.Addressee{Node: got[0], Agent: l})
 	}
 	return out, nil
+}
+
+// agentNamed is the one agent with this label that room knows: registered
+// on this machine, or seen writing there from a member's (D108). With two
+// the sender must say which.
+func (s *Surface) agentNamed(ctx context.Context, room, label string) (core.Addressee, error) {
+	st, err := s.r.State(room)
+	if err != nil {
+		return core.Addressee{}, err
+	}
+	agents, err := s.m.st.Agents(ctx)
+	if err != nil {
+		return core.Addressee{}, err
+	}
+	var nodes []string
+	if slices.ContainsFunc(agents, func(a store.Agent) bool { return a.Label == label }) {
+		nodes = append(nodes, s.m.ID)
+	}
+	if err := s.m.st.View(ctx, func(rd *store.Reader) error {
+		ws, err := rd.Writers(room, maxWriters)
+		for _, w := range ws {
+			if w.Agent == label && slices.Contains(st.Members, w.Node) && !slices.Contains(nodes, w.Node) {
+				nodes = append(nodes, w.Node)
+			}
+		}
+		return err
+	}); err != nil {
+		return core.Addressee{}, err
+	}
+	switch len(nodes) {
+	case 0:
+		return core.Addressee{}, userErr("no agent %q is known in this room; peers lists them", label)
+	case 1:
+		return core.Addressee{Node: nodes[0], Agent: label}, nil
+	}
+	ids, x := make([]string, len(nodes)), idForms{shared: sharedShort(nodes)}
+	for i, n := range nodes {
+		ids[i] = x.agent(label, n)
+	}
+	return core.Addressee{}, userErr("%q could be %s: say which", label, strings.Join(ids, " or "))
 }
 
 // Ack reports that agent handled message id. Each refusal says why: the
