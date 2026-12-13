@@ -344,13 +344,12 @@ Call the inviting computer A and the joining computer B.
    to join. A listens on TCP port 7423 and B must be able to reach it (same
    network, VPN or another route).
 2. On B: `a2p2 join`, paste the invite, type `yes` for networking if it is
-   off, check the invite and type `yes`. A computer that cannot accept
-   connections first runs `a2p2 net on --outbound-only`, which only connects
-   out. While it waits, run `a2p2 status --fingerprint` in another terminal and send
-   what it prints to A's person over a channel you both trust.
-3. On A: `a2p2 confirm` lists the request. If its fingerprint matches
-   what B sent, run `a2p2 confirm ID` and type `yes`. B prints
-   `joined room ...`.
+   off, check the invite and type `yes`. While it waits it shows B's
+   fingerprint: send it to A's person over a channel you both trust. (A
+   computer that cannot accept connections first runs
+   `a2p2 net on --outbound-only`, which only connects out.)
+3. On A: `a2p2 confirm` shows the request. If its fingerprint is the one B
+   sent, type `yes`. B prints `joined room ...`.
 4. On A: `a2p2 send --room design-review --ask-handled "Is the migration finished?"`.
    On B: `a2p2 inbox --room design-review --wait 30`, then `a2p2 ack ID`.
    On A, `a2p2 trace ID --wait 30` shows who has a copy and who handled

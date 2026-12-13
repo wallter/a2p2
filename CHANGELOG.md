@@ -13,7 +13,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - **Connecting two computers takes three commands**: `a2p2 invite ROOM`,
   `a2p2 join` on the other computer, `a2p2 confirm`. While networking is off,
   `invite` and `join` show what `net on` shows and ask for the same typed yes;
-  `invite` makes the room if there is none (D104).
+  `invite` makes the room if there is none. `confirm` asks at once when one
+  request waits, and `join` shows the fingerprint to compare (D104).
 - **`a2p2 help` fits on a screen**; `a2p2 help all` lists every command and
   `a2p2 help COMMAND` one (D104).
 - **The daemon starts even when the page cannot listen.** When the page's

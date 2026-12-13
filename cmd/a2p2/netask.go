@@ -61,7 +61,7 @@ func needNet(c *cmd, cl *localapi.Client) (listens bool, err error) {
 	if err := daemon.CheckHome(c.home); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return false, err
 	}
-	fmt.Fprintln(os.Stderr, "Networking is off, and another computer is needed for this.")
+	fmt.Fprintln(os.Stderr, "Networking is off, and this needs it.")
 	if err := netTerms(c, daemon.DefaultListen); err != nil {
 		return false, err
 	}

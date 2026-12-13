@@ -1841,6 +1841,9 @@ all of it.
 - **`invite ROOM` makes the room** if no room here has that name or id, once
   this machine listens, and says so. An unknown id (`r_...`) is refused. A
   misspelt name makes a room too; `a2p2 room leave` removes it.
+- **`confirm` asks at once** when one request waits and a person is at a
+  terminal; with more it lists them. **`join` shows this machine's
+  fingerprint** while it waits, which took a second terminal.
 - **What a person decides stays**: networking, the invite's terms on the one
   side, the fingerprint on the other. None of them is joined with another.
 - **`a2p2 help`** is 20 lines. `a2p2 help all` is what it was, and `a2p2 help

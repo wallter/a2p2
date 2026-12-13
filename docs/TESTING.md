@@ -1287,3 +1287,4 @@ containers through kills, pauses and network splits (see
 | `invite` or `join` with networking off, no yes or no terminal | Networking stays off and no room is made | `TestInviteAndJoinNeedThePersonForNetworking` |
 | `invite NAME` on a new machine | One yes turns networking on; the room is made once | `TestInviteTurnsNetworkingOnAndMakesTheRoom` |
 | `invite` with an unknown room id, or on an outbound-only machine | Refused, no room made | `TestInviteToAnUnknownIDMakesNoRoom`, `TestInviteOnAnOutboundOnlyMachineMakesNoRoom` |
+| `confirm` with one request, with two, and with nobody at the terminal | One is asked about at once; otherwise they are listed and nothing is decided | `TestConfirmAsksAtOnceAboutASingleRequest` |

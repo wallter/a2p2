@@ -102,7 +102,7 @@ Rooms across machines
 Requests and decisions
   The CLI asks for decisions at a terminal. The daemon records them.
   Agent tools cannot approve requests. Programs running as you can access the socket.
-  a2p2 confirm                    list pending requests and their IDs
+  a2p2 confirm                    list pending requests and their IDs; a single one is asked about at once
   a2p2 confirm ID [--decline]     approve a listed request, or use --decline to decline it
   a2p2 alerts [--wait SECONDS]    list alerts or wait for one to arrive
   a2p2 relay add|remove LABEL     reserve a label as the relay of your answers, as a chat bridge's, or end it
@@ -1208,7 +1208,12 @@ func join(c *cmd, args []string) error {
 		return errors.New("not joined")
 	}
 	if !*noWait {
-		fmt.Fprintln(os.Stderr, "Waiting for approval. Run a2p2 confirm on the admin machine to review the request.")
+		fmt.Fprintln(os.Stderr, "Waiting for approval. Run a2p2 confirm on the admin machine; it shows a fingerprint that must be this one:")
+		var st localapi.Status
+		if err := cl.Call(c.ctx, "status", localapi.StatusReq{}, &st); err != nil {
+			return err
+		}
+		fmt.Fprintln(os.Stderr, "  "+node.Fingerprint(st.Node))
 	}
 	return acceptAndWait(c, cl, localapi.AcceptReq{Token: token, Preview: pv.Preview, Links: links}, *noWait, joinTokenText)
 }
@@ -1552,7 +1557,17 @@ func confirm(c *cmd, args []string) error {
 		return usagef("a2p2 confirm [ID] [--decline]: one request id at a time; a2p2 confirm alone lists the pending ones")
 	}
 	var qs localapi.RequestsResp
-	if c.fs.NArg() == 0 {
+	id := c.fs.Arg(0)
+	if id == "" && terminal() && !*c.json {
+		// One request waits and a person is here: ask about it right away.
+		if err := c.call("requests", localapi.Empty{}, &qs, func() {}); err != nil {
+			return err
+		}
+		if len(qs.Requests) == 1 {
+			id = qs.Requests[0].ID
+		}
+	}
+	if id == "" {
 		return c.call("requests", localapi.Empty{}, &qs, func() {
 			if len(qs.Requests) == 0 {
 				fmt.Println("No pending requests.")
@@ -1569,7 +1584,6 @@ func confirm(c *cmd, args []string) error {
 	if !terminal() {
 		return errors.New("run this confirm command in a terminal to decide the request")
 	}
-	id := c.fs.Arg(0)
 	cl, err := c.client()
 	if err != nil {
 		return err
