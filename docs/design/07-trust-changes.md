@@ -29,7 +29,7 @@ it covers is decided by pure functions (`internal/node/allow_rules.go`) that
 the store runs inside the transaction that acts:
 
 - An invite made under it carries its id and is for an ordinary member,
-  without history or link URL, for 10 minutes. The admin
+  without history, for 10 minutes. The admin
   machine compares the key TLS proved with the machines named before it
   binds the invite.
 - After the accept is stored, the admin machine approves the request by
@@ -46,9 +46,7 @@ the store runs inside the transaction that acts:
 - A permission ends with its time, its last place, a clock more than two
   minutes behind the latest time it saw, a newer one for the same, the
   person's `a2p2 allow stop`, `net off`, `room remove` or `room leave`.
-  Networking it turned on goes back to off if it ended unused. It never
-  starts the link listener (`link_listen`), which needs the person's own
-  `net on`.
+  Networking it turned on goes back to off if it ended unused.
 - Its record is shown in `status`, the alerts and the page until a person
   dismisses the state they saw.
 

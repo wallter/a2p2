@@ -62,7 +62,7 @@ func TestAllowStrangerOpeningTheInviteFirstCannotUseItUp(t *testing.T) {
 	pa, _ := ready(t, a, b, room)
 	tok := a.allowedInvite(room)
 	c := newLNode(t, "c", clock)
-	if _, err := c.joiner(jn).JoinPreview(context.Background(), tok, false); !isRefused(err, CodeBadSecret) {
+	if _, err := c.joiner(jn).JoinPreview(context.Background(), tok); !isRefused(err, CodeBadSecret) {
 		t.Fatalf("the stranger's open: %v", err)
 	}
 	inv, err := a.st.GetInvite(context.Background(), secretHash(mustToken(t, tok).Secret))
@@ -105,7 +105,7 @@ func TestAllowLongerThanAnHourNeedsTheIDInTheDaemon(t *testing.T) {
 
 // Test 2 of the review: an invite of another admin is refused before
 // anything is dialled, and one of the right admin for an admin, with
-// history or with a link URL before it is accepted. The place stays free.
+// history, before it is accepted. The place stays free.
 func TestAllowJoinRefusesAnotherAdminsInviteBeforeDialling(t *testing.T) {
 	clock, jn, a, b, room := allowPair(t)
 	_, pb := ready(t, a, b, room)
@@ -113,12 +113,6 @@ func TestAllowJoinRefusesAnotherAdminsInviteBeforeDialling(t *testing.T) {
 	c := newAllowSide(t, "c", clock, jn)
 	_, err := b.allowedJoin(c.invite(c.create("trap"), RoleMember, false))
 	wantRefusal(t, "another admin", err, ErrorNotAllowed, c.id)
-	link, err := a.r.Invite(ctx, room, RoleMember, false, []string{addrOf(a.lnode), "https://a.example/x"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = b.allowedJoin(link.Token)
-	wantRefusal(t, "a link URL", err, ErrorNotAllowed, whyLink)
 	if b.dials != 0 {
 		t.Fatalf("%d dials for invites refused as given", b.dials)
 	}

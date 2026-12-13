@@ -155,8 +155,6 @@ func (d *daemonForCLI) run(t *testing.T, atTerminal bool, answers string, name s
 		err = uiCmd(c, args)
 	case "invite":
 		err = invite(c, args)
-	case "relay":
-		err = relayCmd(c, args)
 	case "allow":
 		err = allowCmd(c, args)
 	default:

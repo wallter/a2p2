@@ -79,9 +79,6 @@ func personHarness(harness string) error {
 	if node.IsPerson(core.CleanLabel(harness)) {
 		return inputError("the harness name human is reserved for the person on this machine: a2p2 mcp acts as an agent")
 	}
-	if node.IsRelayHarness(harness) {
-		return inputError("the harness name relay is reserved for the person's relay (a2p2 relay add): a2p2 mcp acts as an agent")
-	}
 	return nil
 }
 

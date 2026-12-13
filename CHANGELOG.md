@@ -281,6 +281,24 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Removed
 
+- **The inspectable link, the peer-dial proxy and the relay labels**
+  (D114, superseding D81, D80 and D95): three features nobody uses go, by
+  the owner's decision of 2026-12-13, with no compatibility kept. Gone:
+  the inspectable link — the `/l/v3` link server and client, link URLs in
+  invites, tokens and `advertise` (an invite entry that is not
+  `host:port` is now refused), the `link_listen`, `link_peers` and
+  `link_advertise` config keys, the `--link` and `--link-only` flags, the
+  transport chooser and its alerts, and the `FuzzILink*` targets (PROTOCOL
+  section 11 and design page 11c go with them; the dial-back "saw" and the
+  no-port-mapping rule stay); the HTTP proxy for peer dials — `--proxy`,
+  the proxy config keys, the credentials file and `peer.ProxyDialer` (the
+  detection of a TLS-inspecting proxy, `intercepted`, stays: it is a fact
+  about the network, not a way through it); and the relay labels —
+  `a2p2 relay`, the `relay_add`, `relay_remove` and `relays` local API
+  calls, the harness name `relay`, the `relayed_by` field and the
+  `relay_label` status feature. The `relays` and `relay_marks` tables stay
+  in the schema (version stays 25; a shipped table is never dropped), but
+  a2p2 no longer reads or writes them.
 - **The chat bridge, the team launcher, the end-of-turn hook and the
   Windows harness hooks** (D112, superseding D94, D40 and D69): four
   parts nobody uses go, by the owner's decision of 2026-12-13.
@@ -291,7 +309,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   writes no `Stop` hook now, and uninstall still removes one an earlier
   version wrote; and the Windows harness hooks, so `a2p2 install` on
   Windows says it is not supported there — a2p2 itself still builds,
-  runs and uninstalls there.
+  runs and uninstalls there. (Updated with D114: no harness was ever
+  installed by a2p2 on Windows, so `a2p2 uninstall` and `a2p2 doctor`
+  say the same one line there, and the Windows branches that remained
+  — `hermesDir`'s `%LOCALAPPDATA%` home, `Options.OS`, `checkBinary`'s
+  skip — go too.)
 - **No support for older versions** (D106): every machine of a room runs
   the same a2p2 version, so a2p2 no longer carries code, tests or docs for
   its own older versions. Gone: the port-mapping remains of D88 (`net on

@@ -543,32 +543,12 @@ daemon and the CLI make these connections and no others:
   ask this machine to connect back to the address the member's own
   request came from, on at most two ports and by the same rule, for a TLS
   handshake and no request.
-- To an HTTP proxy, only if your networking decision names one (`a2p2
-  net on --outbound-only --proxy`). Connections to members then go
-  through it with `CONNECT`, and the pinned TLS runs inside, so the proxy
-  learns which addresses this machine reaches, when and how much, and
-  nothing of what is said. The daemon never takes a proxy from its own
-  environment. Proxy credentials are kept in a file readable only by you
-  and are never shown or logged.
-- To HTTPS addresses of members, only if your networking decision says
-  `--link` and only to addresses you gave: one in an invite you accepted,
-  after a2p2 named it and you typed `yes`, or one in `link_peers` in
-  `config.json`. This is ordinary HTTPS, checked against your system's
-  certificate authorities, and it is meant to be readable by your
-  network's TLS inspection or a hosting platform's front end: they can
-  read and keep everything this machine and that member exchange, room
-  text included. They cannot forge, change or replay a message, because
-  each one is signed with the sender's machine key. A member can tell you
-  about its HTTPS address, but a2p2 does not connect to it until you add
-  it yourself.
 - Never to your router: a2p2 asks no router to forward a port.
 - To an address you name: `a2p2 net check HOST:PORT` and `a2p2 net check
   --invite` make a TCP connection and a TLS handshake from the CLI under
   a throwaway key, whatever the networking state, and send no request.
-  They dial what you wrote, as you wrote it. `a2p2 net check --invite
-  --link` also sends one fixed `hello` request to each HTTPS address in
-  the invite. With a proxy in your decision, these go through it. `a2p2
-  net check` alone tries members' addresses by the rule above.
+  They dial what you wrote, as you wrote it. `a2p2 net check` alone
+  tries members' addresses by the rule above.
 - A host name in an address is looked up by your system's resolver: one
   from an invite, and one a member gave, which is looked up once per dial
   and checked as above.
@@ -582,14 +562,6 @@ daemon and the CLI make these connections and no others:
   `github.com/wallter/a2p2/releases`. With `A2P2_VERIFY_ATTESTATION=1`
   they also run `gh attestation verify`, which asks GitHub's API for the
   attestation.
-
-- Only if `link_listen` is set in `config.json` (D81), the daemon also
-  serves an inspectable HTTP link: loopback only unless `link_listen_public`
-  is true, which `status` warns about. Room requests and their answers on
-  it are signed by machine keys, so a network between you and a member can
-  read and drop the traffic, room text included, but not forge, change or
-  replay them; the `hello` exchange and early refusals can be unsigned. The
-  outbound side is under "To HTTPS addresses of members" above.
 
 Hooks and the MCP server talk only to the daemon over its Unix socket.
 

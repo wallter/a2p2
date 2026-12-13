@@ -53,7 +53,6 @@ func (r *Rooms) setState(room string, st *members.State) {
 	} else {
 		r.states[room] = *st
 	}
-	r.current = currentMembers(r.states, r.m.ID)
 	r.stateVer.Add(1)
 }
 

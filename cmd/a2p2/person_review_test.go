@@ -95,7 +95,7 @@ func TestUnattendedPersonUseIsShownInStatusAndDoctor(t *testing.T) {
 			t.Fatal(err)
 		}
 		var out bytes.Buffer
-		_ = runDoctor(c, &out, harness.Options{HomeDir: t.TempDir(), StateDir: t.TempDir(), Binary: "/opt/a2p2", OS: "linux",
+		_ = runDoctor(c, &out, harness.Options{HomeDir: t.TempDir(), StateDir: t.TempDir(), Binary: "/opt/a2p2",
 			LookPath: func(string) (string, error) { return "", errors.New("not on PATH") }})
 		return out.String()
 	}

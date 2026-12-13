@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"slices"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -25,21 +24,17 @@ import (
 // answer's Retry-After, up to acceptTries in all. JoinAccept polls for up to wait (PROTOCOL 5.3) and
 // returns how the join stands; a join still accepted keeps being followed
 // by Resume. If the accept's answer is lost, calling JoinAccept again is
-// safe. links is as for JoinPreview, and it must be what the preview was
-// given: the link URLs approved are those shown.
-func (j *Joiner) JoinAccept(ctx context.Context, token, preview string, wait time.Duration, links bool) (JoinOutcome, error) {
-	return j.joinAccept(ctx, token, preview, wait, links, nil)
+// safe.
+func (j *Joiner) JoinAccept(ctx context.Context, token, preview string, wait time.Duration) (JoinOutcome, error) {
+	return j.joinAccept(ctx, token, preview, wait, nil)
 }
 
 // joinAccept is JoinAccept; with under, no person approved the preview: a
 // setup permission must cover it, judged as the join is recorded (D98).
-func (j *Joiner) joinAccept(ctx context.Context, token, preview string, wait time.Duration, links bool, under *store.Under) (JoinOutcome, error) {
+func (j *Joiner) joinAccept(ctx context.Context, token, preview string, wait time.Duration, under *store.Under) (JoinOutcome, error) {
 	tok, err := core.DecodeToken(token)
 	if err != nil {
 		return JoinOutcome{}, userErr("bad invite token: %v", err)
-	}
-	if !links {
-		tok.Links = nil
 	}
 	h := secretHash(tok.Secret)
 	release, _, err := j.hold(ctx, h, false)
@@ -50,10 +45,6 @@ func (j *Joiner) joinAccept(ctx context.Context, token, preview string, wait tim
 	j.mu.Lock()
 	pv := j.previews[h]
 	j.mu.Unlock()
-	var shown []string // the link URLs of the preview the person saw
-	if pv != nil {
-		shown = pv.tok.Links
-	}
 	if pv == nil {
 		// Accepted before (its answer lost, or a restart since): the
 		// record holds the terms approved.
@@ -67,17 +58,10 @@ func (j *Joiner) joinAccept(ctx context.Context, token, preview string, wait tim
 			return JoinOutcome{}, ErrInviteUsed
 		}
 		pv = &previewed{tok: tok, gen: rec.Gen, preview: recordPreview(rec)}
-		_, shown = core.SplitAddrs(rec.Addrs)
 	}
 	p := pv.preview
 	if p.ID != preview {
 		return JoinOutcome{}, ErrPreviewChanged
-	}
-	// The preview shows the link URLs of the token it was made from: a
-	// token with others is not what the person approved, and nothing of it
-	// is recorded or given to the address book.
-	if !slices.Equal(tok.Links, shown) {
-		return JoinOutcome{}, ErrLinksChanged
 	}
 	if gen, _, err := j.r.m.st.RoomGen(ctx, p.Room); err != nil {
 		return JoinOutcome{}, err
@@ -86,7 +70,7 @@ func (j *Joiner) joinAccept(ctx context.Context, token, preview string, wait tim
 	}
 	now := j.r.m.now()
 	jn := store.Join{Invite: h, Room: p.Room, Label: p.Label, CreateID: p.Create,
-		Role: p.Role, History: p.History, Member: p.Member, Admin: p.Admin, AdminName: p.AdminName, Addrs: slices.Concat(tok.Addrs, tok.Links), Gen: pv.gen,
+		Role: p.Role, History: p.History, Member: p.Member, Admin: p.Admin, AdminName: p.AdminName, Addrs: tok.Addrs, Gen: pv.gen,
 		Expires: p.Expires, Created: now}
 	var rec store.Join
 	if under != nil {
@@ -99,8 +83,6 @@ func (j *Joiner) joinAccept(ctx context.Context, token, preview string, wait tim
 		return JoinOutcome{}, err
 	case rec.State != store.JoinAccepted:
 		return JoinOutcome{}, ErrInviteUsed
-	case !sameLinks(rec, tok):
-		return JoinOutcome{}, ErrLinksChanged
 	case !sameTerms(rec, p):
 		return JoinOutcome{}, ErrTermsChanged
 	}
@@ -113,7 +95,7 @@ func (j *Joiner) joinAccept(ctx context.Context, token, preview string, wait tim
 	var rp JoinReply
 	var a JoinAnswer
 	for try := 1; ; try++ {
-		rp, a, err = j.call(joinCtx(ctx, tok), joinAddrs(tok), check, JoinRequest{Op: JoinAccept, Invite: h, Proof: j.proof(tok), Terms: p.ID})
+		rp, a, err = j.call(ctx, joinAddrs(tok), check, JoinRequest{Op: JoinAccept, Invite: h, Proof: j.proof(tok), Terms: p.ID})
 		if err != nil {
 			return JoinOutcome{}, err // the record stays; JoinAccept again, or Resume, finds out
 		}

@@ -15,9 +15,7 @@ import (
 // addresses are the person's choice (they ran the join with that invite);
 // nothing of them goes into the address book until the person accepts
 // (JoinAccept), so a preview left there leaves nothing behind.
-// links: the person was shown the invite's link URLs and agreed to their
-// use (Joiner.JoinPreview).
-func (s *Surface) JoinPreview(ctx context.Context, token string, links bool) (Preview, error) {
+func (s *Surface) JoinPreview(ctx context.Context, token string) (Preview, error) {
 	if s.j == nil {
 		return Preview{}, userErr("joining is not available")
 	}
@@ -27,14 +25,13 @@ func (s *Surface) JoinPreview(ctx context.Context, token string, links bool) (Pr
 	if _, err := core.DecodeToken(token); err != nil {
 		return Preview{}, userErr("not an invite: %v", err)
 	}
-	return s.j.JoinPreview(ctx, token, links)
+	return s.j.JoinPreview(ctx, token)
 }
 
 // JoinAccept accepts the preview with id preview of the invite in token,
 // approved at this machine (the CLI asks at a terminal; nothing proves who
-// answered), and waits up to wait for the outcome; links as the preview
-// was given them.
-func (s *Surface) JoinAccept(ctx context.Context, token, preview string, wait time.Duration, links bool) (JoinOutcome, error) {
+// answered), and waits up to wait for the outcome.
+func (s *Surface) JoinAccept(ctx context.Context, token, preview string, wait time.Duration) (JoinOutcome, error) {
 	if s.j == nil {
 		return JoinOutcome{}, userErr("joining is not available")
 	}
@@ -44,7 +41,7 @@ func (s *Surface) JoinAccept(ctx context.Context, token, preview string, wait ti
 	if err := s.dials(); err != nil {
 		return JoinOutcome{}, err
 	}
-	o, err := s.j.JoinAccept(ctx, token, preview, min(wait, MaxWait), links)
+	o, err := s.j.JoinAccept(ctx, token, preview, min(wait, MaxWait))
 	// The invite's addresses are dialled as given from the moment the
 	// person accepted it, which recorded the join, so that the room is
 	// pulled as soon as it is held; also when the outcome is not known yet.

@@ -10,7 +10,7 @@ import (
 // EntryOf renders a node entry (PROTOCOL section 7, Entry).
 func EntryOf(e node.Entry) Entry {
 	out := Entry{Key: e.Key, Version: e.Version, Edited: e.Edited, Kind: e.Kind, ID: e.ID, Room: e.Room, RoomLabel: e.RoomLabel,
-		From: e.From, FromNode: e.FromNode, ChangedBy: e.ChangedBy, FromThisMachine: e.Here, RelayedBy: e.Relay, IDShared: e.IDShared, AuthorRemoved: e.AuthorRemoved, Parent: e.Parent, Thread: e.Thread,
+		From: e.From, FromNode: e.FromNode, ChangedBy: e.ChangedBy, FromThisMachine: e.Here, IDShared: e.IDShared, AuthorRemoved: e.AuthorRemoved, Parent: e.Parent, Thread: e.Thread,
 		ParentState: e.ParentState, ParentLine: e.ParentLine, IDsFull: e.IDsFull, Late: e.Late, Created: Time(e.Created), Text: e.Text, TextCut: e.TextCut, Choices: e.Choices,
 		AskHandled: e.AskHandled, Skipped: e.Skipped, FilesPending: e.FilesPending, FilesNote: e.FilesNote,
 		Request: e.Request, State: e.RequestState, Reason: e.RequestReason}
@@ -130,17 +130,7 @@ func RequestOf(q node.RequestView) Request {
 
 // NetworkOf renders a networking state.
 func NetworkOf(n node.Network) Network {
-	return Network{State: n.State, Listen: n.Listen, Request: n.Request,
-		IPv4Only: n.IPv4Only, Proxy: n.Proxy, NoProxy: n.NoProxy, Link: n.Link, LinkOnly: n.LinkOnly}
-}
-
-// TransportOf renders a peer's transport; nil for nil.
-func TransportOf(t *node.PeerTransport) *Transport {
-	if t == nil {
-		return nil
-	}
-	return &Transport{Transport: t.Transport, FallbackSince: Time(t.FallbackSince), Verified: Time(t.Verified),
-		VerifiedVia: t.VerifiedVia, Failure: t.Failure, FailedAt: Time(t.FailedAt)}
+	return Network{State: n.State, Listen: n.Listen, Request: n.Request, IPv4Only: n.IPv4Only}
 }
 
 // AlertOf renders an alert.
@@ -185,7 +175,7 @@ func PreviewOf(p node.Preview) PreviewResp {
 // StatusOf renders the machine at a glance.
 func StatusOf(st node.StatusView, listen []string, info Info) Status {
 	out := Status{Node: st.Node, Name: st.Name, Human: st.Human, Local: st.Local, IDShared: st.Shared[st.Node], Rooms: roomsOf(st.Rooms),
-		Agents: st.Agents, Peers: []Peer{}, Listen: listen, Version: info.Version, PID: info.PID, Features: []string{FeatureSendClientRef, FeatureRelayLabel},
+		Agents: st.Agents, Peers: []Peer{}, Listen: listen, Version: info.Version, PID: info.PID, Features: []string{FeatureSendClientRef},
 		Network: statusNetwork(st), Waiting: st.Waiting, Levels: st.Levels, Reach: st.Reach}
 	if out.Levels == nil {
 		out.Levels = []store.AgentLevel{}
@@ -219,7 +209,7 @@ func StatusOf(st node.StatusView, listen []string, info Info) Status {
 	}
 	for _, p := range st.Peers {
 		out.Peers = append(out.Peers, Peer{Node: p.Node, Name: p.Name, IDShared: st.Shared[p.Node], Addrs: p.Addrs, Held: p.Held, LastHeard: Time(p.LastHeard), Joined: Time(p.Joined),
-			Links: p.Links, Offered: p.Offered, Transport: TransportOf(p.Transport), WaitsConfirm: p.WaitsConfirm})
+			WaitsConfirm: p.WaitsConfirm})
 	}
 	return out
 }
@@ -228,17 +218,12 @@ func StatusOf(st node.StatusView, listen []string, info Info) Status {
 // differs.
 func statusNetwork(st node.StatusView) Network {
 	n := NetworkOf(st.Network)
-	n.ProxyAuth = st.ProxyAuth && n.Proxy != ""
 	switch {
 	case st.Decided.State != "" && st.Decided.Request != st.Network.Request:
 		n = NetworkOf(st.Decided)
 		n.Applied, n.Reason = st.Network.State, "being applied"
 	case st.Fault != "" && st.Network.State == node.NetworkOn:
 		n.Applied, n.Reason = node.NetworkOutbound, st.Fault
-	case st.Fault != "" && st.Network.State == node.NetworkOff && st.Decided.State != node.NetworkOff:
-		// The decision's proxy could not be built: nothing is dialled.
-		n = NetworkOf(st.Decided)
-		n.Applied, n.Reason = node.NetworkOff, st.Fault
 	}
 	return n
 }

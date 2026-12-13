@@ -186,7 +186,6 @@ func (r *Rooms) pinWith(ctx context.Context, v *core.VerifiedEntry, create func(
 	rl.state[v.ID()] = bare
 	rl.gen = gen
 	r.rooms[f.Room] = rl
-	r.addKeys(rl)
 	r.setState(f.Room, &rl.st)
 	r.m.wakes.touch(f.Room, roomSet)
 	return gen, nil
@@ -258,7 +257,6 @@ func (r *Rooms) leave(ctx context.Context, room string, gen int64) error {
 		return err
 	}
 	delete(r.rooms, room)
-	r.rebuildKeys()
 	r.fmu.Lock()
 	delete(r.fronts, room)
 	r.fmu.Unlock()

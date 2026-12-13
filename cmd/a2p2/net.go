@@ -48,9 +48,6 @@ func printNetwork(w io.Writer, st localapi.Status) {
 		}
 	case st.Network.State == "outbound":
 		fmt.Fprintln(w, "network  outbound only, accepts no incoming connections; invite and approve joins from an admin that listens")
-		for _, l := range decisionLines(st.Network) {
-			fmt.Fprintln(w, "         "+l)
-		}
 	default:
 		fmt.Fprintln(w, "network  off, this machine only. To connect to other machines, run a2p2 net on.")
 	}
@@ -80,27 +77,15 @@ func netCmd(c *cmd, args []string) error {
 		return netCheck(c, args[1:]) // observes only: no decision, no terminal needed
 	}
 	outbound := c.fs.Bool("outbound-only", false, "connect out only; listen on nothing")
-	proxyArg := c.fs.String("proxy", "", "with --outbound-only: env (this terminal's HTTPS_PROXY and NO_PROXY), http://host:port, or none")
-	link := c.fs.Bool("link", false, "with --outbound-only: also use members' HTTPS addresses a person gave, readable by the network's operator")
-	linkOnly := c.fs.Bool("link-only", false, "with --outbound-only: reach members with such an address only there")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil {
 		return errUsage
 	}
 	rest := c.fs.Args()
-	extra := (*proxyArg != "" && *proxyArg != "none") || *link || *linkOnly
 	if len(rest) == 0 || (rest[0] != "on" && rest[0] != "off") || len(rest) > 2 ||
-		rest[0] == "off" && (len(rest) > 1 || *outbound || extra) || *outbound && len(rest) > 1 {
-		return usagef(netUsage)
+		rest[0] == "off" && (len(rest) > 1 || *outbound) || *outbound && len(rest) > 1 {
+		return usagef("a2p2 net on [ADDR] | net on --outbound-only | net off")
 	}
-	if extra && !*outbound {
-		return usagef("--proxy, --link and --link-only are for a machine that connects out only, since a machine " +
-			"that listens answers members at their own addresses: " + netUsage)
-	}
-	px, err := resolveProxy(*proxyArg, os.Getenv)
-	if err != nil {
-		return err
-	}
-	if rest[0] == "on" && !extra && asAgent() {
+	if rest[0] == "on" && asAgent() {
 		req := localapi.AllowNetReq{By: c.agentName()}
 		if *outbound {
 			req.State = node.NetworkOutbound
@@ -124,15 +109,6 @@ func netCmd(c *cmd, args []string) error {
 		if *outbound {
 			words = append(words, "--outbound-only")
 		}
-		if *proxyArg != "" {
-			words = append(words, "--proxy", *proxyArg)
-		}
-		if *link {
-			words = append(words, "--link")
-		}
-		if *linkOnly {
-			words = append(words, "--link-only")
-		}
 		return personNeeded(words...)
 	}
 	if err := daemon.CheckHome(c.home); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -142,8 +118,6 @@ func netCmd(c *cmd, args []string) error {
 	switch {
 	case rest[0] == "on" && *outbound:
 		req.State = "outbound"
-		req.Proxy, req.NoProxy, req.ProxyCredentials = px.url, px.noProxy, px.creds
-		req.Link, req.LinkOnly = *link || *linkOnly, *linkOnly
 	case rest[0] == "on":
 		req.State = "on"
 		req.Listen = daemon.DefaultListen
@@ -160,9 +134,6 @@ func netCmd(c *cmd, args []string) error {
 		fmt.Fprintln(os.Stderr, "This machine will connect out to room members and to admins when joining a room. It will accept no incoming connections.")
 	default:
 		fmt.Fprintln(os.Stderr, "This machine will stop listening for connections and connecting to other machines.")
-	}
-	for _, l := range netExtraText(px, req.Link, req.LinkOnly) {
-		fmt.Fprintln(os.Stderr, l)
 	}
 	fmt.Fprintln(os.Stderr, "The daemon applies it as soon as it is recorded.")
 	if !askYes("Apply this? Type yes: ") {

@@ -31,15 +31,12 @@ const (
 
 // Token is a decoded invite token: the secret, the fingerprint of the
 // admin key that must answer, and where to reach it: host:port addresses
-// (pinned) in Addrs, and at most TokenMaxLinks link URLs (PROTOCOL 5.1)
-// in Links, which nothing dials until a person has accepted the invite
-// they are in. Together they are 1 to TokenMaxAddrs entries. The secret
-// is a credential: never log it, put it in an error or store it.
+// (pinned) in Addrs, 1 to TokenMaxAddrs of them. The secret is a
+// credential: never log it, put it in an error or store it.
 type Token struct {
 	Secret      [TokenSecretBytes]byte
 	Fingerprint [TokenFPBytes]byte
 	Addrs       []string
-	Links       []string
 }
 
 // Errors of DecodeToken. None of them carries any part of the token.
@@ -48,9 +45,8 @@ var (
 	ErrTokenChars   = errors.New("token: a character is not Crockford base32")
 	ErrTokenLength  = errors.New("token: wrong length")
 	ErrTokenPadBits = errors.New("token: pad bits are not zero")
-	ErrTokenAddrs   = errors.New("token: needs 1 to 8 comma-separated host:port addresses or https:// links")
-	ErrTokenAddr    = errors.New("token: an address is not host:port or an https:// link")
-	ErrTokenLinks   = errors.New("token: at most 2 https:// links")
+	ErrTokenAddrs   = errors.New("token: needs 1 to 8 comma-separated host:port addresses")
+	ErrTokenAddr    = errors.New("token: an address is not host:port")
 )
 
 const crockford = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
@@ -130,9 +126,9 @@ func encodeField(b [TokenSecretBytes]byte) string { return encodeBits(b[:]) }
 
 // EncodeToken writes t as PROTOCOL 5.1 shows it: the prefix, 78
 // upper-case characters in groups of four (the last of two), then @ and
-// the addresses: the host:port ones, then the link URLs.
+// the addresses: the host:port ones.
 func EncodeToken(t Token) (string, error) {
-	if err := checkAddrs(t.Addrs, t.Links); err != nil {
+	if err := checkAddrs(t.Addrs); err != nil {
 		return "", err
 	}
 	code := encodeBits(t.Secret[:]) + encodeBits(t.Fingerprint[:])
@@ -145,17 +141,15 @@ func EncodeToken(t Token) (string, error) {
 		b.WriteString(code[i:min(i+4, len(code))])
 	}
 	b.WriteByte('@')
-	b.WriteString(strings.Join(append(slices.Clone(t.Addrs), t.Links...), ","))
+	b.WriteString(strings.Join(slices.Clone(t.Addrs), ","))
 	return b.String(), nil
 }
 
 // DecodeToken reads a token. Surrounding white space is ignored (a pasted
 // token often has some); in the code, so are '-' and case, and I, L and O
 // read as 1, 1 and 0. It refuses non-zero pad bits, a code that is not 78
-// characters, and anything but 1 to 8 addresses, of which at most 2 are
-// link URLs. An entry that starts with https:// or http:// is a link (the
-// token keeps the order of each kind); the code part is what it was
-// before links, so every earlier token reads as it did.
+// characters, and anything but 1 to 8 host:port addresses. An entry that
+// starts with https:// or http:// is no address at all and is refused.
 func DecodeToken(s string) (Token, error) {
 	s = strings.TrimSpace(s)
 	if len(s) < len(TokenPrefix) || !strings.EqualFold(s[:len(TokenPrefix)], TokenPrefix) {
@@ -192,8 +186,8 @@ func DecodeToken(s string) (Token, error) {
 	if err = decodeBits(vals[tokenFieldChars:], t.Fingerprint[:]); err != nil {
 		return Token{}, err
 	}
-	t.Addrs, t.Links = SplitAddrs(strings.Split(addrs, ","))
-	if err := checkAddrs(t.Addrs, t.Links); err != nil {
+	t.Addrs = strings.Split(addrs, ",")
+	if err := checkAddrs(t.Addrs); err != nil {
 		return Token{}, err
 	}
 	return t, nil
@@ -203,20 +197,12 @@ func DecodeToken(s string) (Token, error) {
 // it. No join request carries it (PROTOCOL 5.2): they carry JoinProof.
 func (t Token) SecretText() string { return encodeField(t.Secret) }
 
-func checkAddrs(addrs, links []string) error {
-	if n := len(addrs) + len(links); n < 1 || n > TokenMaxAddrs {
+func checkAddrs(addrs []string) error {
+	if n := len(addrs); n < 1 || n > TokenMaxAddrs {
 		return ErrTokenAddrs
-	}
-	if len(links) > TokenMaxLinks {
-		return ErrTokenLinks
 	}
 	for _, a := range addrs {
 		if !ValidAddr(a) {
-			return ErrTokenAddr
-		}
-	}
-	for _, l := range links {
-		if !ValidLinkURL(l) {
 			return ErrTokenAddr
 		}
 	}

@@ -34,7 +34,6 @@ var (
 	ErrRoomChanged    = &UserError{Msg: "the room was left or joined here since the preview; preview the invite again"}
 	ErrTermsChanged   = &UserError{Msg: "the admin machine now shows different terms from those approved here; ask for a new invite"}
 	ErrNoRecord       = &UserError{Msg: "the invite was accepted before, but this machine has no record of approving it; ask for a new invite"}
-	ErrLinksChanged   = &UserError{Msg: "the invite's https:// link addresses are not the ones shown in the preview; preview the invite again"}
 	ErrPreviewChanged = &UserError{Msg: "the invite was previewed again since the preview you approved; approve the latest preview"}
 )
 

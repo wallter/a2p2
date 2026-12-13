@@ -57,10 +57,10 @@ func (r *rec) run(name string, args ...string) error {
 
 func setup(t *testing.T) (Options, *rec) {
 	r := &rec{fail: map[string]bool{"mcp remove": true}}
-	// OS: these tests are of the Unix layout on every system;
-	// TestInstallIsNotSupportedOnWindows sets "windows".
+	// These tests are of the Unix layout on every system; the Windows
+	// refusals below set goos.
 	return Options{HomeDir: t.TempDir(), StateDir: filepath.Join(t.TempDir(), "installs"), Binary: "/opt/a2p2", Run: r.run,
-		LookPath: func(f string) (string, error) { return "/bin/" + f, nil }, OS: "linux"}, r
+		LookPath: func(f string) (string, error) { return "/bin/" + f, nil }}, r
 }
 
 func hookPath(name string, o Options) string {
@@ -132,13 +132,15 @@ func TestInstallFresh(t *testing.T) {
 	}
 }
 
-// D112: on Windows install is not supported and says so in one line,
-// before anything is run or written; a2p2 itself still builds, runs and
-// uninstalls there.
+// D112, D114: on Windows no harness is installed, uninstalled or
+// checked: each says so in one line, before anything is run or written;
+// a2p2 itself still builds, runs and works there.
 func TestInstallIsNotSupportedOnWindows(t *testing.T) {
+	old := goos
+	goos = "windows"
+	defer func() { goos = old }()
 	for _, name := range Names {
 		o, r := setup(t)
-		o.OS = "windows"
 		before := tree(t, o.HomeDir)
 		if _, err := Install(name, o); err == nil || !strings.Contains(err.Error(), "not supported on Windows") {
 			t.Errorf("%s: %v", name, err)
@@ -149,6 +151,44 @@ func TestInstallIsNotSupportedOnWindows(t *testing.T) {
 		if after := tree(t, o.HomeDir); !reflect.DeepEqual(after, before) {
 			t.Errorf("%s: wrote something: %v", name, after)
 		}
+	}
+}
+
+// The same refusal for uninstall, before anything is run or written.
+func TestUninstallIsNotSupportedOnWindows(t *testing.T) {
+	old := goos
+	goos = "windows"
+	defer func() { goos = old }()
+	for _, name := range Names {
+		o, r := setup(t)
+		seed(t, name, o) // something an earlier version left, if any
+		before := tree(t, o.HomeDir)
+		if _, err := Uninstall(name, o); err == nil || !strings.Contains(err.Error(), "not supported on Windows") {
+			t.Errorf("%s: %v", name, err)
+		}
+		if len(r.calls) != 0 {
+			t.Errorf("%s: ran the harness CLI %v", name, r.calls)
+		}
+		if after := tree(t, o.HomeDir); !reflect.DeepEqual(after, before) {
+			t.Errorf("%s: wrote something: %v", name, after)
+		}
+	}
+}
+
+// Doctor on Windows says the same in one line and lists no harness
+// check, not even a missing CLI or a binary one.
+func TestDoctorIsNotSupportedOnWindows(t *testing.T) {
+	old := goos
+	goos = "windows"
+	defer func() { goos = old }()
+	o, _ := setup(t)
+	checks := Doctor(o)
+	if len(checks) != 1 {
+		t.Fatalf("checks %v", checks)
+	}
+	c := checks[0]
+	if !c.OK || !strings.Contains(c.Info, "not supported on Windows") {
+		t.Errorf("the one line: %+v", c)
 	}
 }
 

@@ -192,7 +192,7 @@ func TestJoinPreviewOfAHeldRoomWithAnotherLabelIsRefusedAsAChange(t *testing.T) 
 	room := a.create("team")
 	joinRoom(t, jn, a, b, room, RoleMember, false)
 	j := b.linkJoiner(newRewriteLink(jn, b, func(an *JoinAnswer) { an.Room.Label = "a-new-project" }))
-	_, err := j.JoinPreview(context.Background(), a.invite(room, RoleMember, false), false)
+	_, err := j.JoinPreview(context.Background(), a.invite(room, RoleMember, false))
 	if err == nil || !strings.Contains(err.Error(), "held here as") || !strings.Contains(err.Error(), "team") {
 		t.Fatalf("preview of a held room under another label: %v", err)
 	}
@@ -236,7 +236,7 @@ func TestJoinOfARoomLabelledLocalOrWithControlsIsRefused(t *testing.T) {
 	jn.serve(a)
 	for _, label := range []string{LocalLabel, "Local", " local", "ops\u202e\x1b[2K", "ops\u200b", "ops\nfine", "op\u200cs"} {
 		room := a.create(label)
-		_, err := b.joiner(jn).JoinPreview(ctx, a.invite(room, RoleMember, false), false)
+		_, err := b.joiner(jn).JoinPreview(ctx, a.invite(room, RoleMember, false))
 		if err == nil || !strings.Contains(err.Error(), "cannot be joined here") {
 			t.Fatalf("%q: preview %v", label, err)
 		}
@@ -873,7 +873,7 @@ func TestLegacyRoomLabelledLocalIsShownWithItsIdEverywhere(t *testing.T) {
 	// An invite for the room is refused at the preview.
 	jn := newJoinNet()
 	jn.serve(y.lnode)
-	_, err = b.joiner(jn).JoinPreview(ctx, y.invite(room, RoleMember, false), false)
+	_, err = b.joiner(jn).JoinPreview(ctx, y.invite(room, RoleMember, false))
 	if err == nil || !strings.Contains(err.Error(), "reads as local") {
 		t.Fatalf("preview of the held room: %v", err)
 	}

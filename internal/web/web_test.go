@@ -398,11 +398,11 @@ func joinRequest(t *testing.T, admin, joiner *env, room, role string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := joiner.s.JoinPreview(joiner.ctx, inv.Token, false)
+	p, err := joiner.s.JoinPreview(joiner.ctx, inv.Token)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := joiner.s.JoinAccept(joiner.ctx, inv.Token, p.ID, 0, false); err != nil {
+	if _, err := joiner.s.JoinAccept(joiner.ctx, inv.Token, p.ID, 0); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -115,12 +115,11 @@ it is about.
 | 6a. Reading: the inbox | [06a-inbox.md](design/06a-inbox.md) | The inbox walk from the cursors, registration, what a new agent sees and waiting | internal/node, internal/localapi |
 | 6b. Reading: levels and pages | [06b-levels.md](design/06b-levels.md) | Reading levels, receipts, pages under a byte budget, the harness cap and seen tokens | internal/node, internal/localapi, internal/mcpshim |
 | 6c. Reading: views | [06c-views.md](design/06c-views.md) | Handled reports, reading order, short ids, the API version, replies, thread and branch views, trace and fork alerts | internal/node, internal/localapi, internal/store |
-| 6d. Surfaces | [06d-tools.md](design/06d-tools.md) | The MCP tool set, the page's Needs you, alerts, one daemon per home, networking, client_ref and relay labels | internal/mcpshim, internal/web, internal/harness, internal/localapi, cmd/a2p2 |
+| 6d. Surfaces | [06d-tools.md](design/06d-tools.md) | The MCP tool set, the page's Needs you, alerts, one daemon per home, networking and client_ref | internal/mcpshim, internal/web, internal/harness, internal/localapi, cmd/a2p2 |
 | 7. Trust changes | [07-trust-changes.md](design/07-trust-changes.md) | Joining, invites, admin requests, permissions and removals | internal/node, internal/store, internal/peer |
 | 8. Failure handling | [08-failure-handling.md](design/08-failure-handling.md) | The fault table: sleep, crash, lost disk, restore, clock, removal, forks, relay and withholder | internal/node, internal/model/delivery |
 | 9. How this was built | [09-how-this-was-built.md](design/09-how-this-was-built.md) | Build history: the decisions log | — |
 | 10. Known gaps and limits | [10-known-gaps-and-limits.md](design/10-known-gaps-and-limits.md) | The design review's findings and what was accepted | — |
 | 11a. Reachability: net check | [11a-net-check.md](design/11a-net-check.md) | net check, everything a2p2 contacts, connection diagnoses, dial-back and members that connect in | internal/peer, internal/node, cmd/a2p2 |
 | 11b. Reachability: addresses | [11b-addresses.md](design/11b-addresses.md) | N1, IPv6 and the rule for addresses from another machine's word | internal/node, internal/peer |
-| 11c. Reachability: proxy and link | [11c-link.md](design/11c-link.md) | The HTTP proxy, link URLs, the link server and client, network alerts and advertise | internal/peer, internal/node, internal/web |
 | 12. Attachments | [12-attachments.md](design/12-attachments.md) | How a message carries files: the header commitment, the manifest, serving, upload and carry, and bounds | internal/node, internal/store, internal/core |

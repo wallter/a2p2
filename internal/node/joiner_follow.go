@@ -162,9 +162,7 @@ func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.D
 			return left, err
 		}
 		sent := j.r.m.now()
-		// The link URLs recorded were approved with the invite; the
-		// transport dials them only under a link decision.
-		rp, a, err := j.call(WithJoinServer(ctx, jn.Admin), jn.Addrs, check, JoinRequest{Op: JoinPoll, Invite: jn.Invite, After: pg.after})
+		rp, a, err := j.call(ctx, jn.Addrs, check, JoinRequest{Op: JoinPoll, Invite: jn.Invite, After: pg.after})
 		var pause time.Duration
 		switch {
 		case errors.Is(err, ErrWrongKey):

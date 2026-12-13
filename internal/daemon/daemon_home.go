@@ -20,22 +20,6 @@ type Config struct {
 	Name      string   `json:"name,omitempty"`      // machine name shown to peers; default: hostname
 	Advertise []string `json:"advertise,omitempty"` // addresses to give peers instead of detected ones
 	UI        string   `json:"ui,omitempty"`        // web UI address; default 127.0.0.1:7422
-	// LinkAdvertise is this machine's own link URL (https://host[:port][/prefix],
-	// PROTOCOL 5.1), given to peers in the addrs of its pulls and in its
-	// invites while networking is on. Nothing here serves it yet: the link
-	// listener is separate (link_listen).
-	LinkAdvertise string `json:"link_advertise,omitempty"`
-	// LinkPeers are link URLs a person gives for peers, node id to URL:
-	// the only link URLs this machine may dial besides those of invites it
-	// accepted. A URL another member lists is held, never dialled.
-	LinkPeers map[string]string `json:"link_peers,omitempty"`
-	// LinkListen is the inspectable link's listener (PROTOCOL 11), plain
-	// HTTP/1.1, e.g. "127.0.0.1:8080" behind an ingress or a local TLS
-	// proxy; absent: none. It runs only while networking is on.
-	LinkListen string `json:"link_listen,omitempty"`
-	// LinkListenPublic allows a link_listen address that is not loopback:
-	// room text then crosses that network in plain HTTP, and status warns.
-	LinkListenPublic bool `json:"link_listen_public,omitempty"`
 }
 
 const (

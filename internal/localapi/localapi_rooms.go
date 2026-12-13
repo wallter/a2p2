@@ -23,10 +23,6 @@ type (
 	}
 	JoinReq struct {
 		Token string `json:"token"`
-		// Links: the person was shown the invite's link URLs and typed
-		// yes to their use (a2p2 join asks); without it they are left out
-		// of the join (D81).
-		Links bool `json:"links,omitempty"`
 	}
 	JoinRoom struct {
 		ID    string `json:"id"`
@@ -47,8 +43,6 @@ type (
 		Token   string `json:"token"`
 		Preview string `json:"preview"`
 		WaitMS  int64  `json:"wait_ms,omitempty"`
-		// Links as the preview was asked with them.
-		Links bool `json:"links,omitempty"`
 	}
 	AcceptResp struct {
 		State  string `json:"state"`

@@ -43,27 +43,18 @@ func statusWithPeers(t *testing.T, peers []localapi.Peer) string {
 	return out
 }
 
-// status says of a machine that fails or that it has not heard from for an
-// hour that it is not answering, since when, and what tries it now; one it
-// heard from lately is left as last heard.
+// status says of a machine it has not heard from for more than
+// node.QuietAfter that it is not answering, since when, and what tries it
+// now; one it heard from lately is left as last heard.
 func TestStatusSaysAMachineThatIsNotAnsweringAndWhatTriesItNow(t *testing.T) {
 	far := strings.Repeat("cd", 32)
 	addr := "10.0.0.5:7443"
-	failing := []localapi.Peer{{Node: far, Name: "far", Addrs: []string{addr},
-		Transport: &localapi.Transport{Transport: "pinned", Failure: "pinned: dial tcp: i/o timeout", FailedAt: "2026-12-12T10:00:00Z"}}}
-	if out := statusWithPeers(t, failing); !strings.Contains(out, "not answering since") ||
-		!strings.Contains(out, "; a2p2 net check tries it now") {
-		t.Fatalf("failing peer:\n%s", out)
-	}
-	// Heard, but not for more than node.QuietAfter: not answering, since
-	// it was last heard.
 	quiet := []localapi.Peer{{Node: far, Name: "far", Addrs: []string{addr},
 		LastHeard: time.Now().Add(-2 * time.Hour).UTC().Format(time.RFC3339)}}
 	if out := statusWithPeers(t, quiet); !strings.Contains(out, "not answering since") ||
 		!strings.Contains(out, "; a2p2 net check tries it now") {
-		t.Fatalf("unheard peer:\n%s", out)
+		t.Fatalf("quiet peer:\n%s", out)
 	}
-	// Heard lately: last heard, and nothing said of answering.
 	healthy := []localapi.Peer{{Node: far, Name: "far", Addrs: []string{addr},
 		LastHeard: time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)}}
 	if out := statusWithPeers(t, healthy); !strings.Contains(out, "last heard") ||
@@ -86,26 +77,19 @@ func TestStatusSaysAMachineWhoseJoinWaitsWaitsForYourConfirm(t *testing.T) {
 }
 
 // status says of a machine this machine has not heard from since it joined
-// recently that it joined and has not been heard from yet, and leaves out
-// the transport lines that say failing; without Joined, status says what
-// it always has (D109).
+// recently that it joined and has not been heard from yet; without Joined
+// (the daemon gives it only within node.RecentlyAdmittedFor of this
+// machine's confirmation), it says what it always has (D109).
 func TestStatusSaysAMachineRecentlyAdmittedJoinedAndNotHeardFromYet(t *testing.T) {
 	far := strings.Repeat("ab", 32)
 	addr := "10.0.0.5:7443"
-	fail := &localapi.Transport{Transport: "pinned", Failure: "pinned: dial tcp: i/o timeout", FailedAt: "2026-12-12T10:00:00Z"}
 	joined := time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)
-	out := statusWithPeers(t, []localapi.Peer{{Node: far, Name: "far", Addrs: []string{addr}, Joined: joined, Transport: fail}})
+	out := statusWithPeers(t, []localapi.Peer{{Node: far, Name: "far", Addrs: []string{addr}, Joined: joined}})
 	if !strings.Contains(out, "joined "+clock(joined)+", not heard from yet") {
 		t.Fatalf("recently joined peer:\n%s", out)
 	}
-	if strings.Contains(out, "not answering") || strings.Contains(out, "failing since") {
-		t.Fatalf("recently joined peer says failing:\n%s", out)
-	}
-	// No Joined (the daemon gives it only within node.RecentlyAdmittedFor
-	// of this machine's confirmation): not answering since, and the
-	// transport failing, as before.
-	out = statusWithPeers(t, []localapi.Peer{{Node: far, Name: "far", Addrs: []string{addr}, Transport: fail}})
-	if !strings.Contains(out, "not answering since") || !strings.Contains(out, "failing since") {
+	out = statusWithPeers(t, []localapi.Peer{{Node: far, Name: "far", Addrs: []string{addr}}})
+	if !strings.Contains(out, "not heard from in this run") {
 		t.Fatalf("old joining peer:\n%s", out)
 	}
 }

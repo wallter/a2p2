@@ -91,3 +91,9 @@ a port (D88).
   address as the pulls dial it and reports one they would not as not
   tried, with why; an address a person types for `net check HOST:PORT`
   is dialled as typed.
+
+**No router port mapping (D88).** a2p2 asks no router to forward the
+listening port: a router's answers carry no authentication, and the
+core case (laptops that connect out, a hub that listens) does not need
+it. A machine that must be reached forwards its port by hand and names
+the address in `advertise`, or lives behind a hub or an overlay network.

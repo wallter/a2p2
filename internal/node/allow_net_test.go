@@ -40,18 +40,18 @@ func TestAllowNetworkingGoesBackToOffWhenUnused(t *testing.T) {
 	_, err = a.s.AllowedNet(ctx, "x", Network{State: NetworkOn, Listen: "0.0.0.0:9"})
 	wantRefusal(t, "another port", err, ErrorNotAllowed, whyNetTerms)
 	a.netOn()
-	if _, err := a.s.SetNetwork(ctx, Network{State: NetworkOn, Listen: "0.0.0.0:7423"}, ""); err != nil {
+	if _, err := a.s.SetNetwork(ctx, Network{State: NetworkOn, Listen: "0.0.0.0:7423"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := a.s.StopAllow(ctx, ""); err != nil || netOf(a) != NetworkOn {
 		t.Fatalf("the person's own decision was undone: %v", err)
 	}
-	if _, err := a.s.SetNetwork(ctx, Network{State: NetworkOff}, ""); err != nil {
+	if _, err := a.s.SetNetwork(ctx, Network{State: NetworkOff}); err != nil {
 		t.Fatal(err)
 	}
 	a.surface()
 	a.give(AllowAsk{Room: room})
-	if _, err := a.s.SetNetwork(ctx, Network{State: NetworkOff}, ""); err != nil {
+	if _, err := a.s.SetNetwork(ctx, Network{State: NetworkOff}); err != nil {
 		t.Fatal(err)
 	}
 	_, err = a.s.AllowedNet(ctx, "x", Network{})

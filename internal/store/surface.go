@@ -11,9 +11,8 @@ import (
 
 // RequestNetwork is the kind of a person's decision on networking: Action
 // is the state chosen (off, outbound or on) and Name the address listened
-// on when on; Role holds its words and, with the word proxy, Draft the
-// proxy and its NO_PROXY list as JSON, never credentials (D80). Such a
-// request belongs to no room and is recorded decided.
+// on when on; Role holds its words. Such a request belongs to no room and
+// is recorded decided.
 const RequestNetwork = "network"
 
 // RecordDecision stores q as already decided (approved at q.DecidedAt): a

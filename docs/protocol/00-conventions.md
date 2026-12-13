@@ -9,7 +9,7 @@
 | Key fingerprint | the node id's 32 bytes |
 | Record id, entry id | 64 lowercase hex: the first 32 bytes of SHA-384(domain ‖ `0x00` ‖ signed bytes exactly as received) |
 | Hash | 96 lowercase hex: SHA-384 of the bytes named (bodies, files, manifests, digests, sums, terms, invite secrets) |
-| Domains | ASCII, no terminator: `a2p2 record v3` (14 bytes) for records, `a2p2 entry v3` (13) for entries, `a2p2 node v3` (12) for node ids, `a2p2 tls key v3` (15) for the certificate binding and `a2p2 session v3` (15) for the session proof (peer link, below); `a2p2 link request v3` (20) and `a2p2 link response v3` (21) for the inspectable link (section 11) |
+| Domains | ASCII, no terminator: `a2p2 record v3` (14 bytes) for records, `a2p2 entry v3` (13) for entries, `a2p2 node v3` (12) for node ids, `a2p2 tls key v3` (15) for the certificate binding and `a2p2 session v3` (15) for the session proof (peer link, below) |
 | Signature | 4,723 bytes: composite, below |
 | Room id | `r_` + 32 lowercase hex (random) |
 | Epoch | 16 lowercase hex, not all zeros |
@@ -37,8 +37,7 @@ Headers, entries, bodies and all peer requests and responses use
 combination MLDSA87-ECDSA-P384-SHA512, with the ECDSA half in a fixed
 encoding. To sign message M (the header bytes) under domain D (`a2p2
 record v3`, 14 bytes, or `a2p2 entry v3`, 13 bytes; the peer link's two
-domains below are 15 bytes each; the inspectable link's are in section
-11):
+domains below are 15 bytes each):
 
 1. M' = `CompositeAlgorithmSignatures2025` (32 ASCII bytes) ‖
    `COMPSIG-MLDSA87-ECDSA-P384-SHA512` (33 ASCII bytes) ‖ one byte, the
@@ -134,12 +133,6 @@ heard from a third party; one that has failed for 24 hours and at least 5
 attempts is dropped. Dials to addresses that have never completed a pinned
 handshake share one budget for the daemon (2 a second, burst 8), and each
 peer has a share of it (one every 2 s, burst 4).
-
-A link URL (5.1) in a peer's `addrs` or in `peers` is held (at most 2 per
-node, in memory) and never dialled: it is shown, and a person adopts it
-with `link_peers`. A machine puts its own `link_advertise` URL in its
-`addrs` while networking is on, within the 8; the rule below is for
-host:port addresses.
 
 An address in a peer's `addrs` or in `peers` is kept and dialled only if
 it is `host:port` as in a token, with a port of 1024 or more or 443, and

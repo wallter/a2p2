@@ -131,7 +131,6 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		}
 		return out, err
 	})
-	relayRoutes(mux, s)
 	allowRoutes(mux, s)
 	handle(mux, "ack", func(ctx context.Context, r AckReq) (AckResp, error) {
 		h, err := s.Ack(ctx, r.Agent, r.ID, "")
@@ -201,7 +200,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		return InviteResp{Token: inv.Token, Expires: Time(inv.Expires), Room: inv.Room, Made: made}, err
 	})
 	handle(mux, "room/join", func(ctx context.Context, r JoinReq) (PreviewResp, error) {
-		p, err := s.JoinPreview(ctx, r.Token, r.Links)
+		p, err := s.JoinPreview(ctx, r.Token)
 		var ref *node.JoinRefused
 		if errors.As(err, &ref) {
 			code := node.ErrorInvalid
@@ -217,7 +216,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		if err != nil {
 			return AcceptResp{}, err
 		}
-		o, err := s.JoinAccept(ctx, r.Token, r.Preview, wait, r.Links)
+		o, err := s.JoinAccept(ctx, r.Token, r.Preview, wait)
 		var ref *node.JoinRefused
 		if errors.As(err, &ref) {
 			return AcceptResp{State: node.JoinStateRefused, Reason: ref.Code}, nil
@@ -268,7 +267,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			out.Rooms = append(out.Rooms, RoomCount{Room: c.Room, Label: c.Label, Count: c.Count})
 		}
 		for _, f := range u.First {
-			out.First = append(out.First, FirstLine{ID: f.ID, Room: f.Room, From: f.From, ChangedBy: f.ChangedBy, Edited: f.Edited, FromThisMachine: f.Here, RelayedBy: f.Relay, IDShared: f.IDShared, IDsFull: f.IDsFull, Line: f.Line})
+			out.First = append(out.First, FirstLine{ID: f.ID, Room: f.Room, From: f.From, ChangedBy: f.ChangedBy, Edited: f.Edited, FromThisMachine: f.Here, IDShared: f.IDShared, IDsFull: f.IDsFull, Line: f.Line})
 		}
 		return out, err
 	})
@@ -284,8 +283,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	// does not prove that a person made it, since any program running as
 	// this user can call this socket.
 	handle(mux, "net", func(ctx context.Context, r NetReq) (NetResp, error) {
-		n, err := s.SetNetwork(ctx, node.Network{State: r.State, Listen: r.Listen, Proxy: r.Proxy,
-			NoProxy: r.NoProxy, Link: r.Link || r.LinkOnly, LinkOnly: r.LinkOnly}, r.ProxyCredentials)
+		n, err := s.SetNetwork(ctx, node.Network{State: r.State, Listen: r.Listen})
 		return NetResp{Network: NetworkOf(n)}, err
 	})
 	// net/check tries every member's addresses now and asks those reached

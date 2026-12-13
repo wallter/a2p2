@@ -141,32 +141,6 @@ func TestAllowStoppedUnusedClosesThePortAgain(t *testing.T) {
 	}
 }
 
-// A configured link listener is another address than the one the person
-// was shown: networking turned on under a permission does not serve it.
-// The person's own net on does.
-func TestAllowNetworkingServesNoLinkListener(t *testing.T) {
-	log, addr := captureLog(t), freeAddr(t)
-	m := newMachineWith(t, "a", func(home string) {
-		if err := SaveConfig(home, Config{Name: "a", UI: "127.0.0.1:0", LinkListen: addr}); err != nil {
-			t.Fatal(err)
-		}
-	})
-	call[localapi.Room](m, "room/create", localapi.RoomReq{Room: "gpu"})
-	m.allow(localapi.AllowReq{Room: "gpu"})
-	m.allowedNet(node.NetworkOn)
-	if _, err := linkHello(t, addr, m.node); err == nil {
-		t.Fatal("the link listener runs under a permission")
-	}
-	if !strings.Contains(log.String(), "link listener not started: networking was turned on under a setup permission") {
-		t.Fatal("the log does not say why")
-	}
-	m.decide(localapi.NetReq{State: node.NetworkOn, Listen: m.ln.ln.Addr().String()})
-	eventually(t, "the link listener", func() bool {
-		_, err := linkHello(t, addr, m.node)
-		return err == nil
-	})
-}
-
 // A daemon started long after the end of an unused permission does not
 // open, not even for a moment, the port that permission had opened.
 func TestAllowStartAfterTheEndOpensNoPort(t *testing.T) {

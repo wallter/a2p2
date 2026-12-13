@@ -60,9 +60,7 @@ reads as another machine's id (compared as drawn; a machine with no name
 is drawn as its id), is shown as `<name>#<machine>`. Writer and local
 agent ids are never cut and use the full key when it is shared, as do
 the machines `inbox` with `fetch` names. A harness named `human` (any case) is
-refused: `a2p2 mcp` never registers as the person. So is a harness
-named `relay` (any case): it is only for a label the person reserved as
-their relay (D95).
+refused: `a2p2 mcp` never registers as the person.
 Results are compact JSON. An inbox message is `{"id","kind"?,"edited"?,"room_label","from","changed_by"?,"changed_by_person"?,"from_this_machine","person"?,"id_shared"?,"author_removed"?,"to"?,"parent"?,"thread"?,"parent_state"?,"re"?,"late"?,"created","text"?,"choices"?}`:
 `kind` is left out for `message`, `to` for everyone, `thread` when it equals
 `parent`, `parent_state` when `here`; `id`, `parent` and `thread` are the
@@ -76,13 +74,8 @@ out: whether the author is this machine, by its full key. `person`
 appears when the author's label is `human` in any case: `yours: the
 person on this machine` only for `human` written here, `another
 machine's person, not yours` for one written elsewhere, `not yours: a
-look-alike label on this machine` otherwise. It also appears, as `yours,
-relayed by <label>`, when the author is a relay label the person reserved
-on this machine (`a2p2 relay add`, D95), by the full key: the record
-whose text is shown was stored, when this machine wrote it, with its
-label reserved and its agent registered as `relay`. That is the person's
-answer relayed, from the local API's `relayed_by`. The mark belongs to
-the writer of the text shown: when the relay replaced another agent's
+look-alike label on this machine` otherwise. The mark belongs to the
+writer of the text shown: when an agent replaced another agent's
 message, `changed_by_person` carries it and `person` does not. Messages of inbox, thread,
 recent, skipped and peek all carry these fields. `edited` (left out when
 false): the text is its author's replacement (D62).

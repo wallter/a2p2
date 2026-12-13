@@ -123,7 +123,6 @@ const (
 	whyNotCaughtUp  = "this computer has not caught up with the room's log"
 	whyAdmin        = "the invite is from a computer it does not name: "
 	whyJoining      = "a join under it is in progress"
-	whyLink         = "the invite carries an https:// link address"
 	whyRejoin       = "this computer is a member of the room already"
 	whyNotDescribed = "the request is not the one the invite raised"
 )
@@ -235,15 +234,13 @@ func mayApprove(f store.AllowanceFacts, room roomFacts) error {
 
 // mayDial: an invite from admin, the machine its token names, may be
 // opened: checked before anything is dialled.
-func mayDial(f store.AllowanceFacts, admin string, links int) error {
+func mayDial(f store.AllowanceFacts, admin string) error {
 	if err := mayUse(f, store.AllowJoin); err != nil {
 		return err
 	}
 	switch {
 	case !slices.Contains(f.Allowance.Machines, admin):
 		return uncovered(whyAdmin + admin)
-	case links > 0:
-		return uncovered(whyLink)
 	case f.Joining:
 		return uncovered(whyJoining)
 	}
@@ -270,8 +267,8 @@ func joinedAs(jn store.Join, role string, history bool) string {
 }
 
 // mayJoin: the previewed room may be accepted.
-func mayJoin(f store.AllowanceFacts, p Preview, links int) error {
-	if err := mayDial(f, p.Admin, links); err != nil {
+func mayJoin(f store.AllowanceFacts, p Preview) error {
+	if err := mayDial(f, p.Admin); err != nil {
 		return err
 	}
 	switch {

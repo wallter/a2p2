@@ -14,6 +14,9 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
+// alertTime is how network alerts write a time.
+func alertTime(t time.Time) string { return t.UTC().Format("2006-01-02 15:04 UTC") }
+
 // offerText says what a would allow. net is the networking decided now.
 func offerText(a store.Allowance, label string, net Network) string {
 	var b strings.Builder

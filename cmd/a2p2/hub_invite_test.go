@@ -70,7 +70,7 @@ func TestDoctorOnAnOutboundOnlyMachineSaysWhereToInviteFrom(t *testing.T) {
 	}
 	c.cl = d.cl
 	var buf bytes.Buffer
-	o := harness.Options{HomeDir: t.TempDir(), StateDir: t.TempDir(), Binary: "/opt/a2p2", OS: "linux",
+	o := harness.Options{HomeDir: t.TempDir(), StateDir: t.TempDir(), Binary: "/opt/a2p2",
 		LookPath: func(string) (string, error) { return "", errors.New("not on PATH") }}
 	_ = runDoctor(c, &buf, o)
 	if !strings.Contains(buf.String(), "invite and approve joins from an admin that listens") {

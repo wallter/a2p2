@@ -117,42 +117,40 @@ func status(c *cmd) error {
 		}
 		if len(st.Peers) > 0 {
 			fmt.Println("other machines")
-			dialsIn := map[string]string{} // when a machine last connected to this one
-			for _, in := range st.Reach.ConnectedIn {
-				dialsIn[in.Node] = inAgo(in.AgoS)
-			}
 			for _, p := range st.Peers {
-				noAddr := len(p.Addrs) == 0 && len(p.Links) == 0
 				heard := "not heard from in this run"
 				if p.LastHeard != "" {
 					heard = "last heard " + clock(p.LastHeard)
 				}
 				// A machine this machine has not heard from since it
-				// joined: it joined, and has not been heard from yet;
-				// its transport says nothing of failing (D109).
-				joined := p.LastHeard == "" && p.Joined != ""
-				switch {
-				case p.WaitsConfirm:
+				// joined: it joined, and has not been heard from yet
+				// (D109).
+				if p.LastHeard == "" && p.Joined != "" {
+					heard = "joined " + clock(p.Joined) + ", not heard from yet"
+				}
+				if quietSince(p.LastHeard) {
+					// the plain net check tries members' addresses under
+					// the rules for them (D71)
+					heard = "not answering since " + clock(p.LastHeard) + "; a2p2 net check tries it now"
+				}
+				if p.WaitsConfirm {
 					// Its join waits for this machine's person: what
 					// they are to do, beside the machine.
 					heard = "waits for your a2p2 confirm"
-				case joined:
-					heard = "joined " + clock(p.Joined) + ", not heard from yet"
-				case peerNotAnswering(p.Transport, p.LastHeard, noAddr, dialsIn[p.Node]):
-					// the plain net check: it tries members' addresses under
-					// the rules for them (D71); one a member gave is not
-					// handed to the form that takes any address
-					heard = "not answering since " + clock(notAnsweringSince(p.Transport, p.LastHeard)) +
-						"; a2p2 net check tries it now"
 				}
 				fmt.Printf("  %-16s %s  %s  %s\n", node.EscapeDisplay(p.Name), short(p.Node), escapeAll(p.Addrs, ","), heard)
 				if h := heldText(p.Held); h != "" {
 					fmt.Println("    " + h)
 				}
-				for _, l := range peerLinkLines(p.Transport, p.Links, p.Offered, noAddr, dialsIn[p.Node], joined) {
-					fmt.Println("    " + l)
-				}
 			}
 		}
 	})
+}
+
+// quietSince says whether a machine last heard at lastHeard (RFC 3339) has
+// been quiet for longer than node.QuietAfter: an hour without a word from a
+// member that is up means asleep, offline or unreachable.
+func quietSince(lastHeard string) bool {
+	at, err := time.Parse(time.RFC3339, lastHeard)
+	return err == nil && time.Since(at) > node.QuietAfter
 }

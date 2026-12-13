@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -398,13 +397,11 @@ func replaceFile(path string, b []byte, check func(path string) error) error {
 		tmp.Close()
 		return err
 	}
-	// Windows has no permission bits to keep (File.Chmod fails there); the
-	// new file takes its directory's access control list.
-	if runtime.GOOS != "windows" {
-		if err := tmp.Chmod(mode); err != nil {
-			tmp.Close()
-			return err
-		}
+	// The file takes the mode of the one it replaces (or 0600 for a new
+	// one); a directory's own access control list covers what it holds.
+	if err := tmp.Chmod(mode); err != nil {
+		tmp.Close()
+		return err
 	}
 	if err := tmp.Close(); err != nil {
 		return err

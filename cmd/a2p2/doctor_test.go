@@ -31,7 +31,7 @@ func doctorOutput(t *testing.T, mode os.FileMode, onPath ...string) (string, err
 	}
 	c := newCmd(context.Background(), "doctor")
 	c.home = home
-	o := harness.Options{HomeDir: t.TempDir(), StateDir: t.TempDir(), Binary: "/opt/a2p2", OS: "linux",
+	o := harness.Options{HomeDir: t.TempDir(), StateDir: t.TempDir(), Binary: "/opt/a2p2",
 		LookPath: func(f string) (string, error) {
 			for _, n := range onPath {
 				if n == f {

@@ -44,14 +44,10 @@ type (
 		// FromThisMachine: the author is this machine, by its full key.
 		// IDShared: the author's or an addressee's short id is another
 		// known machine's too, so from and to name it in full.
-		FromThisMachine bool `json:"from_this_machine"`
-		// RelayedBy: the record whose text is shown was written here by
-		// this relay label, reserved and registered as relay when it was
-		// stored: the person's answer relayed (D95).
-		RelayedBy     string   `json:"relayed_by,omitempty"`
-		IDShared      bool     `json:"id_shared,omitempty"`
-		AuthorRemoved bool     `json:"author_removed,omitempty"`
-		To            []string `json:"to,omitempty"`
+		FromThisMachine bool     `json:"from_this_machine"`
+		IDShared        bool     `json:"id_shared,omitempty"`
+		AuthorRemoved   bool     `json:"author_removed,omitempty"`
+		To              []string `json:"to,omitempty"`
 		// AskHandled: the post asked for handled reports.
 		AskHandled  bool   `json:"ask_handled,omitempty"`
 		Parent      string `json:"parent,omitempty"`

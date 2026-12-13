@@ -85,11 +85,8 @@ func (x *Exchange) prepare(ctx context.Context, room, peer string, gen int64, ch
 				q.Seen = s.server
 			}
 			q.Addrs = x.addrs
-			if room := MaxAddrs - len(x.links); len(q.Addrs) > room {
-				q.Addrs = q.Addrs[:room]
-			}
-			if len(x.links) > 0 {
-				q.Addrs = append(slices.Clone(q.Addrs), x.links...)
+			if len(q.Addrs) > MaxAddrs {
+				q.Addrs = q.Addrs[:MaxAddrs]
 			}
 			q.Peers = x.wantPeers(rl, peer, p.at)
 		} else {

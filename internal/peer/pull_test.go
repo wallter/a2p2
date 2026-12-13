@@ -178,11 +178,11 @@ func group(t *testing.T, admin *pm, others ...*pm) string {
 		}
 		j := node.NewJoiner(o.r, memJoin{js: js, server: admin.node(), from: o.id.Key.Public()},
 			node.JoinerOpts{Name: o.name, Sleep: noSleep})
-		pv, err := j.JoinPreview(bg, inv.Token, false)
+		pv, err := j.JoinPreview(bg, inv.Token)
 		if err != nil {
 			t.Fatalf("%s previews: %v", o.name, err)
 		}
-		if out, err := j.JoinAccept(bg, inv.Token, pv.ID, 0, false); err != nil || out.State != node.JoinStateAccepted {
+		if out, err := j.JoinAccept(bg, inv.Token, pv.ID, 0); err != nil || out.State != node.JoinStateAccepted {
 			t.Fatalf("%s accepts: %+v %v", o.name, out, err)
 		}
 		qs, err := admin.r.Requests(bg)

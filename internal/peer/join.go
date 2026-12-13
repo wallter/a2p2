@@ -224,9 +224,6 @@ type JoinClient struct {
 	// Usable, if set, says whether an address is worth dialling from here
 	// (PullClient.Usable); set before use.
 	Usable func(addr string) bool
-	// Proxy, if set, carries the dials it applies to through an HTTP proxy
-	// a person named; nothing else sets it. Set before use.
-	Proxy *ProxyDialer
 }
 
 var _ node.JoinTransport = (*JoinClient)(nil)
@@ -274,13 +271,7 @@ func (c *JoinClient) post(ctx context.Context, path string, addrs []string, chec
 			// The handshake, then the session proof: the admin's machine
 			// proves its identity before the request is written.
 			DialTLSContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-				var raw net.Conn
-				var err error
-				if c.Proxy.Applies(addr) {
-					raw, err = c.Proxy.DialContext(ctx, addr)
-				} else {
-					raw, err = dialer.DialContext(ctx, network, addr)
-				}
+				raw, err := dialer.DialContext(ctx, network, addr)
 				if err != nil {
 					return nil, err
 				}
@@ -294,7 +285,6 @@ func (c *JoinClient) post(ctx context.Context, path string, addrs []string, chec
 			},
 			ResponseHeaderTimeout: requestTimeout,
 			DisableKeepAlives:     true,
-			Proxy:                 nil,
 		}
 		hc := &http.Client{Transport: tr, CheckRedirect: func(*http.Request, []*http.Request) error {
 			return errors.New("peer: redirects are not followed")

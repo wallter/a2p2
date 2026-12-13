@@ -14,7 +14,6 @@ import (
 	"crypto/sha512"
 	"encoding/hex"
 	"errors"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -49,10 +48,6 @@ type SurfaceOpts struct {
 	Joiner *Joiner         // nil: joining is unavailable
 	Book   *AddrBook       // where peers' addresses are learned; nil: none
 	Addrs  func() []string // where joiners and peers reach this machine; empty: no listener
-	// Links are this machine's own link URLs (config.json link_advertise,
-	// only while networking is on): they go into the invites it makes
-	// (core.TokenMaxLinks at most). Pulls carry them through ExchangeOpts.
-	Links []string
 	// Network is the networking state this run applies (zero: off).
 	Network Network
 	// NetworkFault, if set, says why networking on does not listen (the
@@ -73,18 +68,6 @@ type SurfaceOpts struct {
 	Resolve Resolver
 	// NotAdvertised is the configured addresses left out, each with why.
 	NotAdvertised []string
-	// SaveProxyCredentials, if set, keeps a networking decision's proxy
-	// credentials outside the decision (the daemon's proxy-credentials
-	// file, mode 0600), with the id of the decision they belong to, so
-	// that a decision never runs with another's; "" removes them. Nil:
-	// credentials are refused.
-	SaveProxyCredentials func(decision, creds string) error
-	// ProxyAuth: this run's proxy has credentials (status says so, never
-	// what they are).
-	ProxyAuth bool
-	// Transports, if set, is each peer's transport and reachability (the
-	// daemon's peer.Chooser), for status, net check and network alerts.
-	Transports TransportView
 }
 
 // MaybeRemovedAfter is how long every other member of a room must have
@@ -113,11 +96,6 @@ type Surface struct {
 	reach   *Reacher
 	resolve Resolver
 	notAdv  []string
-	links   []string // this machine's link URLs, for its invites
-	// saveCreds, proxyAuth and transports: SurfaceOpts'.
-	saveCreds  func(decision, creds string) error
-	proxyAuth  bool
-	transports TransportView
 	// waiting, if set (tests), is called each time Inbox starts to wait:
 	// a readiness barrier.
 	waiting func()
@@ -139,8 +117,7 @@ type Surface struct {
 func OpenSurface(ctx context.Context, m *Machine, r *Rooms, o SurfaceOpts) (*Surface, error) {
 	s := &Surface{m: m, r: r, j: o.Joiner, book: o.Book, name: o.Name, addrs: o.Addrs, local: localRoomID(m.ID),
 		net: o.Network, fault: o.NetworkFault, onNet: o.OnNetwork, notMb: o.NotMember,
-		probe: o.Probe, reach: o.Reach, resolve: o.Resolve, notAdv: o.NotAdvertised, links: ownLinks(o.Links),
-		saveCreds: o.SaveProxyCredentials, proxyAuth: o.ProxyAuth, transports: o.Transports}
+		probe: o.Probe, reach: o.Reach, resolve: o.Resolve, notAdv: o.NotAdvertised}
 	if s.fault == nil {
 		s.fault = func() string { return "" }
 	}
@@ -213,16 +190,4 @@ func (s *Surface) label(agent string) (string, error) {
 		return "", userErr("%q is not an agent on this machine", agent)
 	}
 	return l, nil
-}
-
-// ownLinks keeps the valid link URLs of a machine's own advertisement, at
-// most core.TokenMaxLinks, without repeats.
-func ownLinks(in []string) []string {
-	var out []string
-	for _, u := range in {
-		if core.ValidLinkURL(u) && !slices.Contains(out, u) && len(out) < core.TokenMaxLinks {
-			out = append(out, u)
-		}
-	}
-	return out
 }
