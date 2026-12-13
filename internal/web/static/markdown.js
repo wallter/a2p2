@@ -60,7 +60,7 @@ function mdUrlEnd(s, from, ctx) {
   }
   return -1;
 }
-const mdCloses = (l, n) => { const t = l.trimEnd(); return t.length >= n && /^`+$/.test(t); };
+const mdCloses = (l, n) => { const t = l.trim(); return t.length >= n && /^`+$/.test(t); };
 // mdSpan reads the mark at s[i] and returns {nodes, end}, or null: typed.
 function mdSpan(s, i, ctx, depth) {
   const c = s[i];

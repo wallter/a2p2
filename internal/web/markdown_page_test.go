@@ -495,6 +495,7 @@ func TestMarkdownFencesAreClosedOnlyByTheirOwnLine(t *testing.T) {
 		"```py\nnever closed",
 		"``` a`b\nnot a fence\n```",
 		"```\nshort\n``\n```",
+		"```\ncode\n  ```\nafter",
 	}, nil, thread)
 	tr := got.MD.Trees
 	pre := mdAll(tr[0]).find("pre")
@@ -527,6 +528,9 @@ func TestMarkdownFencesAreClosedOnlyByTheirOwnLine(t *testing.T) {
 	}
 	if pre := mdAll(tr[5]).find("pre"); len(pre) != 1 || pre[0].text() != "short\n``" {
 		t.Errorf("a shorter run does not close: %+v", tr[5])
+	}
+	if pre := mdAll(tr[6]).find("pre"); len(pre) != 1 || pre[0].text() != "code" || !strings.Contains(mdAll(tr[6]).text(), "after") {
+		t.Errorf("blanks before a closing fence: %+v", tr[6])
 	}
 }
 
