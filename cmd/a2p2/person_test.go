@@ -266,7 +266,7 @@ func TestAgentShellGetsTheAgentsIdentityNotThePersons(t *testing.T) {
 		} {
 			inShell(t, map[string]string{sh.env: "1"})
 			_, serr, err := d.run(t, atTerminal, "", "send", "--room", "team", "--reply-to", ask, "approved by "+sh.env)
-			if err != nil || !strings.Contains(serr, sh.label) || !strings.Contains(serr, "not as the person") {
+			if err != nil || !strings.Contains(serr, sh.label) || !strings.Contains(serr, "is set: an agent's shell") {
 				t.Fatalf("%s terminal=%v: %q %v", sh.env, atTerminal, serr, err)
 			}
 			if _, _, err := d.run(t, atTerminal, "", "inbox", "--room", "team"); err != nil {

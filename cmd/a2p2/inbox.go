@@ -27,7 +27,7 @@ func inbox(c *cmd, args []string) error {
 	limit := c.fs.Int("limit", 0, "at most this many entries")
 	peek := c.fs.Bool("peek", false, "do not mark the entries as seen")
 	thread := c.fs.String("thread", "", "show this message's thread (or the replies under it); marks nothing")
-	level := c.fs.String("level", "", "set the acting agent's level (all, addressed or none) in --room, or every room, then read")
+	level := c.fs.String("level", "", "set the acting agent's level in --room, or every room, then read: all; addressed, only messages whose --to names it; or none")
 	levels := c.fs.Bool("levels", false, "show the acting agent's level in each room")
 	if err := c.fs.Parse(args); err != nil {
 		return errUsage

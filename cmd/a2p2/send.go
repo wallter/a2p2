@@ -25,7 +25,7 @@ func send(c *cmd, args []string) error {
 	c.fs.Var(&to, "to", "agent ID such as human@1a2b3c4d, or everyone (repeatable)")
 	c.fs.Var(&choices, "choice", "an answer the reader may pick, which makes the message a question (repeatable, at most 8)")
 	c.fs.Var(&files, "file", "attach this file (repeatable, at most 8); with --replaces, sha384:HEX keeps a file")
-	if err := c.fs.Parse(args); err != nil {
+	if err := c.fs.Parse(knownFlagsFirst(c.fs, args)); err != nil {
 		return errUsage
 	}
 	for i, p := range files {
@@ -105,9 +105,9 @@ func notRegisteredLine(ids []string) string {
 		who += fmt.Sprintf(" and %d more", len(ids)-3)
 	}
 	if len(ids) == 1 {
-		return "held for " + who + " until it registers on this machine, then unread for it" + heldWindow
+		return "held for " + who + " until it first uses a2p2 on this machine (its whoami tool, or a2p2 inbox --as LABEL), then unread for it" + heldWindow
 	}
-	return "held for " + who + " until each registers on this machine, then unread for each" + heldWindow
+	return "held for " + who + " until each first uses a2p2 on this machine (its whoami tool, or a2p2 inbox --as LABEL), then unread for each" + heldWindow
 }
 
 // heldWindow is the limit of D73 the held line states: only the newest

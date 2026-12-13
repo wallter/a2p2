@@ -28,6 +28,13 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   - Refusals away from a terminal name the exact command line to run
     there, never a way around it, and never repeat an invite.
   - `a2p2 stop` says on stderr that the next command starts it again.
+  - From a second round of trials: `send` reads its own flags after the
+    text too (`send hello --to bob`); other words that start with a dash
+    stay text. `a2p2 net on` exits 1 when the machine could not listen as
+    decided, such as on a port another program holds. `a2p2 start` says
+    any command starts the daemon. The agent-shell notice is one short
+    line; the held-for line says how an agent registers; `--level
+    addressed` says it means messages whose `--to` names the agent.
   - `a2p2 net check HOST:PORT` exits 1 when the address did not answer as
     an a2p2 machine.
   - `a2p2 join` takes a paste that lost the `a2p2:` head when the rest

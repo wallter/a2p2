@@ -401,6 +401,20 @@ func cliError(err *localapi.Error) error {
 // --json". It asks fs which flags take a value, so "--wait 5" stays
 // together wherever it appears. Everything after "--" is positional.
 func permute(fs *flag.FlagSet, args []string) []string {
+	return reorder(fs, args, false)
+}
+
+// knownFlagsFirst is permute for a command whose words are text (send):
+// only the flags fs defines move before the text, with their values, so
+// "send hello --to bob" is read as meant; any other word starting with a
+// dash stays text once the text has begun (before it, Parse refuses an
+// unknown flag). After "--" every word is text.
+func knownFlagsFirst(fs *flag.FlagSet, args []string) []string {
+	return reorder(fs, args, true)
+}
+
+// reorder moves flags before the other words; known: only those fs defines.
+func reorder(fs *flag.FlagSet, args []string, known bool) []string {
 	var flags, pos []string
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -412,12 +426,16 @@ func permute(fs *flag.FlagSet, args []string) []string {
 			pos = append(pos, a)
 			continue
 		}
-		flags = append(flags, a)
-		name := strings.TrimLeft(a, "-")
-		if strings.Contains(name, "=") {
+		name, _, _ := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		f := fs.Lookup(name)
+		if f == nil && known && len(pos) > 0 {
+			pos = append(pos, a)
 			continue
 		}
-		f := fs.Lookup(name)
+		flags = append(flags, a)
+		if strings.Contains(a, "=") {
+			continue
+		}
 		if f == nil {
 			continue // Parse reports it
 		}

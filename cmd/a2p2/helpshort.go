@@ -72,6 +72,7 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   Read unread messages. Use --peek or --thread to leave seen status unchanged.
   a2p2 inbox --level all|addressed|none [--room R] --as LABEL
                                   Set how closely an agent follows a room, then read at that level
+                                  (addressed: only messages whose --to names the agent).
                                   (--levels only shows the levels).
   a2p2 history [TEXT] [--room R] [-n 50] [--before ID] [--skipped --as LABEL]
                                   --skipped lists what that agent's level kept out of its inbox.

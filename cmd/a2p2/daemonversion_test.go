@@ -97,14 +97,14 @@ func TestStatusAndDoctorSayWhenTheDaemonIsAnotherVersionThanTheBinary(t *testing
 // (D73), never that it was not delivered.
 func TestSendSaysAMessageToAnUnregisteredLabelIsHeldForIt(t *testing.T) {
 	one := notRegisteredLine([]string{"a@1"})
-	if one != "held for a@1 until it registers on this machine, then unread for it (while among this machine's newest 10000 messages)" {
+	if one != "held for a@1 until it first uses a2p2 on this machine (its whoami tool, or a2p2 inbox --as LABEL), then unread for it (while among this machine's newest 10000 messages)" {
 		t.Fatalf("one: %q", one)
 	}
-	if got := notRegisteredLine([]string{"a@1", "b@1", "c@1"}); got != "held for a@1, b@1, c@1 until each registers on this machine, then unread for each"+heldWindow {
+	if got := notRegisteredLine([]string{"a@1", "b@1", "c@1"}); got != "held for a@1, b@1, c@1 until each first uses a2p2 on this machine (its whoami tool, or a2p2 inbox --as LABEL), then unread for each"+heldWindow {
 		t.Fatalf("three: %q", got)
 	}
 	five := notRegisteredLine([]string{"a@1", "b@1", "c@1", "d@1", "e@1"})
-	if !strings.HasPrefix(five, "held for a@1, b@1, c@1 and 2 more until each registers") || strings.Contains(five, "d@1") {
+	if !strings.HasPrefix(five, "held for a@1, b@1, c@1 and 2 more until each first uses a2p2") || strings.Contains(five, "d@1") {
 		t.Fatalf("five: %q", five)
 	}
 	if notRegisteredLine(nil) != "" {

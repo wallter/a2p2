@@ -194,8 +194,7 @@ func (c *cmd) who(command string, writes bool) (string, error) {
 		// Always said: the agent's MCP tools may use another label (set
 		// with --name or A2P2_NAME in the harness's settings, which this
 		// shell does not show), and then this is another mailbox.
-		fmt.Fprintf(os.Stderr, "acting as %s, not as the person: this shell belongs to an agent (%s is set). "+
-			"If this agent's a2p2 tools use another label, pass --as with that label.\n", node.EscapeDisplay(a.ID), shell)
+		fmt.Fprintf(os.Stderr, "acting as %s (%s is set: an agent's shell; --as LABEL to act as another)\n", node.EscapeDisplay(a.ID), shell)
 	}
 	return a.ID, nil
 }

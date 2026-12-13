@@ -190,7 +190,18 @@ func netApplied(c *cmd, cl *localapi.Client, res localapi.NetResp) error {
 		return status(c)
 	}
 	printNetwork(os.Stdout, st) // the decision's result, not the whole status
-	return nil
+	return notApplied(st.Network)
+}
+
+// notApplied is the error of a decision the daemon could not carry out,
+// such as listening on a port another program holds; nil when it runs as
+// decided or is still being applied.
+func notApplied(n localapi.Network) error {
+	if n.Applied == "" || n.Reason == "being applied" {
+		return nil
+	}
+	return fmt.Errorf("the decision is recorded, but this machine is %s: %s. If another program uses that port, choose another: a2p2 net on HOST:PORT",
+		n.Applied, node.EscapeDisplay(n.Reason))
 }
 
 // heldText says, for status and doctor, how many of a machine's addresses

@@ -60,10 +60,18 @@ var mcpToolCommands = map[string]string{
 	"reply":     "to reply to a message, run a2p2 send --reply-to ID TEXT",
 }
 
+// noSuchCommands answer a command people guess that a2p2 has no need of.
+var noSuchCommands = map[string]string{
+	"start": "any a2p2 command starts the daemon, such as a2p2 status",
+}
+
 // unknownCommand is the refusal of a command a2p2 does not have.
 func unknownCommand(name string) error {
 	if hint, ok := mcpToolCommands[name]; ok {
 		return usagef("unknown command %q: that is an MCP tool; on the command line, %s", name, hint)
+	}
+	if hint, ok := noSuchCommands[name]; ok {
+		return usagef("unknown command %q: %s", name, hint)
 	}
 	return usagef("unknown command %q; run a2p2 help", name)
 }
