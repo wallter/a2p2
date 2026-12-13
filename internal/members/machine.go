@@ -319,7 +319,7 @@ func (m *Machine) settle() bool {
 	released := false
 	for _, pair := range m.open {
 		a := m.refusedOrSet(pair[0])
-		if !notAdminFork(st, pair) && !m.removedSince(st, a.Author, pair) {
+		if !notAdminFork(st, pair) && !removedSince(st, a.Author, pair) {
 			still = append(still, pair)
 			continue
 		}
@@ -375,49 +375,19 @@ func notAdminFork(st State, pair [2]string) bool {
 }
 
 // removedSince reports whether a removal of k that took effect ended the
-// admin period the fork pair was signed in: a removal of k applied in st
-// that neither entry of the pair had seen. A re-admission and promotion
-// of k later, even in the same batch, does not reopen it; a fork k signs
-// after a removal it had seen (a new period) waits for a later removal.
-func (m *Machine) removedSince(st State, k string, pair [2]string) bool {
-	if k == "" || st.removedBy[k] == "" {
-		return false
-	}
-	seen := m.ancestors(pair[0], pair[1])
-	for _, src := range []map[string]entry{m.set, m.refused, m.held} {
-		for id, e := range src {
-			if e.Kind == kRemove && e.Target == k && st.Effects[id].Applied && !seen[id] {
-				return true
-			}
+// admin period the fork pair was signed in: neither entry of the pair had
+// seen it complete (State.unseen, by the resolver's own quorum rule). So a
+// re-admission arriving with the removal does not keep the fork open, a
+// fork that supplies the removal's last vote is settled by it, and a fork
+// k signs after a removal it had seen waits for a later one, whatever
+// extra votes for the earlier one arrive.
+func removedSince(st State, k string, pair [2]string) bool {
+	for _, set := range st.unseen[k] {
+		if set[pair[0]] && set[pair[1]] {
+			return true
 		}
 	}
 	return false
-}
-
-// ancestors is every entry the given entries had seen, by their parents,
-// as far as this machine knows them.
-func (m *Machine) ancestors(ids ...string) map[string]bool {
-	seen := map[string]bool{}
-	stack := []string{}
-	for _, id := range ids {
-		if e, ok := m.known(id); ok {
-			stack = append(stack, e.Parents...)
-		}
-	}
-	for len(stack) > 0 {
-		id := stack[len(stack)-1]
-		stack = stack[:len(stack)-1]
-		if seen[id] {
-			continue
-		}
-		seen[id] = true
-		if e, ok := m.known(id); ok {
-			stack = append(stack, e.Parents...)
-		} else if e, ok := m.held[id]; ok {
-			stack = append(stack, e.Parents...)
-		}
-	}
-	return seen
 }
 
 // Evidence returns the fork evidence the machine holds: pairs of entries

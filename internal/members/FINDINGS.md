@@ -54,7 +54,9 @@ project's working notes, not in this repository).
     keeps and passes on both as evidence. Once the forking key has been
     removed as an admin, a machine accepts both branches and rule 9 decides.
     The removal is one that took effect and that neither fork entry had
-    seen, so a re-admission and re-promotion arriving in the same batch
+    seen complete, as the resolver counts a quorum (the fork is the key's
+    own vote, so a fork that completes a pending removal is settled by
+    it, and late votes for an earlier removal settle nothing), so a re-admission and re-promotion arriving in the same batch
     does not keep the fork open
     (`TestForkSettledWhenRemovedAsAdminThoughRePromotedInOneBatch`), and a
     fork the key signs after a removal it had seen waits for a later one

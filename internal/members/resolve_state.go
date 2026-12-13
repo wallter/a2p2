@@ -322,6 +322,18 @@ func (g *graph) resolve(in bitset, top bool) (*pstate, *State) {
 		if k := ps.removedBy[x]; k != "" {
 			st.removedBy[s] = k
 		}
+		for _, ev := range removals[x] {
+			set := map[string]bool{}
+			for _, i := range g.byAuthor[x] {
+				if !g.seesEvent(i, ev) {
+					set[g.e[i].ID] = true
+				}
+			}
+			if st.unseen == nil {
+				st.unseen = map[string][]map[string]bool{}
+			}
+			st.unseen[s] = append(st.unseen[s], set)
+		}
 	}
 	st.Members = sortedKeys(st.members)
 	st.Admins = sortedKeys(st.admins)

@@ -136,6 +136,9 @@ func (sh *shim) send(ctx context.Context, in sendIn) (string, error) {
 	// the id the message keeps (a replace keeps the original's), which
 	// later reply, ack and thread name
 	out.ID = node.ShortID(cmp.Or(m.Message, m.ID))
+	if r := in.Replaces; len(r) > len(out.ID) && m.Message != "" && strings.HasPrefix(m.Message, r) {
+		out.ID = r // a longer id the replace needed (a shared short id) stays usable
+	}
 	if addressesThisPerson(m.To, self) {
 		// A send with reply_to is a reply (the send tool offers no
 		// choices), so it waits under "For you", not "Needs you".

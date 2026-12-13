@@ -63,6 +63,12 @@ type State struct {
 	// authors had seen the same removals of it, so an old vote cannot be
 	// reused after the machine was added back.
 	removedBy map[string]string
+	// unseen is, per machine, one set per removal of it that took effect:
+	// the ids of its own entries that had not seen that removal complete
+	// (graph.seesEvent: enough votes for its quorum, a fork counting as the
+	// target's own vote). A fork by the machine is settled by a removal
+	// both its entries are in the set of (Machine.settle).
+	unseen map[string][]map[string]bool
 }
 
 // Permission is a member's current history permission (PROTOCOL section

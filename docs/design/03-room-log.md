@@ -27,7 +27,16 @@ index allows both branches of a fork.
   own removal; one other admin's vote completes it; evidence alone removes
   nobody (`TestForkInTwoAdminRoomIsSettledByTheOtherAdminAlone`,
   `TestForkSettledByOneRemoverKeepsTheBranchItHadSeen`). A sole admin's
-  fork never settles.
+  fork never settles. A machine settles a fork once a removal of its key
+  took effect that neither branch had seen complete, by the resolver's own
+  quorum (the fork counting as the key's vote): a re-admission and
+  re-promotion arriving with the removal do not keep it open, a fork that
+  completes a removal both branches saw pending is settled by it, and a
+  fork signed after a removal it had seen waits for a later one, whatever
+  late votes for the earlier one arrive
+  (`TestForkSettledWhenRemovedAsAdminThoughRePromotedInOneBatch`,
+  `TestAForkThatCompletesAPendingRemovalIsSettledByIt`,
+  `TestALateVoteForAnOldRemovalDoesNotSettleANewFork`).
 - **Parents.** A machine signs entries naming as parents only entries it
   has accepted, never one it refused as a fork, so the branch the settling
   admin had accepted stands [M11, M12]
