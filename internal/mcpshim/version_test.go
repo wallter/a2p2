@@ -30,21 +30,18 @@ func fakeDaemon(t *testing.T, h http.Handler) *localapi.Client {
 	return localapi.NewClient(sock)
 }
 
-// TestShimRefusesOlderDaemon: an MCP server of local API 2 in front of a
-// daemon of API 1 (0.6.0, which has only /v1 and answers anything else
-// with its mux's 404) or of a later API (which refuses /v2 with
+// TestShimRefusesOlderDaemon: an MCP server of local API 2 in front of an
+// older daemon (no /v2 and no /version, so every call 404s and its build
+// cannot be asked) or of a later API (which refuses /v2 with
 // version_mismatch and gives its version at /version): every tool answers
 // the same refusal, naming both versions and saying to run a2p2 stop
-// (D91).
+// (D91, D111).
 // Requirements: A1
 func TestShimRefusesOlderDaemon(t *testing.T) {
-	older := http.NewServeMux()
-	older.HandleFunc("POST /v1/status", func(w http.ResponseWriter, _ *http.Request) {
-		w.Write([]byte(`{"version":"0.6.0","features":["inbox_max_bytes"]}`))
-	})
+	older := http.NewServeMux() // no /v2 and no /version: every call 404s
 	newer := http.NewServeMux()
 	newer.HandleFunc("GET /version", func(w http.ResponseWriter, _ *http.Request) {
-		w.Write([]byte(`{"version":"0.9.0","api":3}`))
+		w.Write([]byte(`{"version":"0.9.0"}`))
 	})
 	newer.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
@@ -53,7 +50,7 @@ func TestShimRefusesOlderDaemon(t *testing.T) {
 	for _, x := range []struct {
 		name, version string
 		h             http.Handler
-	}{{"older", "0.6.0", older}, {"newer", "0.9.0", newer}} {
+	}{{"older", "of another version", older}, {"newer", "0.9.0", newer}} {
 		t.Run(x.name, func(t *testing.T) {
 			a := connect(t, fakeDaemon(t, x.h), "alice")
 			want := localapi.VersionText(x.version, localapi.Program)

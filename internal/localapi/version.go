@@ -13,31 +13,25 @@ import (
 )
 
 // The local API's version (D91). Every call is POST Prefix<name>. A change
-// that breaks a route or a field raises API and the prefix with it, and the
-// daemon then serves only the new one; a field added within a version is
-// announced in Status.Features. A daemon and a program of different API
-// versions refuse each other with VersionText.
+// that breaks a route raises API and the prefix with it, and the daemon
+// then serves only the new one; a field added within a version is
+// announced in Status.Features, and fields are added and removed within a
+// version as the programs that read them change (D111). A daemon and a
+// program of different API versions refuse each other with VersionText.
 const (
-	API    = 2
 	Prefix = "/v2/"
-	// VersionPath answers GET with VersionResp in every version from 2 on,
-	// so a program learns which API a daemon speaks.
+	// VersionPath answers GET with VersionResp, the daemon's build, which
+	// the refusal of a program of another version names.
 	VersionPath = "/version"
-	// StopPath is the stop of every a2p2 daemon, older ones included, so
-	// that any a2p2 binary can stop any daemon, whatever its version, as
-	// VersionText asks the person to do.
-	StopPath = "/v1/stop"
 )
 
 // Program is the version of the binary using this package, set by main;
 // the refusal of a daemon of another API version names it.
 var Program = "dev"
 
-// VersionResp is the answer at VersionPath: the daemon's build and the API
-// it speaks.
+// VersionResp is the answer at VersionPath: the daemon's build.
 type VersionResp struct {
 	Version string `json:"version"`
-	API     int    `json:"api"`
 }
 
 // VersionText is the refusal when the daemon (version daemon) and the
@@ -47,16 +41,12 @@ func VersionText(daemon, program string) string {
 }
 
 // serveVersions adds to mux what every API version needs besides its
-// calls: the version, the stop every daemon serves, and for any other path
-// outside Prefix (a program of another API version) the refusal that says
-// so, as a 400 JSON refusal that a2p2 clients of every version print.
-func serveVersions(mux *http.ServeMux, version string, stop func(context.Context, Empty) (Empty, error)) {
+// calls: the version, and for any other path outside Prefix (a program of
+// another API version) the refusal that says so, as a 400 JSON refusal
+// that a2p2 clients of every version print.
+func serveVersions(mux *http.ServeMux, version string) {
 	mux.HandleFunc("GET "+VersionPath, func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, VersionResp{Version: version, API: API})
-	})
-	mux.HandleFunc("POST "+StopPath, func(w http.ResponseWriter, r *http.Request) {
-		resp, _ := stop(r.Context(), Empty{})
-		writeJSON(w, http.StatusOK, resp)
+		writeJSON(w, http.StatusOK, VersionResp{Version: version})
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, Prefix) {
@@ -76,14 +66,11 @@ func IsVersion(err error) bool {
 }
 
 // versionError is the refusal for a daemon that answered a call of this
-// API as one of another: its build is asked at VersionPath, or, for a
-// daemon of API 1, in its status.
+// API as one of another: its build is asked at VersionPath.
 func (c *Client) versionError(ctx context.Context) error {
 	daemon := "of another version"
 	var v VersionResp
 	if c.get(ctx, http.MethodGet, VersionPath, &v) == nil && v.Version != "" {
-		daemon = v.Version
-	} else if c.get(ctx, http.MethodPost, "/v1/status", &v) == nil && v.Version != "" {
 		daemon = v.Version
 	}
 	return &Error{Msg: VersionText(daemon, Program), User: true, Code: node.ErrorVersion}

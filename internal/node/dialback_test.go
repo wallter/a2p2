@@ -399,11 +399,11 @@ func TestReachIsYesNoOrUnknownFromTheAnswersAndAsksAPeerAtMostHourly(t *testing.
 	if got := r.Check(context.Background(), []string{"p1", "p2"}, false); got.State != ReachYes {
 		t.Fatalf("an unanswered check replaced yes: %+v", got)
 	}
-	// Members that answer and reach nothing: no.
+	// Members that answer and reach nothing: no, both of them having tried.
 	now = now.Add(ReachEvery)
 	f.err = map[string]error{}
 	f.resp = map[string]*DialBackResponse{}
-	if got := r.Check(context.Background(), []string{"p1", "p2"}, false); got.State != ReachNo || len(got.By) != 2 {
+	if got := r.Check(context.Background(), []string{"p1", "p2"}, false); got.State != ReachNo || !strings.Contains(got.Why, "2 member(s) tried") {
 		t.Fatalf("not reached: %+v", got)
 	}
 }

@@ -10,6 +10,14 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **The local API carries only what its programs read** (D111): response
+  fields no consumer reads go — `Wait`'s fields, the inbox's echoed
+  budget and `seen_token`, the seen `reason`, file `type`s, the request's
+  unused terms, the permission's fields behind its rendered `title` and
+  `lines`, and more (protocol 07); with them the cross-version
+  scaffolding — `stop` is an ordinary `/v2/stop`, `GET /version` answers
+  `{"version"}`, and a version mismatch is named from the daemon's build
+  or says "of another version".
 - **The schema starts again at version 25** (D110). A fresh home is made in
   one step at the schema the code uses, and nothing else: the `refusals`
   table, `rooms.joined_at`, `registrations.at`, `room_members.addrs` and

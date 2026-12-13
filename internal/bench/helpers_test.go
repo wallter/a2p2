@@ -273,7 +273,7 @@ func seen(c *localapi.Client, agent string, es []localapi.Entry) error {
 	}
 	for _, r := range res.Results {
 		if !r.OK {
-			return fmt.Errorf("seen %s: %s", r.Key, r.Reason)
+			return fmt.Errorf("seen %s not confirmed", r.Key)
 		}
 	}
 	return nil
@@ -316,7 +316,7 @@ func join(t testing.TB, a, j *proc, room string) {
 	t.Helper()
 	tok := call[localapi.InviteResp](t, a.c, "room/invite", localapi.InviteReq{Room: room})
 	pv := call[localapi.PreviewResp](t, j.c, "room/join", localapi.JoinReq{Token: tok.Token})
-	if pv.State != node.JoinStatePreviewed {
+	if pv.Preview == "" {
 		t.Fatalf("preview = %+v", pv)
 	}
 	acc := call[localapi.AcceptResp](t, j.c, "room/join/accept", localapi.AcceptReq{Token: tok.Token, Preview: pv.Preview})

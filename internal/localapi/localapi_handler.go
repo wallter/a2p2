@@ -54,7 +54,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			// newer question arriving after it stays a question
 			s.Answered(ctx, r.Agent, r.ReplyTo, m.ReplyVersion)
 		}
-		out := SendResp{ID: m.ID, Message: m.Message, Room: m.Room, RoomLabel: m.Label, Created: Time(m.Created), ToOmitted: m.ToOmitted,
+		out := SendResp{ID: m.ID, Message: m.Message, Room: m.Room, RoomLabel: m.Label, ToOmitted: m.ToOmitted,
 			OnlyMachine: m.OnlyMachine, Already: m.Already}
 		if out.Message == "" {
 			out.Message = out.ID // a new message's id is the message's
@@ -113,17 +113,6 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		}
 		v, err := s.Inbox(ctx, r.Agent, r.Room, o)
 		out := InboxResp{Entries: entriesOf(v.Entries), Waiting: []Wait{}, More: v.More, Earlier: v.Earlier, Levels: roomLevelsOf(v.LevelsSet)}
-		if err == nil {
-			out.MaxBytes = r.MaxBytes
-			if r.MaxBytes != 0 {
-				out.Ceiling = r.Ceiling // applied only with a budget
-				out.SeenToken = true    // ToolInboxSize counts the token
-			}
-		}
-		for _, w := range v.Waiting {
-			out.Waiting = append(out.Waiting, Wait{Room: w.Room, Author: w.Author, Have: w.Have, Known: w.Known,
-				Since: Time(w.Since), Reason: w.Reason})
-		}
 		return out, err
 	})
 	handle(mux, "thread", func(ctx context.Context, r ThreadReq) (Entries, error) {
@@ -138,7 +127,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		res, err := s.Seen(ctx, r.Agent, reads)
 		out := SeenResp{Results: []SeenResult{}}
 		for _, x := range res {
-			out.Results = append(out.Results, SeenResult{Key: x.Key, OK: x.Confirmed, Reason: x.Reason})
+			out.Results = append(out.Results, SeenResult{Key: x.Key, OK: x.Confirmed})
 		}
 		return out, err
 	})
@@ -194,7 +183,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	})
 	handle(mux, "confirm", func(ctx context.Context, r ConfirmReq) (ConfirmResp, error) {
 		c, err := s.Confirm(ctx, r.ID, r.Approve, r.NotCaughtUpOK, r.Terms, r.Text)
-		return ConfirmResp{ID: c.ID, State: c.State, Reason: c.Reason, Entries: c.Entries, Effect: c.Effect}, err
+		return ConfirmResp{ID: c.ID, State: c.State, Reason: c.Reason, Effect: c.Effect}, err
 	})
 	handle(mux, "room/create", func(ctx context.Context, r RoomReq) (Room, error) {
 		info, err := s.CreateRoom(ctx, r.Room)
@@ -233,7 +222,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		if errors.As(err, &ref) {
 			return AcceptResp{State: node.JoinStateRefused, Reason: ref.Code}, nil
 		}
-		return AcceptResp{State: o.State, Room: o.Room, Reason: o.Reason, Role: o.Role, History: o.History, Note: o.Note}, err
+		return AcceptResp{State: o.State, Room: o.Room, Reason: o.Reason, Role: o.Role, Note: o.Note}, err
 	})
 	change := func(fn func(context.Context, string, string) (store.Request, error)) func(context.Context, MemberReq) (ChangeResp, error) {
 		return func(ctx context.Context, r MemberReq) (ChangeResp, error) {
@@ -242,7 +231,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 				return ChangeResp{}, err
 			}
 			v, err := s.Describe(ctx, q)
-			return ChangeResp{Request: q.ID, State: "waiting", Text: v.Text, Terms: RequestOf(v)}, err
+			return ChangeResp{Request: q.ID, Terms: RequestOf(v)}, err
 		}
 	}
 	handle(mux, "room/admin", change(s.Admin))
@@ -297,7 +286,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	handle(mux, "net", func(ctx context.Context, r NetReq) (NetResp, error) {
 		n, err := s.SetNetwork(ctx, node.Network{State: r.State, Listen: r.Listen, Proxy: r.Proxy,
 			NoProxy: r.NoProxy, Link: r.Link || r.LinkOnly, LinkOnly: r.LinkOnly}, r.ProxyCredentials)
-		return NetResp{Network: NetworkOf(n), Text: node.NetworkText(n), Applies: "now: the daemon applies it at once"}, err
+		return NetResp{Network: NetworkOf(n)}, err
 	})
 	// net/check tries every member's addresses now and asks those reached
 	// to dial back (a2p2 net check); it dials nothing while networking is
@@ -321,6 +310,6 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		return Empty{}, nil
 	}
 	handle(mux, "stop", stop)
-	serveVersions(mux.ServeMux, info.Version, stop)
+	serveVersions(mux.ServeMux, info.Version)
 	return mux.ServeMux
 }

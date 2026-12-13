@@ -124,6 +124,7 @@ archive.
 | D107 | Refusals say why; too-large waits take the maximum | 2026-12-12 | current | [here](#d107) |
 | D110 | The schema starts again at version 25 | 2026-12-12 | current | [here](#d110) |
 | D109 | What first-time users stumbled on | 2026-12-12 | current | [here](#d109) |
+| D111 | The local API carries only what its programs read | 2026-12-12 | current | [here](#d111) |
 
 Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
 
@@ -2059,3 +2060,49 @@ which no reader ever sees.
 **Revisit if** a search over every room grows slow enough to need an
 index, or a fetch reuse hands out a file whose bytes changed under an
 identity the OS reused.
+
+<a id="d111"></a>
+
+## D111. The local API carries only what its programs read (2026-12-12)
+
+Every consumer of the local API was read against the fields it answers:
+the CLI, the MCP shim, the page (Go and its app.js), the harness hook,
+the bridges, and the scripts. A response field no one reads is removed
+with its filling; a field a program reads stays, whatever the count of
+fields says. The shape of an answer a program never sees is not a
+promise to a program outside this repository, and D106 already gave up
+keeping older versions served.
+
+- **What goes**: from the answers — `Wait`'s fields (only its count is
+  read), `InboxResp.MaxBytes/Ceiling/SeenToken`, `SeenResult.Reason`,
+  `EntryFile.Type`, `RequestFile.Type`, `ConfirmResp.Entries`,
+  `SendResp.Created`, `FetchResp.Room`, `RoomFiles.Room`, the nine fields
+  of `Permission` behind its rendered `title`/`lines`, `JoinRoom.Create`,
+  `PreviewResp.State/AdminName`, `AcceptResp.History`,
+  `ChangeResp.State/Text`, `Change.Entry`, `Fork.Entries`,
+  `Request.RecordedName/Role/History/Seconding/Created`,
+  `NetResp.Text/Applies`, `Peer.Rooms`,
+  `Transport.UnreachableSince`, `Copy.Evidence`, `Handled.Node`,
+  `TraceResp.FromNode`, `Recipient.Node`; and from node where nothing
+  read them then: `Reach.By`, `ConnectIn.At` and `PeerView.Rooms`. With
+  them the cross-version scaffolding of the local API: `StopPath`
+  (`/v1/stop`), `VersionResp.API` and the `/v1/status` probe — `stop` is
+  an ordinary `/v2/stop`, so a binary of one build stops a daemon of
+  another (a test proves it), and a refusal names the daemon's build from
+  `GET /version` or says "of another version".
+- **What stays**: what a program reads — `Request.Node` and
+  `Request.Fingerprint` (scripts/chaos compares them against the machine
+  it joins), `Permission`'s `id`/`kind`/`open`/`rev`/`new`/`title`/
+  `lines` (the CLI and the page), `ConnectIn.AgoS` and `ConnectIn.Local`
+  (net check and status fold them into their words),
+  `store.Agent.Cwd` (the page's agent list; the column stays because
+  registration still writes it) and the join wire's `admin_name`
+  (PROTOCOL 5.3, between machines, not the local API).
+- **What it costs**: a program reading the JSON directly, outside this
+  repository, loses the fields; the shapes are documented in protocol 07.
+  An old binary can neither stop nor get a named diagnosis from a new
+  daemon: the mismatch sentence says "of another version", and `a2p2
+  stop` of the new binary still stops it.
+
+**Revisit if** a program outside this repository grows that reads a field
+removed here, or a mismatch window proves longer than a restart.

@@ -51,8 +51,6 @@ type (
 	}
 	NetResp struct {
 		Network
-		Text    string `json:"text"`
-		Applies string `json:"applies"`
 	}
 	StatusReq struct {
 		// Agent is the caller, when it is an agent: the call counts as its
@@ -111,7 +109,6 @@ type (
 		Node     string   `json:"node"`
 		Name     string   `json:"name,omitempty"`
 		IDShared bool     `json:"id_shared,omitempty"`
-		Rooms    []string `json:"rooms"`
 		Addrs    []string `json:"addrs,omitempty"`
 		// Held is the addresses among addrs that are kept but not
 		// dialled, each with why (D71): stored by an earlier version, or
@@ -129,13 +126,12 @@ type (
 	}
 	// Transport is a peer's transport and reachability.
 	Transport struct {
-		Transport        string `json:"transport"`
-		FallbackSince    string `json:"fallback_since,omitempty"`
-		Verified         string `json:"verified,omitempty"`
-		VerifiedVia      string `json:"verified_via,omitempty"`
-		Failure          string `json:"failure,omitempty"`
-		FailedAt         string `json:"failed_at,omitempty"`
-		UnreachableSince string `json:"unreachable_since,omitempty"`
+		Transport     string `json:"transport"`
+		FallbackSince string `json:"fallback_since,omitempty"`
+		Verified      string `json:"verified,omitempty"`
+		VerifiedVia   string `json:"verified_via,omitempty"`
+		Failure       string `json:"failure,omitempty"`
+		FailedAt      string `json:"failed_at,omitempty"`
 	}
 	Status struct {
 		Node  string `json:"node"`

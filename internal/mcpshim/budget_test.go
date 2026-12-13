@@ -328,8 +328,8 @@ func TestTheDefaultBudgetAppliesWhenMaxBytesIsAbsent(t *testing.T) {
 	if err := c.Call(context.Background(), "inbox", localapi.InboxReq{Agent: agentID(t, a)}, &in); err != nil {
 		t.Fatal(err)
 	}
-	if left := 60 - len(p.Messages); len(in.Entries) != min(left, node.DefaultInboxLimit) || in.More != left-len(in.Entries) || in.MaxBytes != 0 {
-		t.Fatalf("local API without max_bytes: %d entries, more %d, max_bytes %d", len(in.Entries), in.More, in.MaxBytes)
+	if left := 60 - len(p.Messages); len(in.Entries) != min(left, node.DefaultInboxLimit) || in.More != left-len(in.Entries) {
+		t.Fatalf("local API without max_bytes: %d entries, more %d", len(in.Entries), in.More)
 	}
 }
 

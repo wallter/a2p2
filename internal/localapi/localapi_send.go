@@ -66,7 +66,6 @@ type (
 	// data from another machine; a2p2 never opens it.
 	FetchResp struct {
 		State   string   `json:"state"`
-		Room    string   `json:"room,omitempty"`
 		Message string   `json:"message,omitempty"`
 		Name    string   `json:"name,omitempty"`
 		Path    string   `json:"path,omitempty"`
@@ -93,7 +92,6 @@ type (
 	// RoomFiles: held is the bytes the room's files take here (held,
 	// partial, staged, copied and reserved), budget the room's limit.
 	RoomFiles struct {
-		Room   string `json:"room"`
 		Mode   string `json:"mode"`
 		Held   int64  `json:"held"`
 		Budget int64  `json:"budget"`
@@ -121,7 +119,6 @@ type (
 		Message   string   `json:"message"`
 		Room      string   `json:"room"`
 		RoomLabel string   `json:"room_label"`
-		Created   string   `json:"created"`
 		To        []string `json:"to,omitempty"`
 		// ToOmitted: thread participants left out at the addressee limit.
 		ToOmitted int `json:"to_omitted,omitempty"`

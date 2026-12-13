@@ -346,7 +346,7 @@ func join(t *testing.T, a, j *machine, room string, inv localapi.InviteReq, rest
 	inv.Room = room
 	tok := call[localapi.InviteResp](a, "room/invite", inv)
 	pv := call[localapi.PreviewResp](j, "room/join", localapi.JoinReq{Token: tok.Token})
-	if pv.State != node.JoinStatePreviewed || pv.Room.ID != room || pv.Admin != a.node {
+	if pv.Preview == "" || pv.Room.ID != room || pv.Admin != a.node {
 		t.Fatalf("preview = %+v", pv)
 	}
 	acc := call[localapi.AcceptResp](j, "room/join/accept", localapi.AcceptReq{Token: tok.Token, Preview: pv.Preview})
@@ -387,7 +387,7 @@ func inboxWait(m *machine, agent string) []localapi.Entry {
 			res := call[localapi.SeenResp](m, "seen", seen)
 			for _, r := range res.Results {
 				if !r.OK {
-					m.t.Fatalf("seen %s: %s", r.Key, r.Reason)
+					m.t.Fatalf("seen %s not confirmed", r.Key)
 				}
 			}
 			return in.Entries
@@ -760,7 +760,7 @@ func TestPageDecisionNeedsTheExactOriginAndShowsTheFullFingerprint(t *testing.T)
 	}
 	q := state.Requests[0]
 	fp := node.Fingerprint(b.node)
-	if q.Node != b.node || q.Fingerprint != fp || q.Action != node.ActionAdmitAdmin || !q.History || q.RoomLabel != "team" ||
+	if q.Node != b.node || q.Fingerprint != fp || q.Action != node.ActionAdmitAdmin || q.RoomLabel != "team" ||
 		q.Text != "add machine "+fp+" ("+node.Isolate("beta")+") to room "+node.Isolate("team")+" ("+room+") as an admin, with earlier history" {
 		t.Fatalf("request as the page shows it: %+v", q)
 	}
