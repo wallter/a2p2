@@ -5,20 +5,38 @@
 #   scripts/gotest.sh                 run every test once; exit 1 on any failure
 #   TIMINGS_OUT=FILE scripts/gotest.sh   also write the measured times to FILE
 #
-# A package whose tests took SHARD_MIN seconds or more in total according to
-# scripts/test-timings.tsv is compiled once (go test -race -c) and its
-# top-level tests (from -test.list) are split into groups balanced by
-# their recorded times; tests with no recorded time are dealt round-robin.
-# A package gets as many groups as its recorded total needs for groups of
-# about max(SHARD_MIN, its longest test) seconds, at most SHARDS. Each
-# group runs as its own process of that binary, in the package directory,
-# with -test.run set to an anchored alternation of its names and its own
-# TMPDIR. At most JOBS groups run at once, the longest planned first, so
-# that a run never has more race-detector processes than the machine can
-# carry. The runner fails if the groups are not exactly the listed tests,
-# or if a group that passed did not report each of its tests once. Every
-# other package runs in one `go test -p 4`, as before. The same flags as
-# `go test -race -count=1 -timeout 30m` apply everywhere.
+# A package whose tests took 20 seconds or more in total by
+# [`scripts/test-timings.tsv`](../scripts/test-timings.tsv) is split into
+# shards, because Go runs the top-level tests of one package one after
+# another:
+#
+# - the package's test binary is compiled once (`go test -race -c`), and
+#   its tests, fuzz targets and examples are listed with `-test.list`;
+# - the longest recorded tests are placed first, each on the least
+#   loaded shard; tests with no recorded time are dealt round-robin;
+# - each shard is one process of that binary, run in the package
+#   directory with its own `TMPDIR` and `-test.run` set to an anchored
+#   alternation of its names (`^(TestA|TestB)$`, which also runs their
+#   subtests);
+# - the runner fails if the shards together are not exactly the listed
+#   tests, or if a shard that exited 0 did not report each of its tests
+#   once (`--- PASS`, `--- FAIL` or `--- SKIP` in `-test.v` output).
+#
+# A package gets as many shards as its recorded total needs for shards of
+# about max(20 s, its longest test), at most `SHARDS`, and at most `JOBS`
+# shards run at once (default `SHARDS`), the longest planned first. Every
+# other package runs in one `go test -p 4`, at the same time as the
+# shards. `SHARDS` defaults to the number of CPUs, at most 12; the
+# pull-request job uses 2 and `make check-linux` 8. Before December 2026
+# every slow package got `SHARDS` shards and they all ran at once: with
+# ten slow packages `make prerelease` ran about 120 race-detector
+# processes on the Mac and 80 in the 8-CPU container at the same time,
+# and tests failed at their 10 s deadlines (2282 s, failed, on
+# 2026-12-07). `make test-timings` runs the tests and rewrites the
+# timings file; run it when tests are added or become slower, so that
+# the shards stay balanced and a package that has grown past 20 seconds
+# is sharded. A missing or stale entry changes only how the tests are
+# grouped, never which run.
 #
 # Environment: GO (go), SHARDS (default: CPUs, at most 12), JOBS (SHARDS),
 # SHARD_MIN (20), TIMINGS (scripts/test-timings.tsv), TIMINGS_OUT (unset),

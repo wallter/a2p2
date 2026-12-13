@@ -53,6 +53,27 @@ Nothing runs on GitHub for a push to `main`. macOS is covered by local
 development and `make prerelease`; Linux by the container run and
 pull-request CI.
 
+The [CI workflow](../.github/workflows/ci.yml) is one Linux job. It runs
+on a pull request that changes Go code, `go.mod`, `go.sum`, the
+Makefile, `scripts/`, the workflows or test data, and when started by
+hand. It runs `make check` and `make lint`. Nothing runs on a push to
+`main`, and no job runs on macOS. `make check` runs there with
+`SHARDS=2` for the runner's two cores.
+
+The [release workflow](../.github/workflows/release.yml) runs when a
+tag starting with `v` is pushed. A build job on Linux, with a read-only
+token and without a module or build cache, runs `go vet ./...`, checks
+that CHANGELOG.md has a section for the tag, runs `make release
+VERSION=<tag>` and checks that the Linux binary reports the tag. A
+publish job, which holds the write scopes and runs no repository code,
+checks the files against `SHA256SUMS`, attests them and publishes the
+binaries and `SHA256SUMS` as a GitHub release with that section as its
+notes (a prerelease when the tag contains a hyphen). Every action is
+pinned to a commit; `scripts/workflows.sh` in `make check` checks it.
+The two-job form has not run yet: it waits for the next tag. It does
+not run the tests: they ran in `make prerelease` on the same commit,
+which `make tag` checks (DECISIONS, D-cycle).
+
 The gate is enforced by `make tag`, not by GitHub. A tag made by hand
 with `git tag` and `git push` skips it, and the release workflow would
 publish that commit untested. Do not tag by hand.
