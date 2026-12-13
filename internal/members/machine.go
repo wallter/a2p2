@@ -22,7 +22,9 @@ import (
 //     first branch a machine sees is the one it keeps.
 //  4. A fork by a key that was not an admin at either entry is settled at
 //     once: neither had effect. A fork by an admin is settled when it is
-//     removed as an admin (its fork counts as its own vote, rule 12). The
+//     removed as an admin (its fork counts as its own vote, rule 12): a
+//     removal of it took effect that neither fork entry had seen, so a
+//     re-admission arriving with the removal does not keep it open. The
 //     entries refused for it, and their dependants, then go through steps
 //     1 to 3 again, with both entries at the forked position allowed. An
 //     open fork by another key holds back only what depends on it.
@@ -317,7 +319,7 @@ func (m *Machine) settle() bool {
 	released := false
 	for _, pair := range m.open {
 		a := m.refusedOrSet(pair[0])
-		if !notAdminFork(st, pair) && !removedAsAdmin(st, a.Author) {
+		if !notAdminFork(st, pair) && !m.removedSince(st, a.Author, pair) {
 			still = append(still, pair)
 			continue
 		}
@@ -372,10 +374,50 @@ func notAdminFork(st State, pair [2]string) bool {
 	return st.Effects[pair[0]].Reason == ReasonNotAdmin && st.Effects[pair[1]].Reason == ReasonNotAdmin
 }
 
-// removedAsAdmin reports whether k is no longer an admin after some
-// removal of it took effect.
-func removedAsAdmin(st State, k string) bool {
-	return k != "" && !st.admins[k] && st.removedBy[k] != ""
+// removedSince reports whether a removal of k that took effect ended the
+// admin period the fork pair was signed in: a removal of k applied in st
+// that neither entry of the pair had seen. A re-admission and promotion
+// of k later, even in the same batch, does not reopen it; a fork k signs
+// after a removal it had seen (a new period) waits for a later removal.
+func (m *Machine) removedSince(st State, k string, pair [2]string) bool {
+	if k == "" || st.removedBy[k] == "" {
+		return false
+	}
+	seen := m.ancestors(pair[0], pair[1])
+	for _, src := range []map[string]entry{m.set, m.refused, m.held} {
+		for id, e := range src {
+			if e.Kind == kRemove && e.Target == k && st.Effects[id].Applied && !seen[id] {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// ancestors is every entry the given entries had seen, by their parents,
+// as far as this machine knows them.
+func (m *Machine) ancestors(ids ...string) map[string]bool {
+	seen := map[string]bool{}
+	stack := []string{}
+	for _, id := range ids {
+		if e, ok := m.known(id); ok {
+			stack = append(stack, e.Parents...)
+		}
+	}
+	for len(stack) > 0 {
+		id := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		if e, ok := m.known(id); ok {
+			stack = append(stack, e.Parents...)
+		} else if e, ok := m.held[id]; ok {
+			stack = append(stack, e.Parents...)
+		}
+	}
+	return seen
 }
 
 // Evidence returns the fork evidence the machine holds: pairs of entries

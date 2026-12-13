@@ -113,6 +113,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- Found by a fifth bug hunt with tests: the MCP `send` of a replace
+  returned an id no later command could name; and a fork by an admin
+  stayed open for ever when the admin's removal arrived together with its
+  re-admission, so two machines could list different members.
+
 - Found by a bug hunt with tests: `net check --json` escaped `<`, `>`
   and `&`; a new agent was
   told too few earlier messages in a busy room; status could lose a current member's writers after a removed machine

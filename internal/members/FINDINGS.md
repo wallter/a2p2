@@ -53,6 +53,12 @@ project's working notes, not in this repository).
     first of two valid entries one key signed at one position. It refuses the second and everything that depends on it, and
     keeps and passes on both as evidence. Once the forking key has been
     removed as an admin, a machine accepts both branches and rule 9 decides.
+    The removal is one that took effect and that neither fork entry had
+    seen, so a re-admission and re-promotion arriving in the same batch
+    does not keep the fork open
+    (`TestForkSettledWhenRemovedAsAdminThoughRePromotedInOneBatch`), and a
+    fork the key signs after a removal it had seen waits for a later one
+    (`TestAForkSignedAfterReadmissionWaitsForANewRemoval`).
     A settled fork stays settled: what that key signs after being re-admitted
     counts normally. A fork by a key that was not an admin at either entry
     had no effect, and machines accept both branches at once. Each fork

@@ -4,6 +4,7 @@ package mcpshim
 // the addressees and held notes around them.
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -132,7 +133,9 @@ func (sh *shim) send(ctx context.Context, in sendIn) (string, error) {
 	}
 	local, self := sh.self(ctx)
 	out := sentOf(m, local)
-	out.ID = node.ShortID(m.ID)
+	// the id the message keeps (a replace keeps the original's), which
+	// later reply, ack and thread name
+	out.ID = node.ShortID(cmp.Or(m.Message, m.ID))
 	if addressesThisPerson(m.To, self) {
 		// A send with reply_to is a reply (the send tool offers no
 		// choices), so it waits under "For you", not "Needs you".
