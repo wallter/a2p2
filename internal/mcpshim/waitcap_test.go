@@ -60,10 +60,9 @@ func TestInboxToolDescriptionStatesTheHarnessCapAndNegativeWaitsAreRefused(t *te
 // D107: a wait over the harness's cap is taken as the cap and said
 // nowhere: the answer says how long it waited, which is all it ever did.
 // A negative wait is still a refusal. Here Claude Code's tool timeout is
-// 5 s, so the cap is 0: a wait of 121 s is taken as 0 and the inbox
-// answers at once, without having waited.
+// 11 s, so the cap is 1 s: a wait of 121 s is taken as 1 s.
 func TestInboxWaitsOverTheCapTakeTheCapSaysNothing(t *testing.T) {
-	t.Setenv(envClaudeToolTimeout, "5000")
+	t.Setenv(envClaudeToolTimeout, "11000")
 	c := startDaemon(t)
 	cs := connectAs(t, c, "claude", "claude-a")
 	agentID(t, cs)
@@ -72,8 +71,8 @@ func TestInboxWaitsOverTheCapTakeTheCapSaysNothing(t *testing.T) {
 	if isErr {
 		t.Fatalf("wait_seconds 121 was refused: %s", out)
 	}
-	if took := time.Since(start); took > 10*time.Second {
-		t.Fatalf("wait_seconds 121 waited %s, want the cap of 0 s", took)
+	if took := time.Since(start); took < time.Second || took > 30*time.Second {
+		t.Fatalf("wait_seconds 121 waited %s, want the cap of 1 s", took)
 	}
 	var r struct {
 		Waited bool `json:"waited"`
@@ -81,8 +80,8 @@ func TestInboxWaitsOverTheCapTakeTheCapSaysNothing(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &r); err != nil {
 		t.Fatal(err)
 	}
-	if r.Waited {
-		t.Fatalf("the answer says it waited: %s", out)
+	if !r.Waited {
+		t.Fatalf("the answer does not say it waited: %s", out)
 	}
 	if _, isErr := call(t, cs, "inbox", map[string]any{"wait_seconds": -1}); !isErr {
 		t.Fatal("a negative wait was accepted")

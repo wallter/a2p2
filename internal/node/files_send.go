@@ -318,6 +318,9 @@ func (f *Files) RequestSend(ctx context.Context, s FileSend) (FileSendResult, er
 			}
 			continue
 		}
+		if src.Size == 0 && refusal == nil {
+			refusal = &UserError{Code: ErrorInvalid, Msg: errorf("cannot attach %s: it is empty", EscapeDisplay(p))}
+		}
 		sizes[i] = src.Size
 		total += src.Size
 	}

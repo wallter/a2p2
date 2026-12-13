@@ -64,25 +64,21 @@ func TestDevicePathsUnreadableFilesAndLinkLoopsAreRefusedWithTheirOwnReason(t *t
 // /sys stays refused (the test above), and so does anything under
 // /dev/shm that is not a regular file.
 func TestAnOrdinaryFileInMemoryUnderDevShmGoesLikeAnyOther(t *testing.T) {
-	if _, err := os.Stat("/dev/shm"); err != nil {
-		t.Skip("no /dev/shm on this system")
-	}
-	m := newFilesMachine(t)
-	p := filepath.Join("/dev/shm", "a2p2-test-"+t.Name())
-	if err := os.WriteFile(p, []byte("in memory"), 0o600); err != nil {
+	dir, err := os.MkdirTemp("/dev/shm", "a2p2-test-")
+	if err != nil {
 		t.Skipf("cannot write /dev/shm: %v", err)
 	}
-	t.Cleanup(func() { os.Remove(p) })
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	m := newFilesMachine(t)
+	p := filepath.Join(dir, "x.txt")
+	if err := os.WriteFile(p, []byte("in memory"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if err := m.c.Call(context.Background(), "send", SendReq{Agent: m.alice, Room: "team", Text: "x", Files: []string{p}}, nil); err != nil {
 		t.Fatalf("a regular file under /dev/shm: %v", err)
 	}
 	// a directory there is not a regular file, like anywhere else
-	d := p + ".d"
-	if err := os.Mkdir(d, 0o700); err != nil {
-		t.Skipf("cannot make a directory under /dev/shm: %v", err)
-	}
-	t.Cleanup(func() { os.Remove(d) })
-	err := m.c.Call(context.Background(), "send", SendReq{Agent: m.alice, Room: "team", Text: "x", Files: []string{d}}, nil)
+	err = m.c.Call(context.Background(), "send", SendReq{Agent: m.alice, Room: "team", Text: "x", Files: []string{dir}}, nil)
 	var e *Error
 	if !errors.As(err, &e) || e.Code != node.ErrorInvalid || !strings.Contains(e.Msg, "it is not a regular file") {
 		t.Errorf("a directory under /dev/shm: %v", err)

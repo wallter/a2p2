@@ -155,6 +155,26 @@ type Writer struct {
 	Last  time.Time
 }
 
+// WroteAs lists the machines that wrote a message in room as agent label,
+// from the records held here.
+func (rd *Reader) WroteAs(room, label string) ([]string, error) {
+	rows, err := rd.tx.Query(`SELECT DISTINCT author FROM records
+		WHERE room = ? AND kind = 'message' AND agent = ? ORDER BY author`, room, label)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, rows.Err()
+}
+
 // Writers lists, newest first, up to limit agents that wrote a message in
 // room, from the records held here (any text state). It reads headers
 // only, never text.

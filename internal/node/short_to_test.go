@@ -1,9 +1,12 @@
 package node_test
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/surfacetest"
 )
@@ -39,6 +42,16 @@ func TestANameWithoutItsMachineReachesTheOneAgentThatHasIt(t *testing.T) {
 	here := agent(p.Here, "lead")
 	if _, err := send("lead"); err == nil || !strings.Contains(err.Error(), here) || !strings.Contains(err.Error(), far) {
 		t.Fatalf("with two leads: %v", err)
+	}
+	var many []string
+	for i := range core.MaxTo + 1 {
+		many = append(many, fmt.Sprintf("a%d@%s", i, p.Far.ID))
+	}
+	if _, err := p.Here.S.Send(ctx, node.SendInput{Agent: me, Room: p.Room, Text: "hi", To: many}); err == nil || !strings.Contains(err.Error(), "at most 32 agents") {
+		t.Fatalf("more names than a message takes: %v", err)
+	}
+	if s, err := p.Here.S.Send(ctx, node.SendInput{Agent: me, Room: p.Room, Text: "hi", To: slices.Repeat([]string{far}, 40)}); err != nil || len(s.To) != 1 {
+		t.Fatalf("one agent named 40 times: %+v %v", s.To, err)
 	}
 	// In the local room only this machine's agents can be meant.
 	if s, err := p.Here.S.Send(ctx, node.SendInput{Agent: me, Text: "hi", To: []string{"lead"}}); err != nil || len(s.To) != 1 || s.To[0].Node != p.Here.ID {

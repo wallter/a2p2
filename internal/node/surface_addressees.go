@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/members"
 	"github.com/wallter/a2p2/internal/store"
 )
 
@@ -76,7 +77,15 @@ func (s *Surface) addressees(ctx context.Context, room string, to []string) ([]c
 		return nil, err
 	}
 	var out []core.Addressee
+	given := map[string]bool{}
 	for _, a := range to {
+		if given[a] {
+			continue
+		}
+		given[a] = true
+		if len(given) > core.MaxTo { // before anything is looked up for it
+			return nil, userErr("a message names at most %d agents; use everyone to reach the whole room", core.MaxTo)
+		}
 		if a == Everyone {
 			return nil, userErr("everyone is the only addressee when given")
 		}
@@ -86,7 +95,7 @@ func (s *Surface) addressees(ctx context.Context, room string, to []string) ([]c
 		}
 		l, node, ok := strings.Cut(a, "@")
 		if !ok && core.ValidLabel(l) {
-			one, err := s.agentNamed(ctx, room, l)
+			one, err := s.agentNamed(ctx, st, room, l)
 			if err != nil {
 				return nil, err
 			}
@@ -116,11 +125,7 @@ func (s *Surface) addressees(ctx context.Context, room string, to []string) ([]c
 // agentNamed is the one agent with this label that room knows: registered
 // on this machine, or seen writing there from a member's (D108). With two
 // the sender must say which.
-func (s *Surface) agentNamed(ctx context.Context, room, label string) (core.Addressee, error) {
-	st, err := s.r.State(room)
-	if err != nil {
-		return core.Addressee{}, err
-	}
+func (s *Surface) agentNamed(ctx context.Context, st members.State, room, label string) (core.Addressee, error) {
 	agents, err := s.m.st.Agents(ctx)
 	if err != nil {
 		return core.Addressee{}, err
@@ -130,10 +135,10 @@ func (s *Surface) agentNamed(ctx context.Context, room, label string) (core.Addr
 		nodes = append(nodes, s.m.ID)
 	}
 	if err := s.m.st.View(ctx, func(rd *store.Reader) error {
-		ws, err := rd.Writers(room, maxWriters)
-		for _, w := range ws {
-			if w.Agent == label && slices.Contains(st.Members, w.Node) && !slices.Contains(nodes, w.Node) {
-				nodes = append(nodes, w.Node)
+		wrote, err := rd.WroteAs(room, label)
+		for _, n := range wrote {
+			if slices.Contains(st.Members, n) && !slices.Contains(nodes, n) {
+				nodes = append(nodes, n)
 			}
 		}
 		return err
@@ -146,7 +151,11 @@ func (s *Surface) agentNamed(ctx context.Context, room, label string) (core.Addr
 	case 1:
 		return core.Addressee{Node: nodes[0], Agent: label}, nil
 	}
-	ids, x := make([]string, len(nodes)), idForms{shared: sharedShort(nodes)}
+	x, err := s.ids(ctx, nodes)
+	if err != nil {
+		return core.Addressee{}, err
+	}
+	ids := make([]string, len(nodes))
 	for i, n := range nodes {
 		ids[i] = x.agent(label, n)
 	}

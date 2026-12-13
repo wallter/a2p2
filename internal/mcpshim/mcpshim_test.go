@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -697,8 +698,11 @@ func TestInboxRecentShowsTheRoomsLastMessagesAndMarksNothing(t *testing.T) {
 		t.Fatalf("recent marked something seen: %+v", es)
 	}
 	// D107: recent over its cap is taken as the cap, not refused.
-	if es := parseEntries(t, ok(t, b, "inbox", map[string]any{"recent": 51})); len(es) != 4 {
-		t.Fatalf("recent 51, taken as 50: %+v", es)
+	for i := range maxRecent {
+		ok(t, a, "send", map[string]any{"text": fmt.Sprintf("more %d", i)})
+	}
+	if es := parseEntries(t, ok(t, b, "inbox", map[string]any{"recent": maxRecent + 1})); len(es) != maxRecent || es[0].Text != "more 0" {
+		t.Fatalf("recent %d gave %d messages", maxRecent+1, len(es))
 	}
 }
 

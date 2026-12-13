@@ -292,12 +292,14 @@ func TestEveryRefusalOfAPathSaysItsOwnReason(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
+	empty := writeFile(t, "empty.txt", "")
 	own := filepath.Join(m.st.FileRoot(), "identity.key")
 	if err := os.WriteFile(own, []byte("the machine key"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ name, path, reason string }{
 		{"missing", filepath.Join(dir, "missing"), "there is no such file"},
+		{"empty", empty, "it is empty"},
 		{"directory", dir, "it is not a regular file"},
 		{"too large", big, "it is larger than the limit of 256 MiB"},
 		{"a2p2's own file", own, "it is one of a2p2's own files"},
