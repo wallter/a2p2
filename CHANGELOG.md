@@ -17,6 +17,27 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   to 25 in one step and keeps its rows; a home below 24 is refused, with the
   message that says to move the home aside. The migration steps 19 to 24 and
   the code only they needed are removed.
+- **What first-time users stumbled on (D109)**, nine first-use fixes:
+  - `a2p2 search TEXT` (and `a2p2 history TEXT`) finds messages by
+    case-insensitive substring, every room without `--room`, newest last,
+    marking nothing seen.
+  - Every command refuses an unused argument with its usage line, exit 2
+    (the hook says so and exits 0).
+  - A "Type yes:" prompt takes `y` or `yes` in any case, and an ended
+    input says "no answer: nothing changed".
+  - Refusals away from a terminal name the exact command line to run
+    there, never a way around it, and never repeat an invite.
+  - `a2p2 stop` says on stderr that the next command starts it again.
+  - `a2p2 net check HOST:PORT` exits 1 when the address did not answer as
+    an a2p2 machine.
+  - `a2p2 join` takes a paste that lost the `a2p2:` head when the rest
+    parses, and refuses what is not an invite.
+  - `fetch` waits up to 30s by default (`--wait 0` returns at once), says
+    its SHA-384 was checked and the file not opened, hands the same agent
+    its existing unchanged copy instead of a `(2)` one, and a file no
+    shown message lists names the agent and the `--as` way.
+  - `send --replaces` prints the id the message keeps and readers see;
+    `--json` keeps both.
 - **Refusals say why; too-large waits take the maximum.** A send naming a
   path that cannot be attached says the reason — no such file, no
   permission to read it, not a regular file, larger than the limit, a

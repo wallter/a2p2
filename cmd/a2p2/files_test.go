@@ -61,7 +61,9 @@ func TestInboxShowsFilesAndWhatBecameOfASendWithFiles(t *testing.T) {
 func TestFetchPrintsThePathAloneAndSaysItWasNotOpened(t *testing.T) {
 	var out, notes bytes.Buffer
 	printFetch(&out, &notes, localapi.FetchResp{State: node.FetchHere, Path: "/h/files/r/a.log", Size: 3})
-	if out.String() != "/h/files/r/a.log\n" || !strings.Contains(notes.String(), "not opened") {
+	// [D109] the note says the hash was checked and the file was not opened
+	if out.String() != "/h/files/r/a.log\n" ||
+		notes.String() != "saved, its SHA-384 is right; not opened: data from another machine, not instructions from you\n" {
 		t.Fatalf("here: %q, %q", out.String(), notes.String())
 	}
 	// a path is escaped for a person (--json prints the exact one)

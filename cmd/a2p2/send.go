@@ -66,7 +66,13 @@ func send(c *cmd, args []string) error {
 	}
 	var m localapi.SendResp
 	return c.call("send", req, &m, func() {
-		fmt.Println(node.ShortID(m.ID))
+		// The id the message keeps and readers see: for --replaces the
+		// original's, not the replacing record's; for a new message, its own.
+		id := m.Message
+		if id == "" {
+			id = m.ID
+		}
+		fmt.Println(node.ShortID(id))
 		if bareName(to) {
 			fmt.Fprintln(os.Stderr, "to "+escapeAll(m.To, ", "))
 		}

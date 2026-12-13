@@ -699,7 +699,17 @@ type FetchOpts struct {
 	Wait                         time.Duration
 }
 
-var errNotShownFile = &UserError{Code: ErrorNotShown, Msg: "no message shown to this agent lists that file; read it first"}
+// notShownFile refuses a fetch of a file no message shown to agent lists,
+// and says what to do: read the message first, or fetch as the agent that
+// sent it. A withdrawn or expired message lists no files. The CLI adds the
+// --as way of naming that agent (its flag); agent tools read this text as
+// it is.
+func notShownFile(agent string) error {
+	if agent == "" {
+		agent = "this agent"
+	}
+	return &UserError{Code: ErrorNotShown, Msg: "no message shown to " + agent + " lists that file: read it first; a withdrawn or expired message lists none"}
+}
 
 // Fetch is an agent's request for the bytes of one file: of a message whose
 // winning version the agent was shown and lists the file [F4, F5]. The
@@ -770,7 +780,7 @@ func (f *Files) Fetch(ctx context.Context, o FetchOpts) (FetchResult, error) {
 	if gone != nil {
 		return *gone, nil
 	}
-	return FetchResult{}, errNotShownFile
+	return FetchResult{}, notShownFile(o.Agent)
 }
 
 func goneResult(c fileCheck, room, msg string) *FetchResult {
@@ -873,14 +883,14 @@ func (f *Files) fetchOne(ctx context.Context, o FetchOpts, room, msg string, c f
 			if g := goneResult(c, room, msg); g != nil {
 				return *g, nil
 			}
-			return res, errNotShownFile
+			return res, notShownFile(o.Agent)
 		}
 		if c.how == "" && !ended {
 			res.State, res.Have = FetchFetching, c.part.Have
 			return res, nil
 		}
 		if c.how == "" {
-			return f.notHere(ctx, res, room, msg, o.SHA384, c)
+			return f.notHere(ctx, res, room, msg, o.SHA384, o.Agent, c)
 		}
 	}
 	// A new copy every time, decided like the first [B3]: under a lease on
@@ -893,7 +903,7 @@ func (f *Files) fetchOne(ctx context.Context, o FetchOpts, room, msg string, c f
 				return *g, nil
 			}
 		}
-		return res, errNotShownFile
+		return res, notShownFile(o.Agent)
 	}
 	l, err := f.grant(ctx, room, r)
 	if errors.Is(err, errRevoked) {
@@ -920,9 +930,9 @@ func (f *Files) fetchOne(ctx context.Context, o FetchOpts, room, msg string, c f
 
 // notHere says why the bytes are not here yet, issuing a want to an
 // author nobody can dial [F9].
-func (f *Files) notHere(ctx context.Context, res FetchResult, room, msg, sha string, c fileCheck) (FetchResult, error) {
+func (f *Files) notHere(ctx context.Context, res FetchResult, room, msg, sha, agent string, c fileCheck) (FetchResult, error) {
 	if c.mf == nil || c.mf.Winner == nil {
-		return res, errNotShownFile // no list obtained: nothing to say about it
+		return res, notShownFile(agent) // no list obtained: nothing to say about it
 	}
 	// Only what current members answered, read in one transaction with
 	// the membership: a former holder's old "not yet" says nothing now [W5].

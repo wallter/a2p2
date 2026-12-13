@@ -165,13 +165,16 @@ type (
 	// skipped, and it may report one whose text was shown handled. With
 	// skipped, only agent's messages its level kept out of its inbox and it
 	// has not confirmed (U3), in room or in every room when room is empty,
-	// paged the same way. It marks nothing seen.
+	// paged the same way. With match, only the messages whose text holds it,
+	// a case-insensitive substring, in room or in every room when room is
+	// empty (a2p2 search); older daemons ignore it. It marks nothing seen.
 	HistoryReq struct {
 		Room    string `json:"room,omitempty"`
 		Before  string `json:"before,omitempty"`
 		Limit   int    `json:"limit,omitempty"`
 		Agent   string `json:"agent,omitempty"`
 		Skipped bool   `json:"skipped,omitempty"`
+		Match   string `json:"match,omitempty"`
 	}
 	// LevelReq reads agent's reading level in room (every room when room
 	// is empty) and, with level, first sets it: all, addressed or none

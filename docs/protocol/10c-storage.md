@@ -38,8 +38,12 @@ or trailing dots or spaces; Windows reserved names prefixed; 200 bytes;
 its message only if the file at its path is the one a2p2 linked there
 (the file identity recorded when it was published: device, inode and
 modification time, or volume, file index and last write time; a copy the
-agent changed is left alone). Each fetch writes a new copy; the agent's earlier
-copy of that file is queued for deletion.
+agent changed is left alone). The same agent fetching again the same file
+of the same message gets its existing copy back while it is still there
+and unchanged — its size and recorded identity both still match, looked
+at and never opened until known a regular file (10.8) — instead of a new
+` (2)` copy; otherwise each fetch writes a new copy and the agent's
+earlier copy of that file is queued for deletion.
 
 Staged bytes are counted from the pending request's draft, and a request
 being staged holds an in-memory reservation; no `files` row is made for

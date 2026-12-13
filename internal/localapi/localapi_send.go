@@ -114,7 +114,11 @@ type (
 	// SendResp: to is the message's addressees as written, empty for
 	// everyone (and for a replace or withdraw, which keep the original's).
 	SendResp struct {
-		ID        string   `json:"id"`
+		ID string `json:"id"`
+		// Message is the message's id: for a replace or withdraw the id
+		// the message keeps, which readers see and later commands name;
+		// for a new message, the same as id.
+		Message   string   `json:"message"`
 		Room      string   `json:"room"`
 		RoomLabel string   `json:"room_label"`
 		Created   string   `json:"created"`

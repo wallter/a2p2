@@ -120,7 +120,20 @@ func netCmd(c *cmd, args []string) error {
 		}
 	}
 	if !terminal() {
-		return personNeeded("run this networking command in a terminal to review and apply it")
+		cmdline := "a2p2 net " + strings.Join(rest, " ")
+		if *outbound {
+			cmdline += " --outbound-only"
+		}
+		if *proxyArg != "" {
+			cmdline += " --proxy " + *proxyArg
+		}
+		if *link {
+			cmdline += " --link"
+		}
+		if *linkOnly {
+			cmdline += " --link-only"
+		}
+		return personNeeded(cmdline)
 	}
 	if err := daemon.CheckHome(c.home); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -152,7 +165,7 @@ func netCmd(c *cmd, args []string) error {
 		fmt.Fprintln(os.Stderr, l)
 	}
 	fmt.Fprintln(os.Stderr, "The daemon applies it as soon as it is recorded.")
-	if ask("Apply this? Type yes: ") != "yes" {
+	if !askYes("Apply this? Type yes: ") {
 		return errors.New("nothing changed")
 	}
 	cl, err := c.client()

@@ -408,11 +408,12 @@ func TestADeletionRemovesOnlyTheCopyItPublishedNeverAByteIdenticalFileAtItsName(
 	}
 }
 
-// TestPublishingAgainHandsOutANewCopyAndQueuesTheOldOne (B3): a second
-// fetch writes and checks a new copy; the earlier one is not handed out
-// again and goes with the queue.
+// TestAnUnchangedCopyIsHandedOutAgainAndAnEditedOneGetsANewOne (B3, D109):
+// a re-fetch of the same file hands out the agent's earlier copy when it
+// is still there unchanged, so no "name (2)" is written; a copy the agent
+// edited is not handed out again, and a new one is written beside it.
 // Requirements: L1
-func TestPublishingAgainHandsOutANewCopyAndQueuesTheOldOne(t *testing.T) {
+func TestAnUnchangedCopyIsHandedOutAgainAndAnEditedOneGetsANewOne(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
 	tf := newTestFiles(t, s, 1, "", "copied twice")
@@ -440,13 +441,13 @@ func TestPublishingAgainHandsOutANewCopyAndQueuesTheOldOne(t *testing.T) {
 	if b, _ := os.ReadFile(s.CopyPath(c1.Path)); string(b) != "edited by the agent" {
 		t.Fatalf("the edited earlier copy holds %q", b)
 	}
-	// an unchanged earlier copy is removed
+	// an unchanged earlier copy is handed out again: no new file, no " (2)"
 	c3, err := s.PublishCopy(ctx, q, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if exists(s.CopyPath(c2.Path)) || !exists(s.CopyPath(c3.Path)) {
-		t.Fatal("the unchanged earlier copy was not removed, or the new one is missing")
+	if c3.Path != c2.Path || !exists(s.CopyPath(c2.Path)) {
+		t.Fatalf("the unchanged copy was not handed out again: %s, %s", c2.Path, c3.Path)
 	}
 }
 
@@ -469,5 +470,42 @@ func TestAFileExpiresWithItsTextInTheSweep(t *testing.T) {
 	}
 	if exists(s.blobPath(testRoom, tf.sha)) {
 		t.Fatal("kept after its text expired")
+	}
+}
+
+// TestACopyWithItsTimeSetBackIsNotHandedOutAgain (B3, D109): an agent that
+// rewrites its copy and sets the modification time back gets a new copy,
+// not its edit: the bytes are read again before a copy is handed out.
+func TestACopyWithItsTimeSetBackIsNotHandedOutAgain(t *testing.T) {
+	s, _ := openTest(t)
+	tf := newTestFiles(t, s, 1, "", "copied twice")
+	receive(t, s, tf.msg.ID(), tf.sha, tf.data, nil)
+	q := CopyReq{Room: testRoom, Msg: tf.msg.ID(), SHA384: tf.sha, Agent: "alice", Name: "a.txt", Size: int64(len(tf.data))}
+	c1, err := s.PublishCopy(context.Background(), q, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := s.CopyPath(c1.Path)
+	st, err := os.Stat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b[0] ^= 1
+	if err := os.WriteFile(p, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(p, st.ModTime(), st.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	c2, err := s.PublishCopy(context.Background(), q, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c2.Path == c1.Path {
+		t.Fatal("the edited copy was handed out again")
 	}
 }

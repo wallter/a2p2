@@ -46,6 +46,10 @@ type Sent struct {
 	ID      string
 	Room    string
 	Created time.Time
+	// Message is the message's id, the one readers see and later commands
+	// name (Surface fills it): for a replace or withdraw the id the message
+	// keeps, which ID's record replaces; for a new message, ID.
+	Message string
 	// To is a message's addressees as written; empty is everyone.
 	To []core.Addressee
 	// Already: a handled report that was held before this call.

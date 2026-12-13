@@ -187,3 +187,43 @@ func TestSkippedHistoryPagesThroughEverythingALevelKeptOut(t *testing.T) {
 		t.Fatalf("paging skipped put %d in the inbox", len(got))
 	}
 }
+
+// [D109] Search is history filtered to text: a case-insensitive substring
+// of the text shown, the newest limit of the matches, oldest first as
+// history prints, in one room or in every room. It marks nothing seen.
+func TestSearchFindsTheMessagesWhoseTextHoldsTheWordAndMarksNothingSeen(t *testing.T) {
+	ctx := context.Background()
+	e := newSurf(t)
+	alice, bob := e.agent("alice"), e.agent("bob")
+	if _, err := e.s.CreateRoom(ctx, "team"); err != nil {
+		t.Fatal(err)
+	}
+	first := e.send(SendInput{Agent: alice, Text: "the Unicorn report", Room: "team", To: []string{bob}}).ID
+	_ = e.send(SendInput{Agent: alice, Text: "a plain note", Room: "team", To: []string{bob}}).ID
+	second := e.send(SendInput{Agent: alice, Text: "another UNICORN again", Room: "team", To: []string{bob}}).ID
+	third := e.send(SendInput{Agent: alice, Text: "Unicorn in the local room"}).ID
+	if got := e.inbox(bob); len(got) != 4 {
+		t.Fatalf("bob's inbox = %+v", got)
+	}
+	// every room, case-insensitive, oldest first
+	es, err := e.s.Search(ctx, "", "", "unicorn", "", 0)
+	if err != nil || !slices.Equal(ids(es), []string{first, second, third}) {
+		t.Fatalf("search: %+v %v", ids(es), err)
+	}
+	// one room only
+	if es, err = e.s.Search(ctx, "", "team", "unicorn", "", 0); err != nil || !slices.Equal(ids(es), []string{first, second}) {
+		t.Fatalf("search in team: %+v %v", ids(es), err)
+	}
+	// the newest limit of the matches
+	if es, err = e.s.Search(ctx, "", "", "unicorn", "", 1); err != nil || !slices.Equal(ids(es), []string{third}) {
+		t.Fatalf("search limited: %+v %v", ids(es), err)
+	}
+	// no match is an empty answer, not an error
+	if es, err = e.s.Search(ctx, "", "", "zebra", "", 0); err != nil || len(es) != 0 {
+		t.Fatalf("search for zebra: %+v %v", es, err)
+	}
+	// nothing was marked seen: bob's inbox still holds the messages
+	if got := e.inbox(bob); len(got) != 4 {
+		t.Fatalf("search marked seen: inbox = %+v", got)
+	}
+}

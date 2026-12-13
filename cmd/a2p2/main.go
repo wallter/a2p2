@@ -210,6 +210,12 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		fmt.Print(helpFor(args))
 		return nil
 	case "version", "--version":
+		if err := c.fs.Parse(args); err != nil {
+			return errUsage
+		}
+		if c.fs.NArg() > 0 {
+			return usagef("a2p2 version: takes no arguments")
+		}
 		fmt.Println("a2p2", version)
 		return nil
 
@@ -218,10 +224,16 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		if err := c.fs.Parse(args); err != nil {
 			return errUsage
 		}
+		if c.fs.NArg() > 0 {
+			return usagef("a2p2 daemon [--wait]: takes no arguments")
+		}
 		slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
 		return daemon.RunWith(ctx, c.home, version, daemon.RunOpts{WaitLock: *wait})
 
 	case "stop":
+		if err := c.fs.Parse(permute(c.fs, args)); err != nil || c.fs.NArg() > 0 {
+			return usagef("a2p2 stop: takes no arguments")
+		}
 		cl, ok := daemon.Running(ctx, c.home)
 		if !ok {
 			// A daemon restarting its networking does not answer status
@@ -231,7 +243,11 @@ func run(ctx context.Context, name string, args []string) (err error) {
 				return nil
 			}
 		}
-		return stopDaemon(c, cl)
+		if err := stopDaemon(c, cl); err != nil {
+			return err
+		}
+		fmt.Fprintln(os.Stderr, "stopped; the next a2p2 command on this machine starts it again")
+		return nil
 
 	case "mcp":
 		h := c.fs.String("harness", "mcp", "harness launching this server")
@@ -239,6 +255,9 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		lead := c.fs.String("lead", "", "serve a worker of this agent on this machine: it can only send to it and read its inbox")
 		if err := c.fs.Parse(args); err != nil {
 			return errUsage
+		}
+		if c.fs.NArg() > 0 {
+			return usagef("a2p2 mcp --harness NAME [--name LABEL] [--lead AGENT]: takes no other arguments")
 		}
 		// An unset variable in a launcher must not give a worker the tools
 		// of a full agent.
@@ -269,6 +288,11 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		ev := c.fs.String("event", "", "hook event name")
 		if err := c.fs.Parse(args); err != nil {
 			fmt.Fprintln(os.Stderr, "a2p2 hook:", c.flags.msg) // stderr only: a hook must never break a turn
+			return nil
+		}
+		if c.fs.NArg() > 0 {
+			// Refused as the parse errors are: a hook must never break a turn.
+			fmt.Fprintln(os.Stderr, "a2p2 hook: a2p2 hook --harness NAME --event EVENT takes no other arguments")
 			return nil
 		}
 		cl, ok := daemon.Running(ctx, c.home) // never start a daemon from a hook
@@ -306,6 +330,8 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		return inbox(c, args)
 	case "history":
 		return history(c, args)
+	case "search":
+		return search(c, args)
 	case "net":
 		return netCmd(c, args)
 	case "join":

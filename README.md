@@ -306,7 +306,7 @@ a command acts as that agent; a script names itself with `--as LABEL`.
 | `send` | `a2p2 send [--room R] [--to label@machine]... [--file PATH] [--ask-handled] TEXT` |
 | `send` with `replaces` | `a2p2 send --replaces ID TEXT`; empty text withdraws it |
 | `inbox` | `a2p2 inbox [--room R] [--wait SECONDS] [--limit N]`; `--peek` marks nothing read |
-| `inbox` with `thread`, `recent`, `skipped` | `a2p2 inbox --thread ID`; `a2p2 history -n N`; `a2p2 history --skipped --as NAME` |
+| `inbox` with `thread`, `recent`, `skipped` | `a2p2 inbox --thread ID`; `a2p2 history -n N`; `a2p2 search TEXT` (`a2p2 history TEXT` too) finds the messages holding TEXT; `a2p2 history --skipped --as NAME` |
 | `inbox` with `level` | `a2p2 inbox --level all\|addressed\|none --as NAME`, which sets the level and then reads |
 | `inbox` with `fetch` | `a2p2 fetch SHA384 [--room R] [--message ID]` |
 | `reply` | `a2p2 send --reply-to ID TEXT`, then `a2p2 ack ID` to report it handled. The CLI writes to the parent's author; add `--to` for others who posted in the thread |

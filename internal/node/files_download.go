@@ -70,10 +70,14 @@ func (f *Files) wantAfter(ctx context.Context, room, msg, sha string) error {
 	if err != nil || !c.listed || c.how != "" {
 		return err
 	}
-	if _, err = f.notHere(ctx, FetchResult{}, room, msg, sha, c); errors.Is(err, errNotShownFile) {
-		return nil // withdrawn or replaced meanwhile
+	if _, err = f.notHere(ctx, FetchResult{}, room, msg, sha, "", c); err != nil {
+		var ue *UserError
+		if errors.As(err, &ue) && ue.Code == ErrorNotShown {
+			return nil // withdrawn or replaced meanwhile
+		}
+		return err
 	}
-	return err
+	return nil
 }
 
 // wait waits for p until d passed or ctx ended; false if p goes on.

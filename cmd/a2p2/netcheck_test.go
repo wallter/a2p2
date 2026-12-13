@@ -103,6 +103,36 @@ func TestNetCheckOfAnInviteOrAnAddressGoesThroughTheCommandsOwnParsing(t *testin
 	}
 }
 
+// net check HOST:PORT exits 1 when the address did not answer as an a2p2
+// machine, and 0 when it did: the lines above say what answered.
+func TestNetCheckOfAnAddressExitsOneWhenItDidNotAnswerAsAnA2P2Machine(t *testing.T) {
+	t.Setenv("A2P2_HOME", t.TempDir()) // never the real home; this form uses no daemon
+	id, err := peer.LoadIdentity(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dead := ln.Addr().String()
+	ln.Close() // the address is free now: a probe to it is refused
+	srv, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	served := make(chan error, 1)
+	go func() { served <- peer.Serve(ctx, srv, id, refuseAll{}) }()
+	defer func() { cancel(); <-served }()
+	if out, err := cli(t, "net", "check", dead); err == nil || !strings.Contains(err.Error(), "did not answer as an a2p2 machine") || !strings.Contains(out, "refused") {
+		t.Fatalf("a refused address: out %q, err %v", out, err)
+	}
+	if out, err := cli(t, "net", "check", srv.Addr().String()); err != nil || !strings.Contains(out, "an a2p2 machine answered") {
+		t.Fatalf("a reached address: out %q, err %v", out, err)
+	}
+}
+
 func TestPersonHelpKeepsTerminalRule(t *testing.T) {
 	for _, args := range [][]string{{"-h"}, {"on", "-h"}, {"off", "-h"}, {"check", "-h"}} {
 		c := newCmd(t.Context(), "net")

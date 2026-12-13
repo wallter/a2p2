@@ -339,10 +339,11 @@ func TestNetCheckEscapesMemberAddressesDetailsAndEveryRemoteString(t *testing.T)
 	}
 
 	// The HOST:PORT form, through the command: the address and the
-	// probe's error that quotes it are escaped; --json keeps them.
+	// probe's error that quotes it are escaped; --json keeps them. The
+	// address does not answer, so the check fails (exit 1) after printing.
 	arg := "bad\x1b[2K\u202e.invalid:1"
 	out, err := cli(t, "net", "check", arg)
-	if err != nil {
+	if err == nil || !strings.Contains(err.Error(), "did not answer as an a2p2 machine") {
 		t.Fatal(err)
 	}
 	holdsRaw(t, "net check HOST:PORT", out)
@@ -350,7 +351,7 @@ func TestNetCheckEscapesMemberAddressesDetailsAndEveryRemoteString(t *testing.T)
 		t.Errorf("the address is not shown escaped: %q", out)
 	}
 	out, err = cli(t, "net", "check", "--json", arg)
-	if err != nil {
+	if err == nil || !strings.Contains(err.Error(), "did not answer as an a2p2 machine") {
 		t.Fatal(err)
 	}
 	var res addrCheckOut

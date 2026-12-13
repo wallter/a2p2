@@ -32,6 +32,9 @@ func inbox(c *cmd, args []string) error {
 	if err := c.fs.Parse(args); err != nil {
 		return errUsage
 	}
+	if c.fs.NArg() > 0 {
+		return usagef("a2p2 inbox [--room R] [--wait SECONDS] [--limit N] [--peek] [--thread ID]: takes no arguments")
+	}
 	waitFor, err := inboxWait(*wait)
 	if err != nil {
 		return err

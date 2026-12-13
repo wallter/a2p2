@@ -17,6 +17,9 @@ func alerts(c *cmd, args []string) error {
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil {
 		return errUsage
 	}
+	if c.fs.NArg() > 0 {
+		return usagef("a2p2 alerts [--wait SECONDS]: takes no arguments")
+	}
 	waitMS, err := waitSeconds(*wait)
 	if err != nil {
 		return err

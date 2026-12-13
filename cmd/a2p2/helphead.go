@@ -14,10 +14,11 @@ import (
 var helpHeads = map[string]string{
 	"send":      "a2p2 send [flags] TEXT...   (or the text on stdin)\n  Post a message to a room. --to names who it is for, --reply-to answers a message.",
 	"inbox":     "a2p2 inbox [flags]\n  Read unread messages and confirm them; --peek or --thread read without confirming.",
-	"history":   "a2p2 history [flags]\n  Show a room's earlier messages, read or not; nothing is marked seen.",
+	"history":   "a2p2 history [TEXT] [flags]\n  Show a room's earlier messages, read or not; nothing is marked seen. With TEXT, the messages whose text holds it, as a2p2 search.",
+	"search":    "a2p2 search TEXT [--room R] [-n N]\n  The messages whose text holds TEXT, a case-insensitive substring, newest last as history prints; every room without --room. Nothing is marked seen.",
 	"ack":       "a2p2 ack ID\n  Report a message you read as handled. It takes no note: to say something, a2p2 send --reply-to ID TEXT.",
 	"trace":     "a2p2 trace ID [--wait SECONDS]\n  Show which machines hold a copy of a message and who handled it.",
-	"fetch":     "a2p2 fetch SHA384 [flags]\n  Copy a verified file of a message you were shown to a folder under the a2p2 home and print its path; it is never opened.",
+	"fetch":     "a2p2 fetch SHA384 [flags]\n  Copy a verified file of a message you were shown to a folder under the a2p2 home and print its path; it is never opened. Waits up to 30 seconds for bytes still coming; --wait 0 returns at once.",
 	"status":    "a2p2 status [--fingerprint]\n  List this machine's rooms, agent IDs and network settings.",
 	"doctor":    "a2p2 doctor\n  Check the daemon and each harness connection, and say what to fix.",
 	"join":      "a2p2 join [TOKEN] [--no-wait]\n  Preview an invite, approve it here, then wait for the admin. Asks to turn networking on if it is off.",

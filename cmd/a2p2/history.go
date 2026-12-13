@@ -1,6 +1,6 @@
 package main
 
-// a2p2 history: a room's earlier messages, read or not; nothing is marked seen.
+// a2p2 history: a room's earlier messages, read or not; nothing is marked seen. With a word, the messages whose text holds it, as a2p2 search.
 
 import (
 	"fmt"
@@ -14,11 +14,22 @@ func history(c *cmd, args []string) error {
 	n := c.fs.Int("n", 50, "how many messages")
 	before := c.fs.String("before", "", "only messages before this message id")
 	skipped := c.fs.Bool("skipped", false, "only what the acting agent's level kept out of its inbox (every room unless --room)")
-	if err := c.fs.Parse(args); err != nil {
+	if err := c.fs.Parse(permute(c.fs, args)); err != nil {
 		return errUsage
+	}
+	word := ""
+	switch c.fs.NArg() {
+	case 0:
+	case 1:
+		word = c.fs.Arg(0)
+	default:
+		return usagef("a2p2 history [TEXT] [--room R] [-n N] [--before ID] [--skipped]: one word to search for, as a2p2 search")
 	}
 	if err := notNegative("-n", *n); err != nil {
 		return err
+	}
+	if word != "" && *skipped {
+		return usagef("a2p2 history TEXT does not combine with --skipped: search reads what a read shows")
 	}
 	// As the acting agent: entries its level kept out are marked, and it
 	// may then report one it was shown handled.
@@ -26,10 +37,14 @@ func history(c *cmd, args []string) error {
 	if err != nil {
 		return err
 	}
-	req := localapi.HistoryReq{Agent: me, Room: *roomName, Limit: *n, Before: *before, Skipped: *skipped}
+	req := localapi.HistoryReq{Agent: me, Room: *roomName, Limit: *n, Before: *before, Skipped: *skipped, Match: word}
 	var res localapi.Entries
 	return c.call("history", req, &res, func() {
 		if len(res.Entries) == 0 {
+			if word != "" {
+				fmt.Printf("No message holds %q.\n", word)
+				return
+			}
 			fmt.Println("No messages in this part of the room history.")
 		}
 		for _, e := range res.Entries {

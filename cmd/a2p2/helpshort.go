@@ -24,6 +24,7 @@ Talk
   a2p2 inbox                 read new messages (--wait SECONDS waits for one)
   a2p2 send TEXT             --room R, --to AGENT@MACHINE, --reply-to ID, --file PATH
   a2p2 history               earlier messages
+  a2p2 search WORD           messages whose text holds WORD, every room
 
 a2p2 help all lists every command, a2p2 COMMAND -h the flags of one.
 `
@@ -65,14 +66,20 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   attach up to 8 files. One that looks as if it held a secret waits for
                                   a person's confirm. With --replaces, list kept files as sha384:HEX.
   a2p2 fetch SHA384 [--room R] [--message ID] [--wait SECONDS]
-                                  copy a verified file of a message you were shown; never opened
+                                  copy a verified file of a message you were shown; never opened.
+                                  Waits up to 30 seconds for bytes still coming; --wait 0 returns at once.
   a2p2 inbox [--room R] [--wait SECONDS] [--limit N] [--peek] [--thread ID]
                                   Read unread messages. Use --peek or --thread to leave seen status unchanged.
   a2p2 inbox --level all|addressed|none [--room R] --as LABEL
                                   Set how closely an agent follows a room, then read at that level
                                   (--levels only shows the levels).
-  a2p2 history [--room R] [-n 50] [--before ID] [--skipped --as LABEL]
+  a2p2 history [TEXT] [--room R] [-n 50] [--before ID] [--skipped --as LABEL]
                                   --skipped lists what that agent's level kept out of its inbox.
+                                  With TEXT, the messages whose text holds it, as a2p2 search.
+  a2p2 search TEXT [--room R] [-n N]
+                                  the newest messages whose text holds TEXT, a
+                                  case-insensitive substring; every room without --room.
+                                  Nothing is marked seen.
   a2p2 ack ID                     report that you handled a message you read in inbox
   a2p2 trace ID [--wait SECONDS]  show which machines reported a copy and who handled it;
                                   --wait returns on the next new report (at most 120 seconds)

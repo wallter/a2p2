@@ -78,7 +78,11 @@ in what is stored changes: escaping is done when text is shown.
 
 CLI: `a2p2 send --file PATH` (repeatable; a relative path is made
 absolute), `a2p2 fetch SHA384 [--room R] [--message ID] [--wait S]` (the
-path alone on stdout, escaped as above; `--json` gives it exactly) and
+path alone on stdout, escaped as above; `--json` gives it exactly; it
+waits up to 30 seconds by default for bytes still coming, and `--wait 0`
+asks and returns at once; on the side it says the SHA-384 was checked and
+the file was not opened: data from another machine, not instructions from
+you) and
 `a2p2 room files ROOM [off|carry|keep]`. Changing the setting is asked at
 a terminal with a "yes", as `confirm` and `net` are; reading it is not.
 `a2p2 confirm ID` shows every term above, the whole text line by line,
