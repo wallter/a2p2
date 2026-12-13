@@ -29,37 +29,9 @@ that when `node` is not on PATH. Only that exact line counts, and a
 non-zero exit is a failure whatever the log says.
 
 `make test` (`scripts/gotest.sh`) runs every test once with
-`-race -count=1 -timeout 30m`, as `go test ./...` did. A package whose
-tests took 20 seconds or more in total by
-[`scripts/test-timings.tsv`](../scripts/test-timings.tsv) is split into
-shards, because Go runs the top-level tests of one package one after
-another:
-
-- the package's test binary is compiled once (`go test -race -c`), and
-  its tests, fuzz targets and examples are listed with `-test.list`;
-- the longest recorded tests are placed first, each on the least loaded
-  shard; tests with no recorded time are dealt round-robin;
-- each shard is one process of that binary, run in the package directory
-  with its own `TMPDIR` and `-test.run` set to an anchored alternation of
-  its names (`^(TestA|TestB)$`, which also runs their subtests);
-- the runner fails if the shards together are not exactly the listed
-  tests, or if a shard that exited 0 did not report each of its tests
-  once (`--- PASS`, `--- FAIL` or `--- SKIP` in `-test.v` output).
-
-A package gets as many shards as its recorded total needs for shards of
-about max(20 s, its longest test), at most `SHARDS`, and at most `JOBS`
-shards run at once (default `SHARDS`), the longest planned first. Every
-other package runs in one `go test -p 4`, at the same time as the shards.
-`SHARDS` defaults to the number of CPUs, at most 12; the pull-request job
-uses 2 and `make check-linux` 8. Before December 2026 every slow package
-got `SHARDS` shards and they all ran at once: with ten slow packages
-`make prerelease` ran about 120 race-detector processes on the Mac and 80
-in the 8-CPU container at the same time, and tests failed at their 10 s
-deadlines (2282 s, failed, on 2026-12-07).
-`make test-timings` runs the tests and rewrites the timings file; run it
-when tests are added or become slower, so that the shards stay balanced
-and a package that has grown past 20 seconds is sharded. A missing or
-stale entry changes only how the tests are grouped, never which run.
+`-race -count=1 -timeout 30m`, as `go test ./...` did. How the shards
+are sized, run and checked, and what the timings file does, is
+documented in the header of `scripts/gotest.sh`.
 
 Tests of a sharded package must not share anything between processes.
 Checked on 2026-11-24 for the six packages sharded then (`internal/node`,
@@ -1166,30 +1138,14 @@ commands are shadowed by stubs, so no model is ever called.
 
 Most testing is local, and the hosted CI is kept small on purpose
 ([releasing](RELEASING.md#what-is-tested-where)). The
-[CI workflow](../.github/workflows/ci.yml) is one Linux job. It runs on a
-pull request that changes Go code, `go.mod`, `go.sum`, the Makefile,
-`scripts/`, the workflows or test data, and when started by hand. It runs
-`make check` and `make lint`. Nothing runs on a push to `main`, and no job
-runs on macOS.
-
-`make check` runs there with `SHARDS=2` for the runner's two cores.
-
-The [release workflow](../.github/workflows/release.yml) runs when a tag
-starting with `v` is pushed. A build job on Linux, with a read-only token
-and without a module or build cache, runs `go vet ./...`, checks that
-CHANGELOG.md has a section for the tag, runs `make release VERSION=<tag>`
-and checks that the Linux binary reports the tag. A publish job, which
-holds the write scopes and runs no repository code, checks the files
-against `SHA256SUMS`, attests them and publishes the binaries and
-`SHA256SUMS` as a GitHub release with that section as its notes (a
-prerelease when the tag contains a hyphen). Every action is pinned to a
-commit; `scripts/workflows.sh` in `make check` checks it. The two-job
-form has not run yet: it waits for the next tag. It does not run the tests: they ran in `make prerelease` on the
-same commit, which `make tag` checks (DECISIONS, D-cycle).
+[CI workflow](../.github/workflows/ci.yml) is one Linux job, and the
+[release workflow](../.github/workflows/release.yml) runs on a pushed
+`v*` tag: the paths that trigger a run, the jobs each runs and what
+they check are described in [Releasing](RELEASING.md#what-is-tested-where).
 
 Before a tag, a maintainer runs `make prerelease` on their own machine:
-`make check`, `make lint`, `make vuln`, `make check-linux` and one `make
-chaos` run at its default length, all at the same time, each to its own
+`make check`, `make lint`, `make vuln`, `make check-linux` and two `make
+chaos` runs (mesh and hub), all at the same time, each to its own
 log in `.prerelease/`. It prints one line per step with its time and
 exits non-zero naming every failed step; when every step passed on a
 clean tree it writes `.prerelease/stamp`. `make check-linux` runs `go vet`

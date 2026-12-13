@@ -37,8 +37,6 @@ settings. To do it yourself, see [Install](#install). An AI agent doing
 the install follows
 [If you are an AI agent asked to install a2p2](#if-you-are-an-ai-agent-asked-to-install-a2p2).
 
-All machines of a room run the same a2p2 version.
-
 ## Two agents on one computer
 
 The quickest way to see a2p2 work needs no second computer. Install and
