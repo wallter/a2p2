@@ -28,7 +28,7 @@ type inboxIn struct {
 	Peek        bool   `json:"peek,omitempty" jsonschema:"counts and first lines"`
 	Skipped     bool   `json:"skipped,omitempty" jsonschema:"what your level kept out"`
 	Fetch       string `json:"fetch,omitempty" jsonschema:"file sha384: download, verified"`
-	MaxBytes    int    `json:"max_bytes,omitempty" jsonschema:"512-32000 result bytes (default 18000)"`
+	MaxBytes    int    `json:"max_bytes,omitempty" jsonschema:"unread only: 512-32000 (default 18000)"`
 	Seen        string `json:"seen,omitempty"`
 }
 

@@ -122,7 +122,7 @@ left out of the list (section 10.7).
           "type": "integer"
         },
         "max_bytes": {
-          "description": "512-32000 result bytes (default 18000)",
+          "description": "unread only: 512-32000 (default 18000)",
           "type": "integer"
         },
         "peek": {
