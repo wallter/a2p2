@@ -23,6 +23,8 @@ type dbH struct {
 	db *node.DialBackServer
 }
 
+func (h dbH) MayAsk(from string) *node.PullError { return h.db.MayAsk(from) }
+
 func (h dbH) DialBack(ctx context.Context, from, source string, q *node.DialBackRequest) (*node.DialBackResponse, *node.PullError) {
 	return h.db.DialBack(ctx, from, source, q)
 }

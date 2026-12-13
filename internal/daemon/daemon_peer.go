@@ -35,6 +35,8 @@ func (h peerHandler) Inbound(from, local string) {
 	}
 }
 
+func (h peerHandler) MayAsk(from string) *node.PullError { return h.db.MayAsk(from) }
+
 func (h peerHandler) DialBack(ctx context.Context, from, source string, q *node.DialBackRequest) (*node.DialBackResponse, *node.PullError) {
 	if !h.g.enter() {
 		return nil, &node.PullError{Status: http.StatusServiceUnavailable, Code: node.CodeUnavailable, RetryAfter: time.Second}

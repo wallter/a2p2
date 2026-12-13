@@ -263,14 +263,25 @@ func (r *Rooms) OtherMembers() []string {
 	return out
 }
 
+// MayAsk is the first check of a dial-back (PROTOCOL 4.7, step 1): from
+// must be a member now of a room this machine holds. The route makes it
+// before it reads the body, so a stranger is told not_member whatever it
+// sends.
+func (s *DialBackServer) MayAsk(from string) *PullError {
+	if !core.ValidNode(from) || !s.r.SharesRoom(from) {
+		return pullErr(403, CodeNotMember, "")
+	}
+	return nil
+}
+
 // DialBack is the responder's side (PROTOCOL 4.7). from is the asker's
 // key as TLS proved it, source the address its connection came from.
 // The order of checks: membership, then the per-peer and global rate
 // limits and concurrency, then the addresses; only then is anything
 // dialled, every address only with from as the key expected.
 func (s *DialBackServer) DialBack(ctx context.Context, from, source string, q *DialBackRequest) (*DialBackResponse, *PullError) {
-	if !core.ValidNode(from) || !s.r.SharesRoom(from) {
-		return nil, pullErr(403, CodeNotMember, "")
+	if perr := s.MayAsk(from); perr != nil {
+		return nil, perr
 	}
 	if perr := s.enter(from); perr != nil {
 		return nil, perr

@@ -37,12 +37,18 @@ var (
 // that also implements it serves /p/v3/dialback; one that does not
 // answers 404, as an older machine does.
 type DialBackHandler interface {
+	// MayAsk is checked first, before the body is read (PROTOCOL 4.7).
+	MayAsk(from string) *node.PullError
 	DialBack(ctx context.Context, from, source string, q *node.DialBackRequest) (*node.DialBackResponse, *node.PullError)
 }
 
 func dialBackRoute(h DialBackHandler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		from := requestNode(r)
+		if perr := h.MayAsk(from); perr != nil {
+			pullRefuse(w, perr)
+			return
+		}
 		if r.ContentLength > node.MaxDialBackBody {
 			pullRefuse(w, &node.PullError{Status: http.StatusRequestEntityTooLarge, Code: node.CodeTooLarge})
 			return
