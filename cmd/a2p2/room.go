@@ -141,6 +141,9 @@ func roomWith(c *cmd, args []string, invite bool) error {
 				return errors.New("run this room files command in a terminal to change the setting")
 			}
 			what := rest[2]
+			if _, ok := filesModeWords[what]; !ok {
+				return usagef("a2p2 room files ROOM [off|carry|keep|send|ask]")
+			}
 			if ask := what == filesAskWord; ask || what == filesSendWord {
 				req.Ask = &ask
 			} else {

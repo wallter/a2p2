@@ -131,7 +131,7 @@ func (r *Reacher) Get() Reach {
 	// shares no room any more, or one that never did, counts
 	// for nothing.
 	for n, at := range r.inAt {
-		if !slices.Contains(members, n) || now.Sub(at) >= InboundFor {
+		if !slices.Contains(members, n) || now.Sub(at) >= InboundFor || at.After(now) { // a clock stepped back: not yet
 			continue
 		}
 		ci := r.in[n]

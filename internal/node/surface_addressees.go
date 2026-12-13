@@ -77,7 +77,7 @@ const maxGivenTo = 2 * core.MaxTo
 
 // addressees resolves agent ids (label@short node) against the room's
 // current members. The limit is on the agents named, each counted once
-// however it was written.
+// however it was written; the names given are bounded first (maxGivenTo).
 func (s *Surface) addressees(ctx context.Context, room string, to []string) ([]core.Addressee, error) {
 	st, err := s.r.State(room)
 	if err != nil {
@@ -91,7 +91,7 @@ func (s *Surface) addressees(ctx context.Context, room string, to []string) ([]c
 		}
 		given[a] = true
 		if len(given) > maxGivenTo { // before anything is looked up for it
-			return nil, tooManyTo()
+			return nil, userErr("a message's to gives at most %d names; write each agent once", maxGivenTo)
 		}
 		if a == Everyone {
 			return nil, userErr("everyone is the only addressee when given")

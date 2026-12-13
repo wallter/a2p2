@@ -133,6 +133,12 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   terminal, not an agent's shell; join's refusal says why the invite is
   pasted.
 
+- Found by the tenth bug hunt: after the clock stepped back, status
+  counted a connection "in the future" as a member connecting in;
+  `room files ROOM <typo>` asked to confirm a change that could not
+  happen; a send with too many names was refused as naming too many
+  agents.
+
 - Found by the ninth bug hunt: a machine catching up on a long backlog
   could not sign the room's entries until an exchange happened not to be
   cut short, though it held the whole log.
