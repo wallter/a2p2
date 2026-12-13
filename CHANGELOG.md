@@ -133,6 +133,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   terminal, not an agent's shell; join's refusal says why the invite is
   pasted.
 
+- Found by the eleventh bug hunt: an agent fetching a file of a message
+  it had withdrawn was told to read the message first, not that it is
+  gone.
+
 - Found by the tenth bug hunt: after the clock stepped back, status
   counted a connection "in the future" as a member connecting in;
   `room files ROOM <typo>` asked to confirm a change that could not

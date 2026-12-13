@@ -67,11 +67,17 @@ func messageFiles(tx *sql.Tx, room, msg, self string, now time.Time, aside bool)
 	if err != nil {
 		return nil, err
 	}
-	if !ok || h.Record.Fields().Kind != core.KindMessage || h.Reason == ReasonWithdrawn {
+	if !ok || h.Record.Fields().Kind != core.KindMessage {
 		mf.Gone = true
 		return mf, nil
 	}
+	// A withdrawn message is gone, and keeps its author: the agent that
+	// sent it is answered gone, not not_shown (files_fetch.go, shownAny).
 	mf.Author = h.Record.Author()
+	if h.Reason == ReasonWithdrawn {
+		mf.Gone = true
+		return mf, nil
+	}
 	hidden := false
 	if !aside {
 		if hidden, err = authorHidden(tx, room, mf.Author, self); err != nil {
