@@ -745,6 +745,7 @@ class TeamSecurityTest(TeamCase):
         sticky = self.shared("sticky", 0o1777)
         private = os.path.join(self.dir, "private")
         os.makedirs(private)
+        os.chmod(private, 0o755)  # whatever the umask of the one who runs it
         os.symlink(shared, os.path.join(private, "to-shared"))
         os.symlink(os.path.join("..", "private"), os.path.join(sticky, "to-private"))
         self.assertIsNone(team.shared_path_problem(os.path.join(private, "state")))
