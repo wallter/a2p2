@@ -255,8 +255,7 @@ func TestAHandledReportOfAnExpiredMessageNeedsItsLiveReplacementShown(t *testing
 	// A reader that listed the message without confirming it, or read it
 	// in its thread, is shown only the expired notice by every view: the
 	// inbox shows the replace notice only after a confirmed read. The
-	// version is then not checked, as in 0.2.3, or no read could clear
-	// the refusal.
+	// version is then not checked, or no read could clear the refusal.
 	r = newRig(t)
 	q = r.send("alice", Draft{To: r.to("bob"), Text: "v0"})
 	r.inbox("bob")

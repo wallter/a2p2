@@ -19,11 +19,6 @@ import (
 // drives a recipient chosen from the author list across a poll that no
 // longer holds that author's messages.
 //
-// It exists because 0.2.2 shipped a page that never drew: a `const roomLabel`
-// inside renderSide made an earlier call to the file's own roomLabel throw
-// "Cannot access 'roomLabel' before initialization", which the page shows as
-// "Could not load page data". No Go test ran the script, so nothing saw it.
-//
 // It needs node on PATH. Without it the test is skipped, unless
 // A2P2_REQUIRE_NODE is set (make web-js sets it, and prints its own skip
 // line when node is missing).

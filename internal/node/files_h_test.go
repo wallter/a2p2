@@ -347,9 +347,9 @@ func TestAnEditDoesNotLeaveACarriersPartHoldingItsBudget(t *testing.T) {
 }
 
 // TestAPartAnOlderBinaryLeftUnderALapsedWantGoes (F10, compatibility): a
-// 0.2.3 binary lapsed a want and kept the part an upload had left. The
-// sweep drops that part, so a carrier attacked before the upgrade is free
-// again; a part reserved after the lapse (a fetch in progress) stays.
+// want lapsed while an upload had left a part. The
+// sweep drops that part, so the carrier's share is free again;
+// a part reserved after the lapse (a fetch in progress) stays.
 // Requirements: L1, I5
 func TestAPartAnOlderBinaryLeftUnderALapsedWantGoes(t *testing.T) {
 	a, b, c, room, msg, res := fourFilesCarried(t)
@@ -365,7 +365,7 @@ func TestAPartAnOlderBinaryLeftUnderALapsedWantGoes(t *testing.T) {
 			other = f
 		}
 	}
-	// as 0.2.3 lapsed it: lapsed_at set, the part left
+	// lapsed, with the part an upload left: lapsed_at set, the part left
 	lapsed := b.clock.Add(time.Minute)
 	db, err := sql.Open("sqlite", store.FileURI(b.path)+"?_pragma=busy_timeout(5000)")
 	if err != nil {
@@ -400,7 +400,7 @@ func TestAPartAnOlderBinaryLeftUnderALapsedWantGoes(t *testing.T) {
 
 // TestLiveWantsAnOlderBinaryIssuedOverTheAuthorsShareStillWorkAndLapse
 // (F10, compatibility): wants of one author for a message that is here,
-// issued past the share as 0.2.3 did (no cap), are kept: a member's ask
+// issued past the share when there was no cap, are kept: a member's ask
 // is answered "not yet", the author can still upload against them, and
 // they lapse after their life as before; only a new carry job waits.
 // Requirements: L1, I5

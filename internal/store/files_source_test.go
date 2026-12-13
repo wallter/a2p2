@@ -70,9 +70,9 @@ func TestOneAuthorsUnansweredWantsReserveAtMostAQuarterOfTheRoomBudget(t *testin
 
 // TestWantsAnOlderBinaryReservedOverTheAuthorsShareStillLoadAndLapse
 // (F10, compatibility): the cap is a rule for new wants only. A database
-// whose wants of one author hold more than the share (written by 0.2.3)
-// opens and lists them; only a new carry job for that author waits for
-// room. Their messages are not in this store, so the sweep drops them as
+// whose wants of one author hold more than the share (written before the
+// cap) opens and lists them; only a new carry job for that author waits
+// for room. Their messages are not in this store, so the sweep drops them as
 // it always did; node's
 // TestLiveWantsAnOlderBinaryIssuedOverTheAuthorsShareStillWorkAndLapse
 // shows such wants of a message that is here living and lapsing.
@@ -189,8 +189,8 @@ func TestAnAuthorsUnfinishedUploadsStillCountTheirWholeSizeInItsShare(t *testing
 	}
 }
 
-// TestAFileOnADriveLetterMappedToAShareIsStagedAsALocalFile (F23,
-// compatibility with 0.2.3): on Windows the handle of a file on a mapped
+// TestAFileOnADriveLetterMappedToAShareIsStagedAsALocalFile (F23): on
+// Windows the handle of a file on a mapped
 // drive reports \\server\share\...; that path is taken only when the path
 // asked began with a drive letter that names a share the person mapped.
 // A local drive whose handle path is a share (a link swapped in), a

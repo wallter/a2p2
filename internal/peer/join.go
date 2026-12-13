@@ -49,9 +49,9 @@ type JoinHandler interface {
 // the group), in three budgets (PROTOCOL 5.3): bodies read, charged
 // before a body is read; opens and accepts, which make the admin machine
 // do work; and polls, which a joiner sends while it waits. One address
-// has the budgets that 0.2.3 gave it and more; the addresses of one /64
-// together have joinGroupShare times as much, since a host can use any
-// address of its /64. Each table forgets, while full, the key heard from
+// has its own copy of each budget; the addresses of one /64 together
+// have joinGroupShare times as much, since a host can use any address
+// of its /64. Each table forgets, while full, the key heard from
 // least recently, in constant time, so that many addresses cannot refuse
 // every other source; addresses and /64s have tables of their own, so
 // addresses cannot push a /64 out.
