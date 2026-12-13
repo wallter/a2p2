@@ -12,12 +12,14 @@ import (
 )
 
 // allow gives a permission as a2p2 allow setup does: offered, shown, given.
-func (m *machine) allow(req localapi.AllowReq) localapi.Permission {
+// It also returns the offer's expiry, which the permission itself no
+// longer carries.
+func (m *machine) allow(req localapi.AllowReq) (localapi.Permission, string) {
 	m.t.Helper()
 	req.Listen = m.ln.ln.Addr().String()
 	o := call[localapi.AllowOfferResp](m, "allow/offer", req)
 	req.Expires, req.Text = o.Expires, o.Text
-	return call[localapi.Permission](m, "allow/setup", req)
+	return call[localapi.Permission](m, "allow/setup", req), o.Expires
 }
 
 // allowedNet turns networking on as an agent does, and waits for it.
@@ -65,8 +67,8 @@ func TestAllowTwoDaemonsAreConnectedWithNobodyPresent(t *testing.T) {
 	if got := refusedCall(t, a, "allow/offer", localapi.AllowReq{Room: "gpu", Seconds: threeDays}); !strings.Contains(got, "full id") {
 		t.Fatalf("three days without an id: %s", got)
 	}
-	pa := a.allow(localapi.AllowReq{Room: "gpu", Machines: []string{b.node}, Seconds: threeDays})
-	pb := b.allow(localapi.AllowReq{Join: true, Machines: []string{node.Fingerprint(a.node)}, Seconds: threeDays})
+	pa, _ := a.allow(localapi.AllowReq{Room: "gpu", Machines: []string{b.node}, Seconds: threeDays})
+	pb, _ := b.allow(localapi.AllowReq{Join: true, Machines: []string{node.Fingerprint(a.node)}, Seconds: threeDays})
 
 	// Nobody is present from here on.
 	a.allowedNet(node.NetworkOn)
@@ -78,7 +80,7 @@ func TestAllowTwoDaemonsAreConnectedWithNobodyPresent(t *testing.T) {
 		t.Fatalf("another computer's open: %s", got)
 	}
 	o := call[localapi.AcceptResp](b, "allow/join", localapi.AllowJoinReq{By: "codex-lab", Token: inv.Token, WaitMS: 60000})
-	if o.State != node.JoinStateSigned || o.Role != node.RoleMember || o.History {
+	if o.State != node.JoinStateSigned || o.Role != node.RoleMember {
 		t.Fatalf("join: %+v", o)
 	}
 	for _, m := range []*machine{a, b} {
@@ -104,7 +106,7 @@ func TestAllowTwoDaemonsAreConnectedWithNobodyPresent(t *testing.T) {
 		Status localapi.Status `json:"status"`
 	}
 	a.ui("GET", "/api/state", nil, &page)
-	if ps := page.Status.Permissions; len(ps) != 1 || ps[0].ID != pa.ID || ps[0].Used != 1 || !ps[0].New ||
+	if ps := page.Status.Permissions; len(ps) != 1 || ps[0].ID != pa.ID || !ps[0].New ||
 		!strings.Contains(strings.Join(ps[0].Lines, "\n"), b.node) {
 		t.Fatalf("the page: %+v", page.Status.Permissions)
 	}
@@ -171,10 +173,10 @@ func TestAllowStartAfterTheEndOpensNoPort(t *testing.T) {
 	log := captureLog(t)
 	a := newMachineWith(t, "a", nil)
 	call[localapi.Room](a, "room/create", localapi.RoomReq{Room: "gpu"})
-	p := a.allow(localapi.AllowReq{Room: "gpu", Seconds: 3})
+	_, expires := a.allow(localapi.AllowReq{Room: "gpu", Seconds: 3})
 	a.allowedNet(node.NetworkOn)
 	a.stop()
-	end, err := time.Parse(time.RFC3339, p.Expires)
+	end, err := time.Parse(time.RFC3339, expires)
 	if err != nil {
 		t.Fatal(err)
 	}

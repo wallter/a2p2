@@ -130,7 +130,7 @@ func TestAnEntryAtItsLargestBesidesItsTextFitsTheCeiling(t *testing.T) {
 		e.To = append(e.To, a.Agent+"@"+a.Node)
 	}
 	for _, fr := range m.Files {
-		e.Files = append(e.Files, EntryFile{SHA384: fr.SHA384, Name: fr.Name, Size: fr.Size, Type: fr.Type, State: node.FileStateNotFetched})
+		e.Files = append(e.Files, EntryFile{SHA384: fr.SHA384, Name: fr.Name, Size: fr.Size, State: node.FileStateNotFetched})
 	}
 	// No levels: a read whose levels do not fit is told to set them in
 	// a call of their own, and reads without them.

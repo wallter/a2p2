@@ -214,7 +214,7 @@ func join(admin, j *Node, room string) error {
 	if err != nil {
 		return err
 	}
-	if pv.State != node.JoinStatePreviewed {
+	if pv.Preview == "" {
 		return fmt.Errorf("preview: %+v", pv)
 	}
 	acc, err := call[localapi.AcceptResp](j.client(), "room/join/accept", localapi.AcceptReq{Token: tok.Token, Preview: pv.Preview})

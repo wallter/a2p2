@@ -301,7 +301,7 @@ func (sv *server) send(r *http.Request) (any, error) {
 	}
 	m, err := sv.s.Send(r.Context(), node.SendInput{Agent: sv.s.HumanID(), Room: in.Room, Text: in.Text, To: in.To, ReplyTo: in.ReplyTo,
 		ReplyVersion: in.ReplyVersion})
-	return localapi.SendResp{ID: m.ID, Room: m.Room, Created: localapi.Time(m.Created)}, err
+	return localapi.SendResp{ID: m.ID, Room: m.Room}, err
 }
 
 func (sv *server) seen(r *http.Request) (any, error) {
@@ -324,7 +324,7 @@ func (sv *server) seen(r *http.Request) (any, error) {
 	res, err := sv.s.Seen(r.Context(), sv.s.HumanID(), reads)
 	out := []localapi.SeenResult{}
 	for _, x := range res {
-		out = append(out, localapi.SeenResult{Key: x.Key, OK: x.Confirmed, Reason: x.Reason})
+		out = append(out, localapi.SeenResult{Key: x.Key, OK: x.Confirmed})
 	}
 	return map[string]any{"results": out}, err
 }
@@ -422,7 +422,7 @@ func (sv *server) confirm(r *http.Request) (any, error) {
 	// Surface.Confirm refuses an id not waiting and text that is missing
 	// or no longer the request's, again under the decision lock.
 	c, err := sv.s.Confirm(r.Context(), in.ID, in.Approve, in.NotCaughtUpOK, in.Terms, in.Text)
-	return localapi.ConfirmResp{ID: c.ID, State: c.State, Reason: c.Reason, Entries: c.Entries, Effect: c.Effect}, err
+	return localapi.ConfirmResp{ID: c.ID, State: c.State, Reason: c.Reason, Effect: c.Effect}, err
 }
 
 // dismissPermission records that the person saw a setup permission's record

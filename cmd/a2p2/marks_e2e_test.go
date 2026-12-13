@@ -114,7 +114,7 @@ func TestTheCLIMarksAnIDWrittenInFull(t *testing.T) {
 	out.Reset()
 	printTrace(&out, localapi.TraceResp{ID: "m1", From: "bot@" + full, IDShared: true,
 		Copies:  []localapi.Copy{{Node: full, IDShared: true}, {Node: strings.Repeat("3c", 32)}},
-		Handled: []localapi.Handled{{Agent: "claude@" + full, Node: full, FromThisMachine: true, IDShared: true}}})
+		Handled: []localapi.Handled{{Agent: "claude@" + full, FromThisMachine: true, IDShared: true}}})
 	for _, w := range []string{"from     bot@" + full + " [" + idSharedWords + "]", "  " + full + " [" + idSharedWords + "] (",
 		"  3c3c3c3c (", "  by claude@" + full + " [this machine] [" + idSharedWords + "] at"} {
 		if !strings.Contains(out.String(), w) {

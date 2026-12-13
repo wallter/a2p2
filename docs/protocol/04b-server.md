@@ -187,9 +187,9 @@ none, `unknown` otherwise (none answered, or those that answered tried
 nothing); an `unknown` never replaces a `yes` or `no` already known.
 
 **Local API.** `status` gains `reach`: `{"state":"yes"|"no"|"unknown",
-"checked"?,"reached"?,"by"?,"not_tried"?,"saw"?,"verified"?,"not_checked"?,
+"checked"?,"reached"?,"not_tried"?,"saw"?,"verified"?,"not_checked"?,
 "connected_in"?,"why"?}`; `no` with `why` when networking is off, outbound
-only, or on and not listening. `connected_in` is `[{"node","at","ago_s",
+only, or on and not listening. `connected_in` is `[{"node","ago_s",
 "local"?}]`: each current member whose pinned connection to this
 machine's listener completed within the last 10 minutes (kept in memory
 only), most recent first, with the local address it arrived on. While it

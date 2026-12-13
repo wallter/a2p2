@@ -88,7 +88,7 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 	// Between runs (start, stop, a networking decision being applied) the
 	// local API refuses everything except stop, which must never be lost.
 	between := &handlers{ui: stopping, api: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost && r.URL.Path == localapi.StopPath {
+		if r.Method == http.MethodPost && r.URL.Path == localapi.Prefix+"stop" {
 			stop()
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte("{}\n"))

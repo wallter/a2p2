@@ -9,20 +9,17 @@ type (
 	}
 	// Copy: machine node showed this one, at the time at (this machine's
 	// observation), that it holds the author's stream up to the message's
-	// position. Evidence is "position": it does not tell forks apart.
-	// Member is membership now.
+	// position; it does not tell forks apart. Member is membership now.
 	Copy struct {
 		Node     string `json:"node"`
 		At       string `json:"at"`
 		Member   bool   `json:"member"`
-		Evidence string `json:"evidence"`
 		IDShared bool   `json:"id_shared,omitempty"`
 	}
 	// Handled: at is when the report was written, as its author signed it.
-	// agent is written as entries write from; node is the writer's key.
+	// agent is written as entries write from.
 	Handled struct {
 		Agent           string `json:"agent"`
-		Node            string `json:"node"`
 		FromThisMachine bool   `json:"from_this_machine"`
 		IDShared        bool   `json:"id_shared,omitempty"`
 		At              string `json:"at"`
@@ -35,10 +32,9 @@ type (
 		Room   string `json:"room"`
 		Saved  bool   `json:"saved"`
 		Reason string `json:"reason"`
-		// From, from_node, from_this_machine and id_shared: the message's
-		// author, as an entry gives them (D65).
+		// From, from_this_machine and id_shared: the message's author,
+		// as an entry gives them (D65).
 		From            string    `json:"from"`
-		FromNode        string    `json:"from_node"`
 		FromThisMachine bool      `json:"from_this_machine"`
 		IDShared        bool      `json:"id_shared,omitempty"`
 		Copies          []Copy    `json:"copies"`
@@ -56,7 +52,6 @@ type (
 	// machines.
 	Recipient struct {
 		Agent           string `json:"agent"`
-		Node            string `json:"node"`
 		FromThisMachine bool   `json:"this_machine"`
 		IDShared        bool   `json:"id_shared,omitempty"`
 		Known           *bool  `json:"known_here,omitempty"`

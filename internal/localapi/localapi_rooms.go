@@ -29,24 +29,19 @@ type (
 		Links bool `json:"links,omitempty"`
 	}
 	JoinRoom struct {
-		ID     string `json:"id"`
-		Label  string `json:"label"`
-		Create string `json:"create"`
+		ID    string `json:"id"`
+		Label string `json:"label"`
 	}
 	// PreviewResp is the previewed answer of PROTOCOL 5.3, with the
 	// preview's id, which accept must name.
 	PreviewResp struct {
-		State   string   `json:"state"`
 		Room    JoinRoom `json:"room"`
 		Role    string   `json:"role"`
 		History bool     `json:"history"`
 		Member  bool     `json:"member"`
 		Admin   string   `json:"admin"`
-		// AdminName is the name the admin machine gave itself: display
-		// only, shown beside its fingerprint.
-		AdminName string `json:"admin_name,omitempty"`
-		Expires   string `json:"expires"`
-		Preview   string `json:"preview"`
+		Expires string   `json:"expires"`
+		Preview string   `json:"preview"`
 	}
 	AcceptReq struct {
 		Token   string `json:"token"`
@@ -56,12 +51,11 @@ type (
 		Links bool `json:"links,omitempty"`
 	}
 	AcceptResp struct {
-		State   string `json:"state"`
-		Room    string `json:"room,omitempty"`
-		Reason  string `json:"reason,omitempty"`
-		Role    string `json:"role,omitempty"`
-		History bool   `json:"history,omitempty"`
-		Note    string `json:"note,omitempty"`
+		State  string `json:"state"`
+		Room   string `json:"room,omitempty"`
+		Reason string `json:"reason,omitempty"`
+		Role   string `json:"role,omitempty"`
+		Note   string `json:"note,omitempty"`
 	}
 	MemberReq struct {
 		Room string `json:"room"`
@@ -71,8 +65,6 @@ type (
 	// (P3); confirm signs it.
 	ChangeResp struct {
 		Request string  `json:"request"`
-		State   string  `json:"state"`
-		Text    string  `json:"text"`
 		Terms   Request `json:"terms"`
 	}
 	RoomListReq struct {
@@ -87,7 +79,6 @@ type (
 		IDShared bool   `json:"id_shared,omitempty"`
 	}
 	Change struct {
-		Entry  string `json:"entry"`
 		Kind   string `json:"kind"`
 		Author string `json:"author"`
 		Target string `json:"target,omitempty"`
@@ -99,10 +90,9 @@ type (
 		Reason string `json:"reason"`
 	}
 	Fork struct {
-		Author  string    `json:"author"`
-		Seq     int64     `json:"seq"`
-		Entries [2]string `json:"entries"`
-		Open    bool      `json:"open,omitempty"`
+		Author string `json:"author"`
+		Seq    int64  `json:"seq"`
+		Open   bool   `json:"open,omitempty"`
 	}
 	Room struct {
 		ID       string     `json:"id"`

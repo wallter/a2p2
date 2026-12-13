@@ -16,7 +16,6 @@ import (
 type PeerView struct {
 	Node  string
 	Name  string
-	Rooms []string
 	Addrs []string
 	// Held is the addresses among Addrs that are kept but not dialled,
 	// each with why (AddrBook.Held).
@@ -252,7 +251,6 @@ func (s *Surface) peers(ctx context.Context, rooms []RoomInfo) ([]PeerView, erro
 					byNode[m.Node] = p
 					order = append(order, m.Node)
 				}
-				p.Rooms = append(p.Rooms, r.ID)
 			}
 		}
 		return nil

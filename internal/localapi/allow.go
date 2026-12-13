@@ -34,23 +34,15 @@ type (
 	}
 	// Permission is one permission with the record of its use.
 	Permission struct {
-		ID       string   `json:"id"`
-		Kind     string   `json:"kind"` // room or join
-		Room     string   `json:"room,omitempty"`
-		Label    string   `json:"label,omitempty"`
-		Machines []string `json:"machines,omitempty"`
-		Places   int      `json:"places"`
-		Used     int      `json:"used"`
-		Created  string   `json:"created"`
-		Expires  string   `json:"expires"`
-		Ended    string   `json:"ended,omitempty"`
-		Why      string   `json:"why,omitempty"`
-		Open     bool     `json:"open"`
+		ID   string `json:"id"`
+		Kind string `json:"kind"` // room or join
+		Open bool   `json:"open"`
 		// Rev is the state a dismissal names; New: something in the record
 		// was not dismissed yet.
 		Rev int64 `json:"rev"`
 		New bool  `json:"new"`
-		// Title and Lines are the record in words, names escaped.
+		// Title and Lines are the record in words, names escaped; the
+		// fields behind them are not sent, no reader of the API reads them.
 		Title string   `json:"title"`
 		Lines []string `json:"lines"`
 	}
@@ -84,9 +76,7 @@ type (
 
 // PermissionOf renders a permission.
 func PermissionOf(v node.AllowanceView) Permission {
-	return Permission{ID: v.ID, Kind: v.Kind, Room: v.Room, Label: v.RoomLabel, Machines: v.Machines, Places: v.Places, Used: v.Used,
-		Created: Time(v.Created), Expires: Time(v.Expires), Ended: Time(v.Ended), Why: v.Why, Open: v.Open(), Rev: v.Rev, New: v.Shown(),
-		Title: v.Title, Lines: v.Lines}
+	return Permission{ID: v.ID, Kind: v.Kind, Open: v.Open(), Rev: v.Rev, New: v.Shown(), Title: v.Title, Lines: v.Lines}
 }
 
 func permissionsOf(vs []node.AllowanceView) PermissionsResp {
@@ -133,7 +123,7 @@ func allowRoutes(mux *route, s *node.Surface) {
 	})
 	handle(mux, "allow/net", func(ctx context.Context, r AllowNetReq) (NetResp, error) {
 		n, err := s.AllowedNet(ctx, r.By, node.Network{State: r.State, Listen: r.Listen})
-		return NetResp{Network: NetworkOf(n), Text: node.NetworkText(n), Applies: "now: the daemon applies it at once"}, err
+		return NetResp{Network: NetworkOf(n)}, err
 	})
 	handle(mux, "allow/invite", func(ctx context.Context, r AllowInviteReq) (InviteResp, error) {
 		inv, err := s.AllowedInvite(ctx, r.By, r.Room)
@@ -149,6 +139,6 @@ func allowRoutes(mux *route, s *node.Surface) {
 		if errors.As(err, &ref) {
 			return AcceptResp{State: node.JoinStateRefused, Reason: ref.Code}, nil
 		}
-		return AcceptResp{State: o.State, Room: o.Room, Reason: o.Reason, Role: o.Role, History: o.History, Note: o.Note}, err
+		return AcceptResp{State: o.State, Room: o.Room, Reason: o.Reason, Role: o.Role, Note: o.Note}, err
 	})
 }

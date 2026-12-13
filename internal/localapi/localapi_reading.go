@@ -91,33 +91,20 @@ type (
 		SHA384 string `json:"sha384"`
 		Name   string `json:"name"`
 		Size   int64  `json:"size"`
-		Type   string `json:"type,omitempty"`
 		State  string `json:"state"`
 	}
-	Wait struct {
-		Room   string `json:"room"`
-		Author string `json:"author"`
-		Have   int64  `json:"have"`
-		Known  int64  `json:"known"`
-		Since  string `json:"since,omitempty"`
-		Reason string `json:"reason"`
-	}
+	// Wait is one stream the inbox is still fetching. Only how many there
+	// are is read (InboxResp.Waiting), so it carries nothing of its own.
+	Wait      struct{}
 	InboxResp struct {
 		Entries []Entry `json:"entries"`
 		Waiting []Wait  `json:"waiting"`
 		// More: the entries held at the look that the limit or max_bytes
 		// left out; they stay unread with no receipt, and the next call
-		// offers them. MaxBytes: the budget applied, as asked. Levels: the
-		// rooms whose level the call set (InboxReq.Level).
-		More     int         `json:"more,omitempty"`
-		MaxBytes int         `json:"max_bytes,omitempty"`
-		Levels   []RoomLevel `json:"levels,omitempty"`
-		// Ceiling: the ceiling applied, as asked (InboxReq.Ceiling).
-		Ceiling int `json:"ceiling,omitempty"`
-		// SeenToken: this page was measured with room for a seen token
-		// (ToolInbox.Seen, D76), so the shim may hold its confirmation
-		// until the model passes the token back.
-		SeenToken bool `json:"seen_token,omitempty"`
+		// offers them. Levels: the rooms whose level the call set
+		// (InboxReq.Level).
+		More   int         `json:"more,omitempty"`
+		Levels []RoomLevel `json:"levels,omitempty"`
 		// Earlier: with no entries, a label registered a few minutes ago
 		// and the room holding earlier messages: how many (at most
 		// node.MaxEarlier a room), which the agent never receives
@@ -143,9 +130,8 @@ type (
 		Entries []SeenEntry `json:"entries"`
 	}
 	SeenResult struct {
-		Key    string `json:"key"`
-		OK     bool   `json:"ok"`
-		Reason string `json:"reason,omitempty"`
+		Key string `json:"key"`
+		OK  bool   `json:"ok"`
 	}
 	SeenResp struct {
 		Results []SeenResult `json:"results"`

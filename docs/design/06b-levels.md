@@ -109,10 +109,10 @@ it. So a result the harness cuts (the token is the last field), sets
 aside in a file the model does not read, or drops, a call the client
 cancelled, a server killed after the read, and a model that never reads
 the result all leave the messages unread. The daemon measures a page
-with a token placeholder (`localapi.ToolInboxSize`) and says so in each
-inbox answer (`seen_token`), so the token never takes a result over its
-budget; the server holds every page with messages, and a daemon of
-another local API version is refused (D91). A call whose arguments are refused does not use
+with a token placeholder (`localapi.ToolInboxSize`), so the token never
+takes a result over its budget; the server holds every page with
+messages, and a daemon of another local API version is refused (D91). A call
+whose arguments are refused does not use
 its token; a confirmation that fails refuses the call and keeps the token
 for a retry; tokens count up from a random start, so none is given twice
 in a process.

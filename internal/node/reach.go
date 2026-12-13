@@ -31,10 +31,8 @@ type Reach struct {
 	// Checked is when a member last answered a dial-back (PROTOCOL 0
 	// time); empty if none has.
 	Checked string `json:"checked,omitempty"`
-	// Reached is the advertised addresses some member reached; By the
-	// members that answered the last check.
+	// Reached is the advertised addresses some member reached.
 	Reached []string `json:"reached,omitempty"`
-	By      []string `json:"by,omitempty"`
 	// NotTried is the addresses no answering member would dial for this
 	// machine (DialBackResponse.NotTried).
 	NotTried []string `json:"not_tried,omitempty"`
@@ -53,10 +51,9 @@ type Reach struct {
 }
 
 // ConnectIn is a member's latest pinned connection in: its key as TLS
-// proved it, when, and the local address it arrived on.
+// proved it, how long ago, and the local address it arrived on.
 type ConnectIn struct {
 	Node  string `json:"node"`
-	At    string `json:"at"`
 	AgoS  int64  `json:"ago_s"`
 	Local string `json:"local,omitempty"`
 }
@@ -128,7 +125,7 @@ func (r *Reacher) Get() Reach {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	c := r.cur
-	c.Reached, c.By, c.Saw = slices.Clone(c.Reached), slices.Clone(c.By), slices.Clone(c.Saw)
+	c.Reached, c.Saw = slices.Clone(c.Reached), slices.Clone(c.Saw)
 	c.NotTried, c.NotChecked = slices.Clone(c.NotTried), slices.Clone(c.NotChecked)
 	// A current member's connection in within InboundFor: a key that
 	// shares no room any more, or one that never did, counts
@@ -184,7 +181,7 @@ func (r *Reacher) ConnectedIn(node, local string) {
 		delete(r.in, old)
 	}
 	r.inAt[node] = now
-	r.in[node] = ConnectIn{Node: node, At: now.UTC().Format(timeFormat), Local: local}
+	r.in[node] = ConnectIn{Node: node, Local: local}
 }
 
 // maxInbound bounds the connections in remembered (one per key).
@@ -295,13 +292,13 @@ func (r *Reacher) CheckFamilies(ctx context.Context, by map[string][]string, for
 	stamp := at.UTC().Format(timeFormat)
 	switch {
 	case len(rd.reached) > 0:
-		r.set(Reach{State: ReachYes, Checked: stamp, Reached: rd.reached, By: rd.by, NotTried: rd.notTried, Saw: rd.saw,
+		r.set(Reach{State: ReachYes, Checked: stamp, Reached: rd.reached, NotTried: rd.notTried, Saw: rd.saw,
 			NotChecked: notChecked}, true)
 	case len(rd.tried) > 0:
-		r.set(Reach{State: ReachNo, Checked: stamp, By: rd.by, NotTried: rd.notTried, Saw: rd.saw, NotChecked: notChecked,
+		r.set(Reach{State: ReachNo, Checked: stamp, NotTried: rd.notTried, Saw: rd.saw, NotChecked: notChecked,
 			Why: fmt.Sprintf("%d member(s) tried %s and could not connect", len(rd.by), strings.Join(rd.tried, ", "))}, true)
 	case len(rd.by) > 0:
-		r.set(Reach{State: ReachUnknown, Checked: stamp, By: rd.by, NotTried: rd.notTried, Saw: rd.saw, NotChecked: notChecked,
+		r.set(Reach{State: ReachUnknown, Checked: stamp, NotTried: rd.notTried, Saw: rd.saw, NotChecked: notChecked,
 			Why: "the members that answered tried none of " + strings.Join(addrs, ", ") + ": " + NotTriedText}, false)
 	default:
 		r.set(Reach{State: ReachUnknown, NotChecked: notChecked,

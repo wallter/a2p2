@@ -84,9 +84,9 @@ func RefusalOf(err error) Refusal {
 	return Refusal{"the a2p2 daemon is unavailable: " + err.Error(), node.ErrorUnavailable, true}
 }
 
-// Call invokes POST /v2/<name> (stop: StopPath, which every daemon
-// serves). req may be nil; resp may be nil. A daemon of another API
-// version is refused with VersionText (IsVersion).
+// Call invokes POST /v2/<name> (Prefix + name). req may be nil; resp may
+// be nil. A daemon of another API version is refused with VersionText
+// (IsVersion).
 func (c *Client) Call(ctx context.Context, name string, req, resp any) error {
 	_, err := c.CallRaw(ctx, name, req, resp)
 	return err
@@ -102,9 +102,6 @@ func (c *Client) CallRaw(ctx context.Context, name string, req, resp any) ([]byt
 		}
 	}
 	path := Prefix + name
-	if name == "stop" {
-		path = StopPath
-	}
 	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://a2p2"+path, &body)
 	if err != nil {
 		return nil, err
