@@ -139,14 +139,6 @@ func (w *World) SetLevel(id MachineID, agent string, l Level) error {
 	return nil
 }
 
-// LevelOf returns agent's level on machine id.
-func (w *World) LevelOf(id MachineID, agent string) Level {
-	if g := w.machines[id].st.agents[agent]; g != nil {
-		return g.level
-	}
-	return All
-}
-
 // Skipped lists, oldest first, the messages for agent that its level kept
 // out of its inbox and it has not confirmed: with their text, or as
 // expired when the text expired before the agent was shown it (D7). It

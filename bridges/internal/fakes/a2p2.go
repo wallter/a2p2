@@ -55,7 +55,6 @@ type A2P2 struct {
 	refs      map[string][2]string // client_ref to id and digest
 	extra     []map[string]any     // other alerts
 	calls     map[string]int
-	routes    []string
 	down      bool
 	loseSend  int
 	sendGate  chan struct{}
@@ -194,13 +193,6 @@ func (f *A2P2) Calls(route string) int {
 	return f.calls[route]
 }
 
-// Routes are the routes called, in order.
-func (f *A2P2) Routes() []string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]string(nil), f.routes...)
-}
-
 // AlertWaits are the wait_ms of each alerts call.
 func (f *A2P2) AlertWaits() []int64 {
 	f.mu.Lock()
@@ -221,7 +213,6 @@ func (f *A2P2) serve(w http.ResponseWriter, r *http.Request) {
 	str := func(k string) string { s, _ := req[k].(string); return s }
 	f.mu.Lock()
 	f.calls[route]++
-	f.routes = append(f.routes, route)
 	down := f.down
 	gate := f.sendGate
 	f.mu.Unlock()
