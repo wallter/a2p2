@@ -1,0 +1,219 @@
+package mcpshim
+
+// The peers tool: the machines and rooms this agent may see, the names
+// and labels drawn for them, and the local agents and shared keys
+// around them.
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
+)
+
+// What peers lists at most: local agents seen within node.AgentRecentFor,
+// newest first, and the machines and writers of each room.
+const (
+	maxLocalAgents = 25
+	maxListed      = 64
+)
+
+func short(n string) string {
+	if len(n) > 8 {
+		return n[:8]
+	}
+	return n
+}
+
+// machineID is a machine's id as results show it: its short id, or its
+// full key when another machine known here shares the short id.
+func machineID(n string, shared bool) string {
+	if shared {
+		return n
+	}
+	return short(n)
+}
+
+// machineName is a machine's name, or its short id when it has none here
+// (a room's creator names itself nowhere in the log). A name another
+// machine also uses here (as drawn, node.LabelKey) gets "#" and the id,
+// so a member cannot pass as this machine or as another member (F44).
+func machineName(n, name string, names map[string]map[string]bool, shared bool) string {
+	if name == "" {
+		return machineID(n, shared) // its own id: another machine named so is the one marked
+	}
+	if len(names[node.LabelKey(name)]) > 1 {
+		return line(name, 64) + "#" + machineID(n, shared)
+	}
+	return line(name, 64)
+}
+
+// shownLabels is each room's label as entries show it (node.ShownLabels):
+// only the local room is "local", and rooms that read alike carry "#" and
+// the start of their ids.
+func shownLabels(st localapi.Status) map[string]string {
+	stored := map[string]string{}
+	for _, r := range st.Rooms {
+		stored[r.ID] = r.Label
+	}
+	for _, q := range st.Quarantined {
+		stored[q.ID] = q.Label
+	}
+	return node.ShownLabels(st.Local, stored)
+}
+
+// machineNames is, for each name as drawn (node.LabelKey), the machines
+// status shows under it: this one, every room's members and the other
+// machines. A machine counts under its name, or under the id shown when
+// it has none, and every machine under its id too, so a name that reads
+// as another machine's id is marked as well.
+func machineNames(st localapi.Status) map[string]map[string]bool {
+	out := map[string]map[string]bool{}
+	shared := sharedOf(st)
+	add := func(n, name string) {
+		id := machineID(n, shared[n])
+		for _, v := range []string{name, id} {
+			if v == "" {
+				continue
+			}
+			k := node.LabelKey(v)
+			if out[k] == nil {
+				out[k] = map[string]bool{}
+			}
+			out[k][n] = true
+		}
+	}
+	add(st.Node, st.Name)
+	for _, r := range st.Rooms {
+		for _, m := range r.Members {
+			add(m.Node, m.Name)
+		}
+	}
+	for _, p := range st.Peers {
+		add(p.Node, p.Name)
+	}
+	return out
+}
+
+// sharedOf is the machine keys status marks id_shared.
+func sharedOf(st localapi.Status) map[string]bool {
+	out := map[string]bool{}
+	if st.IDShared {
+		out[st.Node] = true
+	}
+	for _, r := range st.Rooms {
+		for _, m := range r.Members {
+			if m.IDShared {
+				out[m.Node] = true
+			}
+		}
+	}
+	for _, p := range st.Peers {
+		if p.IDShared {
+			out[p.Node] = true
+		}
+	}
+	return out
+}
+
+// localID is a local agent's id as entries show it: with this machine's
+// full key when another machine shares its short id.
+func localID(id string, st localapi.Status) string {
+	if l, _, ok := strings.Cut(id, "@"); ok && st.IDShared {
+		return l + "@" + st.Node
+	}
+	return id
+}
+
+func (sh *shim) peers(ctx context.Context, _ none) (string, error) {
+	id, err := sh.agent(ctx, false)
+	if err != nil {
+		return "", err
+	}
+	// The call names the caller, so a session that only polls peers counts
+	// as active (D77).
+	var st localapi.Status
+	err = sh.c.Call(ctx, "status", localapi.StatusReq{Agent: id}, &st)
+	if err != nil {
+		return "", err
+	}
+	type machine struct {
+		Machine  string `json:"machine"`
+		Name     string `json:"machine_name"`
+		Admin    bool   `json:"admin,omitempty"`
+		Here     bool   `json:"this_machine,omitempty"`
+		IDShared bool   `json:"id_shared,omitempty"`
+	}
+	names, shown := machineNames(st), shownLabels(st)
+	type writer struct {
+		Agent    string `json:"agent"`
+		LastSeen string `json:"last_seen"`
+	}
+	type room struct {
+		roomRef
+		Machines []machine `json:"machines"`
+		Omitted  int       `json:"machines_omitted,omitempty"`
+		Agents   []writer  `json:"agents_seen_writing"`
+		Pending  int       `json:"changes_waiting_for_approval,omitempty"`
+	}
+	rooms := []room{}
+	for _, r := range st.Rooms {
+		x := room{roomRef: ref(r.ID, shown[r.ID], st.Local), Machines: []machine{}, Agents: []writer{},
+			Pending: r.Waiting + len(r.Pending)}
+		for i, m := range r.Members {
+			if i >= maxListed {
+				x.Omitted = len(r.Members) - i
+				break
+			}
+			x.Machines = append(x.Machines, machine{machineID(m.Node, m.IDShared), machineName(m.Node, m.Name, names, m.IDShared),
+				m.Admin, m.Node == st.Node, m.IDShared})
+		}
+		for i, w := range r.Agents {
+			if i >= maxListed {
+				break
+			}
+			x.Agents = append(x.Agents, writer{line(w.Agent, 0), w.LastSeen}) // never cut: an id may be a full key
+		}
+		rooms = append(rooms, x)
+	}
+	agents, omitted := node.RecentAgents(st.Agents, time.Now(), maxLocalAgents)
+	type agent struct {
+		Agent   string `json:"agent"`
+		Harness string `json:"harness"`
+		// LastActive is when a call last named this agent; empty when
+		// none was recorded. A label that registered but is not active
+		// may be dead (D77).
+		LastActive string `json:"last_active,omitempty"`
+	}
+	local := []agent{}
+	for _, a := range agents {
+		active := ""
+		if !a.LastActive.IsZero() {
+			active = a.LastActive.UTC().Format(time.RFC3339)
+		}
+		local = append(local, agent{localID(a.ID, st), clip(a.Harness, 64), active})
+	}
+	type peer struct {
+		Machine  string `json:"machine"`
+		Name     string `json:"machine_name"`
+		State    string `json:"state"`
+		IDShared bool   `json:"id_shared,omitempty"`
+	}
+	others := []peer{}
+	for i, p := range st.Peers {
+		if i >= 100 {
+			break
+		}
+		state := "not heard from in this run"
+		if st.Network.State == "off" {
+			state = "not contacted: networking is off on this machine"
+		} else if p.LastHeard != "" {
+			state = "last heard " + p.LastHeard
+		}
+		others = append(others, peer{machineID(p.Node, p.IDShared), machineName(p.Node, p.Name, names, p.IDShared), state, p.IDShared})
+	}
+	return jsonOut(map[string]any{"machine": machineID(st.Node, st.IDShared), "machine_name": machineName(st.Node, st.Name, names, st.IDShared), "rooms": rooms,
+		"local_agents": local, "local_agents_omitted": omitted, "other_machines": others})
+}

@@ -1,0 +1,381 @@
+package node
+
+// One room's records inside one read-only transaction: the streams, the
+// records held in them, and the lookups over both.
+
+import (
+	"context"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/store"
+)
+
+// ---- the room as one transaction sees it ----
+
+type streamKey struct{ author, epoch string }
+
+// rec is one held record with its fields decoded once and its reason as
+// read now: the durable mark, or expired if this machine's clock says so.
+type rec struct {
+	h      store.Held
+	f      core.RecordFields
+	id     string
+	author string
+	reason string
+}
+
+func (r *rec) stream() streamKey { return streamKey{r.author, r.f.Epoch} }
+
+// roomView reads one room inside one store transaction, at one time,
+// caching what it reads.
+type roomView struct {
+	rd      *store.Reader
+	room    string
+	self    string
+	now     time.Time
+	streams []store.Stream
+	contig  map[streamKey]int64
+	first   map[streamKey]*rec
+	byID    map[string]*rec
+	absent  map[string]bool
+	byPos   map[streamKey]map[int64]*rec
+	loaded  map[streamKey]int64 // lowest position loaded of each stream
+	byRef   map[string][]*rec
+	// expiredByClock: some text read is past retention but not yet marked.
+	expiredByClock bool
+	// members is the room's member cache, nil for a room without a log
+	// (step 3a's rooms), where every author counts.
+	members map[string]store.RoomMember
+	// hiddenAuthors: some held stream's author is hidden (see hidden).
+	hiddenAuthors bool
+	// front is this machine's reading frontier (Machine.fronts), and
+	// undecided caches, per author, whether a head of it is not held.
+	front     readFront
+	undecided map[string]bool
+	// gen is the room's generation when the view was loaded (0: not held).
+	gen int64
+}
+
+// undecidedAuthor reports whether a head of author's reading frontier is
+// not held: until it is, missing text of author is not shown as expired
+// (it may be text this machine may not read: not_admitted).
+func (v *roomView) undecidedAuthor(author string) bool {
+	if v.front.Unknown {
+		return true
+	}
+	if v.front.All || len(v.front.From[author]) == 0 {
+		return false
+	}
+	if u, ok := v.undecided[author]; ok {
+		return u
+	}
+	u, err := headsMissing(v.rd, v.room, author, v.front.From[author])
+	if err != nil {
+		u = true // fail closed: the read that follows reports the error
+	}
+	if v.undecided == nil {
+		v.undecided = map[string]bool{}
+	}
+	v.undecided[author] = u
+	return u
+}
+
+// unseeded reports whether the agent has no cursor in stream k while a
+// head of its author's reading frontier is not held: its cursor will be
+// seeded at that head when it arrives (Access.Frontier), so until then
+// nothing of the stream is shown and nothing waits in it, as an agent
+// admitted then starts at the admitter's positions (U3), with or without
+// history.
+func (v *roomView) unseeded(g *agentState, k streamKey) (bool, error) {
+	if _, ok := g.cursor[k]; ok {
+		return false, nil
+	}
+	if v.front.Unknown {
+		return true, nil
+	}
+	for _, head := range v.front.From[k.author] {
+		h, err := v.get(head)
+		if err != nil {
+			return false, err
+		}
+		if h == nil || h.author != k.author {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// hidden reports whether author's records are hidden here: it is not this
+// machine and is not in the room's Admitted set, which can shrink [M13];
+// its records are kept, and shown again if it is admitted again.
+func (v *roomView) hidden(author string) bool {
+	return v.members != nil && author != v.self && !v.members[author].Admitted
+}
+
+// removed reports whether author is not a member now [RM1]. This machine
+// included: a removed machine may still write locally, and its own reader
+// marks those records too.
+func (v *roomView) removed(author string) bool {
+	return v.members != nil && !v.members[author].Member
+}
+
+func (m *Machine) newView(rd *store.Reader, room string, now time.Time) *roomView {
+	var front readFront
+	if m.fronts != nil {
+		front = m.fronts()[room]
+	}
+	return &roomView{rd: rd, room: room, self: m.ID, now: now, front: front, contig: map[streamKey]int64{},
+		first: map[streamKey]*rec{}, byID: map[string]*rec{}, absent: map[string]bool{},
+		byPos: map[streamKey]map[int64]*rec{}, loaded: map[streamKey]int64{}, byRef: map[string][]*rec{}}
+}
+
+// view runs fn over room in one read-only transaction.
+func (m *Machine) view(ctx context.Context, room string, fn func(*roomView) error) error {
+	now := m.now()
+	return m.st.View(ctx, func(rd *store.Reader) error {
+		v := m.newView(rd, room, now)
+		defer func() {
+			if v.expiredByClock {
+				m.pruneDue.Store(true)
+			}
+		}()
+		if err := v.load(); err != nil {
+			return err
+		}
+		return fn(v)
+	})
+}
+
+func (v *roomView) requireAgent(agent string) error {
+	if err := checkAgent(agent); err != nil {
+		return err
+	}
+	ok, err := v.rd.Registered(agent)
+	if err == nil && !ok {
+		err = ErrUnknownAgent
+	}
+	return err
+}
+
+// load reads the room's streams, ordered as the model's streams(): by
+// author, then by when each began, so that streams the history does not
+// order come out oldest first. Streams only known of (nothing held) come
+// last and hold nothing to walk.
+func (v *roomView) load() error {
+	gen, err := v.rd.RoomGen(v.room)
+	if err != nil {
+		return err
+	}
+	v.gen = gen
+	ms, err := v.rd.RoomMembers(v.room)
+	if err != nil {
+		return err
+	}
+	if len(ms) > 0 {
+		v.members = map[string]store.RoomMember{}
+		for _, m := range ms {
+			v.members[m.Node] = m
+		}
+	}
+	ss, err := v.rd.Streams(v.room)
+	if err != nil {
+		return err
+	}
+	for _, s := range ss {
+		k := streamKey{s.Author, s.Epoch}
+		v.contig[k] = s.Contig
+		if s.First.Record != nil {
+			v.first[k] = v.keep(s.First)
+		}
+	}
+	sort.SliceStable(ss, func(i, j int) bool {
+		a, b := ss[i], ss[j]
+		if a.Author != b.Author {
+			return a.Author < b.Author
+		}
+		fa, fb := v.first[streamKey{a.Author, a.Epoch}], v.first[streamKey{b.Author, b.Epoch}]
+		if (fa == nil) != (fb == nil) {
+			return fb == nil
+		}
+		if fa != nil && !fa.f.Created.Equal(fb.f.Created) {
+			return fa.f.Created.Before(fb.f.Created)
+		}
+		return a.Epoch < b.Epoch
+	})
+	v.streams = slices.DeleteFunc(ss, func(s store.Stream) bool {
+		if v.hidden(s.Author) {
+			v.hiddenAuthors = true
+			return true
+		}
+		return false
+	})
+	return nil
+}
+
+// keepHook, set by a test, is called for every record a view is given,
+// each decoded by the store: the cost of a read.
+var keepHook func()
+
+func (v *roomView) keep(h store.Held) *rec {
+	if keepHook != nil {
+		keepHook()
+	}
+	id := h.Record.ID()
+	if r := v.byID[id]; r != nil {
+		return r
+	}
+	r := &rec{h: h, f: h.Record.Fields(), id: id, author: h.Record.Author(), reason: h.Reason}
+	if (r.reason == store.ReasonLive || r.reason == store.ReasonMissing && !v.undecidedAuthor(r.author)) &&
+		store.TextExpired(r.f.Created, v.now) {
+		r.reason = store.ReasonExpired
+		v.expiredByClock = true
+	}
+	v.byID[id] = r
+	k := r.stream()
+	if v.byPos[k] == nil {
+		v.byPos[k] = map[int64]*rec{}
+	}
+	v.byPos[k][r.f.Seq] = r
+	return r
+}
+
+func (v *roomView) get(id string) (*rec, error) {
+	if id == "" || v.absent[id] {
+		return nil, nil
+	}
+	if r := v.byID[id]; r != nil {
+		if v.hidden(r.author) {
+			return nil, nil
+		}
+		return r, nil
+	}
+	h, ok, err := v.rd.Record(v.room, id)
+	if err != nil || !ok {
+		v.absent[id] = err == nil
+		return nil, err
+	}
+	if r := v.keep(h); !v.hidden(r.author) {
+		return r, nil
+	}
+	return nil, nil
+}
+
+// at returns the record at position n of stream k, loading the stream from
+// n on when it is not loaded yet.
+func (v *roomView) at(k streamKey, n int64) (*rec, error) {
+	if n < 1 || n > v.contig[k] {
+		return nil, nil
+	}
+	if r := v.byPos[k][n]; r != nil {
+		return r, nil
+	}
+	if lo, ok := v.loaded[k]; !ok || n < lo {
+		hs, err := v.rd.RecordsFrom(v.room, k.author, k.epoch, n)
+		if err != nil {
+			return nil, err
+		}
+		for _, h := range hs {
+			v.keep(h)
+		}
+		v.loaded[k] = n
+	}
+	return v.byPos[k][n], nil
+}
+
+// refs returns the records whose ref is id, whatever their effect.
+func (v *roomView) refs(id string) ([]*rec, error) {
+	if rs, ok := v.byRef[id]; ok {
+		return rs, nil
+	}
+	hs, err := v.rd.ByRef(v.room, id)
+	if err != nil {
+		return nil, err
+	}
+	rs := make([]*rec, 0, len(hs))
+	for _, h := range hs {
+		if r := v.keep(h); !v.hidden(r.author) {
+			rs = append(rs, r)
+		}
+	}
+	v.byRef[id] = rs
+	return rs, nil
+}
+
+// counted returns the records of kind k whose ref is id and whose
+// reference checks out: only those count [R7].
+func (v *roomView) counted(id string, k core.Kind) ([]*rec, error) {
+	rs, err := v.refs(id)
+	if err != nil {
+		return nil, err
+	}
+	var out []*rec
+	for _, r := range rs {
+		if r.f.Kind == k && r.h.Effect == store.EffectOK {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
+// descends reports whether a comes after b in their author's history: b is
+// earlier in a's stream, or in a stream a's stream links back to.
+func (v *roomView) descends(a, b *rec) bool {
+	if a.author != b.author || a.id == b.id {
+		return false
+	}
+	reach := map[string]int64{a.f.Epoch: a.f.Seq - 1}
+	todo := []string{a.f.Epoch}
+	for len(todo) > 0 {
+		s := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		if reach[s] < 1 && s != a.f.Epoch { // a itself follows its own links
+			continue
+		}
+		first := v.first[streamKey{a.author, s}]
+		if first == nil {
+			continue
+		}
+		for _, l := range first.f.Links {
+			if l.Seq > reach[l.Epoch] {
+				reach[l.Epoch] = l.Seq
+				todo = append(todo, l.Epoch)
+			}
+		}
+	}
+	return b.f.Seq <= reach[b.f.Epoch]
+}
+
+// ownHeads are this machine's own records in the room that no other own
+// record held follows: what a new stream links to [R2].
+func (v *roomView) ownHeads(self string) ([]core.Link, error) {
+	var cands []*rec
+	for _, s := range v.streams {
+		if s.Author != self || s.Contig == 0 {
+			continue
+		}
+		r, err := v.at(streamKey{s.Author, s.Epoch}, s.Contig)
+		if err != nil {
+			return nil, err
+		}
+		cands = append(cands, r)
+	}
+	var out []core.Link
+	for _, a := range cands {
+		top := true
+		for _, b := range cands {
+			if v.descends(b, a) {
+				top = false
+				break
+			}
+		}
+		if top {
+			out = append(out, core.Link{Epoch: a.f.Epoch, Seq: a.f.Seq, ID: a.id})
+		}
+	}
+	slices.SortFunc(out, func(a, b core.Link) int { return strings.Compare(a.ID, b.ID) })
+	return out, nil
+}
