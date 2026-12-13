@@ -1,0 +1,214 @@
+## 6. Reading and surfaces (continued)
+
+MCP tools stay seven (PROTOCOL 6): `send` with `reply_to`, `ask_handled`
+and `replaces`; `inbox` with `thread`, `after`, `before`, `recent`,
+`level`, `peek`, `skipped`, `wait_seconds` and `max_bytes`; `reply` and `ack` taking `id`; `peers` showing each room's
+machines and the agents seen writing there; `ask_human` sending to `human`.
+Each tool carries annotations: `whoami` and `peers` are read-only; `send`
+is destructive, since `replaces` rewrites or withdraws a message; `ack` is
+idempotent. The inbox tool waits at most 30 seconds, except under Claude Code,
+which takes the daemon's 120 (less when `MCP_TOOL_TIMEOUT` is set under 130
+seconds). The cap is in the tool's description; a wait over it is taken as
+the cap and said nowhere — the answer says how long it waited — while a
+negative wait is refused (D107). The local API allows
+120 seconds per call. Codex ends a tool call after 60 seconds by default, and no other
+harness's timeout is cited, so a longer wait there would risk a cut call. It says when a wait ended with nothing, and a cancelled wait
+marks nothing seen. Results are compact JSON with `<`, `>` and `&` as
+written. Copy and handled reports stay in `a2p2 trace` and the page.
+An empty inbox of a label that first registered within the last 10
+minutes and has not confirmed any message yet (no Seen in any room), while its rooms hold earlier messages, adds "LABEL is new here; N
+earlier messages are in a2p2 history" (the tool's `note` says `inbox (recent:
+20)`): a new label starts with nothing unread, and a person who sent
+before it existed otherwise sees only "no unread messages". The registration
+time stands for "first inbox", since the store keeps nothing else for it;
+only messages signed before the label registered count, and a read that sets a level (`level`) or a result without room for the note gets none; the daemon counts at most 50 messages a room and the local API's `inbox`
+carries the number as `earlier`.
+
+**Fingerprint, network lines and waiting on a trace (issue 5).**
+`a2p2 status --fingerprint` prints this machine's 64-hex node id alone in
+groups of four, as `confirm` shows a joiner's (`--json`: `{"node",
+"fingerprint"}`), for the person to send to the other admin. After a
+decision `a2p2 net on` and `off` print the network lines of status, not the
+whole of it (`--json` keeps the whole status). `a2p2 trace ID --wait N` asks again every second, for at most
+N seconds (up to 120), and returns at the first copy report from a new machine or the first handled
+report, or when the message is handled.
+
+**Who wrote it.** Any member can post under any label, `human` included,
+and an agent id names its machine by 8 hex characters of its key. So
+every message an agent is shown (inbox, thread, `recent`, `skipped`,
+`peek`) says `from_this_machine`, decided in the surface by comparing
+the author's full key with this machine's, and a message labelled
+`human` in any case says `person`: this machine's person only when
+written here as exactly `human`, which only the person's own path
+registers (the reservation ignores case, and `a2p2 mcp` refuses the
+harness name `human`). A worker's server (`a2p2 mcp --lead`, D105) has no
+argument that names a file, a room or an addressee. `ask_human` addresses this machine's person by
+its full key and names it in `answer_from` by the full key; the answer
+is the reply to the question with `from_this_machine` and `person`
+yours. Any program run as the same OS user can still send as `human`
+through the local API, so `person` says where a message was written,
+not who typed it.
+The same marks reach every other place that shows an author: a
+replaced, withdrawn or expired notice names the message's own label
+(any agent of the author's machine may replace it), a replaced notice
+says `edited`, and `changed_by` names another agent of that machine
+that wrote the change, on the notice and on the message; `trace` gives the author and each handler as
+entries write them, with `from_this_machine` and `id_shared`; `unread`
+names as senders the writers of the text shown (the editor when
+`changed_by` is set: every label on a machine shares its key, so any
+local agent can replace or withdraw the person's messages), gives
+`changed_by` and `edited` on first lines and MCP `peek`, and
+lists which senders are this machine, and the hook marks this
+machine's person and another machine's `human` in its notice, keeping
+this machine's person among the 5 senders it names; a
+question alert writes the mark after the asker, and the approval card of
+a send with files writes it after the asking agent, each addressee and
+a parent's author. The CLI, the page and
+the hook draw each mark apart from message text (CLI bodies are
+indented, a question alert's later body lines deeper than its asker
+line; page marks are their own elements, hook labels lose every
+character but letters, digits and `._@-`).
+The page's "Needs you" section lists requests, alerts and, under "Messages
+that ask you (not requests)", the messages that ask this machine's person:
+addressed to them (or room-wide with choices) and either carrying choices
+or not a reply — a message asks when it has choices or no parent
+(node.Asks); a reply with no choices is listed for the person apart, under
+"For you". Only a message that asks is alerted. "For you" is a collapsed
+list, closed at first, its open state kept over refreshes, newest first:
+each row draws who and where as a question card does, the text escaped on
+one line and cut by the style's ellipsis, never markup, and "Show" (the
+room and the thread) and "Clear". "Clear" does for a reply what "Mark
+handled without replying" does for a question: a confirmed seen, then the
+handled report with the version drawn, and the same retry. "Clear all", inside
+the list so that it shows only when the replies do, does that for exactly the replies drawn at the press,
+one after another, and never for a question, a request or a reply that
+arrives afterwards. The "Needs you" count leaves the replies
+out, and the unread badge leaves out both lists. A sentence under the "Messages that ask you" heading says each
+stays until the person replies or marks it handled, and marking approves
+nothing. With two or more of them, a
+button beside the heading, "Mark all handled without replying", does for each
+what its own "Mark handled without replying" does (a confirmed seen, then
+the handled report with the version drawn), one after another. It handles
+only the messages, at the versions, drawn when it was pressed: a message
+that arrives or changes afterwards stays, one whose reply is being sent is
+left alone, and so is one with a draft reply typed in its card, which the
+outcome line says. The busy and draft state is taken at the press and looked
+at again before each card. A failure is shown as a single one is, named in the
+outcome line by who and first words, with a retry of its report when it has
+already left the list. The others are still handled. It never decides a
+request or touches an alert.
+
+A missing or malformed Seen result leaves the outcome unknown. The page
+keeps a retry unless Seen explicitly declined the key. While Seen or the
+report is in progress the retry is hidden and cannot run. Only a state
+request started after the last attempt ended can retire the retry by
+listing the question again. Its card then shows the same or newer text.
+
+The reply box of each message is a text area that grows with its text (to a
+limit set in the page's style, then scrolls); as in the message box, Enter
+sends, Shift+Enter breaks the line and Enter during an input method's
+composition does neither. The send and reply results of the MCP server tell an agent that addressing this
+machine's person puts such a message on that list — on "Needs you" while
+the message asks, on "For you" once it is a reply with no choices (D101).
+The surface compares the short ids of this machine, every member of
+every room held and the authors and addressees shown; a key whose short
+id another has is written in full and marked `id_shared` in entries,
+writers, status and the person's id (the approval card of a send with
+files writes such an id in full too), and a short id that names two
+members is refused as an addressee. Agent-facing labels are shown so
+that only the local room reads as `local` and no two rooms read alike
+(`<label>#<8 hex of the id>`, then the whole id, then the bare id,
+repeated until all differ), and a room name that could mean two rooms
+is refused. Unread counts and levels take the same labels. Room info,
+request texts and quarantine, which the CLI and the page show, show a
+room other than the local one whose label reads as `local` by the same
+rule (`Rooms.ShownLabel`), so it reads there as agents see it and can be
+typed back; other labels they show as stored, and they draw rooms that
+read alike their own way (D58). `room create` refuses `local` in
+any case. Nothing here changes what is stored or accepted (D65).
+
+A2 is checked by a proxy, compact definition bytes divided by four and
+rounded up: 3,976 bytes, 994 of the 1,000 allowed. The server also sends a short `instructions` text (at most 300 bytes) in its `initialize` and `server/discover` results, outside that count (D54). `TestToolsGolden` checks
+the definitions match the protocol, and `TestToolDefinitionsFitTheTokenBudget`
+enforces the 4,000-byte limit. The count by each model family's own
+tokenizer has not been measured.
+
+**Not modelled: alerts (A3).** `a2p2 alerts --wait` returns on a request
+for a person, a fork, text missing for a day, a question for the person,
+networking that is on but cannot listen, or a room whose other members
+have all refused this machine as not a member for at least 10 minutes.
+That room is shown in `status`, `room list` and the page as "this machine
+may have been removed from this room; ask an admin"; it only changes what
+is shown.
+
+**One daemon per home.** The daemon holds the home's lock for life. A second
+one ends with an error, or with `a2p2 daemon --wait`, meant for a service,
+waits and takes over when the first has ended. While such a daemon runs or
+waits, clients that find no daemon leave the start to it (D100).
+
+**Networking and stopping.** A person's networking decision (`a2p2 net`)
+is recorded as a decided request, and the daemon applies it at once,
+without a restart; `status` shows "being applied" until it has. If `on`
+cannot listen, the daemon runs outbound only and says why. `a2p2 stop` is
+honoured at any time, also while a decision is being applied: waiting
+calls end and held pulls are released before the store closes. The CLI
+sends it even when `status` does not answer (a restart of the networking)
+as long as the home's lock is held, and returns only when the lock is
+free, within 10 seconds; past that it fails saying the daemon is still
+running.
+
+An outbound-only machine cannot issue an invite, since nobody can dial it
+to join; the refusal (code `networking_off`; the same when the listener asked for
+failed) says to issue the invite from the hub (a member that listens, is always on and is an
+admin of the room; INSTALL, Hub deployment) and approve the join there, and `room create` on such a machine adds a note
+that nobody can join the room until a member that listens is in it.
+``net check` shows a peer with no address to dial, whose only
+failure is "no usable address" and that connects in, as "outbound-only: it
+dials us" instead of a failure; without such a connection the failure stays.
+
+**A send a program can retry (D90).** A program that sends after an event,
+such as a chat bridge, cannot tell a lost answer from a send that was not
+made. It passes `client_ref`, its own key for the event, and may then repeat
+the send until an answer arrives: the key is stored with the record in one
+transaction, with a digest of the request as resolved, and a repeat with the
+same request returns the first send marked `already` and writes nothing. The
+same key with another request is refused. Keys are kept 30 days per agent and
+removed by the pruning pass. The key stays on this machine: it is not in the
+record, so only this daemon dedupes by it.
+
+**Relay labels: the person's answer relayed (D95).** A chat bridge relays
+the person's answers from elsewhere, such as a Slack button. The person
+reserves its label at a terminal, `a2p2 relay add slack`, which is refused
+in an agent's shell and away from a terminal with no `--person` way round,
+asks for `yes` and is written to the daemon log; `a2p2 relay remove`
+ends it the same way and `a2p2 relay list` shows the reservations. The
+reservation is a row of the local table `relays` (label and when it was
+reserved), never sent. `register` refuses a reserved label, in any case,
+to every harness but `relay`, and the harness `relay` to a label not
+reserved; `a2p2 mcp` refuses the harness name `relay` as it refuses
+`human`, and the CLI never registers with it. A label that any agent
+registered with another harness, in any case, cannot be reserved (an MCP
+session keeps its agent id and would write as the relay once the relay
+registered), and a send under a reserved label from an agent not
+registered as the relay is refused. Registering checks the reservation
+again in the transaction that writes the agent's row, so a registration
+and a reservation never interleave. Two reservations never differ only
+in case. Whether a record is the relay's is decided in the transaction
+that stores it, when this machine writes it (a send, or a send with
+files the person approved): its label is reserved and its agent is
+registered with harness `relay` at that moment. The fact is stored in
+`relay_marks` (room, record, label). An entry whose text shown
+(`version`) is such a record, written here by the full key, carries
+`relayed_by` in the local API and the agent's `person` reads `yours,
+relayed by slack`; the CLI writes `[this machine's person, relayed by
+slack]` after the author. The mark goes with the writer of the text
+shown: a replacement by another agent is that agent's record and is not
+marked, and when the relay replaced another agent's message the mark is
+on `changed_by`, never on the author. Rows of harness `relay` from before
+D95 are renamed by step 20, so their labels cannot be reserved. Removing the reservation ends the
+mark for what is written after it; an answer relayed before keeps it.
+The mark never comes from text. Like `person`, it says where an answer was written, not
+who typed it: the bar to forge it is the same as for `human`, a program
+of this user speaking raw local API calls. It is information, never
+approval: nothing a relay sends decides a request.
+

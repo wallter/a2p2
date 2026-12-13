@@ -1,0 +1,181 @@
+## 6. Reading and surfaces
+
+The inbox is the model's walk from each agent's cursors [R7]: winning text,
+`expired`, withdraw and replace notices, `late`, and what it waits for. Only
+Seen moves a cursor, confirming exactly the keys and versions a full inbox
+read listed (its receipts, below); the hook prints a count and sender labels, never
+message text ([harness notes](../HARNESSES.md#what-the-hook-prints)). Claude Code,
+Codex and Antigravity get the MCP server and a hook; OpenCode and Hermes
+Agent get the MCP server only, and Pi, which has no MCP, a skill that
+points its model at the CLI ([harness notes](../HARNESSES.md)). Install
+records any entry named `a2p2` it replaces in `$A2P2_HOME/installs/`, and
+uninstall puts it back; without a record uninstall removes nothing
+(D44). Install and uninstall write a harness file only if it still holds
+what they read (D60). Install approves no a2p2 tool, so whether `send` waits for the person
+is the harness's own rule; it refuses a binary in a temporary directory
+or one another user could replace, and Pi's skill passes message text to
+bash only through a quoted heredoc ([security](../../SECURITY.md)). Replies carry
+`parent_state`. The thread view lists held messages of a thread, or with
+`after` only those that follow a given message of it; the branch view
+follows `parent` down from the message, held or not, and misses replies
+below a reply not held (G3). The inbox tool's `recent` (1 to 50) reads a
+room's last messages through `history`. None of these three marks anything
+seen. A reply goes to its
+parent's author unless the sender names addressees (D10).
+
+**Finding the last brief again (D77).** An agent that restarts under its
+label reads `recent` on the inbox tool, or `a2p2 history --as LABEL`: the
+room's last messages, read or not, each shown with its addressees, marking
+nothing seen. No other command is needed; it is the mechanism, and what a
+lead tells a worker to do after a restart is policy.
+
+**Who is working (D77).** An agent's `last_seen` is when it registered. Its
+`last_active` is when a call last named it: any local API request that
+carries the agent, whether a tool or the CLI acting as it, and the MCP
+`peers` call, which names its caller. Registration sets it and never moves
+it backward. The daemon keeps when it last wrote each agent's time and,
+within a minute of that, does nothing; otherwise it writes in the
+background, for at most half a second, so a read never waits for the
+database's write lock, and a write that fails is tried again by the next
+call. An agent's id may be written with the short or the full machine key.
+The `peers` tool lists each local agent's `last_active` in `local_agents`
+(those that registered in the last 7 days, the 25 most recent of them;
+`local_agents_omitted` counts the rest, D96), and the CLI `status` and the local API's
+`status` show it too; a label that registered long ago and is not active
+may be dead, which `last_seen` alone could not say. The unread hook sends
+`A2P2_NAME` so that sessions sharing a harness and a directory are told
+apart; a name no agent has matches nobody, and without one the most
+recently seen wins (issue 9).
+
+**What a new agent sees (D73).** A label is registered the
+first time it is used here (`send`, `inbox`, the MCP shim's first call).
+In the same transaction its cursors start at the current end of every
+stream of every room, so the room's history from before is not unread
+for it (D35; `recent` reads it). The rule for what was addressed to it:
+a message addressed to an agent is unread when the agent first registers
+if it is among the newest 10,000 records this machine holds at that
+moment (`store.RegisterWindow`; a record is a message, a replacement, a
+withdrawal or a handled report, from any member). So a lead can brief
+workers before their sessions start. Where a stream holds such a
+message, the cursor starts just before the first one and `cursors.early`
+(migration 15) records where; a message between `early` and `start` is
+in the agent's time only if it is addressed to it (`inTime`, the same in
+the delivery model's `Register`), so the walk passes the room-wide ones.
+The brief is then read like any other message: its newest text, as
+edited if it was replaced; nothing if it was withdrawn; an `expired`
+notice if its newest text expired first, which holds back nothing; skipped at
+level `none`. A brief whose text is not here yet holds back its author's
+stream from there, as any missing text does, and no other stream.
+
+The window bounds the work whatever the history's size, which any member
+can grow and whose headers outlive retention. Registration reads the
+messages among the newest records by a seek on the records table's
+rowid, the order this machine stored them in (rows are only inserted,
+and nothing renumbers them), and decodes at most 10,000 headers: about
+40 ms with 100,000 records held, during which the one database
+connection is held. Since a stream's records are stored in position
+order, `early` is at least the position just before the oldest record of its stream that the window covered, so
+the agent's first inbox, a level change and `skipped` walk at most the
+window too (about 65 ms each at 10,000 records). A brief older than the
+window is not unread: read it with `recent`. The CLI line, the MCP note
+and the recipes say "newest messages" for these newest records. A flood of briefs to a
+label not yet registered is paged like any inbox (`limit`, `max_bytes`)
+and is no worse than one to a registered label: any member can address
+any label on this machine's key either way.
+
+In a room whose reading frontier is known, a stream whose author has a
+head of this machine's admission frontier not held yet gets no cursor at
+registration: it is seeded at that head when it arrives, as for an agent
+registered at the admission (`Store.RegisterWith`, read under the rooms
+lock like `Prune`). Every other stream starts at the current end, those
+of a room set aside included: its frontier is not known, and nothing
+would seed its cursors when it opens again, so a label registered then
+reads none of its earlier room-wide history, as in 0.3.0. A
+machine admitted without history after a brief was sent to one of its
+labels does not make that brief unread: its agents start at the
+admission frontier, and the brief is before it. Registration is never
+undone; a restore to a backup from before it takes it back, and
+registering again applies the rule to what the restored store holds.
+`send` names, in `not_registered`, the addressees on this machine never
+registered here, and its text says the message is held for them: "held
+for addrs@86a23121 until it registers on this machine, then unread for
+it (while among this machine's newest 10000 messages)" (the CLI, on
+stderr; the MCP result's `note` says the same), as the rule above holds; of
+other machines' agents it says nothing, since this machine cannot know
+them, and the list shows a local agent only what `peers` already lists.
+The MCP result's `note` for a send says who it is queued for ("those in
+to", or everyone in the room) and that each reads it on its next inbox call,
+and adds "Other machines fetch it." only when another machine is a member of
+the room; a replace or withdraw says readers see the change on their next
+inbox call (`TestASendSaysWhenThisMachineIsTheOnlyMemberOfTheRoom`,
+`TestTheSendNoteDoesNotSayOtherMachinesFetchItInAOneMachineRoom`).
+A call that waits (`inbox`, `alerts`, `fetch`, and the rest) which the daemon
+stopping or restarting cuts short is answered 503 `unavailable` ("the a2p2
+daemon stopped while waiting; run the command again"), never as an internal
+error (`TestAWaitCutShortByTheDaemonStoppingSaysSoAndCanBeRepeated`). A flag a
+command does not have is answered by one line naming it and pointing to
+`a2p2 NAME -h`, not by Go's list of every flag
+(`TestAnUnknownFlagIsAnsweredInOneLineNamingIt`); `-h` lists the flags of the
+command and succeeds (`TestHelpOnASubcommandSucceedsAfterListingItsFlags`).
+Once input has ended every prompt is refused without reading, since a
+terminal reads again after its end-of-file character
+(`TestASecondPromptAfterInputEndedIsRefusedWithoutReading`). A pull refused as
+not a member is logged at INFO, once an hour per machine
+(`TestARefusedNonMemberIsLoggedAtInfoOncePerHourPerPeer`). An agent shown a
+message before its file list arrived may fetch once the list is held
+(`TestAnAgentShownAMessageBeforeItsFileListArrivedMayFetchOnceItIsHeld`).
+Of the addressees' machines `send` names, in `quiet`, those not heard from
+for an hour (`QuietAfter`), with when they last were: the message is
+committed and waits for them (D96,
+`TestSendNamesTheAddresseesMachineThatHasBeenSilentSinceItsLastPull`).
+An agent registered before this rule existed keeps its cursors as they
+were.
+
+**A long CLI wait (D99).** `a2p2 inbox --wait` accepts up to 7 days.
+Registration starts the daemon if needed. The wait never starts one.
+Above 120 seconds the CLI repeats calls of at most 120 seconds. It sends
+`--level` once, with zero wait, and keeps the levels for text and JSON.
+A lost answer to that change ends the command. For later reads and reads
+without a change, a lost connection or a shutdown reply (`unavailable`)
+allows up to two minutes of retries. Other refusals end the wait.
+
+Each call has five seconds beyond its own wait for the socket and reply.
+The overall deadline bounds calls, pauses and retries. At that deadline
+the CLI returns the last empty answer or, if the daemon is away, the
+error. Under Claude Code, `whoami` gives a background command with the
+registered label in `wake`.
+
+**Waiting and looking again.** An inbox with a wait registers before it
+looks, so a write committed after the look always ends the wait. A
+message or handled report this machine writes wakes only the waiters it
+can show something to: a message wakes the agents it is relevant to whose
+level lets it in (an addressee, or anyone at level `all`, or anyone at
+`addressed` for a post marked for everyone); a handled report wakes its
+writer, the only inbox it changes. A waiter whose look has not yet told
+it its levels is woken by any message relevant to it. A level set wakes
+only that agent's waiters, which look again at the new level, and so does
+an inbox receipt (a listing's `Showed`), which lets its message through
+the level for every session of that agent. Every other change of the
+room wakes every waiter of the room: a replace or withdraw, a record or
+log entry pulled from a peer, a send with files and its approval,
+decline or failure, a file sweep that changed anything (among them a
+staged send it declined as expired or failed as voided or replaced, after
+a pull, a fetch or the periodic pass), a file that became available, a
+membership or access change, a pruning pass, a room joined, created, left
+or set aside. Some changes are announced by nothing and are left to the
+fallback: a waiting inbox looks again at least once a second, so it sees
+them within about a second (plus the time its look waits for the
+database). These are an entry expiring by the clock before the pruning
+pass removes it, a gap hint changing what a walk waits for, and a file
+list marked invalid or failed, which only changes how an entry already
+shown is described. Inbox and Seen always walk from the cursors: no look
+is remembered.
+
+**Not modelled: the reply tool's addressees.** Without `to`, the `reply`
+tool addresses the parent's author and every agent of a current member that
+has posted in the thread as held here, without the sender, at most 32 (the
+parent's author always kept, then the newest posters). The list is written
+as `to`, so the record is an ordinary addressed reply and the reading rule
+is unchanged. `a2p2 send --reply-to` without `--to` still reaches only the
+parent's author.
+

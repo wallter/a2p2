@@ -1,0 +1,145 @@
+## 6. Reading and surfaces (continued)
+
+**Handled reports.** Only an agent shown the text can report it handled
+[R7]. Every read that shows an agent a message's text counts: `inbox`, a
+thread or branch view, `recent` and `skipped`. Those other views record
+that in `shown` as a text mark (key `s:` and the message id), which moves
+no cursor and marks nothing seen; only an agent the addressee rule allows
+gets one. `reply` sends the report after the reply; a later `ack`
+of the same message, or a second `ack`, succeeds without a second report
+and names the first. An `ack` that is not allowed is refused with the
+reason: no such message, not addressed and no `ask_handled`, the agent's
+own message, or not yet shown its text by any read. Unless the message
+was withdrawn, the read must also have shown the version reads show now:
+its newest replacement held with text, or the message itself while its
+text is live. A replacement since the read is refused as `not_shown`
+until a read shows it, and so is a replacement whose text is not here
+yet, which the inbox and thread also wait for. An expired message with
+no live replacement is not checked, and neither is an expired message
+the agent confirmed no text of: only the inbox's replace notice, shown
+after a confirmed read, shows such an agent the replacement. A message
+whose newest replacement's text expired has no version to check.
+`Draft.ReplyVersion` (local API `reply_version`) applies the same rule
+to a reply that names the version answered, and the page sends the
+version it drew with a reply and an `ack`. A reply that names none,
+from the CLI or the MCP reply tool, is held to the `ack` rule when the
+agent may report the message handled and a read showed it some text of
+it; otherwise it is not checked. The page's state request keeps no
+receipt; its seen keeps one for each entry it drew that the inbox still
+lists at that version. A message entry
+whose text is its author's replacement says `edited` (node `Entry` and
+local API), in the inbox, thread, branch, history, `recent` and
+`skipped` views; MCP inbox messages carry it too, the CLI prints
+`[edited]` and the page draws an `edited` mark. A replacement whose
+text expired still counts: when it is the newest, every view shows the
+message as expired with `edited`, never an earlier text. The CLI and the page
+also mark beside the author a message this machine wrote and one from
+`human` on another machine ("another machine's person, not you"), from
+`from_this_machine`. The reply and ack
+tools name the message `id`. Entries say `ask_handled` when a room-wide
+post asks for handled reports.
+
+**Reading order.** Every view (inbox, history, `recent`, `skipped`,
+thread and branch) orders messages by place: `created`, then the author
+machine, then the position in its stream, then the id. One author's
+messages of one millisecond therefore come in the order written, and a page
+boundary (`before`) is a place, so paging neither repeats nor drops a
+message written in the same millisecond as the boundary. The store keeps
+an index in that order (`records_reading`).
+
+**Short message ids.** A message id is 64 hex characters. The text of
+the CLI and of the MCP tools shows its first 12 (`node.ShortID`): an
+entry's id, `parent` and `thread`, `a2p2 send`'s output, the `send`,
+`reply`, `ack` and peek results. JSON (`--json` and the local API) keeps
+full ids, and so does `a2p2 trace`, which shows where a short id led.
+Every surface that takes a message id (`reply_to`, `replaces`, `ack`,
+`thread`, `after`, `before`, `trace` and a fetch's `message`, in the CLI,
+the local API and the tools) also takes a prefix of 12 to 63 hex
+characters, in either case. The daemon resolves it in one place
+(`Surface.resolveID`), before the exact lookup: among the messages (kind
+`message`) of the rooms held now, whose author is not hidden, through a
+range on the records' primary key. No match is left to the exact lookup,
+which says the message is not held; more than one is refused ("names more
+than one message here: give more of its characters"), naming none of
+them, and so is a prefix that 16 messages of one room start with, so
+that hidden ones cannot keep a second visible match out of the count;
+fewer than 12 characters is refused. A room left is not searched, as its
+full ids are not. An id is shown short only when the one held message
+that starts with its short id is that message itself: two held messages
+whose short ids are the same (about one chance in 2^48 a pair, but a
+member can hash headers to make one), or a parent not held whose short id
+a held message has, mark the entry `ids_full`, and the CLI and the tools
+then show its ids in full, so a shown id never leads elsewhere. The
+inbox checks this only for the entries within its limit, before it
+measures the page; thread, history, skipped and peek's first lines check
+what they list. An inbox page with `max_bytes` is measured with short
+ids, as the MCP server shows it. `ack`, `replaced` and `withdrew` echo
+the id as the caller gave it.
+
+**One local API version at a time (D91).** The daemon serves version 2
+of the local API, under `/v2/`. The CLI, the MCP server and the hooks
+refuse a daemon of another API version, and the daemon refuses a program
+of another one, both with one sentence that names the two builds and says
+to run `a2p2 stop` (which every daemon takes, whatever its version) and to
+start the agent session again. Builds of the same API version work
+together: within a version fields are only added, and what a program must
+know before it asks is in `status.features`; `status` and `doctor` still
+say when the daemon is another build. `status` carries no address of the page: only
+the `ui` call makes a one-time code, so a status an agent runs into its
+transcript holds none.
+
+**What a reply answers.** An entry whose parent's text this machine holds
+and may show carries `parent_line`: the first words of the parent's text
+(its first line with words, at most 8 words and 60 characters, `...`
+when cut), computed when the entry is listed. The tools show it as `re`,
+the CLI as a `re:` line under the header; both escape it. A parent
+withdrawn, expired, missing or not readable here has none, and so has a
+parent that was ever replaced: which text the reply answered is not
+known, and words written after an answer must not read as what it agreed
+to (D62).
+It lets an agent with several questions open match each answer to its
+question without reading the thread. It counts in the inbox page's byte
+budget like every other field.
+
+**Branch view under an unheld message.** The replies to a message name it,
+so the branch under a message this machine does not hold, or holds only as
+a header, still lists them, their parent marked missing (D10). A reply
+below a reply that is not held is still not reached: gap G3.
+
+Reasons shown (A4). `a2p2 trace ID` needs a message whose header this
+machine holds (an unknown id is an error) and prints the state of its text
+here: available, waiting for a copy, outside this machine's permitted room
+history, withdrawn or expired. It names each addressee and, for an agent
+of this machine only, whether its label is registered here and whether the
+daemon has its Seen (or handled report): "recipient known here: yes; read".
+An agent of another machine gets no read state, since none crosses
+machines. It shows no refusal and no fork evidence.
+The reasons a log entry has no effect (every `members.Resolve` reason,
+including a fork refused) and the entries waiting for a second admin show
+in `room list` and the page. A record refused on receipt (does not
+verify, not the next position, fork, author never admitted, dated ahead)
+is not stored (it is no longer counted per peer: the `refusals` table is
+never written, D89), and the second record of a forked stream is kept in the
+`forks` table. Fork evidence of a
+record stream raises one `fork` alert per author machine and room (D87),
+derived from the `forks` table and not stored, as the `network` alerts are:
+it names the machine (name and short id), the room and the number of
+positions (evidence is a record that conflicts with the chain the author
+signed: a second record at a position, or one whose predecessor differs),
+tells what to ask its person (restored from a backup, or its
+folder copied to another computer) and says that otherwise its key may be
+stolen and it should be removed from the room. It is shown for 24 hours
+after the newest evidence of that author in that room was recorded, in
+`a2p2 alerts` and on the page; nothing is added to the MCP tools or to what
+agents see. `a2p2 status` (and `status --json`, as `record_forks` of each
+room) keeps the count of positions under a room and points to `a2p2 alerts`;
+the stored headers are not listed. Passing the evidence on to other members
+is not built
+(`TestRecordStreamForkRaisesAlertForADay`,
+`TestForkPositionsCountsPositionsNotRecordsAndOnlyOfTheRoom`,
+`TestStatusCarriesTheRecordForkCountOfEachRoom`). A fork of a log key is shown: in
+`room list` as conflicting membership entries, settled or unresolved, and
+while unresolved as a `fork` alert (`a2p2 alerts`, the page). Every
+refusal of the local API and the tools is a sentence, one of a few stable
+codes and whether repeating the call later may succeed (PROTOCOL 7).
+

@@ -63,7 +63,7 @@ recipes:          ## requirement I3: the recipes and the skill name only tools, 
 	scripts/recipes.sh
 
 .PHONY: docs
-docs:             ## the install steps of README and llms.txt agree, and every decision has one index row (scripts/docs-check.sh)
+docs:             ## the install steps of README and llms.txt agree, every decision has one index row, and the docs' relative links resolve (scripts/docs-check.sh)
 	scripts/docs-check.sh
 
 .PHONY: demo-test

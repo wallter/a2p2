@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Two small checks of the documents (make docs, part of make check):
+# Three small checks of the documents (make docs, part of make check):
 #
 # 1. The install steps of README.md and llms.txt agree where it matters, and
 #    install.sh's header and the other pages do not contradict them: the same
@@ -10,6 +10,10 @@
 # 2. docs/DECISIONS.md: every decision (a "## Dn." heading in the log, an
 #    `<a id="dn">` in the archive) has exactly one row in the index, and
 #    every row links to an anchor that exists in the file it names.
+# 3. Every relative Markdown link in README.md, AGENTS.md, CONTRIBUTING.md,
+#    SECURITY.md and docs/**/*.md (not DECISIONS-ARCHIVE.md) names a file
+#    that exists, and an #anchor of a Markdown file is a heading or an
+#    <a id> there. Links in code spans and fenced blocks are not links.
 #
 # Usage: scripts/docs-check.sh
 set -euo pipefail
@@ -76,7 +80,109 @@ sort -u "$tmp/log.anchors" "$tmp/arch.anchors" > "$tmp/all.anchors"
 missing=$(comm -13 "$tmp/row.sorted" "$tmp/all.anchors" | tr '\n' ' ')
 [ -z "$missing" ] || bad "$log: entries with no index row: $missing"
 
+# --- 3. the documents' relative links ---------------------------------------
+# Every relative link in README.md, AGENTS.md, CONTRIBUTING.md, SECURITY.md
+# and docs/**/*.md (not DECISIONS-ARCHIVE.md) names a file that exists, and
+# an #anchor of a Markdown file is a heading or an <a id> there. Links in
+# code spans and fenced blocks are not links.
+
+scan_files=(README.md AGENTS.md CONTRIBUTING.md SECURITY.md)
+while IFS= read -r f; do scan_files+=("$f"); done \
+  < <(find docs -name '*.md' ! -name 'DECISIONS-ARCHIVE.md' | sort)
+
+# the anchors of one file: heading slugs the way GitHub makes them (lower
+# case, punctuation dropped, spaces to hyphens) and <a id> or <a name>
+# names, outside fenced code blocks
+file_anchors() {
+  awk '
+    function slug(h,  s) {
+      s = tolower(h)
+      gsub(/<[^>]*>/, "", s)
+      gsub(/[^a-z0-9 \-_]/, "", s)
+      gsub(/ /, "-", s)
+      return s
+    }
+    FNR == 1 { infence = 0 }
+    /^```/ { infence = !infence; next }
+    infence { next }
+    /^#+[ \t]/ {
+      h = $0
+      sub(/^#+[ \t]*/, "", h)
+      sub(/[ \t]*#+[ \t]*$/, "", h)
+      print slug(h)
+      next
+    }
+    {
+      line = $0
+      while (match(line, /<a (id|name)="/)) {
+        line = substr(line, RSTART + RLENGTH)
+        id = line
+        sub(/".*/, "", id)
+        print id
+      }
+    }
+  ' "$1"
+}
+
+# every relative link target of the scanned files
+links=$(
+  awk '
+    FNR == 1 { infence = 0 }
+    /^```/ { infence = !infence; next }
+    infence { next }
+    {
+      line = $0
+      gsub(/`[^`]*`/, "", line)
+      while (match(line, /\]\([^)]*\)/)) {
+        print FILENAME "\t" substr(line, RSTART + 2, RLENGTH - 3)
+        line = substr(line, RSTART + RLENGTH)
+      }
+    }
+  ' "${scan_files[@]}"
+)
+
+nlinks=0
+: > "$tmp/anchorlinks"
+while IFS=$'\t' read -r src target; do
+  [ -n "$target" ] || continue
+  case "$target" in
+    http://*|https://*|mailto:*|//[!]*) continue ;;
+  esac
+  path=$target
+  anchor=
+  case "$target" in
+    '#'*) path=; anchor=${target:1} ;;
+    *'#'*) path=${target%%'#'*}; anchor=${target#*'#'} ;;
+  esac
+  file=$src
+  if [ -n "$path" ]; then
+    file=$(dirname "$src")/$path
+  fi
+  if [ ! -e "$file" ]; then
+    bad "$src: the link ($target) names no file: $file"
+    continue
+  fi
+  [ -n "$anchor" ] || continue
+  case "$file" in
+    *.md) ;;
+    *) continue ;;
+  esac
+  nlinks=$((nlinks + 1))
+  printf '%s\t%s\t%s\t%s\n' "$src" "$target" "$file" "$anchor" >> "$tmp/anchorlinks"
+done <<< "$links"
+
+# the anchors the links want, against the files that carry them
+cut -f3 "$tmp/anchorlinks" | sort -u > "$tmp/linktargets"
+: > "$tmp/anchors"
+while IFS= read -r f; do
+  file_anchors "$f" | awk -v f="$f" '{print f "\t" $0}' >> "$tmp/anchors"
+done < "$tmp/linktargets"
+while IFS=$'\t' read -r src target file anchor; do
+  grep -qxF -- "$file"$'\t'"$anchor" "$tmp/anchors" \
+    || bad "$src: the link ($target) names no heading or <a id> in $file"
+done < "$tmp/anchorlinks"
+
 if [ "$fail" = 0 ]; then
-  echo "docs-check: ok ($(wc -l < "$tmp/row.sorted" | tr -d ' ') decisions indexed; install steps agree)"
+  echo "docs-check: ok ($(wc -l < "$tmp/row.sorted" | tr -d ' ') decisions indexed; install steps agree; $nlinks anchors in the docs resolve)"
 fi
 exit "$fail"

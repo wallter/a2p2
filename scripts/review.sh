@@ -15,7 +15,9 @@ diff=$(git diff "${@:-HEAD}")
 {
   cat <<'P'
 You are reviewing a change to a2p2, a small local-first peer-to-peer messaging
-daemon for AI agents. Read AGENTS.md and docs/DESIGN.md first for the rules.
+daemon for AI agents. Read AGENTS.md first for the rules, then the index
+docs/DESIGN.md and the pages of the sections the diff touches (docs/design/
+and docs/protocol/).
 Review ONLY the diff below. Report, most severe first:
 1. Bugs: wrong behaviour, races, lost or duplicated messages, unhandled errors.
 2. Security: anything that lets an unpaired node, a non-member, or a web page

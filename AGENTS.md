@@ -10,11 +10,13 @@ the people who run them. Each machine runs one daemon that keeps signed
 copies of the messages of its rooms and pulls new ones from the other
 members. To install and use it, follow the [README](README.md).
 
-Before changing behaviour, read the sections of [the design](docs/DESIGN.md)
-and [the protocol](docs/PROTOCOL.md) that the code map below names for your
-package, not the whole files: together they are 60,000 words. Find a section
-with `grep -n '^## ' docs/DESIGN.md`. Before changing direction, read the index
-of [the decisions](docs/DECISIONS.md) and the entries that concern you. Search
+Before changing behaviour, read the index [the design](docs/DESIGN.md)
+and [the protocol](docs/PROTOCOL.md), then only the pages of the sections
+the code map below names for your package, not the whole files: every
+section is a page under `docs/design/` or `docs/protocol/`, and each
+index says what its pages cover and which packages they are about.
+Before changing direction, read the index of [the decisions](docs/DECISIONS.md)
+and the entries that concern you. Search
 [TESTING](docs/TESTING.md) for the scenario or test name; do not read its
 fault matrix through. For delivery changes, also read the
 [requirements](docs/REQUIREMENTS.md) and the findings of the two models,
@@ -113,8 +115,8 @@ injects faults (`internal/node/memnet_test.go`).
   named for the scenario. Add the row to the fault matrix in
   [TESTING.md](docs/TESTING.md), and update the requirement's row in
   [TRACE.md](docs/TRACE.md) when its evidence changes.
-- If behaviour changes, update [DESIGN.md](docs/DESIGN.md) in
-  the same change.
+- If behaviour changes, update the page of its section in
+  [the design](docs/design/) in the same change.
 - Tests never touch real state or harness settings. Use `t.TempDir()`, and
   `os.MkdirTemp("/tmp", "a2p2")` for Unix sockets (macOS limits socket
   paths to about 100 bytes).
