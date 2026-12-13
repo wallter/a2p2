@@ -207,7 +207,7 @@ func StatusOf(st node.StatusView, listen []string, info Info) Status {
 	}
 	for _, p := range st.Peers {
 		out.Peers = append(out.Peers, Peer{Node: p.Node, Name: p.Name, IDShared: st.Shared[p.Node], Addrs: p.Addrs, Held: p.Held, LastHeard: Time(p.LastHeard),
-			Links: p.Links, Offered: p.Offered, Transport: TransportOf(p.Transport)})
+			Links: p.Links, Offered: p.Offered, Transport: TransportOf(p.Transport), WaitsConfirm: p.WaitsConfirm})
 	}
 	return out
 }

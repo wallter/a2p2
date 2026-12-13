@@ -58,6 +58,16 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
     shown message lists names the agent and the `--as` way.
   - `send --replaces` prints the id the message keeps and readers see;
     `--json` keeps both.
+  - From a third round of trials: the line of a file not fetched yet ends
+    with the exact command that gets it, `a2p2 fetch <sha384>`, with
+    ` --as <label>` when an agent reads it, and the command whole on its
+    own line when the line would pass 100 characters. `send --to` takes
+    the machine's name after the @, as room list and status show it:
+    `bob@laptop` reaches the agent `bob` on that machine; a name
+    several machines carry, or none, is refused, naming them. `status`
+    says of a machine not answering since and what tries it now
+    (`a2p2 net check <its address>`), and of one whose join waits for
+    this machine's person, that it waits for your `a2p2 confirm`.
 - **Refusals say why; too-large waits take the maximum.** A send naming a
   path that cannot be attached says the reason — no such file, no
   permission to read it, not a regular file, larger than the limit, a

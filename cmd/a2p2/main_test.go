@@ -101,9 +101,8 @@ func TestTraceSaysWhatACopyReportIsInPlainWords(t *testing.T) {
 
 func TestCLIErrorsSayWhatToDoWithoutRuleCodes(t *testing.T) {
 	for in, want := range map[string]string{
-		"bad invite token: bad_base64 (S2): token":                 "Paste the whole invite",
-		`"bob@12345678" is not an agent of a machine in this room`: "a2p2 room list ROOM",
-		"no such request": "a2p2 confirm to list them",
+		"bad invite token: bad_base64 (S2): token":         "Paste the whole invite",
+		"no such request":                                  "a2p2 confirm to list them",
 		"ask_handled is only for a post to everyone":       "leave out --to",
 		`"x" is not an agent id (label@node, as in peers)`: "human@1a2b3c4d",
 	} {

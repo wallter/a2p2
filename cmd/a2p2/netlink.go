@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/localapi"
@@ -176,6 +177,35 @@ func peerLinkLines(t *localapi.Transport, links, offered []string, noAddr bool, 
 			"; add it to link_peers in config.json to use it")
 	}
 	return out
+}
+
+// peerNotAnswering reports whether a peer is failing or has gone so long
+// without answering that status should say so and point at a2p2 net check.
+// A failure of the last attempt is one sign; being unheard for
+// node.QuietAfter is another (an hour means asleep, offline or unreachable,
+// D96). An outbound-only peer that dials in is working, not failing (F10).
+func peerNotAnswering(t *localapi.Transport, lastHeard string, noAddr bool, dialsIn string) bool {
+	if t != nil && t.Failure != "" {
+		if noAddr && strings.Contains(t.Failure, "no usable address") && dialsIn != "" {
+			return false // F10: it has nothing to dial but it dials us
+		}
+		return true
+	}
+	if lastHeard != "" {
+		if at, err := time.Parse(time.RFC3339, lastHeard); err == nil && time.Since(at) > node.QuietAfter {
+			return true
+		}
+	}
+	return false
+}
+
+// notAnsweringSince is when a peer stopped answering: when its last attempt
+// failed, or, with no failure recorded, when it was last heard.
+func notAnsweringSince(t *localapi.Transport, lastHeard string) string {
+	if t != nil && t.Failure != "" && t.FailedAt != "" {
+		return t.FailedAt
+	}
+	return lastHeard
 }
 
 // joinLinks names the link URLs of the invite in token, if any, and asks

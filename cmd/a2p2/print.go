@@ -8,6 +8,7 @@ import (
 	"io"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
@@ -64,8 +65,10 @@ func machineShown(n string, shared bool) string {
 // come from other machines, so each is escaped (node.EscapeDisplayText for
 // the text, node.EscapeDisplay for the rest): a terminal escape or a
 // character that hides or reorders text is shown as \u{...}. The marks
-// after the author and [edited] are the CLI's own words.
-func printEntry(w io.Writer, e localapi.Entry) {
+// after the author and [edited] are the CLI's own words. as is the acting
+// agent's label (actingAgent), for the fetch command a file not fetched
+// yet names.
+func printEntry(w io.Writer, e localapi.Entry, as string) {
 	id := func(s string) string { return shownIDOf(e, s) }
 	head := node.EscapeDisplay(e.From) + authorMark(e)
 	if len(e.To) > 0 {
@@ -124,14 +127,15 @@ func printEntry(w io.Writer, e localapi.Entry) {
 			fmt.Fprintf(w, "    your send with files (request %s) was declined: %s; nothing was sent\n", e.Request, node.EscapeDisplay(e.Reason))
 		}
 	}
-	printFiles(w, e)
+	printFiles(w, e, as)
 	fmt.Fprintf(w, "    id %s\n", id(e.ID))
 }
 
-// fileWords say what this machine holds of a file of a message.
+// fileWords say what this machine holds of a file of a message. The
+// not-fetched state has its own line with the exact fetch command
+// (printNotFetched), since its argument is what a first-time reader guesses.
 var fileWords = map[string]string{
 	node.FileStateHere:        "here: a2p2 fetch copies it out",
-	node.FileStateNotFetched:  "not fetched: a2p2 fetch gets it",
 	node.FileStatePartial:     "partly downloaded",
 	node.FileStateComing:      "coming: asked of its author",
 	node.FileStateUnavailable: "unavailable: no member served it",
@@ -151,8 +155,12 @@ func entryID(e localapi.Entry) string { return shownIDOf(e, e.ID) }
 
 // printFiles lists the files of an entry; names come from other machines
 // and are escaped.
-func printFiles(w io.Writer, e localapi.Entry) {
+func printFiles(w io.Writer, e localapi.Entry, as string) {
 	for _, f := range e.Files {
+		if f.State == node.FileStateNotFetched {
+			printNotFetched(w, f, as)
+			continue
+		}
 		state := fileWords[f.State]
 		if state == "" {
 			state = f.State
@@ -167,6 +175,40 @@ func printFiles(w io.Writer, e localapi.Entry) {
 	if e.FilesNote != "" {
 		fmt.Fprintf(w, "    files: %s\n", e.FilesNote)
 	}
+}
+
+// maxFileLine is the most characters a file's line is kept to: a fetch
+// command carries a 96-character sha384, so one that would pass this puts
+// the command on its own line under the file's line, whole and copyable.
+const maxFileLine = 100
+
+// printNotFetched is the line of one file not fetched yet, ending with the
+// exact command that gets it: "not fetched: a2p2 fetch <sha384>", and, when
+// the reader is an agent (as), " --as <label>" after it, so the argument is
+// never guessed (D109). The command goes on its own line under the file's
+// line when the line would pass maxFileLine characters.
+func printNotFetched(w io.Writer, f localapi.EntryFile, as string) {
+	cmd := "a2p2 fetch " + f.SHA384
+	if as != "" {
+		cmd += " --as " + node.EscapeDisplay(as)
+	}
+	line := fmt.Sprintf("    file %s  %s  not fetched: %s", node.EscapeDisplay(f.Name), sizeText(f.Size), cmd)
+	if utf8.RuneCountInString(line) <= maxFileLine {
+		fmt.Fprintln(w, line)
+		return
+	}
+	fmt.Fprintf(w, "    file %s  %s  not fetched\n         %s\n", node.EscapeDisplay(f.Name), sizeText(f.Size), cmd)
+}
+
+// actingAgent is the label of the agent me (label@node, from the daemon's
+// register) acts as, or "" when me is the person: a fetch command says
+// --as for an agent only, the person's own id needs none.
+func actingAgent(me string) string {
+	l, _, _ := strings.Cut(me, "@")
+	if l == "" || node.IsPerson(l) {
+		return ""
+	}
+	return l
 }
 
 // escapeAll is ss, each escaped for one line (node.EscapeDisplay), joined

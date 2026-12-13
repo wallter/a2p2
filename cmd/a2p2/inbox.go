@@ -53,6 +53,7 @@ func inbox(c *cmd, args []string) error {
 	if err != nil {
 		return err
 	}
+	as := actingAgent(me)
 	cl, err := c.client()
 	if err != nil {
 		return err
@@ -69,7 +70,7 @@ func inbox(c *cmd, args []string) error {
 		var th localapi.Entries
 		return c.call("thread", localapi.ThreadReq{Agent: me, ID: *thread}, &th, func() {
 			for _, e := range th.Entries {
-				printEntry(os.Stdout, e)
+				printEntry(os.Stdout, e, as)
 			}
 		})
 	}
@@ -95,7 +96,7 @@ func inbox(c *cmd, args []string) error {
 			}
 		}
 		for _, e := range res.Entries {
-			printEntry(&buf, e)
+			printEntry(&buf, e, as)
 		}
 		if len(res.Waiting) > 0 {
 			fmt.Fprintf(&buf, "(%d stream(s) still being fetched from other machines)\n", len(res.Waiting))

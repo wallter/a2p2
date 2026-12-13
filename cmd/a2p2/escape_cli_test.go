@@ -40,7 +40,7 @@ func TestPrintEntryEscapesWhatAnotherMachineWrote(t *testing.T) {
 	printEntry(&out, localapi.Entry{ID: "m1", Kind: "message", Created: "2026-11-25T12:00:00Z",
 		From: "bot\x1b[2J@1a2b3c4d", To: []string{"you\u202e@1a2b3c4d"},
 		Text:    "ok\x1b[1A\x1b[2Kforged\U000E0061\r\nline two ❤\ufe0f تیم\u200cما",
-		Choices: []string{"Yes\u202e", "✔\ufe0f Done"}})
+		Choices: []string{"Yes\u202e", "✔\ufe0f Done"}}, "")
 	got := out.String()
 	holdsRaw(t, "entry", got)
 	for _, want := range []string{`bot\u{1b}[2J@1a2b3c4d → you\u{202e}@1a2b3c4d`, `ok\u{1b}[1A\u{1b}[2Kforged\u{e0061}` + "\n    line two ❤\ufe0f تیم\u200cما\n",

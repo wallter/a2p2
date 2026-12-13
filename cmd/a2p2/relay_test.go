@@ -71,8 +71,8 @@ func TestRelayAddIsRefusedWithoutATerminalAndInAnAgentsShell(t *testing.T) {
 func TestTheCLIPutsTheRelayMarkOnTheWriterOfTheTextShown(t *testing.T) {
 	var ed, own strings.Builder
 	printEntry(&ed, localapi.Entry{ID: "a1", Kind: "message", From: "claude-x@n", ChangedBy: "slack@n", FromThisMachine: true,
-		RelayedBy: "slack", Edited: true, Text: "deploy now"})
-	printEntry(&own, localapi.Entry{ID: "b2", Kind: "message", From: "slack@n", FromThisMachine: true, RelayedBy: "slack", Text: "yes"})
+		RelayedBy: "slack", Edited: true, Text: "deploy now"}, "")
+	printEntry(&own, localapi.Entry{ID: "b2", Kind: "message", From: "slack@n", FromThisMachine: true, RelayedBy: "slack", Text: "yes"}, "")
 	mark := node.RelayedWords("slack")
 	if s := ed.String(); strings.Contains(s, "claude-x@n ["+mark) || !strings.Contains(s, "changed by slack@n, "+mark) {
 		t.Errorf("a relay's replacement:\n%s", s)

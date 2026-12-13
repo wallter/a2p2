@@ -31,6 +31,9 @@ type PeerView struct {
 	// Transport is its transport and reachability; nil when this run
 	// keeps none.
 	Transport *PeerTransport
+	// WaitsConfirm is true when this machine's person has a join from it
+	// waiting (a2p2 confirm): it wants to be admitted or to rejoin.
+	WaitsConfirm bool
 }
 
 // StatusView is the machine at a glance: what whoami and peers show.
@@ -225,6 +228,20 @@ func (s *Surface) named(ctx context.Context, rooms []RoomInfo) {
 }
 
 func (s *Surface) peers(ctx context.Context, rooms []RoomInfo) ([]PeerView, error) {
+	// A machine whose join waits for this machine's person: an admitting
+	// or rejoining request of its is pending (RoomInfo.Requests, expired
+	// invites already left out). Only a member can be a peer here, so this
+	// marks the rejoin of a member and, should one be listed before it is
+	// admitted, an admit too.
+	waiting := map[string]bool{}
+	for _, r := range rooms {
+		for _, q := range r.Requests {
+			switch q.Action {
+			case ActionAdmit, ActionAdmitAdmin, ActionRejoin:
+				waiting[q.Node] = true
+			}
+		}
+	}
 	byNode := map[string]*PeerView{}
 	var order []string
 	err := s.m.st.View(ctx, func(rd *store.Reader) error {
@@ -239,7 +256,7 @@ func (s *Surface) peers(ctx context.Context, rooms []RoomInfo) ([]PeerView, erro
 				}
 				p := byNode[m.Node]
 				if p == nil {
-					p = &PeerView{Node: m.Node, Name: m.Name, LastHeard: heard[m.Node]}
+					p = &PeerView{Node: m.Node, Name: m.Name, LastHeard: heard[m.Node], WaitsConfirm: waiting[m.Node]}
 					if s.book != nil {
 						p.Addrs, p.Held = s.book.Addrs(m.Node), s.book.Held(m.Node)
 						p.Links, p.Offered = s.book.LinkURLs(m.Node), s.book.OfferedLinks(m.Node)

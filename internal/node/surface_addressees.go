@@ -85,6 +85,18 @@ func (s *Surface) addressees(ctx context.Context, room string, to []string) ([]c
 	}
 	var out []core.Addressee
 	given := map[string]bool{}
+	// adminNames is read at most once per call, only when a name given after
+	// the @ is not a machine id prefix or a name the room's log records.
+	var admins map[string]string
+	adminNames := func() map[string]string {
+		if admins == nil {
+			admins, _ = s.m.st.AdminNames(ctx)
+			if admins == nil {
+				admins = map[string]string{}
+			}
+		}
+		return admins
+	}
 	for _, a := range to {
 		if given[a] {
 			continue
@@ -109,22 +121,31 @@ func (s *Surface) addressees(ctx context.Context, room string, to []string) ([]c
 			out = append(out, one)
 			continue
 		}
-		if !ok || !core.ValidLabel(l) || len(node) < 8 {
+		if !ok || !core.ValidLabel(l) || node == "" {
 			return nil, userErr("%q is not an agent id (label@machine, as peers and a2p2 status list them; or human, or everyone)", a)
 		}
-		var got []string
-		for _, m := range st.Members {
-			if strings.HasPrefix(m, node) {
-				got = append(got, m)
+		if len(node) >= 8 { // long enough to be a machine id prefix
+			var got []string
+			for _, m := range st.Members {
+				if strings.HasPrefix(m, node) {
+					got = append(got, m)
+				}
+			}
+			if len(got) > 1 {
+				return nil, userErr("%q names %d machines in this room that share that short id: use the full id peers lists", a, len(got))
+			}
+			if len(got) == 1 {
+				out = append(out, core.Addressee{Node: got[0], Agent: l})
+				continue
 			}
 		}
-		if len(got) > 1 {
-			return nil, userErr("%q names %d machines in this room that share that short id: use the full id peers lists", a, len(got))
+		// No machine's id starts with that, so the part after the @ may be
+		// the machine's name, as room list and status show it.
+		one, err := s.machineNamed(ctx, st, room, l, a, node, adminNames)
+		if err != nil {
+			return nil, err
 		}
-		if len(got) != 1 {
-			return nil, userErr("%q is not an agent of a machine in this room", a)
-		}
-		out = append(out, core.Addressee{Node: got[0], Agent: l})
+		out = append(out, one)
 	}
 	slices.SortFunc(out, func(a, b core.Addressee) int {
 		return cmp.Or(strings.Compare(a.Node, b.Node), strings.Compare(a.Agent, b.Agent))
@@ -178,4 +199,80 @@ func (s *Surface) agentNamed(ctx context.Context, st members.State, room, label 
 		ids[i] = x.agent(label, n)
 	}
 	return core.Addressee{}, userErr("%q could be %s: say which", label, strings.Join(ids, " or "))
+}
+
+// machineNamed is the one member machine of room whose name is name,
+// matched exactly as room list and status show names. The names are what
+// the room's log records for its members (a grant entry carries the name of
+// the machine it admits), this machine's own name, and — read only when
+// none of those is the name — the preview of a join, which is the only
+// place a room joined by invite names its creator in the joiner's log
+// (named(), surface_status.go). Several machines carry the name and the
+// sender must say which; none does and the machines of the room are listed
+// so the name meant can be seen.
+func (s *Surface) machineNamed(ctx context.Context, st members.State, room, label, given, name string, adminNames func() map[string]string) (core.Addressee, error) {
+	var nodes []string
+	matches := func(n, nm string) {
+		if nm == name && slices.Contains(st.Members, n) && !slices.Contains(nodes, n) {
+			nodes = append(nodes, n)
+		}
+	}
+	for _, m := range s.r.memberNames(room) {
+		matches(m.Node, m.Name)
+	}
+	matches(s.m.ID, s.name)
+	if len(nodes) == 0 {
+		for n, nm := range adminNames() {
+			matches(n, nm)
+		}
+	}
+	switch len(nodes) {
+	case 1:
+		return core.Addressee{Node: nodes[0], Agent: label}, nil
+	case 0:
+		return core.Addressee{}, s.noMachineNamed(ctx, st, room, given, adminNames)
+	}
+	x, err := s.ids(ctx, nodes)
+	if err != nil {
+		return core.Addressee{}, err
+	}
+	ids := make([]string, len(nodes))
+	for i, n := range nodes {
+		ids[i] = x.agent(label, n)
+	}
+	return core.Addressee{}, userErr("%q could be %s: say which", label, strings.Join(ids, " or "))
+}
+
+// noMachineNamed refuses a name no machine of the room carries, listing the
+// machines of the room as their name and id, so the name meant can be seen
+// and retyped. The names are shown as room list and status show them
+// (named()).
+func (s *Surface) noMachineNamed(ctx context.Context, st members.State, room, given string, adminNames func() map[string]string) error {
+	names := map[string]string{}
+	for _, m := range s.r.memberNames(room) {
+		if m.Name != "" {
+			names[m.Node] = m.Name
+		}
+	}
+	if names[s.m.ID] == "" && s.name != "" {
+		names[s.m.ID] = s.name
+	}
+	for n, nm := range adminNames() {
+		if nm != "" && names[n] == "" {
+			names[n] = nm
+		}
+	}
+	x, err := s.ids(ctx, st.Members)
+	if err != nil {
+		return err
+	}
+	var shown []string
+	for _, n := range st.Members {
+		if nm := names[n]; nm != "" {
+			shown = append(shown, nm+" ("+x.node(n)+")")
+		} else {
+			shown = append(shown, x.node(n))
+		}
+	}
+	return userErr("%q names no machine of this room; its machines are: %s", given, strings.Join(shown, ", "))
 }

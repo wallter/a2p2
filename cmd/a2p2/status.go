@@ -122,15 +122,30 @@ func status(c *cmd) error {
 				dialsIn[in.Node] = inAgo(in.AgoS)
 			}
 			for _, p := range st.Peers {
+				noAddr := len(p.Addrs) == 0 && len(p.Links) == 0
 				heard := "not heard from in this run"
 				if p.LastHeard != "" {
 					heard = "last heard " + clock(p.LastHeard)
+				}
+				switch {
+				case p.WaitsConfirm:
+					// Its join waits for this machine's person: what
+					// they are to do, beside the machine.
+					heard = "waits for your a2p2 confirm"
+				case peerNotAnswering(p.Transport, p.LastHeard, noAddr, dialsIn[p.Node]):
+					if len(p.Addrs) > 0 {
+						heard = "not answering since " + clock(notAnsweringSince(p.Transport, p.LastHeard)) +
+							"; a2p2 net check " + node.EscapeDisplay(p.Addrs[0]) + " tries it now"
+					} else {
+						heard = "not answering since " + clock(notAnsweringSince(p.Transport, p.LastHeard)) +
+							"; a2p2 net check tries it now"
+					}
 				}
 				fmt.Printf("  %-16s %s  %s  %s\n", node.EscapeDisplay(p.Name), short(p.Node), escapeAll(p.Addrs, ","), heard)
 				if h := heldText(p.Held); h != "" {
 					fmt.Println("    " + h)
 				}
-				for _, l := range peerLinkLines(p.Transport, p.Links, p.Offered, len(p.Addrs) == 0 && len(p.Links) == 0, dialsIn[p.Node]) {
+				for _, l := range peerLinkLines(p.Transport, p.Links, p.Offered, noAddr, dialsIn[p.Node]) {
 					fmt.Println("    " + l)
 				}
 			}

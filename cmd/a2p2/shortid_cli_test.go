@@ -17,7 +17,7 @@ func TestCLIInboxShowsShortIDsAndTheStartOfTheMessageAReplyAnswers(t *testing.T)
 	e := localapi.Entry{Kind: "message", ID: id, From: "lead@1a2b3c4d", Parent: parent, ParentState: "here",
 		ParentLine: "QUESTION: which clock\u202e?", Created: "2026-12-07T10:00:00Z", Text: "Scheduler clock."}
 	var b bytes.Buffer
-	printEntry(&b, e)
+	printEntry(&b, e, "")
 	out := b.String()
 	for _, want := range []string{"(reply to " + parent[:12] + ")", "\n    re: QUESTION: which clock\\u{202e}?\n", "\n    id " + id[:12] + "\n"} {
 		if !strings.Contains(out, want) {
@@ -29,7 +29,7 @@ func TestCLIInboxShowsShortIDsAndTheStartOfTheMessageAReplyAnswers(t *testing.T)
 	}
 	e.IDsFull = true
 	b.Reset()
-	printEntry(&b, e)
+	printEntry(&b, e, "")
 	if !strings.Contains(b.String(), "    id "+id+"\n") || !strings.Contains(b.String(), "(reply to "+parent+")") {
 		t.Fatalf("ids shared at 12 characters, not in full:\n%s", b.String())
 	}

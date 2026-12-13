@@ -84,8 +84,10 @@ func start(t *testing.T, seed byte, admin **Machine) *Machine {
 	if err != nil {
 		t.Fatal(err)
 	}
+	name := "m" + string('0'+seed)
 	x := &Machine{ID: m.ID, Rooms: rooms, js: node.NewJoinServer(rooms)}
-	opts := node.SurfaceOpts{Name: "m" + string('0'+seed), Book: node.NewAddrBook(),
+	x.js.SetName(name) // previews give the name, as the daemon does (PROTOCOL 5.3)
+	opts := node.SurfaceOpts{Name: name, Book: node.NewAddrBook(),
 		Addrs: func() []string { return []string{"127.0.0.1:7443"} }, Network: node.Network{State: node.NetworkOn, Listen: "127.0.0.1:7443"}}
 	if admin != nil {
 		opts.Joiner = node.NewJoiner(rooms, joinNet{from: m.ID, key: key.Public(), admin: admin}, node.JoinerOpts{Name: opts.Name})

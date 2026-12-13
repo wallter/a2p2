@@ -28,6 +28,7 @@ func search(c *cmd, args []string) error {
 	if err != nil {
 		return err
 	}
+	as := actingAgent(me)
 	word := c.fs.Arg(0)
 	req := localapi.HistoryReq{Agent: me, Room: *roomName, Limit: *n, Match: word}
 	var res localapi.Entries
@@ -37,7 +38,7 @@ func search(c *cmd, args []string) error {
 			return
 		}
 		for _, e := range res.Entries {
-			printEntry(os.Stdout, e)
+			printEntry(os.Stdout, e, as)
 		}
 	})
 }

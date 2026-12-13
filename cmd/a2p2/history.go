@@ -37,6 +37,7 @@ func history(c *cmd, args []string) error {
 	if err != nil {
 		return err
 	}
+	as := actingAgent(me)
 	req := localapi.HistoryReq{Agent: me, Room: *roomName, Limit: *n, Before: *before, Skipped: *skipped, Match: word}
 	var res localapi.Entries
 	return c.call("history", req, &res, func() {
@@ -48,7 +49,7 @@ func history(c *cmd, args []string) error {
 			fmt.Println("No messages in this part of the room history.")
 		}
 		for _, e := range res.Entries {
-			printEntry(os.Stdout, e)
+			printEntry(os.Stdout, e, as)
 		}
 	})
 }

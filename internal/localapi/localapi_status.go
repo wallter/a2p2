@@ -123,6 +123,9 @@ type (
 		// Transport is its transport (pinned, link, link (fallback)) and,
 		// apart, its reachability, while networking is not off.
 		Transport *Transport `json:"transport,omitempty"`
+		// WaitsConfirm: a join from this machine waits for this machine's
+		// person (a2p2 confirm); it wants to be admitted or to rejoin.
+		WaitsConfirm bool `json:"waits_confirm,omitempty"`
 	}
 	// Transport is a peer's transport and reachability.
 	Transport struct {

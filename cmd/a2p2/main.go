@@ -376,9 +376,6 @@ func cliError(err *localapi.Error) error {
 	case strings.HasPrefix(err.Msg, "not an invite:"), strings.HasPrefix(err.Msg, "bad invite token:"):
 		return &localapi.Error{User: true, Msg: "that invite is not valid: it may be cut short or mistyped. " +
 			"Paste the whole invite, starting with a2p2:, or ask for a new one"}
-	case strings.HasSuffix(err.Msg, " is not an agent of a machine in this room"):
-		return &localapi.Error{User: true, Msg: strings.TrimSuffix(err.Msg, " is not an agent of a machine in this room") +
-			" is not on a machine in this room. Run a2p2 room list ROOM to see its machines"}
 	case strings.HasPrefix(err.Msg, "no member ") && strings.HasSuffix(err.Msg, " in the room"):
 		return fmt.Errorf("%w. Run a2p2 room list ROOM to see its machines", err)
 	case err.Msg == "no such request":
