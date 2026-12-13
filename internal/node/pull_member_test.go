@@ -31,6 +31,46 @@ func change(t *testing.T, admin *snode, room string, c Change) {
 	}
 }
 
+// fillers puts n filler adds — as change would have made them, junk nodes
+// with history — on admin's stream after its latest accepted entry and
+// keeps them in one batch: the room's log grows by n entries, but the
+// room is resolved and written once, not once per entry. A test that
+// pages a long log shows the paging, not how each filler got there.
+func fillers(t *testing.T, admin *snode, room string, n int) {
+	t.Helper()
+	admin.r.mu.Lock()
+	rl := admin.r.rooms[room]
+	seq, prev := int64(0), ""
+	for id, v := range rl.ents {
+		if rl.state[id].State == store.LogAccepted && v.Author() == admin.id && v.Fields().Seq > seq {
+			seq, prev = v.Fields().Seq, id
+		}
+	}
+	parents := acceptedHeads(rl)
+	admin.r.mu.Unlock()
+	var out [][]byte
+	for i := range n {
+		target := junkNode(100 + i)
+		e, err := core.NewEntry(admin.m.key, core.EntryFields{Room: room, Seq: seq + 1, Prev: prev, Parents: parents,
+			Kind: core.EntryAdd, Target: target, TargetKey: testKeys(target), Name: "filler", History: true, Created: admin.m.now()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, e.Wire())
+		prev, seq = e.ID(), seq+1
+		parents = []string{prev}
+	}
+	res, err := admin.r.Receive(context.Background(), room, 0, out...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range res {
+		if x.Disposition != "accepted" {
+			t.Fatalf("filler: %s", x.Disposition)
+		}
+	}
+}
+
 // offerOf is admin's whole log of room, as wires.
 func offerOf(t *testing.T, admin *snode, room string) [][]byte {
 	t.Helper()
@@ -209,8 +249,19 @@ func requestsFrom(net *recNet, src string) func() []PullRequest {
 // The rest of the log then comes from another member, and the next pull
 // from the peer, a member again, takes its record.
 //
+// A page holds as many log entries as fit the response limit beside the
+// room's summary, digests and heads and a kilobyte of margin. The limit
+// is lowered here so a page is a dozen wires — a filler wire is about
+// 11.7 KB (D75) — and the log three pages long, so what is shown is the
+// paging itself, not its scale at the default page size. The slack the
+// limit leaves beyond the dozen wires is under a page's worth, so the
+// page is a dozen entries whatever the response's own bytes weigh.
+//
 // Requirements: T4, T5
 func TestARemovedPeerIsSentOnlyTheReadAndAnInterveningPageIsNotTaken(t *testing.T) {
+	const pageEntries = 12
+	defer func(v int) { maxResponseBytes = v }(maxResponseBytes)
+	maxResponseBytes = wireMargin + pageEntries*11708 + 6*1024 // 12 wires beside the answer's own bytes, under a page of slack
 	synctest.Test(t, func(t *testing.T) {
 		ctx := context.Background()
 		net := newRecNet()
@@ -222,9 +273,11 @@ func TestARemovedPeerIsSentOnlyTheReadAndAnInterveningPageIsNotTaken(t *testing.
 		}
 		before := len(offerOf(t, z, room))
 		change(t, z, room, Change{Kind: core.EntryRemove, Target: a.id})
-		for i := range 2*MaxLogEntries + 44 {
-			change(t, z, room, Change{Kind: core.EntryAdd, Target: junkNode(100 + i), Name: "filler", History: true})
-		}
+		// Three pages less one: the first carries the removal and eleven
+		// fillers, the next a whole page of them, and the re-admission
+		// falls a page past that, so no page the removed peer answers
+		// with carries it.
+		fillers(t, z, room, 3*pageEntries-1)
 		change(t, z, room, Change{Kind: core.EntryAdd, Target: a.id, Name: "again", History: true})
 		whole := offerOf(t, z, room)
 		if _, err := a.r.Receive(ctx, room, 0, whole...); err != nil {
@@ -253,8 +306,8 @@ func TestARemovedPeerIsSentOnlyTheReadAndAnInterveningPageIsNotTaken(t *testing.
 		if q := qs[1]; !reflect.DeepEqual(q, want) {
 			t.Fatalf("the request to the removed peer:\n got %+v\nwant %+v", q, want)
 		}
-		if n := len(offerOf(t, b, room)); n != before+MaxLogEntries {
-			t.Fatalf("b holds %d log entries, want %d: the intervening page was taken", n, before+MaxLogEntries)
+		if n := len(offerOf(t, b, room)); n != before+pageEntries {
+			t.Fatalf("b holds %d log entries, want %d: the intervening page was taken", n, before+pageEntries)
 		}
 		if st, _ := b.r.State(room); slices.Contains(st.Members, a.id) {
 			t.Fatal("a is a member at b through a page it sent as a non-member")

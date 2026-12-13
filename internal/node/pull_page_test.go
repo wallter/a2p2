@@ -210,12 +210,15 @@ func TestTextBeforeTheFrontierInAnEarlierStreamIsHeldWithoutTextByAMachineAdmitt
 // stream's length: a catch-up from position 1 (whose first record the
 // loaded view already holds), text wanted far down the stream, and many
 // records already sent in the exchange (skip). Counted in records read
-// from the store, not only in what the page holds. The gate runs it
-// under -race at 20,000 records; go test without -race runs 100,000.
-func TestACatchUpPageOfAHundredThousandRecordStreamReadsOnTheOrderOfItsLimit(t *testing.T) {
+// from the store, not only in what the page holds. The stream past its
+// first record is bulk-filled (benchBulkFill): the bound is what the test
+// reads, not the signatures of the rows it reads. The gate runs it under
+// -race at 5,000 records, the bound far below that; go test without -race
+// runs 100,000.
+func TestACatchUpPageOfALongRecordStreamReadsOnTheOrderOfItsLimit(t *testing.T) {
 	n := 100000
-	if testing.Short() || raceDetector { // filling 100,000 takes 5 minutes under -race
-		n = 20000
+	if testing.Short() || raceDetector { // the bound, 2*(limit+1), is far below 5,000
+		n = 5000
 	}
 	clock := lclock()
 	net := newMemNet()
@@ -224,11 +227,9 @@ func TestACatchUpPageOfAHundredThousandRecordStreamReadsOnTheOrderOfItsLimit(t *
 	au := newBenchAuthors(1)
 	a.change(room, Change{Kind: core.EntryAdd, Target: au.ids[0], Name: "w00", History: true})
 	start := clock.Add(-24 * time.Hour)
-	recs := make([]*core.VerifiedRecord, 0, n)
-	for i := 0; i < n; i++ {
-		recs = append(recs, au.next(t, room, 0, start.Add(time.Duration(i)*time.Millisecond)))
-	}
-	benchFill(t, a.lnode, room, recs)
+	first := au.next(t, room, 0, start)
+	benchFill(t, a.lnode, room, []*core.VerifiedRecord{first})
+	ids := benchBulkFill(t, a.lnode.path, room, first, n)
 	author, epoch := au.ids[0], au.epoch[0]
 	all := func(*rec) (bool, error) { return true, nil }
 	const limit = 512
@@ -245,8 +246,8 @@ func TestACatchUpPageOfAHundredThousandRecordStreamReadsOnTheOrderOfItsLimit(t *
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			skip := map[string]bool{}
-			for _, r := range recs[c.want.C : c.want.C+int64(c.skip)] {
-				skip[r.ID()] = true
+			for _, id := range ids[c.want.C : c.want.C+int64(c.skip)] {
+				skip[id] = true
 			}
 			if err := a.m.view(context.Background(), room, func(v *roomView) error {
 				read := v.rd.RecordsRead()

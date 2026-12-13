@@ -143,8 +143,9 @@ burst is spent; with 1 s, 2 s or
 within three legs and a gap (0.2.3 missed that bound in five of the six
 cases, as each write abandoned the offer on the way); a burst of 2,000
 written 1 ms apart within 2 s of the last write, in 40 requests (0.2.3:
-2,004); two machines each writing every 50 ms for a minute, every message
-within 1 s and at most 930 requests each way (0.2.3: a message over 1 s
+2,004); two machines each writing every 50 ms, every message
+within 1 s and at most 105 requests each way in five seconds, the
+budget's bound (0.2.3: a message over 1 s
 late, as each side's offers backed it off). Against a
 peer that answers every wait at once, that held waits and then stops, that
 reports progress in every answer or always says `more`, with the room

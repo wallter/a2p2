@@ -195,9 +195,9 @@ func TestServerDetailThatDoesNotFitIsAskedAgainAndTooLargeIsSkipped(t *testing.T
 // too large, and every record is taken.
 func TestAfterARotatedStartACutDetailAnswerAsksAgainForExactlyTheAuthorsLeftOut(t *testing.T) {
 	a, b, net, room := pairWithHistory(t)
-	counts := make([]int, 12)
+	counts := make([]int, 16)
 	for i := range counts {
-		counts[i] = 40 // forty streams each: their detail together is over half the limit
+		counts[i] = 12 // twelve streams each: fifteen of their detail together is over half the limit
 	}
 	byAuthor := epochAuthors(t, a, room, counts...)
 	var authors []string
@@ -206,12 +206,13 @@ func TestAfterARotatedStartACutDetailAnswerAsksAgainForExactlyTheAuthorsLeftOut(
 		authors = append(authors, derive(seed[:]).NodeID())
 	}
 	slices.Sort(authors)
+	b.x.budget = newPullBudget(1e6, 1e6) // the cut geometry, not the requester's pacing (pull_bench_test.go)
 	b.pull(room, a.lnode)
 	defer func(v int) { maxResponseBytes = v }(maxResponseBytes)
-	maxResponseBytes = 20 << 10 // a record is about 6 KB (D75): a page of one fits beside the detail
+	maxResponseBytes = 15 << 10 // fifteen authors' detail is over half it, a record 6.8 KB: one page record beside the cut detail
 	defer func(v int) { pullMaxRequests = v }(pullMaxRequests)
 	pullMaxRequests = 1000
-	b.x.setResume(room, a.id, authors[9]) // a cut exchange stopped here
+	b.x.setResume(room, a.id, authors[15]) // a cut exchange stopped here
 	l := capture(net)
 	st, err := b.pullFrom(room, a, PullOpts{})
 	if err != nil {
@@ -234,7 +235,7 @@ func TestAfterARotatedStartACutDetailAnswerAsksAgainForExactlyTheAuthorsLeftOut(
 		}
 		keys := slices.Sorted(maps.Keys(q.Detail))
 		if !rotated {
-			rotated = keys[0] == authors[9]
+			rotated = keys[0] == authors[15]
 		}
 		answered := l.resps[i].Detail
 		if len(answered) == 0 || len(answered) >= len(keys) || i+1 >= len(l.reqs) {

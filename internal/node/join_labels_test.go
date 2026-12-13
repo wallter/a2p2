@@ -336,8 +336,21 @@ func TestStoredRoomLabelledLocalStillOpensAndIsNotShownAsTheLocalRoom(t *testing
 // room, each adding a made-up member, the first on every head of the
 // room on a, which must include a's last entry: a valid chain at any
 // point of a log,
-// unlike signChain, which starts at position 2.
+// unlike signChain, which starts at position 2. a keeps them.
 func signChainAfter(t *testing.T, a *lnode, room string, n int) [][]byte {
+	t.Helper()
+	out := signChainAfterOnly(t, a, room, n)
+	if res, err := a.r.Receive(context.Background(), room, 0, out...); err != nil || res[len(res)-1].Disposition != "accepted" {
+		t.Fatalf("chain on %s: %v %+v", a.name, err, res[len(res)-1])
+	}
+	return out
+}
+
+// signChainAfterOnly signs the chain of signChainAfter and returns it,
+// leaving a's log without it: a caller that hands the wires out as they
+// are does not need a to hold them, and holding them makes a's join
+// server page them on every poll it answers.
+func signChainAfterOnly(t *testing.T, a *lnode, room string, n int) [][]byte {
 	t.Helper()
 	a.r.mu.Lock()
 	rl := a.r.rooms[room]
@@ -363,9 +376,6 @@ func signChainAfter(t *testing.T, a *lnode, room string, n int) [][]byte {
 		out = append(out, e.Wire())
 		prev, seq = e.ID(), seq+1
 		parents = []string{prev}
-	}
-	if res, err := a.r.Receive(context.Background(), room, 0, out...); err != nil || res[len(res)-1].Disposition != "accepted" {
-		t.Fatalf("chain on %s: %v %+v", a.name, err, res[len(res)-1])
 	}
 	return out
 }

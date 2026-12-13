@@ -135,9 +135,9 @@ a start reads the room's records without text once.
 stream is read at most limit+1 records at a time, and wanted text one
 record at a time, so a page reads on the order of its limit plus the
 records of the stream already sent in the exchange, never the rest of the
-stream. `TestACatchUpPageOfAHundredThousandRecordStreamReadsOnTheOrderOfItsLimit`
+stream. `TestACatchUpPageOfALongRecordStreamReadsOnTheOrderOfItsLimit`
 counts the records read for a catch-up from position 1 of a 100,000-record
-stream (20,000 under the race detector), for text wanted far down it, and
+stream (5,000 under the race detector), for text wanted far down it, and
 with many records already sent.
 `TestAPageCutAtItsLimitIsTheStartOfTheWholePage` checks that the page is
 the one the whole stream would give.
