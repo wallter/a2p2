@@ -1,0 +1,183 @@
+package node
+
+// Trace: which machines hold a copy of a message, and who handled it.
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/store"
+)
+
+// TraceView is what is known here of one message (A4).
+type TraceView struct {
+	ID   string
+	Room string
+	// Saved: this machine holds the message's signed header. Whether it
+	// holds the text is Reason.
+	Saved  bool
+	Reason string // its text here: live, expired, withdrawn, not_admitted or missing
+	// From is the message's author as entries write it (the full key when
+	// its short id is shared), FromNode its key; Here and IDShared as in
+	// Entry, from the full key.
+	From     string
+	FromNode string
+	Here     bool
+	IDShared bool
+	Copies   []CopyView
+	Handled  []HandledView
+	// To are the message's addressees, as signed. Nothing about another
+	// machine's agent is known here beyond the address.
+	To []RecipientView
+	// Files are the files of the winning version, with holders' answers.
+	Files []TraceFile
+}
+
+// RecipientView is one addressee of a traced message. Known and Read are
+// only for an agent of this machine (Here): whether its label is
+// registered here, and whether the daemon has the agent's Seen (or its
+// handled report) for the message. An agent of another machine has no
+// read state here, and none is ever sent across machines.
+type RecipientView struct {
+	Agent    string // as entries write it: label@short id
+	Node     string
+	Here     bool
+	IDShared bool
+	Known    bool
+	Read     bool
+}
+
+// CopyView is a machine that showed this one it holds the author's stream
+// up to the message's position. That is position evidence only: it does
+// not tell apart another record the author signed at the same position.
+type CopyView struct {
+	Node     string
+	At       time.Time // when this machine observed it, not when the copy was made
+	Member   bool      // a member of the room now, in this machine's view (not then)
+	IDShared bool      // Node's short id is another known machine's too
+}
+
+// HandledView is a handling report held here: Agent is its writer as
+// entries write it (the full key when the short id is shared), Node the
+// writer's machine key, Here and IDShared as in Entry.
+type HandledView struct {
+	Agent    string
+	Node     string
+	Here     bool
+	IDShared bool
+	At       time.Time // when the report was written, as its author signed it
+}
+
+// Trace shows where message id got to: saved here, the reason its text is
+// or is not here, the copies other machines reported (dated observations)
+// and the handling reports held. An id not held here is an error.
+func (s *Surface) Trace(ctx context.Context, id string) (TraceView, error) {
+	if err := s.resolveIDs(ctx, &id); err != nil {
+		return TraceView{}, err
+	}
+	room, err := s.roomOf(ctx, id)
+	if errors.Is(err, ErrNotHeld) {
+		return TraceView{}, codedErr(ErrorNotFound, "no message %q is held on this machine", id)
+	}
+	if err != nil {
+		return TraceView{}, err
+	}
+	st, err := s.r.State(room)
+	if err != nil {
+		return TraceView{}, err
+	}
+	t := TraceView{ID: id, Room: room, Saved: true}
+	var author, epoch, label string
+	var seq int64
+	var handlers []string
+	err = s.m.view(ctx, room, func(v *roomView) error {
+		x, err := v.get(id)
+		if err != nil || x == nil {
+			if err == nil {
+				err = ErrNotHeld
+			}
+			return err
+		}
+		if x.f.Kind != core.KindMessage {
+			return userErr("%s is not a message", id)
+		}
+		t.Reason, author, epoch, seq, label = x.reason, x.author, x.f.Epoch, x.f.Seq, x.f.Agent
+		for _, a := range x.f.To {
+			rv := RecipientView{Agent: a.Agent, Node: a.Node, Here: a.Node == s.m.ID}
+			if rv.Here {
+				known, err := v.rd.Registered(a.Agent)
+				if err != nil {
+					return err
+				}
+				rv.Known = known
+				if known {
+					g, err := v.agent(a.Agent)
+					if err != nil {
+						return err
+					}
+					for _, k := range []string{id} {
+						seen, err := g.confirmed(k)
+						if err != nil {
+							return err
+						}
+						rv.Read = rv.Read || seen
+					}
+					if !rv.Read {
+						if rv.Read, err = v.handledByAgent(id, a.Agent); err != nil {
+							return err
+						}
+					}
+				}
+			}
+			t.To = append(t.To, rv)
+		}
+		hs, err := v.refs(id)
+		if err != nil {
+			return err
+		}
+		for _, h := range hs {
+			if h.f.Kind == core.KindHandled && h.h.Effect == store.EffectOK {
+				t.Handled = append(t.Handled, HandledView{Agent: h.f.Agent, Node: h.author, At: h.f.Created})
+				handlers = append(handlers, h.author)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return TraceView{}, err
+	}
+	cs, err := s.m.st.Copies(ctx, room, author, epoch, seq)
+	if err != nil {
+		return TraceView{}, err
+	}
+	// The author, each handler and each copy's machine are written as
+	// entries write them, and marked from the full key (D65).
+	keys := append(handlers, author)
+	for _, r := range t.To {
+		keys = append(keys, r.Node)
+	}
+	for _, c := range cs {
+		keys = append(keys, c.Peer)
+	}
+	x, err := s.ids(ctx, keys)
+	if err != nil {
+		return TraceView{}, err
+	}
+	t.From, t.FromNode, t.Here, t.IDShared = x.agent(label, author), author, author == s.m.ID, x.shared[author]
+	for i := range t.To {
+		r := &t.To[i]
+		r.Agent, r.IDShared = x.agent(r.Agent, r.Node), x.shared[r.Node]
+	}
+	for i := range t.Handled {
+		h := &t.Handled[i]
+		h.Agent, h.Here, h.IDShared = x.agent(h.Agent, h.Node), h.Node == s.m.ID, x.shared[h.Node]
+	}
+	for _, c := range cs {
+		t.Copies = append(t.Copies, CopyView{Node: c.Peer, At: c.At, Member: slices.Contains(st.Members, c.Peer), IDShared: x.shared[c.Peer]})
+	}
+	t.Files, err = s.traceFiles(ctx, room, id)
+	return t, err
+}

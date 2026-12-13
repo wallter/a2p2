@@ -1,0 +1,154 @@
+package node
+
+// Whom a message is for: the room's members, the parents of a reply, and the names an addressee may be given by.
+
+import (
+	"context"
+	"slices"
+	"sort"
+	"strings"
+
+	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/store"
+)
+
+// participants is whom a reply to parent addresses by default from the
+// reply tool: the parent's author first, then every agent of a current
+// member that has posted in the parent's thread as held here, newest post
+// first, without the sender and without repeats, at most core.MaxTo; it
+// also returns how many the limit left out. An empty list (the sender
+// alone posted) leaves the record's own default, the parent's author.
+func (s *Surface) participants(ctx context.Context, room, sender, parent string) ([]core.Addressee, int, error) {
+	st, err := s.r.State(room)
+	if err != nil {
+		return nil, 0, err
+	}
+	member := map[string]bool{}
+	for _, m := range st.Members {
+		member[m] = true
+	}
+	var hs []store.Held
+	var p store.Held
+	err = s.m.st.View(ctx, func(rd *store.Reader) error {
+		var ok bool
+		if p, ok, err = rd.Record(room, parent); err != nil || !ok {
+			return err
+		}
+		root := p.Record.Fields().Thread
+		if root == "" {
+			root = parent
+		}
+		hs, err = rd.ByThread(room, root)
+		return err
+	})
+	if err != nil || p.Record == nil {
+		return nil, 0, err // an unknown parent is refused by Send
+	}
+	sort.SliceStable(hs, func(i, j int) bool { return hs[i].Record.Fields().Created.After(hs[j].Record.Fields().Created) })
+	self := core.Addressee{Node: s.m.ID, Agent: sender}
+	seen := map[core.Addressee]bool{self: true}
+	var out []core.Addressee
+	omitted := 0
+	add := func(r *core.Record, always bool) {
+		a := core.Addressee{Node: r.Author(), Agent: r.Fields().Agent}
+		if seen[a] || !always && !member[a.Node] {
+			return
+		}
+		seen[a] = true
+		if len(out) == core.MaxTo {
+			omitted++
+			return
+		}
+		out = append(out, a)
+	}
+	add(p.Record, true) // as a plain reply would address it
+	for _, h := range hs {
+		add(h.Record, false)
+	}
+	return out, omitted, nil
+}
+
+// addressees resolves agent ids (label@short node) against the room's
+// current members.
+func (s *Surface) addressees(ctx context.Context, room string, to []string) ([]core.Addressee, error) {
+	st, err := s.r.State(room)
+	if err != nil {
+		return nil, err
+	}
+	var out []core.Addressee
+	for _, a := range to {
+		if a == Everyone {
+			return nil, userErr("everyone is the only addressee when given")
+		}
+		if a == HumanLabel { // the person at this machine, by its full key
+			out = append(out, core.Addressee{Node: s.m.ID, Agent: HumanLabel})
+			continue
+		}
+		l, node, ok := strings.Cut(a, "@")
+		if !ok && core.ValidLabel(l) {
+			one, err := s.agentNamed(ctx, room, l)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, one)
+			continue
+		}
+		if !ok || !core.ValidLabel(l) || len(node) < 8 {
+			return nil, userErr("%q is not an agent id (label@machine, as peers lists them; or human, or everyone)", a)
+		}
+		var got []string
+		for _, m := range st.Members {
+			if strings.HasPrefix(m, node) {
+				got = append(got, m)
+			}
+		}
+		if len(got) > 1 {
+			return nil, userErr("%q names %d machines in this room that share that short id: use the full id peers lists", a, len(got))
+		}
+		if len(got) != 1 {
+			return nil, userErr("%q is not an agent of a machine in this room", a)
+		}
+		out = append(out, core.Addressee{Node: got[0], Agent: l})
+	}
+	return out, nil
+}
+
+// agentNamed is the one agent with this label that room knows: registered
+// on this machine, or seen writing there from a member's (D108). With two
+// the sender must say which.
+func (s *Surface) agentNamed(ctx context.Context, room, label string) (core.Addressee, error) {
+	st, err := s.r.State(room)
+	if err != nil {
+		return core.Addressee{}, err
+	}
+	agents, err := s.m.st.Agents(ctx)
+	if err != nil {
+		return core.Addressee{}, err
+	}
+	var nodes []string
+	if slices.ContainsFunc(agents, func(a store.Agent) bool { return a.Label == label }) {
+		nodes = append(nodes, s.m.ID)
+	}
+	if err := s.m.st.View(ctx, func(rd *store.Reader) error {
+		ws, err := rd.Writers(room, maxWriters)
+		for _, w := range ws {
+			if w.Agent == label && slices.Contains(st.Members, w.Node) && !slices.Contains(nodes, w.Node) {
+				nodes = append(nodes, w.Node)
+			}
+		}
+		return err
+	}); err != nil {
+		return core.Addressee{}, err
+	}
+	switch len(nodes) {
+	case 0:
+		return core.Addressee{}, userErr("no agent %q is known in this room; peers lists them", label)
+	case 1:
+		return core.Addressee{Node: nodes[0], Agent: label}, nil
+	}
+	ids, x := make([]string, len(nodes)), idForms{shared: sharedShort(nodes)}
+	for i, n := range nodes {
+		ids[i] = x.agent(label, n)
+	}
+	return core.Addressee{}, userErr("%q could be %s: say which", label, strings.Join(ids, " or "))
+}

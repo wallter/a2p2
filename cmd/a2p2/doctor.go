@@ -1,0 +1,142 @@
+package main
+
+// a2p2 doctor: the daemon, its state directory and each harness connection, checked, with what to fix.
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/wallter/a2p2/internal/daemon"
+	"github.com/wallter/a2p2/internal/harness"
+	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
+)
+
+func doctor(c *cmd, args []string) error {
+	if err := c.fs.Parse(args); err != nil {
+		return errUsage
+	}
+	exe, _ := os.Executable()
+	return runDoctor(c, os.Stdout, harness.Options{Binary: exe})
+}
+
+// noHarnessHint is the closing line of doctor when no harness is connected.
+// The harness list is the one install accepts.
+func noHarnessHint() string {
+	return "No harness is connected. Run: a2p2 install " + harness.Names[0] +
+		" (or " + strings.Join(harness.Names[1:], ", ") + "), then a2p2 doctor again."
+}
+
+// quarantineChecks is one failing doctor line per room set aside, with
+// what the person can do about it.
+func quarantineChecks(st localapi.Status) []harness.Check {
+	var out []harness.Check
+	for _, q := range st.Quarantined {
+		out = append(out, harness.Check{Name: "room " + node.EscapeDisplay(q.Label) + " (" + short(q.ID) + ")",
+			Info: node.QuarantineText + " (" + node.EscapeDisplay(q.Reason) + ")",
+			Fix:  node.QuarantineFix(q.ID, q.ID == st.Local)})
+	}
+	return out
+}
+
+// runDoctor writes the checks to w. o says how to look for harnesses.
+func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
+	checks := []harness.Check{}
+	add := func(name string, err error, info, fix string) {
+		ch := harness.Check{Name: name, OK: err == nil, Info: info}
+		if err != nil {
+			ch.Info, ch.Fix = node.EscapeDisplay(err.Error()), fix
+		}
+		checks = append(checks, ch)
+	}
+	homeErr := daemon.PrepareHome(c.home)
+	add("state directory", homeErr, c.home, "fix the permissions shown above")
+	// Warnings pass: the home works, and the person decides.
+	var warns []harness.Check
+	for _, w := range homeWarnings(c.home) {
+		warns = append(warns, harness.Check{Name: "state directory", OK: true, Info: "warning: " + node.EscapeDisplay(w)})
+	}
+	if homeErr != nil {
+		// The daemon cannot be reached through an unsafe directory, so its
+		// line says it was not looked at rather than pointing at a log.
+		checks = append(checks, harness.Check{Name: "daemon", Info: "not checked: fix the state directory first"})
+	} else {
+		cl, err := c.client()
+		add("daemon", err, "running", "see "+filepath.Join(c.home, "daemon.log"))
+		if err == nil {
+			var st localapi.Status
+			err = cl.Call(c.ctx, "status", nil, &st)
+			add("local API", err, fmt.Sprintf("machine %s, %d room(s), %d agent(s)", short(st.Node), len(st.Rooms), len(st.Agents)), "")
+			if err == nil {
+				if cmp, line := daemonVersionNote(st.Version, version); cmp < 0 {
+					checks = append(checks, harness.Check{Name: "daemon version", Info: line, Fix: "a2p2 stop"})
+				} else if line != "" {
+					warns = append(warns, harness.Check{Name: "daemon version", OK: true, Info: "warning: " + line})
+				}
+			}
+			if u := st.Unattended; u != nil {
+				warns = append(warns, harness.Check{Name: "person", OK: true, Info: "warning: " + personUseText(*u)})
+			}
+			state := st.Network.State
+			if st.Network.Applied != "" {
+				state = st.Network.Applied
+			}
+			if len(st.Listen) > 0 {
+				add("network", nil, "reachable at "+escapeAll(st.Listen, ", "), "")
+			} else if state == node.NetworkOutbound {
+				add("network", nil, "outbound only: connects to members, accepts no incoming connections; invite and approve joins from an admin that listens", "")
+			} else {
+				add("network", nil, "off: this machine only (a2p2 net on to enable)", "")
+			}
+			checks = append(checks, quarantineChecks(st)...)
+			for _, p := range st.Peers {
+				info := "heard from at " + clock(p.LastHeard)
+				if p.LastHeard == "" {
+					info = "not heard from in this run"
+				}
+				if h := heldText(p.Held); h != "" {
+					info += "; " + h
+				}
+				add("machine "+node.EscapeDisplay(p.Name)+" ("+short(p.Node)+")", nil, info, "")
+			}
+		}
+	}
+	hs := harness.Doctor(o)
+	checks = append(checks, warns...)
+	checks = append(checks, hs...)
+	bad := 0
+	for _, ch := range checks {
+		if !ch.OK {
+			bad++
+		}
+	}
+	if *c.json {
+		if err := writeJSON(w, checks); err != nil {
+			return err
+		}
+	} else {
+		for _, ch := range checks {
+			mark := "ok  "
+			switch {
+			case !ch.OK:
+				mark = "FAIL"
+			case strings.HasPrefix(ch.Info, "warning: "):
+				mark = "warn"
+			}
+			fmt.Fprintf(w, "%s  %-28s %s\n", mark, ch.Name, ch.Info)
+			if ch.Fix != "" {
+				fmt.Fprintf(w, "      fix: %s\n", ch.Fix)
+			}
+		}
+		if !harness.AnyConnected(hs) {
+			fmt.Fprintln(w, noHarnessHint())
+		}
+	}
+	if bad > 0 {
+		return fmt.Errorf("%d check(s) failed", bad)
+	}
+	return nil
+}

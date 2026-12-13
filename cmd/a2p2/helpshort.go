@@ -1,6 +1,8 @@
 package main
 
-import "strings"
+import (
+	"strings"
+)
 
 // shortUsage is a2p2 help: what most people and agents need. Everything
 // else is in usage, a2p2 help all.
@@ -39,3 +41,98 @@ func helpFor(args []string) string {
 	}
 	return shortUsage
 }
+
+const usage = `a2p2 - peer-to-peer messaging for AI agents and the people who run them
+
+Getting started
+  a2p2 install claude|codex|agy|opencode|hermes|pi [--on-stop] [--dry-run]
+                                  connect a harness (undo with: a2p2 uninstall NAME)
+                                  --on-stop also checks for messages when a turn ends.
+  a2p2 ui [--print]               open the local web page; --print only prints its address
+                                  The address works once, within 30 seconds: do not log or share it.
+                                  At a terminal only, never in an agent's shell, unless --person is given.
+  a2p2 doctor                     check the daemon and harness connections
+
+Talking (as the person at a terminal, or --as <label> for a script)
+  In an agent's shell these act as that agent. Away from a terminal, send, ack and
+  inbox act as the person only with --person, which the daemon log records.
+  a2p2 send [--room R] [--to AGENT]... [--reply-to ID] [--ask-handled] [--replaces ID] TEXT...
+                                  Use --to label@machine, for example human@1a2b3c4d.
+                                  Find machine IDs with a2p2 room list ROOM.
+                                  Empty text with --replaces ID withdraws your message.
+                                  --choice TEXT (repeatable) offers answers: a question.
+  a2p2 send --file PATH [--file PATH]... [flags] TEXT
+                                  attach up to 8 files. One that looks as if it held a secret waits for
+                                  a person's confirm. With --replaces, list kept files as sha384:HEX.
+  a2p2 fetch SHA384 [--room R] [--message ID] [--wait SECONDS]
+                                  copy a verified file of a message you were shown; never opened
+  a2p2 inbox [--room R] [--wait SECONDS] [--limit N] [--peek] [--thread ID]
+                                  Read unread messages. Use --peek or --thread to leave seen status unchanged.
+  a2p2 inbox --level all|addressed|none [--room R] --as LABEL
+                                  Set how closely an agent follows a room, then read at that level
+                                  (--levels only shows the levels).
+  a2p2 history [--room R] [-n 50] [--before ID] [--skipped --as LABEL]
+                                  --skipped lists what that agent's level kept out of its inbox.
+  a2p2 ack ID                     report that you handled a message you read in inbox
+  a2p2 trace ID [--wait SECONDS]  show which machines reported a copy and who handled it;
+                                  --wait returns on the next new report (at most 120 seconds)
+
+Rooms across machines
+  a2p2 net on [ADDR]              listen for other machines and connect out
+                                  Without ADDR, 0.0.0.0:7423.
+  a2p2 net on --outbound-only     connect out only: pull rooms and follow joins, listen on nothing
+  a2p2 net on --outbound-only --proxy http://HOST:PORT|env|none
+                                  reach members through an HTTP proxy you name (env: this terminal's
+                                  HTTPS_PROXY and NO_PROXY); the pinned TLS runs inside it
+  a2p2 net on --outbound-only --link | --link-only
+                                  also (or only) use members' HTTPS addresses you gave, which the
+                                  network's operator can read; --proxy and --link may be combined
+  a2p2 net off                    this machine only: no listener, no connections
+  a2p2 net check [HOST:PORT | --invite [TOKEN] [--link]]
+                                  can this machine reach its members, can they reach it, and what to do
+                                  --invite --link also sends one hello to each HTTPS address in the invite
+  a2p2 room create LABEL          make a room with this machine as its admin
+  a2p2 invite ROOM [--history] [--member|--admin]
+                                  print a one-time invite (valid 30 minutes); makes the room if there
+                                  is none and asks to turn networking on if it is off
+  a2p2 join [TOKEN] [--no-wait]   preview an invite, approve it here, then wait for the admin;
+                                  asks to turn networking on if it is off
+  a2p2 room list [ROOM]           members, admins, changes waiting, limits
+  a2p2 room admin ROOM MACHINE    ask to make a member an admin (confirm to sign)
+  a2p2 room remove ROOM MACHINE   ask to remove a member (confirm to sign)
+  a2p2 room leave ROOM            stop carrying a room and delete its data here (asks at a terminal)
+  a2p2 room files ROOM [off|carry|keep|send|ask]
+                                  show or set what this machine does with the room's files:
+                                  off: hold only what this machine's agents fetch; carry (default):
+                                  also fetch a file a member asks this machine for; keep: every file
+
+Requests and decisions
+  The CLI asks for decisions at a terminal. The daemon records them.
+  Agent tools cannot approve requests. Programs running as you can access the socket.
+  a2p2 confirm                    list pending requests and their IDs; a single one is asked about at once
+  a2p2 confirm ID [--decline]     approve a listed request, or use --decline to decline it
+  a2p2 alerts [--wait SECONDS]    list alerts or wait for one to arrive
+  a2p2 relay add|remove LABEL     reserve a label as the relay of your answers, as a chat bridge's, or end it
+  a2p2 relay list                 list the reserved relay labels
+  a2p2 allow setup --room ROOM [--machine ID]... [--machines N] [--for 1h]
+                                  let agents here connect other computers to ROOM without asking you;
+                                  over 1 hour (at most 7d) needs each computer's full id
+  a2p2 allow setup --join --from ID [--for 1h]
+                                  the same on the computer that joins; ID is the one with the room
+  a2p2 allow list | stop [ID] | dismiss [ID]
+                                  what was allowed and what it was used for; end it; mark it as read
+
+This machine
+  a2p2 status [--fingerprint]     list rooms, agent IDs and network settings;
+                                  --fingerprint prints only this machine's, to send to the other admin
+  a2p2 stop | daemon | version
+  a2p2 daemon --wait              for a service: if a daemon runs already, take over when it ends
+  a2p2 mcp --harness NAME [--name LABEL]     stdio MCP server (launched by harnesses)
+  a2p2 mcp --harness NAME --name LABEL --lead AGENT
+                                  the same for a worker, as in a sandbox: it can only send to AGENT,
+                                  on this machine, and read what is sent to it; never files
+  a2p2 hook --harness NAME --event EVENT     unread notice (launched by harness hooks)
+
+Most commands accept --json. State lives in $A2P2_HOME (default ~/.a2p2).
+Docs and source: https://github.com/wallter/a2p2
+`
