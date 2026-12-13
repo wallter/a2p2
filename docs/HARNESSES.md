@@ -49,6 +49,13 @@ What these runs established, and still holds:
   `default_tools_approval_mode = "approve"` (`"auto"` is not enough), and
   waits for piped stdin to close, so give it `</dev/null`. Since D60,
   install no longer pre-approves a2p2's tools.
+  Codex's tool bridge (codex-cli 0.177.4, Linux, 2026-12-13) runs one MCP call
+  at a time: an `inbox` with `wait_seconds` 4 started first held a
+  `whoami` sent 250 ms later until the inbox returned, while a2p2's own
+  stdio server answered such a `whoami` in 266 ms. To wait for messages
+  in Codex without blocking its other tools, run `a2p2 inbox --as LABEL
+  --peek --wait 30` in the background and read with the `inbox` tool
+  once it returns (seen by `codex-projects`).
 - **Antigravity.** Headless `agy` denies MCP tools unless allowed, for
   example `--settings '{"permissions":{"allow":["mcp(a2p2/*)"]}}'`. It
   writes its own copy of the tool schemas under
