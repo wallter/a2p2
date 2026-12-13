@@ -116,7 +116,7 @@ func allowSetup(c *cmd, req localapi.AllowReq) error {
 		fmt.Fprintln(os.Stderr, "Whoever holds such an invite can use it. Naming the computer with --machine prevents that.")
 	}
 	fmt.Fprintln(os.Stderr, "Any program running as you can use a permission, not only the agent you have in mind.")
-	if ask("Allow this? Type yes: ") != "yes" {
+	if !askYes("Allow this? Type yes: ") {
 		return errors.New("nothing allowed")
 	}
 	req.Expires, req.Text = o.Expires, o.Text
@@ -205,10 +205,12 @@ func notAllowed(err error) bool {
 	return errors.As(err, &e) && (e.Code == node.ErrorNoPermission || e.Unknown) || localapi.IsVersion(err)
 }
 
-// personNeeded is a refusal away from a terminal: why, and that a person
-// must allow it. It does not name the command that would (D98).
-func personNeeded(why string) error {
-	return errors.New(why + "; " + node.ErrNoPermission.Msg)
+// personNeeded is a refusal away from a terminal: what is needed, and the
+// exact command line the person runs there, arguments and all (D98: it
+// never names a command that would let an agent decide it, nor suggests a
+// way around the terminal).
+func personNeeded(command string) error {
+	return errors.New("only a person can do this, at a terminal; ask yours to run: " + command)
 }
 
 // allowedInvite prints an invite made under a permission for room. ok is

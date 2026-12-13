@@ -61,7 +61,7 @@ func needNet(c *cmd, cl *localapi.Client) error {
 		return err
 	}
 	fmt.Fprintln(os.Stderr, "Other choices: a2p2 help net. To undo: a2p2 net off.")
-	if ask("Turn networking on? Type yes: ") != "yes" {
+	if !askYes("Turn networking on? Type yes: ") {
 		return errors.New("nothing changed")
 	}
 	var res localapi.NetResp

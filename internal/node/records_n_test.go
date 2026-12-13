@@ -56,6 +56,48 @@ func TestThreadBranchAndHistoryMarkAMessageReplacedAfterItsReply(t *testing.T) {
 	}
 }
 
+// [D109] A replace returns the id the message keeps — the one readers see
+// and later commands name — not the replacing record's id; a new message's
+// is its own. --replaces and --reply-to take the id readers see; the
+// replacing record's id is refused (it is not a message).
+func TestAReplaceReturnsTheIdTheMessageKeepsReadersSee(t *testing.T) {
+	ctx := context.Background()
+	e := newSurf(t)
+	alice := e.agent("alice")
+	m := e.send(SendInput{Agent: alice, Text: "v1"})
+	if m.Message != "" || m.ID == "" {
+		t.Fatalf("a new message has no kept id of its own to report: %+v", m)
+	}
+	s := e.send(SendInput{Agent: alice, Text: "v2", Replaces: m.ID})
+	if s.Message != m.ID || s.ID == m.ID {
+		t.Fatalf("replace: kept %s, record %s, want kept %s", s.Message, s.ID, m.ID)
+	}
+	// readers see the original's id
+	hist, err := e.s.History(ctx, "", "", "", 0)
+	if err != nil || len(hist) != 1 || hist[0].ID != m.ID || hist[0].Record == s.ID {
+		t.Fatalf("history: %+v %v", hist, err)
+	}
+	// --reply-to takes the id readers see, the original's
+	r := e.send(SendInput{Agent: alice, Text: "reply", ReplyTo: m.ID})
+	th, err := e.s.Thread(ctx, alice, m.ID, "")
+	if err != nil || len(th) != 2 || th[1].ID != r.ID || th[1].Parent != m.ID {
+		t.Fatalf("reply to the message id: thread %+v %v", th, err)
+	}
+	// ... not the replacing record's: it is not a message
+	if _, err := e.s.Send(ctx, SendInput{Agent: alice, Text: "no", ReplyTo: s.ID}); !errors.Is(err, ErrNotHeld) {
+		t.Fatalf("reply to the record id: %v", err)
+	}
+	// a further replace names the message, by the id it keeps
+	s2 := e.send(SendInput{Agent: alice, Text: "v3", Replaces: m.ID})
+	if s2.Message != m.ID {
+		t.Fatalf("a further replace: kept %s, want %s", s2.Message, m.ID)
+	}
+	// ... and not by a replacing record's id
+	if _, err := e.s.Send(ctx, SendInput{Agent: alice, Text: "no", Replaces: s.ID}); !errors.Is(err, ErrNotAllowed) {
+		t.Fatalf("replace of the record id: %v", err)
+	}
+}
+
 // The honest case: a message never replaced is not marked, in the inbox
 // or in its thread, and a replaced one shown fresh in an inbox is.
 func TestAMessageNeverReplacedIsNotMarkedEditedAndOneShownFreshAfterAReplacementIs(t *testing.T) {

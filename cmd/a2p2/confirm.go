@@ -45,7 +45,11 @@ func confirm(c *cmd, args []string) error {
 		})
 	}
 	if !terminal() {
-		return errors.New("run this confirm command in a terminal to decide the request")
+		cmdline := "a2p2 confirm " + id
+		if *decline {
+			cmdline += " --decline"
+		}
+		return personNeeded(cmdline)
 	}
 	cl, err := c.client()
 	if err != nil {
@@ -68,7 +72,7 @@ func confirm(c *cmd, args []string) error {
 		verb = "Decline"
 	}
 	printTerms(os.Stderr, *q)
-	if ask(verb+" request "+id+"? Type yes: ") != "yes" {
+	if !askYes(verb + " request " + id + "? Type yes: ") {
 		return errors.New("nothing decided")
 	}
 	send := func(q localapi.ConfirmReq) (localapi.ConfirmResp, []byte, error) {
@@ -79,7 +83,7 @@ func confirm(c *cmd, args []string) error {
 	// the text and terms digest shown go with the decision; the daemon
 	// refuses a decision on a request whose text changed since, and an
 	// approval whose terms are not the request's current ones
-	r, raw, err := decide(send, ask, os.Stderr, localapi.ConfirmReq{ID: id, Approve: !*decline, Terms: q.Terms, Text: q.Text})
+	r, raw, err := decide(send, askYes, os.Stderr, localapi.ConfirmReq{ID: id, Approve: !*decline, Terms: q.Terms, Text: q.Text})
 	var ue *localapi.Error
 	if errors.As(err, &ue) && ue.Msg == node.RequestChangedText {
 		return errors.New("request " + id + " changed since it was shown; nothing was decided. Run a2p2 confirm " + id + " again to see it as it is now")
@@ -106,14 +110,14 @@ func confirm(c *cmd, args []string) error {
 // machine has not checked the room's log with another member since it
 // started), it shows the risk on warn and asks again; only a second
 // "yes" repeats the approval with not_caught_up_ok, which is recorded.
-func decide(send func(localapi.ConfirmReq) (localapi.ConfirmResp, []byte, error), ask func(string) string, warn io.Writer,
+func decide(send func(localapi.ConfirmReq) (localapi.ConfirmResp, []byte, error), askYes func(string) bool, warn io.Writer,
 	q localapi.ConfirmReq) (localapi.ConfirmResp, []byte, error) {
 	r, raw, err := send(q)
 	if err != nil || !q.Approve || r.Reason != node.ReasonNotCaughtUp {
 		return r, raw, err
 	}
 	fmt.Fprintf(warn, "\nWARNING: %s\n\n", node.NotCaughtUpWarning)
-	if ask("Approve anyway, accepting this risk? Type yes: ") != "yes" {
+	if !askYes("Approve anyway, accepting this risk? Type yes: ") {
 		return r, raw, errors.New("nothing decided; the request still waits")
 	}
 	q.NotCaughtUpOK = true

@@ -49,8 +49,11 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			return out, nil
 		}
 		m, err := s.Send(ctx, in)
-		out := SendResp{ID: m.ID, Room: m.Room, RoomLabel: m.Label, Created: Time(m.Created), ToOmitted: m.ToOmitted, OnlyMachine: m.OnlyMachine,
-			Already: m.Already}
+		out := SendResp{ID: m.ID, Message: m.Message, Room: m.Room, RoomLabel: m.Label, Created: Time(m.Created), ToOmitted: m.ToOmitted,
+			OnlyMachine: m.OnlyMachine, Already: m.Already}
+		if out.Message == "" {
+			out.Message = out.ID // a new message's id is the message's
+		}
 		if err != nil || len(m.To) == 0 {
 			return out, err
 		}
@@ -143,6 +146,10 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	handle(mux, "history", func(ctx context.Context, r HistoryReq) (Entries, error) {
 		if r.Skipped {
 			es, err := s.Skipped(ctx, r.Agent, r.Room, r.Before, r.Limit)
+			return Entries{entriesOf(es)}, err
+		}
+		if r.Match != "" {
+			es, err := s.Search(ctx, r.Agent, r.Room, r.Match, r.Before, r.Limit)
 			return Entries{entriesOf(es)}, err
 		}
 		es, err := s.History(ctx, r.Agent, r.Room, r.Before, r.Limit)

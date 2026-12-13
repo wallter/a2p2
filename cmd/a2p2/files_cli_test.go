@@ -2,7 +2,10 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -139,6 +142,10 @@ func (d *daemonForCLI) run(t *testing.T, atTerminal bool, answers string, name s
 		err = ack(c, args)
 	case "history":
 		err = history(c, args)
+	case "search":
+		err = search(c, args)
+	case "fetch":
+		err = fetch(c, args)
 	case "net":
 		err = netCmd(c, args)
 	case "join":
@@ -307,5 +314,105 @@ func TestConfirmSaysWhichFileLooksLikeASecret(t *testing.T) {
 	}
 	if out, _, err := d.run(t, false, "", "confirm"); err != nil || !strings.Contains(out, "WARNING") || !strings.Contains(out, "server.key") || !strings.Contains(out, "secret") {
 		t.Fatalf("confirm: %q %v", out, err)
+	}
+}
+
+// [D109] a2p2 search TEXT finds the messages whose text holds TEXT, a
+// case-insensitive substring, newest last as history prints, in every room
+// without --room; a2p2 history TEXT is the same read. Nothing is marked
+// seen, and an empty answer names what was searched.
+func TestSearchFindsTheWordInEveryRoomAndHistoryDoesTheSame(t *testing.T) {
+	d := newDaemonForCLI(t)
+	for _, text := range []string{"the Unicorn report", "a plain note"} {
+		if _, _, err := d.run(t, true, "", "send", "--room", "team", text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, _, err := d.run(t, true, "", "search", "unicorn")
+	if err != nil || !strings.Contains(out, "the Unicorn report") || strings.Contains(out, "a plain note") {
+		t.Fatalf("search: %q %v", out, err)
+	}
+	if out, _, err = d.run(t, true, "", "search", "UNICORN", "--room", "team"); err != nil || !strings.Contains(out, "the Unicorn report") {
+		t.Fatalf("search in team: %q %v", out, err)
+	}
+	if out, _, err = d.run(t, true, "", "history", "zebra"); err != nil || !strings.Contains(out, `No message holds "zebra"`) {
+		t.Fatalf("history with no match: %q %v", out, err)
+	}
+	if _, _, err = d.run(t, true, "", "search", "one", "two"); err == nil || !errors.Is(err, errUsage) {
+		t.Fatalf("search with two words: %v", err)
+	}
+}
+
+// [D109] fetch waits up to 30 seconds by default for bytes still coming;
+// --wait 0 asks and returns at once.
+func TestFetchWaitsByDefaultAndZeroReturnsAtOnce(t *testing.T) {
+	var waits []int64
+	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, "/fetch") {
+				b, _ := io.ReadAll(r.Body)
+				var req localapi.FetchReq
+				if json.Unmarshal(b, &req) == nil {
+					waits = append(waits, req.WaitMS)
+				}
+				r.Body = io.NopCloser(bytes.NewReader(b))
+			}
+			h.ServeHTTP(w, r)
+		})
+	})
+	sha := strings.Repeat("ab", 48)
+	for _, args := range [][]string{{"fetch", "--as", "bob", sha}, {"fetch", "--as", "bob", "--wait", "0", sha}} {
+		if _, _, err := d.run(t, false, "", args[0], args[1:]...); err == nil {
+			t.Fatalf("%v: a file no message lists is refused", args)
+		}
+	}
+	if len(waits) != 2 || waits[0] != 30000 || waits[1] != 0 {
+		t.Fatalf("waits: %v", waits)
+	}
+}
+
+// [D109] a fetch of a file no message shown to the acting agent lists
+// says what to do: read the message first, or name the agent that did
+// with --as. The daemon's sentence gains that way on the command line;
+// agent tools read it as it is.
+func TestFetchRefusalNamesTheAgentAndTheAsWay(t *testing.T) {
+	d := newDaemonForCLI(t)
+	sha := strings.Repeat("ab", 48)
+	_, _, err := d.run(t, false, "", "fetch", "--as", "bob", sha)
+	if err == nil || !strings.Contains(err.Error(), "no message shown to bob lists that file") ||
+		!strings.Contains(err.Error(), "read it first, or name the agent that did with --as") ||
+		!strings.Contains(err.Error(), "a withdrawn or expired message lists none") {
+		t.Fatalf("fetch: %v", err)
+	}
+}
+
+// [D109] a2p2 send --replaces prints the id the message keeps and readers
+// see, the original's, not the replacing record's; --json keeps both with
+// clear names: id is the record's, message the message's.
+func TestSendReplacesPrintsTheIdTheMessageKeeps(t *testing.T) {
+	d := newDaemonForCLI(t)
+	if _, _, err := d.run(t, true, "", "send", "--room", "team", "v1"); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := d.run(t, true, "", "history", "--room", "team", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var h localapi.Entries
+	if err := json.Unmarshal([]byte(out), &h); err != nil || len(h.Entries) != 1 {
+		t.Fatalf("history: %q %v", out, err)
+	}
+	first := h.Entries[0].ID
+	out, _, err = d.run(t, true, "", "send", "--room", "team", "--replaces", first, "v2")
+	if err != nil || strings.TrimSpace(out) != node.ShortID(first) {
+		t.Fatalf("the replace printed %q, want the kept id %q, err %v", strings.TrimSpace(out), node.ShortID(first), err)
+	}
+	out, _, err = d.run(t, true, "", "send", "--room", "team", "--replaces", first, "--json", "v3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sr localapi.SendResp
+	if err := json.Unmarshal([]byte(out), &sr); err != nil || sr.ID == first || sr.Message != first {
+		t.Fatalf("--json: record %s, message %s, want a new record and message %s: %v", sr.ID, sr.Message, first, err)
 	}
 }

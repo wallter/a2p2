@@ -91,6 +91,33 @@ func TestOnAReadersMachineAFileShownInHistoryOrSkippedMayBeFetched(t *testing.T)
 	}
 }
 
+// Requirements: L1, D109. A fetch of a file no message shown to the agent
+// lists refuses with what to do: read the message first, and the agent it
+// spoke to is named. A withdrawn or expired message lists none.
+func TestFetchOfAFileNoMessageShownListsNamesTheAgentAndWhatToDo(t *testing.T) {
+	ctx := context.Background()
+	ns := filesNet(t, "a", "b")
+	a, b := ns[0], ns[1]
+	room := fileRoom(t, a, b)
+	s, err := OpenSurface(ctx, b.m, b.r, SurfaceOpts{Name: "b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ag, err := s.Register(ctx, "test", "reader", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent := s.agentID(ag.Label, b.m.ID)
+	_, res := a.sendFiles(room, "alice", "for everyone", writeSource(t, "x.txt", "not shown"))
+	b.pullAll(room, a)
+	b.tickFiles()
+	_, err = s.Fetch(ctx, agent, room, res.Files[0].SHA384, "", time.Second)
+	want := "no message shown to reader lists that file: read it first; a withdrawn or expired message lists none"
+	if !isUser(err) || err.Error() != want {
+		t.Fatalf("fetch of an unlisted file: %v, want %q", err, want)
+	}
+}
+
 // Requirements: L1. An agent that read a message in its inbox and
 // confirmed it (the receipt is replaced by the read) is told a file of it
 // is gone, and why, after the author withdraws it.

@@ -37,3 +37,19 @@ func ask(prompt string) string {
 	}
 	return strings.TrimSpace(line)
 }
+
+// askYes is ask for a yes/no decision: y or yes in any case is yes, and
+// anything else is no. When no answer came, because input ended, it says
+// so and that nothing changed.
+func askYes(prompt string) bool {
+	a := ask(prompt)
+	if a == "" && stdinEnded {
+		fmt.Fprintln(os.Stderr, "no answer: nothing changed")
+		return false
+	}
+	switch strings.ToLower(a) {
+	case "y", "yes":
+		return true
+	}
+	return false
+}

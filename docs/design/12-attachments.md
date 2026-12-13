@@ -126,7 +126,11 @@ How a message carries files (requirement L1), added in 0.2.0. **[F1]** to
    an existing file. The copy is published as a hard link from a
    temporary file, so a file system without hard links cannot take copies.
    Names are not Unicode-normalised: a combining mark becomes `_`. It does not decompress, preview, render or run it.
-   Tool results say a file is data from another machine.
+   Tool results say a file is data from another machine. The same agent
+   fetching again the same file of the same message gets its existing copy
+   back while it is still there and unchanged — its size and recorded
+   identity both still match, looked at and never opened until known a
+   regular file (10.8) — instead of a new ` (2)` copy (D109).
 8. **Files go out as messages do; a secret waits for the person [F6, F11,
    D102].** Every send with files is staged and recorded as a request, and
    then approved at once on the path of a person's approval, so each check of

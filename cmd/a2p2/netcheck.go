@@ -82,11 +82,22 @@ func netCheck(c *cmd, args []string) error {
 			}
 			return nil
 		}
-		return addrCheckLinks(c, tok, want, *link)
+		_, err = addrCheckLinks(c, tok, want, *link)
+		return err
 	case *link:
 		return usagef("a2p2 net check --invite --link [TOKEN]")
 	case len(rest) == 1:
-		return addrCheck(c, rest, nil, false)
+		out, err := addrCheck(c, rest, nil, false)
+		if err != nil {
+			return err
+		}
+		// The address was asked for by name: when it did not answer as an
+		// a2p2 machine, that is a failed check, exit 1 (the lines above
+		// say what answered).
+		if len(out.Addrs) == 0 || out.Addrs[0].Result != node.ProbeReached {
+			return fmt.Errorf("%s did not answer as an a2p2 machine", node.EscapeDisplay(rest[0]))
+		}
+		return nil
 	case len(rest) > 1:
 		return usagef("a2p2 net check [HOST:PORT | --invite [--link] [TOKEN]]")
 	}
@@ -95,14 +106,14 @@ func netCheck(c *cmd, args []string) error {
 }
 
 // addrCheck tries each address as a throwaway key.
-func addrCheck(c *cmd, addrs []string, want func(string) error, invite bool) error {
+func addrCheck(c *cmd, addrs []string, want func(string) error, invite bool) (addrCheckOut, error) {
 	return addrCheckWith(c, addrs, want, addrCheckOut{Invite: invite}, func(context.Context, *peer.ProxyDialer) {})
 }
 
 // addrCheckLinks is the --invite form: the pinned addresses, then the
 // link URLs, listed, and with link each sent one fixed hello (D81; the
 // hello has no field the invite chooses). Nothing else is sent to them.
-func addrCheckLinks(c *cmd, tok core.Token, want func(string) error, link bool) error {
+func addrCheckLinks(c *cmd, tok core.Token, want func(string) error, link bool) (addrCheckOut, error) {
 	out := addrCheckOut{Invite: true}
 	for _, u := range tok.Links {
 		out.Links = append(out.Links, linkCheck{URL: u})
@@ -169,13 +180,13 @@ func checkProxy(c *cmd) (*peer.ProxyDialer, error) {
 
 // addrCheckWith tries each address as a throwaway key, then runs more,
 // and prints out.
-func addrCheckWith(c *cmd, addrs []string, want func(string) error, out addrCheckOut, more func(context.Context, *peer.ProxyDialer)) error {
+func addrCheckWith(c *cmd, addrs []string, want func(string) error, out addrCheckOut, more func(context.Context, *peer.ProxyDialer)) (addrCheckOut, error) {
 	p, err := peer.NewThrowawayProber()
 	if err != nil {
-		return err
+		return out, err
 	}
 	if p.Proxy, err = checkProxy(c); err != nil {
-		return err
+		return out, err
 	}
 	ctx, cancel := context.WithTimeout(c.ctx, 30*time.Second)
 	defer cancel()
@@ -191,7 +202,7 @@ func addrCheckWith(c *cmd, addrs []string, want func(string) error, out addrChec
 	if *c.json {
 		b, _ := json.Marshal(out)
 		_, err := fmt.Println(string(b))
-		return err
+		return out, err
 	}
 	for _, r := range out.Addrs {
 		fmt.Println(addrLine(r))
@@ -211,7 +222,7 @@ func addrCheckWith(c *cmd, addrs []string, want func(string) error, out addrChec
 		}
 	}
 	fmt.Println(out.Advice) // its address is escaped (addrAdvice)
-	return nil
+	return out, nil
 }
 
 // reachedLink is the first link URL whose hello the invite's key

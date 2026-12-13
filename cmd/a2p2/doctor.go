@@ -19,6 +19,9 @@ func doctor(c *cmd, args []string) error {
 	if err := c.fs.Parse(args); err != nil {
 		return errUsage
 	}
+	if c.fs.NArg() > 0 {
+		return usagef("a2p2 doctor: takes no arguments")
+	}
 	exe, _ := os.Executable()
 	return runDoctor(c, os.Stdout, harness.Options{Binary: exe})
 }

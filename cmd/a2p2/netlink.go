@@ -206,7 +206,7 @@ func joinLinks(c *cmd, cl *localapi.Client, token string) bool {
 	fmt.Fprintln(os.Stderr, "This invite also names HTTPS addresses of the admin machine: "+urls+". a2p2 would connect "+
 		"there "+how+", now and later, to join and then to fetch the room. What goes over them is readable by the "+
 		"network's operator, or the platform in front of that machine: room text, membership, keys and addresses.")
-	return ask("Use these HTTPS addresses? Type yes: ") == "yes"
+	return askYes("Use these HTTPS addresses? Type yes: ")
 }
 
 // connectsInAgo is a member's latest connection to this machine as the

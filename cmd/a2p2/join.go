@@ -41,8 +41,16 @@ func join(c *cmd, args []string) error {
 			return usagef("run a2p2 join in a terminal and paste the full invite starting with a2p2:")
 		}
 	}
+	// A paste that lost the head still reads: when the rest parses as an
+	// invite, the head is put back (D109).
+	if _, err := core.DecodeToken(token); errors.Is(err, core.ErrTokenPrefix) {
+		if _, err := core.DecodeToken(core.TokenPrefix + token); err == nil {
+			token = core.TokenPrefix + token
+		}
+	}
 	if _, err := core.DecodeToken(token); err != nil {
-		return err // before anything is asked or opened for it
+		// before anything is asked or opened for it
+		return errors.New("an invite starts with a2p2: and is one line; paste all of it")
 	}
 	var pv localapi.PreviewResp
 	cl, err := c.client()
@@ -63,9 +71,9 @@ func join(c *cmd, args []string) error {
 		fmt.Fprintln(os.Stderr, "This machine is a member already: approving fetches the room's log and changes nothing.")
 	}
 	if !terminal() {
-		return personNeeded("run a2p2 join in a terminal and paste the invite to accept it")
+		return personNeeded("a2p2 join and paste the invite")
 	}
-	if ask("Join on these terms? Type yes: ") != "yes" {
+	if !askYes("Join on these terms? Type yes: ") {
 		return errors.New("not joined")
 	}
 	if !*noWait {

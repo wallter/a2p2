@@ -134,6 +134,9 @@ func uiCmd(c *cmd, args []string) error {
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil {
 		return errUsage
 	}
+	if c.fs.NArg() > 0 {
+		return usagef("a2p2 ui [--print]: takes no arguments")
+	}
 	switch {
 	case *c.json:
 		return usagef("a2p2 ui prints the address and nothing else; it does not take --json")

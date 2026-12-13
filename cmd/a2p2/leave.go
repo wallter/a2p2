@@ -20,7 +20,7 @@ import (
 // waits is not the one left.
 func leave(c *cmd, room string) error {
 	if !terminal() {
-		return errors.New("run this room leave command in a terminal: it deletes the room's data on this machine")
+		return personNeeded("a2p2 room leave " + room)
 	}
 	cl, err := c.client()
 	if err != nil {
@@ -54,7 +54,7 @@ func leave(c *cmd, room string) error {
 		target = r.ID
 		leaveWarning(os.Stderr, r, st.Node)
 	}
-	if ask("Leave it? Type yes: ") != "yes" {
+	if !askYes("Leave it? Type yes: ") {
 		return errors.New("nothing changed")
 	}
 	return c.call("room/leave", localapi.RoomReq{Room: target}, &localapi.Empty{}, func() {

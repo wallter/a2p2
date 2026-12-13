@@ -35,7 +35,7 @@ func notCaughtUp(sent *[]localapi.ConfirmReq) func(localapi.ConfirmReq) (localap
 func TestConfirmNotCaughtUpShowsTheRiskAndNeedsASecondYes(t *testing.T) {
 	var sent []localapi.ConfirmReq
 	var warn bytes.Buffer
-	r, _, err := decide(notCaughtUp(&sent), func(string) string { return "yes" }, &warn, localapi.ConfirmReq{ID: "q", Approve: true})
+	r, _, err := decide(notCaughtUp(&sent), func(string) bool { return true }, &warn, localapi.ConfirmReq{ID: "q", Approve: true})
 	if err != nil || r.State != store.RequestApproved || len(sent) != 2 || sent[0].NotCaughtUpOK || !sent[1].NotCaughtUpOK {
 		t.Fatalf("approved anyway: %+v %v, sent %+v", r, err, sent)
 	}
@@ -47,13 +47,13 @@ func TestConfirmNotCaughtUpShowsTheRiskAndNeedsASecondYes(t *testing.T) {
 func TestConfirmNotCaughtUpWithoutASecondYesDecidesNothing(t *testing.T) {
 	var sent []localapi.ConfirmReq
 	var warn bytes.Buffer
-	if _, _, err := decide(notCaughtUp(&sent), func(string) string { return "no" }, &warn, localapi.ConfirmReq{ID: "q", Approve: true}); err == nil || len(sent) != 1 {
+	if _, _, err := decide(notCaughtUp(&sent), func(string) bool { return false }, &warn, localapi.ConfirmReq{ID: "q", Approve: true}); err == nil || len(sent) != 1 {
 		t.Fatalf("without the second yes: %v, sent %+v", err, sent)
 	}
 	// A decline never asks and never carries the override.
 	sent = nil
 	asked := false
-	r, _, err := decide(notCaughtUp(&sent), func(string) string { asked = true; return "yes" }, &warn, localapi.ConfirmReq{ID: "q"})
+	r, _, err := decide(notCaughtUp(&sent), func(string) bool { asked = true; return true }, &warn, localapi.ConfirmReq{ID: "q"})
 	if err != nil || asked || len(sent) != 1 || sent[0].NotCaughtUpOK || r.State != store.RequestDeclined {
 		t.Fatalf("decline: %+v %v asked %v sent %+v", r, err, asked, sent)
 	}
@@ -388,5 +388,106 @@ func TestHelpOnASubcommandSucceedsAfterListingItsFlags(t *testing.T) {
 				t.Errorf("%s %v: %v", name, args, err)
 			}
 		}
+	}
+}
+
+// [D109] Every command refuses an unused argument with its usage line: an
+// argument it does not read is a mistake, never taken in silence. (The
+// hook is the one exception, and it says so and exits 0: a hook must never
+// break a turn.)
+func TestCommandsRefuseUnusedArgumentsWithTheirUsageLine(t *testing.T) {
+	t.Setenv("A2P2_HOME", t.TempDir())
+	for _, c := range []struct {
+		name string
+		args []string
+	}{
+		{"daemon", []string{"extra"}},
+		{"stop", []string{"extra"}},
+		{"mcp", []string{"extra"}},
+		{"version", []string{"extra"}},
+		{"doctor", []string{"extra"}},
+		{"inbox", []string{"extra"}},
+		{"alerts", []string{"extra"}},
+		{"ui", []string{"extra"}},
+		{"history", []string{"one", "two"}},
+	} {
+		err := run(context.Background(), c.name, c.args)
+		if err == nil || !errors.Is(err, errUsage) {
+			t.Errorf("a2p2 %s %v: %v, want a usage error", c.name, c.args, err)
+		}
+	}
+}
+
+// [D109] A "Type yes:" prompt takes y or yes in any case, and anything
+// else is no. When no answer came, because input ended, it says so and
+// that nothing changed.
+func TestAskYesTakesYOrYesInAnyCaseAndSaysWhenNoAnswerCame(t *testing.T) {
+	oldIn, oldEnded, oldErr := stdin, stdinEnded, os.Stderr
+	t.Cleanup(func() { stdin, stdinEnded, os.Stderr = oldIn, oldEnded, oldErr })
+	ro, wo, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stderr = wo
+	for _, c := range []struct {
+		in   string
+		want bool
+	}{
+		{"y\n", true}, {"Y\n", true}, {"yes\n", true}, {"YES\n", true}, {"  Yes  \n", true},
+		{"n\n", false}, {"no\n", false}, {"maybe\n", false}, {"yeah\n", false}, {"\n", false},
+	} {
+		stdin, stdinEnded = bufio.NewReader(strings.NewReader(c.in)), false
+		if got := askYes("Type yes: "); got != c.want {
+			t.Errorf("askYes(%q) = %v, want %v", c.in, got, c.want)
+		}
+	}
+	// input ended with no answer: it says so, and that nothing changed
+	stdin, stdinEnded = bufio.NewReader(strings.NewReader("")), false
+	if got := askYes("Type yes: "); got {
+		t.Error("an ended input answered yes")
+	}
+	wo.Close()
+	os.Stderr = oldErr
+	b, _ := io.ReadAll(ro)
+	ro.Close()
+	if !strings.Contains(string(b), "no answer: nothing changed") {
+		t.Errorf("stderr %q", b)
+	}
+}
+
+// [D109] A refusal away from a terminal says what is needed and names the
+// exact command line the person runs there, arguments and all. The invite
+// is not repeated, and no way around the terminal is suggested.
+func TestTerminalRefusalsNameTheCommandThePersonRuns(t *testing.T) {
+	inShell(t, nil) // no harness shell: not an agent's, and no --person way around
+	d := newDaemonForCLI(t)
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"net", "on"}, "a2p2 net on"},
+		{[]string{"net", "on", "127.0.0.1:7423"}, "a2p2 net on 127.0.0.1:7423"},
+		{[]string{"net", "off"}, "a2p2 net off"},
+		{[]string{"confirm", "q_1"}, "a2p2 confirm q_1"},
+		{[]string{"room", "leave", "team"}, "a2p2 room leave team"},
+	} {
+		_, _, err := d.run(t, false, "", c.args[0], c.args[1:]...)
+		if err == nil || !strings.Contains(err.Error(), "only a person can do this, at a terminal; ask yours to run: "+c.want) {
+			t.Errorf("a2p2 %v: %v", c.args, err)
+		}
+	}
+	// join: the command is named, the invite is not repeated
+	a, b := wholeDaemon(t), wholeDaemon(t)
+	out, _, err := a.run(t, true, "yes\n", "invite", "design")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := b.run(t, true, "yes\n", "net", "on"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := b.run(t, false, "", "join", strings.TrimSpace(out)); err == nil ||
+		!strings.Contains(err.Error(), "ask yours to run: a2p2 join and paste the invite") ||
+		strings.Contains(err.Error(), "a2p2:") {
+		t.Fatalf("join: %v", err)
 	}
 }

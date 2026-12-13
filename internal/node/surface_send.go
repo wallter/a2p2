@@ -171,6 +171,9 @@ func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 			text = "" // withdraw
 		}
 		sent, err := keyed(s.m.AmendKeyed(ctx, room, label, in.Replaces, text, sendKey(label, room, in, nil, false)))
+		if err == nil && !sent.Already {
+			sent.Message = in.Replaces // the id the message keeps, which readers see
+		}
 		return s.labelled(ctx, sent, err)
 	}
 	if strings.TrimSpace(in.Text) == "" {

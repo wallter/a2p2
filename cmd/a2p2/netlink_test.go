@@ -303,7 +303,9 @@ func TestNetCheckWithoutADaemonGoesThroughTheSavedProxy(t *testing.T) {
 		t.Fatal(err)
 	}
 	st.Close()
-	if _, err := cli(t, "net", "check", "192.0.2.10:7423"); err != nil {
+	// Nothing answers as an a2p2 machine at that address: the check says so
+	// and fails (exit 1), but it went through the saved proxy.
+	if _, err := cli(t, "net", "check", "192.0.2.10:7423"); err == nil || !strings.Contains(err.Error(), "did not answer as an a2p2 machine") {
 		t.Fatal(err)
 	}
 	if px.count("192.0.2.10:7423") != 1 {

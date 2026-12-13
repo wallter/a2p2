@@ -47,6 +47,15 @@ boundary (`before`) is a place, so paging neither repeats nor drops a
 message written in the same millisecond as the boundary. The store keeps
 an index in that order (`records_reading`).
 
+**Search (D109).** `a2p2 search TEXT` and `a2p2 history TEXT` read
+history filtered to the messages whose shown text holds TEXT, a
+case-insensitive substring of the newest version's text: the newest limit
+of them, newest last as history prints. Without `--room` every room is
+read, and `--before`, which names one room's message, is then refused
+without `--room`. Nothing is marked seen, and an empty answer names what
+was searched. The read is what a read shows: what the acting agent's level
+keeps out is kept out of the answer as it is of history.
+
 **Short message ids.** A message id is 64 hex characters. The text of
 the CLI and of the MCP tools shows its first 12 (`node.ShortID`): an
 entry's id, `parent` and `thread`, `a2p2 send`'s output, the `send`,

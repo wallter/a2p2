@@ -23,15 +23,18 @@ type CopyReq struct {
 	Size                           int64
 }
 
-// PublishCopy writes a new copy of the room's verified bytes for an agent
-// and publishes it, under fileMu, which every deletion also takes. Each
-// call writes a new copy: an earlier copy of the same file for the same
-// agent is never handed out again, and goes to the deletion queue when the
-// new one is published.
+// PublishCopy writes a copy of the room's verified bytes for an agent and
+// publishes it, under fileMu, which every deletion also takes. A done copy
+// of the same file for the same agent, still on disk unchanged (the size
+// and the file identity it was published with), is handed out again: a
+// re-fetch does not write "name (2)". A copy that is written anew sends the
+// agent's earlier copies of the file to the deletion queue when it is
+// published.
 //
 //  1. One transaction asks the gate (the permission and the version
-//     shown), checks the budget, chooses a free name and records the copy
-//     as being written with its temporary name.
+//     shown), then hands out an unchanged earlier copy if there is one,
+//     or checks the budget, chooses a free name and records the copy as
+//     being written with its temporary name.
 //  2. The bytes are copied from the blob to the temporary name in
 //     files/<room> (opened one component at a time, never through a link),
 //     asking live before every read, synced and checked against the hash.
@@ -56,7 +59,15 @@ func (s *Store) PublishCopy(ctx context.Context, q CopyReq, gate func() Gate, li
 	tmp := tmpName()
 	c := FileCopy{Room: q.Room, Msg: q.Msg, SHA384: q.SHA384, Agent: q.Agent, State: "writing", Size: q.Size}
 	reserved := false
+	reuse := false
 	err = s.gated(ctx, gate, func(tx *sql.Tx) error {
+		if p, ok, err := reusableCopy(tx, root, q); err != nil {
+			return err
+		} else if ok {
+			c.Path, c.State = p, "done"
+			reuse = true
+			return nil
+		}
 		why, err := s.fits(tx, q.Room, q.Size)
 		if err != nil {
 			return err
@@ -112,6 +123,12 @@ func (s *Store) PublishCopy(ctx context.Context, q CopyReq, gate func() Gate, li
 		_ = syncDir(dir)
 		s.runTrashLocked(context.WithoutCancel(ctx), false)
 	}()
+	if reuse {
+		// The earlier copy stands: nothing was written and nothing is
+		// left to clean up (no name reserved, no temporary file made).
+		done = true
+		return c, nil
+	}
 	if err := s.writeCopy(root, tmp, q, live); err != nil {
 		return FileCopy{}, err
 	}
@@ -226,4 +243,53 @@ func identOf(root *os.Root, name string) (string, error) {
 		return "", ErrBadPath
 	}
 	return fileIdent(f)
+}
+
+// reusableCopy is the path of a done copy of the same file for the same
+// agent, of the size q asks: still on disk under its final name, and its
+// identity the one recorded when it was published, so whatever the agent
+// did to it (replaced, rewritten, moved) is not handed out again.
+func reusableCopy(tx *sql.Tx, root *os.Root, q CopyReq) (string, bool, error) {
+	rows, err := tx.Query(`SELECT path, ident FROM file_copies WHERE room = ? AND msg = ? AND sha256 = ? AND agent = ? AND state = 'done' AND size = ?`,
+		q.Room, q.Msg, q.SHA384, q.Agent, q.Size)
+	if err != nil {
+		return "", false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p, ident string
+		if err := rows.Scan(&p, &ident); err != nil {
+			return "", false, err
+		}
+		// Looked at, never opened, until known a regular file: a FIFO in
+		// place of the copy must not block the open (PROTOCOL 10.8).
+		if st, err := root.Lstat(path.Base(p)); err != nil || !st.Mode().IsRegular() {
+			continue
+		}
+		if got, err := identOf(root, path.Base(p)); err != nil || got != ident {
+			continue
+		}
+		// The identity holds a modification time a program can set back:
+		// the bytes are read again, so what is handed out is the file.
+		if sameBytes(root, path.Base(p), q.Size, q.SHA384) {
+			return p, true, nil
+		}
+	}
+	return "", false, rows.Err()
+}
+
+// sameBytes reports whether name under root is a regular file of size
+// bytes whose SHA-384 is sha (hex), opened without following a link.
+func sameBytes(root *os.Root, name string, size int64, sha string) bool {
+	f, err := root.OpenFile(name, os.O_RDONLY|oNoFollow, 0) // Lstat above: a regular file
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	if st, err := f.Stat(); err != nil || !st.Mode().IsRegular() || st.Size() != size {
+		return false
+	}
+	h := sha512.New384()
+	n, err := io.Copy(h, f)
+	return err == nil && n == size && hex.EncodeToString(h.Sum(nil)) == sha
 }

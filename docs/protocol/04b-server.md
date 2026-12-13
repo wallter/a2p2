@@ -233,7 +233,9 @@ this machine's key. The forms report whether an a2p2 machine answered and
 its key, and for an invite whether that key matches the invite's
 fingerprint ("certificate key mismatch" if not, in which case no
 certificate is presented). Neither needs a daemon, a terminal or
-networking on.
+networking on. `net check HOST:PORT` exits 1 when the address did not
+answer as an a2p2 machine, so a script can tell; the other forms keep
+their exit codes (D109).
 
 **Addresses a machine gives (DESIGN 11).** `addrs` in pulls and invites
 lists, at most 8: IPv4 interface addresses (not loopback, not link-local), then global

@@ -114,14 +114,16 @@ func TestAllowSetupShowsWhatItAllowsAndStopSaysWhatStays(t *testing.T) {
 	}
 }
 
-// An agent that is refused is told that a person must allow it, not the
-// command that would; nothing is decided.
+// An agent that is refused is told what is needed — a person at a
+// terminal, running the command it names — and never the command that
+// would let the agent decide it (a2p2 allow); nothing is decided.
 func TestAllowRefusedAgentIsNotShownTheCommand(t *testing.T) {
 	inShell(t, map[string]string{"CLAUDECODE": "1"})
 	d := newDaemonForCLI(t)
 	for _, args := range [][]string{{"net", "on"}, {"net", "on", "--outbound-only"}, {"net", "off"}} {
 		_, shown, err := d.run(t, false, "yes\n", args[0], args[1:]...)
-		if err == nil || !strings.Contains(err.Error(), node.ErrNoPermission.Msg) || strings.Contains(err.Error()+shown, "a2p2 allow") {
+		if err == nil || !strings.Contains(err.Error(), "only a person can do this, at a terminal") ||
+			strings.Contains(err.Error(), "a2p2 allow") || strings.Contains(err.Error()+shown, "a2p2 allow") {
 			t.Errorf("a2p2 %v: %v %q", args, err, shown)
 		}
 	}

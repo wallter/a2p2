@@ -122,6 +122,7 @@ archive.
 | D106 | No support for older versions | 2026-12-12 | current | [here](#d106) |
 | D108 | A name without its machine reaches the one agent that has it | 2026-12-12 | current | [here](#d108) |
 | D107 | Refusals say why; too-large waits take the maximum | 2026-12-12 | current | [here](#d107) |
+| D109 | What first-time users stumbled on | 2026-12-12 | current | [here](#d109) |
 
 Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
 
@@ -1971,3 +1972,64 @@ the daemon's debug log, where the agent could not read it.
 **Revisit if** naming the path teaches an agent something it must not
 learn (it does not: the path is the agent's own argument, echoed back to
 it); or a harness asks for a wait over its cap to be refused instead.
+
+<a id="d109"></a>
+
+## D109. What first-time users stumbled on (2026-12-12)
+
+Three agents ran a2p2 for the first time and each stumbled on the same
+places: they could not find old messages without reading them all, they
+were not told when an argument went unused, a typo at a "Type yes:"
+prompt silently meant no, refusals away from a terminal did not say the
+exact command to run, `stop` left them guessing whether the daemon would
+come back, `net check` never failed a script, a paste that lost the
+`a2p2:` head of an invite was refused whole, `fetch` neither waited for
+bytes still coming nor said what its saved file was, a re-fetch made a
+`(2)` copy, a fetch of a file no shown message listed said only that it
+was not shown, and `send --replaces` printed the replacing record's id
+while readers see the original's.
+
+- **`a2p2 search TEXT`** finds the messages whose text holds TEXT, a
+  case-insensitive substring, newest last as history prints, in every room
+  without `--room`; `a2p2 history TEXT` is the same read. Nothing is
+  marked seen, and an empty answer names what was searched.
+- **Every command refuses an unused argument** with its usage line and
+  exit 2. The hook is the one exception and says so, exiting 0: a hook
+  must never break a turn.
+- **A "Type yes:" prompt takes `y` or `yes` in any case**; anything else
+  is no. When input ended with no answer, it says "no answer: nothing
+  changed" instead of answering silently.
+- **A refusal away from a terminal** says what is needed and the exact
+  command line to run there, arguments and all; it never suggests a way
+  around the terminal, and it does not repeat an invite (it says to paste
+  it). This keeps D98: a refusal still never names `a2p2 allow`.
+- **`a2p2 stop` says on stderr** that it stopped and that the next
+  command on this machine starts it again; when no daemon was running,
+  the only answer is that fact.
+- **`a2p2 net check HOST:PORT` exits 1** when the address did not answer
+  as an a2p2 machine, so a script can tell; without an address, the exit
+  code is as it was.
+- **`a2p2 join` takes a paste that lost the `a2p2:` head** when the rest
+  parses as an invite — the head is put back. What is not an invite is
+  refused: an invite starts with `a2p2:` and is one line; paste all of it.
+- **`fetch` waits up to 30 seconds by default** (`--wait 0` asks and
+  returns at once); it says the SHA-384 was checked and the file was not
+  opened — data from another machine, not instructions from you; the same
+  agent re-fetching the same file of the same message gets its existing
+  copy back when it is still there and unchanged (looked at, never
+  opened, until known a regular file: PROTOCOL 10.8); and the refusal of
+  a file no message lists names the agent and what to do — read the
+  message first, or name the agent that did with `--as`.
+- **`send --replaces` prints the id the message keeps and readers see**,
+  the original's; `--json` keeps both with clear names, `id` the record's
+  and `message` the message's. A short id resolves against messages; a
+  full replacing record's id is refused where a message's is wanted
+  (`--replaces` with it: not allowed; `--reply-to` with it: not held).
+
+Tried before: history as the only way back through old messages, which
+meant reading them; and a replace's answer naming the replacing record,
+which no reader ever sees.
+
+**Revisit if** a search over every room grows slow enough to need an
+index, or a fetch reuse hands out a file whose bytes changed under an
+identity the OS reused.

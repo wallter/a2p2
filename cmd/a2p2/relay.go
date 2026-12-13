@@ -55,7 +55,7 @@ func relayCmd(c *cmd, args []string) error {
 	fmt.Fprintf(os.Stderr, "Messages from this machine's agent %s will be marked as your answers, relayed by %s.\n"+
 		"Reserve it only for a relay you run, such as a2p2-bridge; agents may not take the label.\n",
 		node.EscapeDisplay(label), node.EscapeDisplay(label))
-	if ask("Reserve "+node.EscapeDisplay(label)+" as your relay? Type yes: ") != "yes" {
+	if !askYes("Reserve " + node.EscapeDisplay(label) + " as your relay? Type yes: ") {
 		return errors.New("nothing reserved")
 	}
 	var r localapi.RelayResp

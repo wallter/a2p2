@@ -5,6 +5,7 @@ package node
 import (
 	"context"
 	"slices"
+	"strings"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
@@ -81,6 +82,47 @@ func (s *Surface) thread(ctx context.Context, agent, id string) ([]Entry, error)
 // out of its inbox (Skipped), and the agent may then report a message
 // whose text it showed handled (Machine.Showed).
 func (s *Surface) History(ctx context.Context, agent, room, before string, limit int) ([]Entry, error) {
+	return s.history(ctx, agent, room, before, limit, "")
+}
+
+// Search is History's read filtered to the messages whose text holds
+// match, a case-insensitive substring of the text shown (the newest
+// version's): the newest limit of them, oldest first as History prints.
+// In every room when room is empty, and then before pages one room only,
+// which is asked with --room. Nothing is marked seen.
+func (s *Surface) Search(ctx context.Context, agent, room, match, before string, limit int) ([]Entry, error) {
+	limit, err := historyLimit(limit)
+	if err != nil {
+		return nil, err
+	}
+	if room != "" {
+		return s.history(ctx, agent, room, before, limit, match)
+	}
+	if before != "" {
+		return nil, userErr("--before names a message of one room: give --room with it")
+	}
+	rs, err := s.rooms(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []Entry
+	for _, r := range rs {
+		es, err := s.history(ctx, agent, r.ID, "", limit, match)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, es...)
+	}
+	sortEntries(out)
+	if len(out) > limit {
+		out = out[len(out)-limit:]
+	}
+	return out, nil
+}
+
+// history is History's body with match: only the entries whose text holds
+// it, a case-insensitive substring, are kept ("" keeps all).
+func (s *Surface) history(ctx context.Context, agent, room, before string, limit int, match string) ([]Entry, error) {
 	id, err := s.ResolveRoom(ctx, room)
 	if err != nil {
 		return nil, err
@@ -97,6 +139,7 @@ func (s *Surface) History(ctx context.Context, agent, room, before string, limit
 	if err := s.resolveIDs(ctx, &before); err != nil {
 		return nil, err
 	}
+	want := strings.ToLower(match)
 	var out []Entry
 	err = s.m.view(ctx, id, func(v *roomView) error {
 		var g *agentState
@@ -132,6 +175,9 @@ func (s *Surface) History(ctx context.Context, agent, room, before string, limit
 					return err
 				}
 				if e == nil || e.Kind != EntryMessage || len(out) == limit {
+					continue
+				}
+				if want != "" && !strings.Contains(strings.ToLower(e.Text), want) {
 					continue
 				}
 				if g != nil {
