@@ -102,7 +102,7 @@ func inbox(c *cmd, args []string) error {
 				// With every room read, the note names a room that
 				// holds them, as a2p2 history --room shows it (D109).
 				if len(res.EarlierRooms) > 0 {
-					n, cmd = res.EarlierRooms[0].Count, historyCommand(res.EarlierRooms[0].Label)
+					n, cmd = res.EarlierRooms[0].Count, historyCommand(res.EarlierRooms[0].Select)
 				}
 				buf.WriteString(node.NewHereNote(strings.SplitN(me, "@", 2)[0], n, cmd) + "\n")
 			}

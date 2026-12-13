@@ -8,13 +8,14 @@ import (
 	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
-// A machine this machine admitted and has not heard from yet carries when
-// it joined, from the room log: the add entry for one admitted into a
-// room, the create entry for the creator of one (D109). Status shows it
-// as joined and not heard from yet while the joining is recent; once this
-// machine has heard from it, Joined is left out, as status has always
-// said when it last heard.
-func TestAPeerNeverHeardFromCarriesWhenItWasAdmitted(t *testing.T) {
+// A machine whose join this machine's person confirmed, and that this
+// machine has not heard from yet, carries when it was confirmed (D109,
+// review 10): status shows it as joined and not heard from yet. Only this
+// machine's own confirmation counts, by its own clock: a signed entry, a
+// promotion or a time another machine wrote never does, so the other
+// side of the join, which confirmed nothing, carries none. Once this
+// machine has heard from it, Joined is left out.
+func TestAMachineWhoseJoinWasJustConfirmedCarriesWhenUntilHeardFrom(t *testing.T) {
 	p := surfacetest.NewAdmittedPair(t)
 	ctx := t.Context()
 	st, err := p.Far.S.Status(ctx)
@@ -31,18 +32,12 @@ func TestAPeerNeverHeardFromCarriesWhenItWasAdmitted(t *testing.T) {
 	if here.Joined.IsZero() || time.Since(here.Joined) > node.RecentlyAdmittedFor {
 		t.Fatalf("Here joined at %s, want within %s of now", here.Joined, node.RecentlyAdmittedFor)
 	}
-	// The creator of a room Here holds is admitted by its create entry:
-	// Here has not heard from Far either, and carries when Far joined.
 	st, err = p.Here.S.Status(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	far := peerOf(st, p.Far.ID)
-	if far == nil {
-		t.Fatalf("Far is not a peer of Here: %+v", st.Peers)
-	}
-	if !far.LastHeard.IsZero() || far.Joined.IsZero() || time.Since(far.Joined) > node.RecentlyAdmittedFor {
-		t.Fatalf("Far: heard %s, joined %s", far.LastHeard, far.Joined)
+	if far := peerOf(st, p.Far.ID); far == nil || !far.Joined.IsZero() {
+		t.Fatalf("Far on Here, which confirmed nothing: %+v", far)
 	}
 	// Once Far has heard from Here, its Joined is left out.
 	p.Deliver(t)

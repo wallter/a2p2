@@ -118,8 +118,9 @@ type (
 	// EarlierRoom is one room's count of a new label's earlier messages,
 	// with the room's label as shown.
 	EarlierRoom struct {
-		Label string `json:"label"`
-		Count int    `json:"count"`
+		Label  string `json:"label"`
+		Select string `json:"select"` // what a command names it by (node.EarlierRoom)
+		Count  int    `json:"count"`
 	}
 	Entries struct {
 		Entries []Entry `json:"entries"`

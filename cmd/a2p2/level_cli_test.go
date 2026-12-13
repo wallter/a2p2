@@ -99,9 +99,17 @@ func TestSendWithChoicesSaysWhereThePersonAnswers(t *testing.T) {
 	if !strings.Contains(errOut, want) {
 		t.Fatalf("stderr %q lacks %q", errOut, want)
 	}
-	out, _, err = d.run(t, false, "", "send", "--as", "w", "--to", "human", "plain")
-	if err != nil || len(strings.TrimSpace(out)) != 12 || strings.Contains(out, "the person answers") {
-		t.Fatalf("send without choices: %q %v", out, err)
+	out, errOut, err = d.run(t, false, "", "send", "--as", "w", "--to", "human", "plain")
+	if err != nil || len(strings.TrimSpace(out)) != 12 || strings.Contains(out+errOut, "the person answers") {
+		t.Fatalf("send without choices: %q %q %v", out, errOut, err)
+	}
+	// A question to an agent alone never reaches the person: no hint.
+	if _, err := d.s.Register(ctx, "test", "v", "/w/v"); err != nil {
+		t.Fatal(err)
+	}
+	out, errOut, err = d.run(t, false, "", "send", "--as", "w", "--to", "v", "--choice", "yes", "ok?")
+	if err != nil || strings.Contains(out+errOut, "the person answers") {
+		t.Fatalf("a question to an agent: %q %q %v", out, errOut, err)
 	}
 }
 

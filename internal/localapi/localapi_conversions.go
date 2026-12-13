@@ -66,7 +66,7 @@ func earlierRoomsOf(rs []node.EarlierRoom) []EarlierRoom {
 	}
 	out := make([]EarlierRoom, 0, len(rs))
 	for _, r := range rs {
-		out = append(out, EarlierRoom{Label: r.Label, Count: r.Count})
+		out = append(out, EarlierRoom{Label: r.Label, Select: r.Select, Count: r.Count})
 	}
 	return out
 }

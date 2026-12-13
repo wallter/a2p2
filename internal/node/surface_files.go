@@ -187,10 +187,10 @@ func (s *Surface) Fetch(ctx context.Context, agent, room, sha, msg string, wait 
 		return FetchResult{}, userErr("wait is 0 to 120 seconds")
 	}
 	if !core.ValidSHA384(sha) {
-		// Hex of a message id's shape, full or the short form inbox
-		// shows: the fetch takes the sha384 on the file's line, not the
-		// message's id.
-		if isLowerHex(sha) && len(sha) >= ShortIDLen && len(sha) < core.HashHexLen {
+		// Hex of a message id's shape, full (core.IDHexLen) or the
+		// short form inbox shows, in either case: the fetch takes the
+		// sha384 on the file's line, not the message's id.
+		if isLowerHex(strings.ToLower(sha)) && len(sha) >= ShortIDLen && len(sha) <= core.IDHexLen {
 			return FetchResult{}, userErr("fetch takes the sha384 on the file's line in inbox, not the message id")
 		}
 		return FetchResult{}, userErr("sha384 is 96 lowercase hex: the file's sha384 as inbox shows it")

@@ -211,15 +211,6 @@ func notAnsweringSince(t *localapi.Transport, lastHeard string) string {
 	return lastHeard
 }
 
-// recentlyJoined reports whether a machine this machine has not heard
-// from joined within node.RecentlyAdmittedFor: status says it joined and
-// has not been heard from yet, and leaves out the transport lines that say
-// failing (D109). A stamp that does not parse is not a recent joining.
-func recentlyJoined(joined string) bool {
-	at, err := time.Parse(time.RFC3339, joined)
-	return err == nil && time.Since(at) < node.RecentlyAdmittedFor
-}
-
 // joinLinks names the link URLs of the invite in token, if any, and asks
 // the person at this terminal whether they may be used; true only after
 // a yes, and only under a networking decision with --link (otherwise the

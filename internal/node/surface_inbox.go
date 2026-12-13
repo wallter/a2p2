@@ -90,21 +90,27 @@ func (s *Surface) earlierMessages(ctx context.Context, agent, room string) (int,
 		return 0, nil
 	}
 	type held struct {
-		label string
-		n     int
+		label, id string
+		n         int
 	}
 	var counts []held
 	n := 0
 	for _, r := range rs {
 		if c := s.earlierIn(ctx, r.ID, first); c > 0 {
-			counts = append(counts, held{r.Label, c})
+			counts = append(counts, held{r.Label, r.ID, c})
 			n += c
 		}
 	}
 	sort.SliceStable(counts, func(i, j int) bool { return counts[i].n > counts[j].n })
 	out := make([]EarlierRoom, 0, min(len(counts), maxEarlierRooms))
 	for _, c := range counts[:min(len(counts), maxEarlierRooms)] {
-		out = append(out, EarlierRoom{Label: c.label, Count: c.n})
+		sel := c.id
+		if plainRoomLabel(c.label) {
+			if got, err := s.ResolveRoom(ctx, c.label); err == nil && got == c.id {
+				sel = c.label
+			}
+		}
+		out = append(out, EarlierRoom{Label: c.label, Select: sel, Count: c.n})
 	}
 	return n, out
 }
@@ -380,4 +386,18 @@ func (s *Surface) Seen(ctx context.Context, agent string, reads []store.Read) ([
 		}
 	}
 	return out, nil
+}
+
+// plainRoomLabel reports whether l is letters, digits, '.', '_' and '-'
+// only, so a command line keeps it one word as written.
+func plainRoomLabel(l string) bool {
+	if l == "" {
+		return false
+	}
+	for _, c := range l {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '_' || c == '-') {
+			return false
+		}
+	}
+	return true
 }

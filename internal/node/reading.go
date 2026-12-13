@@ -172,10 +172,15 @@ type InboxView struct {
 }
 
 // EarlierRoom is one room's count of a new label's earlier messages, with
-// the room's label as shown (InboxView.EarlierRooms).
+// the room's label as shown (InboxView.EarlierRooms) and Select, what a
+// command names the room by: the label when it is plain (letters, digits,
+// '.', '_', '-', so a shell keeps it one word) and names this room alone,
+// else the room's id. A label is chosen by a room's creator, on any
+// machine; the id is not.
 type EarlierRoom struct {
-	Label string
-	Count int
+	Label  string
+	Select string
+	Count  int
 }
 
 // Why Seen refused one confirmation.

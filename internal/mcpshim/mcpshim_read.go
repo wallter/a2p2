@@ -193,7 +193,7 @@ func (sh *shim) read(ctx context.Context, in inboxIn, unknown bool, confirmed in
 		// With every room, the note names a room that holds them, as
 		// the inbox tool's room argument takes it (D109).
 		if len(res.EarlierRooms) > 0 {
-			n, room = res.EarlierRooms[0].Count, ", room: "+strconv.Quote(res.EarlierRooms[0].Label)
+			n, room = res.EarlierRooms[0].Count, ", room: "+strconv.Quote(res.EarlierRooms[0].Select)
 		}
 		note = node.NewHereNote(label, n, "inbox (recent: 20"+room+")")
 	}

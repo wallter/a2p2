@@ -26,7 +26,7 @@ func TestFetchGivenAMessageIdSaysFetchTakesTheSha384NotTheMessageId(t *testing.T
 	}
 	agent := s.agentID(ag.Label, b.m.ID)
 	msg, _ := a.sendFiles(room, "alice", "for everyone", writeSource(t, "x.txt", "a file"))
-	for _, id := range []string{msg, ShortID(msg)} {
+	for _, id := range []string{msg, ShortID(msg), strings.ToUpper(msg)} {
 		_, err := s.Fetch(ctx, agent, room, id, "", time.Second)
 		if err == nil || !strings.Contains(err.Error(), "fetch takes the sha384 on the file's line in inbox, not the message id") {
 			t.Fatalf("fetch %s: %v", id, err)
@@ -34,6 +34,10 @@ func TestFetchGivenAMessageIdSaysFetchTakesTheSha384NotTheMessageId(t *testing.T
 	}
 	if _, err := s.Fetch(ctx, agent, room, strings.Repeat("z", 96), "", time.Second); err == nil || !strings.Contains(err.Error(), "sha384 is 96 lowercase hex") {
 		t.Fatalf("fetch a non-hex: %v", err)
+	}
+	// a sha384 cut short is longer than any message id: no id hint
+	if _, err := s.Fetch(ctx, agent, room, strings.Repeat("a", 95), "", time.Second); err == nil || !strings.Contains(err.Error(), "sha384 is 96 lowercase hex") {
+		t.Fatalf("fetch a cut sha384: %v", err)
 	}
 	if _, err := s.Fetch(ctx, agent, room, "abc", "", time.Second); err == nil || !strings.Contains(err.Error(), "sha384 is 96 lowercase hex") {
 		t.Fatalf("fetch too short: %v", err)

@@ -26,7 +26,9 @@ note names the room argument the same way (D109). The registration
 time stands for "first inbox", since the store keeps nothing else for it;
 only messages signed before the label registered count, and a read that sets a level (`level`) or a result without room for the note gets none; the daemon counts at most 50 messages a room and the local API's `inbox`
 carries the number as `earlier`, and with every room the rooms as
-`earlier_rooms`.
+`earlier_rooms`. A command names such a room by its label only when the
+label is one plain word that names it alone; else by its id, since
+another machine chose the label.
 
 **Fingerprint, network lines and waiting on a trace (issue 5).**
 `a2p2 status --fingerprint` prints this machine's 64-hex node id alone in
@@ -39,9 +41,12 @@ or that it has not heard from for an hour, "not answering since TIME;
 a2p2 net check tries it now" (the plain check, which tries members'
 addresses under the rules for them, D71); an outbound-only machine that dials us is working, not
 failing (F10); one whose join waits for this machine's person waits for
-the confirm, "waits for your a2p2 confirm"; one this machine has just
-admitted and has not heard from yet says "joined TIME, not heard from
-yet", and its transport lines say nothing of failing (D109). `a2p2 trace ID --wait N` asks again every second, for at most
+the confirm, "waits for your a2p2 confirm"; one whose join this
+machine's person confirmed in the last 10 minutes, by this machine's
+clock, and that it has not heard from yet says "joined TIME, not heard
+from yet", and its transport lines say nothing of failing (D109). Only
+that local confirmation counts: a signed entry's time or a promotion
+never does. `a2p2 trace ID --wait N` asks again every second, for at most
 N seconds (up to 120), and returns at the first copy report from a new machine or the first handled
 report, or when the message is handled.
 

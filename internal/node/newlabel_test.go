@@ -86,12 +86,12 @@ func TestEarlierRoomsNameWhereTheEarlierMessagesAre(t *testing.T) {
 	e.restart()
 	alice := e.agent("alice")
 	rooms := map[string]string{}
-	for _, label := range []string{"team", "third", "fourth"} {
+	for i, label := range []string{"team", "ops", "ops"} {
 		r, err := e.s.CreateRoom(ctx, label)
 		if err != nil {
 			t.Fatal(err)
 		}
-		rooms[label] = r.ID
+		rooms[[]string{"team", "third", "fourth"}[i]] = r.ID
 	}
 	for range 3 { // local
 		e.send(SendInput{Agent: alice, Text: "local"})
@@ -114,8 +114,11 @@ func TestEarlierRoomsNameWhereTheEarlierMessagesAre(t *testing.T) {
 	if v.Earlier != 10 {
 		t.Fatalf("Earlier = %d, want 10", v.Earlier)
 	}
-	// Most first, the fourth room left out at maxEarlierRooms.
-	want := []EarlierRoom{{Label: "team", Count: 4}, {Label: "local", Count: 3}, {Label: "third", Count: 2}}
+	// Most first, the fourth room left out at maxEarlierRooms. Two rooms
+	// share the label ops, so each is shown as ops#<tag> and named by its
+	// id, as is any label that is not one plain word (review 10).
+	want := []EarlierRoom{{Label: "team", Select: "team", Count: 4}, {Label: "local", Select: "local", Count: 3},
+		{Label: "ops#" + rooms["third"][2:10], Select: rooms["third"], Count: 2}}
 	if len(v.EarlierRooms) != len(want) {
 		t.Fatalf("EarlierRooms = %+v, want %+v", v.EarlierRooms, want)
 	}

@@ -130,7 +130,7 @@ func status(c *cmd) error {
 				// A machine this machine has not heard from since it
 				// joined: it joined, and has not been heard from yet;
 				// its transport says nothing of failing (D109).
-				joined := p.LastHeard == "" && recentlyJoined(p.Joined)
+				joined := p.LastHeard == "" && p.Joined != ""
 				switch {
 				case p.WaitsConfirm:
 					// Its join waits for this machine's person: what

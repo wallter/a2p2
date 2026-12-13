@@ -18,7 +18,7 @@ func TestSendToANameTheRoomKnowsNoAgentOfSaysWhenAnAgentBecomesKnown(t *testing.
 		t.Fatal(err)
 	}
 	_, err = p.Far.S.Send(ctx, node.SendInput{Agent: me.ID, Room: p.Room, Text: "hi", To: []string{"ghost"}})
-	want := `no agent "ghost" is known in this room yet: an agent is known once it has used a2p2 (an inbox read is enough); a2p2 status lists those known`
+	want := `no agent "ghost" is known in this room yet: one on this machine once it has used a2p2 (an inbox read is enough), one on another once its first message here arrives; or write ghost@MACHINE-ID (a2p2 status lists machines)`
 	if err == nil || !strings.Contains(err.Error(), want) {
 		t.Fatalf("send to ghost: %v, want %q", err, want)
 	}

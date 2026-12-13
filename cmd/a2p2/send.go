@@ -76,7 +76,7 @@ func send(c *cmd, args []string) error {
 			id = m.ID
 		}
 		fmt.Println(node.ShortID(id))
-		if len(choices) > 0 {
+		if len(choices) > 0 && toThePerson(to) {
 			// A question: where the person answers it, in the reply's
 			// own form, naming this message by the id just printed; on
 			// stderr, so stdout stays the id alone.
@@ -135,4 +135,17 @@ func printSendFiles(w io.Writer, r localapi.SendFilesResp) {
 	}
 	fmt.Fprintf(w, "request %s %s: a person must confirm on this machine; nothing is sent until then\n", r.Request, r.State)
 	fmt.Fprintf(w, "Review it with: a2p2 confirm %s\n", r.Request)
+}
+
+// toThePerson reports whether a send to to reaches a person: everyone in
+// the room (no --to, or everyone) or a person's id among them. Only then
+// does the person see a question to answer.
+func toThePerson(to []string) bool {
+	if len(to) == 0 {
+		return true
+	}
+	return slices.ContainsFunc(to, func(v string) bool {
+		l, _, _ := strings.Cut(v, "@")
+		return v == node.Everyone || node.IsPerson(l)
+	})
 }

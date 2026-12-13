@@ -605,3 +605,33 @@ func (t *Tx) observe(room, peer string, at time.Time, obs []Observation, whole b
 	}
 	return t.dropHints(room, peer, keep)
 }
+
+// ConfirmedJoins is, per machine, when this machine last approved a
+// request of one of actions for it (a join or rejoin its person
+// confirmed), decided within [from, to] by this machine's clock.
+func (rd *Reader) ConfirmedJoins(from, to time.Time, actions ...string) (map[string]time.Time, error) {
+	out := map[string]time.Time{}
+	if len(actions) == 0 {
+		return out, nil
+	}
+	args := []any{RequestApproved, ms(from), ms(to)}
+	for _, a := range actions {
+		args = append(args, a)
+	}
+	rows, err := rd.tx.Query(`SELECT node, MAX(decided_at) FROM requests
+		WHERE state = ? AND decided_at BETWEEN ? AND ? AND action IN (?`+strings.Repeat(",?", len(actions)-1)+`)
+		GROUP BY node`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var n string
+		var at int64
+		if err := rows.Scan(&n, &at); err != nil {
+			return nil, err
+		}
+		out[n] = fromMS(at)
+	}
+	return out, rows.Err()
+}
