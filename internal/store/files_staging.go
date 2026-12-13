@@ -1,0 +1,235 @@
+package store
+
+// Staging a send: copying and hashing the files of a request a person has
+// not decided yet, and the budgets the staging holds.
+
+import (
+	"context"
+	"crypto/sha512"
+	"encoding/hex"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+
+	"github.com/wallter/a2p2/internal/core"
+)
+
+// Staged is a file staged for a send: copied and hashed from one handle.
+type Staged struct {
+	Path   string // as resolved from the opened file
+	Size   int64
+	SHA384 string
+	Links  int // names the file has on disk, when more than one
+}
+
+// ErrNotRegular: the path, once opened, is not a regular file.
+var ErrNotRegular = &FileError{Op: "stat", Code: "not_regular"}
+
+// StageFile is OpenSource and StageSource for one path: what may be
+// staged is the rule of OpenSource (files_source.go). Larger than max:
+// ErrTooLarge, refused before a byte is written.
+func (s *Store) StageFile(req string, n int, path string, max int64) (Staged, error) {
+	if !validReqID(req) || n < 0 || n >= core.MaxFiles || !filepath.IsAbs(path) {
+		return Staged{}, ErrBadPath
+	}
+	src, err := s.OpenSource(path)
+	if err != nil {
+		return Staged{}, err
+	}
+	defer src.Close()
+	return s.StageSource(req, n, src, max)
+}
+
+// StageSource copies and hashes the opened source into
+// blobs/.staging/<request>/<n>, synced before it returns, from the handle
+// OpenSource opened: the bytes staged, shown and sent are the ones read
+// from it. Larger than max: ErrTooLarge, refused before a byte is written.
+func (s *Store) StageSource(req string, n int, src *Source, max int64) (Staged, error) {
+	if !validReqID(req) || n < 0 || n >= core.MaxFiles || src == nil || src.f == nil {
+		return Staged{}, ErrBadPath
+	}
+	if src.Size > max {
+		return Staged{}, ErrTooLarge
+	}
+	staged, err := s.stageCopy(req, n, src.f, max)
+	if err != nil {
+		return Staged{}, err
+	}
+	staged.Path, staged.Links = src.Path, src.Links
+	return staged, nil
+}
+
+// DropStaged removes staging file n of req: a file the send does not list
+// after all (the same bytes as one before it). An error says the file may
+// still be there, so the caller drops the whole staging of req.
+func (s *Store) DropStaged(req string, n int) error {
+	if !validReqID(req) || n < 0 || n >= core.MaxFiles {
+		return ErrBadPath
+	}
+	if err := os.Remove(s.abs(stageRel(req, n))); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fileErr("remove", err)
+	}
+	return nil
+}
+
+// PendingFull reports whether room has max of this machine's own requests
+// waiting: a send with files is refused for that before any path it names
+// is touched (F35).
+func (s *Store) PendingFull(ctx context.Context, room string, max int) (full bool, err error) {
+	err = s.View(ctx, func(rd *Reader) error {
+		switch err := checkOwnPending(rd.tx, room, max); {
+		case errors.Is(err, ErrTooManyPending):
+			full = true
+		case err != nil:
+			return err
+		}
+		return nil
+	})
+	return full, err
+}
+
+// stageOpened, in tests, runs after a source is opened.
+var stageOpened func()
+
+// stageCopy copies the opened source into staging file n of req, hashing
+// as it copies.
+func (s *Store) stageCopy(req string, n int, f *os.File, max int64) (Staged, error) {
+	dir := s.abs(stageDirRel(req))
+	if err := s.mkdirSynced(dir); err != nil { // each new directory synced into its parent [B5]
+		return Staged{}, fileErr("write", err)
+	}
+	tmp := filepath.Join(dir, tmpName())
+	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return Staged{}, fileErr("write", err)
+	}
+	h := sha512.New384()
+	size, err := io.Copy(io.MultiWriter(out, h), io.LimitReader(f, max+1))
+	if err == nil && size > max {
+		err = ErrTooLarge
+	}
+	if err == nil && size == 0 {
+		err = ErrEmptyFile
+	}
+	if err == nil {
+		err = out.Sync()
+	}
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(tmp, s.abs(stageRel(req, n)))
+	}
+	if err == nil {
+		err = syncDir(dir)
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+		return Staged{}, fileErr("write", err)
+	}
+	return Staged{Size: size, SHA384: hex.EncodeToString(h.Sum(nil))}, nil
+}
+
+// ErrTooLarge: a file over the size limit.
+var ErrTooLarge = &FileError{Op: "read", Code: "too_large"}
+
+// ErrEmptyFile: an empty file is not sent.
+var ErrEmptyFile = &FileError{Op: "read", Code: "empty"}
+
+// ErrRemoteOrDevice: a path refused before any I/O (RemoteOrDevice).
+var ErrRemoteOrDevice = &FileError{Op: "open", Code: "remote_or_device"}
+
+// DropStaging removes the staging of a request that was never stored
+// (refused before its row).
+func (s *Store) DropStaging(req string) {
+	if validReqID(req) {
+		_ = os.RemoveAll(s.abs(stageDirRel(req)))
+	}
+}
+
+// CheckStaged hashes staged file n of req again: what approval checks
+// before sending [F6].
+func (s *Store) CheckStaged(req string, n int, sha string, size int64) error {
+	if !validReqID(req) {
+		return ErrBadPath
+	}
+	p := s.abs(stageRel(req, n))
+	st, err := os.Lstat(p)
+	if err != nil || !st.Mode().IsRegular() || st.Size() != size {
+		return ErrBadBytes
+	}
+	if got, err := fileSHA384(p); err != nil || got != sha {
+		return ErrBadBytes
+	}
+	return nil
+}
+
+// StagedHead is the first bytes, at most max, of file n staged for request
+// req.
+func (s *Store) StagedHead(req string, n, max int) ([]byte, error) {
+	if !validReqID(req) {
+		return nil, ErrBadPath
+	}
+	f, err := os.Open(s.abs(stageRel(req, n)))
+	if err != nil {
+		return nil, fileErr("read", err)
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, int64(max)))
+}
+
+// ReserveStaging reserves n bytes of the room's and the machine's budget
+// for request req before anything is copied (finding 9): reservations of
+// requests still being staged count with the rows. The reservation ends
+// with CreateSendRequest (the request's draft counts from then) or
+// ReleaseStaging.
+func (s *Store) ReserveStaging(ctx context.Context, room, req string, n int64) error {
+	if !validReqID(req) || !validRoomID(room) || n < 0 {
+		return ErrBadPath
+	}
+	s.stageMu.Lock()
+	defer s.stageMu.Unlock()
+	return s.View(ctx, func(rd *Reader) error {
+		why, err := s.fits(rd.tx, room, n)
+		if err != nil {
+			return err
+		}
+		if why != nil {
+			return why
+		}
+		s.resMu.Lock()
+		defer s.resMu.Unlock()
+		if s.staging == nil {
+			s.staging = map[string]stageRes{}
+		}
+		s.staging[req] = stageRes{room: room, n: n}
+		return nil
+	})
+}
+
+// ReleaseStaging ends req's reservation.
+func (s *Store) ReleaseStaging(req string) {
+	s.resMu.Lock()
+	defer s.resMu.Unlock()
+	delete(s.staging, req)
+}
+
+type stageRes struct {
+	room string
+	n    int64
+}
+
+// stagingHeld is what reservations of requests being staged hold, in room
+// and in all.
+func (s *Store) stagingHeld(room string) (r, m int64) {
+	s.resMu.Lock()
+	defer s.resMu.Unlock()
+	for _, x := range s.staging {
+		m += x.n
+		if x.room == room {
+			r += x.n
+		}
+	}
+	return r, m
+}

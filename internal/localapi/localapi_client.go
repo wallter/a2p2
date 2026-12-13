@@ -1,0 +1,140 @@
+package localapi
+
+// Client talks to a daemon over its Unix socket: the key, the calls, and
+// the failures they report.
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+
+	"github.com/wallter/a2p2/internal/node"
+)
+
+// Client talks to a daemon over its Unix socket.
+type Client struct {
+	hc  *http.Client
+	key func() string
+}
+
+// KeyHeader carries the local key, on Windows: the daemon writes a fresh
+// key into its home at each start and refuses a request without it.
+const KeyHeader = "A2P2-Local-Key"
+
+// WithKey makes c present key() on every call, when it is not empty.
+func (c *Client) WithKey(key func() string) *Client {
+	c.key = key
+	return c
+}
+
+// withKey sets the local key's header on hr, when c has one.
+func (c *Client) withKey(hr *http.Request) {
+	if c.key != nil {
+		if k := c.key(); k != "" {
+			hr.Header.Set(KeyHeader, k)
+		}
+	}
+}
+
+// NewClient returns a client for the daemon listening on sock.
+func NewClient(sock string) *Client {
+	return &Client{hc: &http.Client{Transport: &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "unix", sock)
+		},
+	}}}
+}
+
+// Error is a failure reported by the daemon. User is true when the caller
+// asked for something invalid (as opposed to the daemon breaking). Code is
+// one of node.ErrorCodes and Retryable whether the same call may succeed
+// later; a daemon that sent no code gets invalid_request for a 400 and
+// internal otherwise.
+type Error struct {
+	Msg       string
+	User      bool
+	Code      string
+	Retryable bool
+	// Unknown: the daemon has no such call; it is older than this program.
+	Unknown bool
+}
+
+func (e *Error) Error() string { return e.Msg }
+
+// Refusal is how a client reports a failed call: the sentence, its code and
+// whether retrying can help. An error that is not an *Error means the
+// daemon was not reached (unavailable, retryable).
+type Refusal struct {
+	Error     string `json:"error"`
+	Code      string `json:"code"`
+	Retryable bool   `json:"retryable"`
+}
+
+// RefusalOf describes err as a Refusal.
+func RefusalOf(err error) Refusal {
+	var e *Error
+	if errors.As(err, &e) {
+		return Refusal{e.Msg, e.Code, e.Retryable}
+	}
+	return Refusal{"the a2p2 daemon is unavailable: " + err.Error(), node.ErrorUnavailable, true}
+}
+
+// Call invokes POST /v2/<name> (stop: StopPath, which every daemon
+// serves). req may be nil; resp may be nil. A daemon of another API
+// version is refused with VersionText (IsVersion).
+func (c *Client) Call(ctx context.Context, name string, req, resp any) error {
+	_, err := c.CallRaw(ctx, name, req, resp)
+	return err
+}
+
+// CallRaw is Call that also returns the response body as received, for
+// --json, which prints it unchanged.
+func (c *Client) CallRaw(ctx context.Context, name string, req, resp any) ([]byte, error) {
+	var body bytes.Buffer
+	if req != nil {
+		if err := json.NewEncoder(&body).Encode(req); err != nil {
+			return nil, err
+		}
+	}
+	path := Prefix + name
+	if name == "stop" {
+		path = StopPath
+	}
+	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://a2p2"+path, &body)
+	if err != nil {
+		return nil, err
+	}
+	c.withKey(hr)
+	res, err := c.hc.Do(hr)
+	if err != nil {
+		return nil, fmt.Errorf("a2p2 daemon not reachable: %w", err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		var ae apiError
+		_ = json.NewDecoder(io.LimitReader(res.Body, 1<<16)).Decode(&ae)
+		if ae.Error == "" {
+			ae.Error = res.Status
+		}
+		if ae.Code == node.ErrorVersion || (ae.Code == "" && res.StatusCode == http.StatusNotFound) {
+			// A daemon of a later API version says so; one of API 1 has
+			// no such route and answers its mux's plain 404.
+			return nil, c.versionError(ctx)
+		}
+		if ae.Code == "" {
+			ae.Code, ae.Retryable = node.ErrorInternal, node.Retryable(node.ErrorInternal)
+		}
+		return nil, &Error{Msg: ae.Error, User: res.StatusCode == http.StatusBadRequest, Code: ae.Code, Retryable: ae.Retryable,
+			Unknown: res.StatusCode == http.StatusNotFound}
+	}
+	raw, err := io.ReadAll(io.LimitReader(res.Body, 64<<20))
+	if err != nil || resp == nil {
+		return raw, err
+	}
+	return raw, json.Unmarshal(raw, resp)
+}

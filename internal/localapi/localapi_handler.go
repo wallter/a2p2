@@ -1,0 +1,307 @@
+package localapi
+
+// Handler serves the local API over s: the mux, and one handle per call.
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/store"
+)
+
+// Handler serves the local API over s.
+func Handler(s *node.Surface, info Info) http.Handler {
+	mux := &route{http.NewServeMux(), s.MarkActive}
+	if info.Uses == nil {
+		info.Uses = &PersonUses{}
+	}
+	handle(mux, "register", func(ctx context.Context, r RegisterReq) (store.Agent, error) {
+		a, err := s.Register(ctx, r.Harness, r.Label, r.Cwd)
+		if err == nil && r.Unattended != "" && a.Label == node.HumanLabel {
+			// The record of a2p2 --person: the person's identity taken
+			// where no person was seen typing. Status counts it.
+			command := core.CleanLabel(r.Unattended)
+			info.Uses.add(command, time.Now())
+			slog.Warn("acting as the person with --person, away from a terminal or in an agent's shell", "command", command, "agent", a.ID)
+		}
+		return a, err
+	})
+	handle(mux, "send", func(ctx context.Context, r SendReq) (any, error) {
+		in := node.SendInput{Agent: r.Agent, Room: r.Room, Text: r.Text, To: r.To, ReplyTo: r.ReplyTo,
+			AskHandled: r.AskHandled, Replaces: r.Replaces, Choices: r.Choices, Thread: r.Thread, ReplyVersion: r.ReplyVersion,
+			ClientRef: r.ClientRef}
+		if len(r.Files) > 0 {
+			f, err := s.SendFiles(ctx, in, r.Files)
+			return SendFilesOf(f), err
+		}
+		m, err := s.Send(ctx, in)
+		out := SendResp{ID: m.ID, Room: m.Room, RoomLabel: m.Label, Created: Time(m.Created), ToOmitted: m.ToOmitted, OnlyMachine: m.OnlyMachine,
+			Already: m.Already}
+		if err != nil || len(m.To) == 0 {
+			return out, err
+		}
+		out.To = s.AgentIDs(ctx, m.To) // a shared short id in full; never fails a committed send
+		if len(m.NotRegistered) > 0 {
+			out.NotRegistered = s.AgentIDs(ctx, m.NotRegistered)
+		}
+		for _, q := range m.Quiet {
+			// the machine's id as out.To has it
+			i := slices.IndexFunc(m.To, func(a core.Addressee) bool { return a.Node == q.Node })
+			if i < 0 || i >= len(out.To) {
+				continue
+			}
+			_, id, _ := strings.Cut(out.To[i], "@")
+			out.Quiet = append(out.Quiet, QuietMachine{Machine: id, LastHeard: Time(q.LastHeard)})
+		}
+		return out, nil
+	})
+	// fetch is an agent's request for one file's bytes, copied for it
+	// under the daemon's home and never opened (PROTOCOL 10.6).
+	handle(mux, "fetch", func(ctx context.Context, r FetchReq) (FetchResp, error) {
+		if r.WaitMS < 0 || r.WaitMS > core.MaxFetchWaitMS {
+			return FetchResp{}, userErr("wait_ms is 0 to 120000")
+		}
+		res, err := s.Fetch(ctx, r.Agent, r.Room, r.SHA384, r.Message, time.Duration(r.WaitMS)*time.Millisecond)
+		return FetchOf(res), err
+	})
+	// room/files is a person's setting for a room's files: off, carry or
+	// keep. Like net, no agent tool or hook calls it.
+	handle(mux, "room/files", func(ctx context.Context, r RoomFilesReq) (RoomFiles, error) {
+		if r.Ask != nil {
+			if r.Mode != "" {
+				return RoomFiles{}, &node.UserError{Code: node.ErrorInvalid, Msg: "set mode or ask, not both at once"}
+			}
+			v, err := s.AskBeforeFiles(ctx, r.Room, *r.Ask)
+			return RoomFilesOf(v), err
+		}
+		v, err := s.RoomFiles(ctx, r.Room, r.Mode)
+		return RoomFilesOf(v), err
+	})
+	handle(mux, "inbox", func(ctx context.Context, r InboxReq) (InboxResp, error) {
+		wait, err := waitOf(r.WaitMS)
+		if err != nil {
+			return InboxResp{}, err
+		}
+		o := node.InboxOpts{Limit: r.Limit, Wait: wait, MaxBytes: r.MaxBytes, Level: r.Level, Ceiling: r.Ceiling}
+		if r.MaxBytes != 0 {
+			local := s.LocalRoom()
+			o.Size = func(v node.InboxView) int {
+				return ToolInboxSize(entriesOf(v.Entries), len(v.Waiting), v.More, roomLevelsOf(v.LevelsSet), local)
+			}
+		}
+		v, err := s.Inbox(ctx, r.Agent, r.Room, o)
+		out := InboxResp{Entries: entriesOf(v.Entries), Waiting: []Wait{}, More: v.More, Earlier: v.Earlier, Levels: roomLevelsOf(v.LevelsSet)}
+		if err == nil {
+			out.MaxBytes = r.MaxBytes
+			if r.MaxBytes != 0 {
+				out.Ceiling = r.Ceiling // applied only with a budget
+				out.SeenToken = true    // ToolInboxSize counts the token
+			}
+		}
+		for _, w := range v.Waiting {
+			out.Waiting = append(out.Waiting, Wait{Room: w.Room, Author: w.Author, Have: w.Have, Known: w.Known,
+				Since: Time(w.Since), Reason: w.Reason})
+		}
+		return out, err
+	})
+	handle(mux, "thread", func(ctx context.Context, r ThreadReq) (Entries, error) {
+		es, err := s.Thread(ctx, r.Agent, r.ID, r.After)
+		return Entries{entriesOf(es)}, err
+	})
+	handle(mux, "seen", func(ctx context.Context, r SeenReq) (SeenResp, error) {
+		reads := make([]store.Read, 0, len(r.Entries))
+		for _, e := range r.Entries {
+			reads = append(reads, store.Read{Key: e.Key, Version: e.Version})
+		}
+		res, err := s.Seen(ctx, r.Agent, reads)
+		out := SeenResp{Results: []SeenResult{}}
+		for _, x := range res {
+			out.Results = append(out.Results, SeenResult{Key: x.Key, OK: x.Confirmed, Reason: x.Reason})
+		}
+		return out, err
+	})
+	relayRoutes(mux, s)
+	allowRoutes(mux, s)
+	handle(mux, "ack", func(ctx context.Context, r AckReq) (AckResp, error) {
+		h, err := s.Ack(ctx, r.Agent, r.ID, "")
+		return AckResp{Handled: h.ID, Already: h.Already}, err
+	})
+	handle(mux, "history", func(ctx context.Context, r HistoryReq) (Entries, error) {
+		if r.Skipped {
+			es, err := s.Skipped(ctx, r.Agent, r.Room, r.Before, r.Limit)
+			return Entries{entriesOf(es)}, err
+		}
+		es, err := s.History(ctx, r.Agent, r.Room, r.Before, r.Limit)
+		return Entries{entriesOf(es)}, err
+	})
+	handle(mux, "level", func(ctx context.Context, r LevelReq) (LevelResp, error) {
+		ls, err := s.Levels(ctx, r.Agent, r.Room, r.Level)
+		out := LevelResp{Levels: roomLevelsOf(ls)}
+		if out.Levels == nil {
+			out.Levels = []RoomLevel{}
+		}
+		return out, err
+	})
+	handle(mux, "trace", func(ctx context.Context, r IDReq) (TraceResp, error) {
+		t, err := s.Trace(ctx, r.ID)
+		return TraceOf(t), err
+	})
+	handle(mux, "alerts", func(ctx context.Context, r WaitReq) (AlertsResp, error) {
+		wait, err := waitOf(r.WaitMS)
+		if err != nil {
+			return AlertsResp{}, err
+		}
+		as, err := s.Alerts(ctx, wait)
+		out := AlertsResp{Alerts: []Alert{}}
+		for _, a := range as {
+			out.Alerts = append(out.Alerts, AlertOf(a))
+		}
+		return out, err
+	})
+	handle(mux, "requests", func(ctx context.Context, _ Empty) (RequestsResp, error) {
+		qs, err := s.Waiting(ctx)
+		out := RequestsResp{Requests: []Request{}}
+		for _, q := range qs {
+			out.Requests = append(out.Requests, RequestOf(q))
+		}
+		return out, err
+	})
+	handle(mux, "confirm", func(ctx context.Context, r ConfirmReq) (ConfirmResp, error) {
+		c, err := s.Confirm(ctx, r.ID, r.Approve, r.NotCaughtUpOK, r.Terms, r.Text)
+		return ConfirmResp{ID: c.ID, State: c.State, Reason: c.Reason, Entries: c.Entries, Effect: c.Effect}, err
+	})
+	handle(mux, "room/create", func(ctx context.Context, r RoomReq) (Room, error) {
+		info, err := s.CreateRoom(ctx, r.Room)
+		return RoomOf(info), err
+	})
+	handle(mux, "room/invite", func(ctx context.Context, r InviteReq) (InviteResp, error) {
+		invite, made := s.InviteMaking, false
+		if !r.Make {
+			invite = func(ctx context.Context, room, role string, history bool) (node.Invitation, bool, error) {
+				inv, err := s.Invite(ctx, room, role, history)
+				return inv, false, err
+			}
+		}
+		inv, made, err := invite(ctx, r.Room, r.Role, r.History)
+		return InviteResp{Token: inv.Token, Expires: Time(inv.Expires), Room: inv.Room, Made: made}, err
+	})
+	handle(mux, "room/join", func(ctx context.Context, r JoinReq) (PreviewResp, error) {
+		p, err := s.JoinPreview(ctx, r.Token, r.Links)
+		var ref *node.JoinRefused
+		if errors.As(err, &ref) {
+			code := node.ErrorInvalid
+			if ref.Code == node.CodeRateLimited {
+				code = node.ErrorRateLimited
+			}
+			err = &node.UserError{Msg: ref.Error(), Code: code}
+		}
+		return PreviewOf(p), err
+	})
+	handle(mux, "room/join/accept", func(ctx context.Context, r AcceptReq) (AcceptResp, error) {
+		wait, err := waitOf(r.WaitMS)
+		if err != nil {
+			return AcceptResp{}, err
+		}
+		o, err := s.JoinAccept(ctx, r.Token, r.Preview, wait, r.Links)
+		var ref *node.JoinRefused
+		if errors.As(err, &ref) {
+			return AcceptResp{State: node.JoinStateRefused, Reason: ref.Code}, nil
+		}
+		return AcceptResp{State: o.State, Room: o.Room, Reason: o.Reason, Role: o.Role, History: o.History, Note: o.Note}, err
+	})
+	change := func(fn func(context.Context, string, string) (store.Request, error)) func(context.Context, MemberReq) (ChangeResp, error) {
+		return func(ctx context.Context, r MemberReq) (ChangeResp, error) {
+			q, err := fn(ctx, r.Room, r.Node)
+			if err != nil {
+				return ChangeResp{}, err
+			}
+			v, err := s.Describe(ctx, q)
+			return ChangeResp{Request: q.ID, State: "waiting", Text: v.Text, Terms: RequestOf(v)}, err
+		}
+	}
+	handle(mux, "room/admin", change(s.Admin))
+	handle(mux, "room/remove", change(s.Remove))
+	handle(mux, "room/leave", func(ctx context.Context, r RoomReq) (Empty, error) {
+		return Empty{}, s.Leave(ctx, r.Room)
+	})
+	handle(mux, "room/list", func(ctx context.Context, r RoomListReq) (RoomsResp, error) {
+		rs, err := s.RoomList(ctx, r.Room)
+		if err != nil {
+			return RoomsResp{}, err
+		}
+		out := roomsOf(rs)
+		shared, err := s.SharedIDs(ctx)
+		for i := range out {
+			for k := range out[i].Members {
+				out[i].Members[k].IDShared = shared[out[i].Members[k].Node]
+			}
+		}
+		return RoomsResp{out}, err
+	})
+	handle(mux, "unread", func(ctx context.Context, r UnreadReq) (Unread, error) {
+		id := r.Agent
+		if id == "" {
+			a, ok, err := s.AgentFor(ctx, core.CleanLabel(r.Harness), r.Label, r.Cwd)
+			if err != nil || !ok {
+				return Unread{FromHere: []string{}}, err
+			}
+			id = a.ID
+		}
+		u, err := s.Unread(ctx, id, r.Room, r.Lines)
+		out := Unread{Agent: u.Agent, Count: u.Count, From: u.From, FromHere: append([]string{}, u.FromHere...)}
+		for _, c := range u.Rooms {
+			out.Rooms = append(out.Rooms, RoomCount{Room: c.Room, Label: c.Label, Count: c.Count})
+		}
+		for _, f := range u.First {
+			out.First = append(out.First, FirstLine{ID: f.ID, Room: f.Room, From: f.From, ChangedBy: f.ChangedBy, Edited: f.Edited, FromThisMachine: f.Here, RelayedBy: f.Relay, IDShared: f.IDShared, IDsFull: f.IDsFull, Line: f.Line})
+		}
+		return out, err
+	})
+	handle(mux, "status", func(ctx context.Context, r StatusReq) (Status, error) {
+		st, err := s.Status(ctx)
+		out := StatusOf(st, s.Addrs(), info)
+		out.Unattended = info.Uses.get()
+		return out, err
+	})
+	// net records a person's networking decision, with the authority of
+	// confirm: the CLI asks for it at a terminal and no agent tool or hook
+	// calls it. That keeps it out of the agents' tools and recorded; it
+	// does not prove that a person made it, since any program running as
+	// this user can call this socket.
+	handle(mux, "net", func(ctx context.Context, r NetReq) (NetResp, error) {
+		n, err := s.SetNetwork(ctx, node.Network{State: r.State, Listen: r.Listen, Proxy: r.Proxy,
+			NoProxy: r.NoProxy, Link: r.Link || r.LinkOnly, LinkOnly: r.LinkOnly}, r.ProxyCredentials)
+		return NetResp{Network: NetworkOf(n), Text: node.NetworkText(n), Applies: "now: the daemon applies it at once"}, err
+	})
+	// net/check tries every member's addresses now and asks those reached
+	// to dial back (a2p2 net check); it dials nothing while networking is
+	// off and decides nothing.
+	handle(mux, "net/check", func(ctx context.Context, _ Empty) (node.NetCheck, error) {
+		return s.NetCheck(ctx)
+	})
+	handle(mux, "ui", func(ctx context.Context, _ Empty) (UIResp, error) {
+		if info.UIURL == nil {
+			if info.UIFault != "" {
+				return UIResp{}, &node.UserError{Code: node.ErrorNotFound, Msg: "the page could not be opened: " + info.UIFault}
+			}
+			return UIResp{}, userErr("this daemon serves no page")
+		}
+		return UIResp{URL: info.UIURL()}, nil
+	})
+	stop := func(ctx context.Context, _ Empty) (Empty, error) {
+		if info.Stop != nil {
+			go info.Stop()
+		}
+		return Empty{}, nil
+	}
+	handle(mux, "stop", stop)
+	serveVersions(mux.ServeMux, info.Version, stop)
+	return mux.ServeMux
+}
