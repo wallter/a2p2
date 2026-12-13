@@ -71,18 +71,7 @@ type MemberCheck struct {
 	// ConnectsIn is its latest pinned connection to this machine's
 	// listener, when within InboundFor (Reach.ConnectedIn).
 	ConnectsIn *ConnectIn `json:"connects_in,omitempty"`
-	// Links are its link URLs a person gave; Offered those listed by it
-	// or another member, held and not dialled (a person can add one to
-	// link_peers). Transport is its transport and reachability, when
-	// this run keeps them. Nothing here is dialled over the link (L7a).
-	Links     []string       `json:"links,omitempty"`
-	Offered   []string       `json:"offered,omitempty"`
-	Transport *PeerTransport `json:"transport,omitempty"`
 }
-
-// LinkOnlyDetail is why net check does not probe a member's pinned
-// addresses under --link-only: they are never dialled.
-const LinkOnlyDetail = "link only: this machine reaches this member at its HTTPS address alone"
 
 // NetCheck is the whole answer of a2p2 net check.
 type NetCheck struct {
@@ -96,12 +85,6 @@ type NetCheck struct {
 	// IPv4Only: the decision was recorded before a2p2 listened on IPv6
 	// (Network.IPv4Only).
 	IPv4Only bool `json:"ipv4_only,omitempty"`
-	// Proxy, Link and LinkOnly are the decision's (D80, D81): the proxy
-	// without credentials.
-	Proxy    string `json:"proxy,omitempty"`
-	NoProxy  string `json:"no_proxy,omitempty"`
-	Link     bool   `json:"link,omitempty"`
-	LinkOnly bool   `json:"link_only,omitempty"`
 	// NotAdvertised is the configured "advertise" entries the listener
 	// cannot serve, each with why.
 	NotAdvertised []string `json:"not_advertised,omitempty"`
@@ -134,8 +117,7 @@ func (s *Surface) ReachNow() Reach {
 func (s *Surface) NetCheck(ctx context.Context) (NetCheck, error) {
 	nc := NetCheck{State: s.net.State, Listen: s.net.Listen, Fault: s.fault(), Advertised: s.Addrs(),
 		Members: []MemberCheck{}, IPv4Only: s.net.State == NetworkOn && s.net.IPv4Only,
-		NotAdvertised: s.notAdv,
-		Proxy:         s.net.Proxy, NoProxy: s.net.NoProxy, Link: s.net.Link, LinkOnly: s.net.LinkOnly}
+		NotAdvertised: s.notAdv}
 	nc.Listening = nc.State == NetworkOn && nc.Fault == ""
 	if nc.Advertised == nil {
 		nc.Advertised = []string{}
@@ -156,13 +138,6 @@ func (s *Surface) NetCheck(ctx context.Context) (NetCheck, error) {
 		for _, m := range r.Members {
 			if m.Node != s.m.ID {
 				mc := MemberCheck{Room: r.ID, RoomLabel: r.Label, Node: m.Node, Name: m.Name, Addrs: []AddrCheck{}}
-				if s.book != nil {
-					mc.Links, mc.Offered = s.book.LinkURLs(m.Node), s.book.OfferedLinks(m.Node)
-				}
-				if s.transports != nil {
-					t := s.transports.Status(m.Node)
-					mc.Transport = &t
-				}
 				nc.Members = append(nc.Members, mc)
 			}
 		}
@@ -183,14 +158,6 @@ func (s *Surface) NetCheck(ctx context.Context) (NetCheck, error) {
 			if _, why := s.book.Rule(m.Node, a); why != "" {
 				// What the pulls would not dial is not probed either.
 				results[k] = AddrCheck{Addr: a, Result: ProbeNotTried, Detail: NotDialledDetail(why)}
-				continue
-			}
-			if s.net.LinkOnly && len(s.book.LinkURLs(m.Node)) > 0 {
-				results[k] = AddrCheck{Addr: a, Result: ProbeNotTried, Detail: LinkOnlyDetail}
-				continue
-			}
-			if s.book.ProxySkips(m.Node, a) {
-				results[k] = AddrCheck{Addr: a, Result: ProbeNotTried, Detail: ProxySkipText}
 				continue
 			}
 			results[k] = AddrCheck{Addr: a, Result: ProbeNotTried, Detail: "over the limit of one check"}

@@ -49,19 +49,6 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	if err != nil {
 		return false, err
 	}
-	// The proxy a person named, with its credentials from their file
-	// (D80); never one from this process's environment. A proxy that
-	// cannot be built dials nothing rather than dialling around it.
-	creds, err := readProxyCredentials(r.home, netw.Request)
-	if err != nil {
-		slog.Warn("proxy-credentials not read", "err", err)
-	}
-	proxy, err := proxyDialer(netw, creds)
-	if err != nil {
-		slog.Error("the decision's proxy cannot be used; nothing is dialled", "err", err)
-		r.setFault("the proxy cannot be used: " + err.Error())
-		netw = node.Network{State: node.NetworkOff, Request: netw.Request, At: netw.At}
-	}
 	var peerLn net.Listener
 	if netw.State == node.NetworkOn {
 		// "tcp": an unspecified host gives one socket for IPv4 and IPv6; a
@@ -85,44 +72,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 			peerLn.Close()
 		}
 	}()
-	// The inspectable link's listener (PROTOCOL 11), only while networking
-	// is on and config.json names it; a refusal or a failed bind leaves
-	// the rest running and is logged (status warns from the config).
-	// Nor is it served under a setup permission (D98), whose person was
-	// shown the peer listener's address alone, until they run net on.
-	linkCovered := netw.Allowance == ""
-	if !linkCovered && r.cfg.LinkListen != "" {
-		slog.Warn("link listener not started: networking was turned on under a setup permission, which does not cover it", "link_listen", r.cfg.LinkListen)
-	}
-	var linkLn net.Listener
-	if netw.State == node.NetworkOn && linkCovered && r.cfg.LinkListen != "" {
-		if err := checkLinkListen(r.cfg.LinkListen, r.cfg.LinkListenPublic); err != nil {
-			slog.Error("link listener not started", "link_listen", r.cfg.LinkListen, "err", err)
-		} else if linkLn, err = net.Listen("tcp", r.cfg.LinkListen); err != nil {
-			slog.Error("link listener", "link_listen", r.cfg.LinkListen, "err", err)
-			linkLn = nil
-		} else if tcp, ok := linkLn.Addr().(*net.TCPAddr); !r.cfg.LinkListenPublic && (!ok || !tcp.IP.IsLoopback()) {
-			// A name such as localhost was resolved to an address that is not
-			// loopback: consent was given for loopback only.
-			slog.Error("link listener not started", "link_listen", r.cfg.LinkListen, "err", "bound to an address that is not loopback")
-			linkLn.Close()
-			linkLn = nil
-		}
-	}
-	defer func() {
-		if linkLn != nil {
-			linkLn.Close()
-		}
-	}()
 	addrs, dropped := advertised(r.cfg, peerLn, netw.IPv4Only)
-	var linkAdv []string
-	if u := r.cfg.LinkAdvertise; u != "" && netw.State == node.NetworkOn && linkCovered {
-		if err := checkLinkAdvertise(u); err != nil {
-			dropped = append(dropped, "link_advertise ("+err.Error()+")")
-		} else {
-			linkAdv = []string{u}
-		}
-	}
 	if len(dropped) > 0 {
 		slog.Warn("not advertised", "addrs", strings.Join(dropped, "; "))
 	}
@@ -136,45 +86,22 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	if err != nil {
 		return false, err
 	}
-	for _, n := range book.SetLinkPeers(r.cfg.LinkPeers) {
-		slog.Warn("link_peers: an entry is not a node id and a link URL; left out", "node", n)
-	}
-	if proxy != nil {
-		book.SetProxied(proxy.Applies)
-	}
 	usable := liveUsable() // unique-local IPv6 only within its own site, on every dial path
 	pulls := peer.NewPullClient(r.id, book)
 	pulls.Usable = usable
-	pulls.Proxy = proxy
 	defer pulls.Close()
 	var reach *node.Reacher
 	jc := peer.NewJoinClient(r.id)
 	jc.Usable = usable
-	jc.Proxy = proxy
 	// Reachability (PROTOCOL 4.7): the prober tries members' addresses for
 	// a2p2 net check and dials back for members that ask; a run that
-	// listens asks members to dial back to it. A proxy is only for a
-	// machine that connects out only, so the dial-back answerer, which
-	// needs a listener, never uses it.
+	// listens asks members to dial back to it.
 	prober := peer.NewProber(r.id)
 	prober.Usable = usable
-	prober.Proxy = proxy
-	// The Chooser sends each call over the pinned link or, under a link
-	// decision, to a link URL a person gave (D81); without one it is the
-	// pinned clients alone. It keeps each peer's reachability for status
-	// and alerts in every mode.
-	var lc *peer.ILinkClient
-	if netw.Link {
-		lc = peer.NewILinkClient(r.id)
-		lc.Proxy = proxy
-		defer lc.Close()
-	}
-	chooser := peer.NewChooser(pulls, peer.NewFileClient(pulls), jc, book,
-		peer.ChooserOpts{Link: lc, LinkOnly: netw.LinkOnly, Prober: prober})
-	x := node.NewExchange(rooms, chooser, node.ExchangeOpts{Book: book, Addrs: addrs, Links: linkAdv})
+	x := node.NewExchange(rooms, pulls, node.ExchangeOpts{Book: book, Addrs: addrs})
 	var fileTransport node.FileTransport // none with networking off: nothing is dialled, a fetch queues a want
 	if netw.State != node.NetworkOff {
-		fileTransport = chooser
+		fileTransport = peer.NewFileClient(pulls)
 	}
 	files := node.NewFiles(rooms, fileTransport, node.FilesOpts{})
 	x.UseFiles(files)
@@ -184,16 +111,14 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	if o.Exchange != nil {
 		o.Exchange(x)
 	}
-	joiner := node.NewJoiner(rooms, chooser, node.JoinerOpts{Name: r.cfg.Name, Addrs: addrs})
+	joiner := node.NewJoiner(rooms, jc, node.JoinerOpts{Name: r.cfg.Name, Addrs: addrs})
 	if peerLn != nil {
 		reach = node.NewReacher(pulls, node.ReachOpts{Members: rooms.OtherMembers, Book: book,
 			Addrs: func() []string { return addrs }})
 	}
 	surf, err := node.OpenSurface(parent, m, rooms, node.SurfaceOpts{Name: r.cfg.Name, Joiner: joiner, Book: book,
 		Addrs: func() []string { return addrs }, Network: netw, NetworkFault: r.getFault, NotMember: x.NotMemberSince,
-		Probe: prober, Reach: reach, NotAdvertised: dropped, Links: linkAdv,
-		SaveProxyCredentials: func(id, c string) error { return writeProxyCredentials(r.home, id, c) },
-		ProxyAuth:            proxy != nil && creds != "", Transports: chooser,
+		Probe: prober, Reach: reach, NotAdvertised: dropped,
 		OnNetwork: func(node.Network) {
 			select {
 			case r.restart <- struct{}{}:
@@ -234,24 +159,10 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		files.Close() // before the transports and the store close
 	}()
 	var h filesPeerHandler
-	if peerLn != nil || linkLn != nil {
+	if peerLn != nil {
 		js := node.NewJoinServer(rooms)
 		js.SetName(r.cfg.Name) // previews give it, display only (PROTOCOL 5.3)
 		h = filesPeerHandler{peerHandler{JoinServer: js, rooms: rooms, x: x, g: g, db: node.NewDialBackServer(rooms, prober), reach: reach}, files}
-	}
-	if linkLn != nil {
-		ls, err := peer.NewILinkServer(r.id, h)
-		if err != nil {
-			return false, err
-		}
-		ln := linkLn
-		linkLn = nil // ServeILink owns it now
-		slog.Info("link listener", "link_listen", ln.Addr().String())
-		start(func() {
-			if err := peer.ServeILink(ctx, ln, ls); err != nil && ctx.Err() == nil {
-				slog.Error("link listener stopped", "err", err)
-			}
-		})
 	}
 	if peerLn != nil {
 		ln := peerLn
@@ -267,7 +178,6 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		start(func() { node.NewScheduler(x, node.SchedOpts{}).Run(ctx) })
 		start(func() { resumeJoins(ctx, surf) })
 		start(func() { files.Run(ctx, time.Minute) })
-		start(func() { chooser.Run(ctx) }) // re-probes pinned addresses in fallback
 	}
 	if reach != nil {
 		start(func() { reach.Run(ctx) })

@@ -1,14 +1,12 @@
 package node
 
-// JoinPreview: opening an invite, the addresses and links of its admin
+// JoinPreview: opening an invite, the addresses of its admin
 // machine, and the preview a person confirms.
 
 import (
 	"context"
-	"encoding/hex"
 	"errors"
 	"net/http"
-	"slices"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -22,19 +20,10 @@ import (
 // machine finished with is refused here (ErrInviteUsed); one it approved
 // and is still waiting on may be previewed again, but only on the terms
 // approved (ErrTermsChanged). A refusal is a *JoinRefused.
-//
-// links: a person here was shown the token's link URLs and agreed that
-// they may be dialled (the CLI names them and asks before the preview).
-// Without it they are left out of this join altogether: not dialled, not
-// recorded, not given to the address book. They are dialled only under a
-// link decision (the transport's).
-func (j *Joiner) JoinPreview(ctx context.Context, token string, links bool) (Preview, error) {
+func (j *Joiner) JoinPreview(ctx context.Context, token string) (Preview, error) {
 	tok, err := core.DecodeToken(token)
 	if err != nil {
 		return Preview{}, userErr("bad invite token: %v", err)
-	}
-	if !links {
-		tok.Links = nil
 	}
 	if j.o.Name == "" || !core.ValidLabel(j.o.Name) {
 		return Preview{}, userErr("this machine needs a valid name to join")
@@ -49,7 +38,7 @@ func (j *Joiner) JoinPreview(ctx context.Context, token string, links bool) (Pre
 	}
 	recorded := err == nil
 	var server string
-	rp, a, err := j.call(joinCtx(ctx, tok), joinAddrs(tok), fingerprintCheck(tok, &server), JoinRequest{Op: JoinOpen, Invite: h, Proof: j.proof(tok)})
+	rp, a, err := j.call(ctx, joinAddrs(tok), fingerprintCheck(tok, &server), JoinRequest{Op: JoinOpen, Invite: h, Proof: j.proof(tok)})
 	if err != nil {
 		return Preview{}, err
 	}
@@ -80,36 +69,8 @@ func (j *Joiner) JoinPreview(ctx context.Context, token string, links bool) (Pre
 	return p, nil
 }
 
-// joinAddrs are the addresses a join with tok dials: its pinned ones, then
-// the link URLs a person approved (tok.Links is empty otherwise).
-func joinAddrs(tok core.Token) []string { return slices.Concat(tok.Addrs, tok.Links) }
-
-// joinCtx names the admin machine for a join over a link URL, whose hello
-// must name its audience before its key is known.
-func joinCtx(ctx context.Context, tok core.Token) context.Context {
-	return WithJoinServer(ctx, hex.EncodeToString(tok.Fingerprint[:]))
-}
-
-type joinServerKey struct{}
-
-// WithJoinServer names, for a join that may go over a link URL, the
-// admin machine's node id (the token's fingerprint, which is the node
-// id's bytes): JoinTransport does not carry it.
-func WithJoinServer(ctx context.Context, server string) context.Context {
-	return context.WithValue(ctx, joinServerKey{}, server)
-}
-
-// JoinServerOf is what WithJoinServer named, or "".
-func JoinServerOf(ctx context.Context) string {
-	s, _ := ctx.Value(joinServerKey{}).(string)
-	return s
-}
-
-// sameLinks reports whether the record holds the link URLs of tok.
-func sameLinks(rec store.Join, tok core.Token) bool {
-	_, links := core.SplitAddrs(rec.Addrs)
-	return slices.Equal(links, tok.Links)
-}
+// joinAddrs are the addresses a join with tok dials.
+func joinAddrs(tok core.Token) []string { return tok.Addrs }
 
 func sameTerms(rec store.Join, p Preview) bool { return recordPreview(rec).ID == p.ID }
 

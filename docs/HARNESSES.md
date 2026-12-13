@@ -295,14 +295,10 @@ Conclusions drawn from this, and kept:
 ## Windows
 
 a2p2 itself builds, runs and uninstalls on Windows (D47: the home's
-access control list and the local key). `a2p2 install` is not supported
-there and says so in one line (D112); no harness has been run on Windows
-with a2p2. `a2p2 uninstall` still removes what an earlier version
-installed: it looks under `%USERPROFILE%` (what Go's `os.UserHomeDir`
-returns) in the same places as under `~` elsewhere, except for Hermes,
-whose Windows installer keeps its home in `%LOCALAPPDATA%\hermes`, or in
-`$HERMES_HOME` when that is set
-(hermes-agent.nousresearch.com/docs/getting-started/installation).
+access control list and the local key). Harnesses are not supported
+there: `a2p2 install`, `a2p2 uninstall` and `a2p2 doctor` each say so in
+one line and set up, remove or check none (D112, D114); no harness has
+ever been run on Windows with a2p2.
 
 ## Local models: OpenCode, Hermes Agent and Pi
 

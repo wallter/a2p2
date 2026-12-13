@@ -137,9 +137,6 @@ func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 	if err := checkClientRef(in.ClientRef); err != nil {
 		return Sent{}, err
 	}
-	if err := s.checkRelaySender(ctx, label); err != nil {
-		return Sent{}, err
-	}
 	if err := s.resolveIDs(ctx, &in.ReplyTo, &in.Replaces); err != nil {
 		return Sent{}, err
 	}

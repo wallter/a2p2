@@ -1,15 +1,10 @@
 package main
 
 import (
-	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/wallter/a2p2/internal/localapi"
-	"github.com/wallter/a2p2/internal/node"
 )
 
 func shortTurns(t *testing.T, turn, retry, retryFor time.Duration) {
@@ -63,46 +58,6 @@ func TestALongWaitOutlivesARestartOfTheDaemonButNotItsEnd(t *testing.T) {
 	}
 	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--wait", "3600"); err == nil || !strings.Contains(err.Error(), "has not answered for") {
 		t.Fatalf("a daemon that stays away: %v", err)
-	}
-}
-
-// status tells a machine that only dials out from one that fails: the
-// sentence existed and status did not use it.
-//
-// Requirements: N1
-func TestStatusShowsAMachineThatOnlyDialsOutAsWorking(t *testing.T) {
-	far := strings.Repeat("ab", 32)
-	in := []node.ConnectIn{{Node: far, AgoS: 45}}
-	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if !strings.HasSuffix(r.URL.Path, "/status") {
-				h.ServeHTTP(w, r)
-				return
-			}
-			rec := httptest.NewRecorder()
-			h.ServeHTTP(rec, r)
-			var st localapi.Status
-			if err := json.Unmarshal(rec.Body.Bytes(), &st); err != nil {
-				t.Error(err)
-			}
-			st.Peers = []localapi.Peer{{Node: far, Name: "far", Transport: &localapi.Transport{
-				Transport: "pinned", Failure: "pinned: peer: no usable address", FailedAt: "2026-12-12T10:00:00Z"}}}
-			st.Reach.ConnectedIn = in
-			b, _ := json.Marshal(st)
-			for k, v := range rec.Header() {
-				w.Header()[k] = v
-			}
-			w.Header().Del("Content-Length")
-			w.Write(b)
-		})
-	})
-	out, _, err := d.run(t, false, "", "status")
-	if err != nil || !strings.Contains(out, "outbound-only: it dials us (last 45 s ago)") || strings.Contains(out, "failing since") {
-		t.Fatalf("%v\n%s", err, out)
-	}
-	in = nil
-	if out, _, err = d.run(t, false, "", "status"); err != nil || !strings.Contains(out, "failing since") {
-		t.Fatalf("never connected in: %v\n%s", err, out)
 	}
 }
 

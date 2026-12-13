@@ -31,19 +31,12 @@ Spellings: surrounding whitespace is ignored;
 a host is DNS labels without a trailing dot, an IPv4 address, or a
 bracketed IPv6 address without a zone.
 
-An entry that starts with `https://` (or `http://`, loopback only) is a
-link URL of the inspectable link, not a host:port address; a token may
-hold up to 2 among its 8 entries, written after the host:port ones, and
-at least one entry of either kind. A link URL is
-`https://host[:port][/prefix]`: host as above, port absent (443), 443 or
-1024 to 65535, prefix empty or `/` and at most 128 characters of
-`A-Za-z0-9._~/-` with no empty, `.` or `..` segment and not ending in
-`/`, no user info, query, fragment, comma or white space, at most 255
-bytes in all; `http://` only to a loopback address with a port written
-out. The 78-character code is as it was, so a token with no link URL is
-the token of before and every one still decodes; a decoder from before
-links refuses a token that has one. A join dials only the host:port
-entries; a link URL is dialled only by a person's decision (DESIGN 11).
+An entry that starts with `https://` (or `http://`) is no address at
+all and is refused: a token holds 1 to 8 `host:port` addresses, and a
+join dials only them. The 78-character code is as it was, so a token
+with no link URL is the token of before and every one still decodes;
+link URLs were removed with the inspectable link (D114), and a token
+that carries one is refused.
 
 ### 5.2 Requests
 

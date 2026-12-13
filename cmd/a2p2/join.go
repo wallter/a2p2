@@ -60,10 +60,7 @@ func join(c *cmd, args []string) error {
 	if err := needNet(c, cl); err != nil {
 		return err
 	}
-	// The invite's link URLs are named, and agreed to, before anything is
-	// dialled (D81): without a yes they are left out of the join.
-	links := joinLinks(c, cl, token)
-	if err := cl.Call(c.ctx, "room/join", localapi.JoinReq{Token: token, Links: links}, &pv); err != nil {
+	if err := cl.Call(c.ctx, "room/join", localapi.JoinReq{Token: token}, &pv); err != nil {
 		return err
 	}
 	fmt.Fprintln(os.Stderr, previewText(pv))
@@ -84,7 +81,7 @@ func join(c *cmd, args []string) error {
 		}
 		fmt.Fprintln(os.Stderr, "  "+node.Fingerprint(st.Node))
 	}
-	return acceptAndWait(c, cl, localapi.AcceptReq{Token: token, Preview: pv.Preview, Links: links}, *noWait, joinTokenText)
+	return acceptAndWait(c, cl, localapi.AcceptReq{Token: token, Preview: pv.Preview}, *noWait, joinTokenText)
 }
 
 // joinTokenText is the last line of a2p2 join TOKEN.

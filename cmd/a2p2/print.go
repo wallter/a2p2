@@ -27,9 +27,6 @@ func clock(t string) string {
 // can post as human, so a human on another machine is marked as that
 // machine's person and never as this machine's.
 func authorMark(e localapi.Entry) string {
-	if e.RelayedBy != "" && e.FromThisMachine && e.ChangedBy == "" {
-		return " [" + node.RelayedWords(e.RelayedBy) + "]"
-	}
 	return marks(e.From, e.FromThisMachine, false)
 }
 
@@ -83,10 +80,6 @@ func printEntry(w io.Writer, e localapi.Entry, as string) {
 		head += " [edited]"
 	}
 	if c := node.ChangedWords(e.ChangedBy, e.FromThisMachine); c != "" {
-		if e.RelayedBy != "" && e.FromThisMachine {
-			// The relay wrote the replacement: the mark is its (D95).
-			c += ", " + node.RelayedWords(e.RelayedBy)
-		}
 		head += " [" + c + "]"
 	}
 	if e.Parent != "" {

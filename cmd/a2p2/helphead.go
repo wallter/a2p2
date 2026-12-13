@@ -27,7 +27,7 @@ var helpHeads = map[string]string{
 	"confirm":   "a2p2 confirm [ID] [--decline]\n  List pending requests (joins, files, changes), or approve or decline one; a single one is asked about at once. At a terminal only.",
 	"alerts":    "a2p2 alerts [--wait SECONDS]\n  List alerts, or wait for one.",
 	"net":       "a2p2 net on [ADDR] | on --outbound-only [...] | off | check [HOST:PORT | --invite [TOKEN]]\n  Choose how this machine reaches other machines; a2p2 help all lists the forms.",
-	"net check": "a2p2 net check [HOST:PORT | --invite [--link] [TOKEN]]\n  Can this machine reach its members, can they reach it, and what to do.",
+	"net check": "a2p2 net check [HOST:PORT | --invite [TOKEN]]\n  Can this machine reach its members, can they reach it, and what to do.",
 	"ui":        "a2p2 ui [--print]\n  Open the local web page; --print only prints its address.",
 	"allow":     "a2p2 allow setup --room ROOM [--machine ID]... | setup --join --from ID | list | stop [ID] | dismiss [ID]\n  Let agents on this computer connect two computers while you are away. At a terminal only, but for list.",
 	"mcp":       "a2p2 mcp --harness NAME [--name LABEL] [--lead AGENT]\n  The stdio MCP server a harness launches; not run by hand.",

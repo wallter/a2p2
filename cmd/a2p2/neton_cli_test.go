@@ -11,20 +11,6 @@ import (
 	"github.com/wallter/a2p2/internal/localapi"
 )
 
-// statusWith answers status with the networking state n; every other
-// call goes to the daemon.
-func statusWith(n localapi.Network) func(http.Handler) http.Handler {
-	return func(h http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/v2/status" {
-				_ = json.NewEncoder(w).Encode(localapi.Status{Network: n})
-				return
-			}
-			h.ServeHTTP(w, r)
-		})
-	}
-}
-
 func cliHome(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "home")
 	if err := os.MkdirAll(home, 0o700); err != nil {

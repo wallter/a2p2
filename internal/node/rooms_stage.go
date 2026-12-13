@@ -140,7 +140,6 @@ func (r *Rooms) stage(ctx context.Context, rl *roomLog, gen int64, batch []*core
 		for i, row := range b.New {
 			row.Header, row.Sig, row.Batch, row.Pos = nil, nil, n, i+1
 			rl.ents[row.ID], rl.state[row.ID] = byID[row.ID], row
-			r.addKey(byID[row.ID])
 		}
 		for _, row := range b.Changed {
 			old := rl.state[row.ID]
@@ -150,9 +149,6 @@ func (r *Rooms) stage(ctx context.Context, rl *roomLog, gen int64, batch []*core
 		for _, id := range b.Gone {
 			delete(rl.ents, id)
 			delete(rl.state, id)
-		}
-		if len(b.Gone) > 0 {
-			r.rebuildKeys() // a key only the gone entries carried leaves KeyOf, as at a start
 		}
 		rl.st, rl.perm, rl.cache = st, perm, cache
 		rl.raiseDue = false // raise ran for this state, in the same commit

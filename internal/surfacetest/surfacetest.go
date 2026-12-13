@@ -144,11 +144,11 @@ func NewAdmittedPair(t *testing.T) *Pair {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pv, err := p.Here.S.JoinPreview(ctx, inv.Token, false)
+	pv, err := p.Here.S.JoinPreview(ctx, inv.Token)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.Here.S.JoinAccept(ctx, inv.Token, pv.ID, 0, false); err != nil {
+	if _, err := p.Here.S.JoinAccept(ctx, inv.Token, pv.ID, 0); err != nil {
 		t.Fatal(err)
 	}
 	qs, err := p.Far.S.Waiting(ctx)
@@ -158,7 +158,7 @@ func NewAdmittedPair(t *testing.T) *Pair {
 	if _, err := p.Far.S.Confirm(ctx, qs[0].ID, true, false, "", qs[0].Text); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.Here.S.JoinAccept(ctx, inv.Token, pv.ID, 0, false); err != nil {
+	if _, err := p.Here.S.JoinAccept(ctx, inv.Token, pv.ID, 0); err != nil {
 		t.Fatal(err)
 	}
 	return p

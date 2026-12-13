@@ -46,8 +46,8 @@ func peekLines(first []localapi.FirstLine, labels map[string]string) []peekLine 
 			id = node.ShortID(id)
 		}
 		out = append(out, peekLine{ID: id, Room: labels[f.Room], From: line(f.From, 0),
-			Edited: f.Edited, ChangedBy: line(f.ChangedBy, 0), ChangedByPerson: localapi.ToolChangedByPerson(f.ChangedBy, f.FromThisMachine, f.RelayedBy),
-			FromThisMachine: f.FromThisMachine, Person: localapi.ToolAuthorPerson(f.From, f.ChangedBy, f.FromThisMachine, f.RelayedBy), IDShared: f.IDShared, Line: line(f.Line, 0)})
+			Edited: f.Edited, ChangedBy: line(f.ChangedBy, 0), ChangedByPerson: localapi.ToolChangedByPerson(f.ChangedBy, f.FromThisMachine),
+			FromThisMachine: f.FromThisMachine, Person: localapi.ToolAuthorPerson(f.From, f.ChangedBy, f.FromThisMachine), IDShared: f.IDShared, Line: line(f.Line, 0)})
 	}
 	return out
 }

@@ -1,20 +1,16 @@
 package daemon
 
-// The machine's own addresses: what it advertises, the link listener's
-// rules, the local socket's path and its key.
+// The machine's own addresses: what it advertises, the local socket's
+// path and its key.
 
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"net"
 	"net/netip"
 	"path/filepath"
-	"strings"
 	"time"
-
-	"github.com/wallter/a2p2/internal/core"
 )
 
 // uiReadTimeout bounds how long the page's server waits for a whole
@@ -73,51 +69,13 @@ func advertised(cfg Config, ln net.Listener, ipv4Only bool) (addrs, dropped []st
 	return advertisable(localAddrs(), tcp.Port, ipv4Only), nil
 }
 
-// checkLinkAdvertise says why u cannot be advertised as this machine's link
-// URL; the reason never holds the URL.
-func checkLinkAdvertise(u string) error {
-	_, err := core.ParseLinkURL(u)
-	return err
-}
-
-// checkLinkListen says why addr cannot be the link listener's address:
-// not host:port, or not loopback without link_listen_public.
-func checkLinkListen(addr string, public bool) error {
-	host, port, err := net.SplitHostPort(addr)
-	if err != nil || port == "" {
-		return errors.New("not host:port")
-	}
-	if public || linkLoopback(host) {
-		return nil
-	}
-	return errors.New("not a loopback address, and link_listen_public is not true")
-}
-
-// linkLoopback says whether host is a loopback address or localhost.
-func linkLoopback(host string) bool {
-	if strings.EqualFold(host, "localhost") {
-		return true
-	}
-	ip, err := netip.ParseAddr(host)
-	return err == nil && ip.Unmap().IsLoopback()
-}
-
 // ConfigWarnings are what status prints and the daemon logs about
 // config.json: each key it does not read (a retired one says what to do
-// instead), and a link_listen open to a network in plain HTTP or not
-// started, with why.
+// instead).
 func ConfigWarnings(home string) []string {
-	cfg, warn, err := loadConfig(home)
-	if err != nil || cfg.LinkListen == "" {
+	_, warn, err := loadConfig(home)
+	if err != nil {
 		return warn
-	}
-	if err := checkLinkListen(cfg.LinkListen, cfg.LinkListenPublic); err != nil {
-		return append(warn, "link_listen "+cfg.LinkListen+" is not served: "+err.Error())
-	}
-	host, _, _ := net.SplitHostPort(cfg.LinkListen)
-	if !linkLoopback(host) {
-		warn = append(warn, "link_listen "+cfg.LinkListen+" is not loopback (link_listen_public): room text, keys "+
-			"and membership cross that network in plain HTTP, readable by anyone on it")
 	}
 	return warn
 }

@@ -80,7 +80,6 @@ func OpenRooms(ctx context.Context, m *Machine) (*Rooms, error) {
 			return nil, err
 		}
 		r.rooms[rl.id] = rl
-		r.addKeys(rl)
 		r.setState(rl.id, &rl.st)
 		// A failure does not stop the start: the room's next batch or
 		// pull retries it (raiseDue).

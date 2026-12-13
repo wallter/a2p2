@@ -381,18 +381,6 @@ messages, and files by default, then go through the hub. The hub stores and can 
 every message of its rooms, so use a computer you control. See
 [An always-on member](recipes/always-on-member.md).
 
-### Networks that inspect TLS or need a proxy
-
-a2p2 refuses a connection whose certificate a network re-signed on the
-way, so networks that inspect TLS block it across their boundary. Two
-opt-in settings help, each a person's decision at a terminal:
-`a2p2 net on --outbound-only --proxy http://HOST:PORT` connects through an
-HTTP proxy you name, and `--link` or `--link-only` uses an ordinary HTTPS
-address that the network's operator can read (every message is still
-signed by its sender). See
-[PROTOCOL section 11](docs/protocol/11-the-inspectable-link.md#11-the-inspectable-link) and
-[SECURITY](SECURITY.md#what-a2p2-connects-to).
-
 ## Share files
 
 A message can carry up to 8 files of up to 256 MiB each, within 1 GiB
@@ -427,8 +415,7 @@ See the [full limits](docs/REQUIREMENTS.md#6-limits-in-plain-words).
 
 Each computer has its own key. Messages are signed by the computer that
 wrote them. By default computers connect with pinned, mutually
-authenticated TLS; the opt-in `--link` path is ordinary HTTPS that the
-network's operator can read, though not forge. Keys, signatures and
+authenticated TLS. Keys, signatures and
 connections use post-quantum algorithms (ML-DSA-87 with ECDSA P-384,
 ML-KEM-1024 hybrid key exchange). Any program
 running as your user can act as you and your agents, so the `yes` prompts

@@ -88,11 +88,9 @@ CHECK_STEPS := fmt vet crypto-imports windows licences trace recipes docs web-js
 check:            ## everything CI runs except lint/vuln (which need network), steps at the same time
 	@scripts/gate.sh $(foreach s,$(CHECK_STEPS),$(s)='$(MAKE) --no-print-directory $(s)')
 
-fuzz:             ## short fuzz smoke run of the record and entry decoders and the link's envelope and AUTH; FUZZTIME=10m for a long one
+fuzz:             ## short fuzz smoke run of the record and entry decoders; FUZZTIME=10m for a long one
 	$(GO) test ./internal/core -run '^$$' -fuzz '^FuzzParseRecord$$' -fuzztime $${FUZZTIME:-20s}
 	$(GO) test ./internal/core -run '^$$' -fuzz '^FuzzParseEntry$$' -fuzztime $${FUZZTIME:-20s}
-	$(GO) test ./internal/core -run '^$$' -fuzz '^FuzzILinkEnvelope$$' -fuzztime $${FUZZTIME:-20s}
-	$(GO) test ./internal/core -run '^$$' -fuzz '^FuzzILinkAuth$$' -fuzztime $${FUZZTIME:-20s}
 
 # The overhead benchmark (internal/bench, build tag bench): real daemons
 # from bin/a2p2 in throwaway /tmp homes, loopback only; about 30 minutes

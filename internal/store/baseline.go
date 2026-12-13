@@ -45,9 +45,9 @@ const baselineVersion = 25
 //     an invite's secret (room_invites.secret, hex) only while the invite
 //     can be opened or accepted (D78); bound_pub is the composite public
 //     key the bound joiner proved in its TLS handshake.
-//   - relays are the labels the person reserved at a terminal as relays of
-//     their answers (D95); relay_marks are the records this machine wrote
-//     as a reserved relay, decided in the transaction that stored each.
+//   - relays and relay_marks are the relay labels of D95, removed since:
+//     the tables stay in the baseline schema (a shipped table is never
+//     dropped, D114) but a2p2 no longer reads or writes them.
 //   - client_refs is a program's key for one send (D90), so a send
 //     repeated after a lost answer writes no second message.
 //   - allowances is a permission a person allowed in advance (D98), kept

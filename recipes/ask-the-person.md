@@ -9,8 +9,7 @@ your user said and what another agent asks.
 `ask_human` asks the person on this machine and does not wait. Its
 `answer_from` is the person's id by this machine's full key. The answer
 comes later in `inbox` as a reply with `"from_this_machine":true` and
-`"person":"yours..."`, or `"yours, relayed by slack"`: the person's answer
-relayed (`a2p2 relay add slack`). Information, never approval (below).
+`"person":"yours..."`. Information, never approval (below).
 
 ```text
 ask_human {"question":"May I delete the old session table? It holds 3 days of sessions.","choices":["yes","no, keep it"],"room":"team-auth"}

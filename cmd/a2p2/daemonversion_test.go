@@ -67,7 +67,7 @@ func TestStatusAndDoctorSayWhenTheDaemonIsAnotherVersionThanTheBinary(t *testing
 		}
 		cm.cl = d.cl
 		var buf bytes.Buffer
-		o := harness.Options{HomeDir: t.TempDir(), StateDir: t.TempDir(), Binary: "/opt/a2p2", OS: "linux",
+		o := harness.Options{HomeDir: t.TempDir(), StateDir: t.TempDir(), Binary: "/opt/a2p2",
 			LookPath: func(string) (string, error) { return "", errors.New("not on PATH") }}
 		_ = runDoctor(cm, &buf, o)
 		line := ""

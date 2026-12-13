@@ -48,8 +48,7 @@ clone or build from source.
    - Connecting machines (`a2p2 net on`, `a2p2 join`, `a2p2 confirm`)
      needs the person to type `yes`, never you; see the README's "Share a
      room across two machines". A laptop that drops inbound connections uses
-     `a2p2 net on --outbound-only` (invites come from a hub); `--proxy` and
-     `--link` are the person's call.
+     `a2p2 net on --outbound-only` (invites come from a hub).
 
 ## Using the tools
 

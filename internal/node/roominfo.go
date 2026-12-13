@@ -93,10 +93,7 @@ const (
 	// AlertQuestion: a message for this machine's person not yet answered
 	// or dismissed (Surface.Questions).
 	AlertQuestion = "question"
-	// AlertNetwork: networking is on but this machine does not listen; a
-	// decision changed the proxy or the link in the last 24 hours; a peer
-	// is reached over the link because its pinned addresses fail; or a
-	// peer has gone 10 minutes without a verified answer.
+	// AlertNetwork: networking is on but this machine does not listen.
 	AlertNetwork = "network"
 	// AlertRemoved: every other member keeps refusing this machine.
 	AlertRemoved = "removed"

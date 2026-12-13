@@ -517,10 +517,10 @@ func TestInAHubRoomEveryFeatureWorksThroughTheHubAlone(t *testing.T) {
 			t.Fatal(err)
 		}
 		j := NewJoiner(l3.r, starJoinLink{s.jn, l3}, JoinerOpts{Name: l3.name})
-		if _, err := j.JoinPreview(ctx, inv.Token, false); err != nil {
+		if _, err := j.JoinPreview(ctx, inv.Token); err != nil {
 			t.Fatal(err)
 		}
-		if o, err := j.JoinAccept(ctx, inv.Token, previewOf(j, inv.Token), 0, false); err != nil || o.State != JoinStateAccepted {
+		if o, err := j.JoinAccept(ctx, inv.Token, previewOf(j, inv.Token), 0); err != nil || o.State != JoinStateAccepted {
 			t.Fatalf("accept: %+v %v", o, err)
 		}
 		// What the surface does once a join is accepted: the invite's

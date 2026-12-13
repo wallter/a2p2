@@ -16,16 +16,6 @@ type (
 	NetReq struct {
 		State  string `json:"state"`
 		Listen string `json:"listen,omitempty"`
-		// Proxy, with outbound: the HTTP proxy peer dials go through,
-		// http://host:port without credentials; NoProxy what is dialled
-		// directly (D80). ProxyCredentials, user:password as in a URL, go
-		// to the proxy-credentials file and never into the decision.
-		Proxy            string `json:"proxy,omitempty"`
-		NoProxy          string `json:"no_proxy,omitempty"`
-		ProxyCredentials string `json:"proxy_credentials,omitempty"`
-		// Link, LinkOnly, with outbound: the inspectable link (D81).
-		Link     bool `json:"link,omitempty"`
-		LinkOnly bool `json:"link_only,omitempty"`
 	}
 	// Network is a networking decision. In status it is the latest one;
 	// Applied and Reason are set only when what runs differs from it: the
@@ -37,17 +27,9 @@ type (
 		Listen  string `json:"listen,omitempty"`
 		Request string `json:"request,omitempty"`
 		// IPv4Only: a decision from before IPv6 (DESIGN 11): IPv4 only until decided again.
-		IPv4Only bool `json:"ipv4_only,omitempty"`
-		// Proxy (never with credentials), NoProxy, Link and LinkOnly as
-		// decided (D80, D81); ProxyAuth: the proxy has credentials, kept
-		// apart and never shown.
-		Proxy     string `json:"proxy,omitempty"`
-		NoProxy   string `json:"no_proxy,omitempty"`
-		ProxyAuth bool   `json:"proxy_auth,omitempty"`
-		Link      bool   `json:"link,omitempty"`
-		LinkOnly  bool   `json:"link_only,omitempty"`
-		Applied   string `json:"applied,omitempty"`
-		Reason    string `json:"reason,omitempty"`
+		IPv4Only bool   `json:"ipv4_only,omitempty"`
+		Applied  string `json:"applied,omitempty"`
+		Reason   string `json:"reason,omitempty"`
 	}
 	NetResp struct {
 		Network
@@ -85,7 +67,6 @@ type (
 		ChangedBy       string `json:"changed_by,omitempty"`
 		Edited          bool   `json:"edited,omitempty"`
 		FromThisMachine bool   `json:"from_this_machine"`
-		RelayedBy       string `json:"relayed_by,omitempty"` // as on an entry (D95)
 		IDShared        bool   `json:"id_shared,omitempty"`
 		IDsFull         bool   `json:"ids_full,omitempty"`
 		Line            string `json:"line"`
@@ -120,26 +101,9 @@ type (
 		// has not heard from yet: status says when it joined instead of
 		// saying it is not answering (D109).
 		Joined string `json:"joined,omitempty"`
-		// Links are its link URLs a person gave; Offered those listed by
-		// it or another member, held and never dialled until a person
-		// adds one to link_peers in config.json (D81).
-		Links   []string `json:"links,omitempty"`
-		Offered []string `json:"offered,omitempty"`
-		// Transport is its transport (pinned, link, link (fallback)) and,
-		// apart, its reachability, while networking is not off.
-		Transport *Transport `json:"transport,omitempty"`
 		// WaitsConfirm: a join from this machine waits for this machine's
 		// person (a2p2 confirm); it wants to be admitted or to rejoin.
 		WaitsConfirm bool `json:"waits_confirm,omitempty"`
-	}
-	// Transport is a peer's transport and reachability.
-	Transport struct {
-		Transport     string `json:"transport"`
-		FallbackSince string `json:"fallback_since,omitempty"`
-		Verified      string `json:"verified,omitempty"`
-		VerifiedVia   string `json:"verified_via,omitempty"`
-		Failure       string `json:"failure,omitempty"`
-		FailedAt      string `json:"failed_at,omitempty"`
 	}
 	Status struct {
 		Node  string `json:"node"`

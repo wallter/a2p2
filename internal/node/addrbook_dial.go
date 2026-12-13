@@ -79,12 +79,7 @@ func (b *AddrBook) Failed(node, addr string, at time.Time) {
 		a.Failed = at
 	}
 	e.addrs = slices.Delete(e.addrs, i, i+1)
-	// An address that has aged out is kept while it is the peer's last and
-	// the peer has a link URL a person gave: the peer's move to its link
-	// rests on its pinned addresses having failed, and the link probes them
-	// again until one answers.
-	last := len(e.addrs) == 0 && b.hasGivenLink(node, e)
-	if last || !(a.Fails >= addrDropFails && at.Sub(a.Failed) >= addrDropAfter) {
+	if !(a.Fails >= addrDropFails && at.Sub(a.Failed) >= addrDropAfter) {
 		e.addrs = append(e.addrs, a)
 	}
 	order(e.addrs)
@@ -92,15 +87,6 @@ func (b *AddrBook) Failed(node, addr string, at time.Time) {
 	rows := e.rows(node)
 	b.mu.Unlock()
 	b.save(node, rows)
-}
-
-// hasGivenLink reports whether a person gave node a link URL. The caller
-// holds the lock.
-func (b *AddrBook) hasGivenLink(node string, e *bookEntry) bool {
-	if b.cfg[node] != "" {
-		return true
-	}
-	return slices.ContainsFunc(e.links, func(l linkAddr) bool { return l.given })
 }
 
 // trim forgets which addresses were given once they are no longer kept.
@@ -126,21 +112,11 @@ func (b *AddrBook) peers(members []string) []PullPeer {
 			continue
 		}
 		p := PullPeer{Node: n}
-		// The link URLs the node itself listed, held here, go on as the
-		// node's word (one a person gave here does not: it is theirs); their
-		// room is kept before the pinned addresses are capped.
-		var links []string
-		for _, l := range e.links {
-			if l.self && !l.given {
-				links = append(links, l.url)
-			}
-		}
 		for _, a := range e.addrs {
-			if RemoteAddrOK(a.Addr) && len(p.Addrs) < MaxAddrs-len(links) { // what the asker would keep (Listed)
+			if RemoteAddrOK(a.Addr) && len(p.Addrs) < MaxAddrs { // what the asker would keep (Listed)
 				p.Addrs = append(p.Addrs, a.Addr)
 			}
 		}
-		p.Addrs = append(p.Addrs, links...)
 		if len(p.Addrs) == 0 {
 			continue
 		}

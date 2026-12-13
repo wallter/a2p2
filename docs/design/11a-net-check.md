@@ -76,6 +76,16 @@ decision) and then hourly; `status` and the page show "reachable by
 peers: yes, no or unknown" with when it was checked. The rules are in `node.DialBackServer`
 and `node.Reacher`; the dialling is `peer.Prober`.
 
+**The address others see is shown, never advertised.** The dial-back
+answer carries the IP address the responder saw the request come from
+(`saw`). `net check` shows it ("members see this machine as"). It never becomes an address to advertise, even after a
+dial-back to it succeeds: the member that reports it is the one that
+would test it, so one lying member could make this machine publish
+someone else's address to every other member. A person who forwarded a
+port by hand says so with the existing `advertise` key, and `net check`
+prints the exact line when members see a public address this machine
+does not advertise.
+
 **Members that connect in.** In the common setup (one machine listens,
 laptops connect out only) no member can be dialled, so no dial-back can
 run, yet the listener has direct evidence: a member completed a pinned

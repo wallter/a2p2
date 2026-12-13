@@ -85,7 +85,7 @@ func TestANetworkingDecisionFromBeforeIPv6StaysIPv4OnlyUntilDecidedAgain(t *test
 		t.Fatal(err)
 	}
 	clock = clock.Add(time.Second)
-	if _, err := s.SetNetwork(context.Background(), Network{State: NetworkOn, Listen: "0.0.0.0:7423"}, ""); err != nil {
+	if _, err := s.SetNetwork(context.Background(), Network{State: NetworkOn, Listen: "0.0.0.0:7423"}); err != nil {
 		t.Fatal(err)
 	}
 	n, _ = LoadNetwork(context.Background(), a.st)

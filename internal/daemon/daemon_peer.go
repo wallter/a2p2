@@ -28,12 +28,6 @@ type peerHandler struct {
 // slots (peer.MemberHandler).
 func (h peerHandler) SharesRoom(n string) bool { return h.rooms.SharesRoom(n) }
 
-// KeyOf and IsCurrentMember are the link server's lookups before it
-// verifies a request (peer.ILinkMembers): memory only, no gate.
-func (h peerHandler) KeyOf(n string) *core.PublicKey { return h.rooms.KeyOf(n) }
-
-func (h peerHandler) IsCurrentMember(n string) bool { return h.rooms.IsCurrentMember(n) }
-
 // Inbound records a connection in for "reachable by peers" (DESIGN 11).
 func (h peerHandler) Inbound(from, local string) {
 	if h.reach != nil {

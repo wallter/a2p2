@@ -88,16 +88,9 @@ Rooms across machines
   a2p2 net on [ADDR]              listen for other machines and connect out
                                   Without ADDR, 0.0.0.0:7423.
   a2p2 net on --outbound-only     connect out only: pull rooms and follow joins, listen on nothing
-  a2p2 net on --outbound-only --proxy http://HOST:PORT|env|none
-                                  reach members through an HTTP proxy you name (env: this terminal's
-                                  HTTPS_PROXY and NO_PROXY); the pinned TLS runs inside it
-  a2p2 net on --outbound-only --link | --link-only
-                                  also (or only) use members' HTTPS addresses you gave, which the
-                                  network's operator can read; --proxy and --link may be combined
   a2p2 net off                    this machine only: no listener, no connections
-  a2p2 net check [HOST:PORT | --invite [TOKEN] [--link]]
+  a2p2 net check [HOST:PORT | --invite [TOKEN]]
                                   can this machine reach its members, can they reach it, and what to do
-                                  --invite --link also sends one hello to each HTTPS address in the invite
   a2p2 room create LABEL          make a room with this machine as its admin
   a2p2 invite ROOM [--history] [--member|--admin]
                                   print a one-time invite (valid 30 minutes); makes the room if there
@@ -122,8 +115,6 @@ Requests and decisions
   a2p2 confirm                    list pending requests and their IDs; a single one is asked about at once
   a2p2 confirm ID [--decline]     approve a listed request, or use --decline to decline it
   a2p2 alerts [--wait SECONDS]    list alerts or wait for one to arrive
-  a2p2 relay add|remove LABEL     reserve a label as the relay of your answers from elsewhere, or end it
-  a2p2 relay list                 list the reserved relay labels
   a2p2 allow setup --room ROOM [--machine ID]... [--machines N] [--for 1h]
                                   let agents here connect other computers to ROOM without asking you;
                                   over 1 hour (at most 7d) needs each computer's full id

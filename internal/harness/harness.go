@@ -35,21 +35,16 @@ type Options struct {
 	Run      func(name string, args ...string) error // runs a harness CLI (nil = exec)
 	LookPath func(file string) (string, error)       // nil = exec.LookPath
 	StateDir string                                  // where install records live ("" = $A2P2_HOME/installs or ~/.a2p2/installs)
-	OS       string                                  // the system to act for ("" = runtime.GOOS; tests set it)
 }
 
-// targetOS is the system install, doctor and uninstall act for: Options.OS
-// when a test sets it, else the system this runs on.
-func (o Options) targetOS() string {
-	if o.OS != "" {
-		return o.OS
-	}
-	return runtime.GOOS
-}
+// goos is the system install, uninstall and doctor act for. A var so the
+// tests of the Windows refusals can set it; nothing else changes it.
+var goos = runtime.GOOS
 
-// errInstallWindows is all install says on Windows, where it is not
-// supported (D112): a2p2 itself runs there, but no harness is set up by it.
-var errInstallWindows = errors.New("a2p2 install is not supported on Windows")
+// errHarnessWindows is all a2p2 says about harnesses on Windows, where
+// none are set up, checked or removed (D112, D114): a2p2 itself runs
+// there, but no harness has ever been installed by it.
+var errHarnessWindows = errors.New("harnesses are not supported on Windows: a2p2 installs, uninstalls and checks none there")
 
 type spec struct {
 	cli     string
@@ -382,14 +377,15 @@ func prefix(o Options) string {
 
 // Install registers a2p2 with a harness and returns a human-readable report.
 // The CLI runs first; the hook file is read and rewritten as late as
-// possible. On Windows it is not supported and says so (D112).
+// possible. On Windows it is not supported and says so before anything
+// else runs (D112, D114).
 func Install(name string, o Options) (string, error) {
+	if goos == "windows" {
+		return "", errHarnessWindows
+	}
 	warn, err := checkBinary(o) // binary.go
 	if err != nil {
 		return "", err
-	}
-	if o.targetOS() == "windows" {
-		return "", errInstallWindows
 	}
 	var rep string
 	if a, ok := adapters[name]; ok {
@@ -488,8 +484,13 @@ func installHooked(name string, o Options) (string, error) {
 }
 
 // Uninstall removes exactly what Install added, and the records Install
-// kept to undo it, so the home is as it was (I2).
+// kept to undo it, so the home is as it was (I2). On Windows it is not
+// supported and says so before anything else runs (D112, D114): no
+// harness has ever been installed by a2p2 there.
 func Uninstall(name string, o Options) (string, error) {
+	if goos == "windows" {
+		return "", errHarnessWindows
+	}
 	if a, ok := adapters[name]; ok {
 		return a.uninstall(name, o)
 	}
@@ -632,8 +633,13 @@ func missingCLI(name, cli string, o Options) *Check {
 // Doctor reports whether each installed harness is wired correctly: its
 // unread-notice hook and its MCP registration, each by name, so a half
 // install says which half is missing, and for Codex which a2p2 tools run
-// without a prompt. It never runs a model or a harness.
+// without a prompt. It never runs a model or a harness. On Windows there
+// is nothing to report: one line says harnesses are not supported there
+// and no harness check is listed (D112, D114).
 func Doctor(o Options) []Check {
+	if goos == "windows" {
+		return []Check{{Name: "harnesses", OK: true, Info: "harnesses are not supported on Windows: a2p2 installs, uninstalls and checks none there"}}
+	}
 	var out []Check
 	for _, name := range hookNames {
 		if _, err := o.lookPath(specs[name].cli); err != nil {

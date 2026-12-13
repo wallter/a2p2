@@ -141,7 +141,7 @@ func newCmd(ctx context.Context, name string) *cmd {
 	switch name {
 	case "net":
 		personHelp = "no effect here. net on and net off require a terminal. net check needs none."
-	case "join", "confirm", "room", "relay":
+	case "join", "confirm", "room":
 		personHelp = "no effect here. Decisions still require a terminal."
 	}
 	c.person = c.fs.Bool("person", false, personHelp)
@@ -348,8 +348,6 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		return ack(c, args)
 	case "ui":
 		return uiCmd(c, args)
-	case "relay":
-		return relayCmd(c, args)
 	case "allow":
 		return allowCmd(c, args)
 	}

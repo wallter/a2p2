@@ -68,11 +68,11 @@ func TestJoinOverTLSBetweenTwoMachines(t *testing.T) {
 		t.Fatal(err)
 	}
 	j := node.NewJoiner(b, NewJoinClient(idb), node.JoinerOpts{Name: "bee", Sleep: noSleep})
-	p, err := j.JoinPreview(bg, inv.Token, false)
+	p, err := j.JoinPreview(bg, inv.Token)
 	if err != nil || p.Room != room || p.Admin != ida.NodeID() || p.Role != node.RoleAdmin || !p.History {
 		t.Fatalf("preview: %+v %v", p, err)
 	}
-	if o, err := j.JoinAccept(bg, inv.Token, p.ID, 0, false); err != nil || o.State != node.JoinStateAccepted {
+	if o, err := j.JoinAccept(bg, inv.Token, p.ID, 0); err != nil || o.State != node.JoinStateAccepted {
 		t.Fatalf("accept: %+v %v", o, err)
 	}
 	qs, err := a.Requests(bg)
@@ -114,7 +114,7 @@ func TestJoinOverTLSToTheWrongKeySendsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	j := node.NewJoiner(b, NewJoinClient(idb), node.JoinerOpts{Name: "bee", Sleep: noSleep})
-	if _, err := j.JoinPreview(bg, inv.Token, false); !errors.Is(err, node.ErrWrongKey) {
+	if _, err := j.JoinPreview(bg, inv.Token); !errors.Is(err, node.ErrWrongKey) {
 		t.Fatalf("got %v, want wrong_key", err)
 	}
 	if h.bodies.Load() != 0 || h.calls.Load() != 0 {

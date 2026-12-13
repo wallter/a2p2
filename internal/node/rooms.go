@@ -117,15 +117,6 @@ type Rooms struct {
 	// from ever waiting for mu (K4; the lock order is in store.Store).
 	smu    sync.Mutex
 	states map[string]members.State
-	// current, under smu, is the set of node ids that are a member of
-	// some held room in states, this machine's own excluded: what
-	// IsCurrentMember answers, rebuilt wherever states changes.
-	current map[string]bool
-	// kmu guards keys, every composite key a held room's kept entries
-	// carry and this machine's own (KeyOf). A leaf: taken under mu, or
-	// alone, and nothing is waited for while it is held.
-	kmu  sync.Mutex
-	keys core.KeySet
 	// pubs, under smu, is per room a count raised when a commit that may
 	// change the room's membership begins and again once its state is
 	// published (odd: in between), so that a reader that pairs the

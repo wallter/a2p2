@@ -8,7 +8,7 @@ implementation. The design cites these sections as "PROTOCOL n".
 - [Conventions](protocol/00-conventions.md), [record header](protocol/01-record-header.md), and [receiving a record](protocol/02-receiving-a-record.md)
 - [Log entry](protocol/03-log-entry.md), [pull](protocol/04a-format.md), and [join](protocol/05-join.md)
 - [MCP tools](protocol/06a-golden-file.md), [local API and CLI](protocol/07-local-api-and-cli.md), [schema](protocol/08-schema.md), and [golden vectors](protocol/09-golden-vectors.md)
-- [Attachments](protocol/10a-transfer.md) and [the inspectable link](protocol/11-the-inspectable-link.md)
+- [Attachments](protocol/10a-transfer.md)
 
 ## Sections
 
@@ -33,4 +33,3 @@ covers and which packages it is about.
 | 10a. Attachments: transfer | [10a-transfer.md](protocol/10a-transfer.md) | The header commitment, the manifest, the file route, wants in the pull response, and upload and carry | internal/core, internal/peer, internal/node |
 | 10b. Attachments: tools | [10b-tools.md](protocol/10b-tools.md) | The local API and CLI and the MCP tools for files | internal/localapi, cmd/a2p2, internal/mcpshim |
 | 10c. Attachments: storage | [10c-storage.md](protocol/10c-storage.md) | Where bytes live, names and schema, threats, tests and the implementation's properties | internal/store, internal/node |
-| 11. The inspectable link | [11-the-inspectable-link.md](protocol/11-the-inspectable-link.md) | The HTTPS path: signed requests and responses, routes, limits and status codes | internal/peer, internal/node |

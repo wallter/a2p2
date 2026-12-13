@@ -25,11 +25,9 @@ func LoadAddrBook(ctx context.Context, st *store.Store) (*AddrBook, error) {
 			e = &bookEntry{}
 			b.m[a.Node] = e
 		}
-		if core.IsLinkURL(a.Addr) {
-			// Stored as given by a person; held until SeedBook gives it again.
-			if len(e.links) < MaxGivenLinks+MaxHeldLinks && core.ValidLinkURL(a.Addr) {
-				e.links = append(e.links, linkAddr{url: a.Addr, seen: a.Seen})
-			}
+		if !core.ValidAddr(a.Addr) {
+			// Not an address any more (an older version stored link URLs
+			// here); nothing reads them.
 			continue
 		}
 		e.addrs = append(e.addrs, a)
@@ -113,16 +111,11 @@ func (b *AddrBook) Listed(node string, addrs []string, seen time.Time) {
 	b.add(node, remoteAddrs(addrs), store.AddrPeer, seen, false, false)
 }
 
-// remoteAddrs keeps the addresses RemoteAddrOK accepts, and the link URLs
-// that parse (held, never dialled, by add).
+// remoteAddrs keeps the addresses RemoteAddrOK accepts.
 func remoteAddrs(addrs []string) []string {
 	var out []string
 	for _, a := range addrs {
-		if core.IsLinkURL(a) {
-			if core.ValidLinkURL(a) {
-				out = append(out, a)
-			}
-		} else if RemoteAddrOK(a) {
+		if RemoteAddrOK(a) {
 			out = append(out, a)
 		}
 	}
@@ -171,8 +164,6 @@ func (b *AddrBook) Held(node string) []HeldAddr {
 	for _, a := range e.addrs {
 		if _, why := b.rule(node, a.Addr); why != "" {
 			out = append(out, HeldAddr{Addr: a.Addr, Why: why})
-		} else if b.proxySkips(node, a.Addr) {
-			out = append(out, HeldAddr{Addr: a.Addr, Why: ProxySkipText})
 		}
 	}
 	return out
@@ -181,8 +172,7 @@ func (b *AddrBook) Held(node string) []HeldAddr {
 // add puts addrs for node from source; given marks them as this
 // machine's person's. empty: an empty addrs still replaces node's own.
 func (b *AddrBook) add(node string, addrs []string, source string, seen time.Time, given, empty bool) {
-	addrs, links := core.SplitAddrs(addrs)
-	if len(addrs) == 0 && len(links) == 0 && !empty {
+	if len(addrs) == 0 && !empty {
 		return
 	}
 	b.mu.Lock()
@@ -193,21 +183,6 @@ func (b *AddrBook) add(node string, addrs []string, source string, seen time.Tim
 		}
 		e = &bookEntry{}
 		b.m[node] = e
-	}
-	// Both kinds change under this one lock, from one advertisement, so no
-	// reader and no later request sees pinned addresses of one list and
-	// link URLs of another, and one snapshot is stored.
-	persist := e.setLinks(links, source, seen, given, empty)
-	if len(addrs) == 0 && !empty {
-		rows := e.rows(node)
-		if seen.After(e.seen) {
-			e.seen = seen
-		}
-		b.mu.Unlock()
-		if persist {
-			b.save(node, rows)
-		}
-		return
 	}
 	if given && e.given == nil {
 		e.given = map[string]bool{}
@@ -256,7 +231,7 @@ func (b *AddrBook) add(node string, addrs []string, source string, seen time.Tim
 	if seen.After(e.seen) {
 		e.seen = seen
 	}
-	changed := persist || !slices.EqualFunc(before, e.addrs, func(x, y store.PeerAddr) bool {
+	changed := !slices.EqualFunc(before, e.addrs, func(x, y store.PeerAddr) bool {
 		return x.Addr == y.Addr && x.Source == y.Source
 	})
 	rows := e.rows(node)

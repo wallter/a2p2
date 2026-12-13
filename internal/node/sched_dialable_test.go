@@ -24,9 +24,8 @@ func requested(log []sent, from string) map[string]bool {
 
 // The anchors of a machine that holds an address for one member only pull
 // that member, and not the two that connect out only, though both answer.
-// A member that gains a pinned address, and one that gains a link URL a
-// person gave, are taken from the next pick. With no address held for any
-// member the choice is as it was.
+// A member that gains a pinned address is taken from the next pick. With
+// no address held for any member the choice is as it was.
 //
 // Requirements: N2, D2
 func TestTheRotatingAnchorSkipsMembersWithNoAddressAndTakesOneThatGainsOne(t *testing.T) {
@@ -49,28 +48,6 @@ func TestTheRotatingAnchorSkipsMembersWithNoAddressAndTakesOneThatGainsOne(t *te
 		got = requested(net.sent(), a.id)
 		if !got[c.id] || got[d.id] {
 			t.Fatalf("after c gained an address, a asked %v", got)
-		}
-		// d gains a link URL a person gave.
-		if rej := a.x.book.SetLinkPeers(map[string]string{d.id: linkA}); len(rej) != 0 {
-			t.Fatalf("link refused: %v", rej)
-		}
-		net.run(t, 10*time.Minute)
-		if got = requested(net.sent(), a.id); !got[d.id] {
-			t.Fatalf("after d gained a link URL, a asked %v", got)
-		}
-	})
-	// A link URL another member only listed is not a way to dial.
-	synctest.Test(t, func(t *testing.T) {
-		net := newRecNet()
-		a, b, c := newSNode(t, "a", net), newSNode(t, "b", net), newSNode(t, "c", net)
-		sgroup(t, a, b, c)
-		a.x.book = NewAddrBook()
-		a.x.book.Learn(b.id, []string{"b.test:7443"}, net.clock.Now())
-		a.x.book.Listed(c.id, []string{linkA}, net.clock.Now())
-		schedule(t, net, a)
-		net.run(t, 10*time.Minute)
-		if got := requested(net.sent(), a.id); got[c.id] {
-			t.Fatalf("a asked c on a link only another member listed: %v", got)
 		}
 	})
 	// No address for anyone: nothing is left out.

@@ -38,6 +38,20 @@ func ask(prompt string) string {
 	return strings.TrimSpace(line)
 }
 
+// personAtTerminal refuses a person-only act (command) in an agent's
+// shell or away from a terminal: the guards of confirm and ui, without
+// the --person way around them.
+func personAtTerminal(command string) error {
+	if _, env := agentShell(); env != "" {
+		return fmt.Errorf("a2p2 %s is for the person at this machine, and this shell belongs to an agent (%s is set). "+
+			"Run it in your own terminal", command, env)
+	}
+	if !terminal() {
+		return fmt.Errorf("%w: a2p2 %s is for the person at this machine, so it needs a terminal", errNoTerminal, command)
+	}
+	return nil
+}
+
 // askYes is ask for a yes/no decision: y or yes in any case is yes, and
 // anything else is no. When no answer came, because input ended, it says
 // so and that nothing changed.

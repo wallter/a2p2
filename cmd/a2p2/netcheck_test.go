@@ -145,7 +145,7 @@ func TestPersonHelpKeepsTerminalRule(t *testing.T) {
 			t.Errorf("net %v: %s", args, got)
 		}
 	}
-	for _, name := range []string{"join", "confirm", "room", "relay"} {
+	for _, name := range []string{"join", "confirm", "room"} {
 		if got := newCmd(t.Context(), name).fs.Lookup("person").Usage; !strings.Contains(got, "still require a terminal") {
 			t.Errorf("%s: %s", name, got)
 		}

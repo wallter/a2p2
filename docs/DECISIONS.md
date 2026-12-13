@@ -93,8 +93,8 @@ archive.
 | D77 | Agents record when they were last active; the hook sends its session's name | 2026-12-07 | current | [archive](DECISIONS-ARCHIVE.md#d77) |
 | D78 | The join proves the invite secret instead of sending it; the joiner's key is kept with its invite | 2026-12-07 | current | [here](#d78) |
 | D79 | A budget of failed handshakes per source; the binding extension's OID stays fixed | 2026-12-07 | current | [archive](DECISIONS-ARCHIVE.md#d79) |
-| D80 | Peer dials can go through an HTTP proxy that a person names | 2026-12-07 | current | [archive](DECISIONS-ARCHIVE.md#d80) |
-| D81 | An inspectable link: HTTPS that an intermediary can read, every message signed by machine keys | 2026-12-07 | current | [here](#d81) |
+| D80 | Peer dials can go through an HTTP proxy that a person names | 2026-12-07 | superseded by D114 | [archive](DECISIONS-ARCHIVE.md#d80) |
+| D81 | An inspectable link: HTTPS that an intermediary can read, every message signed by machine keys | 2026-12-07 | superseded by D114 | [archive](DECISIONS-ARCHIVE.md#d81) |
 | D82 | The release run is sized to the machine and tests the hub deployment | 2026-12-07 | current | [archive](DECISIONS-ARCHIVE.md#d82) |
 | D83 | Short invite codes for people: a 6-character code resolved at a machine the joiner already pins | 2026-12-07 | superseded by D103 | [archive](DECISIONS-ARCHIVE.md#d83) |
 | D84 | Releases publish third-party notices and an SBOM | 2026-12-07 | current | [archive](DECISIONS-ARCHIVE.md#d84) |
@@ -108,7 +108,7 @@ archive.
 | D92 | Codex tool approvals and the `listen` config key removed | 2026-12-08 | current | [here](#d92) |
 | D93 | Decisions are archived behind an index | 2026-12-08 | current | [here](#d93) |
 | D94 | The personal Slack bridge: a nested module with two dependencies | 2026-12-08 | superseded by D112 | [archive](DECISIONS-ARCHIVE.md#d94) |
-| D95 | Relay labels: the person's answers relayed by a bridge, marked from a reservation | 2026-12-08 | current | [here](#d95) |
+| D95 | Relay labels: the person's answers relayed by a bridge, marked from a reservation | 2026-12-08 | superseded by D114 | [archive](DECISIONS-ARCHIVE.md#d95) |
 | D96 | A send names machines that have gone quiet, and listings leave out finished agents | 2026-12-12 | current | [here](#d96) |
 | D97 | A download is the machine's and outlives the fetch that asked for it | 2026-12-12 | current | [here](#d97) |
 | D98 | A person allows a setup in advance: two computers are connected with nobody present | 2026-12-12 | current | [here](#d98) |
@@ -127,6 +127,7 @@ archive.
 | D111 | The local API carries only what its programs read | 2026-12-12 | current | [here](#d111) |
 | D112 | The chat bridge, the team launcher, the end-of-turn hook and the Windows harness hooks removed | 2026-12-13 | current | [here](#d112) |
 | D113 | An invite makes a member; a lost admin is left behind with a new room | 2026-12-13 | current | [here](#d113) |
+| D114 | The inspectable link, the peer-dial proxy and the relay labels removed | 2026-12-13 | current | [here](#d114) |
 
 Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
 
@@ -932,123 +933,6 @@ during an invite's 30 minutes holds its secret.
 common practice, or a restart during a pending invite turns out rare
 enough that memory-only storage costs nothing.
 
-<a id="d81"></a>
-
-## D81. An inspectable link: HTTPS that an intermediary can read, every message signed by machine keys (2026-12-07)
-
-Some networks inspect all TLS and re-sign it with their own certificate
-authority, so pinned connections to anything outside fail (`intercepted`);
-some hosting platforms terminate TLS at their ingress, so a member hosted
-there sees only plain HTTP. Neither can carry pinned mutual TLS, and a2p2
-must not hide its traffic from a network's own controls: no obfuscation
-and no opaque tunnel inside inspected TLS.
-
-**Decision.** A member can serve, and another can use, an HTTPS path that
-the intermediary can read (PROTOCOL 11). Bodies are the same JSON as on
-the pinned routes. Each request and each response is signed with the
-sender's composite machine key, bound to the receiving machine, the
-request (for a response), a time, a nonce, the server's run and the
-bytes carried. An intermediary can read, keep, delay and drop traffic; it
-cannot forge or replay a message, move a requester's clock, open an
-invite it saw (D78), or make a machine dial a URL nobody named.
-
-- **Opt-in on both sides.** A client uses the link only after a
-  person's networking decision says `link` (`a2p2 net on
-  --outbound-only --link [--link-only]`), whose prompt says the network's
-  operator will be able to read room text, and only to URLs a person gave
-  (an accepted invite, after the join prompt names the URL, or
-  `link_peers`). A URL another member advertises is shown, never dialled.
-  A server serves it only with `link_listen` set, on loopback unless
-  `link_listen_public` is true.
-- **Pinned first.** Without `--link-only`, a peer falls back to the
-  link only while every one of its pinned addresses, verified or not,
-  has failed at the transport (one rule for pulls, files, joins and
-  restart; authenticated refusals and skipped dials do not count). In
-  fallback every pinned address is probed again every 15 minutes and the
-  peer returns on the first success. A `network` alert lasts the whole
-  fallback, and `status` shows each peer's transport and, separately,
-  whether it is reachable, with an alert when it is not, in every mode.
-- **Nothing before verification, on either side.** The server verifies
-  the signature before it reads any body byte, stores anything or
-  touches the database, and signs nothing for a request it has not
-  verified except a `hello` answer; the client verifies a response's
-  signature before it reads the body. Behind an ingress there is no
-  source address to limit by, so the limits of D79 become connection
-  and header admission, an early-failure budget, a budget per claimed
-  current member, a stranger-verification budget early failures cannot
-  spend, a global verification budget and a failure budget, then body
-  slots for verified requests (PROTOCOL 11.6).
-- **Replay.** Requests name the server's run, 128 random bits drawn at
-  start; a request from before a restart is refused whatever its time.
-  Within a run, a nonce is claimed atomically after verification, on a
-  clock that never goes back, with a 120 s window. Every retry is a new
-  attempt with a new nonce; a response is taken only for its live
-  attempt.
-- **Unsigned answers** are never data or refusals: a skew, stale-run or
-  unknown-key hint allows one recovery per call; everything else,
-  including a 413, is a transport failure. Content coding is identity
-  only and every limit is enforced while reading.
-- **Clock.** A requester learns a server's clock only from a signed
-  answer to its live `hello`, per URL, with a round trip of at most 10 s,
-  at the midpoint.
-- **Files** cross in chunks of at most 1 MiB, each hashed in the signed
-  auth with its range, so a chunk changed on the way is refused alone and
-  the holder is not blamed.
-- **Waiting pulls** hold 25 s at first over the link and adapt, per URL
-  and for an hour at a time, to an intermediary that cuts idle requests.
-- **One boundary per machine.** Signatures bind the server's node id
-  and run, not its URL: URLs reaching the same listener are one
-  boundary; two boundaries need two machines.
-
-**Where it is specified.** The link URL grammar and its place in invite
-tokens are in PROTOCOL 5.1 and are in force. The envelope, the signed
-request and response, the admission limits and the routes are PROTOCOL 11,
-committed with the link server (unit L3); the client (unit L4) follows
-it.
-
-**Cost, and why no session.** A v3 composite signature is 4,723 bytes
-(6,300 Base64) and costs about 0.96 ms to make and 0.74 ms to check
-(D75). A round trip carries about 13.5 KB of authentication and costs
-each side about 1.7 ms at those numbers. Measured with
-`BenchmarkILinkRequest` (an arm64 laptop, under load, 300 requests three
-times): verifying a request 0.51 ms, signing its answer 0.54 ms, reading
-the envelope's head and AUTH 0.05 ms, and a whole pull through the
-server, `same` answered, 1.2 ms. An idle waiting pull is 14,117 bytes on
-the wire, request and answer with their HTTP headers (6,962 and 6,883
-bytes of envelope): per room every 25 s, 0.56 KB/s, about 49 MB a day; a peer at the requester budget's
-15 requests a second costs a server about 25 ms of CPU a second (18 ms measured). A
-session with MAC keys would need a key exchange the intermediary cannot
-read, a new cryptographic construction inside inspected traffic, to save
-those bytes; not worth it at this scale, and every message on the link
-stays self-authenticating for anyone who reads it.
-
-**New.** Routes `/l/v3/hello`, `/l/v3/pull`, `/l/v3/join`, `/l/v3/file`
-with the envelope and auth of PROTOCOL 11 (protocol messages); signing
-domains `a2p2 link request v3` and `a2p2 link response v3`; config keys
-`link_listen`, `link_listen_public`, `link_advertise`, `link_peers`; CLI
-flags `--link` and `--link-only` on `net on` and `--link` on `net check
---invite`; decision role words `link` and `link_only`; link URLs as a
-kind of address in invites and `addrs`. No table: the run, the nonce
-caches and the buckets are in memory, and the per-peer choice is derived
-from `peer_addrs`. D11 gains a case: connections to link URLs a person
-gave, through the proxy of D80 if one applies.
-
-**Does not do.** Hide anything from the intermediary: it reads room
-text, membership, keys and addresses, and a person is told so. Protect
-against an intermediary that drops traffic. Limit by source behind an
-ingress: a flood that claims a member's node id can delay that member,
-so the link gives no availability guarantee against anyone who can
-reach its URL (an ingress admission policy can narrow that). Adapt to an
-ingress whose size limits are below the protocol's: the recipe sets
-them and `net check` reports one that cuts (`ingress_limit`).
-Choose the outer TLS: the client uses the system's roots and its TLS
-offers only AES-256-GCM in TLS 1.3 (D75 point 5).
-
-**Revisit if** a hosted member serves more than about 50 idle
-laptop-rooms (about 28 KB/s of authentication), link authentication
-exceeds 10 % of a core in a measurement, or an intermediary is seen that
-rewrites JSON bodies.
-
 <a id="d87"></a>
 
 ## D87. A record-stream fork is an alert; a failed start-up removal is queued; foreign files are sized (2026-12-08)
@@ -1329,7 +1213,7 @@ the code had to read all of it. Entries D1 to D86 now sit in
 [DECISIONS-ARCHIVE.md](DECISIONS-ARCHIVE.md), verbatim, each under an `dN`
 anchor. This file keeps an index with one line for every id (title, date,
 status, link) and the full text of the entries that still shape the code (D3,
-D4, D8, D27, D70, D74, D75, D76, D78, D81, D87). Every id keeps resolving:
+D4, D8, D27, D70, D74, D75, D76, D78, D87). Every id keeps resolving:
 text that cites "D41" finds its line in the index.
 
 The rule for later entries is unchanged: append at the end, and supersede by
@@ -1340,63 +1224,6 @@ No dependency, protocol message, tool, command, table or config key.
 
 **Revisit if** the archive grows past what one file can hold, or if a
 reader needs the index to carry a one-line reason for each decision.
-
-<a id="d95"></a>
-
-## D95. Relay labels: the person's answers relayed by a bridge, marked from a reservation (2026-12-08)
-
-The personal Slack bridge (D94) relays the person's answer to an
-`ask_human` question from a Slack button. The asking agent must be able
-to tell that answer from any agent's message, and an agent must not be
-able to produce the same mark (BRIDGES 3.5 and D1 a; C3). Text cannot
-carry it, and posting as `human` would hide that the answer came through
-Slack. This is needed now because the bridge refuses to start without
-it, and the bridge is the answer to the most asked-for integration.
-
-- **A CLI command, `a2p2 relay add|remove LABEL` and `a2p2 relay
-  list`.** Adding and removing are the person's acts, like `confirm`:
-  refused in an agent's shell and away from a terminal, with no
-  `--person` way round; adding asks for `yes`. The daemon log records
-  both. Listing needs neither. Three local API calls back it,
-  `relay_add`, `relay_remove` and `relays`, which no MCP tool reaches.
-- **Two tables in migration step 20:** `relays` (label, added) and
-  `relay_marks` (room, record, label), the records written as the relay.
-  Local only; nothing about them is sent to other machines, so no
-  protocol message and no wire change.
-- **Register.** A reserved label, in any case, is refused to every
-  harness but `relay`; harness `relay` is refused for a label not
-  reserved. `a2p2 mcp` refuses the harness name `relay` as it refuses
-  `human`; the CLI never uses it. A label any agent registered with
-  another harness, in any case, cannot be reserved: an MCP session keeps
-  its agent id, so it would write as the relay once the relay registered.
-  A send under a reserved label from an agent not registered as `relay`
-  is refused as well.
-- **The mark is a fact of publication.** The transaction that stores a
-  record this machine writes decides whether it is the relay's: its
-  label reserved and its agent registered with harness `relay` then; it
-  stores that in `relay_marks`. Registering re-checks the reservation in
-  the transaction that writes the agent's row. An entry whose text shown
-  is such a record, by the full key, carries `relayed_by` in the local
-  API, `person: "yours, relayed by <label>"` for agents and
-  `[this machine's person, relayed by <label>]` in the CLI. A
-  replacement is judged by its own writer. `relay remove` ends the mark
-  for what is written after it; answers relayed before keep theirs.
-  Deciding it when shown, from the current reservation, was rejected in
-  review: a write racing a reservation, or a session older than it,
-  could gain the mark. `status.features` gains `relay_label`, which the
-  bridge checks.
-- **What it is not.** The bar to forge it is the same as for `human`: a
-  program of the same user speaking raw local API calls. The mark is the
-  person's answer relayed: information, never approval. A relay cannot
-  decide a request, and the `ask-the-person` recipe says so.
-
-Rejected: (b) the bridge posting as `human`, which an agent cannot tell
-from a terminal answer, and (c) an ordinary label, whose answers count
-only as hints (BRIDGES 3.5).
-
-**Revisit if** a scoped local credential lands (BRIDGES 4.7), which could
-bind the relay to the bridge's credential instead of the harness name,
-or if a question's alert should close on a relayed answer.
 
 <a id="d96"></a>
 
@@ -1546,8 +1373,8 @@ before it was built, and its nine changes are part of these rules:
    nothing more than that either, and drops the room if the signed log
    gives it more than the preview said.
 4. **Who gives it.** A person at a terminal, not in an agent's shell, and
-   with no `--person` way round, as `relay add` (D95). A refused agent is
-   told that a person must allow it, not the command. A second permission
+   with no `--person` way round. A refused agent is told that a person
+   must allow it, not the command. A second permission
    for a room, or from the same admin, replaces the first.
 5. **The record.** Given, ends, invites made, computers let in with their
    full ids, the port, refusals, the label of the agent that used it. It is
@@ -2087,7 +1914,8 @@ formats and its local API do not change.
   recipe, `make bridges` and its place in `make check`, and the bridges
   licence check (`MODULE=bridges` in `scripts/licences.sh`, which served
   it alone). The relay label (D95) and `client_ref` (D90) stay: they are
-  the daemon's, for any program, and `a2p2 relay` remains.
+  the daemon's, for any program, and `a2p2 relay` remains. (The relay
+  label was removed later, by D114; `client_ref` stays.)
 - **The team launcher** (D40, D69): `scripts/team`, `make team-test` and
   its place in `make check`, and its sections of the README, the harness
   notes, SECURITY and the testing docs.
@@ -2098,16 +1926,23 @@ formats and its local API do not change.
   it; the hook command still answers `--event Stop` for such a hook
   until it is removed.
 - **Installing harness hooks on Windows**: `internal/harness/windows.go`
-  and its tests, with the plain-word path rule they kept. `a2p2 install`
-  on Windows now says plainly it is not supported there; a2p2 itself
-  still builds, runs and uninstalls there (D47), and uninstall still
-  finds a Hermes home an earlier version wrote.
+  and its tests, with the plain-word path rule they kept. Harnesses are
+  not supported on Windows: `a2p2 install`, `a2p2 uninstall` and
+  `a2p2 doctor` each say so in one line, before anything runs; a2p2
+  itself still builds, runs and uninstalls there (D47). (Updated
+  2026-12-13, with D114: no harness was ever installed by a2p2 on
+  Windows, so the Windows branches that remained go too — `hermesDir`'s
+  `%LOCALAPPDATA%` home, `Options.OS` and its `targetOS`, and
+  `checkBinary`'s skip of the mode walk — and uninstall no longer
+  reaches a home an earlier version wrote.)
 
 No protocol message, MCP tool, `a2p2` command, config key or table goes;
 one CLI flag, one harness option, one nested module and one script
 directory do.
 
 Tests: `TestInstallIsNotSupportedOnWindows`,
+`TestUninstallIsNotSupportedOnWindows` and
+`TestDoctorIsNotSupportedOnWindows` (all three say the one line),
 `TestExistingSurvivesIdempotentInstallAndUninstall`, and
 `TestOwnershipIsExact` (an uninstall still removes a `Stop` hook an
 earlier version wrote, and keeps a foreign command beside it).
@@ -2152,3 +1987,49 @@ tests the new one.
 
 **Revisit if** rooms need to outlive their admins in place, which would
 need a second, signed authority rather than a weaker vote.
+
+<a id="d114"></a>
+
+## D114. The inspectable link, the peer-dial proxy and the relay labels removed (2026-12-13)
+
+Supersedes D81 (the inspectable link), D80 (the HTTP proxy for peer
+dials) and D95 (relay labels). Three features nobody uses go, by the
+owner's decision of 2026-12-13: there are two users of a2p2, neither
+uses these, there is no compatibility to keep (old invites, configs and
+tokens that name a link URL or a proxy are refused or ignored), and
+every line removed is one less to keep. The wire version does not
+change; a machine that still sends a link URL or reads a relay mark is
+an old version and is not supported.
+
+- **The inspectable link** (D81): the `/l/v3` link server and client
+  (`internal/peer` link code kept only where it is the pinned-mTLS
+  "peer link", D75), the link URLs in invites, tokens and `advertise`,
+  `link_listen`/`link_peers`/`link_advertise` config, the `--link`
+  flags, the transport chooser and its alerts, and the `ILink` fuzz
+  targets. With the chooser goes the alert that a peer has had no
+  verified success for `UnreachableAfter`, and status's "not answering"
+  from a failed attempt: status now says "not answering since" only of
+  a machine not heard from for `node.QuietAfter` (an hour), and `a2p2
+  net check` tries any member now. PROTOCOL section 11 and design page 11c are gone; the
+  dial-back "saw" and the no-port-mapping rule stay (design 11a, 11b).
+- **The HTTP proxy for peer dials** (D80): `peer.ProxyDialer`,
+  `--proxy`, the proxy config keys, the credentials file and the
+  decision that named a proxy. The detection of an inspecting TLS
+  proxy (`intercepted`) stays: it is a fact about the network, not a
+  way to reach through it.
+- **The relay labels** (D95): `a2p2 relay`, the `relay_add`,
+  `relay_remove` and `relays` local API calls, `Surface.AddRelay` and
+  its marks, the harness name `relay`, and the `relayed_by` field. The
+  `relays` and `relay_marks` tables stay in the baseline schema (a
+  shipped table is never dropped); a2p2 no longer reads or writes
+  them, and the schema version stays 25.
+
+`client_ref` (D90) and the transport's own retry rules are unchanged.
+The TLS-inspecting-proxy detection and the network alerts that remain
+are untouched.
+
+**Cost.** A machine whose network passes only inspected HTTPS has no
+supported way in; the owner's two networks do not.
+
+**Revisit if** a2p2 is used on a network that inspects all TLS, or a
+person needs to answer from elsewhere marked as their own.

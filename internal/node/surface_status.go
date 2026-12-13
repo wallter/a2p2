@@ -36,14 +36,6 @@ type PeerView struct {
 	// from yet (LastHeard zero); zero otherwise. Status says it joined
 	// instead of saying it is not answering (D109).
 	Joined time.Time
-	// Links are its link URLs a person gave (link_peers, an accepted
-	// invite); Offered those it or another member listed, held and never
-	// dialled until a person adds one to link_peers (D81).
-	Links   []string
-	Offered []string
-	// Transport is its transport and reachability; nil when this run
-	// keeps none.
-	Transport *PeerTransport
 	// WaitsConfirm is true when this machine's person has a join from it
 	// waiting (a2p2 confirm): it wants to be admitted or to rejoin.
 	WaitsConfirm bool
@@ -69,8 +61,6 @@ type StatusView struct {
 	Network Network
 	Decided Network
 	Fault   string
-	// ProxyAuth: this run's proxy has credentials (never shown).
-	ProxyAuth bool
 	// Writers is, per room id, the agents of current members seen writing
 	// messages there, newest first: whom an agent can address.
 	Writers map[string][]WriterView
@@ -185,7 +175,7 @@ func (s *Surface) Status(ctx context.Context) (StatusView, error) {
 		return StatusView{}, err
 	}
 	return StatusView{Allowances: allowances, RecordForks: forks, Node: s.m.ID, Name: s.name, Human: ids.agent(HumanLabel, s.m.ID), Shared: ids.shared, Local: s.local, Rooms: rooms, Agents: agents,
-		Peers: peers, Waiting: waiting, Network: s.net, Decided: decided, Fault: s.fault(), ProxyAuth: s.proxyAuth, Writers: writers,
+		Peers: peers, Waiting: waiting, Network: s.net, Decided: decided, Fault: s.fault(), Writers: writers,
 		Levels: levels, Reach: s.ReachNow(), Files: files, RoomFiles: roomFiles,
 		Quarantined: s.r.Quarantined()}, nil
 }
@@ -278,11 +268,6 @@ func (s *Surface) peers(ctx context.Context, rooms []RoomInfo) ([]PeerView, erro
 					}
 					if s.book != nil {
 						p.Addrs, p.Held = s.book.Addrs(m.Node), s.book.Held(m.Node)
-						p.Links, p.Offered = s.book.LinkURLs(m.Node), s.book.OfferedLinks(m.Node)
-					}
-					if s.transports != nil && s.net.State != NetworkOff {
-						t := s.transports.Status(m.Node)
-						p.Transport = &t
 					}
 					byNode[m.Node] = p
 					order = append(order, m.Node)
@@ -317,7 +302,6 @@ func (s *Surface) Alerts(ctx context.Context, wait time.Duration) ([]Alert, erro
 					as = append(as, Alert{Kind: AlertRemoved, Room: r.ID, Text: "room " + Isolate(EscapeDisplay(r.Label)) + ": " + MaybeRemovedText})
 				}
 			}
-			as = append(as, s.transportAlerts(rs)...)
 		} else {
 			return nil, err
 		}
@@ -328,11 +312,6 @@ func (s *Surface) Alerts(ctx context.Context, wait time.Duration) ([]Alert, erro
 		as = append(as, allowanceAlerts(vs)...)
 		if f := s.fault(); f != "" && s.net.State == NetworkOn {
 			as = append(as, Alert{Kind: AlertNetwork, Text: "networking is on, " + f})
-		}
-		if a, ok, err := s.decisionAlert(ctx); err != nil {
-			return nil, err
-		} else if ok {
-			as = append(as, a)
 		}
 		qs, err := s.Questions(ctx)
 		if err != nil {

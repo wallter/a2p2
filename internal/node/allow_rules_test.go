@@ -204,24 +204,22 @@ func TestAllowNetworkOnceAsShownAndOnlyFromWhatWasShown(t *testing.T) {
 
 func TestAllowJoinOnlyFromTheNamedAdmin(t *testing.T) {
 	for _, tc := range []struct {
-		name  string
-		edit  func(*store.AllowanceFacts, *Preview)
-		links int
-		want  string
+		name string
+		edit func(*store.AllowanceFacts, *Preview)
+		want string
 	}{
-		{"covered", func(*store.AllowanceFacts, *Preview) {}, 0, ""},
-		{"another admin", func(_ *store.AllowanceFacts, p *Preview) { p.Admin = ruleThird }, 0, whyAdmin + ruleThird},
-		{"the admin role", func(_ *store.AllowanceFacts, p *Preview) { p.Role = RoleAdmin }, 0, whyInviteTerms},
-		{"history", func(_ *store.AllowanceFacts, p *Preview) { p.History = true }, 0, whyInviteTerms},
-		{"a room held already", func(_ *store.AllowanceFacts, p *Preview) { p.Member = true }, 0, whyRejoin},
-		{"a link URL", func(*store.AllowanceFacts, *Preview) {}, 1, whyLink},
-		{"another join in progress", func(f *store.AllowanceFacts, _ *Preview) { f.Joining = true }, 0, whyJoining},
-		{"a permission for a room", func(f *store.AllowanceFacts, _ *Preview) { f.Allowance.Kind = store.AllowRoom }, 0, whyKind},
+		{"covered", func(*store.AllowanceFacts, *Preview) {}, ""},
+		{"another admin", func(_ *store.AllowanceFacts, p *Preview) { p.Admin = ruleThird }, whyAdmin + ruleThird},
+		{"the admin role", func(_ *store.AllowanceFacts, p *Preview) { p.Role = RoleAdmin }, whyInviteTerms},
+		{"history", func(_ *store.AllowanceFacts, p *Preview) { p.History = true }, whyInviteTerms},
+		{"a room held already", func(_ *store.AllowanceFacts, p *Preview) { p.Member = true }, whyRejoin},
+		{"another join in progress", func(f *store.AllowanceFacts, _ *Preview) { f.Joining = true }, whyJoining},
+		{"a permission for a room", func(f *store.AllowanceFacts, _ *Preview) { f.Allowance.Kind = store.AllowRoom }, whyKind},
 	} {
 		f := store.AllowanceFacts{Allowance: ruleAllowance(store.AllowJoin), Now: ruleNow}
 		p := Preview{Admin: ruleOther, Role: RoleMember}
 		tc.edit(&f, &p)
-		if got := whyNot(t, mayJoin(f, p, tc.links)); got != tc.want {
+		if got := whyNot(t, mayJoin(f, p)); got != tc.want {
 			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
 		}
 	}

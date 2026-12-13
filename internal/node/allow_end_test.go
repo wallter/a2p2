@@ -27,7 +27,7 @@ func TestAllowWhatEndsThePermissionBeforeSigning(t *testing.T) {
 			}
 		}, store.EndedStopped},
 		{"a person turns networking off", func(a *allowSide, _ *time.Time) {
-			if _, err := a.s.SetNetwork(ctx, Network{State: NetworkOff}, ""); err != nil {
+			if _, err := a.s.SetNetwork(ctx, Network{State: NetworkOff}); err != nil {
 				a.t.Fatal(err)
 			}
 		}, store.EndedNetOff},

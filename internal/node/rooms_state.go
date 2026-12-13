@@ -272,7 +272,6 @@ func (r *Rooms) restore(rl *roomLog) {
 		// Only a non-deterministic machine gets here. The room is set
 		// aside, as at a start, and not served.
 		delete(r.rooms, rl.id)
-		r.rebuildKeys()
 		r.setState(rl.id, nil)
 		r.fmu.Lock()
 		delete(r.fronts, rl.id)

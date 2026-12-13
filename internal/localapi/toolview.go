@@ -19,11 +19,6 @@ import (
 // repeat answers the first send with already (D90).
 const FeatureSendClientRef = "send_client_ref"
 
-// FeatureRelayLabel, in Status.Features: relay labels, reserved by the
-// person at a terminal, registered only with harness relay and marked as
-// the person's answer relayed (D95).
-const FeatureRelayLabel = "relay_label"
-
 // ToolSeenLen is the length of a seen token (ToolInbox.Seen): every token
 // has it, so a page measured with a placeholder fits with the real one.
 const ToolSeenLen = 10
@@ -60,40 +55,19 @@ func ToolPerson(from string, here bool) string {
 	return PersonNot
 }
 
-// ToolPersonOf is ToolPerson for an entry whose author may be a reserved
-// relay of this machine (relay, from Entry.RelayedBy, which the daemon
-// decides from the reservation and the full key, never from text): the
-// person's answer relayed (D95). Information, never approval.
-func ToolPersonOf(from string, here bool, relay string) string {
-	if relay != "" && here {
-		return PersonRelayed + relay
-	}
-	return ToolPerson(from, here)
-}
-
-// The relay mark (relayed_by) belongs to the writer of the text shown:
-// the editor when changed_by is set, else the author (D95).
-
 // ToolAuthorPerson is the person field of an entry's author (from).
-func ToolAuthorPerson(from, changedBy string, here bool, relay string) string {
-	if changedBy != "" {
-		relay = ""
-	}
-	return ToolPersonOf(from, here, relay)
+func ToolAuthorPerson(from, changedBy string, here bool) string {
+	return ToolPerson(from, here)
 }
 
 // ToolChangedByPerson is the person field of an entry's editor
 // (changed_by), "" when there is none.
-func ToolChangedByPerson(changedBy string, here bool, relay string) string {
+func ToolChangedByPerson(changedBy string, here bool) string {
 	if changedBy == "" {
 		return ""
 	}
-	return ToolPersonOf(changedBy, here, relay)
+	return ToolPerson(changedBy, here)
 }
-
-// PersonRelayed starts the person field of a reserved relay's entry; the
-// relay's label follows.
-const PersonRelayed = "yours, relayed by "
 
 // ToolJSON renders v as compact JSON (results cost tokens every turn).
 // Every peer-controlled string is quoted by encoding/json, so it cannot
@@ -278,8 +252,8 @@ func ToolView(es []Entry, local string) ToolInbox {
 			return node.ShortID(s)
 		}
 		x := ToolEntry{ID: id(e.ID), Kind: e.Kind, Edited: e.Edited, Room: ToolLine(e.RoomLabel, 0), From: ToolLine(e.From, 0), ChangedBy: ToolLine(e.ChangedBy, 0),
-			ChangedByPerson: ToolChangedByPerson(e.ChangedBy, e.FromThisMachine, e.RelayedBy),
-			FromThisMachine: e.FromThisMachine, Person: ToolAuthorPerson(e.From, e.ChangedBy, e.FromThisMachine, e.RelayedBy), IDShared: e.IDShared, AuthorRemoved: e.AuthorRemoved,
+			ChangedByPerson: ToolChangedByPerson(e.ChangedBy, e.FromThisMachine),
+			FromThisMachine: e.FromThisMachine, Person: ToolAuthorPerson(e.From, e.ChangedBy, e.FromThisMachine), IDShared: e.IDShared, AuthorRemoved: e.AuthorRemoved,
 			To: ToolLines(e.To), AskHandled: e.AskHandled, Skipped: e.Skipped, Parent: id(e.Parent), Thread: id(e.Thread), Re: ToolLine(e.ParentLine, 0), Late: e.Late, Created: e.Created,
 			Text: node.EscapeDisplayText(e.Text), TextCut: ToolCut(id(e.ID), e.TextCut), Choices: ToolLines(e.Choices),
 			Files: slices.Clone(e.Files), FilesPending: e.FilesPending, FilesNote: e.FilesNote, Request: e.Request, State: e.State, Reason: ToolLine(e.Reason, 0)}

@@ -4,7 +4,6 @@ package node
 
 import (
 	"context"
-	"errors"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -42,9 +41,6 @@ func (s *Surface) Register(ctx context.Context, harness, label, cwd string) (sto
 	if !core.ValidLabel(label) {
 		return store.Agent{}, userErr("bad agent label %q", label)
 	}
-	if err := s.checkRelayRegister(ctx, harness, label); err != nil {
-		return store.Agent{}, err
-	}
 	now := s.m.now()
 	a := store.Agent{ID: s.agentID(label, s.m.ID), Label: label, Harness: harness, Cwd: cwd, LastSeen: now}
 	if harness == CLIHarness {
@@ -61,11 +57,6 @@ func (s *Surface) Register(ctx context.Context, harness, label, cwd string) (sto
 		}
 	}
 	active, err := s.m.st.TouchAgent(ctx, a, now)
-	if taken := (*store.ErrRelayTaken)(nil); errors.As(err, &taken) {
-		// A reservation made between the check above and this write.
-		return store.Agent{}, codedErr(ErrorNotAllowed, "the label %q is reserved as the person's relay, or is not reserved "+
-			"for harness relay (a2p2 relay list)", label)
-	}
 	if err != nil {
 		return store.Agent{}, err
 	}

@@ -812,11 +812,11 @@ func TestAJoinerThatSharesNoRoomYetJoinsThroughTheStrangersPool(t *testing.T) {
 		t.Fatal(err)
 	}
 	j := node.NewJoiner(b, NewJoinClient(idb), node.JoinerOpts{Name: "bee", Sleep: noSleep})
-	p, err := j.JoinPreview(bg, inv.Token, false)
+	p, err := j.JoinPreview(bg, inv.Token)
 	if err != nil {
 		t.Fatalf("preview: %v", err)
 	}
-	if o, err := j.JoinAccept(bg, inv.Token, p.ID, 0, false); err != nil || o.State != node.JoinStateAccepted {
+	if o, err := j.JoinAccept(bg, inv.Token, p.ID, 0); err != nil || o.State != node.JoinStateAccepted {
 		t.Fatalf("accept: %+v %v", o, err)
 	}
 	if a.SharesRoom(idb.NodeID()) {

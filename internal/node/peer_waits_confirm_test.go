@@ -20,11 +20,11 @@ func TestStatusShowsAMachineWhoseJoinWaitsForYourConfirm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pv, err := p.Here.S.JoinPreview(ctx, inv.Token, false)
+	pv, err := p.Here.S.JoinPreview(ctx, inv.Token)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.Here.S.JoinAccept(ctx, inv.Token, pv.ID, 0, false); err != nil {
+	if _, err := p.Here.S.JoinAccept(ctx, inv.Token, pv.ID, 0); err != nil {
 		t.Fatal(err)
 	}
 	qs, err := p.Far.S.Waiting(ctx)

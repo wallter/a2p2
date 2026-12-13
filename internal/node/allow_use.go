@@ -129,7 +129,6 @@ func (s *Surface) AllowedInvite(ctx context.Context, by, room string) (Invitatio
 	if err != nil {
 		return Invitation{}, err
 	}
-	addrs = slices.DeleteFunc(addrs, core.ValidLinkURL)
 	r := s.r
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -283,7 +282,7 @@ func (s *Surface) AllowedJoin(ctx context.Context, by, token string, wait time.D
 		if err != nil {
 			return JoinOutcome{}, err
 		}
-		u = s.r.under(a, by, func(f store.AllowanceFacts) error { return mayDial(f, admin, len(tok.Links)) })
+		u = s.r.under(a, by, func(f store.AllowanceFacts) error { return mayDial(f, admin) })
 		if err := s.m.st.CheckAllowance(ctx, u); err != nil {
 			return JoinOutcome{}, s.r.refused(ctx, a.ID, err, false)
 		}
@@ -291,7 +290,7 @@ func (s *Surface) AllowedJoin(ctx context.Context, by, token string, wait time.D
 	if err := s.dials(); err != nil {
 		return JoinOutcome{}, err
 	}
-	p, err := s.j.JoinPreview(ctx, token, false)
+	p, err := s.j.JoinPreview(ctx, token)
 	if errors.Is(err, ErrInviteUsed) { // the daemon's own polling finished it just now
 		if rec, rerr := s.m.st.GetJoin(ctx, secretHash(tok.Secret)); rerr == nil {
 			if o, ok := joinEnded(rec, admin); ok {
@@ -302,7 +301,7 @@ func (s *Surface) AllowedJoin(ctx context.Context, by, token string, wait time.D
 	if err != nil {
 		return JoinOutcome{}, err
 	}
-	u.Check = func(f store.AllowanceFacts) error { return mayJoin(f, p, len(tok.Links)) }
+	u.Check = func(f store.AllowanceFacts) error { return mayJoin(f, p) }
 	if began && p.State == JoinStatePreviewed { // its accept never arrived: sent again only while it is allowed
 		u.Check = func(f store.AllowanceFacts) error { return mayUse(f, store.AllowJoin) }
 	}
@@ -311,7 +310,7 @@ func (s *Surface) AllowedJoin(ctx context.Context, by, token string, wait time.D
 			return JoinOutcome{}, s.r.refused(ctx, u.ID, err, false)
 		}
 	}
-	o, err := s.j.joinAccept(ctx, token, p.ID, min(wait, MaxWait), false, &u)
+	o, err := s.j.joinAccept(ctx, token, p.ID, min(wait, MaxWait), &u)
 	if serr := s.SeedBook(ctx); err == nil {
 		err = serr
 	}

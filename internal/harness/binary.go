@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"unicode"
 )
@@ -30,21 +29,12 @@ import (
 // only when it runs. So the path as written is checked, directory by
 // directory, and so is the file it leads to now: whoever can change either
 // can change what runs. A part of the path that does not exist yet is not
-// there to check, but the directories above it are. On Windows only the
-// control characters are checked; reading the binary's access control list
-// is not done yet.
+// there to check, but the directories above it are. Install and doctor
+// refuse a Windows machine before they get here (D112, D114).
 func checkBinary(o Options) (warn string, err error) {
 	bin := o.Binary
 	if strings.ContainsFunc(bin, unicode.IsControl) {
 		return "", fmt.Errorf("the path of this a2p2 binary has a control character (%q); move it to a plain directory, then run that copy's install", bin)
-	}
-	// The walk below reads this machine's file modes and owners. Windows
-	// has neither (Go reports every directory as 0777 and every writable
-	// file as 0666), so on a Windows machine they mean nothing, whatever
-	// system the configuration is written for; reading them refused every
-	// path, as its drive's root looked writable by everyone.
-	if o.targetOS() == "windows" || runtime.GOOS == "windows" {
-		return "", nil
 	}
 	paths := []string{filepath.Clean(bin)}
 	real, err := filepath.EvalSymlinks(bin)
@@ -75,7 +65,7 @@ func checkPath(path, bin string) (warn string, err error) {
 			return "", fmt.Errorf("%s is in a temporary directory (%s): it can be deleted, and then another program could take its path%s", bin, root, fix)
 		}
 	}
-	for _, part := range strings.Split(filepath.ToSlash(path), "/") {
+	for _, part := range strings.Split(path, "/") {
 		if strings.HasPrefix(part, "go-build") {
 			return "", fmt.Errorf("%s is in Go's build cache (go run): it is deleted after the run%s", bin, fix)
 		}

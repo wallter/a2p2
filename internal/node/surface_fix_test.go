@@ -58,14 +58,14 @@ func TestNetworkingIsOffUntilAPersonsDecisionIsRecorded(t *testing.T) {
 	if n, err := LoadNetwork(ctx, e.st); err != nil || n.State != NetworkOff || n.Request != "" {
 		t.Fatalf("no decision: %+v %v", n, err)
 	}
-	if _, err := e.s.SetNetwork(ctx, Network{State: NetworkOn, Listen: "not an address"}, ""); !isUser(err) {
+	if _, err := e.s.SetNetwork(ctx, Network{State: NetworkOn, Listen: "not an address"}); !isUser(err) {
 		t.Fatalf("bad address: %v", err)
 	}
-	if _, err := e.s.SetNetwork(ctx, Network{State: "sideways"}, ""); !isUser(err) {
+	if _, err := e.s.SetNetwork(ctx, Network{State: "sideways"}); !isUser(err) {
 		t.Fatalf("bad state: %v", err)
 	}
 	for _, want := range []Network{{State: NetworkOn, Listen: "127.0.0.1:7423"}, {State: NetworkOutbound}, {State: NetworkOff}} {
-		got, err := e.s.SetNetwork(ctx, want, "")
+		got, err := e.s.SetNetwork(ctx, want)
 		if err != nil || got.Request == "" {
 			t.Fatalf("set %+v: %+v %v", want, got, err)
 		}
@@ -112,11 +112,11 @@ func TestNetworkingOffDialsNothingAndOutboundDials(t *testing.T) {
 
 	off := &recordingJoins{}
 	j := newSurfKey(t, 2, Network{State: NetworkOff}, off, nil)
-	_, err = j.s.JoinPreview(ctx, inv.Token, false)
+	_, err = j.s.JoinPreview(ctx, inv.Token)
 	if !isUser(err) || !strings.Contains(err.Error(), "networking is off") {
 		t.Fatalf("preview with networking off: %v", err)
 	}
-	if _, err := j.s.JoinAccept(ctx, inv.Token, "pv", 0, false); !isUser(err) || !strings.Contains(err.Error(), "networking is off") {
+	if _, err := j.s.JoinAccept(ctx, inv.Token, "pv", 0); !isUser(err) || !strings.Contains(err.Error(), "networking is off") {
 		t.Fatalf("accept with networking off: %v", err)
 	}
 	if o, err := j.s.ResumeJoins(ctx, 0); err != nil || o != nil {
@@ -141,7 +141,7 @@ func TestNetworkingOffDialsNothingAndOutboundDials(t *testing.T) {
 
 	out := &recordingJoins{}
 	o := newSurfKey(t, 3, Network{State: NetworkOutbound}, out, nil)
-	if _, err := o.s.JoinPreview(ctx, inv.Token, false); err == nil || isUser(err) && strings.Contains(err.Error(), "networking is off") {
+	if _, err := o.s.JoinPreview(ctx, inv.Token); err == nil || isUser(err) && strings.Contains(err.Error(), "networking is off") {
 		t.Fatalf("outbound preview: %v", err)
 	}
 	if out.n() == 0 {

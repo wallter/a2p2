@@ -192,13 +192,6 @@ func (s *Surface) InviteMaking(ctx context.Context, room, role string, history b
 // inviteAddrs is the addresses an invite of this machine carries.
 func (s *Surface) inviteAddrs() ([]string, error) {
 	addrs := s.addrs()
-	// An invite needs a host:port address to be usable: a joiner dials only
-	// those until link joins exist (units L3 and L4), so a link URL alone
-	// would make a token nobody can preview.
-	if len(addrs) == 0 && len(s.links) > 0 {
-		return nil, codedErr(ErrorNetworkingOff, "this machine advertises only an https:// link address, and an invite needs at least one host:port address "+
-			"until joining over the link is supported; a joiner dials only host:port addresses")
-	}
 	if len(addrs) == 0 && s.dialsOnly() {
 		return nil, codedErr(ErrorNetworkingOff, InviteOutboundText)
 	}
@@ -210,16 +203,15 @@ func (s *Surface) inviteAddrs() ([]string, error) {
 		return nil, codedErr(ErrorNetworkingOff, "networking is %s here, so no machine could reach this one to join; "+
 			"a person can turn the listener on at a terminal: a2p2 net on", s.net.State)
 	}
-	// At most MaxAddrs in all, without repeats, in a new slice (addrs is
-	// the run's own): the link URLs keep their places, and the cap cuts
-	// the last host:port address.
+	// At most MaxAddrs, without repeats, in a new slice (addrs is the
+	// run's own).
 	out := make([]string, 0, MaxAddrs)
 	for _, a := range addrs {
-		if len(out) < MaxAddrs-len(s.links) && !slices.Contains(out, a) {
+		if len(out) < MaxAddrs && !slices.Contains(out, a) {
 			out = append(out, a)
 		}
 	}
-	return append(out, s.links...), nil
+	return out, nil
 }
 
 // member resolves a machine named by its node id or a unique prefix of at
