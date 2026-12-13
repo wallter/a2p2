@@ -149,8 +149,8 @@ func TestJoinOfALongLogOverASlowLinkIsSignedWithinTheBounds(t *testing.T) {
 
 // heldRoomThroughRemovedAdmin is the setting of the review's join denial
 // of service: v holds room, and x, an admin removed there that has not
-// heard of it, invites v. x's chain of entries v lacks is returned.
-func heldRoomThroughRemovedAdmin(t *testing.T) (a, v, x *lnode, jn *joinNet, room string, chain [][]byte) {
+// heard of it, invites v. x's chain of n entries v lacks is returned.
+func heldRoomThroughRemovedAdmin(t *testing.T, n int) (a, v, x *lnode, jn *joinNet, room string, chain [][]byte) {
 	clock := lclock()
 	a, b, x, v := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "x", clock), newLNode(t, "v", clock)
 	jn = newJoinNet()
@@ -169,7 +169,9 @@ func heldRoomThroughRemovedAdmin(t *testing.T) (a, v, x *lnode, jn *joinNet, roo
 	b.confirm(b.onlyRequest(room).ID)
 	a.pull(room, b)
 	v.pull(room, a)
-	chain = signChainAfter(t, x, room, 400)
+	// Signed, not stored: the pages below are the chain, and x's join
+	// server paging its own log on every poll would only cost the test.
+	chain = signChainAfterOnly(t, x, room, n)
 	return a, v, x, jn, room, chain
 }
 
@@ -179,12 +181,19 @@ func heldRoomThroughRemovedAdmin(t *testing.T) (a, v, x *lnode, jn *joinNet, roo
 // are not checked again under the rooms lock on every page: a page that
 // brings nothing new is not tried at all, and new entries are tried once
 // a quarter page of them is kept. The join ends refused, nothing stored.
+//
+// The chain is sized to what each mode pages through it: new pages the
+// whole chain, one entry at a time, to its end (more than the quarter
+// page the kept entries are tried again at, so the trying happens more
+// than once); held shows ten of them, then an entry it holds over and
+// over, until the page limit ends the join.
 func TestJoinThatPagesOneEntryAtATimeFromANonMemberDoesNotCheckEverythingKeptEachPage(t *testing.T) {
 	for _, mode := range []string{"new", "held"} {
 		t.Run(mode, func(t *testing.T) {
-			_, v, x, jn, room, chain := heldRoomThroughRemovedAdmin(t)
+			n := map[string]int{"new": 100, "held": 10}[mode]
+			_, v, x, jn, room, chain := heldRoomThroughRemovedAdmin(t, n)
 			held := createWire(x, room)
-			lower(t, &maxJoinPages, map[string]int{"new": 600, "held": 100}[mode])
+			lower(t, &maxJoinPages, map[string]int{"new": 600, "held": 30}[mode])
 			k := 0
 			link := newRewriteLink(jn, v, func(an *JoinAnswer) {
 				if an.State != JoinStateSigned {
@@ -429,6 +438,15 @@ func TestJoinAnswerThatPagesWithoutEndIsRefusedAcrossResumes(t *testing.T) {
 // where the last one stopped, and a run that reads the log again from
 // the start (after a restart, with a new Joiner) counts the pages of
 // entries held here as moving on, as far as this machine holds them.
+//
+// The log is three pages long and a page reads in 150 s of the clock:
+// the first run's two pages and the drop, then one page to sign in the
+// resume, and in the restart the three pages again. The restart's first
+// two pages are entries held here already: were they not counted as
+// moving on, the 2 min a reading may stall would end the join on the
+// second of them, 150 s past the first. The pages hold ~65 entries
+// under a 760 KB byte cap of the test's, so the log spans three pages
+// — as a long log does — at a size the test can afford to sign.
 func TestJoinOfALongLogOverALinkThatDropsOnceThenReadsSlowlyIsSigned(t *testing.T) {
 	for _, mode := range []string{"resume", "restart"} {
 		t.Run(mode, func(t *testing.T) {
@@ -436,18 +454,19 @@ func TestJoinOfALongLogOverALinkThatDropsOnceThenReadsSlowlyIsSigned(t *testing.
 			a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 			jn := newJoinNet()
 			jn.serve(a)
+			lower(t, &maxJoinPageBytes, 760000)
 			room := a.create("team")
-			signChainAfter(t, a, room, 2000)
+			signChainAfter(t, a, room, 150)
 			pages := 0
 			link := newRewriteLink(jn, b, func(an *JoinAnswer) {
 				if an.State == JoinStateSigned {
 					pages++
-					*clock = clock.Add(30 * time.Second)
+					*clock = clock.Add(150 * time.Second)
 				}
 			})
 			confirmed, dropped := false, false
 			cut := &cutLink{JoinTransport: link, cut: func(int) bool {
-				if confirmed && !dropped && pages == 6 {
+				if confirmed && !dropped && pages == 2 {
 					dropped = true
 					return true
 				}
@@ -467,7 +486,7 @@ func TestJoinOfALongLogOverALinkThatDropsOnceThenReadsSlowlyIsSigned(t *testing.
 				j = b.linkJoiner(cut)
 			}
 			wantOutcome(t, b.resume(j, 0), JoinStateSigned, "")
-			if want := map[string]int{"resume": 8, "restart": 14}[mode]; pages != want {
+			if want := map[string]int{"resume": 3, "restart": 5}[mode]; pages != want {
 				t.Fatalf("%d signed pages read, want %d", pages, want)
 			}
 			sameState(t, "b joined", a.state(room), b.state(room))

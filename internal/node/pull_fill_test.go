@@ -4,8 +4,10 @@ package node
 // and the benchmark (pull_bench_test.go).
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"fmt"
 	"strings"
 	"testing"
@@ -56,6 +58,98 @@ func (b *benchAuthors) next(t testing.TB, room string, i int, at time.Time) *cor
 	}
 	b.last[i] = v
 	return v
+}
+
+// benchBulkFill grows the stream of tmpl — already placed at its own
+// position — to total records, without signing each one: every header is
+// the template's with its own seq and prev set, every signature and body
+// the template's, and the rows go in through the store's own database, a
+// second connection to it, in batches. The tests that fill a stream this
+// way read the stream, not the signatures: what bounds their reads is the
+// length of the stream, and a stream is positions whose ids chain. It
+// returns the id of every record of the stream from the template on, in
+// position order.
+func benchBulkFill(t *testing.T, path, room string, tmpl *core.VerifiedRecord, total int) []string {
+	t.Helper()
+	if total < 1 {
+		t.Fatalf("bulk fill: %d records", total)
+	}
+	hdr0, sig, body := tmpl.Header(), tmpl.Sig(), tmpl.Body()
+	f := tmpl.Fields()
+	// The template's own seq, and its prev where it has one: jwriter writes
+	// prev right after seq, so the two are replaced together.
+	marker := []byte(fmt.Sprintf(`"seq":%d,`, f.Seq))
+	if f.Prev != "" {
+		marker = []byte(fmt.Sprintf(`"seq":%d,"prev":%q,`, f.Seq, f.Prev))
+	}
+	if i := bytes.Index(hdr0, marker); i < 0 || bytes.Contains(hdr0[i+len(marker):], marker) {
+		t.Fatal("bulk fill: the template header does not hold its seq and prev")
+	}
+	// The path is the machine's own, in a test temp dir: plain characters a
+	// file URI needs no escaping of. WAL is the database's own mode; the
+	// fill's commits need no fsync and no checkpoint while it runs — the
+	// rows are read from the WAL either way, and the file is the test's.
+	db, err := sql.Open("sqlite", "file://"+path+"?_pragma=busy_timeout(5000)&_pragma=synchronous(OFF)&_pragma=wal_autocheckpoint(0)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	const ins = "INSERT INTO records (room, id, author, epoch, seq, kind, ref, parent, thread, agent, created, hdr, sig, body, reason, effect) VALUES "
+	ids := []string{tmpl.ID()}
+	const batch = 500 // rows per statement, well under the variable limit
+	args := make([]any, 0, batch*16)
+	// The statement is prepared once and stepped per batch: preparing it per
+	// batch would parse thousands of placeholders again every time.
+	prep, err := db.Prepare(ins + strings.Repeat("(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?),", batch-1) + "(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer prep.Close()
+	flush := func() {
+		if len(args) == 0 {
+			return
+		}
+		if len(args) == batch*16 {
+			if _, err := prep.Exec(args...); err != nil {
+				t.Fatal(err)
+			}
+		} else { // the last, shorter batch: its own statement, prepared once
+			q := ins
+			for i := 0; i < len(args)/16; i++ {
+				if i > 0 {
+					q += ","
+				}
+				q += "(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+			}
+			if _, err := db.Exec(q, args...); err != nil {
+				t.Fatal(err)
+			}
+		}
+		args = args[:0]
+	}
+	prev := ids[0]
+	for i := f.Seq + 1; i <= int64(total); i++ {
+		hdr := bytes.Replace(hdr0, marker, []byte(fmt.Sprintf(`"seq":%d,"prev":%q,`, i, prev)), 1)
+		id := core.RecordID(hdr)
+		if i == f.Seq+1 { // the first crafted row must parse as the store reads rows
+			if h, err := core.RecordFromParts(hdr, sig, body); err != nil || h.ID() != id {
+				t.Fatalf("bulk fill: crafted record does not parse: %v", err)
+			}
+		}
+		ids = append(ids, id)
+		args = append(args, room, id, tmpl.Author(), f.Epoch, i, string(f.Kind), f.Ref, f.Parent, f.Thread, f.Agent,
+			f.Created.UnixMilli(), hdr, sig, body, store.ReasonLive, store.EffectOK)
+		prev = id
+		if len(args) == batch*16 {
+			flush()
+		}
+	}
+	flush()
+	if _, err := db.Exec(`UPDATE streams SET contig = ? WHERE room = ? AND author = ? AND epoch = ?`,
+		total, room, tmpl.Author(), f.Epoch); err != nil {
+		t.Fatal(err)
+	}
+	return ids
 }
 
 // benchFill places recs on n in transactions of up to 1,000.

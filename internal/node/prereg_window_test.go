@@ -48,12 +48,18 @@ func TestALateAgentsFirstReadsDecodeAtMostTheRegistrationWindow(t *testing.T) {
 	ctx := context.Background()
 	peer := preregPeer()
 	n := int64(store.RegisterWindow)
-	r.chain(peer, "", 1, n+1, func(i int64) core.RecordFields {
+	// The first records go in for real, the brief among them; the rest of
+	// the window is bulk-filled (benchBulkFill): the test reads what the
+	// window decodes to, not the signatures of the rows behind it.
+	prev := r.chain(peer, "", 1, 2, func(i int64) core.RecordFields {
 		if i == 2 {
 			return core.RecordFields{Text: "brief", To: r.to("w1")}
 		}
 		return core.RecordFields{}
 	})
+	third := r.put(peer, core.RecordFields{Epoch: "00000000000000f1", Seq: 3, Prev: prev,
+		Kind: core.KindMessage, Agent: "lead", Text: "history"})
+	benchBulkFill(t, r.path, mRoom, third, int(n+1))
 	r.register("w1")
 	var kept atomic.Int64
 	keepHook = func() { kept.Add(1) }

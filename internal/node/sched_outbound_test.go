@@ -227,10 +227,16 @@ func TestABurstOfTwoThousandMessagesArrivesInAFewExchanges(t *testing.T) {
 	})
 }
 
-// Two listening machines each writing every 50 ms for a minute, 5 ms each
-// way: every message reaches the other within 1 s, and neither sends the
-// other more than the budget, budgetCeiling requests in the minute (the
-// listener's limit is twice that). Before, about 3,600.
+// Two listening machines each writing every 50 ms — 20 writes a second,
+// past the pull budget's rate, so offers wait on tokens — for a five
+// second window, 5 ms each way: every message reaches the other
+// within 1 s, and neither sends the other more than the budget over the
+// window, the burst plus the rate for its seconds (105 requests; the
+// listener's limit is twice that), the count landing at the ceiling both
+// ways. Before, about 3,600 a minute. The sustained minute regime of a
+// room is pinned by TestRoomsSharingAPeerShareItsBudget, and a minute of
+// this pair in real time over TLS by
+// TestOverTLSAnHonestPairWritingEvery50MsForAMinuteDrawsNo429.
 //
 // Requirements: D2, P5
 func TestAnHonestPairWritingEvery50MsStaysWithinTheBudgetAndDeliversEverything(t *testing.T) {
@@ -242,9 +248,10 @@ func TestAnHonestPairWritingEvery50MsStaysWithinTheBudgetAndDeliversEverything(t
 		schedule(t, net, a, b)
 		net.run(t, time.Minute)
 		start := net.clock.Now()
+		const window = 5 * time.Second
 		var toA, toB []pending
 		var worst time.Duration
-		for net.clock.Now().Sub(start) < time.Minute {
+		for net.clock.Now().Sub(start) < window {
 			toB = append(toB, pending{a.send(room, "from a"), net.clock.Now()})
 			toA = append(toA, pending{b.send(room, "from b"), net.clock.Now()})
 			net.run(t, 50*time.Millisecond)
@@ -256,11 +263,12 @@ func TestAnHonestPairWritingEvery50MsStaysWithinTheBudgetAndDeliversEverything(t
 			toB, worst = arrived(t, net, b, room, toB, time.Second, worst)
 			toA, worst = arrived(t, net, a, room, toA, time.Second, worst)
 		}
-		ab, _ := requests(net.sent(), a.id, b.id, start, start.Add(time.Minute))
-		ba, _ := requests(net.sent(), b.id, a.id, start, start.Add(time.Minute))
-		t.Logf("worst delay %v; requests in the minute a to b %d, b to a %d", worst, ab, ba)
-		if ab > budgetCeiling || ba > budgetCeiling {
-			t.Fatalf("requests in a minute: a to b %d, b to a %d; budget %d", ab, ba, budgetCeiling)
+		ceiling := int(PullBudgetBurst + int(window.Seconds())*PullBudgetRate)
+		ab, _ := requests(net.sent(), a.id, b.id, start, start.Add(window))
+		ba, _ := requests(net.sent(), b.id, a.id, start, start.Add(window))
+		t.Logf("worst delay %v; requests in the window a to b %d, b to a %d (ceiling %d)", worst, ab, ba, ceiling)
+		if ab > ceiling || ba > ceiling {
+			t.Fatalf("requests in the window: a to b %d, b to a %d; ceiling %d", ab, ba, ceiling)
 		}
 	})
 }
@@ -522,8 +530,9 @@ func (c hostile) check(t *testing.T, ceiling int) {
 // these cases pin is that no answer pattern gets a request past the
 // bucket (every request one token, kept) or the ceiling. The bucket spent
 // and then living on its refill for a minute is pinned by
-// TestAnHonestPairWritingEvery50MsStaysWithinTheBudgetAndDeliversEverything
-// and TestRoomsSharingAPeerShareItsBudget, which end at the ceiling.
+// TestRoomsSharingAPeerShareItsBudget, which ends at the ceiling; the
+// honest pair ends at the ceiling over its five second window, both ways
+// (TestAnHonestPairWritingEvery50MsStaysWithinTheBudgetAndDeliversEverything).
 //
 //   - A peer that answers every wait at once (it stores every offer), the
 //     room changing every 50 ms from this machine's writes, from those of
