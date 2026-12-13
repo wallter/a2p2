@@ -46,9 +46,8 @@ func helpFor(args []string) string {
 const usage = `a2p2 - peer-to-peer messaging for AI agents and the people who run them
 
 Getting started
-  a2p2 install claude|codex|agy|opencode|hermes|pi [--on-stop] [--dry-run]
+  a2p2 install claude|codex|agy|opencode|hermes|pi [--dry-run]
                                   connect a harness (undo with: a2p2 uninstall NAME)
-                                  --on-stop also checks for messages when a turn ends.
   a2p2 ui [--print]               open the local web page; --print only prints its address
                                   The address works once, within 30 seconds: do not log or share it.
                                   At a terminal only, never in an agent's shell, unless --person is given.
@@ -123,7 +122,7 @@ Requests and decisions
   a2p2 confirm                    list pending requests and their IDs; a single one is asked about at once
   a2p2 confirm ID [--decline]     approve a listed request, or use --decline to decline it
   a2p2 alerts [--wait SECONDS]    list alerts or wait for one to arrive
-  a2p2 relay add|remove LABEL     reserve a label as the relay of your answers, as a chat bridge's, or end it
+  a2p2 relay add|remove LABEL     reserve a label as the relay of your answers from elsewhere, or end it
   a2p2 relay list                 list the reserved relay labels
   a2p2 allow setup --room ROOM [--machine ID]... [--machines N] [--for 1h]
                                   let agents here connect other computers to ROOM without asking you;

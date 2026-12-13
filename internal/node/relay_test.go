@@ -1,8 +1,8 @@
 package node
 
-// D95 (docs/BRIDGES.md C3): relay labels. The person reserves a label at a
-// terminal; only harness relay registers it, and its entries, decided
-// from the reservation and the full key, are the person's answer relayed.
+// D95: relay labels. The person reserves a label at a terminal; only
+// harness relay registers it, and its entries, decided from the
+// reservation and the full key, are the person's answer relayed.
 
 import (
 	"context"

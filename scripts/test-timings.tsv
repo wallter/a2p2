@@ -263,7 +263,7 @@ github.com/wallter/a2p2/internal/harness	TestDoctorSaysWhenAnInstalledHarnessIsN
 github.com/wallter/a2p2/internal/harness	TestDoctorSaysWhetherTheHookOrTheMCPRegistrationIsMissing	0.00
 github.com/wallter/a2p2/internal/harness	TestDryRunAndMissingCLI	0.00
 github.com/wallter/a2p2/internal/harness	TestEveryConfigWriteIsComparedJustBeforeItsRename	0.01
-github.com/wallter/a2p2/internal/harness	TestExistingSurvivesIdempotentOnStopUninstall	0.01
+github.com/wallter/a2p2/internal/harness	TestExistingSurvivesIdempotentInstallAndUninstall	0.01
 github.com/wallter/a2p2/internal/harness	TestFileAdapterDryRunAndMissingCLI	0.01
 github.com/wallter/a2p2/internal/harness	TestFileAdapterUninstallLeavesTheWholeHomeAsItWasBeforeInstall	0.01
 github.com/wallter/a2p2/internal/harness	TestHermesEditNeverTurnsAValidFileIntoAnInvalidOne	0.02
@@ -304,13 +304,6 @@ github.com/wallter/a2p2/internal/harness	TestUninstallFreshLeavesEmptyObject	0.0
 github.com/wallter/a2p2/internal/harness	TestUninstallLeavesTheWholeHomeAsItWasBeforeInstall	0.04
 github.com/wallter/a2p2/internal/harness	TestUninstallPutsBackTheEntryNamedA2P2ThatInstallReplaced	0.03
 github.com/wallter/a2p2/internal/harness	TestUninstallWithoutARecordRemovesNothing	0.01
-github.com/wallter/a2p2/internal/harness	TestUnixInstallIsUnchangedByTheWindowsRules	0.00
-github.com/wallter/a2p2/internal/harness	TestWindowsAdviceDoesNotNameAFolderEveryUserCanChange	0.00
-github.com/wallter/a2p2/internal/harness	TestWindowsHookCommandIsOnePlainWordForEveryShell	0.00
-github.com/wallter/a2p2/internal/harness	TestWindowsInstallRefusesABinaryPathEachShellWouldQuoteDifferently	0.00
-github.com/wallter/a2p2/internal/harness	TestWindowsInstallSaysAntigravityIsNotEstablishedThere	0.00
-github.com/wallter/a2p2/internal/harness	TestWindowsListHarnessesKeepTheBinaryPathAsItIs	0.00
-github.com/wallter/a2p2/internal/harness	TestWindowsPiSkillNamesTheBinaryWithForwardSlashes	0.00
 github.com/wallter/a2p2/internal/harness	TestWriteSymlinkAndMode	0.00
 github.com/wallter/a2p2/internal/localapi	TestACallNamingAnAgentRecordsLastActiveOncePerMinute	0.37
 github.com/wallter/a2p2/internal/localapi	TestADaemonOfAPI2RefusesAProgramOfAnotherVersionButStillStops	0.14

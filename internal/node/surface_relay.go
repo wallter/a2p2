@@ -1,8 +1,8 @@
 package node
 
-// Relay labels (D95, docs/BRIDGES.md C3). The person reserves a label at a
-// terminal as the relay of their answers from elsewhere, as a chat bridge
-// relays a button tap. Only harness relay registers a reserved label, and
+// Relay labels (D95). The person reserves a label at a terminal as the
+// relay of their answers from elsewhere, as a program relays a button
+// tap. Only harness relay registers a reserved label, and
 // harness relay registers only a reserved label; an agent's MCP server
 // refuses that harness as it refuses human. An entry whose author is a
 // reserved relay of this machine, by the full key, is the person's answer
@@ -58,7 +58,7 @@ func (s *Surface) AddRelay(ctx context.Context, label string) (r store.Relay, al
 	switch {
 	case errors.As(err, &taken) && taken.Harness != "":
 		return store.Relay{}, false, codedErr(ErrorNotAllowed, "the label %q was registered here by an agent (harness %s), "+
-			"which could keep writing under it: reserve another label, and give the bridge that label", l, taken.Harness)
+			"which could keep writing under it: reserve another label, and give the relay that label", l, taken.Harness)
 	case errors.As(err, &taken):
 		return store.Relay{}, false, codedErr(ErrorNotAllowed, "%q is already reserved as %q; a2p2 relay list shows them", l, taken.Other)
 	case err != nil:

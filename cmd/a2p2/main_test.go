@@ -159,14 +159,13 @@ func TestAskHandledWithAnAddresseeExplainsWhy(t *testing.T) {
 func TestInstallAndUninstallAcceptFlagsOnEitherSideOfTheHarnessName(t *testing.T) {
 	for _, name := range []string{"install", "uninstall"} {
 		for _, args := range [][]string{
-			{"claude", "--dry-run", "--on-stop"},
-			{"--dry-run", "claude", "--on-stop"},
-			{"--dry-run", "--on-stop", "claude"},
-			{"claude", "--on-stop=true", "--dry-run", "--json"},
+			{"claude", "--dry-run"},
+			{"--dry-run", "claude"},
+			{"--dry-run", "--json", "claude"},
 		} {
 			c := newCmd(context.Background(), name)
 			target, o, err := installArgs(c.fs, name, args)
-			if err != nil || target != "claude" || !o.DryRun || !o.OnStop {
+			if err != nil || target != "claude" || !o.DryRun {
 				t.Fatalf("%s %v: %q %+v %v", name, args, target, o, err)
 			}
 		}

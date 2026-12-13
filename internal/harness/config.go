@@ -117,9 +117,6 @@ func (a fileAdapter) install(name string, o Options) (string, error) {
 		rep = append(rep, "the file as it was before a2p2 first changed it is kept at "+path+bakSuffix+
 			" until uninstall restores it")
 	}
-	if o.OnStop {
-		rep = append(rep, "--on-stop has no effect for "+name+": a2p2 installs no hook there")
-	}
 	return strings.Join(append(rep, a.notes...), "\n"), nil
 }
 

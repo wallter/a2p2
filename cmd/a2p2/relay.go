@@ -11,7 +11,7 @@ import (
 
 // relayCmd reserves, releases and lists relay labels (D95): a label the
 // person reserves here as the relay of their answers from elsewhere, as a
-// chat bridge relays a button tap. Its entries are marked as the person's
+// program relays a button tap. Its entries are marked as the person's
 // answer relayed, so reserving one is a person's act like a confirm: at a
 // terminal, never in an agent's shell, and with no --person way around
 // it. The daemon log records it. Listing needs neither.
@@ -53,7 +53,7 @@ func relayCmd(c *cmd, args []string) error {
 		return nil
 	}
 	fmt.Fprintf(os.Stderr, "Messages from this machine's agent %s will be marked as your answers, relayed by %s.\n"+
-		"Reserve it only for a relay you run, such as a2p2-bridge; agents may not take the label.\n",
+		"Reserve it only for a relay you run; agents may not take the label.\n",
 		node.EscapeDisplay(label), node.EscapeDisplay(label))
 	if !askYes("Reserve " + node.EscapeDisplay(label) + " as your relay? Type yes: ") {
 		return errors.New("nothing reserved")

@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 )
 
@@ -30,13 +31,25 @@ var hookNames = []string{"claude", "codex", "agy"}
 type Options struct {
 	HomeDir  string                                  // user's home directory ("" = os.UserHomeDir)
 	Binary   string                                  // absolute path of the a2p2 binary to register
-	OnStop   bool                                    // also install the end-of-turn hook
 	DryRun   bool                                    // describe changes without writing or running anything
 	Run      func(name string, args ...string) error // runs a harness CLI (nil = exec)
 	LookPath func(file string) (string, error)       // nil = exec.LookPath
 	StateDir string                                  // where install records live ("" = $A2P2_HOME/installs or ~/.a2p2/installs)
-	OS       string                                  // the system to install for ("" = runtime.GOOS; tests set "windows")
+	OS       string                                  // the system to act for ("" = runtime.GOOS; tests set it)
 }
+
+// targetOS is the system install, doctor and uninstall act for: Options.OS
+// when a test sets it, else the system this runs on.
+func (o Options) targetOS() string {
+	if o.OS != "" {
+		return o.OS
+	}
+	return runtime.GOOS
+}
+
+// errInstallWindows is all install says on Windows, where it is not
+// supported (D112): a2p2 itself runs there, but no harness is set up by it.
+var errInstallWindows = errors.New("a2p2 install is not supported on Windows")
 
 type spec struct {
 	cli     string
@@ -345,6 +358,10 @@ func (h *hookFile) write(record bool) error {
 	return nil
 }
 
+// hookEvents lists the events a2p2 recognises as its own: the turn-start
+// one install writes, and Stop, which earlier versions wrote as an opt-in
+// end-of-turn hook (D112 removed it). isOurs still claims a Stop entry,
+// and uninstall still removes one an earlier install left.
 func hookEvents(sp spec) []string { return []string{sp.first, "Stop"} }
 
 func mcpAdd(name string, o Options) []string {
@@ -364,14 +381,15 @@ func prefix(o Options) string {
 }
 
 // Install registers a2p2 with a harness and returns a human-readable report.
-// The CLI runs first; the hook file is read and rewritten as late as possible.
+// The CLI runs first; the hook file is read and rewritten as late as
+// possible. On Windows it is not supported and says so (D112).
 func Install(name string, o Options) (string, error) {
-	if err := forOS(name, &o); err != nil { // windows.go
-		return "", err
-	}
 	warn, err := checkBinary(o) // binary.go
 	if err != nil {
 		return "", err
+	}
+	if o.targetOS() == "windows" {
+		return "", errInstallWindows
 	}
 	var rep string
 	if a, ok := adapters[name]; ok {
@@ -438,15 +456,15 @@ func installHooked(name string, o Options) (string, error) {
 	if h, err = loadHooks(name, o); err != nil {
 		return strings.Join(rep, "\n"), err
 	}
+	// Only the turn-start hook is installed (D112): a Stop hook an
+	// earlier version wrote is still removed by uninstall.
+	c, err := h.set(name, h.spec.first, true, o)
+	if err != nil {
+		return strings.Join(rep, "\n"), err
+	}
 	var changed []string
-	for _, ev := range hookEvents(h.spec) {
-		c, err := h.set(name, ev, ev != "Stop" || o.OnStop, o)
-		if err != nil {
-			return strings.Join(rep, "\n"), err
-		}
-		if c {
-			changed = append(changed, ev)
-		}
+	if c {
+		changed = append(changed, h.spec.first)
 	}
 	existed := h.existed // before write: only a file that was there is kept
 	if len(changed) == 0 {
@@ -625,7 +643,6 @@ func Doctor(o Options) []Check {
 			continue
 		}
 		o := o
-		_ = forOS(name, &o) // the binary as install writes it (windows.go)
 		hook := Check{Name: name + " hook", Fix: "a2p2 install " + name}
 		reg := Check{Name: name + " MCP server", Fix: "a2p2 install " + name}
 		var found string
@@ -680,8 +697,6 @@ func Doctor(o Options) []Check {
 	for _, name := range Names[len(hookNames):] {
 		if a := adapters[name]; a.cli != "" {
 			if _, err := o.lookPath(a.cli); err == nil {
-				o := o
-				_ = forOS(name, &o)
 				out = append(out, a.doctor(name, o))
 			} else if c := missingCLI(name, a.cli, o); c != nil {
 				out = append(out, *c)

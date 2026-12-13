@@ -275,6 +275,17 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Removed
 
+- **The chat bridge, the team launcher, the end-of-turn hook and the
+  Windows harness hooks** (D112, superseding D94, D40 and D69): four
+  parts nobody uses go, by the owner's decision of 2026-12-13.
+  Gone: the nested module `bridges/` and its `a2p2-bridge` binary, with
+  `docs/BRIDGES.md`, its design page, its recipe, `make bridges` and its
+  licence check; `scripts/team` and `make team-test`; `a2p2 install
+  --on-stop` and the end-of-turn (`Stop`) hook it installed — install
+  writes no `Stop` hook now, and uninstall still removes one an earlier
+  version wrote; and the Windows harness hooks, so `a2p2 install` on
+  Windows says it is not supported there — a2p2 itself still builds,
+  runs and uninstalls there.
 - **No support for older versions** (D106): every machine of a room runs
   the same a2p2 version, so a2p2 no longer carries code, tests or docs for
   its own older versions. Gone: the port-mapping remains of D88 (`net on
