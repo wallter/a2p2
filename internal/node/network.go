@@ -49,6 +49,12 @@ func networkOf(q store.Request) Network {
 	if n.State == NetworkOn {
 		n.IPv4Only = !slices.Contains(role, roleIPv6)
 	}
+	// A decision taken for the proxy or the link (D80, D81, removed in
+	// D114) did not allow dialling directly: it is off until the person
+	// decides again.
+	if slices.ContainsFunc(role, func(w string) bool { return w == "proxy" || w == "link" || w == "link_only" }) {
+		n.State = NetworkOff
+	}
 	if n.State != NetworkOutbound && n.State != NetworkOn {
 		n = Network{State: NetworkOff, Request: q.ID, At: q.DecidedAt}
 	}

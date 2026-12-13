@@ -56,9 +56,10 @@ func (r *rec) run(name string, args ...string) error {
 }
 
 func setup(t *testing.T) (Options, *rec) {
+	if runtime.GOOS == "windows" {
+		t.Skip("harnesses are not supported on Windows (D114); the refusals set goos")
+	}
 	r := &rec{fail: map[string]bool{"mcp remove": true}}
-	// These tests are of the Unix layout on every system; the Windows
-	// refusals below set goos.
 	return Options{HomeDir: t.TempDir(), StateDir: filepath.Join(t.TempDir(), "installs"), Binary: "/opt/a2p2", Run: r.run,
 		LookPath: func(f string) (string, error) { return "/bin/" + f, nil }}, r
 }

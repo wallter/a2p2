@@ -172,6 +172,9 @@ func (b *AddrBook) Held(node string) []HeldAddr {
 // add puts addrs for node from source; given marks them as this
 // machine's person's. empty: an empty addrs still replaces node's own.
 func (b *AddrBook) add(node string, addrs []string, source string, seen time.Time, given, empty bool) {
+	// Only host:port is dialled: a link URL a saved join still holds from
+	// before D114 must not take one of a peer's places.
+	addrs = slices.DeleteFunc(slices.Clone(addrs), func(a string) bool { return !core.ValidAddr(a) })
 	if len(addrs) == 0 && !empty {
 		return
 	}

@@ -11,6 +11,8 @@ import (
 	"net/netip"
 	"path/filepath"
 	"time"
+
+	"github.com/wallter/a2p2/internal/core"
 )
 
 // uiReadTimeout bounds how long the page's server waits for a whole
@@ -47,6 +49,9 @@ func advertised(cfg Config, ln net.Listener, ipv4Only bool) (addrs, dropped []st
 		for _, a := range cfg.Advertise {
 			ap, err := netip.ParseAddrPort(a)
 			switch {
+			case !core.ValidAddr(a):
+				// an https:// link URL from before D114, or a mistake
+				dropped = append(dropped, a+" (not host:port)")
 			case err == nil && v4 && ap.Addr().Unmap().Is6() && !ap.Addr().Is4In6():
 				dropped = append(dropped, a+" (an IPv6 address; the listener takes IPv4 only)")
 			case err == nil && v6 && ap.Addr().Unmap().Is4():

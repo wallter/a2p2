@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,6 +23,18 @@ func addrsN(prefix string, n int) []string {
 		out = append(out, fmt.Sprintf("%s%d:7443", prefix, i))
 	}
 	return out
+}
+
+// A link URL a saved join still holds from before D114 is not an address:
+// it takes none of a peer's places, so a ninth address still fits.
+func TestALinkURLTakesNoPlaceOfAPeersAddresses(t *testing.T) {
+	b := NewAddrBook()
+	b.Learn(wNode, append(addrsN("self", 6), "https://a2p2.example/l", "http://a2p2.example/m"), bookT0)
+	b.Learn(wNode, []string{"ninth:7443"}, bookT0)
+	got := b.Addrs(wNode)
+	if len(got) != 7 || !slices.Contains(got, "ninth:7443") || slices.ContainsFunc(got, func(a string) bool { return strings.Contains(a, "://") }) {
+		t.Fatalf("%v", got)
+	}
 }
 
 // [item 10] What a node says about itself takes a slot before what a

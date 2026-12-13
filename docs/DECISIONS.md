@@ -1213,7 +1213,7 @@ the code had to read all of it. Entries D1 to D86 now sit in
 [DECISIONS-ARCHIVE.md](DECISIONS-ARCHIVE.md), verbatim, each under an `dN`
 anchor. This file keeps an index with one line for every id (title, date,
 status, link) and the full text of the entries that still shape the code (D3,
-D4, D8, D27, D70, D74, D75, D76, D78, D87). Every id keeps resolving:
+D4, D8, D27, D70, D74, D75, D76, D78, D81, D87). Every id keeps resolving:
 text that cites "D41" finds its line in the index.
 
 The rule for later entries is unchanged: append at the end, and supersede by
@@ -1373,8 +1373,8 @@ before it was built, and its nine changes are part of these rules:
    nothing more than that either, and drops the room if the signed log
    gives it more than the preview said.
 4. **Who gives it.** A person at a terminal, not in an agent's shell, and
-   with no `--person` way round. A refused agent is told that a person
-   must allow it, not the command. A second permission
+   with no `--person` way round, as `relay add` (D95). A refused agent is
+   told that a person must allow it, not the command. A second permission
    for a room, or from the same admin, replaces the first.
 5. **The record.** Given, ends, invites made, computers let in with their
    full ids, the port, refusals, the label of the agent that used it. It is
@@ -1914,8 +1914,7 @@ formats and its local API do not change.
   recipe, `make bridges` and its place in `make check`, and the bridges
   licence check (`MODULE=bridges` in `scripts/licences.sh`, which served
   it alone). The relay label (D95) and `client_ref` (D90) stay: they are
-  the daemon's, for any program, and `a2p2 relay` remains. (The relay
-  label was removed later, by D114; `client_ref` stays.)
+  the daemon's, for any program, and `a2p2 relay` remains.
 - **The team launcher** (D40, D69): `scripts/team`, `make team-test` and
   its place in `make check`, and its sections of the README, the harness
   notes, SECURITY and the testing docs.
@@ -1926,23 +1925,16 @@ formats and its local API do not change.
   it; the hook command still answers `--event Stop` for such a hook
   until it is removed.
 - **Installing harness hooks on Windows**: `internal/harness/windows.go`
-  and its tests, with the plain-word path rule they kept. Harnesses are
-  not supported on Windows: `a2p2 install`, `a2p2 uninstall` and
-  `a2p2 doctor` each say so in one line, before anything runs; a2p2
-  itself still builds, runs and uninstalls there (D47). (Updated
-  2026-12-13, with D114: no harness was ever installed by a2p2 on
-  Windows, so the Windows branches that remained go too — `hermesDir`'s
-  `%LOCALAPPDATA%` home, `Options.OS` and its `targetOS`, and
-  `checkBinary`'s skip of the mode walk — and uninstall no longer
-  reaches a home an earlier version wrote.)
+  and its tests, with the plain-word path rule they kept. `a2p2 install`
+  on Windows now says plainly it is not supported there; a2p2 itself
+  still builds, runs and uninstalls there (D47), and uninstall still
+  finds a Hermes home an earlier version wrote.
 
 No protocol message, MCP tool, `a2p2` command, config key or table goes;
 one CLI flag, one harness option, one nested module and one script
 directory do.
 
 Tests: `TestInstallIsNotSupportedOnWindows`,
-`TestUninstallIsNotSupportedOnWindows` and
-`TestDoctorIsNotSupportedOnWindows` (all three say the one line),
 `TestExistingSurvivesIdempotentInstallAndUninstall`, and
 `TestOwnershipIsExact` (an uninstall still removes a `Stop` hook an
 earlier version wrote, and keeps a foreign command beside it).
@@ -2023,6 +2015,24 @@ an old version and is not supported.
   `relays` and `relay_marks` tables stay in the baseline schema (a
   shipped table is never dropped); a2p2 no longer reads or writes
   them, and the schema version stays 25.
+
+- **Harnesses on Windows** (finishing D112): no harness was ever
+  installed by a2p2 on Windows, so `a2p2 install`, `uninstall` and the
+  harness checks of `doctor` each say in one line that harnesses are not
+  supported there, before anything else runs; `hermesDir`'s
+  `%LOCALAPPDATA%` home, `Options.OS` and `checkBinary`'s Windows skip
+  go, and uninstall no longer reaches a home an earlier version wrote.
+- **What remains of them on a machine.** A networking decision taken
+  for the proxy or the link is off until the person decides again (it
+  never allowed dialling directly); a link URL in `advertise` or in a
+  saved join is not an address and is skipped; `room leave` still
+  deletes the room's old relay marks. D81 and D95 move to the archive.
+  Tests: `TestUninstallIsNotSupportedOnWindows`,
+  `TestDoctorIsNotSupportedOnWindows`,
+  `TestADecisionForTheRemovedProxyOrLinkIsOff`,
+  `TestAnAdvertiseEntryThatIsNotHostPortIsNotAdvertised`,
+  `TestALinkURLTakesNoPlaceOfAPeersAddresses` and the token vectors
+  `bad-link-url-only` and `bad-address-then-link-url`.
 
 `client_ref` (D90) and the transport's own retry rules are unchanged.
 The TLS-inspecting-proxy detection and the network alerts that remain

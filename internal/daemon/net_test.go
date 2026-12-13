@@ -103,6 +103,23 @@ func TestAConfiguredIPv6AddressIsNotAdvertisedUnderAnIPv4OnlyDecision(t *testing
 	}
 }
 
+// An "advertise" entry that is not host:port, such as a link URL from
+// before D114, is not advertised: an invite would refuse it after a new
+// room was made for it.
+func TestAnAdvertiseEntryThatIsNotHostPortIsNotAdvertised(t *testing.T) {
+	ln, err := net.Listen("tcp", "0.0.0.0:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	cfg := Config{Advertise: []string{"192.0.2.1:7423", "https://a2p2.example/l"}}
+	addrs, dropped := advertised(cfg, ln, false)
+	if !slices.Equal(addrs, []string{"192.0.2.1:7423"}) || len(dropped) != 1 ||
+		!strings.Contains(dropped[0], "https://a2p2.example/l (not host:port)") {
+		t.Fatalf("%v, dropped %v", addrs, dropped)
+	}
+}
+
 func TestAnIPv4OnlyDecisionAdvertisesNoIPv6(t *testing.T) {
 	addrs := []ifAddr{{IP: netip.MustParseAddr("192.168.1.5"), Iface: "en0"}, {IP: netip.MustParseAddr("2001:db8:1::5"), Iface: "en0"}}
 	if got := advertisable(addrs, 7423, true); !slices.Equal(got, []string{"192.168.1.5:7423"}) {

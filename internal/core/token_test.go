@@ -104,6 +104,9 @@ func tokenVectors(t *testing.T) map[string]string {
 		"bad-port-zero":            one[:strings.IndexByte(one, '@')+1] + "h:0",
 		"bad-port-leading-zero":    one[:strings.IndexByte(one, '@')+1] + "h:07443",
 		"bad-no-port":              one[:strings.IndexByte(one, '@')+1] + "203.0.113.7",
+		// link URLs, valid before D114
+		"bad-link-url-only":         one[:strings.IndexByte(one, '@')+1] + "https://hub.example",
+		"bad-address-then-link-url": one + ",https://hub.example/a2p2",
 	}
 }
 
@@ -199,7 +202,7 @@ func TestTokenRefusalsAndFolding(t *testing.T) {
 		"bad-pad-bits-secret": "pad_bits", "bad-pad-bits-fingerprint": "pad_bits",
 		"bad-no-at": "addrs", "bad-no-addresses": "addr", "bad-nine-addresses": "addrs",
 		"bad-empty-address": "addr", "bad-ipv6-unbracketed": "addr", "bad-port-zero": "addr",
-		"bad-port-leading-zero": "addr", "bad-no-port": "addr",
+		"bad-port-leading-zero": "addr", "bad-no-port": "addr", "bad-link-url-only": "addr", "bad-address-then-link-url": "addr",
 	}
 	for name, code := range want {
 		_, err := DecodeToken(gen[name])

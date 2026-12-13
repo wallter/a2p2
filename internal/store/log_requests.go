@@ -175,6 +175,7 @@ func (s *Store) LeaveRoom(ctx context.Context, room string, now time.Time) (int6
 			`DELETE FROM observed WHERE room = ?`,
 			`DELETE FROM room_invites WHERE room = ?`,
 			`DELETE FROM levels WHERE room = ?`, `DELETE FROM skips WHERE room = ?`, `DELETE FROM shown WHERE room = ?`,
+			`DELETE FROM relay_marks WHERE room = ?`, // unread since D114; what an older build wrote goes with the room
 			`UPDATE joins SET state = '` + JoinLeft + `', reason = 'the room was left here' WHERE room = ? AND state = '` + JoinAccepted + `'`,
 		} {
 			if _, err := tx.Exec(q, room); err != nil {
