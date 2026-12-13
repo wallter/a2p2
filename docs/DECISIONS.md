@@ -125,8 +125,8 @@ archive.
 | D110 | The schema starts again at version 25 | 2026-12-12 | current | [here](#d110) |
 | D109 | What first-time users stumbled on | 2026-12-12 | current | [here](#d109) |
 | D111 | The local API carries only what its programs read | 2026-12-12 | current | [here](#d111) |
-| D113 | An invite makes a member; a lost admin is left behind with a new room | 2026-12-13 | current | [here](#d113) |
 | D112 | The chat bridge, the team launcher, the end-of-turn hook and the Windows harness hooks removed | 2026-12-13 | current | [here](#d112) |
+| D113 | An invite makes a member; a lost admin is left behind with a new room | 2026-12-13 | current | [here](#d113) |
 
 Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
 
@@ -2072,43 +2072,6 @@ keeping older versions served.
 **Revisit if** a program outside this repository grows that reads a field
 removed here, or a mismatch window proves longer than a restart.
 
-<a id="d113"></a>
-## D113. An invite makes a member; a lost admin is left behind with a new room (2026-12-13)
-
-**Problem.** An invite made an admin while the room had fewer than three
-members. Removing an admin takes two admins' votes, so a room of two
-admins, the common case, could never remove either one. And an admin
-that is gone for good (a lost or wiped laptop, a new key after a
-reinstall, a stolen key) could not be removed or replaced with two
-admins, nor with three once two are gone.
-
-**Decision** (the owner asked for one, considering an admin that becomes
-unavailable; Codex astra consulted and agreed). An invite with no role
-makes a member; `--admin` asks for an admin, and `invite --admin` and
-`room admin` say that removing an admin takes two, so two can never
-remove each other and three let two remove a lost or stolen one. The
-voting rules stay as they are. When admins are lost for good, the room
-keeps its members but its admins cannot change: the way out is a new
-room, invited afresh, with fingerprints checked another way; nothing is
-copied into it, so history and files stay in the old room.
-
-**Rejected.** One admin removing the other when there are two: a thief
-holding an admin's key has exactly the honest admin's authority, so any
-way for one to act alone lets a thief take the room, and both removing
-each other at once leaves none; a stolen key can also sign from a past
-in which a third admin's promotion was pending. A timer (unheard for N
-days): a split network looks like a lost machine, clocks differ, and the
-resolver has no timers (T10). A recovery key or a privileged creator: a
-second, permanent way to take the room, another key to guard.
-
-**Cost.** A sole admin is a single point of failure: lost, the room's
-membership is frozen; stolen, the room is the thief's. The chaos run
-asks for its three admins with `--admin`; join tests written for the old
-default keep it in their helper, and `TestAnInviteWithNoRoleMakesAMember`
-tests the new one.
-
-**Revisit if** rooms need to outlive their admins in place, which would
-need a second, signed authority rather than a weaker vote.
 <a id="d112"></a>
 
 ## D112. The chat bridge, the team launcher, the end-of-turn hook and the Windows harness hooks removed (2026-12-13)
@@ -2151,3 +2114,41 @@ earlier version wrote, and keeps a foreign command beside it).
 
 **Revisit if** a user asks for a bridge, a launcher, an end-of-turn
 check of mail, or an install on Windows; each was unused when it went.
+
+<a id="d113"></a>
+## D113. An invite makes a member; a lost admin is left behind with a new room (2026-12-13)
+
+**Problem.** An invite made an admin while the room had fewer than three
+members. Removing an admin takes two admins' votes, so a room of two
+admins, the common case, could never remove either one. And an admin
+that is gone for good (a lost or wiped laptop, a new key after a
+reinstall, a stolen key) could not be removed or replaced with two
+admins, nor with three once two are gone.
+
+**Decision** (the owner asked for one, considering an admin that becomes
+unavailable; Codex astra consulted and agreed). An invite with no role
+makes a member; `--admin` asks for an admin, and `invite --admin` and
+`room admin` say that removing an admin takes two, so two can never
+remove each other and three let two remove a lost or stolen one. The
+voting rules stay as they are. When admins are lost for good, the room
+keeps its members but its admins cannot change: the way out is a new
+room, invited afresh, with fingerprints checked another way; nothing is
+copied into it, so history and files stay in the old room.
+
+**Rejected.** One admin removing the other when there are two: a thief
+holding an admin's key has exactly the honest admin's authority, so any
+way for one to act alone lets a thief take the room, and both removing
+each other at once leaves none; a stolen key can also sign from a past
+in which a third admin's promotion was pending. A timer (unheard for N
+days): a split network looks like a lost machine, clocks differ, and the
+resolver has no timers (T10). A recovery key or a privileged creator: a
+second, permanent way to take the room, another key to guard.
+
+**Cost.** A sole admin is a single point of failure: lost, the room's
+membership is frozen; stolen, the room is the thief's. The chaos run
+asks for its three admins with `--admin`; join tests written for the old
+default keep it in their helper, and `TestAnInviteWithNoRoleMakesAMember`
+tests the new one.
+
+**Revisit if** rooms need to outlive their admins in place, which would
+need a second, signed authority rather than a weaker vote.
