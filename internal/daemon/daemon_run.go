@@ -69,17 +69,15 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 		return err
 	}
 	umask(0o077) // everything the daemon creates is private to this user
-	id, err := peer.LoadIdentity(home)
-	if err != nil {
-		return err
-	}
-	st, err := store.Open(filepath.Join(home, "a2p2.db"))
-	if err != nil {
-		return err
-	}
-	// Closed last of all, after every handler and loop has returned.
-	defer st.Close()
-
+	// The store is opened after the socket exists, so a stop is heard
+	// while it opens, and closed last of all, after every handler and
+	// loop has returned.
+	var st *store.Store
+	defer func() {
+		if st != nil {
+			st.Close()
+		}
+	}()
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	go keepLog(ctx, logPath(home), logMax, logEvery) // logfile.go
@@ -108,6 +106,42 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 		slog.Info("a2p2 daemon stopped")
 	}()
 	base := func(net.Listener) context.Context { return ctx } // requests end when the daemon stops
+
+	// Local API on the Unix socket, first, so that a stop is heard while
+	// the daemon starts (06d-tools). We hold the lock, so a leftover socket
+	// file is stale and safe to remove.
+	sock := sockPath(home)
+	_ = os.Remove(sock)
+	var api http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { cur.Load().api.ServeHTTP(w, r) })
+	_ = os.Remove(localKeyPath(home))
+	if localKeyRequired || o.LocalKey { // Windows: localkey.go
+		key, err := writeLocalKey(home)
+		if err != nil {
+			return fmt.Errorf("local key: %w", err)
+		}
+		defer os.Remove(localKeyPath(home))
+		api = requireKey(key, api)
+	}
+	apiLn, err := listenLocal(sock)
+	if err != nil {
+		return fmt.Errorf("local socket: %w", err)
+	}
+	defer os.Remove(sock)
+	apiSrv := &http.Server{ReadHeaderTimeout: 5 * time.Second, BaseContext: base, Handler: api}
+	servers = append(servers, apiSrv)
+	go apiSrv.Serve(apiLn)
+
+	id, err := peer.LoadIdentity(home)
+	if err != nil {
+		return err
+	}
+	st, err = store.Open(filepath.Join(home, "a2p2.db"))
+	if err != nil {
+		return err
+	}
+	if ctx.Err() != nil { // stopped while starting
+		return nil
+	}
 
 	// Web UI: loopback only (checked above), a session required. If the
 	// port is taken, any port on the same address, said in the log: another
@@ -143,29 +177,6 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 		servers = append(servers, uiSrv)
 		go uiSrv.Serve(uiLn)
 	}
-
-	// Local API on the Unix socket. We hold the lock, so a leftover socket
-	// file is stale and safe to remove.
-	sock := sockPath(home)
-	_ = os.Remove(sock)
-	var api http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { cur.Load().api.ServeHTTP(w, r) })
-	_ = os.Remove(localKeyPath(home))
-	if localKeyRequired || o.LocalKey { // Windows: localkey.go
-		key, err := writeLocalKey(home)
-		if err != nil {
-			return fmt.Errorf("local key: %w", err)
-		}
-		defer os.Remove(localKeyPath(home))
-		api = requireKey(key, api)
-	}
-	apiLn, err := listenLocal(sock)
-	if err != nil {
-		return fmt.Errorf("local socket: %w", err)
-	}
-	defer os.Remove(sock)
-	apiSrv := &http.Server{ReadHeaderTimeout: 5 * time.Second, BaseContext: base, Handler: api}
-	servers = append(servers, apiSrv)
-	go apiSrv.Serve(apiLn)
 
 	ready := o.Ready
 	uiShown := "off" // the log's ui field: where the page is, or that it is off

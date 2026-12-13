@@ -72,7 +72,7 @@ func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 		if err == nil {
 			var st localapi.Status
 			err = cl.Call(c.ctx, "status", nil, &st)
-			add("local API", err, fmt.Sprintf("machine %s, %d room(s), %d agent(s)", short(st.Node), len(st.Rooms), len(st.Agents)), "")
+			add("local API", err, fmt.Sprintf("machine %s, %d room(s), %d agent(s)", machineShown(st.Node, st.IDShared), len(st.Rooms), len(st.Agents)), "")
 			if err == nil {
 				if cmp, line := daemonVersionNote(st.Version, version); cmp < 0 {
 					checks = append(checks, harness.Check{Name: "daemon version", Info: line, Fix: "a2p2 stop"})
@@ -103,7 +103,7 @@ func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 				if h := heldText(p.Held); h != "" {
 					info += "; " + h
 				}
-				add("machine "+node.EscapeDisplay(p.Name)+" ("+short(p.Node)+")", nil, info, "")
+				add("machine "+node.EscapeDisplay(p.Name)+" ("+machineShown(p.Node, p.IDShared)+")", nil, info, "")
 			}
 		}
 	}

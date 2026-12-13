@@ -41,7 +41,7 @@ func statusCmd(c *cmd, args []string) error {
 func status(c *cmd) error {
 	var st localapi.Status
 	return c.call("status", localapi.StatusReq{}, &st, func() {
-		fmt.Printf("machine  %s (%s)  a2p2 %s  pid %d\n", node.EscapeDisplay(st.Name), short(st.Node), st.Version, st.PID)
+		fmt.Printf("machine  %s (%s)  a2p2 %s  pid %d\n", node.EscapeDisplay(st.Name), machineShown(st.Node, st.IDShared), st.Version, st.PID)
 		if _, line := daemonVersionNote(st.Version, version); line != "" {
 			fmt.Println("         " + line)
 		}
@@ -138,7 +138,7 @@ func status(c *cmd) error {
 					// they are to do, beside the machine.
 					heard = "waits for your a2p2 confirm"
 				}
-				fmt.Printf("  %-16s %s  %s  %s\n", node.EscapeDisplay(p.Name), short(p.Node), escapeAll(p.Addrs, ","), heard)
+				fmt.Printf("  %-16s %s  %s  %s\n", node.EscapeDisplay(p.Name), machineShown(p.Node, p.IDShared), escapeAll(p.Addrs, ","), heard)
 				if h := heldText(p.Held); h != "" {
 					fmt.Println("    " + h)
 				}

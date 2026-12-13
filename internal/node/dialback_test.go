@@ -490,7 +490,7 @@ func (f fakeProber) Probe(_ context.Context, node, addr string) AddrCheck {
 
 func TestNetCheckAdviceSaysWhatToDoInEachSituation(t *testing.T) {
 	m := func(room string, reached bool) MemberCheck {
-		return MemberCheck{RoomLabel: room, Node: room + "-node", Reached: reached}
+		return MemberCheck{Room: "r_" + room, RoomLabel: room, Node: room + "-node", Reached: reached}
 	}
 	for _, c := range []struct {
 		nc   NetCheck

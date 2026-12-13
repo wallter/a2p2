@@ -349,18 +349,21 @@ func Advice(nc NetCheck) string {
 		}
 		known = known || len(m.Addrs) > 0
 	}
-	// Rooms in which no member was reached.
+	// Rooms in which no member was reached, by id: two rooms can share a
+	// label. Each is named by its label, once.
 	var cut []string
-	roomReached := map[string]bool{}
+	roomReached, label := map[string]bool{}, map[string]string{}
 	for _, m := range nc.Members {
-		roomReached[m.RoomLabel] = roomReached[m.RoomLabel] || m.Reached
+		roomReached[m.Room] = roomReached[m.Room] || m.Reached
+		label[m.Room] = m.RoomLabel
 	}
-	for label, ok := range roomReached {
+	for room, ok := range roomReached {
 		if !ok {
-			cut = append(cut, label)
+			cut = append(cut, label[room])
 		}
 	}
 	slices.Sort(cut)
+	cut = slices.Compact(cut)
 	port := ""
 	if _, p, err := net.SplitHostPort(nc.Listen); err == nil {
 		port = p

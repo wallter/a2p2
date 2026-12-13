@@ -119,6 +119,13 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- Found by the sixth bug hunt: `a2p2 stop` while the daemon starts for
+  the first time; `status` and `doctor` writing a shared short machine
+  id in full; uninstall keeping its record while a2p2 stays registered
+  after a failed `mcp remove`; `inbox` again counting streams still
+  fetching; `net check` naming an unreached room that shares its label
+  with another.
+
 - Found by a fifth bug hunt with tests: the MCP `send` of a replace
   returned an id no later command could name; and a fork by an admin
   stayed open for ever when the admin's removal arrived together with its
