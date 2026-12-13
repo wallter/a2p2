@@ -97,42 +97,11 @@ installing, run `a2p2 stop` so the daemon that is still running is
 replaced by this version; `a2p2 status` and `a2p2 doctor` say when it is
 not.
 
-## Upgrading to 0.7.0
+## Upgrading
 
-0.7.0 changes the local API and the CLI, not the wire, so it shares rooms
-with 0.6.0 and 0.5.0 and you can update machines one at a time.
-
-- Run `a2p2 stop`, then restart every agent session. The MCP server and the
-  CLI refuse a daemon of another local API version, and say so; any a2p2
-  command or a new session starts the new daemon.
-- Your home opens as it is (0.5.0 and 0.6.0 homes are accepted). 0.7.0 adds
-  two database steps, so do not go back to 0.6.0 on a home that 0.7.0 has
-  opened. Keep a copy of the home first if you may want to.
-- Check the [changelog](../CHANGELOG.md) for the breaking changes: `a2p2 room
-  invite` is now `a2p2 invite`, port mapping and `install codex
-  --approve-tools` are gone, and the `listen` config key is not read.
-
-## Upgrading to 0.5.0
-
+All machines of a room run the same a2p2 version; update them together.
 Check the [changelog](../CHANGELOG.md) for the release you are moving to:
-it says whether that release needs a fresh home or anything else beyond
-the steps here.
-
-A home made before 0.5.0 (schema below 18) is refused and nothing in it is
-changed ([D89](DECISIONS.md#d89)). The wire version moved to 3 in 0.5.0
-(post-quantum identity, signatures and connections), so a 0.5.0 or later
-machine cannot share a room with 0.4.0 or earlier. If you are coming from
-0.4.0 or earlier:
-
-- Every machine of a room must move together; a room is split while some
-  machines are on the old version.
-- Move the old home aside (`mv ~/.a2p2 ~/.a2p2-v2`, or the directory in
-  `A2P2_HOME`; the new name must not exist yet, or `mv` puts the home
-  inside it) or point `A2P2_HOME` at a new directory. The old home is never
-  deleted or converted, so going back is moving it back with the old binary.
-- The new home has a new machine identity. Create the rooms again and issue
-  invites again; old invites do not work. The old messages stay in the old
-  home. Each agent's label registers again the first time it uses a2p2.
+it says anything else the release needs beyond the steps here.
 
 The steps for any upgrade: close the agent sessions that use a2p2, run
 `a2p2 stop` with the old binary, replace the binary (see
@@ -217,8 +186,7 @@ whole directory (`~/.a2p2`, or `A2P2_HOME`). To go back, stop a2p2
 again, put the copy in place of the home and install the older binary.
 What this machine wrote or read since the copy is gone from it; messages
 other members still hold come back when it pulls from them, if they run a
-version that can share the room. A room made on wire version 3 (0.5.0 and
-later) never comes back to 0.4.0.
+version that can share the room.
 
 ## On Windows
 

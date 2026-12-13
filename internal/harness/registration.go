@@ -26,17 +26,6 @@ var mcpFiles = map[string][]string{
 // codexTable is the TOML table codex mcp add writes for the server.
 const codexTable = "[mcp_servers.a2p2]"
 
-// codexApproval is the line a2p2 install --approve-tools added under
-// [mcp_servers.a2p2] in a2p2 0.3.0 to 0.6.x, and codexApprovalUnasked the
-// same line as 0.1.0 to 0.2.3 added on every install. a2p2 no longer
-// writes either; Install and Uninstall remove them, by the trailing
-// comment that marks them as a2p2's, and doctor reports one that is
-// still there.
-const (
-	codexApproval        = `default_tools_approval_mode = "approve" # added by a2p2 install --approve-tools`
-	codexApprovalUnasked = `default_tools_approval_mode = "approve" # added by a2p2 install`
-)
-
 // What a line of a TOML file is, for tomlLines.
 const (
 	tomlPlain  = iota // a key, a comment or nothing, at the top level
@@ -100,12 +89,6 @@ func tomlLines(lines []string) []int {
 		}
 	}
 	return out
-}
-
-// isCodexApproval reports whether l is an approval line a2p2 wrote.
-func isCodexApproval(l string) bool {
-	t := strings.TrimSpace(l)
-	return t == codexApproval || t == codexApprovalUnasked
 }
 
 // tomlHeaderName returns a table header line as "[a.b]": without its
@@ -313,12 +296,6 @@ func tomlValue(v string) (val string, ok bool) {
 	return strings.TrimSpace(v), true
 }
 
-// tomlBlank reports whether a line holds no key: nothing, or a comment.
-func tomlBlank(l string) bool {
-	t := strings.TrimSpace(l)
-	return t == "" || t[0] == '#'
-}
-
 // configFile is the path of a harness file given relative to the home.
 // Codex keeps its files in $CODEX_HOME when that is set (default ~/.codex),
 // and its CLI writes config.toml there, so a2p2 reads and edits them there
@@ -339,124 +316,10 @@ func codexConfig(o Options) (string, error) {
 	return configFile(o, mcpFiles["codex"])
 }
 
-// codexApprovalEdit returns config.toml text s with the approval lines
-// a2p2 wrote removed from a2p2's tables, and whether there was one. Lines
-// inside multi-line strings, arrays and inline tables, and lines of other
-// tables, are left as they are.
-func codexApprovalEdit(s string) (string, bool) {
-	removed := false
-	lines := strings.Split(s, "\n")
-	kind := tomlLines(lines)
-	keep := make([]string, 0, len(lines))
-	name := ""
-	for i, l := range lines {
-		if kind[i] == tomlHeader {
-			name = tomlHeaderName(l)
-		}
-		ours := name == codexTable || strings.HasPrefix(name, "[mcp_servers.a2p2.")
-		if ours && kind[i] == tomlPlain && !tomlBlank(l) && isCodexApproval(l) {
-			removed = true
-			continue
-		}
-		keep = append(keep, l)
-	}
-	return strings.Join(keep, "\n"), removed
-}
-
-// editCodexApproval applies codexApprovalEdit to Codex's config.toml in one
-// guarded write (see editFile), or only reads it on a dry run. It reports
-// whether there was a line to remove.
-func editCodexApproval(o Options) (bool, error) {
-	removed := false
-	path, err := codexConfig(o)
-	if err != nil {
-		return false, err
-	}
-	err = editFile(path, o.DryRun, func(s string) string {
-		s, removed = codexApprovalEdit(s)
-		return s
-	})
-	return removed, err
-}
-
-// editFile replaces the file at path with edit of its text, unless the text
-// is unchanged, the file is missing or dry is set. The write is guarded
-// (see writeGuarded): when another program changed the file since it was
-// read, editFile reads it and edits it again, up to three times, so that
-// edit is kept.
-func editFile(path string, dry bool, edit func(string) string) error {
-	for range 3 {
-		b, err := os.ReadFile(path)
-		if errors.Is(err, os.ErrNotExist) {
-			edit("")
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		out := edit(string(b))
-		if dry || out == string(b) {
-			return nil
-		}
-		err = writeGuarded(path, []byte(out), b, true)
-		if !errors.Is(err, errChanged) {
-			return err
-		}
-	}
-	return fmt.Errorf("%s kept changing while a2p2 edited it; a2p2 left it as it is. Close what is editing it, then run again", path)
-}
-
 // codexByHand is what the install report says to a person who wants Codex
 // to run a2p2's tools without a prompt: a2p2 writes no approval itself.
 const codexByHand = "tool approval: a2p2 approves none; Codex's own rules decide which a2p2 tools ask first. " +
 	"To run them without a prompt, set default_tools_approval_mode = \"approve\" under " + codexTable + " in %s (change that key if the table already has it; a second one makes the file invalid)"
-
-// setCodexApproval is what install does with Codex's approval: it removes
-// every approval line an earlier a2p2 wrote, and returns lines for the
-// report. It is one write.
-func setCodexApproval(o Options) ([]string, error) {
-	path, err := codexConfig(o)
-	if err != nil {
-		return nil, err
-	}
-	removed, err := editCodexApproval(o)
-	rep := []string{fmt.Sprintf(codexByHand, path)}
-	switch {
-	case removed && o.DryRun:
-		rep = append(rep, "would remove the tool approval an earlier a2p2 install added to "+path)
-	case removed:
-		rep = append(rep, "removed the tool approval an earlier a2p2 install added to "+path)
-	}
-	return rep, err
-}
-
-// codexApprovalCheck is doctor's line on an approval a2p2 wrote that is
-// still in Codex's config.toml; ok is false when there is none, and then
-// doctor says nothing.
-func codexApprovalCheck(o Options) (c Check, ok bool) {
-	c = Check{Name: "codex tool approval"}
-	path, err := codexConfig(o)
-	if err != nil {
-		return c, false
-	}
-	b, found, err := readMaybe(path)
-	if err != nil || !found {
-		return c, false
-	}
-	if _, removed := codexApprovalEdit(string(b)); !removed {
-		return c, false
-	}
-	c.Info = "an earlier a2p2 install approved every a2p2 tool, send included, to run without a prompt in " + path
-	c.Fix = "a2p2 install codex (or a2p2 uninstall codex) removes it; to keep it, delete the comment after the line"
-	return c, true
-}
-
-// revokeCodexApproval removes every approval line Install added to a2p2's
-// tables, outside multi-line strings and arrays, and nothing else. It
-// reports whether there was one (on a dry run, whether there would be).
-func revokeCodexApproval(o Options) (bool, error) {
-	return editCodexApproval(o)
-}
 
 // errChanged is the refusal of a guarded write or removal when the file
 // changed since a2p2 read it.

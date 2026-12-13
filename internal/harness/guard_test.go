@@ -168,65 +168,8 @@ func TestPuttingBackTheEntryKeepsAnEditMadeJustBefore(t *testing.T) {
 	}
 }
 
-// codexWith is a config.toml with a2p2's table under header and the lines.
-func codexWith(header string, lines ...string) string {
-	return "model = \"o3\"\n\n" + header + "\ncommand = \"/opt/a2p2\"\n" + strings.Join(lines, "\n") + "\n"
-}
-
-// J1: revoking leaves the person's own default_tools_approval_mode alone
-// in every spelling TOML allows, quoted, escaped or spaced, under a header
-// in any spelling; only the lines a2p2 wrote go.
-func TestCodexRevokeLeavesThePersonsOwnKeyInEverySpelling(t *testing.T) {
-	for _, c := range []struct{ header, key string }{
-		{codexTable, `"default_tools_approval_mode" = "prompt"`},
-		{codexTable, `"default_tools_approval\u005fmode" = "prompt"`},
-		{codexTable, `"\U00000064efault_tools_approval_mode"="prompt"`},
-		{codexTable, `'default_tools_approval_mode'   =   'prompt'  # mine`},
-		{`[mcp_servers."\u0061\u0032p2"]`, `default_tools_approval_mode = "prompt"`},
-		{`[ "mcp_servers" . 'a2p2' ] # mine`, `"default_tools_approval_mode" = "pro\u006dpt"`},
-	} {
-		t.Run(c.key, func(t *testing.T) {
-			o, _ := setup(t)
-			path, _ := codexConfig(o)
-			mine := codexWith(c.header, c.key)
-			writeFile(t, path, mine)
-			rep, err := setCodexApproval(o)
-			if err != nil || strings.Contains(strings.Join(rep, "\n"), "removed the tool approval") {
-				t.Fatalf("%v %q", err, rep)
-			}
-			if b, _ := os.ReadFile(path); string(b) != mine {
-				t.Fatalf("config.toml changed:\n%s", b)
-			}
-			if _, ok := codexApprovalCheck(o); ok {
-				t.Fatal("doctor reported the person's own key as a2p2's")
-			}
-		})
-	}
-}
-
-// J1: the lines a2p2 wrote are found, and removed alone, under a header
-// and keys in quoted or escaped spellings.
-func TestCodexRevokeFindsTheApprovalUnderAHeaderInAnySpelling(t *testing.T) {
-	o, _ := setup(t)
-	path, _ := codexConfig(o)
-	header := `[mcp_servers."\u00612p2"]`
-	mine := "model = \"o3\"\n" + header + "\n\"command\" = \"/opt/a2p2\"\n'args' = [\"mcp\"]\n" +
-		"[mcp_servers.a2p2.env]\nK = \"v\"\n"
-	writeFile(t, path, strings.Replace(mine, header+"\n", header+"\n"+codexApproval+"\n", 1))
-	if c, ok := codexApprovalCheck(o); !ok || !strings.Contains(c.Info, "an earlier a2p2 install") {
-		t.Fatalf("doctor: %+v %v", c, ok)
-	}
-	if removed, err := revokeCodexApproval(o); err != nil || !removed {
-		t.Fatalf("%v %v", removed, err)
-	}
-	if b := string(must(os.ReadFile(path))); b != mine {
-		t.Fatalf("revoke left:\n%s", b)
-	}
-}
-
 // J2: for every harness, an install and its dry run write nothing that
-// approves a tool, and the reports say so; for Codex doctor has nothing
-// to report.
+// approves a tool, and the reports say so.
 func TestNoHarnessIsApprovedAnyToolByDefault(t *testing.T) {
 	for _, name := range Names {
 		t.Run(name, func(t *testing.T) {
@@ -251,11 +194,6 @@ func TestNoHarnessIsApprovedAnyToolByDefault(t *testing.T) {
 						if strings.Contains(strings.ToLower(v), w) {
 							t.Errorf("dry=%v: %s holds %q:\n%s", dry, p, w, v)
 						}
-					}
-				}
-				if name == "codex" {
-					if c, ok := codexApprovalCheck(o); ok {
-						t.Fatalf("doctor: %+v", c)
 					}
 				}
 			}

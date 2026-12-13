@@ -77,9 +77,8 @@ forgetting the session in the tab's storage, at one with another run. On
 Linux a code is refused to a connection whose client socket, found by
 its whole four-tuple in `/proc/net/tcp` and `tcp6`, belongs to a user
 other than the daemon's own or root; where no single socket is found,
-and on other systems, the code alone decides. `a2p2 ui` neither
-opens nor prints the long-lived token address of a daemon of 0.2.3 or earlier,
-takes no `--json`, and over SSH (`SSH_CONNECTION` set) opens nothing and
+and on other systems, the code alone decides. `a2p2 ui` takes no `--json`,
+and over SSH (`SSH_CONNECTION` set) opens nothing and
 names the port to forward. A daemon started by a client for an absolute
 home (the default) runs in its home, not in the client's working
 directory, so it holds no one's directory while it runs; a relative home
@@ -415,8 +414,7 @@ can make it grow only by what its records cost the machine anyway, for
 example by sending headers whose text never follows, or by withdrawing
 every other one of its messages.
 
-The cache stores nothing and needs no schema change. (Version 0.4.0
-changes the schema for another reason: migration 15, D73.)
+The cache stores nothing and needs no schema change.
 `TestSummaryCacheEqualsAReadOfTheRoomAfterEveryKindOfWrite` compares the
 cached summary with a read of the table after every step of random
 schedules of these writes, rollbacks, reads inside a write, forks, hints,
@@ -785,8 +783,7 @@ points its model at the CLI ([harness notes](HARNESSES.md)). Install
 records any entry named `a2p2` it replaces in `$A2P2_HOME/installs/`, and
 uninstall puts it back; without a record uninstall removes nothing
 (D44). Install and uninstall write a harness file only if it still holds
-what they read (D60). Install approves no a2p2 tool (it removes an approval line an
-earlier version wrote), so whether `send` waits for the person
+what they read (D60). Install approves no a2p2 tool, so whether `send` waits for the person
 is the harness's own rule; it refuses a binary in a temporary directory
 or one another user could replace, and Pi's skill passes message text to
 bash only through a quoted heredoc ([security](../SECURITY.md)). Replies carry
@@ -1793,12 +1790,7 @@ person and not the daemon. No other code opens a
 connection: no update check, no telemetry, no lookup of its own (D11, with
 its 2026-11-25 note; [SECURITY](../SECURITY.md#what-a2p2-connects-to)).
 
-**Connection diagnoses.** A single self-signed Ed25519 certificate with
-matching issuer and subject and the public key in lowercase hex as its
-common name gives the result `legacy`. The connection is refused. The
-address and member checks advise upgrading the other machine.
-
-Otherwise, when the far end presents more than one certificate,
+**Connection diagnoses.** When the far end presents more than one certificate,
 or a leaf that holds another kind of key or is not signed by its own key,
 and the leaf's subject is a machine's key, the certificate is not the
 other machine's own: the result is `intercepted`. The line shows the
@@ -2206,20 +2198,11 @@ a port (D88).
   port by hand says so with the existing `advertise` key, and `net check`
   prints the exact line when members see a public address this machine
   does not advertise.
-- **No router port mapping (D88).** 0.6 and earlier could ask the router
-  to forward the listening port (`net on --map-port`: PCP, NAT-PMP,
-  UPnP). It was the only code that talked to a router, its answers were
-  not authenticated, and the core case (laptops that connect out, a hub
-  that listens) does not need it. A decision that 0.6 or earlier recorded
-  with the role word `map_port` loads as a plain `on`: it listens as
-  decided and keeps an IPv4-only scope if its role lacks `ipv6`; `status`,
-  `net check` and the daemon's log say that nothing is mapped and what to
-  do instead, until a person decides again. The local API refuses a `net`
-  request with `map_port`, and `net on --map-port` is refused before
-  anything is asked. At start the daemon removes `portmap.json`, the
-  record of mappings those versions kept, and sends nothing to the router:
-  a mapping an earlier version left lapses with its lease (two hours
-  asked) or is removed in the router.
+- **No router port mapping (D88).** a2p2 asks no router to forward the
+  listening port: a router's answers carry no authentication, and the
+  core case (laptops that connect out, a hub that listens) does not need
+  it. A machine that must be reached forwards its port by hand and names
+  the address in `advertise`, or lives behind a hub or an overlay network.
 
 Interfaces are read through `internal/daemon` (build-tagged per system).
 

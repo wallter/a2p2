@@ -157,12 +157,7 @@ func errorText(err error) string { return node.EscapeDisplay(err.Error()) }
 // one-time code, which the page trades for a session (internal/web,
 // session.go); note, on stderr so that w holds the address alone, says
 // so. remote: the shell is over SSH, so nothing was opened and the note
-// says how to reach the page. A daemon of 0.2.3 or earlier still running after an
-// upgrade gives an address with its long-lived token instead: that is
-// neither opened nor printed, since it works for the daemon's whole run
-// and opening puts it in the arguments of the browser, where other users
-// can read it; the refusal says to restart the daemon. daemonVersion is the
-// running daemon's version. When open fails, the address is printed
+// says how to reach the page. When open fails, the address is printed
 // already and the error says so.
 func showUI(w, note io.Writer, url string, printOnly, remote bool, open func(string) error) error {
 	fmt.Fprintln(w, url)
@@ -843,9 +838,6 @@ func printNetwork(w io.Writer, st localapi.Status) {
 		}
 	default:
 		fmt.Fprintln(w, "network  off, this machine only. To connect to other machines, run a2p2 net on.")
-	}
-	if st.Network.MapPortRemoved {
-		fmt.Fprintln(w, "         not mapped: "+node.MapPortRemovedText)
 	}
 	if st.Network.State != "off" {
 		reach := "reachable by peers: " + st.Reach.State
@@ -1684,15 +1676,11 @@ func netCmd(c *cmd, args []string) error {
 		return netCheck(c, args[1:]) // observes only: no decision, no terminal needed
 	}
 	outbound := c.fs.Bool("outbound-only", false, "connect out only; listen on nothing")
-	mapPort := c.fs.Bool("map-port", false, "removed (D88): refused with what to do instead")
 	proxyArg := c.fs.String("proxy", "", "with --outbound-only: env (this terminal's HTTPS_PROXY and NO_PROXY), http://host:port, or none")
 	link := c.fs.Bool("link", false, "with --outbound-only: also use members' HTTPS addresses a person gave, readable by the network's operator")
 	linkOnly := c.fs.Bool("link-only", false, "with --outbound-only: reach members with such an address only there")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil {
 		return errUsage
-	}
-	if *mapPort {
-		return node.MapPortGone
 	}
 	rest := c.fs.Args()
 	extra := (*proxyArg != "" && *proxyArg != "none") || *link || *linkOnly

@@ -428,27 +428,12 @@ func installHooked(name string, o Options) (string, error) {
 	if !o.DryRun {
 		_ = o.run(cli, "mcp", "remove", "a2p2") // idempotent: ignore failure
 		if err := o.run(cli, mcpAdd(name, o)...); err != nil {
-			err = fmt.Errorf("%s mcp add failed: %w", cli, err)
-			// The approval lines a2p2 wrote go even when the CLI fails and
-			// keeps the table: nothing is approved for a server that is not
-			// registered as asked.
-			if name == "codex" {
-				if removed, rerr := revokeCodexApproval(o); rerr != nil {
-					err = errors.Join(err, rerr)
-				} else if removed {
-					path, _ := codexConfig(o)
-					rep = append(rep, "removed the tool approval an earlier a2p2 install added to "+path)
-				}
-			}
-			return strings.Join(rep, "\n"), err
+			return strings.Join(rep, "\n"), fmt.Errorf("%s mcp add failed: %w", cli, err)
 		}
 	}
 	if name == "codex" {
-		more, err := setCodexApproval(o)
-		rep = append(rep, more...)
-		if err != nil {
-			return strings.Join(rep, "\n"), err
-		}
+		path, _ := codexConfig(o)
+		rep = append(rep, fmt.Sprintf(codexByHand, path))
 	}
 	if h, err = loadHooks(name, o); err != nil {
 		return strings.Join(rep, "\n"), err
@@ -534,17 +519,6 @@ func Uninstall(name string, o Options) (string, error) {
 	rep = append(rep, more...)
 	cli := h.spec.cli
 	var mcp []string
-	if name == "codex" {
-		path, _ := codexConfig(o)
-		switch ok, err := revokeCodexApproval(o); {
-		case err != nil:
-			return "", err
-		case ok && o.DryRun:
-			mcp = append(mcp, "would remove a2p2's tool approval from "+path)
-		case ok:
-			mcp = append(mcp, "removed a2p2's tool approval from "+path)
-		}
-	}
 	if _, err := o.lookPath(cli); err != nil {
 		mcp = append(mcp, cli+" is not on PATH; skipped mcp remove. The install record is kept: run uninstall again once "+cli+" is back")
 		return strings.Join(append(rep, mcp...), "\n"), nil
@@ -702,11 +676,6 @@ func Doctor(o Options) []Check {
 			reg.OK, reg.Info, reg.Fix = true, "MCP server registered with "+name, ""
 		}
 		out = append(out, hook, reg)
-		if name == "codex" {
-			if c, ok := codexApprovalCheck(o); ok {
-				out = append(out, c)
-			}
-		}
 	}
 	for _, name := range Names[len(hookNames):] {
 		if a := adapters[name]; a.cli != "" {

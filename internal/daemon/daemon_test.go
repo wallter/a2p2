@@ -594,7 +594,7 @@ func TestNetworkingIsOffOnANewHomeAndAConfigListenIsIgnoredWithAWarning(t *testi
 			t.Fatal(err)
 		}
 	})
-	if w := ConfigWarnings(m.home); len(w) != 1 || !strings.Contains(w[0], `"listen" in config.json is no longer read`) {
+	if w := ConfigWarnings(m.home); len(w) != 1 || !strings.Contains(w[0], `"listen", which a2p2 does not read; it is ignored`) {
 		t.Fatalf("warnings %q", w)
 	}
 	st := call[localapi.Status](m, "status", localapi.Empty{})

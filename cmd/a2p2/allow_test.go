@@ -150,7 +150,7 @@ func TestAllowAgentCommandsWorkUnderThePermission(t *testing.T) {
 	if _, _, err := d.run(t, false, "", "net", "off"); err == nil {
 		t.Fatal("an agent turned networking off")
 	}
-	out, _, err := d.run(t, false, "", "invite", "team", "--admin", "--history", "--short")
+	out, _, err := d.run(t, false, "", "invite", "team", "--admin", "--history")
 	if err != nil || !strings.HasPrefix(out, "a2p2:") {
 		t.Fatalf("invite: %q %v", out, err)
 	}

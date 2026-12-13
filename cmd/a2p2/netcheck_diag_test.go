@@ -7,17 +7,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// Requirements: N2
-func TestLegacyNetCheckAdvice(t *testing.T) {
-	addrs := []node.AddrCheck{{Addr: "192.0.2.7:7423", Result: "legacy"}}
-	members := node.NetCheck{State: node.NetworkOn, Members: []node.MemberCheck{{Addrs: addrs}}}
-	for _, got := range []string{addrAdvice(addrCheckOut{Addrs: addrs}), node.Advice(members)} {
-		if !strings.Contains(got, "0.4.0 or older") || !strings.Contains(got, "Upgrade") || strings.Contains(got, "proxy") {
-			t.Errorf("legacy advice: %q", got)
-		}
-	}
-}
-
 // The words of the two diagnoses: an inspecting proxy names the address
 // and the issuer and what to do; a blocked local network says a VPN or
 // firewall on this machine; other results keep their advice.

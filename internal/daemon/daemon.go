@@ -123,15 +123,8 @@ func LoadConfig(home string) (Config, error) {
 	return c, err
 }
 
-// retiredKeys are config.json keys earlier versions read, with what to do
-// instead (D92).
-var retiredKeys = map[string]string{
-	"listen": "\"listen\" in config.json is no longer read: give the address to a2p2 net on ADDR " +
-		"(without one, " + DefaultListen + ")",
-}
-
 // loadConfig is LoadConfig with a warning for each key it does not read:
-// a retired one with what to do instead, an unknown one as ignored.
+// every unknown one, naming the key, says it is ignored.
 func loadConfig(home string) (Config, []string, error) {
 	var c Config
 	b, err := os.ReadFile(filepath.Join(home, "config.json"))
@@ -154,11 +147,7 @@ func loadConfig(home string) (Config, []string, error) {
 	}
 	var warn []string
 	for k := range keys {
-		switch low := strings.ToLower(k); {
-		case known[low]:
-		case retiredKeys[low] != "":
-			warn = append(warn, retiredKeys[low])
-		default:
+		if !known[strings.ToLower(k)] {
 			warn = append(warn, "config.json holds "+strconv.Quote(k)+", which a2p2 does not read; it is ignored")
 		}
 	}
@@ -271,21 +260,6 @@ func ConfigWarnings(home string) []string {
 	return warn
 }
 
-// removeMapRecord removes portmap.json, the record of router mappings
-// that 0.6 and earlier kept (D88). Nothing is sent to the router: a
-// mapping it names lapses with its lease (a2p2 asked for 2 hours) or is
-// removed in the router; the log says so once.
-func removeMapRecord(home string) {
-	const lapse = "a mapping an earlier version made stays on the router until its lease ends or it is removed there"
-	switch err := os.Remove(filepath.Join(home, "portmap.json")); {
-	case errors.Is(err, os.ErrNotExist):
-	case err != nil:
-		slog.Warn("portmap.json, which a2p2 no longer uses, could not be removed; remove it by hand; "+lapse, "err", err)
-	default:
-		slog.Warn("removed portmap.json: a2p2 no longer maps ports; " + lapse)
-	}
-}
-
 // RunOpts are for tests: what Run takes from its caller instead of making.
 type RunOpts struct {
 	// WaitLock waits for a daemon already running for the home to end and
@@ -369,7 +343,6 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 		return err
 	}
 	umask(0o077) // everything the daemon creates is private to this user
-	removeMapRecord(home)
 	id, err := peer.LoadIdentity(home)
 	if err != nil {
 		return err
@@ -539,9 +512,6 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	netw, err := node.LoadNetwork(parent, st)
 	if err != nil {
 		return false, err
-	}
-	if netw.State == node.NetworkOn && netw.MapPortRemoved {
-		slog.Warn("not mapped: " + node.MapPortRemovedText)
 	}
 	// The proxy a person named, with its credentials from their file
 	// (D80); never one from this process's environment. A proxy that

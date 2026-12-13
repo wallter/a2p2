@@ -236,7 +236,6 @@ func addrLine(r node.AddrCheck) string {
 		node.ProbeTimeout:     "timed out",
 		node.ProbeWrongKey:    "certificate key mismatch",
 		node.ProbeNotA2P2:     "not an a2p2 machine",
-		node.ProbeLegacy:      "upgrade required",
 		node.ProbeIntercepted: "intercepted",
 		node.ProbeUnreachable: "unreachable",
 		node.ProbeNotTried:    "not tried",
@@ -261,7 +260,7 @@ func addrAdvice(out addrCheckOut) string {
 	best := ""
 	addr := ""
 	var top node.AddrCheck
-	rank := map[string]int{node.ProbeReached: 8, node.ProbeWrongKey: 7, node.ProbeLegacy: 6, node.ProbeIntercepted: 5,
+	rank := map[string]int{node.ProbeReached: 8, node.ProbeWrongKey: 7, node.ProbeIntercepted: 5,
 		node.ProbeNotA2P2: 4, node.ProbeRefused: 3,
 		node.ProbeTimeout: 2, node.ProbeUnreachable: 1}
 	for _, r := range out.Addrs {
@@ -281,8 +280,6 @@ func addrAdvice(out addrCheckOut) string {
 			"invite there; ask its person for a new one."
 	case node.ProbeNotA2P2:
 		return "Something answers at " + addr + ", but it is not an a2p2 machine: check the port."
-	case node.ProbeLegacy:
-		return node.LegacyAdvice
 	case node.ProbeIntercepted:
 		return node.InterceptedAdvice(addr, top.Issuer, false)
 	case node.ProbeRefused:
@@ -327,9 +324,6 @@ func printNetCheck(nc node.NetCheck) {
 	if nc.IPv4Only {
 		fmt.Println("           IPv4 only: this decision was recorded before a2p2 listened on IPv6; run a2p2 net on " +
 			"again to add it")
-	}
-	if nc.MapPortRemoved {
-		fmt.Println("           not mapped: " + node.MapPortRemovedText)
 	}
 	if len(nc.Advertised) > 0 {
 		fmt.Println("advertised", escapeAll(nc.Advertised, ", "))

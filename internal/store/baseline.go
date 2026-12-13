@@ -6,8 +6,6 @@ package store
 //
 // The baseline is version 18. Never edit it: a change to the schema is a
 // new step appended to migrations, which then holds the steps after 18.
-// TestBaselineEqualsAShippedHome compares it, table by table and column by
-// column, with homes made by the real 0.5.0 and 0.6.0 releases.
 const baselineVersion = 18
 
 // baseline is what `sqlite3 a2p2.db .schema` printed for a home made by

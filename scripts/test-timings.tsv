@@ -64,7 +64,6 @@ github.com/wallter/a2p2/cmd/a2p2	TestNetOnListsTheConfiguredAdvertisedAddressesB
 github.com/wallter/a2p2/cmd/a2p2	TestNetOnPrintsOnlyTheNetworkLinesAfterTheDecision	0.00
 github.com/wallter/a2p2/cmd/a2p2	TestNetOnProxyAndLinkPromptStatesTheFacts	0.09
 github.com/wallter/a2p2/cmd/a2p2	TestNetOnRefusesHTTPSAndSOCKSProxiesAndListeningMachines	0.09
-github.com/wallter/a2p2/cmd/a2p2	TestNetOnRefusesMapPortWithAPointerToTheHub	0.08
 github.com/wallter/a2p2/cmd/a2p2	TestNetOnSaysWhoGetsTheAdvertisedAddresses	0.08
 github.com/wallter/a2p2/cmd/a2p2	TestNetOnWithoutAnAddressIgnoresAConfigListen	0.09
 github.com/wallter/a2p2/cmd/a2p2	TestNewLabelsFirstEmptyInboxSaysEarlierMessagesExist	0.19
@@ -89,7 +88,6 @@ github.com/wallter/a2p2/cmd/a2p2	TestStatusAndNetCheckOnAnOutboundOnlyMachineSay
 github.com/wallter/a2p2/cmd/a2p2	TestStatusCarriesNoUICode	0.11
 github.com/wallter/a2p2/cmd/a2p2	TestStatusFingerprintPrintsTheFullNodeIDAloneInGroupsOfFour	0.11
 github.com/wallter/a2p2/cmd/a2p2	TestStatusFingerprintWithJSONPrintsOnlyTheNodeAndTheFingerprint	0.10
-github.com/wallter/a2p2/cmd/a2p2	TestStatusSaysAStoredMapPortDecisionMapsNothing	0.00
 github.com/wallter/a2p2/cmd/a2p2	TestStatusSaysHowManyAddressesAreHeldAndNotDialledAndWhy	0.00
 github.com/wallter/a2p2/cmd/a2p2	TestStatusShowsTheIdsOfRoomsWhoseLabelsPrintAlike	0.32
 github.com/wallter/a2p2/cmd/a2p2	TestStatusShowsTransportAndReachability	0.08
@@ -205,10 +203,8 @@ github.com/wallter/a2p2/internal/daemon	TestALoopOfLinksAboveTheHomeIsRefused	0.
 github.com/wallter/a2p2/internal/daemon	TestAMachineThatDoesNotListenReachesItsPeerAfterARestartFromStoredAddresses	5.67
 github.com/wallter/a2p2/internal/daemon	TestANetworkingDecisionIsAppliedByTheDaemonItself	0.32
 github.com/wallter/a2p2/internal/daemon	TestAReaderThatOnlyDialsOutGetsTheListAndTheFileFromAListeningAuthor	5.78
-github.com/wallter/a2p2/internal/daemon	TestARetiredOrUnknownConfigKeyIsWarnedAbout	0.00
 github.com/wallter/a2p2/internal/daemon	TestARunningDaemonRotatesItsLog	0.10
 github.com/wallter/a2p2/internal/daemon	TestAStoredAddressTheRuleRefusesIsShownAsHeldInStatus	5.45
-github.com/wallter/a2p2/internal/daemon	TestAStoredMapPortDecisionListensWithoutMappingAndSaysSo	0.27
 github.com/wallter/a2p2/internal/daemon	TestATakenPageAddressIsSaidInTheLog	0.11
 github.com/wallter/a2p2/internal/daemon	TestAUniqueLocalAddressIsDialledOnlyFromTheSameSite	0.00
 github.com/wallter/a2p2/internal/daemon	TestAdvertisedAddressesAreIPv4AndGlobalIPv6WithoutLinkLocalOrNeedlessTemporaries	0.00
@@ -254,17 +250,10 @@ github.com/wallter/a2p2/internal/harness	TestACLICallAsAHarnessAgentKeepsItsHook
 github.com/wallter/a2p2/internal/harness	TestAnEditMadeJustBeforeInstallWritesIsKeptForEveryHarness	0.01
 github.com/wallter/a2p2/internal/harness	TestAnEditMadeJustBeforeUninstallWritesIsKeptForEveryHarness	0.01
 github.com/wallter/a2p2/internal/harness	TestAnyConnectedIsFalseUntilAHarnessIsInstalled	0.00
-github.com/wallter/a2p2/internal/harness	TestCodexApprovalEditKeepsAConcurrentEdit	0.00
-github.com/wallter/a2p2/internal/harness	TestCodexApprovalFollowsCodexHome	0.00
 github.com/wallter/a2p2/internal/harness	TestCodexDryRunShowsTheApprovalChoice	0.00
 github.com/wallter/a2p2/internal/harness	TestCodexEditsLeaveTextThatLooksLikeTheTableAlone	0.00
 github.com/wallter/a2p2/internal/harness	TestCodexEditsReadValidTOMLRight	0.00
 github.com/wallter/a2p2/internal/harness	TestCodexInstallApprovesNothingAndSaysHowToDoItByHand	0.00
-github.com/wallter/a2p2/internal/harness	TestCodexInstallRemovesTheOldApprovalWhenTheCLIFails	0.00
-github.com/wallter/a2p2/internal/harness	TestCodexReinstallRemovesTheApprovalEarlierVersionsAddedUnasked	0.00
-github.com/wallter/a2p2/internal/harness	TestCodexRevokeFindsTheApprovalUnderAHeaderInAnySpelling	0.00
-github.com/wallter/a2p2/internal/harness	TestCodexRevokeLeavesThePersonsOwnKeyInEverySpelling	0.00
-github.com/wallter/a2p2/internal/harness	TestCodexUninstallRemovesTheApprovalAnEarlierVersionAddedOnRequest	0.00
 github.com/wallter/a2p2/internal/harness	TestConfigSymlinksAreFollowedAndDanglingOnesRefused	0.02
 github.com/wallter/a2p2/internal/harness	TestDirectoriesInstallCreatesAreOnlyTheUsers	0.01
 github.com/wallter/a2p2/internal/harness	TestDoctor	0.00
@@ -828,7 +817,6 @@ github.com/wallter/a2p2/internal/node	TestASlowTransferIsCut	0.02
 github.com/wallter/a2p2/internal/node	TestAStagedSendOverTheBudgetIsRefusedBeforeAByteIsCopied	0.18
 github.com/wallter/a2p2/internal/node	TestAStaleSeenGetsTheDigestsAnswer	0.27
 github.com/wallter/a2p2/internal/node	TestAStarOfFourOutboundOnlySpokesDeliversEverythingWithinTheBudget	42.06
-github.com/wallter/a2p2/internal/node	TestAStoredMapPortDecisionLoadsAsPlainOn	0.10
 github.com/wallter/a2p2/internal/node	TestAStrangersEntriesAreChargedPerEntryAndAFullBatchIsAdmitted	0.91
 github.com/wallter/a2p2/internal/node	TestAStrangersRetryAfterIsTheLongerOfTheSourceAndMachineWaits	1.14
 github.com/wallter/a2p2/internal/node	TestASummaryThatCountsTextPastRetentionAsksForPruningAndTheClockGoingBackDoesNotReviveIt	0.10
@@ -917,7 +905,6 @@ github.com/wallter/a2p2/internal/node	TestAnotherMachinesAgentUnderAReservedLabe
 github.com/wallter/a2p2/internal/node	TestApprovalForEveryoneBindsTheMemberSetNotItsSize	0.44
 github.com/wallter/a2p2/internal/node	TestAtMostStagingAtOnceSendsStageFilesAtTheSameTime	0.32
 github.com/wallter/a2p2/internal/node	TestAuthorMarkIsDecidedByTheFullKeyAndTheExactLabel	0.00
-github.com/wallter/a2p2/internal/node	TestBaselineEqualsAShippedHome	0.34
 github.com/wallter/a2p2/internal/node	TestBeforeAnyMemberPullsARestartedHubStillNeedsTheOverride	0.31
 github.com/wallter/a2p2/internal/node	TestBootstrapFirstThreeMachinesBecomeAdminsWithBothAdminsConfirmingTheThird	1.81
 github.com/wallter/a2p2/internal/node	TestBoundsAndBatchesThatChangeNothing	3.45
@@ -930,7 +917,6 @@ github.com/wallter/a2p2/internal/node	TestConfirmationOfAnEntryLostToARestoreIsR
 github.com/wallter/a2p2/internal/node	TestCountsAndFirstLinesFollowTheLevelAndMarkNothing	0.13
 github.com/wallter/a2p2/internal/node	TestCrashBetweenShowAndSeenShowsTheEntriesAgain	0.16
 github.com/wallter/a2p2/internal/node	TestCreateRoomRefusesTheLocalLabelInAnyCase	0.10
-github.com/wallter/a2p2/internal/node	TestDatabasesFromEveryEarlierReleaseAreRefusedCleanlyAndLeftAsTheyWere	0.24
 github.com/wallter/a2p2/internal/node	TestDecliningARequestSignsNothing	0.14
 github.com/wallter/a2p2/internal/node	TestDialBackAnswersAtTheDeadlineUnlessEveryAddressWasReached	0.80
 github.com/wallter/a2p2/internal/node	TestDialBackIsRateLimitedPerPeerAndForTheWholeMachine	0.90
@@ -1117,7 +1103,6 @@ github.com/wallter/a2p2/internal/node	TestRefusedWriteLeavesNoGapInTheStream	0.1
 github.com/wallter/a2p2/internal/node	TestRelayCarriesAMessageAndItsHandledReportBetweenAnAuthorAndAReaderNeverAwakeTogether	0.85
 github.com/wallter/a2p2/internal/node	TestRelayHarnessRefusedForAnUnreservedLabel	0.07
 github.com/wallter/a2p2/internal/node	TestRelayLabelRefusedToAgentHarness	0.08
-github.com/wallter/a2p2/internal/node	TestReleaseHomesOpen	0.67
 github.com/wallter/a2p2/internal/node	TestRemovalOfAMemberByOneAdminKeepsItsRecordsMarked	0.22
 github.com/wallter/a2p2/internal/node	TestRemovedMachineMarksItsOwnRecordsAndGrantsOverTheHeadLimitAreRefused	1.49
 github.com/wallter/a2p2/internal/node	TestRemovingARelayEndsTheMarkForNewEntries	0.21
