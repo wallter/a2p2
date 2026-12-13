@@ -236,7 +236,7 @@ there is no server.
   send files as they send messages; a file that looks like a secret, and
   every file where the person wants to be asked, waits for the person's
   confirmation (D102). Built for 0.2.0 ([DESIGN
-  section 12](DESIGN.md#12-attachments)); the agent and person surfaces
+  section 12](design/12-attachments.md#12-attachments)); the agent and person surfaces
   have not been tried with a real harness.
 
 ## 6. Limits, in plain words

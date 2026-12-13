@@ -1,0 +1,46 @@
+## 5. Storage
+
+**Not modelled: schema** (PROTOCOL 8). A new database is made in one step at
+schema version 18, the baseline, which is exactly the schema that homes of
+a2p2 0.5.0 and 0.6.0 have (D89). Changes after it are steps appended to
+`store.migrations`, none yet. Wire version 3 refuses at start every
+database made before it (and an older home's key), saying to move the home
+aside; so does a database below schema version 18, which a build before
+0.5.0 made, since the steps that would upgrade it are gone. The identity
+file, the database and its write-ahead log are left unchanged (SQLite may
+make its `-shm` index, derived from the log). Every database this version
+opens was made by 0.5.0 or later (D75, D89). In stage 1,
+the machine keeps signed headers and read state for the room's life.
+`DECISIONS.md` entries justify the tables.
+
+Each send, response application, request log and offer application, Seen,
+log entry signing and pruning pass takes one transaction. On startup the
+daemon rebuilds `members.Machine` by replaying `log` in arrival batches.
+The result is deterministic. A stored entry is checked for its form and
+signature only, not for the content rules a received entry meets (such as
+what a room label or a name may contain), so a rule added to receipt later
+does not reject a log stored before it. The replay compares each entry's
+disposition with the stored one, not its reason: a reason is an
+explanation whose wording may change, and the stored text is left as it
+is, so this rule never stops the version that wrote it opening the
+database (a migration could). A room
+whose stored log does not parse, does not verify, or replays to another
+disposition is set aside: it is not served or pulled, a send, replace,
+withdraw, handled report, send with files, Seen or change of its files
+setting is refused, and setting it aside deletes nothing. Seen across
+rooms leaves its keys `not_shown` and confirms the other rooms. Its stored
+messages can still be read here (a read still records what it showed,
+which marks nothing seen). Its reading frontier is not known, so a stream
+without a cursor is held back, and missing text is neither shown as
+expired nor marked expired. Other text past retention still expires, and the file
+sweep drops only files whose text is withdrawn or past retention; the
+stored member cache decides nothing. `status` and `a2p2 doctor` show it
+with the reason and what to do: run the version that stored it, or leave
+it and join it again (not the local room, which cannot be left). The
+other rooms open as usual. A batch that drops entries (over the held or
+branch bound) is decided again without them, as a start would decide the
+rows it leaves, so no input a peer delivers makes a room fail its own
+replay. It prunes hourly and before every read, page
+and offer. Text past expiry becomes `expired` permanently. The daemon
+deletes withdrawn text when it stores the withdraw [R6].
+

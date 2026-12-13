@@ -75,13 +75,12 @@ func TestEveryRefusalCarriesAStableCodeAndWhetherRetryingCanHelp(t *testing.T) {
 		}
 	}
 	// Every code is in the one list with its retry rule, and PROTOCOL
-	// section 7 lists each one.
-	doc, err := os.ReadFile(filepath.Join("..", "..", "docs", "PROTOCOL.md"))
+	// section 7 lists each one; the section is its own page now.
+	doc, err := os.ReadFile(filepath.Join("..", "..", "docs", "protocol", "07-local-api-and-cli.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := string(doc)
-	sec := s[strings.Index(s, "## 7. Local API"):strings.Index(s, "## 8. ")]
+	sec := string(doc)
 	for _, c := range node.ErrorCodes {
 		if !strings.Contains(sec, "`"+c+"`") {
 			t.Errorf("PROTOCOL section 7 does not list code %s", c)

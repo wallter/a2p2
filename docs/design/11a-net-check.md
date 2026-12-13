@@ -1,0 +1,95 @@
+## 11. Reachability
+
+**Can this machine talk to others, and why not (`a2p2 net check`).** A
+person learning that a laptop drops every inbound connection should not
+have to ask a colleague. `a2p2 net check` reports the networking state,
+whether the listener is bound, the addresses advertised, and for every
+other member of every room each known address tried now: a TCP connection,
+then the pinned TLS handshake, closed without a request, with the outcome
+(reached, refused, timed out, wrong key, legacy, intercepted, not an a2p2 machine,
+unreachable) and the time taken. It ends with one sentence saying what to do. It
+observes and decides nothing; with networking off it dials nothing.
+`a2p2 net check HOST:PORT` and `--invite` test addresses before any room
+exists, from the CLI process under a throwaway key (PROTOCOL 4.7).
+
+**Everything a2p2 contacts.** Members' addresses (pulls, files, dial-back,
+and an invite's addresses at a join), only while networking is on or
+outbound only; the address a
+person names to `net check HOST:PORT` or `--invite`, from the CLI and
+whatever the networking state; and, for `install.sh` and `install.ps1`,
+GitHub's release page (and GitHub's API through `gh` when
+`A2P2_VERIFY_ATTESTATION=1` asks for the attestation check), run by a
+person and not the daemon. No other code opens a
+connection: no update check, no telemetry, no lookup of its own (D11, with
+its 2026-11-25 note; [SECURITY](../../SECURITY.md#what-a2p2-connects-to)).
+
+**Connection diagnoses.** When the far end presents more than one certificate,
+or a leaf that holds another kind of key or is not signed by its own key,
+and the leaf's subject is a machine's key, the certificate is not the
+other machine's own: the result is `intercepted`. The line shows the
+issuer the certificate claims. That name is whatever the other end wrote,
+so it is cut to 64 characters, every character other than a letter, a
+digit, a space and `.-_,()&'/@:+` is shown as `?`, and the text is shown
+as claimed, never as verified. The advice says the certificate is not the
+other machine's own, that it most likely comes from a TLS-inspecting proxy
+on this network that re-signs connections, that a2p2 refuses such a
+connection because it could not tell the other machine from whatever
+answers, and offers: use a2p2 between machines inside the network, ask
+whether the destination can be exempt from inspection, or connect from
+another network. Bare `a2p2 net check` ends with the same sentences, in
+a short form without the options, when no member could be reached and a
+member's address was intercepted. A join or a pull that meets the same
+condition fails with the same substance. A server whose certificate does
+not name a machine's key (a web server on the wrong port) and a plain TCP
+answer stay "not an a2p2 machine". When the dial fails with "no route to
+host" (`EHOSTUNREACH`; `WSAEHOSTUNREACH` on Windows) within 250 ms, at an
+address inside a subnet attached to one of this machine's interfaces (up,
+not loopback, not point-to-point, with a plain mask longer than 0 and not
+link-local), the system has the route and refuses it at once, so the
+advice says a VPN or firewall on this machine is probably blocking
+local-network access. On macOS the advice also points to Local Network
+permission for the app that started a2p2. A neighbour that does not answer fails after
+seconds and keeps the ordinary advice; so does a link-local destination,
+whose zone is unknown. The same sentence ends the daemon's check when no
+member could be reached and a member's address failed that way. Which
+interface holds the default route is not read: it is not available
+cheaply on every platform, and a tunnel interface name proves nothing.
+
+**The dial-back.** Only another machine can say whether this one is
+reachable. A member asks a member to connect back to the addresses it
+advertises and hears which of them completed a handshake with its own key
+(PROTOCOL 4.7). The responder dials only for a current member of a shared
+room, only expecting that member's key, and only the IP address the
+request came from, on at most two ports (a port forwarded by hand may
+differ from the listening one); any other address it answers as not
+tried. So an IPv6
+address is checked by asking over IPv6, and the daemon asks about each
+address family it advertises only members it reaches over that family;
+`net check` says "not checked: no member reachable over IPv6" when there
+is none. It sends no request after the handshake, answers no sooner than
+its deadline unless every address dialled was reached, and limits
+requests per key and for the whole machine, so it adds no way to aim
+traffic at a third party; the one limit left is that a member behind a
+shared address can cause two connection attempts to that address per
+request. The daemon asks after each run starts (so after each networking
+decision) and then hourly; `status` and the page show "reachable by
+peers: yes, no or unknown" with when it was checked. The rules are in `node.DialBackServer`
+and `node.Reacher`; the dialling is `peer.Prober`.
+
+**Members that connect in.** In the common setup (one machine listens,
+laptops connect out only) no member can be dialled, so no dial-back can
+run, yet the listener has direct evidence: a member completed a pinned
+connection to it. The daemon keeps in memory, per key TLS proved, the
+last such connection and the local address it arrived on (nothing on
+disk, no new message). While a current member of a shared room connected
+in within the last 10 minutes, "reachable by peers" is `yes`, saying so
+("bfb81469 connected in 5 s ago"), unlike a dial-back's "reached
+ADDRESS". That proves the member reaches the local address it used and
+says nothing about the other addresses advertised; a dial-back result,
+where one exists, is still shown. A key in no shared room, or one
+removed since, counts for nothing. `net check` shows such a member as
+"connects in (last 5 s ago)" rather than as a problem, counts it in its
+advice ("1 of 1 members connects in to this machine; nothing to do"),
+and tells a person to check outgoing connections only when a member has
+a known address and none could be reached.
+

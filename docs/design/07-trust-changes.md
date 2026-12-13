@@ -1,0 +1,240 @@
+## 7. Trust changes
+
+**Not modelled: join (T3).** The token holds a secret, the admin key's
+fingerprint and addresses (PROTOCOL 5). The joiner checks the admin's TLS
+key against the fingerprint and stops on a mismatch; sends the invite's id
+and a proof made with the secret for its own key and the admin's, never
+the secret itself, so a reader of the traffic cannot use the invite for
+another key (D78); the admin machine, which keeps the secret only while the
+invite can be opened, checks the proof, binds the invite to the joiner's
+key (single use), keeps that key with it, and answers with a preview of
+room, role, history and its own name (display only, which the joiner
+records so status names the room's creator); a person on the joiner confirms
+and the joiner accepts; the admin machine raises a request naming the
+joiner's fingerprint, label, role and history; a person confirms; the
+daemon revalidates, then stores the approval and the signed grant in one
+transaction; the joiner polls. An invite is previewed, accepted, signed,
+refused or expired (PROTOCOL 5.3). Once signed, `poll` returns the log,
+expired invite or not, until the joiner is removed, which `poll` then says.
+A machine that left locally but is still listed needs a fresh invite,
+preview and confirmation. No choice means no history.
+
+**Setup permissions: a confirmation given in advance (D98).** A person may
+allow, at a terminal on each computer, that agents connect them while
+nobody is there. A permission is a row of the local table `allowances`: for
+one room whose only admin is this machine, or for one join from one named
+admin machine; with the machines named (required over one hour), the places,
+the networking it may turn on from off, and the date and time it ends. What
+it covers is decided by pure functions (`internal/node/allow_rules.go`) that
+the store runs inside the transaction that acts:
+
+- An invite made under it carries its id and is for an ordinary member,
+  without history or link URL, for 10 minutes. The admin
+  machine compares the key TLS proved with the machines named before it
+  binds the invite.
+- After the accept is stored, the admin machine approves the request by
+  itself if the permission covers it: the checks, the place taken, the
+  approval and the signed `add` are one transaction. Anything else leaves
+  the request waiting for the person, and the place free. `not_caught_up`
+  is never overridden. Waiting joins are decided again at start and every
+  minute.
+- The joining machine compares the admin the token names before it dials,
+  the preview's role and history before it accepts, and what the signed log
+  gives it before it keeps the room. Its place is taken when the join
+  completes; until then it accepts no other, and keeps its networking, since
+  the admin may have signed while it was away.
+- A permission ends with its time, its last place, a clock more than two
+  minutes behind the latest time it saw, a newer one for the same, the
+  person's `a2p2 allow stop`, `net off`, `room remove` or `room leave`.
+  Networking it turned on goes back to off if it ended unused. It never
+  starts the link listener (`link_listen`), which needs the person's own
+  `net on`.
+- Its record is shown in `status`, the alerts and the page until a person
+  dismisses the state they saw.
+
+Nothing of it is on the wire: the entry is signed as for a person.
+
+The joiner pins the label the person approved: a create entry whose
+label is not the preview's is refused, and so is a new room whose label
+reads as `local` (`node.LabelKey`) or holds a character the display
+would escape (`DisplayHidden`). Rooms already stored are not checked; one
+labelled `local` that is not this machine's local room is shown as its
+label, `#` and the first 8 hex of its id (`Rooms.ShownLabel`, which
+depends on that room alone, so request texts stay the same as rooms
+arrive; agents see the same through `ShownLabels` unless another room's
+label reads as it) and never resolves as `local`. For a room it
+holds already, the joiner refuses a preview naming another create entry
+or label, and takes each batch of the answer only as a pull takes it
+(T4): if the admin machine is a member here before or after it. The
+same holds for a join that pinned the room in an earlier run once this
+machine is a member, and a join recorded by an older version under a
+label other than the one held is refused, the room kept. Pages are kept
+in memory until they make the admin machine a member, up to 1,024
+entries or 16 MiB that this machine does not hold; otherwise nothing is
+stored and the join is refused. Kept entries are given again once 64
+more are kept, on the last page, or before a limit ends the join, so a
+page of one entry does not check them all again. A page with more than
+256 entries or 3 MiB, or one marked `more` that does not move past the
+last, ends the join, and so does a join that reads more than 256 pages
+or 256 MiB, or pages for 15 minutes, or for 2 minutes without an entry
+this machine lacks (`ReasonJoinTooLong`). These bounds, the cursor and
+the kept entries carry over the join's runs in memory until it ends or
+the daemon restarts; the next run goes on from the last page read. Results show a room's label through `Rooms.ShownLabel`: room
+info, unread counts, levels, request texts and quarantine. A join lifts the
+`not_caught_up` gate only if its last page lists heads, all accepted
+here, that are exactly the heads of the log here, and the admin machine
+is a member here.
+
+**Not modelled: requests for a person (P3), narrowed.** Signing log
+entries, and sending a file that looks like a secret or goes into a room
+where the person wants to be asked (D102), wait for a recorded confirmation
+naming exactly what is approved, given on the local page or by `a2p2 confirm` in a
+terminal (always-on machines are often headless). Turning networking on
+and accepting a join invite are decided at a terminal, by `a2p2 net on`
+and `a2p2 join`, each with a typed `yes` that the daemon records; the page
+offers neither. No decision goes through agent tools. A same-user agent
+set on bypassing it can; an OS-separated approver may come later.
+
+**The CLI and the person's identity.** Without `--as` the CLI acts as
+`human@<own id>`, the id other members and agents take for the person.
+An explicitly empty `--as` is refused. In a shell whose environment shows
+a harness's agent (`CLAUDECODE`, `CODEX_THREAD_ID`, `CODEX_SANDBOX`,
+`GEMINI_CLI`, `AI_AGENT`) it acts as that agent, `<harness>-<directory>`
+as its MCP tools would in the same directory under the default label
+(or under `A2P2_NAME` when the shell has it), and says on stderr which
+id it used. Elsewhere `send`, `ack` and an `inbox` that marks
+entries seen act as the person only with stdin or stderr a terminal; `inbox
+--peek`, `--thread`, `history` and `fetch` need no terminal. `a2p2 ui`,
+whose address carries a one-time code that opens the page as the person, is refused in an agent's shell
+and away from a terminal, with `--print` too. `--person` overrides each refusal; used away
+from a terminal or in an agent's shell, the daemon logs it as a warning
+and counts it in memory, and `status` and `doctor` show the count, the
+last time and the command. These
+are guard rails against mistakes and injected instructions: a program
+running as the user can pass `--person`, drive a terminal or call the
+socket.
+
+A request's text is built from local facts and escapes every string that
+can come from another machine (`EscapeDisplay`, PROTOCOL 10.8): the room
+label a remote creator chose and the names in entries, each also isolated
+(`Isolate`: U+2068 and U+2069; a `bdi` element on the page, its own line
+in the terminal when it holds right-to-left text). Its line cannot be
+cleared, reordered or split by them. A seconding request says the name
+it carries was written by the admin who signed the first entry, shows
+the name the room records for the machine, and names other members with
+the name shown, compared without case, up to three by fingerprint and
+the rest counted; the page and `confirm` no longer say the machine chose
+it. Because the text depends on the room's members, every decision, an
+approval or a decline, from the page, `a2p2 confirm` or any local API
+client, carries the text it showed; the daemon (`Surface.Confirm`)
+refuses one without it, one for a request not waiting (decided already,
+or unknown), and one whose text changed, and compares the text again
+under the decision lock.
+The stored label and entries are not checked or changed: logs signed
+before keep loading. The alert that this machine may have been removed
+from a room, and the CLI's join preview, escape and isolate the room's
+label the same way.
+
+On the page, room labels, machine names, agent ids, message text,
+notices, thread entries, reply previews and choices are escaped when
+drawn (`escapeDisplay`, `escapeText`, `escapeChoice` in `app.js`, the
+same tables as the daemon's). Two rooms whose labels may be drawn the
+same (escaped, in Unicode normal form C, with each run of Unicode white
+space or blank braille as one space, without the invisible characters
+the rules keep, and without case) are shown with their ids; `status`
+does the same without NFC (`node.LabelKey`). The CLI's output and the text of MCP tool results
+escape what other machines wrote the same way; `--json` prints the
+stored strings. After that escaping, the page draws the text of a message
+in the stream, in the thread view and in the cards of messages that ask the
+person as markdown (`static/markdown.js`, served at `/markdown.js` under the
+same content security policy): paragraphs, headings (styled divs with
+`role=heading` below the page's own, no larger than a message's header
+line), lists with one level of nesting, quotes, fenced and inline code,
+bold, italic, rules and simple pipe tables, all built as elements with
+`textContent`, never markup. HTML shows as typed; `[label](url)` shows the
+label and the whole url in brackets, never a link; no image is loaded;
+anything malformed or unclosed shows as typed (a fence is closed only by a
+line of at least as many backticks and blanks, and shows its info string; a
+link url keeps balanced parentheses). Quotes nest to 4 and inline
+marks to 2, and one budget of 8 scan steps per character (and a floor)
+bounds the work, after which the rest of the text shows as typed. A "Show as written"
+link in each message's meta line (in the first line of a card) shows the
+escaped text unchanged, as plain pre-wrapped text, the choice kept per view
+(stream, thread, card); replying uses the raw text. Requests, file terms,
+alerts and choices stay literal text, and the CLI and MCP output do not
+change. The stream keeps what it drew for a message at its version, so a
+redraw does not render it again. A message that asks the person (choices, or addressed
+to `human`) is drawn under its own heading, apart from requests, with who asked, from which machine as
+that room records it, and whether it was asked of the person or of
+everyone; it says it approves nothing, and its choices are plain buttons.
+A choice whose button would not show it exactly as it is sent (a hidden
+character, a line break, a blank other than U+0020, a space at either
+end or next to another) is not sent: the person types the reply instead.
+An emoji sequence in a choice is shown and sent as it is.
+
+A line below the message box says who is told by what is being composed:
+"Goes to everyone in <room>. Agents that read only what names them are told
+if it begins with @everyone.", or, when the "To" select names one agent,
+"Only <agent> is told. Others in the room can read it, but are not told.";
+while a reply is written, "Only <author> is told by the reply. ...", because
+the page sends the reply without addressees and the daemon tells the author
+of the message it answers (D10) — with an agent chosen during a reply, the
+reply names that agent, as the submit handler sends it. The Send button is
+labelled to match, the line is drawn again whenever the choice or the room
+changes and on every state load, and a chosen agent does not carry over to
+another room. The room label and the agent id in the line are escaped and
+isolated as elsewhere on the page.
+
+| Change | Entries | Confirmed on |
+|---|---|---|
+| Add a machine | one `add` by any admin [M3] | that admin and the joiner, or in advance (D98) |
+| Remove a non-admin | one `remove` [M3] | that admin |
+| Make an admin, one admin so far | one `admin` [M4] | that admin (and a new joiner) |
+| Make an admin, more admins | matching `admin` from two [M4] | both |
+| Remove an admin | matching `remove` from two, own vote not counted [M4, M5]; one, if the target signed a fork [M12] | each signer |
+| Remove a machine being made an admin concurrently | matching `remove` from two [M4] | both |
+
+`a2p2 room admin` replaces a lost admin (T9); the other admin sees the
+first entry as a request [M4].
+
+**Request budgets.** Requests this machine started (proposals, invite
+accepts and sends with files) wait at most 32 per room, checked again in
+the transaction that stores one. A proposal to remove an admin passes
+that budget, once per target. Requests raised to second another admin's
+entry have their own budgets, counting only requests whose entry still
+waits: 32 in all per room, and 4 per signing admin. A signing admin past
+its 4 takes only a spare place: one left after every other admin of the
+room but this machine keeps the places of its 4 that it has not used. The
+first removal of an admin per signing admin and target passes both
+budgets and takes no place in them. So one admin that signs many waiting
+entries takes the spare places on each other admin but not the 4 of
+another admin (while the room has at most 9 admins: 8 others times 4 is
+32), and cannot stop a removal of itself from being proposed or raised;
+removals waiting do not crowd out other requests. With more admins, those
+under their 4 can fill the 32 together. A pending request whose entry no
+longer waits (another admin seconded it, or a later entry changed its
+effect) is closed as
+failed; if the entry waits again it is raised again. The flooder's
+further entries stay in the log; each waiting entry without a request is
+raised when a decision frees a place, after each batch, and at the next
+start, a removal of an admin first, then in arrival order. If raising
+fails after a decision or at start, the room's next batch or pull tries
+again, and the start goes on.
+
+**First three admins (T9 default).** The second machine gets one `admin`
+entry; the third an `add` (it joins at once) plus `admin` entries from both
+admins, confirmed on both and on the joiner. The model test
+`TestFirstThreeMachinesBecomeAdminsWithTwoAdminConfirmations` covers only
+resolution; `TestBootstrapFirstThreeMachinesBecomeAdminsWithBothAdminsConfirmingTheThird`
+covers the daemon's code. A daemon never co-signs alone.
+
+**Leaving.** A vote on one's own removal does not count [M5], so `a2p2 room
+leave` (otherwise a machine cannot stop carrying a room) is local: the
+room's data is deleted and its generation changes, so no late response
+applies. Its files are deleted after the rooms lock is released, so
+leaving a room with many files does not stall the other rooms' pulls and
+approvals (other file work still waits for the deletions). Rejoining
+needs a new invite; an admin removes it from the list. Since nothing
+undoes it, the CLI asks at a terminal for a typed `yes`, and says first
+when this machine is the room's only member or its only admin.
+

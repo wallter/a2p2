@@ -1,0 +1,45 @@
+## 10. Known gaps and limits
+
+These are the design review's findings. See
+[Requirements section 6](../REQUIREMENTS.md#6-limits-in-plain-words) for the
+user-facing limits.
+
+| Skipped test | Response |
+|---|---|
+| `TestAuthorLearnsOfCopiesOnMachinesItNeverMet` (G1) | Accept: copies only from direct contact |
+| `TestNewcomerWithoutHistoryIsNotHandedPostsItsAdmitterHadNotSeen` (G2) | Accept as the stated T3 exception |
+| `TestBranchUnderAMessageIncludesRepliesBelowAMissingReply` (G3) | Accept for stage 1; the thread view lists them |
+| `TestWithholderThatUnderstatesWhatItHoldsIsDetected` (G4) | Accept; rotation narrows it |
+| `TestCopyReportsDoNotOutliveAHolderRestoredToBeforeTheCopy` (G5) | Accept; reports carry dates |
+| `TestWithdrawThatOnlyTheRemovedAuthorHoldsStillReachesMembers` (G6) | Accept: what a removed machine wrote that no member still allowed to relay fetched is lost |
+| `TestAMoreRestrictiveGrantLearnedLaterDoesNotTakeBackTextAlreadyShown` (G7) | Accept; a notice is to be modelled next |
+| `TestStolenKeyCanSecondAVoidedPromotionVoteAndThenJoinTheRemoval`, `TestStolenKeyCanSecondAForkingKeysVoidedRemovalAndThenJoinTheRemoval` (members gap 4) | Accept; no rule can refuse it |
+
+Members gap 1 is closed by [M12]; gaps 2, 3 and 5 are passing tests of
+stated limits.
+
+What remains partly resolved, as REQUIREMENTS section 6 limits:
+
+| Finding | Limit |
+|---|---|
+| Removed machine's posts relayed by a stale member, marked; offers before a removal is known | "Removal is not instant" |
+| Restored admin pulls from a stale peer and reuses a position | "An admin machine restored from backup must catch up…" |
+| A sole admin's fork never settles | "While a room has had only one admin, that key is the room" |
+| Too many heads | Planned addition to section 6 |
+| A machine restored to a copy in which the peer asking it is not yet a member refuses that peer until it has caught up by its own pulls; if it knows no current member, it cannot | It joins again with a token (`TestARestoredServerPagesTheLogFromAMemberThenServesANewPeer`). See section 6 |
+| Two records signed by one author at one position look equal in summaries, so machines can hold different branches unnoticed and a copy report for that author can be wrong | Only a faulty or dishonest author machine can do it, since a restore starts a new stream (`TestKnownGapForkedStreamsLookEqualAndGiveAWrongCopyReport`) |
+| A removed machine is not told; its pulls are refused with an answer that says nothing | It sees refusals from every member; `poll` on its invite says `removed` (PROTOCOL 5.3) |
+
+Open: P3 against a same-user agent, which can also use or give a setup
+permission (D98); stream state grows until compaction is
+designed (1,920 streams per 64-machine room after 30 days, from 64
+machines of the delivery model, not real nodes;
+`TestStreamCostForSixtyFourMachinesOverThirtyDays`, which runs with
+`A2P2_MODEL_DEEP=1`; the real-node size test seeds 62 authors, 1,860 streams); one pull per peer for
+all shared rooms may be needed at 100 rooms; posting policy (T6) is
+deferred to stage 3 and needs a new entry kind [M14].
+
+Whoever can edit the home is the user: editing the recorded networking
+decision by hand can widen the listener, and no check here is meant to
+stop that.
+

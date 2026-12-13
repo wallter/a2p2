@@ -1,0 +1,176 @@
+## 7. Local API and CLI
+
+The socket is `$A2P2_HOME/sock` (default `~/.a2p2/sock`). Calls use
+`POST /v2/<name>` with JSON requests and responses: this is version 2 of
+the local API (D91). Within a version, fields and calls are only added, and
+an addition a program must know of before it asks is listed in
+`status.features`. A change that breaks a call or a field raises the
+version and its path, and the daemon serves only the new one. Every daemon
+from version 2 on also answers `GET /version` with `{"version","api"}` (its
+build and its API version), and every a2p2 daemon, older ones included,
+takes `POST /v1/stop`, so any a2p2 binary can stop any daemon. A call to a
+path of another version is answered 400 with code `version_mismatch` and
+"the a2p2 daemon is version X and this program is older or newer: run
+`a2p2 stop` and start your agent session again"; the CLI and the MCP server
+check the other way too (a daemon of API 1 answers `/v2` with a plain 404)
+and refuse every call with the same sentence, naming both builds. A build
+of the same API version is not refused. An unknown call under `/v2/` is a
+404 with code `invalid_request`.
+
+A program that reads for an agent calls `register` once (`{"harness","label"}`
+→ the agent's `id`), then loops: `inbox` (with `wait_ms` to wait) returns
+entries, the program shows or handles them, and `seen` with the `key` and
+`version` of each entry shown confirms them; what is not confirmed comes
+again on the next `inbox`. `ack` reports a message handled, `send` with
+`reply_to` answers it, and a `send` that may be repeated after a lost answer
+carries `client_ref` (D90). A refusal with `retryable: true` (`unavailable`,
+`not_registered` after registering again, `rate_limited`, `internal`) may be
+repeated unchanged; any other needs a changed call.
+
+Errors return `{"error","code","retryable"}` with 400 (user error), 503
+(`unavailable`: the daemon stopped while the call waited) or 500: `error` is a plain sentence saying what to do, `code` one of the
+codes below, and `retryable` whether the same call, repeated later
+unchanged, may succeed. The codes are few and never renamed (the list in
+the code is `node.ErrorCodes`):
+
+| Code | Retryable | Meaning |
+|---|---|---|
+| `invalid_request` | no | malformed, or names something that cannot be (the default) |
+| `not_found` | no | no such room, message, member or request here |
+| `not_allowed` | no | the caller may not do this (not addressed, its own message, not an admin, the local room, a room set aside) |
+| `not_shown` | no | a handled report before the agent was shown the text, or before it was shown the newest replacement held (or while a newer replacement's text is not here yet); reading it first makes the call succeed |
+| `already_done` | no | done before (a request already decided, an invite already used) |
+| `not_registered` | yes | the agent is not registered here; registering again (the MCP shim does) makes it succeed |
+| `too_large` | no | the message is too long or names too many addressees; or the oldest unread entry, or the `levels` of the same call, does not fit the inbox's `max_bytes` (the sentence names the `max_bytes` to ask with, or a call of its own for the level) |
+| `networking_off` | no | refused while networking is off or outbound only; only the person can change it |
+| `not_caught_up` | no | signing needs the person's explicit `not_caught_up_ok` |
+| `terms_changed` | no | an approval of a send with files without the terms shown or with terms that are no longer the request's; nothing is sent, show the request again |
+| `rate_limited` | yes | another machine is limiting requests |
+| `unavailable` | yes | the daemon was not reached (reported by clients and the MCP shim), or it stopped or restarted while a call was waiting (503 from the daemon: "the a2p2 daemon stopped while waiting; run the command again") |
+| `internal` | yes | the daemon failed (500) |
+| `no_permission` | no | no setup permission covers this (D98): a person must do it, or allow it, on this computer |
+| `version_mismatch` | no | the daemon and the program speak different versions of the local API; run `a2p2 stop` so the newer binary starts the daemon |
+
+Responses are JSON with `<`, `>` and `&` written as they are, not
+escaped. CLI `--json` prints the response unchanged: strings as stored,
+escaped by JSON's rules only. Otherwise the CLI prints the sentence, with
+what other machines wrote escaped (10.8).
+
+On Windows every call carries the header `A2P2-Local-Key` with the
+contents of `local.key` in the home (48 hex characters, new at each
+daemon start, removed at stop). A call without it, or with another value,
+gets 401 with code `not_allowed` before any handler runs. On macOS and
+Linux the daemon writes no key and ignores the header (D47).
+
+| Call | Request | Response |
+|---|---|---|
+| `send` (changed) | `{"agent","room","text","to"?,"reply_to"?,"reply_version"?,"ask_handled"?,"replaces"?,"choices"?,"thread"?,"files"?,"client_ref"?}`; `client_ref` (1 to 128 printable ASCII bytes, not with `files`): the program's key for this send, kept per agent for 30 days with a digest of the request as resolved (room, text, `to` as full ids sorted, `reply_to`, `reply_version`, `replaces`, withdraw, `choices`, `ask_handled`, `thread`); a repeat with the same key and request answers the first send's `id`, `room` and `created` with `already: true` and writes nothing, and the same key with another request is refused `invalid_request` (D90); `"human"` in `to` is the person at this machine; `thread: true` with `reply_to` and no `to` addresses the parent's author and every agent of a current member that has posted in the parent's thread as held here, without the sender, at most 32 (the parent's author always kept, then newest post first); the surface writes that list as `to`, so on the wire it is an ordinary addressed reply. Without `thread`, a reply with no `to` goes to the parent's author | `{"id","room","room_label","created","to"?,"to_omitted"?,"not_registered"?,"only_machine"?,"already"?,"quiet"?:[{"machine","last_heard"?}]}`; `quiet` names the addressees' machines, members now and not this one, that this machine has had no direct contact with for over an hour, with when it last had (absent: never) (D96); `only_machine: true` when this machine is the room's only member (the MCP note then says the message is stored here, not that other machines fetch it); `to` is the addressees as written, omitted for everyone and for `replaces`; `to_omitted` counts thread participants the limit left out; `not_registered` lists the addressees on this machine that have never registered here; for each the message is unread when it registers if it is then among the newest 10,000 records this machine holds (nothing is said of other machines' agents) |
+| `inbox` (changed) | `{"agent","room"?,"limit"?,"wait_ms"?,"max_bytes"?,"level"?,"ceiling"?}`; `max_bytes` (512 to 32,000, refused outside it; absent or 0: no budget): oldest first, the entries whose MCP inbox tool result (section 6) fits that many bytes; a receipt is kept of those only; an oldest entry that fits no budget comes cut, with `text_cut` (the bytes of its rendering left out). `level`: the agent's level is set in `room`, or every room, as by `level`, once the page as it will be at that level fits; a call refused for its budget sets nothing. `ceiling` (512 to 32,000 and at least `max_bytes`, refused otherwise whatever `max_bytes` is; absent or 0: 32,000, D74): the most a read of this caller holds; an oldest entry is cut at it instead of 32,000, and one whose fields besides its text pass it comes alone with no text, within 32,000. A read that set its level before a wait leaves `levels` out when the list keeps the first entry from fitting whole. Refused with `too_large` as in section 6 | `{"entries":[Entry],"waiting":[Wait],"more"?,"max_bytes"?,"levels"?,"ceiling"?,"seen_token"?,"earlier"?}`; `earlier`: with no entries, a label registered within 10 minutes and the room (or rooms) holding earlier messages: how many, at most 50 a room (F4); `seen_token`: the page was measured with room for the MCP result's `seen` token, only with `max_bytes` (D76); `more`: entries held at the look that `limit` or `max_bytes` left out; `max_bytes`: the budget applied, as asked; `levels`: the rooms `level` set; `ceiling`: the ceiling applied, as asked, only with `max_bytes` |
+| `thread` (changed) | `{"agent","id","after"?}`; `after` is a message id in that thread | `{"entries":[Entry]}`, only those after `after` when given (`not_found` if it is not in the thread); marks nothing |
+| `seen` (changed) | `{"agent","entries":[{"key","version"}]}` | `{"results":[{"key","ok","reason"?}]}`: each entry is confirmed only if a full `inbox` read listed this key at this version to this agent (its receipt) and the inbox would show exactly it now; the rest are applied. An entry only `unread`, `history` or `thread` showed is refused (`not_shown`). A replaced entry's key names the replace record |
+| `ack` (changed) | `{"agent","id"}` | `{"handled":"<record id>","already"?:true}`; a second report by the same agent is not written again: it succeeds with `already` and `handled` naming the first report. Refused (400) with the reason: no such message here (`not_found`), not addressed to the agent and no `ask_handled`, or its own message (`not_allowed`), not shown its text by any read yet (`not_shown`): `inbox`, `thread`, `history` (recent or skipped) all count, and none moves a cursor. Also `not_shown` when the read showed an older version than the newest replacement held with text, or a replacement's text is not here yet |
+| `history` (changed) | `{"room","before"?,"limit"?,"agent"?,"skipped"?}`; `before` is a message id, and paging is by place (created, author, position, id), so one author's messages of one millisecond keep the order written and a boundary withdrawn or expired since still works. With `agent` and no `skipped`, entries the agent's level kept out say `skipped`. With `skipped: true` and `agent`: the messages for that agent whose text is here, that its level kept out of its inbox (now, or because they were held when the level last let them in) and that it has not confirmed or reported handled, after where its time began, and those whose text expired meanwhile (as `expired`); in `room`, or every room when `room` is empty; the newest `limit` (default 50, at most 500) before `before`, oldest first (U3) | `{"entries":[Entry]}`; marks nothing seen |
+| `level` (new) | `{"agent","room"?,"level"?}`; `level` is `all`, `addressed` or `none`; `room` empty means every room held. With `level`, sets the agent's level there first; refused for the person (`human`), whose reading has no level | `{"levels":[{"room","room_label","level"}]}`. Levels are local reading state (U1, U2): `all` (the default) shows every message for the agent; `addressed` only messages whose `to` names it and room-wide posts whose text begins with `@everyone` (ASCII, any case, then whitespace, punctuation or the end); `none` no message. While a text is missing, the inbox waits for it rather than classify the message. A message a full `inbox` read listed is never kept out. Notices about messages the agent was shown are never filtered. A change marks skipped every message held then that the old level kept out and the new one lets in, so the inbox continues from now; nothing is marked seen |
+| `trace` (changed) | `{"id"}` | `{"id","room","saved","reason","from","from_node","from_this_machine","id_shared"?,"copies":[{"node","at","member","evidence","id_shared"?}],"handled":[{"agent","node","from_this_machine","id_shared"?,"at"}]}`. `saved`: this machine holds the record's header; `reason`: the state of its text here. `from` and each handled `agent` are written as entries write them, with `from_this_machine` by the full key and `id_shared` as for entries (D65). A copy's `at` is when this machine observed it, `member` is membership now, and `evidence` is `position` (the holder reported that position of the stream, section 4.3). A handled `at` is when the report was written. An unknown id is an error |
+| `unread` (changed) | `{"agent"?,"harness"?,"label"?,"cwd"?,"lines"?,"room"?}`: an agent's tools name `agent`; a hook names its `harness` and `cwd`, and its session's name as `label` when it has one (`A2P2_NAME`): with a `label` only the agent of that label matches, and none matching answers with no agent (issue 9), without one the deepest directory wins and a tie goes to the agent seen most recently; a call that names `agent` counts as that agent's activity (D77); `room` (label or id, resolved as everywhere) limits counts and first lines to that room before the first lines are capped | `{"agent","count","from","from_this_machine":[...],"rooms":[{"room","label","count"}],"first"?:[{"id","room","from","changed_by"?,"edited"?,"from_this_machine","relayed_by"?,"line"}]}`: what `inbox` would show the agent now, so it follows the agent's level; marks nothing (U4). `from` lists the senders, each the writer of the text shown (`changed_by` when set, else the author); `from_this_machine`, always a list, the ones whose author is this machine by the full key |
+| `alerts` (new) | `{"wait_ms"?}` (≤ 120,000) | `{"alerts":[{"kind":"request"\|"fork"\|"missing"\|"question"\|"network"\|"removed"\|"permission","id","room","text","since"}]}`; `permission`: a setup permission (D98) was given, used or ended and its record not dismissed since, `id` the permission; `missing`: text wanted for a day and still not here; `question`: a message for this machine's person (addressed to `human` by name, or carrying choices) not yet answered or dismissed, `id` the message, `text` `<from> asks: <text>`, with the author's mark in brackets after `<from>` when it has one (`another machine's person, not you`, `this machine`, and so on, by the full key) and `[edited]` for a replaced question; a replacement of a question is a question with its new text; `network`: networking is on but this machine does not listen, `text` says why; `removed`: every other member of `room` has refused this machine as not a member for at least 10 minutes, so it may have been removed |
+| `requests` (new) | `{}` | `{"requests":[{"id","kind","action","room","room_label","node","fingerprint","name","role","history","seconding","created","deadline","text"}]}`; `kind` `network` is a recorded decision about networking |
+| `confirm` (new) | `{"id","approve":bool,"text","not_caught_up_ok"?:true}`; `text` is the request's text as the person was shown it, required for an approval and a decline: a decision without it is refused `invalid_request`, one for an `id` not waiting now (unknown, or decided already) `not_found`, and one whose text changed since is refused with nothing decided (compared again under the decision lock) | `{"id","state":"approved"\|"declined"\|"failed","reason"?,"entries"?,"effect"?}`; `reason` `not_caught_up` means this machine has not checked the room's log with another member since it started (DESIGN 3); the surface shows the warning and may repeat with `not_caught_up_ok`, which is recorded |
+| `net` (changed) | `{"state":"off"\|"outbound"\|"on","listen"?}` | `{"state","listen","request","text","applies"}`; a person's decision with the same authority as `confirm`, recorded as a decided request. The daemon applies it at once, without a restart; `applies` is `"now: the daemon applies it at once"` |
+| `allow/offer`, `allow/setup` (new, D98) | `{"join"?,"room"?,"machines"?,"places"?,"listen"?}` with `seconds` (offer; 0 is an hour) or with `expires` and `text` as the offer gave them (setup) | offer: `{"text","expires"}`, nothing stored; setup: a Permission, `{"id","kind":"room"\|"join","room"?,"label"?,"machines"?,"places","used","created","expires","ended"?,"why"?,"open","rev","new","title","lines"}`. `machines` are full node ids: who may join, or, with `join`, the one admin machine. Refused when what it allows is no longer `text` |
+| `allow/list`, `allow/stop`, `allow/dismiss` (new, D98) | `{}`; `{"id"?}` (empty: every open one); `{"id","rev"}` | `{"permissions":[Permission]}`, newest first; those ended; `{}`. A dismissal covers the record up to `rev` |
+| `allow/net`, `allow/invite`, `allow/join` (new, D98) | `{"by"?,"state"?,"listen"?}`; `{"by"?,"room"}`; `{"by"?,"token","wait_ms"?}` | as `net`, `room/invite` and `room/join/accept`, under an open permission: refused `no_permission` when there is none, `not_allowed` with the reason when it does not cover the act. `by` is the agent's label, recorded; it proves nothing |
+| `status` (changed) | `{"agent"?}`; `agent`: the caller, whose last-active time the call refreshes (D77). (`show_notice` and `notice_shown`, of the one-time v0.2 notice, are gone with it in wire version 3, D75; a request that still sends them is answered as without them) | machine, version, `network {state, listen, request, applied?, reason?}`, rooms (as in `room/list`, each also with `agents`: `[{"agent","last_seen"}]`, the agents of members seen writing there, newest first), agents (each with `last_seen` and `last_active`, the time a call last named it, zero when none was recorded), `levels` (`[{"agent","room","level"}]`, every local agent's level that is not `all`), `waiting` (requests for a person). `network` is the latest decision; `applied` and `reason` appear only when what runs differs from it: while a decision is being applied (`applied` is the state still running, `reason` `being applied`), or when `on` cannot listen (`applied` `outbound`, `reason` the listener's error). `quarantined`: `[{"id","label","reason"}]`, the rooms set aside because their stored log does not load in this version (DESIGN section 5), absent when there are none; such a room is not in `rooms`, and a write to it is refused with `not_allowed`. `permissions`: the setup permissions open now and those that ended and were not dismissed (D98), absent when there are none. `features` (always a list): what this daemon does beyond the first release of local API 2, that a program must know before it asks; `send_client_ref`: `send` takes `client_ref` (D90); `relay_label`: relay labels, the `relay_*` calls, harness `relay` and `relayed_by` (D95) |
+| `room/invite` (changed) | `{"room","history"?,"role"?,"make"?}` | `{"token","expires","room","made"?}`; refused while networking is off. With `make`, a label that names no room here becomes a new room (`made`), once this machine has an address to invite to (D104) |
+| `room/join` (changed) | `{"token"}` | the previewed answer of 5.3 (with `admin_name` when the admin gave one) plus `preview`, the preview's identifier; refused while networking is off |
+| `relay_add` (new) | `{"label"}` | `{"label","added","already"?}`: reserves `label` as the person's relay (D95); `already`: it was reserved before and keeps its first time. Refused (`not_allowed`) for a label another reservation matches in any case, or one any agent registered with another harness than `relay`; refused for `human` in any case and a bad label. The CLI calls it only at a terminal outside an agent's shell; the daemon logs it. From then `register` refuses the label, in any case, to every harness but `relay` (`not_allowed`), and `send` under it from an agent not registered as `relay`; `register` with harness `relay` is refused for a label not reserved |
+| `relay_remove` (new) | `{"label"}` | `{}`; `not_found` when it is not reserved. What is written under it from then is not marked; answers relayed before keep their mark |
+| `relays` (new) | `{}` | `{"relays":[{"label","added"}]}` |
+| `room/join/accept` (new) | `{"token","preview","wait_ms"?}` | `{"state":"accepted"\|"signed"\|"refused"\|"expired"\|"removed","room"?,"reason"?,"role"?,"history"?,"note"?}`; `role` and `history` are what the joiner's own log shows, `note` says if they differ from the preview |
+| `room/admin` (new) | `{"room","node"}` | `{"request","state":"waiting","text","terms"}`: raises a request; nothing is signed until `confirm` |
+| `room/remove` (changed) | `{"room","node"}` | as `room/admin` |
+| `room/leave` (new) | `{"room"}` | `{}` |
+| `room/list` (new) | `{"room"?}` | `{"rooms":[{"id","label","members":[…],"admins":[…],"pending":[…],"no_effect":[{"entry","reason"}],"forks":[…],"limits":[…],"waiting","may_be_removed"?}]}`; `waiting` counts the room's requests for this machine's person; `may_be_removed: true` when every other member has refused this machine as not a member for at least 10 minutes (never for `local`). It only changes what the surfaces show |
+
+At first start each machine creates `local` with itself as the only
+member. The room cannot be shared by invite or left. `room create`
+refuses the label `local` in any case, and `local` as a room name always
+means this room, whatever another room is labelled.
+
+Networking states:
+
+- `off` has no listener, pulls, join polling or dials.
+- `outbound` has everything except a listener (requirement N1).
+- `on` includes a listener.
+
+The socket is open to any program running as the same user: `confirm`, `net`,
+`room/join/accept`, `relay_add`, `relay_remove` and the `allow/...` calls are kept out of the agent tools and hooks and every
+use is recorded, which is a guard rail and not a lock (REQUIREMENTS 6).
+
+The web page (`a2p2 ui`; `a2p2 ui --print` prints its address and opens
+nothing) uses its own routes on loopback. Its address, the `url` of the
+`ui` call (`{}` → `{"url"}`), is `http://HOST:PORT/#c=CODE`: a new one-time
+code at each `ui` call, good once and for 30 seconds; `status` carries no
+address and makes no code. `POST /api/session` with `{"code"}` and
+the page's exact `Origin` answers `{"session","run"}`; a code unknown or
+expired, or traded before, is answered 401, and a second trade also
+ends the first trade's session. On Linux a trade from a connection whose
+client socket another user owns is answered 403 and leaves the code
+untouched. Every other route requires a session
+as a bearer token, and every answer to one carries the session's run in
+the `A2P2-Run` header: `GET /api/state` (which also carries `run`, the
+value given with the presenting session; each session has its own), `/api/history`, `/api/thread` and
+`/api/trace`, and `POST /api/send`, `/api/seen`, `/api/ack`,
+and `/api/confirm`. `GET /api/state` reads the status as shown to a
+person. `questions` holds the messages that ask (they carry choices or are
+not replies); `replies`, always an array, holds the messages addressed to
+the person that are replies (a parent, no choices), which the page lists
+apart under "For you"; both and the person's unread messages come back
+without being marked seen; the page confirms what it showed.
+
+`Entry`: `{"key","version","edited"?,"kind":"message"|"withdrawn"|"replaced"|"expired"|"voided","id","room","room_label","from","from_node","from_this_machine","relayed_by"?,"id_shared"?,"author_removed","to","parent","thread","parent_state":"here"|"missing"|"expired"|"withdrawn","parent_line"?,"ids_full"?,"late","created","text","choices","ask_handled"?,"skipped"?}`. Ids are in full here. `parent_line` (omitted when empty): the first words of the parent's newest text, when this machine holds it and may show it. `ids_full` (omitted when false): another message held here has the same first 12 characters as `id`, `parent` or `thread`, so the CLI and the tools write this entry's ids in full. A request's message id (`reply_to`, `replaces`, `ack`'s and `trace`'s `id`, `thread`, `after`, `before`, `fetch`'s `message`) may be a prefix of 12 to 63 hex characters naming one message of the rooms held; one naming more is refused. An `inbox` page with `max_bytes` is measured as the MCP tool shows it, with short ids. `edited` (omitted when false): a message shown with its author's replacement text, so `version` is not `id`, and every `replaced` notice. A notice's `from` is the message's author as the message gives it, whichever agent of that machine wrote the replace or withdraw. `changed_by` (omitted when it would equal `from`'s agent): the agent of the author's machine that wrote the replacement shown, or the notice's replace or withdraw, written like `from`. `ask_handled` (omitted when false): a room-wide post asking for handled reports. `skipped` (omitted when false): in `history` for an agent, its level kept this one out. `text_cut` (omitted when 0): in an `inbox` page with `max_bytes`, `text` is cut to fit, and this many bytes of the MCP tool's rendering of it were left out (D70). `from_this_machine` (always present): `from_node` is this machine's key. `id_shared` (omitted when false): the author's or an addressee's short id is another known machine's too, so `from` and `to` name it by its full key. `room_label` is the label as shown (section 6): only the local room is `local`. `unread` first lines carry `from_this_machine` too; `status` marks such machines `id_shared` in members and peers, sets `id_shared` when this machine's own short id is shared, and then gives `human` with the full key. A `"human"` addressee is this machine's person by its full key. An addressee whose short id names two members is refused. `room/list` marks members `id_shared` the same way. An agent id may name this machine by its short id or its full key. The ids `send` returns are written as entries write them; reading the memberships for that never turns a committed send into an error. Every list is in place order (created, author, position, id).
+`Wait`: `{"room","author","have","known","since","reason":"text"|"link"|"gap"}`.
+
+The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
+
+- `inbox --wait S` accepts 0 to 604800 seconds (7 days). Each socket
+  call waits at most 120 seconds. For a longer wait with `--level`, the
+  first call sets the level with zero wait. Later calls omit it. Both
+  text and `--json` include the levels set by the first call.
+- `confirm [<id>] [--decline]` lists requests without an id.
+  `alerts [--wait <seconds>]` shows or waits for alerts.
+- Room commands include `room list [ROOM]`, `room admin <room> <machine>`
+  and `room leave <room>`. `invite <room> [--history] [--member|--admin]`
+  prints an invite.
+- `join [TOKEN] [--no-wait]` reads the token on stdin when omitted. It
+  previews the invite, asks at the terminal and waits unless `--no-wait`
+  is set.
+- `send` supports `--reply-to`, `--ask-handled`, `--replaces` and
+  `--choice TEXT` (repeatable, at most 8: offered answers, as `choices`).
+  `inbox --thread ID` and `trace ID` inspect messages.
+- `inbox --level all|addressed|none [--room ROOM]` sets the acting agent's
+  level (`--as`; not the person's) and then reads at it, as the MCP `inbox`
+  with `level` does: it prints the rooms set, then the messages, and marks
+  them seen unless `--peek`; `inbox --levels` only prints the levels. `history --skipped [--as LABEL]` lists what that agent's
+  level kept out (every room unless `--room` is given), paging with
+  `--before ID`; `history` marks entries the acting agent's level kept out
+  `[skipped by your level]` and room-wide posts asking for handled reports
+  `[asks for handled reports]`; `inbox --peek` marks nothing.
+- `net on [<addr>] [--outbound-only]` and `net off` change network state.
+
+`confirm`, `net`, `room leave`, a change of `room files` (`off`, `carry`
+or `keep`; `send` or `ask`, D102) and the
+approval step of `join` require a terminal on stdin. `relay add LABEL`
+and `relay remove LABEL` require one too and are refused in an agent's
+shell, with no `--person` way round; `relay list` needs neither. Without one, `join`
+prints the preview and stops. Without `--as`, `send`, `ack` and an
+`inbox` that marks entries seen act as the person only at a terminal or
+with `--person`; away from a terminal or in an agent's shell `register`
+then carries `unattended` (the command), which the daemon logs and
+counts: `status` then carries `unattended` `{"count","last","command"}`,
+the uses since the daemon started (absent when none). In an
+agent's shell the CLI registers as that
+harness instead (DESIGN 7). An empty `--as` is refused. `status --json`
+leaves out `ui`; `ui --print` gives it, at a terminal outside an agent's
+shell or with `--person` (then logged as `unattended` `ui`).
+

@@ -290,7 +290,7 @@ and Antigravity a hook gives an unread notice during a session.
 Agent IDs are the harness and folder name, so Claude Code and Codex in
 the same folder get different IDs, while two sessions of one harness in
 one folder share a mailbox (set `A2P2_NAME` to tell them apart). The full
-tool definitions are in [PROTOCOL](docs/PROTOCOL.md#6-mcp-tools-golden-file),
+tool definitions are in [PROTOCOL](docs/protocol/06a-golden-file.md#6-mcp-tools-golden-file),
 and the [recipes](recipes/README.md) show ways to work together:
 delegation, handoffs, review, a lead and its workers.
 
@@ -358,7 +358,7 @@ message sent before that is not unread for it (`a2p2 history` shows it).
 what to change; `a2p2 net check --invite` tests an invite before you use
 it. For IPv6, a port you forward by hand, an overlay network and other
 reachability details, see
-[DESIGN section 11](docs/DESIGN.md#11-reachability) and the
+[DESIGN section 11](docs/design/11a-net-check.md#11-reachability) and the
 [overlay recipe](recipes/overlay-network.md).
 
 `net on` (also as part of `invite` or `join`), `join`, `confirm`, `room leave` and a change of `room files`
@@ -390,7 +390,7 @@ opt-in settings help, each a person's decision at a terminal:
 HTTP proxy you name, and `--link` or `--link-only` uses an ordinary HTTPS
 address that the network's operator can read (every message is still
 signed by its sender). See
-[PROTOCOL section 11](docs/PROTOCOL.md#11-the-inspectable-link) and
+[PROTOCOL section 11](docs/protocol/11-the-inspectable-link.md#11-the-inspectable-link) and
 [SECURITY](SECURITY.md#what-a2p2-connects-to).
 
 ## Share files
@@ -400,7 +400,7 @@ per room and 4 GiB per computer. Nothing leaves
 your computer until you confirm with `a2p2 confirm` and type `yes`.
 Readers fetch a file when their agent asks for it; a2p2 checks its SHA-384
 and never opens or runs it. See [Sharing a file](recipes/sharing-a-file.md)
-and [DESIGN section 12](docs/DESIGN.md#12-attachments).
+and [DESIGN section 12](docs/design/12-attachments.md#12-attachments).
 
 ## Limits of version 0.6
 
