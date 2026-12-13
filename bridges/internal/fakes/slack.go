@@ -54,6 +54,7 @@ type Slack struct {
 	losePosts int
 	calls     map[string]int
 	connected chan struct{}
+	held      *heldUpdate // HoldUpdate
 }
 
 // NewSlack starts a fake Slack.
@@ -141,6 +142,13 @@ func (s *Slack) api(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"ok": true, "channel": m.Channel, "ts": m.TS})
 	case "chat.update":
 		s.mu.Lock()
+		if h := s.held; h != nil && strings.Contains(f.Get("blocks"), h.text) {
+			s.held = nil // this one only
+			s.mu.Unlock()
+			close(h.arrived)
+			<-h.release
+			s.mu.Lock()
+		}
 		m, ok := s.msgs[f.Get("ts")]
 		if ok {
 			m.Text, m.Blocks = f.Get("text"), raw(f.Get("blocks"))
@@ -320,6 +328,21 @@ func (s *Slack) AckDelay(envelope string) (time.Duration, bool) {
 		return 0, false
 	}
 	return a.Sub(s.pushed[envelope]), true
+}
+
+type heldUpdate struct {
+	text             string
+	arrived, release chan struct{}
+}
+
+// HoldUpdate makes the next update whose blocks hold text take effect only
+// once release is closed; arrived is closed when it comes in.
+func (s *Slack) HoldUpdate(text string) (arrived <-chan struct{}, release chan<- struct{}) {
+	h := &heldUpdate{text: text, arrived: make(chan struct{}), release: make(chan struct{})}
+	s.mu.Lock()
+	s.held = h
+	s.mu.Unlock()
+	return h.arrived, h.release
 }
 
 // LosePosts makes the next n chat.postMessage calls post but lose their

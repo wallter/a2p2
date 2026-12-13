@@ -43,6 +43,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - **A worker can ask its lead.** `a2p2 mcp --lead AGENT` serves an agent that
   works for another one on this computer, such as a local model in a sandbox:
   it can send to that agent and read its answers, and nothing else (D105).
+- **Slack bridge: an answered question could stay at "being sent"** when two
+  edits of its post overtook each other. The next poll now puts it right.
 - **The page says who is told by the message being composed.** A line below
   the message box reads "Goes to everyone in <room>. ...", or, when the "To"
   select names one agent, "Only <agent> is told. Others in the room can read

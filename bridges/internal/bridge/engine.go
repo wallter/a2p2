@@ -776,10 +776,9 @@ func (e *Engine) show(ctx context.Context, id string) {
 	}
 	e.st.Update(func(s *state.Store) (state.Row, error) {
 		cur := s.Qs[id]
-		if cur.Closed != q.Closed || cur.Delivered != q.Delivered {
-			return state.Row{}, nil
-		}
-		cur.Shown = true
+		// What was just shown may be older than what another show wrote
+		// before it: then the next poll shows the post again.
+		cur.Shown = cur.Closed == q.Closed && cur.Delivered == q.Delivered
 		return state.Row{Q: &cur}, nil
 	})
 }

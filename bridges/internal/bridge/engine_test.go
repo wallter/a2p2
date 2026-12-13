@@ -268,6 +268,27 @@ func TestEnvelopeAckedWithinDeadlineThenSentOnce(t *testing.T) {
 	}
 }
 
+// The poll and the sender both edit the post of an answered question. When
+// the older edit reaches Slack last, the post is put right again.
+func TestAnOlderEditThatArrivesLastIsCorrected(t *testing.T) {
+	r := newRig(t)
+	r.start()
+	id := r.d.Ask(fakes.Local, []string{fakes.Human}, "may I deploy?", "yes", "no")
+	p := r.questionPost(id)
+	releaseSend := r.d.HoldSends()
+	arrived, releaseUpdate := r.slack.HoldUpdate("being sent to the agent")
+	if err := r.slack.Tap("env1", fakes.App, fakes.Team, fakes.Owner, p.TS, buttons(t, p.Blocks)[0]); err != nil {
+		t.Fatal(err)
+	}
+	<-arrived
+	releaseSend()
+	shown := func() bool { return strings.Contains(string(r.slack.Current(p.TS).Blocks), "Answered from Slack: yes") }
+	eventually(t, "the sender's edit", shown)
+	close(releaseUpdate)
+	// The third edit: after the sender's and the older one.
+	eventually(t, "the correction", func() bool { return r.slack.Calls("chat.update") >= 3 && shown() })
+}
+
 func TestTapFromAnotherUserOrInstallationIsIgnored(t *testing.T) {
 	r := newRig(t)
 	r.start()
