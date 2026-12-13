@@ -646,7 +646,7 @@ func sweepTx(tx *sql.Tx, room, self string, now time.Time, aside bool) (int, err
 		if reason == ReasonSendExpired {
 			state = RequestDeclined
 		}
-		if err := exec(`UPDATE requests SET state = ?, reason = ?, decided_at = ? WHERE id = ? AND state = ?`,
+		if err := exec(`UPDATE requests SET state = ?, reason = ?, decided_at = ?, `+draftDone+` WHERE id = ? AND state = ?`,
 			state, reason, ms(now), q.ID, RequestPending); err != nil {
 			return 0, err
 		}
