@@ -86,13 +86,18 @@ func TestASendCannotAttachTheMachineKeyOrDatabaseEvenThroughAHardLink(t *testing
 // TestAPathUnderAnAutomountOrDevicePointIsRefusedBeforeAnyIO (F23 on
 // Unix, audit-files 5): /dev, /proc, /sys, /net and, on macOS, the other
 // automount points are refused by name; so is a link that leads there,
-// before the system looks at its target.
+// before the system looks at its target. The one exception (D107): the
+// ordinary files in memory under /dev/shm, and the directories on the way
+// to them, go like any other path.
 // Requirements: L1, P3
 func TestAPathUnderAnAutomountOrDevicePointIsRefusedBeforeAnyIO(t *testing.T) {
 	cases := map[string]bool{
 		"/net/evil.example/s/log.txt": true, "/NET/evil.example/x": true, "/net": true, "/dev/fd/3": true,
 		"/proc/self/fd/3": true, "/sys/kernel/x": true, "//dev/null": true, "/tmp/../dev/zero": true,
 		"/network2/a.txt": false, "/devices/a.txt": false, "/tmp/a.txt": false,
+		// D107: /dev/shm and the directories on the way to it
+		"/dev": false, "/dev/shm": false, "/dev/shm/x": false, "/DEV/SHM/x": false,
+		"/dev/shmfoo/x": true, "/dev/shm../x": true, "/dev/null": true, "/dev/shm/../dev/null": true,
 	}
 	if runtime.GOOS == "darwin" {
 		cases["/Network/Servers/evil/x"] = true

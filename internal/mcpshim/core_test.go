@@ -41,7 +41,7 @@ func TestToolErrorsAreOneObjectWithACodeAndRetryable(t *testing.T) {
 	}{
 		{a, "send", map[string]any{"text": "x", "room": "nonexistent"}, node.ErrorNotFound, false},
 		{a, "send", map[string]any{"text": " "}, node.ErrorInvalid, false},
-		{a, "inbox", map[string]any{"wait_seconds": 31}, node.ErrorInvalid, false},
+		{a, "inbox", map[string]any{"wait_seconds": -1}, node.ErrorInvalid, false},
 		{b, "ack", map[string]any{"id": direct}, node.ErrorNotShown, false},
 		{a, "ack", map[string]any{"id": direct}, node.ErrorNotAllowed, false},
 		{b, "ack", map[string]any{"id": strings.Repeat("0", 32)}, node.ErrorNotFound, false},
@@ -85,9 +85,11 @@ func TestToolResultsDoNotEscapeHTML(t *testing.T) {
 	}
 }
 
-// C7: wait_seconds is at most 30 in the tool (and says so in its schema); a
-// wait that ends with nothing says it waited; a cancelled wait marks
-// nothing, and the next read still shows what arrived.
+// C7: wait_seconds is at most 30 in the tool (and says so in its schema);
+// a wait over the cap is taken as the cap (D107, tested in
+// TestInboxWaitsOverTheCapTakeTheCapSaysNothing), a negative wait is
+// refused; a wait that ends with nothing says it waited; a cancelled wait
+// marks nothing, and the next read still shows what arrived.
 func TestInboxWaitIsCappedSaysWhenItEndedEmptyAndACancelledWaitMarksNothing(t *testing.T) {
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")
@@ -102,8 +104,8 @@ func TestInboxWaitIsCappedSaysWhenItEndedEmptyAndACancelledWaitMarksNothing(t *t
 			t.Errorf("inbox description does not state the cap: %s", tl.Description)
 		}
 	}
-	if _, isErr := call(t, b, "inbox", map[string]any{"wait_seconds": 31}); !isErr {
-		t.Fatal("wait_seconds 31 accepted")
+	if _, isErr := call(t, b, "inbox", map[string]any{"wait_seconds": -1}); !isErr {
+		t.Fatal("a negative wait was accepted")
 	}
 	start := time.Now()
 	out := ok(t, b, "inbox", map[string]any{"wait_seconds": 1})

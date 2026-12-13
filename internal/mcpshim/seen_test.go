@@ -282,7 +282,7 @@ func TestARefusedCallKeepsItsSeenToken(t *testing.T) {
 	p, _ := readHeld(t, a, "")
 	for _, args := range []map[string]any{
 		{"seen": p.Seen, "fetch": strings.Repeat("a", 64), "peek": true},
-		{"seen": p.Seen, "wait_seconds": 31},
+		{"seen": p.Seen, "wait_seconds": -1},
 		{"seen": p.Seen, "max_bytes": 100},
 	} {
 		if _, isErr := call(t, a, "inbox", args); !isErr {

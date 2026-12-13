@@ -119,6 +119,7 @@ archive.
 | D103 | Short invite codes removed | 2026-12-12 | current | [here](#d103) |
 | D104 | Invite and join ask for what they need; help starts short | 2026-12-12 | current | [here](#d104) |
 | D105 | A worker's tool server: two tools, one lead | 2026-12-12 | current | [here](#d105) |
+| D107 | Refusals say why; too-large waits take the maximum | 2026-12-12 | current | [here](#d107) |
 
 Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
 
@@ -1889,3 +1890,41 @@ Tried before: a filter in front of the full server. It had to know every tool
 and argument, and broke a client by dropping a field it did not know.
 
 **Revisit if** a worker must hand over files: then from its own folder only.
+
+<a id="d107"></a>
+
+## D107. Refusals say why; too-large waits take the maximum (2026-12-12)
+
+A send with files refused every path that could not be staged with one
+fixed sentence, so an agent that named a missing file, a folder, a device
+path or one of a2p2's own files spent a turn learning nothing, and its
+next guess was as blind as its first. And an MCP `inbox` with a
+`wait_seconds` over the harness's cap was refused whole: an agent that
+asked for a long wait got an error instead of a wait.
+
+- **A path refusal says the reason** — there is no such file, no
+  permission to read it, it is not a regular file, it is larger than the
+  limit, it is a device or system path, it is one of a2p2's own files, it
+  has too many symbolic links, it is empty, there is not enough space (how
+  much is needed and how much is free) — and names the path as the caller gave it,
+  escaped as other untrusted text is. The code stays the one a staging
+  refusal always carried (`invalid_request`); the debug log still gets
+  the operation and the code, never a path. The steps before the refusal
+  are the ones they were (D63): every path is opened and the budget read
+  before any is said.
+- **A regular file under `/dev/shm` may be attached**; everything else
+  under `/dev`, `/proc` and `/sys` stays refused, and the checks against
+  links and races are exactly the ones they were. Only the words change.
+- **A wait over the cap is taken as the cap**, said nowhere: the answer
+  already says how long it waited, so there is nothing to add. Negative
+  waits are still refused. `recent` over its cap is taken the same way.
+  `limit` has no cap to take and `max_bytes` was already read as a
+  ceiling (D72); both are left.
+
+Tried before: one fixed refusal for every reason, so that a refusal told
+nothing about a path. It told agents nothing at all: the reason was in
+the daemon's debug log, where the agent could not read it.
+
+**Revisit if** naming the path teaches an agent something it must not
+learn (it does not: the path is the agent's own argument, echoed back to
+it); or a harness asks for a wait over its cap to be refused instead.

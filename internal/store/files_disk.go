@@ -208,12 +208,12 @@ func (s *Store) PublishCopy(ctx context.Context, q CopyReq, gate func() Gate, li
 	c := FileCopy{Room: q.Room, Msg: q.Msg, SHA384: q.SHA384, Agent: q.Agent, State: "writing", Size: q.Size}
 	reserved := false
 	err = s.gated(ctx, gate, func(tx *sql.Tx) error {
-		ok, err := s.fits(tx, q.Room, q.Size)
+		why, err := s.fits(tx, q.Room, q.Size)
 		if err != nil {
 			return err
 		}
-		if !ok {
-			return ErrNoSpace
+		if why != nil {
+			return why
 		}
 		base := SafeName(q.Name)
 		for i := 1; i < 1000; i++ {

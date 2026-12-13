@@ -53,7 +53,8 @@ var sourceLooked, sourceChecked func(path string)
 // OpenSource opens an absolute path an agent named for a send, once, by
 // the rules above. It refuses: a remote or device path (RemoteOrDevice),
 // on the way or once a link is read, before it is touched
-// (ErrRemoteOrDevice); anything but a regular file (ErrNotRegular); a2p2's
+// (ErrRemoteOrDevice) — except the ordinary files in memory under
+// /dev/shm (D107); anything but a regular file (ErrNotRegular); a2p2's
 // own files (ErrHomeFile). The caller closes it.
 func (s *Store) OpenSource(path string) (*Source, error) {
 	if !filepath.IsAbs(path) {

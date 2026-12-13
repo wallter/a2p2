@@ -277,11 +277,12 @@ func TestASendWithFilesRefusesBadPathsAndTooManyFiles(t *testing.T) {
 	}
 }
 
-// DESIGN 12, limits: a path that cannot be staged gets one refusal,
-// whatever the reason, so an agent cannot tell a missing file from a
-// directory or an oversized file. Two files with the same bytes are not
-// refused: they are listed once (F35, the test after this one).
-func TestEveryPathThatCannotBeStagedGetsTheSameRefusal(t *testing.T) {
+// D107: the refusal of a path that cannot be staged says the reason and
+// names the path as the caller gave it, escaped, whatever the reason; the
+// code is the one a staging refusal always carried through a surface
+// (invalid_request). Two files with the same bytes are not refused: they
+// are listed once (F35, the test after this one).
+func TestEveryRefusalOfAPathSaysItsOwnReason(t *testing.T) {
 	m := newFilesMachine(t)
 	big := filepath.Join(t.TempDir(), "big")
 	if err := os.WriteFile(big, nil, 0o600); err != nil {
@@ -290,16 +291,32 @@ func TestEveryPathThatCannotBeStagedGetsTheSameRefusal(t *testing.T) {
 	if err := os.Truncate(big, 257<<20); err != nil { // sparse: nothing is written
 		t.Fatal(err)
 	}
-	for name, files := range map[string][]string{
-		"missing":   {filepath.Join(t.TempDir(), "missing")},
-		"directory": {t.TempDir()},
-		"too large": {big},
+	dir := t.TempDir()
+	own := filepath.Join(m.st.FileRoot(), "identity.key")
+	if err := os.WriteFile(own, []byte("the machine key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, path, reason string }{
+		{"missing", filepath.Join(dir, "missing"), "there is no such file"},
+		{"directory", dir, "it is not a regular file"},
+		{"too large", big, "it is larger than the limit of 256 MiB"},
+		{"a2p2's own file", own, "it is one of a2p2's own files"},
 	} {
-		err := m.c.Call(context.Background(), "send", SendReq{Agent: m.alice, Room: "team", Text: "x", Files: files}, nil)
+		err := m.c.Call(context.Background(), "send", SendReq{Agent: m.alice, Room: "team", Text: "x", Files: []string{tc.path}}, nil)
 		var e *Error
-		if !errors.As(err, &e) || e.Code != node.ErrorInvalid || e.Msg != node.CannotAttach {
-			t.Errorf("%s: %v", name, err)
+		if !errors.As(err, &e) || e.Code != node.ErrorInvalid ||
+			!strings.Contains(e.Msg, tc.reason) || !strings.Contains(e.Msg, tc.path) {
+			t.Errorf("%s: %v", tc.name, err)
 		}
+	}
+	// over the budget: the refusal says how much of how much is used
+	m.st.SetFileBudgets(10, 0)
+	err := m.c.Call(context.Background(), "send", SendReq{Agent: m.alice, Room: "team", Text: "x",
+		Files: []string{writeFile(t, "over.txt", "more than ten bytes")}}, nil)
+	var e *Error
+	if !errors.As(err, &e) || e.Code != node.ErrorInvalid ||
+		!strings.Contains(e.Msg, "not enough space for files") || !strings.Contains(e.Msg, "need 19 bytes, and this room has") {
+		t.Errorf("over the budget: %v", err)
 	}
 	if qs := call[RequestsResp](t, m.c, "requests", Empty{}); len(qs.Requests) != 0 {
 		t.Fatalf("a refused send raised a request: %+v", qs)

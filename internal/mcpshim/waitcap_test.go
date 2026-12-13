@@ -2,8 +2,10 @@ package mcpshim
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 // F6: the wait cap is per harness. Claude Code takes the daemon's limit
@@ -32,7 +34,7 @@ func TestInboxWaitCapIsPerHarness(t *testing.T) {
 	}
 }
 
-func TestInboxToolDescriptionAndRefusalStateTheHarnessCap(t *testing.T) {
+func TestInboxToolDescriptionStatesTheHarnessCapAndNegativeWaitsAreRefused(t *testing.T) {
 	t.Setenv(envClaudeToolTimeout, "")
 	c := startDaemon(t)
 	for harness, cap := range map[string]string{"claude": "120", "codex": "30"} {
@@ -46,10 +48,49 @@ func TestInboxToolDescriptionAndRefusalStateTheHarnessCap(t *testing.T) {
 				t.Errorf("%s: description %q", harness, tl.Description)
 			}
 		}
-		out, isErr := call(t, cs, "inbox", map[string]any{"wait_seconds": 121})
+		// D107: only a negative wait is a refusal; one over the cap is
+		// taken as the cap (TestInboxWaitsOverTheCapTakeTheCapSaysNothing).
+		out, isErr := call(t, cs, "inbox", map[string]any{"wait_seconds": -1})
 		if !isErr || !strings.Contains(out, "between 0 and "+cap) {
-			t.Errorf("%s: wait_seconds 121 = %v %s", harness, isErr, out)
+			t.Errorf("%s: wait_seconds -1 = %v %s", harness, isErr, out)
 		}
+	}
+}
+
+// D107: a wait over the harness's cap is taken as the cap and said
+// nowhere: the answer says how long it waited, which is all it ever did.
+// A negative wait is still a refusal. Here Claude Code's tool timeout is
+// 5 s, so the cap is 0: a wait of 121 s is taken as 0 and the inbox
+// answers at once, without having waited.
+func TestInboxWaitsOverTheCapTakeTheCapSaysNothing(t *testing.T) {
+	t.Setenv(envClaudeToolTimeout, "5000")
+	c := startDaemon(t)
+	cs := connectAs(t, c, "claude", "claude-a")
+	agentID(t, cs)
+	start := time.Now()
+	out, isErr := call(t, cs, "inbox", map[string]any{"wait_seconds": 121})
+	if isErr {
+		t.Fatalf("wait_seconds 121 was refused: %s", out)
+	}
+	if took := time.Since(start); took > 10*time.Second {
+		t.Fatalf("wait_seconds 121 waited %s, want the cap of 0 s", took)
+	}
+	var r struct {
+		Waited bool `json:"waited"`
+	}
+	if err := json.Unmarshal([]byte(out), &r); err != nil {
+		t.Fatal(err)
+	}
+	if r.Waited {
+		t.Fatalf("the answer says it waited: %s", out)
+	}
+	if _, isErr := call(t, cs, "inbox", map[string]any{"wait_seconds": -1}); !isErr {
+		t.Fatal("a negative wait was accepted")
+	}
+	// recent over its cap is taken as the cap the same way.
+	ok(t, cs, "send", map[string]any{"text": "a mail for the recent check"})
+	if out, isErr := call(t, cs, "inbox", map[string]any{"recent": 600}); isErr {
+		t.Fatalf("recent 600 was refused: %s", out)
 	}
 }
 

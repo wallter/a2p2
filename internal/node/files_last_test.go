@@ -109,8 +109,8 @@ func TestASendWhoseRecordCannotBeWrittenStagesAndCopiesNothing(t *testing.T) {
 		if !errors.As(err, &ue) || ue.CodeOf() != ErrorTooLarge {
 			t.Fatalf("try %d: a send whose text is over the record limit: %v", i, err)
 		}
-		if cannotAttachErr(err, paths).Error() == CannotAttach {
-			t.Fatalf("try %d: the refusal is about the text, not a path", i)
+		if got := cannotAttachErr(err, paths); got.Error() != ue.Msg {
+			t.Fatalf("try %d: the refusal is about the text, not a path: %v", i, got)
 		}
 	}
 	if left, used := unnamedBlobs(t, a, room); len(left) != 0 || used != 0 || stagingLeft(t, a) != 0 {

@@ -438,8 +438,8 @@ func TestToolErrors(t *testing.T) {
 	if _, isErr := call(t, a, "send", map[string]any{"text": " "}); !isErr {
 		t.Fatal("empty text accepted")
 	}
-	if _, isErr := call(t, a, "inbox", map[string]any{"wait_seconds": 500}); !isErr {
-		t.Fatal("wait bound not enforced")
+	if _, isErr := call(t, a, "inbox", map[string]any{"wait_seconds": -1}); !isErr {
+		t.Fatal("negative wait accepted")
 	}
 	if _, isErr := call(t, a, "send", map[string]any{"text": "x", "to": []string{"bob@ffffffff"}}); !isErr {
 		t.Fatal("unknown addressee accepted")
@@ -696,8 +696,9 @@ func TestInboxRecentShowsTheRoomsLastMessagesAndMarksNothing(t *testing.T) {
 	if es := parseEntries(t, ok(t, b, "inbox", nil)); len(es) != 1 || es[0].Text != "four" {
 		t.Fatalf("recent marked something seen: %+v", es)
 	}
-	if _, isErr := call(t, b, "inbox", map[string]any{"recent": 51}); !isErr {
-		t.Fatal("recent bound")
+	// D107: recent over its cap is taken as the cap, not refused.
+	if es := parseEntries(t, ok(t, b, "inbox", map[string]any{"recent": 51})); len(es) != 4 {
+		t.Fatalf("recent 51, taken as 50: %+v", es)
 	}
 }
 

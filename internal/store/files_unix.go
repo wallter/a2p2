@@ -56,18 +56,40 @@ func driveRemote(string) bool { return false }
 // connect out (automountRoots, per system).
 var sourceRoots = append([]string{"/dev", "/proc", "/sys", "/net"}, automountRoots...)
 
+// shmDir is the directory of ordinary files in memory under /dev (D107): a
+// regular file there is an ordinary file and may be attached, so its path
+// is not refused by name, nor are the directories on the way to it.
+// Everything else under /dev stays refused.
+const shmDir = "/dev/shm"
+
 // remoteOrDevice: a clean path at or under one of sourceRoots, compared
 // without case (macOS volumes usually ignore it, and so can a Linux file
 // system: vfat, or ext4 with casefold). On a Linux root that keeps case
 // this also refuses a path such as /Net/x; that errs on the side of
-// refusing.
+// refusing. A path under shmDir, and the directories on the way to it,
+// are the one exception (D107).
 func remoteOrDevice(p string) bool {
 	for _, r := range sourceRoots {
 		if len(p) >= len(r) && strings.EqualFold(p[:len(r)], r) && (len(p) == len(r) || p[len(r)] == '/') {
+			if shmPath(p) {
+				continue
+			}
 			return true
 		}
 	}
 	return false
+}
+
+// shmPath reports whether p is /dev, /dev/shm or a path under /dev/shm/:
+// the directories one walks through to the ordinary files in memory,
+// compared without case like remoteOrDevice. A path such as /dev/shmfoo
+// is not.
+func shmPath(p string) bool {
+	if strings.EqualFold(p, "/dev") {
+		return true
+	}
+	return strings.EqualFold(p, shmDir) ||
+		(len(p) > len(shmDir) && strings.EqualFold(p[:len(shmDir)], shmDir) && p[len(shmDir)] == '/')
 }
 
 // linkCount is the number of names the open file f has.
