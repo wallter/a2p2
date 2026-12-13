@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Three small checks of the documents (make docs, part of make check):
+# Four small checks of the documents (make docs, part of make check):
 #
 # 1. The install steps of README.md and llms.txt agree where it matters, and
 #    install.sh's header and the other pages do not contradict them: the same
@@ -14,6 +14,7 @@
 #    SECURITY.md and docs/**/*.md (not DECISIONS-ARCHIVE.md) names a file
 #    that exists, and an #anchor of a Markdown file is a heading or an
 #    <a id> there. Links in code spans and fenced blocks are not links.
+# 4. No tracked file holds the conflict markers of a merge.
 #
 # Usage: scripts/docs-check.sh
 set -euo pipefail
@@ -79,6 +80,11 @@ dupe=$(sort "$tmp/log.anchors" "$tmp/arch.anchors" | uniq -d | tr '\n' ' ')
 sort -u "$tmp/log.anchors" "$tmp/arch.anchors" > "$tmp/all.anchors"
 missing=$(comm -13 "$tmp/row.sorted" "$tmp/all.anchors" | tr '\n' ' ')
 [ -z "$missing" ] || bad "$log: entries with no index row: $missing"
+
+# --- 4. no conflict markers of a merge, in any tracked file -----------------
+if marks=$(git grep -nE '^(<<<<<<<|>>>>>>>) ' 2>/dev/null); then
+  bad "conflict markers: $marks"
+fi
 
 # --- 3. the documents' relative links ---------------------------------------
 # Every relative link in README.md, AGENTS.md, CONTRIBUTING.md, SECURITY.md
