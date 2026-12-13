@@ -112,7 +112,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			}
 		}
 		v, err := s.Inbox(ctx, r.Agent, r.Room, o)
-		out := InboxResp{Entries: entriesOf(v.Entries), Waiting: []Wait{}, More: v.More, Earlier: v.Earlier, Levels: roomLevelsOf(v.LevelsSet)}
+		out := InboxResp{Entries: entriesOf(v.Entries), Waiting: []Wait{}, More: v.More, Earlier: v.Earlier, EarlierRooms: earlierRoomsOf(v.EarlierRooms), Levels: roomLevelsOf(v.LevelsSet)}
 		return out, err
 	})
 	handle(mux, "thread", func(ctx context.Context, r ThreadReq) (Entries, error) {

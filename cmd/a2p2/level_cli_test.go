@@ -61,7 +61,7 @@ func TestSendWithChoicesAsksAQuestion(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, _, err := d.run(t, false, "", "send", "--as", "w", "--to", "human", "--choice", "ship it", "--choice", "wait", "deploy now?")
-	if err != nil || len(strings.TrimSpace(out)) != 12 {
+	if err != nil || len(strings.TrimSpace(strings.SplitN(out, "\n", 2)[0])) != 12 {
 		t.Fatalf("send --choice: %q %v", out, err)
 	}
 	es, err := d.s.History(ctx, "", "local", "", 10)
@@ -74,6 +74,34 @@ func TestSendWithChoicesAsksAQuestion(t *testing.T) {
 	}
 	if _, _, err := d.run(t, false, "", "send", append(args, "too many")...); err == nil {
 		t.Fatal("nine choices were taken")
+	}
+}
+
+// [D109] After a send --choice succeeds, the CLI says where the person
+// answers the question, in the reply's own form, naming the message by
+// the id printed, on stderr: stdout is the id alone, with choices or
+// without.
+func TestSendWithChoicesSaysWhereThePersonAnswers(t *testing.T) {
+	d := newDaemonForCLI(t)
+	ctx := context.Background()
+	if _, err := d.s.Register(ctx, "test", "w", "/w/w"); err != nil {
+		t.Fatal(err)
+	}
+	out, errOut, err := d.run(t, false, "", "send", "--as", "w", "--to", "human", "--choice", "ship it", "deploy now?")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := strings.TrimSpace(out)
+	if len(id) != 12 {
+		t.Fatalf("send --choice: stdout %q", out)
+	}
+	want := "the person answers in a2p2 ui, or in their terminal: a2p2 send --reply-to " + id + " <choice>"
+	if !strings.Contains(errOut, want) {
+		t.Fatalf("stderr %q lacks %q", errOut, want)
+	}
+	out, _, err = d.run(t, false, "", "send", "--as", "w", "--to", "human", "plain")
+	if err != nil || len(strings.TrimSpace(out)) != 12 || strings.Contains(out, "the person answers") {
+		t.Fatalf("send without choices: %q %v", out, err)
 	}
 }
 

@@ -47,6 +47,9 @@ func send(c *cmd, args []string) error {
 		text = strings.TrimRight(string(b), "\n")
 	}
 	if text == "" && *replaces == "" {
+		if len(files) > 0 {
+			return usagef("a file goes with a message's text: a2p2 send --file PATH \"what it is\"")
+		}
 		return usagef("a2p2 send [flags] TEXT (or text on stdin): the message needs text; --to AGENT names who it is for and --reply-to ID answers a message")
 	}
 	me, err := c.who("send", true)
@@ -73,6 +76,12 @@ func send(c *cmd, args []string) error {
 			id = m.ID
 		}
 		fmt.Println(node.ShortID(id))
+		if len(choices) > 0 {
+			// A question: where the person answers it, in the reply's
+			// own form, naming this message by the id just printed; on
+			// stderr, so stdout stays the id alone.
+			fmt.Fprintln(os.Stderr, "the person answers in a2p2 ui, or in their terminal: a2p2 send --reply-to "+node.ShortID(id)+" <choice>")
+		}
 		if bareName(to) {
 			fmt.Fprintln(os.Stderr, "to "+escapeAll(m.To, ", "))
 		}

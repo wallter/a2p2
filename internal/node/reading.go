@@ -158,12 +158,24 @@ type InboxView struct {
 	// registered a few minutes ago, at most MaxEarlier a room, when its
 	// inbox is empty; 0 otherwise.
 	Earlier int
+	// EarlierRooms (Surface.Inbox): with every room read, where Earlier
+	// is: the rooms holding earlier messages, most first, at most
+	// maxEarlierRooms, each with its label as shown. Empty for a read
+	// scoped to a room, whose caller knows the room.
+	EarlierRooms []EarlierRoom
 	// LevelsSet (InboxOpts.Level): the rooms whose level the read set,
 	// with that level.
 	LevelsSet []RoomLevel
 	// levels is the agent's reading level in each room the look read
 	// (what wakes a waiting Inbox: touchWrite).
 	levels map[string]string
+}
+
+// EarlierRoom is one room's count of a new label's earlier messages, with
+// the room's label as shown (InboxView.EarlierRooms).
+type EarlierRoom struct {
+	Label string
+	Count int
 }
 
 // Why Seen refused one confirmation.

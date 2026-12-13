@@ -13,7 +13,8 @@ import (
 )
 
 // historyCommand is the command the new-label note names: scoped to the
-// room the inbox read, or asking for one when it read every room.
+// room the inbox read, or, with every room, to the room the note names as
+// holding earlier messages (D109).
 func historyCommand(room string) string {
 	if room == "" {
 		return "a2p2 history --room ROOM"
@@ -90,9 +91,20 @@ func inbox(c *cmd, args []string) error {
 			fmt.Fprintf(&buf, "level %s in %s\n", l.Level, node.EscapeDisplay(l.RoomLabel))
 		}
 		if len(res.Entries) == 0 {
-			buf.WriteString("no unread messages\n")
+			if waitFor > 0 {
+				// The wait ended by its time with nothing unread.
+				fmt.Fprintf(&buf, "no unread messages (waited %d s)\n", int(waitFor.Seconds()))
+			} else {
+				buf.WriteString("no unread messages\n")
+			}
 			if res.Earlier > 0 {
-				buf.WriteString(node.NewHereNote(strings.SplitN(me, "@", 2)[0], res.Earlier, historyCommand(*roomName)) + "\n")
+				n, cmd := res.Earlier, historyCommand(*roomName)
+				// With every room read, the note names a room that
+				// holds them, as a2p2 history --room shows it (D109).
+				if len(res.EarlierRooms) > 0 {
+					n, cmd = res.EarlierRooms[0].Count, historyCommand(res.EarlierRooms[0].Label)
+				}
+				buf.WriteString(node.NewHereNote(strings.SplitN(me, "@", 2)[0], n, cmd) + "\n")
 			}
 		}
 		for _, e := range res.Entries {

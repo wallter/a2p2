@@ -23,7 +23,7 @@ var helpHeads = map[string]string{
 	"doctor":    "a2p2 doctor\n  Check the daemon and each harness connection, and say what to fix.",
 	"join":      "a2p2 join [TOKEN] [--no-wait]\n  Preview an invite, approve it here, then wait for the admin. Asks to turn networking on if it is off.",
 	"invite":    "a2p2 invite ROOM [--history] [--member|--admin]\n  Print a one-time invite for a room (30 minutes). Makes the room if there is none and asks to turn networking on if it is off.",
-	"room":      "a2p2 room [list [ROOM] | create LABEL | admin ROOM MACHINE | remove ROOM MACHINE | files ROOM [off|carry|keep] | leave ROOM]\n  Show and change rooms and their members. Invites are a2p2 invite.",
+	"room":      "a2p2 room [list [ROOM] | create LABEL | admin ROOM MACHINE | remove ROOM MACHINE | files ROOM [off|carry|keep|send|ask] | leave ROOM]\n  Show and change rooms and their members. Invites are a2p2 invite.",
 	"confirm":   "a2p2 confirm [ID] [--decline]\n  List pending requests (joins, files, changes), or approve or decline one; a single one is asked about at once. At a terminal only.",
 	"alerts":    "a2p2 alerts [--wait SECONDS]\n  List alerts, or wait for one.",
 	"net":       "a2p2 net on [ADDR] | on --outbound-only [...] | off | check [HOST:PORT | --invite [TOKEN]]\n  Choose how this machine reaches other machines; a2p2 help all lists the forms.",

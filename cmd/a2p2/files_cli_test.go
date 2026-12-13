@@ -424,3 +424,21 @@ func TestSendReplacesPrintsTheIdTheMessageKeeps(t *testing.T) {
 		t.Fatalf("--json: record %s, message %s, want a new record and message %s: %v", sr.ID, sr.Message, first, err)
 	}
 }
+
+// [D109] A send --file with no text says a file goes with a message's
+// text, in the command's own form, and does not repeat the --to or --room
+// typed.
+func TestSendWithAFileAndNoTextSaysAFileGoesWithAMessagesText(t *testing.T) {
+	d := newDaemonForCLI(t)
+	p := filepath.Join(t.TempDir(), "notes.txt")
+	if err := os.WriteFile(p, []byte("text"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := d.run(t, false, "", "send", "--as", "w", "--to", "human", "--room", "team", "--file", p)
+	if err == nil || !strings.Contains(err.Error(), `a file goes with a message's text: a2p2 send --file PATH "what it is"`) {
+		t.Fatalf("send --file with no text: %v", err)
+	}
+	if strings.Contains(err.Error(), "--to") || strings.Contains(err.Error(), "--room") {
+		t.Fatalf("the refusal repeats the flags typed: %v", err)
+	}
+}

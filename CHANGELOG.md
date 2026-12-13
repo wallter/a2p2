@@ -66,6 +66,20 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
     says of a machine not answering since and what tries it now
     (`a2p2 net check`), and of one whose join waits for
     this machine's person, that it waits for your `a2p2 confirm`.
+    `status` of a machine this machine has just admitted and not heard
+    from yet says when it joined and that it has not been heard from
+    yet, and leaves out the transport lines saying failing. A new
+    label's first empty inbox without `--room` names a room holding the
+    earlier messages, as `a2p2 history --room` shows it; the MCP note
+    names the room argument the same way. `send --to` of a name the
+    room knows no agent of says when an agent becomes known and where
+    the known ones are listed. `send --file` with no text says a file
+    goes with a message's text. `fetch` given a message id says fetch
+    takes the sha384 on the file's line in inbox, not the message id.
+    After `send --choice` succeeds, one line says where the person
+    answers. `help all`'s room files lines say what `send` and `ask`
+    do. An `inbox --wait` ending without a message says how long it
+    waited.
 - **Refusals say why; too-large waits take the maximum.** A send naming a
   path that cannot be attached says the reason — no such file, no
   permission to read it, not a regular file, larger than the limit, a

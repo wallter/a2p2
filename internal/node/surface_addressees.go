@@ -170,7 +170,7 @@ func (s *Surface) agentNamed(ctx context.Context, st members.State, room, label 
 	}
 	switch len(nodes) {
 	case 0:
-		return core.Addressee{}, userErr("no agent %q is known in this room; peers (a2p2 status) lists them", label)
+		return core.Addressee{}, userErr("no agent %q is known in this room yet: an agent is known once it has used a2p2 (an inbox read is enough); a2p2 status lists those known", label)
 	case 1:
 		return core.Addressee{Node: nodes[0], Agent: label}, nil
 	}

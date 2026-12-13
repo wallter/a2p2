@@ -59,6 +59,18 @@ func roomLevelsOf(ls []node.RoomLevel) []RoomLevel {
 	return out
 }
 
+// earlierRoomsOf is rs as the API gives them; nil for none.
+func earlierRoomsOf(rs []node.EarlierRoom) []EarlierRoom {
+	if rs == nil {
+		return nil
+	}
+	out := make([]EarlierRoom, 0, len(rs))
+	for _, r := range rs {
+		out = append(out, EarlierRoom{Label: r.Label, Count: r.Count})
+	}
+	return out
+}
+
 func entriesOf(es []node.Entry) []Entry {
 	out := make([]Entry, 0, len(es))
 	for _, e := range es {
@@ -206,7 +218,7 @@ func StatusOf(st node.StatusView, listen []string, info Info) Status {
 		out.Agents = []store.Agent{}
 	}
 	for _, p := range st.Peers {
-		out.Peers = append(out.Peers, Peer{Node: p.Node, Name: p.Name, IDShared: st.Shared[p.Node], Addrs: p.Addrs, Held: p.Held, LastHeard: Time(p.LastHeard),
+		out.Peers = append(out.Peers, Peer{Node: p.Node, Name: p.Name, IDShared: st.Shared[p.Node], Addrs: p.Addrs, Held: p.Held, LastHeard: Time(p.LastHeard), Joined: Time(p.Joined),
 			Links: p.Links, Offered: p.Offered, Transport: TransportOf(p.Transport), WaitsConfirm: p.WaitsConfirm})
 	}
 	return out

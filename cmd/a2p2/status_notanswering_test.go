@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
 )
 
 // statusWithPeers runs a2p2 status against a daemon whose answer lists the
@@ -82,5 +83,30 @@ func TestStatusSaysAMachineWhoseJoinWaitsWaitsForYourConfirm(t *testing.T) {
 	if out := statusWithPeers(t, peers); !strings.Contains(out, "waits for your a2p2 confirm") ||
 		strings.Contains(out, "not answering") {
 		t.Fatalf("waiting peer:\n%s", out)
+	}
+}
+
+// status says of a machine this machine has not heard from since it joined
+// recently that it joined and has not been heard from yet, and leaves out
+// the transport lines that say failing; once the joining is old, status
+// says what it always has (D109).
+func TestStatusSaysAMachineRecentlyAdmittedJoinedAndNotHeardFromYet(t *testing.T) {
+	far := strings.Repeat("ab", 32)
+	addr := "10.0.0.5:7443"
+	fail := &localapi.Transport{Transport: "pinned", Failure: "pinned: dial tcp: i/o timeout", FailedAt: "2026-12-12T10:00:00Z"}
+	joined := time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)
+	out := statusWithPeers(t, []localapi.Peer{{Node: far, Name: "far", Addrs: []string{addr}, Joined: joined, Transport: fail}})
+	if !strings.Contains(out, "joined "+clock(joined)+", not heard from yet") {
+		t.Fatalf("recently joined peer:\n%s", out)
+	}
+	if strings.Contains(out, "not answering") || strings.Contains(out, "failing since") {
+		t.Fatalf("recently joined peer says failing:\n%s", out)
+	}
+	// Joined long ago: not answering since, and the transport failing,
+	// as before.
+	old := time.Now().Add(-2 * node.RecentlyAdmittedFor).UTC().Format(time.RFC3339)
+	out = statusWithPeers(t, []localapi.Peer{{Node: far, Name: "far", Addrs: []string{addr}, Joined: old, Transport: fail}})
+	if !strings.Contains(out, "not answering since") || !strings.Contains(out, "failing since") {
+		t.Fatalf("old joining peer:\n%s", out)
 	}
 }
