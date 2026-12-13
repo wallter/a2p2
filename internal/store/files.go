@@ -52,14 +52,13 @@ const (
 
 // Answers about a file, as file_obs records them.
 const (
-	AnswerHas        = "has"
-	AnswerNo         = "no"
-	AnswerNotYet     = "not_yet"
-	AnswerGaveUp     = "gave_up"
-	AnswerOldVersion = "old_version"
-	AnswerBadFile    = "bad_file"
-	AnswerSlow       = "slow"
-	AnswerFailed     = "failed" // unreachable or refused for another reason
+	AnswerHas     = "has"
+	AnswerNo      = "no"
+	AnswerNotYet  = "not_yet"
+	AnswerGaveUp  = "gave_up"
+	AnswerBadFile = "bad_file"
+	AnswerSlow    = "slow"
+	AnswerFailed  = "failed" // unreachable or refused for another reason
 )
 
 // States of a manifest that is not here (file_lists.state).

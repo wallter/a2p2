@@ -41,7 +41,6 @@ type FileReply struct {
 	Body                  io.ReadCloser
 	State                 string        // for 202: not_yet or gave_up
 	RetryAfter            time.Duration // for 202, 429, 503
-	Old                   bool          // a 404 in text/plain: the peer runs 0.1.0
 }
 
 // FilePut is one chunk of an upload: Length bytes at Offset of Total.

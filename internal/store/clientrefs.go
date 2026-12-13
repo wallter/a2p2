@@ -9,25 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// clientRefsStep is migration 19 (D90), the client_refs table: a
-// program's key for one send, so that a send repeated after a lost answer
-// writes no second message. A row is written in the same transaction as
-// the record it names and removed by the pruning pass once it is
-// Retention old.
-const clientRefsStep = `
-CREATE TABLE client_refs (
-	agent  TEXT NOT NULL,
-	ref    TEXT NOT NULL,
-	digest TEXT NOT NULL,
-	room   TEXT NOT NULL,
-	record TEXT NOT NULL,
-	created INTEGER NOT NULL,
-	at     INTEGER NOT NULL,
-	PRIMARY KEY (agent, ref)
-);
-CREATE INDEX client_refs_at ON client_refs(at);
-`
-
 // ClientRef is a send's key: Agent's label, the program's Ref and the
 // Digest of the request it came with.
 type ClientRef struct {

@@ -29,16 +29,16 @@ import (
 // ErrNotFound is returned when a referenced row does not exist.
 var ErrNotFound = errors.New("not found")
 
-// migrations holds the steps after the baseline: migrations[i] upgrades the
-// schema from version baselineVersion+i to baselineVersion+i+1. Append
-// only.
+// oldestVersion is the oldest schema version a2p2 opens: a home below it
+// is refused (ErrOldSchema). The baseline makes a fresh home at
+// baselineVersion; the steps below bring a home of a version from here up
+// to the version the last step ends at (D110).
+const oldestVersion = 24
+
+// migrations holds the steps a2p2 still runs: migrations[i] upgrades a
+// home from version oldestVersion+i to oldestVersion+i+1. Append only.
 var migrations = []string{
-	clientRefsStep,  // 19
-	relaysStep,      // 20
-	allowancesStep,  // 21
-	unusedStep,      // 22
-	filesAskStep,    // 23
-	inviteCodesStep, // 24
+	dropDeadStep, // 24
 }
 
 // Store wraps the database. Safe for concurrent use.
@@ -292,12 +292,11 @@ var ErrOldDatabase = errors.New("this a2p2 database was made by a2p2 0.4 or earl
 	"home aside (for example: mv ~/.a2p2 ~/.a2p2-v2) and start again: rooms are joined again with new invites")
 
 // ErrOldSchema is Open's refusal of a database whose schema version is
-// above 0 and below 18: it was made by a build before a2p2 0.5.0 (a
-// development build, or a first start that was cut off), and the steps that
-// would bring it to the current schema are gone. It is not changed.
-var ErrOldSchema = errors.New("this a2p2 database was made by a build before a2p2 0.5.0 (or its first start " +
-	"was cut off) and has a schema this version no longer upgrades; it was not changed. Stop any a2p2 daemon using it, " +
-	"move the home aside (for example: mv ~/.a2p2 ~/.a2p2-old) and start again")
+// above 0 and below oldestVersion: this a2p2 cannot open a home that old.
+// It is not changed.
+var ErrOldSchema = errors.New("this a2p2 cannot open a database that old: its schema version is below the oldest " +
+	"this version upgrades, and it was not changed. Stop any a2p2 daemon using it, move the home aside " +
+	"(for example: mv ~/.a2p2 ~/.a2p2-old) and start again")
 
 // checkNotOld looks at an existing database read-only, before the real
 // open switches it to write-ahead logging, so that a refused database and
@@ -343,7 +342,7 @@ func checkNotOld(path string) error {
 	if ev > 0 && uint32(eapp) != appID {
 		return fmt.Errorf("%s: %w", path, ErrOldDatabase)
 	}
-	if ev > 0 && ev < baselineVersion {
+	if ev > 0 && ev < oldestVersion {
 		return fmt.Errorf("%s: %w", path, ErrOldSchema)
 	}
 	return nil
@@ -365,7 +364,7 @@ func (s *Store) migrate() error {
 			return err
 		}
 	}
-	latest := baselineVersion + len(migrations)
+	latest := oldestVersion + len(migrations)
 	if v > latest {
 		return fmt.Errorf("database is version %d, this binary understands %d: upgrade a2p2", v, latest)
 	}
@@ -374,11 +373,11 @@ func (s *Store) migrate() error {
 			return err
 		}
 		v = baselineVersion
-	} else if v < baselineVersion {
+	} else if v < oldestVersion {
 		return ErrOldSchema
 	}
 	for ; v < latest; v++ {
-		if err := s.runStep(migrations[v-baselineVersion], v+1); err != nil {
+		if err := s.runStep(migrations[v-oldestVersion], v+1); err != nil {
 			return err
 		}
 	}

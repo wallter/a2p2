@@ -21,8 +21,8 @@ import (
 // admission frontier instead; see seedCursors).
 func (s *Store) AddRoom(ctx context.Context, id, label, createID string, now time.Time) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.Exec(`INSERT INTO rooms (id, label, create_id, gen, joined_at)
-			VALUES (?,?,?,1,?) ON CONFLICT (id) DO NOTHING`, id, label, createID, ms(now))
+		res, err := tx.Exec(`INSERT INTO rooms (id, label, create_id, gen)
+			VALUES (?,?,?,1) ON CONFLICT (id) DO NOTHING`, id, label, createID)
 		if err != nil {
 			return err
 		}
@@ -77,7 +77,7 @@ func (s *Store) Register(ctx context.Context, node, agent string, now time.Time)
 func (s *Store) RegisterWith(ctx context.Context, node, agent string, now time.Time, undecided func(*Reader) (map[[2]string]bool, error)) (bool, error) {
 	fresh := false
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.Exec(`INSERT INTO registrations (agent, at) VALUES (?,?) ON CONFLICT DO NOTHING`, agent, ms(now))
+		res, err := tx.Exec(`INSERT INTO registrations (agent) VALUES (?) ON CONFLICT DO NOTHING`, agent)
 		if err != nil {
 			return err
 		}

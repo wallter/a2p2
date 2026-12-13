@@ -15,46 +15,6 @@ import (
 	"time"
 )
 
-// allowancesStep is migration 21 (D98). allowances: one row per
-// permission, kept after it ended, as the record of what it was used for.
-// The columns added to room_invites, requests and joins name the
-// permission an invite, a decision or a join was made under ("" for
-// none), and the label of the agent that used it.
-const allowancesStep = `
-CREATE TABLE allowances (
-	id          TEXT PRIMARY KEY,
-	kind        TEXT NOT NULL,
-	room        TEXT NOT NULL,
-	machines    TEXT NOT NULL,
-	places      INTEGER NOT NULL,
-	used        INTEGER NOT NULL DEFAULT 0,
-	net         TEXT NOT NULL,
-	listen      TEXT NOT NULL,
-	net_base    TEXT NOT NULL,
-	net_request TEXT NOT NULL DEFAULT '',
-	net_off     TEXT NOT NULL DEFAULT '',
-	created     INTEGER NOT NULL,
-	expires     INTEGER NOT NULL,
-	seen        INTEGER NOT NULL,
-	ended       INTEGER NOT NULL DEFAULT 0,
-	why         TEXT NOT NULL DEFAULT '',
-	invites     INTEGER NOT NULL DEFAULT 0,
-	refusals    INTEGER NOT NULL DEFAULT 0,
-	refusal     TEXT NOT NULL DEFAULT '',
-	let_in      TEXT NOT NULL DEFAULT '[]',
-	label       TEXT NOT NULL DEFAULT '',
-	rev         INTEGER NOT NULL DEFAULT 1,
-	dismissed   INTEGER NOT NULL DEFAULT 0
-);
-ALTER TABLE room_invites ADD COLUMN allowance TEXT NOT NULL DEFAULT '';
-ALTER TABLE room_invites ADD COLUMN allowed_by TEXT NOT NULL DEFAULT '';
-CREATE INDEX room_invites_allowance ON room_invites (allowance) WHERE allowance != '';
-ALTER TABLE requests ADD COLUMN allowance TEXT NOT NULL DEFAULT '';
-ALTER TABLE requests ADD COLUMN allowed_by TEXT NOT NULL DEFAULT '';
-ALTER TABLE joins ADD COLUMN allowance TEXT NOT NULL DEFAULT '';
-CREATE INDEX joins_allowance ON joins (allowance) WHERE allowance != '';
-`
-
 // Kinds of a permission: on the computer with the room, or on the one
 // that joins.
 const (

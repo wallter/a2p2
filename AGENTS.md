@@ -108,7 +108,8 @@ injects faults (`internal/node/memnet_test.go`).
 
 - Before adding a direct dependency, protocol message, MCP tool, CLI
   command, config key or database table, append an entry to
-  [DECISIONS.md](docs/DECISIONS.md) saying why it is needed now. Append
+  [DECISIONS.md](docs/DECISIONS.md) saying why it is needed now. The
+  baseline is schema version 25 (a home below 24 is refused; D110); append
   schema changes to `store.migrations`; never edit a shipped one. Change the
   wire version for changes old machines cannot ignore.
 - Back delivery, ordering, security and compatibility claims with a test

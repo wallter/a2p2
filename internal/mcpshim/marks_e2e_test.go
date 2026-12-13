@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/surfacetest"
 )
@@ -46,15 +47,15 @@ func TestWhatAModelReadsCarriesTheMarksOfStoredRecords(t *testing.T) {
 	}
 	in := read(nil)
 	by := "bot@" + m.Far.ID[:8]
-	if len(in) != 1 || in[0].Kind != "replaced" || in[0].From != far || in[0].ChangedBy != by || !in[0].Edited || *in[0].FromThisMachine || in[0].Person != personOther {
+	if len(in) != 1 || in[0].Kind != "replaced" || in[0].From != far || in[0].ChangedBy != by || !in[0].Edited || *in[0].FromThisMachine || in[0].Person != localapi.PersonOther {
 		t.Fatalf("replaced notice %+v", in)
 	}
 	th := read(map[string]any{"thread": m.FarPerson})
-	if len(th) != 1 || th[0].From != far || th[0].ChangedBy != by || !th[0].Edited || th[0].Person != personOther || th[0].Text != in[0].Text {
+	if len(th) != 1 || th[0].From != far || th[0].ChangedBy != by || !th[0].Edited || th[0].Person != localapi.PersonOther || th[0].Text != in[0].Text {
 		t.Fatalf("thread %+v, notice %+v", th, in)
 	}
 	want := map[string][2]any{ // by the ids as the tools show them
-		node.ShortID(m.FarPerson):  {false, personOther},
+		node.ShortID(m.FarPerson):  {false, localapi.PersonOther},
 		node.ShortID(m.FarBot):     {false, ""},
 		node.ShortID(m.HereAgent):  {true, ""},
 		node.ShortID(m.HerePerson): {true, personYours},

@@ -10,6 +10,13 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **The schema starts again at version 25** (D110). A fresh home is made in
+  one step at the schema the code uses, and nothing else: the `refusals`
+  table, `rooms.joined_at`, `registrations.at`, `room_members.addrs` and
+  `seen_at`, and the three unused `allowances` columns go. A home at 24 comes
+  to 25 in one step and keeps its rows; a home below 24 is refused, with the
+  message that says to move the home aside. The migration steps 19 to 24 and
+  the code only they needed are removed.
 - **Refusals say why; too-large waits take the maximum.** A send naming a
   path that cannot be attached says the reason — no such file, no
   permission to read it, not a regular file, larger than the limit, a

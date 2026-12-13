@@ -40,7 +40,7 @@ func TestAHumanOnAnotherMachineIsMarkedAsAnotherMachinesPerson(t *testing.T) {
 		t.Fatalf("%v %s", err, out)
 	}
 	want := map[string][2]any{
-		"1": {false, personOther}, "2": {false, personOther}, "3": {true, personYours}, "4": {true, nil}, "5": {false, nil},
+		"1": {false, localapi.PersonOther}, "2": {false, localapi.PersonOther}, "3": {true, personYours}, "4": {true, nil}, "5": {false, nil},
 	}
 	for _, m := range got.Messages {
 		w := want[m["id"].(string)]
@@ -56,7 +56,7 @@ func TestAHumanOnAnotherMachineIsMarkedAsAnotherMachinesPerson(t *testing.T) {
 			t.Errorf("room %v: local %v", r["room"], r["local"])
 		}
 	}
-	if person("human@1a2b3c4d", false) == personYours || person("HUMAN@1a2b3c4d", true) == personYours {
+	if localapi.ToolPerson("human@1a2b3c4d", false) == personYours || localapi.ToolPerson("HUMAN@1a2b3c4d", true) == personYours {
 		t.Fatal("a human not written here, or not exactly human, is marked as yours")
 	}
 }
@@ -224,7 +224,7 @@ func TestAnAuthorSharingAShortIDIsMarkedInWhatAModelReads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `"from":"human@` + twin + `","from_this_machine":false,"person":"` + personOther + `","id_shared":true`
+	want := `"from":"human@` + twin + `","from_this_machine":false,"person":"` + localapi.PersonOther + `","id_shared":true`
 	if !strings.Contains(out, want) {
 		t.Fatalf("got %s, want %s", out, want)
 	}
@@ -241,7 +241,7 @@ func TestAnAuthorSharingAShortIDIsMarkedInWhatAModelReads(t *testing.T) {
 	if err := json.Unmarshal([]byte(pl), &lines); err != nil || len(lines) != 2 {
 		t.Fatalf("%v %s", err, pl)
 	}
-	if lines[0]["from_this_machine"] != false || lines[0]["person"] != personOther || lines[0]["room_label"] != "team" {
+	if lines[0]["from_this_machine"] != false || lines[0]["person"] != localapi.PersonOther || lines[0]["room_label"] != "team" {
 		t.Errorf("peek line from another machine's human %v", lines[0])
 	}
 	if lines[1]["from_this_machine"] != false || lines[1]["id_shared"] != true {

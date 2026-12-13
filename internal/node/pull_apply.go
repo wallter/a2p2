@@ -201,10 +201,6 @@ func observe(tx *store.Tx, room, peer string, st members.State, rows []store.Obs
 	return nil
 }
 
-// CodeBadResponse counts a response refused because its shape did not fit
-// its request (PROTOCOL 4.2).
-const CodeBadResponse = "bad_response"
-
 // checkResponse checks a response against its request before anything of
 // it is applied: its form for the request's form; to an opening, same
 // with no entries, or authors and digests whose sum is the one sent; to a

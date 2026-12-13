@@ -58,8 +58,8 @@ func createLogRoom(tx *sql.Tx, id, label string, root LogRow, members []RoomMemb
 	switch {
 	case errors.Is(err, ErrNotFound):
 		gen = 1
-		if _, err := tx.Exec(`INSERT INTO rooms (id, label, create_id, gen, joined_at)
-			VALUES (?,?,?,1,?)`, id, label, root.ID, ms(now)); err != nil {
+		if _, err := tx.Exec(`INSERT INTO rooms (id, label, create_id, gen)
+			VALUES (?,?,?,1)`, id, label, root.ID); err != nil {
 			return 0, err
 		}
 	case err != nil:
@@ -68,8 +68,8 @@ func createLogRoom(tx *sql.Tx, id, label string, root LogRow, members []RoomMemb
 		return 0, errors.New("room is held already")
 	default:
 		gen = g + 1
-		if _, err := tx.Exec(`UPDATE rooms SET label = ?, create_id = ?, gen = ?, joined_at = ?, left_at = 0
-			WHERE id = ?`, label, root.ID, gen, ms(now), id); err != nil {
+		if _, err := tx.Exec(`UPDATE rooms SET label = ?, create_id = ?, gen = ?, left_at = 0
+			WHERE id = ?`, label, root.ID, gen, id); err != nil {
 			return 0, err
 		}
 	}

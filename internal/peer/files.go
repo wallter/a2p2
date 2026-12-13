@@ -322,8 +322,6 @@ func (c *FileClient) GetFile(ctx context.Context, peer string, q node.FileGet) (
 		_ = json.NewDecoder(io.LimitReader(resp.Body, 256)).Decode(&b)
 		rep.State = b.State
 		rep.RetryAfter = retryAfter(resp)
-	case http.StatusNotFound:
-		rep.Old = !strings.HasPrefix(resp.Header.Get("Content-Type"), "application/json")
 	case http.StatusTooManyRequests, http.StatusServiceUnavailable:
 		rep.RetryAfter = retryAfter(resp)
 	}

@@ -1,15 +1,16 @@
 ## 5. Storage
 
 **Not modelled: schema** (PROTOCOL 8). A new database is made in one step at
-schema version 18, the baseline, which is exactly the schema that homes of
-a2p2 0.5.0 and 0.6.0 have (D89). Changes after it are steps appended to
-`store.migrations`, none yet. Wire version 3 refuses at start every
+schema version 25, the baseline, which is exactly the schema the code reads
+and writes, and nothing else (D110). A home at version 24 is brought to 25 in
+one step; changes after the baseline are steps appended to
+`store.migrations`. Wire version 3 refuses at start every
 database made before it (and an older home's key), saying to move the home
-aside; so does a database below schema version 18, which a build before
-0.5.0 made, since the steps that would upgrade it are gone. The identity
+aside; so does a database below schema version 24, since the steps that
+would upgrade it are gone (D106). The identity
 file, the database and its write-ahead log are left unchanged (SQLite may
 make its `-shm` index, derived from the log). Every database this version
-opens was made by 0.5.0 or later (D75, D89). In stage 1,
+opens was made at version 24 or 25 (D75, D89, D110). In stage 1,
 the machine keeps signed headers and read state for the room's life.
 `DECISIONS.md` entries justify the tables.
 

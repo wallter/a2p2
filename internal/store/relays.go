@@ -9,31 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// relaysStep is migration 20 (D95). relays: the labels the person
-// reserved at a terminal as relays of their answers (a2p2 relay add), with
-// when each was reserved. relay_marks: the records this machine wrote as a
-// reserved relay, decided in the transaction that stored each one (the
-// label reserved and its agent registered with harness relay then), so
-// the mark is a fact of publication. Local only: no row is ever sent.
-//
-// Before D95 any harness name was accepted, relay included, so an agent
-// row of harness relay may predate the step. It is renamed relay-pre-d95:
-// a label such a row holds then counts as an ordinary agent's, and cannot
-// be reserved, since that agent's session would keep writing under it.
-const relaysStep = `
-UPDATE agents SET harness = 'relay-pre-d95' WHERE harness = 'relay';
-CREATE TABLE relays (
-	label TEXT PRIMARY KEY,
-	added INTEGER NOT NULL
-);
-CREATE TABLE relay_marks (
-	room   TEXT NOT NULL,
-	record TEXT NOT NULL,
-	label  TEXT NOT NULL,
-	PRIMARY KEY (room, record)
-);
-`
-
 // RelayHarness is the harness a reserved relay label registers with.
 const RelayHarness = "relay"
 

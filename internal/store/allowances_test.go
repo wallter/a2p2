@@ -10,19 +10,6 @@ import (
 	"time"
 )
 
-// backToSchema20 takes migration 21 away again, as a home of the version
-// before it has it. The code columns of room_invites come back with it:
-// a home of that version has them, and migration 24 drops them again.
-var backToSchema20 = []string{`DROP TABLE allowances`, `DROP INDEX room_invites_allowance`, `DROP INDEX joins_allowance`,
-	`ALTER TABLE room_invites DROP COLUMN allowance`, `ALTER TABLE room_invites DROP COLUMN allowed_by`,
-	`ALTER TABLE requests DROP COLUMN allowance`, `ALTER TABLE requests DROP COLUMN allowed_by`,
-	`ALTER TABLE joins DROP COLUMN allowance`, `ALTER TABLE room_files DROP COLUMN ask`,
-	`ALTER TABLE room_invites ADD COLUMN code TEXT NOT NULL DEFAULT ''`,
-	`ALTER TABLE room_invites ADD COLUMN code_expires INTEGER NOT NULL DEFAULT 0`,
-	`ALTER TABLE room_invites ADD COLUMN code_used INTEGER NOT NULL DEFAULT 0`,
-	`ALTER TABLE room_invites ADD COLUMN code_addrs TEXT NOT NULL DEFAULT '[]'`,
-	`CREATE UNIQUE INDEX room_invites_code ON room_invites (code) WHERE code != ''`, `PRAGMA user_version = 20`}
-
 var errRule = errors.New("the rule says no")
 
 // yes and no are rules; what a rule says is internal/node's to test.
@@ -235,46 +222,5 @@ func TestAllowanceJoinTakesItsPlaceWhenItCompletes(t *testing.T) {
 		if a, _ := s.GetAllowance(ctx, "j"); a.Used != want || a.Open() != (want == 0) {
 			t.Fatalf("after %s: %+v", end, a)
 		}
-	}
-}
-
-// A home of the version before opens, keeps its invites, decisions and
-// joins, and none of them counts as made under a permission.
-func TestAllowanceMigrationKeepsAHomeOfTheVersionBefore(t *testing.T) {
-	s, ctx := logStore(t)
-	if err := s.CreateInvite(ctx, testInvite(1)); err != nil {
-		t.Fatal(err)
-	}
-	d := Request{ID: "d1", Kind: RequestNetwork, Action: "on", Name: "0.0.0.0:7423", Created: t0, DecidedAt: t0}
-	if err := s.RecordDecision(ctx, d); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := s.AddJoin(ctx, Join{Invite: "i1", Room: logRoom, Admin: "admin", Created: t0}); err != nil {
-		t.Fatal(err)
-	}
-	for _, q := range backToSchema20 {
-		if _, err := s.db.Exec(q); err != nil {
-			t.Fatal(q, err)
-		}
-	}
-	path := storePaths[s]
-	s.Close()
-	s, err := Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	inv, err := s.GetInvite(ctx, testInvite(1).SecretHash)
-	if err != nil || inv.Allowance != "" || inv.Role != "member" {
-		t.Fatalf("invite: %+v %v", inv, err)
-	}
-	if q, ok, err := s.LatestDecision(ctx, RequestNetwork); err != nil || !ok || q.ID != "d1" || q.Allowance != "" {
-		t.Fatalf("decision: %+v %v", q, err)
-	}
-	if j, err := s.GetJoin(ctx, "i1"); err != nil || j.Allowance != "" {
-		t.Fatalf("join: %+v %v", j, err)
-	}
-	if as, err := s.Allowances(ctx); err != nil || len(as) != 0 {
-		t.Fatalf("permissions: %+v %v", as, err)
 	}
 }

@@ -173,12 +173,10 @@ func (s *Store) LeaveRoom(ctx context.Context, room string, now time.Time) (int6
 			`DELETE FROM log WHERE room = ?`, `DELETE FROM room_members WHERE room = ?`,
 			`DELETE FROM requests WHERE room = ?`,
 			`DELETE FROM observed WHERE room = ?`,
-			// refusals is never written now; a home of 0.5 or 0.6 may still hold rows.
-			`DELETE FROM refusals WHERE room = ?`,
 			`DELETE FROM room_invites WHERE room = ?`,
 			`DELETE FROM levels WHERE room = ?`, `DELETE FROM skips WHERE room = ?`, `DELETE FROM shown WHERE room = ?`,
 			`DELETE FROM relay_marks WHERE room = ?`,
-			`UPDATE joins SET state = 'left', reason = 'the room was left here' WHERE room = ? AND state = 'accepted'`,
+			`UPDATE joins SET state = '` + JoinLeft + `', reason = 'the room was left here' WHERE room = ? AND state = '` + JoinAccepted + `'`,
 		} {
 			if _, err := tx.Exec(q, room); err != nil {
 				return err

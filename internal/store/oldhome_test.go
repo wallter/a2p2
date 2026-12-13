@@ -105,8 +105,8 @@ func TestADatabaseFromBeforeVersion3IsRefusedAndLeftAsItWas(t *testing.T) {
 // schema version only in the write-ahead log; the header says version 0.
 // Open still refuses it, and neither the database nor its log changes.
 func TestALegacyDatabaseWhoseVersionIsOnlyInItsWALIsRefusedUnchanged(t *testing.T) {
-	// 0.4 or earlier: a version and no application id. A wire-3 build before
-	// 0.5.0: an application id and a version below 18 (ErrOldSchema).
+	// 0.4 or earlier: a version and no application id. A wire-3 build:
+	// an application id and a version below 24 (ErrOldSchema).
 	for _, c := range []struct {
 		name    string
 		extra   []string

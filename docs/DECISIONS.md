@@ -102,7 +102,7 @@ archive.
 | D86 | Two flags and a shorter answer for scripts: status --fingerprint, trace --wait, net on's result | 2026-12-08 | current | [archive](DECISIONS-ARCHIVE.md#d86) |
 | D87 | A record-stream fork is an alert; a failed start-up removal is queued; foreign files are sized | 2026-12-08 | current | [here](#d87) |
 | D88 | Router port mapping removed | 2026-12-08 | current | [here](#d88) |
-| D89 | One baseline schema at version 18; refusals are no longer counted | 2026-12-08 | current | [here](#d89) |
+| D89 | One baseline schema at version 18; refusals are no longer counted | 2026-12-08 | partly superseded by D110 | [here](#d89) |
 | D90 | `client_ref`: a key that makes a send safe to retry | 2026-12-08 | current | [here](#d90) |
 | D91 | Local API version 2, checked in both directions | 2026-12-08 | current | [here](#d91) |
 | D92 | Codex tool approvals and the `listen` config key removed | 2026-12-08 | current | [here](#d92) |
@@ -122,6 +122,7 @@ archive.
 | D106 | No support for older versions | 2026-12-12 | current | [here](#d106) |
 | D108 | A name without its machine reaches the one agent that has it | 2026-12-12 | current | [here](#d108) |
 | D107 | Refusals say why; too-large waits take the maximum | 2026-12-12 | current | [here](#d107) |
+| D110 | The schema starts again at version 25 | 2026-12-12 | current | [here](#d110) |
 
 Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
 
@@ -1971,3 +1972,28 @@ the daemon's debug log, where the agent could not read it.
 **Revisit if** naming the path teaches an agent something it must not
 learn (it does not: the path is the agent's own argument, echoed back to
 it); or a harness asks for a wait over its cap to be refused instead.
+<a id="d110"></a>
+
+## D110. The schema starts again at version 25 (2026-12-12)
+
+The baseline was version 18 with six steps after it (D89), and the steps
+and the columns they left behind had grown past what the code reads: the
+`refusals` table nothing has written since D89, `rooms.joined_at`,
+`registrations.at`, `room_members.addrs` and `seen_at`, and three columns of
+a file permission tried and dropped before any release (D102). Every home
+now carries the whole history of a preview that D106 already gave up
+upgrading.
+
+- **What goes**: a fresh home is made in one step at version 25, the schema
+  the code uses and nothing else; a home at 24 comes to 25 in one step
+  (`dropDeadStep`), which drops the table and the columns above; a home
+  below 24 is refused with `ErrOldSchema`, as before (D106 gives up
+  upgrading older ones). The steps 19 to 24 and the code only they needed
+  go with them.
+- **What stays**: `agents.first_seen_at` (the code reads it), `meta` (its
+  presence marks a database as an a2p2 one), and the rule that a schema
+  change is a step appended to `store.migrations`, never an edit of a
+  shipped one.
+
+**Revisit if** a home at 24 must keep data the step drops: it does not,
+the columns and the table were never read.

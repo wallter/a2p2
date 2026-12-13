@@ -52,13 +52,6 @@ type (
 		Message string   `json:"message,omitempty"`
 		To      []string `json:"to,omitempty"` // the addressees as resolved; absent for everyone
 	}
-	// FileInfo is one file of a send or a message.
-	FileInfo struct {
-		Name   string `json:"name"`
-		Size   int64  `json:"size"`
-		SHA384 string `json:"sha384"`
-		Type   string `json:"type,omitempty"`
-	}
 	// FetchReq asks for the bytes of one file of a message this agent was
 	// shown (PROTOCOL 10.6). wait_ms is at most 120,000.
 	FetchReq struct {

@@ -10,13 +10,13 @@ import (
 	"testing"
 )
 
-// TestAHomeBelowVersion18IsRefused: a database made by a build before
-// a2p2 0.5.0 (schema version 1 to 17, with the application id wire version
-// 3 sets) is refused with ErrOldSchema, whose text says to move the home
+// TestAHomeBelowVersion24IsRefused: a database whose schema version is
+// above 0 and below 24 (D110), with the application id wire version 3
+// sets, is refused with ErrOldSchema, whose text says to move the home
 // aside, and the file is byte for byte what it was (D89).
 // Requirements: I5, AGENTS.md rule 5
-func TestAHomeBelowVersion18IsRefused(t *testing.T) {
-	for _, v := range []int{1, 12, 17} {
+func TestAHomeBelowVersion24IsRefused(t *testing.T) {
+	for _, v := range []int{1, 12, 17, 23} {
 		path := filepath.Join(t.TempDir(), "a2p2.db")
 		db, err := sql.Open("sqlite", fileURI(path))
 		if err != nil {
@@ -71,7 +71,7 @@ func TestAFreshHomeIsAtTheBaselineAndReopens(t *testing.T) {
 		if err := s.Close(); err != nil {
 			t.Fatal(err)
 		}
-		if v != baselineVersion+len(migrations) || app != appID {
+		if v != oldestVersion+len(migrations) || app != appID {
 			t.Fatalf("open %d: version %d, application id %d", i, v, app)
 		}
 	}

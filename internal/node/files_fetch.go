@@ -250,8 +250,7 @@ func (f *Files) upload(ctx context.Context, room, peer string, w PullWant) error
 
 // holders orders whom to ask for sha of msg (PROTOCOL 10.3): the author,
 // members whose last answer was that they hold or carry it, then other
-// current members; never this machine, a peer that cannot be dialled or
-// one marked old_version.
+// current members; never this machine or a peer that cannot be dialled.
 //
 // K1: a request names the hash in its path, so it goes only to a machine
 // that may read the message. Each candidate other than the author must
