@@ -185,9 +185,9 @@ a company is asked to approve.
 - **Personal bridge.** Questions to this machine's person live only in
   this daemon (Observed). The bridge polls `alerts` (section 3.4) and
   reads each question with `thread {agent, id}`, which finds it by id
-  (Observed, `surface.go`; that a non-addressee label is shown the text
-  is Inferred, test first). It runs while the laptop runs, which is when
-  its agents run.
+  (Observed, `surface_threads.go`; that a non-addressee label is shown
+  the text is Inferred, test first). It runs while the laptop runs,
+  which is when its agents run.
 - **Team bridge.** A second daemon with its own home, outbound only, a
   member of the bridged rooms only. Several daemons on one computer work
   (Observed: the dogfood setup runs three). It can live on the hub's host
@@ -221,7 +221,7 @@ to audit only one.
 ### 3.4 Reading alerts without a busy loop
 
 `Surface.Alerts` returns at once whenever any alert is open (Observed,
-`surface.go:2150`), and a question stays open until the person reads it in
+`surface_status.go:269`), and a question stays open until the person reads it in
 `a2p2 ui`. So `alerts {wait_ms}` in a loop spins. The bridge calls
 `alerts` with no wait every 5 seconds and keeps the set of ids it has
 posted. Optional core fix C4: `alerts {wait_ms, known: [ids]}` waits until
@@ -238,7 +238,7 @@ an agent can type. Three ways, in decision D1:
   (terminal required, recorded), local only. The daemon then refuses to
   register that label for any harness except `relay`, and the MCP shim
   and an agent's shell refuse the harness `relay`, as both refuse `human`
-  today (Observed, `surface.go:676`). Entries from it carry the mark
+  today (Observed, `surface_agents.go:34`). Entries from it carry the mark
   `person: "yours, relayed by slack"`, decided by the surface from the
   reservation and the full key, never from text. The `ask-the-person`
   recipe then names this mark as the person's answer relayed: still
@@ -401,7 +401,7 @@ None changes the wire or the signed formats.
 | - | Attribution field in the record | Rejected: a wire change that proves nothing more |
 | - | Signed "bridged" room marker | Not needed: the team bridge is a member |
 | - | Scoped local credential | Later hardening (4.7) |
-| - | `register` harness `bridge` | No change: any harness name is accepted (Observed, `surface.go:665`) |
+| - | `register` harness `bridge` | No change: any harness name is accepted (Observed, `surface_agents.go:34`) |
 
 For the local-API audit: the bridge depends on `register`, `alerts`,
 `thread`, `send` (+C1), `status.features`; then `inbox`, `seen`, `trace`

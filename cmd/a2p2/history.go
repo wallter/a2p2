@@ -1,0 +1,39 @@
+package main
+
+// a2p2 history: a room's earlier messages, read or not; nothing is marked seen.
+
+import (
+	"fmt"
+	"os"
+
+	"github.com/wallter/a2p2/internal/localapi"
+)
+
+func history(c *cmd, args []string) error {
+	roomName := c.fs.String("room", "", "room label or id (default: local)")
+	n := c.fs.Int("n", 50, "how many messages")
+	before := c.fs.String("before", "", "only messages before this message id")
+	skipped := c.fs.Bool("skipped", false, "only what the acting agent's level kept out of its inbox (every room unless --room)")
+	if err := c.fs.Parse(args); err != nil {
+		return errUsage
+	}
+	if err := notNegative("-n", *n); err != nil {
+		return err
+	}
+	// As the acting agent: entries its level kept out are marked, and it
+	// may then report one it was shown handled.
+	me, err := c.who("history", false)
+	if err != nil {
+		return err
+	}
+	req := localapi.HistoryReq{Agent: me, Room: *roomName, Limit: *n, Before: *before, Skipped: *skipped}
+	var res localapi.Entries
+	return c.call("history", req, &res, func() {
+		if len(res.Entries) == 0 {
+			fmt.Println("No messages in this part of the room history.")
+		}
+		for _, e := range res.Entries {
+			printEntry(os.Stdout, e)
+		}
+	})
+}

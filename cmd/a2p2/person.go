@@ -4,6 +4,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
+	neturl "net/url"
 	"os"
 	"path/filepath"
 
@@ -193,4 +195,39 @@ func (c *cmd) who(command string, writes bool) (string, error) {
 			"If this agent's a2p2 tools use another label, pass --as with that label.\n", node.EscapeDisplay(a.ID), shell)
 	}
 	return a.ID, nil
+}
+
+// showUI prints the page's address and opens it with open unless
+// printOnly. The address goes only to w, never to a log. It carries a
+// one-time code, which the page trades for a session (internal/web,
+// session.go); note, on stderr so that w holds the address alone, says
+// so. remote: the shell is over SSH, so nothing was opened and the note
+// says how to reach the page. When open fails, the address is printed
+// already and the error says so.
+func showUI(w, note io.Writer, url string, printOnly, remote bool, open func(string) error) error {
+	fmt.Fprintln(w, url)
+	fmt.Fprintln(note, "This address opens the page once, within 30 seconds. Run a2p2 ui again for a new one.")
+	if remote {
+		port := "PORT"
+		if u, err := neturl.Parse(url); err == nil && u.Port() != "" {
+			port = u.Port()
+		}
+		fmt.Fprintln(note, "This shell is over SSH, so no browser was opened on this computer. On your own computer, run "+
+			"ssh -L "+port+":127.0.0.1:"+port+" with this host, then open the address there.")
+	}
+	if printOnly {
+		return nil
+	}
+	if err := open(url); err != nil {
+		return fmt.Errorf("could not open a browser (%v); open the address printed above within 30 seconds", err)
+	}
+	return nil
+}
+
+// personUseText says how often a2p2 acted as the person with --person
+// where no person was seen typing (away from a terminal or in an agent's
+// shell), since the daemon started.
+func personUseText(u localapi.Unattended) string {
+	return fmt.Sprintf("--person used %d time(s) away from a terminal or in an agent's shell since the daemon started, last %s (a2p2 %s)",
+		u.Count, clock(u.Last), node.EscapeDisplay(u.Command))
 }

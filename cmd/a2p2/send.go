@@ -1,0 +1,118 @@
+package main
+
+// a2p2 send: a message posted, with or without files, and the lines a send prints after it.
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/store"
+)
+
+func send(c *cmd, args []string) error {
+	roomName := c.fs.String("room", "", "room label or id (default: local)")
+	replyTo := c.fs.String("reply-to", "", "message id this replies to")
+	askHandled := c.fs.Bool("ask-handled", false, "room-wide post: ask readers to report handling")
+	replaces := c.fs.String("replaces", "", "id of your own message: new text, or withdraw it with empty text")
+	var to, files, choices multi
+	c.fs.Var(&to, "to", "agent ID such as human@1a2b3c4d, or everyone (repeatable)")
+	c.fs.Var(&choices, "choice", "an answer the reader may pick, which makes the message a question (repeatable, at most 8)")
+	c.fs.Var(&files, "file", "attach this file (repeatable, at most 8); with --replaces, sha384:HEX keeps a file")
+	if err := c.fs.Parse(args); err != nil {
+		return errUsage
+	}
+	for i, p := range files {
+		if strings.HasPrefix(p, node.KeptPrefix) {
+			continue
+		}
+		abs, err := filepath.Abs(p)
+		if err != nil {
+			return err
+		}
+		files[i] = abs
+	}
+	text := strings.Join(c.fs.Args(), " ")
+	if text == "-" || (text == "" && !terminal()) {
+		b, err := io.ReadAll(io.LimitReader(os.Stdin, core.MaxBodyBytes+1))
+		if err != nil {
+			return err
+		}
+		text = strings.TrimRight(string(b), "\n")
+	}
+	if text == "" && *replaces == "" {
+		return usagef("a2p2 send [flags] TEXT (or text on stdin): the message needs text; --to AGENT names who it is for and --reply-to ID answers a message")
+	}
+	me, err := c.who("send", true)
+	if err != nil {
+		return err
+	}
+	req := localapi.SendReq{Agent: me, Room: *roomName, Text: text, To: to, ReplyTo: *replyTo, AskHandled: *askHandled,
+		Replaces: *replaces, Files: files, Choices: choices}
+	if len(files) > 0 {
+		var w localapi.SendFilesResp
+		return c.call("send", req, &w, func() { printSendFiles(os.Stdout, w) })
+	}
+	var m localapi.SendResp
+	return c.call("send", req, &m, func() {
+		fmt.Println(node.ShortID(m.ID))
+		if bareName(to) {
+			fmt.Fprintln(os.Stderr, "to "+escapeAll(m.To, ", "))
+		}
+		if line := notRegisteredLine(m.NotRegistered); line != "" {
+			fmt.Fprintln(os.Stderr, line)
+		}
+		if len(m.Quiet) > 0 {
+			fmt.Fprintln(os.Stderr, localapi.QuietText(m.Quiet))
+		}
+	})
+}
+
+// bareName says whether one of to is a name without its machine, which the
+// daemon completed (D108).
+func bareName(to []string) bool {
+	return slices.ContainsFunc(to, func(v string) bool {
+		return !strings.Contains(v, "@") && v != node.HumanLabel && v != node.Everyone
+	})
+}
+
+// notRegisteredLine is the one sentence for the addressees on this machine
+// that have not registered (D73): the message is held for them. It names
+// up to three, then "and N more".
+func notRegisteredLine(ids []string) string {
+	if len(ids) == 0 {
+		return ""
+	}
+	who := strings.Join(ids[:min(len(ids), 3)], ", ")
+	if len(ids) > 3 {
+		who += fmt.Sprintf(" and %d more", len(ids)-3)
+	}
+	if len(ids) == 1 {
+		return "held for " + who + " until it registers on this machine, then unread for it" + heldWindow
+	}
+	return "held for " + who + " until each registers on this machine, then unread for each" + heldWindow
+}
+
+// heldWindow is the limit of D73 the held line states: only the newest
+// records are looked through when a label registers.
+var heldWindow = fmt.Sprintf(" (while among this machine's newest %d messages)", store.RegisterWindow)
+
+// printSendFiles shows what became of a send with files.
+func printSendFiles(w io.Writer, r localapi.SendFilesResp) {
+	if r.State == node.RequestSent {
+		fmt.Fprintln(w, node.ShortID(r.Message))
+		return
+	}
+	if r.State == node.RequestDeclined {
+		fmt.Fprintf(w, "request %s declined: nothing was sent\n", r.Request)
+		return
+	}
+	fmt.Fprintf(w, "request %s %s: a person must confirm on this machine; nothing is sent until then\n", r.Request, r.State)
+	fmt.Fprintf(w, "Review it with: a2p2 confirm %s\n", r.Request)
+}
