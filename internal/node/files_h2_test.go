@@ -31,8 +31,9 @@ func countHooks(t *testing.T) map[string]int {
 // hash, a relative path) used to open, size, copy and hash the file
 // before it was refused, with no request raised, so an agent could learn
 // whether a path was readable and how large it was. It is now refused
-// before any path is opened, and its answer through a surface is the one
-// staging refusal, the same as for a path that cannot be read.
+// before any path is opened, with the entry's own words, which name no
+// path; the steps tell nothing about the paths beside it (D107: the words
+// of a path's refusal say the reason, the entry's are not a path's).
 // Requirements: L1, P3
 func TestAnInvalidEntryBesideAPathIsRefusedBeforeAnyPathIsOpened(t *testing.T) {
 	ns := filesNet(t, "a", "b")
@@ -51,17 +52,19 @@ func TestAnInvalidEntryBesideAPathIsRefusedBeforeAnyPathIsOpened(t *testing.T) {
 		if hits["files:open"] != 0 || hits["files:reserve"] != 0 {
 			t.Fatalf("%v: %d paths opened, %d reservations, before the refusal", paths, hits["files:open"], hits["files:reserve"])
 		}
-		// the answer does not depend on the path: the same for one that
-		// does not exist, in either order
+		// the answer does not depend on the path beside it: the same for
+		// one that does not exist, in either order
 		for _, other := range [][]string{{missing, bad}, {bad, secret}} {
 			if _, err2 := a.askSend(room, other...); err2 == nil || err2.Error() != err.Error() {
 				t.Fatalf("%v: %v; %v: %v", paths, err, other, err2)
 			}
 		}
-		got := cannotAttachErr(err, paths)
-		want := cannotAttachErr(func() error { _, err := a.askSend(room, missing); return err }(), []string{missing})
-		if got.Error() != want.Error() {
-			t.Fatalf("%v: %q, want the words of any staging refusal %q", paths, got, want)
+		// the entry's own words, not those of a path that cannot be
+		// staged: they name no path (D107)
+		got := cannotAttachErr(err, paths).Error()
+		want := cannotAttachErr(func() error { _, err := a.askSend(room, missing); return err }(), []string{missing}).Error()
+		if got == want || strings.Contains(got, missing) {
+			t.Fatalf("%v: %q, want the entry's own words, not a path's %q", paths, got, want)
 		}
 		delete(hits, "files:open")
 		delete(hits, "files:reserve")
@@ -83,9 +86,9 @@ func TestAnInvalidEntryBesideAPathIsRefusedBeforeAnyPathIsOpened(t *testing.T) {
 // review): a send refused before any byte is copied, because a path
 // cannot be read, a file is over the size limit or the files do not fit
 // the budget, opens every path it names and reads the budget before it
-// answers, and answers with the same words, so neither the words nor the
-// steps tell which. Before, an unreadable path was refused at once, and
-// a readable one only after the budget was read.
+// answers, so the steps tell which. Before, an unreadable path was
+// refused at once, and a readable one only after the budget was read.
+// D107: the words now say the reason and name the path; the steps stay.
 // Requirements: L1, P3
 func TestEveryRefusalBeforeCopyingTakesTheSameSteps(t *testing.T) {
 	ns := filesNet(t, "a", "b")
@@ -118,10 +121,15 @@ func TestEveryRefusalBeforeCopyingTakesTheSameSteps(t *testing.T) {
 		delete(hits, "files:open")
 		delete(hits, "files:reserve")
 	}
-	for _, w := range words[1:] {
-		if w != words[0] {
-			t.Fatalf("answers differ: %q", words)
+	// D107: the steps are the same, the words say each refusal's own
+	// reason and name the path as the caller gave it.
+	for i, want := range []string{"there is no such file", "larger than the limit", "not enough space for files", "there is no such file"} {
+		if !strings.Contains(words[i], want) {
+			t.Fatalf("send %d: %q does not say %q", i, words[i], want)
 		}
+	}
+	if !strings.Contains(words[0], missing) || !strings.Contains(words[1], big) || !strings.Contains(words[3], missing) {
+		t.Fatalf("the refusals do not name their paths: %q", words)
 	}
 	if n := stagingLeft(t, a); n != 0 {
 		t.Fatalf("%d staged", n)

@@ -151,7 +151,11 @@ func TestAStagedSendOverTheBudgetIsRefusedBeforeAByteIsCopied(t *testing.T) {
 	_, err := a.f.RequestSend(context.Background(), FileSend{Draft: Draft{Room: room, Agent: "alice", Text: "big"},
 		Files: []string{writeSource(t, "x.txt", "more than ten bytes")}})
 	var ue *UserError
-	if !errors.As(err, &ue) || ue.CodeOf() != ErrorTooLarge {
+	// D107: the code is the one a staging refusal has always carried
+	// through a surface (invalid_request); the words say the reason and
+	// how much of how much is used.
+	if !errors.As(err, &ue) || ue.CodeOf() != ErrorInvalid ||
+		!strings.Contains(ue.Msg, "not enough space for files") || !strings.Contains(ue.Msg, "19 bytes") {
 		t.Fatalf("over the budget: %v", err)
 	}
 }

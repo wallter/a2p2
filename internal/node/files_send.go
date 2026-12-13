@@ -69,6 +69,76 @@ func badFileFrom(msg string, cause error) error {
 	return fileRefusal{UserError: &UserError{Code: ErrorInvalid, Msg: msg}, cause: cause}
 }
 
+// attachWords is the refusal of one path of a send: the reason it cannot
+// be attached, naming the path as the caller gave it, escaped as other
+// untrusted text is (D107). The FileError behind it names the operation
+// and the code, never a path, and goes to the debug log as such.
+func attachWords(path string, fe error) string {
+	var xfe *store.FileError
+	if errors.As(fe, &xfe) {
+		return errorf("cannot attach %s: %s", EscapeDisplay(path), attachReason(xfe))
+	}
+	return errorf("cannot attach %s: it could not be opened or read", EscapeDisplay(path))
+}
+
+// attachReason is the reason a path cannot be attached, as the codes of
+// the FileError of the refusal name it; a code they do not name is an I/O
+// failure. The words never hold a path.
+func attachReason(fe *store.FileError) string {
+	switch fe.Code {
+	case "not_found":
+		return "there is no such file"
+	case "permission":
+		return "no permission to read it"
+	case "not_regular":
+		return "it is not a regular file"
+	case "home":
+		return "it is one of a2p2's own files"
+	case "remote_or_device":
+		return "it is a device or system path"
+	case "links":
+		return "it has too many symbolic links"
+	case "changed":
+		return "it changed while it was being opened"
+	case "empty":
+		return "it is empty"
+	}
+	return "it could not be opened or read"
+}
+
+// noSpaceErr is the refusal of a send whose files do not fit the file
+// budget: what they need, and what is free of which budget (D107). It is
+// about the whole send, so it names no path.
+func noSpaceErr(err error) error {
+	var e *store.NoSpaceError
+	if !errors.As(err, &e) {
+		return &UserError{Code: ErrorInvalid, Msg: "the space for files is used up"}
+	}
+	where, used, budget := "this room", e.RoomUsed, e.RoomBudget
+	if e.RoomUsed+e.Need <= e.RoomBudget {
+		where, used, budget = "this machine", e.MachineUsed, e.MachineBudget
+	}
+	return &UserError{Code: ErrorInvalid, Msg: fmt.Sprintf("not enough space for files: these need %s, and %s has %s free of %s",
+		sizeWords(e.Need), where, sizeWords(max(budget-used, 0)), sizeWords(budget))}
+}
+
+// sizeWords is a size in bytes: bytes below 1 KiB, else a rounded KiB,
+// MiB or GiB, as the CLI's status shows them.
+func sizeWords(n int64) string {
+	units := []string{"KiB", "MiB", "GiB"}
+	if n < 1024 {
+		return strconv.FormatInt(n, 10) + " bytes"
+	}
+	v, u := float64(n)/1024, 0
+	for v >= 1024 && u < len(units)-1 {
+		v, u = v/1024, u+1
+	}
+	if v == float64(int64(v)) {
+		return fmt.Sprintf("%d %s", int64(v), units[u])
+	}
+	return fmt.Sprintf("%.1f %s", v, units[u])
+}
+
 // RequestSend stages a send with files and raises a request for this
 // machine's person. Each path is opened once; a file that is not regular
 // once opened is refused; the bytes are copied and hashed from that handle
@@ -221,9 +291,9 @@ func (f *Files) RequestSend(ctx context.Context, s FileSend) (FileSendResult, er
 	// byte is copied; a file that grows meanwhile is refused (finding 9).
 	// A refusal before copying is said only after every path was opened
 	// and the budget was read, whatever the refusal: one that cannot open
-	// a path takes the same steps as one over a limit, so that its timing
-	// tells as little as its words (cannotAttachErr) (D63, after the
-	// second review).
+	// a path takes the same steps as one over a limit (D63, after the
+	// second review). The words say the reason and name the path as the
+	// caller gave it (D107); the steps stay.
 	sizes := map[int]int64{}
 	var total int64
 	var refusal error
@@ -235,14 +305,16 @@ func (f *Files) RequestSend(ctx context.Context, s FileSend) (FileSendResult, er
 		src, err := f.m.st.OpenSource(p)
 		if err != nil {
 			if refusal == nil {
-				refusal = badFileFrom("not a regular file once opened, or unreadable", store.FileErrorOf("open", err))
+				fe := store.FileErrorOf("open", err)
+				refusal = badFileFrom(attachWords(p, fe), fe)
 			}
 			continue
 		}
 		srcs[i] = src
 		if src.Size > core.MaxFileSize {
 			if refusal == nil {
-				refusal = &UserError{Code: ErrorTooLarge, Msg: "a file is at most 256 MiB"}
+				refusal = &UserError{Code: ErrorInvalid,
+					Msg: errorf("cannot attach %s: it is larger than the limit of %s", EscapeDisplay(p), sizeWords(core.MaxFileSize))}
 			}
 			continue
 		}
@@ -285,7 +357,7 @@ func (f *Files) RequestSend(ctx context.Context, s FileSend) (FileSendResult, er
 		}
 		return res, refusal
 	case errors.Is(err, store.ErrNoSpace):
-		return res, &UserError{Code: ErrorTooLarge, Msg: "the files do not fit the room's or the machine's file budget"}
+		return res, noSpaceErr(err)
 	case err != nil:
 		return res, err
 	}
@@ -308,9 +380,11 @@ func (f *Files) RequestSend(ctx context.Context, s FileSend) (FileSendResult, er
 			sf, err := f.m.st.StageSource(id, i, srcs[i], sizes[i])
 			switch {
 			case errors.Is(err, store.ErrTooLarge):
-				return fail(&UserError{Code: ErrorTooLarge, Msg: "a file grew while it was staged; ask again"})
+				return fail(&UserError{Code: ErrorInvalid,
+					Msg: errorf("cannot attach %s: it grew while it was staged; ask again", EscapeDisplay(p))})
 			case err != nil:
-				return fail(badFileFrom("not a regular file once opened, or unreadable", store.FileErrorOf("read", err)))
+				fe := store.FileErrorOf("read", err)
+				return fail(badFileFrom(attachWords(p, fe), fe))
 			}
 			name := filepath.Base(sf.Path)
 			if !core.ValidFileName(name) {
@@ -350,7 +424,7 @@ func (f *Files) RequestSend(ctx context.Context, s FileSend) (FileSendResult, er
 		Draft: string(draft), Terms: SendTerms(s.Room, d)}
 	switch err := f.m.st.CreateSendRequest(ctx, q, staged, MaxPendingRequests); {
 	case errors.Is(err, store.ErrNoSpace):
-		return fail(&UserError{Code: ErrorTooLarge, Msg: "the files do not fit the room's or the machine's file budget"})
+		return fail(noSpaceErr(err))
 	case errors.Is(err, store.ErrTooManyPending) && paths:
 		// Filled after the check above, once bytes were read: said as any
 		// other refusal after reading, so that it tells nothing (F35).

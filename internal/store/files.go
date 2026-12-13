@@ -80,6 +80,21 @@ var (
 	ErrBadBytes = errors.New("files: the bytes do not match their SHA-384")
 )
 
+// NoSpaceError is ErrNoSpace with the numbers behind the refusal, so a
+// refusal can say how much of how much is used (D107): what the room and
+// the machine hold, staging reservations counted, against their budgets,
+// and the bytes asked. errors.Is(err, ErrNoSpace) holds for it.
+type NoSpaceError struct {
+	RoomUsed      int64 // bytes the room holds, with the staging reservations
+	RoomBudget    int64
+	MachineUsed   int64 // bytes the machine holds, with the staging reservations
+	MachineBudget int64
+	Need          int64 // bytes the refused operation asked for
+}
+
+func (e *NoSpaceError) Error() string        { return ErrNoSpace.Error() }
+func (e *NoSpaceError) Is(target error) bool { return target == ErrNoSpace }
+
 // FilePart is a download in progress for one message.
 type FilePart struct {
 	Room, Msg, SHA384 string
@@ -483,15 +498,20 @@ func stagedUsage(tx *sql.Tx, room string) (int64, int64, error) {
 }
 
 // fits says whether n more bytes fit both budgets, counting the
-// reservations of requests still being staged.
-func (s *Store) fits(tx *sql.Tx, room string, n int64) (bool, error) {
+// reservations of requests still being staged; it returns the numbers of
+// the refusal (a *NoSpaceError, nil when they fit).
+func (s *Store) fits(tx *sql.Tx, room string, n int64) (*NoSpaceError, error) {
 	r, m, err := fileUsage(tx, room)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	sr, sm := s.stagingHeld(room)
 	br, bm := s.budgets()
-	return r+sr+n <= br && m+sm+n <= bm, nil
+	r, m = r+sr, m+sm
+	if r+n <= br && m+n <= bm {
+		return nil, nil
+	}
+	return &NoSpaceError{RoomUsed: r, RoomBudget: br, MachineUsed: m, MachineBudget: bm, Need: n}, nil
 }
 
 // ---- small writes ----
@@ -559,12 +579,12 @@ func (s *Store) IssueWant(ctx context.Context, w FileWant) (bool, error) {
 			return err
 		}
 		if w.Size > 0 {
-			ok, err := s.fits(tx, w.Room, w.Size)
+			why, err := s.fits(tx, w.Room, w.Size)
 			if err != nil {
 				return err
 			}
-			if !ok {
-				return ErrNoSpace
+			if why != nil {
+				return why
 			}
 		}
 		if w.Size > 0 && w.Capped {
@@ -801,12 +821,12 @@ func (s *Store) ReservePart(ctx context.Context, room, msg, sha string, size int
 			room, msg, sha).Scan(&reserved); err != nil {
 			return err
 		}
-		ok, err := s.fits(tx, room, size-min(reserved, size))
+		why, err := s.fits(tx, room, size-min(reserved, size))
 		if err != nil {
 			return err
 		}
-		if !ok {
-			return ErrNoSpace
+		if why != nil {
+			return why
 		}
 		if _, err := tx.Exec(`DELETE FROM file_trash WHERE path = ?`, partRel(room, msg, sha)); err != nil {
 			return err
@@ -1196,7 +1216,8 @@ var stageOpened func()
 // separator followed by plain names (no UNC path, no \\?\, \\.\ or \??\
 // namespace, no stream after a colon, no reserved device name); on Unix a
 // path under /dev, /proc, /sys, /net or, on macOS, another automount
-// point. OpenSource checks it on every path it reaches, links followed
+// point — except the ordinary files in memory under /dev/shm (D107).
+// OpenSource checks it on every path it reaches, links followed
 // included, before it touches that path.
 func RemoteOrDevice(path string) bool { return remoteOrDevice(filepath.Clean(path)) }
 
@@ -1344,12 +1365,12 @@ func (s *Store) CreateSendRequest(ctx context.Context, q Request, staged []Stage
 		s.resMu.Lock()
 		own := s.staging[q.ID].n
 		s.resMu.Unlock()
-		ok, err := s.fits(tx, q.Room, total-own)
+		why, err := s.fits(tx, q.Room, total-own)
 		if err != nil {
 			return err
 		}
-		if !ok {
-			return ErrNoSpace
+		if why != nil {
+			return why
 		}
 		return insertRequest(tx, q)
 	})
@@ -1725,12 +1746,12 @@ func (s *Store) ReserveStaging(ctx context.Context, room, req string, n int64) e
 	s.stageMu.Lock()
 	defer s.stageMu.Unlock()
 	return s.View(ctx, func(rd *Reader) error {
-		ok, err := s.fits(rd.tx, room, n)
+		why, err := s.fits(rd.tx, room, n)
 		if err != nil {
 			return err
 		}
-		if !ok {
-			return ErrNoSpace
+		if why != nil {
+			return why
 		}
 		s.resMu.Lock()
 		defer s.resMu.Unlock()

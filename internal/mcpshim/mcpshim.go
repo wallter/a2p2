@@ -1006,14 +1006,24 @@ type peekLine struct {
 }
 
 func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
-	if in.WaitSeconds < 0 || in.WaitSeconds > sh.maxWait {
+	// A wait over the harness's cap is taken as the cap, said nowhere:
+	// the answer says how long it waited, so the call is not a refusal
+	// (D107). Negative waits are still refused. recent over its cap is
+	// taken as the cap the same way.
+	if in.WaitSeconds < 0 {
 		return "", inputError(fmt.Sprintf("wait_seconds must be between 0 and %d", sh.maxWait))
+	}
+	if in.WaitSeconds > sh.maxWait {
+		in.WaitSeconds = sh.maxWait
 	}
 	if in.Limit < 0 {
 		return "", inputError("limit must not be negative")
 	}
-	if in.Recent < 0 || in.Recent > maxRecent {
+	if in.Recent < 0 {
 		return "", inputError("recent must be between 0 and 50")
+	}
+	if in.Recent > maxRecent {
+		in.Recent = maxRecent
 	}
 	if in.After != "" && in.Thread == "" {
 		return "", inputError("after goes with thread: the id of the last message you read in that thread")

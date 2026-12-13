@@ -201,7 +201,7 @@ func TestRoomFilesChangesTheSettingOnlyAtATerminalAfterAYes(t *testing.T) {
 
 // Finding 2 and 9: a2p2 send --file answers with the request alone and
 // a relative path is sent as an absolute one; a path that cannot be
-// staged gets the one refusal.
+// staged is refused with the reason it cannot (D107).
 func TestSendWithAFilePrintsTheRequestAloneAndSendsAnAbsolutePath(t *testing.T) {
 	d := newDaemonForCLI(t)
 	if _, err := d.s.AskBeforeFiles(context.Background(), "team", true); err != nil {
@@ -223,7 +223,7 @@ func TestSendWithAFilePrintsTheRequestAloneAndSendsAnAbsolutePath(t *testing.T) 
 	if err != nil || len(qs) != 1 || qs[0].Send == nil || len(qs[0].Send.Files) != 1 || qs[0].Send.Files[0].Path != filepath.Join(dir, "build.log") {
 		t.Fatalf("request: %+v %v", qs, err)
 	}
-	if _, _, err := d.run(t, true, "", "send", "--room", "team", "--file", "missing.log", "x"); err == nil || !strings.Contains(err.Error(), node.CannotAttach) {
+	if _, _, err := d.run(t, true, "", "send", "--room", "team", "--file", "missing.log", "x"); err == nil || !strings.Contains(err.Error(), "there is no such file") || !strings.Contains(err.Error(), filepath.Join(dir, "missing.log")) {
 		t.Fatalf("missing file: %v", err)
 	}
 }

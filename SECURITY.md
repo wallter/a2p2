@@ -414,8 +414,10 @@ rails against mistakes and steered agents.
   that can make the machine connect to another host: on Windows anything
   but a drive letter and plain names (so no `\\host\share` or `\??\UNC\`
   path), on Unix `/dev`, `/proc`, `/sys`, `/net` and the macOS automount
-  points, so an honest file under one of them must be copied elsewhere
-  first. Each part of a path is looked up in the directory opened
+  points — the one exception is a regular file under `/dev/shm`, an
+  ordinary file in memory (DECISIONS, D107); everything else under them
+  is refused, so an honest file under one of the refused points must be
+  copied elsewhere first. Each part of a path is looked up in the directory opened
   before it. On macOS and Linux each part is opened without following a
   link and kept only if it is what was looked at, so a link or a
   directory swapped in on the way is refused before its target is
@@ -426,8 +428,10 @@ rails against mistakes and steered agents.
   have them. Read the path before you approve. A send is checked whole
   before any path is opened, and a refusal after the paths are opened
   and before a byte is copied (unreadable, too large, over the budget)
-  has the same words and takes the same steps, so an agent learns only
-  that a send waits or was refused. It can still learn roughly how
+  takes the same steps as the others; its words say the reason and name
+  the path as the agent gave it (D107) — the agent already knows that
+  path, it named it — so what the refusal adds is the reason, and an
+  agent can still learn roughly how
   large a file is, at the cost of requests you see, and small timing
   differences remain. A network share you mounted, or a
   drive letter you mapped, is used as any local path.

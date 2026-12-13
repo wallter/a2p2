@@ -1265,7 +1265,9 @@ Each tool carries annotations: `whoami` and `peers` are read-only; `send`
 is destructive, since `replaces` rewrites or withdraws a message; `ack` is
 idempotent. The inbox tool waits at most 30 seconds, except under Claude Code,
 which takes the daemon's 120 (less when `MCP_TOOL_TIMEOUT` is set under 130
-seconds). The cap is in the tool's description. The local API allows
+seconds). The cap is in the tool's description; a wait over it is taken as
+the cap and said nowhere — the answer says how long it waited — while a
+negative wait is refused (D107). The local API allows
 120 seconds per call. Codex ends a tool call after 60 seconds by default, and no other
 harness's timeout is cited, so a longer wait there would risk a cut call. It says when a wait ended with nothing, and a cancelled wait
 marks nothing seen. Results are compact JSON with `<`, `>` and `&` as
@@ -2374,11 +2376,19 @@ How a message carries files (requirement L1), added in 0.2.0. **[F1]** to
    relative path), before any path is touched. A refusal after the paths
    are opened and before a byte is copied (unreadable, too large, over
    the budget) comes only after every path was opened and the budget
-   read, with the one staging refusal. Each path is checked by name before anything touches
+   read. Each refusal then says its own reason — there is no such file,
+   no permission to read it, not a regular file, larger than the limit,
+   a device or system path, one of a2p2's own files, too many symbolic
+   links, empty, not enough space (how much is needed and free) — and names the path as the
+   caller gave it, escaped, with the code a staging refusal always
+   carried (D107); the reason also goes to the debug log as the
+   operation and the code, never the path. Each path is checked by name before anything touches
    it: on Windows only a drive letter, a colon, a separator and plain
    names pass (no UNC path, namespace, stream or device name); on Unix
    nothing under `/dev`, `/proc`, `/sys`, `/net` or, on macOS, another
-   automount point. Every link on the way is read and its target checked
+   automount point — the one exception is a regular file under
+   `/dev/shm`, an ordinary file in memory (D107); a directory there is
+   not a regular file. Every link on the way is read and its target checked
    the same way before it is looked at. Each component is looked up in
    the directory opened before it. The file is then opened once, only if
    it is a regular file and still the entry checked, and refused if it is
@@ -2515,9 +2525,10 @@ record of a stream may have a header of 8,192 bytes; `files` adds 75.
 rail (P3): an agent running as the same user can call `confirm` itself, or
 read a file and paste it as text, and the check for secrets finds only what
 looks like one. A send with files that waits tells the agent only the request and
-that it waits, and refuses every path that cannot be staged with one
-message, but an agent can still learn that a path can be staged at all,
-which its other tools could tell it anyway. Below the request limit, a
+that it waits, and a path that cannot be staged is refused with the
+reason it cannot and the path as the agent gave it (D107) — the agent
+already gave the path, so it learns nothing it did not know; its other
+tools could tell it a path can be staged at all anyway. Below the request limit, a
 send that fits raises a request the person sees and one that does not
 fit is refused, so an agent can learn roughly how large a file is, and
 each guess that fits shows the person a request naming the file. Withdrawing after others

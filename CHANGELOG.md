@@ -10,6 +10,15 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Refusals say why; too-large waits take the maximum.** A send naming a
+  path that cannot be attached says the reason — no such file, no
+  permission to read it, not a regular file, larger than the limit, a
+  device or system path, one of a2p2's own files, too many symbolic links,
+  empty, or not enough space (how much is needed and free) — and names
+  the path as you gave it (D107). A regular file under `/dev/shm` may be
+  attached; everything else under `/dev`, `/proc` and `/sys` stays
+  refused. An MCP `inbox` `wait_seconds` over the harness's cap is taken
+  as the cap instead of refused; negative waits are still refused (D107).
 - **Connecting two computers takes three commands**: `a2p2 invite ROOM`,
   `a2p2 join` on the other computer, `a2p2 confirm`. While networking is off,
   `invite` and `join` show what `net on` shows and ask for the same typed yes;

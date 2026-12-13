@@ -43,7 +43,7 @@ func TestAnAgentCannotAttachTheMachineKeyOrTheDatabase(t *testing.T) {
 	for _, p := range []string{key, filepath.Join(home, "a2p2.db"), hard} {
 		_, err := a.askSend(room, p)
 		var ue *UserError
-		if err = cannotAttachErr(err, []string{p}); !errors.As(err, &ue) || ue.Msg != CannotAttach {
+		if err = cannotAttachErr(err, []string{p}); !errors.As(err, &ue) || !strings.Contains(ue.Msg, "one of a2p2's own files") {
 			t.Errorf("%s: %v", p, err)
 		}
 	}
@@ -487,8 +487,8 @@ func TestARequestStagedFromTheMachineKeyBeforeTheFixIsNotPublished(t *testing.T)
 
 // TestARequestQueueThatFillsWhileFilesAreStagedGetsTheOneRefusal (F35):
 // the queue was not full when the send began, and filled while its files
-// were read; the send then gets the one staging refusal, whether its two
-// files were equal or not, and leaves nothing staged.
+// were read; the send then gets the one refusal that says so, whether its
+// two files were equal or not, and leaves nothing staged.
 // Requirements: L1, P3
 func TestARequestQueueThatFillsWhileFilesAreStagedGetsTheOneRefusal(t *testing.T) {
 	ns := filesNet(t, "a", "b")
@@ -518,7 +518,7 @@ func TestARequestQueueThatFillsWhileFilesAreStagedGetsTheOneRefusal(t *testing.T
 		_, err := a.askSend(room, paths...)
 		err = cannotAttachErr(err, paths)
 		var ue *UserError
-		if !errors.As(err, &ue) || ue.Code != ErrorInvalid || ue.Msg != CannotAttach {
+		if !errors.As(err, &ue) || ue.Code != ErrorInvalid || !strings.Contains(ue.Msg, "requests filled while the files were staged") {
 			t.Fatalf("%v: %v", paths, err)
 		}
 		answers = append(answers, ue.Code+" "+ue.Msg)

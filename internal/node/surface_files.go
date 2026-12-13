@@ -126,16 +126,20 @@ func (s *Surface) SendFiles(ctx context.Context, in SendInput, files []string) (
 	return FileSent{FileSendResult: res, Label: rl}, nil
 }
 
-// CannotAttach is the one refusal of a send whose paths cannot be staged,
-// whatever the reason (missing, unreadable, not a regular file, a remote
-// or device path, one of a2p2's own files, too large, over a budget, the
-// request queue filled while staging): an agent that asked learns nothing
-// more about a path than that (DESIGN 12, limits). A full queue is said
-// before any path is touched; the same bytes twice are listed once (F35).
-const CannotAttach = "cannot attach that path: not a readable regular file within the limits"
+// A refusal of a send whose paths cannot be staged says the reason and
+// names the path as the caller gave it, escaped (D107): there is no such
+// file, no permission to read it, it is not a regular file, it is larger
+// than the limit, it is one of a2p2's own files, it is a device or system
+// path, the space for files is used up, and so on (attachReason). The
+// checks behind them are the ones that were: a path under /dev/shm is an
+// ordinary file in memory and goes like any other (D107); everything
+// else under /dev, /proc and /sys stays refused. A full queue is said
+// before any path is touched; the same bytes twice are listed once
+// (F35).
 
-// cannotAttachErr turns a refusal of staging into CannotAttach when the
-// send names a path. The reason goes to the debug log as the
+// cannotAttachErr answers a refusal of staging when the send names a
+// path: the refusal's own words, which say the reason and name the path
+// as the caller gave it (D107). The reason goes to the debug log as the
 // store.FileError's op and code, or the refusal's code; never its text,
 // a path or a file name.
 func cannotAttachErr(err error, files []string) error {
@@ -153,12 +157,10 @@ func cannotAttachErr(err error, files []string) error {
 		return err
 	case errors.As(err, &fe):
 		slog.Debug("send with files refused", "op", fe.Op, "code", fe.Code)
-	case errors.As(err, &ue) && (ue.Code == ErrorInvalid || ue.Code == ErrorTooLarge || ue.Code == ""):
+	case errors.As(err, &ue):
 		slog.Debug("send with files refused", "code", ue.CodeOf())
-	default:
-		return err
 	}
-	return &UserError{Code: ErrorInvalid, Msg: CannotAttach}
+	return err
 }
 
 // SnapshotFile is a new private file under the home for the snapshot a
