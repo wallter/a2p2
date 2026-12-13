@@ -25,7 +25,6 @@ const (
 	ProbeTimeout     = "timed_out"   // no answer within the dial or handshake timeout
 	ProbeWrongKey    = "wrong_key"   // the certificate offered names another key than expected (not proof that key is held)
 	ProbeNotA2P2     = "not_a2p2"    // something answered TCP, but not an a2p2 machine's TLS
-	ProbeLegacy      = "legacy"      // the refused certificate matches a2p2 through 0.4.0
 	ProbeIntercepted = "intercepted" // a TLS-inspecting proxy answered: re-signed certificate (Issuer says by whom)
 	ProbeUnreachable = "unreachable" // no route, network down, or another dial error
 	ProbeNotTried    = "not_tried"   // over the limit of one check, or not routable from here (Detail says)
@@ -106,9 +105,6 @@ type NetCheck struct {
 	// NotAdvertised is the configured "advertise" entries the listener
 	// cannot serve, each with why.
 	NotAdvertised []string `json:"not_advertised,omitempty"`
-	// MapPortRemoved: the decision asked for port mapping, which this
-	// version does not do (Network.MapPortRemoved).
-	MapPortRemoved bool `json:"map_port_removed,omitempty"`
 	// Forward, when members see this machine at a public address it does
 	// not advertise, is the config line that
 	// advertises it, for a person who forwarded the port by hand.
@@ -138,8 +134,8 @@ func (s *Surface) ReachNow() Reach {
 func (s *Surface) NetCheck(ctx context.Context) (NetCheck, error) {
 	nc := NetCheck{State: s.net.State, Listen: s.net.Listen, Fault: s.fault(), Advertised: s.Addrs(),
 		Members: []MemberCheck{}, IPv4Only: s.net.State == NetworkOn && s.net.IPv4Only,
-		MapPortRemoved: s.net.State == NetworkOn && s.net.MapPortRemoved, NotAdvertised: s.notAdv,
-		Proxy: s.net.Proxy, NoProxy: s.net.NoProxy, Link: s.net.Link, LinkOnly: s.net.LinkOnly}
+		NotAdvertised: s.notAdv,
+		Proxy:         s.net.Proxy, NoProxy: s.net.NoProxy, Link: s.net.Link, LinkOnly: s.net.LinkOnly}
 	nc.Listening = nc.State == NetworkOn && nc.Fault == ""
 	if nc.Advertised == nil {
 		nc.Advertised = []string{}
@@ -331,8 +327,6 @@ var (
 	cgnat = netip.MustParsePrefix("100.64.0.0/10") // shared address space (RFC 6598)
 )
 
-const LegacyAdvice = "The other machine appears to run a2p2 0.4.0 or older. Upgrade a2p2 on that machine."
-
 // InterceptedDetail is the address line's reason for an intercepted
 // result. issuer is the name the certificate claims, already bounded and
 // escaped (it is untrusted; nothing here verifies it).
@@ -429,8 +423,6 @@ func Advice(nc NetCheck) string {
 		return fmt.Sprintf("No member has said where it listens, and none has connected in within the last %d "+
 			"minutes: each may connect out only and be asleep or offline; nothing to fix on this machine.",
 			int(InboundFor/time.Minute))
-	case len(reached) == 0 && firstAddr(nc, ProbeLegacy, false) != nil:
-		return "No member could be reached. " + LegacyAdvice
 	case len(reached) == 0 && firstAddr(nc, ProbeIntercepted, false) != nil:
 		a := firstAddr(nc, ProbeIntercepted, false)
 		return "No member could be reached. " + InterceptedAdvice(a.Addr, a.Issuer, true)

@@ -128,7 +128,7 @@ func isCodexA2P2Header(l string) bool {
 }
 
 // codexTables splits config.toml into the text without a2p2's tables and
-// those tables (without the approval lines a2p2 adds).
+// those tables.
 func codexTables(s string) (rest, table string) {
 	var keep, ours []string
 	in := false
@@ -139,7 +139,6 @@ func codexTables(s string) (rest, table string) {
 			in = isCodexA2P2Header(l)
 		}
 		switch {
-		case in && kind[i] == tomlPlain && isCodexApproval(l):
 		case in:
 			ours = append(ours, l)
 		default:

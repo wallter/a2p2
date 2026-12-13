@@ -4,3 +4,7 @@
 # for Windows would otherwise convert them to CRLF (D47).
 * text=auto eol=lf
 *.gif binary
+# Lists that every change appends to: keep both sides.
+CHANGELOG.md merge=union
+docs/DECISIONS.md merge=union
+docs/TESTING.md merge=union

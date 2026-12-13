@@ -1,21 +1,13 @@
 package daemon
 
 import (
-	"context"
-	"errors"
 	"net"
 	"net/netip"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/wallter/a2p2/internal/localapi"
-	"github.com/wallter/a2p2/internal/node"
-	"github.com/wallter/a2p2/internal/store"
 )
 
 func TestAdvertisedAddressesAreIPv4AndGlobalIPv6WithoutLinkLocalOrNeedlessTemporaries(t *testing.T) {
@@ -89,52 +81,6 @@ func TestThePeerListenerOnAnUnspecifiedHostTakesIPv4AndIPv6(t *testing.T) {
 			t.Fatalf("%s: %v", host, err)
 		}
 		c.Close()
-	}
-}
-
-// D88: a networking decision with port mapping that 0.6 or earlier
-// recorded still listens, maps nothing and says so in status, keeping its
-// IPv4-only scope; the record of mappings that version kept is removed
-// at start without contacting a router. A new decision clears the notice,
-// and the local API refuses a request for mapping instead of ignoring it.
-func TestAStoredMapPortDecisionListensWithoutMappingAndSaysSo(t *testing.T) {
-	m := newMachineWith(t, "a", nil)
-	listen := m.ln.ln.Addr().String()
-	m.stop()
-	db, err := store.Open(filepath.Join(m.home, "a2p2.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	now := time.Now()
-	err = db.RecordDecision(context.Background(), store.Request{ID: "earlier", Kind: store.RequestNetwork,
-		Action: node.NetworkOn, Name: listen, Role: "map_port map_port_v2", Created: now, DecidedAt: now})
-	db.Close()
-	if err != nil {
-		t.Fatal(err)
-	}
-	record := filepath.Join(m.home, "portmap.json")
-	if err := os.WriteFile(record, []byte(`{"mappings":[]}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	m.start()
-	if _, err := os.Stat(record); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("portmap.json kept: %v", err)
-	}
-	st := call[localapi.Status](m, "status", localapi.Empty{})
-	if st.Network.State != node.NetworkOn || st.Network.Applied != "" || !st.Network.MapPortRemoved || !st.Network.IPv4Only {
-		t.Fatalf("status %+v", st.Network)
-	}
-	var res localapi.NetResp
-	if err := m.c.Call(context.Background(), "net", localapi.NetReq{State: node.NetworkOn, Listen: listen, MapPort: true}, &res); err == nil ||
-		!strings.Contains(err.Error(), "--map-port was removed") || !strings.Contains(err.Error(), "recipes/overlay-network.md") {
-		t.Fatalf("map_port request: %v", err)
-	}
-	if after := call[localapi.Status](m, "status", localapi.Empty{}); after.Network != st.Network {
-		t.Fatalf("the refused request changed the decision: %+v, was %+v", after.Network, st.Network)
-	}
-	st = m.decide(localapi.NetReq{State: node.NetworkOn, Listen: listen})
-	if st.Network.MapPortRemoved || st.Network.IPv4Only {
-		t.Fatalf("decided again %+v", st.Network)
 	}
 }
 

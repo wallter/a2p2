@@ -157,8 +157,6 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - **A fetch with networking off no longer connects to other machines.** It
   leaves a request that is acted on when networking is on again.
 
-- `net check` asks for an upgrade when a2p2 0.4.0 or older answers.
-
 - On macOS, `net check` points to Local Network permission when an address
   on an attached network is unreachable at once.
 
@@ -186,6 +184,17 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Removed
 
+- **No support for older versions** (D106): every machine of a room runs
+  the same a2p2 version, so a2p2 no longer carries code, tests or docs for
+  its own older versions. Gone: the port-mapping remains of D88 (`net on
+  --map-port`, `map_port_removed` in status and `net check`, the removal of
+  `portmap.json` at start), the 0.4.0 legacy-certificate naming and its
+  upgrade advice, the retired-key special case for the `listen` config key
+  (every key a2p2 does not read now draws the same warning), the cleanup of
+  Codex approval lines earlier versions wrote, and the compatibility tests
+  against real old releases. Homes and databases older than the baseline
+  are still refused, and a database newer than the program still is not
+  opened.
 - **Short invite codes** (D103, superseding D83): `a2p2 invite ROOM --short`,
   `a2p2 invite --cancel CODE`, `a2p2 join CODE[@HOST]` and the `introducer`
   config key are gone, unused; the long invite passes fine, and invites made

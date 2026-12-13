@@ -93,23 +93,6 @@ publish that commit untested. Do not tag by hand.
    then checks that this machine's binary
    reports the tag, and prints the asset list and the first lines of the
    notes. Read the notes once.
-   Then record that release's database for the compatibility test
-   (`internal/node/release_compat_test.go`). The homes of 0.5.0, 0.6.0 and 0.7.0,
-   in `internal/node/testdata/releases/vX.Y.Z/home.sql`, were made by
-   running the release binary (`a2p2 status`, then `a2p2 stop`, in an empty
-   `A2P2_HOME`) and `sqlite3 a2p2.db .dump`, then the two PRAGMA lines for
-   `user_version` and `application_id`. Do the same for a new release and add its tag to
-   `keptReleases`, which the current code must open. `TestBaselineEqualsAShippedHome`
-   compares the baseline (version 18) only with kept homes at that same
-   version, and fails if there is none; `TestReleaseHomesOpen` covers every
-   kept home, including newer ones (0.7.0 is at 20). A release whose home
-   the current code refuses (v0.4.0 and the older ones) is listed in
-   `refusedReleases` instead, and the test checks that it is refused
-   cleanly and the file left as it was (D75, D89).
-   `scripts/release-db.sh vX.Y.Z` is the older way: it runs a generator with
-   the tag's own code, in a copy of its source, and writes `a.sql`,
-   `b.sql`, `c.sql` for the open-and-replay test; the current test does not
-   read those.
 6. For a release candidate (wire protocol or database changes only), do
    steps 3 to 5 with `vX.Y.Z-rc.N`, try the binaries, then tag the final
    version on the same commit: its stamp still holds.

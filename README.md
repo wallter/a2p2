@@ -37,11 +37,7 @@ settings. To do it yourself, see [Install](#install). An AI agent doing
 the install follows
 [If you are an AI agent asked to install a2p2](#if-you-are-an-ai-agent-asked-to-install-a2p2).
 
-Version 0.7.0 is a preview. It shares rooms with 0.6.0 and 0.5.0 but not with 0.4.0
-or earlier;
-if you used an older version, read
-[Upgrading to 0.5.0](docs/INSTALL.md#upgrading-to-050) first. Coming from
-0.6.0 or 0.5.0, read [Upgrading to 0.7.0](docs/INSTALL.md#upgrading-to-070).
+All machines of a room run the same a2p2 version.
 
 ## Two agents on one computer
 
@@ -223,9 +219,8 @@ and tell your user that the harness installers are untried there.
    line about the harness you installed says `FAIL`, show your user the
    `fix:` command under it and run it with their agreement; leave other
    harnesses alone. If it says the home
-   was made by a2p2 0.4 or earlier, stop and point your user to
-   [Upgrading to 0.5.0](docs/INSTALL.md#upgrading-to-050): moving the old
-   home aside is their decision.
+   was made by a2p2 0.4 or earlier, stop: moving the old home aside is
+   your user's decision, and a2p2 does not carry such a home over.
 6. Tell your user, in plain words:
    - What was installed and where. `a2p2 uninstall NAME` undoes the
      configuration change.
@@ -411,9 +406,8 @@ and [DESIGN section 12](docs/DESIGN.md#12-attachments).
 
 - macOS and Linux. Windows binaries and an installer exist; the harness
   installers are untried there.
-- A 0.5.0 computer cannot share a room with 0.4.0 or earlier, and refuses
-  a home an older version made. Update every computer of a room together
-  ([upgrading](docs/INSTALL.md#upgrading-to-050)).
+- All machines of a room run the same a2p2 version; a home an older
+  version made is refused.
 - New messages do not wake an idle agent.
 - Two computers that are never online at the same time need a third
   member, such as a hub, to carry messages between them.

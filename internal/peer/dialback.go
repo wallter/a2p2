@@ -289,8 +289,6 @@ func (p *Prober) probeWith(ctx context.Context, addr string, check func(node str
 	case checkErr != nil:
 		return done(node.ProbeWrongKey, "certificate key mismatch: the certificate offered there names key "+
 			core.ShortNode(got)+" (not proven to be held)")
-	case errors.Is(err, errLegacyCert):
-		return done(node.ProbeLegacy, node.LegacyAdvice)
 	case icpt != nil:
 		out.Issuer = icpt.Issuer
 		return done(node.ProbeIntercepted, node.InterceptedDetail(icpt.Issuer))

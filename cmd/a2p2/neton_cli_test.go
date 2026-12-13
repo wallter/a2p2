@@ -36,29 +36,6 @@ func cliHome(t *testing.T) {
 	t.Setenv("A2P2_HOME", home)
 }
 
-// D88: --map-port is refused before anything is asked or recorded, with
-// what to do instead: a hub, a port forwarded by hand, an overlay network.
-func TestNetOnRefusesMapPortWithAPointerToTheHub(t *testing.T) {
-	cliHome(t)
-	d := newDaemonForCLIWith(t, statusWith(localapi.Network{State: "off"}))
-	_, serr, err := d.run(t, true, "yes\n", "net", "on", "127.0.0.1:0", "--map-port")
-	if err == nil || strings.Contains(serr, "Apply this?") || !strings.Contains(err.Error()+serr, "--map-port was removed") ||
-		!strings.Contains(err.Error()+serr, "Hub deployment") || !strings.Contains(err.Error()+serr, "recipes/overlay-network.md") {
-		t.Fatalf("net on --map-port: %q %v", serr, err)
-	}
-}
-
-// D88: a stored decision that asked for port mapping is listed in status
-// as listening without it, with what to do instead.
-func TestStatusSaysAStoredMapPortDecisionMapsNothing(t *testing.T) {
-	var out strings.Builder
-	printNetwork(&out, localapi.Status{Network: localapi.Network{State: "on", Listen: "0.0.0.0:7423", MapPortRemoved: true}})
-	if got := out.String(); !strings.Contains(got, "not mapped: this decision also asked the router") ||
-		!strings.Contains(got, "recipes/overlay-network.md") {
-		t.Fatalf("status:\n%s", got)
-	}
-}
-
 // D92: a "listen" key left in config.json is not net on's default any
 // more: net on without an address asks for 0.0.0.0:7423.
 func TestNetOnWithoutAnAddressIgnoresAConfigListen(t *testing.T) {

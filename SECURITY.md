@@ -495,17 +495,14 @@ rails against mistakes and steered agents.
   OpenCode's default agent runs every tool without asking, and Pi runs
   bash commands, the skill's `a2p2 send` among them, without asking (read
   from Pi's README, not run); a2p2 does not change either.
-- `a2p2 install codex --approve-tools` lets every a2p2 tool run in Codex
-  without a prompt, `send` included, and any tool a later a2p2 adds. Text
-  from any member of a room, another owner's included, can then lead the
-  agent to post to that room without the person seeing it first. Headless
-  `codex exec` needs this. a2p2 0.1.0 to 0.2.3 wrote this approval on every
-  Codex install without asking. The next `a2p2 install codex` removes it,
-  and `a2p2 doctor` reports it as a fault until then. An agent can pass
-  the flag itself: a flag cannot show that the person chose it. When a
-  line that could set an approval for a2p2's server is one a2p2 does not
-  read in full, such as an inline table, the flag writes nothing and
-  doctor says it cannot tell.
+- a2p2 writes no tool approval to Codex. A person who wants Codex to run
+  a2p2's tools without prompts — headless `codex exec` needs this — adds
+  the line the install report gives by hand:
+  `default_tools_approval_mode = "approve"` under `[mcp_servers.a2p2]` in
+  Codex's config file. It lets every a2p2 tool run in Codex without a
+  prompt, `send` included, and any tool a later a2p2 adds. Text from any
+  member of a room, another owner's included, can then lead the agent to
+  post to that room without the person seeing it first.
 - Install and uninstall read each harness file again just before they
   replace or remove it, and leave it as it is if it changed since they
   read it. The instant between that read and the rename remains, since no
@@ -594,8 +591,7 @@ daemon and the CLI make these connections and no others:
   each one is signed with the sender's machine key. A member can tell you
   about its HTTPS address, but a2p2 does not connect to it until you add
   it yourself.
-- Never to your router: a2p2 asks no router to forward a port (0.6 and
-  earlier could, with `net on --map-port`; D88).
+- Never to your router: a2p2 asks no router to forward a port.
 - To an address you name: `a2p2 net check HOST:PORT` and `a2p2 net check
   --invite` make a TCP connection and a TLS handshake from the CLI under
   a throwaway key, whatever the networking state, and send no request.
@@ -708,20 +704,7 @@ cannot open a new connection; connections the member already has are not
 affected. Honest machines behind one address share the same 8 slots, and
 4 kept ones once a member came from there. A handshake holds its slot
 for about one round trip, so at 100 ms that is about 80 new connections
-a second; a refused one is retried under the client's back-off. 0.2.3
-had no share per address: it queued connections past 256 in all instead
-of refusing them.
-
-## Router port mapping (removed)
-
-0.6 and earlier could ask the router to forward the listening port
-(`a2p2 net on --map-port`), whose answers carry no authentication. This
-version does not (D88). A decision that asked for it listens without it,
-and `status` says so. At start a2p2 removes the record of mappings
-(`portmap.json`) and sends nothing to the router, so a mapping an earlier
-version made stays on the router until its lease ends (2 hours were
-asked; a router may keep it longer, and a permanent UPnP rule until it is
-removed there). Check the router's port-forwarding page if you used it.
+a second; a refused one is retried under the client's back-off.
 
 ## Release binaries
 

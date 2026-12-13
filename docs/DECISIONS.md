@@ -119,6 +119,7 @@ archive.
 | D103 | Short invite codes removed | 2026-12-12 | current | [here](#d103) |
 | D104 | Invite and join ask for what they need; help starts short | 2026-12-12 | current | [here](#d104) |
 | D105 | A worker's tool server: two tools, one lead | 2026-12-12 | current | [here](#d105) |
+| D106 | No support for older versions | 2026-12-12 | current | [here](#d106) |
 | D108 | A name without its machine reaches the one agent that has it | 2026-12-12 | current | [here](#d108) |
 
 Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
@@ -1890,6 +1891,29 @@ Tried before: a filter in front of the full server. It had to know every tool
 and argument, and broke a client by dropping a field it did not know.
 
 **Revisit if** a worker must hand over files: then from its own folder only.
+
+<a id="d106"></a>
+
+## D106. No support for older versions (2026-12-12)
+
+Supersedes the older-version parts of D75, D88, D89 and D92. All machines of
+a room run the same a2p2 version. a2p2 is a preview with few users who update
+together, and code for its own past cost about 2,400 lines that every change
+had to be checked against.
+
+- **What went**: what was left of port mapping (the `--map-port` refusal,
+  `map_port_removed`, removing `portmap.json`); naming the certificate of a
+  0.4.0 machine in `net check`; the special warning for the retired `listen`
+  key; the clean-up of Codex approval lines that 0.1.0 to 0.6.x wrote; the
+  tests against the databases of real old releases, with their generator;
+  and the sentences that explain only how an older version behaves.
+- **What stays**: the wire version in addresses and signatures, the check of
+  the local API version, and the refusal of a home or database that is older
+  than the baseline or newer than the program. They keep a machine from
+  state it cannot read. `store.migrations` keeps every step. A foreign
+  certificate is refused whatever it names.
+
+**Revisit if** the machines of a room can no longer be updated together.
 
 <a id="d108"></a>
 

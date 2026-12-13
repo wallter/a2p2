@@ -283,8 +283,7 @@ type (
 		Waiting []Wait  `json:"waiting"`
 		// More: the entries held at the look that the limit or max_bytes
 		// left out; they stay unread with no receipt, and the next call
-		// offers them. MaxBytes: the budget applied, as asked (absent
-		// from a daemon of 0.2.3 or earlier, which ignores it). Levels: the
+		// offers them. MaxBytes: the budget applied, as asked. Levels: the
 		// rooms whose level the call set (InboxReq.Level).
 		More     int         `json:"more,omitempty"`
 		MaxBytes int         `json:"max_bytes,omitempty"`
@@ -293,13 +292,12 @@ type (
 		Ceiling int `json:"ceiling,omitempty"`
 		// SeenToken: this page was measured with room for a seen token
 		// (ToolInbox.Seen, D76), so the shim may hold its confirmation
-		// until the model passes the token back. Absent from a daemon
-		// before inbox_seen, whose page the shim confirms as returned.
+		// until the model passes the token back.
 		SeenToken bool `json:"seen_token,omitempty"`
 		// Earlier: with no entries, a label registered a few minutes ago
 		// and the room holding earlier messages: how many (at most
 		// node.MaxEarlier a room), which the agent never receives
-		// (node.Surface.Inbox, F4). Absent from an older daemon.
+		// (node.Surface.Inbox, F4).
 		Earlier int `json:"earlier,omitempty"`
 	}
 	Entries struct {
@@ -608,10 +606,6 @@ type (
 	NetReq struct {
 		State  string `json:"state"`
 		Listen string `json:"listen,omitempty"`
-		// MapPort is refused: port mapping was removed (D88). Kept so that
-		// an earlier client asking for it is told, not silently given a
-		// decision without it.
-		MapPort bool `json:"map_port,omitempty"`
 		// Proxy, with outbound: the HTTP proxy peer dials go through,
 		// http://host:port without credentials; NoProxy what is dialled
 		// directly (D80). ProxyCredentials, user:password as in a URL, go
@@ -632,10 +626,6 @@ type (
 		State   string `json:"state"`
 		Listen  string `json:"listen,omitempty"`
 		Request string `json:"request,omitempty"`
-		// MapPortRemoved: with on, the decision also asked for port
-		// mapping, which this version does not do (D88,
-		// node.MapPortRemovedText).
-		MapPortRemoved bool `json:"map_port_removed,omitempty"`
 		// IPv4Only: a decision from before IPv6 (DESIGN 11): IPv4 only until decided again.
 		IPv4Only bool `json:"ipv4_only,omitempty"`
 		// Proxy (never with credentials), NoProxy, Link and LinkOnly as
@@ -1121,7 +1111,7 @@ func RequestOf(q node.RequestView) Request {
 // NetworkOf renders a networking state.
 func NetworkOf(n node.Network) Network {
 	return Network{State: n.State, Listen: n.Listen, Request: n.Request,
-		MapPortRemoved: n.MapPortRemoved, IPv4Only: n.IPv4Only, Proxy: n.Proxy, NoProxy: n.NoProxy, Link: n.Link, LinkOnly: n.LinkOnly}
+		IPv4Only: n.IPv4Only, Proxy: n.Proxy, NoProxy: n.NoProxy, Link: n.Link, LinkOnly: n.LinkOnly}
 }
 
 // TransportOf renders a peer's transport; nil for nil.
@@ -1493,9 +1483,6 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	// does not prove that a person made it, since any program running as
 	// this user can call this socket.
 	handle(mux, "net", func(ctx context.Context, r NetReq) (NetResp, error) {
-		if r.MapPort {
-			return NetResp{}, node.MapPortGone
-		}
 		n, err := s.SetNetwork(ctx, node.Network{State: r.State, Listen: r.Listen, Proxy: r.Proxy,
 			NoProxy: r.NoProxy, Link: r.Link || r.LinkOnly, LinkOnly: r.LinkOnly}, r.ProxyCredentials)
 		return NetResp{Network: NetworkOf(n), Text: node.NetworkText(n), Applies: "now: the daemon applies it at once"}, err

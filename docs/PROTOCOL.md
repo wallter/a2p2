@@ -744,14 +744,12 @@ most 64, 8 at a time; each a TCP connection within 3 s and a pinned
 handshake and session proof within 5 s, then closed) and, if one was reached and this
 machine listens, asks the members reached to dial back, without the
 hourly limit. It answers `{"state","listening","listen"?,"fault"?,
-"ipv4_only"?,"map_port_removed"?,"advertised":[…],"not_advertised"?,"members":[{"room","room_label","node",
+"ipv4_only"?,"advertised":[…],"not_advertised"?,"members":[{"room","room_label","node",
 "name"?,"reached","addrs":[{"addr","result","ms","node"?,"detail"?}],
 "connects_in"?}],
 "reach":{…},"forward"?,"advice"}`. `result` is `reached`,
 `refused`, `timed_out`, `wrong_key` (the certificate offered names another
-key; the server has not proved it holds that key), `legacy` (one self-signed
-Ed25519 certificate with identical issuer and subject and the public key
-in lowercase hex as its common name, refused), `intercepted` (otherwise, more
+key; the server has not proved it holds that key), `intercepted` (otherwise, more
 than one certificate, or a leaf with another kind of key or not signed by
 its own key, with a machine's key as subject: not the other machine's own
 certificate, most likely a TLS-inspecting proxy; the address carries
@@ -800,16 +798,6 @@ otherwise make this machine publish someone else's address. A person who
 forwarded a port by hand sets `advertise` in `config.json`; `net/check`
 gives the line in `forward` when members see a public address that is not
 advertised.
-
-**No port mapping (D88).** `net` refuses `"map_port": true` with an error
-that points to a hub, a port forwarded by hand and an overlay network.
-A networking decision whose role holds `map_port` (written by 0.6 and
-earlier, with `map_port_v2` from 0.5) applies as a plain `on`, keeping
-the IPv4-only scope of a role without `ipv6`; `status`'s `network` and
-`net/check` carry `map_port_removed` until a person decides again. The
-daemon removes `portmap.json` at start and sends nothing to any router.
-`status` and `net/check` no longer carry `mapping`, and `network` no
-longer carries `map_port` or `map_port_earlier`.
 
 ## 5. Join
 
@@ -1516,12 +1504,11 @@ shell or with `--person` (then logged as `unattended` `ui`).
 ## 8. Schema: baseline 18 and later migrations
 
 A new database is made in one step at schema version 18 (`user_version`;
-`application_id` 0x61327033, "a2p3"), the baseline in `store/baseline.go`:
-the schema that homes of a2p2 0.5.0 and 0.6.0 have, compared with homes made
-by those releases by `TestBaselineEqualsAShippedHome` (D89). Never edit the
+`application_id` 0x61327033, "a2p3"), the baseline in `store/baseline.go`
+(D89). Never edit the
 baseline; a change is a step appended to `store.migrations`, which holds the
-steps after 18 (none yet). A database below version 18 is refused (a build
-before 0.5.0 made it); one made by 0.4 or earlier is refused as before. The
+steps after 18. A database below version 18 is refused (a build
+before 0.5.0 made it); one made by 0.4 or earlier is refused as well. The
 "migration N" in the table below names the step that introduced a table or
 column in the releases before the baseline, and is history only. The tables
 for attachments are in

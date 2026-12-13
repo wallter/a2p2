@@ -95,8 +95,13 @@ func serveProbeCert(t *testing.T, cert tls.Certificate) string {
 	return ln.Addr().String()
 }
 
+// An Ed25519 certificate is refused whatever it names: a2p2's machines
+// carry ML-DSA-87 keys only. One whose common name is a machine key but
+// whose key is of another kind is refused like any other foreign
+// certificate, and the probes reach nothing with it.
+//
 // Requirements: T7, N2
-func TestLegacyCertRefused(t *testing.T) {
+func TestAnEd25519CertificateIsRefusedWhateverItNames(t *testing.T) {
 	pub, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -105,14 +110,13 @@ func TestLegacyCertRefused(t *testing.T) {
 	cert := certFor(t, pub, key, id)
 	der := cert.Certificate[0]
 	if _, err := ownCert(cert.Certificate); err == nil {
-		t.Fatal("accepted a legacy certificate")
+		t.Fatal("accepted an Ed25519 certificate")
 	}
 	addr := serveProbeCert(t, cert)
 	p := NewProber(newID(t))
 	for _, got := range []node.AddrCheck{p.ProbeWith(bg, addr, nil), p.Probe(bg, id, addr)} {
-		if got.Result != "legacy" || got.Node != "" || got.Issuer != "" ||
-			!strings.Contains(got.Detail, "0.4.0 or older") || !strings.Contains(got.Detail, "Upgrade") {
-			t.Errorf("legacy probe: %+v", got)
+		if got.Result != node.ProbeIntercepted || got.Node != "" {
+			t.Errorf("probe of an Ed25519 certificate: %+v", got)
 		}
 	}
 	in := startInspector(t, "Example CA", false)

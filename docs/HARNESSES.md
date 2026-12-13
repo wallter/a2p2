@@ -208,15 +208,9 @@ each harness then does with a2p2's tools, and what a2p2 writes:
 | Hermes Agent | nothing | Hermes's own rules; `-z` approves every call (documentation) | code; documentation |
 | Pi | the skill only | Pi runs its bash commands, the skill's `a2p2 send` among them, without asking (inferred from Pi's README; not checked) | code; inferred |
 
-a2p2 0.1.0 to 0.2.3 wrote `default_tools_approval_mode = "approve" # added
-by a2p2 install` on every Codex install, without asking, and later versions
-wrote it with `# added by a2p2 install --approve-tools` when asked.
-a2p2 no longer writes it, and the flag is gone. The next `a2p2 install
-codex` or `a2p2 uninstall codex` removes either line, and `a2p2 doctor`
-fails its `codex tool approval` line until then; without such a line the
-check is not shown. A person who wants no prompts adds
-`default_tools_approval_mode = "approve"` under `[mcp_servers.a2p2]`
-by hand, as the install report says.
+a2p2 writes no approval line into Codex's config. A person who wants no
+prompts adds `default_tools_approval_mode = "approve"` under
+`[mcp_servers.a2p2]` by hand, as the install report says.
 
 Codex 0.171.0 also has a per-tool setting: the strings of its binary name
 a `McpServerToolConfig` with `approval_mode`. A per-tool approval of only
@@ -228,7 +222,7 @@ Codex from reading its configuration.
 a2p2 reads and edits the `config.toml` in `$CODEX_HOME` when that is
 set, where the Codex documentation says the CLI keeps it (the default is
 `~/.codex`), and keeps `hooks.json` there too. No run with `CODEX_HOME`
-set has checked this. When it removes a line it wrote, it reads keys and
+set has checked this. When it reads the tables back, it reads keys and
 headers in every form TOML allows: bare, quoted, literal, with escapes such
 as `\u005f`, and with spaces around the dots. It touches no line inside a
 multi-line string, array or inline table, and no line of another table.

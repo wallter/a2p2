@@ -215,83 +215,13 @@ func TestCodexInstallApprovesNothingAndSaysHowToDoItByHand(t *testing.T) {
 	o.Run = fakeCLI(o.HomeDir)
 	path, _ := codexConfig(o)
 	rep, err := Install("codex", o)
-	if err != nil || !strings.Contains(rep, "a2p2 approves none") || strings.Contains(rep, "--approve-tools") ||
+	if err != nil || !strings.Contains(rep, "a2p2 approves none") ||
 		!strings.Contains(rep, `default_tools_approval_mode = "approve"`) || !strings.Contains(rep, codexTable) {
 		t.Fatalf("%v %s", err, rep)
 	}
 	b, _ := os.ReadFile(path)
 	if strings.Contains(string(b), "approval") {
 		t.Fatalf("config.toml after a plain install approves tools:\n%s", b)
-	}
-	if c, ok := codexApprovalCheck(o); ok {
-		t.Fatalf("doctor: %+v", c)
-	}
-}
-
-// C6, I2: the approval line an earlier a2p2 install --approve-tools wrote
-// in a2p2's table goes on uninstall, alone, also when Codex itself is not
-// on PATH; another server's table stays.
-func TestCodexUninstallRemovesTheApprovalAnEarlierVersionAddedOnRequest(t *testing.T) {
-	o, _ := setup(t)
-	o.Run = fakeCLI(o.HomeDir)
-	path, _ := codexConfig(o)
-	os.MkdirAll(filepath.Dir(path), 0o755)
-	other := "[mcp_servers.other]\ncommand = \"x\"\n"
-	os.WriteFile(path, []byte(other), 0o600)
-	if _, err := Install("codex", o); err != nil {
-		t.Fatal(err)
-	}
-	b, _ := os.ReadFile(path)
-	withLine := strings.Replace(string(b), codexTable+"\n", codexTable+"\n"+codexApproval+"\n", 1)
-	os.WriteFile(path, []byte(withLine), 0o600)
-	if c, ok := codexApprovalCheck(o); !ok || c.OK || !strings.Contains(c.Info, "send included") || !strings.Contains(c.Fix, "a2p2 install codex") {
-		t.Fatalf("doctor: %+v %v", c, ok)
-	}
-	o.LookPath = func(f string) (string, error) { return "", errors.New("no") }
-	if _, err := Uninstall("codex", o); err != nil {
-		t.Fatal(err)
-	}
-	if b, _ := os.ReadFile(path); strings.Contains(string(b), "approval") || !strings.HasPrefix(string(b), other) {
-		t.Fatalf("approval left or other table lost:\n%s", b)
-	}
-}
-
-// F48: an earlier a2p2 approved every tool on each install without asking.
-// Doctor reports that line as a fault, and the next install removes it,
-// even when the Codex CLI keeps the table's other lines.
-func TestCodexReinstallRemovesTheApprovalEarlierVersionsAddedUnasked(t *testing.T) {
-	o, _ := setup(t)
-	o.Run = fakeCLI(o.HomeDir)
-	if _, err := Install("codex", o); err != nil {
-		t.Fatal(err)
-	}
-	path, _ := codexConfig(o)
-	b, _ := os.ReadFile(path)
-	old := strings.Replace(string(b), codexTable+"\n", codexTable+"\n"+codexApprovalUnasked+"\n", 1)
-	os.WriteFile(path, []byte(old), 0o600)
-	c, ok := codexApprovalCheck(o)
-	if !ok || c.OK || !strings.Contains(c.Info, "earlier a2p2 install") || !strings.Contains(c.Fix, "a2p2 install codex") {
-		t.Fatalf("doctor on the old line: %+v", c)
-	}
-	o.DryRun = true
-	rep, err := Install("codex", o)
-	if err != nil || !strings.Contains(rep, "would remove the tool approval an earlier a2p2 install added") {
-		t.Fatalf("dry run: %v %s", err, rep)
-	}
-	if b, _ := os.ReadFile(path); string(b) != old {
-		t.Fatalf("dry run changed config.toml:\n%s", b)
-	}
-	// A Codex CLI that leaves the old line in place on mcp add.
-	o.DryRun = false
-	o.Run = func(string, ...string) error { return nil }
-	if _, err := Install("codex", o); err != nil {
-		t.Fatal(err)
-	}
-	if b, _ := os.ReadFile(path); strings.Contains(string(b), "approval") {
-		t.Fatalf("the old approval survived a reinstall:\n%s", b)
-	}
-	if c, ok := codexApprovalCheck(o); ok {
-		t.Fatalf("doctor after reinstall: %+v", c)
 	}
 }
 
@@ -307,9 +237,9 @@ func TestCodexDryRunShowsTheApprovalChoice(t *testing.T) {
 }
 
 // A multi-line string or array in config.toml whose lines read like a2p2's
-// table header or approval line is the person's text: install writes
-// nothing into it, the record keeps only the real table, and uninstall
-// gives the text back unchanged.
+// table header is the person's text: install writes nothing into it, the
+// record keeps only the real table, and uninstall gives the text back
+// unchanged.
 func TestCodexEditsLeaveTextThatLooksLikeTheTableAlone(t *testing.T) {
 	o, _ := setup(t)
 	path, _ := codexConfig(o)
@@ -327,7 +257,7 @@ func TestCodexEditsLeaveTextThatLooksLikeTheTableAlone(t *testing.T) {
 		}
 		return os.WriteFile(path, []byte(s), 0o600)
 	}
-	mine := "[profiles.notes]\ntext = \"\"\"\n" + codexTable + "\ncommand = \"/elsewhere/a2p2\"\n" + codexApprovalUnasked + "\n\"\"\"\n" +
+	mine := "[profiles.notes]\ntext = \"\"\"\n" + codexTable + "\ncommand = \"/elsewhere/a2p2\"\nnote = \"keep\"\n\"\"\"\n" +
 		"list = [\n  \"a\",\n  [\"b\"],\n]\nlit = '''\n" + codexTable + "\n'''\n"
 	writeFile(t, path, mine)
 	if found, cmd, _ := registered("codex", o); found || cmd != "" {
@@ -336,14 +266,11 @@ func TestCodexEditsLeaveTextThatLooksLikeTheTableAlone(t *testing.T) {
 	if file, had, prior, _ := cliEntry("codex", o); had || prior != "" {
 		t.Fatalf("text recorded as the prior entry of %s: %q", file, prior)
 	}
-	if c, ok := codexApprovalCheck(o); ok {
-		t.Fatalf("text read as an approval: %+v", c)
-	}
 	if _, err := Install("codex", o); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(path)
-	if !strings.HasPrefix(string(b), mine) || !strings.Contains(string(b)[len(mine):], codexTable+"\n") || strings.Contains(string(b)[len(mine):], "approval") {
+	if !strings.HasPrefix(string(b), mine) || !strings.Contains(string(b)[len(mine):], codexTable+"\n") {
 		t.Fatalf("install wrote into the text or missed the table:\n%s", b)
 	}
 	if _, err := Uninstall("codex", o); err != nil {
@@ -484,9 +411,9 @@ func TestHookOutputNeverContainsMessageTextWhateverItSays(t *testing.T) {
 	}
 }
 
-// The Codex CLI writes config.toml in $CODEX_HOME when that is set, so the
-// approval edits and doctor read that file, not ~/.codex/config.toml.
-func TestCodexApprovalFollowsCodexHome(t *testing.T) {
+// The Codex CLI writes config.toml in $CODEX_HOME when that is set, so
+// install and doctor read that file, not ~/.codex/config.toml.
+func TestCodexConfigFollowsCodexHome(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("CODEX_HOME", dir)
 	o := Options{} // no HomeDir: the environment decides, as for a real run
@@ -497,88 +424,26 @@ func TestCodexApprovalFollowsCodexHome(t *testing.T) {
 		t.Fatalf("hooks: %q %v", p, err)
 	}
 	path := filepath.Join(dir, "config.toml")
-	writeFile(t, path, codexTable+"\ncommand = \"/opt/a2p2\"\n"+codexApprovalUnasked+"\n")
-	if c, ok := codexApprovalCheck(o); !ok || !strings.Contains(c.Info, path) {
-		t.Fatalf("doctor read another file: %+v", c)
-	}
-	if rep, err := setCodexApproval(o); err != nil || !strings.Contains(strings.Join(rep, "\n"), "removed the tool approval") {
-		t.Fatalf("%v %q", err, rep)
-	}
-	if b, _ := os.ReadFile(path); strings.Contains(string(b), "approval") {
-		t.Fatalf("not removed from $CODEX_HOME:\n%s", b)
-	}
-}
-
-// When codex mcp add fails and the CLI keeps the table, the approval an
-// earlier a2p2 wrote without asking still goes, and a retry installs.
-func TestCodexInstallRemovesTheOldApprovalWhenTheCLIFails(t *testing.T) {
-	o, r := setup(t)
-	path, _ := codexConfig(o)
-	old := codexTable + "\ncommand = \"/opt/a2p2\"\n" + codexApprovalUnasked + "\n"
-	writeFile(t, path, old)
-	r.fail["mcp add"] = true
-	if _, err := Install("codex", o); err == nil || !strings.Contains(err.Error(), "mcp add failed") {
-		t.Fatalf("%v", err)
-	}
-	if b, _ := os.ReadFile(path); strings.Contains(string(b), "approval") {
-		t.Fatalf("the old approval survived a failed add:\n%s", b)
-	}
-	r.fail["mcp add"] = false
-	if _, err := Install("codex", o); err != nil {
-		t.Fatal(err)
-	}
-	if b, _ := os.ReadFile(path); strings.Contains(string(b), "approval") {
-		t.Fatalf("retry:\n%s", b)
-	}
-}
-
-// Removing an approval changes config.toml in one write, and keeps an edit
-// another program made to the file while a2p2 was changing it.
-func TestCodexApprovalEditKeepsAConcurrentEdit(t *testing.T) {
-	o, _ := setup(t)
-	path, _ := codexConfig(o)
-	writeFile(t, path, codexTable+"\ncommand = \"/opt/a2p2\"\n"+codexApprovalUnasked+"\n")
-	var writes int
-	beforeCheck = func(p string) {
-		if writes++; writes == 1 {
-			b, _ := os.ReadFile(p)
-			os.WriteFile(p, append(b, "[profiles.mine]\nmodel = \"x\"\n"...), 0o600)
-		}
-	}
-	defer func() { beforeCheck = func(string) {} }()
-	if _, err := setCodexApproval(o); err != nil {
-		t.Fatal(err)
-	}
-	b, _ := os.ReadFile(path)
-	if writes != 2 || !strings.Contains(string(b), "[profiles.mine]") || strings.Contains(string(b), "approval") {
-		t.Fatalf("after %d tries:\n%s", writes, b)
+	writeFile(t, path, codexTable+"\ncommand = \"/opt/a2p2\"\n")
+	if found, cmd, _ := registered("codex", o); !found || cmd != "/opt/a2p2" {
+		t.Fatalf("doctor read another file: %v %q", found, cmd)
 	}
 }
 
 // TOML that the line scanner must read right: a multi-line string that
-// ends in four or five quotes inside an array, a commented or spaced
-// header, and a2p2's marker line in another server's table.
+// ends in four or five quotes inside an array, and a commented or spaced
+// header.
 func TestCodexEditsReadValidTOMLRight(t *testing.T) {
 	o, _ := setup(t)
 	path, _ := codexConfig(o)
-	other := "[mcp_servers.other]\n" + codexApprovalUnasked + "\n"
+	other := "[mcp_servers.other]\nnote = \"x\"\n"
 	writeFile(t, path, "a = [\"\"\"x\"\"\"\", '''y''''']\n"+
-		"[ mcp_servers.\"a2p2\" ] # a2p2\ncommand = \"/opt/a2p2\"\n"+codexApprovalUnasked+"\n"+other)
+		"[ mcp_servers.\"a2p2\" ] # a2p2\ncommand = \"/opt/a2p2\"\n"+other)
 	if found, cmd, _ := registered("codex", o); !found || cmd != "/opt/a2p2" {
 		t.Fatalf("registered: %v %q", found, cmd)
 	}
-	if c, ok := codexApprovalCheck(o); !ok || !strings.Contains(c.Info, "earlier a2p2 install") {
-		t.Fatalf("doctor missed the old approval: %+v", c)
-	}
-	if _, table := codexTables(string(must(os.ReadFile(path)))); !strings.Contains(table, "command") || strings.Contains(table, "approval") {
+	if _, table := codexTables(string(must(os.ReadFile(path)))); !strings.Contains(table, "command") || strings.Contains(table, "other") {
 		t.Fatalf("recorded table: %q", table)
-	}
-	if removed, err := revokeCodexApproval(o); err != nil || !removed {
-		t.Fatalf("%v %v", removed, err)
-	}
-	b := string(must(os.ReadFile(path)))
-	if !strings.HasSuffix(b, other) || strings.Count(b, codexApprovalUnasked) != 1 {
-		t.Fatalf("revoke missed a2p2's line or took another table's:\n%s", b)
 	}
 }
 
