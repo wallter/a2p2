@@ -240,14 +240,14 @@ func (s *Surface) quietMachines(ctx context.Context, room string, to []core.Addr
 			nodes = append(nodes, a.Node)
 		}
 	}
-	if len(nodes) == 0 {
-		return nil
-	}
 	st, err := s.r.State(room)
 	if err != nil {
 		return nil
 	}
 	nodes = slices.DeleteFunc(nodes, func(n string) bool { return !slices.Contains(st.Members, n) })
+	if len(nodes) == 0 { // LastHeard with no names would read every peer
+		return nil
+	}
 	var out []QuietMachine
 	now := s.m.now()
 	_ = s.m.st.View(ctx, func(rd *store.Reader) error {
