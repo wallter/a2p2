@@ -123,8 +123,11 @@ is needed. The joiner records the approved preview before it sends
 `accept`, uses an invite once, and a join in progress ends when its room
 is left; pinning a room for a join checks the join and the room's
 generation in the same write. The joiner reports success only when the
-last page is applied, no entry was refused, it has accepted every entry in
-`heads`, and its own state shows it a member; it then reports the role and
+last page is applied, it has accepted every entry in `heads`, and its own
+state shows it a member; an entry it refuses or finds invalid, such as
+fork evidence the admin machine keeps, is kept or counted as on every
+member and does not fail the join (a room that once held a fork stays
+joinable); it then reports the role and
 history its own state shows, and says so if they differ from the preview
 (the log is the truth; a promotion may have landed meanwhile). The joiner
 refuses, on receipt only: a preview of a room it does not hold whose label

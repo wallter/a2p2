@@ -118,7 +118,8 @@ func (s *Surface) Trace(ctx context.Context, id string) (TraceView, error) {
 					if err != nil {
 						return err
 					}
-					for _, k := range []string{id} {
+					// its expired notice's Seen counts too (levels.go)
+					for _, k := range []string{id, expiredMark + id} {
 						seen, err := g.confirmed(k)
 						if err != nil {
 							return err

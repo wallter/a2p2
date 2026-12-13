@@ -133,6 +133,13 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   terminal, not an agent's shell; join's refusal says why the invite is
   pasted.
 
+- Found by the eighth bug hunt: a replaced question lost its choices in
+  every view, and the page then failed the person's answer to it;
+  `trace` said "not read" of an agent that confirmed a message's expired
+  notice; handled reports stayed missing for good when their author's
+  text became readable. PROTOCOL 5.3 now says what the joiner does: a
+  room whose log holds fork evidence stays joinable.
+
 - Found by the seventh bug hunt: a dial-back from a machine in no room
   here is refused as not a member before its body is read, as PROTOCOL
   4.7 orders the checks.

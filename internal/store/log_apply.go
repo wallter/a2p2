@@ -252,8 +252,12 @@ func applyAccess(tx *sql.Tx, room string, a Access) error {
 			case acc == TextHidden && reason != ReasonNotAdmitted:
 				changes = append(changes, change{id, ReasonNotAdmitted, r.Fields(), r.Author()})
 			case acc == TextUndecided && reason == ReasonLive && hasText(r.Fields().Kind),
-				acc != TextHidden && reason == ReasonNotAdmitted:
+				acc != TextHidden && reason == ReasonNotAdmitted && hasText(r.Fields().Kind):
 				changes = append(changes, change{id, ReasonMissing, r.Fields(), r.Author()})
+			case acc != TextHidden && reason == ReasonNotAdmitted:
+				// a kind without text (handled, withdraw) has nothing to
+				// repair: it is live again, as the model's setBody says
+				changes = append(changes, change{id, ReasonLive, r.Fields(), r.Author()})
 			}
 		}
 		rows.Close()

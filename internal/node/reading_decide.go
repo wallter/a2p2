@@ -51,7 +51,7 @@ func (v *roomView) decide(g *agentState, agent string, h *rec, heads map[string]
 			if e, err = v.entry(h, EntryMessage, h.id); err != nil {
 				return nil, nil, err
 			}
-			e.Text, e.Choices, e.Version, e.Edited = text.f.Text, text.f.Choices, ver.id, ver.id != h.id
+			e.Text, e.Choices, e.Version, e.Edited = text.f.Text, h.f.Choices, ver.id, ver.id != h.id // a replace keeps the choices (it carries none)
 			e.ChangedBy = changedBy(h, ver)
 			v.fileState(e, ver)
 		}
@@ -296,7 +296,7 @@ func (v *roomView) threadEntry(h *rec) (*Entry, error) {
 		if err != nil {
 			return nil, err
 		}
-		e.Text, e.Choices, e.Version, e.Edited = text.f.Text, text.f.Choices, ver.id, ver.id != h.id
+		e.Text, e.Choices, e.Version, e.Edited = text.f.Text, h.f.Choices, ver.id, ver.id != h.id // a replace keeps the choices (it carries none)
 		e.ChangedBy = changedBy(h, ver)
 		v.fileState(e, ver)
 		return e, nil
