@@ -119,6 +119,18 @@ func start(t *testing.T, seed byte, admin **Machine) *Machine {
 // which joins it as a member with its history; Here then pulls it.
 func NewPair(t *testing.T) *Pair {
 	t.Helper()
+	p := NewAdmittedPair(t)
+	p.Deliver(t)
+	return p
+}
+
+// NewAdmittedPair is NewPair up to the admission: Far created the room
+// labelled "team" and its person confirmed Here's join, Here took the
+// room from the join exchange, and Here has not pulled yet, so Far has
+// never heard from it (its LastHeard is zero; its Joined, from the add
+// entry, is when it was admitted).
+func NewAdmittedPair(t *testing.T) *Pair {
+	t.Helper()
 	ctx := context.Background()
 	p := &Pair{}
 	p.Far = start(t, 7, nil)
@@ -149,7 +161,6 @@ func NewPair(t *testing.T) *Pair {
 	if _, err := p.Here.S.JoinAccept(ctx, inv.Token, pv.ID, 0, false); err != nil {
 		t.Fatal(err)
 	}
-	p.Deliver(t)
 	return p
 }
 

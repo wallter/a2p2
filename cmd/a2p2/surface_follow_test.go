@@ -115,6 +115,21 @@ func TestNewLabelsFirstEmptyInboxSaysEarlierMessagesExist(t *testing.T) {
 	}
 }
 
+// F4, D109: a new label's first empty inbox without --room names the room
+// holding the earlier messages, as a2p2 history --room shows it.
+func TestNewLabelsFirstEmptyInboxWithoutRoomNamesTheRoomHoldingThem(t *testing.T) {
+	d := newDaemonForCLI(t)
+	for _, text := range []string{"one", "two", "three"} {
+		if _, _, err := d.run(t, false, "", "send", "--as", "alice", text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, _, err := d.run(t, false, "", "inbox", "--as", "bob")
+	if err != nil || !strings.Contains(out, "bob is new here; 3 earlier messages are in a2p2 history --room local.") {
+		t.Fatalf("bob's first inbox: %q %v", out, err)
+	}
+}
+
 // F3: trace names each addressee and says whether its label is known on
 // this machine and whether the daemon has its Seen. Another machine's agent
 // gets no read state.
@@ -176,15 +191,15 @@ func TestTraceWordsForARecipientOnAnotherMachineGiveNoReadState(t *testing.T) {
 // working, not failing; one that never connects in keeps the failure.
 func TestAnOutboundOnlyPeerThatDialsUsIsNotShownAsFailing(t *testing.T) {
 	tr := &localapi.Transport{Transport: "pinned", Failure: "pinned: peer: no usable address", FailedAt: "2026-12-08T10:00:00Z"}
-	got := strings.Join(peerLinkLines(tr, nil, nil, true, "5 min ago"), "\n")
+	got := strings.Join(peerLinkLines(tr, nil, nil, true, "5 min ago", false), "\n")
 	if !strings.Contains(got, "outbound-only: it dials us (last 5 min ago)") || strings.Contains(got, "failing since") {
 		t.Errorf("a peer that dials us: %q", got)
 	}
-	got = strings.Join(peerLinkLines(tr, nil, nil, true, ""), "\n")
+	got = strings.Join(peerLinkLines(tr, nil, nil, true, "", false), "\n")
 	if !strings.Contains(got, "failing since") {
 		t.Errorf("a peer that never connected in: %q", got)
 	}
-	got = strings.Join(peerLinkLines(tr, nil, nil, false, "5 min ago"), "\n")
+	got = strings.Join(peerLinkLines(tr, nil, nil, false, "5 min ago", false), "\n")
 	if !strings.Contains(got, "failing since") {
 		t.Errorf("a peer with an address keeps its failure: %q", got)
 	}

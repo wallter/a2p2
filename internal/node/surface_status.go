@@ -7,10 +7,18 @@ import (
 	"sort"
 	"time"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
 )
 
 // ---- status, peers and alerts ----
+
+// RecentlyAdmittedFor is how long after a machine joined one of this
+// machine's rooms status may say it joined and has not been heard from
+// yet, instead of saying it is not answering: a machine just admitted
+// has not had time to pull its rooms yet (D109). After it, status says
+// what it always has.
+const RecentlyAdmittedFor = 10 * time.Minute
 
 // PeerView is another machine this one shares a room with.
 type PeerView struct {
@@ -23,6 +31,14 @@ type PeerView struct {
 	// LastHeard is when it last showed what it holds (the observed
 	// table); zero if never in this run of its history.
 	LastHeard time.Time
+	// Joined is when it was admitted into one of the rooms it shares
+	// with this machine, for a machine this machine has not heard from
+	// yet (LastHeard zero): the room log's newest entry that admits it —
+	// the create of a room, whose author is its first member, or an add
+	// or admin targeting it — by the entry's Created. Zero when heard
+	// from or when the logs held admit nothing. Status says when it
+	// joined instead of saying it is not answering (D109).
+	Joined time.Time
 	// Links are its link URLs a person gave (link_peers, an accepted
 	// invite); Offered those it or another member listed, held and never
 	// dialled until a person adds one to link_peers (D81).
@@ -274,7 +290,69 @@ func (s *Surface) peers(ctx context.Context, rooms []RoomInfo) ([]PeerView, erro
 	for _, n := range order {
 		out = append(out, *byNode[n])
 	}
+	// A machine this machine has not heard from: when it joined, so that
+	// status can say it joined and has not been heard from yet instead of
+	// saying it is not answering (D109).
+	for i := range out {
+		if out[i].LastHeard.IsZero() {
+			out[i].Joined = s.admittedAt(ctx, rooms, out[i].Node)
+		}
+	}
 	return out, err
+}
+
+// admittedAt is when node was admitted into one of rooms it is a member
+// of, from the room logs: the newest accepted entry that admits it — a
+// create, whose author is the room's first member, or an add or admin
+// targeting it — by the entry's Created; zero when the logs held admit
+// nothing. Only the rooms it is a member of are read (peers are members;
+// an admission of a machine no longer a member of a room is no longer
+// its joining). Best effort: a log that does not read says nothing
+// (status shows what it always has).
+func (s *Surface) admittedAt(ctx context.Context, rooms []RoomInfo, node string) time.Time {
+	var best time.Time
+	for _, r := range rooms {
+		member := false
+		for _, m := range r.Members {
+			if m.Node == node {
+				member = true
+				break
+			}
+		}
+		if !member {
+			continue
+		}
+		rows, err := s.m.st.Log(ctx, r.ID)
+		if err != nil {
+			continue
+		}
+		for _, row := range rows {
+			if row.State != store.LogAccepted {
+				continue
+			}
+			e, err := core.EntryFromParts(row.Header, row.Sig)
+			if err != nil {
+				continue
+			}
+			f := e.Fields()
+			var who string
+			switch f.Kind {
+			case core.EntryCreate:
+				who = e.Author()
+			case core.EntryAdd, core.EntryAdmin:
+				who = f.Target
+				if who == "" && e.Key() != nil {
+					who = e.Key().NodeID()
+				}
+			default:
+				continue // a remove admits no one
+			}
+			if who == node && f.Created.After(best) {
+				best = f.Created
+			}
+		}
+	}
+	return best
 }
 
 // Alerts lists what waits for a person; with wait, it waits up to wait for

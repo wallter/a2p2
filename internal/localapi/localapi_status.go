@@ -115,6 +115,11 @@ type (
 		// refused by the address rule.
 		Held      []node.HeldAddr `json:"held,omitempty"`
 		LastHeard string          `json:"last_heard,omitempty"`
+		// Joined is when the machine was admitted into one of this
+		// machine's rooms (node.PeerView.Joined), for one this machine
+		// has not heard from yet: status says when it joined instead of
+		// saying it is not answering (D109).
+		Joined string `json:"joined,omitempty"`
 		// Links are its link URLs a person gave; Offered those listed by
 		// it or another member, held and never dialled until a person
 		// adds one to link_peers in config.json (D81).

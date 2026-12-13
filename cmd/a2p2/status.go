@@ -127,11 +127,17 @@ func status(c *cmd) error {
 				if p.LastHeard != "" {
 					heard = "last heard " + clock(p.LastHeard)
 				}
+				// A machine this machine has not heard from since it
+				// joined: it joined, and has not been heard from yet;
+				// its transport says nothing of failing (D109).
+				joined := p.LastHeard == "" && recentlyJoined(p.Joined)
 				switch {
 				case p.WaitsConfirm:
 					// Its join waits for this machine's person: what
 					// they are to do, beside the machine.
 					heard = "waits for your a2p2 confirm"
+				case joined:
+					heard = "joined " + clock(p.Joined) + ", not heard from yet"
 				case peerNotAnswering(p.Transport, p.LastHeard, noAddr, dialsIn[p.Node]):
 					// the plain net check: it tries members' addresses under
 					// the rules for them (D71); one a member gave is not
@@ -143,7 +149,7 @@ func status(c *cmd) error {
 				if h := heldText(p.Held); h != "" {
 					fmt.Println("    " + h)
 				}
-				for _, l := range peerLinkLines(p.Transport, p.Links, p.Offered, noAddr, dialsIn[p.Node]) {
+				for _, l := range peerLinkLines(p.Transport, p.Links, p.Offered, noAddr, dialsIn[p.Node], joined) {
 					fmt.Println("    " + l)
 				}
 			}

@@ -189,7 +189,13 @@ func (sh *shim) read(ctx context.Context, in inboxIn, unknown bool, confirmed in
 	if note == "" && res.Earlier > 0 && len(res.Entries) == 0 {
 		// A label new here finds no mail from before it registered.
 		label, _, _ := strings.Cut(asAgent, "@")
-		note = node.NewHereNote(label, res.Earlier, "inbox (recent: 20"+roomArg(in.Room)+")")
+		n, room := res.Earlier, roomArg(in.Room)
+		// With every room, the note names a room that holds them, as
+		// the inbox tool's room argument takes it (D109).
+		if len(res.EarlierRooms) > 0 {
+			n, room = res.EarlierRooms[0].Count, ", room: "+strconv.Quote(res.EarlierRooms[0].Label)
+		}
+		note = node.NewHereNote(label, n, "inbox (recent: 20"+room+")")
 	}
 	s, err := jsonOut(out)
 	if err != nil {

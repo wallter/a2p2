@@ -36,3 +36,18 @@ func TestTheShortHelpNamesOnlyRealCommands(t *testing.T) {
 		}
 	}
 }
+
+// [D109] The room files line of a2p2 help all says what every setting
+// does, send and ask too, in the words the room files command itself
+// uses (room.go's filesModeWords).
+func TestHelpAllDescribesWhatSendAndAskDoForRoomFiles(t *testing.T) {
+	for _, w := range []string{
+		"send: this machine's agents send files into the room as they send",
+		"messages; a file that looks like a secret asks you first; ask: you",
+		"are asked before this machine's agents send files into the room",
+	} {
+		if !strings.Contains(usage, w) {
+			t.Errorf("help all lacks %q", w)
+		}
+	}
+}

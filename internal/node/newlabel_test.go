@@ -73,3 +73,63 @@ func TestNewHereNoteSaysHowManyAndWhere(t *testing.T) {
 		}
 	}
 }
+
+// F4, D109: an unscoped empty inbox of a new label says where the earlier
+// messages are: the rooms holding them, most first, at most
+// maxEarlierRooms, each with its label as shown. A read scoped to a room
+// names none, its caller knowing the room.
+func TestEarlierRoomsNameWhereTheEarlierMessagesAre(t *testing.T) {
+	e := newSurf(t)
+	ctx := context.Background()
+	now := time.Now().Truncate(time.Millisecond)
+	e.now = func() time.Time { return now }
+	e.restart()
+	alice := e.agent("alice")
+	rooms := map[string]string{}
+	for _, label := range []string{"team", "third", "fourth"} {
+		r, err := e.s.CreateRoom(ctx, label)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rooms[label] = r.ID
+	}
+	for range 3 { // local
+		e.send(SendInput{Agent: alice, Text: "local"})
+	}
+	for range 4 {
+		e.send(SendInput{Agent: alice, Text: "team", Room: rooms["team"]})
+	}
+	for range 2 {
+		e.send(SendInput{Agent: alice, Text: "third", Room: rooms["third"]})
+	}
+	for range 1 {
+		e.send(SendInput{Agent: alice, Text: "fourth", Room: rooms["fourth"]})
+	}
+	now = now.Add(time.Minute)
+	bob := e.agent("bob")
+	v, err := e.s.Inbox(ctx, bob, "", InboxOpts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Earlier != 10 {
+		t.Fatalf("Earlier = %d, want 10", v.Earlier)
+	}
+	// Most first, the fourth room left out at maxEarlierRooms.
+	want := []EarlierRoom{{Label: "team", Count: 4}, {Label: "local", Count: 3}, {Label: "third", Count: 2}}
+	if len(v.EarlierRooms) != len(want) {
+		t.Fatalf("EarlierRooms = %+v, want %+v", v.EarlierRooms, want)
+	}
+	for i := range want {
+		if v.EarlierRooms[i] != want[i] {
+			t.Fatalf("EarlierRooms = %+v, want %+v", v.EarlierRooms, want)
+		}
+	}
+	// A read scoped to a room names no room.
+	v, err = e.s.Inbox(ctx, bob, rooms["team"], InboxOpts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Earlier != 4 || len(v.EarlierRooms) != 0 {
+		t.Fatalf("scoped read: %+v %v", v, err)
+	}
+}

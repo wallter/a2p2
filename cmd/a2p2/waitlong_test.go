@@ -105,3 +105,19 @@ func TestStatusShowsAMachineThatOnlyDialsOutAsWorking(t *testing.T) {
 		t.Fatalf("never connected in: %v\n%s", err, out)
 	}
 }
+
+// [D109] An inbox --wait that ends without a message says it waited that
+// long; the exit code is unchanged, and a read without --wait says
+// nothing of waiting.
+func TestInboxWaitEndingWithoutAMessageSaysHowLongItWaited(t *testing.T) {
+	shortTurns(t, 10*time.Millisecond, 5*time.Millisecond, time.Second)
+	d := inboxSteps(t, func(inboxStep) bool { return false })
+	out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--wait", "1")
+	if err != nil || !strings.Contains(out, "no unread messages (waited 1 s)") {
+		t.Fatalf("waited inbox: %q %v", out, err)
+	}
+	out, _, err = d.run(t, false, "", "inbox", "--as", "bob", "--peek")
+	if err != nil || !strings.Contains(out, "no unread messages\n") || strings.Contains(out, "waited") {
+		t.Fatalf("inbox without wait: %q %v", out, err)
+	}
+}

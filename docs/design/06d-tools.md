@@ -19,10 +19,14 @@ An empty inbox of a label that first registered within the last 10
 minutes and has not confirmed any message yet (no Seen in any room), while its rooms hold earlier messages, adds "LABEL is new here; N
 earlier messages are in a2p2 history" (the tool's `note` says `inbox (recent:
 20)`): a new label starts with nothing unread, and a person who sent
-before it existed otherwise sees only "no unread messages". The registration
+before it existed otherwise sees only "no unread messages". With every
+room read the note names a room holding them, as `a2p2 history --room`
+shows it — the one holding most, at most 3 rooms named — and the MCP
+note names the room argument the same way (D109). The registration
 time stands for "first inbox", since the store keeps nothing else for it;
 only messages signed before the label registered count, and a read that sets a level (`level`) or a result without room for the note gets none; the daemon counts at most 50 messages a room and the local API's `inbox`
-carries the number as `earlier`.
+carries the number as `earlier`, and with every room the rooms as
+`earlier_rooms`.
 
 **Fingerprint, network lines and waiting on a trace (issue 5).**
 `a2p2 status --fingerprint` prints this machine's 64-hex node id alone in
@@ -35,7 +39,9 @@ or that it has not heard from for an hour, "not answering since TIME;
 a2p2 net check tries it now" (the plain check, which tries members'
 addresses under the rules for them, D71); an outbound-only machine that dials us is working, not
 failing (F10); one whose join waits for this machine's person waits for
-the confirm, "waits for your a2p2 confirm" (D109). `a2p2 trace ID --wait N` asks again every second, for at most
+the confirm, "waits for your a2p2 confirm"; one this machine has just
+admitted and has not heard from yet says "joined TIME, not heard from
+yet", and its transport lines say nothing of failing (D109). `a2p2 trace ID --wait N` asks again every second, for at most
 N seconds (up to 120), and returns at the first copy report from a new machine or the first handled
 report, or when the message is handled.
 

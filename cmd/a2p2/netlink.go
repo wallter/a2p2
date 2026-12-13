@@ -148,8 +148,11 @@ func decisionLines(n localapi.Network) []string {
 // noAddr: the peer has no address to dial; dialsIn: when it last connected
 // to this machine ("" for never in this run). A peer with no address that
 // does connect in is outbound-only and working: its "no usable address" is
-// not a failure (F10).
-func peerLinkLines(t *localapi.Transport, links, offered []string, noAddr bool, dialsIn string) []string {
+// not a failure (F10). joined: the peer was admitted recently and this
+// machine has not heard from it yet: the last answer says nothing of
+// failing, since a machine just admitted has not had time to answer
+// (D109).
+func peerLinkLines(t *localapi.Transport, links, offered []string, noAddr bool, dialsIn string, joined bool) []string {
 	var out []string
 	if t != nil {
 		s := "transport " + t.Transport
@@ -164,7 +167,7 @@ func peerLinkLines(t *localapi.Transport, links, offered []string, noAddr bool, 
 		switch {
 		case t.Failure != "" && noAddr && strings.Contains(t.Failure, "no usable address") && dialsIn != "":
 			r += "; outbound-only: it dials us (last " + dialsIn + ")"
-		case t.Failure != "":
+		case t.Failure != "" && !joined:
 			r += "; failing since " + clock(t.FailedAt) + ": " + node.EscapeDisplay(t.Failure)
 		}
 		out = append(out, r)
@@ -206,6 +209,15 @@ func notAnsweringSince(t *localapi.Transport, lastHeard string) string {
 		return t.FailedAt
 	}
 	return lastHeard
+}
+
+// recentlyJoined reports whether a machine this machine has not heard
+// from joined within node.RecentlyAdmittedFor: status says it joined and
+// has not been heard from yet, and leaves out the transport lines that say
+// failing (D109). A stamp that does not parse is not a recent joining.
+func recentlyJoined(joined string) bool {
+	at, err := time.Parse(time.RFC3339, joined)
+	return err == nil && time.Since(at) < node.RecentlyAdmittedFor
 }
 
 // joinLinks names the link URLs of the invite in token, if any, and asks

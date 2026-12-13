@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -25,11 +26,12 @@ import (
 // will be at that level fits o.MaxBytes; a read refused for its budget
 // changes nothing. An empty answer for a label registered NewLabelWindow ago
 // or less that has not confirmed any message yet says, in Earlier, how many
-// messages the room held before (F4).
+// messages the room held before, and, with every room, in EarlierRooms which
+// rooms hold them (F4, D109).
 func (s *Surface) Inbox(ctx context.Context, agent, room string, o InboxOpts) (InboxView, error) {
 	v, err := s.inboxRead(ctx, agent, room, o)
 	if err == nil && len(v.Entries) == 0 && v.More == 0 && o.Level == "" {
-		v.Earlier = s.earlierMessages(ctx, agent, room)
+		v.Earlier, v.EarlierRooms = s.earlierMessages(ctx, agent, room)
 	}
 	return v, err
 }
@@ -43,18 +45,24 @@ const NewLabelWindow = 10 * time.Minute
 // MaxEarlier is the most earlier messages counted per room.
 const MaxEarlier = 50
 
+// maxEarlierRooms is the most rooms EarlierRooms names (D109).
+const maxEarlierRooms = 3
+
 // earlierMessages is how many messages (at most MaxEarlier per room) the
 // room, or every room, holds for an agent registered within NewLabelWindow
 // that has not confirmed any message yet (no reads row in any room); 0 for
-// any other agent or when none. It marks nothing and is best effort.
-func (s *Surface) earlierMessages(ctx context.Context, agent, room string) int {
+// any other agent or when none. A read of every room also says where they
+// are: the rooms holding them, most first, at most maxEarlierRooms, each
+// with its label as shown (InboxView.EarlierRooms). It marks nothing and
+// is best effort.
+func (s *Surface) earlierMessages(ctx context.Context, agent, room string) (int, []EarlierRoom) {
 	label, err := s.label(agent)
 	if err != nil {
-		return 0
+		return 0, nil
 	}
 	agents, err := s.m.st.Agents(ctx)
 	if err != nil {
-		return 0
+		return 0, nil
 	}
 	fresh := false
 	var first time.Time
@@ -64,28 +72,41 @@ func (s *Surface) earlierMessages(ctx context.Context, agent, room string) int {
 		}
 	}
 	if !fresh {
-		return 0
+		return 0, nil
 	}
 	confirmed := false
 	if err := s.m.st.View(ctx, func(rd *store.Reader) (err error) {
 		confirmed, err = rd.HasRead(label)
 		return err
 	}); err != nil || confirmed {
-		return 0
+		return 0, nil
 	}
-	var ids []string
 	if room != "" {
-		ids = []string{room}
-	} else if rs, err := s.rooms(ctx); err == nil {
-		for _, r := range rs {
-			ids = append(ids, r.ID)
+		// A read scoped to a room: the caller knows the room.
+		return s.earlierIn(ctx, room, first), nil
+	}
+	rs, err := s.rooms(ctx)
+	if err != nil {
+		return 0, nil
+	}
+	type held struct {
+		label string
+		n     int
+	}
+	var counts []held
+	n := 0
+	for _, r := range rs {
+		if c := s.earlierIn(ctx, r.ID, first); c > 0 {
+			counts = append(counts, held{r.Label, c})
+			n += c
 		}
 	}
-	n := 0
-	for _, id := range ids {
-		n += s.earlierIn(ctx, id, first)
+	sort.SliceStable(counts, func(i, j int) bool { return counts[i].n > counts[j].n })
+	out := make([]EarlierRoom, 0, min(len(counts), maxEarlierRooms))
+	for _, c := range counts[:min(len(counts), maxEarlierRooms)] {
+		out = append(out, EarlierRoom{Label: c.label, Count: c.n})
 	}
-	return n
+	return n, out
 }
 
 // earlierIn counts, up to MaxEarlier, the messages of room held before

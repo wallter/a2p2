@@ -112,7 +112,10 @@ Rooms across machines
   a2p2 room files ROOM [off|carry|keep|send|ask]
                                   show or set what this machine does with the room's files:
                                   off: hold only what this machine's agents fetch; carry (default):
-                                  also fetch a file a member asks this machine for; keep: every file
+                                  also fetch a file a member asks this machine for; keep: every file;
+                                  send: this machine's agents send files into the room as they send
+                                  messages; a file that looks like a secret asks you first; ask: you
+                                  are asked before this machine's agents send files into the room
 
 Requests and decisions
   The CLI asks for decisions at a terminal. The daemon records them.

@@ -110,6 +110,16 @@ type (
 		// node.MaxEarlier a room), which the agent never receives
 		// (node.Surface.Inbox, F4).
 		Earlier int `json:"earlier,omitempty"`
+		// EarlierRooms: with earlier and every room read, where the
+		// messages are: the rooms holding them, most first, at most 3,
+		// each with its label as shown (node.Surface.Inbox, D109).
+		EarlierRooms []EarlierRoom `json:"earlier_rooms,omitempty"`
+	}
+	// EarlierRoom is one room's count of a new label's earlier messages,
+	// with the room's label as shown.
+	EarlierRoom struct {
+		Label string `json:"label"`
+		Count int    `json:"count"`
 	}
 	Entries struct {
 		Entries []Entry `json:"entries"`
