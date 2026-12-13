@@ -126,6 +126,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   fetching; `net check` naming an unreached room that shares its label
   with another.
 
+- Found by the seventh bug hunt: a dial-back from a machine in no room
+  here is refused as not a member before its body is read, as PROTOCOL
+  4.7 orders the checks.
+
 - Found by a fifth bug hunt with tests: the MCP `send` of a replace
   returned an id no later command could name; and a fork by an admin
   stayed open for ever when the admin's removal arrived together with its
