@@ -108,11 +108,11 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		if r.MaxBytes != 0 {
 			local := s.LocalRoom()
 			o.Size = func(v node.InboxView) int {
-				return ToolInboxSize(entriesOf(v.Entries), len(v.Waiting), v.More, roomLevelsOf(v.LevelsSet), local)
+				return ToolInboxSize(entriesOf(v.Entries), node.Streams(v.Waiting), v.More, roomLevelsOf(v.LevelsSet), local)
 			}
 		}
 		v, err := s.Inbox(ctx, r.Agent, r.Room, o)
-		out := InboxResp{Entries: entriesOf(v.Entries), Waiting: make([]Wait, len(v.Waiting)), More: v.More, Earlier: v.Earlier, EarlierRooms: earlierRoomsOf(v.EarlierRooms), Levels: roomLevelsOf(v.LevelsSet)}
+		out := InboxResp{Entries: entriesOf(v.Entries), Waiting: make([]Wait, node.Streams(v.Waiting)), More: v.More, Earlier: v.Earlier, EarlierRooms: earlierRoomsOf(v.EarlierRooms), Levels: roomLevelsOf(v.LevelsSet)}
 		return out, err
 	})
 	handle(mux, "thread", func(ctx context.Context, r ThreadReq) (Entries, error) {

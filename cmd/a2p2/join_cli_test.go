@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
 )
@@ -48,7 +49,12 @@ func TestJoinTakesAPasteWithoutTheHeadAndRefusesWhatIsNotAnInvite(t *testing.T) 
 // alone (trials, round 4: a mute wait cost ten commands).
 func TestAJoinThatWaitsSaysSoEachMinute(t *testing.T) {
 	c := newCmd(context.Background(), "join")
-	answers := []string{"accepted", "accepted", "signed"}
+	// Rounds come back after 35 s (the joiner's early polls are short): a
+	// line once each whole minute, not once a round.
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	joinNow = func() time.Time { return now }
+	t.Cleanup(func() { joinNow = time.Now })
+	answers := []string{"accepted", "accepted", "accepted", "accepted", "signed"}
 	round := 0
 	var errOut string
 	out := stdoutOf(t, func() {
@@ -63,6 +69,7 @@ func TestAJoinThatWaitsSaysSoEachMinute(t *testing.T) {
 		err = waitJoin(c, false, func(_ int64, o *localapi.AcceptResp) ([]byte, error) {
 			o.State = answers[round]
 			round++
+			now = now.Add(35 * time.Second)
 			return nil, nil
 		}, func(o localapi.AcceptResp) string { return "outcome " + o.State })
 		w.Close()
@@ -75,8 +82,9 @@ func TestAJoinThatWaitsSaysSoEachMinute(t *testing.T) {
 	if strings.TrimSpace(out) != "outcome signed" {
 		t.Fatalf("stdout %q", out)
 	}
-	if n := strings.Count(errOut, "still waiting for the admin machine's person"); n != 2 ||
-		!strings.Contains(errOut, "stopping here is safe: the daemon finishes the join") {
+	// 35, 70, 105, 140 s: minutes 1 and 2, each once
+	if strings.Count(errOut, "still waiting") != 2 || !strings.Contains(errOut, "(1 min)") || !strings.Contains(errOut, "(2 min)") ||
+		!strings.Contains(errOut, "stopping here is safe: the daemon keeps checking") {
 		t.Fatalf("stderr %q", errOut)
 	}
 }

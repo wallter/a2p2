@@ -128,21 +128,23 @@ func waitJoin(c *cmd, noWait bool, accept func(waitMS int64, o *localapi.AcceptR
 	if noWait {
 		waitMS = 0
 	}
-	began := time.Now()
+	began := joinNow()
 	deadline := began.Add(30 * time.Minute)
-	for round := 0; ; round++ {
-		if round > 0 && !*c.json {
-			// Each round waits a minute: say so, and that leaving is safe.
-			fmt.Fprintf(os.Stderr, "still waiting for the admin machine's person (%d min); "+
-				"stopping here is safe: the daemon finishes the join, and a2p2 room list shows the room\n",
-				int(time.Since(began).Minutes()))
+	said := 0 // whole minutes already said
+	for {
+		// Once a minute, whatever the length of a round: still waiting,
+		// and that leaving is safe.
+		if m := int(joinNow().Sub(began) / time.Minute); m > said && !*c.json {
+			said = m
+			fmt.Fprintf(os.Stderr, "still waiting for the admin machine's person (%d min); stopping here is safe: "+
+				"the daemon keeps checking, and a2p2 room list shows the room once it is approved\n", m)
 		}
 		var o localapi.AcceptResp
 		raw, err := accept(waitMS, &o)
 		if err != nil {
 			return err
 		}
-		if o.State != "accepted" || noWait || time.Now().After(deadline) {
+		if o.State != "accepted" || noWait || joinNow().After(deadline) {
 			if *c.json {
 				_, err := os.Stdout.Write(raw)
 				return err
@@ -165,3 +167,6 @@ func previewText(pv localapi.PreviewResp) string {
 	return approvalText(fmt.Sprintf("Invite to room \"%s\" (%s), as %s, %s, from admin machine %s; expires %s.",
 		node.Isolate(node.EscapeDisplay(pv.Room.Label)), node.EscapeDisplay(pv.Room.ID), pv.Role, hist, short(pv.Admin), clock(pv.Expires)), "  ")
 }
+
+// joinNow is the clock of a join's wait; tests set it.
+var joinNow = time.Now

@@ -49,3 +49,49 @@ func TestUninstallKeepsTheRecordWhenMcpRemoveFails(t *testing.T) {
 			"install into claude and removes nothing, so the registration cannot be undone")
 	}
 }
+
+// When mcp remove fails and the harness's file cannot be read to see
+// whether a2p2 is still registered, uninstall fails and keeps the record;
+// once the file is readable and mcp remove works, a second uninstall
+// removes the entry and the record (I2, review 14).
+func TestUninstallRetriesAfterTheRegistrationCouldNotBeRead(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a file of mode 0")
+	}
+	o, _ := setup(t)
+	o.Run = fakeCLI(o.HomeDir)
+	if _, err := Install("claude", o); err != nil {
+		t.Fatal(err)
+	}
+	reg := filepath.Join(append([]string{o.HomeDir}, mcpFiles["claude"]...)...)
+	inner := fakeCLI(o.HomeDir)
+	o.Run = func(cli string, args ...string) error {
+		if len(args) >= 2 && args[1] == "remove" {
+			// fails, and the file cannot be read for a while
+			if err := os.Chmod(reg, 0); err != nil {
+				return err
+			}
+			return errors.New("boom")
+		}
+		return inner(cli, args...)
+	}
+	if _, err := Uninstall("claude", o); err == nil || !strings.Contains(err.Error(), "the install record is kept") {
+		t.Fatalf("uninstall with the file unreadable: %v", err)
+	}
+	if r, err := loadRecord("claude", o); err != nil || r == nil {
+		t.Fatalf("the record was dropped: %v", err)
+	}
+	if err := os.Chmod(reg, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	o.Run = inner
+	if _, err := Uninstall("claude", o); err != nil {
+		t.Fatalf("second uninstall: %v", err)
+	}
+	if b, _ := os.ReadFile(reg); strings.Contains(string(b), `"a2p2"`) {
+		t.Fatalf("the registration stayed: %s", b)
+	}
+	if r, err := loadRecord("claude", o); err != nil || r != nil {
+		t.Fatalf("the record stayed: %+v %v", r, err)
+	}
+}

@@ -546,10 +546,15 @@ func Uninstall(name string, o Options) (string, error) {
 	if !o.DryRun {
 		if err := o.run(cli, "mcp", "remove", "a2p2"); err != nil {
 			mcp = append(mcp, "mcp remove reported: "+err.Error())
-			// The CLI also fails when nothing is registered. If the entry
-			// is still there, keep the record so uninstall can run again
-			// (I2), as when the CLI is not on PATH.
-			if still, _, rerr := registered(name, o); rerr == nil && still {
+			// The CLI also fails when nothing is registered. Unless the
+			// entry is seen to be gone, keep the record so uninstall can
+			// run again (I2), as when the CLI is not on PATH.
+			still, _, rerr := registered(name, o)
+			switch {
+			case rerr != nil:
+				return strings.Join(append(rep, mcp...), "\n"), fmt.Errorf("could not read whether a2p2 is still registered with %s (%w); "+
+					"the install record is kept: run uninstall again", name, rerr)
+			case still:
 				mcp = append(mcp, "the a2p2 MCP server is still registered with "+name+
 					". The install record is kept: run uninstall again once "+cli+" mcp remove a2p2 works")
 				return strings.Join(append(rep, mcp...), "\n"), nil

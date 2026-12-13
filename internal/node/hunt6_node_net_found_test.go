@@ -42,13 +42,17 @@ func TestNetCheckNamesTheRoomWithNoMemberReachedWhenTwoRoomsShareAName(t *testin
 	if len(nc.Members) != 2 {
 		t.Fatalf("members %+v", nc.Members)
 	}
-	reached := 0
+	reached, cut, other := 0, "", ""
 	for _, m := range nc.Members {
-		if m.RoomLabel != "team" {
-			t.Fatalf("room label %q, want team", m.RoomLabel)
+		// as status shows them: two rooms called team are told apart
+		if !strings.HasPrefix(m.RoomLabel, "team#") {
+			t.Fatalf("room label %q, want team#...", m.RoomLabel)
 		}
 		if m.Reached {
 			reached++
+			other = m.RoomLabel
+		} else {
+			cut = m.RoomLabel
 		}
 	}
 	if reached != 1 {
@@ -57,7 +61,21 @@ func TestNetCheckNamesTheRoomWithNoMemberReachedWhenTwoRoomsShareAName(t *testin
 	// b's room was reached; c's room was not. The advice must name the
 	// room in which no member was reached, as it does when the rooms have
 	// different names.
-	if !strings.Contains(nc.Advice, "none in team") {
+	if !strings.Contains(nc.Advice, "none in "+cut) || strings.Contains(nc.Advice, other) {
 		t.Fatalf("advice %q does not name the room in which no member was reached", nc.Advice)
+	}
+}
+
+// A stream that waits for a record's text and for a gap behind it counts
+// once in how many streams the inbox still fetches (review 14).
+func TestAStreamWaitingForTextAndAGapCountsOnce(t *testing.T) {
+	ws := []Wait{
+		{Room: "r1", Author: "a", Epoch: "e", Reason: WaitText},
+		{Room: "r1", Author: "a", Epoch: "e", Reason: "gap"},
+		{Room: "r1", Author: "b", Epoch: "e", Reason: "gap"},
+		{Room: "r2", Author: "a", Epoch: "e", Reason: "gap"},
+	}
+	if n := Streams(ws); n != 3 {
+		t.Fatalf("%d streams, want 3", n)
 	}
 }

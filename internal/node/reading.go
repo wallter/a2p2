@@ -135,6 +135,17 @@ type Wait struct {
 	At     string // for "text": the record whose text is missing
 }
 
+// Streams is how many streams ws waits on: one stream can wait both for a
+// record's text and for a gap behind it, and counts once.
+func Streams(ws []Wait) int {
+	type stream struct{ room, author, epoch string }
+	seen := map[stream]bool{}
+	for _, w := range ws {
+		seen[stream{w.Room, w.Author, w.Epoch}] = true
+	}
+	return len(seen)
+}
+
 // Wait reasons.
 const (
 	WaitText = "text"

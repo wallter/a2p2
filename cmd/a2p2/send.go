@@ -62,6 +62,9 @@ func send(c *cmd, args []string) error {
 		var w localapi.SendFilesResp
 		return c.call("send", req, &w, func() {
 			printSendFiles(os.Stdout, w)
+			if w.State == node.RequestSent {
+				amended(*replaces, text)
+			}
 			if bareName(to) {
 				fmt.Fprintln(os.Stderr, "to "+escapeAll(w.To, ", "))
 			}
@@ -76,12 +79,7 @@ func send(c *cmd, args []string) error {
 			id = m.ID
 		}
 		fmt.Println(node.ShortID(id))
-		switch {
-		case *replaces != "" && text == "":
-			fmt.Fprintln(os.Stderr, "withdrew "+node.ShortID(id))
-		case *replaces != "":
-			fmt.Fprintln(os.Stderr, "replaced the text of "+node.ShortID(id))
-		}
+		amended(*replaces, text)
 		if len(choices) > 0 && toThePerson(to) {
 			// A question: where the person answers it, in the reply's
 			// own form, naming this message by the id just printed; on
@@ -154,4 +152,17 @@ func toThePerson(to []string) bool {
 		l, _, _ := strings.Cut(v, "@")
 		return v == node.Everyone || node.IsPerson(l)
 	})
+}
+
+// amended says on stderr what a send with --replaces did, naming the
+// message as the caller did (DESIGN 6c): text that is empty or only white
+// space withdraws it, as the daemon reads it.
+func amended(replaces, text string) {
+	switch {
+	case replaces == "":
+	case strings.TrimSpace(text) == "":
+		fmt.Fprintln(os.Stderr, "withdrew "+node.EscapeDisplay(replaces))
+	default:
+		fmt.Fprintln(os.Stderr, "replaced the text of "+node.EscapeDisplay(replaces))
+	}
 }

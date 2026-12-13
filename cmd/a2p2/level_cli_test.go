@@ -167,4 +167,13 @@ func TestSendReplacesSaysWhetherItReplacedOrWithdrew(t *testing.T) {
 	if err != nil || strings.TrimSpace(out) != id || !strings.Contains(errOut, "withdrew "+id) {
 		t.Fatalf("withdraw: %q %q %v", out, errOut, err)
 	}
+	// white space only withdraws too, as the daemon reads it
+	out, _, err = d.run(t, false, "", "send", "--as", "w", "other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := strings.TrimSpace(out)
+	if _, errOut, err = d.run(t, false, "", "send", "--as", "w", "--replaces", other, "   "); err != nil || !strings.Contains(errOut, "withdrew "+other) {
+		t.Fatalf("withdraw with white space: %q %v", errOut, err)
+	}
 }

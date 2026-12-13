@@ -2,9 +2,11 @@ package peer
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -86,4 +88,33 @@ func TestDialBackChecksMembershipBeforeTheBodySize(t *testing.T) {
 	if st, body := post(b.id, over); st != http.StatusRequestEntityTooLarge {
 		t.Fatalf("member, request over the limit: status %d body %q, want 413", st, body)
 	}
+}
+
+// The route refuses a stranger before it reads a byte of the body: a
+// body whose first read fails the test gets 403 not_member (review 14).
+func TestDialBackRefusesAStrangerWithoutReadingTheBody(t *testing.T) {
+	h := strangerOnly{}
+	r := httptest.NewRequest(http.MethodPost, pathDialBackV3, unreadBody{t})
+	w := httptest.NewRecorder()
+	dialBackRoute(h).ServeHTTP(w, r)
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), node.CodeNotMember) {
+		t.Fatalf("status %d body %q", w.Code, w.Body.String())
+	}
+}
+
+type strangerOnly struct{}
+
+func (strangerOnly) MayAsk(string) *node.PullError {
+	return &node.PullError{Status: http.StatusForbidden, Code: node.CodeNotMember}
+}
+
+func (strangerOnly) DialBack(context.Context, string, string, *node.DialBackRequest) (*node.DialBackResponse, *node.PullError) {
+	panic("DialBack after a refusal")
+}
+
+type unreadBody struct{ t *testing.T }
+
+func (b unreadBody) Read([]byte) (int, error) {
+	b.t.Error("the body of a stranger's request was read")
+	return 0, io.EOF
 }

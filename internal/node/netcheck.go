@@ -5,6 +5,7 @@ package node
 // the pinned TLS handshake) are internal/peer's, behind Prober.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -131,13 +132,18 @@ func (s *Surface) NetCheck(ctx context.Context) (NetCheck, error) {
 	if err != nil {
 		return NetCheck{}, err
 	}
+	// Labels as shown: two rooms with one label are told apart (team#tag).
+	shown, err := s.roomLabels(ctx)
+	if err != nil {
+		return NetCheck{}, err
+	}
 	for _, r := range st.Rooms {
 		if r.ID == s.local {
 			continue
 		}
 		for _, m := range r.Members {
 			if m.Node != s.m.ID {
-				mc := MemberCheck{Room: r.ID, RoomLabel: r.Label, Node: m.Node, Name: m.Name, Addrs: []AddrCheck{}}
+				mc := MemberCheck{Room: r.ID, RoomLabel: cmp.Or(shown[r.ID], r.Label), Node: m.Node, Name: m.Name, Addrs: []AddrCheck{}}
 				nc.Members = append(nc.Members, mc)
 			}
 		}
