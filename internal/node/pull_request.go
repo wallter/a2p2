@@ -153,10 +153,12 @@ func (x *Exchange) Pull(ctx context.Context, room, peer string, o PullOpts) (Pul
 		progress, err := x.round(ctx, room, peer, gen, o, &st, sent)
 		if errors.Is(err, errPullCapped) {
 			// What was applied is kept; the next exchange goes on, its
-			// detail from where this one stopped.
+			// detail from where this one stopped. A cut exchange that left
+			// every head the peer named accepted here still counts for
+			// maySign: the cut was in the messages, not the log.
 			st.Capped = true
 			x.setResume(room, peer, st.resume)
-			x.exchanged(room, peer)
+			x.pulled(room, peer, gen, st.heads)
 			return st, nil
 		}
 		if err != nil {

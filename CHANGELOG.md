@@ -133,6 +133,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   terminal, not an agent's shell; join's refusal says why the invite is
   pasted.
 
+- Found by the ninth bug hunt: a machine catching up on a long backlog
+  could not sign the room's entries until an exchange happened not to be
+  cut short, though it held the whole log.
+
 - Found by the eighth bug hunt: a replaced question lost its choices in
   every view, and the page then failed the person's answer to it;
   `trace` said "not read" of an agent that confirmed a message's expired
