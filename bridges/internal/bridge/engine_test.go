@@ -101,7 +101,11 @@ func (r *rig) questionPost(id string) fakes.Msg {
 		for _, p := range r.slack.Posts() {
 			if strings.Contains(string(p.Meta), id) {
 				m = p
-				return true
+				// Slack has the post a moment before the bridge has
+				// recorded it; a tap in between is refused as unknown.
+				var recorded bool
+				r.st.View(func(s *state.Store) { recorded = s.Qs[id].TS == p.TS })
+				return recorded
 			}
 		}
 		return false
