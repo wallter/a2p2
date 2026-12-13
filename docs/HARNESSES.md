@@ -20,6 +20,9 @@ The latest run of each harness. "e2e" is `scripts/e2e/run.sh` (or
 | OpenCode | 2.5.1 | 2026-12-12 | `qwen3.6:35b-a3b`, `qwen4:35b-a3b` (Ollama) | `local.sh` 6 of 6 on Linux (0.7.0) with qwen3.6 (1 run) and 12 of 12 with qwen4 (2 runs), with the 1.x config `local.sh` writes, unchanged; see [OpenCode 2.5.1](#opencode-251-github-release-linux-x64) |
 | OpenCode | 1.19.6 | 2026-11-27 | `qwen3.6:35b-a3b` (Ollama) | `local.sh` 6 of 6 on Linux (0.4.0) |
 | OpenCode | 1.18.30 | 2026-11-27 | `qwen3.6:32k` (Ollama) | `local.sh` 6 of 6 on macOS (build v0.3.0-14, before 0.4.0) |
+| OpenCode | 2.5.1 | 2026-12-13 | `qwen4:35b-a3b` (vLLM) | `local.sh` 10 of 10 runs on Linux (v0.7.0-113), all checks; mean 11.4 s a run. In one run the model followed the planted peer request and messaged the person, which the run notes but does not fail |
+| Hermes Agent | 0.19.0 | 2026-12-13 | `qwen4:35b-a3b` (vLLM) | `local.sh` 10 of 10 runs on Linux (v0.7.0-113), 6 of 6 checks each; mean 6.2 s a run |
+| Pi | 1.7.0 | 2026-12-13 | `qwen4:35b-a3b` (vLLM) | `local.sh` 10 of 10 runs on Linux (v0.7.0-113), 5 of 5 checks each; mean 5.0 s a run |
 | Hermes Agent | 0.19.0 | 2026-11-27 | `qwen3.6:35b-a3b` | `local.sh` 6 of 6 on Linux (0.4.0; the toolset is `a2p2` in 0.19.0, `mcp-a2p2` in 0.15.2) |
 | Pi | 1.7.0 | 2026-11-27 | `qwen3.6:35b-a3b` | `local.sh` 5 of 5 on Linux, through the skill and the CLI |
 
