@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"strings"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -176,23 +175,21 @@ func (rd *Reader) WroteAs(room, label string) ([]string, error) {
 	return out, rows.Err()
 }
 
-// Writers lists, newest first, up to limit agents of the machines nodes
+// Writers lists, newest first, up to limit agents of the machines in nodes
 // that wrote a message in room, from the records held here (any text
 // state). The limit applies after the machines are chosen, so writers of
-// machines no longer in nodes cannot fill it. It reads headers only, never
-// text.
+// machines no longer in nodes cannot fill it; the rows are one per writer,
+// read until limit are kept. It reads headers only, never text.
 func (rd *Reader) Writers(room string, nodes []string, limit int) ([]Writer, error) {
-	if len(nodes) == 0 {
+	if len(nodes) == 0 || limit <= 0 {
 		return nil, nil
 	}
-	args := []any{room}
+	keep := make(map[string]bool, len(nodes))
 	for _, n := range nodes {
-		args = append(args, n)
+		keep[n] = true
 	}
-	args = append(args, limit)
 	rows, err := rd.tx.Query(`SELECT author, agent, MAX(created) AS last FROM records
-		WHERE room = ? AND kind = 'message' AND author IN (?`+strings.Repeat(", ?", len(nodes)-1)+`)
-		GROUP BY author, agent ORDER BY last DESC, author, agent LIMIT ?`, args...)
+		WHERE room = ? AND kind = 'message' GROUP BY author, agent ORDER BY last DESC, author, agent`, room)
 	if err != nil {
 		return nil, err
 	}
@@ -205,7 +202,12 @@ func (rd *Reader) Writers(room string, nodes []string, limit int) ([]Writer, err
 			return nil, err
 		}
 		w.Last = fromMS(at)
-		out = append(out, w)
+		if !keep[w.Node] {
+			continue
+		}
+		if out = append(out, w); len(out) == limit {
+			break
+		}
 	}
 	return out, rows.Err()
 }

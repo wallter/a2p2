@@ -52,7 +52,6 @@ type (
 	// machines.
 	Recipient struct {
 		Agent           string `json:"agent"`
-		Node            string `json:"node"`
 		FromThisMachine bool   `json:"this_machine"`
 		IDShared        bool   `json:"id_shared,omitempty"`
 		Known           *bool  `json:"known_here,omitempty"`

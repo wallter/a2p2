@@ -359,17 +359,14 @@ func (s *Store) migrate() error {
 	if v > 0 && app != appID {
 		return ErrOldDatabase
 	}
-	if v == 0 && app != appID { // a home made here, whatever was in the file's header before
-		if _, err := s.db.Exec(fmt.Sprintf(`PRAGMA application_id = %d`, appID)); err != nil {
-			return err
-		}
-	}
 	latest := oldestVersion + len(migrations)
 	if v > latest {
 		return fmt.Errorf("database is version %d, this binary understands %d: upgrade a2p2", v, latest)
 	}
 	if v == 0 {
-		if err := s.runStep(baseline, baselineVersion); err != nil {
+		// the header is a2p2's in the transaction that makes the home, so a
+		// failed open leaves another program's file as it was
+		if err := s.runStep(fmt.Sprintf("PRAGMA application_id = %d;\n", appID)+baseline, baselineVersion); err != nil {
 			return err
 		}
 		v = baselineVersion

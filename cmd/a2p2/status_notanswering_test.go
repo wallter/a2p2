@@ -52,7 +52,7 @@ func TestStatusSaysAMachineThatIsNotAnsweringAndWhatTriesItNow(t *testing.T) {
 	failing := []localapi.Peer{{Node: far, Name: "far", Addrs: []string{addr},
 		Transport: &localapi.Transport{Transport: "pinned", Failure: "pinned: dial tcp: i/o timeout", FailedAt: "2026-12-12T10:00:00Z"}}}
 	if out := statusWithPeers(t, failing); !strings.Contains(out, "not answering since") ||
-		!strings.Contains(out, "a2p2 net check "+addr+" tries it now") {
+		!strings.Contains(out, "; a2p2 net check tries it now") {
 		t.Fatalf("failing peer:\n%s", out)
 	}
 	// Heard, but not for more than node.QuietAfter: not answering, since
@@ -60,7 +60,7 @@ func TestStatusSaysAMachineThatIsNotAnsweringAndWhatTriesItNow(t *testing.T) {
 	quiet := []localapi.Peer{{Node: far, Name: "far", Addrs: []string{addr},
 		LastHeard: time.Now().Add(-2 * time.Hour).UTC().Format(time.RFC3339)}}
 	if out := statusWithPeers(t, quiet); !strings.Contains(out, "not answering since") ||
-		!strings.Contains(out, "a2p2 net check "+addr+" tries it now") {
+		!strings.Contains(out, "; a2p2 net check tries it now") {
 		t.Fatalf("unheard peer:\n%s", out)
 	}
 	// Heard lately: last heard, and nothing said of answering.

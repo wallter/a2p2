@@ -6,6 +6,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
@@ -82,7 +83,7 @@ func (s *Surface) thread(ctx context.Context, agent, id string) ([]Entry, error)
 // out of its inbox (Skipped), and the agent may then report a message
 // whose text it showed handled (Machine.Showed).
 func (s *Surface) History(ctx context.Context, agent, room, before string, limit int) ([]Entry, error) {
-	return s.history(ctx, agent, room, before, limit, "", true)
+	return s.history(ctx, agent, room, limit, histRead{before: before, mark: true})
 }
 
 // Search is History's read filtered to the messages whose text holds
@@ -96,7 +97,7 @@ func (s *Surface) Search(ctx context.Context, agent, room, match, before string,
 		return nil, err
 	}
 	if room != "" {
-		return s.history(ctx, agent, room, before, limit, match, true)
+		return s.history(ctx, agent, room, limit, histRead{before: before, match: match, mark: true})
 	}
 	if before != "" {
 		return nil, userErr("--before names a message of one room: give --room with it")
@@ -107,7 +108,7 @@ func (s *Surface) Search(ctx context.Context, agent, room, match, before string,
 	}
 	var out []Entry
 	for _, r := range rs {
-		es, err := s.history(ctx, agent, r.ID, "", limit, match, false)
+		es, err := s.history(ctx, agent, r.ID, limit, histRead{match: match})
 		if err != nil {
 			return nil, err
 		}
@@ -131,10 +132,20 @@ func (s *Surface) Search(ctx context.Context, agent, room, match, before string,
 	return out, nil
 }
 
-// history is History's body with match: only the entries whose text holds
-// it, a case-insensitive substring, are kept ("" keeps all). With mark,
-// what it returns is marked shown to agent.
-func (s *Surface) history(ctx context.Context, agent, room, before string, limit int, match string, mark bool) ([]Entry, error) {
+// histRead says which part of a room's history is read: before a message
+// (before, an id) or up to a time (upTo, inclusive), only entries whose text
+// holds match (a case-insensitive substring; "" keeps all), and with mark,
+// what is returned is marked shown to the agent.
+type histRead struct {
+	before string
+	upTo   time.Time
+	match  string
+	mark   bool
+}
+
+// history is the read behind History and Search, as r says.
+func (s *Surface) history(ctx context.Context, agent, room string, limit int, r histRead) ([]Entry, error) {
+	before, match, mark := r.before, r.match, r.mark
 	id, err := s.ResolveRoom(ctx, room)
 	if err != nil {
 		return nil, err
@@ -170,6 +181,10 @@ func (s *Surface) history(ctx context.Context, agent, room, before string, limit
 				return err
 			}
 			at = store.PlaceOf(h.Record)
+		} else if !r.upTo.IsZero() {
+			// places are compared by time first, in milliseconds: one
+			// millisecond on holds everything of upTo's
+			at = store.Place{Created: r.upTo.Truncate(time.Millisecond).Add(time.Millisecond)}
 		}
 		for len(out) < limit {
 			hs, err := v.rd.MessagesBefore(id, at, limit)

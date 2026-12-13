@@ -32,8 +32,8 @@ decision `a2p2 net on` and `off` print the network lines of status, not the
 whole of it (`--json` keeps the whole status). Status says of each other
 machine when it last heard from it, and of one whose last attempt failed
 or that it has not heard from for an hour, "not answering since TIME;
-a2p2 net check ADDRESS tries it now", the address left out when the
-machine has none; an outbound-only machine that dials us is working, not
+a2p2 net check tries it now" (the plain check, which tries members'
+addresses under the rules for them, D71); an outbound-only machine that dials us is working, not
 failing (F10); one whose join waits for this machine's person waits for
 the confirm, "waits for your a2p2 confirm" (D109). `a2p2 trace ID --wait N` asks again every second, for at most
 N seconds (up to 120), and returns at the first copy report from a new machine or the first handled
@@ -121,13 +121,11 @@ every room held and the authors and addressees shown; a key whose short
 id another has is written in full and marked `id_shared` in entries,
 writers, status and the person's id (the approval card of a send with
 files writes such an id in full too), and a short id that names two
-members is refused as an addressee. The part after the @ may be the
-machine's name, as room list and status show it, when no machine's id
-starts with it: the name the room's log records, this machine's own, or
-— read only when none of those carries it — the join's preview, the only
-place a room joined by invite names its creator in the joiner's log. A
-name several machines carry, or none, is refused, naming them or listing
-the room's machines (D109). Agent-facing labels are shown so
+members is refused as an addressee. The part after the @ is a member's
+id; anything else, a machine's name included, is refused, listing the
+room's machines by name and id so the id meant can be copied. A machine
+chooses its own name, and a join preview can name any machine anything,
+so a name only shows (D109). Agent-facing labels are shown so
 that only the local room reads as `local` and no two rooms read alike
 (`<label>#<8 hex of the id>`, then the whole id, then the bare id,
 repeated until all differ), and a room name that could mean two rooms

@@ -1976,6 +1976,16 @@ learn (it does not: the path is the agent's own argument, echoed back to
 it); or a harness asks for a wait over its cap to be refused instead.
 <a id="d110"></a>
 
+Review 9 (Codex) of the third round took one part back: a machine's
+name after the @ no longer routes a message. A machine chooses its own
+name, and a join preview can call a member of another room anything, so
+`bot@release` could reach a machine its sender never meant. The part
+after the @ is a member's id, full or 8 or more characters; anything else
+is refused with the room's machines listed by name and id, which costs
+one copy and keeps routing on keys. `status` points at the plain `a2p2 net
+check`, which applies D71's rules to members' addresses, not at the form
+that takes any address.
+
 ## D110. The schema starts again at version 25 (2026-12-12)
 
 The baseline was version 18 with six steps after it (D89), and the steps

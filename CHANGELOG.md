@@ -60,12 +60,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
     `--json` keeps both.
   - From a third round of trials: the line of a file not fetched yet ends
     with the exact command that gets it, `a2p2 fetch <the sha384 below>`,
-    with ` --as <label>` when an agent reads it. `send --to` takes
-    the machine's name after the @, as room list and status show it:
-    `bob@laptop` reaches the agent `bob` on that machine; a name
-    several machines carry, or none, is refused, naming them. `status`
+    with ` --as <label>` when an agent reads it. A `send --to` whose
+    part after the @ is no member's id, a machine's name for example, is
+    refused listing the room's machines by name and id. `status`
     says of a machine not answering since and what tries it now
-    (`a2p2 net check <its address>`), and of one whose join waits for
+    (`a2p2 net check`), and of one whose join waits for
     this machine's person, that it waits for your `a2p2 confirm`.
 - **Refusals say why; too-large waits take the maximum.** A send naming a
   path that cannot be attached says the reason — no such file, no
@@ -101,10 +100,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 ### Fixed
 
 - Found by a bug hunt with tests: `net check --json` escaped `<`, `>`
-  and `&`; `trace` left out each addressee's machine key; a new agent was
-  told too few earlier messages in a busy room; a machine name that a
-  join preview and the room's log both carry was sent to one of them;
-  status could lose a current member's writers after a removed machine
+  and `&`; a new agent was
+  told too few earlier messages in a busy room; status could lose a current member's writers after a removed machine
   wrote much; a lapsed file want still counted against the room's space;
   a file another program made at the home's path was refused on the
   second open.

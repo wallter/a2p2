@@ -59,7 +59,7 @@ func send(c *cmd, args []string) error {
 		var w localapi.SendFilesResp
 		return c.call("send", req, &w, func() {
 			printSendFiles(os.Stdout, w)
-			if lookedUp(to, w.To) {
+			if bareName(to) {
 				fmt.Fprintln(os.Stderr, "to "+escapeAll(w.To, ", "))
 			}
 		})
@@ -73,7 +73,7 @@ func send(c *cmd, args []string) error {
 			id = m.ID
 		}
 		fmt.Println(node.ShortID(id))
-		if lookedUp(to, m.To) {
+		if bareName(to) {
 			fmt.Fprintln(os.Stderr, "to "+escapeAll(m.To, ", "))
 		}
 		if line := notRegisteredLine(m.NotRegistered); line != "" {
@@ -85,13 +85,11 @@ func send(c *cmd, args []string) error {
 	})
 }
 
-// lookedUp says whether the daemon resolved one of to into an id that is
-// not written there: a name without its machine (D108), or a machine's
-// name after the @. The answer then says whom it reached; an id the sender
-// wrote itself is not repeated.
-func lookedUp(to, got []string) bool {
+// bareName says whether one of to is a name without its machine, which the
+// daemon completed (D108): the answer then says whom it reached.
+func bareName(to []string) bool {
 	return slices.ContainsFunc(to, func(v string) bool {
-		return v != node.HumanLabel && v != node.Everyone && !slices.Contains(got, v)
+		return !strings.Contains(v, "@") && v != node.HumanLabel && v != node.Everyone
 	})
 }
 

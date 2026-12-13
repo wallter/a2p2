@@ -46,3 +46,34 @@ func TestADatabaseWithAnotherProgramsApplicationIdIsMadeAnA2P2HomeAndOpensAgain(
 	}
 	second.Close()
 }
+
+// A file of another program that cannot be made a home (its own agents
+// table is in the way) is refused and left as it was: its application id
+// and schema version are unchanged, as the home is made, header and all, in
+// one transaction.
+func TestAnotherProgramsDatabaseThatCannotBeMadeAHomeIsLeftAsItWas(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a2p2.db")
+	db, err := sql.Open("sqlite", fileURI(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`CREATE TABLE agents (x TEXT); PRAGMA application_id = 99`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	if s, err := Open(path); err == nil {
+		s.Close()
+		t.Fatal("a file whose agents table is in the way was made a home")
+	}
+	db, err = sql.Open("sqlite", fileURI(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var app, v int
+	db.QueryRow(`PRAGMA application_id`).Scan(&app)
+	db.QueryRow(`PRAGMA user_version`).Scan(&v)
+	if app != 99 || v != 0 {
+		t.Fatalf("after the refused open: application id %d, version %d; want 99, 0", app, v)
+	}
+}

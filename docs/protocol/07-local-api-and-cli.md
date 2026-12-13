@@ -159,13 +159,13 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
 - The line of a file not fetched yet ends with the exact command that
   gets it, `a2p2 fetch <the sha384 below>`, and ` --as <label>` when an
   agent reads it; the sha384 stays on its own line under it, as for every
-  file, and is not repeated (D109). The part after the @ of a `send --to` addressee
-  may be the machine's name, as room list and status show it, when no
-  machine's id starts with it; a name several machines carry, or none, is
-  refused, naming them (D109).
+  file, and is not repeated (D109). The part after the @ of a `send --to`
+  addressee is a machine's id, in full or its first 8 or more characters;
+  anything else is refused, listing the room's machines by name and id. A
+  machine chooses its own name, so a name never routes a message (D109).
 - `status` says of each other machine when it last heard from it, and of
   one whose last attempt failed or that it has not heard from for an
-  hour: "not answering since <time>; a2p2 net check <its address> tries
+  hour: "not answering since <time>; a2p2 net check tries
   it now"; of one whose join waits for this machine's person, "waits for
   your a2p2 confirm" (D109).
 - `inbox --level all|addressed|none [--room ROOM]` sets the acting agent's

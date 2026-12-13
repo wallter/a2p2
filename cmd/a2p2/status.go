@@ -133,13 +133,11 @@ func status(c *cmd) error {
 					// they are to do, beside the machine.
 					heard = "waits for your a2p2 confirm"
 				case peerNotAnswering(p.Transport, p.LastHeard, noAddr, dialsIn[p.Node]):
-					if len(p.Addrs) > 0 {
-						heard = "not answering since " + clock(notAnsweringSince(p.Transport, p.LastHeard)) +
-							"; a2p2 net check " + node.EscapeDisplay(p.Addrs[0]) + " tries it now"
-					} else {
-						heard = "not answering since " + clock(notAnsweringSince(p.Transport, p.LastHeard)) +
-							"; a2p2 net check tries it now"
-					}
+					// the plain net check: it tries members' addresses under
+					// the rules for them (D71); one a member gave is not
+					// handed to the form that takes any address
+					heard = "not answering since " + clock(notAnsweringSince(p.Transport, p.LastHeard)) +
+						"; a2p2 net check tries it now"
 				}
 				fmt.Printf("  %-16s %s  %s  %s\n", node.EscapeDisplay(p.Name), short(p.Node), escapeAll(p.Addrs, ","), heard)
 				if h := heldText(p.Held); h != "" {
