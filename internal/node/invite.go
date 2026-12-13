@@ -118,10 +118,9 @@ func (r *Rooms) draftInvite(room, role string, history bool, addrs []string) (st
 	switch role {
 	case RoleMember, RoleAdmin:
 	case "":
+		// a member unless --admin (D113): an admin is a key that can
+		// change the room, and two admins can never remove each other
 		role = RoleMember
-		if len(rl.st.Members) < 3 {
-			role = RoleAdmin
-		}
 	default:
 		return store.Invite{}, "", userErr("role is member or admin")
 	}

@@ -221,7 +221,15 @@ start, a removal of an admin first, then in arrival order. If raising
 fails after a decision or at start, the room's next batch or pull tries
 again, and the start goes on.
 
-**First three admins (T9 default).** The second machine gets one `admin`
+**Admins by request (D113).** An invite makes a member unless it asks
+for an admin (`--admin`): removing an admin takes two admins' votes, so
+two admins can never remove each other, and silence is never a vote
+(T10). A room whose admins are lost or stolen keeps its members, but its
+admins cannot change; the way out is a new room, invited afresh, with
+fingerprints checked another way. Nothing is copied into it: history and
+files stay in the old room. Three admins let two remove a lost one.
+
+**Three admins.** With `--admin`, the second machine gets one `admin`
 entry; the third an `add` (it joins at once) plus `admin` entries from both
 admins, confirmed on both and on the joiner. The model test
 `TestFirstThreeMachinesBecomeAdminsWithTwoAdminConfirmations` covers only

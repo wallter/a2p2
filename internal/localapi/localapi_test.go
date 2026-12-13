@@ -192,7 +192,7 @@ func TestEveryLocalCallRoundTripsAndRefusesAUserError(t *testing.T) {
 		t.Fatalf("room/create = %+v", room)
 	}
 	userError(t, a.c, "room/create", RoomReq{Room: "bad label"})
-	inv := call[InviteResp](t, a.c, "room/invite", InviteReq{Room: "team"})
+	inv := call[InviteResp](t, a.c, "room/invite", InviteReq{Room: "team", Role: node.RoleAdmin})
 	if !strings.HasPrefix(inv.Token, "a2p2:") || inv.Room != room.ID {
 		t.Fatalf("invite = %+v", inv)
 	}

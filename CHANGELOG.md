@@ -10,6 +10,12 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **An invite makes a member** unless it says `--admin` (D113). Before,
+  the second and third machines became admins, and a room of two admins
+  could never remove either. `invite --admin` and `room admin` say that
+  removing an admin takes two admins; a room whose admins are lost is
+  replaced by a new room.
+
 - **The local API carries only what its programs read** (D111): response
   fields no consumer reads go — `Wait`'s fields, the inbox's echoed
   budget and `seen_token`, the seen `reason`, file `type`s, the request's

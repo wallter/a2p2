@@ -93,8 +93,19 @@ func (n *lnode) joiner(jn *joinNet) *Joiner {
 		}})
 }
 
+// invite makes an invite to room. An empty role is the role these join
+// tests were written for, from before D113 made every invite a member's:
+// an admin while the room has fewer than three members, else a member.
+// What an invite with no role gives is tested by
+// TestAnInviteWithNoRoleMakesAMember.
 func (n *lnode) invite(room, role string, history bool) string {
 	n.t.Helper()
+	if role == "" {
+		role = RoleMember
+		if info, err := n.r.Info(context.Background(), room); err == nil && len(info.Members) < 3 {
+			role = RoleAdmin
+		}
+	}
 	inv, err := n.r.Invite(context.Background(), room, role, history, []string{addrOf(n)})
 	if err != nil {
 		n.t.Fatalf("%s invite: %v", n.name, err)
@@ -793,4 +804,21 @@ func TestJoinWhoseRequestFailsRevalidationIsRevoked(t *testing.T) {
 		t.Fatal("a failed revalidation signed something")
 	}
 	wantOutcome(t, b.resume(j, time.Minute), JoinStateRefused, CodeRevoked)
+}
+
+// An invite with no role makes a member, however few machines the room has
+// (D113): an admin is a key that can change the room, and two admins can
+// never remove each other, so being one is asked for with --admin.
+func TestAnInviteWithNoRoleMakesAMember(t *testing.T) {
+	a := newLNode(t, "a", lclock())
+	room := a.create("team")
+	inv, err := a.r.Invite(context.Background(), room, "", false, []string{addrOf(a)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok := mustToken(t, inv.Token)
+	got, err := a.st.GetInvite(context.Background(), secretHash(tok.Secret))
+	if err != nil || got.Role != RoleMember {
+		t.Fatalf("the invite's role: %q %v", got.Role, err)
+	}
 }

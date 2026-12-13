@@ -116,13 +116,20 @@ func roomWith(c *cmd, args []string, invite bool) error {
 				fmt.Fprintf(os.Stderr, "No room had this name, so it was made: \"%s\" (%s).\n", node.EscapeDisplay(rest[1]), inv.Room)
 			}
 			fmt.Println(inv.Token)
-			fmt.Fprintf(os.Stderr, "\nOne use, expires %s. Anyone holding it can ask to join, so send it privately.\n"+
-				"On the other machine, run a2p2 join and paste the invite. Then run a2p2 confirm here to review the request.\n", clock(inv.Expires))
+			role := "It makes a member (--admin makes an admin)."
+			if *admin {
+				role = adminNote
+			}
+			fmt.Fprintf(os.Stderr, "\nOne use, expires %s. Anyone holding it can ask to join, so send it privately. %s\n"+
+				"On the other machine, run a2p2 join and paste the invite. Then run a2p2 confirm here to review the request.\n", clock(inv.Expires), role)
 		})
 	case (rest[0] == "admin" || rest[0] == "remove") && len(rest) == 3:
 		var r localapi.ChangeResp
 		return c.call("room/"+rest[0], localapi.MemberReq{Room: rest[1], Node: rest[2]}, &r, func() {
 			fmt.Println("Request awaiting a decision on this machine")
+			if rest[0] == "admin" {
+				fmt.Fprintln(os.Stderr, adminNote)
+			}
 			printTerms(os.Stdout, r.Terms)
 			fmt.Printf("Decide it with: a2p2 confirm %s\n", r.Request)
 		})
@@ -175,3 +182,10 @@ var filesModeWords = map[string]string{
 	filesSendWord:    "agents on this machine send files into the room as they send messages; a file that looks like a secret asks you first",
 	filesAskWord:     "you are asked before agents on this machine send files into the room",
 }
+
+// adminNote is said whenever a machine is made an admin (D113): removing an
+// admin takes two admins' votes, so two admins can never remove each
+// other, and a room whose admins are lost keeps its members but cannot
+// change its admins: a new room is the way out.
+const adminNote = "It makes an admin. Removing an admin takes two admins, so with two neither can remove the other; " +
+	"three let two remove a lost or stolen one."

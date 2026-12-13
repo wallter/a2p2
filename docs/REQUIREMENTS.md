@@ -166,10 +166,9 @@ there is no server.
   without knowing of each other, every machine reaches the same member list
   whatever order the changes arrive in, and a removal is never undone
   silently. A machine's vote on its own removal does not count. A change
-  that is waiting for a second admin is shown as waiting. Unless the person
-  adding them says otherwise, the first three machines in a room are its
-  admins; making the third an admin takes a person's confirmation on both
-  machines that already are.
+  that is waiting for a second admin is shown as waiting. An invite makes a
+  member unless the person asks for an admin (D113); making a third admin
+  takes a person's confirmation on both machines that already are.
 - **T10 No automatic promotion.** No machine becomes an admin because another
   has been quiet for some time. A machine cannot tell an admin that is gone
   from one it cannot reach, so a rule like that would let a machine that was
@@ -424,8 +423,8 @@ Decided on 2026-11-23:
 | One confirmation by a person for adding or removing a machine or turning networking on? | Yes; for adding one and turning networking on, also in advance for a limited time (D98) | P3 |
 | Replies | Threads on any message, able to branch | D10 |
 
-Defaults that stand until the owner says otherwise: the first three machines
-in a room become its admins unless the person adding them unticks it; no
+Defaults that stand until the owner says otherwise: an invite makes a
+member, and an admin only when the person adding it asks (D113); no
 machine is assigned admin on a timer (T10); section 6 as written; retention
 is 30 days for every room, with no setting. The licence is Apache-2.0 with a
 signed-off-by line on commits (D23).

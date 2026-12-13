@@ -713,7 +713,9 @@ def form_room(cl):
     log("room", room_id, "created on", first)
     members = [first]
     for nm in cl.names[1:]:
-        rc, inv, err = cl.a2p2(first, "invite", ROOM, "--json")
+        # the first three admins, asked for (D113: an invite makes a member)
+        role = "--admin" if len(members) < 3 else "--member"
+        rc, inv, err = cl.a2p2(first, "invite", ROOM, role, "--json")
         if rc != 0:
             raise RuntimeError("invite: " + err)
         admit(cl, nm, room_id, members, inv["token"])

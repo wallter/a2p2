@@ -850,8 +850,9 @@ its own home volume, on one user-defined network. The last node runs
 `net on --outbound-only`, so it has no inbound route (N1). The room is
 formed by real invites, `join` and `confirm`, answered at a
 pseudo-terminal inside the containers; the driver checks each
-fingerprint against the joiner's node id. The first three nodes become
-admins, so the third needs both admins' confirmations.
+fingerprint against the joiner's node id. The first three nodes are
+invited as admins (`--admin`, D113), so the third needs both admins'
+confirmations.
 
 Every Docker object a run makes has a name with a random run id and the
 label `a2p2chaos.run=<run id>`. A name already in use fails the run

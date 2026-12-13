@@ -323,9 +323,11 @@ needs python3. To drive two homes by hand, see
 
 To share a room with another computer, one computer invites the other.
 An invite is a one-time text token, valid 30 minutes. An admin is a
-member who can invite and remove members; an invite offers admin while
-the room has fewer than three members (`--member` offers a plain
-membership; `--history` lets the new member read older messages). Every
+member who can invite and remove members; an invite makes a member unless
+it says `--admin`. Removing an admin takes two admins, so two admins can
+never remove each other: three let two remove a lost or stolen one, and a
+room whose admins are gone is replaced by a new room (`--history` lets the
+new member read older messages). Every
 step that connects computers asks a person to type `yes` at a terminal:
 that decision is the person's, not an agent's.
 
