@@ -188,7 +188,7 @@ func TestMarkdownDrawsTheSubsetAsElementsAndNothingElse(t *testing.T) {
 		"[click](https://example.com/p?q=1) and [bad](a b) and [open](",
 		"**unclosed *also `and [x](",
 		"```\nnever closed",
-		"a ‮ b \x1b[2K c",
+		"a \u202e b \x1b[2K c",
 	}, nil, thread)
 	tr := got.MD.Trees
 	// Headings: divs with role heading, below the page's own, never an h1 to h6.
@@ -254,7 +254,7 @@ func TestMarkdownDrawsTheSubsetAsElementsAndNothingElse(t *testing.T) {
 		t.Errorf("malformed or unclosed shows as typed: %q, %q", mdAll(tr[9]).text(), mdAll(tr[10]).text())
 	}
 	// The escape rules ran first: what is hidden stays written out.
-	if got := mdAll(tr[11]).text(); strings.ContainsAny(got, "‮\x1b") || !strings.Contains(got, `\u{202e}`) {
+	if got := mdAll(tr[11]).text(); strings.ContainsAny(got, "\u202e\x1b") || !strings.Contains(got, `\u{202e}`) {
 		t.Errorf("hidden characters are not written out: %q", got)
 	}
 	// No element of any kind carries an attribute that loads or links.

@@ -54,7 +54,13 @@ func TestStopSaysTheNextCommandStartsItAgain(t *testing.T) {
 func stopLine(t *testing.T) (string, string, error) {
 	t.Helper()
 	ro, wo, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
 	re, we, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
 	oldOut, oldErr := os.Stdout, os.Stderr
 	os.Stdout, os.Stderr = wo, we
 	outc, errc := make(chan string), make(chan string)
