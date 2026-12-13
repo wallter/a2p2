@@ -47,9 +47,10 @@ type (
 	// message's id, or waiting for the person to decide the request (D102).
 	// No size or hash of what was staged is told to the agent that asked.
 	SendFilesResp struct {
-		Request string `json:"request"`
-		State   string `json:"state"`
-		Message string `json:"message,omitempty"`
+		Request string   `json:"request"`
+		State   string   `json:"state"`
+		Message string   `json:"message,omitempty"`
+		To      []string `json:"to,omitempty"` // the addressees as resolved; absent for everyone
 	}
 	// FileInfo is one file of a send or a message.
 	FileInfo struct {

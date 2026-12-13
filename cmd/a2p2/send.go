@@ -57,7 +57,12 @@ func send(c *cmd, args []string) error {
 		Replaces: *replaces, Files: files, Choices: choices}
 	if len(files) > 0 {
 		var w localapi.SendFilesResp
-		return c.call("send", req, &w, func() { printSendFiles(os.Stdout, w) })
+		return c.call("send", req, &w, func() {
+			printSendFiles(os.Stdout, w)
+			if bareName(to) {
+				fmt.Fprintln(os.Stderr, "to "+escapeAll(w.To, ", "))
+			}
+		})
 	}
 	var m localapi.SendResp
 	return c.call("send", req, &m, func() {

@@ -173,18 +173,20 @@ func (sh *shim) sendFiles(ctx context.Context, req localapi.SendReq, files []str
 	if err != nil {
 		return "", err
 	}
-	// Only the request and its state: no size or hash of what was staged.
+	// Only the request, its state and whom it is for: no size or hash of
+	// what was staged.
 	type out struct {
-		Request string `json:"request,omitempty"`
-		State   string `json:"state"`
-		Message string `json:"message,omitempty"`
-		Note    string `json:"note,omitempty"`
+		Request string   `json:"request,omitempty"`
+		State   string   `json:"state"`
+		Message string   `json:"message,omitempty"`
+		To      []string `json:"to,omitempty"`
+		Note    string   `json:"note,omitempty"`
 	}
 	if w.State == node.RequestSent {
-		return jsonOut(out{State: w.State, Message: w.Message})
+		return jsonOut(out{State: w.State, Message: w.Message, To: lines(w.To)})
 	}
 	if w.State == node.RequestDeclined {
 		return jsonOut(out{Request: w.Request, State: w.State})
 	}
-	return jsonOut(out{Request: w.Request, State: w.State, Note: noteConfirm})
+	return jsonOut(out{Request: w.Request, State: w.State, To: lines(w.To), Note: noteConfirm})
 }

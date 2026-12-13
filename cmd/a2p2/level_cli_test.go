@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -90,7 +92,14 @@ func TestSendToANameWithoutItsMachine(t *testing.T) {
 	if _, serr, err := d.run(t, false, "", "send", "--as", "w", "--to", "bob", "hi"); err != nil || !strings.Contains(serr, "to "+bob.ID) {
 		t.Fatalf("--to bob: %q %v", serr, err)
 	}
-	if v, err := d.s.Inbox(t.Context(), bob.ID, "", node.InboxOpts{}); err != nil || len(v.Entries) != 1 {
+	p := filepath.Join(t.TempDir(), "x.txt")
+	if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, serr, err := d.run(t, false, "", "send", "--as", "w", "--to", "bob", "--file", p, "a file"); err != nil || !strings.Contains(serr, "to "+bob.ID) {
+		t.Fatalf("--to bob --file: %q %v", serr, err)
+	}
+	if v, err := d.s.Inbox(t.Context(), bob.ID, "", node.InboxOpts{}); err != nil || len(v.Entries) != 2 {
 		t.Fatalf("bob has %d messages, %v", len(v.Entries), err)
 	}
 	if _, _, err := d.run(t, false, "", "send", "--as", "w", "--to", "nobody", "hi"); err == nil || !strings.Contains(err.Error(), "no agent") {

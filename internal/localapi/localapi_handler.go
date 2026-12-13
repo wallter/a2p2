@@ -39,7 +39,14 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			ClientRef: r.ClientRef}
 		if len(r.Files) > 0 {
 			f, err := s.SendFiles(ctx, in, r.Files)
-			return SendFilesOf(f), err
+			if err != nil {
+				return nil, err
+			}
+			out := SendFilesOf(f)
+			if len(f.To) > 0 {
+				out.To = s.AgentIDs(ctx, f.To)
+			}
+			return out, nil
 		}
 		m, err := s.Send(ctx, in)
 		out := SendResp{ID: m.ID, Room: m.Room, RoomLabel: m.Label, Created: Time(m.Created), ToOmitted: m.ToOmitted, OnlyMachine: m.OnlyMachine,
