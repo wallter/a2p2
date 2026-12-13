@@ -59,9 +59,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   - `send --replaces` prints the id the message keeps and readers see;
     `--json` keeps both.
   - From a third round of trials: the line of a file not fetched yet ends
-    with the exact command that gets it, `a2p2 fetch <sha384>`, with
-    ` --as <label>` when an agent reads it, and the command whole on its
-    own line when the line would pass 100 characters. `send --to` takes
+    with the exact command that gets it, `a2p2 fetch <the sha384 below>`,
+    with ` --as <label>` when an agent reads it. `send --to` takes
     the machine's name after the @, as room list and status show it:
     `bob@laptop` reaches the agent `bob` on that machine; a name
     several machines carry, or none, is refused, naming them. `status`

@@ -157,9 +157,9 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
   every room without `--room`; `history TEXT` is the same read. Nothing
   is marked seen, and an empty answer names what was searched (D109).
 - The line of a file not fetched yet ends with the exact command that
-  gets it, `a2p2 fetch <sha384>`, and ` --as <label>` when an agent
-  reads it; a line that would pass 100 characters puts the command whole
-  on its own line (D109). The part after the @ of a `send --to` addressee
+  gets it, `a2p2 fetch <the sha384 below>`, and ` --as <label>` when an
+  agent reads it; the sha384 stays on its own line under it, as for every
+  file, and is not repeated (D109). The part after the @ of a `send --to` addressee
   may be the machine's name, as room list and status show it, when no
   machine's id starts with it; a name several machines carry, or none, is
   refused, naming them (D109).

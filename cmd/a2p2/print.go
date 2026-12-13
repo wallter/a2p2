@@ -8,7 +8,6 @@ import (
 	"io"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
@@ -177,27 +176,17 @@ func printFiles(w io.Writer, e localapi.Entry, as string) {
 	}
 }
 
-// maxFileLine is the most characters a file's line is kept to: a fetch
-// command carries a 96-character sha384, so one that would pass this puts
-// the command on its own line under the file's line, whole and copyable.
-const maxFileLine = 100
-
-// printNotFetched is the line of one file not fetched yet, ending with the
-// exact command that gets it: "not fetched: a2p2 fetch <sha384>", and, when
-// the reader is an agent (as), " --as <label>" after it, so the argument is
-// never guessed (D109). The command goes on its own line under the file's
-// line when the line would pass maxFileLine characters.
+// printNotFetched prints a file not fetched yet as every file is printed,
+// its name and size, then its sha384 on its own line, and the exact command
+// that gets it: "a2p2 fetch <the sha384 below>", with " --as <label>" when
+// the reader is an agent (as), so the argument is never guessed (D109). The
+// sha384 is not repeated: it costs a reader 96 characters.
 func printNotFetched(w io.Writer, f localapi.EntryFile, as string) {
-	cmd := "a2p2 fetch " + f.SHA384
+	cmd := "a2p2 fetch <the sha384 below>"
 	if as != "" {
 		cmd += " --as " + node.EscapeDisplay(as)
 	}
-	line := fmt.Sprintf("    file %s  %s  not fetched: %s", node.EscapeDisplay(f.Name), sizeText(f.Size), cmd)
-	if utf8.RuneCountInString(line) <= maxFileLine {
-		fmt.Fprintln(w, line)
-		return
-	}
-	fmt.Fprintf(w, "    file %s  %s  not fetched\n         %s\n", node.EscapeDisplay(f.Name), sizeText(f.Size), cmd)
+	fmt.Fprintf(w, "    file %s  %s  not fetched: %s\n         sha384 %s\n", node.EscapeDisplay(f.Name), sizeText(f.Size), cmd, f.SHA384)
 }
 
 // actingAgent is the label of the agent me (label@node, from the daemon's

@@ -58,10 +58,10 @@ against; formats are in
    the person's own id, so it serves a file only of a message one of its
    views (inbox, history, thread) has shown; those views mark it shown
    without marking it seen. The line of a file not fetched yet ends with
-   the exact command that gets it, `a2p2 fetch <sha384>`, with
+   the exact command that gets it, `a2p2 fetch <the sha384 below>`, with
    ` --as <label>` when an agent reads it and never for the person, so
-   the argument is never guessed; a line that would pass 100 characters
-   puts the command whole on its own line (D109).
+   the argument is never guessed; the sha384 stays on its own line, as
+   for every file, and is not repeated (D109).
 3. **Content lives while the text may [F1, F8].** A machine keeps the
    manifest and the files for a message while the message's winning
    version (by header) commits to them and its text is one the machine may

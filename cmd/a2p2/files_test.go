@@ -50,7 +50,7 @@ func TestInboxShowsFilesAndWhatBecameOfASendWithFiles(t *testing.T) {
 	printEntry(&out, localapi.Entry{Kind: node.EntryRequest, ID: "m3", Request: "q_1", State: node.RequestSent}, "")
 	printEntry(&out, localapi.Entry{Kind: node.EntryRequest, ID: "q_2", Request: "q_2", State: node.RequestDeclined, Reason: "expired"}, "")
 	got := out.String()
-	for _, want := range []string{`file a\u{202e}b.log  14 bytes  not fetched: a2p2 fetch ff`, "files: invalid file list",
+	for _, want := range []string{`file a\u{202e}b.log  14 bytes  not fetched: a2p2 fetch <the sha384 below>`, "sha384 ff", "files: invalid file list",
 		"their list is not here yet. See it later with: a2p2 inbox --thread m2", "request q_1) was approved and sent", "request q_2) was declined: expired"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -60,32 +60,24 @@ func TestInboxShowsFilesAndWhatBecameOfASendWithFiles(t *testing.T) {
 
 // An unfetched file's line ends with the exact command that gets it, and,
 // when the reader is an agent, --as names the agent (D109): the argument
-// is never guessed. A line that would pass maxFileLine puts the command
-// whole on its own line under the file's line, ending at not fetched.
+// is never guessed. Its sha384 stays on its own line, as every file's, and
+// is not repeated in the command.
 func TestAnUnfetchedFileLineEndsWithTheExactFetchCommand(t *testing.T) {
+	sha := strings.Repeat("ab", 48)
 	unfetched := localapi.Entry{Kind: "message", ID: "m1", From: "bot@1a2b3c4d", Created: "2026-11-24T10:00:00.000Z"}
-	unfetched.Files = []localapi.EntryFile{{Name: "a.log", Size: 14, SHA384: "ff", State: node.FileStateNotFetched}}
+	unfetched.Files = []localapi.EntryFile{{Name: "a.log", Size: 14, SHA384: sha, State: node.FileStateNotFetched}}
 	// An agent reading: the command ends the line, with --as.
 	var out bytes.Buffer
 	printEntry(&out, unfetched, "bob")
-	if got := out.String(); !strings.Contains(got, "not fetched: a2p2 fetch ff --as bob\n") {
-		t.Errorf("agent's line:\n%s", got)
+	if got := out.String(); !strings.Contains(got, "  not fetched: a2p2 fetch <the sha384 below> --as bob\n         sha384 "+sha+"\n") ||
+		strings.Count(got, sha) != 1 {
+		t.Errorf("agent's lines:\n%s", got)
 	}
 	// The person reading: no --as, for the person's own id needs none.
 	out.Reset()
 	printEntry(&out, unfetched, "")
-	if got := out.String(); !strings.Contains(got, "not fetched: a2p2 fetch ff\n") || strings.Contains(got, "--as") {
-		t.Errorf("person's line:\n%s", got)
-	}
-	// A real sha384 makes the line pass maxFileLine: the command goes
-	// whole on its own line, and the file's line ends at not fetched.
-	sha := strings.Repeat("ab", 48)
-	long := localapi.Entry{Kind: "message", ID: "m1", From: "bot@1a2b3c4d", Created: "2026-11-24T10:00:00.000Z",
-		Files: []localapi.EntryFile{{Name: "build.log", Size: 2048, SHA384: sha, State: node.FileStateNotFetched}}}
-	out.Reset()
-	printEntry(&out, long, "bob")
-	if got := out.String(); !strings.Contains(got, "    file build.log  2.0 KiB (2048 bytes)  not fetched\n         a2p2 fetch "+sha+" --as bob\n") {
-		t.Errorf("wrapped command:\n%s", got)
+	if got := out.String(); !strings.Contains(got, "not fetched: a2p2 fetch <the sha384 below>\n") || strings.Contains(got, "--as") {
+		t.Errorf("person's lines:\n%s", got)
 	}
 	// A file already here keeps its sha384 on its own line.
 	out.Reset()
