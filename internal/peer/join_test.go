@@ -63,7 +63,7 @@ func TestJoinOverTLSBetweenTwoMachines(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	inv, err := a.Invite(bg, room, "", true, []string{addr})
+	inv, err := a.Invite(bg, room, node.RoleAdmin, true, []string{addr})
 	if err != nil {
 		t.Fatal(err)
 	}
