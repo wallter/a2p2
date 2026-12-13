@@ -1808,6 +1808,10 @@ error codes `short_no_code`, `short_unsupported` and `short_unpinned`;
 the code in `core`, `node`, `peer` and `store`; and the lines of status,
 the page and the CLI that existed only for codes.
 
+The local API stays version 2 although D91 asks for a new version when a
+call goes: only `a2p2` itself called these, and a new version would cut off
+every agent's running tool server until its next session.
+
 What happens to earlier state (migration 24): the code columns of
 room_invites, the unique index over them and the budget row go. The
 invites made for a code are ordinary invites — their secret, state,
@@ -1839,7 +1843,8 @@ all of it.
   from a terminal nothing changes: they refuse as before. Outbound-only is
   left as it was chosen.
 - **`invite ROOM` makes the room** if no room here has that name or id, once
-  this machine listens, and says so. An unknown id (`r_...`) is refused. A
+  this machine listens, and says so. The daemon does it (`make` of
+  `room/invite`), so two invites at once make one room. An unknown id (`r_...`) is refused. A
   misspelt name makes a room too; `a2p2 room leave` removes it.
 - **`confirm` asks at once** when one request waits and a person is at a
   terminal; with more it lists them. **`join` shows this machine's
@@ -1870,7 +1875,13 @@ seven definitions take about 1,000 tokens of a small model's attention.
 - **The lead** is one agent on this machine, never the person. It is fixed by
   whoever starts the server, outside the sandbox.
 - **What others say in the room** is kept out: the worker's level there is
-  `addressed`.
+  `addressed`. A message that names the worker or everyone arrives whoever
+  wrote it. The review asked to let only the lead through; declined: every
+  agent that could write to it runs with the user's rights already, and
+  other workers reach only their own lead.
+- **Mistakes of a launcher are refused**: an empty `--lead`, which would
+  start the full server, and a worker with its lead's label, which would
+  read the lead's mail.
 - **The way in** is the harness's: a sandbox gets one socket that leads to
   this process's standard input and output. a2p2 opens none.
 

@@ -69,7 +69,7 @@ func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 	allowed := e.allowSetup(t, ids[1])
 
 	page := exec.Command(nodeBin, "testdata/page_harness.js", "static/index.html", "static/app.js", e.srv.URL, "c="+e.ss.Code(), ids[0])
-	page.Env = append(os.Environ(), "SEE_PERMISSION=1")
+	page.Env = append(os.Environ(), "SEE_PERMISSION=1", "SWITCH_ROOM=1")
 	out, err := page.Output()
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, out)
@@ -103,6 +103,7 @@ func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 			AgentNote         toNote           `json:"agentNote"`
 			EveryoneAgainNote toNote           `json:"everyoneAgainNote"`
 			RoomChange        toNote           `json:"roomChange"`
+			AfterReplyNote    toNote           `json:"afterReplyNote"`
 		} `json:"scenario"`
 	}
 	if err := json.Unmarshal(out, &got); err != nil {
@@ -182,7 +183,8 @@ func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 
 	// The line below the message box and the Send button say who is told,
 	// and follow the choice, the room and the reply.
-	team0 := "Everyone in team (" + ids[0] + ") is told."
+	const everyoneRest = ". Agents that read only what names them are told if it begins with @everyone."
+	team0 := "Goes to everyone in team (" + ids[0] + ")" + everyoneRest
 	if sc.EveryoneNote.Note != team0 || sc.EveryoneNote.Button != "Send to everyone" {
 		t.Errorf("with nobody chosen: note %q, button %q; want %q and %q", sc.EveryoneNote.Note, sc.EveryoneNote.Button, team0, "Send to everyone")
 	}
@@ -198,8 +200,11 @@ func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 	if sc.EveryoneAgainNote.Note != team0 || sc.EveryoneAgainNote.Button != "Send to everyone" {
 		t.Errorf("after going back to everyone: %+v", sc.EveryoneAgainNote)
 	}
+	if sc.AfterReplyNote.To != "Everyone" || sc.AfterReplyNote.Note != team0 || sc.AfterReplyNote.Button != "Send to everyone" {
+		t.Errorf("after a reply whose refresh stalls: %+v; the next message goes to the room", sc.AfterReplyNote)
+	}
 	if sc.RoomChange.Room != ids[1] || sc.RoomChange.To != "" ||
-		sc.RoomChange.Note != "Everyone in team ("+ids[1]+") is told." || sc.RoomChange.Button != "Send to everyone" {
+		sc.RoomChange.Note != "Goes to everyone in team ("+ids[1]+")"+everyoneRest || sc.RoomChange.Button != "Send to everyone" {
 		t.Errorf("after changing the room: %+v; the choice must not carry over and the line must name the new room", sc.RoomChange)
 	}
 }

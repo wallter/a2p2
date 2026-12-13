@@ -539,11 +539,14 @@ type (
 		Room    string `json:"room"`
 		History bool   `json:"history,omitempty"`
 		Role    string `json:"role,omitempty"`
+		// Make: a label that names no room here becomes a new room.
+		Make bool `json:"make,omitempty"`
 	}
 	InviteResp struct {
 		Token   string `json:"token"`
 		Expires string `json:"expires"`
 		Room    string `json:"room"`
+		Made    bool   `json:"made,omitempty"` // the room is new
 	}
 	JoinReq struct {
 		Token string `json:"token"`
@@ -1396,8 +1399,15 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		return RoomOf(info), err
 	})
 	handle(mux, "room/invite", func(ctx context.Context, r InviteReq) (InviteResp, error) {
-		inv, err := s.Invite(ctx, r.Room, r.Role, r.History)
-		return InviteResp{Token: inv.Token, Expires: Time(inv.Expires), Room: inv.Room}, err
+		invite, made := s.InviteMaking, false
+		if !r.Make {
+			invite = func(ctx context.Context, room, role string, history bool) (node.Invitation, bool, error) {
+				inv, err := s.Invite(ctx, room, role, history)
+				return inv, false, err
+			}
+		}
+		inv, made, err := invite(ctx, r.Room, r.Role, r.History)
+		return InviteResp{Token: inv.Token, Expires: Time(inv.Expires), Room: inv.Room, Made: made}, err
 	})
 	handle(mux, "room/join", func(ctx context.Context, r JoinReq) (PreviewResp, error) {
 		p, err := s.JoinPreview(ctx, r.Token, r.Links)

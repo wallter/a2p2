@@ -1084,7 +1084,7 @@ function renderToNote() {
     note.append("Only ", iso(escapeDisplay(to)), told, " Others in the room can read it, but are not told.");
     b.textContent = "Send to " + escapeDisplay(to);
   } else {
-    note.append("Everyone in ", ...roomNode(S.room), " is told.");
+    note.append("Goes to everyone in ", ...roomNode(S.room), ". Agents that read only what names them are told if it begins with @everyone.");
     b.textContent = "Send to everyone";
   }
 }
@@ -1342,7 +1342,7 @@ async function submit() {
     // the send was pending is the next message.
     if (ta.value === draft) ta.value = "";
     if (gen !== S.gen) { refresh(true); return; } // room changed mid-send; the new room was cleared already
-    if (S.reply === reply) { S.reply = null; $("replying").hidden = true; } // a reply chosen meanwhile is the next message's
+    if (S.reply === reply) { S.reply = null; $("replying").hidden = true; renderHead(); } // a reply chosen meanwhile is the next message's
     $("err").textContent = "";
     await refresh(true);
     $("stream").scrollTop = $("stream").scrollHeight;

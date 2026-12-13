@@ -126,6 +126,9 @@ type Surface struct {
 	// waiting, if set (tests), is called each time Inbox starts to wait:
 	// a readiness barrier.
 	waiting func()
+	// making holds one invite at a time from finding no room to making it
+	// (InviteMaking).
+	making sync.Mutex
 	// scanned, if set (tests and the benchmark build), is told of each
 	// look Inbox takes: how many rooms it walked and when it began.
 	scanned func(rooms int, began time.Time)
@@ -366,19 +369,48 @@ func (s *Surface) inviteTarget(ctx context.Context, room string) (string, []stri
 	if id == s.local {
 		return "", nil, codedErr(ErrorNotAllowed, "the local room is this machine only; create a room to share: a2p2 room create LABEL")
 	}
+	addrs, err := s.inviteAddrs()
+	return id, addrs, err
+}
+
+// InviteMaking is Invite for a room that may not exist: a label that names
+// no room here becomes a new room, with this machine as its admin, once
+// this machine has an address to invite to. made reports that.
+func (s *Surface) InviteMaking(ctx context.Context, room, role string, history bool) (inv Invitation, made bool, err error) {
+	s.making.Lock()
+	defer s.making.Unlock()
+	// An id, or a name no room can have, stays a mistake.
+	_, err = s.ResolveRoom(ctx, room)
+	var ue *UserError
+	if errors.As(err, &ue) && ue.Code == ErrorNotFound && core.ValidLabel(room) && !strings.HasPrefix(room, "r_") {
+		if _, err := s.inviteAddrs(); err != nil {
+			return Invitation{}, false, err
+		}
+		r, err := s.CreateRoom(ctx, room)
+		if err != nil {
+			return Invitation{}, false, err
+		}
+		room, made = r.ID, true
+	}
+	inv, err = s.Invite(ctx, room, role, history)
+	return inv, made, err
+}
+
+// inviteAddrs is the addresses an invite of this machine carries.
+func (s *Surface) inviteAddrs() ([]string, error) {
 	addrs := s.addrs()
 	// An invite needs a host:port address to be usable: a joiner dials only
 	// those until link joins exist (units L3 and L4), so a link URL alone
 	// would make a token nobody can preview.
 	if len(addrs) == 0 && len(s.links) > 0 {
-		return "", nil, codedErr(ErrorNetworkingOff, "this machine advertises only an https:// link address, and an invite needs at least one host:port address "+
+		return nil, codedErr(ErrorNetworkingOff, "this machine advertises only an https:// link address, and an invite needs at least one host:port address "+
 			"until joining over the link is supported; a joiner dials only host:port addresses")
 	}
 	if len(addrs) == 0 && s.dialsOnly() {
-		return "", nil, codedErr(ErrorNetworkingOff, InviteOutboundText)
+		return nil, codedErr(ErrorNetworkingOff, InviteOutboundText)
 	}
 	if len(addrs) == 0 {
-		return "", nil, codedErr(ErrorNetworkingOff, "networking is %s here, so no machine could reach this one to join; "+
+		return nil, codedErr(ErrorNetworkingOff, "networking is %s here, so no machine could reach this one to join; "+
 			"a person can turn the listener on at a terminal: a2p2 net on", s.net.State)
 	}
 	// At most MaxAddrs in all, without repeats, in a new slice (addrs is
@@ -390,7 +422,7 @@ func (s *Surface) inviteTarget(ctx context.Context, room string) (string, []stri
 			out = append(out, a)
 		}
 	}
-	return id, append(out, s.links...), nil
+	return append(out, s.links...), nil
 }
 
 // ownLinks keeps the valid link URLs of a machine's own advertisement, at
@@ -684,18 +716,24 @@ func (s *Surface) SeedBook(ctx context.Context) error {
 
 // ---- agents ----
 
+// LabelOf is the label an agent gets that registers with these: its own,
+// or harness and the name of its directory.
+func LabelOf(harness, label, cwd string) string {
+	if label == "" {
+		label = core.CleanLabel(harness)
+		if cwd = cleanDir(cwd); cwd != "" {
+			label += "-" + filepath.Base(cwd)
+		}
+	}
+	return core.CleanLabel(label)
+}
+
 // Register announces a local agent and returns its identity. The label
 // defaults to "<harness>-<directory name>", so the same harness in the same
 // project gets the same mailbox across sessions.
 func (s *Surface) Register(ctx context.Context, harness, label, cwd string) (store.Agent, error) {
+	label = LabelOf(harness, label, cwd)
 	harness, cwd = core.CleanLabel(harness), cleanDir(cwd)
-	if label == "" {
-		label = harness
-		if cwd != "" {
-			label += "-" + filepath.Base(cwd)
-		}
-	}
-	label = core.CleanLabel(label)
 	// The person's label is reserved in any case: only the person's own
 	// path (harness human, label human) registers it (F42).
 	if IsPerson(label) && (label != HumanLabel || harness != HumanLabel) {

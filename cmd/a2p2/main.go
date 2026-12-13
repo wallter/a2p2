@@ -404,6 +404,13 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		if err := c.fs.Parse(args); err != nil {
 			return errUsage
 		}
+		// An unset variable in a launcher must not give a worker the tools
+		// of a full agent.
+		given := false
+		c.fs.Visit(func(f *flag.Flag) { given = given || f.Name == "lead" })
+		if given && *lead == "" {
+			return usagef("--lead is empty; name the agent this worker is for")
+		}
 		// stdout belongs to the MCP protocol: all logging goes to stderr.
 		slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, nil)))
 		cl, err := c.client()
@@ -1183,12 +1190,15 @@ func join(c *cmd, args []string) error {
 			return usagef("run a2p2 join in a terminal and paste the full invite starting with a2p2:")
 		}
 	}
+	if _, err := core.DecodeToken(token); err != nil {
+		return err // before anything is asked or opened for it
+	}
 	var pv localapi.PreviewResp
 	cl, err := c.client()
 	if err != nil {
 		return err
 	}
-	if _, err := needNet(c, cl); err != nil {
+	if err := needNet(c, cl); err != nil {
 		return err
 	}
 	// The invite's link URLs are named, and agreed to, before anything is
@@ -1378,7 +1388,7 @@ func roomWith(c *cmd, args []string, invite bool) error {
 		if *member && *admin {
 			return usagef("--member or --admin, not both")
 		}
-		req := localapi.InviteReq{Room: rest[1], History: *history}
+		req := localapi.InviteReq{Room: rest[1], History: *history, Make: true}
 		if *member {
 			req.Role = "member"
 		} else if *admin {
@@ -1393,15 +1403,14 @@ func roomWith(c *cmd, args []string, invite bool) error {
 		if err != nil {
 			return err
 		}
-		if listens, err := needNet(c, cl); err != nil {
+		if err := needNet(c, cl); err != nil {
 			return err
-		} else if listens {
-			if err := roomToInvite(c, cl, rest[1]); err != nil {
-				return err
-			}
 		}
 		var inv localapi.InviteResp
 		return c.call("room/invite", req, &inv, func() {
+			if inv.Made {
+				fmt.Fprintf(os.Stderr, "No room had this name, so it was made: \"%s\" (%s).\n", node.EscapeDisplay(rest[1]), inv.Room)
+			}
 			fmt.Println(inv.Token)
 			fmt.Fprintf(os.Stderr, "\nOne use, expires %s. Anyone holding it can ask to join, so send it privately.\n"+
 				"On the other machine, run a2p2 join and paste the invite. Then run a2p2 confirm here to review the request.\n", clock(inv.Expires))

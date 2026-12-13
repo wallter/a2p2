@@ -46,6 +46,10 @@ func (sh *shim) leadID(ctx context.Context, lead string) (string, error) {
 	if !core.ValidLabel(label) || node.IsPerson(label) || full && machine != core.ShortNode(self) {
 		return "", inputError("--lead is one agent on this machine, such as claude-app or claude-app@" + core.ShortNode(self))
 	}
+	if node.LabelOf(sh.harness, sh.label, sh.cwd) == label {
+		// One label is one mailbox: the worker would read its lead's mail.
+		return "", inputError("this worker has its lead's label " + label + ": give it one of its own with --name")
+	}
 	return core.AgentID(label, self), nil
 }
 
@@ -93,7 +97,9 @@ type workerInboxIn struct {
 }
 
 // inbox reads what names the worker; what others say to each other in the
-// room is kept out from the first read on.
+// room is kept out from the first read on. Who wrote it is not limited to
+// the lead: the agents of this machine that could address the worker have
+// the user's rights already, and other workers reach only their own lead.
 func (w *worker) inbox(ctx context.Context, in workerInboxIn) (string, error) {
 	if err := w.setLevel(ctx); err != nil {
 		return "", err

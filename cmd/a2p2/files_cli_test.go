@@ -23,6 +23,7 @@ type daemonForCLI struct {
 	s     *node.Surface
 	rooms *node.Rooms
 	cl    *localapi.Client
+	home  string // set when the daemon has a home of its own (wholeDaemon)
 }
 
 func newDaemonForCLI(t *testing.T) *daemonForCLI {
@@ -104,10 +105,13 @@ func newDaemonForCLISurface(t *testing.T, wrap func(http.Handler) http.Handler, 
 // terminal or not, and returns what it wrote to stdout and stderr.
 func (d *daemonForCLI) run(t *testing.T, atTerminal bool, answers string, name string, args ...string) (string, string, error) {
 	t.Helper()
+	if d.home != "" {
+		t.Setenv("A2P2_HOME", d.home)
+	}
 	oldTerm, oldIn, oldOut, oldErr := terminal, stdin, os.Stdout, os.Stderr
-	t.Cleanup(func() { terminal, stdin, os.Stdout, os.Stderr = oldTerm, oldIn, oldOut, oldErr })
+	t.Cleanup(func() { terminal, stdin, stdinEnded, os.Stdout, os.Stderr = oldTerm, oldIn, false, oldOut, oldErr })
 	terminal = func() bool { return atTerminal }
-	stdin = bufio.NewReader(strings.NewReader(answers))
+	stdin, stdinEnded = bufio.NewReader(strings.NewReader(answers)), false
 	ro, wo, _ := os.Pipe()
 	re, we, _ := os.Pipe()
 	os.Stdout, os.Stderr = wo, we

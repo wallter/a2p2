@@ -1288,3 +1288,8 @@ containers through kills, pauses and network splits (see
 | `invite NAME` on a new machine | One yes turns networking on; the room is made once | `TestInviteTurnsNetworkingOnAndMakesTheRoom` |
 | `invite` with an unknown room id, or on an outbound-only machine | Refused, no room made | `TestInviteToAnUnknownIDMakesNoRoom`, `TestInviteOnAnOutboundOnlyMachineMakesNoRoom` |
 | `confirm` with one request, with two, and with nobody at the terminal | One is asked about at once; otherwise they are listed and nothing is decided | `TestConfirmAsksAtOnceAboutASingleRequest` |
+| Two new computers connect; on the joining one networking and the invite are two questions | One yes does not join; after the admin's yes the room arrives | `TestTwoNewComputersConnect` |
+| A paste that is no invite, with networking off | Refused before anything is asked or opened | `TestJoinRefusesABadInviteBeforeNetworking` |
+| Invite to a new room while the port is taken; eight invites at once | No room; one room | `TestInviteMakesNoRoomWhenThePortIsTaken`, `TestInvitesAtTheSameTimeMakeOneRoom` |
+| A worker started with an empty lead, or with its lead's label | It does not start | `TestAnEmptyLeadIsRefused`, `TestTheLeadIsAnAgentOnThisMachine` |
+| A reply was sent and the page's refresh stalls | The note and the button say that the next message goes to the room | `TestPageScriptDrawsTheSidebarInNode` |

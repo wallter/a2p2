@@ -126,6 +126,14 @@ func TestTheLeadIsAnAgentOnThisMachine(t *testing.T) {
 			t.Errorf("%q was taken as %s", bad, id)
 		}
 	}
+	// Its own label is another agent's mailbox, never the lead's: given,
+	// or made of the harness and the directory.
+	if _, err := sh.leadID(t.Context(), "worker"); err == nil {
+		t.Error("a worker shares its lead's mailbox")
+	}
+	if _, err := newShim(sh.c, "test", "", "/w").leadID(t.Context(), "test-w"); err == nil {
+		t.Error("a worker without a name shares its lead's mailbox")
+	}
 	id, err := sh.leadID(t.Context(), "lead")
 	if err != nil {
 		t.Fatal(err)

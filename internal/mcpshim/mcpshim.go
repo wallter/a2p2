@@ -36,20 +36,20 @@ func Run(ctx context.Context, c *localapi.Client, harness, label, cwd, lead, ver
 	if err := personHarness(harness); err != nil {
 		return err
 	}
-	// Register before serving, not at the first tool call: the agent should
-	// be visible to peers and the page, and its hook able to find its
-	// mailbox, as soon as the harness starts. Best effort; tool calls
-	// register again.
-	_ = c.Call(ctx, "register", localapi.RegisterReq{Harness: harness, Label: label, Cwd: cwd}, nil)
 	s := NewServer(c, harness, label, cwd, version)
 	if lead != "" {
 		sh := newShim(c, harness, label, cwd)
 		id, err := sh.leadID(ctx, lead)
 		if err != nil {
-			return err
+			return err // before it registers: the label may be the lead's
 		}
 		s = newWorkerServer(sh, id, version)
 	}
+	// Register before serving, not at the first tool call: the agent should
+	// be visible to peers and the page, and its hook able to find its
+	// mailbox, as soon as the harness starts. Best effort; tool calls
+	// register again.
+	_ = c.Call(ctx, "register", localapi.RegisterReq{Harness: harness, Label: label, Cwd: cwd}, nil)
 	return s.Run(ctx, &mcp.StdioTransport{})
 }
 

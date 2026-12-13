@@ -44,7 +44,7 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   works for another one on this computer, such as a local model in a sandbox:
   it can send to that agent and read its answers, and nothing else (D105).
 - **The page says who is told by the message being composed.** A line below
-  the message box reads "Everyone in <room> is told.", or, when the "To"
+  the message box reads "Goes to everyone in <room>. ...", or, when the "To"
   select names one agent, "Only <agent> is told. Others in the room can read
   it, but are not told."; while a reply is written it says the reply tells
   the author of the message it answers, because the page sends the reply

@@ -590,20 +590,30 @@ async function markdownScenario(out) {
       // Choosing an agent and then changing the room: the choice does not
       // carry over, and the line names the new room. A room with the same
       // label is preferred, so a test with two alike rooms switches to the
-      // other one. The switch needs the page's own state to keep working;
-      // where the daemon is gone (a test of a listener that changes under
-      // the page) it is skipped and the scenario carries on.
+      // other one. Only with
+      // SWITCH_ROOM: it asks the daemon, and a test of a listener that
+      // changes under the page needs the send below to ask first.
       const roomIds = $("rooms").children.map((li) => li.firstChild.dataset.room);
       const labelOf = (id) => inPage("roomParts(" + JSON.stringify(id) + ")[0]");
       const other = roomIds.find((r) => r !== roomId && labelOf(r) === labelOf(roomId)) || roomIds.find((r) => r !== roomId);
       const clickRoom = (id) => $("rooms").children.map((li) => li.firstChild).find((b) => b.dataset.room === id).dispatch("click");
-      const alive = await inPage("api('/api/state').then(() => true, () => false)");
-      if (alive) {
+      if (process.env.SWITCH_ROOM) {
         clickRoom(other);
         await idle("changing the room");
         out.scenario.roomChange = Object.assign({ room: other }, toState(), { to: sel.value });
         clickRoom(roomId);
         await idle("the room again");
+        // A reply was sent and the refresh after it has not come: the next
+        // message goes to the room, so the note and the button must say so.
+        if (inPage("all().some((m) => m.id)")) {
+          inPage("setReply(all().find((m) => m.id)); globalThis.realRefresh = refresh; refresh = () => new Promise(() => {})");
+          $("text").value = "the answer";
+          $("compose").dispatch("submit");
+          await idle("the reply whose refresh stalls");
+          out.scenario.afterReplyNote = Object.assign({ to: sel.options[0].textContent }, toState());
+          inPage("refresh = globalThis.realRefresh");
+          posts.length = 0;
+        }
         // The recipient is chosen again in the room the scenario runs in.
         sel.value = author;
         sel.dispatch("change");

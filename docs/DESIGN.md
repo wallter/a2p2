@@ -1645,7 +1645,8 @@ end or next to another) is not sent: the person types the reply instead.
 An emoji sequence in a choice is shown and sent as it is.
 
 A line below the message box says who is told by what is being composed:
-"Everyone in <room> is told.", or, when the "To" select names one agent,
+"Goes to everyone in <room>. Agents that read only what names them are told
+if it begins with @everyone.", or, when the "To" select names one agent,
 "Only <agent> is told. Others in the room can read it, but are not told.";
 while a reply is written, "Only <author> is told by the reply. ...", because
 the page sends the reply without addressees and the daemon tells the author
