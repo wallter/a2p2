@@ -13,7 +13,6 @@ package main
 import (
 	"context"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -200,9 +199,7 @@ func addrCheckWith(c *cmd, addrs []string, want func(string) error, out addrChec
 			", which the network's operator can read; a2p2 join can use it under a2p2 net on --outbound-only --link."
 	}
 	if *c.json {
-		b, _ := json.Marshal(out)
-		_, err := fmt.Println(string(b))
-		return out, err
+		return out, writeJSON(os.Stdout, out) // < > & as they are, as every --json
 	}
 	for _, r := range out.Addrs {
 		fmt.Println(addrLine(r))

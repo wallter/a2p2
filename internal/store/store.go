@@ -359,7 +359,7 @@ func (s *Store) migrate() error {
 	if v > 0 && app != appID {
 		return ErrOldDatabase
 	}
-	if v == 0 && app == 0 {
+	if v == 0 && app != appID { // a home made here, whatever was in the file's header before
 		if _, err := s.db.Exec(fmt.Sprintf(`PRAGMA application_id = %d`, appID)); err != nil {
 			return err
 		}

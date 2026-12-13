@@ -95,18 +95,16 @@ func (s *Surface) writers(ctx context.Context, rooms []RoomInfo, x idForms) (map
 	out := map[string][]WriterView{}
 	err := s.m.st.View(ctx, func(rd *store.Reader) error {
 		for _, r := range rooms {
-			member := map[string]bool{}
+			nodes := make([]string, 0, len(r.Members))
 			for _, m := range r.Members {
-				member[m.Node] = true
+				nodes = append(nodes, m.Node)
 			}
-			ws, err := rd.Writers(r.ID, maxWriters)
+			ws, err := rd.Writers(r.ID, nodes, maxWriters)
 			if err != nil {
 				return err
 			}
 			for _, w := range ws {
-				if member[w.Node] {
-					out[r.ID] = append(out[r.ID], WriterView{Agent: x.agent(w.Agent, w.Node), Node: w.Node, Last: w.Last})
-				}
+				out[r.ID] = append(out[r.ID], WriterView{Agent: x.agent(w.Agent, w.Node), Node: w.Node, Last: w.Last})
 			}
 		}
 		return nil

@@ -83,15 +83,36 @@ func (s *Surface) earlierMessages(ctx context.Context, agent, room string) int {
 	}
 	n := 0
 	for _, id := range ids {
-		if es, err := s.History(ctx, "", id, "", MaxEarlier); err == nil {
-			for _, e := range es {
-				if !e.Created.After(first) { // held before the label registered
-					n++
-				}
-			}
-		}
+		n += s.earlierIn(ctx, id, first)
 	}
 	return n
+}
+
+// earlierPages bounds the pages of history earlierIn reads in one room:
+// messages written after the label registered are paged past, and a label
+// is new for NewLabelWindow only, so a few pages hold them.
+const earlierPages = 4
+
+// earlierIn counts, up to MaxEarlier, the messages of room held before
+// first, paging back past those written since, at most earlierPages pages.
+func (s *Surface) earlierIn(ctx context.Context, room string, first time.Time) int {
+	n, before := 0, ""
+	for range earlierPages {
+		es, err := s.History(ctx, "", room, before, MaxEarlier)
+		if err != nil || len(es) == 0 {
+			return n
+		}
+		for _, e := range es {
+			if !e.Created.After(first) { // held before the label registered
+				n++
+			}
+		}
+		if n >= MaxEarlier || len(es) < MaxEarlier {
+			return min(n, MaxEarlier)
+		}
+		before = es[0].ID // oldest first: page back from it
+	}
+	return min(n, MaxEarlier)
 }
 
 // NewHereNote is the sentence for an empty inbox of a new label with

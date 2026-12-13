@@ -314,9 +314,10 @@ func (s *Store) removeOrQueue(ctx context.Context, p string, t trashRow, d fs.Di
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		if t.kind == "part" {
 			// a queued part replaces its live want's reservation in the
-			// usage: charge at least what the want declared
+			// usage: charge at least what the want declared (a lapsed
+			// want reserves nothing)
 			var want int64
-			_ = tx.QueryRow(`SELECT size FROM file_wants WHERE room = ? AND msg = ? AND sha256 = ?`, t.room, t.msg, t.sha).Scan(&want)
+			_ = tx.QueryRow(`SELECT size FROM file_wants WHERE room = ? AND msg = ? AND sha256 = ? AND lapsed_at = 0`, t.room, t.msg, t.sha).Scan(&want)
 			size = max(size, want)
 		}
 		return trash(tx, filepath.ToSlash(rel), t.kind, t.room, t.msg, t.sha, size, "", time.Now())

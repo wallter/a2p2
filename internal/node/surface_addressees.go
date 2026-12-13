@@ -86,7 +86,7 @@ func (s *Surface) addressees(ctx context.Context, room string, to []string) ([]c
 	var out []core.Addressee
 	given := map[string]bool{}
 	// adminNames is read at most once per call, only when a name given after
-	// the @ is not a machine id prefix or a name the room's log records.
+	// the @ is not a machine id prefix.
 	var admins map[string]string
 	adminNames := func() map[string]string {
 		if admins == nil {
@@ -204,8 +204,8 @@ func (s *Surface) agentNamed(ctx context.Context, st members.State, room, label 
 // machineNamed is the one member machine of room whose name is name,
 // matched exactly as room list and status show names. The names are what
 // the room's log records for its members (a grant entry carries the name of
-// the machine it admits), this machine's own name, and — read only when
-// none of those is the name — the preview of a join, which is the only
+// the machine it admits), this machine's own name, and the preview of a
+// join, which is the only
 // place a room joined by invite names its creator in the joiner's log
 // (named(), surface_status.go). Several machines carry the name and the
 // sender must say which; none does and the machines of the room are listed
@@ -221,10 +221,10 @@ func (s *Surface) machineNamed(ctx context.Context, st members.State, room, labe
 		matches(m.Node, m.Name)
 	}
 	matches(s.m.ID, s.name)
-	if len(nodes) == 0 {
-		for n, nm := range adminNames() {
-			matches(n, nm)
-		}
+	// The previews too, always: room list shows their names beside the
+	// log's, so a name both carry is two machines and is refused.
+	for n, nm := range adminNames() {
+		matches(n, nm)
 	}
 	switch len(nodes) {
 	case 1:

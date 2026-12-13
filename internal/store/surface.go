@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -175,12 +176,23 @@ func (rd *Reader) WroteAs(room, label string) ([]string, error) {
 	return out, rows.Err()
 }
 
-// Writers lists, newest first, up to limit agents that wrote a message in
-// room, from the records held here (any text state). It reads headers
-// only, never text.
-func (rd *Reader) Writers(room string, limit int) ([]Writer, error) {
+// Writers lists, newest first, up to limit agents of the machines nodes
+// that wrote a message in room, from the records held here (any text
+// state). The limit applies after the machines are chosen, so writers of
+// machines no longer in nodes cannot fill it. It reads headers only, never
+// text.
+func (rd *Reader) Writers(room string, nodes []string, limit int) ([]Writer, error) {
+	if len(nodes) == 0 {
+		return nil, nil
+	}
+	args := []any{room}
+	for _, n := range nodes {
+		args = append(args, n)
+	}
+	args = append(args, limit)
 	rows, err := rd.tx.Query(`SELECT author, agent, MAX(created) AS last FROM records
-		WHERE room = ? AND kind = 'message' GROUP BY author, agent ORDER BY last DESC, author, agent LIMIT ?`, room, limit)
+		WHERE room = ? AND kind = 'message' AND author IN (?`+strings.Repeat(", ?", len(nodes)-1)+`)
+		GROUP BY author, agent ORDER BY last DESC, author, agent LIMIT ?`, args...)
 	if err != nil {
 		return nil, err
 	}

@@ -147,7 +147,7 @@ func TraceOf(t node.TraceView) TraceResp {
 		out.Handled = append(out.Handled, Handled{Agent: h.Agent, FromThisMachine: h.Here, IDShared: h.IDShared, At: Time(h.At)})
 	}
 	for _, r := range t.To {
-		rc := Recipient{Agent: r.Agent, FromThisMachine: r.Here, IDShared: r.IDShared}
+		rc := Recipient{Agent: r.Agent, Node: r.Node, FromThisMachine: r.Here, IDShared: r.IDShared}
 		if r.Here {
 			known, read := r.Known, r.Read
 			rc.Known, rc.Read = &known, &read

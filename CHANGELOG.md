@@ -100,6 +100,15 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- Found by a bug hunt with tests: `net check --json` escaped `<`, `>`
+  and `&`; `trace` left out each addressee's machine key; a new agent was
+  told too few earlier messages in a busy room; a machine name that a
+  join preview and the room's log both carry was sent to one of them;
+  status could lose a current member's writers after a removed machine
+  wrote much; a lapsed file want still counted against the room's space;
+  a file another program made at the home's path was refused on the
+  second open.
+
 - **"I have seen this" takes the card away.** The record of a setup
   permission stayed on the page after it was pressed while the permission was
   open. It comes back when something new happens under it.
