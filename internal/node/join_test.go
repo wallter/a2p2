@@ -102,7 +102,7 @@ func (n *lnode) invite(room, role string, history bool) string {
 	n.t.Helper()
 	if role == "" {
 		role = RoleMember
-		if info, err := n.r.Info(context.Background(), room); err == nil && len(info.Members) < 3 {
+		if len(n.state(room).Members) < 3 {
 			role = RoleAdmin
 		}
 	}
@@ -808,17 +808,37 @@ func TestJoinWhoseRequestFailsRevalidationIsRevoked(t *testing.T) {
 
 // An invite with no role makes a member, however few machines the room has
 // (D113): an admin is a key that can change the room, and two admins can
-// never remove each other, so being one is asked for with --admin.
+// never remove each other, so being one is asked for with --admin. The
+// joiner is admitted as a member and the creator stays the only admin.
+//
+// Requirements: T9
 func TestAnInviteWithNoRoleMakesAMember(t *testing.T) {
-	a := newLNode(t, "a", lclock())
+	clock := lclock()
+	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
+	jn := newJoinNet()
+	jn.serve(a)
 	room := a.create("team")
 	inv, err := a.r.Invite(context.Background(), room, "", false, []string{addrOf(a)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	tok := mustToken(t, inv.Token)
-	got, err := a.st.GetInvite(context.Background(), secretHash(tok.Secret))
-	if err != nil || got.Role != RoleMember {
+	if got, err := a.st.GetInvite(context.Background(), secretHash(tok.Secret)); err != nil || got.Role != RoleMember {
 		t.Fatalf("the invite's role: %q %v", got.Role, err)
+	}
+	j := b.joiner(jn)
+	if p := b.preview(j, inv.Token); p.Role != RoleMember {
+		t.Fatalf("the preview's role: %q", p.Role)
+	}
+	if o := b.accept(j, inv.Token, 0); o.State != JoinStateAccepted {
+		t.Fatalf("accept: %+v", o)
+	}
+	a.confirm(a.onlyRequest(room).ID)
+	wantOutcome(t, b.resume(j, time.Minute), JoinStateSigned, "")
+	b.pull(room, a)
+	for _, n := range []*lnode{a, b} {
+		st := n.state(room)
+		wantNodes(t, n.name+" members", st.Members, a.id, b.id)
+		wantNodes(t, n.name+" admins", st.Admins, a.id)
 	}
 }

@@ -92,10 +92,8 @@ func roomWith(c *cmd, args []string, invite bool) error {
 		if *member && *admin {
 			return usagef("--member or --admin, not both")
 		}
-		req := localapi.InviteReq{Room: rest[1], History: *history, Make: true}
-		if *member {
-			req.Role = "member"
-		} else if *admin {
+		req := localapi.InviteReq{Room: rest[1], History: *history, Make: true, Role: "member"}
+		if *admin {
 			req.Role = "admin"
 		}
 		if asAgent() {
@@ -184,8 +182,8 @@ var filesModeWords = map[string]string{
 }
 
 // adminNote is said whenever a machine is made an admin (D113): removing an
-// admin takes two admins' votes, so two admins can never remove each
-// other, and a room whose admins are lost keeps its members but cannot
-// change its admins: a new room is the way out.
-const adminNote = "It makes an admin. Removing an admin takes two admins, so with two neither can remove the other; " +
-	"three let two remove a lost or stolen one."
+// admin takes two admins' votes (one, if the admin signed a fork: M12), so
+// two admins cannot remove each other, and a room whose admin keys are lost
+// cannot change its admins: a new room is the way out.
+const adminNote = "It makes an admin. Removing an admin takes two admins (one, if it signed a fork), " +
+	"so with two neither can remove the other; three let two remove a lost or stolen one."

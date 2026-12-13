@@ -182,8 +182,17 @@ func TestUninstallLeavesTheWholeHomeAsItWasBeforeInstall(t *testing.T) {
 			if _, err := Install(name, o); err != nil {
 				t.Fatal(err)
 			}
-			if reflect.DeepEqual(tree(t, o.HomeDir), before) {
+			installed := tree(t, o.HomeDir)
+			if reflect.DeepEqual(installed, before) {
 				t.Fatalf("%s: install changed nothing", name)
+			}
+			// installed twice: the second must change nothing and keep the
+			// first backup, so uninstall still restores the original
+			if _, err := Install(name, o); err != nil {
+				t.Fatal(err)
+			}
+			if again := tree(t, o.HomeDir); !reflect.DeepEqual(again, installed) {
+				t.Fatalf("%s seeded=%v: a second install changed the home", name, seeded)
 			}
 			rep, err := Uninstall(name, o)
 			if err != nil {

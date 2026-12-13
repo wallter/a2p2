@@ -222,11 +222,13 @@ fails after a decision or at start, the room's next batch or pull tries
 again, and the start goes on.
 
 **Admins by request (D113).** An invite makes a member unless it asks
-for an admin (`--admin`): removing an admin takes two admins' votes, so
-two admins can never remove each other, and silence is never a vote
-(T10). A room whose admins are lost or stolen keeps its members, but its
-admins cannot change; the way out is a new room, invited afresh, with
-fingerprints checked another way. Nothing is copied into it: history and
+for an admin (`--admin`): removing an admin takes two admins' votes (one,
+if the admin signed a fork [M12]), so two admins cannot remove each other,
+and silence is never a vote (T10). A room whose only admin's key is lost
+keeps its members, but its admins cannot change. A stolen admin key keeps
+its authority until two other admins remove it: with fewer, its holder can
+still remove members and make admins. Either way, the way out is a new
+room, invited afresh, with fingerprints checked another way. Nothing is copied into it: history and
 files stay in the old room. Three admins let two remove a lost one.
 
 **Three admins.** With `--admin`, the second machine gets one `admin`
