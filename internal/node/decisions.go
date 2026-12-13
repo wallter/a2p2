@@ -142,6 +142,33 @@ func (s *Surface) Questions(ctx context.Context) ([]Entry, error) {
 	return s.marked(ctx, out)
 }
 
+// Answered closes the question id when agent, who has just answered it, is
+// the person: it is read (D109). The page does so itself, with the text it
+// had drawn. With version, the text the person was shown, newer text stays a
+// question. It never fails the committed answer: the question then stays
+// listed.
+func (s *Surface) Answered(ctx context.Context, agent, id, version string) {
+	if label, err := s.label(agent); err != nil || label != HumanLabel {
+		return
+	}
+	if err := s.resolveIDs(ctx, &id); err != nil {
+		return
+	}
+	qs, err := s.Questions(ctx)
+	if err != nil {
+		return
+	}
+	for _, q := range qs {
+		if q.ID != id || version != "" && version != q.Version {
+			continue
+		}
+		if err := s.m.Showed(ctx, q.Room, HumanLabel, []Entry{q}, true); err != nil {
+			return
+		}
+		_, _ = s.m.Seen(ctx, q.Room, HumanLabel, []store.Read{{Key: q.Key, Version: q.Version}})
+	}
+}
+
 // Asks reports whether e asks this machine's person something: it carries
 // choices, or it is not a reply (its Parent is empty). Questions lists
 // both; the page draws the asks as questions and a message that is not an

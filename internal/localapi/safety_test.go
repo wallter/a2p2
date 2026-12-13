@@ -2,6 +2,7 @@ package localapi
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/wallter/a2p2/internal/node"
@@ -82,5 +83,11 @@ func TestAnAgentsRecordNeverCountsAsThePersonsAnswerOrConfirmation(t *testing.T)
 	}
 	if left := call[RequestsResp](t, a.c, "requests", Empty{}); len(left.Requests) != 1 || left.Requests[0].ID != req {
 		t.Fatalf("requests = %+v", left)
+	}
+	// The person's own answer closes it (D109).
+	call[SendResp](t, a.c, "send", SendReq{Agent: human, Text: "yes", ReplyTo: q.ID})
+	open, err = a.s.Questions(ctx)
+	if err != nil || slices.ContainsFunc(open, func(e node.Entry) bool { return e.ID == q.ID }) {
+		t.Fatalf("the person answered and the question is still open: %+v %v", open, err)
 	}
 }

@@ -49,6 +49,9 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			return out, nil
 		}
 		m, err := s.Send(ctx, in)
+		if err == nil && r.ReplyTo != "" {
+			s.Answered(ctx, r.Agent, r.ReplyTo, r.ReplyVersion)
+		}
 		out := SendResp{ID: m.ID, Room: m.Room, RoomLabel: m.Label, Created: Time(m.Created), ToOmitted: m.ToOmitted, OnlyMachine: m.OnlyMachine,
 			Already: m.Already}
 		if err != nil || len(m.To) == 0 {

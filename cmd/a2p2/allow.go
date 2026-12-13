@@ -221,8 +221,9 @@ func allowedInvite(c *cmd, room string) (ok bool, err error) {
 			"It is approved without asking anybody. Send it privately, and give it to a2p2 join on the other computer on standard input.\n",
 			clock(inv.Expires))
 	})
-	if notAllowed(err) {
-		return false, nil
+	var e *localapi.Error
+	if notAllowed(err) || errors.As(err, &e) && e.Code == node.ErrorNotFound {
+		return false, nil // a room not here yet has no permission, and the plain invite makes it
 	}
 	return true, err
 }

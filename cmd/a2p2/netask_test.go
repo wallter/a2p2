@@ -116,6 +116,20 @@ func TestInviteTurnsNetworkingOnAndMakesTheRoom(t *testing.T) {
 	d.hasRoom(t, "design")
 }
 
+// An agent's shell makes the room too, once networking is on (D109: the
+// permission it looks for first knows no such room).
+func TestInviteFromAnAgentsShellMakesTheRoom(t *testing.T) {
+	d := wholeDaemon(t)
+	if _, _, err := d.run(t, true, "yes\n", "net", "on", "127.0.0.1:0"); err != nil {
+		t.Fatal(err)
+	}
+	inShell(t, map[string]string{"AI_AGENT": "opencode"})
+	out, serr, err := d.run(t, false, "", "invite", "design")
+	if err != nil || !strings.HasPrefix(out, "a2p2:") || !strings.Contains(serr, "it was made") {
+		t.Fatalf("out %q, stderr %q, err %v", out, serr, err)
+	}
+}
+
 // Networking is a person's decision: without the yes, or without a person,
 // invite and join change nothing and leave no room behind.
 func TestInviteAndJoinNeedThePersonForNetworking(t *testing.T) {

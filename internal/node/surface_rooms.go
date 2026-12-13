@@ -202,6 +202,10 @@ func (s *Surface) inviteAddrs() ([]string, error) {
 	if len(addrs) == 0 && s.dialsOnly() {
 		return nil, codedErr(ErrorNetworkingOff, InviteOutboundText)
 	}
+	if len(addrs) == 0 && s.net.State == NetworkOn {
+		return nil, codedErr(ErrorNetworkingOff, "networking is on, but this machine knows no address of its own that another machine could reach "+
+			"(is it connected to a network?); a person can name one at a terminal: a2p2 net on HOST:PORT")
+	}
 	if len(addrs) == 0 {
 		return nil, codedErr(ErrorNetworkingOff, "networking is %s here, so no machine could reach this one to join; "+
 			"a person can turn the listener on at a terminal: a2p2 net on", s.net.State)

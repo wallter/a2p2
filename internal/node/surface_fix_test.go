@@ -128,6 +128,13 @@ func TestNetworkingOffDialsNothingAndOutboundDials(t *testing.T) {
 	if _, err := j.s.Invite(ctx, "mine", "member", false); !isUser(err) || !strings.Contains(err.Error(), "networking is off") {
 		t.Fatalf("invite with networking off: %v", err)
 	}
+	alone := newSurfKey(t, 3, Network{State: NetworkOn, Listen: "0.0.0.0:7423"}, nil, nil)
+	if _, err := alone.s.CreateRoom(ctx, "mine"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := alone.s.Invite(ctx, "mine", "member", false); !isUser(err) || !strings.Contains(err.Error(), "knows no address of its own") {
+		t.Fatalf("invite without an address: %v", err)
+	}
 	if off.n() != 0 {
 		t.Fatalf("networking off dialled: %v", off.calls)
 	}

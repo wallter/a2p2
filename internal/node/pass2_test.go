@@ -75,6 +75,40 @@ func TestAlertsDoNotListAReplyToThePersonAsAQuestion(t *testing.T) {
 	}
 }
 
+// The person's answer closes the question (D109). An answer to the text before a replacement leaves the new text a
+// question, and an agent's reply closes nothing for the person.
+func TestThePersonsAnswerClosesTheQuestion(t *testing.T) {
+	ctx := context.Background()
+	e := newSurf(t)
+	alice, human := e.agent("alice"), e.s.HumanID()
+	open := func() []Entry {
+		t.Helper()
+		qs, err := e.s.Questions(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return qs
+	}
+	ask := func() string {
+		return e.send(SendInput{Agent: alice, Text: "Which?", Choices: []string{"a", "b"}, To: []string{human}}).ID
+	}
+	q, other := ask(), ask()
+	e.s.Answered(ctx, alice, q, "")
+	if qs := open(); len(qs) != 2 {
+		t.Fatalf("before the answer: %+v", qs)
+	}
+	e.s.Answered(ctx, human, q[:12], "")
+	if qs := open(); len(qs) != 1 || qs[0].ID != other {
+		t.Fatalf("after the answer: %+v", qs)
+	}
+	shown := open()[0].Version
+	e.send(SendInput{Agent: alice, Replaces: other, Text: "Which one now?"})
+	e.s.Answered(ctx, human, other, shown)
+	if qs := open(); len(qs) != 1 || qs[0].Text != "Which one now?" {
+		t.Fatalf("an answer to the older text: %+v", qs)
+	}
+}
+
 // A question the person had read, then replaced by its author, is a
 // question again: its replacement is listed with the new text.
 func TestAReplacementOfAQuestionIsAQuestion(t *testing.T) {
