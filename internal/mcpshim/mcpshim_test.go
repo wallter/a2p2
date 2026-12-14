@@ -739,3 +739,48 @@ func TestPeersShowsEachLocalAgentsLastActive(t *testing.T) {
 		}
 	}
 }
+
+// D117: peers marks a local agent listening while an inbox wait is open for it.
+func TestPeersMarksALocalAgentListeningWhileItsInboxWaitIsOpen(t *testing.T) {
+	c := startDaemon(t)
+	a := connect(t, c, "alice")
+	ok(t, a, "peers", nil) // registers the session
+	var st localapi.Status
+	if err := c.Call(context.Background(), "status", nil, &st); err != nil {
+		t.Fatal(err)
+	}
+	id := ""
+	for _, x := range st.Agents {
+		if x.Label != "human" {
+			id = x.ID
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if err := c.Call(ctx, "inbox", localapi.InboxReq{Agent: id, WaitMS: 60000}, nil); ctx.Err() == nil {
+			t.Error(id, err)
+		}
+	}()
+	defer func() { cancel(); <-done }()
+	var p struct {
+		LocalAgents []struct {
+			Agent     string `json:"agent"`
+			Listening bool   `json:"listening"`
+		} `json:"local_agents"`
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if err := json.Unmarshal([]byte(ok(t, a, "peers", nil)), &p); err != nil {
+			t.Fatal(err)
+		}
+		if len(p.LocalAgents) > 0 && p.LocalAgents[0].Listening {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("never listening: %+v", p)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}

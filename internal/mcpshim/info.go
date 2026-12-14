@@ -324,6 +324,8 @@ func (sh *shim) peers(ctx context.Context, _ none) (string, error) {
 		// none was recorded. A label that registered but is not active
 		// may be dead (D77).
 		LastActive string `json:"last_active,omitempty"`
+		// Listening: an inbox wait is open for it now (D117).
+		Listening bool `json:"listening,omitempty"`
 	}
 	local := []agent{}
 	for _, a := range agents {
@@ -331,7 +333,7 @@ func (sh *shim) peers(ctx context.Context, _ none) (string, error) {
 		if !a.LastActive.IsZero() {
 			active = a.LastActive.UTC().Format(time.RFC3339)
 		}
-		local = append(local, agent{localID(a.ID, st), clip(a.Harness, 64), active})
+		local = append(local, agent{localID(a.ID, st), clip(a.Harness, 64), active, a.Listening})
 	}
 	type peer struct {
 		Machine  string `json:"machine"`

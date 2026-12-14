@@ -308,7 +308,44 @@ func (b *AgentBoard) prune(now time.Time) {
 // AgentStatuses lists the entries by label, with the stale rule applied;
 // Last is left out unless previews.
 func (s *Surface) AgentStatuses(previews bool) []AgentStatusView {
-	return s.board.list(s.m.now(), previews)
+	out := s.board.list(s.m.now(), previews)
+	// An agent with an open inbox wait that never sent a report is still
+	// listening: it shows, state unknown (D117).
+	have := map[string]bool{}
+	for _, v := range out {
+		have[v.Agent] = true
+	}
+	var extra []AgentStatusView
+	for _, label := range s.board.listeners() {
+		if have[label] {
+			continue
+		}
+		harness := ""
+		if as, err := s.m.st.Agents(context.Background()); err == nil {
+			for _, a := range as {
+				if a.Label == label {
+					harness = a.Harness
+				}
+			}
+		}
+		extra = append(extra, AgentStatusView{Agent: label, Harness: harness, State: StateUnknown, SeenAt: s.m.now().UnixMilli(), Listening: true})
+	}
+	if len(extra) > 0 {
+		out = append(out, extra...)
+		sort.Slice(out, func(i, j int) bool { return out[i].Agent < out[j].Agent })
+	}
+	return out
+}
+
+// listeners are the labels with an inbox wait open.
+func (b *AgentBoard) listeners() []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := make([]string, 0, len(b.listen))
+	for l := range b.listen {
+		out = append(out, l)
+	}
+	return out
 }
 
 func (b *AgentBoard) list(now time.Time, previews bool) []AgentStatusView {

@@ -118,6 +118,9 @@ func status(c *cmd) error {
 					when = "seen " + seen + ", active " + active
 				}
 			}
+			if a.Listening {
+				when += ", listening"
+			}
 			fmt.Printf("  %-32s %-8s %s\n", a.ID, a.Harness, when)
 		}
 		if omitted := len(st.Agents) - len(agents); omitted > 0 {
