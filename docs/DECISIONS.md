@@ -2307,8 +2307,11 @@ like mail. Each pattern needs `--after LAST_ID` and the exit codes right.
   phases, so a lost or late answer never swallows mail: `inbox_mark`
   advances nothing and returns `mark`, an opaque token for what the look
   would add (kept server-side, at most 256, bound to the label); after it has
-  printed, the CLI calls `inbox_mark_commit {agent, mark}`, which makes that
-  the set. The commit is best effort: once more on a transport error within
+  printed, the CLI calls `inbox_mark_commit {agent, mark}`, once its output is
+  completely written (a failed write commits nothing and exits non-zero),
+  which makes that the set if no other commit of the key came since (the
+  token stores the generation it was prepared against). Overlapping waits for
+  one key may both report a message. The commit is best effort: once more on a transport error within
   2 s, never a non-zero exit; if it is lost, the same mail is reported once
   more. A look that stopped at a stream still fetching forgets nothing it reported. The principle: a wait
   never misses mail, and a rare repeat is acceptable. The set holds at most
