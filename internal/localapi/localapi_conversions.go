@@ -193,7 +193,7 @@ func StatusOf(st node.StatusView, listen []string, info Info) Status {
 			out.Rooms[i].Members[k].IDShared = st.Shared[out.Rooms[i].Members[k].Node]
 		}
 		for _, w := range st.Writers[out.Rooms[i].ID] {
-			out.Rooms[i].Agents = append(out.Rooms[i].Agents, Writer{Agent: w.Agent, LastSeen: Time(w.Last)})
+			out.Rooms[i].Agents = append(out.Rooms[i].Agents, Writer{Agent: w.Agent, LastSeen: Time(w.Last), Listening: w.Listening})
 		}
 		if f, ok := st.RoomFiles[out.Rooms[i].ID]; ok {
 			rf := RoomFilesOf(f)

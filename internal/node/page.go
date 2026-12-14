@@ -59,6 +59,24 @@ type InboxOpts struct {
 	// as long as that fits MaxInboxBytes: no entry holds the queue, and
 	// only such a result exceeds the ceiling.
 	Ceiling int
+	// After, when not "": only messages after this message, in the order
+	// inbox lists in, count and are shown (D117). From and First: only
+	// messages whose author (a label or label@machine) or first word (a
+	// trailing colon optional, case-sensitive) is one of these; the two
+	// combine as AND, the values of one as OR. A message a filter rejects
+	// stays unread and never ends a wait.
+	After       string
+	From, First []string
+	// Thread, when not "": a message of a thread to watch. A wait then also
+	// ends when the thread holds a message the agent did not write and had
+	// not been shown at the start (or, with After, one after it), and
+	// InboxView.ThreadNew says so. The entries returned are only counted:
+	// they keep no receipt.
+	Thread string
+	// ThreadAfter, with Thread and no After: "new" is measured from this
+	// message of the thread, which a caller that asks again keeps from the
+	// first answer (InboxView.ThreadHead); empty: the thread's newest now.
+	ThreadAfter string
 }
 
 // ceiling is the most a read of o holds: Ceiling, or MaxInboxBytes.
@@ -237,6 +255,8 @@ func (o InboxOpts) check() error {
 	switch {
 	case o.Ceiling != 0 && (o.Ceiling < MinInboxBytes || o.Ceiling > MaxInboxBytes):
 		return userErr("ceiling is %d to %d, or 0", MinInboxBytes, MaxInboxBytes)
+	case o.checkFilters() != nil:
+		return o.checkFilters()
 	case o.MaxBytes == 0:
 		return nil
 	case o.MaxBytes < MinInboxBytes || o.MaxBytes > MaxInboxBytes:

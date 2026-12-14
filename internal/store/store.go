@@ -472,6 +472,9 @@ type Agent struct {
 	// LastActive is when a call last named this agent (D77): a tool or a
 	// CLI call made as it. Zero when none was recorded.
 	LastActive time.Time `json:"last_active"`
+	// Listening: an inbox wait is open for the agent now. Never stored:
+	// the daemon sets it when it serves the list (D117).
+	Listening bool `json:"listening,omitempty"`
 }
 
 // ActiveEvery is how stale an agent's last-active time may be before a

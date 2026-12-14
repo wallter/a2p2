@@ -173,6 +173,12 @@ type InboxView struct {
 	// LevelsSet (InboxOpts.Level): the rooms whose level the read set,
 	// with that level.
 	LevelsSet []RoomLevel
+	// ThreadNew (InboxOpts.Thread): the watched thread holds a message that
+	// is new to the watch.
+	ThreadNew bool
+	// ThreadHead (InboxOpts.Thread): the newest message of the thread at
+	// the last look.
+	ThreadHead string
 	// levels is the agent's reading level in each room the look read
 	// (what wakes a waiting Inbox: touchWrite).
 	levels map[string]string

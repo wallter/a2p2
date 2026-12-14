@@ -174,6 +174,19 @@ type (
 		// one whose fields besides its text pass it comes alone with no
 		// text.
 		Ceiling int `json:"ceiling,omitempty"`
+		// After, From and First (D117): only messages after this message,
+		// from these authors (label or label@machine), or whose first word
+		// is one of these, count and are shown; a message they reject stays
+		// unread and never ends a wait. Thread: a message of a thread to
+		// watch; a wait also ends on a new message there (thread_new), and
+		// the entries returned are only counted: no receipt is kept.
+		After  string   `json:"after,omitempty"`
+		From   []string `json:"from,omitempty"`
+		First  []string `json:"first,omitempty"`
+		Thread string   `json:"thread,omitempty"`
+		// ThreadAfter: with thread and no after, "new" is measured from
+		// this message, the thread_head of an earlier answer.
+		ThreadAfter string `json:"thread_after,omitempty"`
 	}
 	Entry struct {
 		Key       string `json:"key"`
@@ -247,8 +260,10 @@ type (
 		// left out; they stay unread with no receipt, and the next call
 		// offers them. Levels: the rooms whose level the call set
 		// (InboxReq.Level).
-		More   int         `json:"more,omitempty"`
-		Levels []RoomLevel `json:"levels,omitempty"`
+		More       int         `json:"more,omitempty"`
+		ThreadNew  bool        `json:"thread_new,omitempty"`  // InboxReq.Thread holds a new message
+		ThreadHead string      `json:"thread_head,omitempty"` // with InboxReq.Thread: its newest message
+		Levels     []RoomLevel `json:"levels,omitempty"`
 		// Earlier: with no entries, a label registered a few minutes ago
 		// and the room holding earlier messages: how many (at most
 		// node.MaxEarlier a room), which the agent never receives
@@ -451,6 +466,8 @@ type (
 	Writer struct {
 		Agent    string `json:"agent"`
 		LastSeen string `json:"last_seen"`
+		// Listening: an agent of this machine with an inbox wait open (D117).
+		Listening bool `json:"listening,omitempty"`
 	}
 	RoomsResp struct {
 		Rooms []Room `json:"rooms"`

@@ -89,6 +89,9 @@ type WriterView struct {
 	Agent string // agent id, label@short node
 	Node  string
 	Last  time.Time
+	// Listening: the writer is an agent of this machine with an inbox wait
+	// open now (D117).
+	Listening bool
 }
 
 // maxWriters bounds the writers listed per room.
@@ -107,7 +110,8 @@ func (s *Surface) writers(ctx context.Context, rooms []RoomInfo, x idForms) (map
 				return err
 			}
 			for _, w := range ws {
-				out[r.ID] = append(out[r.ID], WriterView{Agent: x.agent(w.Agent, w.Node), Node: w.Node, Last: w.Last})
+				out[r.ID] = append(out[r.ID], WriterView{Agent: x.agent(w.Agent, w.Node), Node: w.Node, Last: w.Last,
+					Listening: w.Node == s.m.ID && s.board.Listening(w.Agent)})
 			}
 		}
 		return nil
@@ -130,6 +134,9 @@ func (s *Surface) Status(ctx context.Context) (StatusView, error) {
 	agents, err := s.Agents(ctx)
 	if err != nil {
 		return StatusView{}, err
+	}
+	for i := range agents {
+		agents[i].Listening = s.board.Listening(agents[i].Label)
 	}
 	peers, err := s.peers(ctx, rooms)
 	if err != nil {

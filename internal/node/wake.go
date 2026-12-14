@@ -52,6 +52,8 @@ type inboxWaiter struct {
 	// levels is the agent's reading level in each room as the look read
 	// it; a room without one is not known yet, and any record wakes.
 	levels map[string]string
+	// thread: the call watches a thread, so any write in the room wakes it.
+	thread bool
 	closed bool
 }
 
@@ -131,7 +133,7 @@ func (w *roomWakes) touchWrite(room, self string, f core.RecordFields) {
 	w.bump(room)
 	w.wakeInbox(room, func(x *inboxWaiter) bool {
 		l, known := x.levels[room]
-		return mayShow(self, f, x.agent, l, known)
+		return x.thread || mayShow(self, f, x.agent, l, known)
 	})
 }
 
@@ -199,6 +201,14 @@ func (w *roomWakes) waitInbox(agent, room string) *inboxWaiter {
 	}
 	w.inbox[key][x] = true
 	return x
+}
+
+// watchThread makes x woken by every write in its rooms (a thread is read
+// whole, whoever a message in it is addressed to).
+func (w *roomWakes) watchThread(x *inboxWaiter) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	x.thread = true
 }
 
 // setLevels gives x the agent's level in each room its look read. A level

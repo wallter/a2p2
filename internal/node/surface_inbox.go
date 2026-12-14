@@ -30,7 +30,7 @@ import (
 // rooms hold them (F4, D109).
 func (s *Surface) Inbox(ctx context.Context, agent, room string, o InboxOpts) (InboxView, error) {
 	v, err := s.inboxRead(ctx, agent, room, o)
-	if err == nil && len(v.Entries) == 0 && v.More == 0 && o.Level == "" {
+	if err == nil && len(v.Entries) == 0 && v.More == 0 && o.Level == "" && o.After == "" && len(o.From) == 0 && len(o.First) == 0 && o.Thread == "" {
 		v.Earlier, v.EarlierRooms = s.earlierMessages(ctx, agent, room)
 	}
 	return v, err
@@ -164,6 +164,19 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 	if err := o.check(); err != nil {
 		return InboxView{}, err
 	}
+	f, err := s.filter(ctx, o)
+	if err != nil {
+		return InboxView{}, err
+	}
+	watch, err := s.watchThread(ctx, agent, o, f)
+	if err != nil {
+		return InboxView{}, err
+	}
+	if wait > 0 {
+		// An open wait is what "listening" means (D117); every way out
+		// of this call, a cancelled one included, ends it.
+		defer s.board.Listen(label)()
+	}
 	var set []RoomLevel
 	if o.Level != "" {
 		if err := checkSetLevel(label, o.Level); err != nil {
@@ -178,6 +191,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		// The look as it will be at the level, so that a page that does
 		// not fit is refused before anything is written.
 		v, err := s.inbox(ctx, label, room, o.Level)
+		v.Entries = f.narrow(v.Entries)
 		if err == nil {
 			v.LevelsSet = set
 			v, err = s.pageOf(ctx, o, v, limit, false)
@@ -198,15 +212,28 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 	for {
 		// Registered before the look, so that a change committed after it
 		// wakes this call (roomWakes.waitInbox).
-		x := s.m.wakes.waitInbox(label, room)
+		wroom := room
+		if watch != nil {
+			wroom = "" // the thread may be in another room
+		}
+		x := s.m.wakes.waitInbox(label, wroom)
+		if watch != nil {
+			s.m.wakes.watchThread(x)
+		}
 		v, err := s.inbox(ctx, label, room, "")
 		v.LevelsSet = set
-		if err != nil || len(v.Entries) > 0 || wait == 0 {
+		v.Entries = f.narrow(v.Entries)
+		if err == nil && watch != nil {
+			v.ThreadNew, v.ThreadHead, err = s.threadMoved(ctx, agent, label, watch)
+		}
+		if err != nil || len(v.Entries) > 0 || v.ThreadNew || wait == 0 {
 			s.m.wakes.doneInbox(x)
+			tn, head := v.ThreadNew, v.ThreadHead
 			if err == nil {
 				v, err = s.pageOf(ctx, o, v, limit, set != nil)
+				v.ThreadNew, v.ThreadHead = tn, head
 			}
-			if err == nil {
+			if err == nil && watch == nil {
 				err = s.showed(ctx, label, withoutRequests(v.Entries), true)
 			}
 			return v, err

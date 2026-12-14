@@ -265,8 +265,9 @@ func (sh *shim) peers(ctx context.Context, _ none) (string, error) {
 	}
 	names, shown := machineNames(st), shownLabels(st)
 	type writer struct {
-		Agent    string `json:"agent"`
-		LastSeen string `json:"last_seen"`
+		Agent     string `json:"agent"`
+		LastSeen  string `json:"last_seen"`
+		Listening bool   `json:"listening,omitempty"`
 	}
 	type room struct {
 		roomRef
@@ -302,7 +303,7 @@ func (sh *shim) peers(ctx context.Context, _ none) (string, error) {
 				if len(x.Agents) >= maxLocalAgents {
 					continue
 				}
-				x.Agents = append(x.Agents, writer{line(w.Agent, 0), w.LastSeen})
+				x.Agents = append(x.Agents, writer{line(w.Agent, 0), w.LastSeen, w.Listening})
 			}
 			x.AgentsOmitted = len(r.Agents) - len(x.Agents)
 		} else {
@@ -310,7 +311,7 @@ func (sh *shim) peers(ctx context.Context, _ none) (string, error) {
 				if i >= maxListed {
 					break
 				}
-				x.Agents = append(x.Agents, writer{line(w.Agent, 0), w.LastSeen}) // never cut: an id may be a full key
+				x.Agents = append(x.Agents, writer{line(w.Agent, 0), w.LastSeen, w.Listening}) // never cut: an id may be a full key
 			}
 		}
 		rooms = append(rooms, x)

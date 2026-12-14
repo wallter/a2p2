@@ -85,6 +85,8 @@ type AgentStatusView struct {
 	Usage   *UsageView   `json:"usage"`
 	Last    *LastView    `json:"last,omitempty"`
 	SeenAt  int64        `json:"seen_at"`
+	// Listening: an inbox wait is open for the agent now (D117).
+	Listening bool `json:"listening"`
 }
 
 // ContextView is the window's use; the page computes the percentage.
@@ -130,6 +132,8 @@ type AgentBoard struct {
 	mu    sync.Mutex
 	stale time.Duration
 	by    map[string]*agentStatusEntry
+	// listen counts the inbox waits open per agent label (D117).
+	listen map[string]int
 }
 
 // NewAgentBoard makes an empty board; stale <= 0 is DefaultStatusStale.
@@ -137,7 +141,7 @@ func NewAgentBoard(stale time.Duration) *AgentBoard {
 	if stale <= 0 {
 		stale = DefaultStatusStale
 	}
-	return &AgentBoard{stale: stale, by: map[string]*agentStatusEntry{}}
+	return &AgentBoard{stale: stale, by: map[string]*agentStatusEntry{}, listen: map[string]int{}}
 }
 
 func validState(s string) bool {
@@ -317,6 +321,7 @@ func (b *AgentBoard) list(now time.Time, previews bool) []AgentStatusView {
 		if v.State == StateWorking && v.StateAt != nil && now.Sub(time.UnixMilli(*v.StateAt)) >= b.stale {
 			v.State = StateUnknown
 		}
+		v.Listening = b.listen[v.Agent] > 0
 		if !previews {
 			v.Last = nil
 		}
@@ -325,3 +330,35 @@ func (b *AgentBoard) list(now time.Time, previews bool) []AgentStatusView {
 	sort.Slice(out, func(i, j int) bool { return out[i].Agent < out[j].Agent })
 	return out
 }
+
+// Listen counts one open inbox wait of label and returns the call that
+// ends it; calling it again does nothing. It must run on every way out of
+// the wait.
+func (b *AgentBoard) Listen(label string) (done func()) {
+	b.mu.Lock()
+	b.listen[label]++
+	b.mu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			b.mu.Lock()
+			defer b.mu.Unlock()
+			if b.listen[label] <= 1 {
+				delete(b.listen, label)
+			} else {
+				b.listen[label]--
+			}
+		})
+	}
+}
+
+// Listening reports whether an inbox wait is open for label.
+func (b *AgentBoard) Listening(label string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.listen[label] > 0
+}
+
+// Listening is whether an inbox wait is open for the agent label on this
+// machine (D117).
+func (s *Surface) Listening(label string) bool { return s.board.Listening(label) }
