@@ -30,7 +30,7 @@ import (
 // rooms hold them (F4, D109).
 func (s *Surface) Inbox(ctx context.Context, agent, room string, o InboxOpts) (InboxView, error) {
 	v, err := s.inboxRead(ctx, agent, room, o)
-	if err == nil && len(v.Entries) == 0 && v.More == 0 && o.Level == "" && o.After == "" && len(o.From) == 0 && len(o.First) == 0 && o.Thread == "" {
+	if err == nil && len(v.Entries) == 0 && v.More == 0 && o.Level == "" && o.After == "" && !o.Mark && len(o.From) == 0 && len(o.First) == 0 && o.Thread == "" {
 		v.Earlier, v.EarlierRooms = s.earlierMessages(ctx, agent, room)
 	}
 	return v, err
@@ -168,6 +168,11 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 	if err != nil {
 		return InboxView{}, err
 	}
+	mk := ""
+	if o.Mark {
+		mk = reportedKey(label, room, o)
+		f = s.withReported(f, mk)
+	}
 	watch, err := s.watchThread(ctx, agent, label, o, f)
 	if err != nil {
 		return InboxView{}, err
@@ -252,6 +257,9 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		}
 		if err != nil || ends || v.ThreadNew || wait == 0 {
 			s.m.wakes.doneInbox(x)
+			if err == nil && mk != "" {
+				s.report(mk, &v)
+			}
 			if err == nil {
 				v, err = s.pageOf(ctx, o, v, limit, set != nil)
 			}

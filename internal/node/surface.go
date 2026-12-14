@@ -106,6 +106,9 @@ type Surface struct {
 	notAdv  []string
 	// board is what each local agent is doing, in memory only (D116).
 	board *AgentBoard
+	// reported is, per label and filters, the newest message a wait
+	// (InboxOpts.Mark) reported; in memory only (D118).
+	reported reportedMarks
 	// waiting, if set (tests), is called each time Inbox starts to wait:
 	// a readiness barrier.
 	waiting func()

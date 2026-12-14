@@ -192,6 +192,10 @@ type (
 		// when it is after this message, or any does ("none"): the
 		// other_head of the first answer.
 		OtherAfter string `json:"other_after,omitempty"`
+		// WaitMark (D118, a2p2 wait): count only messages after the newest
+		// one an earlier wait reported; the answer that carries entries
+		// moves that mark and names the newest (newest). Marks nothing seen.
+		WaitMark bool `json:"wait_mark,omitempty"`
 	}
 	Entry struct {
 		Key       string `json:"key"`
@@ -273,6 +277,7 @@ type (
 		// ThreadEntries: with InboxReq.Thread, the thread view as of this
 		// answer; thread_new is settled by it.
 		ThreadEntries []Entry     `json:"thread_entries,omitempty"`
+		Newest        *Entry      `json:"newest,omitempty"` // with WaitMark: the newest message counted
 		Levels        []RoomLevel `json:"levels,omitempty"`
 		// Earlier: with no entries, a label registered a few minutes ago
 		// and the room holding earlier messages: how many (at most
@@ -816,7 +821,7 @@ type (
 // Filtered reports whether r asks for anything of D117: after, from, first
 // or a thread watch. Such a request goes to the inbox_wait route.
 func (r InboxReq) Filtered() bool {
-	return r.After != "" || len(r.From) > 0 || len(r.First) > 0 || r.Thread != "" || r.ThreadAfter != "" || r.OtherAfter != ""
+	return r.After != "" || len(r.From) > 0 || len(r.First) > 0 || r.Thread != "" || r.ThreadAfter != "" || r.OtherAfter != "" || r.WaitMark
 }
 
 // InboxRoute is the call that carries r: inbox_wait for a filtered one.

@@ -186,6 +186,9 @@ type InboxView struct {
 	OtherHead string
 	// ThreadEntries (InboxOpts.Thread): the thread view as of the answer.
 	ThreadEntries []Entry
+	// Newest (InboxOpts.Mark): the newest of the entries counted, even when
+	// the page leaves it out.
+	Newest *Entry
 	// levels is the agent's reading level in each room the look read
 	// (what wakes a waiting Inbox: touchWrite).
 	levels map[string]string

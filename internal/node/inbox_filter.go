@@ -40,18 +40,22 @@ type inboxFilter struct {
 	after *Entry // only the fields entryBefore compares
 	from  []fromSel
 	first []string
+	only  bool // messages only, with no other filter (InboxOpts.Mark)
 }
 
 // fromSel is one --from name: a label, and with label@machine the machine's full id.
 type fromSel struct{ label, node string }
 
 // active: some filter is given, so only messages count and are listed.
-func (f inboxFilter) active() bool { return f.after != nil || len(f.from) > 0 || len(f.first) > 0 }
+func (f inboxFilter) active() bool { return f.only || f.after != nil || len(f.from) > 0 || len(f.first) > 0 }
 
 // checkFilters refuses filters out of bounds, and a level set with a thread watch.
 func (o InboxOpts) checkFilters() error {
 	if o.Level != "" && (o.Thread != "" || o.ThreadAfter != "" || o.OtherAfter != "") {
 		return userErr("level sets a level and reads: leave out thread")
+	}
+	if o.Mark && (o.Level != "" || o.Thread != "" || o.ThreadAfter != "" || o.OtherAfter != "") {
+		return userErr("wait_mark takes no level and no thread")
 	}
 	for name, vs := range map[string][]string{"from": o.From, "first": o.First} {
 		if len(vs) > MaxInboxFilters {
