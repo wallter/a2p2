@@ -131,6 +131,7 @@ archive.
 | D115 | `whoami` takes an optional `name` for unpinned sessions, and tool definitions are tightened | 2026-12-13 | current | [here](#d115) |
 | D116 | The daemon keeps what each local agent is doing, in memory only | 2026-12-13 | current | [here](#d116) |
 | D117 | `inbox` can wait for what matters: `--after`, `--from`, `--first`, a thread wait, exit status 3 and a `listening` flag | 2026-12-13 | current | [here](#d117) |
+| D118 | `a2p2 wait`: waiting for mail is one command that survives daemon restarts and never reports the same mail twice | 2026-12-13 | current | [here](#d118) |
 
 Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
 
@@ -2241,7 +2242,7 @@ call; the MCP tools, the wire and the schema do not change.
   changes nothing. A candidate whose text has not arrived does not end
   the wait: the thread view is loaded and the wait goes on until it shows
   it. The CLI keeps a successful answer even when the deadline has passed.
-- **Exit status 3** (1 is a failure, 2 a usage or refused request): only
+- **Exit status 3** (1 is a failure, 2 a usage error, a refused request, or a daemon that stopped or could not be reached during the wait; D118 retries the last): only
   when `--wait` was given and ran out with nothing that matched. Output is
   printed as before. Without `--wait`, finding nothing still exits 0.
 - **Listening.** The daemon counts, in memory, the inbox waits open for
@@ -2262,3 +2263,59 @@ one does.
 
 **Revisit if** leads also need these filters from MCP, or listening must
 show on other machines.
+
+<a id="d118"></a>
+## D118. `a2p2 wait`: one command to wait for mail (2026-12-13)
+
+**Problem.** An audit of how agents wait for messages found four
+hand-rolled patterns (Claude's `inbox --peek --wait ... | head`, agy's
+`inbox >/dev/null`, Codex's systemd watcher loop, a 5 s poller on another
+machine) and four traps in them. A blind `a2p2 inbox` after reading with
+the MCP tool marks mail seen that was never shown, so a message is lost.
+A peek wait started with unread mail ends at once, every time, so a loop
+that forgets to confirm spins. Exit status 2 meant "the daemon stopped
+while waiting", which a watcher treated as a crash and so died on every
+daemon upgrade. And a pipe through `head` hides exit 3, so a timeout looks
+like mail. Each pattern needs `--after LAST_ID` and the exit codes right.
+
+**Decision.** A new command, `a2p2 wait --as LABEL [--wait SECONDS]
+[--room R] [--from LABEL]... [--first WORD]...`.
+
+- It ends with exit 0 when LABEL has unread messages that pass the filters
+  and are newer than the newest message an earlier `a2p2 wait` for LABEL
+  (same room and filters) reported. The daemon keeps that "reported" mark
+  in memory only: after a daemon restart the first wait may report old
+  unread mail once. It marks nothing seen, as `--peek` does, so the agent
+  reads with its inbox tool and confirms there.
+- It prints one line: the count, the newest message (id, author, first 60
+  characters, escaped as `inbox` escapes), and how to read. `--json`:
+  `{"unread": n, "newest": {"id", "from", "first_line"}}`.
+- Default `--wait` is 43200 s, at most 604800, the bound of `inbox --wait`.
+  Exit 3 with one line when the time runs out.
+- If the daemon stops or restarts during the wait, the CLI reconnects with a
+  short backoff and keeps waiting until the deadline. Exit 2 only for a
+  usage error, or when the daemon could not be reached for the whole
+  remaining time. `inbox --peek --wait` gets the same reconnect, from the
+  same code.
+- It counts as listening (D117) while it waits.
+- The daemon does the work in the D117 machinery: `inbox_wait` takes
+  `wait_mark` and answers `newest`. Feature `wait_mark` in `status.features`;
+  a CLI that finds it missing, or a 404 from `inbox_wait`, refuses with "the
+  daemon is older: restart it".
+
+**Replaces.** The four patterns above. The docs (README "Waiting for
+messages", the whoami hint, the skill, HARNESSES) say one rule: after
+reading, run `a2p2 wait --as LABEL` in the background; exit 0, read; exit 3,
+run it again.
+
+**Rejected.** A `--confirm-token` to confirm from the wait: the wait never
+reads, so it cannot confirm what it did not show. A stored mark: it is about
+seconds and a restart costs one repeated report. Making a plain `inbox`
+refuse without a terminal: it would break scripts that read on purpose.
+
+**Cost.** One more command and API field. A mark is per label, room and
+filters, so a differently filtered wait has its own. A response lost between
+the daemon and the CLI loses that report; the mail stays unread and the
+next read shows it.
+
+**Revisit if** a harness gets a push wake, or two agents share a label.
