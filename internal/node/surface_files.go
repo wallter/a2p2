@@ -37,10 +37,13 @@ func requestMark(id string) string { return "q:" + id }
 
 var errNoFiles = codedErr(ErrorUnavailable, "files are not available on this daemon")
 
-// FileSent is the result of a send with files: nothing is written yet.
+// FileSent is the result of a send with files: sent immediately, or waiting
+// for the person on this machine (D102).
 type FileSent struct {
 	FileSendResult
-	Label string // the room's label
+	Label         string           // the room's label
+	NotRegistered []core.Addressee // unregistered local addressees (when State == RequestSent)
+	Quiet         []QuietMachine   // quiet addressee machines (when State == RequestSent)
 }
 
 // SendFiles is Send with files: it stages them and raises a request for
@@ -66,22 +69,7 @@ func (s *Surface) SendFiles(ctx context.Context, in SendInput, files []string) (
 	if strings.TrimSpace(in.Text) == "" {
 		return FileSent{}, userErr("text must not be empty: a send with files has text, and a withdraw has no files")
 	}
-	var room, ref string
-	switch {
-	case in.Room != "":
-		room, err = s.ResolveRoom(ctx, in.Room)
-	case in.Replaces != "":
-		ref = in.Replaces
-		room, err = s.roomOf(ctx, ref)
-	case in.ReplyTo != "":
-		ref = in.ReplyTo
-		room, err = s.roomOf(ctx, ref)
-	default:
-		room = s.local
-	}
-	if errors.Is(err, ErrNotHeld) {
-		return FileSent{}, codedErr(ErrorNotFound, "no message %s is held here: check the id (inbox and its thread view show ids)", ref)
-	}
+	room, err := s.sendRoom(ctx, in.Room, in.Replaces, in.ReplyTo)
 	if err != nil {
 		return FileSent{}, err
 	}
@@ -120,7 +108,12 @@ func (s *Surface) SendFiles(ctx context.Context, in SendInput, files []string) (
 	if err != nil {
 		return FileSent{}, cannotAttachErr(err, files)
 	}
-	return FileSent{FileSendResult: res, Label: rl}, nil
+	out := FileSent{FileSendResult: res, Label: rl}
+	if res.State == RequestSent && len(res.To) > 0 {
+		out.NotRegistered = s.unregisteredHere(ctx, res.To)
+		out.Quiet = s.quietMachines(ctx, res.Room, res.To)
+	}
+	return out, nil
 }
 
 // A refusal of a send whose paths cannot be staged says the reason and

@@ -15,6 +15,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   machine information and file settings. The page also has a recent agent
   list, a theme switch and a phone layout.
 
+- **Sends with files report unregistered and quiet addressees**: a `--file`
+  send (or MCP `send` with `files`) that goes out immediately now reports
+  unregistered local labels ("held for ...") and quiet machines, matching
+  plain text sends.
 - **Leaner `status` and `peers` output**: `a2p2 status` caps listed local
   agents at 15 in text output (counting omitted ones; `--json` keeps all)
   and collapses identical seen/active timestamps. `peers` filters each

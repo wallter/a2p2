@@ -127,6 +127,29 @@ func keyed(sent Sent, err error) (Sent, error) {
 	return sent, err
 }
 
+// sendRoom resolves the destination room of a send or send-with-files:
+// explicit room, the room holding replaces or replyTo, or the local room.
+func (s *Surface) sendRoom(ctx context.Context, room, replaces, replyTo string) (string, error) {
+	var out, ref string
+	var err error
+	switch {
+	case room != "":
+		out, err = s.ResolveRoom(ctx, room)
+	case replaces != "":
+		ref = replaces
+		out, err = s.roomOf(ctx, ref)
+	case replyTo != "":
+		ref = replyTo
+		out, err = s.roomOf(ctx, ref)
+	default:
+		return s.local, nil
+	}
+	if errors.Is(err, ErrNotHeld) {
+		return "", codedErr(ErrorNotFound, "no message %s is held here: check the id (inbox and its thread view show ids)", ref)
+	}
+	return out, err
+}
+
 // Send posts, replies, replaces or withdraws. With reply_to or replaces and
 // no room, the room is the one holding that message.
 func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
@@ -140,22 +163,7 @@ func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 	if err := s.resolveIDs(ctx, &in.ReplyTo, &in.Replaces); err != nil {
 		return Sent{}, err
 	}
-	var room, ref string
-	switch {
-	case in.Room != "":
-		room, err = s.ResolveRoom(ctx, in.Room)
-	case in.Replaces != "":
-		ref = in.Replaces
-		room, err = s.roomOf(ctx, ref)
-	case in.ReplyTo != "":
-		ref = in.ReplyTo
-		room, err = s.roomOf(ctx, ref)
-	default:
-		room = s.local
-	}
-	if errors.Is(err, ErrNotHeld) {
-		return Sent{}, codedErr(ErrorNotFound, "no message %s is held here: check the id (inbox and its thread view show ids)", ref)
-	}
+	room, err := s.sendRoom(ctx, in.Room, in.Replaces, in.ReplyTo)
 	if err != nil {
 		return Sent{}, err
 	}

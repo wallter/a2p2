@@ -45,6 +45,10 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			out := SendFilesOf(f)
 			if len(f.To) > 0 {
 				out.To = s.AgentIDs(ctx, f.To)
+				if len(f.NotRegistered) > 0 {
+					out.NotRegistered = s.AgentIDs(ctx, f.NotRegistered)
+				}
+				out.Quiet = quietMachinesOf(f.To, out.To, f.Quiet)
 			}
 			return out, nil
 		}
@@ -66,15 +70,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		if len(m.NotRegistered) > 0 {
 			out.NotRegistered = s.AgentIDs(ctx, m.NotRegistered)
 		}
-		for _, q := range m.Quiet {
-			// the machine's id as out.To has it
-			i := slices.IndexFunc(m.To, func(a core.Addressee) bool { return a.Node == q.Node })
-			if i < 0 || i >= len(out.To) {
-				continue
-			}
-			_, id, _ := strings.Cut(out.To[i], "@")
-			out.Quiet = append(out.Quiet, QuietMachine{Machine: id, LastHeard: Time(q.LastHeard)})
-		}
+		out.Quiet = quietMachinesOf(m.To, out.To, m.Quiet)
 		return out, nil
 	})
 	// fetch is an agent's request for one file's bytes, copied for it
@@ -310,4 +306,19 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	handle(mux, "stop", stop)
 	serveVersions(mux.ServeMux, info.Version)
 	return mux.ServeMux
+}
+
+// quietMachinesOf converts node.QuietMachine entries into API QuietMachine
+// entries using the machine IDs as rendered in toIDs.
+func quietMachinesOf(to []core.Addressee, toIDs []string, quiet []node.QuietMachine) []QuietMachine {
+	var out []QuietMachine
+	for _, q := range quiet {
+		i := slices.IndexFunc(to, func(a core.Addressee) bool { return a.Node == q.Node })
+		if i < 0 || i >= len(toIDs) {
+			continue
+		}
+		_, id, _ := strings.Cut(toIDs[i], "@")
+		out = append(out, QuietMachine{Machine: id, LastHeard: Time(q.LastHeard)})
+	}
+	return out
 }

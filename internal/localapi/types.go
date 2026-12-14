@@ -52,10 +52,12 @@ type (
 	// message's id, or waiting for the person to decide the request (D102).
 	// No size or hash of what was staged is told to the agent that asked.
 	SendFilesResp struct {
-		Request string   `json:"request"`
-		State   string   `json:"state"`
-		Message string   `json:"message,omitempty"`
-		To      []string `json:"to,omitempty"` // the addressees as resolved; absent for everyone
+		Request       string         `json:"request"`
+		State         string         `json:"state"`
+		Message       string         `json:"message,omitempty"`
+		To            []string       `json:"to,omitempty"` // the addressees as resolved; absent for everyone
+		NotRegistered []string       `json:"not_registered,omitempty"`
+		Quiet         []QuietMachine `json:"quiet,omitempty"`
 	}
 	// FetchReq asks for the bytes of one file of a message this agent was
 	// shown (PROTOCOL 10.6). wait_ms is at most 120,000.

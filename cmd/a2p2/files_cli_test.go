@@ -440,3 +440,19 @@ func TestSendWithAFileAndNoTextSaysAFileGoesWithAMessagesText(t *testing.T) {
 		t.Fatalf("the refusal repeats the flags typed: %v", err)
 	}
 }
+
+// A --file send to an unregistered local label prints the same held line as a text send.
+func TestSendWithAFileToUnregisteredLabelPrintsHeldLine(t *testing.T) {
+	d := newDaemonForCLI(t)
+	p := filepath.Join(t.TempDir(), "notes.txt")
+	if err := os.WriteFile(p, []byte("text"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, serr, err := d.run(t, false, "", "send", "--as", "alice", "--to", "future", "--file", p, "here")
+	if err != nil {
+		t.Fatalf("send --file: %v\nstdout: %s\nstderr: %s", err, out, serr)
+	}
+	if !strings.Contains(serr, "held for future@") || !strings.Contains(serr, "until it first uses a2p2") {
+		t.Fatalf("stderr missing held line:\n%s", serr)
+	}
+}

@@ -68,6 +68,14 @@ func send(c *cmd, args []string) error {
 			if bareName(to) {
 				fmt.Fprintln(os.Stderr, "to "+escapeAll(w.To, ", "))
 			}
+			if w.State == node.RequestSent {
+				if line := notRegisteredLine(w.NotRegistered); line != "" {
+					fmt.Fprintln(os.Stderr, line)
+				}
+				if len(w.Quiet) > 0 {
+					fmt.Fprintln(os.Stderr, localapi.QuietText(w.Quiet))
+				}
+			}
 		})
 	}
 	var m localapi.SendResp

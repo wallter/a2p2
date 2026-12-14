@@ -131,3 +131,19 @@ func TestASendWithFilesWaitsForThePersonAndFetchReturnsAPathNotBytes(t *testing.
 		t.Fatalf("replace without files = %s", out)
 	}
 }
+
+// A send with files that goes out immediately to an unregistered local label
+// reports that it is held for that label in note, matching text sends.
+func TestSendWithFilesNotesUnregisteredAddressee(t *testing.T) {
+	c := startDaemon(t)
+	a := connect(t, c, "alice")
+	agentID(t, a)
+	p := filepath.Join(t.TempDir(), "notes.txt")
+	if err := os.WriteFile(p, []byte("hello"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := ok(t, a, "send", map[string]any{"text": "here", "to": []string{"future"}, "files": []string{p}})
+	if !strings.Contains(out, `"state":"sent"`) || !strings.Contains(out, "Held for future@") {
+		t.Fatalf("send with files = %s", out)
+	}
+}

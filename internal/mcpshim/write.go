@@ -190,7 +190,14 @@ func (sh *shim) sendFiles(ctx context.Context, req localapi.SendReq, files []str
 		Note    string   `json:"note,omitempty"`
 	}
 	if w.State == node.RequestSent {
-		return jsonOut(out{State: w.State, Message: w.Message, To: lines(w.To)})
+		var notes []string
+		if len(w.NotRegistered) > 0 {
+			notes = append(notes, noteHeld(lines(w.NotRegistered)))
+		}
+		if len(w.Quiet) > 0 {
+			notes = append(notes, localapi.QuietText(w.Quiet)+".")
+		}
+		return jsonOut(out{State: w.State, Message: w.Message, To: lines(w.To), Note: strings.Join(notes, " ")})
 	}
 	if w.State == node.RequestDeclined {
 		return jsonOut(out{Request: w.Request, State: w.State})
