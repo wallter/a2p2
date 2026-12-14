@@ -24,6 +24,12 @@ const FeatureSendClientRef = "send_client_ref"
 // agent_status/list calls exist (D116).
 const FeatureAgentStatus = "agent_status"
 
+// FeatureInboxFilters, in Status.Features: inbox takes after, from, first,
+// thread and thread_after and answers thread_new, thread_head and
+// thread_entries (D117). A daemon without it ignores them, so a client
+// must check before it sends one.
+const FeatureInboxFilters = "inbox_filters"
+
 // ToolSeenLen is the length of a seen token (ToolInbox.Seen): every token
 // has it, so a page measured with a placeholder fits with the real one.
 const ToolSeenLen = 10

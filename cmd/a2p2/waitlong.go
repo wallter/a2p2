@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
@@ -45,9 +46,19 @@ type inboxClient interface {
 // Registration starts the daemon if needed. During the wait we only
 // reconnect. A long wait sets the level in one call that is never retried.
 func readInbox(ctx context.Context, cl inboxClient, q localapi.InboxReq, wait time.Duration) ([]byte, localapi.InboxResp, error) {
+	need := q.After != "" || len(q.From) > 0 || len(q.First) > 0 || q.Thread != ""
 	if wait == 0 {
+		if need {
+			if err := requireInboxFilters(ctx, cl); err != nil {
+				return nil, localapi.InboxResp{}, err
+			}
+		}
 		return inboxPage(ctx, cl, q, 0, time.Now().Add(waitMargin))
 	}
+	// A daemon that does not know these options would ignore them and show
+	// unfiltered mail, so the feature is checked before the first call and
+	// again after every outage, which an upgrade can be the cause of (D91).
+	recheck := need
 	end := time.Now().Add(wait)
 	limit := end // shortened during an outage
 	var levels []localapi.RoomLevel
@@ -72,7 +83,17 @@ func readInbox(ctx context.Context, cl inboxClient, q localapi.InboxReq, wait ti
 			}
 			continue
 		}
-		body, page, err := inboxPage(ctx, cl, q, turn, limit)
+		var body []byte
+		var page localapi.InboxResp
+		var err error
+		if recheck {
+			if err = requireInboxFilters(ctx, cl); err == nil {
+				recheck = false
+			}
+		}
+		if err == nil {
+			body, page, err = inboxPage(ctx, cl, q, turn, limit)
+		}
 		if ctx.Err() != nil {
 			return nil, res, ctx.Err()
 		}
@@ -102,6 +123,7 @@ func readInbox(ctx context.Context, cl inboxClient, q localapi.InboxReq, wait ti
 		if wait <= node.MaxWait || q.Level != "" || localapi.RefusalOf(err).Code != node.ErrorUnavailable {
 			return nil, res, err
 		}
+		recheck = need
 		if last == nil {
 			if until := time.Now().Add(waitRetryFor); until.Before(end) {
 				limit = until
@@ -147,3 +169,18 @@ func inboxPage(ctx context.Context, cl inboxClient, q localapi.InboxReq, turn ti
 // ended reports whether an answer ends a wait: an entry that counts, or a
 // new message in the thread watched.
 func ended(p localapi.InboxResp) bool { return len(p.Entries) != 0 || p.ThreadNew }
+
+// requireInboxFilters refuses to go on unless the daemon says it applies the
+// inbox options after, from, first and thread (localapi.FeatureInboxFilters).
+func requireInboxFilters(ctx context.Context, cl inboxClient) error {
+	call, cancel := context.WithTimeout(ctx, waitMargin)
+	defer cancel()
+	var st localapi.Status
+	if _, err := cl.CallRaw(call, "status", localapi.StatusReq{}, &st); err != nil {
+		return err
+	}
+	if !slices.Contains(st.Features, localapi.FeatureInboxFilters) {
+		return &localapi.Error{User: true, Msg: "the daemon is older: restart it (run a2p2 stop, then the command again); it would ignore --after, --from, --first and --thread and show unfiltered mail"}
+	}
+	return nil
+}
