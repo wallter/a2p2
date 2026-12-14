@@ -142,6 +142,18 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 	if in.Fetch != "" && (in.Thread != "" || in.Recent > 0 || in.Skipped || in.Peek || in.Level != "") {
 		return "", inputError("fetch goes alone, or with room and wait_seconds")
 	}
+	// One view per call: peek, thread and recent or skipped each answer
+	// alone, and the others used to be dropped without a word.
+	history := in.Recent > 0 || in.Skipped
+	if n := btoi(in.Peek) + btoi(in.Thread != "") + btoi(history); n > 1 {
+		return "", inputError("peek, thread and recent or skipped are separate views: ask for one in a call (recent with skipped is one view)")
+	}
+	if in.Fetch == "" && (in.Peek || in.Thread != "" || history) && (in.Limit > 0 || in.WaitSeconds > 0) {
+		return "", inputError("limit and wait_seconds go with reading unread messages only: peek, thread, recent and skipped answer at once (recent is their count)")
+	}
+	if in.Fetch != "" && in.Limit > 0 {
+		return "", inputError("fetch goes alone, or with room and wait_seconds")
+	}
 	// The model passed back a page's token: it read that result to its
 	// end, so the page is confirmed now, once every argument has been
 	// checked and before anything else is read. A confirmation that
@@ -191,4 +203,11 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 		return jsonOut(out)
 	}
 	return sh.read(ctx, in, unknown, confirmed)
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
