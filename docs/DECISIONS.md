@@ -2293,7 +2293,7 @@ like mail. Each pattern needs `--after LAST_ID` and the exit codes right.
 - Default `--wait` is 43200 s, at most 604800, the bound of `inbox --wait`.
   Exit 3 with one line when the time runs out.
 - If the daemon stops or restarts during the wait, the CLI reconnects with a
-  short backoff and keeps waiting until the deadline. Exit 2 for a usage error, a refusal, or when the
+  short backoff and keeps waiting until the deadline. Exit 2 for a usage error, an older daemon, or when the
   daemon could not be reached for the whole remaining time. `inbox --peek --wait` gets the same reconnect, from the
   same code.
 - It counts as listening (D117) while it waits.
@@ -2305,10 +2305,11 @@ like mail. Each pattern needs `--after LAST_ID` and the exit codes right.
   set of reported messages (key and version) per label, room and filters,
   not a position, so one member's clock cannot hide mail. The set is
   checked and moved in one locked step once the count and newest are made;
-  a wait that lost the race looks again. A look that stopped at a stream still fetching forgets nothing it reported. A report that would leave more
-  than 2048 unread messages to remember is refused with `too_large` (read
-  them with the inbox tool, then wait again), counted before any set is built and advancing nothing, so a wait
-  never fires for ever on the same mail. Generations come from one
+  a wait that lost the race looks again. A look that stopped at a stream still fetching forgets nothing it reported. The principle: a wait
+  never misses mail, and a rare repeat is acceptable. The set holds at most
+  2048 ids per key and drops its oldest first; ids no longer unread are
+  pruned when the look reached every stream and kept when it did not. A wait
+  is never refused for the size of a backlog. Generations come from one
   cache-wide counter, so an evicted and recreated mark is never taken for
   the old one; at most 1024 marks are kept. A wait writes no receipts.
 - One absolute deadline bounds connecting, registering and the wait; the
@@ -2317,8 +2318,10 @@ like mail. Each pattern needs `--after LAST_ID` and the exit codes right.
   have arrived since and a new baseline would hide it: the command exits 2
   with "interrupted while starting; run again".
 - A home that cannot be used (a regular file, no rights) exits 2 at once; only failed connections and shutdown answers are retried.
-- Exit 2 therefore also covers a refusal by a reachable daemon (the 2048
-  overflow, an older daemon): the error says what to do.
+- Exit 2 also covers a refusal by a reachable daemon (an older daemon): the
+  error says what to do. A truncated registration answer is retried. A short
+  `--peek --level --wait` sets the level with its zero-wait call first and
+  reconnects only the read.
 - Feature `wait_mark` in `status.features`; a CLI that finds it missing, or
   a 404 from `inbox_mark`, refuses with "the daemon is older: restart it".
 
@@ -2335,6 +2338,12 @@ refuse without a terminal: it would break scripts that read on purpose.
 **Cost.** One more command and API field. A mark is per label, room and
 filters, so a differently filtered wait has its own. A response lost between
 the daemon and the CLI loses that report; the mail stays unread and the
-next read shows it.
+next read shows it. A wait may report already-reported mail once more: after
+a daemon restart, after very many messages (an id dropped from a full set
+while still unread), or after its wait key was evicted from the cache of
+1024. A marked look costs what a plain inbox look costs (it reads and
+sorts the unread entries before it filters), which any local agent can
+already make, and it runs only on wake events: a bound on that scan was
+declined.
 
 **Revisit if** a harness gets a push wake, or two agents share a label.
