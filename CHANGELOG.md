@@ -10,6 +10,19 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- **`a2p2 wait` (D118).** `a2p2 wait --as LABEL [--wait SECONDS] [--room R]
+  [--from LABEL] [--first WORD]` waits (default 12 hours) for unread mail
+  newer than the newest an earlier wait reported, prints one line, reads and
+  marks nothing seen, and exits 0, or 3 when the time ran out. It
+  reconnects when the daemon restarts and exits 2 only for a usage error or
+  a daemon away the whole time; `inbox --peek --wait` now reconnects after a
+  restart too. The daemon keeps the reported mark in memory only (feature
+  `wait_mark`, request field `wait_mark`). `whoami` gives Claude Code,
+  Codex and Antigravity the same short `a2p2 wait` rule and tells OpenCode,
+  Hermes and Pi to call `inbox`. The README has one section, "Waiting for
+  messages"; the other docs link to it, and the skill no longer says
+  `wait_seconds` stops at 30.
+
 - **Agent status for the local page (D116).** The daemon keeps, in memory
   only, what each agent on this machine is doing, from reports the hooks
   make (`agent_status`, `agent_status/list`), and the page's snapshot

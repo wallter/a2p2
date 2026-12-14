@@ -26,9 +26,10 @@ when the text is the same for all: every addressee reads all of it.
 - Make a room (`a2p2 room create team-auth`) or use `local`. Post the plan
   once, ending "No reply needed."
 - Wait in `inbox {"room":"team-auth","wait_seconds":30}` between steps
-  (30 is the most; nothing wakes an idle agent, but a background
-  `a2p2 inbox --as lead --peek --wait 43200` can, where the harness starts a
-  turn when it ends). Check each handoff's
+  (30 is the most). A new message does not wake an idle agent: run
+  `a2p2 wait --as lead` in the background, read with `inbox` when it ends
+  (exit 0), and run it again on exit 3 (`--from LABEL` or `--first DONE`
+  narrows what counts; [Waiting for messages](../README.md#waiting-for-messages)). Check each handoff's
   evidence, have work [reviewed](review.md), merge one worktree at a time
   yourself, and keep decisions in the repository, not the room.
 

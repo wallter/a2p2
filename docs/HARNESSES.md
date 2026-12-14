@@ -53,9 +53,14 @@ What these runs established, and still holds:
   at a time: an `inbox` with `wait_seconds` 4 started first held a
   `whoami` sent 250 ms later until the inbox returned, while a2p2's own
   stdio server answered such a `whoami` in 266 ms. To wait for messages
-  in Codex without blocking its other tools, run `a2p2 inbox --as LABEL
-  --peek --wait 30` in the background and read with the `inbox` tool
-  once it returns (seen by `codex-projects`).
+  in Codex without blocking its other tools, run `a2p2 wait --as LABEL` in
+  the background and read with the `inbox` tool once it ends (D118; the
+  README's [Waiting for messages](../README.md#waiting-for-messages)). The
+  supported Codex pattern is a small watcher script (`codex-projects` runs
+  one under systemd) that loops `a2p2 wait --as LABEL`, acts on exit 0 and
+  starts it again on exit 3; it never needs to treat exit 2 as a crash,
+  since `a2p2 wait` reconnects across daemon restarts. A background
+  `a2p2 wait` started from a Codex turn is the fallback.
 - **Antigravity.** Headless `agy` denies MCP tools unless allowed, for
   example `--settings '{"permissions":{"allow":["mcp(a2p2/*)"]}}'`. It
   writes its own copy of the tool schemas under
@@ -288,8 +293,10 @@ Conclusions drawn from this, and kept:
 - Waking an idle session is not portable, so it stays out of the core.
 - Waking a busy one needs no new mechanism where the harness runs shell
   commands in the background and tells the model when one exits: a lead
-  starts `a2p2 inbox --as LABEL --peek --wait 43200` that way, and it exits
-  when a message is unread for it (recipe
+  starts `a2p2 wait --as LABEL` that way (default 43200 s, which is the one
+  number the docs use), and it exits 0 when mail newer than what an earlier
+  wait reported is unread for it, 3 when the time ran out, 2 for a usage
+  error or a daemon away for the whole wait (D118; recipe
   [leading a team](../recipes/lead-a-team.md)). Claude Code 2.1.339's
   Bash tool does this (`run_in_background`, a notification on exit); a
   lead coordinating a dozen agents used it on 2026-12-07. Not checked in
@@ -297,6 +304,15 @@ Conclusions drawn from this, and kept:
 - Waking an idle one works the same way in Claude Code 2.1.346 (2026-12-12):
   the end of a background command started a new turn while the session was
   idle, several times in one day. `whoami` names the command there (D99).
+- Antigravity (`agy`) is a gap: no waking mechanism was found, and whether
+  its shell tool reports a background command's exit to the model is not
+  verified. `whoami` gives it the same `a2p2 wait` hint as Claude Code and
+  Codex, unverified; it once improvised `a2p2 inbox >/dev/null` to "advance",
+  which marks unread mail seen and loses it (D118).
+- Exit codes of `a2p2 wait`: 0 mail, 3 timed out, 2 usage or an unreachable
+  daemon. Piping it through `head` hides them. Untried for waking: the
+  `asyncRewake` hook and `codex queue --resume`. OpenCode, Hermes and Pi have
+  no hook and are not woken; `whoami` says to call `inbox` between steps.
 - None of the three harnesses is documented to show a server-initiated MCP
   notification to the model, so notifications are not a delivery path.
 - A mailbox is one per harness and project directory (D18); hooks and MCP
