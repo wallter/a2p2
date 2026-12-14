@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -55,11 +56,6 @@ func ToolPerson(from string, here bool) string {
 	return PersonNot
 }
 
-// ToolAuthorPerson is the person field of an entry's author (from).
-func ToolAuthorPerson(from, changedBy string, here bool) string {
-	return ToolPerson(from, here)
-}
-
 // ToolChangedByPerson is the person field of an entry's editor
 // (changed_by), "" when there is none.
 func ToolChangedByPerson(changedBy string, here bool) string {
@@ -67,6 +63,31 @@ func ToolChangedByPerson(changedBy string, here bool) string {
 		return ""
 	}
 	return ToolPerson(changedBy, here)
+}
+
+// maxQuietNamed is how many quiet machines a sentence names before it
+// counts the rest, so that a result stays small at any number of
+// addressees.
+const maxQuietNamed = 3
+
+// QuietText is the sentence, without its full stop, that the CLI and the
+// MCP tools add to a send whose addressees' machines have been quiet for
+// node.QuietAfter (D96). A time is given to the minute, in UTC.
+func QuietText(ms []QuietMachine) string {
+	var names []string
+	for _, m := range ms[:min(len(ms), maxQuietNamed)] {
+		last := "never"
+		if t, err := time.Parse(time.RFC3339, m.LastHeard); err == nil {
+			last = "last " + t.UTC().Format("2006-01-02T15:04Z")
+		}
+		names = append(names, node.EscapeDisplay(m.Machine)+" ("+last+")")
+	}
+	who := strings.Join(names, ", ")
+	if n := len(ms) - maxQuietNamed; n > 0 {
+		who += fmt.Sprintf(" and %d more", n)
+	}
+	return fmt.Sprintf("This machine has had no direct contact for over %d minutes with: %s. Perhaps asleep or offline, so an answer may take long; the message is saved and waits",
+		int(node.QuietAfter/time.Minute), who)
 }
 
 // ToolJSON renders v as compact JSON (results cost tokens every turn).
@@ -253,7 +274,7 @@ func ToolView(es []Entry, local string) ToolInbox {
 		}
 		x := ToolEntry{ID: id(e.ID), Kind: e.Kind, Edited: e.Edited, Room: ToolLine(e.RoomLabel, 0), From: ToolLine(e.From, 0), ChangedBy: ToolLine(e.ChangedBy, 0),
 			ChangedByPerson: ToolChangedByPerson(e.ChangedBy, e.FromThisMachine),
-			FromThisMachine: e.FromThisMachine, Person: ToolAuthorPerson(e.From, e.ChangedBy, e.FromThisMachine), IDShared: e.IDShared, AuthorRemoved: e.AuthorRemoved,
+			FromThisMachine: e.FromThisMachine, Person: ToolPerson(e.From, e.FromThisMachine), IDShared: e.IDShared, AuthorRemoved: e.AuthorRemoved,
 			To: ToolLines(e.To), AskHandled: e.AskHandled, Skipped: e.Skipped, Parent: id(e.Parent), Thread: id(e.Thread), Re: ToolLine(e.ParentLine, 0), Late: e.Late, Created: e.Created,
 			Text: node.EscapeDisplayText(e.Text), TextCut: ToolCut(id(e.ID), e.TextCut), Choices: ToolLines(e.Choices),
 			Files: slices.Clone(e.Files), FilesPending: e.FilesPending, FilesNote: e.FilesNote, Request: e.Request, State: e.State, Reason: ToolLine(e.Reason, 0)}

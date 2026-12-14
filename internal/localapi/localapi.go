@@ -4,8 +4,8 @@
 // Every call is one call into node.Surface.
 //
 // This file holds the machinery every call uses — the body limit, the
-// error shape, the mux and handle; the requests and responses are in
-// the localapi_*.go files, named for the calls they serve.
+// error shape, the mux and handle; the request and response types are
+// in types.go.
 package localapi
 
 import (
