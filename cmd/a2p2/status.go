@@ -104,16 +104,32 @@ func status(c *cmd) error {
 		if len(st.Agents) == 0 {
 			fmt.Println("  none registered")
 		}
-		agents, omitted := node.RecentAgents(st.Agents, time.Now(), len(st.Agents))
+		now := time.Now()
+		allRecent, old := node.RecentAgents(st.Agents, now, len(st.Agents))
+		agents := allRecent[:min(len(allRecent), maxStatusAgents)]
 		for _, a := range agents {
-			active := "no calls recorded"
+			seen := a.LastSeen.Local().Format("Jan 02 15:04")
+			when := "seen " + seen + " (no calls)"
 			if !a.LastActive.IsZero() {
-				active = a.LastActive.Local().Format("Jan 02 15:04")
+				active := a.LastActive.Local().Format("Jan 02 15:04")
+				if active == seen {
+					when = "active " + active
+				} else {
+					when = "seen " + seen + ", active " + active
+				}
 			}
-			fmt.Printf("  %-32s %-8s last seen %s, last active %s\n", a.ID, a.Harness, a.LastSeen.Local().Format("Jan 02 15:04"), active)
+			fmt.Printf("  %-32s %-8s %s\n", a.ID, a.Harness, when)
 		}
-		if omitted > 0 {
-			fmt.Printf("  and %d not seen for %d days (a2p2 status --json lists them)\n", omitted, int(node.AgentRecentFor/(24*time.Hour)))
+		if omitted := len(st.Agents) - len(agents); omitted > 0 {
+			days := int(node.AgentRecentFor / (24 * time.Hour))
+			switch {
+			case len(allRecent) <= maxStatusAgents:
+				fmt.Printf("  and %d not seen for %d days (a2p2 status --json lists them)\n", omitted, days)
+			case old > 0:
+				fmt.Printf("  and %d more (%d not seen for %d days; a2p2 status --json lists all)\n", omitted, old, days)
+			default:
+				fmt.Printf("  and %d more (a2p2 status --json lists all)\n", omitted)
+			}
 		}
 		if len(st.Peers) > 0 {
 			fmt.Println("other machines")
@@ -146,6 +162,10 @@ func status(c *cmd) error {
 		}
 	})
 }
+
+// maxStatusAgents caps the local agents shown in the text form of status
+// so busy machines do not flood terminal or agent context; --json lists all.
+const maxStatusAgents = 15
 
 // quietSince says whether a machine last heard at lastHeard (RFC 3339) has
 // been quiet for longer than node.QuietAfter: an hour without a word from a

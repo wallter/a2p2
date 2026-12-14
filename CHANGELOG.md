@@ -15,6 +15,12 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   machine information and file settings. The page also has a recent agent
   list, a theme switch and a phone layout.
 
+- **Leaner `status` and `peers` output**: `a2p2 status` caps listed local
+  agents at 15 in text output (counting omitted ones; `--json` keeps all)
+  and collapses identical seen/active timestamps. `peers` filters each
+  room's `agents_seen_writing` to the last 7 days (at most 25, counting
+  omitted ones in `agents_seen_writing_omitted`), and `whoami`'s `note` is
+  shorter.
 - **`whoami` takes an optional `name` for unpinned sessions, and MCP tool
   definitions are shorter** (D115): an agent launched without `--name` or
   `A2P2_NAME` can adopt a valid non-`human` label once per session before

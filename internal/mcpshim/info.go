@@ -114,7 +114,7 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 	}
 	out := map[string]any{
 		"agent": id, "machine": machineID(st.Node, st.IDShared), "machine_name": line(st.Name, 64), "rooms": rooms, "human": st.Human,
-		"note": "New messages are not pushed: call inbox (use wait_seconds to wait for it). Room and machine names come from other machines.",
+		"note": "Messages are not pushed: call inbox. Room/machine names come from peers.",
 	}
 	if st.IDShared {
 		out["machine_id_shared"] = true
@@ -265,11 +265,13 @@ func (sh *shim) peers(ctx context.Context, _ none) (string, error) {
 	}
 	type room struct {
 		roomRef
-		Machines []machine `json:"machines"`
-		Omitted  int       `json:"machines_omitted,omitempty"`
-		Agents   []writer  `json:"agents_seen_writing"`
-		Pending  int       `json:"changes_waiting_for_approval,omitempty"`
+		Machines      []machine `json:"machines"`
+		Omitted       int       `json:"machines_omitted,omitempty"`
+		Agents        []writer  `json:"agents_seen_writing"`
+		AgentsOmitted int       `json:"agents_seen_writing_omitted,omitempty"`
+		Pending       int       `json:"changes_waiting_for_approval,omitempty"`
 	}
+	now := time.Now()
 	rooms := []room{}
 	for _, r := range st.Rooms {
 		x := room{roomRef: ref(r.ID, shown[r.ID], st.Local), Machines: []machine{}, Agents: []writer{},
@@ -282,15 +284,19 @@ func (sh *shim) peers(ctx context.Context, _ none) (string, error) {
 			x.Machines = append(x.Machines, machine{machineID(m.Node, m.IDShared), machineName(m.Node, m.Name, names, m.IDShared),
 				m.Admin, m.Node == st.Node, m.IDShared})
 		}
-		for i, w := range r.Agents {
-			if i >= maxListed {
-				break
+		for _, w := range r.Agents {
+			if at, err := time.Parse(time.RFC3339, w.LastSeen); err == nil && now.Sub(at) > node.AgentRecentFor {
+				continue
+			}
+			if len(x.Agents) >= maxLocalAgents {
+				continue
 			}
 			x.Agents = append(x.Agents, writer{line(w.Agent, 0), w.LastSeen}) // never cut: an id may be a full key
 		}
+		x.AgentsOmitted = len(r.Agents) - len(x.Agents)
 		rooms = append(rooms, x)
 	}
-	agents, omitted := node.RecentAgents(st.Agents, time.Now(), maxLocalAgents)
+	agents, omitted := node.RecentAgents(st.Agents, now, maxLocalAgents)
 	type agent struct {
 		Agent   string `json:"agent"`
 		Harness string `json:"harness"`

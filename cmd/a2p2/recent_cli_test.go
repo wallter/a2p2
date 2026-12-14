@@ -47,6 +47,35 @@ func TestStatusLeavesOutFinishedAgentsAndJSONKeepsThem(t *testing.T) {
 	}
 }
 
+// status caps recent agents in text output and collapses identical seen/active times.
+func TestStatusCapsRecentAgentsAndDeduplicatesTimestamps(t *testing.T) {
+	now := time.Now().Truncate(time.Minute)
+	st := localapi.Status{}
+	for i := range maxStatusAgents + 4 {
+		st.Agents = append(st.Agents, store.Agent{
+			ID: fmt.Sprintf("w%02d@0a0a0a0a", i), Harness: "opencode",
+			LastSeen: now.Add(-time.Duration(i) * time.Minute), LastActive: now.Add(-time.Duration(i) * time.Minute),
+		})
+	}
+	st.Agents = append(st.Agents, store.Agent{
+		ID: "old0@0a0a0a0a", Harness: "opencode", LastSeen: now.Add(-node.AgentRecentFor - time.Hour),
+	})
+	d := newDaemonForCLIWith(t, answer("/v2/status", st))
+	out, _, err := d.run(t, false, "", "status")
+	if err != nil {
+		t.Fatalf("status: %v", err)
+	}
+	if !strings.Contains(out, "w00@0a0a0a0a") || strings.Contains(out, fmt.Sprintf("w%02d@0a0a0a0a", maxStatusAgents)) {
+		t.Fatalf("expected cap at %d agents:\n%s", maxStatusAgents, out)
+	}
+	if !strings.Contains(out, "and 5 more (1 not seen for") {
+		t.Fatalf("missing omitted count:\n%s", out)
+	}
+	if strings.Contains(out, "seen "+now.Local().Format("Jan 02 15:04")+", active "+now.Local().Format("Jan 02 15:04")) {
+		t.Fatalf("repeated identical seen/active timestamp:\n%s", out)
+	}
+}
+
 // send says on stderr, not stdout, which machines have gone quiet.
 func TestSendSaysOnStderrWhichMachineIsQuiet(t *testing.T) {
 	d := newDaemonForCLIWith(t, answer("/v2/send", localapi.SendResp{ID: "m1", To: []string{"bob@2b802b12"},
