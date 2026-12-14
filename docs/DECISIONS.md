@@ -2300,8 +2300,10 @@ like mail. Each pattern needs `--after LAST_ID` and the exit codes right.
 - It counts as listening (D117) while it waits.
 - The daemon does the work in the D117 machinery: its own route
   `inbox_mark` (an older daemon answers 404) takes `wait_mark` and answers
-  `newest`. Checking and moving the mark is one locked step, the mark moves
-  only after the answer is made, a marked wait writes no receipts, and at
+  `newest`. The daemon keeps the set of reported messages (key and version) per label,
+  room and filters, not a position, so one member's clock cannot hide mail;
+  `after` is refused. Checking and moving the set is one locked step, it
+  moves only after the answer, `newest` included, fits its budget, a marked wait writes no receipts, and at
   most 1024 marks are kept, the oldest advanced dropped first. Feature `wait_mark` in `status.features`;
   a CLI that finds it missing, or a 404 from `inbox_mark`, refuses with "the
   daemon is older: restart it".

@@ -174,10 +174,10 @@ clock can place a message before the one it answers.
 
 **`a2p2 wait` (D118).** The CLI command for waiting without reading. It
 sends the same wait with `wait_mark` to its own route, `inbox_mark`: the daemon keeps, in memory only and
-per agent, room and filters, the position of the newest message a wait
-ended on, counts only messages after it (and only messages, as any filter
-does), and moves it when it answers with entries, naming the newest in
-`newest` even when the page leaves it out. A restart forgets the mark, so
+per agent, room and filters, the set of messages (key and version) a wait
+reported, counts only messages not in it (and only messages, as any filter
+does), and adds to it when it answers with entries, naming the newest in
+`newest` (first line only, sized with the page) even when the page leaves it out. No signed timestamp orders it. A restart forgets the mark, so
 the first wait afterwards may report old unread mail once. The wait marks
 nothing seen and counts as listening. The CLI (`readInboxRide`) reconnects
 to a daemon that stops or restarts, for the whole wait, and `inbox --peek
@@ -188,8 +188,8 @@ messages" is the one statement of the rule.
 Each call has five seconds beyond its own wait for the socket and reply.
 The overall deadline bounds calls, pauses and retries. At that deadline
 the CLI returns the last empty answer or, if the daemon is away, the
-error. Under Claude Code and Codex, `whoami` gives the
-`a2p2 wait` rule (Antigravity: if its shell reports a background exit) with the registered label in `wake`; under OpenCode, Hermes
+error. Under Claude Code, `whoami` gives the
+`a2p2 wait` rule (Codex: only with a watcher service; Antigravity: if its shell reports a background exit) with the registered label in `wake`; under OpenCode, Hermes
 and Pi it says nothing wakes the agent.
 
 **Waiting and looking again.** An inbox with a wait registers before it
