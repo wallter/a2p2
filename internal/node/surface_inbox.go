@@ -222,15 +222,24 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		}
 		v, err := s.inbox(ctx, label, room, "")
 		v.LevelsSet = set
-		var sc threadScan
+		var skip map[string]bool
+		var preloaded []Entry
 		if err == nil && watch != nil {
-			// One bounded look at the thread's headers decides the wait;
-			// its messages are not "other" mail.
-			if sc, err = s.scan(ctx, watch, label); err == nil {
-				v.ThreadNew = sc.moved
+			// One bounded look at the thread's record heads decides the
+			// wait; its own messages are not "other" mail.
+			if skip, err = s.inScope(ctx, watch, v.Entries); err == nil {
+				v.ThreadNew, err = s.moved(ctx, watch, label)
 			}
 		}
-		v.Entries = f.narrow(v.Entries, sc.ids)
+		v.Entries = f.narrow(v.Entries, skip)
+		if err == nil && v.ThreadNew && len(v.Entries) == 0 {
+			// A candidate whose text has not arrived is not in the thread
+			// view: it must not end the wait, or the caller would ask at
+			// once again. Wait for the next change instead.
+			if preloaded, err = s.Thread(ctx, agent, watch.id, ""); err == nil && !s.viewMoved(preloaded, watch, label) {
+				v.ThreadNew, preloaded = false, nil
+			}
+		}
 		if err != nil || len(v.Entries) > 0 || v.ThreadNew || wait == 0 {
 			s.m.wakes.doneInbox(x)
 			if err == nil {
@@ -240,7 +249,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 				err = s.showed(ctx, label, withoutRequests(v.Entries), true)
 			}
 			if err == nil && watch != nil {
-				err = s.threadView(ctx, agent, label, watch, &v)
+				err = s.threadView(ctx, agent, label, watch, &v, preloaded)
 			}
 			return v, err
 		}
@@ -260,7 +269,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 			// may have grown while it waited.
 			v, err := s.pageOf(ctx, o, v, limit, set != nil)
 			if err == nil && watch != nil {
-				err = s.threadView(ctx, agent, label, watch, &v)
+				err = s.threadView(ctx, agent, label, watch, &v, nil)
 			}
 			return v, err
 		}
@@ -443,10 +452,12 @@ func plainRoomLabel(l string) bool {
 // same call that decided the wait, and settles ThreadNew by that view, so
 // what is printed and what is reported agree. ThreadHead is the baseline,
 // fixed when the first call began.
-func (s *Surface) threadView(ctx context.Context, agent, label string, w *threadWatch, v *InboxView) error {
-	es, err := s.Thread(ctx, agent, w.id, "")
-	if err != nil {
-		return err
+func (s *Surface) threadView(ctx context.Context, agent, label string, w *threadWatch, v *InboxView, es []Entry) error {
+	if es == nil {
+		var err error
+		if es, err = s.Thread(ctx, agent, w.id, ""); err != nil {
+			return err
+		}
 	}
 	v.ThreadEntries = es
 	v.ThreadNew = s.viewMoved(es, w, label)

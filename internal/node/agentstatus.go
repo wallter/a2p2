@@ -316,18 +316,20 @@ func (s *Surface) AgentStatuses(previews bool) []AgentStatusView {
 		have[v.Agent] = true
 	}
 	var extra []AgentStatusView
+	var harnesses map[string]string // read once, when a listener needs it
 	for _, label := range s.board.listeners() {
 		if have[label] {
 			continue
 		}
-		harness := ""
-		if as, err := s.m.st.Agents(context.Background()); err == nil {
-			for _, a := range as {
-				if a.Label == label {
-					harness = a.Harness
+		if harnesses == nil {
+			harnesses = map[string]string{}
+			if as, err := s.m.st.Agents(context.Background()); err == nil {
+				for _, a := range as {
+					harnesses[a.Label] = a.Harness
 				}
 			}
 		}
+		harness := harnesses[label]
 		extra = append(extra, AgentStatusView{Agent: label, Harness: harness, State: StateUnknown, SeenAt: s.m.now().UnixMilli(), Listening: true})
 	}
 	if len(extra) > 0 {

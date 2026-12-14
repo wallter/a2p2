@@ -371,12 +371,41 @@ func TestAFilteredReadNeverCountsANoticeEvenWithAfterAlone(t *testing.T) {
 	m0 := e.send(SendInput{Agent: alice, Text: "first", To: []string{bob}})
 	m1 := e.send(SendInput{Agent: alice, Text: "second", To: []string{bob}})
 	e.read(bob)
-	e.send(SendInput{Agent: alice, Text: "second, edited", Replaces: m1.ID})
-	if es := e.inbox(bob); len(es) == 0 {
-		t.Skip("a replacement shows no notice here")
+	// Withdrawing a message bob confirmed leaves a notice for him.
+	e.send(SendInput{Agent: alice, Replaces: m1.ID})
+	hasNotice := func(es []Entry) bool {
+		for _, x := range es {
+			if x.Kind != EntryMessage {
+				return true
+			}
+		}
+		return false
+	}
+	if !hasNotice(e.inbox(bob)) {
+		t.Fatalf("an unfiltered read must list the notice: %+v", e.inbox(bob))
 	}
 	if v := e.look(bob, InboxOpts{After: m0.ID}); len(v.Entries) != 0 {
 		t.Fatalf("a notice counted: %+v", v.Entries)
+	}
+	if !hasNotice(e.inbox(bob)) {
+		t.Fatal("the notice stays unread")
+	}
+}
+
+func TestAThreadOfMoreRepliesThanOneLookReadsStillSeparatesItsMailFromOthers(t *testing.T) {
+	e := newSurf(t)
+	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
+	root := e.send(SendInput{Agent: bob, Text: "start"})
+	for i := 0; i < MaxThreadCandidates+6; i++ {
+		e.send(SendInput{Agent: alice, Text: "unread reply", ReplyTo: root.ID, To: []string{bob}})
+	}
+	v := e.look(bob, InboxOpts{Thread: root.ID, Wait: 100 * time.Millisecond})
+	if len(v.Entries) != 0 || v.More != 0 || v.ThreadNew {
+		t.Fatalf("old replies are not other mail: %d entries, %+v", len(v.Entries), v.ThreadNew)
+	}
+	e.send(SendInput{Agent: alice, Text: "fresh", ReplyTo: root.ID, To: []string{carol}})
+	if v := e.look(bob, InboxOpts{Thread: root.ID, ThreadAfter: v.ThreadHead}); !v.ThreadNew {
+		t.Fatal("a fresh reply is found past the first page")
 	}
 }
 

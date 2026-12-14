@@ -8,14 +8,14 @@ package node
 // Interface: InboxOpts.After, From, First, Thread and ThreadAfter; InboxView.ThreadNew and ThreadHead.
 // Invariants: a filter only narrows what is shown and what ends a wait; it
 // never marks anything seen; an entry it rejects stays unread.
-// Knobs: MaxInboxFilters, MaxInboxFilterBytes and MaxThreadScan.
+// Knobs: MaxInboxFilters, MaxInboxFilterBytes, MaxThreadCandidates and MaxThreadDepth.
 
 import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 
-	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
 )
 
@@ -25,8 +25,11 @@ const (
 	MaxInboxFilters = 16
 	// MaxInboxFilterBytes is the longest From or First value.
 	MaxInboxFilterBytes = 256
-	// MaxThreadScan is the most records of a watched thread one look reads.
-	MaxThreadScan = 4096
+	// MaxThreadCandidates is the most record heads of a watched thread one
+	// look reads, newer than the baseline, and MaxThreadDepth the most
+	// parents followed to place one in a branch.
+	MaxThreadCandidates = 64
+	MaxThreadDepth      = 256
 	// ThreadNone, as InboxOpts.ThreadAfter, says the watched thread held
 	// nothing at the start: every message another agent wrote counts.
 	ThreadNone = "none"
@@ -224,78 +227,159 @@ func (f inboxFilter) narrow(es []Entry, skip map[string]bool) []Entry {
 // message newer than anchor, which is fixed when the watch starts.
 type threadWatch struct {
 	id, room string
-	root     bool
+	thread   string // the thread's root id
+	root     bool   // id is the root
 	anchor   *Entry // nil: the thread held nothing at the start
 	head     string // the anchor's id, or ThreadNone: what a caller asking again passes
 }
 
-// threadScan is what one bounded look at the watched thread found, from
-// the record headers only: no entry is built.
-type threadScan struct {
-	ids   map[string]bool
-	moved bool
-	last  *Entry
+// visible reports whether rd's room shows a message of author, as the thread
+// view does (roomView.hidden): an author that is no longer admitted is not.
+type visibility func(author string) bool
+
+func (s *Surface) visibility(rd *store.Reader, room string) (visibility, error) {
+	ms, err := rd.RoomMembers(room)
+	if err != nil {
+		return nil, err
+	}
+	if len(ms) == 0 {
+		return func(string) bool { return true }, nil
+	}
+	by := map[string]store.RoomMember{}
+	for _, m := range ms {
+		by[m.Node] = m
+	}
+	return func(a string) bool { return a == s.m.ID || by[a].Admitted }, nil
 }
 
-// scan reads the headers of the watched thread's messages (at most
-// MaxThreadScan) and tells whether one is newer than the anchor and not
-// written by label here.
-func (s *Surface) scan(ctx context.Context, w *threadWatch, label string) (threadScan, error) {
-	sc := threadScan{ids: map[string]bool{}}
-	note := func(h store.Held) {
-		f := h.Record.Fields()
-		id := h.Record.ID()
-		if f.Kind != core.KindMessage || sc.ids[id] {
-			return
+// inBranch reports whether message id lies under w.id (or is it), by its
+// parents, at most MaxThreadDepth steps; memo keeps what is known.
+func inBranch(rd *store.Reader, w *threadWatch, id string, memo map[string]bool) (bool, error) {
+	var path []string
+	cur, ok := id, false
+	for depth := 0; depth <= MaxThreadDepth; depth++ {
+		if v, known := memo[cur]; known {
+			ok = v
+			break
 		}
-		sc.ids[id] = true
-		e := Entry{Created: f.Created, FromNode: h.Record.Author(), Seq: f.Seq, Record: id, ID: id}
-		if sc.last == nil || entryBefore(*sc.last, e) {
-			c := e
-			sc.last = &c
+		if cur == w.id {
+			ok = true
+			break
 		}
-		own := h.Record.Author() == s.m.ID && f.Agent == label
-		if !own && (w.anchor == nil || entryBefore(*w.anchor, e)) {
-			sc.moved = true
+		path = append(path, cur)
+		p, held, err := rd.ParentOf(w.room, cur)
+		if err != nil {
+			return false, err
 		}
+		if !held || p == "" {
+			break
+		}
+		cur = p
 	}
-	err := s.m.st.View(ctx, func(rd *store.Reader) error {
-		if w.root {
-			hs, err := rd.ByThread(w.room, w.id)
-			for _, h := range hs[:min(len(hs), MaxThreadScan)] {
-				note(h)
-			}
-			return err
+	for _, x := range path {
+		memo[x] = ok
+	}
+	if _, known := memo[id]; !known {
+		memo[id] = ok
+	}
+	return memo[id], nil
+}
+
+// headEntry is the position of a record head, as inbox order compares.
+func headEntry(h store.Head) Entry {
+	return Entry{Created: h.Created, FromNode: h.Author, Seq: h.Seq, Record: h.ID, ID: h.ID}
+}
+
+// candidates returns, in order, up to MaxThreadCandidates messages of the
+// watched thread or branch that the thread view would show and that are
+// newer than after (nil: any), by an indexed, limited query of record
+// heads; notAuthor and notAgent leave out the asking agent's own.
+func (s *Surface) candidates(rd *store.Reader, w *threadWatch, after *Entry, label string, newestFirst bool) ([]Entry, error) {
+	vis, err := s.visibility(rd, w.room)
+	if err != nil {
+		return nil, err
+	}
+	var since time.Time
+	if after != nil {
+		since = after.Created
+	}
+	notAuthor, notAgent := s.m.ID, label
+	if newestFirst {
+		notAuthor, notAgent = "", ""
+	}
+	hs, err := rd.ThreadHeads(w.room, w.thread, since, notAuthor, notAgent, newestFirst, MaxThreadCandidates)
+	if err != nil {
+		return nil, err
+	}
+	memo := map[string]bool{}
+	var out []Entry
+	for _, h := range hs {
+		e := headEntry(h)
+		if !vis(h.Author) || h.Effect == store.EffectBadReference && h.ID != w.thread {
+			continue
 		}
-		queue, seen := []string{w.id}, map[string]bool{}
-		for len(queue) > 0 && len(seen) < MaxThreadScan {
-			id := queue[0]
-			queue = queue[1:]
-			if seen[id] {
+		if after != nil && !entryBefore(*after, e) {
+			continue
+		}
+		if !w.root {
+			if in, err := inBranch(rd, w, h.ID, memo); err != nil {
+				return nil, err
+			} else if !in {
 				continue
 			}
-			seen[id] = true
-			if h, ok, err := rd.Record(w.room, id); err != nil {
-				return err
-			} else if ok {
-				note(h)
+		}
+		out = append(out, e)
+	}
+	return out, nil
+}
+
+// moved is whether the watched thread holds a message newer than the
+// watch's anchor that the asking agent did not write: one bounded look.
+func (s *Surface) moved(ctx context.Context, w *threadWatch, label string) (bool, error) {
+	var found bool
+	err := s.m.st.View(ctx, func(rd *store.Reader) error {
+		es, err := s.candidates(rd, w, w.anchor, label, false)
+		found = len(es) > 0
+		return err
+	})
+	return found, err
+}
+
+// inScope is, of es, the ids of those that belong to the watched thread or
+// branch; it does not depend on how large the thread is.
+func (s *Surface) inScope(ctx context.Context, w *threadWatch, es []Entry) (map[string]bool, error) {
+	out := map[string]bool{}
+	if w == nil || len(es) == 0 {
+		return out, nil
+	}
+	memo := map[string]bool{}
+	err := s.m.st.View(ctx, func(rd *store.Reader) error {
+		for _, e := range es {
+			if e.Room != w.room {
+				continue
 			}
-			kids, err := rd.ByParent(w.room, id)
-			if err != nil {
-				return err
-			}
-			for _, k := range kids {
-				queue = append(queue, k.Record.ID())
+			switch {
+			case e.ID == w.id:
+				out[e.ID] = true
+			case e.Thread != w.thread:
+			case w.root:
+				out[e.ID] = true
+			default:
+				in, err := inBranch(rd, w, e.ID, memo)
+				if err != nil {
+					return err
+				}
+				out[e.ID] = in
 			}
 		}
 		return nil
 	})
-	return sc, err
+	return out, err
 }
 
 // watchThread starts the watch of o.Thread and fixes what "newer" is
 // measured from: o.After, else o.ThreadAfter (ThreadNone: nothing), else
-// the newest message the thread holds now.
+// the newest message of the thread the thread view shows now.
 func (s *Surface) watchThread(ctx context.Context, agent, label string, o InboxOpts, f inboxFilter) (*threadWatch, error) {
 	if o.Thread == "" {
 		return nil, nil
@@ -312,14 +396,16 @@ func (s *Surface) watchThread(ctx context.Context, agent, label string, o InboxO
 	if err != nil {
 		return nil, err
 	}
-	w := &threadWatch{id: id, room: room}
+	w := &threadWatch{id: id, room: room, thread: id, root: true}
 	err = s.m.st.View(ctx, func(rd *store.Reader) error {
 		h, ok, err := rd.Record(room, id)
 		if err == nil && !ok {
 			err = ErrNotHeld
 		}
 		if err == nil {
-			w.root = h.Record.Fields().Thread == ""
+			if t := h.Record.Fields().Thread; t != "" {
+				w.thread, w.root = t, false
+			}
 		}
 		return err
 	})
@@ -339,11 +425,18 @@ func (s *Surface) watchThread(ctx context.Context, agent, label string, o InboxO
 			return nil, err
 		}
 	default:
-		sc, err := s.scan(ctx, w, label)
+		// The newest message the thread view shows, hidden authors left out.
+		err = s.m.st.View(ctx, func(rd *store.Reader) error {
+			es, err := s.candidates(rd, w, nil, label, true)
+			if len(es) > 0 {
+				c := es[0]
+				w.anchor = &c
+			}
+			return err
+		})
 		if err != nil {
 			return nil, err
 		}
-		w.anchor = sc.last
 	}
 	if w.anchor != nil {
 		w.head = w.anchor.ID
