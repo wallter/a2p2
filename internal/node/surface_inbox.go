@@ -168,10 +168,9 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 	if err != nil {
 		return InboxView{}, err
 	}
-	mk := ""
+	base, mk := f, ""
 	if o.Mark {
-		mk = reportedKey(label, room, o)
-		f = s.withReported(f, mk)
+		mk = reportedKey(label, room, f)
 	}
 	watch, err := s.watchThread(ctx, agent, label, o, f)
 	if err != nil {
@@ -225,6 +224,10 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		} else {
 			x = s.m.wakes.waitInbox(label, room)
 		}
+		var seen *Entry // the mark this look used (D118)
+		if mk != "" {
+			f, seen = s.withReported(base, mk)
+		}
 		v, err := s.inbox(ctx, label, room, "")
 		v.LevelsSet = set
 		var skip map[string]bool
@@ -257,13 +260,24 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		}
 		if err != nil || ends || v.ThreadNew || wait == 0 {
 			s.m.wakes.doneInbox(x)
-			if err == nil && mk != "" {
-				s.report(mk, &v)
+			var newest []Entry // captured before the page cuts the entries (D118)
+			if err == nil && mk != "" && len(v.Entries) > 0 {
+				newest = []Entry{v.Entries[len(v.Entries)-1]}
 			}
 			if err == nil {
 				v, err = s.pageOf(ctx, o, v, limit, set != nil)
 			}
-			if err == nil && watch == nil {
+			if err == nil && newest != nil {
+				// Marked only once the answer is made: a refusal advances nothing,
+				// and a wait that lost the race to another looks again.
+				if err = s.markShortShared(ctx, newest); err == nil {
+					if !s.advance(mk, seen, &newest[0]) {
+						continue
+					}
+					v.Newest = &newest[0]
+				}
+			}
+			if err == nil && watch == nil && mk == "" {
 				err = s.showed(ctx, label, withoutRequests(v.Entries), true)
 			}
 			if err == nil && watch != nil {

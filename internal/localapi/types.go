@@ -194,7 +194,8 @@ type (
 		OtherAfter string `json:"other_after,omitempty"`
 		// WaitMark (D118, a2p2 wait): count only messages after the newest
 		// one an earlier wait reported; the answer that carries entries
-		// moves that mark and names the newest (newest). Marks nothing seen.
+		// moves that mark and names the newest (newest). Marks nothing seen,
+		// keeps no receipt, and goes to the inbox_mark route.
 		WaitMark bool `json:"wait_mark,omitempty"`
 	}
 	Entry struct {
@@ -824,8 +825,12 @@ func (r InboxReq) Filtered() bool {
 	return r.After != "" || len(r.From) > 0 || len(r.First) > 0 || r.Thread != "" || r.ThreadAfter != "" || r.OtherAfter != "" || r.WaitMark
 }
 
-// InboxRoute is the call that carries r: inbox_wait for a filtered one.
+// InboxRoute is the call that carries r: inbox_mark for a marked wait
+// (D118), inbox_wait for a filtered one.
 func (r InboxReq) InboxRoute() string {
+	if r.WaitMark {
+		return "inbox_mark" // its own route: a daemon without wait_mark refuses it (404)
+	}
 	if r.Filtered() {
 		return "inbox_wait"
 	}

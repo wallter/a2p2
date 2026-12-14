@@ -23,7 +23,12 @@ func TestWhoamiSaysHowToWaitForMailPerHarness(t *testing.T) {
 		wake, present := who["wake"]
 		how, _ := wake.(string)
 		switch h {
-		case "claude", "codex", "agy":
+		case "agy":
+			if !present || !strings.Contains(how, "If your shell tells you when a background command ends") || !strings.Contains(how, "call inbox between steps") ||
+				!strings.Contains(how, "`a2p2 wait --as api-work`") || len(how) > 400 {
+				t.Errorf("%q: wake %q", h, how)
+			}
+		case "claude", "codex":
 			if !present || !strings.Contains(how, "run `a2p2 wait --as api-work` in the background") || !strings.Contains(how, "exit 3: run it again") ||
 				!strings.Contains(how, "Never run a plain `a2p2 inbox`") || len(how) > 320 {
 				t.Errorf("%q: wake %q", h, how)

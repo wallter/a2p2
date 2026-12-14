@@ -32,6 +32,8 @@ type daemonForCLI struct {
 	sock string
 	h    http.Handler
 	srv  *http.Server
+	st   *store.Store
+	info localapi.Info
 }
 
 func newDaemonForCLI(t *testing.T) *daemonForCLI {
@@ -102,7 +104,7 @@ func newDaemonForCLISurface(t *testing.T, wrap func(http.Handler) http.Handler, 
 	srv := &http.Server{Handler: h}
 	go srv.Serve(l)
 	t.Cleanup(func() { srv.Close() })
-	d := &daemonForCLI{s: s, rooms: rooms, cl: localapi.NewClient(filepath.Join(dir, "s")), sock: filepath.Join(dir, "s"), h: h, srv: srv}
+	d := &daemonForCLI{s: s, rooms: rooms, cl: localapi.NewClient(filepath.Join(dir, "s")), sock: filepath.Join(dir, "s"), h: h, srv: srv, st: st, info: info}
 	if _, err := s.CreateRoom(ctx, "team"); err != nil {
 		t.Fatal(err)
 	}

@@ -125,7 +125,20 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		}
 		return inbox(ctx, r)
 	})
-	handle(mux, "inbox_wait", inbox)
+	handle(mux, "inbox_wait", func(ctx context.Context, r InboxReq) (InboxResp, error) {
+		if r.WaitMark {
+			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "wait_mark goes to inbox_mark"}
+		}
+		return inbox(ctx, r)
+	})
+	// A marked wait (D118) has a route of its own, so that a daemon that
+	// predates it refuses with 404 and never ignores the mark.
+	handle(mux, "inbox_mark", func(ctx context.Context, r InboxReq) (InboxResp, error) {
+		if !r.WaitMark {
+			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "inbox_mark takes wait_mark"}
+		}
+		return inbox(ctx, r)
+	})
 	handle(mux, "thread", func(ctx context.Context, r ThreadReq) (Entries, error) {
 		es, err := s.Thread(ctx, r.Agent, r.ID, r.After)
 		return Entries{entriesOf(es)}, err

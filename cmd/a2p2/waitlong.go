@@ -60,7 +60,7 @@ func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wai
 	need := q.After != "" || len(q.From) > 0 || len(q.First) > 0 || q.Thread != "" || q.WaitMark
 	if wait == 0 {
 		if need {
-			if err := requireQueryFeatures(ctx, cl, q); err != nil {
+			if err := requireQueryFeatures(ctx, cl, q, time.Now().Add(waitMargin)); err != nil {
 				return nil, localapi.InboxResp{}, err
 			}
 		}
@@ -75,7 +75,7 @@ func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wai
 		// not wait, before the first one that does, and carried on every
 		// retry: a daemon that restarts during a blocking call then cannot
 		// move it past the reply being waited for.
-		if err := requireInboxFilters(ctx, cl); err != nil {
+		if err := requireInboxFilters(ctx, cl, time.Now().Add(waitMargin)); err != nil {
 			return nil, localapi.InboxResp{}, err
 		}
 		recheck = false
@@ -95,32 +95,34 @@ func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wai
 	var res localapi.InboxResp
 	var last error
 	for time.Now().Before(limit) {
-		left := time.Until(limit)
-		turn := min(inboxTurn, left)
-		switch {
-		case q.Level != "" && wait > node.MaxWait:
-			turn = 0
-		case turn == left && (raw == nil || last != nil):
-			// Leave time for one empty answer before the final call.
-			turn -= min(waitMargin, left/2)
-		case turn < time.Millisecond:
-			// The API takes whole milliseconds. Keep the last answer.
-			select {
-			case <-ctx.Done():
-				return nil, res, ctx.Err()
-			case <-time.After(left):
-			}
-			continue
-		}
 		var body []byte
 		var page localapi.InboxResp
 		var err error
+		// The feature is checked first, bounded by the wait's deadline, and
+		// the call's duration is worked out after it returns.
 		if recheck {
-			if err = requireQueryFeatures(ctx, cl, q); err == nil {
+			if err = requireQueryFeatures(ctx, cl, q, minTime(end, time.Now().Add(waitMargin))); err == nil {
 				recheck = false
 			}
 		}
 		if err == nil {
+			left := time.Until(limit)
+			turn := min(inboxTurn, left)
+			switch {
+			case q.Level != "" && wait > node.MaxWait:
+				turn = 0
+			case turn == left && (raw == nil || last != nil):
+				// Leave time for one empty answer before the final call.
+				turn -= min(waitMargin, left/2)
+			case turn < time.Millisecond:
+				// The API takes whole milliseconds. Keep the last answer.
+				select {
+				case <-ctx.Done():
+					return nil, res, ctx.Err()
+				case <-time.After(left):
+				}
+				continue
+			}
 			body, page, err = inboxPage(ctx, cl, q, turn, limit)
 		}
 		if ctx.Err() != nil {
@@ -193,6 +195,9 @@ func inboxPage(ctx context.Context, cl inboxClient, q localapi.InboxReq, turn ti
 	if q.Filtered() && errors.As(err, &le) && le.Unknown {
 		err = errDaemonOlder // no inbox_wait: it would have ignored the options
 	}
+	if err == nil && q.WaitMark && len(page.Entries) > 0 && page.Newest == nil {
+		err = errDaemonOlder // an answer that does not name the newest did not apply the mark
+	}
 	return raw, page, err
 }
 
@@ -208,13 +213,14 @@ func ended(q localapi.InboxReq, p localapi.InboxResp) bool {
 
 // requireInboxFilters refuses to go on unless the daemon says it applies the
 // inbox options after, from, first and thread (localapi.FeatureInboxFilters).
-func requireInboxFilters(ctx context.Context, cl inboxClient) error {
-	return requireFeatures(ctx, cl, localapi.FeatureInboxFilters)
+func requireInboxFilters(ctx context.Context, cl inboxClient, deadline time.Time) error {
+	return requireFeatures(ctx, cl, deadline, localapi.FeatureInboxFilters)
 }
 
 // requireFeatures refuses to go on unless the daemon lists every feature.
-func requireFeatures(ctx context.Context, cl inboxClient, features ...string) error {
-	call, cancel := context.WithTimeout(ctx, waitMargin)
+// The probe ends by deadline too, so it never outlives the wait.
+func requireFeatures(ctx context.Context, cl inboxClient, deadline time.Time, features ...string) error {
+	call, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	var st localapi.Status
 	if _, err := cl.CallRaw(call, "status", localapi.StatusReq{}, &st); err != nil {
@@ -233,9 +239,16 @@ func requireFeatures(ctx context.Context, cl inboxClient, features ...string) er
 var errDaemonOlder = &localapi.Error{User: true, Msg: "the daemon is older: restart it (run a2p2 stop, then the command again); it would ignore --after, --from, --first, --thread or the wait mark and show unfiltered or already reported mail"}
 
 // requireQueryFeatures is requireFeatures for what q uses.
-func requireQueryFeatures(ctx context.Context, cl inboxClient, q localapi.InboxReq) error {
+func requireQueryFeatures(ctx context.Context, cl inboxClient, q localapi.InboxReq, deadline time.Time) error {
 	if q.WaitMark {
-		return requireFeatures(ctx, cl, localapi.FeatureInboxFilters, localapi.FeatureWaitMark)
+		return requireFeatures(ctx, cl, deadline, localapi.FeatureInboxFilters, localapi.FeatureWaitMark)
 	}
-	return requireInboxFilters(ctx, cl)
+	return requireInboxFilters(ctx, cl, deadline)
+}
+
+func minTime(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
 }

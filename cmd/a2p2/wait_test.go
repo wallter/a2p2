@@ -194,6 +194,64 @@ func TestWaitMarksNothingSeen(t *testing.T) {
 	}
 }
 
+// restartDaemon stops the local API, rebuilds the machine, rooms and surface
+// over the same store (a new process: the in-memory marks are gone) and
+// serves it on the same socket.
+func (d *daemonForCLI) restartDaemon(t *testing.T) {
+	t.Helper()
+	d.stopLocalAPI(t)
+	m := node.NewMachine(d.st, derive(append([]byte{5}, make([]byte, 31)...)), node.MachineOpts{})
+	rooms, err := node.OpenRooms(t.Context(), m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := node.OpenSurface(t.Context(), m, rooms, node.SurfaceOpts{Name: "m"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.s, d.rooms, d.h = s, rooms, localapi.Handler(s, d.info)
+	d.startLocalAPI(t)
+}
+
+func TestAfterADaemonRestartTheFirstWaitReportsStillUnreadMailOnceAndTheNextSuppressesIt(t *testing.T) {
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	d.mailBob(t, "alice", "left unread")
+	if out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5"); err != nil || !strings.Contains(out, "left unread") {
+		t.Fatalf("before: %q %v", out, err)
+	}
+	if _, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "1"); exitCode(err) != 3 {
+		t.Fatalf("not suppressed before the restart: %v", err)
+	}
+	d.restartDaemon(t)
+	if out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5"); err != nil || !strings.Contains(out, "1 unread for bob") {
+		t.Fatalf("after the restart: %q %v", out, err)
+	}
+	if out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "1"); exitCode(err) != 3 {
+		t.Fatalf("reported twice after the restart: %q %v", out, err)
+	}
+}
+
+func TestWaitNamesTheExactNewestAndTotalOverMoreThanOnePage(t *testing.T) {
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	var last string
+	n := node.DefaultInboxLimit + 7
+	for i := 0; i < n; i++ {
+		last = d.mailBob(t, "alice", "m")
+	}
+	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5", "--json")
+	var got struct {
+		Unread int `json:"unread"`
+		Newest struct {
+			ID string `json:"id"`
+		} `json:"newest"`
+	}
+	if err != nil || json.Unmarshal([]byte(out), &got) != nil || got.Unread != n || got.Newest.ID == "" || !strings.HasPrefix(last, got.Newest.ID) {
+		t.Fatalf("%q %v (want %d, newest %s)", out, err, n, last)
+	}
+}
+
 func TestWaitSurvivesADaemonRestartAndStillEndsOnMail(t *testing.T) {
 	shortTurns(t, time.Second, 20*time.Millisecond, time.Minute)
 	d := newDaemonForCLI(t)
@@ -246,15 +304,62 @@ func TestWaitExitsTwoWhenTheDaemonStaysAwayForTheWholeWait(t *testing.T) {
 	}
 }
 
+// markDaemon advertises both features and has no inbox_mark route.
+type markDaemon struct{ routes []string }
+
+func (f *markDaemon) CallRaw(_ context.Context, name string, _ any, resp any) ([]byte, error) {
+	f.routes = append(f.routes, name)
+	if name == "status" {
+		b, _ := json.Marshal(localapi.Status{Features: []string{localapi.FeatureInboxFilters, localapi.FeatureWaitMark}})
+		return b, json.Unmarshal(b, resp)
+	}
+	return nil, &localapi.Error{Msg: "no such call", Unknown: true}
+}
+
+// answersWithoutNewest is a daemon that ignores the mark: it has the route and answers entries without newest.
+type answersWithoutNewest struct{ markDaemon }
+
+func (f *answersWithoutNewest) CallRaw(ctx context.Context, name string, q any, resp any) ([]byte, error) {
+	if name == "status" {
+		return f.markDaemon.CallRaw(ctx, name, q, resp)
+	}
+	f.routes = append(f.routes, name)
+	b := []byte(`{"entries":[{"id":"x","kind":"message"}],"waiting":[]}`)
+	return b, json.Unmarshal(b, resp)
+}
+
 func TestWaitIsRefusedByAnOlderDaemon(t *testing.T) {
+	ride := waitRide{Any: true, Forever: true}
+	// Without the feature: refused before any wait call.
 	f := &fakeInbox{features: [][]string{{localapi.FeatureInboxFilters}}}
-	_, _, err := readInboxRide(context.Background(), f, localapi.InboxReq{WaitMark: true}, 5*time.Second, waitRide{Any: true, Forever: true})
-	if err == nil || !strings.Contains(err.Error(), "the daemon is older: restart it") || f.inboxes != 0 {
+	if _, _, err := readInboxRide(context.Background(), f, localapi.InboxReq{WaitMark: true}, 5*time.Second, ride); err == nil || !strings.Contains(err.Error(), "the daemon is older: restart it") || f.inboxes != 0 {
 		t.Fatalf("%v, inbox calls %d", err, f.inboxes)
 	}
-	// A daemon with no inbox_wait route at all answers 404.
-	old := &oldDaemon{}
-	if _, _, err := readInboxRide(context.Background(), old, localapi.InboxReq{WaitMark: true}, 5*time.Second, waitRide{Any: true, Forever: true}); err == nil || !strings.Contains(err.Error(), "restart it") {
-		t.Fatalf("404: %v", err)
+	// With both features but no marked route (404): the route is called and refused.
+	m := &markDaemon{}
+	if _, _, err := readInboxRide(context.Background(), m, localapi.InboxReq{WaitMark: true}, 5*time.Second, ride); err == nil || !strings.Contains(err.Error(), "restart it") ||
+		m.routes[len(m.routes)-1] != "inbox_mark" {
+		t.Fatalf("404: %v %v", err, m.routes)
+	}
+	// An answer with entries and no newest did not apply the mark: refused.
+	w := &answersWithoutNewest{}
+	if _, _, err := readInboxRide(context.Background(), w, localapi.InboxReq{WaitMark: true}, 5*time.Second, ride); err == nil || !strings.Contains(err.Error(), "restart it") {
+		t.Fatalf("no newest: %v", err)
+	}
+}
+
+// A feature probe that stalls is cut at the wait's end, not after five seconds.
+type stalledStatus struct{}
+
+func (stalledStatus) CallRaw(ctx context.Context, _ string, _ any, _ any) ([]byte, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func TestTheFeatureProbeEndsWithTheWait(t *testing.T) {
+	start := time.Now()
+	readInboxRide(context.Background(), stalledStatus{}, localapi.InboxReq{WaitMark: true}, 300*time.Millisecond, waitRide{Any: true, Forever: true})
+	if took := time.Since(start); took > 2*time.Second {
+		t.Fatalf("the probe outlived the wait: %s", took)
 	}
 }
