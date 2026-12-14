@@ -3,10 +3,13 @@ package main
 // a2p2 inbox: the unread messages of an agent, confirmed only after they are written; --peek, --thread and --levels mark nothing.
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
@@ -28,13 +31,17 @@ func inbox(c *cmd, args []string) error {
 	limit := c.fs.Int("limit", 0, "at most this many entries")
 	peek := c.fs.Bool("peek", false, "do not mark the entries as seen")
 	thread := c.fs.String("thread", "", "show this message's thread (or the replies under it); marks nothing")
+	after := c.fs.String("after", "", "only messages that arrived after message ID count: for what is shown and for ending a wait (earlier unread stay unread)")
+	var from, first multi
+	c.fs.Var(&from, "from", "only messages from this author, LABEL or LABEL@MACHINE (repeatable: any of them)")
+	c.fs.Var(&first, "first", "only messages whose first word is WORD, a trailing colon optional, case-sensitive: DONE (repeatable: any of them)")
 	level := c.fs.String("level", "", "set the acting agent's level in --room, or every room, then read: all; addressed, only messages whose --to names it; or none")
 	levels := c.fs.Bool("levels", false, "show the acting agent's level in each room")
 	if err := c.fs.Parse(args); err != nil {
 		return errUsage
 	}
 	if c.fs.NArg() > 0 {
-		return usagef("a2p2 inbox [--room R] [--wait SECONDS] [--limit N] [--peek] [--thread ID]: takes no arguments")
+		return usagef("a2p2 inbox [--room R] [--wait SECONDS] [--limit N] [--peek] [--thread ID] [--after ID] [--from LABEL] [--first WORD]: takes no arguments")
 	}
 	waitFor, err := inboxWait(*wait)
 	if err != nil {
@@ -45,6 +52,10 @@ func inbox(c *cmd, args []string) error {
 	}
 	if *level != "" && (*thread != "" || *levels) {
 		return flagError("--level sets the level and reads the inbox: leave out --thread and --levels")
+	}
+	filtered := *after != "" || len(from) > 0 || len(first) > 0
+	if filtered && (*levels || *thread != "" && waitFor == 0) {
+		return flagError("--after, --from and --first narrow a read or a wait: with --thread they need --wait, and --levels takes none")
 	}
 	// Reading marks the entries seen, which takes a question from the
 	// person's list; --peek, --thread and --levels mark nothing. --level
@@ -67,6 +78,10 @@ func inbox(c *cmd, args []string) error {
 			}
 		})
 	}
+	if *thread != "" && waitFor > 0 {
+		q := localapi.InboxReq{Agent: me, Room: *roomName, Limit: *limit, After: *after, From: from, First: first, Thread: *thread}
+		return c.threadWait(cl, q, waitFor, as)
+	}
 	if *thread != "" {
 		var th localapi.Entries
 		return c.call("thread", localapi.ThreadReq{Agent: me, ID: *thread}, &th, func() {
@@ -77,7 +92,7 @@ func inbox(c *cmd, args []string) error {
 	}
 	// With --level the daemon sets the level before it reads, as the
 	// MCP inbox does, so the page is the one the new level shows.
-	raw, res, err := readInbox(c.ctx, cl, localapi.InboxReq{Agent: me, Room: *roomName, Limit: *limit, Level: *level}, waitFor)
+	raw, res, err := readInbox(c.ctx, cl, localapi.InboxReq{Agent: me, Room: *roomName, Limit: *limit, Level: *level, After: *after, From: from, First: first}, waitFor)
 	if err != nil {
 		return err
 	}
@@ -91,11 +106,15 @@ func inbox(c *cmd, args []string) error {
 			fmt.Fprintf(&buf, "level %s in %s\n", l.Level, node.EscapeDisplay(l.RoomLabel))
 		}
 		if len(res.Entries) == 0 {
+			none := "no unread messages"
+			if filtered {
+				none = "no matching unread messages"
+			}
 			if waitFor > 0 {
 				// The wait ended by its time with nothing unread.
-				fmt.Fprintf(&buf, "no unread messages (waited %d s)\n", int(waitFor.Seconds()))
+				fmt.Fprintf(&buf, "%s (waited %d s)\n", none, int(waitFor.Seconds()))
 			} else {
-				buf.WriteString("no unread messages\n")
+				buf.WriteString(none + "\n")
 			}
 			if res.Earlier > 0 {
 				n, cmd := res.Earlier, historyCommand(*roomName)
@@ -120,7 +139,13 @@ func inbox(c *cmd, args []string) error {
 	if _, err := io.WriteString(os.Stdout, buf.String()); err != nil {
 		return err
 	}
-	if *peek || len(res.Entries) == 0 {
+	if len(res.Entries) == 0 {
+		if waitFor > 0 {
+			return errWaitRanOut // the wait ran out with nothing that matched
+		}
+		return nil
+	}
+	if *peek {
 		return nil
 	}
 	seen := localapi.SeenReq{Agent: me}
@@ -128,4 +153,73 @@ func inbox(c *cmd, args []string) error {
 		seen.Entries = append(seen.Entries, localapi.SeenEntry{Key: e.Key, Version: e.Version})
 	}
 	return cl.Call(c.ctx, "seen", seen, nil)
+}
+
+// errWaitRanOut ends a command with exit status 3 and no message: --wait
+// was given and ran out with nothing that matched (D117).
+var errWaitRanOut = errors.New("the wait ran out")
+
+// exitCode is the exit status of a command that ended with err: 0, 3 when
+// a --wait ran out, 2 for a usage error or a refused request, else 1.
+func exitCode(err error) int {
+	var le *localapi.Error
+	switch {
+	case err == nil:
+		return 0
+	case errors.Is(err, errWaitRanOut):
+		return exitWaitRanOut
+	case errors.As(err, &le) || errors.Is(err, errUsage):
+		return 2
+	}
+	return 1
+}
+
+// exitWaitRanOut is the exit status of a --wait that found nothing.
+const exitWaitRanOut = 3
+
+// threadWait is `inbox --thread ID --wait N`: it waits for a message new to
+// the thread or for other unread mail that passes the filters, then prints
+// the thread as the thread view does, and how many other messages are
+// unread. Nothing is marked seen. It ends with errWaitRanOut when neither came.
+func (c *cmd) threadWait(cl *localapi.Client, q localapi.InboxReq, wait time.Duration, as string) error {
+	_, res, err := readInbox(c.ctx, cl, q, wait)
+	if err != nil {
+		return err
+	}
+	var th localapi.Entries
+	if err := cl.Call(c.ctx, "thread", localapi.ThreadReq{Agent: q.Agent, ID: q.Thread}, &th); err != nil {
+		return err
+	}
+	other := len(res.Entries) + res.More
+	if *c.json {
+		out, err := json.Marshal(struct {
+			Entries     []localapi.Entry `json:"entries"`
+			OtherUnread int              `json:"other_unread"`
+			ThreadNew   bool             `json:"thread_new"`
+		}{th.Entries, other, res.ThreadNew})
+		if err != nil {
+			return err
+		}
+		if _, err := os.Stdout.Write(append(out, '\n')); err != nil {
+			return err
+		}
+	} else {
+		var buf strings.Builder
+		for _, e := range th.Entries {
+			printEntry(&buf, e, as)
+		}
+		switch {
+		case other > 0:
+			fmt.Fprintf(&buf, "(%d other unread message(s): run a2p2 inbox to read them)\n", other)
+		case !res.ThreadNew:
+			fmt.Fprintf(&buf, "(nothing new in this thread after waiting %d s)\n", int(wait.Seconds()))
+		}
+		if _, err := io.WriteString(os.Stdout, buf.String()); err != nil {
+			return err
+		}
+	}
+	if !res.ThreadNew && other == 0 {
+		return errWaitRanOut
+	}
+	return nil
 }

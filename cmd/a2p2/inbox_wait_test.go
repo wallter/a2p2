@@ -1,0 +1,208 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
+)
+
+// D117: inbox --after, --from, --first, --thread with --wait, and exit status 3.
+
+type waitWorld struct {
+	d             *daemonForCLI
+	alice, carol  string
+	sendTo        func(t *testing.T, x inboxStep, from, text string, to ...string) string
+	bobID, rootID string
+}
+
+// world makes a daemon whose step runs before each inbox call, with bob,
+// alice and carol registered on the surface. bob's root message is rootID.
+func world(t *testing.T, step func(w *waitWorld, x inboxStep)) *waitWorld {
+	t.Helper()
+	shortTurns(t, 100*time.Millisecond, 10*time.Millisecond, time.Second)
+	w := &waitWorld{}
+	w.d = inboxSteps(t, func(x inboxStep) bool {
+		if step != nil && w.bobID != "" {
+			step(w, x)
+		}
+		return false
+	})
+	ctx := context.Background()
+	reg := func(label string) string {
+		a, err := w.d.s.Register(ctx, "test", label, "/w/"+label)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a.ID
+	}
+	bob := reg("bob")
+	ids := map[string]string{"bob": bob, "alice": reg("alice"), "carol": reg("carol")}
+	w.alice, w.carol = ids["alice"], ids["carol"]
+	w.sendTo = func(t *testing.T, x inboxStep, from, text string, to ...string) string {
+		t.Helper()
+		var addr []string
+		for _, l := range to {
+			addr = append(addr, ids[l])
+		}
+		s, err := w.d.s.Send(ctx, node.SendInput{Agent: ids[from], Room: "local", Text: text, To: addr})
+		if err != nil {
+			t.Error(err)
+		}
+		return s.ID
+	}
+	root, err := w.d.s.Send(ctx, node.SendInput{Agent: bob, Room: "local", Text: "root of the thread"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.rootID, w.bobID = root.ID, bob
+	return w
+}
+
+func (w *waitWorld) reply(t *testing.T, from, text string, to ...string) {
+	t.Helper()
+	ids := map[string]string{"alice": w.alice, "carol": w.carol}
+	var addr []string
+	for _, l := range to {
+		addr = append(addr, ids[l])
+	}
+	if _, err := w.d.s.Send(context.Background(), node.SendInput{Agent: ids[from], Room: "local", Text: text, ReplyTo: w.rootID, To: addr}); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestInboxWithoutWaitThatFindsNothingExitsZero(t *testing.T) {
+	w := world(t, nil)
+	for _, args := range [][]string{{"inbox", "--as", "bob"}, {"inbox", "--as", "bob", "--peek"}, {"inbox", "--as", "bob", "--peek", "--first", "DONE"}, {"inbox", "--as", "bob", "--wait", "0"}} {
+		out, _, err := w.d.run(t, false, "", args[0], args[1:]...)
+		if err != nil || exitCode(err) != 0 || !strings.Contains(out, "no ") {
+			t.Fatalf("%v: %q %v", args, out, err)
+		}
+	}
+}
+
+func TestExitStatusThreeIsOnlyForAWaitThatRanOutAndIsNotTheOthers(t *testing.T) {
+	for err, want := range map[error]int{nil: 0, errWaitRanOut: 3, errUsage: 2, &localapi.Error{User: true, Msg: "x"}: 2, errors.New("boom"): 1} {
+		if got := exitCode(err); got != want {
+			t.Errorf("%v: %d, want %d", err, got, want)
+		}
+	}
+	if exitWaitRanOut != 3 {
+		t.Fatal("the documented status is 3")
+	}
+}
+
+func TestPeekWaitAfterSkipsOldUnreadAndEndsOnNewMail(t *testing.T) {
+	w := world(t, func(w *waitWorld, x inboxStep) {
+		if x.n == 3 {
+			w.sendTo(t, x, "alice", "fresh news", "bob")
+		}
+	})
+	w.sendTo(t, inboxStep{}, "alice", "stale news", "bob")
+	out, _, _ := w.d.run(t, false, "", "inbox", "--as", "bob", "--peek")
+	i := strings.Index(out, "id ")
+	if i < 0 {
+		t.Fatalf("no id: %q", out)
+	}
+	old := out[i+3 : i+15]
+	out, _, err := w.d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--wait", "30", "--after", old)
+	if err != nil || !strings.Contains(out, "fresh news") || strings.Contains(out, "stale news") {
+		t.Fatalf("%q %v", out, err)
+	}
+	// Nothing was confirmed: both are still unread.
+	out, _, _ = w.d.run(t, false, "", "inbox", "--as", "bob", "--peek")
+	if !strings.Contains(out, "stale news") || !strings.Contains(out, "fresh news") {
+		t.Fatalf("unread: %q", out)
+	}
+}
+
+func TestAfterAnUnknownMessageIsARefusedRequest(t *testing.T) {
+	w := world(t, nil)
+	_, _, err := w.d.run(t, false, "", "inbox", "--as", "bob", "--after", strings.Repeat("ab", 16))
+	if err == nil || exitCode(err) != 2 {
+		t.Fatalf("%v", err)
+	}
+}
+
+func TestFromAndFirstWaitDoesNotEndOnAMessageTheyReject(t *testing.T) {
+	w := world(t, func(w *waitWorld, x inboxStep) {
+		switch x.n {
+		case 2:
+			w.sendTo(t, x, "alice", "DONE: by the wrong author", "bob")
+			w.sendTo(t, x, "carol", "still going", "bob")
+		case 4:
+			w.sendTo(t, x, "carol", "DONE: the right one", "bob")
+		}
+	})
+	out, _, err := w.d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--wait", "30", "--from", "carol", "--first", "DONE:")
+	if err != nil || !strings.Contains(out, "the right one") || strings.Contains(out, "wrong author") || strings.Contains(out, "still going") {
+		t.Fatalf("%q %v", out, err)
+	}
+	// Filters that match nothing within the wait: exit 3.
+	out, _, err = w.d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--wait", "1", "--first", "BLOCKED")
+	if !errors.Is(err, errWaitRanOut) || !strings.Contains(out, "no matching unread messages") {
+		t.Fatalf("%q %v", out, err)
+	}
+}
+
+func TestThreadWaitEndsOnAReplyAndPrintsTheThread(t *testing.T) {
+	w := world(t, func(w *waitWorld, x inboxStep) {
+		if x.n == 2 {
+			w.reply(t, "alice", "the answer", "carol") // not for bob: not unread
+		}
+	})
+	out, _, err := w.d.run(t, false, "", "inbox", "--as", "bob", "--thread", w.rootID, "--wait", "30")
+	if err != nil || !strings.Contains(out, "root of the thread") || !strings.Contains(out, "the answer") || strings.Contains(out, "other unread") {
+		t.Fatalf("%q %v", out, err)
+	}
+}
+
+func TestThreadWaitEndsOnOtherMailAndSaysHowManyOtherAreUnread(t *testing.T) {
+	w := world(t, func(w *waitWorld, x inboxStep) {
+		if x.n == 2 {
+			w.sendTo(t, x, "carol", "something else", "bob")
+		}
+	})
+	out, _, err := w.d.run(t, false, "", "inbox", "--as", "bob", "--thread", w.rootID, "--wait", "30")
+	if err != nil || !strings.Contains(out, "root of the thread") || !strings.Contains(out, "1 other unread message(s): run a2p2 inbox") || strings.Contains(out, "something else") {
+		t.Fatalf("%q %v", out, err)
+	}
+	out, _, _ = w.d.run(t, false, "", "inbox", "--as", "bob", "--peek")
+	if !strings.Contains(out, "something else") {
+		t.Fatalf("it is still unread: %q", out)
+	}
+}
+
+func TestThreadWaitJSONAddsOtherUnreadAndTimesOutWithExitThree(t *testing.T) {
+	w := world(t, func(w *waitWorld, x inboxStep) {
+		if x.n == 2 {
+			w.sendTo(t, x, "carol", "something else", "bob")
+		}
+	})
+	out, _, err := w.d.run(t, false, "", "inbox", "--json", "--as", "bob", "--thread", w.rootID, "--wait", "30")
+	var got map[string]json.RawMessage
+	if err != nil || json.Unmarshal([]byte(out), &got) != nil || string(got["other_unread"]) != "1" || got["entries"] == nil {
+		t.Fatalf("%q %v", out, err)
+	}
+	// Nothing new now: the thread wait runs out.
+	if _, _, err := w.d.run(t, false, "", "inbox", "--as", "carol"); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err = w.d.run(t, false, "", "inbox", "--as", "carol", "--thread", w.rootID, "--wait", "1")
+	if !errors.Is(err, errWaitRanOut) || !strings.Contains(out, "root of the thread") || !strings.Contains(out, "nothing new") {
+		t.Fatalf("%q %v", out, err)
+	}
+}
+
+func TestFiltersWithAThreadNeedAWait(t *testing.T) {
+	w := world(t, nil)
+	_, _, err := w.d.run(t, false, "", "inbox", "--as", "bob", "--thread", w.rootID, "--first", "DONE")
+	if err == nil || exitCode(err) != 2 {
+		t.Fatalf("%v", err)
+	}
+}

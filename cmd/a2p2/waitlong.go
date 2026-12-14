@@ -77,7 +77,7 @@ func readInbox(ctx context.Context, cl inboxClient, q localapi.InboxReq, wait ti
 			return nil, res, ctx.Err()
 		}
 		// The deadline can cut off the final call. Keep the last answer.
-		if !time.Now().Before(end) && (errors.Is(err, context.DeadlineExceeded) || len(page.Entries) > 0) {
+		if !time.Now().Before(end) && (errors.Is(err, context.DeadlineExceeded) || ended(page)) {
 			if raw == nil && last == nil {
 				last = context.DeadlineExceeded
 			}
@@ -85,8 +85,13 @@ func readInbox(ctx context.Context, cl inboxClient, q localapi.InboxReq, wait ti
 		}
 		if err == nil {
 			raw, res, last = body, page, nil
-			if len(res.Entries) != 0 {
+			if ended(res) {
 				break
+			}
+			if q.Thread != "" && q.After == "" && q.ThreadAfter == "" {
+				// Keep what "new" is measured from, so that a message that
+				// comes between two of this wait's calls is not missed.
+				q.ThreadAfter = res.ThreadHead
 			}
 			if q.Level != "" {
 				levels, q.Level = page.Levels, ""
@@ -138,3 +143,7 @@ func inboxPage(ctx context.Context, cl inboxClient, q localapi.InboxReq, turn ti
 	raw, err := cl.CallRaw(call, "inbox", q, &page)
 	return raw, page, err
 }
+
+// ended reports whether an answer ends a wait: an entry that counts, or a
+// new message in the thread watched.
+func ended(p localapi.InboxResp) bool { return len(p.Entries) != 0 || p.ThreadNew }

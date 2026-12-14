@@ -35,15 +35,11 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	err := run(ctx, os.Args[1], os.Args[2:])
-	var le *localapi.Error
-	switch {
-	case err == nil:
-	case errors.As(err, &le) || errors.Is(err, errUsage):
+	if err != nil && !errors.Is(err, errWaitRanOut) {
 		fmt.Fprintln(os.Stderr, "a2p2:", errorText(err))
-		os.Exit(2)
-	default:
-		fmt.Fprintln(os.Stderr, "a2p2:", errorText(err))
-		os.Exit(1)
+	}
+	if code := exitCode(err); code != 0 {
+		os.Exit(code)
 	}
 }
 

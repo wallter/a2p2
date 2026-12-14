@@ -69,6 +69,12 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   Waits up to 30 seconds for bytes still coming; --wait 0 returns at once.
   a2p2 inbox [--room R] [--wait SECONDS] [--limit N] [--peek] [--thread ID]
                                   Read unread messages. Use --peek or --thread to leave seen status unchanged.
+                                  With --wait, exit status 3 means it ran out with nothing that matched;
+                                  without --wait, finding nothing exits 0. With --thread, --wait also ends
+                                  on a new message in the thread.
+  a2p2 inbox --after ID [--from LABEL] [--first WORD]
+                                  Only messages after message ID, from that author (LABEL or LABEL@MACHINE),
+                                  or opening with that word (DONE or DONE:); each repeatable. Others stay unread.
   a2p2 inbox --level all|addressed|none [--room R] --as LABEL
                                   Set how closely an agent follows a room, then read at that level
                                   (addressed: only messages whose --to names the agent).

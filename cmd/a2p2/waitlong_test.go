@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -62,13 +63,13 @@ func TestALongWaitOutlivesARestartOfTheDaemonButNotItsEnd(t *testing.T) {
 }
 
 // [D109] An inbox --wait that ends without a message says it waited that
-// long; the exit code is unchanged, and a read without --wait says
-// nothing of waiting.
+// long, and a read without --wait says nothing of waiting. The wait that
+// ran out exits 3 (D117); the read that found nothing still exits 0.
 func TestInboxWaitEndingWithoutAMessageSaysHowLongItWaited(t *testing.T) {
 	shortTurns(t, 10*time.Millisecond, 5*time.Millisecond, time.Second)
 	d := inboxSteps(t, func(inboxStep) bool { return false })
 	out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--wait", "1")
-	if err != nil || !strings.Contains(out, "no unread messages (waited 1 s)") {
+	if !errors.Is(err, errWaitRanOut) || !strings.Contains(out, "no unread messages (waited 1 s)") {
 		t.Fatalf("waited inbox: %q %v", out, err)
 	}
 	out, _, err = d.run(t, false, "", "inbox", "--as", "bob", "--peek")
