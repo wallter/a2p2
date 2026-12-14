@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/store"
 )
 
 // toNote is what the line below the message box (#to-note) and the Send
@@ -61,6 +62,9 @@ func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if _, err := e.s.Levels(e.ctx, alice, "local", store.LevelAddressed); err != nil {
+		t.Fatal(err)
+	}
 	allowed := e.allowSetup(t, ids[1])
 
 	page := exec.Command(nodeBin, "testdata/page_harness.js", "static/index.html", "static/app.js", e.srv.URL, "c="+e.ss.Code(), ids[0])
@@ -84,7 +88,15 @@ func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 		Node             string   `json:"node"`
 		ToOptions        []string `json:"toOptions"`
 		Scenario         struct {
-			Author            string           `json:"author"`
+			Author       string  `json:"author"`
+			NextText     string  `json:"nextText"`
+			SearchResult string  `json:"searchResult"`
+			SearchClosed bool    `json:"searchClosed"`
+			OtherDraft   *string `json:"otherDraft"`
+			Restored     struct {
+				Draft string `json:"draft"`
+				To    string `json:"to"`
+			} `json:"restored"`
 			ToAfterReload     string           `json:"toAfterReload"`
 			Posts             []map[string]any `json:"posts"`
 			RefusedPosts      []map[string]any `json:"refusedPosts"`
@@ -133,7 +145,7 @@ func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 	if same != 2 {
 		t.Errorf("rooms with one label should show their ids: %q", got.Rooms)
 	}
-	if !strings.Contains(got.Node, "alice") {
+	if !strings.Contains(got.Node, "alice") || !strings.Contains(got.Node, "level local: addressed; other rooms: all") {
 		t.Errorf("the agent list is missing alice: %q", got.Node)
 	}
 	if got.Roomhead != "team ("+ids[0]+")" {
@@ -152,7 +164,7 @@ func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 	// A recipient chosen before a poll that no longer holds their messages
 	// stays the recipient: the message is not sent to the whole room.
 	sc := got.Scenario
-	if sc.Author == "" || !strings.Contains(sc.Author, "alice") {
+	if sc.Author != "alice@"+st.Status.Node {
 		t.Fatalf("the recipient list has no author to choose: %q", got.ToOptions)
 	}
 	if sc.ToAfterReload != sc.Author {
@@ -184,19 +196,25 @@ func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 		t.Errorf("with nobody chosen: note %q, button %q; want %q and %q", sc.EveryoneNote.Note, sc.EveryoneNote.Button, team0, "Send to everyone")
 	}
 	if sc.ReplyNote.To != "" ||
-		sc.ReplyNote.Note != "Only "+sc.Author+" is told by the reply. Others in the room can read it, but are not told." ||
-		sc.ReplyNote.Button != "Send to "+sc.Author {
+		sc.ReplyNote.Note != "Only "+alice+" is told by the reply. Others in the room can read it, but are not told." ||
+		sc.ReplyNote.Button != "Send to "+alice {
 		t.Errorf("while a reply is written: %+v; want the author of the message answered, whom the daemon tells for a reply without addressees", sc.ReplyNote)
 	}
-	if sc.AgentNote.Note != "Only "+sc.Author+" is told. Others in the room can read it, but are not told." ||
-		sc.AgentNote.Button != "Send to "+sc.Author {
+	if sc.AgentNote.Note != "Only "+alice+" is told. Others in the room can read it, but are not told." ||
+		sc.AgentNote.Button != "Send to "+alice {
 		t.Errorf("with one agent chosen: %+v", sc.AgentNote)
 	}
 	if sc.EveryoneAgainNote.Note != team0 || sc.EveryoneAgainNote.Button != "Send to everyone" {
 		t.Errorf("after going back to everyone: %+v", sc.EveryoneAgainNote)
 	}
-	if sc.AfterReplyNote.To != "Everyone" || sc.AfterReplyNote.Note != team0 || sc.AfterReplyNote.Button != "Send to everyone" {
+	if sc.NextText != "next message" || sc.AfterReplyNote.To != "Everyone" || sc.AfterReplyNote.Note != team0 || sc.AfterReplyNote.Button != "Send to everyone" {
 		t.Errorf("after a reply whose refresh stalls: %+v; the next message goes to the room", sc.AfterReplyNote)
+	}
+	if sc.SearchResult != "1 of 1" || !sc.SearchClosed {
+		t.Errorf("search result %q, cleared on room change: %v", sc.SearchResult, sc.SearchClosed)
+	}
+	if sc.OtherDraft == nil || *sc.OtherDraft != "" || sc.Restored.Draft != "for alice only" || sc.Restored.To != sc.Author {
+		t.Errorf("draft in other room %v, restored %+v, want original recipient %q", sc.OtherDraft, sc.Restored, sc.Author)
 	}
 	if sc.RoomChange.Room != ids[1] || sc.RoomChange.To != "" ||
 		sc.RoomChange.Note != "Goes to everyone in team ("+ids[1]+")"+everyoneRest || sc.RoomChange.Button != "Send to everyone" {

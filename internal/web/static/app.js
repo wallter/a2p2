@@ -3,7 +3,7 @@
 const $ = (id) => document.getElementById(id);
 // onscreen: key -> version of every entry as
 // rendered; only that is ever confirmed. qShown: the same for question cards.
-const S = { st: null, unread: [], questions: [], replies: [], sent: [], qKeys: new Set(), waiting: 0, alerts: [], requests: [], room: null, msgs: [], older: [], notes: [], more: true, reply: null, sigs: {}, toSig: "", gen: 0, shown: null, toRoom: null, outcome: "", risky: new Set(), onscreen: new Map(), qShown: new Map(), qDrawn: new Map(), fyShown: new Map(), fyDrawn: new Map(), raw: new Set(), bodies: new Map(), retries: [], notesShown: new Map(), boundary: "", toChosen: "" };
+const S = { st: null, unread: [], questions: [], replies: [], sent: [], qKeys: new Set(), waiting: 0, alerts: [], requests: [], room: null, msgs: [], older: [], notes: [], more: true, reply: null, sigs: {}, toSig: "", gen: 0, shown: null, outcome: "", risky: new Set(), onscreen: new Map(), qShown: new Map(), qDrawn: new Map(), fyShown: new Map(), fyDrawn: new Map(), raw: new Set(), bodies: new Map(), retries: [], notesShown: new Map(), boundary: "", toChosen: "" };
 // Sign-in (PROTOCOL 7). The address a2p2 ui opens carries a one-time code
 // (#c=...), which works once and for 30 seconds; the page trades it for a
 // session, kept in this tab only. run is a random value the daemon keeps
@@ -214,7 +214,7 @@ function sizeText(n) {
 function fmt(t) {
   const d = new Date(t), now = new Date();
   if (isNaN(d)) return "";
-  const hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   return d.toDateString() === now.toDateString() ? hm : d.toLocaleDateString([], { month: "short", day: "numeric" }) + " " + hm;
 }
 function ago(t) {
@@ -225,10 +225,12 @@ function ago(t) {
   return Math.floor(s / 86400) + "d ago";
 }
 
-async function api(path, body) {
+const skipped = Symbol("view changed");
+async function api(path, body, stillCurrent) {
   if (signedOut) throw new Error(signedOut);
   const isState = path === "/api/state";
   if (!isState) await checkRun(body !== undefined);
+  if (stillCurrent && !stillCurrent()) return skipped;
   const opt = { headers: { Authorization: "Bearer " + token } };
   if (body !== undefined) {
     opt.method = "POST";
@@ -347,7 +349,7 @@ function renderSide() {
   const ul = $("rooms");
   const choices = rooms().map((r) => [r.id, roomParts(r.id), unreadFor(r.id).length,
     (r.members || []).length, !!r.may_be_removed]);
-  const sig = JSON.stringify([S.room, choices]);
+  const sig = JSON.stringify([S.room, choices, [...drafts.keys()]]);
   if (sig !== S.sigs.rooms) {
     S.sigs.rooms = sig;
     const focused = ul.contains(document.activeElement) ? document.activeElement.dataset.room : null;
@@ -356,8 +358,9 @@ function renderSide() {
       const b = btn("", "room-choice", () => openRoom(id));
       b.dataset.room = id;
       if (id === S.room) b.setAttribute("aria-current", "true");
-      b.append(el("span", "l", iso(label[0]), label[1], el("span", "sub" + (removed ? " warn" : ""),
+      b.append(icon("hash"), el("span", "l", iso(label[0]), label[1], el("span", "sub" + (removed ? " warn" : ""),
         removed ? REMOVED : count === 1 ? "this machine only" : count + " machines")));
+      if (drafts.has(id)) b.append(el("span", "draft-tag", "Draft"));
       if (unread) {
         const badge = el("span", "badge", unread);
         badge.setAttribute("aria-label", unread + " unread");
@@ -367,7 +370,17 @@ function renderSide() {
       if (id === focused) b.focus({ preventScroll: true });
     }
   }
-  const box = $("node");
+  renderDirectory();
+  renderDetails();
+}
+function renderDetails() {
+  const box = $("members");
+  // Keep focus and text selection in the details dialog between polls.
+  const {name, node, listen: addresses, network, reach, files, peers, agents, levels} = S.st;
+  const detailsSig = JSON.stringify([room(), name, node, addresses, network, reach, files, peers, agents,
+    levels, rooms().map(r => [r.id, r.label]), Math.floor(Date.now() / 60000)]);
+  if (S.sigs.details === detailsSig) return;
+  S.sigs.details = detailsSig;
   const limits = box.querySelector("details");
   const r = room();
   const keepOpen = limits && limits.open && box.dataset.room === S.room;
@@ -391,39 +404,49 @@ function renderSide() {
       if (refocus) details.firstChild.focus({ preventScroll: true });
     }
   }
+  const machines = $("machines-panel");
+  machines.replaceChildren();
   const listen = S.st.listen || [];
   const net = S.st.network || { state: listen.length ? "on" : "off" };
-  box.append(el("h2", "", "This machine"),
+  machines.append(el("h2", "", "This machine"),
     el("div", "", el("strong", "", S.st.name), " ", el("span", "muted", fp(S.st.node))),
     el("div", "", el("span", "dot " + (net.state === "off" ? "" : "ok")), "Network: " + (NETWORK_WORDS[net.state] || net.state)));
   if (net.state !== "off" && S.st.reach) {
     const rc = S.st.reach;
-    box.append(el("div", "sub", "Reachable by peers: " + rc.state + (rc.checked ? ", checked " + ago(rc.checked) : "") +
+    machines.append(el("div", "sub", "Reachable by peers: " + rc.state + (rc.checked ? ", checked " + ago(rc.checked) : "") +
       (rc.why ? " (" + rc.why + ")" : "")));
   }
-  if (S.st.files) box.append(el("div", "sub", "Files: " + sizeText(S.st.files.held) + " of " + sizeText(S.st.files.budget) + " held"));
+  if (S.st.files) machines.append(el("div", "sub", "Files: " + sizeText(S.st.files.held) + " of " + sizeText(S.st.files.budget) + " held"));
   for (const a of listen) {
     const loopback = /^(127\.|\[::1\]:|localhost:)/i.test(a);
-    box.append(el("div", "sub", a + (loopback ? " (this machine only)" : "")));
+    machines.append(el("div", "sub", a + (loopback ? " (this machine only)" : "")));
   }
-  box.append(el("h2", "", "Other machines"));
-  if (!(S.st.peers || []).length) box.append(el("div", "sub", "No other machines yet."));
+  machines.append(el("h2", "", "Other machines"));
+  if (!(S.st.peers || []).length) machines.append(el("div", "sub", "No other machines yet."));
   for (const p of S.st.peers || []) {
-    box.append(el("div", "", p.name ? escapeDisplay(p.name) : fp(p.node), p.name ? " " : null, p.name ? el("span", "muted", fp(p.node)) : null),
+    machines.append(el("div", "", p.name ? escapeDisplay(p.name) : fp(p.node), p.name ? " " : null, p.name ? el("span", "muted", fp(p.node)) : null),
       el("div", "sub", p.last_heard ? "heard " + ago(p.last_heard) : "not heard from yet"));
   }
-  box.append(el("h2", "", "Local agents"));
-  // Each agent's reading level per room (U1): only levels other than "all"
-  // are listed. The person reads every room in full here, whatever any
-  // agent's level.
-  const levelRoom = (id) => escapeDisplay(((S.st.rooms || []).find((r) => r.id === id) || {}).label || id);
-  for (const a of S.st.agents || []) {
-    box.append(el("div", "", a.label || a.id, " ", el("span", "sub", a.harness + " · " + ago(a.last_seen))));
-    if (a.label === "human") continue; // the person: its id may be written in full in S.st.human
-    const ls = (S.st.levels || []).filter((l) => l.agent === a.id);
-    const words = ls.map((l) => levelRoom(l.room) + ": " + l.level);
-    box.append(el("div", "sub", "level " + (words.length ? words.join(", ") + "; other rooms: all" : "all in every room")));
+  // Build the lookup once, even for machines with many past workers.
+  const labels = new Map(rooms().map(r => [r.id, r.label]));
+  const byAgent = new Map();
+  for (const l of levels || []) {
+    if (!byAgent.has(l.agent)) byAgent.set(l.agent, []);
+    byAgent.get(l.agent).push(escapeDisplay(labels.get(l.room) || l.room) + ": " + l.level);
   }
+  const list = $("agent-list");
+  list.replaceChildren();
+  for (const a of (agents || []).slice().sort((a, b) => recent(b) - recent(a))) {
+    const person = a.label === "human";
+    const words = byAgent.get(a.id) || [];
+    const name = escapeDisplay(a.label || a.id);
+    const row = el("div", "agent", avatar(a.id, person),
+      el("div", "", el("strong", "", name), " ", el("span", "sub", escapeDisplay(a.harness) + " · " + ago(recent(a))),
+        person ? null : el("div", "sub", "level " + (words.length ? words.join(", ") + "; other rooms: all" : "all in every room"))));
+    row.dataset.label = name.toLowerCase();
+    list.append(row);
+  }
+  filterAgents();
 }
 
 // The room's files setting (PROTOCOL 10.6, room/files): a person's
@@ -652,10 +675,11 @@ async function decide(r, approve, row, notCaughtUpOK) {
 // confirmSeen confirms exactly the key and version given and returns the set
 // of keys the server confirmed; a refused entry stays unread. Only entries
 // drawn are sent: the daemon keeps a receipt of no other (web.go, drawn).
-async function confirmSeen(entries) {
+async function confirmSeen(entries, stillCurrent) {
   const ok = new Set();
   if (!entries.length) return ok;
-  const r = await api("/api/seen", { entries: entries.map((m) => ({ key: m.key, version: m.version })) });
+  const r = await api("/api/seen", { entries: entries.map((m) => ({ key: m.key, version: m.version })) }, stillCurrent);
+  if (r === skipped) return ok;
   const asked = new Set(entries.map((m) => m.key));
   const unknown = new Error("The daemon did not say which messages it marked read.");
   if (!Array.isArray(r?.results) || r.results.length !== asked.size) throw unknown;
@@ -919,7 +943,9 @@ function noteLine(n) {
   return line;
 }
 function entryMeta(m) {
-  const meta = el("div", "meta", el("span", "from", escapeDisplay(m.from)), el("span", "", fmt(m.created)));
+  const from = escapeDisplay(m.from), at = from.indexOf("@");
+  const name = at < 0 ? [from] : [from.slice(0, at), el("span", "fingerprint", from.slice(at))];
+  const meta = el("div", "meta", el("span", "from", ...name), el("span", "time", fmt(m.created)));
   for (const k of authorMarks(m)) meta.append(el("span", "mark", k));
   if (m.to && m.to.length) meta.append(el("span", "", "to " + m.to.map(escapeDisplay).join(", ")));
   if (m.parent) meta.append(el("span", "", "reply to " + fp(m.parent) + (m.parent_state && m.parent_state !== "here" ? " (" + m.parent_state + ")" : "")));
@@ -1010,54 +1036,89 @@ function messageBody(m, text, cls, view) {
   const link = btn("Show as written", "link", () => {
     if (S.raw.has(id)) S.raw.delete(id); else S.raw.add(id);
     draw();
+    if (view === "stream") findMessages();
   });
   const draw = () => {
     const raw = S.raw.has(id);
     body.className = raw ? cls : cls + " md";
     body.replaceChildren(...(raw ? [escaped] : renderMarkdown(escaped)));
     link.textContent = raw ? "Show formatted" : "Show as written";
+    if (view === "stream") {
+      link.title = link.textContent;
+      link.append(icon("code"));
+    }
   };
   draw();
   return { body, link };
 }
+// A version fixes the text, but the marks, parent and file availability
+// can change independently. Compare those too, without copying the body.
+function rowSignature({text, ...entry}) {
+  return JSON.stringify(entry);
+}
+function messageRow(m, b) {
+  const actions = el("span", "actions");
+  for (const [label, name, run] of [
+    ["Reply", "reply", () => setReply(m)],
+    ["Thread", "thread", () => openThread(m.thread || m.id)],
+    ["Trace", "trace", () => openTrace(m.id)],
+  ]) {
+    const action = btn(label, "link", run, label);
+    action.append(icon(name));
+    actions.append(action);
+  }
+  actions.append(b.link);
+  const mine = m.from === S.st.human && m.from_this_machine;
+  const row = el("div", "msg" + (mine ? " mine" : ""), avatar(m.from, mine),
+    el("div", "content", entryMeta(m), b.body, filesOf(m)), actions);
+  row.dataset.key = m.key;
+  return row;
+}
+
 // Notices stay in S.notes until the room is left, so they remain visible
 // after being confirmed.
 function renderStream(force) {
   const list = all().filter((m) => m.text);
   const notes = S.notes;
-  const sig = S.room + "|" + list.map((m) => m.id + "@" + m.version + (m.files || []).map((f) => ":" + f.state).join("") +
-    (m.files_pending ? ":p" : "") + (m.files_note || "")).join() + "|" + notes.map((m) => m.key + "@" + m.version).join() + "|" + S.more;
+  const signatures = list.map(rowSignature);
+  const sig = JSON.stringify([S.room, S.st.human, signatures, notes.map(rowSignature), S.more, all().length]);
   if (sig === S.sigs.s && !force) return;
   S.sigs.s = sig;
   S.onscreen = new Map(list.map((m) => [m.key, m.version]));
   const sc = $("stream");
   const atBottom = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 40;
   const box = $("msgs");
-  box.replaceChildren();
-  // A message already drawn at this version is not rendered again.
-  const drawn = new Map();
-  for (const m of list) {
-    const meta = entryMeta(m);
+  const rows = [], drawn = new Map();
+  for (const [i, m] of list.entries()) {
     const k = m.key + "@" + m.version;
     const b = S.bodies.get(k) || messageBody(m, m.text, "body", "stream");
+    if (b.signature !== signatures[i] || b.human !== S.st.human || (force && m.files?.length)) {
+      b.row = messageRow(m, b);
+      b.signature = signatures[i];
+      b.human = S.st.human;
+    }
     drawn.set(k, b);
-    meta.append(el("span", "actions", btn("Reply", "link", () => setReply(m)), btn("Thread", "link", () => openThread(m.thread || m.id)),
-      btn("Trace", "link", () => openTrace(m.id)), b.link));
-    const d = el("div", "msg" + (m.from === S.st.human && m.from_this_machine ? " mine" : ""), meta, b.body, filesOf(m));
-    box.append(d);
+    rows.push(b.row);
   }
   S.bodies = drawn;
-  // A notice is drawn with what it says: a replacement with its new text,
-  // so that confirming it confirms text the person saw.
   S.notesShown = new Map();
   for (const n of notes) {
-    box.append(noteLine(n));
+    rows.push(noteLine(n));
     S.notesShown.set(n.key, n.version);
+  }
+  // Preserve selection, focus and horizontal code scroll on an ordinary
+  // arrival, even when the oldest message falls off the front of the page.
+  const keep = new Set(rows);
+  for (const child of Array.from(box.children)) if (!keep.has(child)) child.remove();
+  for (const [i, row] of rows.entries()) {
+    if (box.children[i] !== row) box.insertBefore(row, box.children[i] || null);
   }
   $("older").hidden = !S.more || !S.msgs.length;
   $("empty").hidden = !S.room || list.length > 0 || notes.length > 0 || all().length > 0;
   $("install-tip").hidden = (S.st.agents || []).some((a) => a.label !== "human");
-  if (atBottom) sc.scrollTop = sc.scrollHeight;
+  findMessages();
+  if (atBottom && !selectedMatch) sc.scrollTop = sc.scrollHeight;
+  trackScroll();
 }
 function updateCompose() {
   const r = room(), ready = !!r && S.shown === S.room;
@@ -1081,47 +1142,62 @@ function renderToNote() {
     note.append("Only ", iso(escapeDisplay(S.reply.from)), told, " Others in the room can read it, but are not told.");
     b.textContent = "Send to " + escapeDisplay(S.reply.from);
   } else if (to) {
-    note.append("Only ", iso(escapeDisplay(to)), told, " Others in the room can read it, but are not told.");
-    b.textContent = "Send to " + escapeDisplay(to);
+    const label = $("to").options[$("to").selectedIndex].textContent;
+    note.append("Only ", iso(label), told, " Others in the room can read it, but are not told.");
+    b.textContent = "Send to " + label;
   } else {
     note.append("Goes to everyone in ", ...roomNode(S.room), ". Agents that read only what names them are told if it begins with @everyone.");
     b.textContent = "Send to everyone";
   }
+  b.append(icon("send"));
 }
 // node.MaybeRemovedText
 const REMOVED = "this machine may have been removed from this room; ask an admin";
 function renderHead() {
   const r = room();
   $("roomhead").replaceChildren(...(r ? [...roomNode(r.id), S.waiting ? " (fetching " + S.waiting + " more)" : ""] : []));
+  const count = r && (r.members || []).length;
+  $("scope").textContent = !r ? "" : r.id === S.st.local ? "This machine only" : count === 1 ? "1 machine" : count + " machines";
   const note = $("roomnote");
   note.hidden = !(r && r.may_be_removed);
   if (note.textContent !== REMOVED) note.textContent = REMOVED;
   updateCompose();
-  if (S.toRoom !== S.room) { S.toRoom = S.room; S.toChosen = ""; $("to").value = ""; }
-  renderToNote();
-  const senders = new Set();
-  for (const m of all()) if (m.from !== S.st.human) senders.add(m.from);
-  // A recipient the person chose stays in the list even when that author has
-  // fallen out of the loaded history, so a poll cannot turn the message
-  // into one for the whole room.
-  if (S.toChosen) senders.add(S.toChosen);
+  // Store a full machine key in each option. The short name is only a
+  // display label and can become ambiguous while a draft is parked.
+  const senders = new Map();
+  for (const m of all()) {
+    if (!m.from || m.from === S.st.human || !m.from_node) continue;
+    const address = m.from.split("@")[0] + "@" + m.from_node;
+    senders.set(address, m.from);
+  }
+  if (S.toChosen && !senders.has(S.toChosen)) {
+    const [agent, node] = S.toChosen.split("@");
+    const member = (r?.members || []).find(m => m.node === node);
+    senders.set(S.toChosen, member && !member.id_shared ? agent + "@" + fp(node) : S.toChosen);
+  }
   const sig = JSON.stringify([S.room, S.reply && S.reply.from, [...senders]]);
-  if (sig === S.toSig) return;
-  S.toSig = sig;
-  const sel = $("to"), cur = sel.value;
-  sel.replaceChildren(el("option", "", S.reply ? escapeDisplay(S.reply.from) + " (reply)" : "Everyone"));
-  sel.firstChild.value = "";
-  for (const s of senders) { const o = el("option", "", escapeDisplay(s)); o.value = s; sel.append(o); }
-  sel.value = cur;
+  if (sig !== S.toSig) {
+    S.toSig = sig;
+    const sel = $("to");
+    sel.replaceChildren(el("option", "", S.reply ? escapeDisplay(S.reply.from) + " (reply)" : "Everyone"));
+    sel.firstChild.value = "";
+    for (const [address, name] of senders) {
+      const o = el("option", "", escapeDisplay(name));
+      o.value = address;
+      sel.append(o);
+    }
+    sel.value = S.toChosen;
+  }
+  renderToNote();
 }
 $("to").addEventListener("change", () => { S.toChosen = $("to").value; renderToNote(); });
-function setReply(m) {
+function setReply(m, focus = true) {
   S.reply = m;
   renderHead();
   const r = $("replying");
   r.hidden = false;
-  r.replaceChildren("Replying to " + escapeDisplay(m.from) + ": " + escapeDisplay(Array.from(m.text || "").slice(0, 60).join("")) + " ", btn("Cancel reply", "link", () => { S.reply = null; r.hidden = true; renderHead(); $("text").focus(); }));
-  $("text").focus();
+  r.replaceChildren("Replying to " + escapeDisplay(m.from) + (m.text ? ": " + escapeDisplay(Array.from(m.text).slice(0, 60).join("")) : " · " + fp(m.id)) + " ", btn("Cancel reply", "link", () => { S.reply = null; r.hidden = true; renderHead(); $("text").focus(); }));
+  if (focus) $("text").focus();
 }
 
 // ---- dialogs ----
@@ -1164,7 +1240,7 @@ async function openThread(id, held) {
     const kids = [el("h2", "", "Thread " + fp(id))];
     for (const m of t.entries || []) {
       const meta = entryMeta(m), b = messageBody(m, m.text || m.kind, "body", "thread");
-      meta.append(el("span", "actions", b.link));
+      meta.append(b.link);
       kids.push(el("div", "thr", meta, b.body, filesOf(m, () => openThread(id))));
     }
     if (kids.length === 1) kids.push(el("div", "sub", "Nothing in this thread."));
@@ -1177,17 +1253,40 @@ async function openThread(id, held) {
 
 // ---- data flow ----
 const loadHistory = (rid, extra, limit) => api("/api/history?room=" + encodeURIComponent(rid) + "&limit=" + (limit || 100) + (extra || ""));
-// switchTo makes id the current room and discards everything shown for the
-// previous one; responses still in flight for it are dropped by generation.
+// Never transfer a draft to another audience. Keep typed text in this
+// page only, keyed by full room id. For replies keep the original version
+// for the daemon to check, without holding a copy of the original text.
+const drafts = new Map();
 function switchTo(id) {
+  const ta = $("text");
+  if (S.room && ta.value && room()) {
+    const reply = S.reply && {
+      id: S.reply.id, version: S.reply.version,
+      from: S.reply.from_node ? S.reply.from.split("@")[0] + "@" + S.reply.from_node : S.reply.from
+    };
+    drafts.set(S.room, {text: ta.value, to: S.toChosen, reply});
+  }
+  const draft = drafts.get(id);
+  drafts.delete(id);
+  ta.value = draft ? draft.text : "";
+  $("err").textContent = draft?.error || "";
+  toggleSearch(false);
   S.gen++; S.room = id; S.shown = null; S.msgs = []; S.older = []; S.notes = []; S.more = true; S.reply = null; S.toSig = "";
   S.sigs.s = "";
   $("msgs").replaceChildren();
   $("replying").hidden = true;
   $("older").hidden = true;
-  if (S.st) { renderHead(); renderSide(); }
+  if (S.st) {
+    S.toChosen = draft ? draft.to : "";
+    $("to").value = "";
+    renderHead();
+    if (draft?.reply) setReply(draft.reply, false);
+    renderSide();
+    renderRoomFiles();
+  }
 }
 async function openRoom(id) {
+  showNav(false);
   const load = id !== S.room || S.shown !== id;
   if (load) switchTo(id);
   if (matchMedia("(max-width: 64rem)").matches) $("roomhead").focus();
@@ -1247,6 +1346,7 @@ async function refresh(force) {
     const listed = (m) => S.questions.some((q) => q.id === m.id) || S.replies.some((q) => q.id === m.id);
     S.retries = S.retries.filter((r) => r.busy || request <= r.after || !listed(r.m));
     $("app").hidden = false; $("authfail").hidden = true;
+    for (const id of drafts.keys()) if (!rooms().some(r => r.id === id)) drafts.delete(id);
     if (!room()) switchTo((rooms().find((r) => r.id === S.st.local) || rooms()[0] || {}).id || null);
     const gen = S.gen, rid = S.room;
     renderPermissions();
@@ -1283,15 +1383,18 @@ async function refresh(force) {
       const mine = ord.filter((m) => m.kind === "message"
         ? S.onscreen.get(m.key) === m.version
         : S.notesShown.get(m.key) === m.version);
-      if (mine.length) {
-        await confirmSeen(mine);
+      if (mine.length && streamVisible()) {
+        await confirmSeen(mine, () => gen === S.gen && streamVisible());
         if (gen !== S.gen) { again = true; return; }
       }
     }
-    renderSide(); renderRoomFiles(); renderNeeds(); renderForYou(); renderHead(); renderStream(force);
+    renderSide(); renderRoomFiles(); renderHead();
+    if (!rid) renderStream(force);
     $("connection").hidden = true;
+    $("machine-state").textContent = "Connected";
   } catch (e) {
     if (e.message !== "unauthorized" && !signedOut) {
+      $("machine-state").textContent = "Reconnecting";
       const status = $("connection");
       const message = "Could not load the page data. Retrying. " + e.message;
       if (status.textContent !== message) status.textContent = message;
@@ -1323,29 +1426,46 @@ async function submit() {
   const ta = $("text"), draft = ta.value, text = draft.trim();
   // Send to the room whose history is on screen, and only if it is the selected one.
   if (sending || !text || !S.room || S.shown !== S.room) return;
-  const dest = S.shown, gen = S.gen, reply = S.reply;
+  const dest = S.shown, to = $("to").value, reply = S.reply;
   const body = { room: dest, text };
   // Never send room-wide a message the person addressed to someone.
-  if (S.toChosen && $("to").value !== S.toChosen) {
+  if (to !== S.toChosen) {
     $("err").textContent = "The recipient you chose is no longer in the list. Choose who it is for again; nothing was sent.";
     return;
   }
-  if ($("to").value) body.to = [$("to").value];
+  if (to) body.to = [to];
   // reply_version: the text the stream drew; the daemon refuses if it changed since
   if (S.reply) { body.reply_to = S.reply.id; body.reply_version = S.reply.version || ""; }
   sending = true;
   try {
     await api("/api/send", body);
-  } catch (e) { $("err").textContent = e.message; return; } finally { sending = false; }
+  } catch (e) {
+    if (S.room === dest) $("err").textContent = e.message;
+    else {
+      const saved = drafts.get(dest);
+      if (saved) saved.error = e.message;
+    }
+    return;
+  } finally { sending = false; }
   try {
     // Clear the box only if it still holds what was sent: text typed while
     // the send was pending is the next message.
-    if (ta.value === draft) ta.value = "";
-    if (gen !== S.gen) { refresh(true); return; } // room changed mid-send; the new room was cleared already
-    if (S.reply === reply) { S.reply = null; $("replying").hidden = true; renderHead(); } // a reply chosen meanwhile is the next message's
+    const sameReply = other => other?.id === reply?.id && other?.version === reply?.version;
+    if (S.room !== dest) {
+      const saved = drafts.get(dest);
+      if (saved && sameReply(saved.reply) && saved.text === draft && saved.to === to) drafts.delete(dest);
+      refresh(true);
+      return;
+    }
+    if (sameReply(S.reply)) {
+      if (ta.value === draft && S.toChosen === to) ta.value = "";
+      S.reply = null;
+      $("replying").hidden = true;
+      renderHead();
+    }
     $("err").textContent = "";
     await refresh(true);
-    $("stream").scrollTop = $("stream").scrollHeight;
+    if (S.room === dest) $("stream").scrollTop = $("stream").scrollHeight;
   } catch (e) { $("err").textContent = e.message; }
 }
 $("compose").addEventListener("submit", (e) => { e.preventDefault(); submit(); });
@@ -1353,10 +1473,7 @@ $("text").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); }
 });
 
-const desktop = matchMedia("(min-width: 64.001rem)");
-function setDetailsLayout() { document.querySelector(".machine-details").open = desktop.matches; }
-setDetailsLayout();
-desktop.addEventListener("change", setDetailsLayout);
+initWorkspace();
 (async () => {
   if (code) {
     busy = true; // a refresh waits for the trade

@@ -10,6 +10,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **The local page** keeps drafts and recipients separate by room until
+  the tab reloads. Find searches loaded messages with `/`. Details holds
+  machine information and file settings. The page also has a recent agent
+  list, a theme switch and a phone layout.
+
 - **In the local room a plain label is this machine's agent** (D108): `send
   --room local --to neon` is held until neon registers, instead of asking for
   `neon@MACHINE-ID`. A shared room still refuses an unknown bare label.

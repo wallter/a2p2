@@ -84,6 +84,17 @@ the hook draw each mark apart from message text (CLI bodies are
 indented, a question alert's later body lines deeper than its asker
 line; page marks are their own elements, hook labels lose every
 character but letters, digits and `._@-`).
+**Room workspace.** The page keeps a typed draft, its recipient and any
+reply target together in memory for each room id. Switching rooms or
+returning to a room with the same label cannot move the draft to a different
+audience. Reloading drops drafts. A restored reply still sends the version
+originally shown. The sidebar lists up to eight local agents by the later of
+registration and activity. Details contains the full list and file settings.
+Find searches authors and bodies of loaded messages only, without filtering
+history or changing receipts. On narrow screens the room list replaces the
+stream, and ordinary messages wait for the stream to be visible before the
+page confirms them. Appearance starts with the system preference.
+
 The page's "Needs you" section lists requests, alerts and, under "Messages
 that ask you (not requests)", the messages that ask this machine's person:
 addressed to them (or room-wide with choices) and either carrying choices

@@ -4,27 +4,57 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>a2p2 rooms</title>
+<link rel="icon" href="/mark.svg">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <div id="connection" role="status">Connecting to this machine…</div>
 <div id="authfail" hidden>
+  <img src="/mark.svg" width="44" height="44" alt="a2p2">
   <h1>Open a fresh link</h1>
   <p id="authwhy"></p>
   <p>Run <code>a2p2 ui</code> in a terminal, or open the address <code>a2p2 ui --print</code> prints. An address works once, within 30 seconds.</p>
 </div>
 <div id="app" hidden>
   <aside id="side" aria-label="Rooms and machine details">
-    <h1>a2p2</h1>
-    <nav aria-labelledby="rooms-title">
-      <h2 id="rooms-title">Rooms</h2>
-      <ul id="rooms" class="list"></ul>
-    </nav>
-    <details class="machine-details">
-      <summary>Room and machine details</summary>
-      <div id="roomfiles"></div>
-      <div id="node"></div>
-    </details>
+    <header class="brand">
+      <img src="/mark.svg" width="32" height="32" alt="">
+      <h1>a2p2</h1>
+      <button id="close-nav" class="icon narrow" aria-label="Back to conversation"></button>
+    </header>
+    <div class="directory">
+      <nav aria-labelledby="rooms-title">
+        <h2 id="rooms-title">Rooms <span id="room-count"></span></h2>
+        <ul id="rooms" class="list"></ul>
+      </nav>
+      <section id="roster" aria-labelledby="roster-title">
+        <h2 id="roster-title">Local agents <span id="agent-count"></span></h2>
+        <ul id="agents" class="list"></ul>
+        <button id="all-agents" class="link" hidden>View all agents</button>
+      </section>
+    </div>
+    <div class="signal" aria-hidden="true">
+      <svg viewBox="0 0 280 130" preserveAspectRatio="none">
+        <defs><path id="wave" d="M-10 88 C48 88 56 18 110 18 S190 117 290 26"/></defs>
+        <use href="#wave" transform="translate(0 0) skewY(0.00)"/>
+        <use href="#wave" transform="translate(0 3) skewY(-0.76)"/>
+        <use href="#wave" transform="translate(0 6) skewY(-1.52)"/>
+        <use href="#wave" transform="translate(0 9) skewY(-2.28)"/>
+        <use href="#wave" transform="translate(0 12) skewY(-3.04)"/>
+        <use href="#wave" transform="translate(0 15) skewY(-3.80)"/>
+        <use href="#wave" transform="translate(0 18) skewY(-4.56)"/>
+        <use href="#wave" transform="translate(0 21) skewY(-5.32)"/>
+        <use href="#wave" transform="translate(0 24) skewY(-6.08)"/>
+        <use href="#wave" transform="translate(0 27) skewY(-6.84)"/>
+        <use href="#wave" transform="translate(0 30) skewY(-7.60)"/>
+        <use href="#wave" transform="translate(0 33) skewY(-8.36)"/>
+        <use href="#wave" transform="translate(0 36) skewY(-9.12)"/>
+        <use href="#wave" transform="translate(0 39) skewY(-9.88)"/>
+      </svg>
+    </div>
+    <button id="machine" aria-haspopup="dialog">
+      <span><strong id="machine-name"></strong><span id="machine-state"></span></span>
+    </button>
   </aside>
   <main>
     <div id="aside">
@@ -54,40 +84,78 @@
       <div id="permission-list"></div>
     </section>
     <section id="conversation" aria-labelledby="roomhead">
-      <h2 id="roomhead" tabindex="-1"></h2>
+      <header class="bar">
+        <button id="open-nav" class="icon narrow" aria-label="Rooms and agents" aria-controls="side"></button>
+        <div class="room-title">
+          <h2 id="roomhead" tabindex="-1"></h2>
+          <span id="scope"></span>
+        </div>
+        <button id="find" class="icon" aria-label="Find in loaded messages" title="Find in loaded messages (/)" aria-controls="search" aria-expanded="false"></button>
+        <button id="theme" class="icon" aria-label="Change theme"></button>
+        <button id="details" aria-label="Room and machine details" aria-haspopup="dialog" title="Room and machine details"><span>Details</span></button>
+      </header>
+      <div id="search" role="search" hidden>
+        <input id="query" type="search" aria-label="Find in loaded messages" placeholder="Find in loaded messages">
+        <span id="matches" role="status"></span>
+        <button id="prev" class="icon" title="Previous match" aria-label="Previous match"></button>
+        <button id="next" class="icon" title="Next match" aria-label="Next match"></button>
+        <button id="close-find" class="icon" title="Close search" aria-label="Close search"></button>
+      </div>
       <div id="roomnote" class="notice" role="status" hidden></div>
       <div id="stream" role="region" aria-label="Room history" tabindex="0">
         <button id="older" type="button" hidden>Load older messages</button>
         <div id="empty" hidden>
+          <img src="/mark.svg" width="56" height="56" alt="">
           <h3>No messages in this room yet</h3>
           <p>Write the first message below.</p>
           <p id="install-tip" hidden>No coding agent is connected yet: run <code>a2p2 install claude</code> (or codex, agy), then start a session.</p>
         </div>
         <div id="msgs"></div>
       </div>
+      <div class="jump"><button id="latest" hidden>Jump to latest</button></div>
       <form id="compose" aria-label="Send a message">
         <div id="replying" hidden></div>
         <div class="row">
-          <label for="text">Message</label>
-          <textarea id="text" rows="2" aria-describedby="send-help to-note"></textarea>
-          <div id="to-note" class="sub"></div>
+          <label class="sr" for="text">Message</label>
+          <textarea id="text" rows="1" aria-describedby="send-help to-note"></textarea>
           <div class="send-row">
             <label for="to">To</label>
             <select id="to"></select>
             <button type="submit">Send</button>
           </div>
         </div>
-        <div id="send-help" class="sub">Enter to send. Shift+Enter for a new line.</div>
+        <div class="guidance">
+          <div id="to-note" class="sub"></div>
+          <div id="send-help" class="sub">Enter to send. Shift+Enter for a new line.</div>
+        </div>
         <div id="err" role="alert"></div>
       </form>
     </section>
   </main>
+  <dialog id="info" aria-labelledby="info-title">
+    <header><h2 id="info-title">Room and machine details</h2><button id="close-info" class="icon" aria-label="Close details"></button></header>
+    <div id="panels" role="group" aria-label="Details">
+      <button aria-controls="room-panel" id="room-tab">Room</button>
+      <button aria-controls="machines-panel" id="machines-tab">Machines</button>
+      <button aria-controls="agents-panel" id="agents-tab">Agents</button>
+    </div>
+    <div id="node">
+      <div id="room-panel"><div id="members"></div><div id="roomfiles"></div></div>
+      <div id="machines-panel" hidden></div>
+      <div id="agents-panel" hidden>
+        <input type="search" id="agent-filter" placeholder="Find a local agent" aria-label="Find a local agent">
+        <div id="agent-list"></div>
+        <p class="sub" id="no-agents" hidden>No matching agents</p>
+      </div>
+    </div>
+  </dialog>
   <dialog id="trace" aria-labelledby="dialog-title">
     <div id="tracebody"></div>
     <button id="traceclose" type="button">Close</button>
   </dialog>
 </div>
 <script src="/markdown.js"></script>
+<script src="/workspace.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

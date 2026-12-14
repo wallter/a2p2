@@ -234,7 +234,7 @@ func (e *env) state(t *testing.T) pageState {
 
 func TestStaticAssetsAndHeaders(t *testing.T) {
 	e := setup(t)
-	for _, p := range []string{"/", "/app.js", "/markdown.js", "/style.css"} {
+	for _, p := range []string{"/", "/app.js", "/workspace.js", "/mark.svg", "/markdown.js", "/style.css"} {
 		resp, err := http.Get(e.srv.URL + p)
 		if err != nil {
 			t.Fatal(err)
@@ -379,7 +379,7 @@ func TestHostileStringsAreInert(t *testing.T) {
 }
 
 func TestNoUnsafeDOMSinks(t *testing.T) {
-	for _, f := range []string{"static/app.js", "static/index.html"} {
+	for _, f := range []string{"static/app.js", "static/workspace.js", "static/index.html"} {
 		b, _ := assets.ReadFile(f)
 		s := strings.ToLower(string(b))
 		for _, bad := range []string{"innerhtml", "outerhtml", "insertadjacenthtml", "document.write", "eval(", "new function", " onclick", " onerror", " onload", "javascript:"} {
@@ -557,8 +557,8 @@ func TestPageRendersOneAgentsOppositeLevelsInTwoRoomsFromItsState(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, use := range []string{"S.st = d.status", "(S.st.levels || []).filter((l) => l.agent === a.id)",
-		`levelRoom(l.room) + ": " + l.level`, `"; other rooms: all" : "all in every room"`, "(S.st.rooms || []).find((r) => r.id === id)"} {
+	for _, use := range []string{"S.st = d.status", "byAgent.get(a.id)", "byAgent.get(l.agent).push",
+		`escapeDisplay(labels.get(l.room) || l.room) + ": " + l.level`, `"; other rooms: all" : "all in every room"`, "rooms().map(r => [r.id, r.label])"} {
 		if !strings.Contains(string(js), use) {
 			t.Fatalf("app.js no longer renders levels with %q: update this test", use)
 		}

@@ -32,8 +32,11 @@ class Element {
     this.title = ""; this.type = ""; this.id = ""; this.scrollTop = 0; this.scrollHeight = 0;
     this.placeholder = ""; this.style = {};
     this._value = "";
-    this.classList = { add() {}, remove() {}, toggle() {}, contains: () => false };
+    const flags = new Set();
+    this.classList = { add: k => flags.add(k), remove: k => flags.delete(k),
+      toggle: (k, on) => on ? flags.add(k) : flags.delete(k), contains: k => flags.has(k) };
   }
+  getBoundingClientRect() { return {top: 0, bottom: 100, height: 100}; }
   get value() { return this._value; }
   set value(v) { this._value = v; }
   _adopt(k) {
@@ -43,6 +46,12 @@ class Element {
     return k;
   }
   append(...kids) { for (const k of kids) { const a = this._adopt(k); this.children.push(a); } this._changed(); }
+  insertBefore(k, ref) {
+    if (!ref) return this.appendChild(k);
+    const child = this._adopt(k);
+    this.children.splice(this.children.indexOf(ref), 0, child);
+    return child;
+  }
   appendChild(k) { this.append(k); return k; }
   replaceChildren(...kids) { this.children = []; this.append(...kids); }
   _changed() {}
@@ -144,6 +153,7 @@ const document = {
   body: root.querySelector("body") || new Element("body"),
   getElementById: (id) => byId.get(id) || null,
   createElement: (t) => make(String(t).toLowerCase()),
+  createElementNS: (_, t) => make(t),
   createTextNode: (s) => new Text(s),
   querySelector: (sel) => root.querySelector(sel),
   addEventListener() {},
@@ -164,6 +174,7 @@ function tracked(p) {
 }
 
 const win = {
+  innerHeight: 800,
   document,
   location: { hash: "#" + encodeURIComponent(token), pathname: "/", search: "" },
   history: { replaceState() {} },
@@ -598,18 +609,82 @@ async function markdownScenario(out) {
       const other = roomIds.find((r) => r !== roomId && labelOf(r) === labelOf(roomId)) || roomIds.find((r) => r !== roomId);
       const clickRoom = (id) => $("rooms").children.map((li) => li.firstChild).find((b) => b.dataset.room === id).dispatch("click");
       if (process.env.SWITCH_ROOM) {
+        // Closing the conversation during the last session check must
+        // prevent the automatic receipt, even if the check succeeds.
+        const seenBefore = calls.filter(c => c.path === "/api/seen").length;
+        const checking = inPage("confirmSeen([all()[0]], streamVisible)");
+        $("open-nav").dispatch("click");
+        await checking;
+        if (calls.filter(c => c.path === "/api/seen").length !== seenBefore) errors.push("confirmed behind navigation");
+        $("close-nav").dispatch("click");
+        $("info").showModal();
+        if (inPage("streamVisible()")) errors.push("stream visible behind Details");
+        $("info").close();
+        if (!inPage("streamVisible()")) errors.push("stream hidden after closing Details");
+        const original = $("msgs").firstChild;
+        inPage("renderStream(true)");
+        if (original !== $("msgs").firstChild) errors.push("unchanged message was rebuilt");
+        $("find").dispatch("click");
+        $("query").value = "HELLO FROM ALICE";
+        $("query").dispatch("input");
+        out.scenario.searchResult = $("matches").textContent;
+        $("text").value = "for alice only";
         clickRoom(other);
         await idle("changing the room");
+        out.scenario.otherDraft = $("text").value;
+        out.scenario.searchClosed = $("search").hidden && !$("query").value;
         out.scenario.roomChange = Object.assign({ room: other }, toState(), { to: sel.value });
         clickRoom(roomId);
         await idle("the room again");
+        out.scenario.restored = {draft: $("text").value, to: sel.value};
+        $("text").value = "";
+        sel.value = "";
+        sel.dispatch("change");
         // A reply was sent and the refresh after it has not come: the next
         // message goes to the room, so the note and the button must say so.
         if (inPage("all().some((m) => m.id)")) {
+          // Hold a send through a room switch. A refusal belongs to the
+          // original room. A successful send must leave an edited draft intact.
+          const issue = await inPage(`(async () => {
+            const original = S.room, parent = all().find(m => m.id);
+            const originalApi = api, originalRefresh = refresh;
+            try {
+              refresh = async () => {};
+              for (const fail of [true, false]) {
+                let finish;
+                api = () => new Promise((resolve, reject) => {
+                  finish = () => fail ? reject(new Error("parent changed")) : resolve();
+                });
+                S.shown = original;
+                setReply(parent);
+                $("text").value = "reply";
+                const pending = submit();
+                if (!fail) $("text").value = "follow-up";
+                switchTo(${JSON.stringify(other)});
+                finish();
+                await pending;
+                if ($("err").textContent) return "send error leaked across rooms";
+                switchTo(original);
+                if (fail && $("err").textContent !== "parent changed") return "lost refusal";
+                if (S.reply?.id !== parent.id || S.reply.version !== parent.version ||
+                    $("text").value !== (fail ? "reply" : "follow-up")) return "changed parked reply";
+              }
+            } finally {
+              api = originalApi;
+              refresh = originalRefresh;
+              $("text").value = "";
+              switchTo(original);
+              await refresh(true);
+            }
+          })()`);
+          if (issue) errors.push(issue);
           inPage("setReply(all().find((m) => m.id)); globalThis.realRefresh = refresh; refresh = () => new Promise(() => {})");
           $("text").value = "the answer";
           $("compose").dispatch("submit");
+          $("text").value = "next message";
           await idle("the reply whose refresh stalls");
+          out.scenario.nextText = $("text").value;
+          $("text").value = "";
           out.scenario.afterReplyNote = Object.assign({ to: sel.options[0].textContent }, toState());
           inPage("refresh = globalThis.realRefresh");
           posts.length = 0;
