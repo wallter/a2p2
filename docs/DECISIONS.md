@@ -2317,11 +2317,11 @@ like mail. Each pattern needs `--after LAST_ID` and the exit codes right.
   never misses mail, and a rare repeat is acceptable. The set holds at most
   2048 ids per key and drops its oldest first; ids no longer unread are
   pruned when the look reached every stream and kept when it did not. When
-  the matching mail passes the bound, a fingerprint (hash of the sorted
-  ids) of all of it is committed too and the wait stays quiet while the
+  the matching mail passes the bound, a fingerprint (a non-security hash of the
+  ids in the inbox's own order, no second list) of all of it is committed too and the wait stays quiet while the
   matching set has that fingerprint; new mail wakes it. Only the newest
   suffix is turned into ids, in a slice of its own. A wait
-  is never refused for the size of a backlog. At most 1024 marks are kept. A wait writes no receipts.
+  is never refused for the size of a backlog. At most 1024 marks and 256 pending looks are kept, and 65,536 ids in both together (the oldest sets go first); a set's age is that of its commit. Each registration attempt of the CLI is limited to 5 s within the wait, and a peek wait's outage cap also covers its first feature probe. The quiet one-second fallback look of a backlog past the bound costs one look and one hash pass over it. A wait writes no receipts.
 - One absolute deadline bounds connecting, registering and the wait; the
   last 500 ms retry every 100 ms. `--as` is required. A thread wait's
   baseline call is not retried when its answer is lost, because a reply may
