@@ -23,17 +23,17 @@ import (
 
 type inboxIn struct {
 	Room        string `json:"room,omitempty"`
-	WaitSeconds int    `json:"wait_seconds,omitempty" jsonschema:"wait if empty or fetch pending"`
+	WaitSeconds int    `json:"wait_seconds,omitempty" jsonschema:"wait if empty/fetching"`
 	Limit       int    `json:"limit,omitempty"`
-	Thread      string `json:"thread,omitempty" jsonschema:"message id: its thread or replies under it"`
-	After       string `json:"after,omitempty" jsonschema:"with thread: only what follows"`
-	Before      string `json:"before,omitempty" jsonschema:"with recent/skipped: only older"`
-	Recent      int    `json:"recent,omitempty" jsonschema:"1-50: history (or skipped)"`
-	Level       string `json:"level,omitempty" jsonschema:"all, addressed (to you or @everyone), none; no room: all rooms"`
-	Peek        bool   `json:"peek,omitempty" jsonschema:"counts and first lines"`
-	Skipped     bool   `json:"skipped,omitempty" jsonschema:"what your level kept out"`
-	Fetch       string `json:"fetch,omitempty" jsonschema:"file sha384: download, verified"`
-	MaxBytes    int    `json:"max_bytes,omitempty" jsonschema:"unread only: 512-32000 (default 18000)"`
+	Thread      string `json:"thread,omitempty" jsonschema:"msg id: thread or replies"`
+	After       string `json:"after,omitempty" jsonschema:"with thread: after id"`
+	Before      string `json:"before,omitempty" jsonschema:"with recent/skipped: before id"`
+	Recent      int    `json:"recent,omitempty" jsonschema:"1-50: past history, not unread"`
+	Level       string `json:"level,omitempty" jsonschema:"all|addressed|none (default: all rooms)"`
+	Peek        bool   `json:"peek,omitempty" jsonschema:"counts + first lines"`
+	Skipped     bool   `json:"skipped,omitempty" jsonschema:"filtered by level"`
+	Fetch       string `json:"fetch,omitempty" jsonschema:"file sha384 to fetch"`
+	MaxBytes    int    `json:"max_bytes,omitempty" jsonschema:"unread: 512-32000 (default 18000)"`
 	Seen        string `json:"seen,omitempty"`
 }
 
@@ -200,6 +200,9 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 		})
 		if err != nil {
 			return "", err
+		}
+		if len(es.Entries) > 0 {
+			sh.markRead()
 		}
 		local := sh.localRoom(ctx)
 		out := view(es.Entries, local)
@@ -371,6 +374,7 @@ func (sh *shim) read(ctx context.Context, in inboxIn, unknown bool, confirmed in
 		page = append(page, localapi.SeenEntry{Key: e.Key, Version: e.Version})
 	}
 	if len(page) > 0 {
+		sh.markRead()
 		// Held until the model passes the token back (D76): a result the
 		// harness cuts, sets aside or drops is not confirmed, and its
 		// messages come again. The daemon measured this page with a
@@ -437,6 +441,9 @@ func (sh *shim) peek(ctx context.Context, room string, levels []localapi.RoomLev
 		labels[c.Room] = r.Label
 		out.Unread += c.Count
 		out.Rooms = append(out.Rooms, peekRoom{r, c.Count})
+	}
+	if len(u.First) > 0 {
+		sh.markRead()
 	}
 	out.First = append(out.First, peekLines(u.First, labels)...)
 	return jsonOut(out)

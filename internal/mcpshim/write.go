@@ -17,11 +17,11 @@ import (
 
 type sendIn struct {
 	Text       string   `json:"text"`
-	Room       string   `json:"room,omitempty" jsonschema:"label or id; default local"`
-	To         []string `json:"to,omitempty" jsonschema:"agent ids; omit: room-wide (reply_to: its author); [\"everyone\"]: room-wide"`
-	ReplyTo    string   `json:"reply_to,omitempty" jsonschema:"message id; defaults to its room and author"`
-	AskHandled bool     `json:"ask_handled,omitempty" jsonschema:"room-wide: ask for handled reports"`
-	Replaces   string   `json:"replaces,omitempty" jsonschema:"your message id; empty text withdraws"`
+	Room       string   `json:"room,omitempty" jsonschema:"label/id (default local)"`
+	To         []string `json:"to,omitempty" jsonschema:"ids; omit or [\"everyone\"]: room-wide (reply_to: author)"`
+	ReplyTo    string   `json:"reply_to,omitempty" jsonschema:"msg id; defaults room+author"`
+	AskHandled bool     `json:"ask_handled,omitempty" jsonschema:"room-wide: request acks"`
+	Replaces   string   `json:"replaces,omitempty" jsonschema:"your msg id; empty withdraws"`
 	Files      []string `json:"files,omitempty" jsonschema:"local paths"`
 }
 
@@ -251,7 +251,7 @@ func (sh *shim) reply(ctx context.Context, in replyIn) (string, error) {
 type askIn struct {
 	Question string   `json:"question"`
 	Choices  []string `json:"choices,omitempty"`
-	Room     string   `json:"room,omitempty" jsonschema:"label or id; default local"`
+	Room     string   `json:"room,omitempty" jsonschema:"label/id (default local)"`
 }
 
 func (sh *shim) askHuman(ctx context.Context, in askIn) (string, error) {

@@ -15,6 +15,12 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   machine information and file settings. The page also has a recent agent
   list, a theme switch and a phone layout.
 
+- **`whoami` takes an optional `name` for unpinned sessions, and MCP tool
+  definitions are shorter** (D115): an agent launched without `--name` or
+  `A2P2_NAME` can adopt a valid non-`human` label once per session before
+  reading messages (`whoami(name: ...)`). Tightened tool descriptions and
+  server instructions bring compact definitions from 3,976 to 3,733 bytes
+  and instructions from 276 to 183 bytes.
 - **In the local room a plain label is this machine's agent** (D108): `send
   --room local --to neon` is held until neon registers, instead of asking for
   `neon@MACHINE-ID`. A shared room still refuses an unknown bare label.

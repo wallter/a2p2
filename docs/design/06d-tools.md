@@ -162,7 +162,7 @@ read alike their own way (D58). `room create` refuses `local` in
 any case. Nothing here changes what is stored or accepted (D65).
 
 A2 is checked by a proxy, compact definition bytes divided by four and
-rounded up: 3,976 bytes, 994 of the 1,000 allowed. The server also sends a short `instructions` text (at most 300 bytes) in its `initialize` and `server/discover` results, outside that count (D54). `TestToolsGolden` checks
+rounded up: 3,733 bytes, 934 of the 1,000 allowed (D115, including `whoami`'s optional `name`). The server also sends a short `instructions` text (183 bytes, at most 300) in its `initialize` and `server/discover` results, outside that count (D54). `TestToolsGolden` checks
 the definitions match the protocol, and `TestToolDefinitionsFitTheTokenBudget`
 enforces the 4,000-byte limit. The count by each model family's own
 tokenizer has not been measured.

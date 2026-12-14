@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
@@ -28,7 +29,51 @@ func wakeHint(harness, id string) string {
 		"a2p2 inbox --as " + label + " --peek --wait 43200. It ends when a message is unread. Start it again after each message you read."
 }
 
-func (sh *shim) whoami(ctx context.Context, _ none) (string, error) {
+type whoamiIn struct {
+	Name string `json:"name,omitempty" jsonschema:"label to adopt once (if unpinned)"`
+}
+
+// rename adopts name as this session's label via whoami(name) (D115).
+// Guards: unpinned launcher, valid non-human label, once per session, and
+// before any messages have been shown to this session.
+func (sh *shim) rename(ctx context.Context, name string) error {
+	name = strings.TrimSpace(name)
+	if node.IsPerson(name) {
+		return inputError("the label \"human\" is reserved for the person on this machine")
+	}
+	if !core.ValidLabel(name) {
+		return inputError("name must be a valid label (1-64 chars: letters, digits, . _ -; starting with a letter or digit)")
+	}
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	if sh.pinned {
+		return inputError("label is fixed by --name or A2P2_NAME for this session")
+	}
+	if sh.renamed {
+		return inputError("label was already set for this session")
+	}
+	if sh.readMessages {
+		return inputError("cannot change label after reading messages in this session")
+	}
+	if err := personHarness(sh.harness); err != nil {
+		return err
+	}
+	var a store.Agent
+	if err := sh.c.Call(ctx, "register", localapi.RegisterReq{Harness: sh.harness, Label: name, Cwd: sh.cwd}, &a); err != nil {
+		return err
+	}
+	sh.label = name
+	sh.id = a.ID
+	sh.renamed = true
+	return nil
+}
+
+func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
+	if in.Name != "" {
+		if err := sh.rename(ctx, in.Name); err != nil {
+			return "", err
+		}
+	}
 	id, err := sh.agent(ctx, false)
 	if err != nil {
 		return "", err

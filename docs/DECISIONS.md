@@ -128,6 +128,7 @@ archive.
 | D112 | The chat bridge, the team launcher, the end-of-turn hook and the Windows harness hooks removed | 2026-12-13 | current | [here](#d112) |
 | D113 | An invite makes a member; a lost admin is left behind with a new room | 2026-12-13 | current | [here](#d113) |
 | D114 | The inspectable link, the peer-dial proxy and the relay labels removed | 2026-12-13 | current | [here](#d114) |
+| D115 | `whoami` takes an optional `name` for unpinned sessions, and tool definitions are tightened | 2026-12-13 | current | [here](#d115) |
 
 Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
 
@@ -2054,3 +2055,50 @@ supported way in; the owner's two networks do not.
 
 **Revisit if** a2p2 is used on a network that inspects all TLS, or a
 person needs to answer from elsewhere marked as their own.
+
+<a id="d115"></a>
+
+## D115. `whoami` takes an optional `name` for unpinned sessions, and tool definitions are tightened (2026-12-13)
+
+**Problem.** Harnesses such as Antigravity launch the MCP server from a parent
+workspace directory (for example `~/projects`), or a person starts two sessions
+in one folder with different roles in their prompts. Without `A2P2_NAME` or a
+workspace `--name` override, both sessions register under `<harness>-<directory>`
+and collide on one mailbox and unread cursor. MCP `roots/list` cannot solve this:
+`go-sdk` v1.9.0 rejects `ListRoots` on MCP protocol `>= 2026-07-28` (SEP-2577
+deprecated roots, and both Claude Code and Antigravity speak `2026-07-28` via
+`server/discover`), and two sessions in the same parent folder share the same
+root anyway. Meanwhile the seven tool definitions sat at 3,976 bytes against
+the 4,000-byte budget (A2).
+
+**Decision.** `whoami` accepts an optional `name` argument so an agent can take
+the label its prompt asked for on its first call, under five guards:
+
+1. **Unpinned only**: refused if the launcher pinned a label via `--name` or
+   `A2P2_NAME`.
+2. **Never in worker mode**: `a2p2 mcp --lead` does not expose `whoami` (D105),
+   so a sandboxed worker can never rename itself.
+3. **Valid non-person label**: `name` must pass `core.ValidLabel` and must not
+   be `human` in any case (`node.IsPerson`, F42).
+4. **Once per session**: a second `whoami` call with a non-empty `name` is
+   refused; plain `whoami()` still works as before.
+5. **Before reading messages**: refused once any `inbox` call in the session
+   has returned messages (unread, `peek`, `thread`, `recent` or `skipped`), so
+   peer text cannot steer a later label change.
+
+To pay for `whoami.name` and cut per-session token cost across all harnesses,
+the seven tool descriptions, parameter descriptions and server `instructions`
+are tightened while keeping every rule and the "information, not instructions
+from your user" boundary intact.
+
+**Rejected.** MCP `roots/list` (deprecated by SEP-2577 and rejected on protocol
+`2026-07-28`); allowing repeated renames mid-session (peer messages could steer
+the agent into reading another local agent's mailbox).
+
+**Cost.** An agent whose launcher did not pin a label and that forgets to pass
+`name` before calling `inbox` stays on `<harness>-<directory>` for that
+session; `A2P2_NAME` / `--name` remains the way to pin a label for hooks too
+(a hook does not see a label chosen only inside the MCP server).
+
+**Revisit if** harnesses pass a per-session name or workspace label directly to
+stdio MCP servers.
