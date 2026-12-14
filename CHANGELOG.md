@@ -17,7 +17,7 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   reconnects when the daemon restarts and exits 2 only for a usage error or
   a daemon away the whole time; `inbox --peek --wait` now reconnects after a
   restart too. The daemon keeps the reported mark in memory only (feature
-  `wait_mark`, request field `wait_mark`). `whoami` gives Claude Code,
+  `wait_mark`; the look advances nothing and `inbox_mark_commit` does, so a lost answer repeats mail, never loses it; request field `wait_mark`). `whoami` gives Claude Code,
   Codex and Antigravity the same short `a2p2 wait` rule and tells OpenCode,
   Hermes and Pi to call `inbox`. The README has one section, "Waiting for
   messages"; the other docs link to it, and the skill no longer says

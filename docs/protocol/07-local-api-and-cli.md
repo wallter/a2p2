@@ -165,6 +165,8 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
   usage error, a refused request (a daemon without `wait_mark` is "older:
   restart it"), or a daemon unreachable for the whole remaining time.
   `inbox --peek --wait` reconnects the same way, for up to two minutes away.
+  The look advances nothing; after printing, the CLI sends the answer's
+  `mark` to `inbox_mark_commit` (best effort, a failure is not an error).
 - `confirm [<id>] [--decline]` lists requests without an id.
   `alerts [--wait <seconds>]` shows or waits for alerts.
 - Room commands include `room list [ROOM]`, `room admin <room> <machine>`

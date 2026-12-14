@@ -2299,19 +2299,26 @@ like mail. Each pattern needs `--after LAST_ID` and the exit codes right.
 - It counts as listening (D117) while it waits.
 - The daemon does the work in the D117 machinery, on its own route
   `inbox_mark` (an older daemon answers 404), which takes `wait_mark` and
-  answers exactly `{unread, newest}` (its own response type): no entries, no streams, no page, no budget, so it
+  answers exactly `{unread, newest, mark}` (its own response type): no entries, no streams, no page, no budget, so it
   refuses `limit`, `max_bytes`, `ceiling` and `after`, and the answer is
   bounded (the newest's text is cut to 64 characters). The daemon keeps the
   set of reported messages (key and version) per label, room and filters,
-  not a position, so one member's clock cannot hide mail. The set is
-  checked and moved in one locked step once the count and newest are made;
-  a wait that lost the race looks again. A look that stopped at a stream still fetching forgets nothing it reported. The principle: a wait
+  not a position, so one member's clock cannot hide mail. Two
+  phases, so a lost or late answer never swallows mail: `inbox_mark`
+  advances nothing and returns `mark`, an opaque token for what the look
+  would add (kept server-side, at most 256, bound to the label); after it has
+  printed, the CLI calls `inbox_mark_commit {agent, mark}`, which makes that
+  the set. The commit is best effort: once more on a transport error within
+  2 s, never a non-zero exit; if it is lost, the same mail is reported once
+  more. A look that stopped at a stream still fetching forgets nothing it reported. The principle: a wait
   never misses mail, and a rare repeat is acceptable. The set holds at most
   2048 ids per key and drops its oldest first; ids no longer unread are
-  pruned when the look reached every stream and kept when it did not. A wait
-  is never refused for the size of a backlog. Generations come from one
-  cache-wide counter, so an evicted and recreated mark is never taken for
-  the old one; at most 1024 marks are kept. A wait writes no receipts.
+  pruned when the look reached every stream and kept when it did not. When
+  the matching mail passes the bound, a fingerprint (hash of the sorted
+  ids) of all of it is committed too and the wait stays quiet while the
+  matching set has that fingerprint; new mail wakes it. Only the newest
+  suffix is turned into ids, in a slice of its own. A wait
+  is never refused for the size of a backlog. At most 1024 marks are kept. A wait writes no receipts.
 - One absolute deadline bounds connecting, registering and the wait; the
   last 500 ms retry every 100 ms. `--as` is required. A thread wait's
   baseline call is not retried when its answer is lost, because a reply may
