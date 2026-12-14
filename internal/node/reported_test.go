@@ -177,7 +177,7 @@ func TestTheMarkCacheIsCappedAndDropsTheOldestAdvanced(t *testing.T) {
 	for i := 0; i < MaxReportedMarks+5; i++ {
 		key := "k" + strings.Repeat("x", i)
 		gen, _ := e.s.reportedSnapshot(key)
-		if _, err := e.s.advance(key, gen, nil, []Entry{{Key: "m"}}); err != nil {
+		if _, err := e.s.advance(key, gen, nil, []Entry{{Key: "m"}}, true); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -225,22 +225,48 @@ func TestAMarkEvictedAndRecreatedGivesAFreshGenerationSoTheStaleWaitLooksAgain(t
 	e := newSurf(t)
 	msg := []Entry{{Key: "b", Version: "v"}}
 	gen1, _ := e.s.reportedSnapshot("k")
-	if ok, err := e.s.advance("k", gen1, nil, nil); !ok || err != nil { // gen of "k" now exists
+	if ok, err := e.s.advance("k", gen1, nil, nil, true); !ok || err != nil { // gen of "k" now exists
 		t.Fatal(ok, err)
 	}
 	genA, _ := e.s.reportedSnapshot("k")    // wait A looks
 	for i := 0; i < MaxReportedMarks; i++ { // other keys evict "k"
 		g, _ := e.s.reportedSnapshot("other" + strings.Repeat("x", i))
-		e.s.advance("other"+strings.Repeat("x", i), g, nil, msg)
+		e.s.advance("other"+strings.Repeat("x", i), g, nil, msg, true)
 	}
 	if g, _ := e.s.reportedSnapshot("k"); g != 0 {
 		t.Fatalf("k was not evicted: %d", g)
 	}
 	genB, _ := e.s.reportedSnapshot("k") // wait B recreates it and reports the message
-	if ok, _ := e.s.advance("k", genB, msg, msg); !ok {
+	if ok, _ := e.s.advance("k", genB, msg, msg, true); !ok {
 		t.Fatal("wait B did not advance")
 	}
-	if ok, _ := e.s.advance("k", genA, msg, msg); ok {
+	if ok, _ := e.s.advance("k", genA, msg, msg, true); ok {
 		t.Fatal("wait A, with a generation from before the eviction, reported the same message")
+	}
+}
+
+func TestAnIncompleteLookKeepsWhatWasReportedAndACompleteOneForgetsWhatIsNoLongerUnread(t *testing.T) {
+	e := newSurf(t)
+	a, b, c := Entry{Key: "a", Version: "1"}, Entry{Key: "b", Version: "1"}, Entry{Key: "c", Version: "1"}
+	gen, _ := e.s.reportedSnapshot("k")
+	if ok, err := e.s.advance("k", gen, []Entry{a, b}, []Entry{a, b}, true); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	// A stream is blocked on missing text: the look reached only c, so b is
+	// not known to be read, and its unchanged version must stay suppressed.
+	gen, _ = e.s.reportedSnapshot("k")
+	if ok, err := e.s.advance("k", gen, []Entry{c}, []Entry{c}, false); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	_, rep := e.s.reportedSnapshot("k")
+	if got := unreported([]Entry{a, b, c}, rep); len(got) != 0 {
+		t.Fatalf("the blocked stream's mail would be reported again: %+v", got)
+	}
+	// A complete look that no longer counts a and b: they were read.
+	gen, _ = e.s.reportedSnapshot("k")
+	e.s.advance("k", gen, []Entry{c}, nil, true)
+	_, rep = e.s.reportedSnapshot("k")
+	if got := unreported([]Entry{a, b, c}, rep); len(got) != 2 {
+		t.Fatalf("a read message was kept: %+v", got)
 	}
 }

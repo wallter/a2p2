@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -569,5 +570,56 @@ func TestWaitWithTheDaemonUnreachableAtStartExitsTwo(t *testing.T) {
 	_, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "1")
 	if exitCode(err) != 2 {
 		t.Fatalf("exit %d: %v", exitCode(err), err)
+	}
+}
+
+func TestAWaitWithAnUnusableHomeExitsTwoAtOnceThroughDaemonConnect(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "home-is-a-file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("A2P2_HOME", file)
+	start := time.Now()
+	err := run(t.Context(), "wait", []string{"--as", "bob", "--wait", "60"})
+	if exitCode(err) != 2 || time.Since(start) > 3*time.Second {
+		t.Fatalf("exit %d after %s: %v", exitCode(err), time.Since(start), err)
+	}
+}
+
+func TestAWaitThatRecoversWithAnEmptyInboxExitsThreeNotTwo(t *testing.T) {
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	r := d.runBackground(t, "wait", "--as", "bob", "--wait", "3")
+	d.untilListening(t, "bob")
+	d.stopLocalAPI(t)
+	time.Sleep(2300 * time.Millisecond) // after the backoff, in the final window
+	d.startLocalAPI(t)
+	r.finished(t)
+	if exitCode(r.err) != 3 {
+		t.Fatalf("exit %d: %q %v", exitCode(r.err), r.out, r.err)
+	}
+}
+
+func TestInboxMarkAnswersExactlyUnreadAndNewestAndOverflowIsTooLarge(t *testing.T) {
+	d := newDaemonForCLI(t)
+	bob, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := d.mailBob(t, "alice", "one")
+	q := localapi.InboxReq{Agent: bob.ID, WaitMark: true}
+	raw, err := d.cl.CallRaw(t.Context(), q.InboxRoute(), q, nil)
+	var fields map[string]json.RawMessage
+	if err != nil || json.Unmarshal(raw, &fields) != nil || len(fields) != 2 || fields["unread"] == nil || fields["newest"] == nil || !strings.Contains(string(fields["newest"]), last) {
+		t.Fatalf("%s %v", raw, err)
+	}
+	old := node.MaxReportedKeys
+	node.MaxReportedKeys = 1
+	t.Cleanup(func() { node.MaxReportedKeys = old })
+	d.mailBob(t, "alice", "two")
+	d.mailBob(t, "alice", "three")
+	_, err = d.cl.CallRaw(t.Context(), q.InboxRoute(), q, nil)
+	if localapi.RefusalOf(err).Code != node.ErrorTooLarge {
+		t.Fatalf("overflow: %v", err)
 	}
 }

@@ -104,11 +104,6 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			After: r.After, From: r.From, First: r.First, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: r.WaitMark}
 		respOf := func(v node.InboxView) InboxResp {
 			out := InboxResp{Entries: entriesOf(v.Entries), Waiting: make([]Wait, node.Streams(v.Waiting)), More: v.More, Earlier: v.Earlier, EarlierRooms: earlierRoomsOf(v.EarlierRooms), Levels: roomLevelsOf(v.LevelsSet), ThreadNew: v.ThreadNew, ThreadHead: v.ThreadHead, OtherNew: v.OtherNew, OtherHead: v.OtherHead, ThreadEntries: entriesOf(v.ThreadEntries)}
-			out.Unread = v.Unread
-			if v.Newest != nil {
-				n := entriesOf([]node.Entry{*v.Newest})
-				out.Newest = &n[0]
-			}
 			return out
 		}
 		if r.MaxBytes != 0 {
@@ -140,11 +135,23 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	})
 	// A marked wait (D118) has a route of its own, so that a daemon that
 	// predates it refuses with 404 and never ignores the mark.
-	handle(mux, "inbox_mark", func(ctx context.Context, r InboxReq) (InboxResp, error) {
+	handle(mux, "inbox_mark", func(ctx context.Context, r InboxReq) (MarkResp, error) {
 		if !r.WaitMark {
-			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "inbox_mark takes wait_mark"}
+			return MarkResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "inbox_mark takes wait_mark"}
 		}
-		return inbox(ctx, r)
+		wait, err := waitOf(r.WaitMS)
+		if err != nil {
+			return MarkResp{}, err
+		}
+		o := node.InboxOpts{Limit: r.Limit, Wait: wait, MaxBytes: r.MaxBytes, Level: r.Level, Ceiling: r.Ceiling, After: r.After,
+			From: r.From, First: r.First, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: true}
+		v, err := s.Inbox(ctx, r.Agent, r.Room, o)
+		out := MarkResp{Unread: v.Unread}
+		if v.Newest != nil {
+			n := entriesOf([]node.Entry{*v.Newest})
+			out.Newest = &n[0]
+		}
+		return out, err
 	})
 	handle(mux, "thread", func(ctx context.Context, r ThreadReq) (Entries, error) {
 		es, err := s.Thread(ctx, r.Agent, r.ID, r.After)

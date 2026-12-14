@@ -90,9 +90,10 @@ func unreported(es []Entry, rep map[string]struct{}) []Entry {
 
 // advance makes the reported set of key what it held that is still unread
 // (all, every message the look counted) plus fresh (what it reports now), if
-// key is still at generation gen; false means another wait moved it and the
+// key is still at generation gen (complete: the look reached every stream,
+// so what it did not count is no longer unread); false means another wait moved it and the
 // look must be made again.
-func (s *Surface) advance(key string, gen uint64, all, fresh []Entry) (bool, error) {
+func (s *Surface) advance(key string, gen uint64, all, fresh []Entry, complete bool) (bool, error) {
 	s.reported.mu.Lock()
 	defer s.reported.mu.Unlock()
 	cur := s.reported.m[key]
@@ -100,9 +101,17 @@ func (s *Surface) advance(key string, gen uint64, all, fresh []Entry) (bool, err
 		return false, nil
 	}
 	keys := map[string]struct{}{}
-	for _, e := range all {
-		if _, ok := cur.keys[reportedID(e)]; ok {
-			keys[reportedID(e)] = struct{}{}
+	if complete {
+		for _, e := range all {
+			if _, ok := cur.keys[reportedID(e)]; ok {
+				keys[reportedID(e)] = struct{}{}
+			}
+		}
+	} else {
+		// The look stopped short (a stream still fetching): what it did not
+		// reach may be unread still, so nothing is forgotten.
+		for k := range cur.keys {
+			keys[k] = struct{}{}
 		}
 	}
 	for _, e := range fresh {
@@ -111,7 +120,7 @@ func (s *Surface) advance(key string, gen uint64, all, fresh []Entry) (bool, err
 	if len(keys) > MaxReportedKeys {
 		// Reporting would leave messages a wait cannot remember, and the next
 		// wait would report them again, for ever: refuse, nothing changes.
-		return false, userErr("%d unread messages match: more than a wait can track (%d); read them with your inbox tool, then wait again", len(keys), MaxReportedKeys)
+		return false, codedErr(ErrorTooLarge, "%d unread messages match: more than a wait can track (%d); read them with your inbox tool, then wait again", len(keys), MaxReportedKeys)
 	}
 	if s.reported.m == nil {
 		s.reported.m = map[string]reportedSet{}

@@ -302,6 +302,12 @@ type (
 	Entries struct {
 		Entries []Entry `json:"entries"`
 	}
+	// MarkResp is the answer of inbox_mark (D118): exactly the count and the
+	// newest message reported (its text cut to a line); no entries, no streams.
+	MarkResp struct {
+		Unread int    `json:"unread"`
+		Newest *Entry `json:"newest,omitempty"`
+	}
 	// ThreadReq: after, a message id in the thread, returns only what
 	// follows it.
 	ThreadReq struct {

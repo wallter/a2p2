@@ -269,9 +269,13 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 				// entries, no page, no budget. The reported set moves once
 				// they are made; a wait that lost the race to another looks again.
 				if fresh := v.Entries; len(fresh) > 0 {
+					if len(fresh) > MaxReportedKeys {
+						// Counted before any set is built or the lock taken.
+						return InboxView{}, codedErr(ErrorTooLarge, "%d unread messages match: more than a wait can track (%d); read them with your inbox tool, then wait again", len(fresh), MaxReportedKeys)
+					}
 					n := []Entry{newestOf(fresh)}
 					if err = s.markShortShared(ctx, n); err == nil {
-						ok, aerr := s.advance(mk, gen, counted, fresh)
+						ok, aerr := s.advance(mk, gen, counted, fresh, len(v.Waiting) == 0)
 						if aerr != nil {
 							return InboxView{}, aerr
 						}

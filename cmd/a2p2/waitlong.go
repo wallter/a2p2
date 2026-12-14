@@ -6,7 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"slices"
+	"strings"
+	"syscall"
 	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
@@ -111,6 +114,7 @@ func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wai
 	var raw []byte
 	var res localapi.InboxResp
 	var last error
+	recovered := false // after an outage every call, the last included, leaves time for its answer
 	for time.Now().Before(limit) {
 		var body []byte
 		var page localapi.InboxResp
@@ -120,6 +124,9 @@ func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wai
 		if recheck {
 			if err = requireQueryFeatures(ctx, cl, q, minTime(end, time.Now().Add(waitMargin))); err == nil {
 				recheck = false
+				if last != nil { // the daemon answers again: the outage is over
+					last, recovered = nil, true
+				}
 			}
 		}
 		if err == nil {
@@ -128,7 +135,7 @@ func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wai
 			switch {
 			case q.Level != "" && wait > node.MaxWait:
 				turn = 0
-			case turn == left && (raw == nil || last != nil):
+			case turn == left && (raw == nil || last != nil || recovered):
 				// Leave time for one empty answer before the final call.
 				turn -= min(waitMargin, left/2)
 			case turn < time.Millisecond:
@@ -155,6 +162,9 @@ func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wai
 			break
 		}
 		if err == nil {
+			if last != nil {
+				recovered = true
+			}
 			raw, res, last = body, page, nil
 			if ended(q, res) {
 				break
@@ -314,7 +324,11 @@ func unreachable(err error) bool {
 	case errors.As(err, &le):
 		return le.Code == node.ErrorUnavailable
 	}
-	return true
+	// A plain error: only a failed connection can pass; a home that cannot
+	// be used (a regular file, no rights) never will.
+	var ne *net.OpError
+	return errors.As(err, &ne) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.ENOENT) ||
+		strings.Contains(err.Error(), "daemon not reachable") || strings.Contains(err.Error(), "daemon did not start")
 }
 
 // waitFinalTry is the time reserved for the last attempt.
