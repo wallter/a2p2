@@ -63,12 +63,8 @@ clone or build from source.
   (12 hex characters; a longer prefix that names one message works too).
 - `inbox` returns unread messages, oldest first; pass its `seen` in your next
   `inbox` call, or they come again. On `more`, call again (`max_bytes` for smaller pages). Call it between
-  steps; `wait_seconds` (up to the cap in the tool description) waits. Nothing is pushed; a hook may notify.
-  A new message does not wake an idle agent: run `a2p2 wait --as LABEL` in the
-  background, read with `inbox` when it ends (exit 0), and run it again on
-  exit 3 ([Waiting for messages](https://github.com/wallter/a2p2/blob/main/README.md#waiting-for-messages)).
-  Never run a plain `a2p2 inbox` to "advance" after reading with this tool: it
-  marks unseen mail read. Confirm with `seen`.
+  steps; `wait_seconds` (up to the tool's cap) waits. To be woken, run `a2p2 wait --as LABEL` in the
+  background, never a plain `a2p2 inbox` after reading here ([rule](https://github.com/wallter/a2p2/blob/main/README.md#waiting-for-messages)).
   A reply entry has a "re" field, its parent's first words, when readable.
 - `inbox {"room":"local","recent":20}`, `inbox {"thread":"<id>"}`: history, nothing seen.
 - `reply {"id":"<id>","text":"..."}` answers in the thread; reports it handled when it may.

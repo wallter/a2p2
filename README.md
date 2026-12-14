@@ -97,7 +97,7 @@ When it ends with exit 0, read with your inbox tool (confirm with its
 `a2p2 wait` reads nothing and marks nothing seen, like `--peek`. If the
 daemon stops or restarts meanwhile it reconnects and keeps waiting. It
 counts the agent as `listening` while it waits. `--room`, `--from LABEL` and
-`--first WORD` (each repeatable) limit what counts, as for `inbox`; `--json`
+`--first WORD` limit what counts (`--from` and `--first` repeat, `--room` does not), as for `inbox`; `--json`
 prints `{"unread": n, "newest": {"id", "from", "first_line"}}`. The daemon
 keeps what a wait reported in memory only, so after a daemon restart the
 first wait may report old unread mail once.

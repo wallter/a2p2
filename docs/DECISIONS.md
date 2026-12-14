@@ -2299,15 +2299,15 @@ like mail. Each pattern needs `--after LAST_ID` and the exit codes right.
 - It counts as listening (D117) while it waits.
 - The daemon does the work in the D117 machinery, on its own route
   `inbox_mark` (an older daemon answers 404), which takes `wait_mark` and
-  answers only `{unread, newest}`: no entries, no page, no budget, so it
+  answers exactly `{unread, newest}` (its own response type): no entries, no streams, no page, no budget, so it
   refuses `limit`, `max_bytes`, `ceiling` and `after`, and the answer is
   bounded (the newest's text is cut to 64 characters). The daemon keeps the
   set of reported messages (key and version) per label, room and filters,
   not a position, so one member's clock cannot hide mail. The set is
   checked and moved in one locked step once the count and newest are made;
-  a wait that lost the race looks again. A report that would leave more
-  than 2048 unread messages to remember is refused with a clear error (read
-  them with the inbox tool, then wait again), advancing nothing, so a wait
+  a wait that lost the race looks again. A look that stopped at a stream still fetching forgets nothing it reported. A report that would leave more
+  than 2048 unread messages to remember is refused with `too_large` (read
+  them with the inbox tool, then wait again), counted before any set is built and advancing nothing, so a wait
   never fires for ever on the same mail. Generations come from one
   cache-wide counter, so an evicted and recreated mark is never taken for
   the old one; at most 1024 marks are kept. A wait writes no receipts.
@@ -2316,6 +2316,7 @@ like mail. Each pattern needs `--after LAST_ID` and the exit codes right.
   baseline call is not retried when its answer is lost, because a reply may
   have arrived since and a new baseline would hide it: the command exits 2
   with "interrupted while starting; run again".
+- A home that cannot be used (a regular file, no rights) exits 2 at once; only failed connections and shutdown answers are retried.
 - Exit 2 therefore also covers a refusal by a reachable daemon (the 2048
   overflow, an older daemon): the error says what to do.
 - Feature `wait_mark` in `status.features`; a CLI that finds it missing, or
