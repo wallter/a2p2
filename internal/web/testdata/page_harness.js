@@ -621,6 +621,27 @@ async function markdownScenario(out) {
         if (inPage("streamVisible()")) errors.push("stream visible behind Details");
         $("info").close();
         if (!inPage("streamVisible()")) errors.push("stream hidden after closing Details");
+        const glyphs = inPage(`["codex", "claude", "agy", "sol", "terra", "luna"].map(
+          label => avatar(label + "-work@1234", "local").firstChild.firstChild.getAttribute("d"))`);
+        if (new Set(glyphs).size !== 6 || glyphs.some(d => !d)) errors.push("missing agent emblem");
+        if (glyphs[0] !== inPage('avatar("codex-2@abcd", "local").firstChild.firstChild.getAttribute("d")')) errors.push("agent family changed");
+        if (glyphs.includes(inPage('avatar("codex-2@abcd", "remote").firstChild.firstChild.getAttribute("d")'))) errors.push("remote received local emblem");
+        const checkRoomIcon = id => {
+          const expected = inPage(id === inPage("S.st.local") ? "paths.machine" : "paths.hash");
+          const choice = $("rooms").children.map(li => li.firstChild).find(b => b.dataset.room === id);
+          for (const host of [choice, $("room-icon")]) {
+            if (host.querySelector("path").getAttribute("d") !== expected) errors.push("wrong room icon for " + id);
+          }
+        };
+        checkRoomIcon(roomId);
+        clickRoom(inPage("S.st.local"));
+        await idle("the local room");
+        checkRoomIcon(inPage("S.st.local"));
+        clickRoom(roomId);
+        await idle("returning to the shared room");
+        checkRoomIcon(roomId);
+        sel.value = author;
+        sel.dispatch("change");
         const original = $("msgs").firstChild;
         inPage("renderStream(true)");
         if (original !== $("msgs").firstChild) errors.push("unchanged message was rebuilt");

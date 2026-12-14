@@ -3,6 +3,8 @@
 // Icons use fixed paths only. Labels, keys and peer text never become SVG.
 const paths = {
   hash: "M10 3 6 21M18 3l-4 18M4 9h17M3 15h17",
+  machine: "M3 5h18v12H3zM8 21h8M12 17v4M7 9l2 2-2 2m5 0h3",
+  agents: "M4 7h16v12H4zM12 7V3m-2 0h4M2 12v3m20-3v3M9 12v2m6-2v2",
   find: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6",
   menu: "M3 5h18M3 12h18M3 19h18",
   close: "M6 6l12 12M18 6 6 18",
@@ -18,6 +20,7 @@ const paths = {
   person: "M16 8a4 4 0 1 0-8 0 4 4 0 0 0 8 0ZM5 21v-1a7 5 0 0 1 14 0v1",
   send: "M4 12h16m-7-7 7 7-7 7",
 };
+const roomIcon = id => id === S.st.local ? "machine" : "hash";
 function icon(name) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("aria-hidden", "true");
@@ -38,13 +41,29 @@ const sprites = [
   "M2 5h3v3h3V5h8v3h3V5h3v7h-3v4h2v4h-4v-3H7v3H3v-4h2v-4H2z M7 10v3h3v-3z M14 10v3h3v-3z",
   "M9 2h6v3h3v3h3v10h-3v3h-3v-4H9v4H6v-3H3V8h3V5h3z M7 8v5h3V8z M14 8v5h3V8z",
 ];
-function avatar(id, mine) {
+// These small emblems describe label families, never verified identities.
+// The suffix still contributes to color, even for two agents of one family.
+const emblems = new Map([
+  ["codex", "M2 5H22V19H2ZM5 7V17H19V7ZM7 8H9V10H11V14H9V16H7V14H9V10H7ZM12 14H17V16H12Z"],
+  ["claude", "M10 2H14V7L18 3L21 6L17 10H22V14H17L21 18L18 21L14 17V22H10V17L6 21L3 18L7 14H2V10H7L3 6L6 3L10 7Z"],
+  ["agy", "M12 2L23 21L12 16L1 21ZM12 8L8 15L12 13L16 15Z"],
+  ["sol", "M10 1H14V5H10ZM10 19H14V23H10ZM1 10H5V14H1ZM19 10H23V14H19ZM4 4H7V7H4ZM17 4H20V7H17ZM4 17H7V20H4ZM17 17H20V20H17ZM9 7H15V9H17V15H15V17H9V15H7V9H9Z"],
+  ["terra", "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20M4 11Q5 6 9 5L8 11ZM4 13H8L9 19Q5 18 4 13M10 11L11 5H13L14 11ZM10 13H14L13 19H11ZM16 11L15 5Q19 6 20 11ZM16 13H20Q19 18 15 19Z"],
+  ["luna", "M12 2A10 10 0 1 0 22 14A8 8 0 0 1 12 2ZM18 2L19 5L22 6L19 7L18 10L17 7L14 6L17 5Z"],
+]);
+function avatar(id, kind) {
+  const mine = kind === "self";
+  const label = String(id).split("@")[0];
   let hash = 0;
-  for (const c of String(id).split("@")[0]) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
+  for (const c of label) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
   const face = el("span", mine ? "avatar self" : "avatar tone" + ((hash >>> 3) % 7));
   face.setAttribute("aria-hidden", "true");
   const svg = icon("person");
-  if (!mine) svg.firstChild.setAttribute("d", sprites[(hash >>> 5) % sprites.length]);
+  if (!mine) {
+    const family = label.toLowerCase().split(/[-_.]/, 1)[0];
+    const emblem = kind === "local" && emblems.get(family);
+    svg.firstChild.setAttribute("d", emblem || sprites[(hash >>> 5) % sprites.length]);
+  }
   face.append(svg);
   return face;
 }
@@ -62,7 +81,7 @@ function renderDirectory() {
   $("agent-count").textContent = agents.length;
   $("roster").hidden = !rows.length;
   $("agents").replaceChildren(...rows.map(([id, label, age]) =>
-    el("li", "", avatar(id), iso(escapeDisplay(label)), el("span", "age", age))));
+    el("li", "", avatar(id, "local"), iso(escapeDisplay(label)), el("span", "age", age))));
   $("all-agents").hidden = agents.length <= rows.length;
   $("all-agents").textContent = "View all " + agents.length + " agents";
 }
@@ -138,9 +157,9 @@ function selectPanel(id) {
 function initWorkspace() {
   for (const [id, name] of Object.entries({
     "open-nav":"menu", "close-nav":"close", "close-info":"close", find:"find", "close-find":"close",
+    "room-tab":"hash", "machines-tab":"machine", "agents-tab":"agents",
     prev:"up", next:"down", details:"details", machine:"sliders", latest:"down",
   })) $(id).append(icon(name));
-  document.querySelector(".room-title").append(icon("hash"));
   const dark = matchMedia("(prefers-color-scheme: dark)");
   function setTheme(night) {
     document.body.dataset.theme = night ? "dark" : "light";

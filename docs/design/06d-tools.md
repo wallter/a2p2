@@ -89,7 +89,10 @@ reply target together in memory for each room id. Switching rooms or
 returning to a room with the same label cannot move the draft to a different
 audience. Reloading drops drafts. A restored reply still sends the version
 originally shown. The sidebar lists up to eight local agents by the later of
-registration and activity. Details contains the full list and file settings.
+registration and activity. Only the local room ID gets the machine icon,
+even if another room has the same name. Local agent emblems follow label
+prefixes and do not identify a harness. Remote authors get generic sprites.
+Details contains the full list and file settings.
 Find searches authors and bodies of loaded messages only, without filtering
 history or changing receipts. On narrow screens the room list replaces the
 stream, and ordinary messages wait for the stream to be visible before the

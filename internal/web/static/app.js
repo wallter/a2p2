@@ -358,7 +358,7 @@ function renderSide() {
       const b = btn("", "room-choice", () => openRoom(id));
       b.dataset.room = id;
       if (id === S.room) b.setAttribute("aria-current", "true");
-      b.append(icon("hash"), el("span", "l", iso(label[0]), label[1], el("span", "sub" + (removed ? " warn" : ""),
+      b.append(icon(roomIcon(id)), el("span", "l", iso(label[0]), label[1], el("span", "sub" + (removed ? " warn" : ""),
         removed ? REMOVED : count === 1 ? "this machine only" : count + " machines")));
       if (drafts.has(id)) b.append(el("span", "draft-tag", "Draft"));
       if (unread) {
@@ -440,7 +440,7 @@ function renderDetails() {
     const person = a.label === "human";
     const words = byAgent.get(a.id) || [];
     const name = escapeDisplay(a.label || a.id);
-    const row = el("div", "agent", avatar(a.id, person),
+    const row = el("div", "agent", avatar(a.id, person ? "self" : "local"),
       el("div", "", el("strong", "", name), " ", el("span", "sub", escapeDisplay(a.harness) + " · " + ago(recent(a))),
         person ? null : el("div", "sub", "level " + (words.length ? words.join(", ") + "; other rooms: all" : "all in every room"))));
     row.dataset.label = name.toLowerCase();
@@ -1069,7 +1069,7 @@ function messageRow(m, b) {
   }
   actions.append(b.link);
   const mine = m.from === S.st.human && m.from_this_machine;
-  const row = el("div", "msg" + (mine ? " mine" : ""), avatar(m.from, mine),
+  const row = el("div", "msg" + (mine ? " mine" : ""), avatar(m.from, mine ? "self" : m.from_this_machine ? "local" : "remote"),
     el("div", "content", entryMeta(m), b.body, filesOf(m)), actions);
   row.dataset.key = m.key;
   return row;
@@ -1155,6 +1155,11 @@ function renderToNote() {
 const REMOVED = "this machine may have been removed from this room; ask an admin";
 function renderHead() {
   const r = room();
+  const glyph = roomIcon(r?.id);
+  if (S.sigs.roomIcon !== glyph) {
+    $("room-icon").replaceChildren(icon(glyph));
+    S.sigs.roomIcon = glyph;
+  }
   $("roomhead").replaceChildren(...(r ? [...roomNode(r.id), S.waiting ? " (fetching " + S.waiting + " more)" : ""] : []));
   const count = r && (r.members || []).length;
   $("scope").textContent = !r ? "" : r.id === S.st.local ? "This machine only" : count === 1 ? "1 machine" : count + " machines";

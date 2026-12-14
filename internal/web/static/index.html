@@ -18,7 +18,7 @@
 <div id="app" hidden>
   <aside id="side" aria-label="Rooms and machine details">
     <header class="brand">
-      <img src="/mark.svg" width="32" height="32" alt="">
+      <img src="/mark.svg" width="40" height="40" alt="">
       <h1>a2p2</h1>
       <button id="close-nav" class="icon narrow" aria-label="Back to conversation"></button>
     </header>
@@ -32,25 +32,25 @@
         <ul id="agents" class="list"></ul>
         <button id="all-agents" class="link" hidden>View all agents</button>
       </section>
-    </div>
-    <div class="signal" aria-hidden="true">
-      <svg viewBox="0 0 280 130" preserveAspectRatio="none">
-        <defs><path id="wave" d="M-10 88 C48 88 56 18 110 18 S190 117 290 26"/></defs>
-        <use href="#wave" transform="translate(0 0) skewY(0.00)"/>
-        <use href="#wave" transform="translate(0 3) skewY(-0.76)"/>
-        <use href="#wave" transform="translate(0 6) skewY(-1.52)"/>
-        <use href="#wave" transform="translate(0 9) skewY(-2.28)"/>
-        <use href="#wave" transform="translate(0 12) skewY(-3.04)"/>
-        <use href="#wave" transform="translate(0 15) skewY(-3.80)"/>
-        <use href="#wave" transform="translate(0 18) skewY(-4.56)"/>
-        <use href="#wave" transform="translate(0 21) skewY(-5.32)"/>
-        <use href="#wave" transform="translate(0 24) skewY(-6.08)"/>
-        <use href="#wave" transform="translate(0 27) skewY(-6.84)"/>
-        <use href="#wave" transform="translate(0 30) skewY(-7.60)"/>
-        <use href="#wave" transform="translate(0 33) skewY(-8.36)"/>
-        <use href="#wave" transform="translate(0 36) skewY(-9.12)"/>
-        <use href="#wave" transform="translate(0 39) skewY(-9.88)"/>
-      </svg>
+      <div class="signal" aria-hidden="true">
+        <svg viewBox="0 0 280 130" preserveAspectRatio="none">
+          <defs><path id="wave" d="M-10 88 C48 88 56 18 110 18 S190 117 290 26"/></defs>
+          <use href="#wave" transform="translate(0 0) skewY(0.00)"/>
+          <use href="#wave" transform="translate(0 3) skewY(-0.76)"/>
+          <use href="#wave" transform="translate(0 6) skewY(-1.52)"/>
+          <use href="#wave" transform="translate(0 9) skewY(-2.28)"/>
+          <use href="#wave" transform="translate(0 12) skewY(-3.04)"/>
+          <use href="#wave" transform="translate(0 15) skewY(-3.80)"/>
+          <use href="#wave" transform="translate(0 18) skewY(-4.56)"/>
+          <use href="#wave" transform="translate(0 21) skewY(-5.32)"/>
+          <use href="#wave" transform="translate(0 24) skewY(-6.08)"/>
+          <use href="#wave" transform="translate(0 27) skewY(-6.84)"/>
+          <use href="#wave" transform="translate(0 30) skewY(-7.60)"/>
+          <use href="#wave" transform="translate(0 33) skewY(-8.36)"/>
+          <use href="#wave" transform="translate(0 36) skewY(-9.12)"/>
+          <use href="#wave" transform="translate(0 39) skewY(-9.88)"/>
+        </svg>
+      </div>
     </div>
     <button id="machine" aria-haspopup="dialog">
       <span><strong id="machine-name"></strong><span id="machine-state"></span></span>
@@ -87,6 +87,7 @@
       <header class="bar">
         <button id="open-nav" class="icon narrow" aria-label="Rooms and agents" aria-controls="side"></button>
         <div class="room-title">
+          <span id="room-icon" aria-hidden="true"></span>
           <h2 id="roomhead" tabindex="-1"></h2>
           <span id="scope"></span>
         </div>
