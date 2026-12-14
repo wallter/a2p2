@@ -600,7 +600,7 @@ func TestAWaitThatRecoversWithAnEmptyInboxExitsThreeNotTwo(t *testing.T) {
 	}
 }
 
-func TestInboxMarkAnswersExactlyUnreadAndNewestAndOverflowIsTooLarge(t *testing.T) {
+func TestInboxMarkAnswersExactlyUnreadAndNewest(t *testing.T) {
 	d := newDaemonForCLI(t)
 	bob, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
 	if err != nil {
@@ -613,13 +613,41 @@ func TestInboxMarkAnswersExactlyUnreadAndNewestAndOverflowIsTooLarge(t *testing.
 	if err != nil || json.Unmarshal(raw, &fields) != nil || len(fields) != 2 || fields["unread"] == nil || fields["newest"] == nil || !strings.Contains(string(fields["newest"]), last) {
 		t.Fatalf("%s %v", raw, err)
 	}
-	old := node.MaxReportedKeys
-	node.MaxReportedKeys = 1
-	t.Cleanup(func() { node.MaxReportedKeys = old })
-	d.mailBob(t, "alice", "two")
-	d.mailBob(t, "alice", "three")
-	_, err = d.cl.CallRaw(t.Context(), q.InboxRoute(), q, nil)
-	if localapi.RefusalOf(err).Code != node.ErrorTooLarge {
-		t.Fatalf("overflow: %v", err)
+}
+
+func TestAnEmptyInboxMarkAnswerCarriesNewestAsNull(t *testing.T) {
+	d := newDaemonForCLI(t)
+	bob, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := localapi.InboxReq{Agent: bob.ID, WaitMark: true}
+	raw, err := d.cl.CallRaw(t.Context(), q.InboxRoute(), q, nil)
+	if err != nil || !strings.Contains(string(raw), `"newest":null`) || !strings.Contains(string(raw), `"unread":0`) {
+		t.Fatalf("%s %v", raw, err)
+	}
+}
+
+func TestARegistrationAnswerCutShortIsRetriedAndTheMailReported(t *testing.T) {
+	shortTurns(t, time.Second, 20*time.Millisecond, time.Minute)
+	var tries atomic.Int32
+	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, "/register") && tries.Add(1) == 1 {
+				// Headers and part of the body, then the connection drops.
+				w.Header().Set("Content-Length", "500")
+				w.WriteHeader(http.StatusOK)
+				w.Write([]byte(`{"id":"par`))
+				w.(http.Flusher).Flush()
+				panic(http.ErrAbortHandler)
+			}
+			h.ServeHTTP(w, r)
+		})
+	})
+	registerBob(t, d)
+	d.mailBob(t, "alice", "after a cut registration")
+	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "30")
+	if err != nil || !strings.Contains(out, "after a cut registration") || tries.Load() < 2 {
+		t.Fatalf("%q %v (%d registrations)", out, err, tries.Load())
 	}
 }

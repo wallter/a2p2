@@ -177,9 +177,7 @@ func TestTheMarkCacheIsCappedAndDropsTheOldestAdvanced(t *testing.T) {
 	for i := 0; i < MaxReportedMarks+5; i++ {
 		key := "k" + strings.Repeat("x", i)
 		gen, _ := e.s.reportedSnapshot(key)
-		if _, err := e.s.advance(key, gen, nil, []Entry{{Key: "m"}}, true); err != nil {
-			t.Fatal(err)
-		}
+		e.s.advance(key, gen, nil, []Entry{{Key: "m"}}, true)
 	}
 	if got := len(e.s.reported.m); got != MaxReportedMarks {
 		t.Fatalf("%d marks kept", got)
@@ -202,22 +200,31 @@ func TestMarkedWaitNamesTheNewestAndCountsAllWithNoEntries(t *testing.T) {
 	}
 }
 
-func TestMoreUnreadMessagesThanAWaitCanTrackAreRefusedAndAdvanceNothing(t *testing.T) {
+func TestAWaitPastItsBoundRepeatsAtMostOldReportsAndStillFiresOnFreshMail(t *testing.T) {
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	old := MaxReportedKeys
-	MaxReportedKeys = 5 // the same boundary as 2,049 unread of 2,048
+	MaxReportedKeys = 3
 	t.Cleanup(func() { MaxReportedKeys = old })
-	for i := 0; i < MaxReportedKeys+1; i++ {
+	for i := 0; i < 5; i++ {
 		e.send(SendInput{Agent: alice, Text: "m", To: []string{bob}})
 	}
-	_, err := e.s.Inbox(context.Background(), bob, "", InboxOpts{Mark: true})
-	if err == nil || !strings.Contains(err.Error(), "more than a wait can track") {
-		t.Fatalf("2049 unread: %v", err)
+	v := e.look(bob, InboxOpts{Mark: true})
+	if v.Unread != 5 {
+		t.Fatalf("past the bound a wait still reports all of it: %d", v.Unread)
 	}
-	// Nothing advanced: the refusal repeats rather than firing on part of the mail.
-	if _, err := e.s.Inbox(context.Background(), bob, "", InboxOpts{Mark: true}); err == nil {
-		t.Fatal("the second wait fired")
+	// Read and confirm everything; the next fresh message must still wake it.
+	var reads []store.Read
+	for _, x := range e.inbox(bob) {
+		reads = append(reads, store.Read{Key: x.Key, Version: x.Version})
+	}
+	if _, err := e.s.Seen(context.Background(), bob, reads); err != nil {
+		t.Fatal(err)
+	}
+	fresh := e.send(SendInput{Agent: alice, Text: "fresh", To: []string{bob}})
+	v = e.look(bob, InboxOpts{Mark: true})
+	if v.Unread != 1 || v.Newest == nil || v.Newest.ID != fresh.ID {
+		t.Fatalf("fresh mail was missed: %d %+v", v.Unread, v.Newest)
 	}
 }
 
@@ -225,8 +232,8 @@ func TestAMarkEvictedAndRecreatedGivesAFreshGenerationSoTheStaleWaitLooksAgain(t
 	e := newSurf(t)
 	msg := []Entry{{Key: "b", Version: "v"}}
 	gen1, _ := e.s.reportedSnapshot("k")
-	if ok, err := e.s.advance("k", gen1, nil, nil, true); !ok || err != nil { // gen of "k" now exists
-		t.Fatal(ok, err)
+	if !e.s.advance("k", gen1, nil, nil, true) { // gen of "k" now exists
+		t.Fatal("advance refused")
 	}
 	genA, _ := e.s.reportedSnapshot("k")    // wait A looks
 	for i := 0; i < MaxReportedMarks; i++ { // other keys evict "k"
@@ -237,10 +244,10 @@ func TestAMarkEvictedAndRecreatedGivesAFreshGenerationSoTheStaleWaitLooksAgain(t
 		t.Fatalf("k was not evicted: %d", g)
 	}
 	genB, _ := e.s.reportedSnapshot("k") // wait B recreates it and reports the message
-	if ok, _ := e.s.advance("k", genB, msg, msg, true); !ok {
+	if !e.s.advance("k", genB, msg, msg, true) {
 		t.Fatal("wait B did not advance")
 	}
-	if ok, _ := e.s.advance("k", genA, msg, msg, true); ok {
+	if e.s.advance("k", genA, msg, msg, true) {
 		t.Fatal("wait A, with a generation from before the eviction, reported the same message")
 	}
 }
@@ -249,14 +256,14 @@ func TestAnIncompleteLookKeepsWhatWasReportedAndACompleteOneForgetsWhatIsNoLonge
 	e := newSurf(t)
 	a, b, c := Entry{Key: "a", Version: "1"}, Entry{Key: "b", Version: "1"}, Entry{Key: "c", Version: "1"}
 	gen, _ := e.s.reportedSnapshot("k")
-	if ok, err := e.s.advance("k", gen, []Entry{a, b}, []Entry{a, b}, true); !ok || err != nil {
-		t.Fatal(ok, err)
+	if !e.s.advance("k", gen, []Entry{a, b}, []Entry{a, b}, true) {
+		t.Fatal("advance refused")
 	}
 	// A stream is blocked on missing text: the look reached only c, so b is
 	// not known to be read, and its unchanged version must stay suppressed.
 	gen, _ = e.s.reportedSnapshot("k")
-	if ok, err := e.s.advance("k", gen, []Entry{c}, []Entry{c}, false); !ok || err != nil {
-		t.Fatal(ok, err)
+	if !e.s.advance("k", gen, []Entry{c}, []Entry{c}, false) {
+		t.Fatal("advance refused")
 	}
 	_, rep := e.s.reportedSnapshot("k")
 	if got := unreported([]Entry{a, b, c}, rep); len(got) != 0 {

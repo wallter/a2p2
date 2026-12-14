@@ -306,7 +306,7 @@ type (
 	// newest message reported (its text cut to a line); no entries, no streams.
 	MarkResp struct {
 		Unread int    `json:"unread"`
-		Newest *Entry `json:"newest,omitempty"`
+		Newest *Entry `json:"newest"` // null when nothing is reported
 	}
 	// ThreadReq: after, a message id in the thread, returns only what
 	// follows it.

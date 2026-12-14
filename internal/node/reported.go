@@ -12,7 +12,9 @@ package node
 // another wait moved it during the look, the look is made again, so one
 // message is reported by one wait. A wait marks nothing seen and keeps no
 // receipt; a refused request changes nothing.
-// A report that would overflow a set is refused, advancing nothing.
+// The set is bounded and drops its oldest ids first, so a wait may report
+// already-reported mail once more (after a restart, after very many messages,
+// or after its key was evicted), but never misses mail.
 // Knobs: MaxReportedMarks (wait keys kept), MaxReportedKeys (messages kept per key).
 
 import (
@@ -30,9 +32,8 @@ const (
 	NewestLineRunes = 64
 )
 
-// MaxReportedKeys is the most reported messages kept per wait key; a backlog
-// of more unread messages than this is refused with a clear error. A variable
-// so that a test can lower it.
+// MaxReportedKeys is the most reported messages kept per wait key; the oldest
+// is dropped first. A variable so that a test can lower it.
 var MaxReportedKeys = 2048
 
 // reportedMarks maps a reportedKey to what that wait reported.
@@ -44,9 +45,10 @@ type reportedMarks struct {
 
 // reportedSet is immutable once stored; advance replaces it.
 type reportedSet struct {
-	keys map[string]struct{}
-	gen  uint64
-	at   uint64
+	keys  map[string]struct{}
+	order []string // oldest first
+	gen   uint64
+	at    uint64
 }
 
 // reportedKey names one wait: the label, the room and the resolved filters
@@ -91,42 +93,44 @@ func unreported(es []Entry, rep map[string]struct{}) []Entry {
 // advance makes the reported set of key what it held that is still unread
 // (all, every message the look counted) plus fresh (what it reports now), if
 // key is still at generation gen (complete: the look reached every stream,
-// so what it did not count is no longer unread); false means another wait moved it and the
-// look must be made again.
-func (s *Surface) advance(key string, gen uint64, all, fresh []Entry, complete bool) (bool, error) {
+// so what it did not count is no longer unread; else nothing is forgotten);
+// false means another wait moved it and the look must be made again. The set
+// is bounded by MaxReportedKeys and drops its oldest ids first: a wait never
+// misses mail, and an id dropped while still unread may be reported once more.
+func (s *Surface) advance(key string, gen uint64, all, fresh []Entry, complete bool) bool {
 	s.reported.mu.Lock()
 	defer s.reported.mu.Unlock()
 	cur := s.reported.m[key]
 	if cur.gen != gen {
-		return false, nil
+		return false
 	}
-	keys := map[string]struct{}{}
+	var order []string
 	if complete {
+		still := make(map[string]struct{}, len(all))
 		for _, e := range all {
-			if _, ok := cur.keys[reportedID(e)]; ok {
-				keys[reportedID(e)] = struct{}{}
+			still[reportedID(e)] = struct{}{}
+		}
+		for _, k := range cur.order {
+			if _, ok := still[k]; ok {
+				order = append(order, k)
 			}
 		}
 	} else {
-		// The look stopped short (a stream still fetching): what it did not
-		// reach may be unread still, so nothing is forgotten.
-		for k := range cur.keys {
-			keys[k] = struct{}{}
-		}
+		order = slices.Clone(cur.order)
 	}
 	for _, e := range fresh {
-		keys[reportedID(e)] = struct{}{}
+		order = append(order, reportedID(e))
 	}
-	if len(keys) > MaxReportedKeys {
-		// Reporting would leave messages a wait cannot remember, and the next
-		// wait would report them again, for ever: refuse, nothing changes.
-		return false, codedErr(ErrorTooLarge, "%d unread messages match: more than a wait can track (%d); read them with your inbox tool, then wait again", len(keys), MaxReportedKeys)
+	order = order[max(0, len(order)-MaxReportedKeys):]
+	keys := make(map[string]struct{}, len(order))
+	for _, k := range order {
+		keys[k] = struct{}{}
 	}
 	if s.reported.m == nil {
 		s.reported.m = map[string]reportedSet{}
 	}
 	s.reported.tick++
-	s.reported.m[key] = reportedSet{keys, s.reported.tick, s.reported.tick} // a fresh generation from the cache-wide counter, even for a mark recreated after eviction
+	s.reported.m[key] = reportedSet{keys, order, s.reported.tick, s.reported.tick} // a fresh generation from the cache-wide counter, even for a mark recreated after eviction
 	if len(s.reported.m) > MaxReportedMarks {
 		oldest, at := "", uint64(0)
 		for k, v := range s.reported.m {
@@ -136,7 +140,7 @@ func (s *Surface) advance(key string, gen uint64, all, fresh []Entry, complete b
 		}
 		delete(s.reported.m, oldest)
 	}
-	return true, nil
+	return true
 }
 
 // newestOf is the newest of es (oldest first) cut to what a report shows: the first line of its text.

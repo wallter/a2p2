@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"slices"
 	"strings"
@@ -133,7 +134,7 @@ func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wai
 			left := time.Until(limit)
 			turn := min(inboxTurn, left)
 			switch {
-			case q.Level != "" && wait > node.MaxWait:
+			case q.Level != "" && (wait > node.MaxWait || ride.Any):
 				turn = 0
 			case turn == left && (raw == nil || last != nil || recovered):
 				// Leave time for one empty answer before the final call.
@@ -327,7 +328,7 @@ func unreachable(err error) bool {
 	// A plain error: only a failed connection can pass; a home that cannot
 	// be used (a regular file, no rights) never will.
 	var ne *net.OpError
-	return errors.As(err, &ne) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.ENOENT) ||
+	return errors.As(err, &ne) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) || errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.ENOENT) ||
 		strings.Contains(err.Error(), "daemon not reachable") || strings.Contains(err.Error(), "daemon did not start")
 }
 
