@@ -2216,6 +2216,22 @@ call; the MCP tools, the wire and the schema do not change.
   with `thread` is refused. An agent with an open wait and no harness report
   shows on the agent board as listening, state unknown, and `a2p2 status`
   says "listening".
+- **Second review.** Filtered reads and watches go to their own route,
+  `POST /v2/inbox_wait`, which an older daemon refuses with 404 (the CLI
+  reports "the daemon is older: restart it" and never retries unfiltered);
+  the plain `inbox` route, which the MCP tools use, refuses the options.
+  `inbox_filters` stays in `status.features`. The baseline is read by a
+  call that does not wait, before the first one that does, and carried on
+  every retry, so a daemon restart cannot move it past a reply. The
+  thread look reads, by index and with the limit in the query, only the
+  columns of at most 64 message records newer than the baseline (never a
+  body or a signature), skips authors the thread view hides (so
+  `thread_head` never names a hidden record) and places a record in a
+  branch by its parents (at most 256 steps); which unread mail belongs to
+  the thread is decided per entry, not by the scan, so a long thread
+  changes nothing. A candidate whose text has not arrived does not end
+  the wait: the thread view is loaded and the wait goes on until it shows
+  it. The CLI keeps a successful answer even when the deadline has passed.
 - **Exit status 3** (1 is a failure, 2 a usage or refused request): only
   when `--wait` was given and ran out with nothing that matched. Output is
   printed as before. Without `--wait`, finding nothing still exits 0.

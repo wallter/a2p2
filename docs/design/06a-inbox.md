@@ -156,8 +156,11 @@ that mail keeps no receipt, since the command did not show it. The daemon
 returns the baseline it fixed at the start of the first call (the thread's
 newest message then, or none), and the CLI carries it, so a reply that lands
 between two calls of a long wait is not missed and the agent's own replies
-never move it. The wait is decided by a bounded look at the thread's record
-headers, and the answer carries the thread view of that same call, which is
+never move it. The wait is decided by a bounded look (an indexed query with the limit in
+it, over a few columns of at most 64 records newer than the baseline,
+skipping authors the thread view hides); a candidate whose text is missing
+does not end it, and the options travel on their own route, `inbox_wait`.
+The look at the thread's record headers is and the answer carries the thread view of that same call, which is
 what is printed. The CLI checks the daemon's `inbox_filters` feature before
 it sends any of this, and again after an outage, so that an older daemon is
 never read as "no filter". A `--wait` that ran
