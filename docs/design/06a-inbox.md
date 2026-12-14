@@ -173,7 +173,7 @@ included; `status`, `peers` and the agent status board show it.
 clock can place a message before the one it answers.
 
 **`a2p2 wait` (D118).** The CLI command for waiting without reading. It
-sends the same wait with `wait_mark`: the daemon keeps, in memory only and
+sends the same wait with `wait_mark` to its own route, `inbox_mark`: the daemon keeps, in memory only and
 per agent, room and filters, the position of the newest message a wait
 ended on, counts only messages after it (and only messages, as any filter
 does), and moves it when it answers with entries, naming the newest in
@@ -188,8 +188,8 @@ messages" is the one statement of the rule.
 Each call has five seconds beyond its own wait for the socket and reply.
 The overall deadline bounds calls, pauses and retries. At that deadline
 the CLI returns the last empty answer or, if the daemon is away, the
-error. Under Claude Code, Codex and Antigravity, `whoami` gives the
-`a2p2 wait` rule with the registered label in `wake`; under OpenCode, Hermes
+error. Under Claude Code and Codex, `whoami` gives the
+`a2p2 wait` rule (Antigravity: if its shell reports a background exit) with the registered label in `wake`; under OpenCode, Hermes
 and Pi it says nothing wakes the agent.
 
 **Waiting and looking again.** An inbox with a wait registers before it

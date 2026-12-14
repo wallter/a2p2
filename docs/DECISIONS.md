@@ -2298,9 +2298,12 @@ like mail. Each pattern needs `--after LAST_ID` and the exit codes right.
   remaining time. `inbox --peek --wait` gets the same reconnect, from the
   same code.
 - It counts as listening (D117) while it waits.
-- The daemon does the work in the D117 machinery: `inbox_wait` takes
-  `wait_mark` and answers `newest`. Feature `wait_mark` in `status.features`;
-  a CLI that finds it missing, or a 404 from `inbox_wait`, refuses with "the
+- The daemon does the work in the D117 machinery: its own route
+  `inbox_mark` (an older daemon answers 404) takes `wait_mark` and answers
+  `newest`. Checking and moving the mark is one locked step, the mark moves
+  only after the answer is made, a marked wait writes no receipts, and at
+  most 1024 marks are kept, the oldest advanced dropped first. Feature `wait_mark` in `status.features`;
+  a CLI that finds it missing, or a 404 from `inbox_mark`, refuses with "the
   daemon is older: restart it".
 
 **Replaces.** The four patterns above. The docs (README "Waiting for

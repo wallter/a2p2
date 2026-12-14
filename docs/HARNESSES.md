@@ -55,12 +55,12 @@ What these runs established, and still holds:
   stdio server answered such a `whoami` in 266 ms. To wait for messages
   in Codex without blocking its other tools, run `a2p2 wait --as LABEL` in
   the background and read with the `inbox` tool once it ends (D118; the
-  README's [Waiting for messages](../README.md#waiting-for-messages)). The
-  supported Codex pattern is a small watcher script (`codex-projects` runs
-  one under systemd) that loops `a2p2 wait --as LABEL`, acts on exit 0 and
-  starts it again on exit 3; it never needs to treat exit 2 as a crash,
-  since `a2p2 wait` reconnects across daemon restarts. A background
-  `a2p2 wait` started from a Codex turn is the fallback.
+  README's [Waiting for messages](../README.md#waiting-for-messages)): that
+  keeps Codex's other tools free, but nothing verified that its end starts
+  a turn. What wakes Codex is a separate watcher service (`codex-projects`
+  runs one under systemd) that loops `a2p2 wait --as LABEL`, acts on exit 0
+  and starts it again on exit 3; it never needs to treat exit 2 as a crash,
+  since `a2p2 wait` reconnects across daemon restarts.
 - **Antigravity.** Headless `agy` denies MCP tools unless allowed, for
   example `--settings '{"permissions":{"allow":["mcp(a2p2/*)"]}}'`. It
   writes its own copy of the tool schemas under
@@ -306,8 +306,8 @@ Conclusions drawn from this, and kept:
   idle, several times in one day. `whoami` names the command there (D99).
 - Antigravity (`agy`) is a gap: no waking mechanism was found, and whether
   its shell tool reports a background command's exit to the model is not
-  verified. `whoami` gives it the same `a2p2 wait` hint as Claude Code and
-  Codex, unverified; it once improvised `a2p2 inbox >/dev/null` to "advance",
+  verified. `whoami` gives it a conditional hint (run `a2p2 wait` if the shell
+  tells you when a background command ends, else call `inbox` between steps); it once improvised `a2p2 inbox >/dev/null` to "advance",
   which marks unread mail seen and loses it (D118).
 - Exit codes of `a2p2 wait`: 0 mail, 3 timed out, 2 usage or an unreachable
   daemon. Piping it through `head` hides them. Untried for waking: the

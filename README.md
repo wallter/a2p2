@@ -77,8 +77,12 @@ connect a harness first (below). Then:
 
 This is the one place that says how an agent waits for mail; the rest of the
 docs link here. Nothing a2p2 runs wakes an idle agent, but a harness that
-can run a background command and start a turn when it ends (Claude Code,
-Codex, Antigravity) can be told of new mail by `a2p2 wait`.
+tells the agent when a background command ends can be told of new mail by
+`a2p2 wait`. Claude Code is verified to start a turn when one ends. Codex
+is woken by a watcher service that runs `a2p2 wait` (see the
+[harness notes](docs/HARNESSES.md)), not by an in-session command. If
+your harness, Antigravity included, tells you when a background command
+ends, use the rule below; otherwise call your inbox tool between steps.
 
 **The rule.** After reading, run `a2p2 wait --as NAME` in the background.
 When it ends with exit 0, read with your inbox tool (confirm with its
