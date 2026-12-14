@@ -185,7 +185,8 @@ type (
 		First  []string `json:"first,omitempty"`
 		Thread string   `json:"thread,omitempty"`
 		// ThreadAfter: with thread and no after, "new" is measured from
-		// this message, the thread_head of an earlier answer.
+		// this message, or from nothing ("none"): the thread_head of the
+		// first answer, so that the baseline is fixed when the wait begins.
 		ThreadAfter string `json:"thread_after,omitempty"`
 	}
 	Entry struct {
@@ -260,10 +261,13 @@ type (
 		// left out; they stay unread with no receipt, and the next call
 		// offers them. Levels: the rooms whose level the call set
 		// (InboxReq.Level).
-		More       int         `json:"more,omitempty"`
-		ThreadNew  bool        `json:"thread_new,omitempty"`  // InboxReq.Thread holds a new message
-		ThreadHead string      `json:"thread_head,omitempty"` // with InboxReq.Thread: its newest message
-		Levels     []RoomLevel `json:"levels,omitempty"`
+		More       int    `json:"more,omitempty"`
+		ThreadNew  bool   `json:"thread_new,omitempty"`  // InboxReq.Thread holds a new message
+		ThreadHead string `json:"thread_head,omitempty"` // with InboxReq.Thread: the baseline, a message id or "none"
+		// ThreadEntries: with InboxReq.Thread, the thread view as of this
+		// answer; thread_new is settled by it.
+		ThreadEntries []Entry     `json:"thread_entries,omitempty"`
+		Levels        []RoomLevel `json:"levels,omitempty"`
 		// Earlier: with no entries, a label registered a few minutes ago
 		// and the room holding earlier messages: how many (at most
 		// node.MaxEarlier a room), which the agent never receives

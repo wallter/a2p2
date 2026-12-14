@@ -186,17 +186,18 @@ func (c *cmd) threadWait(cl *localapi.Client, q localapi.InboxReq, wait time.Dur
 	if err != nil {
 		return err
 	}
-	var th localapi.Entries
-	if err := cl.Call(c.ctx, "thread", localapi.ThreadReq{Agent: q.Agent, ID: q.Thread}, &th); err != nil {
-		return err
-	}
+	// The thread printed is the one the answer was decided on.
 	other := len(res.Entries) + res.More
 	if *c.json {
+		entries := res.ThreadEntries
+		if entries == nil {
+			entries = []localapi.Entry{}
+		}
 		out, err := json.Marshal(struct {
 			Entries     []localapi.Entry `json:"entries"`
 			OtherUnread int              `json:"other_unread"`
 			ThreadNew   bool             `json:"thread_new"`
-		}{th.Entries, other, res.ThreadNew})
+		}{entries, other, res.ThreadNew})
 		if err != nil {
 			return err
 		}
@@ -205,7 +206,7 @@ func (c *cmd) threadWait(cl *localapi.Client, q localapi.InboxReq, wait time.Dur
 		}
 	} else {
 		var buf strings.Builder
-		for _, e := range th.Entries {
+		for _, e := range res.ThreadEntries {
 			printEntry(&buf, e, as)
 		}
 		switch {

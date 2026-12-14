@@ -109,7 +109,7 @@ func (s *Surface) addressees(ctx context.Context, room string, to []string) ([]c
 			out = append(out, one)
 			continue
 		}
-		if !ok || !core.ValidLabel(l) || len(node) < 8 {
+		if !ok || !core.ValidLabel(l) || len(node) < minMachinePrefix {
 			if ok && core.ValidLabel(l) {
 				// a machine's name is chosen by that machine: it never
 				// routes a message; its id does
@@ -117,14 +117,9 @@ func (s *Surface) addressees(ctx context.Context, room string, to []string) ([]c
 			}
 			return nil, userErr("%q is not an agent id (label@machine, as peers and a2p2 status list them; or human, or everyone)", a)
 		}
-		var got []string
-		for _, m := range st.Members {
-			if strings.HasPrefix(m, node) {
-				got = append(got, m)
-			}
-		}
+		got := machinesWithPrefix(st.Members, node)
 		if len(got) > 1 {
-			return nil, userErr("%q names %d machines in this room that share that short id: use the full id peers lists", a, len(got))
+			return nil, ambiguousMachine(a, len(got))
 		}
 		if len(got) != 1 {
 			return nil, s.noMachine(ctx, st, room, a)
@@ -226,4 +221,24 @@ func (s *Surface) noMachine(ctx context.Context, st members.State, room, given s
 		}
 	}
 	return userErr("%q names no machine of this room; write label@ID with one of its machines: %s", given, strings.Join(shown, ", "))
+}
+
+// minMachinePrefix is the fewest characters of a machine id that name it in
+// label@machine, for --to and for --from alike.
+const minMachinePrefix = 8
+
+// machinesWithPrefix is the members whose id starts with prefix.
+func machinesWithPrefix(members []string, prefix string) []string {
+	var got []string
+	for _, m := range members {
+		if strings.HasPrefix(m, prefix) {
+			got = append(got, m)
+		}
+	}
+	return got
+}
+
+// ambiguousMachine refuses a label@machine whose machine part starts n > 1 ids.
+func ambiguousMachine(given string, n int) error {
+	return userErr("%q names %d machines in this room that share that short id: use the full id peers lists", given, n)
 }

@@ -74,8 +74,9 @@ type InboxOpts struct {
 	// they keep no receipt.
 	Thread string
 	// ThreadAfter, with Thread and no After: "new" is measured from this
-	// message of the thread, which a caller that asks again keeps from the
-	// first answer (InboxView.ThreadHead); empty: the thread's newest now.
+	// message of the thread, or from nothing (ThreadNone), which a caller
+	// that asks again keeps from the first answer (InboxView.ThreadHead);
+	// empty: the thread's newest now.
 	ThreadAfter string
 }
 

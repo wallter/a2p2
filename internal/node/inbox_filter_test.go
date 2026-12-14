@@ -114,7 +114,9 @@ func TestInboxFromAndFirstFilterWhatCountsAndOrTogether(t *testing.T) {
 	}
 	eq("from carol", ids(InboxOpts{From: []string{"carol"}}), c1.ID, c2.ID)
 	eq("from carol@machine", ids(InboxOpts{From: []string{"carol@" + short(e.s.m.ID)}}), c1.ID, c2.ID)
-	eq("from a machine that is not it", ids(InboxOpts{From: []string{"carol@ffffffff"}}))
+	if _, err := e.s.Inbox(context.Background(), bob, "", InboxOpts{From: []string{"carol@ffffffff"}}); err == nil {
+		t.Error("a machine that is none of the rooms' is refused, as --to does")
+	}
 	eq("first with colon", ids(InboxOpts{First: []string{"DONE:"}}), a1.ID, c2.ID)
 	eq("first without colon, or", ids(InboxOpts{First: []string{"DONE", "BLOCKED"}}), a1.ID, c1.ID, c2.ID)
 	eq("first is case sensitive", ids(InboxOpts{First: []string{"done"}}))
@@ -266,7 +268,142 @@ func TestThreadWaitKeepsItsBaselineAcrossCallsWithTheHeadOfTheFirstAnswer(t *tes
 		t.Fatalf("a call without the baseline starts afresh: %+v", v)
 	}
 	v := e.look(bob, InboxOpts{Thread: root.ID, ThreadAfter: first.ThreadHead})
-	if !v.ThreadNew || v.ThreadHead != reply.ID {
+	if !v.ThreadNew || v.ThreadHead != root.ID || len(v.ThreadEntries) != 2 || v.ThreadEntries[1].ID != reply.ID {
 		t.Fatalf("%+v", v)
 	}
+}
+
+func TestTwoWaitsForOneAgentCountTwiceAndEachEndsItsOwn(t *testing.T) {
+	e := newSurf(t)
+	alice, bob := e.agent("alice"), e.agent("bob")
+	_, cancelFirst := e.armOpts(bob, InboxOpts{})
+	second, _ := e.armOpts(bob, InboxOpts{First: []string{"GO"}})
+	cancelFirst()
+	// The cancelled one is gone; the other still listens.
+	time.Sleep(50 * time.Millisecond)
+	if !e.s.Listening("bob") {
+		t.Fatal("bob stopped listening while one wait is open")
+	}
+	e.send(SendInput{Agent: alice, Text: "GO now", To: []string{bob}})
+	<-second.ch
+	deadline := time.Now().Add(10 * time.Second)
+	for e.s.Listening("bob") && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if e.s.Listening("bob") {
+		t.Fatal("bob listens after both waits ended")
+	}
+}
+
+func TestMailCountedByAThreadWatchIsRefusedBySeenUntilANormalRead(t *testing.T) {
+	e := newSurf(t)
+	alice, bob := e.agent("alice"), e.agent("bob")
+	root := e.send(SendInput{Agent: bob, Text: "start"})
+	m := e.send(SendInput{Agent: alice, Text: "other", To: []string{bob}})
+	v := e.look(bob, InboxOpts{Thread: root.ID})
+	onlyEntry(t, v.Entries, m.ID)
+	res, err := e.s.Seen(context.Background(), bob, []store.Read{{Key: v.Entries[0].Key, Version: v.Entries[0].Version}})
+	if err != nil || res[0].Confirmed || res[0].Reason != SeenNotShown {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if es := e.read(bob); len(es) != 1 {
+		t.Fatalf("a normal read still shows and confirms it: %+v", es)
+	}
+}
+
+func TestUnreadRepliesOfTheWatchedThreadAreNotOtherMail(t *testing.T) {
+	e := newSurf(t)
+	alice, bob := e.agent("alice"), e.agent("bob")
+	root := e.send(SendInput{Agent: bob, Text: "start"})
+	e.send(SendInput{Agent: alice, Text: "an old unread reply", ReplyTo: root.ID, To: []string{bob}})
+	v := e.look(bob, InboxOpts{Thread: root.ID, Wait: 150 * time.Millisecond})
+	if len(v.Entries) != 0 || v.ThreadNew || v.More != 0 {
+		t.Fatalf("%+v", v)
+	}
+	if len(v.ThreadEntries) != 2 {
+		t.Fatalf("the view comes with the answer: %+v", v.ThreadEntries)
+	}
+}
+
+func TestTheThreadBaselineIsFixedAtTheStartAndOwnRepliesNeverMoveIt(t *testing.T) {
+	e := newSurf(t)
+	bob := e.agent("bob")
+	e.agent("alice")
+	root := e.send(SendInput{Agent: bob, Text: "start"})
+	first := e.look(bob, InboxOpts{Thread: root.ID})
+	if first.ThreadHead != root.ID {
+		t.Fatalf("%+v", first)
+	}
+	e.send(SendInput{Agent: bob, Text: "my own", ReplyTo: root.ID})
+	v := e.look(bob, InboxOpts{Thread: root.ID, ThreadAfter: first.ThreadHead})
+	if v.ThreadNew || v.ThreadHead != root.ID {
+		t.Fatalf("an own reply moved the baseline: %+v", v)
+	}
+}
+
+func TestAnEmptyThreadBaselineCountsEveryoneElsesMessage(t *testing.T) {
+	e := newSurf(t)
+	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
+	root := e.send(SendInput{Agent: bob, Text: "start"})
+	e.send(SendInput{Agent: alice, Text: "r", ReplyTo: root.ID, To: []string{carol}})
+	if v := e.look(bob, InboxOpts{Thread: root.ID, ThreadAfter: ThreadNone}); !v.ThreadNew || v.ThreadHead != ThreadNone {
+		t.Fatalf("%+v", v)
+	}
+}
+
+func TestLevelWithAThreadWatchIsRefused(t *testing.T) {
+	e := newSurf(t)
+	alice, bob := e.agent("alice"), e.agent("bob")
+	root := e.send(SendInput{Agent: bob, Text: "start"})
+	e.send(SendInput{Agent: alice, Text: "unread", To: []string{bob}})
+	_, err := e.s.Inbox(context.Background(), bob, "", InboxOpts{Level: "all", Thread: root.ID})
+	if err == nil {
+		t.Fatal("refused")
+	}
+	if es := e.inbox(bob); len(es) != 1 {
+		t.Fatal("nothing was changed")
+	}
+}
+
+func TestAFilteredReadNeverCountsANoticeEvenWithAfterAlone(t *testing.T) {
+	e := newSurf(t)
+	alice, bob := e.agent("alice"), e.agent("bob")
+	m0 := e.send(SendInput{Agent: alice, Text: "first", To: []string{bob}})
+	m1 := e.send(SendInput{Agent: alice, Text: "second", To: []string{bob}})
+	e.read(bob)
+	e.send(SendInput{Agent: alice, Text: "second, edited", Replaces: m1.ID})
+	if es := e.inbox(bob); len(es) == 0 {
+		t.Skip("a replacement shows no notice here")
+	}
+	if v := e.look(bob, InboxOpts{After: m0.ID}); len(v.Entries) != 0 {
+		t.Fatalf("a notice counted: %+v", v.Entries)
+	}
+}
+
+func TestFromWithAMachineUsesTheRulesOfTo(t *testing.T) {
+	e := newSurf(t)
+	alice, bob := e.agent("alice"), e.agent("bob")
+	m := e.send(SendInput{Agent: alice, Text: "hi", To: []string{bob}})
+	if _, err := e.s.Inbox(context.Background(), bob, "", InboxOpts{From: []string{"alice@abc"}}); err == nil || !strings.Contains(err.Error(), "at least 8") {
+		t.Fatalf("a short machine part: %v", err)
+	}
+	if _, err := e.s.Inbox(context.Background(), bob, "", InboxOpts{From: []string{"alice@ffffffffff"}}); err == nil {
+		t.Fatal("an unknown machine is refused")
+	}
+	onlyEntry(t, e.look(bob, InboxOpts{From: []string{"alice@" + e.s.m.ID[:12]}}).Entries, m.ID)
+}
+
+func TestAnAgentListeningWithoutAnyReportIsOnTheBoardWithStateUnknown(t *testing.T) {
+	e := newSurf(t)
+	bob := e.agent("bob")
+	e.armOpts(bob, InboxOpts{})
+	for _, v := range e.s.AgentStatuses(false) {
+		if v.Agent == "bob" {
+			if !v.Listening || v.State != StateUnknown || v.Harness != "test" {
+				t.Fatalf("%+v", v)
+			}
+			return
+		}
+	}
+	t.Fatal("bob is not on the board")
 }

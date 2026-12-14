@@ -185,12 +185,18 @@ func (w *roomWakes) close(x *inboxWaiter) {
 // looks, so that a change committed after the look is never missed; its
 // level in each room is not known until setLevels. The caller ends it with
 // doneInbox.
-func (w *roomWakes) waitInbox(agent, room string) *inboxWaiter {
+func (w *roomWakes) waitInbox(agent, room string, also ...string) *inboxWaiter {
 	key := room
 	if room == "" {
 		key = everyRoom
+		also = nil // already woken by every room
 	}
 	x := &inboxWaiter{agent: agent, keys: []string{key}, ch: make(chan struct{})}
+	for _, r := range also {
+		if r != key {
+			x.keys = append(x.keys, r)
+		}
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.inbox == nil {
@@ -199,7 +205,12 @@ func (w *roomWakes) waitInbox(agent, room string) *inboxWaiter {
 	if w.inbox[key] == nil {
 		w.inbox[key] = map[*inboxWaiter]bool{}
 	}
-	w.inbox[key][x] = true
+	for _, k := range x.keys {
+		if w.inbox[k] == nil {
+			w.inbox[k] = map[*inboxWaiter]bool{}
+		}
+		w.inbox[k][x] = true
+	}
 	return x
 }
 

@@ -164,11 +164,11 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 	if err := o.check(); err != nil {
 		return InboxView{}, err
 	}
-	f, err := s.filter(ctx, o)
+	f, err := s.filter(ctx, o, room)
 	if err != nil {
 		return InboxView{}, err
 	}
-	watch, err := s.watchThread(ctx, agent, o, f)
+	watch, err := s.watchThread(ctx, agent, label, o, f)
 	if err != nil {
 		return InboxView{}, err
 	}
@@ -191,7 +191,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		// The look as it will be at the level, so that a page that does
 		// not fit is refused before anything is written.
 		v, err := s.inbox(ctx, label, room, o.Level)
-		v.Entries = f.narrow(v.Entries)
+		v.Entries = f.narrow(v.Entries, nil)
 		if err == nil {
 			v.LevelsSet = set
 			v, err = s.pageOf(ctx, o, v, limit, false)
@@ -212,29 +212,35 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 	for {
 		// Registered before the look, so that a change committed after it
 		// wakes this call (roomWakes.waitInbox).
-		wroom := room
+		var x *inboxWaiter
 		if watch != nil {
-			wroom = "" // the thread may be in another room
-		}
-		x := s.m.wakes.waitInbox(label, wroom)
-		if watch != nil {
+			// The inbox's rooms and the watched thread's, no others.
+			x = s.m.wakes.waitInbox(label, room, watch.room)
 			s.m.wakes.watchThread(x)
+		} else {
+			x = s.m.wakes.waitInbox(label, room)
 		}
 		v, err := s.inbox(ctx, label, room, "")
 		v.LevelsSet = set
-		v.Entries = f.narrow(v.Entries)
+		var sc threadScan
 		if err == nil && watch != nil {
-			v.ThreadNew, v.ThreadHead, err = s.threadMoved(ctx, agent, label, watch)
+			// One bounded look at the thread's headers decides the wait;
+			// its messages are not "other" mail.
+			if sc, err = s.scan(ctx, watch, label); err == nil {
+				v.ThreadNew = sc.moved
+			}
 		}
+		v.Entries = f.narrow(v.Entries, sc.ids)
 		if err != nil || len(v.Entries) > 0 || v.ThreadNew || wait == 0 {
 			s.m.wakes.doneInbox(x)
-			tn, head := v.ThreadNew, v.ThreadHead
 			if err == nil {
 				v, err = s.pageOf(ctx, o, v, limit, set != nil)
-				v.ThreadNew, v.ThreadHead = tn, head
 			}
 			if err == nil && watch == nil {
 				err = s.showed(ctx, label, withoutRequests(v.Entries), true)
+			}
+			if err == nil && watch != nil {
+				err = s.threadView(ctx, agent, label, watch, &v)
 			}
 			return v, err
 		}
@@ -252,7 +258,11 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 			// The wait ended with nothing: the view returned is sized
 			// too, since what it shows (streams still fetching, more)
 			// may have grown while it waited.
-			return s.pageOf(ctx, o, v, limit, set != nil)
+			v, err := s.pageOf(ctx, o, v, limit, set != nil)
+			if err == nil && watch != nil {
+				err = s.threadView(ctx, agent, label, watch, &v)
+			}
+			return v, err
 		}
 		if s.fallback != nil {
 			select {
@@ -427,4 +437,19 @@ func plainRoomLabel(l string) bool {
 		}
 	}
 	return true
+}
+
+// threadView loads the watched thread as the thread view shows it, in the
+// same call that decided the wait, and settles ThreadNew by that view, so
+// what is printed and what is reported agree. ThreadHead is the baseline,
+// fixed when the first call began.
+func (s *Surface) threadView(ctx context.Context, agent, label string, w *threadWatch, v *InboxView) error {
+	es, err := s.Thread(ctx, agent, w.id, "")
+	if err != nil {
+		return err
+	}
+	v.ThreadEntries = es
+	v.ThreadNew = s.viewMoved(es, w, label)
+	v.ThreadHead = w.head
+	return nil
 }

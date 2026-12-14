@@ -176,9 +176,11 @@ type InboxView struct {
 	// ThreadNew (InboxOpts.Thread): the watched thread holds a message that
 	// is new to the watch.
 	ThreadNew bool
-	// ThreadHead (InboxOpts.Thread): the newest message of the thread at
-	// the last look.
+	// ThreadHead (InboxOpts.Thread): the baseline "new" is measured from,
+	// fixed when the first call began: a message id, or ThreadNone.
 	ThreadHead string
+	// ThreadEntries (InboxOpts.Thread): the thread view as of the answer.
+	ThreadEntries []Entry
 	// levels is the agent's reading level in each room the look read
 	// (what wakes a waiting Inbox: touchWrite).
 	levels map[string]string
