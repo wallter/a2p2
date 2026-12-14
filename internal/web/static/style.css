@@ -120,6 +120,10 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-
 #agents bdi, #machine-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .age { color: var(--dim); font: .72rem var(--mono); white-space: nowrap; margin-left: auto; }
 .worker .task { grid-column: 2 / -1; font-size: .76rem; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.listening { display: inline-flex; align-items: center; gap: .3rem; font-size: .78rem; color: var(--ok); }
+.listening svg { width: 1rem; height: 1rem; }
+.worker .listening { color: #8ae6be; font: inherit; }
+.worker .age { display: inline-flex; align-items: center; gap: .3rem; min-height: 1rem; }
 .age[data-state=Working] { color: #8ae6be; }
 .age[data-state=Waiting], #agent-count.attention { color: #ffd594; background: #533a19; border-radius: .3rem; padding: .12rem .3rem; }
 #agent-count.attention { text-transform: none; letter-spacing: 0; }

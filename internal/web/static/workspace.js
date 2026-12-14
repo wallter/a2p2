@@ -2,6 +2,7 @@
 // Local view controls. This file has no access to the network or session storage.
 // Icons use fixed paths only. Labels, keys and peer text never become SVG.
 const paths = {
+  listen: "M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M8 8a6 6 0 0 0 0 8m8-8a6 6 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14",
   hash: "M10 3 6 21M18 3l-4 18M4 9h17M3 15h17",
   machine: "M3 5h18v12H3zM8 21h8M12 17v4M7 9l2 2-2 2m5 0h3",
   agents: "M4 7h16v12H4zM12 7V3m-2 0h4M2 12v3m20-3v3M9 12v2m6-2v2",
@@ -96,6 +97,11 @@ function orderedAgents() {
     return rank(x) - rank(y) || (y?.seen_at || recent(b)) - (x?.seen_at || recent(a));
   });
 }
+function listeningMark(compact = false) {
+  const mark = el("span", "listening", icon("listen"), el("span", compact ? "sr" : "", "Listening"));
+  mark.title = "An inbox wait is open. Room and message filters may apply.";
+  return mark;
+}
 function renderDirectory() {
   $("room-count").textContent = rooms().length;
   // Compare once before sorting or visiting the row elements. Do not cache
@@ -111,7 +117,7 @@ function renderDirectory() {
   const waiting = agents.filter(a => activity.get(a.label)?.state === "waiting").length;
   const rows = agents.slice(0, 8).map(a => {
     const s = activity.get(a.label);
-    return [a.id, escapeDisplay(a.label || a.id), s ? stateName(s) : ago(recent(a)), s ? doing(s) : ""];
+    return [a.id, escapeDisplay(a.label || a.id), s ? stateName(s) : ago(recent(a)), s ? doing(s) : "", s?.listening === true];
   });
   const sig = JSON.stringify([rows, waiting, agents.length, S.st.name, S.st.node]);
   if (sig === S.sigs.directory) return;
@@ -123,7 +129,7 @@ function renderDirectory() {
   const list = $("agents");
   const focused = list.contains(document.activeElement) ? document.activeElement.dataset.agent : null;
   const old = new Map(Array.from(list.children, li => [li.firstChild.dataset.agent, li]));
-  rows.forEach(([id, label, state, task], index) => {
+  rows.forEach(([id, label, state, task, listening], index) => {
     const li = old.get(id) || el("li", "", btn("", "worker", () => openDetails("agents-tab", label)));
     old.delete(id);
     const button = li.firstChild;
@@ -132,6 +138,11 @@ function renderDirectory() {
     const tag = el("span", "age", state);
     tag.dataset.state = state;
     button.replaceChildren(avatar(id, "local"), iso(label), tag);
+    // Opening and closing a wait should never add a line to the roster.
+    if (listening) {
+      if (state === "Unknown") tag.replaceChildren(listeningMark());
+      else tag.append(listeningMark(true));
+    }
     if (task) button.append(el("span", "task", task));
     if (list.children[index] !== li) list.insertBefore(li, list.children[index] || null);
   });
@@ -152,6 +163,7 @@ function agentMetrics(s) {
   state.dataset.state = stateName(s);
   box.append(el("div", "metric-head", state, el("span", "", s.model ? escapeDisplay(s.model) : "Model unknown"),
     s.state_at ? el("span", "sub", "last reported " + fmt(s.state_at)) : null));
+  if (s.listening === true) box.append(listeningMark());
   if (doing(s)) box.append(el("div", "doing", doing(s)));
   const c = s.context;
   if (Number.isFinite(c?.used) && c.used >= 0 && Number.isFinite(c.limit) && c.limit > 0) {

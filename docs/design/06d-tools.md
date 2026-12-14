@@ -98,6 +98,9 @@ address, others in the room can read the message.
 
 When the state snapshot supplies local agent reports, the page puts
 waiting agents first, then working ones, then the rest by recency.
+The roster and agent details show “Listening” while an agent has an open
+inbox wait, even with unknown activity. The wait can be filtered, so the
+mark does not promise delivery of any particular message.
 Reports replace the previous set. Context use is separate from session
 totals. Missing values do not count as zero. The page requests last
 messages only while the person opts in on the Agents panel. Leaving

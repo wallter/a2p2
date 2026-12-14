@@ -649,6 +649,14 @@ async function markdownScenario(out) {
             context:{used:0,limit:100}, usage:{scope:"session",input:null,output:null,cost_usd:0},
             last:{text:"preview sample",at:Date.now()}};
           try {
+            // An open inbox wait is independent of the harness state.
+            const marks = () => [$("agents"), $("agent-list")].map(list => list.querySelector(".listening"));
+            updateActivity([{agent:"alice", state:"unknown", listening:true}], false);
+            renderDirectory();
+            if (marks().some(mark => mark?.textContent !== "Listening")) return "missing inbox wait";
+            updateActivity([{agent:"alice", state:"unknown", listening:false}], false);
+            renderDirectory();
+            if (marks().some(Boolean)) return "closed inbox wait still shown";
             updateActivity([report], false);
             renderSide();
             const list = $("agent-list");
