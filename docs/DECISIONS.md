@@ -130,6 +130,7 @@ archive.
 | D114 | The inspectable link, the peer-dial proxy and the relay labels removed | 2026-12-13 | current | [here](#d114) |
 | D115 | `whoami` takes an optional `name` for unpinned sessions, and tool definitions are tightened | 2026-12-13 | current | [here](#d115) |
 | D116 | The daemon keeps what each local agent is doing, in memory only | 2026-12-13 | current | [here](#d116) |
+| D117 | `inbox` can wait for what matters: `--after`, `--from`, `--first`, a thread wait, exit status 3 and a `listening` flag | 2026-12-13 | current | [here](#d117) |
 
 Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
 
@@ -2159,3 +2160,62 @@ that asks for previews.
 **Revisit if** the status must survive a restart or show other
 machines' agents; either needs its own decision about what leaves the
 machine.
+
+<a id="d117"></a>
+## D117. `inbox` can wait for what matters (2026-12-13)
+
+**Problem.** A lead that coordinates other agents waits on `a2p2 inbox`
+and found five gaps. `--thread ID --wait N` ignored the wait and returned
+at once. `--peek --wait` returned old unread mail at once, because nothing
+said "only what came after this message", so the lead printed the same
+messages again and again. A wait that ran out and one that found mail both
+exited 0, so a script had to read the text. One wait could not end on
+"a reply in this thread or any other mail", nor on only a sender or a
+status word such as `DONE:` or `BLOCKED:`. And nobody could tell which
+agents were listening now, only when each was last seen.
+
+**Decision.** All of it is a change to the CLI and the daemon's `inbox`
+call; the MCP tools, the wire and the schema do not change.
+
+- **`--after ID`**, on a read or `--peek`: only messages after message ID
+  count, both for what is shown and for ending a wait. "After" is the
+  order `inbox` already lists in (created time, then machine, then
+  position). Earlier unread mail stays unread and untouched. An unknown ID
+  is an error.
+- **`--from LABEL`** and **`--first WORD`** filter which unread messages
+  count and are shown; a filtered-out message stays unread and never ends
+  a wait. `--from` is a label or `label@machine`, as `--to` names agents.
+  `--first` is the first word of the text, case-sensitive, the trailing
+  colon optional. Each may be repeated (OR); different flags combine as
+  AND. With a filter only messages are listed, never notices or requests.
+  The daemon filters (`inbox` takes `after`, `from` and `first`), before
+  the page and the count of `more` are made.
+- **`--thread ID --wait N`** waits until the thread holds a message it did
+  not hold at the start (or, with `--after`, one after that message), not
+  written by the asking agent, or until other unread mail that passes the
+  filters arrives; then it prints the thread view as before. When other
+  mail ended it, one line says how many other messages are unread and
+  suggests `a2p2 inbox`; `--json` adds `other_unread`. The daemon does
+  this in the same wait (`inbox` takes `thread`); it keeps no receipt for
+  the unread mail it only counted.
+- **Exit status 3** (1 is a failure, 2 a usage or refused request): only
+  when `--wait` was given and ran out with nothing that matched. Output is
+  printed as before. Without `--wait`, finding nothing still exits 0.
+- **Listening.** The daemon counts, in memory, the inbox waits open for
+  each agent, from the CLI and the MCP `wait_seconds` alike, and drops each
+  on every way out including a cancelled request. `listening: true` is
+  served in the `status` and `peers` local agents and in the agent status
+  board (D116), which the page shows.
+
+**Rejected.** Polling a thread from the CLI: it would blink the listening
+count and wake the daemon for nothing. A new MCP tool or parameter: the
+definitions are at their byte budget and a lead uses the CLI. A stored
+listening state: it is a fact about seconds.
+
+**Cost.** "After" follows the author's created time, so a machine with a
+badly wrong clock can place a message before the one it answers. Filters
+on a very busy inbox read every unread entry each look, as an unfiltered
+one does.
+
+**Revisit if** leads also need these filters from MCP, or listening must
+show on other machines.
