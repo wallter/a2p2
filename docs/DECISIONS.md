@@ -2302,7 +2302,15 @@ like mail. Each pattern needs `--after LAST_ID` and the exit codes right.
   `inbox_mark` (an older daemon answers 404) takes `wait_mark` and answers
   `newest`. The daemon keeps the set of reported messages (key and version) per label,
   room and filters, not a position, so one member's clock cannot hide mail;
-  `after` is refused. Checking and moving the set is one locked step, it
+  `after` is refused. A report that would leave more than 2048 unread messages to
+  remember is refused with a clear error (read them with the inbox tool,
+  then wait again), advancing nothing, so a wait never fires for ever on the
+  same mail. Generations come from one cache-wide counter, so a mark
+  evicted and recreated is never taken for the old one. The setup calls of
+  `wait` (registration) and a thread wait's baseline follow the wait's deadline
+  and retry policy, the first baseline kept; the last window before the
+  deadline retries every 100 ms; `--as` is required. A marked request with
+  `max_bytes` is measured on the JSON the socket sends. Checking and moving the set is one locked step, it
   moves only after the answer, `newest` included, fits its budget, a marked wait writes no receipts, and at
   most 1024 marks are kept, the oldest advanced dropped first. Feature `wait_mark` in `status.features`;
   a CLI that finds it missing, or a 404 from `inbox_mark`, refuses with "the
