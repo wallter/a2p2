@@ -7,9 +7,9 @@ import (
 )
 
 // Requirements: A1
-func TestWhoamiSaysHowToBeWokenOnlyWhereItWorks(t *testing.T) {
+func TestWhoamiSaysHowToWaitForMailPerHarness(t *testing.T) {
 	c := startDaemon(t)
-	for _, h := range []string{"claude", "codex", "agy", "opencode", ""} {
+	for _, h := range []string{"claude", "codex", "agy", "opencode", "hermes", "pi", ""} {
 		cs := connectAs(t, c, h, "api work") // registered as api-work
 		var who map[string]any
 		if err := json.Unmarshal([]byte(ok(t, cs, "whoami", nil)), &who); err != nil {
@@ -22,8 +22,20 @@ func TestWhoamiSaysHowToBeWokenOnlyWhereItWorks(t *testing.T) {
 		}
 		wake, present := who["wake"]
 		how, _ := wake.(string)
-		if present != (h == "claude") || present && !strings.Contains(how, "a2p2 inbox --as "+label+" --peek --wait 43200.") {
-			t.Errorf("%q: wake %v (present %v)", h, wake, present)
+		switch h {
+		case "claude", "codex", "agy":
+			if !present || !strings.Contains(how, "run `a2p2 wait --as api-work` in the background") || !strings.Contains(how, "exit 3: run it again") ||
+				!strings.Contains(how, "Never run a plain `a2p2 inbox`") || len(how) > 320 {
+				t.Errorf("%q: wake %q", h, how)
+			}
+		case "opencode", "hermes", "pi":
+			if !present || !strings.Contains(how, "Nothing wakes you") || !strings.Contains(how, "call it between steps") {
+				t.Errorf("%q: wake %q", h, how)
+			}
+		default:
+			if present {
+				t.Errorf("%q: unexpected wake %q", h, how)
+			}
 		}
 	}
 }

@@ -14,19 +14,25 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// wakeHarnesses are the harnesses seen to start a turn when a command the
-// agent ran in the background ends (docs/HARNESSES.md).
-var wakeHarnesses = map[string]bool{"claude": true}
+// backgroundHarnesses are the harnesses whose shell can run a background
+// command, which a2p2 wait uses to be told of mail (D118, docs/HARNESSES.md).
+var backgroundHarnesses = map[string]bool{"claude": true, "codex": true, "agy": true}
 
-// wakeHint is whoami's advice to agent id on being woken by a message, ""
-// for a harness where it was not seen to work (D99).
+// notWokenHarnesses are not woken by anything a2p2 runs: they poll.
+var notWokenHarnesses = map[string]bool{"opencode": true, "hermes": true, "pi": true}
+
+// wakeHint is whoami's advice to agent id on waiting for messages, "" for a
+// harness a2p2 knows nothing of (D99, D118).
 func wakeHint(harness, id string) string {
-	if !wakeHarnesses[harness] {
-		return ""
-	}
 	label, _, _ := strings.Cut(id, "@")
-	return "A message does not wake you while you are idle. To be woken, confirm what you have read (inbox with seen), then run in the background: " +
-		"a2p2 inbox --as " + label + " --peek --wait 43200. It ends when a message is unread. Start it again after each message you read."
+	switch {
+	case backgroundHarnesses[harness]:
+		return "After reading, run `a2p2 wait --as " + label + "` in the background; when it ends (exit 0), read with inbox; exit 3: run it again. " +
+			"Never run a plain `a2p2 inbox` after reading with this tool: it marks unseen mail read."
+	case notWokenHarnesses[harness]:
+		return "Nothing wakes you: a message waits until you call inbox, so call it between steps."
+	}
+	return ""
 }
 
 type whoamiIn struct {
