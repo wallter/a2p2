@@ -176,8 +176,8 @@ clock can place a message before the one it answers.
 sends the same wait with `wait_mark` to its own route, `inbox_mark`: the daemon keeps, in memory only and
 per agent, room and filters, the set of messages (key and version) a wait
 reported, counts only messages not in it (and only messages, as any filter
-does), and adds to it when it answers with entries, naming the newest in
-`newest` (first line only, sized with the page) even when the page leaves it out. No signed timestamp orders it. A restart forgets the mark, so
+does), and adds to it when it answers, with `unread` and `newest` (first line
+only) and no entries, page or budget. No signed timestamp orders it. A restart forgets the mark, so
 the first wait afterwards may report old unread mail once. The wait marks
 nothing seen and counts as listening. The CLI (`readInboxRide`) reconnects
 to a daemon that stops or restarts, for the whole wait, and `inbox --peek

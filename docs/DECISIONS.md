@@ -2293,28 +2293,33 @@ like mail. Each pattern needs `--after LAST_ID` and the exit codes right.
 - Default `--wait` is 43200 s, at most 604800, the bound of `inbox --wait`.
   Exit 3 with one line when the time runs out.
 - If the daemon stops or restarts during the wait, the CLI reconnects with a
-  short backoff and keeps waiting until the deadline. Exit 2 only for a
-  usage error, or when the daemon could not be reached for the whole
-  remaining time. `inbox --peek --wait` gets the same reconnect, from the
+  short backoff and keeps waiting until the deadline. Exit 2 for a usage error, a refusal, or when the
+  daemon could not be reached for the whole remaining time. `inbox --peek --wait` gets the same reconnect, from the
   same code.
 - It counts as listening (D117) while it waits.
-- The daemon does the work in the D117 machinery: its own route
-  `inbox_mark` (an older daemon answers 404) takes `wait_mark` and answers
-  `newest`. The daemon keeps the set of reported messages (key and version) per label,
-  room and filters, not a position, so one member's clock cannot hide mail;
-  `after` is refused. A report that would leave more than 2048 unread messages to
-  remember is refused with a clear error (read them with the inbox tool,
-  then wait again), advancing nothing, so a wait never fires for ever on the
-  same mail. Generations come from one cache-wide counter, so a mark
-  evicted and recreated is never taken for the old one. The setup calls of
-  `wait` (registration) and a thread wait's baseline follow the wait's deadline
-  and retry policy, the first baseline kept; the last window before the
-  deadline retries every 100 ms; `--as` is required. A marked request with
-  `max_bytes` is measured on the JSON the socket sends. Checking and moving the set is one locked step, it
-  moves only after the answer, `newest` included, fits its budget, a marked wait writes no receipts, and at
-  most 1024 marks are kept, the oldest advanced dropped first. Feature `wait_mark` in `status.features`;
-  a CLI that finds it missing, or a 404 from `inbox_mark`, refuses with "the
-  daemon is older: restart it".
+- The daemon does the work in the D117 machinery, on its own route
+  `inbox_mark` (an older daemon answers 404), which takes `wait_mark` and
+  answers only `{unread, newest}`: no entries, no page, no budget, so it
+  refuses `limit`, `max_bytes`, `ceiling` and `after`, and the answer is
+  bounded (the newest's text is cut to 64 characters). The daemon keeps the
+  set of reported messages (key and version) per label, room and filters,
+  not a position, so one member's clock cannot hide mail. The set is
+  checked and moved in one locked step once the count and newest are made;
+  a wait that lost the race looks again. A report that would leave more
+  than 2048 unread messages to remember is refused with a clear error (read
+  them with the inbox tool, then wait again), advancing nothing, so a wait
+  never fires for ever on the same mail. Generations come from one
+  cache-wide counter, so an evicted and recreated mark is never taken for
+  the old one; at most 1024 marks are kept. A wait writes no receipts.
+- One absolute deadline bounds connecting, registering and the wait; the
+  last 500 ms retry every 100 ms. `--as` is required. A thread wait's
+  baseline call is not retried when its answer is lost, because a reply may
+  have arrived since and a new baseline would hide it: the command exits 2
+  with "interrupted while starting; run again".
+- Exit 2 therefore also covers a refusal by a reachable daemon (the 2048
+  overflow, an older daemon): the error says what to do.
+- Feature `wait_mark` in `status.features`; a CLI that finds it missing, or
+  a 404 from `inbox_mark`, refuses with "the daemon is older: restart it".
 
 **Replaces.** The four patterns above. The docs (README "Waiting for
 messages", the whoami hint, the skill, HARNESSES) say one rule: after

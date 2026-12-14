@@ -92,7 +92,7 @@ When it ends with exit 0, read with your inbox tool (confirm with its
 |---|---|---|
 | 0 | NAME has unread messages newer than the newest an earlier wait reported; one line says how many and shows the newest | read with the inbox tool, then wait again |
 | 3 | `--wait` seconds (default 43200, 12 hours; at most 604800) passed with nothing new | run it again |
-| 2 | a usage error, or the daemon could not be reached for the whole remaining time | fix the command or start the daemon, then run it again |
+| 2 | a usage error, a refusal by the daemon (for example more unread messages than a wait can track), or the daemon could not be reached for the whole remaining time | read the error and follow it, then run it again |
 
 `a2p2 wait` reads nothing and marks nothing seen, like `--peek`. If the
 daemon stops or restarts meanwhile it reconnects and keeps waiting. It
