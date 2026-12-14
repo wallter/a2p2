@@ -101,7 +101,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			return InboxResp{}, err
 		}
 		o := node.InboxOpts{Limit: r.Limit, Wait: wait, MaxBytes: r.MaxBytes, Level: r.Level, Ceiling: r.Ceiling,
-			After: r.After, From: r.From, First: r.First, Thread: r.Thread, ThreadAfter: r.ThreadAfter}
+			After: r.After, From: r.From, First: r.First, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter}
 		if r.MaxBytes != 0 {
 			local := s.LocalRoom()
 			o.Size = func(v node.InboxView) int {
@@ -109,7 +109,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			}
 		}
 		v, err := s.Inbox(ctx, r.Agent, r.Room, o)
-		out := InboxResp{Entries: entriesOf(v.Entries), Waiting: make([]Wait, node.Streams(v.Waiting)), More: v.More, Earlier: v.Earlier, EarlierRooms: earlierRoomsOf(v.EarlierRooms), Levels: roomLevelsOf(v.LevelsSet), ThreadNew: v.ThreadNew, ThreadHead: v.ThreadHead, ThreadEntries: entriesOf(v.ThreadEntries)}
+		out := InboxResp{Entries: entriesOf(v.Entries), Waiting: make([]Wait, node.Streams(v.Waiting)), More: v.More, Earlier: v.Earlier, EarlierRooms: earlierRoomsOf(v.EarlierRooms), Levels: roomLevelsOf(v.LevelsSet), ThreadNew: v.ThreadNew, ThreadHead: v.ThreadHead, OtherNew: v.OtherNew, OtherHead: v.OtherHead, ThreadEntries: entriesOf(v.ThreadEntries)}
 		return out, err
 	}
 	// The plain route takes none of the D117 options, and inbox_wait is the

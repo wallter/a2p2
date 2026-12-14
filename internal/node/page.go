@@ -78,6 +78,10 @@ type InboxOpts struct {
 	// that asks again keeps from the first answer (InboxView.ThreadHead);
 	// empty: the thread's newest now.
 	ThreadAfter string
+	// OtherAfter, with Thread: other unread mail ends the wait only when
+	// it is after this message in the inbox's order, or any does
+	// (ThreadNone); empty: the newest unread message now (D117).
+	OtherAfter string
 }
 
 // ceiling is the most a read of o holds: Ceiling, or MaxInboxBytes.

@@ -2193,11 +2193,20 @@ call; the MCP tools, the wire and the schema do not change.
 - **`--thread ID --wait N`** waits until the thread holds a message it did
   not hold at the start (or, with `--after`, one after that message), not
   written by the asking agent, or until other unread mail that passes the
-  filters arrives; then it prints the thread view as before. When other
+  filters arrives after the wait began; then it prints the thread view as before. When other
   mail ended it, one line says how many other messages are unread and
   suggests `a2p2 inbox`; `--json` adds `other_unread`. The daemon does
   this in the same wait (`inbox` takes `thread`); it keeps no receipt for
   the unread mail it only counted.
+- **Other mail must be new.** Unread mail that was already waiting when
+  the command started does not end a thread wait (it ended it at once,
+  every time, for a lead with any backlog). "Arrived after" is measured
+  from the newest unread message of the first call, in the order `--after`
+  uses, returned as `other_head` (`none` when there was none) and carried
+  as `other_after`, as `thread_head` is; with `--after` the later of the
+  two applies. The line and `other_unread` still count all other unread
+  mail, and `other_new` says whether new mail ended the wait. A wait that
+  only old mail surrounds times out with exit status 3.
 - **Details settled in review.** The daemon lists `inbox_filters` in
   `status.features`, and the CLI checks it before it sends `after`,
   `from`, `first` or a thread watch, again after every outage, and refuses

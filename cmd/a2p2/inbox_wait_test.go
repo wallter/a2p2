@@ -223,3 +223,40 @@ func TestThreadWaitStillSeesAReplyCommittedWhileTheDaemonRestarted(t *testing.T)
 		t.Fatalf("%q %v", out, err)
 	}
 }
+
+func TestOldOtherUnreadMailDoesNotEndAThreadWaitAndItTimesOutWithExitThree(t *testing.T) {
+	w := world(t, nil)
+	w.sendTo(t, inboxStep{}, "carol", "waiting before the command", "bob")
+	for range 2 { // every run, not only the first
+		out, _, err := w.d.run(t, false, "", "inbox", "--as", "bob", "--thread", w.rootID, "--wait", "1")
+		if !errors.Is(err, errWaitRanOut) || exitCode(err) != 3 || !strings.Contains(out, "nothing new") {
+			t.Fatalf("%q %v", out, err)
+		}
+	}
+}
+
+func TestOtherMailArrivingDuringAThreadWaitEndsItAndTheCountIncludesTheBacklog(t *testing.T) {
+	w := world(t, func(w *waitWorld, x inboxStep) {
+		if x.n == 3 {
+			w.sendTo(t, x, "carol", "arrived during", "bob")
+		}
+	})
+	w.sendTo(t, inboxStep{}, "carol", "waiting before the command", "bob")
+	out, _, err := w.d.run(t, false, "", "inbox", "--as", "bob", "--thread", w.rootID, "--wait", "30")
+	if err != nil || !strings.Contains(out, "2 other unread message(s)") {
+		t.Fatalf("%q %v", out, err)
+	}
+}
+
+func TestAReplyEndsAThreadWaitWhileOldUnreadMailExists(t *testing.T) {
+	w := world(t, func(w *waitWorld, x inboxStep) {
+		if x.n == 3 {
+			w.reply(t, "alice", "the answer", "carol")
+		}
+	})
+	w.sendTo(t, inboxStep{}, "carol", "waiting before the command", "bob")
+	out, _, err := w.d.run(t, false, "", "inbox", "--as", "bob", "--thread", w.rootID, "--wait", "30")
+	if err != nil || !strings.Contains(out, "the answer") || !strings.Contains(out, "1 other unread message(s)") {
+		t.Fatalf("%q %v", out, err)
+	}
+}

@@ -50,7 +50,7 @@ func (f inboxFilter) active() bool { return f.after != nil || len(f.from) > 0 ||
 
 // checkFilters refuses filters out of bounds, and a level set with a thread watch.
 func (o InboxOpts) checkFilters() error {
-	if o.Level != "" && (o.Thread != "" || o.ThreadAfter != "") {
+	if o.Level != "" && (o.Thread != "" || o.ThreadAfter != "" || o.OtherAfter != "") {
 		return userErr("level sets a level and reads: leave out thread")
 	}
 	for name, vs := range map[string][]string{"from": o.From, "first": o.First} {
@@ -231,6 +231,36 @@ type threadWatch struct {
 	root     bool   // id is the root
 	anchor   *Entry // nil: the thread held nothing at the start
 	head     string // the anchor's id, or ThreadNone: what a caller asking again passes
+	// other is the start point of other mail: only mail after it ends the
+	// wait. nil with otherSet: none held, all counts. otherHead is its id or ThreadNone.
+	other     *Entry
+	otherSet  bool
+	otherHead string
+}
+
+// startOther fixes the start point of other mail, once, at the newest
+// unread message of the first look, unless the caller passed one.
+func (w *threadWatch) startOther(es []Entry) {
+	if w.otherSet {
+		return
+	}
+	w.otherSet, w.otherHead = true, ThreadNone
+	for _, e := range es {
+		if e.Kind == EntryMessage && (w.other == nil || entryBefore(*w.other, e)) {
+			c := e
+			w.other, w.otherHead = &c, e.ID
+		}
+	}
+}
+
+// otherArrived: some message of es (already filtered) is after the start point.
+func (w *threadWatch) otherArrived(es []Entry) bool {
+	for _, e := range es {
+		if e.Kind == EntryMessage && (w.other == nil || entryBefore(*w.other, e)) {
+			return true
+		}
+	}
+	return false
 }
 
 // visible reports whether rd's room shows a message of author, as the thread
@@ -437,6 +467,20 @@ func (s *Surface) watchThread(ctx context.Context, agent, label string, o InboxO
 		if err != nil {
 			return nil, err
 		}
+	}
+	switch o.OtherAfter {
+	case "":
+	case ThreadNone:
+		w.otherSet, w.otherHead = true, ThreadNone
+	default:
+		after := o.OtherAfter
+		if err := s.resolveIDs(ctx, &after); err != nil {
+			return nil, err
+		}
+		if w.other, err = s.anchor(ctx, after); err != nil {
+			return nil, err
+		}
+		w.otherSet, w.otherHead = true, w.other.ID
 	}
 	if w.anchor != nil {
 		w.head = w.anchor.ID

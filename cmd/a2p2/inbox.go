@@ -209,17 +209,17 @@ func (c *cmd) threadWait(cl *localapi.Client, q localapi.InboxReq, wait time.Dur
 		for _, e := range res.ThreadEntries {
 			printEntry(&buf, e, as)
 		}
-		switch {
-		case other > 0:
-			fmt.Fprintf(&buf, "(%d other unread message(s): run a2p2 inbox to read them)\n", other)
-		case !res.ThreadNew:
+		if !res.ThreadNew && !res.OtherNew {
 			fmt.Fprintf(&buf, "(nothing new in this thread after waiting %d s)\n", int(wait.Seconds()))
+		}
+		if other > 0 {
+			fmt.Fprintf(&buf, "(%d other unread message(s): run a2p2 inbox to read them)\n", other)
 		}
 		if _, err := io.WriteString(os.Stdout, buf.String()); err != nil {
 			return err
 		}
 	}
-	if !res.ThreadNew && other == 0 {
+	if !res.ThreadNew && !res.OtherNew {
 		return errWaitRanOut
 	}
 	return nil

@@ -59,7 +59,7 @@ func readInbox(ctx context.Context, cl inboxClient, q localapi.InboxReq, wait ti
 	// unfiltered mail, so the feature is checked before the first call and
 	// again after every outage, which an upgrade can be the cause of (D91).
 	recheck := need
-	if q.Thread != "" && q.After == "" && q.ThreadAfter == "" {
+	if q.Thread != "" && q.OtherAfter == "" {
 		// The baseline "new" is measured from is taken by a call that does
 		// not wait, before the first one that does, and carried on every
 		// retry: a daemon that restarts during a blocking call then cannot
@@ -69,10 +69,13 @@ func readInbox(ctx context.Context, cl inboxClient, q localapi.InboxReq, wait ti
 		}
 		recheck = false
 		body, page, err := inboxPage(ctx, cl, q, 0, time.Now().Add(waitMargin))
-		if err != nil || ended(page) {
+		if err != nil || page.ThreadNew || page.OtherNew {
 			return body, page, err
 		}
-		q.ThreadAfter = page.ThreadHead
+		if q.After == "" && q.ThreadAfter == "" {
+			q.ThreadAfter = page.ThreadHead
+		}
+		q.OtherAfter = page.OtherHead
 	}
 	end := time.Now().Add(wait)
 	limit := end // shortened during an outage
@@ -123,7 +126,7 @@ func readInbox(ctx context.Context, cl inboxClient, q localapi.InboxReq, wait ti
 		}
 		if err == nil {
 			raw, res, last = body, page, nil
-			if ended(res) {
+			if ended(q, res) {
 				break
 			}
 			if q.Level != "" {
@@ -182,9 +185,15 @@ func inboxPage(ctx context.Context, cl inboxClient, q localapi.InboxReq, turn ti
 	return raw, page, err
 }
 
-// ended reports whether an answer ends a wait: an entry that counts, or a
-// new message in the thread watched.
-func ended(p localapi.InboxResp) bool { return len(p.Entries) != 0 || p.ThreadNew }
+// ended reports whether an answer ends a wait: an entry that counts, or with
+// a thread watch a new message there or other mail that arrived after the
+// wait began.
+func ended(q localapi.InboxReq, p localapi.InboxResp) bool {
+	if q.Thread != "" { // old unread mail is only counted
+		return p.ThreadNew || p.OtherNew
+	}
+	return len(p.Entries) != 0
+}
 
 // requireInboxFilters refuses to go on unless the daemon says it applies the
 // inbox options after, from, first and thread (localapi.FeatureInboxFilters).

@@ -179,6 +179,11 @@ type InboxView struct {
 	// ThreadHead (InboxOpts.Thread): the baseline "new" is measured from,
 	// fixed when the first call began: a message id, or ThreadNone.
 	ThreadHead string
+	// OtherNew (InboxOpts.Thread): unread mail that arrived after the wait
+	// began passes the filters; Entries then holds all the other unread
+	// mail, old included. OtherHead is the start point, as ThreadHead is.
+	OtherNew  bool
+	OtherHead string
 	// ThreadEntries (InboxOpts.Thread): the thread view as of the answer.
 	ThreadEntries []Entry
 	// levels is the agent's reading level in each room the look read

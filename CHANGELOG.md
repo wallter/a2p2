@@ -20,8 +20,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   messages after one message, for what is shown and for ending a wait;
   `--from LABEL` and `--first WORD` (DONE or DONE:) keep only those
   authors or opening words, each repeatable; `--thread ID --wait N` now
-  waits, ending on a new message in the thread or on other unread mail,
-  and says how many other messages are unread (`other_unread` in
+  waits, ending on a new message in the thread or on other unread mail
+  that arrived after the wait began (mail already waiting does not end
+  it), and says how many other messages are unread (`other_unread` in
   `--json`). A `--wait` that ran out with nothing that matched exits with
   status 3; a read without `--wait` that finds nothing still exits 0.
   `status` (also as text), `peers` and the agent status board say

@@ -227,12 +227,22 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		if err == nil && watch != nil {
 			// One bounded look at the thread's record heads decides the
 			// wait; its own messages are not "other" mail.
+			watch.startOther(v.Entries)
 			if skip, err = s.inScope(ctx, watch, v.Entries); err == nil {
 				v.ThreadNew, err = s.moved(ctx, watch, label)
 			}
 		}
 		v.Entries = f.narrow(v.Entries, skip)
-		if err == nil && v.ThreadNew && len(v.Entries) == 0 {
+		if err == nil && watch != nil {
+			// Other mail ends a thread wait only when it arrived after
+			// the wait began; what was waiting stays counted, not waited on.
+			v.OtherNew = watch.otherArrived(v.Entries)
+		}
+		ends := len(v.Entries) > 0
+		if watch != nil {
+			ends = v.OtherNew
+		}
+		if err == nil && v.ThreadNew && !ends {
 			// A candidate whose text has not arrived is not in the thread
 			// view: it must not end the wait, or the caller would ask at
 			// once again. Wait for the next change instead.
@@ -240,7 +250,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 				v.ThreadNew, preloaded = false, nil
 			}
 		}
-		if err != nil || len(v.Entries) > 0 || v.ThreadNew || wait == 0 {
+		if err != nil || ends || v.ThreadNew || wait == 0 {
 			s.m.wakes.doneInbox(x)
 			if err == nil {
 				v, err = s.pageOf(ctx, o, v, limit, set != nil)
@@ -462,5 +472,6 @@ func (s *Surface) threadView(ctx context.Context, agent, label string, w *thread
 	v.ThreadEntries = es
 	v.ThreadNew = s.viewMoved(es, w, label)
 	v.ThreadHead = w.head
+	v.OtherHead = w.otherHead
 	return nil
 }

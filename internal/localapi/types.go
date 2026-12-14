@@ -188,6 +188,10 @@ type (
 		// this message, or from nothing ("none"): the thread_head of the
 		// first answer, so that the baseline is fixed when the wait begins.
 		ThreadAfter string `json:"thread_after,omitempty"`
+		// OtherAfter: with thread, other unread mail ends the wait only
+		// when it is after this message, or any does ("none"): the
+		// other_head of the first answer.
+		OtherAfter string `json:"other_after,omitempty"`
 	}
 	Entry struct {
 		Key       string `json:"key"`
@@ -264,6 +268,8 @@ type (
 		More       int    `json:"more,omitempty"`
 		ThreadNew  bool   `json:"thread_new,omitempty"`  // InboxReq.Thread holds a new message
 		ThreadHead string `json:"thread_head,omitempty"` // with InboxReq.Thread: the baseline, a message id or "none"
+		OtherNew   bool   `json:"other_new,omitempty"`   // with InboxReq.Thread: other mail arrived after the wait began
+		OtherHead  string `json:"other_head,omitempty"`  // with InboxReq.Thread: where "arrived after" is measured from, a message id or "none"
 		// ThreadEntries: with InboxReq.Thread, the thread view as of this
 		// answer; thread_new is settled by it.
 		ThreadEntries []Entry     `json:"thread_entries,omitempty"`
@@ -810,7 +816,7 @@ type (
 // Filtered reports whether r asks for anything of D117: after, from, first
 // or a thread watch. Such a request goes to the inbox_wait route.
 func (r InboxReq) Filtered() bool {
-	return r.After != "" || len(r.From) > 0 || len(r.First) > 0 || r.Thread != "" || r.ThreadAfter != ""
+	return r.After != "" || len(r.From) > 0 || len(r.First) > 0 || r.Thread != "" || r.ThreadAfter != "" || r.OtherAfter != ""
 }
 
 // InboxRoute is the call that carries r: inbox_wait for a filtered one.
