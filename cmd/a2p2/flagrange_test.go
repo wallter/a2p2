@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -31,7 +32,7 @@ func TestWaitOutOfRangeIsReportedInTheFlagsTerms(t *testing.T) {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
-	if _, _, err := d.run(t, false, "", "inbox", "--as", "w", "--peek", "--wait", "1", "--limit", "1"); err != nil {
+	if _, _, err := d.run(t, false, "", "inbox", "--as", "w", "--peek", "--wait", "1", "--limit", "1"); err != nil && !errors.Is(err, errWaitRanOut) { // nothing came: status 3
 		t.Fatalf("a wait in range is allowed: %v", err)
 	}
 }
