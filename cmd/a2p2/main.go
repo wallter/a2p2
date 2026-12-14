@@ -324,6 +324,8 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		return fetch(c, args)
 	case "inbox":
 		return inbox(c, args)
+	case "wait":
+		return waitCmd(c, args)
 	case "history":
 		return history(c, args)
 	case "search":

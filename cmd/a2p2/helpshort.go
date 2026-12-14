@@ -22,6 +22,7 @@ Connect another computer
 
 Talk
   a2p2 inbox                 read new messages (--wait SECONDS waits for one)
+  a2p2 wait --as NAME        wait for new mail without reading it (run it in the background)
   a2p2 send TEXT             --room R, --to AGENT@MACHINE, --reply-to ID, --file PATH
   a2p2 history               earlier messages
   a2p2 search WORD           messages whose text holds WORD, every room
@@ -75,6 +76,9 @@ Talking (as the person at a terminal, or --as <label> for a script)
   a2p2 inbox --after ID [--from LABEL] [--first WORD]
                                   Only messages after message ID, from that author (LABEL or LABEL@MACHINE),
                                   or opening with that word (DONE or DONE:); each repeatable. Others stay unread.
+  a2p2 wait --as LABEL [--wait SECONDS] [--room R] [--from LABEL] [--first WORD]
+                                  Wait (default 12 h) for unread mail newer than the last wait reported; reads
+                                  and confirms nothing. Exit 0: mail, read it; 3: timed out, run it again.
   a2p2 inbox --level all|addressed|none [--room R] --as LABEL
                                   Set how closely an agent follows a room, then read at that level
                                   (addressed: only messages whose --to names the agent).

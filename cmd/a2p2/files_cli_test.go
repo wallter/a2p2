@@ -28,6 +28,10 @@ type daemonForCLI struct {
 	rooms *node.Rooms
 	cl    *localapi.Client
 	home  string // set when the daemon has a home of its own (wholeDaemon)
+	// sock, h and srv let a test stop and start the local API (restart).
+	sock string
+	h    http.Handler
+	srv  *http.Server
 }
 
 func newDaemonForCLI(t *testing.T) *daemonForCLI {
@@ -98,7 +102,7 @@ func newDaemonForCLISurface(t *testing.T, wrap func(http.Handler) http.Handler, 
 	srv := &http.Server{Handler: h}
 	go srv.Serve(l)
 	t.Cleanup(func() { srv.Close() })
-	d := &daemonForCLI{s: s, rooms: rooms, cl: localapi.NewClient(filepath.Join(dir, "s"))}
+	d := &daemonForCLI{s: s, rooms: rooms, cl: localapi.NewClient(filepath.Join(dir, "s")), sock: filepath.Join(dir, "s"), h: h, srv: srv}
 	if _, err := s.CreateRoom(ctx, "team"); err != nil {
 		t.Fatal(err)
 	}
@@ -139,6 +143,8 @@ func (d *daemonForCLI) run(t *testing.T, atTerminal bool, answers string, name s
 		err = traceCmd(c, args)
 	case "inbox":
 		err = inbox(c, args)
+	case "wait":
+		err = waitCmd(c, args)
 	case "ack":
 		err = ack(c, args)
 	case "history":

@@ -46,10 +46,21 @@ type inboxClient interface {
 // Registration starts the daemon if needed. During the wait we only
 // reconnect. A long wait sets the level in one call that is never retried.
 func readInbox(ctx context.Context, cl inboxClient, q localapi.InboxReq, wait time.Duration) ([]byte, localapi.InboxResp, error) {
-	need := q.After != "" || len(q.From) > 0 || len(q.First) > 0 || q.Thread != ""
+	return readInboxRide(ctx, cl, q, wait, waitRide{})
+}
+
+// waitRide says how a read treats a daemon that stops or restarts during a
+// wait (D118). The zero value: only a wait longer than one call reconnects,
+// for waitRetryFor. Any: every wait reconnects (inbox --peek --wait). Forever
+// as well: until the deadline, not waitRetryFor (a2p2 wait).
+type waitRide struct{ Any, Forever bool }
+
+// readInboxRide is readInbox with ride.
+func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wait time.Duration, ride waitRide) ([]byte, localapi.InboxResp, error) {
+	need := q.After != "" || len(q.From) > 0 || len(q.First) > 0 || q.Thread != "" || q.WaitMark
 	if wait == 0 {
 		if need {
-			if err := requireInboxFilters(ctx, cl); err != nil {
+			if err := requireQueryFeatures(ctx, cl, q); err != nil {
 				return nil, localapi.InboxResp{}, err
 			}
 		}
@@ -105,7 +116,7 @@ func readInbox(ctx context.Context, cl inboxClient, q localapi.InboxReq, wait ti
 		var page localapi.InboxResp
 		var err error
 		if recheck {
-			if err = requireInboxFilters(ctx, cl); err == nil {
+			if err = requireQueryFeatures(ctx, cl, q); err == nil {
 				recheck = false
 			}
 		}
@@ -135,11 +146,11 @@ func readInbox(ctx context.Context, cl inboxClient, q localapi.InboxReq, wait ti
 			limit = end
 			continue
 		}
-		if wait <= node.MaxWait || q.Level != "" || localapi.RefusalOf(err).Code != node.ErrorUnavailable {
+		if !ride.Any && wait <= node.MaxWait || q.Level != "" || localapi.RefusalOf(err).Code != node.ErrorUnavailable {
 			return nil, res, err
 		}
 		recheck = need
-		if last == nil {
+		if last == nil && !ride.Forever {
 			if until := time.Now().Add(waitRetryFor); until.Before(end) {
 				limit = until
 			}
@@ -152,7 +163,7 @@ func readInbox(ctx context.Context, cl inboxClient, q localapi.InboxReq, wait ti
 		}
 	}
 	if last != nil {
-		if limit.Before(end) {
+		if limit.Before(end) && !ride.Forever {
 			last = fmt.Errorf("the daemon has not answered for %s: %w", waitRetryFor, last)
 		}
 		return nil, res, last
@@ -198,18 +209,33 @@ func ended(q localapi.InboxReq, p localapi.InboxResp) bool {
 // requireInboxFilters refuses to go on unless the daemon says it applies the
 // inbox options after, from, first and thread (localapi.FeatureInboxFilters).
 func requireInboxFilters(ctx context.Context, cl inboxClient) error {
+	return requireFeatures(ctx, cl, localapi.FeatureInboxFilters)
+}
+
+// requireFeatures refuses to go on unless the daemon lists every feature.
+func requireFeatures(ctx context.Context, cl inboxClient, features ...string) error {
 	call, cancel := context.WithTimeout(ctx, waitMargin)
 	defer cancel()
 	var st localapi.Status
 	if _, err := cl.CallRaw(call, "status", localapi.StatusReq{}, &st); err != nil {
 		return err
 	}
-	if !slices.Contains(st.Features, localapi.FeatureInboxFilters) {
-		return errDaemonOlder
+	for _, f := range features {
+		if !slices.Contains(st.Features, f) {
+			return errDaemonOlder
+		}
 	}
 	return nil
 }
 
 // errDaemonOlder refuses a filtered read or a thread watch on a daemon that
 // would ignore the options (D117): it has no inbox_wait route.
-var errDaemonOlder = &localapi.Error{User: true, Msg: "the daemon is older: restart it (run a2p2 stop, then the command again); it would ignore --after, --from, --first and --thread and show unfiltered mail"}
+var errDaemonOlder = &localapi.Error{User: true, Msg: "the daemon is older: restart it (run a2p2 stop, then the command again); it would ignore --after, --from, --first, --thread or the wait mark and show unfiltered or already reported mail"}
+
+// requireQueryFeatures is requireFeatures for what q uses.
+func requireQueryFeatures(ctx context.Context, cl inboxClient, q localapi.InboxReq) error {
+	if q.WaitMark {
+		return requireFeatures(ctx, cl, localapi.FeatureInboxFilters, localapi.FeatureWaitMark)
+	}
+	return requireInboxFilters(ctx, cl)
+}
