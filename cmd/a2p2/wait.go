@@ -88,10 +88,10 @@ func waitCmd(c *cmd, args []string) error {
 	}
 	newest, n := *res.Newest, res.Unread
 	line := waitLine(newest.Text)
-	// Reported only once printed: the daemon moves its reported set on this
-	// commit, so an answer that never arrived, or a command that died first,
-	// leaves the mail to be reported again, never swallowed (D118).
-	defer commitMark(cl, me, res.Mark)
+	// Reported only once completely written: the daemon moves its reported
+	// set on this commit, so a failed write, an answer that never arrived, or
+	// a command that died first leaves the mail to be reported again, never
+	// swallowed (D118).
 	if *c.json {
 		out, err := json.Marshal(struct {
 			Unread int        `json:"unread"`
@@ -100,7 +100,9 @@ func waitCmd(c *cmd, args []string) error {
 		if err != nil {
 			return err
 		}
-		_, err = os.Stdout.Write(append(out, '\n'))
+		if _, err = os.Stdout.Write(append(out, '\n')); err == nil {
+			commitMark(cl, me, res.Mark)
+		}
 		return err
 	}
 	// The author and editor are written as inbox writes them: where the
@@ -114,6 +116,9 @@ func waitCmd(c *cmd, args []string) error {
 	}
 	_, err = io.WriteString(os.Stdout, fmt.Sprintf("%d unread for %s (newest %s from %s: %q); read them with your inbox tool or a2p2 inbox --as %s\n",
 		n, node.EscapeDisplay(label), shownIDOf(newest, newest.ID), who, line, node.EscapeDisplay(label)))
+	if err == nil {
+		commitMark(cl, me, res.Mark)
+	}
 	return err
 }
 

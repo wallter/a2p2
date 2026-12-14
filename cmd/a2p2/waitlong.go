@@ -92,6 +92,10 @@ func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wai
 		}
 		if ride.Any {
 			err = retryUntil(ctx, end, probe)
+			if err != nil && ctx.Err() == nil && unreachable(err) && !errors.As(err, new(*localapi.Error)) {
+				// Retries ran out: unavailable, so exit 2 (D117).
+				err = &localapi.Error{Msg: "the daemon could not be reached for the rest of the wait: " + err.Error(), Code: node.ErrorUnavailable, Retryable: true, Cause: err}
+			}
 		} else {
 			err = probe()
 		}

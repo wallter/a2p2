@@ -24,10 +24,11 @@ import (
 // daemonForCLI is one machine with attachments behind a real local API,
 // for commands run as a person would run them.
 type daemonForCLI struct {
-	s     *node.Surface
-	rooms *node.Rooms
-	cl    *localapi.Client
-	home  string // set when the daemon has a home of its own (wholeDaemon)
+	brokenOut bool // run: every write to stdout fails
+	s         *node.Surface
+	rooms     *node.Rooms
+	cl        *localapi.Client
+	home      string // set when the daemon has a home of its own (wholeDaemon)
 	// sock, h and srv let a test stop and start the local API (restart).
 	sock string
 	h    http.Handler
@@ -123,6 +124,9 @@ func (d *daemonForCLI) run(t *testing.T, atTerminal bool, answers string, name s
 	terminal = func() bool { return atTerminal }
 	stdin, stdinEnded = bufio.NewReader(strings.NewReader(answers)), false
 	ro, wo, _ := os.Pipe()
+	if d.brokenOut {
+		ro.Close() // every write to stdout fails
+	}
 	re, we, _ := os.Pipe()
 	os.Stdout, os.Stderr = wo, we
 	outc, errc := make(chan string), make(chan string)

@@ -703,3 +703,41 @@ func TestARestartWithAFreshSurfaceWhileTheCommandIsBlockedStillReportsTheMail(t 
 		t.Fatalf("%q %v", r.out, r.err)
 	}
 }
+
+func TestAFailedWriteToStdoutCommitsNothingSoTheNextWaitStillReportsTheMessage(t *testing.T) {
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	d.mailBob(t, "alice", "not printed")
+	d.brokenOut = true
+	if _, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5"); err == nil {
+		t.Fatal("a failed write exited 0")
+	}
+	d.brokenOut = false
+	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5")
+	if err != nil || !strings.Contains(out, "not printed") {
+		t.Fatalf("%q %v", out, err)
+	}
+}
+
+func TestAThreadWaitWhoseFeatureProbeFindsTheDaemonGoneExitsTwo(t *testing.T) {
+	var gone atomic.Bool
+	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if gone.Load() && strings.HasSuffix(r.URL.Path, "/status") {
+				panic(http.ErrAbortHandler)
+			}
+			if strings.HasSuffix(r.URL.Path, "/register") {
+				defer gone.Store(true) // registration works, then every status call drops
+			}
+			h.ServeHTTP(w, r)
+		})
+	})
+	registerBob(t, d)
+	gone.Store(false)
+	root := d.mailBob(t, "alice", "root")
+	gone.Store(true)
+	_, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--thread", root, "--wait", "2")
+	if exitCode(err) != 2 {
+		t.Fatalf("exit %d: %v", exitCode(err), err)
+	}
+}

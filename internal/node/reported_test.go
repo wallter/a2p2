@@ -219,3 +219,18 @@ func TestTheStoredSetHoldsOnlyTheBoundedNewestSuffix(t *testing.T) {
 		t.Fatalf("%d ids, cap %d, fp %q", len(p.set.order), cap(p.set.order), p.set.fp)
 	}
 }
+
+func TestCommitsOutOfOrderNeitherLoseNorRepeatMail(t *testing.T) {
+	e := newSurf(t)
+	alice, bob := e.agent("alice"), e.agent("bob")
+	e.send(SendInput{Agent: alice, Text: "one", To: []string{bob}})
+	a := e.look(bob, InboxOpts{Mark: true}) // A sees message 1 and pauses
+	e.send(SendInput{Agent: alice, Text: "two", To: []string{bob}})
+	e.lookCommit(bob, InboxOpts{Mark: true}) // B reports 1 and 2 and commits
+	if err := e.s.CommitMark(bob, a.Mark); err != nil {
+		t.Fatal(err)
+	}
+	if v := e.look(bob, InboxOpts{Mark: true}); v.Unread != 0 {
+		t.Fatalf("the older commit undid the newer: %d reported again", v.Unread)
+	}
+}

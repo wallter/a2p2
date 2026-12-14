@@ -61,6 +61,7 @@ type reportedSet struct {
 // pendingMark is what a look would add, kept until its commit.
 type pendingMark struct {
 	label, key string
+	gen        uint64 // the committed set the look was made against (its at; 0 none)
 	set        *reportedSet
 	at         uint64
 }
@@ -170,7 +171,11 @@ func (s *Surface) prepare(label, key string, cur *reportedSet, counted, fresh []
 	}
 	s.reported.tick++
 	set.at = s.reported.tick
-	s.reported.pending[token] = pendingMark{label, key, set, s.reported.tick}
+	var gen uint64
+	if cur != nil {
+		gen = cur.at
+	}
+	s.reported.pending[token] = pendingMark{label, key, gen, set, s.reported.tick}
 	if len(s.reported.pending) > MaxPendingMarks {
 		oldest, at := "", uint64(0)
 		for t, p := range s.reported.pending {
@@ -185,7 +190,8 @@ func (s *Surface) prepare(label, key string, cur *reportedSet, counted, fresh []
 
 // CommitMark makes what the look named by token would add the reported set of
 // its wait key, if agent is the one that looked. It is best effort: an
-// unknown or evicted token changes nothing, and that mail is reported once
+// unknown or evicted token, or one whose look was made before another
+// commit of the same key, changes nothing, and that mail is reported once
 // more.
 func (s *Surface) CommitMark(agent, token string) error {
 	label, err := s.label(agent)
@@ -199,6 +205,9 @@ func (s *Surface) CommitMark(agent, token string) error {
 		return nil
 	}
 	delete(s.reported.pending, token)
+	if now := s.reported.m[p.key]; (now == nil && p.gen != 0) || (now != nil && now.at != p.gen) {
+		return nil // another report was committed since this look: it is the older
+	}
 	if s.reported.m == nil {
 		s.reported.m = map[string]*reportedSet{}
 	}
