@@ -11,8 +11,6 @@ package node
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"slices"
 	"sort"
 	"strings"
@@ -122,8 +120,7 @@ func sessionDigest(id string) string {
 	if id == "" {
 		return ""
 	}
-	h := sha256.Sum256([]byte(id))
-	return hex.EncodeToString(h[:16])
+	return core.HashHex([]byte(id))[:32] // 16 bytes of SHA-384 (D75)
 }
 
 // AgentBoard holds the entries, in memory; safe for concurrent use. The

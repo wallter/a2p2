@@ -221,8 +221,8 @@ func TestAgentStatusDoingAndLastAreCappedOnARuneBoundary(t *testing.T) {
 
 func TestAgentStatusDoingIsEscapedForDisplay(t *testing.T) {
 	e := newStatusEnv(t)
-	e.report(StatusReport{Agent: "alice", State: StateWorking, Doing: sp("a‮b\nc")})
-	if d := *e.must("alice").Doing; strings.ContainsAny(d, "‮\n") {
+	e.report(StatusReport{Agent: "alice", State: StateWorking, Doing: sp("a\u202eb\nc")})
+	if d := *e.must("alice").Doing; strings.ContainsAny(d, "\u202e\n") {
 		t.Fatalf("not escaped: %q", d)
 	}
 }
