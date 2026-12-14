@@ -56,6 +56,9 @@ func (o InboxOpts) checkFilters() error {
 	if o.Level != "" && (o.Thread != "" || o.ThreadAfter != "" || o.OtherAfter != "") {
 		return userErr("level sets a level and reads: leave out thread")
 	}
+	if o.Mark && o.After != "" {
+		return userErr("wait_mark takes no after")
+	}
 	if o.Mark && (o.Level != "" || o.Thread != "" || o.ThreadAfter != "" || o.OtherAfter != "") {
 		return userErr("wait_mark takes no level and no thread")
 	}

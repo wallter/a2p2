@@ -182,7 +182,9 @@ const exitWaitRanOut = 3
 // the thread as the thread view does, and how many other messages are
 // unread. Nothing is marked seen. It ends with errWaitRanOut when neither came.
 func (c *cmd) threadWait(cl *localapi.Client, q localapi.InboxReq, wait time.Duration, as string) error {
-	_, res, err := readInbox(c.ctx, cl, q, wait)
+	// Nothing is marked seen, so a daemon that restarts is reconnected to
+	// like a peek wait, from the baseline the first call fixed.
+	_, res, err := readInboxRide(c.ctx, cl, q, wait, waitRide{Any: true})
 	if err != nil {
 		return err
 	}

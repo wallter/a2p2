@@ -75,32 +75,67 @@ func TestWaitMarkCountsAsListeningAndRefusesAThread(t *testing.T) {
 	}
 }
 
-func TestWaitMarkTakesTheCheckAndTheAdvanceAsOneStepAndNeverGoesBackwards(t *testing.T) {
+func TestTwoMarkedWaitsForOneLabelAndFilterReportOneMessageExactlyOnce(t *testing.T) {
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
-	m1 := e.send(SendInput{Agent: alice, Text: "one", To: []string{bob}})
-	m2 := e.send(SendInput{Agent: alice, Text: "two", To: []string{bob}})
-	f := inboxFilter{only: true}
-	key := reportedKey("bob", "", f)
-	_, seen1 := e.s.withReported(f, key) // two waits read the same (empty) mark
-	_, seen2 := e.s.withReported(f, key)
-	a1, a2 := Entry{ID: m1.ID}, Entry{ID: m2.ID}
-	a1.Created, a2.Created = time.Unix(1, 0), time.Unix(2, 0)
-	if !e.s.advance(key, seen1, &a2) {
-		t.Fatal("the first wait did not advance")
+	w1, _ := e.armOpts(bob, InboxOpts{Mark: true})
+	w2, _ := e.armOpts(bob, InboxOpts{Mark: true})
+	w1.still(t)
+	w2.still(t)
+	m := e.send(SendInput{Agent: alice, Text: "only one report", To: []string{bob}})
+	var got []InboxView
+	timeout := time.After(10 * time.Second)
+	for len(got) == 0 {
+		select {
+		case r := <-w1.ch:
+			got = append(got, r.v)
+		case r := <-w2.ch:
+			got = append(got, r.v)
+		case <-timeout:
+			t.Fatal("no wait reported the message")
+		}
 	}
-	if e.s.advance(key, seen2, &a1) {
-		t.Fatal("a wait with a stale mark advanced it: it must look again")
+	// The other stays waiting: it must not report the same message.
+	select {
+	case r := <-w1.ch:
+		got = append(got, r.v)
+	case r := <-w2.ch:
+		got = append(got, r.v)
+	case <-time.After(400 * time.Millisecond):
 	}
-	_, now := e.s.withReported(f, key)
-	if now == nil || now.ID != m2.ID {
-		t.Fatalf("mark %+v", now)
+	if len(got) != 1 || len(got[0].Entries) != 1 || got[0].Newest == nil || got[0].Newest.ID != m.ID {
+		t.Fatalf("%d waits reported: %+v", len(got), got)
 	}
-	if !e.s.advance(key, now, &a1) { // an older candidate is accepted but changes nothing
-		t.Fatal("advance refused")
+}
+
+func TestAFutureDatedMessageInOneRoomDoesNotHideALaterMessageInAnother(t *testing.T) {
+	e := newSurf(t)
+	var skew time.Duration
+	e.now = func() time.Time { return time.Now().Add(skew) }
+	e.restart()
+	alice, bob := e.agent("alice"), e.agent("bob")
+	if _, err := e.s.CreateRoom(context.Background(), "other"); err != nil {
+		t.Fatal(err)
 	}
-	if _, now = e.s.withReported(f, key); now.ID != m2.ID {
-		t.Fatalf("the mark went backwards: %+v", now)
+	skew = 23 * time.Hour
+	e.send(SendInput{Agent: alice, Room: "other", Text: "from a fast clock", To: []string{bob}})
+	if v := e.look(bob, InboxOpts{Mark: true}); len(v.Entries) != 1 {
+		t.Fatalf("first: %+v", v.Entries)
+	}
+	skew = 0
+	later := e.send(SendInput{Agent: alice, Room: "local", Text: "a normal clock", To: []string{bob}})
+	v := e.look(bob, InboxOpts{Mark: true})
+	if len(v.Entries) != 1 || v.Newest == nil || v.Newest.ID != later.ID {
+		t.Fatalf("the later message was hidden: %+v", v.Entries)
+	}
+}
+
+func TestWaitMarkRefusesAfter(t *testing.T) {
+	e := newSurf(t)
+	alice, bob := e.agent("alice"), e.agent("bob")
+	m := e.send(SendInput{Agent: alice, Text: "one", To: []string{bob}})
+	if _, err := e.s.Inbox(context.Background(), bob, "", InboxOpts{Mark: true, After: m.ID}); err == nil {
+		t.Fatal("a marked wait with after was accepted")
 	}
 }
 
@@ -140,8 +175,9 @@ func TestWaitMarkOfEquivalentFiltersIsShared(t *testing.T) {
 func TestTheMarkCacheIsCappedAndDropsTheOldestAdvanced(t *testing.T) {
 	e := newSurf(t)
 	for i := 0; i < MaxReportedMarks+5; i++ {
-		n := Entry{ID: "m", Created: time.Unix(int64(i+1), 0)}
-		e.s.advance("k"+strings.Repeat("x", i), nil, &n)
+		key := "k" + strings.Repeat("x", i)
+		gen, _ := e.s.reportedSnapshot(key)
+		e.s.advance(key, gen, nil, []Entry{{Key: "m"}})
 	}
 	if got := len(e.s.reported.m); got != MaxReportedMarks {
 		t.Fatalf("%d marks kept", got)

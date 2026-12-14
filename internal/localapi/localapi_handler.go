@@ -105,7 +105,11 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		if r.MaxBytes != 0 {
 			local := s.LocalRoom()
 			o.Size = func(v node.InboxView) int {
-				return ToolInboxSize(entriesOf(v.Entries), node.Streams(v.Waiting), v.More, roomLevelsOf(v.LevelsSet), local)
+				n := ToolInboxSize(entriesOf(v.Entries), node.Streams(v.Waiting), v.More, roomLevelsOf(v.LevelsSet), local)
+				if v.Newest != nil { // a marked wait's answer carries it too (D118)
+					n += ToolInboxSize(entriesOf([]node.Entry{*v.Newest}), 0, 0, nil, local) - ToolInboxSize(nil, 0, 0, nil, local)
+				}
+				return n
 			}
 		}
 		v, err := s.Inbox(ctx, r.Agent, r.Room, o)

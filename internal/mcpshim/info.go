@@ -17,7 +17,7 @@ import (
 // backgroundHarnesses are the harnesses seen to start a turn when a
 // background command ends, which a2p2 wait uses (D118, docs/HARNESSES.md);
 // agy is not verified and has its own hint.
-var backgroundHarnesses = map[string]bool{"claude": true, "codex": true}
+var backgroundHarnesses = map[string]bool{"claude": true}
 
 // notWokenHarnesses are not woken by anything a2p2 runs: they poll.
 var notWokenHarnesses = map[string]bool{"opencode": true, "hermes": true, "pi": true}
@@ -29,6 +29,10 @@ func wakeHint(harness, id string) string {
 	switch {
 	case backgroundHarnesses[harness]:
 		return "After reading, run `a2p2 wait --as " + label + "` in the background; when it ends (exit 0), read with inbox; exit 3: run it again. " +
+			"Never run a plain `a2p2 inbox` after reading with this tool: it marks unseen mail read."
+	case harness == "codex":
+		// Woken only by a watcher service that runs a2p2 wait (HARNESSES.md).
+		return "You are woken only if a watcher service runs `a2p2 wait --as " + label + "` for you (docs/HARNESSES.md); otherwise call inbox between steps. " +
 			"Never run a plain `a2p2 inbox` after reading with this tool: it marks unseen mail read."
 	case harness == "agy":
 		// Not verified to tell the model when a background command ends (HARNESSES.md).

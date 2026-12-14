@@ -94,6 +94,7 @@ func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wai
 	var raw []byte
 	var res localapi.InboxResp
 	var last error
+	finalTried := false
 	for time.Now().Before(limit) {
 		var body []byte
 		var page localapi.InboxResp
@@ -161,7 +162,7 @@ func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wai
 		select {
 		case <-ctx.Done():
 			return nil, res, ctx.Err()
-		case <-time.After(min(waitRetry, time.Until(limit))):
+		case <-time.After(backoff(time.Until(limit), &finalTried)):
 		}
 	}
 	if last != nil {
@@ -252,3 +253,19 @@ func minTime(a, b time.Time) time.Time {
 	}
 	return b
 }
+
+// backoff is the pause after a failed call with left to the deadline: the
+// retry interval, but stopping short of the deadline by waitFinalTry so that
+// one last attempt is made at a daemon that came back (D118). Once that
+// attempt was made (finalTried), the pause is what is left.
+func backoff(left time.Duration, finalTried *bool) time.Duration {
+	pause := min(waitRetry, max(0, left))
+	if reserve := min(waitFinalTry, left/2); left-pause < reserve && !*finalTried {
+		*finalTried = true
+		pause = left - reserve
+	}
+	return max(0, pause)
+}
+
+// waitFinalTry is the time reserved for the last attempt.
+const waitFinalTry = 500 * time.Millisecond

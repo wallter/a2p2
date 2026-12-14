@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -45,11 +46,11 @@ func waitCmd(c *cmd, args []string) error {
 	}
 	me, err := c.who("wait", false)
 	if err != nil {
-		return err
+		return startupError(err)
 	}
 	cl, err := c.client()
 	if err != nil {
-		return err
+		return startupError(err)
 	}
 	label := strings.SplitN(me, "@", 2)[0]
 	q := localapi.InboxReq{Agent: me, Room: *roomName, From: from, First: first, WaitMark: true}
@@ -72,24 +73,49 @@ func waitCmd(c *cmd, args []string) error {
 	n := len(res.Entries) + res.More
 	line := waitLine(newest.Text)
 	if *c.json {
-		type who struct {
-			ID        string `json:"id"`
-			From      string `json:"from"`
-			FirstLine string `json:"first_line"`
-		}
 		out, err := json.Marshal(struct {
-			Unread int `json:"unread"`
-			Newest who `json:"newest"`
-		}{n, who{shownIDOf(newest, newest.ID), node.EscapeDisplay(newest.From), line}})
+			Unread int        `json:"unread"`
+			Newest waitNewest `json:"newest"`
+		}{n, waitNewest{newest.ID, node.EscapeDisplay(newest.From), newest.FromThisMachine, newest.Edited, newest.ChangedBy, line}})
 		if err != nil {
 			return err
 		}
 		_, err = os.Stdout.Write(append(out, '\n'))
 		return err
 	}
+	// The author and editor are written as inbox writes them: where the
+	// author is, and whether the text is a replacement and by whom.
+	who := node.EscapeDisplay(newest.From) + authorMark(newest)
+	if newest.Edited {
+		who += " [edited]"
+	}
+	if w := node.ChangedWords(newest.ChangedBy, newest.FromThisMachine); w != "" {
+		who += " [" + w + "]"
+	}
 	_, err = io.WriteString(os.Stdout, fmt.Sprintf("%d unread for %s (newest %s from %s: %q); read them with your inbox tool or a2p2 inbox --as %s\n",
-		n, node.EscapeDisplay(label), shownIDOf(newest, newest.ID), node.EscapeDisplay(newest.From), line, node.EscapeDisplay(label)))
+		n, node.EscapeDisplay(label), shownIDOf(newest, newest.ID), who, line, node.EscapeDisplay(label)))
 	return err
+}
+
+// waitNewest is the newest message of a wait's --json: the full id, and the
+// author and editor fields inbox --json carries.
+type waitNewest struct {
+	ID              string `json:"id"`
+	From            string `json:"from"`
+	FromThisMachine bool   `json:"from_this_machine,omitempty"`
+	Edited          bool   `json:"edited,omitempty"`
+	ChangedBy       string `json:"changed_by,omitempty"`
+	FirstLine       string `json:"first_line"`
+}
+
+// startupError is err of finding or starting the daemon as the exit 2 of a
+// daemon that cannot be reached, unless it is already an answer or a usage error.
+func startupError(err error) error {
+	var le *localapi.Error
+	if errors.As(err, &le) || errors.Is(err, errUsage) || errors.Is(err, errNoTerminal) {
+		return err
+	}
+	return &localapi.Error{Msg: err.Error(), Code: node.ErrorUnavailable, Retryable: true}
 }
 
 // waitLine is the first line of text, at most waitFirstLine characters, escaped for display.

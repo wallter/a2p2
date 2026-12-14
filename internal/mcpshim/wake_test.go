@@ -28,7 +28,11 @@ func TestWhoamiSaysHowToWaitForMailPerHarness(t *testing.T) {
 				!strings.Contains(how, "`a2p2 wait --as api-work`") || len(how) > 400 {
 				t.Errorf("%q: wake %q", h, how)
 			}
-		case "claude", "codex":
+		case "codex":
+			if !present || !strings.Contains(how, "only if a watcher service runs `a2p2 wait --as api-work`") || !strings.Contains(how, "call inbox between steps") || len(how) > 330 {
+				t.Errorf("%q: wake %q", h, how)
+			}
+		case "claude":
 			if !present || !strings.Contains(how, "run `a2p2 wait --as api-work` in the background") || !strings.Contains(how, "exit 3: run it again") ||
 				!strings.Contains(how, "Never run a plain `a2p2 inbox`") || len(how) > 320 {
 				t.Errorf("%q: wake %q", h, how)

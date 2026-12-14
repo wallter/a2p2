@@ -168,8 +168,9 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 	if err != nil {
 		return InboxView{}, err
 	}
-	base, mk := f, ""
+	mk := ""
 	if o.Mark {
+		f.only = true
 		mk = reportedKey(label, room, f)
 	}
 	watch, err := s.watchThread(ctx, agent, label, o, f)
@@ -224,9 +225,10 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		} else {
 			x = s.m.wakes.waitInbox(label, room)
 		}
-		var seen *Entry // the mark this look used (D118)
+		var gen uint64 // the reported set this look used (D118)
+		var rep map[string]struct{}
 		if mk != "" {
-			f, seen = s.withReported(base, mk)
+			gen, rep = s.reportedSnapshot(mk)
 		}
 		v, err := s.inbox(ctx, label, room, "")
 		v.LevelsSet = set
@@ -241,6 +243,8 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 			}
 		}
 		v.Entries = f.narrow(v.Entries, skip)
+		counted := v.Entries
+		v.Entries = unreported(counted, rep)
 		if err == nil && watch != nil {
 			// Other mail ends a thread wait only when it arrived after
 			// the wait began; what was waiting stays counted, not waited on.
@@ -260,21 +264,24 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		}
 		if err != nil || ends || v.ThreadNew || wait == 0 {
 			s.m.wakes.doneInbox(x)
-			var newest []Entry // captured before the page cuts the entries (D118)
+			var fresh []Entry // before the page cuts the entries (D118)
 			if err == nil && mk != "" && len(v.Entries) > 0 {
-				newest = []Entry{v.Entries[len(v.Entries)-1]}
+				fresh = v.Entries
+				// The newest is part of the answer: it is checked for a
+				// short id collision and sized with the page.
+				n := []Entry{newestOf(fresh)}
+				if err = s.markShortShared(ctx, n); err == nil {
+					v.Newest = &n[0]
+				}
 			}
 			if err == nil {
 				v, err = s.pageOf(ctx, o, v, limit, set != nil)
 			}
-			if err == nil && newest != nil {
-				// Marked only once the answer is made: a refusal advances nothing,
-				// and a wait that lost the race to another looks again.
-				if err = s.markShortShared(ctx, newest); err == nil {
-					if !s.advance(mk, seen, &newest[0]) {
-						continue
-					}
-					v.Newest = &newest[0]
+			if err == nil && mk != "" && len(fresh) > 0 {
+				// Reported only once the answer fits: a refusal advances
+				// nothing, and a wait that lost the race to another looks again.
+				if !s.advance(mk, gen, counted, fresh) {
+					continue
 				}
 			}
 			if err == nil && watch == nil && mk == "" {

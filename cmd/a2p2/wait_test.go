@@ -247,7 +247,7 @@ func TestWaitNamesTheExactNewestAndTotalOverMoreThanOnePage(t *testing.T) {
 			ID string `json:"id"`
 		} `json:"newest"`
 	}
-	if err != nil || json.Unmarshal([]byte(out), &got) != nil || got.Unread != n || got.Newest.ID == "" || !strings.HasPrefix(last, got.Newest.ID) {
+	if err != nil || json.Unmarshal([]byte(out), &got) != nil || got.Unread != n || got.Newest.ID == "" || got.Newest.ID != last {
 		t.Fatalf("%q %v (want %d, newest %s)", out, err, n, last)
 	}
 }
@@ -361,5 +361,97 @@ func TestTheFeatureProbeEndsWithTheWait(t *testing.T) {
 	readInboxRide(context.Background(), stalledStatus{}, localapi.InboxReq{WaitMark: true}, 300*time.Millisecond, waitRide{Any: true, Forever: true})
 	if took := time.Since(start); took > 2*time.Second {
 		t.Fatalf("the probe outlived the wait: %s", took)
+	}
+}
+
+// These two tests keep the real retry policy: a two-second backoff and a
+// one-second wait.
+func TestAOneSecondWaitSeesABriefOutageAndReportsMailAfterRecovery(t *testing.T) {
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	r := d.runBackground(t, "wait", "--as", "bob", "--wait", "1")
+	d.untilListening(t, "bob")
+	d.stopLocalAPI(t)
+	time.Sleep(100 * time.Millisecond)
+	d.startLocalAPI(t)
+	d.mailBob(t, "alice", "after a brief outage")
+	r.finished(t)
+	if r.err != nil || !strings.Contains(r.out, "after a brief outage") {
+		t.Fatalf("%q %v", r.out, r.err)
+	}
+}
+
+func TestAShortPeekThreadWaitSurvivesARestartFromItsBaseline(t *testing.T) {
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	root := d.mailBob(t, "alice", "root")
+	r := d.runBackground(t, "inbox", "--as", "bob", "--peek", "--thread", root, "--wait", "3")
+	d.untilListening(t, "bob")
+	d.stopLocalAPI(t)
+	time.Sleep(100 * time.Millisecond)
+	d.startLocalAPI(t)
+	alice, err := d.s.Register(t.Context(), "test", "alice", "/w/alice")
+	if err == nil {
+		_, err = d.s.Send(t.Context(), node.SendInput{Agent: alice.ID, Room: "local", Text: "a reply", ReplyTo: root, To: []string{"bob"}})
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.finished(t)
+	if r.err != nil || !strings.Contains(r.out, "a reply") {
+		t.Fatalf("%q %v", r.out, r.err)
+	}
+}
+
+func TestAMarkedRequestOverASmallBudgetFitsOrIsRefusedWithoutAdvancing(t *testing.T) {
+	d := newDaemonForCLI(t)
+	bob, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.mailBob(t, "alice", "short oldest")
+	big := d.mailBob(t, "alice", strings.Repeat("big ", 3500))
+	q := localapi.InboxReq{Agent: bob.ID, Limit: 1, MaxBytes: 512, WaitMark: true}
+	var res localapi.InboxResp
+	raw, err := d.cl.CallRaw(t.Context(), q.InboxRoute(), q, &res)
+	if err == nil {
+		if res.Newest == nil || res.Newest.ID != big || len([]rune(res.Newest.Text)) > node.NewestLineRunes || len(raw) > 4000 {
+			t.Fatalf("a newest outside the budget: %+v (%d bytes)", res.Newest, len(raw))
+		}
+		return
+	}
+	if localapi.RefusalOf(err).Code != node.ErrorTooLarge {
+		t.Fatal(err)
+	}
+	// Nothing advanced: an unbudgeted wait still reports both.
+	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5")
+	if err != nil || !strings.Contains(out, "2 unread for bob") {
+		t.Fatalf("the refused request consumed the mail: %q %v", out, err)
+	}
+}
+
+func TestWaitShowsTheEditorOfAReplacedMessageAndJSONCarriesTheFullID(t *testing.T) {
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	id := d.mailBob(t, "alice", "original words")
+	carol, err := d.s.Register(t.Context(), "test", "carol", "/w/carol")
+	if err == nil {
+		_, err = d.s.Send(t.Context(), node.SendInput{Agent: carol.ID, Room: "local", Text: "replacement words", Replaces: id})
+	}
+	if err != nil {
+		t.Skipf("another agent cannot replace here: %v", err)
+	}
+	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5")
+	if err != nil || !strings.Contains(out, "[edited]") || !strings.Contains(out, "changed by carol") {
+		t.Fatalf("marks missing: %q %v", out, err)
+	}
+}
+
+func TestWaitWithTheDaemonUnreachableAtStartExitsTwo(t *testing.T) {
+	d := newDaemonForCLI(t)
+	d.stopLocalAPI(t)
+	_, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "1")
+	if exitCode(err) != 2 {
+		t.Fatalf("exit %d: %v", exitCode(err), err)
 	}
 }

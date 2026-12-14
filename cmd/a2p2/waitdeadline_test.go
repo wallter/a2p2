@@ -36,7 +36,7 @@ func TestInboxWaitDeadline(t *testing.T) {
 				calls := 0
 				call := inboxCall(func(ctx context.Context, turn time.Duration) error {
 					calls++
-					if calls > 2 || turn <= 0 {
+					if calls > 3 || turn <= 0 {
 						t.Fatalf("unexpected call %d with wait %s", calls, turn)
 					}
 					end, ok := ctx.Deadline()
@@ -50,7 +50,7 @@ func TestInboxWaitDeadline(t *testing.T) {
 						<-ctx.Done()
 						return ctx.Err()
 					case "outage":
-						if calls == 2 {
+						if calls >= 2 {
 							return away
 						}
 					}
@@ -75,7 +75,7 @@ func TestInboxWaitDeadline(t *testing.T) {
 						t.Fatalf("empty after %s, %d calls: %s %v", elapsed, calls, raw, err)
 					}
 				case "outage":
-					if !errors.Is(err, away) || calls != 2 || elapsed != wait {
+					if !errors.Is(err, away) || calls < 2 || calls > 3 || elapsed != wait {
 						t.Fatalf("outage after %s, %d calls: %v", elapsed, calls, err)
 					}
 				case "hung":
