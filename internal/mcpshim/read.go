@@ -1,0 +1,607 @@
+package mcpshim
+
+// Reading tools: inbox (unread paging, thread, history, skipped, peek, fetch),
+// harness output/wait caps (D74), and two-step seen confirmation (D76).
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/binary"
+	"fmt"
+	"log/slog"
+	"math"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/store"
+)
+
+type inboxIn struct {
+	Room        string `json:"room,omitempty"`
+	WaitSeconds int    `json:"wait_seconds,omitempty" jsonschema:"wait if empty or fetch pending"`
+	Limit       int    `json:"limit,omitempty"`
+	Thread      string `json:"thread,omitempty" jsonschema:"message id: its thread or replies under it"`
+	After       string `json:"after,omitempty" jsonschema:"with thread: only what follows"`
+	Before      string `json:"before,omitempty" jsonschema:"with recent/skipped: only older"`
+	Recent      int    `json:"recent,omitempty" jsonschema:"1-50: history (or skipped)"`
+	Level       string `json:"level,omitempty" jsonschema:"all, addressed (to you or @everyone), none; no room: all rooms"`
+	Peek        bool   `json:"peek,omitempty" jsonschema:"counts and first lines"`
+	Skipped     bool   `json:"skipped,omitempty" jsonschema:"what your level kept out"`
+	Fetch       string `json:"fetch,omitempty" jsonschema:"file sha384: download, verified"`
+	MaxBytes    int    `json:"max_bytes,omitempty" jsonschema:"unread only: 512-32000 (default 18000)"`
+	Seen        string `json:"seen,omitempty"`
+}
+
+// maxRecent bounds inbox's recent.
+const maxRecent = 50
+
+// minWaitCap is the wait_seconds cap of a harness whose tool timeout is not
+// known: well inside the 60 seconds after which Codex ends a tool call by
+// default. The CLI keeps the daemon's longer limit (node.MaxWait).
+const minWaitCap = 30
+
+// envClaudeToolTimeout is the variable Claude Code reads for its per-call
+// MCP timeout, in milliseconds.
+const envClaudeToolTimeout = "MCP_TOOL_TIMEOUT"
+
+// waitCap is the largest wait_seconds inbox takes under harness: the
+// daemon's own limit for Claude Code, which let a tool call of 125 seconds
+// finish at its default timeout (observed on 2.1.339, docs/HARNESSES.md);
+// MCP_TOOL_TIMEOUT, when set, lowers it to ten seconds under that timeout
+// (0 at most).
+// Codex ends a call at 60 seconds and no other harness's timeout is
+// cited, so they keep minWaitCap.
+func waitCap(harness string, getenv func(string) string) int {
+	if harness != harnessClaude {
+		return minWaitCap
+	}
+	limit := int(node.MaxWait / time.Second)
+	if v := strings.TrimSpace(getenv(envClaudeToolTimeout)); v != "" {
+		ms, err := strconv.ParseFloat(v, 64)
+		if err != nil || ms <= 0 || math.IsNaN(ms) {
+			return minWaitCap // read low: not a number a2p2 can trust
+		}
+		limit = int(min(float64(limit), max(0, ms/1000-10)))
+	}
+	return limit
+}
+
+// peekOut is the result of inbox with peek: unread counts per room and
+// first lines, nothing marked seen (U4).
+type peekOut struct {
+	Notice     string     `json:"notice"`
+	MarkedSeen bool       `json:"marked_seen"`
+	Unread     int        `json:"unread"`
+	Rooms      []peekRoom `json:"rooms"`
+	First      []peekLine `json:"first_lines"`
+	Levels     []levelOut `json:"levels,omitempty"`
+	// LevelsUnlisted: rooms set past the levels listed (MaxToolLevels).
+	LevelsUnlisted int `json:"levels_unlisted,omitempty"`
+}
+
+type peekRoom struct {
+	roomRef
+	Unread int `json:"unread"`
+}
+
+type peekLine struct {
+	ID   string `json:"id"`
+	Room string `json:"room_label"`
+	From string `json:"from"`
+	// Edited, ChangedBy and ChangedByPerson as in entry: the line is
+	// changed_by's text when it is set.
+	Edited          bool   `json:"edited,omitempty"`
+	ChangedBy       string `json:"changed_by,omitempty"`
+	ChangedByPerson string `json:"changed_by_person,omitempty"`
+	FromThisMachine bool   `json:"from_this_machine"`
+	Person          string `json:"person,omitempty"`
+	IDShared        bool   `json:"id_shared,omitempty"`
+	Line            string `json:"line"`
+}
+
+func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
+	// A wait over the harness's cap is taken as the cap, said nowhere:
+	// the answer says how long it waited, so the call is not a refusal
+	// (D107). Negative waits are still refused. recent over its cap is
+	// taken as the cap the same way.
+	if in.WaitSeconds < 0 {
+		return "", inputError(fmt.Sprintf("wait_seconds must be between 0 and %d", sh.maxWait))
+	}
+	if in.WaitSeconds > sh.maxWait {
+		in.WaitSeconds = sh.maxWait
+	}
+	if in.Limit < 0 {
+		return "", inputError("limit must not be negative")
+	}
+	if in.Recent < 0 {
+		return "", inputError("recent must be between 0 and 50")
+	}
+	if in.Recent > maxRecent {
+		in.Recent = maxRecent
+	}
+	if in.After != "" && in.Thread == "" {
+		return "", inputError("after goes with thread: the id of the last message you read in that thread")
+	}
+	if in.Before != "" && in.Recent == 0 && !in.Skipped {
+		return "", inputError("before goes with recent or skipped: the id of the oldest message you read there")
+	}
+	if in.Level != "" && in.Level != store.LevelAll && in.Level != store.LevelAddressed && in.Level != store.LevelNone {
+		return "", inputError("level is all, addressed or none")
+	}
+	if in.MaxBytes != 0 && in.MaxBytes < node.MinInboxBytes {
+		return "", inputError(fmt.Sprintf("max_bytes must be between %d and %d, or 0 (or left out) for the default, %d", node.MinInboxBytes, node.MaxInboxBytes, node.DefaultInboxBytes))
+	}
+	if in.MaxBytes != 0 && (in.Fetch != "" || in.Peek || in.Thread != "" || in.Recent > 0 || in.Skipped) {
+		// They mark nothing seen, so a result a harness cuts loses nothing:
+		// read again with a smaller recent, or with after or before.
+		return "", inputError("max_bytes goes with reading unread messages only: peek, recent, skipped, thread and fetch mark nothing seen and do not take it")
+	}
+	if in.Seen != "" && !seenToken.MatchString(in.Seen) {
+		return "", inputError("seen is the seen of an earlier inbox result, as it was given")
+	}
+	if in.Fetch != "" && (in.Thread != "" || in.Recent > 0 || in.Skipped || in.Peek || in.Level != "") {
+		return "", inputError("fetch goes alone, or with room and wait_seconds")
+	}
+	// One view per call: peek, thread and recent or skipped each answer
+	// alone, and the others used to be dropped without a word.
+	history := in.Recent > 0 || in.Skipped
+	if n := btoi(in.Peek) + btoi(in.Thread != "") + btoi(history); n > 1 {
+		return "", inputError("peek, thread and recent or skipped are separate views: ask for one in a call (recent with skipped is one view)")
+	}
+	if in.Fetch == "" && (in.Peek || in.Thread != "" || history) && (in.Limit > 0 || in.WaitSeconds > 0) {
+		return "", inputError("limit and wait_seconds go with reading unread messages only: peek, thread, recent and skipped answer at once (recent is their count)")
+	}
+	if in.Fetch != "" && in.Limit > 0 {
+		return "", inputError("fetch goes alone, or with room and wait_seconds")
+	}
+	// The model passed back a page's token: it read that result to its
+	// end, so the page is confirmed now, once every argument has been
+	// checked and before anything else is read. A confirmation that
+	// fails refuses the call and keeps the token for a retry.
+	unknown, confirmed := false, 0
+	if in.Seen != "" {
+		n, known, err := sh.confirm(ctx, in.Seen)
+		if err != nil {
+			return "", err
+		}
+		unknown, confirmed = !known, n
+	}
+	if in.Fetch != "" {
+		return sh.fetch(ctx, in.Room, in.Fetch, in.WaitSeconds)
+	}
+	// A read sets its level in the daemon's inbox call, which checks the
+	// budget first (D70); the other views set it first.
+	reading := !in.Peek && in.Thread == "" && in.Recent == 0 && !in.Skipped
+	var levels []localapi.RoomLevel
+	if in.Level != "" && !reading {
+		var err error
+		if levels, err = sh.setLevel(ctx, in.Room, in.Level); err != nil {
+			return "", err
+		}
+	}
+	if in.Peek {
+		return sh.peek(ctx, in.Room, levels)
+	}
+	if !reading {
+		var es localapi.Entries
+		err := sh.call(ctx, func(a string) error {
+			switch {
+			case in.Thread != "":
+				return sh.c.Call(ctx, "thread", localapi.ThreadReq{Agent: a, ID: in.Thread, After: in.After}, &es)
+			case in.Skipped:
+				return sh.c.Call(ctx, "history", localapi.HistoryReq{Agent: a, Room: in.Room, Limit: in.Recent, Before: in.Before, Skipped: true}, &es)
+			}
+			return sh.c.Call(ctx, "history", localapi.HistoryReq{Agent: a, Room: in.Room, Limit: in.Recent, Before: in.Before}, &es)
+		})
+		if err != nil {
+			return "", err
+		}
+		local := sh.localRoom(ctx)
+		out := view(es.Entries, local)
+		out.Levels, out.LevelsUnlisted = localapi.ToolLevels(levels, local)
+		out.Confirmed = confirmed
+		return jsonOut(out)
+	}
+	return sh.read(ctx, in, unknown, confirmed)
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// setLevel sets the agent's level in room, or every room.
+func (sh *shim) setLevel(ctx context.Context, room, level string) ([]localapi.RoomLevel, error) {
+	var ls localapi.LevelResp
+	err := sh.call(ctx, func(a string) error {
+		return sh.c.Call(ctx, "level", localapi.LevelReq{Agent: a, Room: room, Level: level}, &ls)
+	})
+	if ls.Levels == nil {
+		ls.Levels = []localapi.RoomLevel{}
+	}
+	return ls.Levels, err
+}
+
+// ceilingNote is what a read says when its max_bytes was above the
+// ceiling, which earlier builds allowed up to 40,000 (D72): the read is
+// done at the ceiling, less the note's own bytes, rather than refused.
+var ceilingNote = fmt.Sprintf("max_bytes above %d was read as %d, the most one result holds.", node.MaxInboxBytes, node.MaxInboxBytes)
+
+// Claude Code saves an MCP result above its token limit to a file, which
+// the model may never read, after the page was confirmed (D74). The limit
+// is 25,000 tokens unless MAX_MCP_OUTPUT_TOKENS, which this process sees
+// in its environment, sets another, and an inbox result was never
+// measured at more tokens than bytes. So under Claude Code no result is
+// larger in bytes than the limit, less a margin for the harness's own
+// wrapping.
+const (
+	harnessClaude     = "claude" // the --harness its install writes
+	envClaudeLimit    = "MAX_MCP_OUTPUT_TOKENS"
+	claudeLimit       = 25000
+	claudeInlineSlack = 1000
+)
+
+// inlineCap is the largest inbox result, in bytes, that the harness shows
+// inline: 0 when it is not known (any harness but Claude Code), else its
+// token limit (claudeLimitOf) less claudeInlineSlack, within the ceiling.
+// floored: the cap would fall under MinInboxBytes, the least a read takes,
+// which it is instead.
+func inlineCap(harness string, getenv func(string) string) (cap int, floored bool) {
+	if harness != harnessClaude {
+		return 0, false
+	}
+	cap = min(claudeLimitOf(getenv(envClaudeLimit))-claudeInlineSlack, node.MaxInboxBytes)
+	if cap < node.MinInboxBytes {
+		return node.MinInboxBytes, true
+	}
+	return cap, false
+}
+
+// limitNumber is the start of a number as a lenient parser reads one: a
+// sign, digits with a decimal part, an exponent.
+var limitNumber = regexp.MustCompile(`^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?`)
+
+// claudeLimitOf is the token limit Claude Code takes from the value of
+// MAX_MCP_OUTPUT_TOKENS, read low: a2p2 cannot know exactly how the
+// harness parses it, and a cap above the real limit is the unsafe error.
+// Spaces are trimmed; every reading a lenient parser could make (the
+// number it starts with, with a decimal part or an exponent, or a whole
+// integer with a base prefix) counts, and the least positive finite one
+// is taken, its integer part, at most claudeLimit. Only a value with no
+// such reading (empty, not a number, zero, negative) leaves claudeLimit.
+func claudeLimitOf(v string) int {
+	v = strings.TrimSpace(v)
+	limit := float64(claudeLimit)
+	consider := func(f float64) {
+		if f > 0 && !math.IsInf(f, 0) && !math.IsNaN(f) {
+			limit = min(limit, f)
+		}
+	}
+	if m := limitNumber.FindString(v); m != "" {
+		if f, err := strconv.ParseFloat(m, 64); err == nil {
+			consider(f)
+		}
+	}
+	if i, err := strconv.ParseInt(v, 0, 64); err == nil {
+		consider(float64(i))
+	}
+	return int(limit)
+}
+
+// Notes of a read under a harness's cap (D74), one at most per result.
+func capNote(cap int) string {
+	return fmt.Sprintf("max_bytes above %d was read as %d, the most this harness shows inline.", cap, cap)
+}
+
+const (
+	unknownSeenNote = "The seen passed is not one this server gave (it may have restarted): what it stood for is still unread and comes again."
+	againNote       = "%d of these came before and were not confirmed: pass seen to confirm."
+	floorNote       = "MAX_MCP_OUTPUT_TOKENS is below one page: read at 512 bytes, the least."
+	overNote        = "This result is larger than this harness shows inline: one entry's fields besides its text pass it, so it came alone without its text. If it was saved to a file, read the file."
+	levelsNotNote   = "The level was set; the rooms set are not listed, to fit."
+)
+
+// noteBytes is what a note adds to a result: the field, its name and its
+// quoted text.
+func noteBytes(note string) int {
+	s, _ := localapi.ToolJSON(localapi.ToolInbox{Note: note})
+	e, _ := localapi.ToolJSON(localapi.ToolInbox{})
+	return len(s) - len(e)
+}
+
+// read is inbox reading unread messages. The daemon returns, oldest
+// first, what fits the budget with the levels the call sets, keeping a
+// receipt of exactly that, and the shim holds the page until the model
+// passes its seen token back (D76).
+//
+// Under a harness with a known cap (inlineCap) the cap is the ceiling:
+// the default is at most the cap, a larger max_bytes is read as the cap,
+// and the daemon cuts at the cap an oldest entry that fits no smaller
+// budget (D74).
+//
+// The budget sent is never under MinInboxBytes. A note of the shim's own
+// is added only when the result with it still fits its bound (the cap or
+// ceiling, or the ceiling for a result already over the cap): the bound
+// matters more than the explanation.
+func (sh *shim) read(ctx context.Context, in inboxIn, unknown bool, confirmed int) (string, error) {
+	capped := sh.inline
+	ceil, ceilNote := node.MaxInboxBytes, ceilingNote
+	if capped > 0 {
+		ceil, ceilNote = capped, capNote(capped)
+	}
+	budget, note := in.MaxBytes, ""
+	switch {
+	case capped > 0 && sh.floored:
+		budget, note = node.MinInboxBytes, floorNote
+	case budget == 0:
+		budget = min(node.DefaultInboxBytes, ceil)
+	case budget > ceil:
+		// The note is not measured by the daemon, so its bytes come out
+		// of the budget, never below the floor.
+		budget, note = max(ceil-noteBytes(ceilNote), node.MinInboxBytes), ceilNote
+	}
+	var res localapi.InboxResp
+	var asAgent string
+	err := sh.call(ctx, func(a string) error {
+		asAgent = a
+		return sh.c.Call(ctx, "inbox", localapi.InboxReq{Agent: a, Room: in.Room, Limit: in.Limit, WaitMS: int64(in.WaitSeconds) * 1000,
+			MaxBytes: budget, Level: in.Level, Ceiling: capped}, &res)
+	})
+	if err != nil {
+		return "", err
+	}
+	levels := res.Levels
+	if in.Level != "" && len(levels) == 0 && len(res.Entries) > 0 {
+		// Set before a wait, and left out of the result to fit
+		// (node.InboxOpts.page).
+		note = levelsNotNote
+	}
+	out := localapi.ToolInboxOf(res.Entries, len(res.Waiting), res.More, levels, sh.localRoom(ctx))
+	out.Waited = in.WaitSeconds > 0 && len(res.Entries) == 0
+	out.Confirmed = confirmed
+	var page []localapi.SeenEntry
+	for _, e := range res.Entries {
+		page = append(page, localapi.SeenEntry{Key: e.Key, Version: e.Version})
+	}
+	if len(page) > 0 {
+		// Held until the model passes the token back (D76): a result the
+		// harness cuts, sets aside or drops is not confirmed, and its
+		// messages come again. The daemon measured this page with a
+		// token, so the token never takes it over its budget.
+		again := sh.offeredBefore(page)
+		out.Seen = sh.hold(page)
+		switch {
+		case note != "":
+		case unknown:
+			note = unknownSeenNote
+		case again > 0:
+			note = fmt.Sprintf(againNote, again)
+		}
+	}
+	if note == "" && unknown {
+		note = unknownSeenNote
+	}
+	if note == "" && res.Earlier > 0 && len(res.Entries) == 0 {
+		// A label new here finds no mail from before it registered.
+		label, _, _ := strings.Cut(asAgent, "@")
+		n, room := res.Earlier, roomArg(in.Room)
+		// With every room, the note names a room that holds them, as
+		// the inbox tool's room argument takes it (D109).
+		if len(res.EarlierRooms) > 0 {
+			n, room = res.EarlierRooms[0].Count, ", room: "+strconv.Quote(res.EarlierRooms[0].Select)
+		}
+		note = node.NewHereNote(label, n, "inbox (recent: 20"+room+")")
+	}
+	s, err := jsonOut(out)
+	if err != nil {
+		return "", err
+	}
+	bound := ceil
+	if capped > 0 && len(s) > capped {
+		// Only an entry whose fields alone pass the cap takes the result
+		// over it (node.InboxOpts.Ceiling); say so if it fits.
+		bound, note = node.MaxInboxBytes, overNote
+	}
+	if note == "" || len(s)+noteBytes(note) > bound {
+		return s, nil
+	}
+	out.Note = note
+	return jsonOut(out)
+}
+
+// peek is inbox with peek: unread counts per room and up to ten first
+// lines, in room or every room. It marks nothing (U4).
+func (sh *shim) peek(ctx context.Context, room string, levels []localapi.RoomLevel) (string, error) {
+	var u localapi.Unread
+	err := sh.call(ctx, func(a string) error {
+		return sh.c.Call(ctx, "unread", localapi.UnreadReq{Agent: a, Room: room, Lines: true}, &u)
+	})
+	if err != nil {
+		return "", err
+	}
+	// The daemon resolves room and counts only it, before taking first
+	// lines, so a quiet room's lines are not crowded out by another's.
+	out := peekOut{Notice: notice, Rooms: []peekRoom{}, First: []peekLine{}}
+	out.Levels, out.LevelsUnlisted = localapi.ToolLevels(levels, sh.localRoom(ctx))
+	labels := map[string]string{}
+	local := sh.localRoom(ctx)
+	for _, c := range u.Rooms {
+		r := ref(c.Room, c.Label, local)
+		labels[c.Room] = r.Label
+		out.Unread += c.Count
+		out.Rooms = append(out.Rooms, peekRoom{r, c.Count})
+	}
+	out.First = append(out.First, peekLines(u.First, labels)...)
+	return jsonOut(out)
+}
+
+// peekLines are the first lines of peek, each saying whether its author
+// is on this machine as the daemon decided it from the full key.
+func peekLines(first []localapi.FirstLine, labels map[string]string) []peekLine {
+	var out []peekLine
+	for _, f := range first {
+		id := f.ID
+		if !f.IDsFull {
+			id = node.ShortID(id)
+		}
+		out = append(out, peekLine{ID: id, Room: labels[f.Room], From: line(f.From, 0),
+			Edited: f.Edited, ChangedBy: line(f.ChangedBy, 0), ChangedByPerson: localapi.ToolChangedByPerson(f.ChangedBy, f.FromThisMachine),
+			FromThisMachine: f.FromThisMachine, Person: localapi.ToolPerson(f.From, f.FromThisMachine), IDShared: f.IDShared, Line: line(f.Line, 0)})
+	}
+	return out
+}
+
+// fetch is inbox with fetch: the state of one file and, when it is here,
+// the path of a verified copy. It never returns the file's bytes.
+func (sh *shim) fetch(ctx context.Context, room, sha string, wait int) (string, error) {
+	var r localapi.FetchResp
+	err := sh.call(ctx, func(agent string) error {
+		return sh.c.Call(ctx, "fetch", localapi.FetchReq{Agent: agent, Room: room, SHA384: sha, WaitMS: int64(wait) * 1000}, &r)
+	})
+	if err != nil {
+		return "", err
+	}
+	type holder struct {
+		Machine string `json:"machine"`
+		At      string `json:"at"`
+		Answer  string `json:"answer"`
+	}
+	type out struct {
+		State   string   `json:"state"`
+		Path    string   `json:"path,omitempty"`
+		Name    string   `json:"name,omitempty"`
+		Message string   `json:"message,omitempty"`
+		Size    int64    `json:"size"`
+		Have    int64    `json:"have,omitempty"`
+		From    string   `json:"from,omitempty"`
+		Reason  string   `json:"reason,omitempty"`
+		Holders []holder `json:"holders,omitempty"`
+		Note    string   `json:"note,omitempty"`
+	}
+	var shared map[string]bool
+	if st, err := sh.status(ctx); err == nil {
+		shared = sharedOf(st)
+	}
+	o := out{State: r.State, Path: r.Path, Name: line(r.Name, 0), Message: r.Message, Size: r.Size, Have: r.Have,
+		From: machineID(r.From, shared[r.From]), Reason: r.Reason}
+	if r.From == "" {
+		o.From = ""
+	}
+	for i, h := range r.Holders {
+		if i >= maxListed {
+			break
+		}
+		o.Holders = append(o.Holders, holder{machineID(h.Node, shared[h.Node]), h.At, h.Answer})
+	}
+	switch r.State {
+	case node.FetchHere:
+		o.Note = noteFetched
+	case node.FetchFetching:
+		o.Note = noteFetching
+	case node.FetchComing:
+		o.Note = noteComing
+	}
+	return jsonOut(o)
+}
+
+// ---- two-step seen confirmation (D76) ----
+
+// maxPending is how many unconfirmed pages a session's server remembers;
+// an older one is forgotten, and its messages, still unread, come again.
+const maxPending = 8
+
+// seenToken is the form of a seen token (hold).
+var seenToken = regexp.MustCompile(`^[0-9a-f]{10}$`)
+
+// hold remembers page, the keys and versions an inbox result listed, and
+// returns the token that confirms it (localapi.ToolSeenLen characters).
+func (sh *shim) hold(page []localapi.SeenEntry) string {
+	sh.pendMu.Lock()
+	defer sh.pendMu.Unlock()
+	if sh.pending == nil {
+		sh.pending = map[string][]localapi.SeenEntry{}
+		var b [8]byte
+		_, _ = rand.Read(b[:])
+		sh.tokens = binary.BigEndian.Uint64(b[:])
+	}
+	// ToolSeenLen hex digits: a counter, so that no two pages of this
+	// process share a token (it wraps only after 2^40 pages).
+	sh.tokens++
+	tok := fmt.Sprintf("%0*x", localapi.ToolSeenLen, sh.tokens&(1<<(4*localapi.ToolSeenLen)-1))
+	sh.pending[tok] = page
+	sh.order = append(sh.order, tok)
+	for len(sh.order) > maxPending {
+		delete(sh.pending, sh.order[0])
+		sh.order = sh.order[1:]
+	}
+	return tok
+}
+
+// offeredBefore counts the entries of page, key and version, that an
+// earlier result of this session listed and the model has not confirmed.
+func (sh *shim) offeredBefore(page []localapi.SeenEntry) int {
+	sh.pendMu.Lock()
+	defer sh.pendMu.Unlock()
+	held := map[localapi.SeenEntry]bool{}
+	for _, p := range sh.pending {
+		for _, e := range p {
+			held[e] = true
+		}
+	}
+	n := 0
+	for _, e := range page {
+		if held[e] {
+			n++
+		}
+	}
+	return n
+}
+
+// confirm marks seen the page tok stands for, and forgets it. n is how many
+// of its messages the daemon confirmed. known is
+// false when tok is not a page this server holds. What the daemon does
+// not confirm (a version changed since, a room set aside) stays unread
+// and comes again. When the confirmation fails the page is kept, so that
+// the token can be passed again, and the error is returned.
+func (sh *shim) confirm(ctx context.Context, tok string) (n int, known bool, err error) {
+	sh.pendMu.Lock()
+	page, ok := sh.pending[tok]
+	sh.pendMu.Unlock()
+	if !ok {
+		return 0, false, nil
+	}
+	var res localapi.SeenResp
+	err = sh.call(ctx, func(agent string) error {
+		res = localapi.SeenResp{}
+		return sh.c.Call(ctx, "seen", localapi.SeenReq{Agent: agent, Entries: page}, &res)
+	})
+	if err != nil {
+		slog.Warn("marking messages seen failed", "err", err)
+		return 0, true, err
+	}
+	sh.pendMu.Lock()
+	defer sh.pendMu.Unlock()
+	delete(sh.pending, tok)
+	sh.order = slices.DeleteFunc(sh.order, func(t string) bool { return t == tok })
+	for _, r := range res.Results {
+		if r.OK {
+			n++
+		}
+	}
+	return n, true, nil
+}
+
+// roomArg names the room of a scoped inbox in the new-label note.
+func roomArg(room string) string {
+	if room == "" {
+		return ", with room"
+	}
+	return ", room: " + strconv.Quote(room)
+}

@@ -1,8 +1,7 @@
 package mcpshim
 
-// The peers tool: the machines and rooms this agent may see, the names
-// and labels drawn for them, and the local agents and shared keys
-// around them.
+// Read-only identity and discovery tools: whoami (with wake hint) and peers,
+// plus machine/room naming helpers shared across results.
 
 import (
 	"context"
@@ -11,7 +10,75 @@ import (
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/store"
 )
+
+// wakeHarnesses are the harnesses seen to start a turn when a command the
+// agent ran in the background ends (docs/HARNESSES.md).
+var wakeHarnesses = map[string]bool{"claude": true}
+
+// wakeHint is whoami's advice to agent id on being woken by a message, ""
+// for a harness where it was not seen to work (D99).
+func wakeHint(harness, id string) string {
+	if !wakeHarnesses[harness] {
+		return ""
+	}
+	label, _, _ := strings.Cut(id, "@")
+	return "A message does not wake you while you are idle. To be woken, confirm what you have read (inbox with seen), then run in the background: " +
+		"a2p2 inbox --as " + label + " --peek --wait 43200. It ends when a message is unread. Start it again after each message you read."
+}
+
+func (sh *shim) whoami(ctx context.Context, _ none) (string, error) {
+	id, err := sh.agent(ctx, false)
+	if err != nil {
+		return "", err
+	}
+	st, err := sh.status(ctx)
+	if err != nil {
+		return "", err
+	}
+	var ls localapi.LevelResp
+	if err := sh.c.Call(ctx, "level", localapi.LevelReq{Agent: id}, &ls); err != nil {
+		return "", err
+	}
+	var u localapi.Unread
+	if err := sh.c.Call(ctx, "unread", localapi.UnreadReq{Agent: id}, &u); err != nil {
+		return "", err
+	}
+	level := map[string]string{}
+	for _, l := range ls.Levels {
+		level[l.Room] = l.Level
+	}
+	unread := map[string]int{}
+	for _, c := range u.Rooms {
+		unread[c.Room] = c.Count
+	}
+	type room struct {
+		roomRef
+		Level  string `json:"level"`
+		Unread int    `json:"unread"`
+	}
+	rooms := []room{}
+	shown := shownLabels(st)
+	for _, r := range st.Rooms {
+		l := level[r.ID]
+		if l == "" {
+			l = store.LevelAll
+		}
+		rooms = append(rooms, room{ref(r.ID, shown[r.ID], st.Local), l, unread[r.ID]})
+	}
+	out := map[string]any{
+		"agent": id, "machine": machineID(st.Node, st.IDShared), "machine_name": line(st.Name, 64), "rooms": rooms, "human": st.Human,
+		"note": "New messages are not pushed: call inbox (use wait_seconds to wait for it). Room and machine names come from other machines.",
+	}
+	if st.IDShared {
+		out["machine_id_shared"] = true
+	}
+	if how := wakeHint(sh.harness, id); how != "" {
+		out["wake"] = how
+	}
+	return jsonOut(out)
+}
 
 // What peers lists at most: local agents seen or active within node.AgentRecentFor,
 // newest first, and the machines and writers of each room.

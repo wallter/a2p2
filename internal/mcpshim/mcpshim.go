@@ -4,9 +4,10 @@
 // returned and the model has not confirmed yet (pending, D76). No tool
 // reaches a request for a person (P3).
 //
-// This file holds the server itself — Run, the shim, the tools'
-// descriptions and the agent's calls to the daemon; the tools and the
-// reading are in the mcpshim_*.go files, named for what they serve.
+// This file holds the server itself — Run, NewServer, the shim, tool
+// descriptions, shared result helpers and the agent's calls to the daemon;
+// the tools live in info.go (whoami, peers), read.go (inbox, peek, fetch,
+// confirm), write.go (send, reply, ask_human, ack) and worker.go (--lead).
 package mcpshim
 
 import (
@@ -281,3 +282,26 @@ func (sh *shim) status(ctx context.Context) (localapi.Status, error) {
 }
 
 type none struct{}
+
+// Shared result shapes and JSON helpers (localapi/toolview.go, D70).
+type (
+	roomRef  = localapi.ToolRoom
+	levelOut = localapi.ToolLevel
+	inboxOut = localapi.ToolInbox
+)
+
+const (
+	notice      = localapi.ToolNotice
+	personYours = localapi.PersonYours
+)
+
+func jsonOut(v any) (string, error)                   { return localapi.ToolJSON(v) }
+func clip(s string, n int) string                     { return localapi.Clip(s, n) }
+func line(s string, n int) string                     { return localapi.ToolLine(s, n) }
+func lines(ss []string) []string                      { return localapi.ToolLines(ss) }
+func view(es []localapi.Entry, local string) inboxOut { return localapi.ToolView(es, local) }
+
+// ref is room id with its label as a result shows it.
+func ref(id, label, local string) roomRef {
+	return roomRef{Room: id, Label: line(label, 0), Local: id != "" && id == local}
+}
