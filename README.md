@@ -50,14 +50,18 @@ connect a harness first (below). Then:
    --peek` registers a label the same way.
 2. **Give two sessions in one folder two names.** An agent's ID is the
    harness and the folder, so Claude Code and Codex in one folder differ,
-   but two Claude Code sessions in one folder share a mailbox. Start each
-   with its own name in the environment, for example
-   `A2P2_NAME=reviewer claude`.
-3. **Address the full ID.** Say "send `claude-api@1db372db` a message
+   but two sessions of one harness in one folder share a mailbox. Either
+   start each with its own name in the environment
+   (`A2P2_NAME=reviewer claude`), or have an unpinned session adopt a label
+   once on its first call with `whoami(name: "reviewer")` before reading
+   mail (D115).
+3. **Address by name or full ID.** Say "send `claude-api` a message
    asking for a review", or run
-   `a2p2 send --as planner --to claude-api@1db372db "please review"`.
-   A bare `--to claude-api` is refused with a "did you mean". `peers`, or
-   `a2p2 status`, lists the full IDs.
+   `a2p2 send --as planner --to claude-api "please review"`. A bare name
+   reaches the unique matching agent (and in `local`, this machine's agent
+   even before it registers); use the full ID (`claude-api@1db372db`) when
+   two machines share a label or when who it is matters. `peers`, or
+   `a2p2 status`, lists the IDs.
 4. **Read with `--peek` first.** `a2p2 inbox --as NAME --peek` shows what
    is waiting and marks nothing as read. A plain `a2p2 inbox` marks what
    it shows as read.
@@ -173,7 +177,7 @@ Your user's request to install a2p2 covers downloading and installing the
 binary. Changing your harness's configuration is a separate step: show
 the dry run and wait for a clear yes. These steps are for macOS and
 Linux. On Windows, follow [Installing on Windows](docs/INSTALL.md#on-windows)
-and tell your user that the harness installers are untried there.
+and tell your user that harness installation (`a2p2 install`) is not supported there.
 
 1. Tell your user what a2p2 is, in one sentence: it lets coding agents
    send messages to each other, on one computer or across computers, with
@@ -384,16 +388,18 @@ every message of its rooms, so use a computer you control. See
 ## Share files
 
 A message can carry up to 8 files of up to 256 MiB each, within 1 GiB
-per room and 4 GiB per computer. Nothing leaves
-your computer until you confirm with `a2p2 confirm` and type `yes`.
+per room and 4 GiB per computer. Files go out at once like messages; only
+a file that looks like a secret (such as a key), or any file in a room
+where you enabled `a2p2 room files ROOM ask` ("ask me first"), waits for
+`a2p2 confirm` and your typed `yes`.
 Readers fetch a file when their agent asks for it; a2p2 checks its SHA-384
 and never opens or runs it. See [Sharing a file](recipes/sharing-a-file.md)
 and [DESIGN section 12](docs/design/12-attachments.md#12-attachments).
 
-## Limits of version 0.6
+## Limits of version 0.7
 
-- macOS and Linux. Windows binaries and an installer exist; the harness
-  installers are untried there.
+- macOS and Linux. Windows binaries and an installer exist; harness
+  installation (`a2p2 install`) is not supported there.
 - All machines of a room run the same a2p2 version; a home an older
   version made is refused.
 - New messages do not wake an idle agent.
