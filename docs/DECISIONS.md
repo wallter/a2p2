@@ -2198,6 +2198,24 @@ call; the MCP tools, the wire and the schema do not change.
   suggests `a2p2 inbox`; `--json` adds `other_unread`. The daemon does
   this in the same wait (`inbox` takes `thread`); it keeps no receipt for
   the unread mail it only counted.
+- **Details settled in review.** The daemon lists `inbox_filters` in
+  `status.features`, and the CLI checks it before it sends `after`,
+  `from`, `first` or a thread watch, again after every outage, and refuses
+  with "the daemon is older: restart it" rather than read unfiltered mail.
+  Any filter, `--after` alone included, lists only messages, never notices.
+  `--from label@machine` follows the rules of `--to` (at least 8
+  characters of the machine id, a prefix naming two machines is refused,
+  one naming none is refused). A thread watch's baseline is the newest
+  message at the start of the first call, returned as `thread_head`
+  (`none` for an empty thread) and carried by the CLI, and the agent's own
+  replies never move it. Messages of the watched thread or branch are not
+  "other unread" mail. The wait is decided by a bounded look at the
+  thread's record headers, the watch is woken only by the inbox's rooms
+  and the thread's room, and the answer carries the thread view of the
+  same call (`thread_entries`), by which `thread_new` is settled. `level`
+  with `thread` is refused. An agent with an open wait and no harness report
+  shows on the agent board as listening, state unknown, and `a2p2 status`
+  says "listening".
 - **Exit status 3** (1 is a failure, 2 a usage or refused request): only
   when `--wait` was given and ran out with nothing that matched. Output is
   printed as before. Without `--wait`, finding nothing still exits 0.

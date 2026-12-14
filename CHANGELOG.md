@@ -24,8 +24,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   and says how many other messages are unread (`other_unread` in
   `--json`). A `--wait` that ran out with nothing that matched exits with
   status 3; a read without `--wait` that finds nothing still exits 0.
-  `status`, `peers` and the agent status board say `listening` for an
-  agent with an inbox wait open. Only keys are added; the MCP tools do not
+  `status` (also as text), `peers` and the agent status board say
+  `listening` for an agent with an inbox wait open, even one that never
+  sent a report. The daemon lists `inbox_filters` in its features, and the
+  CLI refuses an older daemon rather than show unfiltered mail. Only keys are added; the MCP tools do not
   change.
 
 ### Changed

@@ -152,9 +152,15 @@ on a message they reject, and the message stays unread. With `--wait`,
 that is newer than its newest at the start (or than `--after`), or until
 other unread mail that passes the filters arrives, then prints the thread
 view and, when other mail ended it, how many other messages are unread;
-that mail keeps no receipt, since the command did not show it. The CLI
-keeps the thread's newest message from its first call, so a reply that
-lands between two calls of a long wait is not missed. A `--wait` that ran
+that mail keeps no receipt, since the command did not show it. The daemon
+returns the baseline it fixed at the start of the first call (the thread's
+newest message then, or none), and the CLI carries it, so a reply that lands
+between two calls of a long wait is not missed and the agent's own replies
+never move it. The wait is decided by a bounded look at the thread's record
+headers, and the answer carries the thread view of that same call, which is
+what is printed. The CLI checks the daemon's `inbox_filters` feature before
+it sends any of this, and again after an outage, so that an older daemon is
+never read as "no filter". A `--wait` that ran
 out with nothing that matched exits with status 3; a read without `--wait`
 that finds nothing exits 0. While an inbox wait is open, from the CLI or
 the MCP `wait_seconds`, the daemon counts the agent as listening, in
