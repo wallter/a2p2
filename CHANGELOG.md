@@ -140,6 +140,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   terminal, not an agent's shell; join's refusal says why the invite is
   pasted.
 
+- The MCP `inbox` tool refuses calls that mix `peek`, `thread` and
+  `recent`/`skipped`, or pass `limit` or `wait_seconds` with a view that
+  ignores them, instead of answering a different view; a `seen` in a
+  refused call is kept. The CLI is unchanged.
+
 - Found by the eleventh bug hunt: an agent fetching a file of a message
   it had withdrawn was told to read the message first, not that it is
   gone.
