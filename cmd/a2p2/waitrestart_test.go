@@ -34,7 +34,7 @@ func inboxSteps(t *testing.T, step func(inboxStep) bool) *daemonForCLI {
 	var d *daemonForCLI
 	d = newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == localapi.Prefix+"inbox" {
+			if r.URL.Path == localapi.Prefix+"inbox" || r.URL.Path == localapi.Prefix+"inbox_wait" {
 				<-ready
 				body, err := io.ReadAll(r.Body)
 				var q localapi.InboxReq

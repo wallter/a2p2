@@ -27,7 +27,7 @@ func (f *fakeInbox) CallRaw(_ context.Context, name string, _ any, resp any) ([]
 		f.statuses++
 		b, _ := json.Marshal(localapi.Status{Features: fs})
 		return b, json.Unmarshal(b, resp)
-	case "inbox":
+	case "inbox", "inbox_wait":
 		i := f.inboxes
 		f.inboxes++
 		if i < len(f.inboxErr) && f.inboxErr[i] != nil {
@@ -71,3 +71,29 @@ func TestAnUnfilteredInboxNeedsNoFeature(t *testing.T) {
 }
 
 func timeSeconds(n int64) time.Duration { return time.Duration(n) * time.Second }
+
+// A daemon that predates the options has no inbox_wait route: a filtered
+// call that meets its 404 is refused, never retried unfiltered.
+type oldDaemon struct{ routes []string }
+
+func (f *oldDaemon) CallRaw(_ context.Context, name string, _ any, resp any) ([]byte, error) {
+	f.routes = append(f.routes, name)
+	if name == "status" {
+		b, _ := json.Marshal(localapi.Status{Features: []string{localapi.FeatureInboxFilters}})
+		return b, json.Unmarshal(b, resp)
+	}
+	return nil, &localapi.Error{Msg: "no such call", Unknown: true}
+}
+
+func TestAFilteredReadGoesToInboxWaitAndAnOlderDaemonsRefusalIsNotRetried(t *testing.T) {
+	f := &oldDaemon{}
+	_, _, err := readInbox(context.Background(), f, localapi.InboxReq{First: []string{"DONE"}}, 0)
+	if err == nil || !strings.Contains(err.Error(), "restart it") || f.routes[len(f.routes)-1] != "inbox_wait" {
+		t.Fatalf("%v %v", err, f.routes)
+	}
+	f = &oldDaemon{}
+	readInbox(context.Background(), f, localapi.InboxReq{}, 0)
+	if f.routes[len(f.routes)-1] != "inbox" {
+		t.Fatalf("a plain read keeps its route: %v", f.routes)
+	}
+}

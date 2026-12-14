@@ -59,6 +59,21 @@ func readInbox(ctx context.Context, cl inboxClient, q localapi.InboxReq, wait ti
 	// unfiltered mail, so the feature is checked before the first call and
 	// again after every outage, which an upgrade can be the cause of (D91).
 	recheck := need
+	if q.Thread != "" && q.After == "" && q.ThreadAfter == "" {
+		// The baseline "new" is measured from is taken by a call that does
+		// not wait, before the first one that does, and carried on every
+		// retry: a daemon that restarts during a blocking call then cannot
+		// move it past the reply being waited for.
+		if err := requireInboxFilters(ctx, cl); err != nil {
+			return nil, localapi.InboxResp{}, err
+		}
+		recheck = false
+		body, page, err := inboxPage(ctx, cl, q, 0, time.Now().Add(waitMargin))
+		if err != nil || ended(page) {
+			return body, page, err
+		}
+		q.ThreadAfter = page.ThreadHead
+	}
 	end := time.Now().Add(wait)
 	limit := end // shortened during an outage
 	var levels []localapi.RoomLevel
@@ -98,7 +113,9 @@ func readInbox(ctx context.Context, cl inboxClient, q localapi.InboxReq, wait ti
 			return nil, res, ctx.Err()
 		}
 		// The deadline can cut off the final call. Keep the last answer.
-		if !time.Now().Before(end) && (errors.Is(err, context.DeadlineExceeded) || ended(page)) {
+		// A successful answer is kept whatever the clock says; only a call
+		// that the deadline cut off is dropped.
+		if !time.Now().Before(end) && errors.Is(err, context.DeadlineExceeded) {
 			if raw == nil && last == nil {
 				last = context.DeadlineExceeded
 			}
@@ -108,11 +125,6 @@ func readInbox(ctx context.Context, cl inboxClient, q localapi.InboxReq, wait ti
 			raw, res, last = body, page, nil
 			if ended(res) {
 				break
-			}
-			if q.Thread != "" && q.After == "" && q.ThreadAfter == "" {
-				// Keep what "new" is measured from, so that a message that
-				// comes between two of this wait's calls is not missed.
-				q.ThreadAfter = res.ThreadHead
 			}
 			if q.Level != "" {
 				levels, q.Level = page.Levels, ""
@@ -162,7 +174,11 @@ func inboxPage(ctx context.Context, cl inboxClient, q localapi.InboxReq, turn ti
 	call, cancel := context.WithDeadline(ctx, limit)
 	defer cancel()
 	var page localapi.InboxResp
-	raw, err := cl.CallRaw(call, "inbox", q, &page)
+	raw, err := cl.CallRaw(call, q.InboxRoute(), q, &page)
+	var le *localapi.Error
+	if q.Filtered() && errors.As(err, &le) && le.Unknown {
+		err = errDaemonOlder // no inbox_wait: it would have ignored the options
+	}
 	return raw, page, err
 }
 
@@ -180,7 +196,11 @@ func requireInboxFilters(ctx context.Context, cl inboxClient) error {
 		return err
 	}
 	if !slices.Contains(st.Features, localapi.FeatureInboxFilters) {
-		return &localapi.Error{User: true, Msg: "the daemon is older: restart it (run a2p2 stop, then the command again); it would ignore --after, --from, --first and --thread and show unfiltered mail"}
+		return errDaemonOlder
 	}
 	return nil
 }
+
+// errDaemonOlder refuses a filtered read or a thread watch on a daemon that
+// would ignore the options (D117): it has no inbox_wait route.
+var errDaemonOlder = &localapi.Error{User: true, Msg: "the daemon is older: restart it (run a2p2 stop, then the command again); it would ignore --after, --from, --first and --thread and show unfiltered mail"}

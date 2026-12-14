@@ -19,7 +19,7 @@ func TestInboxRequestFiltersAndKeepsTheAnswerKeys(t *testing.T) {
 	first := call[SendResp](t, a.c, "send", SendReq{Agent: alice, Text: "old", To: []string{bob}})
 	call[SendResp](t, a.c, "send", SendReq{Agent: alice, Text: "DONE: it", To: []string{bob}})
 	call[SendResp](t, a.c, "send", SendReq{Agent: alice, Text: "chat", To: []string{bob}})
-	got := call[InboxResp](t, a.c, "inbox", InboxReq{Agent: bob, After: first.ID, First: []string{"DONE:"}, From: []string{"alice"}})
+	got := call[InboxResp](t, a.c, "inbox_wait", InboxReq{Agent: bob, After: first.ID, First: []string{"DONE:"}, From: []string{"alice"}})
 	if len(got.Entries) != 1 || got.Entries[0].Text != "DONE: it" || got.ThreadNew {
 		t.Fatalf("%+v", got)
 	}
@@ -41,7 +41,10 @@ func TestInboxRequestFiltersAndKeepsTheAnswerKeys(t *testing.T) {
 			t.Errorf("entry key %q missing: %v", k, e.Entries[0])
 		}
 	}
-	userError(t, a.c, "inbox", InboxReq{Agent: bob, After: "0123456789abcdef0123456789abcdef"})
+	userError(t, a.c, "inbox_wait", InboxReq{Agent: bob, After: "0123456789abcdef0123456789abcdef"})
+	// The plain route takes none of the options, so an older daemon that
+	// lacks inbox_wait cannot be mistaken for one that applies them.
+	userError(t, a.c, "inbox", InboxReq{Agent: bob, First: []string{"DONE"}})
 }
 
 func TestStatusAndTheAgentBoardShowAnAgentListeningWhileItsWaitIsOpen(t *testing.T) {

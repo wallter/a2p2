@@ -95,7 +95,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		v, err := s.RoomFiles(ctx, r.Room, r.Mode)
 		return RoomFilesOf(v), err
 	})
-	handle(mux, "inbox", func(ctx context.Context, r InboxReq) (InboxResp, error) {
+	inbox := func(ctx context.Context, r InboxReq) (InboxResp, error) {
 		wait, err := waitOf(r.WaitMS)
 		if err != nil {
 			return InboxResp{}, err
@@ -111,7 +111,17 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		v, err := s.Inbox(ctx, r.Agent, r.Room, o)
 		out := InboxResp{Entries: entriesOf(v.Entries), Waiting: make([]Wait, node.Streams(v.Waiting)), More: v.More, Earlier: v.Earlier, EarlierRooms: earlierRoomsOf(v.EarlierRooms), Levels: roomLevelsOf(v.LevelsSet), ThreadNew: v.ThreadNew, ThreadHead: v.ThreadHead, ThreadEntries: entriesOf(v.ThreadEntries)}
 		return out, err
+	}
+	// The plain route takes none of the D117 options, and inbox_wait is the
+	// only route that does, so a daemon that predates them (which has no
+	// inbox_wait) refuses with 404 rather than read unfiltered mail.
+	handle(mux, "inbox", func(ctx context.Context, r InboxReq) (InboxResp, error) {
+		if r.Filtered() {
+			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "after, from, first and thread go to inbox_wait"}
+		}
+		return inbox(ctx, r)
 	})
+	handle(mux, "inbox_wait", inbox)
 	handle(mux, "thread", func(ctx context.Context, r ThreadReq) (Entries, error) {
 		es, err := s.Thread(ctx, r.Agent, r.ID, r.After)
 		return Entries{entriesOf(es)}, err

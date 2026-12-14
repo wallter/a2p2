@@ -806,3 +806,17 @@ type (
 		URL string `json:"url"`
 	}
 )
+
+// Filtered reports whether r asks for anything of D117: after, from, first
+// or a thread watch. Such a request goes to the inbox_wait route.
+func (r InboxReq) Filtered() bool {
+	return r.After != "" || len(r.From) > 0 || len(r.First) > 0 || r.Thread != "" || r.ThreadAfter != ""
+}
+
+// InboxRoute is the call that carries r: inbox_wait for a filtered one.
+func (r InboxReq) InboxRoute() string {
+	if r.Filtered() {
+		return "inbox_wait"
+	}
+	return "inbox"
+}

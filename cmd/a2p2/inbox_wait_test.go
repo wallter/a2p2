@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -204,5 +205,21 @@ func TestFiltersWithAThreadNeedAWait(t *testing.T) {
 	_, _, err := w.d.run(t, false, "", "inbox", "--as", "bob", "--thread", w.rootID, "--first", "DONE")
 	if err == nil || exitCode(err) != 2 {
 		t.Fatalf("%v", err)
+	}
+}
+
+// A reply commits during the first blocking call and the daemon restarts
+// before it answers: the retry still measures from the baseline taken
+// before that call, reports the reply and exits 0.
+func TestThreadWaitStillSeesAReplyCommittedWhileTheDaemonRestarted(t *testing.T) {
+	w := world(t, func(w *waitWorld, x inboxStep) {
+		if x.n == 2 { // the first blocking call
+			w.reply(t, "alice", "committed just before the restart", "carol")
+			panic(http.ErrAbortHandler) // its answer never arrives
+		}
+	})
+	out, _, err := w.d.run(t, false, "", "inbox", "--as", "bob", "--thread", w.rootID, "--wait", "3600")
+	if err != nil || !strings.Contains(out, "committed just before the restart") || strings.Contains(out, "nothing new") {
+		t.Fatalf("%q %v", out, err)
 	}
 }
