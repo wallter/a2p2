@@ -4,7 +4,7 @@ BIN     := bin/a2p2
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-.PHONY: trace build test check fmt vet windows licences lint vuln fuzz e2e review clean release
+.PHONY: trace build test check fmt vet windows licences lint vuln fuzz e2e review clean release public-check
 
 build:            ## build bin/a2p2
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN) ./cmd/a2p2
@@ -72,6 +72,9 @@ install-test:     ## install.sh against a fake release in a temporary directory,
 .PHONY: release-test
 release-test:     ## the workflows pin every action by commit; verify-release.sh against a fake release, offline (a few seconds)
 	scripts/release-test.sh
+
+public-check:     ## scan every commit's patch, paths and message in origin/main..HEAD against $A2P2_PRIVATE_PATTERNS (skips if absent)
+	scripts/public-check.sh
 
 .PHONY: pipeline-test
 pipeline-test:    ## the gate's step budgets and the chaos hub run's verdicts, on made-up inputs, no Docker (a few seconds)

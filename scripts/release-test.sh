@@ -381,5 +381,84 @@ assert "/releases/v9.9.9/" in d["documentNamespace"], "namespace"
 PY
 ok "the SBOM is SPDX JSON with a package for each module in the binary" $?
 
+# --- public-check.sh ------------------------------------------------------
+pcrepo="$work/pcrepo"
+mkdir -p "$pcrepo"
+(
+  cd "$pcrepo"
+  git init -q -b main
+  git config user.name "Test"
+  git config user.email "test@example.com"
+  printf 'hello\n' > readme.txt
+  git add readme.txt
+  git commit -q -m "initial commit"
+  git update-ref refs/remotes/origin/main HEAD
+)
+pcpat="$work/pc-patterns.txt"
+printf '# sample untracked local patterns\n\nSECRET_HOST_TOKEN\nPRIVATE_NOTE_FILE\.md\n' > "$pcpat"
+
+# Missing patterns file skips cleanly with gate: skip:
+rc=0
+(cd "$pcrepo" && A2P2_PRIVATE_PATTERNS="$work/absent.txt" "$repo/scripts/public-check.sh" origin/main..HEAD) > "$work/out" 2>&1 || rc=$?
+[ "$rc" -eq 0 ] && grep -q '^gate: skip:' "$work/out"; ok "public-check skips cleanly when patterns file is absent" $?
+
+# Clean commit passes
+(
+  cd "$pcrepo"
+  printf 'clean change\n' >> readme.txt
+  git add readme.txt
+  git commit -q -m "clean change"
+)
+rc=0
+(cd "$pcrepo" && A2P2_PRIVATE_PATTERNS="$pcpat" "$repo/scripts/public-check.sh" origin/main..HEAD) > "$work/out" 2>&1 || rc=$?
+ok "public-check passes on clean history" "$rc"
+
+# Commit adding a secret in patch, later deleted in a subsequent commit, MUST still fail and MUST NOT leak text
+bad_patch=$(
+  cd "$pcrepo"
+  printf 'example bob@SECRET_HOST_TOKEN here\n' > leaked.txt
+  git add leaked.txt
+  git commit -q -m "add doc example"
+  git rev-parse --short HEAD
+)
+(
+  cd "$pcrepo"
+  git rm -q leaked.txt
+  git commit -q -m "remove doc example"
+)
+rc=0
+(cd "$pcrepo" && A2P2_PRIVATE_PATTERNS="$pcpat" "$repo/scripts/public-check.sh" origin/main..HEAD) > "$work/out" 2>&1 || rc=$?
+[ "$rc" -ne 0 ] && grep -q "$bad_patch: private pattern hit in patch" "$work/out" && ! grep -q "SECRET_HOST_TOKEN" "$work/out"
+ok "public-check catches deleted patch leak without printing matched text" $?
+
+# Commit with secret in commit message fails without printing matched text
+bad_msg=$(
+  cd "$pcrepo"
+  git commit -q --allow-empty -m "notes from SECRET_HOST_TOKEN"
+  git rev-parse --short HEAD
+)
+rc=0
+(cd "$pcrepo" && A2P2_PRIVATE_PATTERNS="$pcpat" "$repo/scripts/public-check.sh" "${bad_msg}~1..${bad_msg}") > "$work/out" 2>&1 || rc=$?
+[ "$rc" -ne 0 ] && grep -q "$bad_msg: private pattern hit in message" "$work/out" && ! grep -q "SECRET_HOST_TOKEN" "$work/out"
+ok "public-check catches message leak without printing matched text" $?
+
+# Commit with secret in filename (later deleted) fails without printing matched filename
+bad_path=$(
+  cd "$pcrepo"
+  printf 'nothing matched inside\n' > PRIVATE_NOTE_FILE.md
+  git add PRIVATE_NOTE_FILE.md
+  git commit -q -m "add scratch file"
+  git rev-parse --short HEAD
+)
+(
+  cd "$pcrepo"
+  git rm -q PRIVATE_NOTE_FILE.md
+  git commit -q -m "remove scratch file"
+)
+rc=0
+(cd "$pcrepo" && A2P2_PRIVATE_PATTERNS="$pcpat" "$repo/scripts/public-check.sh" "${bad_path}~1..HEAD") > "$work/out" 2>&1 || rc=$?
+[ "$rc" -ne 0 ] && grep -q "$bad_path: private pattern hit in path" "$work/out" && ! grep -q "PRIVATE_NOTE_FILE" "$work/out"
+ok "public-check catches deleted path leak without printing matched filename" $?
+
 if [ "$fail" -ne 0 ]; then echo "release-test: FAILED"; exit 1; fi
 echo "release-test: ok"

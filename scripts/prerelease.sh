@@ -22,6 +22,7 @@ export A2P2_REQUIRE_NODE=1
 # stopped and fails, so a stuck step cannot hold the release for hours.
 # The two chaos runs clean up their own containers within their budget.
 scripts/gate.sh -l "$dir" \
+  public-check/60="$MAKE --no-print-directory public-check" \
   check/1500="$MAKE --no-print-directory check" \
   lint/300="$MAKE --no-print-directory lint" \
   vuln/300="$MAKE --no-print-directory vuln" \

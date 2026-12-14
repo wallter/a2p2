@@ -28,6 +28,8 @@ read -r shead stime < "$STAMP" || true
 [ "${shead:-}" = "$head" ] || no "$STAMP is for ${shead:-nothing}, not HEAD $head: run make prerelease"
 git fetch --quiet "$REMOTE" "$BRANCH" || no "cannot fetch $REMOTE $BRANCH"
 git merge-base --is-ancestor "$head" FETCH_HEAD || no "HEAD is not on $REMOTE/$BRANCH: push it first"
+prev_tag=$(git describe --tags --abbrev=0 --match 'v*' "${head}^" 2>/dev/null || true)
+scripts/public-check.sh "${prev_tag:+${prev_tag}..}${head}" || no "private pattern hit in release history"
 scripts/changelog.sh "$v" > /dev/null || no "CHANGELOG.md has no section for $v"
 ! git rev-parse -q --verify "refs/tags/$v" > /dev/null || no "tag $v already exists here"
 [ -z "$(git ls-remote --tags "$REMOTE" "refs/tags/$v")" ] || no "tag $v already exists on $REMOTE"
