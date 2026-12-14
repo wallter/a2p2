@@ -12,6 +12,7 @@ package node
 // another wait moved it during the look, the look is made again, so one
 // message is reported by one wait. A wait marks nothing seen and keeps no
 // receipt; a refused request changes nothing.
+// A report that would overflow a set is refused, advancing nothing.
 // Knobs: MaxReportedMarks (wait keys kept), MaxReportedKeys (messages kept per key).
 
 import (
@@ -24,13 +25,15 @@ import (
 const (
 	// MaxReportedMarks is the most wait keys kept; the oldest advanced goes first.
 	MaxReportedMarks = 1024
-	// MaxReportedKeys is the most reported messages kept per wait key. A
-	// backlog of more unread messages than this may be reported again.
-	MaxReportedKeys = 2048
 	// NewestLineRunes is the most characters of the newest message's text
 	// that InboxView.Newest carries (its first line).
 	NewestLineRunes = 64
 )
+
+// MaxReportedKeys is the most reported messages kept per wait key; a backlog
+// of more unread messages than this is refused with a clear error. A variable
+// so that a test can lower it.
+var MaxReportedKeys = 2048
 
 // reportedMarks maps a reportedKey to what that wait reported.
 type reportedMarks struct {
@@ -89,12 +92,12 @@ func unreported(es []Entry, rep map[string]struct{}) []Entry {
 // (all, every message the look counted) plus fresh (what it reports now), if
 // key is still at generation gen; false means another wait moved it and the
 // look must be made again.
-func (s *Surface) advance(key string, gen uint64, all, fresh []Entry) bool {
+func (s *Surface) advance(key string, gen uint64, all, fresh []Entry) (bool, error) {
 	s.reported.mu.Lock()
 	defer s.reported.mu.Unlock()
 	cur := s.reported.m[key]
 	if cur.gen != gen {
-		return false
+		return false, nil
 	}
 	keys := map[string]struct{}{}
 	for _, e := range all {
@@ -103,16 +106,18 @@ func (s *Surface) advance(key string, gen uint64, all, fresh []Entry) bool {
 		}
 	}
 	for _, e := range fresh {
-		if len(keys) >= MaxReportedKeys {
-			break
-		}
 		keys[reportedID(e)] = struct{}{}
+	}
+	if len(keys) > MaxReportedKeys {
+		// Reporting would leave messages a wait cannot remember, and the next
+		// wait would report them again, for ever: refuse, nothing changes.
+		return false, userErr("%d unread messages match: more than a wait can track (%d); read them with your inbox tool, then wait again", len(keys), MaxReportedKeys)
 	}
 	if s.reported.m == nil {
 		s.reported.m = map[string]reportedSet{}
 	}
 	s.reported.tick++
-	s.reported.m[key] = reportedSet{keys, gen + 1, s.reported.tick}
+	s.reported.m[key] = reportedSet{keys, s.reported.tick, s.reported.tick} // a fresh generation from the cache-wide counter, even for a mark recreated after eviction
 	if len(s.reported.m) > MaxReportedMarks {
 		oldest, at := "", uint64(0)
 		for k, v := range s.reported.m {
@@ -122,7 +127,7 @@ func (s *Surface) advance(key string, gen uint64, all, fresh []Entry) bool {
 		}
 		delete(s.reported.m, oldest)
 	}
-	return true
+	return true, nil
 }
 
 // newestOf is the newest of es (oldest first) cut to what a report shows: the first line of its text.

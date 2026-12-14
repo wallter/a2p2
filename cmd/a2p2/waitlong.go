@@ -70,16 +70,31 @@ func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wai
 	// unfiltered mail, so the feature is checked before the first call and
 	// again after every outage, which an upgrade can be the cause of (D91).
 	recheck := need
+	end := time.Now().Add(wait)
 	if q.Thread != "" && q.OtherAfter == "" {
 		// The baseline "new" is measured from is taken by a call that does
 		// not wait, before the first one that does, and carried on every
 		// retry: a daemon that restarts during a blocking call then cannot
 		// move it past the reply being waited for.
-		if err := requireInboxFilters(ctx, cl, time.Now().Add(waitMargin)); err != nil {
-			return nil, localapi.InboxResp{}, err
+		// A transient failure of either call is retried until the wait's
+		// deadline (with the policy of the wait, if it rides), and the first
+		// success is the baseline.
+		var body []byte
+		var page localapi.InboxResp
+		take := func() (err error) {
+			if err = requireInboxFilters(ctx, cl, minTime(end, time.Now().Add(waitMargin))); err != nil {
+				return err
+			}
+			body, page, err = inboxPage(ctx, cl, q, 0, minTime(end, time.Now().Add(waitMargin)))
+			return err
+		}
+		var err error
+		if ride.Any {
+			err = retryUntil(ctx, end, take)
+		} else {
+			err = take()
 		}
 		recheck = false
-		body, page, err := inboxPage(ctx, cl, q, 0, time.Now().Add(waitMargin))
 		if err != nil || page.ThreadNew || page.OtherNew {
 			return body, page, err
 		}
@@ -88,13 +103,11 @@ func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wai
 		}
 		q.OtherAfter = page.OtherHead
 	}
-	end := time.Now().Add(wait)
 	limit := end // shortened during an outage
 	var levels []localapi.RoomLevel
 	var raw []byte
 	var res localapi.InboxResp
 	var last error
-	finalTried := false
 	for time.Now().Before(limit) {
 		var body []byte
 		var page localapi.InboxResp
@@ -162,7 +175,7 @@ func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wai
 		select {
 		case <-ctx.Done():
 			return nil, res, ctx.Err()
-		case <-time.After(backoff(time.Until(limit), &finalTried)):
+		case <-time.After(backoff(time.Until(limit))):
 		}
 	}
 	if last != nil {
@@ -255,16 +268,47 @@ func minTime(a, b time.Time) time.Time {
 }
 
 // backoff is the pause after a failed call with left to the deadline: the
-// retry interval, but stopping short of the deadline by waitFinalTry so that
-// one last attempt is made at a daemon that came back (D118). Once that
-// attempt was made (finalTried), the pause is what is left.
-func backoff(left time.Duration, finalTried *bool) time.Duration {
-	pause := min(waitRetry, max(0, left))
-	if reserve := min(waitFinalTry, left/2); left-pause < reserve && !*finalTried {
-		*finalTried = true
-		pause = left - reserve
+// retry interval, but stopping short of the deadline by waitFinalTry; in that
+// last window it retries every waitFinalPoll, so a daemon that comes back
+// while there is time for a call is reached (D118).
+func backoff(left time.Duration) time.Duration {
+	if left > waitFinalTry {
+		return max(0, min(waitRetry, left-waitFinalTry))
 	}
-	return max(0, pause)
+	return max(0, min(waitRetry, waitFinalPoll, left))
+}
+
+// waitFinalPoll is the pause between attempts in the last window.
+const waitFinalPoll = 100 * time.Millisecond
+
+// retryUntil calls fn until it succeeds, fails for another reason than an
+// unreachable daemon, or the deadline passes, pausing as backoff says; the
+// last error is returned (setup calls of a wait, D118).
+func retryUntil(ctx context.Context, deadline time.Time, fn func() error) error {
+	for {
+		err := fn()
+		if err == nil || ctx.Err() != nil || !unreachable(err) || !time.Now().Before(deadline) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(backoff(time.Until(deadline))):
+		}
+	}
+}
+
+// unreachable reports whether err says the daemon could not be reached, and
+// calling again can help.
+func unreachable(err error) bool {
+	var le *localapi.Error
+	switch {
+	case errors.Is(err, errUsage), errors.Is(err, errNoTerminal):
+		return false
+	case errors.As(err, &le):
+		return le.Code == node.ErrorUnavailable
+	}
+	return true
 }
 
 // waitFinalTry is the time reserved for the last attempt.

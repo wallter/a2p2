@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -403,7 +404,7 @@ func TestAShortPeekThreadWaitSurvivesARestartFromItsBaseline(t *testing.T) {
 	}
 }
 
-func TestAMarkedRequestOverASmallBudgetFitsOrIsRefusedWithoutAdvancing(t *testing.T) {
+func TestAMarkedRequestOverASmallBudgetFitsTheActualBytesOrIsRefusedAndLeavesTheMarkUntouched(t *testing.T) {
 	d := newDaemonForCLI(t)
 	bob, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
 	if err != nil {
@@ -411,39 +412,142 @@ func TestAMarkedRequestOverASmallBudgetFitsOrIsRefusedWithoutAdvancing(t *testin
 	}
 	d.mailBob(t, "alice", "short oldest")
 	big := d.mailBob(t, "alice", strings.Repeat("big ", 3500))
-	q := localapi.InboxReq{Agent: bob.ID, Limit: 1, MaxBytes: 512, WaitMark: true}
-	var res localapi.InboxResp
-	raw, err := d.cl.CallRaw(t.Context(), q.InboxRoute(), q, &res)
-	if err == nil {
-		if res.Newest == nil || res.Newest.ID != big || len([]rune(res.Newest.Text)) > node.NewestLineRunes || len(raw) > 4000 {
-			t.Fatalf("a newest outside the budget: %+v (%d bytes)", res.Newest, len(raw))
+	for _, budget := range []int{512, 2000} {
+		q := localapi.InboxReq{Agent: bob.ID, Limit: 1, MaxBytes: budget, WaitMark: true}
+		var res localapi.InboxResp
+		raw, err := d.cl.CallRaw(t.Context(), q.InboxRoute(), q, &res)
+		if err == nil {
+			if len(raw) > budget || res.Newest == nil || res.Newest.ID != big {
+				t.Fatalf("budget %d: answer of %d bytes, newest %+v", budget, len(raw), res.Newest)
+			}
+			// Reported: a repeat finds nothing new.
+			if _, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "1"); exitCode(err) != 3 {
+				t.Fatalf("budget %d: a reported message was reported again: %v", budget, err)
+			}
+			return
 		}
-		return
+		if localapi.RefusalOf(err).Code != node.ErrorTooLarge {
+			t.Fatal(err)
+		}
 	}
-	if localapi.RefusalOf(err).Code != node.ErrorTooLarge {
-		t.Fatal(err)
-	}
-	// Nothing advanced: an unbudgeted wait still reports both.
+	// Every budget was refused and nothing advanced: an unbudgeted wait reports both.
 	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5")
 	if err != nil || !strings.Contains(out, "2 unread for bob") {
-		t.Fatalf("the refused request consumed the mail: %q %v", out, err)
+		t.Fatalf("a refused request consumed the mail: %q %v", out, err)
 	}
 }
 
-func TestWaitShowsTheEditorOfAReplacedMessageAndJSONCarriesTheFullID(t *testing.T) {
-	d := newDaemonForCLI(t)
+// replaced makes a message of alice for bob that carol replaced.
+func replaced(t *testing.T, d *daemonForCLI) string {
+	t.Helper()
 	registerBob(t, d)
 	id := d.mailBob(t, "alice", "original words")
 	carol, err := d.s.Register(t.Context(), "test", "carol", "/w/carol")
-	if err == nil {
-		_, err = d.s.Send(t.Context(), node.SendInput{Agent: carol.ID, Room: "local", Text: "replacement words", Replaces: id})
-	}
 	if err != nil {
-		t.Skipf("another agent cannot replace here: %v", err)
+		t.Fatal(err)
 	}
+	if _, err := d.s.Send(t.Context(), node.SendInput{Agent: carol.ID, Room: "local", Text: "replacement words", Replaces: id}); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func TestWaitShowsTheEditorOfAReplacedMessage(t *testing.T) {
+	d := newDaemonForCLI(t)
+	replaced(t, d)
 	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5")
 	if err != nil || !strings.Contains(out, "[edited]") || !strings.Contains(out, "changed by carol") {
 		t.Fatalf("marks missing: %q %v", out, err)
+	}
+}
+
+func TestWaitJSONCarriesTheFullIDAndTheEditorOfAReplacedMessage(t *testing.T) {
+	d := newDaemonForCLI(t)
+	id := replaced(t, d)
+	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5", "--json")
+	var got struct {
+		Newest struct {
+			ID        string `json:"id"`
+			Edited    bool   `json:"edited"`
+			ChangedBy string `json:"changed_by"`
+		} `json:"newest"`
+	}
+	if err != nil || json.Unmarshal([]byte(out), &got) != nil || got.Newest.ID != id || !got.Newest.Edited || !strings.HasPrefix(got.Newest.ChangedBy, "carol") {
+		t.Fatalf("%q %v (id %s)", out, err, id)
+	}
+}
+
+func TestWaitWithoutAsIsAUsageErrorBeforeAnythingIsRegistered(t *testing.T) {
+	var registered atomic.Int32
+	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, "/register") {
+				registered.Add(1)
+			}
+			h.ServeHTTP(w, r)
+		})
+	})
+	if _, _, err := d.run(t, false, "", "wait", "--wait", "1"); exitCode(err) != 2 || registered.Load() != 0 {
+		t.Fatalf("exit %d, %d registrations: %v", exitCode(err), registered.Load(), err)
+	}
+}
+
+func TestAOneSecondWaitRecoversAfterTheReservedRetryHasFailed(t *testing.T) {
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	r := d.runBackground(t, "wait", "--as", "bob", "--wait", "2")
+	d.untilListening(t, "bob")
+	d.stopLocalAPI(t)
+	time.Sleep(1700 * time.Millisecond) // past the backoff and the first of the final attempts
+	d.startLocalAPI(t)
+	d.mailBob(t, "alice", "late recovery")
+	r.finished(t)
+	if r.err != nil || !strings.Contains(r.out, "late recovery") {
+		t.Fatalf("%q %v", r.out, r.err)
+	}
+}
+
+func TestADisconnectDuringRegistrationIsRetriedUntilTheDeadline(t *testing.T) {
+	shortTurns(t, time.Second, 20*time.Millisecond, time.Minute)
+	var tries atomic.Int32
+	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, "/register") && tries.Add(1) == 1 {
+				panic(http.ErrAbortHandler)
+			}
+			h.ServeHTTP(w, r)
+		})
+	})
+	registerBob(t, d)
+	d.mailBob(t, "alice", "after a dropped registration")
+	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "30")
+	if err != nil || !strings.Contains(out, "after a dropped registration") || tries.Load() < 2 {
+		t.Fatalf("%q %v (%d registrations)", out, err, tries.Load())
+	}
+}
+
+func TestADisconnectDuringTheThreadBaselineIsRetriedAndTheFirstBaselineKept(t *testing.T) {
+	shortTurns(t, time.Second, 20*time.Millisecond, time.Minute)
+	d := inboxSteps(t, func(x inboxStep) bool {
+		if x.n == 1 { // the baseline call
+			panic(http.ErrAbortHandler)
+		}
+		return false
+	})
+	registerBob(t, d)
+	root := d.mailBob(t, "alice", "root")
+	r := d.runBackground(t, "inbox", "--as", "bob", "--peek", "--thread", root, "--wait", "10")
+	d.untilListening(t, "bob")
+	alice, err := d.s.Register(t.Context(), "test", "alice", "/w/alice")
+	if err == nil {
+		_, err = d.s.Send(t.Context(), node.SendInput{Agent: alice.ID, Room: "local", Text: "a reply", ReplyTo: root, To: []string{"bob"}})
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.finished(t)
+	if r.err != nil || !strings.Contains(r.out, "a reply") {
+		t.Fatalf("%q %v", r.out, r.err)
 	}
 }
 

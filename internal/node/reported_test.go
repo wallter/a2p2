@@ -177,7 +177,9 @@ func TestTheMarkCacheIsCappedAndDropsTheOldestAdvanced(t *testing.T) {
 	for i := 0; i < MaxReportedMarks+5; i++ {
 		key := "k" + strings.Repeat("x", i)
 		gen, _ := e.s.reportedSnapshot(key)
-		e.s.advance(key, gen, nil, []Entry{{Key: "m"}})
+		if _, err := e.s.advance(key, gen, nil, []Entry{{Key: "m"}}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if got := len(e.s.reported.m); got != MaxReportedMarks {
 		t.Fatalf("%d marks kept", got)
@@ -197,5 +199,48 @@ func TestMarkedWaitNamesTheNewestAcrossPagesAndCountsAll(t *testing.T) {
 	v := e.look(bob, InboxOpts{Mark: true, Limit: 3})
 	if len(v.Entries) != 3 || v.More != 4 || v.Newest == nil || v.Newest.ID != last.ID {
 		t.Fatalf("%d entries, more %d, newest %+v", len(v.Entries), v.More, v.Newest)
+	}
+}
+
+func TestMoreUnreadMessagesThanAWaitCanTrackAreRefusedAndAdvanceNothing(t *testing.T) {
+	e := newSurf(t)
+	alice, bob := e.agent("alice"), e.agent("bob")
+	old := MaxReportedKeys
+	MaxReportedKeys = 5 // the same boundary as 2,049 unread of 2,048
+	t.Cleanup(func() { MaxReportedKeys = old })
+	for i := 0; i < MaxReportedKeys+1; i++ {
+		e.send(SendInput{Agent: alice, Text: "m", To: []string{bob}})
+	}
+	_, err := e.s.Inbox(context.Background(), bob, "", InboxOpts{Mark: true})
+	if err == nil || !strings.Contains(err.Error(), "more than a wait can track") {
+		t.Fatalf("2049 unread: %v", err)
+	}
+	// Nothing advanced: the refusal repeats rather than firing on part of the mail.
+	if _, err := e.s.Inbox(context.Background(), bob, "", InboxOpts{Mark: true}); err == nil {
+		t.Fatal("the second wait fired")
+	}
+}
+
+func TestAMarkEvictedAndRecreatedGivesAFreshGenerationSoTheStaleWaitLooksAgain(t *testing.T) {
+	e := newSurf(t)
+	msg := []Entry{{Key: "b", Version: "v"}}
+	gen1, _ := e.s.reportedSnapshot("k")
+	if ok, err := e.s.advance("k", gen1, nil, nil); !ok || err != nil { // gen of "k" now exists
+		t.Fatal(ok, err)
+	}
+	genA, _ := e.s.reportedSnapshot("k")    // wait A looks
+	for i := 0; i < MaxReportedMarks; i++ { // other keys evict "k"
+		g, _ := e.s.reportedSnapshot("other" + strings.Repeat("x", i))
+		e.s.advance("other"+strings.Repeat("x", i), g, nil, msg)
+	}
+	if g, _ := e.s.reportedSnapshot("k"); g != 0 {
+		t.Fatalf("k was not evicted: %d", g)
+	}
+	genB, _ := e.s.reportedSnapshot("k") // wait B recreates it and reports the message
+	if ok, _ := e.s.advance("k", genB, msg, msg); !ok {
+		t.Fatal("wait B did not advance")
+	}
+	if ok, _ := e.s.advance("k", genA, msg, msg); ok {
+		t.Fatal("wait A, with a generation from before the eviction, reported the same message")
 	}
 }

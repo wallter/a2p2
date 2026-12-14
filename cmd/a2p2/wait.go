@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
@@ -44,14 +45,24 @@ func waitCmd(c *cmd, args []string) error {
 	if waitFor == 0 {
 		return flagError("--wait takes 1 to 604800 seconds")
 	}
-	me, err := c.who("wait", false)
-	if err != nil {
+	if *c.as == "" {
+		return usagef("a2p2 wait needs --as LABEL: the mailbox it waits for")
+	}
+	deadline := time.Now().Add(waitFor)
+	// Setup follows the wait's deadline and retry policy: a daemon that
+	// restarts just now is waited for.
+	var me string
+	var cl *localapi.Client
+	if err := retryUntil(c.ctx, deadline, func() (err error) {
+		if me, err = c.who("wait", false); err == nil {
+			cl, err = c.client()
+		}
+		return err
+	}); err != nil {
 		return startupError(err)
 	}
-	cl, err := c.client()
-	if err != nil {
-		return startupError(err)
-	}
+	asked := waitFor
+	waitFor = max(time.Until(deadline), 200*time.Millisecond)
 	label := strings.SplitN(me, "@", 2)[0]
 	q := localapi.InboxReq{Agent: me, Room: *roomName, From: from, First: first, WaitMark: true}
 	_, res, err := readInboxRide(c.ctx, cl, q, waitFor, waitRide{Any: true, Forever: true})
@@ -63,7 +74,7 @@ func waitCmd(c *cmd, args []string) error {
 		return err
 	}
 	if len(res.Entries) == 0 {
-		fmt.Printf("no new unread messages for %s (waited %d s)\n", node.EscapeDisplay(label), int(waitFor.Seconds()))
+		fmt.Printf("no new unread messages for %s (waited %d s)\n", node.EscapeDisplay(label), int(asked.Seconds()))
 		return errWaitRanOut
 	}
 	newest := res.Entries[len(res.Entries)-1]

@@ -280,7 +280,11 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 			if err == nil && mk != "" && len(fresh) > 0 {
 				// Reported only once the answer fits: a refusal advances
 				// nothing, and a wait that lost the race to another looks again.
-				if !s.advance(mk, gen, counted, fresh) {
+				ok, aerr := s.advance(mk, gen, counted, fresh)
+				if aerr != nil {
+					return InboxView{}, aerr
+				}
+				if !ok {
 					continue
 				}
 			}

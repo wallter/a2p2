@@ -4,6 +4,7 @@ package localapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -102,30 +103,40 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		}
 		o := node.InboxOpts{Limit: r.Limit, Wait: wait, MaxBytes: r.MaxBytes, Level: r.Level, Ceiling: r.Ceiling,
 			After: r.After, From: r.From, First: r.First, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: r.WaitMark}
-		if r.MaxBytes != 0 {
+		respOf := func(v node.InboxView) InboxResp {
+			out := InboxResp{Entries: entriesOf(v.Entries), Waiting: make([]Wait, node.Streams(v.Waiting)), More: v.More, Earlier: v.Earlier, EarlierRooms: earlierRoomsOf(v.EarlierRooms), Levels: roomLevelsOf(v.LevelsSet), ThreadNew: v.ThreadNew, ThreadHead: v.ThreadHead, OtherNew: v.OtherNew, OtherHead: v.OtherHead, ThreadEntries: entriesOf(v.ThreadEntries)}
+			if v.Newest != nil {
+				n := entriesOf([]node.Entry{*v.Newest})
+				out.Newest = &n[0]
+			}
+			return out
+		}
+		switch {
+		case r.MaxBytes != 0 && r.WaitMark:
+			// A marked wait measures the answer the socket sends, newest
+			// and all, before its reported set moves (D118).
+			o.Size = func(v node.InboxView) int {
+				b, _ := json.Marshal(respOf(v))
+				return len(b)
+			}
+		case r.MaxBytes != 0:
 			local := s.LocalRoom()
 			o.Size = func(v node.InboxView) int {
-				n := ToolInboxSize(entriesOf(v.Entries), node.Streams(v.Waiting), v.More, roomLevelsOf(v.LevelsSet), local)
-				if v.Newest != nil { // a marked wait's answer carries it too (D118)
-					n += ToolInboxSize(entriesOf([]node.Entry{*v.Newest}), 0, 0, nil, local) - ToolInboxSize(nil, 0, 0, nil, local)
-				}
-				return n
+				return ToolInboxSize(entriesOf(v.Entries), node.Streams(v.Waiting), v.More, roomLevelsOf(v.LevelsSet), local)
 			}
 		}
 		v, err := s.Inbox(ctx, r.Agent, r.Room, o)
-		out := InboxResp{Entries: entriesOf(v.Entries), Waiting: make([]Wait, node.Streams(v.Waiting)), More: v.More, Earlier: v.Earlier, EarlierRooms: earlierRoomsOf(v.EarlierRooms), Levels: roomLevelsOf(v.LevelsSet), ThreadNew: v.ThreadNew, ThreadHead: v.ThreadHead, OtherNew: v.OtherNew, OtherHead: v.OtherHead, ThreadEntries: entriesOf(v.ThreadEntries)}
-		if v.Newest != nil {
-			n := entriesOf([]node.Entry{*v.Newest})
-			out.Newest = &n[0]
-		}
-		return out, err
+		return respOf(v), err
 	}
 	// The plain route takes none of the D117 options, and inbox_wait is the
 	// only route that does, so a daemon that predates them (which has no
 	// inbox_wait) refuses with 404 rather than read unfiltered mail.
 	handle(mux, "inbox", func(ctx context.Context, r InboxReq) (InboxResp, error) {
+		if r.WaitMark {
+			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "wait_mark goes to inbox_mark"}
+		}
 		if r.Filtered() {
-			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "after, from, first, thread and wait_mark go to inbox_wait"}
+			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "after, from, first and thread go to inbox_wait"}
 		}
 		return inbox(ctx, r)
 	})
