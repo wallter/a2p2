@@ -16,12 +16,26 @@ import (
 // shows it, without the room-wide post sent before it registered. A send
 // to a registered agent says nothing of the kind.
 func TestALeadBriefsAWorkerBeforeItsSessionStartsAndTheWorkerReadsItFirst(t *testing.T) {
+	for _, spelling := range []string{"bare", "with machine"} {
+		t.Run(spelling, func(t *testing.T) {
+			briefWorkerFirst(t, spelling == "bare")
+		})
+	}
+}
+
+// briefWorkerFirst is one spelling of the addressee: worker, or worker@machine.
+func briefWorkerFirst(t *testing.T, bare bool) {
+	t.Helper()
 	c := startDaemon(t)
 	lead := connect(t, c, "lead")
 	machine := strings.TrimPrefix(agentID(t, lead), "lead@")
 	worker := "worker@" + machine
+	to := worker
+	if bare {
+		to = "worker"
+	}
 	ok(t, lead, "send", map[string]any{"text": "room-wide before"})
-	s := ok(t, lead, "send", map[string]any{"text": "your brief", "to": []string{worker}})
+	s := ok(t, lead, "send", map[string]any{"text": "your brief", "to": []string{to}})
 	var r struct {
 		Note string `json:"note"`
 	}
@@ -40,7 +54,7 @@ func TestALeadBriefsAWorkerBeforeItsSessionStartsAndTheWorkerReadsItFirst(t *tes
 	if len(es) != 1 || es[0].Text != "your brief" {
 		t.Fatalf("first inbox %+v", es)
 	}
-	if s := ok(t, lead, "send", map[string]any{"text": "again", "to": []string{worker}}); strings.Contains(s, "Held for") {
+	if s := ok(t, lead, "send", map[string]any{"text": "again", "to": []string{to}}); strings.Contains(s, "Held for") {
 		t.Fatalf("a send to a registered worker: %s", s)
 	}
 }

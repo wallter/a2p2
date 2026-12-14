@@ -1717,6 +1717,14 @@ then typed, or paid for, the same message twice.
   answer's `to` (the command line: a second line) says whom it reached.
 - **Two matches are a question** that names both ids, and nothing is sent. No
   match is refused.
+- **In the local room a bare label is this machine's agent.** That room
+  holds only this machine's agents, so `a2p2 send --room local --to neon`
+  reaches `neon` here whether or not it has registered: the message is held
+  until it registers (D73), and is unread for it then only if it is among the
+  newest 10,000 records. Only the local room: a shared room with this
+  machine as its only member still refuses an unknown bare label, and a
+  label that registers under another form (57 to 64 bytes) and `human` keep
+  the resolution above.
 - **Labels still carry no authority.** A member that names its agent like one
   of yours makes the name ambiguous, never its own. Where who it is matters,
   give the whole id. A worker's lead stays the one its launcher named (D105).

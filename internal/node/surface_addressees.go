@@ -147,8 +147,15 @@ func tooManyTo() error {
 
 // agentNamed is the one agent with this label that room knows: registered
 // on this machine, or seen writing there from a member's (D108). With two
-// the sender must say which.
+// the sender must say which. In the local room, which holds only this
+// machine's agents, a plain label can only mean one of them, registered or
+// not yet: the message is held until it registers (D73, D108). A label that
+// registers under another form (core.CleanLabel) and the person's keep the
+// resolution below.
 func (s *Surface) agentNamed(ctx context.Context, st members.State, room, label string) (core.Addressee, error) {
+	if room == s.local && !IsPerson(label) && core.CleanLabel(label) == label {
+		return core.Addressee{Node: s.m.ID, Agent: label}, nil
+	}
 	agents, err := s.m.st.Agents(ctx)
 	if err != nil {
 		return core.Addressee{}, err

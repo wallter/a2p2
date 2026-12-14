@@ -138,8 +138,13 @@ func TestSendToANameWithoutItsMachine(t *testing.T) {
 	if v, err := d.s.Inbox(t.Context(), bob.ID, "", node.InboxOpts{}); err != nil || len(v.Entries) != 2 {
 		t.Fatalf("bob has %d messages, %v", len(v.Entries), err)
 	}
-	if _, _, err := d.run(t, false, "", "send", "--as", "w", "--to", "nobody", "hi"); err == nil || !strings.Contains(err.Error(), "no agent") {
-		t.Fatalf("--to nobody: %v", err)
+	// In the local room a bare label is this machine's agent, held until it
+	// registers (D108), with text and with a file.
+	if _, serr, err := d.run(t, false, "", "send", "--as", "w", "--to", "nobody", "hi"); err != nil || !strings.Contains(serr, "until it first uses a2p2") {
+		t.Fatalf("--to nobody: %q %v", serr, err)
+	}
+	if _, serr, err := d.run(t, false, "", "send", "--as", "w", "--to", "nobody", "--file", p, "a file"); err != nil || !strings.Contains(serr, "to nobody@") {
+		t.Fatalf("--to nobody --file: %q %v", serr, err)
 	}
 	if _, serr, err := d.run(t, false, "", "send", "--as", "w", "--to", bob.ID, "hi"); err != nil || strings.Contains(serr, "to bob") {
 		t.Fatalf("--to %s: %q %v", bob.ID, serr, err)

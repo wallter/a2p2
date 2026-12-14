@@ -10,6 +10,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **In the local room a plain label is this machine's agent** (D108): `send
+  --room local --to neon` is held until neon registers, instead of asking for
+  `neon@MACHINE-ID`. A shared room still refuses an unknown bare label.
 - **`peers` and `status` judge an agent by the later of last seen and last
   active** (D96), so a session that registered a week ago and works today
   is listed, not left out as finished.
