@@ -16,13 +16,13 @@ package node
 // quiet while that set is unchanged. A wait marks nothing seen and keeps no
 // receipt.
 // Knobs: MaxReportedMarks (wait keys kept), MaxReportedKeys (messages kept
-// per key), MaxPendingMarks (looks awaiting their commit).
+// per key), MaxReportedTotal (ids kept in all), MaxPendingMarks (looks awaiting their commit).
 
 import (
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"hash/fnv"
 	"slices"
 	"strings"
 	"sync"
@@ -41,6 +41,10 @@ const (
 // MaxReportedKeys is the most reported messages kept per wait key; the oldest
 // is dropped first. A variable so that a test can lower it.
 var MaxReportedKeys = 2048
+
+// MaxReportedTotal is the most ids kept in the committed and the pending sets
+// together; the oldest sets are evicted first.
+var MaxReportedTotal = 65536
 
 // reportedMarks holds what each wait key reported and the looks awaiting a commit.
 type reportedMarks struct {
@@ -86,16 +90,14 @@ func reportedKey(label, room string, f inboxFilter) string {
 
 func reportedID(e Entry) string { return e.Key + "\x00" + e.Version }
 
-// fingerprint is a hash of the sorted ids of es.
+// fingerprint is a hash of the ids of es in the order the inbox lists them,
+// which is deterministic, so no second list is built or sorted.
 func fingerprint(es []Entry) string {
-	ids := make([]string, len(es))
-	for i, e := range es {
-		ids[i] = reportedID(e)
-	}
-	slices.Sort(ids)
-	h := sha256.New()
-	for _, id := range ids {
-		h.Write([]byte(id))
+	h := fnv.New128a() // not security: it only notices that the set changed
+	for _, e := range es {
+		h.Write([]byte(e.Key))
+		h.Write([]byte{0})
+		h.Write([]byte(e.Version))
 		h.Write([]byte{1})
 	}
 	return hex.EncodeToString(h.Sum(nil))
@@ -170,21 +172,12 @@ func (s *Surface) prepare(label, key string, cur *reportedSet, counted, fresh []
 		s.reported.pending = map[string]pendingMark{}
 	}
 	s.reported.tick++
-	set.at = s.reported.tick
 	var gen uint64
 	if cur != nil {
 		gen = cur.at
 	}
 	s.reported.pending[token] = pendingMark{label, key, gen, set, s.reported.tick}
-	if len(s.reported.pending) > MaxPendingMarks {
-		oldest, at := "", uint64(0)
-		for t, p := range s.reported.pending {
-			if oldest == "" || p.at < at {
-				oldest, at = t, p.at
-			}
-		}
-		delete(s.reported.pending, oldest)
-	}
+	s.reported.trim()
 	return token
 }
 
@@ -192,7 +185,7 @@ func (s *Surface) prepare(label, key string, cur *reportedSet, counted, fresh []
 // its wait key, if agent is the one that looked. It is best effort: an
 // unknown or evicted token, or one whose look was made before another
 // commit of the same key, changes nothing, and that mail is reported once
-// more.
+// more. The set's age is that of the commit, so it cannot evict itself.
 func (s *Surface) CommitMark(agent, token string) error {
 	label, err := s.label(agent)
 	if err != nil {
@@ -211,17 +204,66 @@ func (s *Surface) CommitMark(agent, token string) error {
 	if s.reported.m == nil {
 		s.reported.m = map[string]*reportedSet{}
 	}
+	s.reported.tick++
+	p.set.at = s.reported.tick
 	s.reported.m[p.key] = p.set
-	if len(s.reported.m) > MaxReportedMarks {
-		oldest, at := "", uint64(0)
-		for k, v := range s.reported.m {
-			if oldest == "" || v.at < at {
-				oldest, at = k, v.at
+	s.reported.trim()
+	return nil
+}
+
+// trim keeps the caches within their bounds, oldest first: MaxReportedMarks
+// committed sets, MaxPendingMarks pending looks, and MaxReportedTotal ids in
+// both together. The caller holds mu.
+func (r *reportedMarks) trim() {
+	for len(r.m) > MaxReportedMarks {
+		r.dropOldest(true, false)
+	}
+	for len(r.pending) > MaxPendingMarks {
+		r.dropOldest(false, true)
+	}
+	total := 0
+	for _, v := range r.m {
+		total += len(v.order)
+	}
+	for _, p := range r.pending {
+		total += len(p.set.order)
+	}
+	for total > MaxReportedTotal && len(r.m)+len(r.pending) > 1 {
+		total -= r.dropOldest(true, true)
+	}
+}
+
+// dropOldest removes the oldest committed set and/or pending look and says
+// how many ids that held.
+func (r *reportedMarks) dropOldest(committed, pending bool) int {
+	var ok string
+	var oat uint64
+	isPending := false
+	if committed {
+		for k, v := range r.m {
+			if ok == "" || v.at < oat {
+				ok, oat = k, v.at
 			}
 		}
-		delete(s.reported.m, oldest)
 	}
-	return nil
+	if pending {
+		for t, p := range r.pending {
+			if ok == "" || p.at < oat {
+				ok, oat, isPending = t, p.at, true
+			}
+		}
+	}
+	if ok == "" {
+		return 0
+	}
+	if isPending {
+		n := len(r.pending[ok].set.order)
+		delete(r.pending, ok)
+		return n
+	}
+	n := len(r.m[ok].order)
+	delete(r.m, ok)
+	return n
 }
 
 // newestOf is the newest of es (oldest first) cut to what a report shows: the first line of its text.

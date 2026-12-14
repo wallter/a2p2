@@ -234,3 +234,66 @@ func TestCommitsOutOfOrderNeitherLoseNorRepeatMail(t *testing.T) {
 		t.Fatalf("the older commit undid the newer: %d reported again", v.Unread)
 	}
 }
+
+// commitPrepared prepares a report of es for key as label "bob" and commits it.
+func commitPrepared(e *surfEnv, agent, key string, es []Entry) {
+	label, _ := e.s.label(agent)
+	_, cur := e.s.freshOf(key, es)
+	tok := e.s.prepare(label, key, cur, es, es, true)
+	if err := e.s.CommitMark(agent, tok); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func TestAStaleTokenDoesNotOverwriteAKeyEvictedAndRecreated(t *testing.T) {
+	e := newSurf(t)
+	bob := e.agent("bob")
+	label, _ := e.s.label(bob)
+	a, b := Entry{Key: "a", Version: "1"}, Entry{Key: "b", Version: "1"}
+	stale := e.s.prepare(label, "k", nil, []Entry{a}, []Entry{a}, true) // made while k is absent
+	for i := 0; i < MaxReportedMarks+1; i++ {
+		commitPrepared(e, bob, "other"+strings.Repeat("x", i%7)+string(rune('A'+i%26))+time.Duration(i).String(), []Entry{a})
+	}
+	commitPrepared(e, bob, "k", []Entry{a, b}) // k recreated
+	e.s.CommitMark(bob, stale)
+	if fresh, _ := e.s.freshOf("k", []Entry{a, b}); len(fresh) != 0 {
+		t.Fatalf("the stale commit overwrote the recreated mark: %d fresh", len(fresh))
+	}
+}
+
+func TestACommitAfterManyOthersKeepsItsOwnMark(t *testing.T) {
+	e := newSurf(t)
+	bob := e.agent("bob")
+	label, _ := e.s.label(bob)
+	a := Entry{Key: "a", Version: "1"}
+	tok := e.s.prepare(label, "k", nil, []Entry{a}, []Entry{a}, true)
+	for i := 0; i < MaxReportedMarks+5; i++ {
+		commitPrepared(e, bob, "o"+time.Duration(i).String(), []Entry{a})
+	}
+	e.s.CommitMark(bob, tok)
+	if fresh, _ := e.s.freshOf("k", []Entry{a}); len(fresh) != 0 {
+		t.Fatal("the commit evicted its own mark")
+	}
+}
+
+func TestTheTotalOfRetainedIdsIsBoundedAndTheOldestSetsGoFirst(t *testing.T) {
+	e := newSurf(t)
+	bob := e.agent("bob")
+	old := MaxReportedTotal
+	MaxReportedTotal = 7
+	t.Cleanup(func() { MaxReportedTotal = old })
+	three := func(p string) []Entry {
+		return []Entry{{Key: p + "1", Version: "v"}, {Key: p + "2", Version: "v"}, {Key: p + "3", Version: "v"}}
+	}
+	for _, k := range []string{"k1", "k2", "k3", "k4"} {
+		commitPrepared(e, bob, k, three(k))
+	}
+	e.s.reported.mu.Lock()
+	n := len(e.s.reported.m)
+	_, has4 := e.s.reported.m["k4"]
+	_, has1 := e.s.reported.m["k1"]
+	e.s.reported.mu.Unlock()
+	if n != 2 || !has4 || has1 {
+		t.Fatalf("%d sets kept, newest kept %v, oldest kept %v", n, has4, has1)
+	}
+}

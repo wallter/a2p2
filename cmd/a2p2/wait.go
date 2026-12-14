@@ -59,7 +59,13 @@ func waitCmd(c *cmd, args []string) error {
 	outer := c.ctx
 	var cancel context.CancelFunc
 	c.ctx, cancel = context.WithDeadline(outer, deadline)
-	err = retryUntil(c.ctx, deadline, func() (err error) {
+	whole := c.ctx
+	err = retryUntil(whole, deadline, func() (err error) {
+		// Each attempt is short: a request accepted and never answered must
+		// not use the whole wait.
+		var stop context.CancelFunc
+		c.ctx, stop = context.WithTimeout(whole, registerTry)
+		defer stop()
 		if me, err = c.who("wait", false); err == nil {
 			cl, err = c.client()
 		}
@@ -83,7 +89,9 @@ func waitCmd(c *cmd, args []string) error {
 		}
 	}
 	if res.Unread == 0 || res.Newest == nil {
-		fmt.Printf("no new unread messages for %s (waited %d s)\n", node.EscapeDisplay(label), int(asked.Seconds()))
+		if _, err := fmt.Printf("no new unread messages for %s (waited %d s)\n", node.EscapeDisplay(label), int(asked.Seconds())); err != nil {
+			return err
+		}
 		return errWaitRanOut
 	}
 	newest, n := *res.Newest, res.Unread

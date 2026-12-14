@@ -741,3 +741,34 @@ func TestAThreadWaitWhoseFeatureProbeFindsTheDaemonGoneExitsTwo(t *testing.T) {
 		t.Fatalf("exit %d: %v", exitCode(err), err)
 	}
 }
+
+func TestAPeekThreadWaitWithAStalledStatusEndsAtTheRetryCapWithExitTwo(t *testing.T) {
+	shortTurns(t, time.Second, 20*time.Millisecond, 300*time.Millisecond)
+	start := time.Now()
+	_, _, err := readInboxRide(context.Background(), stalledStatus{}, localapi.InboxReq{Thread: "x"}, time.Hour, waitRide{Any: true})
+	if localapi.RefusalOf(err).Code != node.ErrorUnavailable || time.Since(start) > 5*time.Second {
+		t.Fatalf("after %s: %v", time.Since(start), err)
+	}
+}
+
+func TestARegistrationAttemptThatStallsIsRetriedWithinTheWait(t *testing.T) {
+	old := registerTry
+	registerTry = 300 * time.Millisecond
+	t.Cleanup(func() { registerTry = old })
+	var tries atomic.Int32
+	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, "/register") && tries.Add(1) == 1 {
+				<-r.Context().Done() // accepted and never answered
+				return
+			}
+			h.ServeHTTP(w, r)
+		})
+	})
+	registerBob(t, d)
+	d.mailBob(t, "alice", "after a stalled attempt")
+	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "30")
+	if err != nil || !strings.Contains(out, "after a stalled attempt") {
+		t.Fatalf("%q %v", out, err)
+	}
+}

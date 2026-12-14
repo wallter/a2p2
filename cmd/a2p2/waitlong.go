@@ -28,6 +28,7 @@ const inboxWaitMax = 7 * 24 * time.Hour
 var (
 	inboxTurn    = node.MaxWait    // one call's wait; tests shorten it
 	waitRetry    = 2 * time.Second // between tries while the daemon does not answer
+	registerTry  = 5 * time.Second // one registration attempt of a2p2 wait, within its deadline
 	waitRetryFor = 2 * time.Minute // a daemon away for longer ends the wait: an upgrade takes seconds
 )
 
@@ -87,11 +88,16 @@ func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wai
 		var body []byte
 		var page localapi.InboxResp
 		var err error
+		// Without Forever, an outage here ends at waitRetryFor, as later ones do.
+		probeEnd := end
+		if !ride.Forever {
+			probeEnd = minTime(end, time.Now().Add(waitRetryFor))
+		}
 		probe := func() error {
-			return requireInboxFilters(ctx, cl, minTime(end, time.Now().Add(waitMargin)))
+			return requireInboxFilters(ctx, cl, minTime(probeEnd, time.Now().Add(waitMargin)))
 		}
 		if ride.Any {
-			err = retryUntil(ctx, end, probe)
+			err = retryUntil(ctx, probeEnd, probe)
 			if err != nil && ctx.Err() == nil && unreachable(err) && !errors.As(err, new(*localapi.Error)) {
 				// Retries ran out: unavailable, so exit 2 (D117).
 				err = &localapi.Error{Msg: "the daemon could not be reached for the rest of the wait: " + err.Error(), Code: node.ErrorUnavailable, Retryable: true, Cause: err}
@@ -126,7 +132,7 @@ func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wai
 		// The feature is checked first, bounded by the wait's deadline, and
 		// the call's duration is worked out after it returns.
 		if recheck {
-			if err = requireQueryFeatures(ctx, cl, q, minTime(end, time.Now().Add(waitMargin))); err == nil {
+			if err = requireQueryFeatures(ctx, cl, q, minTime(limit, time.Now().Add(waitMargin))); err == nil {
 				recheck = false
 				// The outage lasts until the inbox call itself answers, not
 				// until a status probe does.

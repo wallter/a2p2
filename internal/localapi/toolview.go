@@ -30,9 +30,9 @@ const FeatureAgentStatus = "agent_status"
 // must check before it sends one.
 const FeatureInboxFilters = "inbox_filters"
 
-// FeatureWaitMark, in Status.Features: inbox_wait takes wait_mark and
-// answers newest (D118, a2p2 wait). A daemon without it ignores the field,
-// so a client must check before it sends one.
+// FeatureWaitMark, in Status.Features: the inbox_mark and inbox_mark_commit
+// calls exist (D118, a2p2 wait); inbox and inbox_wait refuse wait_mark. A
+// daemon without it answers 404, so a client must check before it calls.
 const FeatureWaitMark = "wait_mark"
 
 // ToolSeenLen is the length of a seen token (ToolInbox.Seen): every token
