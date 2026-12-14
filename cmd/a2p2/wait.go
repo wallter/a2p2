@@ -88,6 +88,10 @@ func waitCmd(c *cmd, args []string) error {
 	}
 	newest, n := *res.Newest, res.Unread
 	line := waitLine(newest.Text)
+	// Reported only once printed: the daemon moves its reported set on this
+	// commit, so an answer that never arrived, or a command that died first,
+	// leaves the mail to be reported again, never swallowed (D118).
+	defer commitMark(cl, me, res.Mark)
 	if *c.json {
 		out, err := json.Marshal(struct {
 			Unread int        `json:"unread"`
@@ -142,3 +146,22 @@ func waitLine(text string) string {
 	}
 	return node.EscapeDisplay(line)
 }
+
+// commitMark tells the daemon the report was printed; best effort, once more on
+// a transport error, within markCommitFor, and never an error of the command.
+func commitMark(cl *localapi.Client, me, mark string) {
+	if mark == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), markCommitFor)
+	defer cancel()
+	for range 2 {
+		if err := cl.Call(ctx, "inbox_mark_commit", localapi.MarkCommitReq{Agent: me, Mark: mark}, nil); err == nil || localapi.RefusalOf(err).Code != node.ErrorUnavailable {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// markCommitFor is how long a commit may take after the report is printed.
+const markCommitFor = 2 * time.Second

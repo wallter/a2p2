@@ -115,7 +115,6 @@ func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wai
 	var raw []byte
 	var res localapi.InboxResp
 	var last error
-	recovered := false // after an outage every call, the last included, leaves time for its answer
 	for time.Now().Before(limit) {
 		var body []byte
 		var page localapi.InboxResp
@@ -125,9 +124,8 @@ func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wai
 		if recheck {
 			if err = requireQueryFeatures(ctx, cl, q, minTime(end, time.Now().Add(waitMargin))); err == nil {
 				recheck = false
-				if last != nil { // the daemon answers again: the outage is over
-					last, recovered = nil, true
-				}
+				// The outage lasts until the inbox call itself answers, not
+				// until a status probe does.
 			}
 		}
 		if err == nil {
@@ -136,7 +134,7 @@ func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wai
 			switch {
 			case q.Level != "" && (wait > node.MaxWait || ride.Any):
 				turn = 0
-			case turn == left && (raw == nil || last != nil || recovered):
+			case turn == left && (raw == nil || last != nil):
 				// Leave time for one empty answer before the final call.
 				turn -= min(waitMargin, left/2)
 			case turn < time.Millisecond:
@@ -163,9 +161,6 @@ func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wai
 			break
 		}
 		if err == nil {
-			if last != nil {
-				recovered = true
-			}
 			raw, res, last = body, page, nil
 			if ended(q, res) {
 				break
@@ -195,6 +190,10 @@ func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wai
 	if last != nil {
 		if limit.Before(end) && !ride.Forever {
 			last = fmt.Errorf("the daemon has not answered for %s: %w", waitRetryFor, last)
+		}
+		if localapi.RefusalOf(last).Code == node.ErrorUnavailable && !errors.As(last, new(*localapi.Error)) {
+			// A daemon away for the rest of the wait: exit 2, not a failure.
+			last = &localapi.Error{Msg: last.Error(), Code: node.ErrorUnavailable, Retryable: true, Cause: last}
 		}
 		return nil, res, last
 	}

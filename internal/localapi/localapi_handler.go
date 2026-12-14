@@ -146,12 +146,15 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		o := node.InboxOpts{Limit: r.Limit, Wait: wait, MaxBytes: r.MaxBytes, Level: r.Level, Ceiling: r.Ceiling, After: r.After,
 			From: r.From, First: r.First, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: true}
 		v, err := s.Inbox(ctx, r.Agent, r.Room, o)
-		out := MarkResp{Unread: v.Unread}
+		out := MarkResp{Unread: v.Unread, Mark: v.Mark}
 		if v.Newest != nil {
 			n := entriesOf([]node.Entry{*v.Newest})
 			out.Newest = &n[0]
 		}
 		return out, err
+	})
+	handle(mux, "inbox_mark_commit", func(ctx context.Context, r MarkCommitReq) (Empty, error) {
+		return Empty{}, s.CommitMark(r.Agent, r.Mark)
 	})
 	handle(mux, "thread", func(ctx context.Context, r ThreadReq) (Entries, error) {
 		es, err := s.Thread(ctx, r.Agent, r.ID, r.After)

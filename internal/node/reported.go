@@ -3,21 +3,25 @@ package node
 // What `a2p2 wait` already reported (D118).
 //
 // Responsibility: let a re-armed wait ignore mail an earlier wait reported.
-// Interface: InboxOpts.Mark, InboxView.Newest.
-// Invariants: the set of reported messages (key and version) of each wait
-// key is kept in memory only, so a daemon restart forgets it (the first wait
-// afterwards may report old unread mail once). No signed timestamp is used,
-// so one member's clock cannot hide another room's mail. A wait checks the
-// set's generation and replaces the set in one locked step (advance): if
-// another wait moved it during the look, the look is made again, so one
-// message is reported by one wait. A wait marks nothing seen and keeps no
-// receipt; a refused request changes nothing.
-// The set is bounded and drops its oldest ids first, so a wait may report
-// already-reported mail once more (after a restart, after very many messages,
-// or after its key was evicted), but never misses mail.
-// Knobs: MaxReportedMarks (wait keys kept), MaxReportedKeys (messages kept per key).
+// Interface: InboxOpts.Mark, InboxView.Newest and Mark, Surface.CommitMark.
+// Invariants: two phases. A look (inbox_mark) advances nothing: it returns the
+// count, the newest message and a token that names, server-side, what it
+// would add; the CLI commits the token (CommitMark) after it has printed, so
+// a lost or late answer, or a CLI that died, reports the mail once more and
+// never swallows it. The reported set (key and version) of each wait key is
+// in memory only, so a daemon restart forgets it. No signed timestamp is
+// used, so one member's clock cannot hide another room's mail. The set is
+// bounded and drops its oldest ids first; when the matching mail passes the
+// bound, a fingerprint of all of it is committed too, and the wait stays
+// quiet while that set is unchanged. A wait marks nothing seen and keeps no
+// receipt.
+// Knobs: MaxReportedMarks (wait keys kept), MaxReportedKeys (messages kept
+// per key), MaxPendingMarks (looks awaiting their commit).
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -27,6 +31,8 @@ import (
 const (
 	// MaxReportedMarks is the most wait keys kept; the oldest advanced goes first.
 	MaxReportedMarks = 1024
+	// MaxPendingMarks is the most looks kept to be committed; the oldest goes first.
+	MaxPendingMarks = 256
 	// NewestLineRunes is the most characters of the newest message's text
 	// that InboxView.Newest carries (its first line).
 	NewestLineRunes = 64
@@ -36,20 +42,31 @@ const (
 // is dropped first. A variable so that a test can lower it.
 var MaxReportedKeys = 2048
 
-// reportedMarks maps a reportedKey to what that wait reported.
+// reportedMarks holds what each wait key reported and the looks awaiting a commit.
 type reportedMarks struct {
-	mu   sync.Mutex
-	m    map[string]reportedSet
-	tick uint64
+	mu      sync.Mutex
+	m       map[string]*reportedSet
+	pending map[string]pendingMark
+	tick    uint64
 }
 
-// reportedSet is immutable once stored; advance replaces it.
+// reportedSet is immutable once stored.
 type reportedSet struct {
 	keys  map[string]struct{}
 	order []string // oldest first
-	gen   uint64
+	fp    string   // fingerprint of the whole matching set when it passed the bound, else ""
 	at    uint64
 }
+
+// pendingMark is what a look would add, kept until its commit.
+type pendingMark struct {
+	label, key string
+	set        *reportedSet
+	at         uint64
+}
+
+// reportedKV is a message key and version, for membership without building ids.
+type reportedKV struct{ k, v string }
 
 // reportedKey names one wait: the label, the room and the resolved filters
 // as sets, so that equivalent filters share a set and a wait on one sender
@@ -68,69 +85,124 @@ func reportedKey(label, room string, f inboxFilter) string {
 
 func reportedID(e Entry) string { return e.Key + "\x00" + e.Version }
 
-// reportedSnapshot is the set of key as it is now and its generation (0: none).
-func (s *Surface) reportedSnapshot(key string) (uint64, map[string]struct{}) {
-	s.reported.mu.Lock()
-	defer s.reported.mu.Unlock()
-	cur := s.reported.m[key]
-	return cur.gen, cur.keys
+// fingerprint is a hash of the sorted ids of es.
+func fingerprint(es []Entry) string {
+	ids := make([]string, len(es))
+	for i, e := range es {
+		ids[i] = reportedID(e)
+	}
+	slices.Sort(ids)
+	h := sha256.New()
+	for _, id := range ids {
+		h.Write([]byte(id))
+		h.Write([]byte{1})
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
 
-// unreported is es without the messages in rep.
-func unreported(es []Entry, rep map[string]struct{}) []Entry {
-	if len(rep) == 0 {
-		return es
+// freshOf is the part of counted (every message the look counts) that key has
+// not reported: nothing while a bound-passing set is unchanged since its
+// fingerprint was committed.
+func (s *Surface) freshOf(key string, counted []Entry) (fresh []Entry, cur *reportedSet) {
+	s.reported.mu.Lock()
+	cur = s.reported.m[key]
+	s.reported.mu.Unlock()
+	if cur == nil {
+		return counted, nil
 	}
-	out := make([]Entry, 0, len(es))
-	for _, e := range es {
-		if _, ok := rep[reportedID(e)]; !ok {
-			out = append(out, e)
+	if cur.fp != "" && len(counted) > MaxReportedKeys && fingerprint(counted) == cur.fp {
+		return nil, cur
+	}
+	fresh = make([]Entry, 0, len(counted))
+	for _, e := range counted {
+		if _, ok := cur.keys[reportedID(e)]; !ok {
+			fresh = append(fresh, e)
 		}
 	}
-	return out
+	return fresh, cur
 }
 
-// advance makes the reported set of key what it held that is still unread
-// (all, every message the look counted) plus fresh (what it reports now), if
-// key is still at generation gen (complete: the look reached every stream,
-// so what it did not count is no longer unread; else nothing is forgotten);
-// false means another wait moved it and the look must be made again. The set
-// is bounded by MaxReportedKeys and drops its oldest ids first: a wait never
-// misses mail, and an id dropped while still unread may be reported once more.
-func (s *Surface) advance(key string, gen uint64, all, fresh []Entry, complete bool) bool {
-	s.reported.mu.Lock()
-	defer s.reported.mu.Unlock()
-	cur := s.reported.m[key]
-	if cur.gen != gen {
-		return false
-	}
-	var order []string
-	if complete {
-		still := make(map[string]struct{}, len(all))
-		for _, e := range all {
-			still[reportedID(e)] = struct{}{}
-		}
-		for _, k := range cur.order {
-			if _, ok := still[k]; ok {
-				order = append(order, k)
+// prepare keeps what a look reporting fresh would add to key's set (cur, may
+// be nil) and returns the token that commits it. complete: the look reached
+// every stream, so what it did not count is no longer unread; else nothing
+// already reported is forgotten. Only the bounded newest suffix is turned
+// into ids, in a slice of its own.
+func (s *Surface) prepare(label, key string, cur *reportedSet, counted, fresh []Entry, complete bool) string {
+	fresh = fresh[max(0, len(fresh)-MaxReportedKeys):]
+	keep := MaxReportedKeys - len(fresh)
+	var kept []string
+	if cur != nil && keep > 0 {
+		var still map[reportedKV]struct{}
+		if complete {
+			still = make(map[reportedKV]struct{}, len(counted))
+			for _, e := range counted {
+				still[reportedKV{e.Key, e.Version}] = struct{}{}
 			}
 		}
-	} else {
-		order = slices.Clone(cur.order)
+		for _, id := range cur.order {
+			k, v, _ := strings.Cut(id, "\x00")
+			if _, ok := still[reportedKV{k, v}]; !complete || ok {
+				kept = append(kept, id)
+			}
+		}
+		kept = kept[max(0, len(kept)-keep):]
 	}
+	order := make([]string, 0, len(kept)+len(fresh))
+	order = append(order, kept...)
 	for _, e := range fresh {
 		order = append(order, reportedID(e))
 	}
-	order = order[max(0, len(order)-MaxReportedKeys):]
 	keys := make(map[string]struct{}, len(order))
-	for _, k := range order {
-		keys[k] = struct{}{}
+	for _, id := range order {
+		keys[id] = struct{}{}
 	}
-	if s.reported.m == nil {
-		s.reported.m = map[string]reportedSet{}
+	set := &reportedSet{keys: keys, order: order}
+	if len(counted) > MaxReportedKeys {
+		set.fp = fingerprint(counted)
+	}
+	var raw [8]byte
+	rand.Read(raw[:])
+	token := hex.EncodeToString(raw[:])
+	s.reported.mu.Lock()
+	defer s.reported.mu.Unlock()
+	if s.reported.pending == nil {
+		s.reported.pending = map[string]pendingMark{}
 	}
 	s.reported.tick++
-	s.reported.m[key] = reportedSet{keys, order, s.reported.tick, s.reported.tick} // a fresh generation from the cache-wide counter, even for a mark recreated after eviction
+	set.at = s.reported.tick
+	s.reported.pending[token] = pendingMark{label, key, set, s.reported.tick}
+	if len(s.reported.pending) > MaxPendingMarks {
+		oldest, at := "", uint64(0)
+		for t, p := range s.reported.pending {
+			if oldest == "" || p.at < at {
+				oldest, at = t, p.at
+			}
+		}
+		delete(s.reported.pending, oldest)
+	}
+	return token
+}
+
+// CommitMark makes what the look named by token would add the reported set of
+// its wait key, if agent is the one that looked. It is best effort: an
+// unknown or evicted token changes nothing, and that mail is reported once
+// more.
+func (s *Surface) CommitMark(agent, token string) error {
+	label, err := s.label(agent)
+	if err != nil {
+		return err
+	}
+	s.reported.mu.Lock()
+	defer s.reported.mu.Unlock()
+	p, ok := s.reported.pending[token]
+	if !ok || p.label != label {
+		return nil
+	}
+	delete(s.reported.pending, token)
+	if s.reported.m == nil {
+		s.reported.m = map[string]*reportedSet{}
+	}
+	s.reported.m[p.key] = p.set
 	if len(s.reported.m) > MaxReportedMarks {
 		oldest, at := "", uint64(0)
 		for k, v := range s.reported.m {
@@ -140,7 +212,7 @@ func (s *Surface) advance(key string, gen uint64, all, fresh []Entry, complete b
 		}
 		delete(s.reported.m, oldest)
 	}
-	return true
+	return nil
 }
 
 // newestOf is the newest of es (oldest first) cut to what a report shows: the first line of its text.

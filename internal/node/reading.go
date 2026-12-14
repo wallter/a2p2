@@ -191,6 +191,8 @@ type InboxView struct {
 	Newest *Entry
 	// Unread (InboxOpts.Mark): how many messages the wait reports.
 	Unread int
+	// Mark (InboxOpts.Mark): the token that commits this report (Surface.CommitMark).
+	Mark string
 	// levels is the agent's reading level in each room the look read
 	// (what wakes a waiting Inbox: touchWrite).
 	levels map[string]string

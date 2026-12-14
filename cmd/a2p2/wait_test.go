@@ -610,7 +610,7 @@ func TestInboxMarkAnswersExactlyUnreadAndNewest(t *testing.T) {
 	q := localapi.InboxReq{Agent: bob.ID, WaitMark: true}
 	raw, err := d.cl.CallRaw(t.Context(), q.InboxRoute(), q, nil)
 	var fields map[string]json.RawMessage
-	if err != nil || json.Unmarshal(raw, &fields) != nil || len(fields) != 2 || fields["unread"] == nil || fields["newest"] == nil || !strings.Contains(string(fields["newest"]), last) {
+	if err != nil || json.Unmarshal(raw, &fields) != nil || len(fields) != 3 || fields["mark"] == nil || fields["unread"] == nil || fields["newest"] == nil || !strings.Contains(string(fields["newest"]), last) {
 		t.Fatalf("%s %v", raw, err)
 	}
 }
@@ -649,5 +649,57 @@ func TestARegistrationAnswerCutShortIsRetriedAndTheMailReported(t *testing.T) {
 	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "30")
 	if err != nil || !strings.Contains(out, "after a cut registration") || tries.Load() < 2 {
 		t.Fatalf("%q %v (%d registrations)", out, err, tries.Load())
+	}
+}
+
+func TestAReportWhoseCommitIsLostIsReportedAgainByTheNextWait(t *testing.T) {
+	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, "/inbox_mark_commit") {
+				panic(http.ErrAbortHandler) // the commit never arrives
+			}
+			h.ServeHTTP(w, r)
+		})
+	})
+	registerBob(t, d)
+	d.mailBob(t, "alice", "reported twice")
+	for i := 0; i < 2; i++ {
+		out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5")
+		if err != nil || !strings.Contains(out, "reported twice") {
+			t.Fatalf("wait %d: %q %v", i, out, err)
+		}
+	}
+}
+
+func TestAStatusThatAnswersWhileInboxWaitStaysDownEndsAPeekWaitAtItsRetryCap(t *testing.T) {
+	shortTurns(t, time.Second, 20*time.Millisecond, 400*time.Millisecond)
+	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, "/inbox_wait") {
+				panic(http.ErrAbortHandler)
+			}
+			h.ServeHTTP(w, r)
+		})
+	})
+	registerBob(t, d)
+	start := time.Now()
+	_, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--from", "alice", "--wait", "3600")
+	if exitCode(err) != 2 || time.Since(start) > 10*time.Second {
+		t.Fatalf("exit %d after %s: %v", exitCode(err), time.Since(start), err)
+	}
+}
+
+func TestARestartWithAFreshSurfaceWhileTheCommandIsBlockedStillReportsTheMail(t *testing.T) {
+	shortTurns(t, time.Second, 20*time.Millisecond, time.Minute)
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	r := d.runBackground(t, "wait", "--as", "bob", "--wait", "30")
+	d.untilListening(t, "bob")
+	d.restartDaemon(t)
+	d.untilListening(t, "bob")
+	d.mailBob(t, "alice", "after the rebuild")
+	r.finished(t)
+	if r.err != nil || !strings.Contains(r.out, "after the rebuild") {
+		t.Fatalf("%q %v", r.out, r.err)
 	}
 }

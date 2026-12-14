@@ -225,11 +225,6 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		} else {
 			x = s.m.wakes.waitInbox(label, room)
 		}
-		var gen uint64 // the reported set this look used (D118)
-		var rep map[string]struct{}
-		if mk != "" {
-			gen, rep = s.reportedSnapshot(mk)
-		}
 		v, err := s.inbox(ctx, label, room, "")
 		v.LevelsSet = set
 		var skip map[string]bool
@@ -244,7 +239,10 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		}
 		v.Entries = f.narrow(v.Entries, skip)
 		counted := v.Entries
-		v.Entries = unreported(counted, rep)
+		var cur *reportedSet
+		if mk != "" {
+			v.Entries, cur = s.freshOf(mk, counted) // D118
+		}
 		if err == nil && watch != nil {
 			// Other mail ends a thread wait only when it arrived after
 			// the wait began; what was waiting stays counted, not waited on.
@@ -265,16 +263,14 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		if err != nil || ends || v.ThreadNew || wait == 0 {
 			s.m.wakes.doneInbox(x)
 			if err == nil && mk != "" {
-				// a2p2 wait (D118): the count and the newest message only, no
-				// entries, no page, no budget. The reported set moves once
-				// they are made; a wait that lost the race to another looks again.
+				// a2p2 wait (D118): the count, the newest message and the token
+				// that commits them, no entries, no page, no budget. Nothing is
+				// advanced here: the CLI commits after it has printed.
 				if fresh := v.Entries; len(fresh) > 0 {
 					n := []Entry{newestOf(fresh)}
 					if err = s.markShortShared(ctx, n); err == nil {
-						if !s.advance(mk, gen, counted, fresh, len(v.Waiting) == 0) {
-							continue
-						}
 						v.Newest, v.Unread = &n[0], len(fresh)
+						v.Mark = s.prepare(label, mk, cur, counted, fresh, len(v.Waiting) == 0)
 					}
 				}
 				v.Entries = nil

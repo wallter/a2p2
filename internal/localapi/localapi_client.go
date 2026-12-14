@@ -62,9 +62,13 @@ type Error struct {
 	Retryable bool
 	// Unknown: the daemon has no such call; it is older than this program.
 	Unknown bool
+	// Cause, when set, is the error this one stands for (errors.Is sees it).
+	Cause error
 }
 
 func (e *Error) Error() string { return e.Msg }
+
+func (e *Error) Unwrap() error { return e.Cause }
 
 // Refusal is how a client reports a failed call: the sentence, its code and
 // whether retrying can help. An error that is not an *Error means the

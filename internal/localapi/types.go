@@ -281,6 +281,7 @@ type (
 		ThreadEntries []Entry     `json:"thread_entries,omitempty"`
 		Newest        *Entry      `json:"newest,omitempty"` // with WaitMark: the newest message reported (text cut to a line)
 		Unread        int         `json:"unread,omitempty"` // with WaitMark: how many messages it reports; no entries
+		Mark          string      `json:"mark,omitempty"`   // with WaitMark: commits the report
 		Levels        []RoomLevel `json:"levels,omitempty"`
 		// Earlier: with no entries, a label registered a few minutes ago
 		// and the room holding earlier messages: how many (at most
@@ -306,7 +307,13 @@ type (
 	// newest message reported (its text cut to a line); no entries, no streams.
 	MarkResp struct {
 		Unread int    `json:"unread"`
-		Newest *Entry `json:"newest"` // null when nothing is reported
+		Newest *Entry `json:"newest"`         // null when nothing is reported
+		Mark   string `json:"mark,omitempty"` // commits the report: inbox_mark_commit
+	}
+	// MarkCommitReq commits the report a marked wait printed (D118).
+	MarkCommitReq struct {
+		Agent string `json:"agent"`
+		Mark  string `json:"mark"`
 	}
 	// ThreadReq: after, a message id in the thread, returns only what
 	// follows it.
