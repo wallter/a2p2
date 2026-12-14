@@ -637,6 +637,48 @@ async function markdownScenario(out) {
         clickRoom(inPage("S.st.local"));
         await idle("the local room");
         checkRoomIcon(inPage("S.st.local"));
+        if (!sel.options.some(o => o.value === inPage('"alice@" + S.st.node'))) errors.push("local agent absent before writing");
+        inPage("S.st.id_shared = true; renderHead()");
+        if (!sel.options.some(o => o.textContent === inPage('"alice@" + S.st.node'))) errors.push("ambiguous local recipient");
+        inPage("S.st.id_shared = false; renderHead()");
+        // A partial status is still useful. Previews are discarded when
+        // disabled, including an answer arriving after the dialog closes.
+        const consoleError = await inPage(`(async () => {
+          const original = api;
+          const report = {agent:"alice", state:"waiting", state_at:Date.now(),
+            context:{used:0,limit:100}, usage:{scope:"session",input:null,output:null,cost_usd:0},
+            last:{text:"preview sample",at:Date.now()}};
+          try {
+            updateActivity([report], false);
+            renderSide();
+            const list = $("agent-list");
+            if (!list.textContent.includes("Context 0%") || !list.textContent.includes("$0.00") ||
+                list.textContent.includes("preview sample") || $("agent-count").textContent !== "1 waiting") return "partial status";
+            openDetails("agents-tab");
+            $("previews").checked = true;
+            updateActivity([report], true);
+            renderDirectory();
+            if (!list.textContent.includes("preview sample")) return "preview missing";
+            let finish;
+            api = (path, ...args) => path === "/api/state?previews=1"
+              ? new Promise(resolve => { finish = () => resolve({status:S.st, agent_status:[report]}); })
+              : original(path, ...args);
+            const pending = refresh(true);
+            $("info").close();
+            $("info").dispatch("close");
+            if ($("previews").checked || list.textContent.includes("preview sample")) return "preview retained";
+            finish();
+            await pending;
+            if (activity.get("alice")?.last || list.textContent.includes("preview sample")) return "late preview";
+            updateActivity([], false);
+            renderSide();
+            if (list.textContent.includes("Context 0%")) return "status not replaced";
+          } finally {
+            $("info").close();
+            api = original;
+          }
+        })()`);
+        if (consoleError) errors.push(consoleError);
         clickRoom(roomId);
         await idle("returning to the shared room");
         checkRoomIcon(roomId);

@@ -92,7 +92,17 @@ originally shown. The sidebar lists up to eight local agents by the later of
 registration and activity. Only the local room ID gets the machine icon,
 even if another room has the same name. Local agent emblems follow label
 prefixes and do not identify a harness. Remote authors get generic sprites.
-Details contains the full list and file settings.
+Details contains the full list and file settings. Registered agents can
+be addressed in the local room before they write there. As with any
+address, others in the room can read the message.
+
+When the state snapshot supplies local agent reports, the page puts
+waiting agents first, then working ones, then the rest by recency.
+Reports replace the previous set. Context use is separate from session
+totals. Missing values do not count as zero. The page requests last
+messages only while the person opts in on the Agents panel. Leaving
+that panel clears previews and discards any still on the way.
+
 Find searches authors and bodies of loaded messages only, without filtering
 history or changing receipts. On narrow screens the room list replaces the
 stream, and ordinary messages wait for the stream to be visible before the

@@ -228,7 +228,7 @@ function ago(t) {
 const skipped = Symbol("view changed");
 async function api(path, body, stillCurrent) {
   if (signedOut) throw new Error(signedOut);
-  const isState = path === "/api/state";
+  const isState = path === "/api/state" || path === "/api/state?previews=1";
   if (!isState) await checkRun(body !== undefined);
   if (stillCurrent && !stillCurrent()) return skipped;
   const opt = { headers: { Authorization: "Bearer " + token } };
@@ -282,6 +282,8 @@ function fromRun(r) {
 // forgets its session, so a reload does not send it again.
 function showAuthFail(why) {
   signedOut = "signed out";
+  clearPreviews();
+  if ($("info").open) $("info").close();
   token = "";
   try { sessionStorage.removeItem("a2p2.session"); sessionStorage.removeItem("a2p2.run"); } catch (e) { /* storage blocked */ }
   if (why) $("authwhy").textContent = why;
@@ -376,9 +378,9 @@ function renderSide() {
 function renderDetails() {
   const box = $("members");
   // Keep focus and text selection in the details dialog between polls.
-  const {name, node, listen: addresses, network, reach, files, peers, agents, levels} = S.st;
-  const detailsSig = JSON.stringify([room(), name, node, addresses, network, reach, files, peers, agents,
-    levels, rooms().map(r => [r.id, r.label]), Math.floor(Date.now() / 60000)]);
+  const {name, node, listen: addresses, network, reach, files, peers} = S.st;
+  const detailsSig = JSON.stringify([room(), name, node, addresses, network, reach, files, peers,
+    rooms().map(r => [r.id, r.label]), Math.floor(Date.now() / 60000)]);
   if (S.sigs.details === detailsSig) return;
   S.sigs.details = detailsSig;
   const limits = box.querySelector("details");
@@ -427,6 +429,11 @@ function renderDetails() {
     machines.append(el("div", "", p.name ? escapeDisplay(p.name) : fp(p.node), p.name ? " " : null, p.name ? el("span", "muted", fp(p.node)) : null),
       el("div", "sub", p.last_heard ? "heard " + ago(p.last_heard) : "not heard from yet"));
   }
+}
+function renderAgents(agents) {
+  const {levels} = S.st;
+  $("preview-setting").hidden = !activity.size;
+  if (!activity.size && $("previews").checked) clearPreviews();
   // Build the lookup once, even for machines with many past workers.
   const labels = new Map(rooms().map(r => [r.id, r.label]));
   const byAgent = new Map();
@@ -435,17 +442,35 @@ function renderDetails() {
     byAgent.get(l.agent).push(escapeDisplay(labels.get(l.room) || l.room) + ": " + l.level);
   }
   const list = $("agent-list");
-  list.replaceChildren();
-  for (const a of (agents || []).slice().sort((a, b) => recent(b) - recent(a))) {
+  const old = new Map(Array.from(list.children, row => [row.dataset.id, row]));
+  let index = 0;
+  for (const a of agents) {
     const person = a.label === "human";
     const words = byAgent.get(a.id) || [];
     const name = escapeDisplay(a.label || a.id);
+    const status = !person && activity.get(a.label);
+    const prior = old.get(a.id);
+    old.delete(a.id);
+    const age = ago(recent(a));
+    // A busy agent should not interrupt selection in another agent's text.
+    const sig = JSON.stringify([name, age, a.harness, words, status && {...status, last: status.last?.at}]);
+    const preview = status?.last?.text ? escapeText(status.last.text) : "";
+    if (prior && prior.agentSignature === sig && (prior.querySelector(".preview-text")?.textContent || "") === preview) {
+      if (list.children[index] !== prior) list.insertBefore(prior, list.children[index]);
+      index++;
+      continue;
+    }
     const row = el("div", "agent", avatar(a.id, person ? "self" : "local"),
-      el("div", "", el("strong", "", name), " ", el("span", "sub", escapeDisplay(a.harness) + " · " + ago(recent(a))),
+      el("div", "", el("strong", "", name), " ", el("span", "sub", escapeDisplay(a.harness) + " · " + age),
         person ? null : el("div", "sub", "level " + (words.length ? words.join(", ") + "; other rooms: all" : "all in every room"))));
+    row.agentSignature = sig;
+    row.dataset.id = a.id;
+    if (status) row.children[1].append(agentMetrics(status));
     row.dataset.label = name.toLowerCase();
-    list.append(row);
+    if (prior) prior.remove();
+    list.insertBefore(row, list.children[index++] || null);
   }
+  for (const row of old.values()) row.remove();
   filterAgents();
 }
 
@@ -1175,6 +1200,14 @@ function renderHead() {
     const address = m.from.split("@")[0] + "@" + m.from_node;
     senders.set(address, m.from);
   }
+  // Registered local agents are addressable even before they write here.
+  if (r && r.id === S.st.local) {
+    for (const a of S.st.agents || []) {
+      if (!a.label || a.label === "human") continue;
+      const address = a.label + "@" + S.st.node;
+      senders.set(address, S.st.id_shared ? address : a.id);
+    }
+  }
   if (S.toChosen && !senders.has(S.toChosen)) {
     const [agent, node] = S.toChosen.split("@");
     const member = (r?.members || []).find(m => m.node === node);
@@ -1336,9 +1369,14 @@ async function dismissPermission(p, card) {
 async function refresh(force) {
   if (busy) { if (force) again = true; return; }
   busy = true;
+  let gotState = false;
   try {
     const request = ++stateRequest;
-    const d = await api("/api/state");
+    const generation = previewGeneration;
+    const previews = wantsPreviews();
+    const d = await api(previews ? "/api/state?previews=1" : "/api/state");
+    gotState = true;
+    updateActivity(d.agent_status, previews && generation === previewGeneration && wantsPreviews());
     S.st = d.status; S.unread = d.unread || []; S.waiting = d.waiting || 0; S.alerts = d.alerts || []; S.requests = d.requests || [];
     S.questions = d.questions || []; S.replies = d.replies || []; S.sent = d.sent || [];
     // Both have their own sections: neither is counted in a badge nor
@@ -1399,6 +1437,8 @@ async function refresh(force) {
     $("machine-state").textContent = "Connected";
   } catch (e) {
     if (e.message !== "unauthorized" && !signedOut) {
+      if (!gotState) updateActivity([], false);
+      if (S.st) renderDirectory();
       $("machine-state").textContent = "Reconnecting";
       const status = $("connection");
       const message = "Could not load the page data. Retrying. " + e.message;
