@@ -13,7 +13,7 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// What peers lists at most: local agents seen within node.AgentRecentFor,
+// What peers lists at most: local agents seen or active within node.AgentRecentFor,
 // newest first, and the machines and writers of each room.
 const (
 	maxLocalAgents = 25

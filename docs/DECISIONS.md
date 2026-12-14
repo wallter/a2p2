@@ -1270,9 +1270,12 @@ alive, and `peers` listed 25. D77 has since added when each was last
 active; the finished ones still fill the list.
 
 - **The rule.** `peers` and the text of `status` list this machine's
-  agents registered within `node.AgentRecentFor`, 7 days, newest first
-  (`peers` at most 25, as before), and count the rest. A harness registers
-  its label at each start, and the CLI at each use.
+  agents whose later of last seen and last active is within
+  `node.AgentRecentFor`, 7 days, newest first by that time (`peers` at
+  most 25, as before), and count the rest. A harness registers its label
+  at each start, and the CLI at each use; an MCP session that registered
+  long ago and works today is active, so last active counts too. Last seen
+  stands alone for old rows and throttled activity.
   `status --json` and the local API still give every agent.
 - **What is not changed.** A label left out can still be addressed and
   reads its messages. `agents_seen_writing` is not filtered by age: for

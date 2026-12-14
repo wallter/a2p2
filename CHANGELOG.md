@@ -10,6 +10,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **`peers` and `status` judge an agent by the later of last seen and last
+  active** (D96), so a session that registered a week ago and works today
+  is listed, not left out as finished.
+
 - **An invite makes a member** unless it says `--admin` (D113). Before,
   the second and third machines became admins, and a room of two admins
   could never remove either. `invite --admin` and `room admin` say that
