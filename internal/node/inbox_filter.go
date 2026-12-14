@@ -47,7 +47,9 @@ type inboxFilter struct {
 type fromSel struct{ label, node string }
 
 // active: some filter is given, so only messages count and are listed.
-func (f inboxFilter) active() bool { return f.only || f.after != nil || len(f.from) > 0 || len(f.first) > 0 }
+func (f inboxFilter) active() bool {
+	return f.only || f.after != nil || len(f.from) > 0 || len(f.first) > 0
+}
 
 // checkFilters refuses filters out of bounds, and a level set with a thread watch.
 func (o InboxOpts) checkFilters() error {
