@@ -267,6 +267,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		}
 		return out, err
 	})
+	handleAgentStatus(mux, s)
 	handle(mux, "status", func(ctx context.Context, r StatusReq) (Status, error) {
 		st, err := s.Status(ctx)
 		out := StatusOf(st, s.Addrs(), info)

@@ -65,6 +65,9 @@ func CheckUIAddr(addr string) error {
 
 // run is one run of the machine inside the daemon process.
 type run struct {
+	// board is what the local agents are doing (D116): one per process, so a
+	// networking change, which serves again, keeps it.
+	board         *node.AgentBoard
 	home, version string
 	cfg           Config
 	id            *peer.Identity

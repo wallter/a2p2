@@ -38,7 +38,7 @@ func TestSendClientRefThroughTheLocalAPI(t *testing.T) {
 	if !errors.As(err, &ae) || ae.Code != node.ErrorInvalid {
 		t.Fatalf("files with a key: %v", err)
 	}
-	if st := call[Status](t, a.c, "status", Empty{}); !slices.Contains(st.Features, FeatureSendClientRef) {
+	if st := call[Status](t, a.c, "status", Empty{}); !slices.Contains(st.Features, FeatureSendClientRef) || !slices.Contains(st.Features, FeatureAgentStatus) {
 		t.Fatalf("features %v", st.Features)
 	}
 }

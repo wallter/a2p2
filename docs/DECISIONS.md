@@ -129,6 +129,7 @@ archive.
 | D113 | An invite makes a member; a lost admin is left behind with a new room | 2026-12-13 | current | [here](#d113) |
 | D114 | The inspectable link, the peer-dial proxy and the relay labels removed | 2026-12-13 | current | [here](#d114) |
 | D115 | `whoami` takes an optional `name` for unpinned sessions, and tool definitions are tightened | 2026-12-13 | current | [here](#d115) |
+| D116 | The daemon keeps what each local agent is doing, in memory only | 2026-12-13 | current | [here](#d116) |
 
 Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
 
@@ -2102,3 +2103,59 @@ session; `A2P2_NAME` / `--name` remains the way to pin a label for hooks too
 
 **Revisit if** harnesses pass a per-session name or workspace label directly to
 stdio MCP servers.
+
+<a id="d116"></a>
+## D116. The daemon keeps what each local agent is doing, in memory only (2026-12-13)
+
+**Problem.** The person runs several agents on one machine and wants one
+page that shows every one of them: working, waiting for them, idle or
+gone, what it is doing, its model and how full its context is. Nothing
+the daemon holds says that: an agent's last call is not its state.
+
+**Decision.** The harness hooks report each agent's state to the daemon,
+which keeps one entry per registered agent label of this machine, in
+memory only (`node.Surface`, `agentstatus.go`). It is never replicated,
+never written to the database, never logged (no report text reaches
+a log line), and is lost when the daemon restarts, which is fine: the
+next hook reports again. No table, no wire change.
+
+- **Who.** Only a label registered on this machine reports; a report for
+  another label, or for the person, is dropped without an error, since a
+  hook must never fail its harness. A report never registers an agent.
+- **Rules.** A field absent from a report keeps its value, never zero.
+  A new session id resets doing, context, usage and last. Leaving
+  "working" clears doing. Only a state report moves `state_at`; a
+  metric-only report moves `seen_at` and the metric's own `at`. A
+  "working" agent with no state report for `status_stale` is served as
+  "unknown", `state_at` kept. An "ended" entry is dropped after 24 hours.
+  Doing is capped at 120 characters and last at 2,000, escaped for display.
+- **Local API** (every call is a POST under `/v2/`, as the others, not the
+  `GET /v1/status` the first sketch named): `agent_status` takes one
+  report; `agent_status/list` lists the entries, with `last` only when
+  the request says `previews`. The page's `/api/state` gains an
+  `agent_status` array, a full replacement each poll, with `last` only
+  for `?previews=1`.
+- **Config key `status_stale`** in config.json: a duration such as
+  `"10m"`, default 10 minutes, refused if it is not positive.
+
+- **Limits.** At most 256 entries (the one seen longest ago goes first),
+  a session id kept as a 16-byte digest, the last eight replaced sessions
+  remembered per agent so a late report from one is dropped, and an
+  "ended" entry gone a day after it was last heard from. The board is the
+  daemon's, not the Surface's, so a networking change keeps it. Programs
+  find the calls by `agent_status` in `status.features`.
+
+**Rejected.** Storing it: it is a fact about the last minutes, and a
+restart that forgets it costs one hook. Replicating it: other machines'
+agents are not this person's page, and a status carries what an agent is
+touching. Reading it from transcripts: harness specific, and it reads
+files a2p2 has no business reading.
+
+**Cost.** A harness that does not report shows "unknown"; a killed
+harness that never said "ended" shows "working" until `status_stale`.
+`last` holds an agent's words in daemon memory, served only to a caller
+that asks for previews.
+
+**Revisit if** the status must survive a restart or show other
+machines' agents; either needs its own decision about what leaves the
+machine.

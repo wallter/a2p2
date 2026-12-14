@@ -20,6 +20,10 @@ import (
 // repeat answers the first send with already (D90).
 const FeatureSendClientRef = "send_client_ref"
 
+// FeatureAgentStatus, in Status.Features: the agent_status and
+// agent_status/list calls exist (D116).
+const FeatureAgentStatus = "agent_status"
+
 // ToolSeenLen is the length of a seen token (ToolInbox.Seen): every token
 // has it, so a page measured with a placeholder fits with the real one.
 const ToolSeenLen = 10

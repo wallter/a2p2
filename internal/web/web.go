@@ -265,6 +265,9 @@ func (sv *server) state(r *http.Request) (any, error) {
 		}
 	}
 	out["questions"], out["replies"] = asked, replies
+	// agent_status is what each local agent is doing (D116), a full
+	// replacement each time; an agent's last message only for ?previews=1.
+	out["agent_status"] = sv.s.AgentStatuses(r.URL.Query().Get("previews") == "1")
 	if out["sent"], err = sv.sentAlone(ctx); err != nil {
 		return nil, err
 	}

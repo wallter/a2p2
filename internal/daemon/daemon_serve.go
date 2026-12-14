@@ -118,7 +118,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	}
 	surf, err := node.OpenSurface(parent, m, rooms, node.SurfaceOpts{Name: r.cfg.Name, Joiner: joiner, Book: book,
 		Addrs: func() []string { return addrs }, Network: netw, NetworkFault: r.getFault, NotMember: x.NotMemberSince,
-		Probe: prober, Reach: reach, NotAdvertised: dropped,
+		Probe: prober, Reach: reach, NotAdvertised: dropped, AgentStatus: r.board,
 		OnNetwork: func(node.Network) {
 			select {
 			case r.restart <- struct{}{}:

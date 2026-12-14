@@ -18,6 +18,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/peer"
 	"github.com/wallter/a2p2/internal/store"
 	"github.com/wallter/a2p2/internal/web"
@@ -151,6 +152,8 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 	// call and status say it too. The sessions last the process, never
 	// stored; a link carries a one-time code (web.Sessions).
 	sessions := web.NewSessions()
+	stale, _ := cfg.StatusStaleAfter() // checked when the config was loaded
+	board := node.NewAgentBoard(stale)
 	uses := &localapi.PersonUses{} // --person away from a terminal, counted for status
 	uiListen := func(addr string) (net.Listener, error) { return net.Listen("tcp", addr) }
 	if o.UIListen != nil {
@@ -185,7 +188,7 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 	}
 	for {
 		restart := make(chan struct{}, 1)
-		r := &run{home: home, version: version, cfg: cfg, id: id, st: st, o: o, cur: &cur, sessions: sessions, uses: uses,
+		r := &run{board: board, home: home, version: version, cfg: cfg, id: id, st: st, o: o, cur: &cur, sessions: sessions, uses: uses,
 			uiLink: uiLink, uiAddr: uiShown, uiFault: uiFault, stop: stop, restart: restart, between: between}
 		again, err := r.serve(ctx, ready)
 		if ctx.Err() != nil && errors.Is(err, context.Canceled) {

@@ -68,6 +68,14 @@ type SurfaceOpts struct {
 	Resolve Resolver
 	// NotAdvertised is the configured addresses left out, each with why.
 	NotAdvertised []string
+	// AgentStatus is the board of what the local agents are doing (D116);
+	// the daemon makes one per process so that a networking change, which
+	// opens a new Surface, keeps it. Nil: a new one with StatusStale.
+	AgentStatus *AgentBoard
+	// StatusStale is how long a working agent may go without a state
+	// report before it is served as unknown; zero: DefaultStatusStale.
+	// Used only when AgentStatus is nil.
+	StatusStale time.Duration
 }
 
 // MaybeRemovedAfter is how long every other member of a room must have
@@ -96,6 +104,8 @@ type Surface struct {
 	reach   *Reacher
 	resolve Resolver
 	notAdv  []string
+	// board is what each local agent is doing, in memory only (D116).
+	board *AgentBoard
 	// waiting, if set (tests), is called each time Inbox starts to wait:
 	// a readiness barrier.
 	waiting func()
@@ -117,7 +127,11 @@ type Surface struct {
 func OpenSurface(ctx context.Context, m *Machine, r *Rooms, o SurfaceOpts) (*Surface, error) {
 	s := &Surface{m: m, r: r, j: o.Joiner, book: o.Book, name: o.Name, addrs: o.Addrs, local: localRoomID(m.ID),
 		net: o.Network, fault: o.NetworkFault, onNet: o.OnNetwork, notMb: o.NotMember,
-		probe: o.Probe, reach: o.Reach, resolve: o.Resolve, notAdv: o.NotAdvertised}
+		probe: o.Probe, reach: o.Reach, resolve: o.Resolve, notAdv: o.NotAdvertised,
+		board: o.AgentStatus}
+	if s.board == nil {
+		s.board = NewAgentBoard(o.StatusStale)
+	}
 	if s.fault == nil {
 		s.fault = func() string { return "" }
 	}

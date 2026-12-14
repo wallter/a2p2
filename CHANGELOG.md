@@ -8,6 +8,14 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+
+- **Agent status for the local page (D116).** The daemon keeps, in memory
+  only, what each agent on this machine is doing, from reports the hooks
+  make (`agent_status`, `agent_status/list`), and the page's snapshot
+  carries it as `agent_status`. A working agent with no report for
+  `status_stale` (config.json, default `10m`) shows as unknown.
+
 ### Changed
 
 - **The local page** keeps drafts and recipients separate by room until

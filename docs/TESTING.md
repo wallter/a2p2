@@ -1117,3 +1117,22 @@ containers through kills, pauses and network splits (see
 | A name without its machine: one agent here or on another machine, two, none | Reaches the one and says whom; with two or none nothing is sent | `TestANameWithoutItsMachineReachesTheOneAgentThatHasIt`, `TestSendToANameWithoutItsMachine` |
 | A holder sends a few bytes and then holds the connection | The download is cut and that holder's answer is `slow`, not `failed` | `TestADownloadCutForBeingSlowIsCountedSlow` |
 | A send with files expires without an answer | Its text is taken out of the stored request at once, as when a person declines it | `TestAnExpiredSendLeavesNoCopyOfItsText` |
+| A hook reports for a label that is not registered here, or for the person | Dropped with no error; nothing is kept | `TestAgentStatusReportForAnUnknownLabelIsDroppedWithoutError` |
+| A report carries a state that is not one of the five | Refused as a user error | `TestAgentStatusRefusesABadState` |
+| A report leaves out fields the entry has | The kept values stay; a metric never reported is null, not 0 | `TestAgentStatusAbsentFieldsKeepTheirValues`, `TestAgentStatusAMetricIsNullUntilReportedNotZero` |
+| A new session id for the same label | Doing, context, usage and last reset | `TestAgentStatusANewSessionResetsDoingContextUsageAndLast` |
+| An agent leaves working, or only a metric is reported | Doing is cleared; only a state report moves state_at | `TestAgentStatusLeavingWorkingClearsDoing`, `TestAgentStatusOnlyAStateReportMovesStateAt` |
+| A working agent makes no state report for status_stale | Served as unknown with state_at kept; a metric report does not keep it alive; other states never go stale | `TestAgentStatusAWorkingAgentWithNoStateReportIsServedUnknown`, `TestAgentStatusOnlyWorkingGoesStale`, `TestAgentStatusTheStaleTimeIsConfigurable` |
+| An ended agent is not heard from for a day | Its entry is dropped | `TestAgentStatusAnEndedEntryIsDroppedAfterADay` |
+| A long or hostile doing or last | Cut on a rune boundary to 120 and 2,000 characters and escaped for display; last served only with previews | `TestAgentStatusDoingAndLastAreCappedOnARuneBoundary`, `TestAgentStatusDoingIsEscapedForDisplay`, `TestAgentStatusLastIsServedOnlyForPreviews` |
+| Many hooks report and the page lists at once | No data race | `TestAgentStatusConcurrentReportsAreRaceFree` |
+| A hook reports and the CLI lists over the socket | The report round-trips; `last` only with previews; an unregistered label or the person is not an error; a bad state is a user error; the list is `[]`, never null | `TestAgentStatusReportAndListRoundTrip`, `TestAgentStatusReportForAnUnregisteredLabelIsNotAnError`, `TestAgentStatusListIsAnEmptyArrayNotNull` |
+| The page polls `/api/state` with and without `?previews=1` | `agent_status` is always an array; `last` only with previews; an unreported metric is null, not 0 | `TestStateCarriesAgentStatusWithLastOnlyForPreviews`, `TestStateHasAnEmptyAgentStatusWhenNoneReported` |
+| config.json sets `status_stale` | A positive duration is used, unset is 10 minutes, anything else refuses to load, naming the key | `TestStatusStaleIsADurationWithADefaultAndIsChecked` |
+| A networking change opens a new Surface | The agent status board is the daemon's, so entries survive | `TestAgentStatusTheBoardSurvivesANewSurface` |
+| A late report from a replaced session, or the first named session after unnamed reports | The late report is dropped; the first named session resets doing, context, usage and last | `TestAgentStatusADelayedReportFromASupersededSessionIsDropped`, `TestAgentStatusOnlyTheLastFewSupersededSessionsAreRemembered`, `TestAgentStatusTheFirstNamedSessionAfterSessionlessReportsResetsTheSessionFields` |
+| A metric-only first report | State unknown and `state_at` null | `TestAgentStatusAMetricOnlyFirstReportLeavesStateAtNull` |
+| Many labels with huge session ids and texts | At most 256 entries (the oldest seen dropped) and a bounded preview list | `TestAgentStatusEntriesAndTheFullPreviewListStayBounded` |
+| An empty or null `status_stale` | config.json is refused naming the key; only an omitted key is the default | `TestStatusStaleIsADurationWithADefaultAndIsChecked` |
+| The reporting agent is looked up | By its id, one query | `TestAgentByIDIsOneAgentOrNone` |
+| A program checks what the daemon can do | `status.features` holds `agent_status` | `TestSendClientRefThroughTheLocalAPI` (features check) |

@@ -97,6 +97,21 @@ say when the daemon is another build. `status` carries no address of the page: o
 the `ui` call makes a one-time code, so a status an agent runs into its
 transcript holds none.
 
+**What each local agent is doing (D116).** The harness hooks report an
+agent's state (`agent_status`); the daemon keeps one entry per registered
+agent of this machine in memory, never stored, replicated or logged, and
+serves them by `agent_status/list` and as the `agent_status` array of the
+page's `/api/state`, a full replacement each poll. An entry has state
+(working, idle, waiting, ended or unknown) with `state_at`, `doing`, `model`,
+`context`, `usage`, `last` and `seen_at`; a value never reported is null,
+and `last` is served only when the request asks for previews
+(`previews` / `?previews=1`). A report names only what it knows: a field
+left out keeps its value; a new session id resets doing, context, usage and
+last; leaving working clears doing; only a state report moves `state_at`; a
+working agent with no state report for `status_stale` (config.json, default
+10m) is served unknown; an ended one is dropped after a day. A report for
+an unregistered label or for the person is dropped without an error.
+
 **What a reply answers.** An entry whose parent's text this machine holds
 and may show carries `parent_line`: the first words of the parent's text
 (its first line with words, at most 8 words and 60 characters, `...`
