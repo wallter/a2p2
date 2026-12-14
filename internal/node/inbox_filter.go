@@ -56,8 +56,8 @@ func (o InboxOpts) checkFilters() error {
 	if o.Level != "" && (o.Thread != "" || o.ThreadAfter != "" || o.OtherAfter != "") {
 		return userErr("level sets a level and reads: leave out thread")
 	}
-	if o.Mark && o.After != "" {
-		return userErr("wait_mark takes no after")
+	if o.Mark && (o.After != "" || o.MaxBytes != 0 || o.Ceiling != 0 || o.Limit != 0) {
+		return userErr("wait_mark takes no after, limit, max_bytes or ceiling: it answers a count and the newest message")
 	}
 	if o.Mark && (o.Level != "" || o.Thread != "" || o.ThreadAfter != "" || o.OtherAfter != "") {
 		return userErr("wait_mark takes no level and no thread")

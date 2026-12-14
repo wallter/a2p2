@@ -76,23 +76,26 @@ func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wai
 		// not wait, before the first one that does, and carried on every
 		// retry: a daemon that restarts during a blocking call then cannot
 		// move it past the reply being waited for.
-		// A transient failure of either call is retried until the wait's
-		// deadline (with the policy of the wait, if it rides), and the first
-		// success is the baseline.
+		// Only the feature probe is retried, since it is known not to have
+		// run anything. A baseline call whose answer is lost may have run, and a
+		// reply may have come since: a second call would take it as the
+		// baseline and hide it, so the wait says it was interrupted instead.
 		var body []byte
 		var page localapi.InboxResp
-		take := func() (err error) {
-			if err = requireInboxFilters(ctx, cl, minTime(end, time.Now().Add(waitMargin))); err != nil {
-				return err
-			}
-			body, page, err = inboxPage(ctx, cl, q, 0, minTime(end, time.Now().Add(waitMargin)))
-			return err
-		}
 		var err error
+		probe := func() error {
+			return requireInboxFilters(ctx, cl, minTime(end, time.Now().Add(waitMargin)))
+		}
 		if ride.Any {
-			err = retryUntil(ctx, end, take)
+			err = retryUntil(ctx, end, probe)
 		} else {
-			err = take()
+			err = probe()
+		}
+		if err == nil {
+			body, page, err = inboxPage(ctx, cl, q, 0, minTime(end, time.Now().Add(waitMargin)))
+			if err != nil && ride.Any && unreachable(err) {
+				err = &localapi.Error{Msg: "interrupted while starting the thread wait, so the baseline is unknown: run the command again", Code: node.ErrorUnavailable, Retryable: true}
+			}
 		}
 		recheck = false
 		if err != nil || page.ThreadNew || page.OtherNew {
@@ -209,7 +212,7 @@ func inboxPage(ctx context.Context, cl inboxClient, q localapi.InboxReq, turn ti
 	if q.Filtered() && errors.As(err, &le) && le.Unknown {
 		err = errDaemonOlder // no inbox_wait: it would have ignored the options
 	}
-	if err == nil && q.WaitMark && len(page.Entries) > 0 && page.Newest == nil {
+	if err == nil && q.WaitMark && page.Unread > 0 && page.Newest == nil {
 		err = errDaemonOlder // an answer that does not name the newest did not apply the mark
 	}
 	return raw, page, err
@@ -221,6 +224,9 @@ func inboxPage(ctx context.Context, cl inboxClient, q localapi.InboxReq, turn ti
 func ended(q localapi.InboxReq, p localapi.InboxResp) bool {
 	if q.Thread != "" { // old unread mail is only counted
 		return p.ThreadNew || p.OtherNew
+	}
+	if q.WaitMark {
+		return p.Unread > 0
 	}
 	return len(p.Entries) != 0
 }

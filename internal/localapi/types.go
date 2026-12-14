@@ -192,10 +192,11 @@ type (
 		// when it is after this message, or any does ("none"): the
 		// other_head of the first answer.
 		OtherAfter string `json:"other_after,omitempty"`
-		// WaitMark (D118, a2p2 wait): count only messages after the newest
-		// one an earlier wait reported; the answer that carries entries
-		// moves that mark and names the newest (newest). Marks nothing seen,
-		// keeps no receipt, and goes to the inbox_mark route.
+		// WaitMark (D118, a2p2 wait): count only messages an earlier wait
+		// has not reported; the answer is unread and newest, with no
+		// entries, and the request takes no limit,
+		// max_bytes, ceiling or after. Marks nothing seen, keeps no receipt,
+		// and goes to the inbox_mark route.
 		WaitMark bool `json:"wait_mark,omitempty"`
 	}
 	Entry struct {
@@ -278,7 +279,8 @@ type (
 		// ThreadEntries: with InboxReq.Thread, the thread view as of this
 		// answer; thread_new is settled by it.
 		ThreadEntries []Entry     `json:"thread_entries,omitempty"`
-		Newest        *Entry      `json:"newest,omitempty"` // with WaitMark: the newest message counted
+		Newest        *Entry      `json:"newest,omitempty"` // with WaitMark: the newest message reported (text cut to a line)
+		Unread        int         `json:"unread,omitempty"` // with WaitMark: how many messages it reports; no entries
 		Levels        []RoomLevel `json:"levels,omitempty"`
 		// Earlier: with no entries, a label registered a few minutes ago
 		// and the room holding earlier messages: how many (at most

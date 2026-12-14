@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"sync/atomic"
@@ -325,7 +326,7 @@ func (f *answersWithoutNewest) CallRaw(ctx context.Context, name string, q any, 
 		return f.markDaemon.CallRaw(ctx, name, q, resp)
 	}
 	f.routes = append(f.routes, name)
-	b := []byte(`{"entries":[{"id":"x","kind":"message"}],"waiting":[]}`)
+	b := []byte(`{"entries":[],"waiting":[],"unread":1}`)
 	return b, json.Unmarshal(b, resp)
 }
 
@@ -404,7 +405,7 @@ func TestAShortPeekThreadWaitSurvivesARestartFromItsBaseline(t *testing.T) {
 	}
 }
 
-func TestAMarkedRequestOverASmallBudgetFitsTheActualBytesOrIsRefusedAndLeavesTheMarkUntouched(t *testing.T) {
+func TestAMarkedRequestTakesNoLimitBudgetCeilingOrAfterAndAnswersCountAndNewestOnly(t *testing.T) {
 	d := newDaemonForCLI(t)
 	bob, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
 	if err != nil {
@@ -412,28 +413,21 @@ func TestAMarkedRequestOverASmallBudgetFitsTheActualBytesOrIsRefusedAndLeavesThe
 	}
 	d.mailBob(t, "alice", "short oldest")
 	big := d.mailBob(t, "alice", strings.Repeat("big ", 3500))
-	for _, budget := range []int{512, 2000} {
-		q := localapi.InboxReq{Agent: bob.ID, Limit: 1, MaxBytes: budget, WaitMark: true}
-		var res localapi.InboxResp
-		raw, err := d.cl.CallRaw(t.Context(), q.InboxRoute(), q, &res)
-		if err == nil {
-			if len(raw) > budget || res.Newest == nil || res.Newest.ID != big {
-				t.Fatalf("budget %d: answer of %d bytes, newest %+v", budget, len(raw), res.Newest)
-			}
-			// Reported: a repeat finds nothing new.
-			if _, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "1"); exitCode(err) != 3 {
-				t.Fatalf("budget %d: a reported message was reported again: %v", budget, err)
-			}
-			return
-		}
-		if localapi.RefusalOf(err).Code != node.ErrorTooLarge {
-			t.Fatal(err)
+	for _, q := range []localapi.InboxReq{
+		{Agent: bob.ID, WaitMark: true, MaxBytes: 4000},
+		{Agent: bob.ID, WaitMark: true, Ceiling: 4000},
+		{Agent: bob.ID, WaitMark: true, Limit: 1},
+		{Agent: bob.ID, WaitMark: true, After: big},
+	} {
+		if _, err := d.cl.CallRaw(t.Context(), q.InboxRoute(), q, nil); err == nil {
+			t.Fatalf("%+v was accepted", q)
 		}
 	}
-	// Every budget was refused and nothing advanced: an unbudgeted wait reports both.
-	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5")
-	if err != nil || !strings.Contains(out, "2 unread for bob") {
-		t.Fatalf("a refused request consumed the mail: %q %v", out, err)
+	q := localapi.InboxReq{Agent: bob.ID, WaitMark: true}
+	var res localapi.InboxResp
+	raw, err := d.cl.CallRaw(t.Context(), q.InboxRoute(), q, &res)
+	if err != nil || len(res.Entries) != 0 || res.Unread != 2 || res.Newest == nil || res.Newest.ID != big || len(raw) > 2000 {
+		t.Fatalf("%+v (%d bytes) %v", res, len(raw), err)
 	}
 }
 
@@ -526,28 +520,46 @@ func TestADisconnectDuringRegistrationIsRetriedUntilTheDeadline(t *testing.T) {
 	}
 }
 
-func TestADisconnectDuringTheThreadBaselineIsRetriedAndTheFirstBaselineKept(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, time.Minute)
+func TestAThreadBaselineWhoseAnswerIsLostIsAnExplicitInterruptionAndNotAReplyHiddenByANewBaseline(t *testing.T) {
+	var root string
 	d := inboxSteps(t, func(x inboxStep) bool {
-		if x.n == 1 { // the baseline call
-			panic(http.ErrAbortHandler)
+		if x.n != 1 { // not the baseline call
+			return false
 		}
-		return false
+		// The baseline runs, a reply is committed, and its answer is lost.
+		rec := httptest.NewRecorder()
+		x.h.ServeHTTP(rec, x.r)
+		alice, err := x.s.Register(t.Context(), "test", "alice", "/w/alice")
+		if err == nil {
+			_, err = x.s.Send(t.Context(), node.SendInput{Agent: alice.ID, Room: "local", Text: "a reply", ReplyTo: root, To: []string{"bob"}})
+		}
+		if err != nil {
+			t.Error(err)
+		}
+		panic(http.ErrAbortHandler)
 	})
 	registerBob(t, d)
-	root := d.mailBob(t, "alice", "root")
-	r := d.runBackground(t, "inbox", "--as", "bob", "--peek", "--thread", root, "--wait", "10")
-	d.untilListening(t, "bob")
-	alice, err := d.s.Register(t.Context(), "test", "alice", "/w/alice")
-	if err == nil {
-		_, err = d.s.Send(t.Context(), node.SendInput{Agent: alice.ID, Room: "local", Text: "a reply", ReplyTo: root, To: []string{"bob"}})
+	root = d.mailBob(t, "alice", "root")
+	out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--thread", root, "--wait", "5")
+	if exitCode(err) != 2 || err == nil || !strings.Contains(err.Error(), "interrupted while starting") || strings.Contains(out, "nothing new") {
+		t.Fatalf("exit %d: %q %v", exitCode(err), out, err)
 	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.finished(t)
-	if r.err != nil || !strings.Contains(r.out, "a reply") {
-		t.Fatalf("%q %v", r.out, r.err)
+}
+
+func TestARegistrationThatStallsEndsAtTheDeadlineWithExitTwo(t *testing.T) {
+	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, "/register") {
+				<-r.Context().Done() // accepted and never answered
+				return
+			}
+			h.ServeHTTP(w, r)
+		})
+	})
+	start := time.Now()
+	_, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "1")
+	if exitCode(err) != 2 || time.Since(start) > 3*time.Second {
+		t.Fatalf("exit %d after %s: %v", exitCode(err), time.Since(start), err)
 	}
 }
 

@@ -186,9 +186,11 @@ type InboxView struct {
 	OtherHead string
 	// ThreadEntries (InboxOpts.Thread): the thread view as of the answer.
 	ThreadEntries []Entry
-	// Newest (InboxOpts.Mark): the newest of the entries counted, even when
-	// the page leaves it out.
+	// Newest (InboxOpts.Mark): the newest message reported, its text cut to
+	// its first line; a marked read has no entries.
 	Newest *Entry
+	// Unread (InboxOpts.Mark): how many messages the wait reports.
+	Unread int
 	// levels is the agent's reading level in each room the look read
 	// (what wakes a waiting Inbox: touchWrite).
 	levels map[string]string

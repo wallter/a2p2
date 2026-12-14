@@ -3,6 +3,7 @@ package main
 // a2p2 wait: wait for unread mail without reading or confirming it (D118).
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -48,40 +49,44 @@ func waitCmd(c *cmd, args []string) error {
 	if *c.as == "" {
 		return usagef("a2p2 wait needs --as LABEL: the mailbox it waits for")
 	}
+	// One absolute deadline bounds connecting, registering and the wait: a
+	// registration that stalls ends at it, and a daemon that restarts just
+	// now is waited for.
 	deadline := time.Now().Add(waitFor)
-	// Setup follows the wait's deadline and retry policy: a daemon that
-	// restarts just now is waited for.
+	asked := waitFor
 	var me string
 	var cl *localapi.Client
-	if err := retryUntil(c.ctx, deadline, func() (err error) {
+	outer := c.ctx
+	var cancel context.CancelFunc
+	c.ctx, cancel = context.WithDeadline(outer, deadline)
+	err = retryUntil(c.ctx, deadline, func() (err error) {
 		if me, err = c.who("wait", false); err == nil {
 			cl, err = c.client()
 		}
 		return err
-	}); err != nil {
+	})
+	cancel()
+	c.ctx = outer
+	if err != nil {
 		return startupError(err)
 	}
-	asked := waitFor
-	waitFor = max(time.Until(deadline), 200*time.Millisecond)
 	label := strings.SplitN(me, "@", 2)[0]
-	q := localapi.InboxReq{Agent: me, Room: *roomName, From: from, First: first, WaitMark: true}
-	_, res, err := readInboxRide(c.ctx, cl, q, waitFor, waitRide{Any: true, Forever: true})
-	if err != nil {
-		if c.ctx.Err() == nil && localapi.RefusalOf(err).Code == node.ErrorUnavailable {
-			// Reconnecting failed for the whole remaining time: exit 2.
-			return &localapi.Error{Msg: "the daemon could not be reached for the rest of the wait: " + err.Error(), Code: node.ErrorUnavailable, Retryable: true}
+	var res localapi.InboxResp
+	if waitFor = time.Until(deadline); waitFor > 0 {
+		q := localapi.InboxReq{Agent: me, Room: *roomName, From: from, First: first, WaitMark: true}
+		if _, res, err = readInboxRide(c.ctx, cl, q, waitFor, waitRide{Any: true, Forever: true}); err != nil {
+			if c.ctx.Err() == nil && localapi.RefusalOf(err).Code == node.ErrorUnavailable && !errors.As(err, new(*localapi.Error)) {
+				// Reconnecting failed for the whole remaining time: exit 2.
+				return &localapi.Error{Msg: "the daemon could not be reached for the rest of the wait: " + err.Error(), Code: node.ErrorUnavailable, Retryable: true}
+			}
+			return err
 		}
-		return err
 	}
-	if len(res.Entries) == 0 {
+	if res.Unread == 0 || res.Newest == nil {
 		fmt.Printf("no new unread messages for %s (waited %d s)\n", node.EscapeDisplay(label), int(asked.Seconds()))
 		return errWaitRanOut
 	}
-	newest := res.Entries[len(res.Entries)-1]
-	if res.Newest != nil {
-		newest = *res.Newest
-	}
-	n := len(res.Entries) + res.More
+	newest, n := *res.Newest, res.Unread
 	line := waitLine(newest.Text)
 	if *c.json {
 		out, err := json.Marshal(struct {

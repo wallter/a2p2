@@ -16,20 +16,20 @@ func TestWaitMarkFiresOnceOnOldMailThenOnlyOnNewerAndMarksNothingSeen(t *testing
 	m1 := e.send(SendInput{Agent: alice, Text: "one", To: []string{bob}})
 	m2 := e.send(SendInput{Agent: alice, Text: "two", To: []string{bob}})
 	v := e.look(bob, InboxOpts{Mark: true})
-	if len(v.Entries) != 2 || v.Newest == nil || v.Newest.ID != m2.ID {
-		t.Fatalf("first wait: %+v newest %+v", v.Entries, v.Newest)
+	if v.Unread != 2 || v.Newest == nil || v.Newest.ID != m2.ID {
+		t.Fatalf("first wait: %d newest %+v", v.Unread, v.Newest)
 	}
 	// The same unread mail does not fire again.
-	if v := e.look(bob, InboxOpts{Mark: true}); len(v.Entries) != 0 || v.Newest != nil {
-		t.Fatalf("re-armed wait saw old mail: %+v", v.Entries)
+	if v := e.look(bob, InboxOpts{Mark: true}); v.Unread != 0 || v.Newest != nil {
+		t.Fatalf("re-armed wait saw old mail: : %d", v.Unread)
 	}
 	// A waiting call fires on newer mail only.
 	a, _ := e.armOpts(bob, InboxOpts{Mark: true})
 	a.still(t)
 	m3 := e.send(SendInput{Agent: alice, Text: "three", To: []string{bob}})
 	r := <-a.ch
-	if r.err != nil || len(r.v.Entries) != 1 || r.v.Newest == nil || r.v.Newest.ID != m3.ID {
-		t.Fatalf("newer mail: %+v %v", r.v.Entries, r.err)
+	if r.err != nil || r.v.Unread != 1 || r.v.Newest == nil || r.v.Newest.ID != m3.ID {
+		t.Fatalf("newer mail: %d %v", r.v.Unread, r.err)
 	}
 	// Nothing was marked seen: a plain read still shows all three.
 	if got := e.inbox(bob); len(got) != 3 || got[0].ID != m1.ID {
@@ -43,18 +43,18 @@ func TestWaitMarkFiltersAndKeepsAMarkPerFilter(t *testing.T) {
 	e.send(SendInput{Agent: alice, Text: "DONE: a", To: []string{bob}})
 	e.send(SendInput{Agent: carol, Text: "hello", To: []string{bob}})
 	v := e.look(bob, InboxOpts{Mark: true, From: []string{"alice"}})
-	if len(v.Entries) != 1 || !strings.HasPrefix(v.Entries[0].From, "alice") {
-		t.Fatalf("from alice: %+v", v.Entries)
+	if v.Unread != 1 || !strings.HasPrefix(v.Newest.From, "alice") {
+		t.Fatalf("from alice: : %d", v.Unread)
 	}
 	// Another filter has its own mark: carol's mail is still new to it.
-	if v := e.look(bob, InboxOpts{Mark: true, From: []string{"carol"}}); len(v.Entries) != 1 {
-		t.Fatalf("from carol: %+v", v.Entries)
+	if v := e.look(bob, InboxOpts{Mark: true, From: []string{"carol"}}); v.Unread != 1 {
+		t.Fatalf("from carol: : %d", v.Unread)
 	}
-	if v := e.look(bob, InboxOpts{Mark: true, First: []string{"BLOCKED"}}); len(v.Entries) != 0 {
-		t.Fatalf("first BLOCKED: %+v", v.Entries)
+	if v := e.look(bob, InboxOpts{Mark: true, First: []string{"BLOCKED"}}); v.Unread != 0 {
+		t.Fatalf("first BLOCKED: : %d", v.Unread)
 	}
-	if v := e.look(bob, InboxOpts{Mark: true, First: []string{"DONE:"}}); len(v.Entries) != 1 {
-		t.Fatalf("first DONE: %+v", v.Entries)
+	if v := e.look(bob, InboxOpts{Mark: true, First: []string{"DONE:"}}); v.Unread != 1 {
+		t.Fatalf("first DONE: : %d", v.Unread)
 	}
 }
 
@@ -103,7 +103,7 @@ func TestTwoMarkedWaitsForOneLabelAndFilterReportOneMessageExactlyOnce(t *testin
 		got = append(got, r.v)
 	case <-time.After(400 * time.Millisecond):
 	}
-	if len(got) != 1 || len(got[0].Entries) != 1 || got[0].Newest == nil || got[0].Newest.ID != m.ID {
+	if len(got) != 1 || got[0].Unread != 1 || got[0].Newest == nil || got[0].Newest.ID != m.ID {
 		t.Fatalf("%d waits reported: %+v", len(got), got)
 	}
 }
@@ -119,14 +119,14 @@ func TestAFutureDatedMessageInOneRoomDoesNotHideALaterMessageInAnother(t *testin
 	}
 	skew = 23 * time.Hour
 	e.send(SendInput{Agent: alice, Room: "other", Text: "from a fast clock", To: []string{bob}})
-	if v := e.look(bob, InboxOpts{Mark: true}); len(v.Entries) != 1 {
-		t.Fatalf("first: %+v", v.Entries)
+	if v := e.look(bob, InboxOpts{Mark: true}); v.Unread != 1 {
+		t.Fatalf("first: : %d", v.Unread)
 	}
 	skew = 0
 	later := e.send(SendInput{Agent: alice, Room: "local", Text: "a normal clock", To: []string{bob}})
 	v := e.look(bob, InboxOpts{Mark: true})
-	if len(v.Entries) != 1 || v.Newest == nil || v.Newest.ID != later.ID {
-		t.Fatalf("the later message was hidden: %+v", v.Entries)
+	if v.Unread != 1 || v.Newest == nil || v.Newest.ID != later.ID {
+		t.Fatalf("the later message was hidden: : %d", v.Unread)
 	}
 }
 
@@ -139,23 +139,23 @@ func TestWaitMarkRefusesAfter(t *testing.T) {
 	}
 }
 
-func TestARefusedMarkedWaitAdvancesNothingAndWritesNoReceipt(t *testing.T) {
+func TestAMarkedWaitTakesNoBudgetAndWritesNoReceipt(t *testing.T) {
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	m1 := e.send(SendInput{Agent: alice, Text: "one", To: []string{bob}})
-	_, err := e.s.Inbox(context.Background(), bob, "", InboxOpts{Mark: true, MaxBytes: MinInboxBytes, Ceiling: MinInboxBytes,
-		Size: func(InboxView) int { return MaxInboxBytes }})
-	if err == nil {
-		t.Fatal("the read was not refused")
+	for _, o := range []InboxOpts{{Mark: true, MaxBytes: MinInboxBytes}, {Mark: true, Ceiling: MinInboxBytes}, {Mark: true, Limit: 1}} {
+		if _, err := e.s.Inbox(context.Background(), bob, "", o); err == nil {
+			t.Fatalf("%+v was accepted", o)
+		}
 	}
 	v := e.look(bob, InboxOpts{Mark: true})
-	if len(v.Entries) != 1 || v.Newest == nil || v.Newest.ID != m1.ID {
-		t.Fatalf("the refused read consumed the mail: %+v", v.Entries)
+	if v.Unread != 1 || v.Entries != nil || v.Newest == nil || v.Newest.ID != m1.ID {
+		t.Fatalf("a refused request consumed the mail: %+v", v)
 	}
 	// A marked wait keeps no receipt: Seen does not take what it only counted.
-	res, err := e.s.Seen(context.Background(), bob, []store.Read{{Key: v.Entries[0].Key, Version: v.Entries[0].Version}})
+	res, err := e.s.Seen(context.Background(), bob, []store.Read{{Key: v.Newest.Key, Version: v.Newest.Version}})
 	if err != nil || len(res) != 1 || res[0].Reason != SeenNotShown {
-		t.Fatalf("seen after a marked wait: %+v %v", res, err)
+		t.Fatalf("%+v %v", res, err)
 	}
 }
 
@@ -164,11 +164,11 @@ func TestWaitMarkOfEquivalentFiltersIsShared(t *testing.T) {
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
 	e.send(SendInput{Agent: alice, Text: "a", To: []string{bob}})
 	e.send(SendInput{Agent: carol, Text: "c", To: []string{bob}})
-	if v := e.look(bob, InboxOpts{Mark: true, From: []string{"alice", "carol", "alice"}}); len(v.Entries) != 2 {
-		t.Fatalf("first: %+v", v.Entries)
+	if v := e.look(bob, InboxOpts{Mark: true, From: []string{"alice", "carol", "alice"}}); v.Unread != 2 {
+		t.Fatalf("first: : %d", v.Unread)
 	}
-	if v := e.look(bob, InboxOpts{Mark: true, From: []string{"carol", "alice"}}); len(v.Entries) != 0 {
-		t.Fatalf("reversed flags reported the same mail again: %+v", v.Entries)
+	if v := e.look(bob, InboxOpts{Mark: true, From: []string{"carol", "alice"}}); v.Unread != 0 {
+		t.Fatalf("reversed flags reported the same mail again: : %d", v.Unread)
 	}
 }
 
@@ -189,16 +189,16 @@ func TestTheMarkCacheIsCappedAndDropsTheOldestAdvanced(t *testing.T) {
 	}
 }
 
-func TestMarkedWaitNamesTheNewestAcrossPagesAndCountsAll(t *testing.T) {
+func TestMarkedWaitNamesTheNewestAndCountsAllWithNoEntries(t *testing.T) {
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	var last Sent
 	for i := 0; i < 7; i++ {
 		last = e.send(SendInput{Agent: alice, Text: "m", To: []string{bob}})
 	}
-	v := e.look(bob, InboxOpts{Mark: true, Limit: 3})
-	if len(v.Entries) != 3 || v.More != 4 || v.Newest == nil || v.Newest.ID != last.ID {
-		t.Fatalf("%d entries, more %d, newest %+v", len(v.Entries), v.More, v.Newest)
+	v := e.look(bob, InboxOpts{Mark: true})
+	if v.Unread != 7 || v.Entries != nil || v.Newest == nil || v.Newest.ID != last.ID {
+		t.Fatalf("%d unread, newest %+v", v.Unread, v.Newest)
 	}
 }
 

@@ -82,11 +82,11 @@ type InboxOpts struct {
 	// it is after this message in the inbox's order, or any does
 	// (ThreadNone); empty: the newest unread message now (D117).
 	OtherAfter string
-	// Mark, for `a2p2 wait` (D118): only messages count and are shown, and
-	// only those after the newest message an earlier read with Mark and the
-	// same room and filters returned from a wait that ended (kept in memory
-	// only). When this read returns entries, the mark moves to the newest
-	// and InboxView.Newest holds it. Not with Thread or Level.
+	// Mark, for `a2p2 wait` (D118): only messages count, and only those an
+	// earlier read with Mark and the same room and filters has not reported
+	// (kept in memory only). The answer has no entries: InboxView.Unread and
+	// Newest, and the reported set moves with it. Not with Thread, Level,
+	// After, Limit, MaxBytes or Ceiling.
 	Mark bool
 }
 

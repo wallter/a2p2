@@ -264,31 +264,30 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		}
 		if err != nil || ends || v.ThreadNew || wait == 0 {
 			s.m.wakes.doneInbox(x)
-			var fresh []Entry // before the page cuts the entries (D118)
-			if err == nil && mk != "" && len(v.Entries) > 0 {
-				fresh = v.Entries
-				// The newest is part of the answer: it is checked for a
-				// short id collision and sized with the page.
-				n := []Entry{newestOf(fresh)}
-				if err = s.markShortShared(ctx, n); err == nil {
-					v.Newest = &n[0]
+			if err == nil && mk != "" {
+				// a2p2 wait (D118): the count and the newest message only, no
+				// entries, no page, no budget. The reported set moves once
+				// they are made; a wait that lost the race to another looks again.
+				if fresh := v.Entries; len(fresh) > 0 {
+					n := []Entry{newestOf(fresh)}
+					if err = s.markShortShared(ctx, n); err == nil {
+						ok, aerr := s.advance(mk, gen, counted, fresh)
+						if aerr != nil {
+							return InboxView{}, aerr
+						}
+						if !ok {
+							continue
+						}
+						v.Newest, v.Unread = &n[0], len(fresh)
+					}
 				}
+				v.Entries = nil
+				return v, err
 			}
 			if err == nil {
 				v, err = s.pageOf(ctx, o, v, limit, set != nil)
 			}
-			if err == nil && mk != "" && len(fresh) > 0 {
-				// Reported only once the answer fits: a refusal advances
-				// nothing, and a wait that lost the race to another looks again.
-				ok, aerr := s.advance(mk, gen, counted, fresh)
-				if aerr != nil {
-					return InboxView{}, aerr
-				}
-				if !ok {
-					continue
-				}
-			}
-			if err == nil && watch == nil && mk == "" {
+			if err == nil && watch == nil {
 				err = s.showed(ctx, label, withoutRequests(v.Entries), true)
 			}
 			if err == nil && watch != nil {

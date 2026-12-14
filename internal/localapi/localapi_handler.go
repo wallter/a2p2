@@ -4,7 +4,6 @@ package localapi
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -105,21 +104,14 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			After: r.After, From: r.From, First: r.First, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: r.WaitMark}
 		respOf := func(v node.InboxView) InboxResp {
 			out := InboxResp{Entries: entriesOf(v.Entries), Waiting: make([]Wait, node.Streams(v.Waiting)), More: v.More, Earlier: v.Earlier, EarlierRooms: earlierRoomsOf(v.EarlierRooms), Levels: roomLevelsOf(v.LevelsSet), ThreadNew: v.ThreadNew, ThreadHead: v.ThreadHead, OtherNew: v.OtherNew, OtherHead: v.OtherHead, ThreadEntries: entriesOf(v.ThreadEntries)}
+			out.Unread = v.Unread
 			if v.Newest != nil {
 				n := entriesOf([]node.Entry{*v.Newest})
 				out.Newest = &n[0]
 			}
 			return out
 		}
-		switch {
-		case r.MaxBytes != 0 && r.WaitMark:
-			// A marked wait measures the answer the socket sends, newest
-			// and all, before its reported set moves (D118).
-			o.Size = func(v node.InboxView) int {
-				b, _ := json.Marshal(respOf(v))
-				return len(b)
-			}
-		case r.MaxBytes != 0:
+		if r.MaxBytes != 0 {
 			local := s.LocalRoom()
 			o.Size = func(v node.InboxView) int {
 				return ToolInboxSize(entriesOf(v.Entries), node.Streams(v.Waiting), v.More, roomLevelsOf(v.LevelsSet), local)
