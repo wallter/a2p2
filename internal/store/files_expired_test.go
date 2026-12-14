@@ -12,7 +12,7 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// draftDone (files_requests.go) promises: "a withdrawal or the expiry of the
+// draftDone (files_meta.go) promises: "a withdrawal or the expiry of the
 // message must leave no copy" of the text in a decided send's draft.
 // DecideSend and sendLive take the text out when they decide a send. The
 // sweep that expires a send nobody confirmed decides it too, so it must

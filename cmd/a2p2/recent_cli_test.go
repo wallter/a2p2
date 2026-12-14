@@ -76,6 +76,21 @@ func TestStatusCapsRecentAgentsAndDeduplicatesTimestamps(t *testing.T) {
 	}
 }
 
+// joinTokenTextLabeled prints plain labels cleanly (no \u2068 escapes),
+// escapes control/bidi characters once, and isolates RTL labels on their own line.
+func TestJoinTokenTextLabeledFormatsAndIsolatesRoomLabels(t *testing.T) {
+	base := localapi.AcceptResp{State: "signed", Room: "r_abc", Role: "member"}
+	if got := joinTokenTextLabeled(base, "design-review"); got != `joined room "design-review" (r_abc) as member.` || strings.Contains(got, `\u`) {
+		t.Fatalf("plain label = %q", got)
+	}
+	if got := joinTokenTextLabeled(base, "a\u202eb"); got != `joined room "a\u{202e}b" (r_abc) as member.` {
+		t.Fatalf("bidi control = %q", got)
+	}
+	if got := joinTokenTextLabeled(base, "שלום"); !strings.Contains(got, `joined room "[1]" (r_abc) as member.`) || !strings.Contains(got, "\n  [1] שלום") {
+		t.Fatalf("rtl label = %q", got)
+	}
+}
+
 // send says on stderr, not stdout, which machines have gone quiet.
 func TestSendSaysOnStderrWhichMachineIsQuiet(t *testing.T) {
 	d := newDaemonForCLIWith(t, answer("/v2/send", localapi.SendResp{ID: "m1", To: []string{"bob@2b802b12"},

@@ -105,6 +105,14 @@ type peekLine struct {
 }
 
 func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
+	sh.mu.Lock()
+	sh.activeInbox++
+	sh.mu.Unlock()
+	defer func() {
+		sh.mu.Lock()
+		sh.activeInbox--
+		sh.mu.Unlock()
+	}()
 	// A wait over the harness's cap is taken as the cap, said nowhere:
 	// the answer says how long it waited, so the call is not a refusal
 	// (D107). Negative waits are still refused. recent over its cap is
@@ -442,7 +450,7 @@ func (sh *shim) peek(ctx context.Context, room string, levels []localapi.RoomLev
 		out.Unread += c.Count
 		out.Rooms = append(out.Rooms, peekRoom{r, c.Count})
 	}
-	if len(u.First) > 0 {
+	if len(u.First) > 0 || out.Unread > 0 {
 		sh.markRead()
 	}
 	out.First = append(out.First, peekLines(u.First, labels)...)
@@ -475,6 +483,9 @@ func (sh *shim) fetch(ctx context.Context, room, sha string, wait int) (string, 
 	if err != nil {
 		return "", err
 	}
+	// A fetch answer carries peer-controlled file metadata and may give a
+	// local path to peer bytes, so lock the session label afterwards (D115).
+	sh.markRead()
 	type holder struct {
 		Machine string `json:"machine"`
 		At      string `json:"at"`

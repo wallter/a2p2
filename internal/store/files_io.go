@@ -1,7 +1,25 @@
 package store
 
 // Attachment disk primitives: gated transactions, safe directory walking,
-// SHA-384 verification of blobs and unverified tracking, and SafeName.
+// SHA-384 verification of blobs and unverified tracking, and SafeName [F10].
+// Rulings B3, B4 and B5 of the second review:
+//
+//   - Validate first, then move bytes: the gate (the caller's rule, asked
+//     inside the transaction) decides before a part is renamed into place
+//     or a copy's name is linked, and the rows that make them live commit
+//     in that same transaction.
+//   - Deletion removes only what a2p2 can prove it installed: a copy by the
+//     file identity recorded when it was linked (device and inode, or the
+//     Windows volume and file index), never a file that only has the same
+//     name, size or bytes. Every directory on the way is opened one
+//     component at a time from the home, refusing a link. A lookup that
+//     fails keeps the entry; it leaves the queue only when the path is gone
+//     and its directory synced, and the queue also runs on a timer.
+//   - No part outlives a restart: a start drops every part, so a download
+//     or upload cut by a crash starts again from zero. Where a directory
+//     cannot be synced (Windows) a start also reconciles rows against files
+//     in both directions, and a removal stays queued until a later start
+//     sees the path gone.
 
 import (
 	"context"

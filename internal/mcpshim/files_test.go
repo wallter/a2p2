@@ -146,4 +146,15 @@ func TestSendWithFilesNotesUnregisteredAddressee(t *testing.T) {
 	if !strings.Contains(out, `"state":"sent"`) || !strings.Contains(out, "Held for future@") {
 		t.Fatalf("send with files = %s", out)
 	}
+	var sent struct {
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal([]byte(out), &sent); err != nil || sent.Message == "" {
+		t.Fatalf("parse sent: %v %s", err, out)
+	}
+	// Replacing that message with files does not re-emit "Held for" (matching Surface.Send).
+	out2 := ok(t, a, "send", map[string]any{"text": "here v2", "replaces": sent.Message, "files": []string{p}})
+	if !strings.Contains(out2, `"state":"sent"`) || strings.Contains(out2, "Held for") {
+		t.Fatalf("replace with files = %s", out2)
+	}
 }

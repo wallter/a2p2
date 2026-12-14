@@ -19,7 +19,13 @@ import (
 func TestPeersCapsRecentAgentsAndASendsNoteNamesAQuietMachine(t *testing.T) {
 	now := time.Now()
 	var st localapi.Status
-	st.Rooms = []localapi.Room{{ID: "r_local", Label: "local"}}
+	st.Local = "r_local"
+	st.Rooms = []localapi.Room{
+		{ID: "r_local", Label: "local"},
+		{ID: "r_shared", Label: "shared", Agents: []localapi.Writer{
+			{Agent: "remote@deadbeef", LastSeen: now.Add(-node.AgentRecentFor - 48*time.Hour).UTC().Format(time.RFC3339)},
+		}},
+	}
 	for i := range maxLocalAgents + 5 {
 		st.Agents = append(st.Agents, store.Agent{ID: fmt.Sprintf("new%02d@0a0a0a0a", i), LastSeen: now})
 		st.Rooms[0].Agents = append(st.Rooms[0].Agents, localapi.Writer{Agent: fmt.Sprintf("w%02d@0a0a0a0a", i), LastSeen: now.UTC().Format(time.RFC3339)})
@@ -53,7 +59,8 @@ func TestPeersCapsRecentAgentsAndASendsNoteNamesAQuietMachine(t *testing.T) {
 	}
 	s := ok(t, cs, "peers", nil)
 	if err := json.Unmarshal([]byte(s), &p); err != nil || len(p.Local) != maxLocalAgents || p.Omitted != 5+7 || strings.Contains(s, "old0") ||
-		len(p.Rooms) != 1 || len(p.Rooms[0].Agents) != maxLocalAgents || p.Rooms[0].AgentsOmitted != 5+7 || strings.Contains(s, "oldw0") {
+		len(p.Rooms) != 2 || len(p.Rooms[0].Agents) != maxLocalAgents || p.Rooms[0].AgentsOmitted != 5+7 || strings.Contains(s, "oldw0") ||
+		len(p.Rooms[1].Agents) != 1 || p.Rooms[1].Agents[0].Agent != "remote@deadbeef" {
 		t.Fatalf("%v: %d listed, %d omitted, rooms %+v\n%s", err, len(p.Local), p.Omitted, p.Rooms, s)
 	}
 	if s := ok(t, cs, "send", map[string]any{"text": "hi", "to": []string{"bob@2b802b12"}}); !strings.Contains(s, "2b802b12 (last 2026-11-28T19:51Z)") {

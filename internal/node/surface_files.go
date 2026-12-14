@@ -109,7 +109,7 @@ func (s *Surface) SendFiles(ctx context.Context, in SendInput, files []string) (
 		return FileSent{}, cannotAttachErr(err, files)
 	}
 	out := FileSent{FileSendResult: res, Label: rl}
-	if res.State == RequestSent && len(res.To) > 0 {
+	if res.State == RequestSent && in.Replaces == "" && len(res.To) > 0 {
 		out.NotRegistered = s.unregisteredHere(ctx, res.To)
 		out.Quiet = s.quietMachines(ctx, res.Room, res.To)
 	}

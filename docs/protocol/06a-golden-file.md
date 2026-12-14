@@ -5,12 +5,12 @@ in compact JSON, as the server writes it. The A2 proxy is ⌈3,733 / 4⌉ =
 934 ≤ 1,000. D115 added optional `name` to `whoami` and tightened all seven
 tool descriptions, parameter descriptions and server instructions, bringing
 the definitions down from 3,976 bytes to 3,733 bytes and the server
-instructions from 276 bytes to 183 bytes.
+instructions from 276 bytes to 187 bytes.
 
 The server also sends `instructions` in the `initialize` result (and in
 the `server/discover` result of the newest MCP revision, which the SDK
 fills from the same field). They are not part of the A2 count, which is
-the tool definitions; they add 183 bytes (limit 300) to each initialize or
+the tool definitions; they add 187 bytes (limit 300) to each initialize or
 discover response (`TestServerInstructions` holds the limit on the
 initialize result; the discover result is read from the SDK's source, not
 tested). The text:

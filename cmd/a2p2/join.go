@@ -94,13 +94,16 @@ func joinTokenText(o localapi.AcceptResp) string {
 
 func joinTokenTextLabeled(o localapi.AcceptResp, label string) string {
 	if o.State == "signed" {
-		// the admin machine's answer: escaped
+		// the admin machine's answer: escaped; isolate the remote label for RTL safety
 		room := node.EscapeDisplay(o.Room)
 		if label != "" {
-			room = fmt.Sprintf("%q (%s)", node.Isolate(node.EscapeDisplay(label)), room)
+			room = fmt.Sprintf("\"%s\" (%s)", node.Isolate(node.EscapeDisplay(label)), room)
 		}
-		return fmt.Sprintf("joined room %s as %s.%s", room, node.EscapeDisplay(o.Role),
-			map[bool]string{true: " " + node.EscapeDisplay(o.Note), false: ""}[o.Note != ""])
+		note := ""
+		if o.Note != "" {
+			note = " " + node.EscapeDisplay(o.Note)
+		}
+		return approvalText(fmt.Sprintf("joined room %s as %s.%s", room, node.EscapeDisplay(o.Role), note), "  ")
 	}
 	return joinTokenOutcomeText(o)
 }

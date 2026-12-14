@@ -112,7 +112,7 @@ func status(c *cmd) error {
 			when := "seen " + seen + " (no calls)"
 			if !a.LastActive.IsZero() {
 				active := a.LastActive.Local().Format("Jan 02 15:04")
-				if active == seen {
+				if a.LastActive.Truncate(time.Minute).Equal(a.LastSeen.Truncate(time.Minute)) {
 					when = "active " + active
 				} else {
 					when = "seen " + seen + ", active " + active

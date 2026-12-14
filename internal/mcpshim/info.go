@@ -34,15 +34,17 @@ type whoamiIn struct {
 }
 
 // rename adopts name as this session's label via whoami(name) (D115).
-// Guards: unpinned launcher, valid non-human label, once per session, and
-// before any messages have been shown to this session.
+// Guards: unpinned launcher, valid non-human label unchanged by CleanLabel,
+// once per session (same-name retry is idempotent), and before any messages
+// or files have been shown/fetched or while an inbox call is in flight.
 func (sh *shim) rename(ctx context.Context, name string) error {
 	name = strings.TrimSpace(name)
-	if node.IsPerson(name) {
+	clean := core.CleanLabel(name)
+	if node.IsPerson(name) || node.IsPerson(clean) {
 		return inputError("the label \"human\" is reserved for the person on this machine")
 	}
-	if !core.ValidLabel(name) {
-		return inputError("name must be a valid label (1-64 chars: letters, digits, . _ -; starting with a letter or digit)")
+	if !core.ValidLabel(name) || clean != name {
+		return inputError("name must be a valid label (1-56 chars: letters, digits, . _ -; starting and ending with a letter or digit)")
 	}
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
@@ -50,9 +52,12 @@ func (sh *shim) rename(ctx context.Context, name string) error {
 		return inputError("label is fixed by --name or A2P2_NAME for this session")
 	}
 	if sh.renamed {
+		if name == sh.label {
+			return nil // idempotent retry of the same label
+		}
 		return inputError("label was already set for this session")
 	}
-	if sh.readMessages {
+	if sh.readMessages || sh.activeInbox > 0 {
 		return inputError("cannot change label after reading messages in this session")
 	}
 	if err := personHarness(sh.harness); err != nil {
@@ -284,16 +289,30 @@ func (sh *shim) peers(ctx context.Context, _ none) (string, error) {
 			x.Machines = append(x.Machines, machine{machineID(m.Node, m.IDShared), machineName(m.Node, m.Name, names, m.IDShared),
 				m.Admin, m.Node == st.Node, m.IDShared})
 		}
-		for _, w := range r.Agents {
-			if at, err := time.Parse(time.RFC3339, w.LastSeen); err == nil && now.Sub(at) > node.AgentRecentFor {
-				continue
+		// In the local room, filter writers to recent (7d) and cap at
+		// maxLocalAgents to avoid listing stale short-lived workers. Shared
+		// rooms keep every writer up to maxListed (D96: for another machine's
+		// agents, this list is the only place their ids appear).
+		if r.ID == st.Local {
+			for _, w := range r.Agents {
+				at, err := time.Parse(time.RFC3339, w.LastSeen)
+				if err != nil || now.Sub(at) > node.AgentRecentFor {
+					continue
+				}
+				if len(x.Agents) >= maxLocalAgents {
+					continue
+				}
+				x.Agents = append(x.Agents, writer{line(w.Agent, 0), w.LastSeen})
 			}
-			if len(x.Agents) >= maxLocalAgents {
-				continue
+			x.AgentsOmitted = len(r.Agents) - len(x.Agents)
+		} else {
+			for i, w := range r.Agents {
+				if i >= maxListed {
+					break
+				}
+				x.Agents = append(x.Agents, writer{line(w.Agent, 0), w.LastSeen}) // never cut: an id may be a full key
 			}
-			x.Agents = append(x.Agents, writer{line(w.Agent, 0), w.LastSeen}) // never cut: an id may be a full key
 		}
-		x.AgentsOmitted = len(r.Agents) - len(x.Agents)
 		rooms = append(rooms, x)
 	}
 	agents, omitted := node.RecentAgents(st.Agents, now, maxLocalAgents)

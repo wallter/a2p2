@@ -60,9 +60,11 @@ type shim struct {
 	mu      sync.Mutex
 	id      string
 	// renamed tracks whether whoami(name) already set the label this session;
-	// readMessages tracks whether any inbox view has returned messages (D115).
+	// readMessages tracks whether any inbox view or fetch has returned peer data;
+	// activeInbox counts concurrent inbox calls so rename cannot race them (D115).
 	renamed      bool
 	readMessages bool
+	activeInbox  int
 	// The local room's id and this machine's key, once status gave them;
 	// selfMu lets one call fetch them while others wait.
 	selfMu      sync.Mutex

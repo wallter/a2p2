@@ -3,10 +3,13 @@ package mcpshim
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/localapi"
 )
 
@@ -33,10 +36,10 @@ func connectUnpinned(t *testing.T, c *localapi.Client, harness, cwd string) *mcp
 func TestWhoamiNameAdoptsLabelOnceAndEnforcesGuards(t *testing.T) {
 	c := startDaemon(t)
 
-	// 1. Unpinned session: invalid and human names are refused without locking
-	//    the session out of a subsequent valid rename.
+	// 1. Unpinned session: invalid, human, trailing-punct and >56-char names are
+	//    refused without locking the session out of a subsequent valid rename.
 	u := connectUnpinned(t, c, "agy", "/work/projects")
-	for _, bad := range []string{"human", "HUMAN", "Human", "bad name", "@foo", "../x"} {
+	for _, bad := range []string{"human", "HUMAN", "Human", "human-", "reviewer-", strings.Repeat("a", 57), "bad name", "@foo", "../x"} {
 		s, isErr := call(t, u, "whoami", map[string]any{"name": bad})
 		if !isErr {
 			t.Fatalf("whoami(name=%q) succeeded: %s", bad, s)
@@ -52,11 +55,15 @@ func TestWhoamiNameAdoptsLabelOnceAndEnforcesGuards(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &w); err != nil || !strings.HasPrefix(w["agent"].(string), "agy-improve@") {
 		t.Fatalf("whoami(name) = %s, err %v", out, err)
 	}
+	// Repeating the exact same name is idempotent (safe on transient retry).
+	if out2 := ok(t, u, "whoami", map[string]any{"name": "agy-improve"}); !strings.Contains(out2, w["agent"].(string)) {
+		t.Fatalf("idempotent whoami(name) = %s", out2)
+	}
 	// Plain whoami() still works after rename and keeps the adopted label.
 	if got := agentID(t, u); got != w["agent"].(string) {
 		t.Fatalf("plain whoami = %q, want %q", got, w["agent"])
 	}
-	// Second rename is refused.
+	// Renaming to a different label is refused.
 	if s, isErr := call(t, u, "whoami", map[string]any{"name": "agy-other"}); !isErr || !strings.Contains(s, "already set") {
 		t.Fatalf("second rename = %v %s", isErr, s)
 	}
@@ -101,5 +108,24 @@ func TestWhoamiNameAdoptsLabelOnceAndEnforcesGuards(t *testing.T) {
 	ok(t, r3, "inbox", map[string]any{"peek": true})
 	if s, isErr := call(t, r3, "whoami", map[string]any{"name": "agy-after-peek"}); !isErr || !strings.Contains(s, "after reading messages") {
 		t.Fatalf("post-peek rename = %v %s", isErr, s)
+	}
+
+	// 6. Unpinned session that fetched a file (shown to an earlier session under
+	//    the same default label): rename is refused.
+	r4prev := connectUnpinned(t, c, "agy", "/work/dir4")
+	agentID(t, r4prev)
+	fp := filepath.Join(t.TempDir(), "f.txt")
+	if err := os.WriteFile(fp, []byte("file-body"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sha := core.SHA384Hex([]byte("file-body"))
+	ok(t, peer, "send", map[string]any{"text": "take file", "to": []string{"agy-dir4"}, "files": []string{fp}})
+	if es := parseEntries(t, ok(t, r4prev, "inbox", nil)); len(es) != 1 {
+		t.Fatalf("r4prev inbox = %+v", es)
+	}
+	r4 := connectUnpinned(t, c, "agy", "/work/dir4")
+	ok(t, r4, "inbox", map[string]any{"fetch": sha})
+	if s, isErr := call(t, r4, "whoami", map[string]any{"name": "agy-after-fetch"}); !isErr || !strings.Contains(s, "after reading messages") {
+		t.Fatalf("post-fetch rename = %v %s", isErr, s)
 	}
 }
