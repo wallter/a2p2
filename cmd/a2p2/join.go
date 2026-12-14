@@ -82,14 +82,24 @@ func join(c *cmd, args []string) error {
 		}
 		fmt.Fprintln(os.Stderr, "  "+node.Fingerprint(st.Node))
 	}
-	return acceptAndWait(c, cl, localapi.AcceptReq{Token: token, Preview: pv.Preview}, *noWait, joinTokenText)
+	return acceptAndWait(c, cl, localapi.AcceptReq{Token: token, Preview: pv.Preview}, *noWait, func(o localapi.AcceptResp) string {
+		return joinTokenTextLabeled(o, pv.Room.Label)
+	})
 }
 
 // joinTokenText is the last line of a2p2 join TOKEN.
 func joinTokenText(o localapi.AcceptResp) string {
+	return joinTokenTextLabeled(o, "")
+}
+
+func joinTokenTextLabeled(o localapi.AcceptResp, label string) string {
 	if o.State == "signed" {
 		// the admin machine's answer: escaped
-		return fmt.Sprintf("joined room %s as %s.%s", node.EscapeDisplay(o.Room), node.EscapeDisplay(o.Role),
+		room := node.EscapeDisplay(o.Room)
+		if label != "" {
+			room = fmt.Sprintf("%q (%s)", node.Isolate(node.EscapeDisplay(label)), room)
+		}
+		return fmt.Sprintf("joined room %s as %s.%s", room, node.EscapeDisplay(o.Role),
 			map[bool]string{true: " " + node.EscapeDisplay(o.Note), false: ""}[o.Note != ""])
 	}
 	return joinTokenOutcomeText(o)
