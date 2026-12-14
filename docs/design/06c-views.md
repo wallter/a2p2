@@ -109,7 +109,7 @@ and `last` is served only when the request asks for previews
 left out keeps its value; a new session id resets doing, context, usage and
 last; leaving working clears doing; only a state report moves `state_at`; a
 working agent with no state report for `status_stale` (config.json, default
-10m) is served unknown; an ended one is dropped after a day. A report for
+10m) is served unknown; `listening` is true while an inbox wait is open for the agent (D117); an ended one is dropped after a day. A report for
 an unregistered label or for the person is dropped without an error.
 
 **What a reply answers.** An entry whose parent's text this machine holds

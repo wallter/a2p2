@@ -139,6 +139,30 @@ A lost answer to that change ends the command. For later reads and reads
 without a change, a lost connection or a shutdown reply (`unavailable`)
 allows up to two minutes of retries. Other refusals end the wait.
 
+**Waiting for what matters (D117).** `a2p2 inbox` can narrow what counts.
+`--after ID` leaves out every message that is not after message ID in the
+order the inbox lists in (created time, machine, position); the earlier
+unread stay unread and untouched, and an unknown ID is an error. `--from`
+(an author's label, or label@machine) and `--first` (the first word of the
+text, case-sensitive, a trailing colon optional) keep only matching
+messages, repeated values meaning any of them and the two flags together
+meaning both. The daemon applies them before it pages, so a wait never ends
+on a message they reject, and the message stays unread. With `--wait`,
+`--thread ID` waits until the thread holds a message another agent wrote
+that is newer than its newest at the start (or than `--after`), or until
+other unread mail that passes the filters arrives, then prints the thread
+view and, when other mail ended it, how many other messages are unread;
+that mail keeps no receipt, since the command did not show it. The CLI
+keeps the thread's newest message from its first call, so a reply that
+lands between two calls of a long wait is not missed. A `--wait` that ran
+out with nothing that matched exits with status 3; a read without `--wait`
+that finds nothing exits 0. While an inbox wait is open, from the CLI or
+the MCP `wait_seconds`, the daemon counts the agent as listening, in
+memory only, and drops the count on every way out, a cancelled request
+included; `status`, `peers` and the agent status board show it.
+"After" follows the author's created time: a machine with a badly wrong
+clock can place a message before the one it answers.
+
 Each call has five seconds beyond its own wait for the socket and reply.
 The overall deadline bounds calls, pauses and retries. At that deadline
 the CLI returns the last empty answer or, if the daemon is away, the

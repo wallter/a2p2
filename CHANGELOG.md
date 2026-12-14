@@ -16,6 +16,18 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   carries it as `agent_status`. A working agent with no report for
   `status_stale` (config.json, default `10m`) shows as unknown.
 
+- **`a2p2 inbox` waits for what matters (D117).** `--after ID` counts only
+  messages after one message, for what is shown and for ending a wait;
+  `--from LABEL` and `--first WORD` (DONE or DONE:) keep only those
+  authors or opening words, each repeatable; `--thread ID --wait N` now
+  waits, ending on a new message in the thread or on other unread mail,
+  and says how many other messages are unread (`other_unread` in
+  `--json`). A `--wait` that ran out with nothing that matched exits with
+  status 3; a read without `--wait` that finds nothing still exits 0.
+  `status`, `peers` and the agent status board say `listening` for an
+  agent with an inbox wait open. Only keys are added; the MCP tools do not
+  change.
+
 ### Changed
 
 - **The local page** keeps drafts and recipients separate by room until
