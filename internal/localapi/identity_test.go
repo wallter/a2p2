@@ -80,6 +80,10 @@ func TestTwoMachinesSharingAShortIDAreMarkedThroughTheLocalAPI(t *testing.T) {
 		}
 	}
 	alice := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "alice", Cwd: "/w/alice"}).ID
+	lookup := call[Status](t, a.c, "status", StatusReq{LocalAgent: "alice"})
+	if len(lookup.Agents) != 1 || lookup.Agents[0].ID != "alice@"+a.id || lookup.Agents[0].Cwd != "" || len(lookup.Rooms) != 0 {
+		t.Fatalf("exact lookup: %+v", lookup)
+	}
 	sent := call[SendResp](t, a.c, "send", SendReq{Agent: alice, Room: room.ID, Text: "deploy?", To: []string{"human"}})
 	if len(sent.To) != 1 || sent.To[0] != "human@"+a.id {
 		t.Fatalf("send to %v, want the person by the full key", sent.To)
@@ -120,5 +124,29 @@ func pullFrom(t *testing.T, to, from *machine, room string) {
 	x := node.NewExchange(to.rooms, pullNet{from: to.id, serve: ex}, node.ExchangeOpts{})
 	if _, err := x.Pull(context.Background(), room, from.id, node.PullOpts{}); err != nil {
 		t.Fatalf("pull: %v", err)
+	}
+}
+
+func TestLocalAgentLookupDoesNotRegisterOrRefreshTarget(t *testing.T) {
+	a, _ := newPair(t)
+	bob := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "bob", Cwd: "/private"})
+	caller := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "alice"})
+	a.ahead(2 * store.ActiveEvery)
+	missing := call[Status](t, a.c, "status", StatusReq{LocalAgent: "bo"})
+	if missing.Agents == nil || len(missing.Agents) != 0 {
+		t.Fatalf("prefix lookup: %+v", missing.Agents)
+	}
+	got := call[Status](t, a.c, "status", StatusReq{Agent: caller.ID, LocalAgent: "bob"})
+	waitActive(t, a, caller.ID, caller.LastActive)
+	if len(got.Agents) != 1 || got.Agents[0].ID != bob.ID || got.Agents[0].Cwd != "" {
+		t.Fatalf("lookup: %+v", got)
+	}
+	userError(t, a.c, "status", StatusReq{LocalAgent: bob.ID})
+	userError(t, a.c, "status", StatusReq{LocalAgent: "bob", Brief: true})
+	all := call[Status](t, a.c, "status", StatusReq{})
+	for _, agent := range all.Agents {
+		if agent.Label == "bo" || agent.Label == "bob" && (!agent.LastActive.Equal(bob.LastActive) || !agent.LastSeen.Equal(bob.LastSeen) || agent.Cwd != bob.Cwd) {
+			t.Fatalf("lookup changed registration: %+v -> %+v", bob, agent)
+		}
 	}
 }

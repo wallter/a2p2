@@ -7,9 +7,9 @@ to print its current size and token estimate (bytes divided by four, rounded up)
 D115 added optional `name` to `whoami` and tightened all seven
 tool descriptions, parameter descriptions and server instructions, bringing
 the definitions down from 3,976 bytes to 3,733 bytes and the server
-instructions from 276 bytes to 187 bytes. With unread filters (D122), the default
-definitions take 3,847 bytes. Claude Code allows a three-digit wait and
-takes 3,848 bytes. Both estimate to 962 tokens.
+instructions from 276 bytes to 187 bytes. With unread filters (D122) and local agent lookup
+(D128), the default definitions take 3,962 bytes. Claude Code allows a
+three-digit wait and takes 3,963 bytes. Both estimate to 991 tokens.
 
 The server also sends `instructions` in the `initialize` result (and in
 the `server/discover` result of the newest MCP revision, which the SDK
@@ -178,6 +178,15 @@ left out of the list (section 10.7).
     "description": "List rooms, machines, local agents and writers (ids for to).",
     "inputSchema": {
       "additionalProperties": false,
+      "properties": {
+        "local_agent": {
+          "description": "exact label, including older registrations",
+          "type": [
+            "null",
+            "string"
+          ]
+        }
+      },
       "type": "object"
     },
     "name": "peers"

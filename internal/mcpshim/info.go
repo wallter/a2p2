@@ -288,7 +288,38 @@ func localID(id string, st localapi.Status) string {
 	return id
 }
 
-func (sh *shim) peers(ctx context.Context, _ none) (string, error) {
+type peersIn struct {
+	LocalAgent *string `json:"local_agent,omitempty" jsonschema:"exact label, including older registrations"`
+}
+
+type peerAgent struct {
+	Agent    string `json:"agent"`
+	Harness  string `json:"harness"`
+	LastSeen string `json:"last_seen,omitempty"` // exact lookups only
+	// LastActive is when a call last named this agent; empty when
+	// none was recorded. A label that registered but is not active
+	// may be dead (D77).
+	LastActive string `json:"last_active,omitempty"`
+	// Listening: an inbox wait is open for it now (D117).
+	Listening bool `json:"listening,omitempty"`
+}
+
+func describeAgent(a store.Agent, st localapi.Status) peerAgent {
+	out := peerAgent{Agent: localID(a.ID, st), Harness: clip(a.Harness, 64), Listening: a.Listening}
+	if !a.LastActive.IsZero() {
+		out.LastActive = a.LastActive.UTC().Format(time.RFC3339)
+	}
+	return out
+}
+
+func (sh *shim) peers(ctx context.Context, in peersIn) (string, error) {
+	var label string
+	if in.LocalAgent != nil {
+		label = *in.LocalAgent
+		if !core.ValidLabel(label) {
+			return "", inputError("local_agent takes an exact label without @machine")
+		}
+	}
 	id, err := sh.agent(ctx, false)
 	if err != nil {
 		return "", err
@@ -296,9 +327,25 @@ func (sh *shim) peers(ctx context.Context, _ none) (string, error) {
 	// The call names the caller, so a session that only polls peers counts
 	// as active (D77).
 	var st localapi.Status
-	err = sh.c.Call(ctx, "status", localapi.StatusReq{Agent: id}, &st)
+	err = sh.c.Call(ctx, "status", localapi.StatusReq{Agent: id, LocalAgent: label}, &st)
 	if err != nil {
 		return "", err
+	}
+	if label != "" {
+		// Older API 2 daemons ignore local_agent and return full status.
+		// Select before applying the recent-agent cap in either case.
+		local := []peerAgent{}
+		for _, a := range st.Agents {
+			if a.Label == label {
+				match := describeAgent(a, st)
+				if !a.LastSeen.IsZero() {
+					match.LastSeen = a.LastSeen.UTC().Format(time.RFC3339)
+				}
+				local = append(local, match)
+				break
+			}
+		}
+		return jsonOut(map[string]any{"local_agents": local})
 	}
 	type machine struct {
 		Machine  string `json:"machine"`
@@ -361,23 +408,9 @@ func (sh *shim) peers(ctx context.Context, _ none) (string, error) {
 		rooms = append(rooms, x)
 	}
 	agents, omitted := node.RecentAgents(st.Agents, now, maxLocalAgents)
-	type agent struct {
-		Agent   string `json:"agent"`
-		Harness string `json:"harness"`
-		// LastActive is when a call last named this agent; empty when
-		// none was recorded. A label that registered but is not active
-		// may be dead (D77).
-		LastActive string `json:"last_active,omitempty"`
-		// Listening: an inbox wait is open for it now (D117).
-		Listening bool `json:"listening,omitempty"`
-	}
-	local := []agent{}
+	local := make([]peerAgent, 0, len(agents))
 	for _, a := range agents {
-		active := ""
-		if !a.LastActive.IsZero() {
-			active = a.LastActive.UTC().Format(time.RFC3339)
-		}
-		local = append(local, agent{localID(a.ID, st), clip(a.Harness, 64), active, a.Listening})
+		local = append(local, describeAgent(a, st))
 	}
 	type peer struct {
 		Machine  string `json:"machine"`

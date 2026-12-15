@@ -67,3 +67,49 @@ func TestPeersCapsRecentAgentsAndASendsNoteNamesAQuietMachine(t *testing.T) {
 		t.Fatalf("send: %s", s)
 	}
 }
+
+// An older API 2 daemon ignores local_agent and returns full status.
+func TestPeersFindsOneOlderLocalAgentBeyondTheRoster(t *testing.T) {
+	now := time.Now()
+	st := localapi.Status{Node: strings.Repeat("a", 64), IDShared: true}
+	for i := range maxLocalAgents + 1 {
+		st.Agents = append(st.Agents, store.Agent{ID: fmt.Sprintf("worker%d@aaaaaaaa", i), LastSeen: now})
+	}
+	st.Agents = append(st.Agents, store.Agent{
+		ID: "reviewer@aaaaaaaa", Label: "reviewer", Harness: "test", Cwd: "/private",
+		LastSeen: now.Add(-2 * node.AgentRecentFor),
+	})
+	c := fakeDaemon(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v2/register":
+			_ = json.NewEncoder(w).Encode(store.Agent{ID: "alice@aaaaaaaa"})
+		case "/v2/status":
+			var req localapi.StatusReq
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Agent != "alice@aaaaaaaa" {
+				t.Errorf("caller lost: %+v %v", req, err)
+			}
+			_ = json.NewEncoder(w).Encode(st)
+		}
+	}))
+	cs := connect(t, c, "alice")
+	all := ok(t, cs, "peers", nil)
+	if strings.Contains(all, "reviewer") {
+		t.Fatal("older registration leaked into normal roster")
+	}
+	found := ok(t, cs, "peers", map[string]any{"local_agent": "reviewer"})
+	var p struct {
+		Local []peerAgent `json:"local_agents"`
+	}
+	if err := json.Unmarshal([]byte(found), &p); err != nil || len(p.Local) != 1 ||
+		p.Local[0].Agent != "reviewer@"+st.Node || p.Local[0].LastSeen == "" ||
+		strings.Contains(found, "/private") || strings.Contains(found, "worker") || strings.Contains(found, "rooms") {
+		t.Fatalf("lookup: %s %v", found, err)
+	}
+	if got := ok(t, cs, "peers", map[string]any{"local_agent": "review"}); got != `{"local_agents":[]}` {
+		t.Fatalf("prefix matched: %s", got)
+	}
+	for _, label := range []string{"", "reviewer@aaaaaaaa", " reviewer"} {
+		refusal(t, cs, "peers", map[string]any{"local_agent": label})
+	}
+	t.Logf("roster %d bytes, lookup %d bytes", len(all), len(found))
+}

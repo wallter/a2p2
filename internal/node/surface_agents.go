@@ -120,6 +120,26 @@ func (s *Surface) MarkActive(id string) {
 // Agents lists local agents, most recently seen first.
 func (s *Surface) Agents(ctx context.Context) ([]store.Agent, error) { return s.m.st.Agents(ctx) }
 
+// LocalAgent looks up an exact registered label without touching its
+// activity. Use the same display ID as peers even on a short-ID collision.
+func (s *Surface) LocalAgent(ctx context.Context, label string) (*store.Agent, error) {
+	if !core.ValidLabel(label) {
+		return nil, userErr("expected a local agent label")
+	}
+	a, found, err := s.m.st.AgentByID(ctx, s.agentID(label, s.m.ID))
+	if err != nil || !found {
+		return nil, err
+	}
+	ids, err := s.ids(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	a.ID = ids.agent(a.Label, s.m.ID)
+	a.Listening = s.board.Listening(a.Label)
+	a.Cwd = ""
+	return &a, nil
+}
+
 // AgentFor finds the agent a harness hook speaks for: same harness, and the
 // hook's directory is the agent's directory or inside it. Deepest wins. A
 // label, when the hook knows its session's name (A2P2_NAME), restricts the

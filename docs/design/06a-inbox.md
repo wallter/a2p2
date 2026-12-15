@@ -38,7 +38,8 @@ room's last messages, read or not, each shown with its addressees, marking
 nothing seen. No other command is needed; it is the mechanism, and what a
 lead tells a worker to do after a restart is policy.
 
-**Who is working (D77).** An agent's `last_seen` is when it registered. Its
+**Who is working (D77).** An agent's `last_seen` is when it registered.
+Registration and status return the same stored UTC millisecond. Its
 `last_active` is when a call last named it: any local API request that
 carries the agent, whether a tool or the CLI acting as it, and the MCP
 `peers` call, which names its caller. Registration sets it and never moves

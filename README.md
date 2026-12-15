@@ -55,7 +55,8 @@ Otherwise they share a mailbox.
    `a2p2 history` but don't count as unread.
 2. **Request a review.** Ask Codex to find Claude Code in `peers` and
    send a message to its full ID, such as `claude-search@1db372db`,
-   in `local`.
+   in `local`. On main, `peers {"local_agent":"reviewer"}` looks up a
+   known label even when it's missing from the recent list.
 
    > Can you check the search page when there are zero matches?
    > Reply in this thread with the smallest failing test.

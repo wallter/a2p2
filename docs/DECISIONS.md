@@ -141,6 +141,7 @@ archive.
 | D125 | Inspect a registered mailbox from the CLI | 2026-12-15 | current | [here](#d125) |
 | D126 | Exercise the human console in Chrome | 2026-12-15 | current | [here](#d126) |
 | D127 | Run a continuous adapter wait in the CLI | 2026-12-15 | current | [here](#d127) |
+| D128 | Find one local agent by label | 2026-12-15 | current | [here](#d128) |
 
 ## Entries in full
 
@@ -2509,3 +2510,14 @@ keep the script as a wrapper. Require the adapter acknowledgement from
 D120. A stdout write alone cannot tell us when a harness accepts a wake.
 Keep single waits for callers with their own scheduling policy. Revisit
 the fixed pauses if measurements across harnesses show a need to tune them.
+
+<a id="d128"></a>
+## D128. Find one local agent by label (2026-12-15)
+
+A busy machine can have more than 25 recent agents. The default peers
+list (D96) then hides addresses even when a caller knows the exact label.
+Add an optional `local_agent` lookup to `peers`. Show one registration,
+including its timestamps and open wait, or an empty list. Keep the
+default limits and the worker tool set. Registration alone is no proof
+a session is running. Revisit search or paging if callers need to discover
+unknown labels outside the recent list.

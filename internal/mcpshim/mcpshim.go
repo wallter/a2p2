@@ -297,8 +297,6 @@ func (sh *shim) markRead() {
 	sh.mu.Unlock()
 }
 
-type none struct{}
-
 // Shared result shapes and JSON helpers (localapi/toolview.go, D70).
 type (
 	roomRef  = localapi.ToolRoom

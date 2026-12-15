@@ -10,6 +10,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- **Local agent lookup.** Use `peers {"local_agent":"reviewer"}` to
+  find a registered label outside the 25 most recent agents. The reply
+  includes its last registration time and any open wait.
+
 - **Continuous waits.** Run `a2p2 wait --as NAME --watch --notify-to ./notify`
   to keep listening through timeouts and bursts. The CLI handles retries
   and cancellation. Existing `recipes/watch.sh` commands now call this
@@ -266,6 +270,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   `files` answers with state `sent` and the message's id (D102).
 
 ### Fixed
+
+- **Registration time.** The local API now returns the same UTC millisecond
+  for `last_seen` at registration and on a later status check.
 
 - **Watcher restarts.** If the daemon forgets a report token between
   adapter acceptance and commit, `wait --notify-to` exits 2 so the

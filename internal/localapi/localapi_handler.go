@@ -326,6 +326,22 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	})
 	handleAgentStatus(mux, s)
 	handle(mux, "status", func(ctx context.Context, r StatusReq) (any, error) {
+		if r.LocalAgent != "" {
+			if r.Brief {
+				return nil, userErr("choose brief or local_agent")
+			}
+			a, err := s.LocalAgent(ctx, r.LocalAgent)
+			if err != nil {
+				return nil, err
+			}
+			agents := []store.Agent{}
+			if a != nil {
+				agents = append(agents, *a)
+			}
+			return struct {
+				Agents []store.Agent `json:"agents"`
+			}{agents}, nil
+		}
 		if r.Brief {
 			return BriefStatus{Node: s.MachineID(), Local: s.LocalRoom(), Features: features()}, nil
 		}

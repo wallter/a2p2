@@ -778,6 +778,11 @@ func TestPeersMarksALocalAgentListeningWhileItsInboxWaitIsOpen(t *testing.T) {
 			t.Fatal(err)
 		}
 		if len(p.LocalAgents) > 0 && p.LocalAgents[0].Listening {
+			got := ok(t, a, "peers", map[string]any{"local_agent": "alice"})
+			if err := json.Unmarshal([]byte(got), &p); err != nil || len(p.LocalAgents) != 1 ||
+				p.LocalAgents[0].Agent != id || !p.LocalAgents[0].Listening {
+				t.Fatalf("exact lookup: %s %v", got, err)
+			}
 			return
 		}
 		if time.Now().After(deadline) {

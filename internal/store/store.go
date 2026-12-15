@@ -496,6 +496,7 @@ const ActiveEvery = time.Minute
 // lost between a lookup and the write. Return the effective route and
 // last-active time, which moves forward at most once per ActiveEvery.
 func touchAgent(tx *sql.Tx, a Agent, now time.Time, keepRoute bool) (Agent, error) {
+	seen := ms(now)
 	var active int64
 	err := tx.QueryRow(`INSERT INTO agents (id, label, harness, cwd, first_seen_at, last_seen_at, last_active_at)
 		VALUES (?,?,?,?,?,?,?)
@@ -505,12 +506,12 @@ func touchAgent(tx *sql.Tx, a Agent, now time.Time, keepRoute bool) (Agent, erro
 			last_seen_at = excluded.last_seen_at,
 			last_active_at = CASE WHEN last_active_at < excluded.last_active_at - ? THEN excluded.last_active_at ELSE last_active_at END
 		RETURNING harness, cwd, last_active_at`,
-		a.ID, a.Label, a.Harness, a.Cwd, ms(now), ms(now), ms(now), keepRoute, keepRoute, ActiveEvery.Milliseconds()).
+		a.ID, a.Label, a.Harness, a.Cwd, seen, seen, seen, keepRoute, keepRoute, ActiveEvery.Milliseconds()).
 		Scan(&a.Harness, &a.Cwd, &active)
 	if err != nil {
 		return Agent{}, err
 	}
-	a.LastSeen, a.LastActive = now, fromMS(active)
+	a.LastSeen, a.LastActive = fromMS(seen), fromMS(active)
 	return a, nil
 }
 

@@ -16,6 +16,13 @@ harness's timeout is cited, so a longer wait there would risk a cut call. It say
 marks nothing seen. Results are compact JSON with `<`, `>` and `&` as
 written. Copy and handled reports stay in `a2p2 trace` and the page.
 
+**Local agent lookup (D128).** With `local_agent`, `peers` names the caller
+for activity as usual and asks for a single registered label. The daemon
+looks it up by ID, checks whether to expand the machine ID and adds the
+open wait flag. It leaves the target's registration and mailbox alone.
+The shim selects the exact label even on an older daemon that returned
+full status. It skips the age and roster limits for this lookup.
+
 **Filtered unread mail (D122).** The shim checks filter bounds and
 view conflicts before confirming a previous page. It then sends `from`
 and `first` to `inbox_wait`, even for an immediate read. An unknown route

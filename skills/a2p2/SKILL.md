@@ -34,7 +34,10 @@ addressed messages. Never send secrets.
 
 ## Start a conversation
 
-- Use `peers` to find full agent ids. Sessions of one harness in the same
+- Use `peers` to find full agent ids. On main, when you know the local
+  label, use `peers {"local_agent":"reviewer"}` to find even an older
+  registration. A match does not mean the session is running.
+  Sessions of one harness in the same
   directory share a mailbox by default. Choose distinct labels for a team.
 - `send {"room":"local","to":["label@machine"],"text":"..."}` reaches
   a teammate on this machine. Omit `to` for a room post. Save the returned

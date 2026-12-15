@@ -711,6 +711,8 @@ type (
 		Label string `json:"label,omitempty"`
 	}
 	StatusReq struct {
+		// LocalAgent selects an exact registration, independent of Agent.
+		LocalAgent string `json:"local_agent,omitempty"`
 		// Brief asks for just the identifiers and API features, all in memory.
 		Brief bool `json:"brief,omitempty"`
 		// Agent is the caller, when it is an agent: the call counts as its

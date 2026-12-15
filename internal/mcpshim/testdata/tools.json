@@ -141,6 +141,15 @@
     "description": "List rooms, machines, local agents and writers (ids for to).",
     "inputSchema": {
       "additionalProperties": false,
+      "properties": {
+        "local_agent": {
+          "description": "exact label, including older registrations",
+          "type": [
+            "null",
+            "string"
+          ]
+        }
+      },
       "type": "object"
     },
     "name": "peers"
