@@ -173,6 +173,9 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-
 #room-icon { display: flex; }
 .room-title svg { color: var(--orange); width: 1.65rem; height: 1.65rem; stroke-width: 2; }
 #roomhead { font-size: 1.5rem; letter-spacing: -.045em; min-width: 0; max-height: 15vh; overflow: auto; }
+#unread { flex: none; font-size: .81rem; padding: .45rem .55rem; color: var(--accent); background: var(--mine); border-color: currentColor; border-radius: 2rem; }
+#unread:hover { text-decoration: underline; }
+#msgs > :focus { outline: 2px solid var(--accent); outline-offset: 2px; scroll-margin-top: .5rem; }
 #scope { font-size: .82rem; color: var(--muted); border-left: 1px solid var(--control); padding-left: .9rem; margin-left: .4rem; }
 #details { display: inline-flex; flex-direction: row-reverse; align-items: center; gap: .5rem; font-size: .85rem; margin-left: .4rem; border-color: var(--line); }
 #find[aria-expanded=true] { color: var(--accent); background: var(--mine); }
@@ -287,7 +290,8 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-
 dialog { background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 1rem; padding: 1.4rem; width: min(40rem, 100% - 1.5rem); max-height: 85dvh; }
 dialog::backdrop { background: rgb(10 15 12 / .52); }
 dialog h2 { margin-bottom: .65rem; }
-dialog * + h2, #traceclose { margin-top: 1rem; }
+dialog * + h2, #dialog-actions { margin-top: 1rem; }
+#dialog-actions { display: flex; gap: .5rem; }
 dialog header { z-index: 2; display: flex; justify-content: space-between; align-items: center; position: sticky; top: -1.4rem; background: var(--panel); padding: .6rem 0; border-bottom: 1px solid var(--line); }
 dialog header h2 { margin: 0; }
 dialog table { border-collapse: collapse; width: 100%; font-size: .9rem; }

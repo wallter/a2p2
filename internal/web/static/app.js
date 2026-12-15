@@ -1179,6 +1179,13 @@ function renderToNote() {
 const REMOVED = "this machine may have been removed from this room; ask an admin";
 function renderHead() {
   const r = room();
+  const jump = $("unread");
+  const unread = r && S.shown === S.room ? unreadFor(r.id).length : 0;
+  jump.hidden = !unread;
+  if (unread) {
+    jump.textContent = unread + " unread";
+    jump.setAttribute("aria-label", jump.textContent + ". Show first unread");
+  }
   const glyph = roomIcon(r?.id);
   if (S.sigs.roomIcon !== glyph) {
     $("room-icon").replaceChildren(icon(glyph));
@@ -1241,6 +1248,7 @@ function setReply(m, focus = true) {
 function showDialog(...kids) {
   kids[0].id = "dialog-title";
   $("tracebody").replaceChildren(...kids);
+  $("dialog-actions").replaceChildren($("traceclose"));
   if (!$("trace").open) $("trace").showModal();
 }
 async function openTrace(id) {
@@ -1452,6 +1460,51 @@ async function refresh(force) {
     if (again) { again = false; refresh(true); }
   }
 }
+$("unread").addEventListener("click", () => {
+  const m = unreadFor(S.room)[0];
+  if (!m || S.shown !== S.room) return;
+  const row = entryRow(m);
+  if (row) {
+    row.tabIndex = -1;
+    row.focus({ preventScroll: true });
+    row.scrollIntoView({ block: "start" });
+    return;
+  }
+  // The inbox can reach beyond loaded history. Show only its exact
+  // version and require an explicit receipt instead of paging backwards.
+  let content;
+  if (m.kind === "message") {
+    const meta = entryMeta(m), b = messageBody(m, m.text, "body", "unread");
+    meta.append(b.link);
+    content = el("div", "thr", meta, b.body, filesOf(m));
+  } else {
+    // A notice can arrive in state while history is still loading.
+    content = noteLine(m);
+  }
+  const status = el("p", "sub");
+  status.setAttribute("role", "status");
+  const mark = btn("Mark read", "pri", async () => {
+    $("traceclose").focus();
+    mark.disabled = true;
+    try {
+      const ok = await confirmSeen([m]);
+      if (ok.has(m.key)) {
+        if (mark.isConnected && $("trace").open) {
+          $("trace").close();
+          if (document.activeElement === $("unread")) $("stream").focus({ preventScroll: true });
+        }
+      } else {
+        status.textContent = "This version is no longer unread. Close to check the room.";
+      }
+      refresh(true);
+    } catch (e) {
+      status.textContent = e.message;
+      mark.disabled = false;
+    }
+  });
+  showDialog(el("h2", "", m.kind === "message" ? "Unread message" : "Unread notice"), content, status);
+  $("dialog-actions").insertBefore(mark, $("traceclose"));
+});
 $("older").addEventListener("click", async () => {
   const first = all().find((m) => m.id);
   if (!first || S.shown !== S.room) return;

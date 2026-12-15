@@ -29,6 +29,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   or `peek`. Continue through history with `before` and threads with
   `after`. Only messages returned count as shown for handled reports.
 
+- **Find unread messages.** Select the unread count beside the room name
+  to jump to the first unread item. If the message falls outside loaded
+  history, you can read it in a preview and choose when to mark it read.
+
 - **Desktop reading view.** Focus hides the room list and enlarges message
   text without clearing the draft. Sender details take less space in the
   conversation. Use **Show as written** to inspect the original Markdown.

@@ -147,6 +147,12 @@ stream and the window. A hidden tab, open navigation drawer or modal
 dialog suspends these receipts. Explicit answers and dismissals use
 their own confirmation path.
 
+The unread count next to the room name uses the same inbox page and
+exclusions as the sidebar. It focuses the first unread row by key and
+version. When a message is outside loaded history, the console displays
+the inbox version in a dialog. Closing it leaves the message unread.
+Mark read confirms only the displayed version and sends no handled report.
+
 Each state request reads the person’s inbox once. Questions, replies and
 question alerts use the whole read even when the unread list is full.
 The page checks again before confirming what it drew.

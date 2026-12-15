@@ -236,9 +236,12 @@ function streamViewport() {
   const top = Math.max(0, rect.top), bottom = Math.min(window.innerHeight, rect.bottom);
   return bottom > top ? { top, bottom } : null;
 }
-function entryVisible(m, bounds) {
+function entryRow(m) {
   const id = m.key + "@" + m.version;
-  const row = m.kind === "message" ? S.bodies.get(id)?.row : S.notesShown.get(id);
+  return m.kind === "message" ? S.bodies.get(id)?.row : S.notesShown.get(id);
+}
+function entryVisible(m, bounds) {
+  const row = entryRow(m);
   if (!row) return false;
   const rect = row.getBoundingClientRect();
   // Allow tall messages without counting a sliver at either edge.

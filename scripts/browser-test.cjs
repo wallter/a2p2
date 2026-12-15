@@ -72,9 +72,11 @@ async function exercise(browser, width, height) {
     // A burst should neither move a keyboard reader nor consume unseen mail.
     const reply = stream.locator(".msg").filter({ hasText: draft }).getByRole("button", { name: "Reply" });
     await reply.focus();
+    send("First update\n\n" + "Another paragraph.\n\n".repeat(80));
+    const buried = send("Earlier update");
     send("Long update\n\n" + "Another paragraph.\n\n".repeat(80));
     const tail = send("Last item in burst.");
-    const unread = () => json("inbox", "--person", "--peek").entries.some(m => m.id === tail.id);
+    const unread = (item = tail) => json("inbox", "--person", "--peek").entries.some(m => m.id === item.id);
     await stream.getByText("Last item in burst.", { exact: true }).waitFor();
     await page.waitForResponse(r => new URL(r.url()).pathname === "/api/history");
     const inView = await reply.evaluate(button => {
@@ -86,6 +88,53 @@ async function exercise(browser, width, height) {
     await page.getByRole("button", { name: "Jump to latest" }).click();
     for (let i = 0; i < 40 && unread(); i++) await delay(150);
     assert.equal(unread(), false, "visible message stayed unread");
+    const jump = page.getByRole("button", { name: /Show first unread/ });
+    // The first tall message may itself still be unread on a small screen.
+    for (let i = 0; i < 2 && unread(buried); i++) {
+      const previous = await jump.textContent();
+      await jump.click();
+      await page.waitForFunction(text => {
+        const button = document.getElementById("unread");
+        return button.hidden || button.textContent !== text;
+      }, previous);
+    }
+    assert.equal(unread(buried), false, "jump skipped the earlier update");
+    await jump.waitFor({ state: "hidden" });
+
+    // Ask the real daemon for a one-message history window to exercise
+    // inbox mail outside that window without posting 100 filler messages.
+    await page.route("**/api/history?*", route => {
+      const url = new URL(route.request().url());
+      url.searchParams.set("limit", "1");
+      return route.continue({ url: url.href });
+    });
+    const outside = send("Outside **history**");
+    send("Newest update");
+    await stream.getByText("Newest update", { exact: true }).waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await jump.click();
+    const dialog = page.getByRole("dialog", { name: "Unread message" });
+    await dialog.locator("strong").filter({ hasText: "history" }).waitFor();
+    await dialog.getByRole("button", { name: "Close" }).click();
+    assert.ok(unread(outside), "opening a preview cleared unread mail");
+    await jump.click();
+    await dialog.getByRole("button", { name: "Mark read" }).click();
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal(unread(outside), false);
+    await jump.waitFor({ state: "hidden" });
+
+    const changing = send("Original wording");
+    send("Later update");
+    await stream.getByText("Later update", { exact: true }).waitFor();
+    await jump.click();
+    await dialog.getByText("Original wording", { exact: true }).waitFor();
+    send("--replaces", changing.id, "Updated wording");
+    await dialog.getByRole("button", { name: "Mark read" }).click();
+    await dialog.getByRole("status").filter({ hasText: "no longer unread" }).waitFor();
+    assert.ok(await dialog.getByRole("button", { name: "Close" }).evaluate(b => b === document.activeElement));
+    assert.ok(json("inbox", "--person", "--peek").entries.some(m => m.text === "Updated wording"),
+      "an old preview cleared the replacement");
+    await dialog.getByRole("button", { name: "Close" }).click();
     assert.deepEqual(errors, []);
     // The CLI must also wake a person who closed the page.
     await page.close();
