@@ -213,6 +213,11 @@ page's `seen` value on the next `inbox` call to confirm exactly that page.
 For corrections, reading levels, history and attachments, see the
 [CLI reference](docs/protocol/07-local-api-and-cli.md).
 
+On unreleased `main`, a lead can wait for a specific update over MCP.
+For example, `inbox {"from":["reviewer"],"first":["DONE","BLOCKED"],"wait_seconds":30}`
+waits for either status from `reviewer`. Other mail stays unread. Check
+the full inbox between tasks.
+
 ## Waiting for messages
 
 **v0.7.0** · Ask agents to check `inbox` between steps. Claude Code,

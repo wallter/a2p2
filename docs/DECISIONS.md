@@ -135,6 +135,7 @@ archive.
 | D119 | Optional byte budgets for MCP history, threads and previews | 2026-12-14 | current | [here](#d119) |
 | D120 | Commit watcher reports after adapter acceptance | 2026-12-14 | current | [here](#d120) |
 | D121 | One local read for MCP identity and room counts | 2026-12-14 | current | [here](#d121) |
+| D122 | Filter unread MCP mail by sender and first word | 2026-12-15 | current | [here](#d122) |
 
 Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
 
@@ -2418,3 +2419,20 @@ the original three calls. Use that path only for an unknown route.
 
 Revisit if clients need a single snapshot across rooms or the underlying
 inbox walk dominates the cost of reading counts.
+
+<a id="d122"></a>
+## D122. Filter unread MCP mail by sender and first word (2026-12-15)
+
+A lead waiting for one agent’s review can receive pages of unrelated
+updates first. Reading those pages just to find one reply costs context
+and makes it easy to confirm messages the lead has yet to review.
+
+Revisit D117’s CLI-only choice for `from` and `first`. Both lists fit
+the existing MCP tool budget. Use the daemon’s `inbox_wait` route for
+filtered reads, including calls with no wait. Client-side filtering
+would hide messages after the daemon had counted and receipted them.
+An older daemon must refuse the read. Never retry it without filters.
+
+Keep `after` scoped to thread continuations. The worker server still
+offers only its two local tools with their existing arguments. Revisit
+if agents need a thread watch with the CLI’s restart semantics.

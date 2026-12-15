@@ -23,19 +23,21 @@ import (
 )
 
 type inboxIn struct {
-	Room        string `json:"room,omitempty"`
-	WaitSeconds int    `json:"wait_seconds,omitempty" jsonschema:"wait if empty/fetching"`
-	Limit       int    `json:"limit,omitempty"`
-	Thread      string `json:"thread,omitempty" jsonschema:"msg id: thread or replies"`
-	After       string `json:"after,omitempty" jsonschema:"with thread: after id"`
-	Before      string `json:"before,omitempty" jsonschema:"with recent/skipped: before id"`
-	Recent      int    `json:"recent,omitempty" jsonschema:"1-50: past history, not unread"`
-	Level       string `json:"level,omitempty" jsonschema:"all|addressed|none (default: all rooms)"`
-	Peek        bool   `json:"peek,omitempty" jsonschema:"counts + first lines"`
-	Skipped     bool   `json:"skipped,omitempty" jsonschema:"filtered by level"`
-	Fetch       string `json:"fetch,omitempty" jsonschema:"file sha384 to fetch"`
-	MaxBytes    int    `json:"max_bytes,omitempty" jsonschema:"512-32000, unread default 18000. Omit with fetch or view + seen/level"`
-	Seen        string `json:"seen,omitempty"`
+	From        []string `json:"from,omitempty" jsonschema:"unread: labels or label@machine"`
+	First       []string `json:"first,omitempty" jsonschema:"unread: first words (case-sensitive)"`
+	Room        string   `json:"room,omitempty"`
+	WaitSeconds int      `json:"wait_seconds,omitempty" jsonschema:"wait if empty/fetching"`
+	Limit       int      `json:"limit,omitempty"`
+	Thread      string   `json:"thread,omitempty" jsonschema:"message id for thread or replies"`
+	After       string   `json:"after,omitempty" jsonschema:"thread cursor id"`
+	Before      string   `json:"before,omitempty" jsonschema:"recent/skipped cursor id"`
+	Recent      int      `json:"recent,omitempty" jsonschema:"1-50 history messages"`
+	Level       string   `json:"level,omitempty" jsonschema:"all|addressed|none (all rooms unless room set)"`
+	Peek        bool     `json:"peek,omitempty" jsonschema:"counts + first lines"`
+	Skipped     bool     `json:"skipped,omitempty" jsonschema:"filtered by level"`
+	Fetch       string   `json:"fetch,omitempty" jsonschema:"file sha384 to fetch"`
+	MaxBytes    int      `json:"max_bytes,omitempty" jsonschema:"512-32000, unread default 18000. Omit with fetch or view + seen/level"`
+	Seen        string   `json:"seen,omitempty"`
 }
 
 // maxRecent bounds inbox's recent.
@@ -162,6 +164,17 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 		return "", inputError("peek, thread and recent or skipped are separate views: ask for one in a call (recent with skipped is one view)")
 	}
 	viewOnly := in.Peek || in.Thread != "" || history
+	if in.From != nil || in.First != nil {
+		if viewOnly || in.Fetch != "" {
+			return "", inputError("from and first filter unread messages only")
+		}
+		if in.From != nil && len(in.From) == 0 || in.First != nil && len(in.First) == 0 {
+			return "", inputError("omit empty from or first lists")
+		}
+		if err := node.CheckInboxFilters(in.From, in.First); err != nil {
+			return "", inputError(err.Error())
+		}
+	}
 	if viewOnly && (in.Limit > 0 || in.WaitSeconds > 0) {
 		return "", inputError("limit and wait_seconds go with reading unread messages only: peek, thread, recent and skipped answer at once (recent is their count)")
 	}
@@ -396,8 +409,14 @@ func (sh *shim) read(ctx context.Context, in inboxIn, unknown bool, confirmed in
 	var asAgent string
 	err := sh.call(ctx, func(a string) error {
 		asAgent = a
-		return sh.c.Call(ctx, "inbox", localapi.InboxReq{Agent: a, Room: in.Room, Limit: in.Limit, WaitMS: int64(in.WaitSeconds) * 1000,
-			MaxBytes: budget, Level: in.Level, Ceiling: capped}, &res)
+		q := localapi.InboxReq{Agent: a, Room: in.Room, Limit: in.Limit, WaitMS: int64(in.WaitSeconds) * 1000,
+			MaxBytes: budget, Level: in.Level, Ceiling: capped, From: in.From, First: in.First}
+		err := sh.c.Call(ctx, q.InboxRoute(), q, &res)
+		var e *localapi.Error
+		if q.Filtered() && errors.As(err, &e) && e.Unknown {
+			return &localapi.Error{User: true, Code: node.ErrorInvalid, Msg: "the daemon is older. Restart it to filter unread mail"}
+		}
+		return err
 	})
 	if err != nil {
 		return "", err

@@ -266,8 +266,6 @@ func (o InboxOpts) check() error {
 	switch {
 	case o.Ceiling != 0 && (o.Ceiling < MinInboxBytes || o.Ceiling > MaxInboxBytes):
 		return userErr("ceiling is %d to %d, or 0", MinInboxBytes, MaxInboxBytes)
-	case o.checkFilters() != nil:
-		return o.checkFilters()
 	case o.MaxBytes == 0:
 		return nil
 	case o.MaxBytes < MinInboxBytes || o.MaxBytes > MaxInboxBytes:

@@ -12,6 +12,21 @@ Tool behaviour:
 | `peers` | `status` naming the caller (so the call counts as its activity, D77): per room its `machines` and `agents_seen_writing` (`agent`, `last_seen`; in the local room filtered to the last 7 days and at most 25 with `agents_seen_writing_omitted` counting the rest; shared rooms keep every writer up to 64 per D96); a machine with no name here is named by its short id; `local_agents` (those active or seen in the last 7 days, the most recent first, at most 25; `local_agents_omitted` counts every other, D96) lists each local agent with its `harness` and `last_active` (RFC 3339, omitted when none was recorded, D77) |
 | `ask_human` | `send` to `human` with `choices` |
 
+**Filtered unread mail (D122).** On an unread read or wait, `from`
+takes sender labels or `label@machine` IDs. `first` takes case-sensitive
+first words. A trailing colon is optional. Supply one or both as arrays
+of 1 to 16 strings of 1 to 256 bytes each. Omitted or null means no
+constraint. A message must match at least one value in each supplied
+list. Only matches end a wait, count toward `more`, or get a receipt.
+Notices and other messages stay unread. Omit both filters periodically
+to review the whole inbox.
+
+The shim rejects empty lists, invalid lengths and combinations with
+`peek`, `thread`, `recent`, `skipped` or `fetch` before confirming `seen`.
+As for any read, `seen` confirms the previous page independently of the
+new request. The daemon resolves names and checks room membership after
+that confirmation. A daemon without `inbox_wait` returns an error.
+
 **Optional view budgets (D119).** With `recent`, `skipped`, `thread` or
 `peek`, zero or absent `max_bytes` leaves the result uncapped. A positive
 budget must be at least 512 and is limited to 32,000 or the lower

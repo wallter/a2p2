@@ -48,6 +48,11 @@ addressed messages. Never send secrets.
   approval. For pending sends, check `inbox` for the outcome.
   `inbox {"fetch":"<sha384>"}` returns a verified local copy's path.
 
+On unreleased main, filter unread mail with
+`inbox {"from":["reviewer"],"first":["DONE","BLOCKED"]}`.
+Only matches count. Check unfiltered mail between tasks for other
+messages and notices.
+
 ## Wait without polling
 
 Use `inbox` with `wait_seconds` up to 30 on v0.7.0. On unreleased main,

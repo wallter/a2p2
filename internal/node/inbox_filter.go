@@ -62,14 +62,30 @@ func (o InboxOpts) checkFilters() error {
 	if o.Mark && (o.Level != "" || o.Thread != "" || o.ThreadAfter != "" || o.OtherAfter != "") {
 		return userErr("wait_mark takes no level and no thread")
 	}
-	for name, vs := range map[string][]string{"from": o.From, "first": o.First} {
-		if len(vs) > MaxInboxFilters {
-			return userErr("%s takes at most %d values", name, MaxInboxFilters)
+	return CheckInboxFilters(o.From, o.First)
+}
+
+// CheckInboxFilters checks bounds and machine prefixes before a client
+// confirms a prior page. The daemon resolves machines against membership.
+func CheckInboxFilters(from, first []string) error {
+	if err := checkFilterList("from", from); err != nil {
+		return err
+	}
+	for _, name := range from {
+		if _, m, ok := strings.Cut(name, "@"); ok && len(m) < minMachinePrefix {
+			return userErr("%q: the machine part is at least %d characters of an id a2p2 status lists", name, minMachinePrefix)
 		}
-		for _, v := range vs {
-			if v == "" || len(v) > MaxInboxFilterBytes {
-				return userErr("each %s value is 1 to %d bytes", name, MaxInboxFilterBytes)
-			}
+	}
+	return checkFilterList("first", first)
+}
+
+func checkFilterList(name string, values []string) error {
+	if len(values) > MaxInboxFilters {
+		return userErr("%s takes at most %d values", name, MaxInboxFilters)
+	}
+	for _, v := range values {
+		if v == "" || len(v) > MaxInboxFilterBytes {
+			return userErr("each %s value is 1 to %d bytes", name, MaxInboxFilterBytes)
 		}
 	}
 	return nil
@@ -78,6 +94,9 @@ func (o InboxOpts) checkFilters() error {
 // filter resolves o.After, which must be a message held here, and the
 // machine part of each From name by the rules of --to.
 func (s *Surface) filter(ctx context.Context, o InboxOpts, room string) (inboxFilter, error) {
+	if err := o.checkFilters(); err != nil {
+		return inboxFilter{}, err
+	}
 	f := inboxFilter{first: normalFirst(o.First)}
 	if len(o.From) > 0 {
 		members, err := s.machinesOf(room)
@@ -89,9 +108,6 @@ func (s *Surface) filter(ctx context.Context, o InboxOpts, room string) (inboxFi
 			if !ok {
 				f.from = append(f.from, fromSel{label: l})
 				continue
-			}
-			if len(m) < minMachinePrefix {
-				return f, userErr("%q: the machine part is at least %d characters of an id a2p2 status lists", n, minMachinePrefix)
 			}
 			got := machinesWithPrefix(members, m)
 			switch {

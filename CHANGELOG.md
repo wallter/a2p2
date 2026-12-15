@@ -10,6 +10,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- **MCP inbox filters.** Use `from` and `first` to wait for a sender
+  or a status word such as `BLOCKED`. Other messages stay unread.
+
 - **Watcher delivery.** `a2p2 wait --as NAME --notify-to ./notify` records
   delivery only after your adapter accepts the prompt. Restarting the
   [watcher](recipes/watch.sh) after a failed handoff can now retry

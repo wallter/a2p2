@@ -32,6 +32,9 @@ addressees (up to 32 in `to`) only when every worker gets identical text.
   `a2p2 wait --as lead --room team-auth` with your registered label and room.
   On exit 0, read with `inbox`, confirm each reviewed page with `seen` and
   wait again. On exit 3, wait again. [See the exit codes](../README.md#waiting-for-messages).
+- On unreleased main, wait for the reviewer’s status over MCP with
+  `inbox {"room":"team-auth","from":["reviewer"],"first":["DONE","BLOCKED"],"wait_seconds":30}`.
+  Confirm with `seen` after review. Omit filters to catch up on other mail.
 - Verify every handoff's evidence, run a [second-agent review](review.md) on
   non-trivial diffs, integrate one patch at a time if authorized, and record
   decisions in the repository.

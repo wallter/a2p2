@@ -2,7 +2,7 @@
 
 MCP tools stay seven (PROTOCOL 6): `send` with `reply_to`, `ask_handled`
 and `replaces`; `inbox` with `thread`, `after`, `before`, `recent`,
-`level`, `peek`, `skipped`, `wait_seconds` and `max_bytes`; `reply` and `ack` taking `id`; `peers` showing each room's
+`from`, `first`, `level`, `peek`, `skipped`, `wait_seconds` and `max_bytes`; `reply` and `ack` taking `id`; `peers` showing each room's
 machines and the agents seen writing there; `ask_human` sending to `human`.
 Each tool carries annotations: `whoami` and `peers` are read-only; `send`
 is destructive, since `replaces` rewrites or withdraws a message; `ack` is
@@ -15,6 +15,12 @@ negative wait is refused (D107). The local API allows
 harness's timeout is cited, so a longer wait there would risk a cut call. It says when a wait ended with nothing, and a cancelled wait
 marks nothing seen. Results are compact JSON with `<`, `>` and `&` as
 written. Copy and handled reports stay in `a2p2 trace` and the page.
+
+**Filtered unread mail (D122).** The shim checks filter bounds and
+view conflicts before confirming a previous page. It then sends `from`
+and `first` to `inbox_wait`, even for an immediate read. An unknown route
+ends the call with a restart hint. Filtering before pagination keeps
+unrelated mail out of the byte budget, receipts and confirmation token.
 
 **Session startup (D121).** After registration, `whoami` makes one
 `identity` call. The daemon resolves duplicate room names before excluding
