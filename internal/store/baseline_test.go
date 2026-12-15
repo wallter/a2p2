@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -104,7 +105,102 @@ func TestSchemaCheckReadsMigrationPastOldHeader(t *testing.T) {
 	if err != nil || len(head) < 100 || !bytes.Equal(head[60:64], []byte{0, 0, 0, 20}) {
 		t.Fatalf("expected old schema in checkpoint: %v", err)
 	}
-	if err := checkNotOld(path); err != nil {
+	if r, err := InspectSchema(path); err != nil || r.Version != 24 || r.Status != "migration_required" {
+		t.Fatalf("uncheckpointed migration: %+v %v", r, err)
+	}
+	if err := checkSchemaRange(path); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestInspectSchemaNeverMigratesOrCreatesALog(t *testing.T) {
+	for _, tc := range []struct {
+		v      int
+		status string
+	}{{oldestVersion - 1, "too_old"}, {oldestVersion, "migration_required"}, {latestVersion(), "current"}, {latestVersion() + 1, "too_new"}} {
+		if tc.status == "migration_required" && oldestVersion == latestVersion() {
+			continue
+		}
+		path := filepath.Join(t.TempDir(), "a2p2.db")
+		db, err := sql.Open("sqlite", fileURI(path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(fmt.Sprintf("PRAGMA journal_mode=WAL; PRAGMA application_id=%d; PRAGMA user_version=%d", appID, tc.v)); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+		before, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := InspectSchema(path)
+		if err != nil || r.Version != tc.v || r.Status != tc.status {
+			t.Fatalf("schema %d: %+v %v", tc.v, r, err)
+		}
+		if tc.status == "too_new" {
+			if db, err := Open(path); err == nil {
+				db.Close()
+				t.Fatal("opened newer database")
+			} else if !errors.Is(err, ErrNewSchema) {
+				t.Fatal(err)
+			}
+		}
+		after, err := os.ReadFile(path)
+		if err != nil || !bytes.Equal(before, after) {
+			t.Fatalf("database changed: %v", err)
+		}
+		if files, err := os.ReadDir(filepath.Dir(path)); err != nil || len(files) != 1 {
+			t.Fatalf("side files: %v %v", files, err)
+		}
+	}
+}
+
+func TestInspectSchemaRefusesUnknownDatabase(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a2p2.db")
+	db, err := sql.Open("sqlite", fileURI(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, v := range []int{-1, 0, latestVersion()} {
+		if _, err := db.Exec(fmt.Sprintf("PRAGMA application_id=99; PRAGMA user_version=%d", v)); err != nil {
+			t.Fatal(err)
+		}
+		if v < 0 {
+			if err := checkSchemaRange(path); err == nil || !strings.Contains(err.Error(), "invalid schema version") {
+				t.Fatalf("negative schema: %v", err)
+			}
+		}
+		if _, err := InspectSchema(path); err == nil || (v > 0 && !errors.Is(err, ErrOldDatabase)) {
+			t.Fatalf("version %d: %v", v, err)
+		}
+	}
+}
+
+func TestInspectAndOpenRefuseDatabaseSymlink(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "a2p2.db")
+	target := filepath.Join(dir, "other.db")
+	db, err := Open(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, path); err != nil {
+		t.Skip(err)
+	}
+	if _, err := InspectSchema(path); err == nil || !strings.Contains(err.Error(), "regular database file") {
+		t.Fatalf("inspect: %v", err)
+	}
+	if db, err := Open(path); err == nil {
+		db.Close()
+		t.Fatal("opened symlink")
+	} else if !strings.Contains(err.Error(), "regular database file") {
 		t.Fatal(err)
 	}
 }

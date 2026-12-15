@@ -13,7 +13,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - **Check versions before upgrading.** `a2p2 version --daemon` compares
   CLI and daemon versions without starting a daemon. Use `--json` with
   either form of `version` for scripts. Previously `version --json`
-  printed the same text as `version`.
+  printed the same text as `version`. Add `--schema` to check whether
+  the candidate supports an existing home or would need to migrate it.
+  The schema check works with the daemon stopped.
 
 - **Local agent lookup.** Use `peers {"local_agent":"reviewer"}` to
   find a registered label outside the 25 most recent agents. The reply
@@ -88,6 +90,12 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   change.
 
 ### Changed
+
+- Startup and schema inspection require an existing `a2p2.db` to be a
+  regular file. A symlink can separate the database from its log.
+- A daemon that finds a newer schema exits 5 before opening for writes.
+  Set `RestartPreventExitStatus=4 5` in systemd to avoid restart loops
+  for either unsupported schema.
 
 - Inbox reads reuse header storage within each batch of records. Fixed
   notifications filter messages without building display headers.

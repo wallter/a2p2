@@ -136,7 +136,7 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 	if err != nil {
 		return err
 	}
-	st, err = store.Open(filepath.Join(home, "a2p2.db"))
+	st, err = store.Open(databasePath(home))
 	if err != nil {
 		return err
 	}
@@ -201,3 +201,14 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 		slog.Info("a2p2 daemon applies a networking decision")
 	}
 }
+
+// InspectSchema uses the same home checks as a read-only version query.
+// It does not prepare a home, acquire the daemon lock or open the store for writing.
+func InspectSchema(home string) (store.SchemaReport, error) {
+	if err := CheckHome(home); err != nil {
+		return store.SchemaReport{}, err
+	}
+	return store.InspectSchema(databasePath(home))
+}
+
+func databasePath(home string) string { return filepath.Join(home, "a2p2.db") }

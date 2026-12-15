@@ -17,6 +17,8 @@ addressed messages. Never send secrets.
 1. Call `whoami` first for your agent id and rooms. Check `a2p2 version`
    before using development features. On unreleased main, compare both
    versions with `a2p2 version --daemon` without starting a daemon.
+   Before switching builds, run the candidate's `version --schema --json`
+   on existing homes. Check `schema.status` even if the command succeeds.
    An unpinned session on main can pass `name` to `whoami` once before reading.
 2. Call `inbox` at the start and between steps. Review each page, then
    pass its `seen` value to the next `inbox` call, even for the last page.

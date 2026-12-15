@@ -1,5 +1,8 @@
 ## 8. Schema: version 25
 
+Use [`version --schema`](07-local-api-and-cli.md) to compare a home
+with the build's migration range before opening it for writes.
+
 A new database is made in one step at schema version 25 (`user_version`;
 `application_id` 0x61327033, "a2p3"), the baseline in `store/baseline.go`
 (D110): the schema the code reads and writes, and nothing else. Never edit

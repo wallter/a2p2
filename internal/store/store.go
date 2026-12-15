@@ -102,7 +102,7 @@ func Open(path string) (*Store, error) {
 	if err := checkMisplaced(path); err != nil {
 		return nil, err
 	}
-	if err := checkNotOld(path); err != nil {
+	if err := checkSchemaRange(path); err != nil {
 		return nil, err
 	}
 	dsn := fileURI(path) + "?_txlock=immediate" +
@@ -303,63 +303,132 @@ var ErrOldDatabase = errors.New("this a2p2 database was made by a2p2 0.4 or earl
 var ErrOldSchema = fmt.Errorf("this database needs an older a2p2. This build requires schema %d or later. "+
 	"The database is unchanged. Keep using the previous binary with this home, or stop a2p2 and move the home aside to start fresh", oldestVersion)
 
-// checkNotOld looks at an existing database read-only, before the real
-// open switches it to write-ahead logging, so that a refused database and
-// its write-ahead log are left byte for byte as they were. It reads the schema version and the
-// application id through a read-only SQLite connection, so a version that
-// is still only in an uncheckpointed write-ahead log (a legacy daemon that
-// stopped before checkpointing) counts; a read-only connection never
-// checkpoints, so neither the database nor its log is written. The
-// shared-memory index (-shm), which SQLite derives from the log, may be
-// made, as for any reader: the home is not otherwise changed.
-func checkNotOld(path string) error {
+// ErrNewSchema refuses a home beyond the last migration this binary knows.
+var ErrNewSchema = errors.New("the database schema is newer than this build supports. Upgrade a2p2 before using this home")
+
+func newerSchema(v int) error {
+	return fmt.Errorf("database is version %d, this binary understands %d: %w", v, latestVersion(), ErrNewSchema)
+}
+
+// SchemaReport compares a home's committed schema with this binary (D130).
+type SchemaReport struct {
+	Version int    `json:"version"`
+	Oldest  int    `json:"oldest"`
+	Latest  int    `json:"latest"`
+	Status  string `json:"status"`
+}
+
+func latestVersion() int { return oldestVersion + len(migrations) }
+
+// InspectSchema reads metadata only. It never creates or migrates a database.
+func InspectSchema(path string) (SchemaReport, error) {
+	v, err := readSchema(path)
+	if err != nil {
+		return SchemaReport{}, err
+	}
+	if v <= 0 {
+		return SchemaReport{}, fmt.Errorf("%s: missing or unrecognized a2p2 schema", path)
+	}
+	r := SchemaReport{Version: v, Oldest: oldestVersion, Latest: latestVersion(), Status: "current"}
+	switch {
+	case v < r.Oldest:
+		r.Status = "too_old"
+	case v > r.Latest:
+		r.Status = "too_new"
+	case v < r.Latest:
+		r.Status = "migration_required"
+	}
+	return r, nil
+}
+
+func checkSchemaRange(path string) error {
+	v, err := readSchema(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if v > latestVersion() {
+		return newerSchema(v)
+	}
+	if v > 0 && v < oldestVersion {
+		return fmt.Errorf("%s (schema %d): %w", path, v, ErrOldSchema)
+	}
+	return nil
+}
+
+// readSchema runs before Open switches the database to WAL mode.
+// An empty or uninitialized file still goes through normal initialization.
+// SQLite may rebuild its derived shared-memory index when reading a log.
+func readSchema(path string) (int, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return 0, err
+	}
+	if !info.Mode().IsRegular() {
+		return 0, fmt.Errorf("%s: expected a regular database file", path)
+	}
+	// Check before reading the header. A checkpoint may replace the
+	// header and remove the WAL between these two reads.
+	_, walErr := os.Lstat(path + "-wal")
+	if walErr != nil && !errors.Is(walErr, fs.ErrNotExist) {
+		return 0, walErr
+	}
 	f, err := os.Open(path)
 	if err != nil {
-		return nil
+		return 0, err
 	}
-	head := make([]byte, 100)
-	_, err = io.ReadFull(f, head)
+	var head [100]byte
+	_, err = io.ReadFull(f, head[:])
 	f.Close()
+	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+		return 0, err
+	}
 	if err != nil || string(head[:16]) != "SQLite format 3\x00" {
-		return nil
+		return 0, nil
 	}
-	// The header holds the schema version at byte 60 and the application
-	// id at byte 68, big-endian (sqlite.org/fileformat2.html): a committed
-	// and checkpointed old database is refused without opening it.
-	v := binary.BigEndian.Uint32(head[60:64])
+	v := int(int32(binary.BigEndian.Uint32(head[60:64])))
 	app := binary.BigEndian.Uint32(head[68:72])
-	if v > 0 && app != appID {
-		return fmt.Errorf("%s: %w", path, ErrOldDatabase)
-	}
-	// Even a read-only SQLite connection can create an empty WAL.
-	// Header bytes 18 and 19 are both 2 in WAL mode. When the log is
-	// absent, the checkpointed version is definitive.
-	// When present, let SQLite read any later committed migration.
-	if v > 0 && v < oldestVersion && head[18] == 2 && head[19] == 2 {
+	// A read-only SQLite connection can create an empty WAL. Without a
+	// log, the checkpointed WAL-mode header is already definitive.
+	if walErr != nil && head[18] == 2 && head[19] == 2 {
 		if _, err := os.Lstat(path + "-wal"); errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("%s (schema %d): %w", path, v, ErrOldSchema)
+			return checkedVersion(path, v, app)
+		} else if err != nil {
+			return 0, err
 		}
 	}
 	db, err := sql.Open("sqlite", fileURI(path)+"?mode=ro&_pragma=busy_timeout(5000)")
 	if err != nil {
-		return fmt.Errorf("%s: read its version: %w", path, err)
+		return 0, fmt.Errorf("%s: read its version: %w", path, err)
 	}
 	defer db.Close()
-	db.SetMaxOpenConns(1)
-	var ev, eapp int64
-	if err := db.QueryRow(`PRAGMA user_version`).Scan(&ev); err != nil {
-		return fmt.Errorf("%s: read its version: %w", path, err)
+	// Keep both fields on one SQLite snapshot, even during a migration.
+	tx, err := db.Begin()
+	if err != nil {
+		return 0, fmt.Errorf("%s: read its version: %w", path, err)
 	}
-	if err := db.QueryRow(`PRAGMA application_id`).Scan(&eapp); err != nil {
-		return fmt.Errorf("%s: read its version: %w", path, err)
+	defer tx.Rollback()
+	var ev int
+	var eapp int64
+	if err := tx.QueryRow("PRAGMA user_version").Scan(&ev); err != nil {
+		return 0, fmt.Errorf("%s: read its version: %w", path, err)
 	}
-	if ev > 0 && uint32(eapp) != appID {
-		return fmt.Errorf("%s: %w", path, ErrOldDatabase)
+	if err := tx.QueryRow("PRAGMA application_id").Scan(&eapp); err != nil {
+		return 0, fmt.Errorf("%s: read its application ID: %w", path, err)
 	}
-	if ev > 0 && ev < oldestVersion {
-		return fmt.Errorf("%s (schema %d): %w", path, ev, ErrOldSchema)
+	return checkedVersion(path, ev, uint32(eapp))
+}
+
+func checkedVersion(path string, v int, app uint32) (int, error) {
+	if v < 0 {
+		return 0, fmt.Errorf("%s: invalid schema version %d", path, v)
 	}
-	return nil
+	if v > 0 && app != appID {
+		return 0, fmt.Errorf("%s: %w", path, ErrOldDatabase)
+	}
+	return v, nil
 }
 
 func (s *Store) migrate() error {
@@ -373,9 +442,9 @@ func (s *Store) migrate() error {
 	if v > 0 && app != appID {
 		return ErrOldDatabase
 	}
-	latest := oldestVersion + len(migrations)
+	latest := latestVersion()
 	if v > latest {
-		return fmt.Errorf("database is version %d, this binary understands %d: upgrade a2p2", v, latest)
+		return newerSchema(v)
 	}
 	if v == 0 {
 		// the header is a2p2's in the transaction that makes the home, so a

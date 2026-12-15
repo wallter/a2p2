@@ -113,6 +113,30 @@ All machines of a room run the same a2p2 version; update them together.
 Check the [changelog](../CHANGELOG.md) for the release you are moving to:
 it says anything else the release needs beyond the steps here.
 
+Before replacing a binary, run the candidate from unreleased main
+against the home you plan to use. Repeat on each member machine.
+
+```sh
+bin/a2p2 version --schema
+bin/a2p2 version --schema --daemon --json
+```
+
+The first command works with the daemon stopped. The second also checks
+the running build. Neither starts a daemon or applies a migration.
+
+| Schema result | Next step |
+|---|---|
+| `current` | No schema change is needed. Check the release notes for other requirements. |
+| `migration_required` | Keep the previous binary and a full copy of the stopped home. Starting the candidate will migrate the database. |
+| `too_old` or `too_new` | Keep the existing binary in place. Choose a build that supports this home. |
+
+Scripts should read `schema.status` in JSON. Exit 0 means the check
+produced a report, including when the schema is outside the supported
+range. A missing home or database exits 1. The check reads schema
+metadata only. It cannot verify database integrity or peer versions.
+Keep `a2p2.db` as a regular file in the home. The check and startup
+refuse a symlink there so the database and its log stay together.
+
 On unreleased main, use `a2p2 version --daemon` before an upgrade to
 compare the CLI with the running daemon. It leaves a stopped daemon
 alone. Add `--json` for scripts. A successful check returns both version
@@ -140,7 +164,7 @@ Adjust the path if you installed the binary elsewhere.
 ExecStart=%h/.local/bin/a2p2 daemon --wait
 Restart=always
 RestartSec=3
-RestartPreventExitStatus=4
+RestartPreventExitStatus=4 5
 
 [Install]
 WantedBy=default.target
@@ -151,7 +175,8 @@ For startup at boot before login, a person runs `loginctl enable-linger "$USER"`
 
 If a CLI command already started the daemon, the service waits until
 it exits. Run `a2p2 stop` to hand over to the service. On unreleased
-main, exit 4 means the database schema is too old. The service above
+main, exit 4 means the database schema is too old and exit 5 means it
+is too new. The service above
 leaves it stopped so you can [check upgrade options](#upgrading).
 
 Before replacing the binary, close agent sessions, run
@@ -217,8 +242,8 @@ control. Steps are in
 
 A release that changes the database schema says so in the
 [changelog](../CHANGELOG.md). After a new version has opened your home
-once, an older a2p2 refuses it: `database is version N, this binary
-understands M: upgrade a2p2`. There is no downgrade. If you may need to go
+once and migrated it, a build that cannot read the new schema refuses
+to start. Use a build that supports that schema. There is no downgrade. If you may need to go
 back, keep a copy of the home made before upgrading: close the agent
 sessions that use a2p2 (they start the daemon), run `a2p2 stop` (if a service
 runs the daemon, stop the service first: it would start again), and copy the

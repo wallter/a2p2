@@ -3,9 +3,12 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -13,6 +16,7 @@ import (
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/store"
 )
 
 func TestDaemonVersionNoteSaysOlderNewerOrDifferent(t *testing.T) {
@@ -159,6 +163,7 @@ func TestVersionNeverStartsADaemon(t *testing.T) {
 		{nil, "a2p2 v1.2.3\n", 0},
 		{[]string{"--json"}, `{"version":"v1.2.3"}`, 0},
 		{[]string{"--daemon", "--json"}, "", 1},
+		{[]string{"--schema", "--json"}, "", 1},
 		{[]string{"--daemon", "extra"}, "", 2},
 	} {
 		out, err := versionOutput(t, home, tc.args...)
@@ -174,6 +179,9 @@ func TestVersionNeverStartsADaemon(t *testing.T) {
 	}
 	if out, err := versionOutput(t, home, "--daemon"); out != "" || exitCode(err) != 1 || !strings.Contains(err.Error(), "no daemon listening") {
 		t.Fatalf("empty home: %q %v", out, err)
+	}
+	if out, err := versionOutput(t, home, "--schema"); out != "" || exitCode(err) != 1 {
+		t.Fatalf("missing database %q: %v", out, err)
 	}
 	if files, err := os.ReadDir(home); err != nil || len(files) != 0 {
 		t.Fatalf("home changed: %v %v", files, err)
@@ -199,6 +207,64 @@ func TestVersionComparesRunningDaemon(t *testing.T) {
 			if out, err := versionOutput(t, d.home, args...); err != nil || out != want {
 				t.Errorf("%v: got %q, %v; want %q", args, out, err, want)
 			}
+		}
+	}
+}
+
+func TestVersionReportsSchemaWithAndWithoutDaemonVersion(t *testing.T) {
+	d := wholeDaemon(t)
+	out, err := versionOutput(t, d.home, "--schema")
+	if err != nil || !strings.Contains(out, "(current, this build supports ") || strings.Contains(out, "daemon") {
+		t.Fatalf("schema: %q %v", out, err)
+	}
+	out, err = versionOutput(t, d.home, "--daemon", "--schema", "--json")
+	var r struct {
+		Daemon string `json:"daemon_version"`
+		Schema struct {
+			Version, Oldest, Latest int
+			Status                  string
+		}
+	}
+	if err != nil || json.Unmarshal([]byte(out), &r) != nil || r.Daemon != "test" || r.Schema.Version == 0 || r.Schema.Oldest == 0 || r.Schema.Latest != r.Schema.Version || r.Schema.Status != "current" {
+		t.Fatalf("combined: %q %v", out, err)
+	}
+}
+
+func TestVersionExplainsSchemaRangeOffline(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "home")
+	if err := daemon.PrepareHome(home); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(home, "a2p2.db")
+	db, err := store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	r, err := store.InspectSchema(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		v      int
+		status string
+	}{{r.Oldest - 1, "too old"}, {r.Oldest, "migration required"}, {r.Latest + 1, "too new"}} {
+		if tc.status == "migration required" && r.Oldest == r.Latest {
+			continue
+		}
+		binary.BigEndian.PutUint32(data[60:64], uint32(tc.v))
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		out, err := versionOutput(t, home, "--schema")
+		if err != nil || !strings.Contains(out, fmt.Sprintf("schema %d (%s,", tc.v, tc.status)) {
+			t.Fatalf("version %d: %q %v", tc.v, out, err)
 		}
 	}
 }

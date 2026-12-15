@@ -99,6 +99,8 @@ The checksum comes from the same release. To verify the build with
 
 Building from `main` with a v0.7.0 installation? Keep the existing home
 for v0.7.0 and [try main in a separate home](docs/INSTALL.md#upgrading).
+Run `bin/a2p2 version --schema` with the new build to check your existing
+database version without starting the daemon or migrating data.
 
 ### Connect a harness
 

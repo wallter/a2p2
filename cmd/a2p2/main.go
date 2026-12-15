@@ -39,8 +39,13 @@ func main() {
 	if err != nil && !errors.Is(err, errWaitRanOut) {
 		fmt.Fprintln(os.Stderr, "a2p2:", errorText(err))
 	}
-	if os.Args[1] == "daemon" && errors.Is(err, store.ErrOldSchema) {
-		os.Exit(daemon.ExitOldSchema)
+	if os.Args[1] == "daemon" {
+		switch {
+		case errors.Is(err, store.ErrOldSchema):
+			os.Exit(daemon.ExitOldSchema)
+		case errors.Is(err, store.ErrNewSchema):
+			os.Exit(daemon.ExitNewSchema)
+		}
 	}
 	if code := exitCode(err); code != 0 {
 		os.Exit(code)

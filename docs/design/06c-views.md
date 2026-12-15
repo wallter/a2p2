@@ -147,7 +147,9 @@ know before it asks is in `status.features`; `status` and `doctor` still
 say when the daemon is another build. During an upgrade, `version --daemon`
 uses only the existing `GET /version` route. It checks the state directory
 without creating it and never starts a daemon or queries room state.
-The comparison is exact, including suffixes. When the daemon is newer
+The optional `--schema` flag reads local metadata independently of
+the daemon (D130, [storage](05-storage.md)). The build comparison
+is exact, including suffixes. When the daemon is newer
 or the versions cannot be ordered, status and doctor avoid suggesting
 a switch to a potentially older binary.
 

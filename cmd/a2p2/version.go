@@ -15,6 +15,7 @@ import (
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/store"
 )
 
 func init() {
@@ -39,6 +40,7 @@ func resolveVersion(ldflags string, read func() (*debug.BuildInfo, bool)) string
 // versionCmd never starts the daemon. This matters during an upgrade,
 // when the binary being inspected may be about to replace the old one.
 func versionCmd(c *cmd, args []string, w io.Writer) error {
+	schema := c.fs.Bool("schema", false, "check the existing home schema without starting or migrating it")
 	running := c.fs.Bool("daemon", false, "compare with the running daemon without starting it")
 	if err := c.fs.Parse(args); err != nil {
 		return errUsage
@@ -46,32 +48,47 @@ func versionCmd(c *cmd, args []string, w io.Writer) error {
 	if c.fs.NArg() != 0 {
 		return usagef("a2p2 version: takes no arguments")
 	}
-	if !*running {
-		if *c.json {
-			return writeJSON(w, localapi.VersionResp{Version: version})
+	report := struct {
+		Version string              `json:"version"`
+		Daemon  string              `json:"daemon_version,omitempty"`
+		Same    *bool               `json:"same_version,omitempty"`
+		Schema  *store.SchemaReport `json:"schema,omitempty"`
+	}{Version: version}
+	if *running {
+		v, err := runningVersion(c.ctx, c.home)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED) {
+				return errors.New("no daemon listening in this a2p2 home. The version check did not start one")
+			}
+			return fmt.Errorf("cannot read running daemon version: %w", err)
 		}
-		_, err := fmt.Fprintln(w, "a2p2", node.EscapeDisplay(version))
-		return err
+		same := version == v
+		report.Daemon, report.Same = v, &same
 	}
-	v, err := runningVersion(c.ctx, c.home)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED) {
-			return errors.New("no daemon listening in this a2p2 home. The version check did not start one")
+	if *schema {
+		info, err := daemon.InspectSchema(c.home)
+		if err != nil {
+			return fmt.Errorf("cannot read home schema: %w", err)
 		}
-		return fmt.Errorf("cannot read running daemon version: %w", err)
+		report.Schema = &info
 	}
 	if *c.json {
-		return writeJSON(w, struct {
-			Version string `json:"version"`
-			Daemon  string `json:"daemon_version"`
-			Same    bool   `json:"same_version"`
-		}{version, v, version == v})
+		return writeJSON(w, report)
 	}
-	match := "different versions"
-	if version == v {
-		match = "same version"
+	var out strings.Builder
+	if *running {
+		match := "different versions"
+		if *report.Same {
+			match = "same version"
+		}
+		fmt.Fprintf(&out, "a2p2   %s\ndaemon %s (%s)\n", node.EscapeDisplay(version), node.EscapeDisplay(report.Daemon), match)
+	} else {
+		fmt.Fprintln(&out, "a2p2", node.EscapeDisplay(version))
 	}
-	_, err = fmt.Fprintf(w, "a2p2   %s\ndaemon %s (%s)\n", node.EscapeDisplay(version), node.EscapeDisplay(v), match)
+	if r := report.Schema; r != nil {
+		fmt.Fprintf(&out, "schema %d (%s, this build supports %d to %d)\n", r.Version, strings.ReplaceAll(r.Status, "_", " "), r.Oldest, r.Latest)
+	}
+	_, err := io.WriteString(w, out.String())
 	return err
 }
 

@@ -29,6 +29,10 @@ def refused_upgrade():
         old("send", "--as", "author", "keep this")
         old("stop")
         before = saved()
+        report = json.loads(subprocess.check_output(
+            ["./a2p2", "version", "--schema", "--json"], env=env, text=True, timeout=12))
+        if report["schema"]["status"] != "too_old" or saved() != before:
+            raise RuntimeError("schema check missed or changed the old home")
         result = subprocess.run(["./a2p2", "status"], env=env, capture_output=True,
                                 text=True, timeout=12)
         if result.returncode != 1 or "requires schema" not in result.stderr:
@@ -56,7 +60,9 @@ def session():
 
     def start(binary):
         status = json.loads(cli("status", "--json", binary=binary))
-        versions = json.loads(cli("version", "--daemon", "--json"))
+        versions = json.loads(cli("version", "--daemon", "--schema", "--json"))
+        if versions["schema"]["status"] not in ("current", "migration_required"):
+            raise RuntimeError("unexpected schema before upgrade")
         expected = cli("version", binary=binary).strip().removeprefix("a2p2 ")
         if versions["daemon_version"] != expected or status["version"] != expected:
             raise RuntimeError("unexpected daemon build")
@@ -154,6 +160,20 @@ def session():
     finally:
         subprocess.run(["./a2p2", "stop"], check=sys.exc_info()[0] is None)
 
+    # Simulate a future version in this disposable, stopped home.
+    path = Path(os.environ["A2P2_HOME"]) / "a2p2.db"
+    if Path(str(path) + "-wal").exists():
+        raise RuntimeError("expected a checkpointed database after stop")
+    data = bytearray(path.read_bytes())
+    data[60:64] = (2**30).to_bytes(4, "big")
+    path.write_bytes(data)
+    for command, code in (("daemon", 5), ("status", 1)):
+        result = subprocess.run(["./a2p2", command], capture_output=True, text=True, timeout=10)
+        if result.returncode != code or "newer than this build" not in result.stderr:
+            raise RuntimeError("expected a newer schema refusal")
+        if path.read_bytes() != data or Path(str(path) + "-wal").exists():
+            raise RuntimeError("refusal changed the newer database")
+
 
 def check(work):
     binary = work / "a2p2"
@@ -205,6 +225,7 @@ def check(work):
         raise RuntimeError("a2p2 executable changed")
     if (work / "old").is_file():
         print("offline-test: incompatible database refused unchanged, original mail recovered.")
+    print("offline-test: newer schema refused unchanged by daemon and CLI.")
     print("offline-test: MCP confirmed mail across a daemon change. CLI wait reconnected. "
           "No IP connection or send observed. Executables unchanged.")
 

@@ -12,7 +12,15 @@ no write-ahead log, the header suffices to refuse it without creating
 an empty log. With a log, a read-only SQLite connection sees committed
 migrations that the header alone would miss.
 
-A daemon refusing an old schema exits with code 4. The launching client
+The explicit `version --schema` check (D130) shares the startup reader.
+Both require an existing database path to be a regular file. A missing
+database allows daemon initialization, while inspection returns an
+error. Check for a log before and after reading a WAL-mode header.
+If a checkpoint removed a log during the read, consult SQLite for the
+committed version and application ID in a single read transaction.
+
+The daemon checks both limits before opening for writes. It exits 4
+for an older schema and 5 for a newer one. The launching client
 reports the refusal as soon as its child exits. Other child exits leave
 the socket wait active because another starter may have won the lock.
 The client neither reads the database nor copies log contents into

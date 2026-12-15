@@ -143,6 +143,7 @@ archive.
 | D127 | Run a continuous adapter wait in the CLI | 2026-12-15 | current | [here](#d127) |
 | D128 | Find one local agent by label | 2026-12-15 | current | [here](#d128) |
 | D129 | Keep one accepted notification across daemon restarts | 2026-12-15 | current | [here](#d129) |
+| D130 | Inspect the home schema before switching builds | 2026-12-15 | current | [here](#d130) |
 
 ## Entries in full
 
@@ -2541,3 +2542,19 @@ handoff. No adapter sees the fingerprint. No message is marked seen.
 This preserves the two-phase handoff (D120) without a database write or
 a second mailbox on disk. Restarting the watcher loses this memory.
 Revisit if a changed backlog still generates too many repeat prompts.
+
+<a id="d130"></a>
+## D130. Inspect the home schema before switching builds (2026-12-15)
+
+The upgrade rehearsal opened a recent development home but refused
+a v0.7.0 home. Comparing build names cannot tell an operator which
+migration the candidate binary would run. Let `version --schema` read
+the same schema metadata as the startup check, even with the daemon
+stopped. Only the daemon may migrate. This is a snapshot of the schema
+number and the candidate's migration range. It makes no claim about
+database integrity, peer compatibility or whether startup will succeed.
+
+Require a regular database file for both paths so the WAL lookup uses
+the database location. Check both ends of the range before opening for
+writes. Keep exit 4 for old schemas and use exit 5 for newer schemas so
+the launcher can explain which way to update without reading the log.

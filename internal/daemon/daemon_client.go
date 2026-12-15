@@ -21,9 +21,12 @@ import (
 // answer.
 const daemonStart = 5 * time.Second
 
-// ExitOldSchema lets the launching CLI explain a refused upgrade without
+// ExitOldSchema and ExitNewSchema let the launching CLI explain a refused upgrade without
 // opening the database or copying private log output into the terminal.
-const ExitOldSchema = 4
+const (
+	ExitOldSchema = 4
+	ExitNewSchema = 5
+)
 
 // Connect returns a client for the daemon of home. If none runs it leaves
 // the start to the service's daemon, if one waits (D100); else, or if that
@@ -54,7 +57,7 @@ func Connect(ctx context.Context, home string) (*localapi.Client, error) {
 		return nil, err
 	}
 	if err := answers(ctx, c, daemonStart, refused); err != nil {
-		if errors.Is(err, store.ErrOldSchema) || localapi.IsVersion(err) {
+		if errors.Is(err, store.ErrOldSchema) || errors.Is(err, store.ErrNewSchema) || localapi.IsVersion(err) {
 			return nil, err
 		}
 		if ctx.Err() != nil {
@@ -68,7 +71,7 @@ func Connect(ctx context.Context, home string) (*localapi.Client, error) {
 // answers waits up to d for the daemon of c to answer; a daemon of another
 // API is an answer too (localapi.IsVersion). Only a child we launched
 // can signal an unsupported schema. A service has no such channel.
-func answers(ctx context.Context, c *localapi.Client, d time.Duration, refused <-chan struct{}) error {
+func answers(ctx context.Context, c *localapi.Client, d time.Duration, refused <-chan error) error {
 	ctx, cancel := context.WithTimeout(ctx, d)
 	defer cancel()
 	for {
@@ -77,8 +80,8 @@ func answers(ctx context.Context, c *localapi.Client, d time.Duration, refused <
 			return err
 		}
 		select {
-		case <-refused:
-			return store.ErrOldSchema
+		case reason := <-refused:
+			return reason
 		case <-ctx.Done():
 			return err
 		case <-time.After(50 * time.Millisecond):
@@ -87,7 +90,7 @@ func answers(ctx context.Context, c *localapi.Client, d time.Duration, refused <
 }
 
 // startDaemon starts the daemon of home in the background; tests replace it.
-var startDaemon = func(home string) (<-chan struct{}, error) {
+var startDaemon = func(home string) (<-chan error, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return nil, err
@@ -105,11 +108,14 @@ var startDaemon = func(home string) (<-chan struct{}, error) {
 	}
 	// Another starter may win the lock. Keep waiting for its socket
 	// after an ordinary child exit, even when our own daemon failed.
-	refused := make(chan struct{})
+	refused := make(chan error, 1) // the caller may already have connected or timed out
 	go func() {
 		_ = cmd.Wait()
-		if cmd.ProcessState.ExitCode() == ExitOldSchema {
-			close(refused)
+		switch cmd.ProcessState.ExitCode() {
+		case ExitOldSchema:
+			refused <- store.ErrOldSchema
+		case ExitNewSchema:
+			refused <- store.ErrNewSchema
 		}
 	}()
 	return refused, nil
