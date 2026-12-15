@@ -10,6 +10,9 @@ type ViewOpts struct {
 	Skipped                     bool
 	Limit, MaxBytes             int
 	Size                        func(entries []Entry, partial bool) int
+	// MinEntryBytes, if set, must never exceed this entry's contribution to
+	// Size, even before labels are filled in. It lets a thread stop early.
+	MinEntryBytes func(Entry) int
 }
 
 // ViewPage records which texts were shown only after the complete result
@@ -29,7 +32,7 @@ func (s *Surface) ViewPage(ctx context.Context, agent string, o ViewOpts) ([]Ent
 		if o.Before != "" || o.Skipped || o.Limit != 0 {
 			return nil, false, userErr("thread takes after, not history options")
 		}
-		es, err = s.threadAfter(ctx, agent, o.Thread, o.After)
+		es, err = s.threadAfter(ctx, o)
 	case o.After != "":
 		return nil, false, userErr("after requires a thread")
 	case o.Skipped:

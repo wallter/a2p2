@@ -56,6 +56,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Long threads.** Reading a page from the root with `max_bytes` or
+  continuing with `after` skips decoding unrelated message bodies.
+  Replies select recipients from writer ids without loading the full thread.
+
 - **The local page** keeps drafts and recipients separate by room until
   the tab reloads. Find searches loaded messages with `/`. Details holds
   machine information and file settings. The page also has a recent agent

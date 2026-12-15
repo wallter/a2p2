@@ -1,0 +1,153 @@
+package node
+
+import (
+	"fmt"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func threadFixture(t testing.TB, n int) (*surfEnv, []string) {
+	t.Helper()
+	e := newSurf(t)
+	a, b := e.agent("alice"), e.agent("bob")
+	root := e.send(SendInput{Agent: a, Text: "root"})
+	ids := []string{root.ID}
+	body := strings.Repeat("x", 1024)
+	for i := 1; i < n; i++ {
+		author := a
+		if i%2 == 1 {
+			author = b
+		}
+		ids = append(ids, e.send(SendInput{Agent: author, Text: body, ReplyTo: root.ID}).ID)
+	}
+	return e, ids
+}
+
+func threadBudget(root, after string) ViewOpts {
+	return ViewOpts{
+		Thread: root, After: after, MaxBytes: 4096,
+		MinEntryBytes: func(e Entry) int { return 64 + len(e.Text) },
+		Size: func(es []Entry, partial bool) int {
+			size := 120
+			if partial {
+				size += 50
+			}
+			for _, e := range es {
+				size += 150 + len(e.Text)
+			}
+			return size
+		},
+	}
+}
+
+func BenchmarkLongThread(b *testing.B) {
+	e, ids := threadFixture(b, 512)
+	reader := e.agent("reader")
+	ctx := b.Context()
+	for _, tc := range []struct{ name, after string }{{"start", ""}, {"middle", ids[255]}, {"tail", ids[508]}} {
+		b.Run(tc.name, func(b *testing.B) {
+			opts := threadBudget(ids[0], tc.after)
+			b.ReportAllocs()
+			for b.Loop() {
+				if es, _, err := e.s.ViewPage(ctx, reader, opts); err != nil || len(es) < 3 {
+					b.Fatalf("got %d: %v", len(es), err)
+				}
+			}
+		})
+	}
+	b.Run("recipients", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if to, _, err := e.s.participants(ctx, e.s.LocalRoom(), "reader", ids[511]); err != nil || len(to) != 2 {
+				b.Fatalf("%v: %v", to, err)
+			}
+		}
+	})
+}
+
+func TestThreadPageDecodesOnlyTheVisibleWindowAndLookahead(t *testing.T) {
+	e, ids := threadFixture(t, 96)
+	reader := e.agent("reader")
+	var kept int
+	keepHook = func() { kept++ }
+	defer func() { keepHook = nil }()
+	for _, i := range []int{0, 48, 92, 95} {
+		kept = 0
+		got, more, err := e.s.ViewPage(t.Context(), reader, threadBudget(ids[0], ids[i]))
+		if err != nil || len(got) != min(3, len(ids)-i-1) || more != (i+4 < len(ids)) {
+			t.Fatalf("after %d: %d entries, more=%v: %v", i, len(got), more, err)
+		}
+		for j, x := range got {
+			if x.ID != ids[i+1+j] {
+				t.Fatalf("after %d entry %d: %s", i, j, x.ID)
+			}
+		}
+		if kept > 10 {
+			t.Errorf("after %d: decoded %d records for %d messages", i, kept, len(got))
+		}
+	}
+}
+
+func TestThreadPagesMatchFullReadsAfterEditsAndWithdrawals(t *testing.T) {
+	e, ids := threadFixture(t, 12)
+	a := e.agent("alice")
+	reader := e.agent("reader")
+	e.send(SendInput{Agent: a, Replaces: ids[2], Text: "corrected"})
+	e.send(SendInput{Agent: a, Replaces: ids[4]})
+	e.send(SendInput{Agent: a, ReplyTo: ids[2], Text: "nested"})
+	other := e.send(SendInput{Agent: a, Text: "unrelated"})
+	for _, id := range []string{ids[0], ids[2]} {
+		all, err := e.s.Thread(t.Context(), reader, id, "")
+		if err != nil || len(all) < 2 {
+			t.Fatalf("full read: %d: %v", len(all), err)
+		}
+		for i := 0; i <= len(all); i++ {
+			after := ""
+			if i > 0 {
+				after = ShortID(all[i-1].ID)
+			}
+			opts := threadBudget(ShortID(id), after)
+			got, more, err := e.s.ViewPage(t.Context(), reader, opts)
+			want := all[i:]
+			n, _ := FitPage(len(want), opts.MaxBytes, func(n int) int { return opts.Size(want[:n], n < len(want)) })
+			if err != nil || more != (n < len(want)) || len(got) != n || n > 0 && !reflect.DeepEqual(got, want[:n]) {
+				t.Fatalf("page after %d of %d: %d entries, want %d, more=%v: %v", i, len(all), len(got), n, more, err)
+			}
+			if i > 0 {
+				rest, err := e.s.Thread(t.Context(), reader, id, after)
+				if err != nil || len(rest) != len(want) || len(rest) > 0 && !reflect.DeepEqual(rest, want) {
+					t.Fatalf("suffix after %d: %d entries: %v", i, len(rest), err)
+				}
+			}
+		}
+	}
+	for _, after := range []string{ids[4], other.ID} {
+		if _, _, err := e.s.ViewPage(t.Context(), reader, threadBudget(ids[0], after)); !isUser(err) || !strings.Contains(err.Error(), "not in this thread") {
+			t.Fatalf("invalid anchor %s: %v", after, err)
+		}
+	}
+}
+
+func TestOversizedThreadEntryReportsExactRetryBudget(t *testing.T) {
+	e, ids := threadFixture(t, 3)
+	reader := e.agent("reader")
+	for i, after := range ids[:2] {
+		opts := threadBudget(ids[0], after)
+		opts.MaxBytes = MinInboxBytes
+		_, _, err := e.s.ViewPage(t.Context(), reader, opts)
+		// The same 1 KiB reply needs a continuation note only in the first case.
+		need := 120 + 150 + 1024
+		if i == 0 {
+			need += 50
+		}
+		if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("needs %d bytes", need)) {
+			t.Fatalf("after %d: need %d, got %v", i, need, err)
+		}
+		opts.MaxBytes = need
+		es, more, err := e.s.ViewPage(t.Context(), reader, opts)
+		if err != nil || len(es) != 1 || more != (i == 0) {
+			t.Fatalf("retry after %d: %d entries, more=%v: %v", i, len(es), more, err)
+		}
+	}
+}

@@ -20,40 +20,27 @@ import (
 // that follow message after in the thread's order, so re-reading a thread
 // does not repeat it.
 func (s *Surface) Thread(ctx context.Context, agent, id, after string) ([]Entry, error) {
-	es, err := s.threadAfter(ctx, agent, id, after)
+	label, err := s.label(agent)
 	if err != nil {
 		return nil, err
 	}
-	label, err := s.label(agent)
+	es, err := s.threadAfter(ctx, ViewOpts{Thread: id, After: after})
 	if err == nil {
 		err = s.showed(ctx, label, es, false)
 	}
 	return es, err
 }
 
-func (s *Surface) threadAfter(ctx context.Context, agent, id, after string) ([]Entry, error) {
+func threadAnchorError(after string) error {
+	return codedErr(ErrorNotFound, "message %s is not in this thread here: give the id of a message the thread view showed", after)
+}
+
+func (s *Surface) threadAfter(ctx context.Context, opts ViewOpts) ([]Entry, error) {
+	id, after := opts.Thread, opts.After
 	if err := s.resolveIDs(ctx, &id, &after); err != nil {
 		return nil, err
 	}
-	es, err := s.thread(ctx, agent, id)
-	if err != nil {
-		return nil, err
-	}
-	if after != "" {
-		_, after = cutNotice(after)
-		i := slices.IndexFunc(es, func(e Entry) bool { return e.ID == after })
-		if i < 0 {
-			return nil, codedErr(ErrorNotFound, "message %s is not in this thread here: give the id of a message the thread view showed", after)
-		}
-		es = es[i+1:]
-	}
-	return es, nil
-}
-
-func (s *Surface) thread(ctx context.Context, agent, id string) ([]Entry, error) {
-	if _, err := s.label(agent); err != nil {
-		return nil, err
-	}
+	_, after = cutNotice(after)
 	_, id = cutNotice(id) // a notice's key names its message
 	room, err := s.roomOf(ctx, id)
 	if err != nil {
@@ -74,10 +61,20 @@ func (s *Surface) thread(ctx context.Context, agent, id string) ([]Entry, error)
 		return nil, err
 	}
 	var es []Entry
-	if thread == "" {
+	switch {
+	case thread == "" && (after != "" || opts.MinEntryBytes != nil):
+		es, err = s.m.threadPage(ctx, room, id, after, opts)
+	case thread == "":
 		es, err = s.m.Thread(ctx, room, id)
-	} else {
+	default:
 		es, err = s.m.Branch(ctx, room, id)
+		if err == nil && after != "" {
+			i := slices.IndexFunc(es, func(e Entry) bool { return e.ID == after })
+			if i < 0 {
+				return nil, threadAnchorError(after)
+			}
+			es = es[i+1:]
+		}
 	}
 	return s.withLabels(ctx, es, err)
 }

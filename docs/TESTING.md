@@ -550,6 +550,8 @@ Rows marked "model" include tests of the rules in `internal/members` or
 | `more` with send decisions waiting, after a seen that failed, and with a message arriving between a refusal and its retry | Counts decision entries; counts what was returned but not marked seen; the size the refusal names still holds the page | `TestMoreCountsEveryEntryTheReadLeavesUnread` |
 | Messages whose text expires between pages | The next pages show them as expired, confirmed in turn; `more` counts down; none lost or repeated | `TestMessagesThatExpireBetweenPagesComeAsExpiredInTheNextPages` |
 | `limit` and `max_bytes` together; neither given | Whichever binds first; `more` counts what either left out. Without `max_bytes` the tool applies 18,000; the local API and the CLI apply none, and the CLI prints how many more are unread | `TestLimitAndMaxBytesTogetherWhicheverBindsFirst`, `TestTheDefaultBudgetAppliesWhenMaxBytesIsAbsent`, `TestInboxSaysHowManyMoreAreUnreadWhenItsLimitLeftSomeOut` |
+| A byte-limited thread with edits, withdrawals or an oversized first entry | Pages agree with the full view. A retry includes the continuation note only when another visible message follows. | `TestThreadPagesMatchFullReadsAfterEditsAndWithdrawals`, `TestOversizedThreadEntryReportsExactRetryBudget`, `TestThreadEntryFloorNeverExceedsRenderedBytes` |
+| Reading or replying in a long thread | Indexed key lookups preserve both reading order and recipient order across tied times and streams. A small page of visible replies skips decoding earlier and distant messages. | `TestThreadKeysPreserveBothOrdersAcrossStreams`, `TestPerRecordLookupsSeekOnTheirKeyNotOnTheWholeRoom`, `TestThreadPageDecodesOnlyTheVisibleWindowAndLookahead` |
 | Explicit MCP view budgets | History and skipped page backward, threads forward. Omitted entries cannot be acknowledged. Peek keeps all counts. Oversized messages stay unread and older daemons get no unbounded retry. | `TestViewBudgetPagesWholeMessagesInBothDirections`, `TestViewBudgetKeepsUnreadAndRefusesAnOversizeMessage`, `TestOlderDaemonCannotSilentlyIgnoreViewBudget`, `TestEmptyViewAndRefusedPeekKeepLabelAvailable`, `TestRecentCountAndByteBoundaries` |
 | Invalid byte budget, budgeted fetch, or a budgeted view combined with `seen` or `level` | Refused before confirmation or a level change. On unread pages, levels still count in the budget. | `TestInboxRefusesConflictingViewsAndIgnoredOptions`, `TestMaxBytesIsCheckedAndCountsTheLevelsOfTheSameCall`, `TestTheBudgetCoversTheLevelsOfTheSameCallAndARefusedReadSetsNothing` |
 | A wait that ends with nothing, and a read that sets a level and then waits, while what the result shows grows past `max_bytes` | Refused as a too small budget is (`too_large`), the second saying the level was set; nothing over the budget is returned (D72) | `TestAWaitThatEndsWithNothingStaysWithinItsBudget`, `TestAReadThatSetsALevelAndWaitsStaysWithinItsBudget` |
@@ -1218,6 +1220,10 @@ containers through kills, pauses and network splits (see
   missing-text plans. `TestMissingBetweenPagesByDateThenIDWithinTheWindow`
   checks the cursor when dates tie. Missing-text searches skip expired
   history but may visit every live or missing record in the date range.
+  Run `go test ./internal/node -run '^$' -bench '^BenchmarkLongThread$' -benchmem`
+  to compare first, middle and final page costs and default recipient
+  selection on a 512-message thread. The benchmark uses a 4 KiB budget
+  with a fixed allowance for metadata. MCP measures the actual JSON.
   `Writers` and the inbox's walk of unread stream tails
   still grow with a room's history or its unread backlog, and nothing
   bounds their time.

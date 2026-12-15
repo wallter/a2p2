@@ -140,3 +140,14 @@ func TestAnEntryAtItsLargestBesidesItsTextFitsTheCeiling(t *testing.T) {
 	}
 	t.Logf("%d bytes without text, of %d", size, node.MaxInboxBytes)
 }
+
+func TestThreadEntryFloorNeverExceedsRenderedBytes(t *testing.T) {
+	for _, text := range []string{"", strings.Repeat("\r\n", 1000), strings.Repeat("🟠", 1000), "<a> & \"\u200b\t", strings.Repeat("x", 16384)} {
+		e := node.Entry{Text: text}
+		out := ToolView(entriesOf([]node.Entry{e}), "")
+		b, err := ToolJSON(out.Messages[0])
+		if err != nil || len(b) < toolEntryFloor(e) {
+			t.Fatalf("text %d: got %d bytes, floor %d: %v", len(text), len(b), toolEntryFloor(e), err)
+		}
+	}
+}

@@ -12,7 +12,7 @@ import (
 )
 
 type surfEnv struct {
-	t    *testing.T
+	t    testing.TB
 	path string
 	key  *core.PrivateKey
 	st   *store.Store
@@ -25,7 +25,7 @@ type surfEnv struct {
 	now   func() time.Time // nil: the real clock
 }
 
-func newSurf(t *testing.T) *surfEnv {
+func newSurf(t testing.TB) *surfEnv {
 	t.Helper()
 	seed := make([]byte, 32)
 	seed[0] = 7

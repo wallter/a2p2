@@ -36,6 +36,7 @@ func viewPage(s *node.Surface) func(context.Context, ViewReq) (ToolInbox, error)
 		es, partial, err := s.ViewPage(ctx, r.Agent, node.ViewOpts{
 			Room: r.Room, Thread: r.Thread, After: r.After, Before: r.Before,
 			Skipped: r.Skipped, Limit: r.Limit, MaxBytes: r.MaxBytes,
+			MinEntryBytes: toolEntryFloor,
 			Size: func(es []node.Entry, partial bool) int {
 				text, _ := ToolJSON(render(es, partial))
 				return len(text)
@@ -47,3 +48,8 @@ func viewPage(s *node.Surface) func(context.Context, ViewReq) (ToolInbox, error)
 		return render(es, partial), nil
 	}
 }
+
+// ToolEntry always writes id, room_label, from, from_this_machine and
+// created. Even empty values take over 64 bytes. Text escapes only grow
+// in JSON (a CRLF becomes a newline, encoded as two bytes again).
+func toolEntryFloor(e node.Entry) int { return 64 + len(e.Text) }

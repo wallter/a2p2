@@ -4,8 +4,10 @@ import (
 	"context"
 	"reflect"
 	"regexp"
+	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 )
@@ -67,6 +69,9 @@ func TestPerRecordLookupsSeekOnTheirKeyNotOnTheWholeRoom(t *testing.T) {
 		{"by ref", pos + whereByRef, []step{{"records", "ref"}}},
 		{"by parent", pos + whereByParent, []step{{"records", "parent"}}},
 		{"by thread", pos + whereByThread, []step{{"records", "thread"}}},
+		{"thread start", threadStart, []step{{"records", "thread"}, {"records", "id"}}},
+		{"thread after", threadAfter, []step{{"records", "thread"}, {"records", "id"}}},
+		{"thread writers", threadWriters, []step{{"records", "thread"}, {"records", "id"}}},
 		{"thread root", pos + whereThreadRoot, []step{{"records", "id"}}},
 		{"withdraw a message", sqlWithdrawMessage, []step{{"records", "id"}}},
 		{"withdraw its replacements", sqlWithdrawReplaces, []step{{"records", "ref"}, {"t", "id"}}},
@@ -202,5 +207,73 @@ func TestPlainUnreadSeeksEachKeyAndReference(t *testing.T) {
 	t.Log(plan)
 	if !strings.Contains(plan, "(agent=? AND room=? AND key=?)") || !strings.Contains(plan, "(room=? AND ref=?)") {
 		t.Fatalf("missing point lookup: %s", plan)
+	}
+}
+
+// Reading order breaks ties by seq and id. Reply recipients use stream
+// position at equal timestamps, including the epoch before seq.
+func TestThreadKeysPreserveBothOrdersAcrossStreams(t *testing.T) {
+	s, _ := openTest(t)
+	root := mk(t, testKey("root"), core.RecordFields{Agent: "root"})
+	wantOutcome(t, put(t, s, root, t0), OutcomeStored)
+	for _, author := range []string{"a", "b"} {
+		for _, epoch := range []string{"00000000000000e2", "00000000000000e1"} {
+			prev := ""
+			for i, agent := range []string{"one", "two", "three"} {
+				created := t0
+				if i == 2 {
+					created = t0.Add(time.Second)
+				}
+				r := mk(t, testKey(author), core.RecordFields{Epoch: epoch, Agent: agent + epoch[14:], Parent: root.ID(), Thread: root.ID(), Seq: int64(i + 1), Prev: prev, Created: created})
+				wantOutcome(t, put(t, s, r, t0), OutcomeStored)
+				prev = r.ID()
+			}
+		}
+	}
+	err := s.View(t.Context(), func(rd *Reader) error {
+		hs, err := rd.ByThread(testRoom, root.ID())
+		if err != nil {
+			return err
+		}
+		before := rd.RecordsRead()
+		sort.SliceStable(hs, func(i, j int) bool { return hs[i].Record.Fields().Created.After(hs[j].Record.Fields().Created) })
+		var want, got []string
+		for _, h := range hs {
+			want = append(want, h.Record.Fields().Agent+"@"+h.Record.Author())
+		}
+		if err := rd.ThreadWriters(testRoom, root.ID(), func(author, agent string) { got = append(got, agent+"@"+author) }); err != nil {
+			return err
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("writers %v, want %v", got, want)
+		}
+		ordered, err := rd.query(`WHERE room=? AND (thread=? OR id=?) ORDER BY created, author, seq, id`, testRoom, root.ID(), root.ID())
+		if err != nil {
+			return err
+		}
+		before += len(ordered)
+		var p Place
+		for i := 0; i <= len(ordered); i++ {
+			var ids []string
+			err := rd.WalkThreadIDs(testRoom, root.ID(), p, func(id string) (bool, error) { ids = append(ids, id); return true, nil })
+			if err != nil || len(ids) != len(ordered)-i {
+				t.Fatalf("after %d: %d ids: %v", i, len(ids), err)
+			}
+			for j, id := range ids {
+				if id != ordered[i+j].Record.ID() {
+					t.Fatalf("after %d: position %d: %s", i, j, id)
+				}
+			}
+			if i < len(ordered) {
+				p = PlaceOf(ordered[i].Record)
+			}
+		}
+		if rd.RecordsRead() != before {
+			t.Error("decoded whole records in a key-only lookup")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

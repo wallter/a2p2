@@ -30,7 +30,7 @@ func (m *Machine) Thread(ctx context.Context, room, root string) ([]Entry, error
 		}
 		for _, h := range hs {
 			x := v.keep(h)
-			if v.hidden(x.author) || x.id != root && x.h.Effect == store.EffectBadReference {
+			if v.hidden(x.author) || !inThread(x, root) {
 				continue
 			}
 			e, err := v.threadEntry(x)
@@ -44,6 +44,76 @@ func (m *Machine) Thread(ctx context.Context, room, root string) ([]Entry, error
 		return nil
 	})
 	sortEntries(out)
+	return out, err
+}
+
+// Apply the same membership rule to the anchor and the displayed rows.
+// An unresolved parent still permits a reply in the root thread (G3).
+func inThread(h *rec, root string) bool {
+	return h != nil && h.f.Kind == core.KindMessage &&
+		(h.id == root || h.f.Thread == root && h.h.Effect != store.EffectBadReference)
+}
+
+// threadPage reads the visible suffix of a root thread. Check the anchor
+// against the same snapshot as its successors: a withdrawn message or one
+// whose current text is unavailable is not a valid continuation.
+func (m *Machine) threadPage(ctx context.Context, room, root, after string, opts ViewOpts) ([]Entry, error) {
+	var out []Entry
+	err := m.view(ctx, room, func(v *roomView) error {
+		r, err := v.get(root)
+		if err != nil {
+			return err
+		}
+		if r != nil && r.f.Kind != core.KindMessage {
+			if after != "" {
+				return threadAnchorError(after)
+			}
+			return nil
+		}
+		var start store.Place
+		if after != "" {
+			a, err := v.get(after)
+			if err != nil {
+				return err
+			}
+			if !inThread(a, root) {
+				return threadAnchorError(after)
+			}
+			entry, err := v.threadEntry(a)
+			if err != nil {
+				return err
+			}
+			if entry == nil {
+				return threadAnchorError(after)
+			}
+			start = store.PlaceOf(a.h.Record)
+		}
+		left := opts.MaxBytes
+		return v.rd.WalkThreadIDs(room, root, start, func(id string) (bool, error) {
+			h, err := v.get(id)
+			if err != nil {
+				return false, err
+			}
+			if !inThread(h, root) {
+				return true, nil
+			}
+			entry, err := v.threadEntry(h)
+			if err != nil || entry == nil {
+				return true, err
+			}
+			out = append(out, *entry)
+			// Keep the first entry that proves the page cannot fit. FitPage
+			// still measures exact JSON and knows there is another page.
+			if opts.MinEntryBytes == nil || opts.MaxBytes == 0 {
+				return true, nil
+			}
+			left -= opts.MinEntryBytes(*entry)
+			// An oversized first message still needs a lookahead: its
+			// retry size includes a continuation note only if another
+			// visible message follows.
+			return left >= 0 || len(out) == 1, nil
+		})
+	})
 	return out, err
 }
 
