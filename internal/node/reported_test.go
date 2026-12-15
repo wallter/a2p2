@@ -200,9 +200,9 @@ func TestAnIncompleteLookKeepsWhatWasReportedAndACompleteOneForgetsWhatIsNoLonge
 	commit := func(counted []waitItem, complete bool) {
 		report := e.s.reported.current("k").freshOf(counted)
 		tok := e.s.prepare("l", "k", counted, report, complete)
-		e.s.reported.mu.Lock()
-		e.s.reported.m = map[string]*reportedSet{"k": e.s.reported.pending[tok].set}
-		e.s.reported.mu.Unlock()
+		if ok, err := e.s.CommitMark("l@"+e.s.m.ID, tok); err != nil || !ok {
+			t.Fatalf("commit: %v %v", ok, err)
+		}
 	}
 	commit([]waitItem{a, b}, true)
 	// A stream is blocked: the look reached only c; b must stay suppressed.
@@ -390,6 +390,7 @@ func BenchmarkWaitChanged(b *testing.B) {
 					b.Fatal("wrong count")
 				}
 				tok := s.prepare("bob", "wait", es, fresh, true)
+				s.reported.ids -= len(s.reported.pending[tok].set.order)
 				delete(s.reported.pending, tok)
 			}
 		})

@@ -201,7 +201,12 @@ per agent, room and filters, the set of messages (key and version) a wait
 reported, counts only messages not in it (and only messages, as any filter
 does), and adds to it when the CLI, having printed, commits the answer's token (`inbox_mark_commit`; a lost commit reports the mail once more), answering with `unread` and `newest` (first line
 only) and no entries, page or budget. No signed timestamp orders it. A restart forgets the mark, so
-the first wait afterwards may report old unread mail once, as does one whose mark was evicted: all the sets, committed and pending, share a cap of 65,536 ids (and 2,048 per mark), and the oldest go first, except the mark a pending look was prepared against, so an unchanged inbox can be reported again while the daemon still runs. The wait marks
+the first wait afterwards may report old unread mail once. Eviction can
+also repeat a report. The daemon keeps up to 2,048 committed marks and
+2,048 pending reports. They share a limit of 65,536 IDs, with at most
+2,048 per set. Large backlogs can exhaust the shared limit first.
+The oldest eligible set goes first. Preparing a report protects the
+committed mark it used while enforcing the shared limit. The wait marks
 nothing seen and counts as listening. The CLI (`readInboxRide`) reconnects
 to a daemon that stops or restarts, for the whole wait, and `inbox --peek
 --wait` shares that code (for up to two minutes away); `wait` prints one

@@ -152,6 +152,7 @@ archive.
 | D136 | Inspect an open wait without reading the mailbox | 2026-12-15 | current | [here](#d136) |
 | D137 | Group repeated wakes while earlier mail remains unread | 2026-12-15 | current | [here](#d137)
 | D138 | Wait for a daemon that answers during startup | 2026-12-15 | current | [here](#d138)
+| D139 | Keep one broadcast report per watcher at 1,400 watchers | 2026-12-15 | current | [here](#d139)
 
 ## Entries in full
 
@@ -2342,7 +2343,7 @@ like mail. Each pattern needs `--after LAST_ID` and the exit codes right.
   ids in the inbox's own order, no second list) of all of it is committed too and the wait stays quiet while the
   matching set has that fingerprint; new mail wakes it. Only the newest
   suffix is turned into ids, in a slice of its own. A wait
-  is never refused for the size of a backlog. At most 1024 marks and 256 pending looks are kept, and 65,536 ids in both together (the oldest sets go first); a set's age is that of its commit. Each registration attempt of the CLI is limited to 5 s within the wait, and a peek wait's outage cap also covers its first feature probe. The quiet one-second fallback look of a backlog past the bound costs one look and one hash pass over it. A wait writes no receipts.
+  is never refused for the size of a backlog. D139 sets the limits on committed and pending reports. A committed set ages from its commit. Each registration attempt of the CLI is limited to 5 s within the wait, and a peek wait's outage cap also covers its first feature probe. The quiet one-second fallback look of a backlog past the bound costs one look and one hash pass over it. A wait writes no receipts.
 - One absolute deadline bounds connecting, registering and the wait; the
   last 500 ms retry every 100 ms. `--as` is required. A thread wait's
   baseline call is not retried when its answer is lost, because a reply may
@@ -2681,3 +2682,17 @@ daemon is present. Allow up to 30 seconds for a responding daemon to
 become ready, slowing the probes after five seconds. Keep D100's
 five-second grace for a missing socket. A caller's shorter deadline
 and a child reporting an unsupported schema still end the wait.
+
+<a id="d139"></a>
+## D139. Keep one broadcast report per watcher at 1,400 watchers (2026-12-15)
+
+In a cache test with one unread broadcast and 1,400 watchers, the old
+1,024-mark limit caused 376 repeat reports. When every adapter waited
+to commit until all reports were ready, the 256 pending slots left
+1,144 tokens unconfirmed.
+
+Allow up to 2,048 pending reports and 2,048 committed marks. Keep the
+shared 65,536-ID limit to bound large backlogs. Track the total under
+the same lock as the maps so only eviction needs to scan for the oldest
+set. This increases the space available for small sets. It makes no
+delivery guarantee when a limit is reached.

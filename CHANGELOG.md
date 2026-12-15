@@ -337,6 +337,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **Fewer repeat notifications in large rooms.** A single broadcast to
+  1,400 watchers now fits in the daemon’s report cache even if all
+  adapters wait to confirm. Large backlogs still share a 65,536-ID limit.
+
 - **Slow daemon startup.** Commands now wait up to 30 seconds when a
   daemon answers while opening its database. Previously a command could
   start a competing process and report failure after five seconds.

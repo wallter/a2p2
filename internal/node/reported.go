@@ -30,9 +30,9 @@ import (
 
 const (
 	// MaxReportedMarks is the most wait keys kept; the oldest advanced goes first.
-	MaxReportedMarks = 1024
+	MaxReportedMarks = 2048
 	// MaxPendingMarks is the most looks kept to be committed; the oldest goes first.
-	MaxPendingMarks = 256
+	MaxPendingMarks = MaxReportedMarks
 	// NewestLineRunes is the most characters of the newest message's text
 	// that InboxView.Newest carries (its first line).
 	NewestLineRunes = 64
@@ -52,6 +52,7 @@ type reportedMarks struct {
 	m       map[string]*reportedSet
 	pending map[string]pendingMark
 	tick    uint64
+	ids     int // sum of order lengths in m and pending, protected by mu
 }
 
 // reportedSet is immutable once stored.
@@ -232,6 +233,11 @@ func (s *Surface) prepare(label, key string, counted []waitItem, r waitReport, c
 	if r.prior != nil {
 		gen = r.prior.at
 	}
+	for s.reported.pending[token].set != nil {
+		rand.Read(raw[:])
+		token = hex.EncodeToString(raw[:])
+	}
+	s.reported.ids += len(set.order)
 	s.reported.pending[token] = pendingMark{label, key, gen, set, s.reported.tick}
 	s.reported.trim(key)
 	return token
@@ -264,8 +270,15 @@ func (s *Surface) CommitMark(agent, token string) (bool, error) {
 		return false, nil
 	}
 	delete(s.reported.pending, token)
-	if now := s.reported.m[p.key]; (now == nil && p.gen != 0) || (now != nil && now.at != p.gen) {
+	now := s.reported.m[p.key]
+	if (now == nil && p.gen != 0) || (now != nil && now.at != p.gen) {
+		s.reported.ids -= len(p.set.order)
 		return false, nil
+	}
+	// Moving pending to committed keeps its IDs in the total. Only
+	// the previous generation leaves the cache.
+	if now != nil {
+		s.reported.ids -= len(now.order)
 	}
 	if s.reported.m == nil {
 		s.reported.m = map[string]*reportedSet{}
@@ -289,25 +302,15 @@ func (r *reportedMarks) trim(keep string) {
 	for len(r.pending) > MaxPendingMarks {
 		r.dropOldest(false, true, "")
 	}
-	total := 0
-	for _, v := range r.m {
-		total += len(v.order)
-	}
-	for _, p := range r.pending {
-		total += len(p.set.order)
-	}
-	for total > MaxReportedTotal && len(r.m)+len(r.pending) > 1 {
-		n := r.dropOldest(true, true, keep)
-		if n == 0 {
+	for r.ids > MaxReportedTotal && len(r.m)+len(r.pending) > 1 {
+		if !r.dropOldest(true, true, keep) {
 			break
 		}
-		total -= n
 	}
 }
 
-// dropOldest removes the oldest committed set and/or pending look and says
-// how many ids that held.
-func (r *reportedMarks) dropOldest(committed, pending bool, keep string) int {
+// dropOldest removes the oldest eligible set and reports whether it found one.
+func (r *reportedMarks) dropOldest(committed, pending bool, keep string) bool {
 	var ok string
 	var oat uint64
 	isPending := false
@@ -326,16 +329,16 @@ func (r *reportedMarks) dropOldest(committed, pending bool, keep string) int {
 		}
 	}
 	if ok == "" {
-		return 0
+		return false
 	}
 	if isPending {
-		n := len(r.pending[ok].set.order)
+		r.ids -= len(r.pending[ok].set.order)
 		delete(r.pending, ok)
-		return n
+	} else {
+		r.ids -= len(r.m[ok].order)
+		delete(r.m, ok)
 	}
-	n := len(r.m[ok].order)
-	delete(r.m, ok)
-	return n
+	return true
 }
 
 // waitPreview cuts the newest message to its first line.
