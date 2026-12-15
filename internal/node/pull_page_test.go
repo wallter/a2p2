@@ -196,7 +196,15 @@ func TestTextBeforeTheFrontierInAnEarlierStreamIsHeldWithoutTextByAMachineAdmitt
 		}
 		rs = later
 	}
+	s, err := OpenSurface(t.Context(), e.m, e.r, SurfaceOpts{Name: "eee"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, id := range []string{m0, m1, m1b} {
+		tr, err := s.Trace(t.Context(), id)
+		if err != nil || !tr.Saved || tr.Reason != store.ReasonNotAdmitted {
+			t.Fatalf("trace before the frontier: saved %v, reason %q, err %v", tr.Saved, tr.Reason, err)
+		}
 		if h, ok := e.held(room, id); !ok || h.Reason != store.ReasonNotAdmitted || h.Record.Body() != nil {
 			t.Fatalf("text before the frontier: %+v %v", h, ok)
 		}

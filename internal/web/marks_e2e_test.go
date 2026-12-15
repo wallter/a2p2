@@ -10,8 +10,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/store"
 	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
@@ -108,14 +110,14 @@ func TestThePageTraceMarksTheAuthorAndTheHandler(t *testing.T) {
 	}
 	p := surfacetest.NewPair(t)
 	reader := p.Here.Agent(t, "reader")
-	ask := p.Far.Send(t, node.SendInput{Agent: p.Far.S.HumanID(), Room: p.Room, Text: surfacetest.Imitation, To: []string{reader}})
+	ask := p.Far.Send(t, node.SendInput{Agent: p.Far.S.HumanID(), Room: p.Room, Text: surfacetest.Imitation, To: []string{reader, "unregistered@" + p.Here.ID[:8]}})
 	p.Deliver(t)
 	p.Here.ReadAll(t, reader)
 	if _, err := p.Here.S.Ack(context.Background(), reader, ask, ""); err != nil {
 		t.Fatal(err)
 	}
 	bot := p.Far.Agent(t, "bot")
-	plain := p.Far.Send(t, node.SendInput{Agent: bot, Room: p.Room, Text: "plain"})
+	plain := p.Far.Send(t, node.SendInput{Agent: bot, Room: p.Room, Text: "plain", To: []string{p.Far.S.HumanID()}})
 	p.Deliver(t)
 	ss := testSessions()
 	srv := httptest.NewServer(Handler(p.Here.S, ss))
@@ -129,6 +131,7 @@ func TestThePageTraceMarksTheAuthorAndTheHandler(t *testing.T) {
 	var got struct {
 		Errors []string `json:"errors"`
 		Traces []struct {
+			Text  string     `json:"text"`
 			ID    string     `json:"id"`
 			From  []string   `json:"from"`
 			Marks [][]string `json:"marks"`
@@ -148,6 +151,11 @@ func TestThePageTraceMarksTheAuthorAndTheHandler(t *testing.T) {
 		return o
 	}
 	a, b := got.Traces[0], got.Traces[1]
+	if !strings.Contains(a.Text, "No agent registered with this name") ||
+		!strings.Contains(a.Text, "Read confirmed") || !strings.Contains(b.Text, "Read status stays on the other machine") ||
+		strings.Contains(b.Text, "Read confirmed") || strings.Contains(b.Text, "No read confirmation yet") {
+		t.Fatalf("recipient states: local %q, remote %q", a.Text, b.Text)
+	}
 	if !slices.Equal(a.From, []string{"human@" + p.Far.ID[:8], reader}) ||
 		!slices.Equal(marked(a.Marks), []string{"another machine's person, not you", "this machine"}) {
 		t.Errorf("trace of the question: %+v", a)
@@ -217,6 +225,35 @@ func TestThePageMarksWhoChangedAMessageOnThisMachine(t *testing.T) {
 		}
 		if !found {
 			t.Errorf("change %d: no %s from %s in %+v", tc.c, tc.cls, x.Author, got.Drawn)
+		}
+	}
+}
+
+func TestTraceDialogShowsFileObservations(t *testing.T) {
+	bin := needNode(t)
+	e, alice := setupFiles(t)
+	q := e.sendFile(t, alice, "notes.txt", "sample")
+	msg := e.approve(t, q)
+	peer := strings.Repeat("ab", 32)
+	if err := e.st.NoteFileObs(e.ctx, q.Room, msg, shaOf("sample"), peer, store.AnswerNotYet, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(bin, "testdata/page_harness.js", "static/index.html", "static/app.js", e.srv.URL, "c="+e.ss.Code(), q.Room)
+	cmd.Env = append(os.Environ(), "TRACE_IDS="+msg)
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, out)
+	}
+	var got struct {
+		Errors []string
+		Traces []struct{ Text string }
+	}
+	if err := json.Unmarshal(out, &got); err != nil || len(got.Errors) != 0 || len(got.Traces) != 1 {
+		t.Fatalf("trace: %v, errors %v", err, got.Errors)
+	}
+	for _, part := range []string{"notes.txt", shaOf("sample"), peer, "not yet"} {
+		if !strings.Contains(got.Traces[0].Text, part) {
+			t.Errorf("missing %s in %s", part, got.Traces[0].Text)
 		}
 	}
 }

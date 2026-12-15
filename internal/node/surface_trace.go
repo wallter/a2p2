@@ -105,6 +105,18 @@ func (s *Surface) Trace(ctx context.Context, id string) (TraceView, error) {
 			return userErr("%s is not a message", id)
 		}
 		t.Reason, author, epoch, seq, label = x.reason, x.author, x.f.Epoch, x.f.Seq, x.f.Agent
+		// A live original can have a missing or expired edit. Match the
+		// inbox without overriding withdrawal or history restrictions.
+		if x.reason == store.ReasonLive {
+			_, ver, wait, err := v.currentText(x)
+			if err != nil {
+				return err
+			}
+			t.Reason = ver.reason
+			if wait != nil {
+				t.Reason = store.ReasonMissing
+			}
+		}
 		for _, a := range x.f.To {
 			rv := RecipientView{Agent: a.Agent, Node: a.Node, Here: a.Node == s.m.ID}
 			if rv.Here {

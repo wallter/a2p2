@@ -1264,6 +1264,26 @@ function showDialog(...kids) {
   $("dialog-actions").replaceChildren($("traceclose"));
   if (!$("trace").open) $("trace").showModal();
 }
+function traceRecipient(r) {
+  // Remote machines do not share read state. A copy is not a receipt.
+  const state = !r.this_machine ? "Read status stays on the other machine"
+    : r.known_here === false ? "No agent registered with this name"
+    : r.read === true ? "Read confirmed" : "No read confirmation yet";
+  const marks = authorMarks({ from: r.agent, from_this_machine: r.this_machine, id_shared: r.id_shared });
+  return el("li", "", el("div", "trace-line", el("bdi", "", escapeDisplay(r.agent)),
+    ...marks.map(k => el("span", "mark", k))), el("span", "sub", state));
+}
+
+function traceFile(f) {
+  const details = el("details", "", el("summary", "", "File details"),
+    el("div", "sub", "SHA-384"), el("code", "", escapeDisplay(f.sha384)));
+  for (const h of f.holders || []) {
+    details.append(el("div", "sub", escapeDisplay(h.node), " · ", escapeDisplay(h.answer.replaceAll("_", " ")), " · ", fmt(h.at)));
+  }
+  return el("li", "", el("div", "trace-line", el("bdi", "", escapeDisplay(f.name)),
+    el("span", "sub", sizeText(f.size), " · ", FILE_STATES[f.state] || escapeDisplay(f.state))), details);
+}
+
 async function openTrace(id) {
   try {
     const t = await api("/api/trace?id=" + encodeURIComponent(id));
@@ -1283,9 +1303,11 @@ async function openTrace(id) {
     showDialog(el("h2", "", "Message " + fp(id)),
       ...(t.from ? [el("p", "", "From ", ...who(t))] : []),
       el("p", "", "Header: " + (t.saved ? "saved on this machine" : "not held on this machine") + ". Text: " + textState + "."),
+      ...(t.to?.length ? [el("h2", "", "Recipients"), el("ul", "trace-list", ...t.to.map(traceRecipient))] : []),
+      ...(t.files?.length ? [el("h2", "", "Files"), el("ul", "trace-list", ...t.files.map(traceFile))] : []),
       el("h2", "", "Copy reports"),
-      el("p", "sub", "These are the machines that reported holding the author's messages up to this one, as this machine observed."),
-      (t.copies || []).length ? ct : el("div", "sub", "None yet."),
+      ...(t.copies?.length ? [el("p", "sub", "These are the machines that reported holding the author's messages up to this one, as this machine observed."), ct]
+        : [el("div", "sub", "No copy reports yet.")]),
       el("h2", "", "Handled"), (t.handled || []).length ? ht : el("div", "sub", "No handling reports yet."));
   } catch (e) { showDialog(el("h2", "", "Could not open message trace"), el("p", "", e.message)); }
 }

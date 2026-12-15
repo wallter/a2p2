@@ -406,6 +406,12 @@ dialog td, dialog th { text-align: left; border-bottom: 1px solid var(--line); p
 #compose .row { margin: 0 1px; }
 #to { field-sizing: content; }
 #tracebody > p { margin-block: .45rem; }
+.trace-list { list-style: none; margin: 0; padding: 0; }
+.trace-list li { border-top: 1px solid var(--line); padding: .55rem 0; }
+.trace-line { display: flex; flex-wrap: wrap; gap: .2rem .55rem; align-items: baseline; }
+.trace-line bdi { font-weight: 600; }
+.trace-list summary { color: var(--accent); font-size: .85rem; padding-block: .35rem; }
+.trace-list code { display: block; margin-block: .3rem; font: .78rem/1.5 var(--mono); overflow-wrap: anywhere; }
 .thr .meta .link { margin-left: auto; }
 @media (max-width: 48rem) {
   #to { width: auto; max-width: 100%; flex: 1 1 6rem; }

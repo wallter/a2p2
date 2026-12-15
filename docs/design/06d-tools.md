@@ -78,6 +78,12 @@ never does. `a2p2 trace ID --wait N` asks again every second, for at most
 N seconds (up to 120), and returns at the first copy report from a new machine or the first handled
 report, or when the message is handled.
 
+The console’s Trace dialog shows each named recipient. For local agents
+it distinguishes an unregistered label, no confirmation yet and a
+confirmed read. A copy report from another machine says nothing about
+whether an agent there read the message. File details show the SHA-384
+digest and the last observed answers from other machines, when available.
+
 **Who wrote it.** Any member can post under any label, `human` included,
 and an agent id names its machine by 8 hex characters of its key. So
 every message an agent is shown (inbox, thread, `recent`, `skipped`,

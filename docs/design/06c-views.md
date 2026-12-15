@@ -184,7 +184,11 @@ below a reply that is not held is still not reached: gap G3.
 Reasons shown (A4). `a2p2 trace ID` needs a message whose header this
 machine holds (an unknown id is an error) and prints the state of its text
 here: available, waiting for a copy, outside this machine's permitted room
-history, withdrawn or expired. It names each addressee and, for an agent
+history, withdrawn or expired. For a live original, trace uses the same
+edit selection as the inbox. A missing edit means the reader is waiting
+for a copy. If the winning edit expired, the original cannot stand in
+for it. A later edit cannot extend the original’s retention period.
+Trace names each addressee and, for an agent
 of this machine only, whether its label is registered here and whether the
 daemon has its Seen (or handled report): "recipient known here: yes; read".
 An agent of another machine gets no read state, since none crosses

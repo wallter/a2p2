@@ -255,6 +255,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **Message trace.** Trace now reports when an edit has expired or is
+  still arriving, even if the original text is available. The console
+  shows local recipient confirmations, attachment availability and file
+  digests. Read status stays on the recipient’s machine.
+
 - **Room counts.** The console shows each room’s full unread count.
   A busy room can no longer hide mail in another room. Before sending,
   the console checks the daemon without downloading the dashboard again.

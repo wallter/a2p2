@@ -81,13 +81,26 @@ async function exercise(browser, width, height) {
     inbox("observer"); // Register a separate recipient before the send.
     const sample = "SAMPLE=blue\n";
     writeFileSync(join(home, ".env"), sample);
-    const request = send("--file", join(home, ".env"), "Test attachment");
+    const request = send("--to", "observer", "--file", join(home, ".env"), "Test attachment");
     assert.equal(request.state, "waiting");
     await page.getByRole("button", { name: "Approve send with files" }).click();
     await stream.getByText("Test attachment", { exact: true }).waitFor();
     assert.ok(inbox().some(m => m.request === request.request && m.state === "sent"));
     const received = inbox("observer").find(m => m.text === "Test attachment");
     assert.equal(received?.files?.[0]?.sha384, createHash("sha384").update(sample).digest("hex"));
+
+    const trace = stream.locator(".msg").filter({ hasText: "Test attachment" }).getByRole("button", { name: "Trace" });
+    const report = page.getByRole("dialog", { name: /^Message / });
+    await trace.click();
+    await report.getByText("No read confirmation yet", { exact: true }).waitFor();
+    await report.getByText("File details", { exact: true }).click();
+    await report.getByText(received.files[0].sha384, { exact: true }).waitFor();
+    assert.ok(await report.evaluate(el => el.scrollWidth <= el.clientWidth), "trace overflow");
+    await report.getByRole("button", { name: "Close" }).click();
+    assert.ok(json("inbox", "--as", "observer").entries.some(m => m.id === received.id));
+    await trace.click();
+    await report.getByText("Read confirmed", { exact: true }).waitFor();
+    await report.getByRole("button", { name: "Close" }).click();
 
     await message.press("Enter");
     await stream.getByText(draft, { exact: true }).waitFor();

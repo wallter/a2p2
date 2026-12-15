@@ -820,7 +820,7 @@ async function markdownScenario(out) {
       inPage("openTrace(" + JSON.stringify(id) + ")");
       await idle("the trace");
       const b = $("tracebody");
-      out.traces.push({ id, from: b.querySelectorAll("span.from").map((x) => x.textContent),
+      out.traces.push({ id, text: b.textContent, from: b.querySelectorAll("span.from").map((x) => x.textContent),
         marks: b.querySelectorAll("p").concat(b.querySelectorAll("td")).map((x) => x.querySelectorAll("span.mark").map((k) => k.textContent)) });
     }
     if (process.env.SEE_PERMISSION) {
