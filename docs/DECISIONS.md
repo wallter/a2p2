@@ -142,6 +142,7 @@ archive.
 | D126 | Exercise the human console in Chrome | 2026-12-15 | current | [here](#d126) |
 | D127 | Run a continuous adapter wait in the CLI | 2026-12-15 | current | [here](#d127) |
 | D128 | Find one local agent by label | 2026-12-15 | current | [here](#d128) |
+| D129 | Keep one accepted notification across daemon restarts | 2026-12-15 | current | [here](#d129) |
 
 ## Entries in full
 
@@ -2521,3 +2522,22 @@ including its timestamps and open wait, or an empty list. Keep the
 default limits and the worker tool set. Registration alone is no proof
 a session is running. Revisit search or paging if callers need to discover
 unknown labels outside the recent list.
+
+<a id="d129"></a>
+## D129. Keep one accepted notification across daemon restarts (2026-12-15)
+
+A live `wait --watch` can outlast its daemon. In a local rehearsal,
+restarting the daemon while the reader was busy caused the adapter to
+receive a second prompt for exactly the same unread mail. The daemon
+had lost its in-memory report (D118).
+
+Include a bounded fingerprint of the visible matching message IDs and
+versions with positive signals. Keep only the last successfully delivered
+and committed fingerprint in the watcher process. On an exact repeat
+for that agent, commit the replacement mark without invoking the adapter
+again. A different set, an edit or a missing fingerprint gets the normal
+handoff. No adapter sees the fingerprint. No message is marked seen.
+
+This preserves the two-phase handoff (D120) without a database write or
+a second mailbox on disk. Restarting the watcher loses this memory.
+Revisit if a changed backlog still generates too many repeat prompts.

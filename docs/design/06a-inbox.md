@@ -226,8 +226,12 @@ or eviction. If the commit reply was lost, retrying that token for the
 same label succeeds without advancing the mark again. The daemon
 reports an unknown, foreign or superseded token as unconfirmed.
 After adapter acceptance this stops the watcher (D120). Printed reports
-remain best effort. A daemon restart after a successful commit can
-still cause a repeat.
+remain best effort. For a positive signal the daemon hashes the ordered
+message IDs and winning versions of all visible matches, including
+previously reported ones. After a restart those all count as fresh.
+A running watcher remembers the last batch and agent after a successful
+handoff and commit (D129). On an exact repeat it commits the new token
+silently. The batch ID cannot commit a report or mark a message seen.
 
 The daemon filters message headers while walking each room. It keeps
 the key, version and inbox position of each match for counting and

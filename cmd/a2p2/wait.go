@@ -77,7 +77,8 @@ func waitCmd(c *cmd, args []string) error {
 		return usagef("a2p2 wait needs --as LABEL: the mailbox it waits for")
 	}
 	q := localapi.InboxReq{Room: *roomName, From: from, First: first, WaitMark: true, SignalOnly: *notify || adapter != ""}
-	once := func() error { return waitOnce(c, q, waitFor, *notify, adapter) }
+	delivery := wakeDelivery{path: adapter}
+	once := func() error { return waitOnce(c, q, waitFor, *notify, &delivery) }
 	if *watch {
 		// Keep the wrapper's clean terminal hangup in addition to
 		// the interrupt and termination signals handled by main.
@@ -127,7 +128,14 @@ func watchMail(ctx context.Context, once func() error) error {
 	return nil
 }
 
-func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, notify bool, adapter string) error {
+// wakeDelivery belongs to one invocation with fixed room and filters.
+// The daemon may forget its mark while this watcher is still running.
+type wakeDelivery struct {
+	path         string
+	agent, batch string
+}
+
+func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, notify bool, delivery *wakeDelivery) error {
 	// One absolute deadline bounds connecting, registering and the wait: a
 	// registration that stalls ends at it, and a daemon that restarts just
 	// now is waited for.
@@ -169,7 +177,7 @@ func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, notify bool, a
 		}
 	}
 	if res.Unread <= 0 {
-		if notify || adapter != "" {
+		if notify || delivery.path != "" {
 			return errWaitRanOut
 		}
 		if _, err := fmt.Printf("no new unread messages for %s (waited %d s)\n", node.EscapeDisplay(label), int(asked.Seconds())); err != nil {
@@ -177,17 +185,8 @@ func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, notify bool, a
 		}
 		return errWaitRanOut
 	}
-	if adapter != "" {
-		if err := deliverWake(c.ctx, adapter, 30*time.Second); err != nil {
-			return err
-		}
-		if err := commitMark(cl, me, res.Mark); err != nil {
-			// Exit 2 stops the watcher. Retrying delivery here could queue a
-			// prompt on every loop while the commit endpoint is down.
-			return &localapi.Error{Code: localapi.RefusalOf(err).Code, Cause: err,
-				Msg: "wake accepted by adapter but daemon did not confirm the report. Check a2p2 status and review the inbox before restarting the watcher"}
-		}
-		return nil
+	if delivery.path != "" {
+		return delivery.accept(c.ctx, cl, me, res)
 	}
 	if notify {
 		if _, err := fmt.Fprintln(os.Stdout, harness.WakePrompt); err != nil {
@@ -230,6 +229,32 @@ func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, notify bool, a
 		commitMark(cl, me, res.Mark)
 	}
 	return err
+}
+
+// accept restores a lost daemon mark silently only for the exact batch
+// already accepted. Older daemons supply no batch, so always hand off.
+func (d *wakeDelivery) accept(ctx context.Context, cl *localapi.Client, me string, res localapi.InboxResp) error {
+	batch := res.Batch
+	if !res.SignalOnly {
+		batch = ""
+	}
+	replay := batch != "" && batch == d.batch && me == d.agent
+	if !replay {
+		if err := deliverWake(ctx, d.path, 30*time.Second); err != nil {
+			return err
+		}
+	}
+	if err := commitMark(cl, me, res.Mark); err != nil {
+		// Exit 2 stops the watcher before another delivery can be queued.
+		msg := "wake accepted by adapter but daemon did not confirm the report"
+		if replay {
+			msg = "duplicate wake skipped but daemon did not confirm the replacement report"
+		}
+		return &localapi.Error{Code: localapi.RefusalOf(err).Code, Cause: err,
+			Msg: msg + ". Check a2p2 status and review the inbox before restarting the watcher"}
+	}
+	d.agent, d.batch = me, batch
+	return nil
 }
 
 // deliverWake runs only the local adapter selected by the caller. No

@@ -383,6 +383,12 @@ the next wait sends one signal for those still unread. If the agent already
 confirmed all four, the watcher stays quiet. For a different schedule,
 run single waits without `--watch`.
 
+If the daemon restarts after a successful commit, a running watcher
+recognizes the last batch and restores its report without sending the
+same prompt twice. An edit or a change in which messages match can
+trigger another prompt. Restarting the watcher clears this memory.
+Older daemons omit the batch ID, so repeats remain possible.
+
 If the CLI says the wake was accepted but the daemon did not confirm
 the report, the prompt may already be in the session. The CLI retries
 a lost connection once within two seconds using the same report token.

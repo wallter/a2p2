@@ -194,6 +194,8 @@ type InboxView struct {
 	Unread int
 	// Mark (InboxOpts.Mark): the token that commits this report (Surface.CommitMark).
 	Mark string
+	// Batch identifies the matching unread versions in a positive signal (D129).
+	Batch string
 	// levels is the agent's reading level in each room the look read
 	// (what wakes a waiting Inbox: touchWrite).
 	levels map[string]string

@@ -55,11 +55,15 @@ listening() {
   a2p2 status --agent reader > "$scratch/status" &&
     grep -q 'a2p2 wait filtered' "$scratch/status"
 }
-for _ in {1..100}; do
-  listening && break
-  sleep 0.05
-done
-listening
+await_listening() {
+  for _ in {1..150}; do
+    listening && return
+    sleep 0.05
+  done
+  echo "watch-test: no open wait" >&2
+  return 1
+}
+await_listening
 stop_watcher() {
   kill "-$1" "$watcher"
   for _ in {1..100}; do
@@ -89,4 +93,38 @@ if kill -0 "$child" 2>/dev/null; then
 fi
 a2p2 wait --as reader --room local --first ready --wait 2 > "$scratch/report"
 grep -q 'ready to review' "$scratch/report"
+# An accepted batch can stay unread while the daemon restarts. Only a
+# change in the matching mail should run this same watcher adapter again.
+cat > "$scratch/accept" <<'ADAPTER'
+#!/bin/sh
+printf '%s\n' "$1" >> "$scratch/prompts"
+ADAPTER
+chmod +x "$scratch/accept"
+recipes/watch.sh reader "$scratch/accept" --room local --first ready &
+watcher=$!
+a2p2 send --as writer --room local --to reader 'ready for another pass' >/dev/null
+await_prompts() {
+  for _ in {1..120}; do
+    if [ -s "$scratch/prompts" ] && [ "$(wc -l < "$scratch/prompts")" -ge "$1" ]; then
+      return
+    fi
+    sleep 0.05
+  done
+  echo "watch-test: missing wake $1" >&2
+  return 1
+}
+await_prompts 1
+await_listening
+a2p2 stop >/dev/null
+a2p2 status >/dev/null
+await_listening
+if [ "$(wc -l < "$scratch/prompts")" -ne 1 ]; then
+  echo 'watch-test: restart repeated the accepted wake' >&2
+  exit 1
+fi
+a2p2 send --as writer --room local --to reader 'ready with changes' >/dev/null
+await_prompts 2
+await_listening
+stop_watcher TERM
+[ "$(wc -l < "$scratch/prompts")" -eq 2 ]
 echo 'watch-test: ok'

@@ -452,12 +452,23 @@ func TestWaitDoesNotRepeatUnchangedPartialBacklog(t *testing.T) {
 	t.Cleanup(func() { MaxReportedKeys = old })
 	var s Surface
 	a, b, c := waitItem{Key: "a"}, waitItem{Key: "b"}, waitItem{Key: "c"}
-	commit := func(es []waitItem, complete bool) {
+	commit := func(es []waitItem, complete bool) string {
 		r := s.reported.current("wait").freshOf(es)
+		batch := r.batch(es)
 		s.reported.m = map[string]*reportedSet{"wait": r.nextSet(es, complete)}
+		return batch
 	}
 	commit([]waitItem{a, b}, true)
-	commit([]waitItem{a, c}, false)
+	partial := commit([]waitItem{a, c}, false)
+	replay := (&reportedSet{}).freshOf([]waitItem{a, c})
+	if replay.batch([]waitItem{a, c}) != partial {
+		t.Fatal("partial replay changed the batch")
+	}
+	restored := []waitItem{a, b, c}
+	expanded := s.reported.current("wait").freshOf(restored)
+	if expanded.count == 0 || expanded.batch(restored) == partial {
+		t.Fatal("restored stream did not change the batch")
+	}
 	if r := s.reported.current("wait").freshOf([]waitItem{a, c}); r.count != 0 {
 		t.Fatalf("unchanged partial scan reported %d messages again", r.count)
 	}
@@ -584,5 +595,33 @@ func TestSignalWaitMatchesOriginalSenderAndCurrentText(t *testing.T) {
 	e.send(SendInput{Agent: editor, Replaces: m.ID, Text: "READY: revised again"})
 	if v := e.look(b, opts); v.Unread != 1 || v.Newest == nil || v.Newest.ID != m.ID {
 		t.Fatalf("missed new version: %+v", v)
+	}
+}
+
+func TestSignalBatchTracksAllMatchingVersions(t *testing.T) {
+	e := newSurf(t)
+	a, b := e.agent("alice"), e.agent("bob")
+	send := func(text string) { e.send(SendInput{Agent: a, Text: text, To: []string{b}}) }
+	first := e.send(SendInput{Agent: a, Text: "READY: first", To: []string{b}})
+	opts := InboxOpts{Mark: true, SignalOnly: true, First: []string{"READY"}}
+	one := e.lookCommit(b, opts)
+	send("READY: first")
+	two := e.lookCommit(b, opts)
+	if one.Batch == "" || two.Batch == "" || one.Batch == two.Batch || two.Unread != 1 {
+		t.Fatal("distinct messages with identical text must change the batch")
+	}
+	e.s.reported = reportedMarks{}
+	send("unrelated")
+	replay := e.lookCommit(b, opts)
+	if replay.Unread != 2 || replay.Batch != two.Batch || replay.Mark == two.Mark {
+		t.Fatal("a new mark for the same matches must keep the batch")
+	}
+	e.send(SendInput{Agent: a, Replaces: first.ID, Text: "READY: edited"})
+	edited := e.lookCommit(b, opts)
+	if edited.Unread != 1 || edited.Batch == "" || edited.Batch == two.Batch {
+		t.Fatal("edit did not change the batch")
+	}
+	if quiet := e.look(b, opts); quiet.Unread != 0 || quiet.Batch != "" {
+		t.Fatal("quiet wait returned a batch")
 	}
 }

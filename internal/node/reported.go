@@ -20,9 +20,9 @@ package node
 
 import (
 	"crypto/rand"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
-	"hash/fnv"
 	"slices"
 	"strings"
 	"sync"
@@ -101,7 +101,7 @@ func reportedID(e *waitItem) reportedKV { return reportedKV{e.Key, e.Version} }
 // fingerprint is a hash of the ids of es in the order the inbox lists them,
 // which is deterministic, so no second list is built or sorted.
 func fingerprint(es []waitItem) string {
-	h := fnv.New128a() // not security: it only notices that the set changed
+	h := sha512.New384()
 	for i := range es {
 		e := &es[i]
 		h.Write([]byte(e.Key))
@@ -109,7 +109,7 @@ func fingerprint(es []waitItem) string {
 		h.Write([]byte(e.Version))
 		h.Write([]byte{1})
 	}
-	return hex.EncodeToString(h.Sum(nil))
+	return hex.EncodeToString(h.Sum(nil)[:16]) // 128-bit batch identifier, never a commit token
 }
 
 // current returns the immutable set for a wait. A different pointer
@@ -128,11 +128,19 @@ type waitReport struct {
 	fp            string
 }
 
+// batch shares one hash between a signal and overflow handling.
+// Only nextSet decides whether the committed set needs it.
+func (r *waitReport) batch(counted []waitItem) string {
+	if r.fp == "" {
+		r.fp = fingerprint(counted)
+	}
+	return r.fp
+}
+
 func (cur *reportedSet) freshOf(counted []waitItem) waitReport {
 	r := waitReport{prior: cur}
 	if cur != nil && cur.fp != "" {
-		r.fp = fingerprint(counted)
-		if cur.fp == r.fp {
+		if cur.fp == r.batch(counted) {
 			return r
 		}
 	}
@@ -203,10 +211,7 @@ func (r waitReport) nextSet(counted []waitItem, complete bool) *reportedSet {
 	// re-armed watcher could report a visible id we just evicted.
 	var fp string
 	if n > MaxReportedKeys {
-		fp = r.fp
-		if fp == "" {
-			fp = fingerprint(counted)
-		}
+		fp = r.batch(counted)
 	}
 	return &reportedSet{keys: keys, order: order, fp: fp}
 }

@@ -254,7 +254,9 @@ It counts as `listening` even with filters. Use `--room`, repeatable
 `--from LABEL` or `--first WORD`, and `--json` for scripts. The default
 `--wait` is 43200 seconds (12 hours), up to 604800. The daemon keeps
 a bounded record of reports in memory, so a restart or eviction can
-repeat an old unread notice.
+repeat an old unread notice. With a current daemon, a running
+`--watch` skips a second prompt for the exact same unread messages
+and versions. Restarting the watcher clears that memory.
 
 On main, [diagnose a missed alert](recipes/missed-alerts.md) with
 `a2p2 status --agent NAME`. It shows

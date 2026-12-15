@@ -279,6 +279,7 @@ type (
 		// answer; thread_new is settled by it.
 		ThreadEntries []Entry     `json:"thread_entries,omitempty"`
 		SignalOnly    bool        `json:"signal_only,omitempty"`
+		Batch         string      `json:"batch,omitempty"`  // positive signal fingerprint (D129)
 		Newest        *Entry      `json:"newest,omitempty"` // with WaitMark: the newest message reported (text cut to a line)
 		Unread        int         `json:"unread,omitempty"` // with WaitMark: how many messages it reports; no entries
 		Mark          string      `json:"mark,omitempty"`   // with WaitMark: commits the report
@@ -308,6 +309,7 @@ type (
 	MarkResp struct {
 		Unread     int    `json:"unread"`
 		SignalOnly bool   `json:"signal_only,omitempty"`
+		Batch      string `json:"batch,omitempty"`
 		Newest     *Entry `json:"newest"`         // null on timeout or signal-only waits
 		Mark       string `json:"mark,omitempty"` // commits the report: inbox_mark_commit
 	}

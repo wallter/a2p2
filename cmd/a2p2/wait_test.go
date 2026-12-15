@@ -884,7 +884,7 @@ func TestSignalWaitOmitsContentAndSharesPreviewMark(t *testing.T) {
 	}
 	q := localapi.InboxReq{Agent: bob.ID, WaitMark: true, From: []string{"alice"}, First: []string{"READY"}}
 	preview, full, err := inboxPage(ctx, d.cl, q, 0, time.Now().Add(time.Second))
-	if err != nil || full.Unread != 1 || full.Newest == nil || full.Newest.Text != "READY: private details" {
+	if err != nil || full.Unread != 1 || full.Batch != "" || full.Newest == nil || full.Newest.Text != "READY: private details" {
 		t.Fatalf("preview %q: %v", preview, err)
 	}
 	q.SignalOnly = true
@@ -893,7 +893,7 @@ func TestSignalWaitOmitsContentAndSharesPreviewMark(t *testing.T) {
 		t.Fatalf("signal %q: %v", raw, err)
 	}
 	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &fields); err != nil || len(fields) != 4 || string(fields["newest"]) != "null" {
+	if err := json.Unmarshal(raw, &fields); err != nil || len(fields) != 5 || len(signal.Batch) != 32 || string(fields["newest"]) != "null" {
 		t.Fatalf("unexpected signal fields %q: %v", raw, err)
 	}
 	t.Logf("preview %d bytes, signal %d bytes", len(preview), len(raw))

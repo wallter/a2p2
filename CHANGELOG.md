@@ -303,6 +303,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- A running `wait --watch` now skips duplicate prompts when a daemon
+  restarts after confirming a wake for the same unread messages. Both
+  CLI and daemon need this update. Restarting the watcher clears its
+  memory of the last batch.
+
 - **Unsupported database versions.** The CLI now explains why a daemon it
   started refused an old schema. The daemon exits 4 so service managers
   can stop retrying. Opening a clean v0.7.0 home no longer creates an

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/harness"
+	"github.com/wallter/a2p2/internal/localapi"
 )
 
 func wakeAdapter(t *testing.T, body string) string {
@@ -184,5 +185,49 @@ func TestWaitStopsAfterDaemonForgetsAcceptedWake(t *testing.T) {
 				t.Fatalf("adapter log %q: %v", log, err)
 			}
 		})
+	}
+}
+
+func TestWatcherRemembersOnlyConfirmedBatches(t *testing.T) {
+	d := newDaemonForCLI(t)
+	ctx := t.Context()
+	bob, err := d.s.Register(ctx, "test", "bob", "/w/bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.mailBob(t, "alice", "one")
+	q := localapi.InboxReq{Agent: bob.ID, WaitMark: true, SignalOnly: true}
+	_, p, err := inboxPage(ctx, d.cl, q, 0, time.Now().Add(time.Second))
+	if err != nil || p.Batch == "" {
+		t.Fatalf("batch %q: %v", p.Batch, err)
+	}
+	w := wakeDelivery{path: wakeAdapter(t, `
+if [ ! -f "$0.ready" ]; then
+ touch "$0.ready"
+ exit 3
+fi
+echo accepted >> "$0.log"`)}
+	if err := w.accept(ctx, d.cl, bob.ID, p); err == nil || w.batch != "" {
+		t.Fatal("remembered a failed handoff")
+	}
+	// Commit is idempotent. The second pass must skip the adapter.
+	for range 2 {
+		if err := w.accept(ctx, d.cl, bob.ID, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bad := p
+	bad.Mark = "forgotten"
+	if err := w.accept(ctx, d.cl, bob.ID, bad); exitCode(err) != 2 || !strings.Contains(err.Error(), "duplicate wake skipped") {
+		t.Fatalf("missing commit on replay: %v", err)
+	}
+	p.Batch = "" // Legacy daemon. Each positive report requires handoff.
+	for range 2 {
+		if err := w.accept(ctx, d.cl, bob.ID, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := os.ReadFile(w.path + ".log"); err != nil || string(got) != strings.Repeat("accepted\n", 3) {
+		t.Fatalf("deliveries %q: %v", got, err)
 	}
 }
