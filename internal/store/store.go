@@ -93,7 +93,7 @@ type Store struct {
 func (s *Store) Changes() int64 { return s.changes.Load() }
 
 // InboxChanges is the last Changes value that could affect an inbox.
-// Pulls that only update peer observations leave it alone. Sample it
+// Peer observations and repeat registrations leave it alone. Sample it
 // before the read, as for Changes. It says nothing about clock expiry.
 func (s *Store) InboxChanges() int64 { return s.inboxChanges.Load() }
 
@@ -433,7 +433,7 @@ func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
 		return endedBy(ctx, err)
 	}
 	version := s.changes.Add(1)
-	if !ts.observationsOnly {
+	if !ts.inboxUnchanged {
 		s.inboxChanges.Store(version)
 	}
 	if len(ts.notes) == 0 && len(ts.drop) == 0 {
@@ -490,15 +490,14 @@ type Agent struct {
 // registration or a call that names it writes a new one (D77).
 const ActiveEvery = time.Minute
 
-// TouchAgent registers an agent or refreshes its last-seen time. If
+// touchAgent registers an agent or refreshes its last-seen time. If
 // keepRoute is set, preserve an existing harness and directory together.
 // Decide this inside the upsert so a concurrent registration cannot be
 // lost between a lookup and the write. Return the effective route and
 // last-active time, which moves forward at most once per ActiveEvery.
-func (s *Store) TouchAgent(ctx context.Context, a Agent, now time.Time, keepRoute bool) (Agent, error) {
+func touchAgent(tx *sql.Tx, a Agent, now time.Time, keepRoute bool) (Agent, error) {
 	var active int64
-	err := s.tx(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRow(`INSERT INTO agents (id, label, harness, cwd, first_seen_at, last_seen_at, last_active_at)
+	err := tx.QueryRow(`INSERT INTO agents (id, label, harness, cwd, first_seen_at, last_seen_at, last_active_at)
 		VALUES (?,?,?,?,?,?,?)
 		ON CONFLICT (id) DO UPDATE SET
 			harness = CASE WHEN ? AND harness <> '' AND cwd <> '' THEN harness ELSE excluded.harness END,
@@ -506,9 +505,8 @@ func (s *Store) TouchAgent(ctx context.Context, a Agent, now time.Time, keepRout
 			last_seen_at = excluded.last_seen_at,
 			last_active_at = CASE WHEN last_active_at < excluded.last_active_at - ? THEN excluded.last_active_at ELSE last_active_at END
 		RETURNING harness, cwd, last_active_at`,
-			a.ID, a.Label, a.Harness, a.Cwd, ms(now), ms(now), ms(now), keepRoute, keepRoute, ActiveEvery.Milliseconds()).
-			Scan(&a.Harness, &a.Cwd, &active)
-	})
+		a.ID, a.Label, a.Harness, a.Cwd, ms(now), ms(now), ms(now), keepRoute, keepRoute, ActiveEvery.Milliseconds()).
+		Scan(&a.Harness, &a.Cwd, &active)
 	if err != nil {
 		return Agent{}, err
 	}

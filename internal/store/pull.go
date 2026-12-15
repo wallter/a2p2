@@ -208,7 +208,7 @@ func (s *Store) Exchange(ctx context.Context, room string, gen int64, fn func(*T
 			return err
 		}
 		t := &Tx{read: tx, state: stateOf(tx)}
-		t.state.observationsOnly = true
+		t.state.inboxUnchanged = true
 		if err := fn(t); err != nil {
 			return err
 		}
@@ -221,7 +221,7 @@ func (s *Store) Exchange(ctx context.Context, room string, gen int64, fn func(*T
 // write invalidates idle readers, including for a gap hint that
 // changes without the peer supplying any records.
 func (t *Tx) write() *sql.Tx {
-	t.state.observationsOnly = false
+	t.state.inboxUnchanged = false
 	return t.read
 }
 

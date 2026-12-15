@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -14,7 +15,7 @@ func TestAgentByIDIsOneAgentOrNone(t *testing.T) {
 	}
 	defer st.Close()
 	ctx := context.Background()
-	if _, err := st.TouchAgent(ctx, Agent{ID: "a@n", Label: "a", Harness: "h", Cwd: "/w"}, time.Now(), false); err != nil {
+	if _, _, err := st.RegisterWith(ctx, "n", Agent{ID: "a@n", Label: "a", Harness: "h", Cwd: "/w"}, time.Now(), false, nil); err != nil {
 		t.Fatal(err)
 	}
 	if a, ok, err := st.AgentByID(ctx, "a@n"); err != nil || !ok || a.Label != "a" || a.Harness != "h" || a.Cwd != "/w" {
@@ -32,7 +33,7 @@ func TestHookMatchesLiteralDirectoriesAndBreaksTies(t *testing.T) {
 	dir := filepath.Join(root, "a_%界")
 	add := func(id, path string, when time.Time) {
 		t.Helper()
-		if _, err := s.TouchAgent(ctx, Agent{ID: id, Label: id, Harness: "h", Cwd: path}, when, false); err != nil {
+		if _, _, err := s.RegisterWith(ctx, "n", Agent{ID: id, Label: id, Harness: "h", Cwd: path}, when, false, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -62,7 +63,7 @@ func TestConcurrentCLIRefreshKeepsHarnessRoute(t *testing.T) {
 	ctx := t.Context()
 	harness := Agent{ID: "agent@n", Label: "agent", Harness: "codex", Cwd: "old"}
 	cli := Agent{ID: harness.ID, Label: harness.Label, Harness: "cli", Cwd: "shell"}
-	if _, err := s.TouchAgent(ctx, harness, t0, false); err != nil {
+	if _, _, err := s.RegisterWith(ctx, "n", harness, t0, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	harness.Cwd = "new"
@@ -71,7 +72,7 @@ func TestConcurrentCLIRefreshKeepsHarnessRoute(t *testing.T) {
 	for _, a := range []Agent{harness, cli} {
 		go func() {
 			<-start
-			_, err := s.TouchAgent(ctx, a, t0.Add(time.Second), a.Harness == "cli")
+			_, _, err := s.RegisterWith(ctx, "n", a, t0.Add(time.Second), a.Harness == "cli", nil)
 			done <- err
 		}()
 	}
@@ -84,5 +85,40 @@ func TestConcurrentCLIRefreshKeepsHarnessRoute(t *testing.T) {
 	got, ok, err := s.AgentByID(ctx, harness.ID)
 	if err != nil || !ok || got.Harness != harness.Harness || got.Cwd != harness.Cwd {
 		t.Fatalf("after concurrent refresh got %+v found %v: %v", got, ok, err)
+	}
+}
+
+func TestRegistrationCommitsProfileAndInboxTogether(t *testing.T) {
+	s, _ := openTest(t)
+	ctx := t.Context()
+	a := Agent{ID: "reader@n", Label: "reader", Harness: "codex", Cwd: "first"}
+	failed := errors.New("frontier unavailable")
+	fail := func(*Reader) (map[[2]string]bool, error) { return nil, failed }
+	before, inbox := s.Changes(), s.InboxChanges()
+	if _, fresh, err := s.RegisterWith(ctx, "n", a, t0, false, fail); !errors.Is(err, failed) || fresh {
+		t.Fatalf("failed registration fresh=%t: %v", fresh, err)
+	}
+	if _, ok, err := s.AgentByID(ctx, a.ID); err != nil || ok {
+		t.Fatalf("failed registration left a profile: found=%t err=%v", ok, err)
+	}
+	if s.Changes() != before || s.InboxChanges() != inbox {
+		t.Fatal("failed registration changed store versions")
+	}
+	if _, fresh, err := s.RegisterWith(ctx, "n", a, t0, false, nil); err != nil || !fresh {
+		t.Fatalf("retry fresh=%t: %v", fresh, err)
+	}
+	if s.Changes() != before+1 || s.InboxChanges() != before+1 {
+		t.Fatal("first registration must commit once and invalidate inboxes")
+	}
+	// A refresh must neither seed cursors again nor change the inbox version.
+	a.Cwd = "second"
+	if _, fresh, err := s.RegisterWith(ctx, "n", a, t0.Add(time.Second), false, fail); err != nil || fresh {
+		t.Fatalf("refresh fresh=%t: %v", fresh, err)
+	}
+	if got, ok, err := s.AgentByID(ctx, a.ID); err != nil || !ok || got.Cwd != a.Cwd {
+		t.Fatalf("refresh got %+v: %v", got, err)
+	}
+	if s.Changes() != before+2 || s.InboxChanges() != before+1 {
+		t.Fatal("refresh must commit once without invalidating inboxes")
 	}
 }

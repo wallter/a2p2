@@ -40,18 +40,11 @@ func (s *Surface) Register(ctx context.Context, harness, label, cwd string) (sto
 	if !core.ValidLabel(label) {
 		return store.Agent{}, userErr("bad agent label %q", label)
 	}
-	now := s.m.now()
-	a := store.Agent{ID: s.agentID(label, s.m.ID), Label: label, Harness: harness, Cwd: cwd, LastSeen: now}
-	// A CLI call under a harness label must not overwrite the hook
-	// directory, even when the harness registers at the same time.
-	a, err := s.m.st.TouchAgent(ctx, a, now, harness == CLIHarness)
+	a, _, err := s.m.register(ctx, store.Agent{ID: s.agentID(label, s.m.ID), Label: label, Harness: harness, Cwd: cwd})
 	if err != nil {
 		return store.Agent{}, err
 	}
-	s.act.set(a.ID, now)
-	if _, err := s.m.Register(ctx, label); err != nil {
-		return store.Agent{}, err
-	}
+	s.act.set(a.ID, a.LastSeen)
 	return a, nil
 }
 

@@ -61,7 +61,10 @@ directory in the same database write that updates the activity time.
 
 **What a new agent sees (D73).** A label is registered the
 first time it is used here (`send`, `inbox`, the MCP shim's first call).
-In the same transaction its cursors start at the current end of every
+The agent profile and first cursors commit together. If setup fails,
+a hook cannot find a half-registered agent. Refreshing an existing
+profile changes the store version but leaves idle inboxes current.
+The first cursors start at the current end of every
 stream of every room, so the room's history from before is not unread
 for it (D35; `recent` reads it). The rule for what was addressed to it:
 a message addressed to an agent is unread when the agent first registers

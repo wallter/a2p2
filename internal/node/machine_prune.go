@@ -5,6 +5,8 @@ package node
 
 import (
 	"context"
+
+	"github.com/wallter/a2p2/internal/store"
 )
 
 // Register makes agent known here. The first time, in one transaction, its
@@ -13,8 +15,13 @@ import (
 // message held then that is addressed to it is unread all the same
 // (store.Register, D73). It reports whether the agent is new.
 func (m *Machine) Register(ctx context.Context, agent string) (bool, error) {
-	if err := checkAgent(agent); err != nil {
-		return false, err
+	_, fresh, err := m.register(ctx, store.Agent{Label: agent})
+	return fresh, err
+}
+
+func (m *Machine) register(ctx context.Context, a store.Agent) (store.Agent, bool, error) {
+	if err := checkAgent(a.Label); err != nil {
+		return store.Agent{}, false, err
 	}
 	// As Prune does, under locked: the frontier read is the one the store
 	// seeds against (a head published meanwhile would be seeded for the
@@ -22,7 +29,7 @@ func (m *Machine) Register(ctx context.Context, agent string) (bool, error) {
 	var fresh bool
 	run := func() error {
 		var err error
-		fresh, err = m.st.RegisterWith(ctx, m.ID, agent, m.now(), m.unadmitted)
+		a, fresh, err = m.st.RegisterWith(ctx, m.ID, a, m.now(), a.Harness == CLIHarness, m.unadmitted)
 		return err
 	}
 	var err error
@@ -31,7 +38,7 @@ func (m *Machine) Register(ctx context.Context, agent string) (bool, error) {
 	} else {
 		err = run()
 	}
-	return fresh, err
+	return a, fresh, err
 }
 
 // Prune is the pruning pass [R6]: text 30 days old by this machine's clock

@@ -18,7 +18,7 @@ func TestRegistrationKeepsALaterLastActiveAndReturnsTheStoredOne(t *testing.T) {
 	t0 := time.Now().Truncate(time.Millisecond)
 	a := Agent{ID: "x@1", Label: "x"}
 	got := func(at time.Time) time.Time {
-		v, err := s.TouchAgent(ctx, a, at, false)
+		v, _, err := s.RegisterWith(ctx, "n", a, at, false, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -64,24 +64,43 @@ func (s *Store) AddRoom(ctx context.Context, id, label, createID string, now tim
 // message's stream the cursor starts just before the first such message,
 // with Early there. It reports whether the agent is new.
 func (s *Store) Register(ctx context.Context, node, agent string, now time.Time) (bool, error) {
-	return s.RegisterWith(ctx, node, agent, now, nil)
+	_, fresh, err := s.RegisterWith(ctx, node, Agent{Label: agent}, now, false, nil)
+	return fresh, err
 }
 
-// RegisterWith is Register leaving unseeded the streams of each room and
+// RegisterWith registers a.Label. When a.ID is present, the same
+// transaction saves the agent profile (keepRoute preserves the existing
+// harness and directory for CLI refreshes). A label alone seeds only
+// reading state. It returns the saved profile and whether the label is new.
+//
+// Registration leaves unseeded the streams of each room and
 // author undecided returns, read in the same transaction: a head of the
 // author's admission frontier is not held yet, so the agent's cursors
 // there are seeded at that head when it arrives (Access.Frontier), as for
 // an agent registered at the admission, not before it. The caller names
 // only streams that seeding will reach (Machine.unadmitted: not those of
 // a room set aside).
-func (s *Store) RegisterWith(ctx context.Context, node, agent string, now time.Time, undecided func(*Reader) (map[[2]string]bool, error)) (bool, error) {
+func (s *Store) RegisterWith(ctx context.Context, node string, a Agent, now time.Time, keepRoute bool, undecided func(*Reader) (map[[2]string]bool, error)) (Agent, bool, error) {
+	agent := a.Label
 	fresh := false
 	err := s.tx(ctx, func(tx *sql.Tx) error {
+		if a.ID != "" {
+			var err error
+			a, err = touchAgent(tx, a, now, keepRoute)
+			if err != nil {
+				return err
+			}
+		}
 		res, err := tx.Exec(`INSERT INTO registrations (agent) VALUES (?) ON CONFLICT DO NOTHING`, agent)
 		if err != nil {
 			return err
 		}
-		if n, _ := res.RowsAffected(); n == 0 {
+		if n, err := res.RowsAffected(); err != nil {
+			return err
+		} else if n == 0 {
+			// Only the profile changed. An open wait already has its
+			// label and reads neither the directory nor activity times.
+			stateOf(tx).inboxUnchanged = true
 			return nil
 		}
 		fresh = true
@@ -121,7 +140,10 @@ func (s *Store) RegisterWith(ctx context.Context, node, agent string, now time.T
 		}
 		return seedAddressed(tx, node, agent)
 	})
-	return fresh, err
+	if err != nil {
+		return Agent{}, false, err
+	}
+	return a, fresh, nil
 }
 
 // RegisterWindow is how many of the newest records this machine holds a

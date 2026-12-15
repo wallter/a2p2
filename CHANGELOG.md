@@ -63,6 +63,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Session registration.** The agent profile and its first inbox cursors
+  now commit together. Refreshing an existing session takes one write
+  transaction and leaves idle listeners asleep.
+
 - **Hook routing.** A named hook looks up one agent. Unnamed hooks return
   the closest matching registration. Running the CLI under an agent's
   name can no longer undo a concurrent change to its project directory.

@@ -17,7 +17,7 @@ func BenchmarkHookRoute(b *testing.B) {
 	for i := range 512 {
 		label := fmt.Sprintf("reader-%d", i)
 		agent := store.Agent{Label: label, ID: e.s.agentID(label, e.s.m.ID), Harness: "codex", Cwd: dir}
-		if _, err := e.s.m.st.TouchAgent(ctx, agent, time.Now(), false); err != nil {
+		if _, _, err := e.s.m.st.RegisterWith(ctx, e.s.m.ID, agent, time.Now(), false, nil); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -74,4 +74,18 @@ func TestHookRouteSurvivesCLIAndFollowsHarnessMoves(t *testing.T) {
 	check("codex", "reader", dir, "")
 	check("codex", "reader", other, "reader")
 	check("codex", "", other, "reader")
+}
+
+func BenchmarkRefreshAgent(b *testing.B) {
+	e := newSurf(b)
+	e.agent("reader")
+	ctx := b.Context()
+	dir := b.TempDir()
+	before := e.st.Changes()
+	for b.Loop() {
+		if _, err := e.s.Register(ctx, "test", "reader", dir); err != nil {
+			b.Fatal(err)
+		}
+	}
+	b.ReportMetric(float64(e.st.Changes()-before)/float64(b.N), "writes/op")
 }

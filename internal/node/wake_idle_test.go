@@ -23,13 +23,19 @@ func TestAnIdleInboxKeepsItsLookUntilAWrite(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	// A returning harness and a CLI refresh only change agent metadata.
+	e.agent("bob")
+	if _, err := e.s.Register(t.Context(), CLIHarness, "alice", t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
 	time.Sleep(1100 * time.Millisecond)
 	if n := looks.Load(); n != 1 {
 		t.Fatalf("idle inbox walked %d times, want once", n)
 	}
-	// An unannounced write must still trigger the fallback. Touching
-	// just the agent exercises the store counter without any room wake.
-	if _, err := e.st.TouchAgent(context.Background(), store.Agent{ID: bob, Label: "bob"}, time.Now(), false); err != nil {
+	// A change without a room wake must still be caught on the next tick.
+	if err := e.st.SetLevel(t.Context(), "bob", room, func(*store.Reader) (store.LevelPlan, error) {
+		return store.LevelPlan{Level: store.LevelAddressed}, nil
+	}); err != nil {
 		t.Fatal(err)
 	}
 	e.waiterAfter(bob, a.x)
