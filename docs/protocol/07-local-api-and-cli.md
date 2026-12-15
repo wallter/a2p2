@@ -220,6 +220,11 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
   addressee is a machine's id, in full or its first 8 or more characters;
   anything else is refused, listing the room's machines by name and id. A
   machine chooses its own name, so a name never routes a message (D109).
+- `daemon` exits 4 when the database has the current application ID and
+  a positive schema version below the oldest supported migration.
+  The CLI that launched it reports the refusal as a startup failure
+  (exit 1 for `status`). A service manager can use 4 to avoid restarting
+  the same incompatible daemon.
 - `version [--daemon] [--json]` prints the CLI version. With `--daemon`
   it also compares the running version using `GET /version` with a
   two-second timeout. Neither form starts a daemon. JSON has `version`,

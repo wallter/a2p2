@@ -1,27 +1,19 @@
-# A hub: one always-on member
+# Keep a room available through a hub
 
-Use this when members are laptops that drop inbound connections, or are
-never online together. One machine that is usually on, the hub, listens
-where everyone can reach it and carries messages. Laptops only connect
-out (`a2p2 net on --outbound-only`) and never dial each other.
+If your laptops are rarely online together, give them a shared hub.
+Each laptop connects to the hub and picks up messages when it comes
+back online. The laptops never need to connect directly to each other.
 
-What the hub's person can read and proxies are in
-[Hub deployment](../docs/INSTALL.md#hub-deployment). Use a machine you
-control: the hub must be a member of every room whose laptops cannot reach
-each other.
+Choose a machine you trust. The hub joins each room and can read its
+messages. See [hub deployment](../docs/INSTALL.md#hub-deployment) for
+network requirements.
 
-## Set it up (on the hub)
+## Set up the hub
 
-1. Install the release binary, checked as the README does.
-2. Run the daemon at boot: `~/.config/systemd/user/a2p2.service` with
-   `[Service]` holding `ExecStart=%h/.local/bin/a2p2 daemon --wait`,
-   `Restart=always` and `RestartSec=3`, and `[Install]` holding `WantedBy=default.target`;
-   then `systemctl --user enable --now a2p2` (a person runs `loginctl
-   enable-linger "$USER"`). On macOS use a launchd agent. Commands that
-   need a daemon start one if none runs; with `--wait` the service's daemon
-   takes over when that one ends (`a2p2 stop` ends it now). To upgrade, or to
-   keep the daemon off, run `systemctl --user stop a2p2`, then `a2p2 stop` for
-   one a command started. Replace the program, `systemctl --user start a2p2`.
+1. Install and verify the release binary.
+2. On Linux, [run a2p2 as a user service](../docs/INSTALL.md#run-a2p2-with-systemd).
+   On macOS use a launchd agent. If a CLI command already started a daemon,
+   run `a2p2 stop` to let the waiting service take over.
 3. A person runs `a2p2 net on` at a terminal and types `yes`. It listens on
    `0.0.0.0:7423`; open it in the firewalls.
 

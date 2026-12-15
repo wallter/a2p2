@@ -300,9 +300,8 @@ var ErrOldDatabase = errors.New("this a2p2 database was made by a2p2 0.4 or earl
 // ErrOldSchema is Open's refusal of a database whose schema version is
 // above 0 and below oldestVersion: this a2p2 cannot open a home that old.
 // It is not changed.
-var ErrOldSchema = errors.New("this a2p2 cannot open a database that old: its schema version is below the oldest " +
-	"this version upgrades, and it was not changed. Stop any a2p2 daemon using it, move the home aside " +
-	"(for example: mv ~/.a2p2 ~/.a2p2-old) and start again")
+var ErrOldSchema = fmt.Errorf("this database needs an older a2p2. This build requires schema %d or later. "+
+	"The database is unchanged. Keep using the previous binary with this home, or stop a2p2 and move the home aside to start fresh", oldestVersion)
 
 // checkNotOld looks at an existing database read-only, before the real
 // open switches it to write-ahead logging, so that a refused database and
@@ -332,6 +331,15 @@ func checkNotOld(path string) error {
 	if v > 0 && app != appID {
 		return fmt.Errorf("%s: %w", path, ErrOldDatabase)
 	}
+	// Even a read-only SQLite connection can create an empty WAL.
+	// Header bytes 18 and 19 are both 2 in WAL mode. When the log is
+	// absent, the checkpointed version is definitive.
+	// When present, let SQLite read any later committed migration.
+	if v > 0 && v < oldestVersion && head[18] == 2 && head[19] == 2 {
+		if _, err := os.Lstat(path + "-wal"); errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("%s (schema %d): %w", path, v, ErrOldSchema)
+		}
+	}
 	db, err := sql.Open("sqlite", fileURI(path)+"?mode=ro&_pragma=busy_timeout(5000)")
 	if err != nil {
 		return fmt.Errorf("%s: read its version: %w", path, err)
@@ -349,7 +357,7 @@ func checkNotOld(path string) error {
 		return fmt.Errorf("%s: %w", path, ErrOldDatabase)
 	}
 	if ev > 0 && ev < oldestVersion {
-		return fmt.Errorf("%s: %w", path, ErrOldSchema)
+		return fmt.Errorf("%s (schema %d): %w", path, ev, ErrOldSchema)
 	}
 	return nil
 }

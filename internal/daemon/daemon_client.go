@@ -21,6 +21,10 @@ import (
 // answer.
 const daemonStart = 5 * time.Second
 
+// ExitOldSchema lets the launching CLI explain a refused upgrade without
+// opening the database or copying private log output into the terminal.
+const ExitOldSchema = 4
+
 // Connect returns a client for the daemon of home. If none runs it leaves
 // the start to the service's daemon, if one waits (D100); else, or if that
 // one does not answer in time, it starts the daemon in the background.
@@ -36,7 +40,7 @@ func Connect(ctx context.Context, home string) (*localapi.Client, error) {
 		return nil, err // a daemon of another API runs: starting one cannot help
 	}
 	if serviceStands(home) {
-		if err := answers(ctx, c, daemonStart); err == nil {
+		if err := answers(ctx, c, daemonStart, nil); err == nil {
 			return c, nil
 		} else if localapi.IsVersion(err) {
 			return nil, err
@@ -45,12 +49,13 @@ func Connect(ctx context.Context, home string) (*localapi.Client, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err // the caller gave up: nobody asks for a daemon now
 	}
-	if err := startDaemon(home); err != nil {
+	refused, err := startDaemon(home)
+	if err != nil {
 		return nil, err
 	}
-	if err := answers(ctx, c, daemonStart); err != nil {
-		if localapi.IsVersion(err) {
-			return nil, err // another binary's daemon took the home first
+	if err := answers(ctx, c, daemonStart, refused); err != nil {
+		if errors.Is(err, store.ErrOldSchema) || localapi.IsVersion(err) {
+			return nil, err
 		}
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -61,8 +66,9 @@ func Connect(ctx context.Context, home string) (*localapi.Client, error) {
 }
 
 // answers waits up to d for the daemon of c to answer; a daemon of another
-// API is an answer too (localapi.IsVersion).
-func answers(ctx context.Context, c *localapi.Client, d time.Duration) error {
+// API is an answer too (localapi.IsVersion). Only a child we launched
+// can signal an unsupported schema. A service has no such channel.
+func answers(ctx context.Context, c *localapi.Client, d time.Duration, refused <-chan struct{}) error {
 	ctx, cancel := context.WithTimeout(ctx, d)
 	defer cancel()
 	for {
@@ -71,6 +77,8 @@ func answers(ctx context.Context, c *localapi.Client, d time.Duration) error {
 			return err
 		}
 		select {
+		case <-refused:
+			return store.ErrOldSchema
 		case <-ctx.Done():
 			return err
 		case <-time.After(50 * time.Millisecond):
@@ -79,25 +87,32 @@ func answers(ctx context.Context, c *localapi.Client, d time.Duration) error {
 }
 
 // startDaemon starts the daemon of home in the background; tests replace it.
-var startDaemon = func(home string) error {
+var startDaemon = func(home string) (<-chan struct{}, error) {
 	exe, err := os.Executable()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// The daemon, under the home's lock, keeps the log's size (logfile.go).
 	logf, err := os.OpenFile(logPath(home), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer logf.Close()
 	cmd := daemonCmd(exe, home)
 	cmd.Stdout, cmd.Stderr = logf, logf
 	if cmd, err = startDetached(cmd); err != nil { // survive the caller's terminal
-
-		return fmt.Errorf("start daemon: %w", err)
+		return nil, fmt.Errorf("start daemon: %w", err)
 	}
-	go cmd.Wait()
-	return nil
+	// Another starter may win the lock. Keep waiting for its socket
+	// after an ordinary child exit, even when our own daemon failed.
+	refused := make(chan struct{})
+	go func() {
+		_ = cmd.Wait()
+		if cmd.ProcessState.ExitCode() == ExitOldSchema {
+			close(refused)
+		}
+	}()
+	return refused, nil
 }
 
 // daemonCmd is the command that starts the daemon of home. With an

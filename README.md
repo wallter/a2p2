@@ -97,6 +97,9 @@ The checksum comes from the same release. To verify the build with
 [installation guide](docs/INSTALL.md) for fixed versions,
 [upgrades](docs/INSTALL.md#upgrading) and [Windows](docs/INSTALL.md#on-windows).
 
+Building from `main` with a v0.7.0 installation? Keep the existing home
+for v0.7.0 and [try main in a separate home](docs/INSTALL.md#upgrading).
+
 ### Connect a harness
 
 A harness is the program your agent runs in. Put its command on your PATH

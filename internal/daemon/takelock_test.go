@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/wallter/a2p2/internal/store"
 )
 
 // A service whose daemon finds another one running (a client started it
@@ -48,7 +50,7 @@ func TestAClientLeavesTheStartToAWaitingService(t *testing.T) {
 	m := newMachine(t, "lock")
 	started := 0
 	old := startDaemon
-	startDaemon = func(string) error { started++; return errors.New("a client started a daemon") }
+	startDaemon = func(string) (<-chan struct{}, error) { started++; return nil, errors.New("a client started a daemon") }
 	t.Cleanup(func() { startDaemon = old })
 	if serviceStands(m.home) {
 		t.Fatal("a daemon without --wait counts as a service")
@@ -159,5 +161,26 @@ func TestWaitingDaemonToldToEndTakesNoFreeLock(t *testing.T) {
 	cancel()
 	if _, err := takeLock(ctx, t.TempDir(), true); !errors.Is(err, errWaitEnded) {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// A refused schema cannot become ready by retrying the same socket.
+func TestConnectReportsOldSchemaFromChild(t *testing.T) {
+	home, err := os.MkdirTemp(sockTemp(), "a2p2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(home) })
+	old := startDaemon
+	t.Cleanup(func() { startDaemon = old })
+	startDaemon = func(string) (<-chan struct{}, error) {
+		refused := make(chan struct{})
+		close(refused)
+		return refused, nil
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	if _, err := Connect(ctx, home); !errors.Is(err, store.ErrOldSchema) {
+		t.Fatalf("connect: %v", err)
 	}
 }

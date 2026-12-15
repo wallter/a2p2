@@ -16,11 +16,16 @@ import (
 // aside, and the file is byte for byte what it was (D89).
 // Requirements: I5, AGENTS.md rule 5
 func TestAHomeBelowVersion24IsRefused(t *testing.T) {
-	for _, v := range []int{1, 12, 17, 23} {
+	for _, v := range []int{1, 12, 17, 20, 23} {
 		path := filepath.Join(t.TempDir(), "a2p2.db")
 		db, err := sql.Open("sqlite", fileURI(path))
 		if err != nil {
 			t.Fatal(err)
+		}
+		if v == 20 { // v0.7.0 left a WAL-mode database after a clean stop.
+			if _, err := db.Exec("PRAGMA journal_mode=WAL"); err != nil {
+				t.Fatal(err)
+			}
 		}
 		for _, q := range []string{
 			`CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL)`,
@@ -49,7 +54,7 @@ func TestAHomeBelowVersion24IsRefused(t *testing.T) {
 		if after, _ := os.ReadFile(path); !bytes.Equal(before, after) {
 			t.Fatalf("version %d: the refused database was changed", v)
 		}
-		if _, err := os.Stat(path + "-wal"); err == nil {
+		if _, err := os.Stat(path + "-wal"); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("version %d: a write-ahead log was made", v)
 		}
 	}
@@ -74,5 +79,32 @@ func TestAFreshHomeIsAtTheBaselineAndReopens(t *testing.T) {
 		if v != oldestVersion+len(migrations) || app != appID {
 			t.Fatalf("open %d: version %d, application id %d", i, v, app)
 		}
+	}
+}
+
+// A newer committed schema may be visible only in the write-ahead log.
+func TestSchemaCheckReadsMigrationPastOldHeader(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a2p2.db")
+	db, err := sql.Open("sqlite", fileURI(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	for _, q := range []string{
+		"PRAGMA journal_mode=WAL", "PRAGMA wal_autocheckpoint=0",
+		"PRAGMA application_id=1630695475", "PRAGMA user_version=20",
+		"PRAGMA wal_checkpoint(TRUNCATE)", "PRAGMA user_version=24",
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	head, err := os.ReadFile(path)
+	if err != nil || len(head) < 100 || !bytes.Equal(head[60:64], []byte{0, 0, 0, 20}) {
+		t.Fatalf("expected old schema in checkpoint: %v", err)
+	}
+	if err := checkNotOld(path); err != nil {
+		t.Fatal(err)
 	}
 }

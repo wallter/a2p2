@@ -41,6 +41,10 @@ The release is titled `a2p2 <tag>`.
 
 Most testing is local, on purpose: it keeps the hosted CI small.
 
+To rehearse an upgrade on Linux, use the [offline test](TESTING.md#optional-checks)
+with a compatible previous build or a release whose schema should be
+refused. It uses temporary homes and leaves the local service running.
+
 | Gate | Where | What |
 |---|---|---|
 | `make check` | locally, before every push | fmt, vet, the Windows build gate, licences, the requirement register, the recipes check, the race tests, all at the same time; the slow test packages run as shards ([TESTING.md](TESTING.md#how-make-check-and-make-test-run)) |

@@ -102,6 +102,13 @@ existing installation, follow the [upgrade steps](#upgrading) below.
 
 ## Upgrading
 
+**Before switching from v0.7.0 to unreleased main**, keep the previous
+binary and its entire home. Version 0.7.0 uses database schema 20. Main
+can upgrade schema 24 and open schema 25. There is no direct migration
+from 20. To try main on the same machine, use a separate, empty
+`A2P2_HOME`. It creates a new identity with an empty inbox. To keep
+reading existing mail, use v0.7.0 with its original home.
+
 All machines of a room run the same a2p2 version; update them together.
 Check the [changelog](../CHANGELOG.md) for the release you are moving to:
 it says anything else the release needs beyond the steps here.
@@ -122,6 +129,34 @@ changed.
 
 For laptops that drop inbound connections, run one always-on member that
 listens and make the rooms on it: [Hub deployment](#hub-deployment).
+
+## Run a2p2 with systemd
+
+On Linux with systemd, save this as `~/.config/systemd/user/a2p2.service`.
+Adjust the path if you installed the binary elsewhere.
+
+```ini
+[Service]
+ExecStart=%h/.local/bin/a2p2 daemon --wait
+Restart=always
+RestartSec=3
+RestartPreventExitStatus=4
+
+[Install]
+WantedBy=default.target
+```
+
+Run `systemctl --user daemon-reload` and `systemctl --user enable --now a2p2`.
+For startup at boot before login, a person runs `loginctl enable-linger "$USER"`.
+
+If a CLI command already started the daemon, the service waits until
+it exits. Run `a2p2 stop` to hand over to the service. On unreleased
+main, exit 4 means the database schema is too old. The service above
+leaves it stopped so you can [check upgrade options](#upgrading).
+
+Before replacing the binary, close agent sessions, run
+`systemctl --user stop a2p2`, then `a2p2 stop` for any daemon started
+by the CLI. After upgrading, run `systemctl --user start a2p2`.
 
 ## Let your agent connect two computers
 

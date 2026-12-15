@@ -7,7 +7,16 @@ one step; changes after the baseline are steps appended to
 `store.migrations`. Wire version 3 refuses at start every
 database made before it (and an older home's key), saying to move the home
 aside; so does a database below schema version 24, since the steps that
-would upgrade it are gone (D106). The identity
+would upgrade it are gone (D106). If an older WAL-mode database has
+no write-ahead log, the header suffices to refuse it without creating
+an empty log. With a log, a read-only SQLite connection sees committed
+migrations that the header alone would miss.
+
+A daemon refusing an old schema exits with code 4. The launching client
+reports the refusal as soon as its child exits. Other child exits leave
+the socket wait active because another starter may have won the lock.
+The client neither reads the database nor copies log contents into
+its output. The identity
 file, the database and its write-ahead log are left unchanged (SQLite may
 make its `-shm` index, derived from the log). Every database this version
 opens was made at version 24 or 25 (D75, D89, D110). In stage 1,

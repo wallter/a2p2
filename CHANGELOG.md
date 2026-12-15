@@ -303,6 +303,12 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **Unsupported database versions.** The CLI now explains why a daemon it
+  started refused an old schema. The daemon exits 4 so service managers
+  can stop retrying. Opening a clean v0.7.0 home no longer creates an
+  empty write-ahead log. Keep that home with v0.7.0 and use a separate
+  home to try main. See [upgrades](docs/INSTALL.md#upgrading).
+
 - **Registration time.** The local API now returns the same UTC millisecond
   for `last_seen` at registration and on a later status check.
 

@@ -5,10 +5,41 @@ import hashlib
 import json
 import os
 from pathlib import Path
-from shutil import which
+from shutil import copyfile, which
 import subprocess
 import sys
 import tempfile
+import time
+
+
+def refused_upgrade():
+    """Exercise a known unsupported schema in a second, disposable home."""
+    env = dict(os.environ, A2P2_HOME=str(Path.cwd() / "old-state"))
+
+    def old(*args):
+        return subprocess.check_output(["./old", *args], env=env, text=True, timeout=12)
+
+    def saved():
+        home = Path(env["A2P2_HOME"])
+        return {p.name: p.read_bytes() for p in (home / "a2p2.db", home / "a2p2.db-wal",
+                                                home / "identity.key") if p.exists()}
+
+    try:
+        old("inbox", "--as", "reader", "--peek")
+        old("send", "--as", "author", "keep this")
+        old("stop")
+        before = saved()
+        result = subprocess.run(["./a2p2", "status"], env=env, capture_output=True,
+                                text=True, timeout=12)
+        if result.returncode != 1 or "requires schema" not in result.stderr:
+            raise RuntimeError("expected an explicit old schema refusal")
+        if "a2p2.db" not in before or "identity.key" not in before or saved() != before:
+            raise RuntimeError("refused upgrade changed the old home")
+        page = json.loads(old("inbox", "--as", "reader", "--peek", "--json"))
+        if [m["text"] for m in page["entries"]] != ["keep this"]:
+            raise RuntimeError("old binary could not recover its mail")
+    finally:
+        subprocess.run(["./old", "stop"], env=env, timeout=12, check=sys.exc_info()[0] is None)
 
 
 def session():
@@ -16,8 +47,37 @@ def session():
             or not Path.cwd().name.startswith("a2p2-offline-")):
         raise RuntimeError("expected a private test home")
 
-    def cli(*args):
-        return subprocess.check_output(["./a2p2", *args], text=True)
+    if Path("old").is_file():
+        refused_upgrade()
+    first = "./previous" if Path("previous").is_file() else "./a2p2"
+
+    def cli(*args, binary="./a2p2"):
+        return subprocess.check_output([binary, *args], text=True, timeout=12)
+
+    def start(binary):
+        status = json.loads(cli("status", "--json", binary=binary))
+        versions = json.loads(cli("version", "--daemon", "--json"))
+        expected = cli("version", binary=binary).strip().removeprefix("a2p2 ")
+        if versions["daemon_version"] != expected or status["version"] != expected:
+            raise RuntimeError("unexpected daemon build")
+        return status["node"]
+
+    def restart(binary="./a2p2"):
+        cli("stop", binary=binary)
+        if start("./a2p2") != node:
+            raise RuntimeError("machine changed across restart")
+
+    def listening(wait):
+        # Synchronize with a real open wait, including after reconnect.
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            if wait.poll() is not None:
+                raise RuntimeError("wait exited before delivery")
+            status = json.loads(cli("status", "--agent", "reviewer", "--json"))
+            if status.get("listening"):
+                return
+            time.sleep(0.05)
+        raise RuntimeError("wait never opened")
 
     def request(method, params, number=None):
         msg = {"jsonrpc": "2.0", "method": method, "params": params}
@@ -42,12 +102,11 @@ def session():
         return json.loads(result["content"][0]["text"])
 
     try:
-        cli("version")
-        cli("status")
-        if "network off" not in " ".join(cli("net", "check").split()):
+        node = start(first)
+        if "network off" not in " ".join(cli("net", "check", binary=first).split()):
             raise RuntimeError("expected networking off by default")
         with subprocess.Popen(
-            ["./a2p2", "mcp", "--harness", "codex", "--name", "reviewer"],
+            [first, "mcp", "--harness", "codex", "--name", "reviewer"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
         ) as server:
             request("initialize", {
@@ -56,12 +115,39 @@ def session():
             }, 1)
             request("notifications/initialized", {})
             tool(2, "whoami")
-            cli("send", "--as", "author", "offline smoke")
+            cli("send", "--as", "author", "offline smoke", binary=first)
             page = tool(3, "inbox", room="local")
             if [m["text"] for m in page["messages"]] != ["offline smoke"]:
                 raise RuntimeError("unexpected local page")
-            if tool(4, "inbox", room="local", seen=page["seen"]).get("messages"):
+            # Keep the original MCP process and its unconfirmed page alive.
+            restart(first)
+            cli("send", "--as", "author", "after upgrade")
+            page = tool(4, "inbox", room="local", seen=page["seen"])
+            if [m["text"] for m in page["messages"]] != ["after upgrade"]:
+                raise RuntimeError("upgrade repeated or skipped mail")
+            if tool(5, "inbox", room="local", seen=page["seen"]).get("messages"):
                 raise RuntimeError("reviewed page repeated")
+
+            with subprocess.Popen(
+                ["./a2p2", "wait", "--as", "reviewer", "--room", "local",
+                 "--notify", "--wait", "20"], stdout=subprocess.PIPE, text=True,
+            ) as wait:
+                try:
+                    listening(wait)
+                    restart()
+                    listening(wait)
+                    cli("send", "--as", "author", "after reconnect")
+                    prompt, _ = wait.communicate(timeout=5)
+                    if wait.returncode or prompt != "[a2p2] Check inbox. Confirm reviewed pages. Resume quietly.\n":
+                        raise RuntimeError("expected one fixed wake after reconnect")
+                finally:
+                    if wait.poll() is None:
+                        wait.kill()
+            page = tool(6, "inbox", room="local")
+            if [m["text"] for m in page["messages"]] != ["after reconnect"]:
+                raise RuntimeError("wait consumed or repeated mail")
+            if tool(7, "inbox", room="local", seen=page["seen"]).get("messages"):
+                raise RuntimeError("final confirmation failed")
             server.stdin.close()
         if server.returncode:
             raise RuntimeError("MCP exited with code %d" % server.returncode)
@@ -74,7 +160,18 @@ def check(work):
     subprocess.run([os.environ.get("GO") or "go", "build", "-trimpath",
                     "-o", binary, "./cmd/a2p2"], check=True,
                    env=dict(os.environ, CGO_ENABLED="0"))
-    before = hashlib.sha256(binary.read_bytes()).digest()
+    binaries = [binary]
+    for name in ("previous", "old"):
+        if source := os.environ.get("A2P2_TEST_" + name.upper()):
+            target = work / name
+            copyfile(source, target)
+            target.chmod(0o700)
+            binaries.append(target)
+
+    def hashes():
+        return [hashlib.sha256(path.read_bytes()).digest() for path in binaries]
+
+    before = hashes()
     # All descendants, including the automatically started daemon. Observe
     # connection attempts and unconnected UDP sends, even when they fail.
     env = {"HOME": str(work), "A2P2_HOME": str(work / "state"), "PATH": "/usr/bin:/bin"}
@@ -89,18 +186,27 @@ def check(work):
         ], check=True, cwd=work, env=env)
     except BaseException:
         # A timeout may have interrupted the child's finally block.
-        with suppress(subprocess.TimeoutExpired, OSError):
-            subprocess.run([binary, "stop"], cwd=work, env=env, timeout=15)
+        for home, original in (("state", "previous"), ("old-state", "old")):
+            if not (work / home).exists():
+                continue
+            # A timeout can land on either side of the switch.
+            for program in (binary, work / original):
+                if program.is_file():
+                    with suppress(subprocess.TimeoutExpired, OSError):
+                        subprocess.run([program, "stop"], cwd=work, timeout=15,
+                                       env=dict(env, A2P2_HOME=str(work / home)))
         raise
     calls = (work / "calls").read_text(errors="replace")
     if "sa_family=AF_UNIX" not in calls:
         raise RuntimeError("missing local socket traffic in trace")
     if "sa_family=AF_INET" in calls:  # includes AF_INET6
         raise RuntimeError("unexpected IPv4 or IPv6 activity")
-    if hashlib.sha256(binary.read_bytes()).digest() != before:
+    if hashes() != before:
         raise RuntimeError("a2p2 executable changed")
-    print("offline-test: local CLI, daemon and MCP exchanged mail. "
-          "No IP connection or send observed. Executable unchanged.")
+    if (work / "old").is_file():
+        print("offline-test: incompatible database refused unchanged, original mail recovered.")
+    print("offline-test: MCP confirmed mail across a daemon change. CLI wait reconnected. "
+          "No IP connection or send observed. Executables unchanged.")
 
 
 if __name__ == "__main__":

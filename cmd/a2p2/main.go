@@ -23,6 +23,7 @@ import (
 	"github.com/wallter/a2p2/internal/mcpshim"
 	"github.com/wallter/a2p2/internal/members"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/store"
 )
 
 var version = "dev" // set by -ldflags at release
@@ -37,6 +38,9 @@ func main() {
 	err := run(ctx, os.Args[1], os.Args[2:])
 	if err != nil && !errors.Is(err, errWaitRanOut) {
 		fmt.Fprintln(os.Stderr, "a2p2:", errorText(err))
+	}
+	if os.Args[1] == "daemon" && errors.Is(err, store.ErrOldSchema) {
+		os.Exit(daemon.ExitOldSchema)
 	}
 	if code := exitCode(err); code != 0 {
 		os.Exit(code)

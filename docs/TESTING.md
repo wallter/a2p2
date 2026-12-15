@@ -228,6 +228,7 @@ Rows marked "model" include tests of the rules in `internal/members` or
 | An entry whose author's only key source is another entry of the same batch that is refused (another room's create, say) | The entry is not kept (dropped, `unknown_key`), so a restart never meets an entry it cannot verify and the room stays available; it is accepted once its key is held | `TestAnEntryWhoseOnlyKeySourceIsRefusedInItsBatchIsDeferredAndTheRoomReopens` |
 | A new author's grant and first record arrive in one response page or one offer | Both commit in that one transaction: the record verifies under the key the staged grant carries | `TestANewAuthorsGrantAndFirstRecordInOneResponseCommitOnTheFirstPull`, `TestANewAuthorsGrantAndFirstRecordInOneOfferCommitOnTheFirstExchange` |
 | A home or database made by a2p2 0.4 or earlier (an Ed25519 identity file, or a database of schema 1 to 15 made before wire version 3, its version possibly only in an uncheckpointed write-ahead log) | The daemon refuses to start with one line saying to move the home aside; the database and its log are left byte for byte as they were (its version is read through a read-only connection first); no new key is made beside it | `TestAHomeFromVersion04IsRefusedWithAClearMessage`, `TestADatabaseFromBeforeVersion3IsRefusedAndLeftAsItWas`, `TestALegacyDatabaseWhoseVersionIsOnlyInItsWALIsRefusedUnchanged`, `TestAHomeWithAnOldDatabaseIsRefusedAtTheStartAndLeftAsItWas` |
+| A CLI starts a daemon on an unsupported schema | Report the refusal immediately. Leave a clean WAL-mode database without a new log. Respect a newer schema committed only to the log. | `TestConnectReportsOldSchemaFromChild`, `TestAHomeBelowVersion24IsRefused`, `TestSchemaCheckReadsMigrationPastOldHeader` |
 | A home of schema version 24 is opened with this version | It is brought to 25 in one step (D110): the schema is the one a fresh home has, and its rows are kept | `TestAHomeOfVersion24BroughtTo25MatchesANewHomeAndKeepsItsRows` |
 | Author restarts | The author writes to a new stream linked to every head it holds | `TestEveryStartWritesANewStreamLinkedToEveryHeadHeld`, `TestRealExchangeAgreesWithTheDeliveryModelOnRandomSchedules` |
 | Relay restarts | Its database gives the same answers, and it serves again | `TestReopeningTheDatabaseGivesTheSameAnswers`, `TestARestoredServerPagesTheLogFromAMemberThenServesANewPeer` |
@@ -1215,10 +1216,21 @@ containers through kills, pauses and network splits (see
 
 - `make offline-test` checks I6 on Linux with Python 3, GNU timeout and
   `strace` installed. After building a temporary binary, it traces the CLI,
-  daemon and MCP server in an empty home. A local send, read and confirmation
-  must succeed over the local socket. The test fails on an IPv4 or IPv6
+  daemon and MCP server in an empty home. Confirm a page held across a
+  daemon restart, then restart during an open CLI wait. The wait must
+  reconnect and signal once without consuming the message. The test fails on an IPv4 or IPv6
   connection attempt or send, or a change to the executable's SHA-256.
   It covers that session only. Run it where tracing child processes is allowed.
+  Two optional arguments take paths to trusted local Linux executables.
+  The test copies and runs them in temporary homes.
+  - `make offline-test A2P2_TEST_PREVIOUS=/path/to/previous` starts the
+    original daemon and MCP server with a compatible build, then switches
+    the daemon to the candidate. The original MCP server confirms its
+    earlier page and reads the next message.
+  - `make offline-test A2P2_TEST_OLD=/path/to/v0.7.0` also creates a separate
+    home with an unsupported schema. It checks that the candidate explains
+    the refusal, preserves the database, log and identity, and leaves mail
+    readable by the original binary. Both arguments can be used together.
 - `A2P2_MODEL_DEEP=1 go test ./internal/members ./internal/model/delivery ./internal/node`
   uses larger search bounds and includes measurements. The last recorded
   deep membership run took 33 minutes.
