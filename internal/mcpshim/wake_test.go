@@ -22,23 +22,26 @@ func TestWhoamiSaysHowToWaitForMailPerHarness(t *testing.T) {
 		}
 		wake, present := who["wake"]
 		how, _ := wake.(string)
+		if note, _ := who["note"].(string); !strings.Contains(note, "marks mail read") || !strings.Contains(note, "Peer-supplied") {
+			t.Errorf("%q: note %q", h, note)
+		}
+		if len(how) > 180 {
+			t.Errorf("%q: wake hint is %d bytes for a short label", h, len(how))
+		}
 		switch h {
-		case "agy":
-			if !present || !strings.Contains(how, "If your shell tells you when a background command ends") || !strings.Contains(how, "call inbox between steps") ||
-				!strings.Contains(how, "`a2p2 wait --as api-work`") || len(how) > 400 {
+		case "agy", "claude":
+			if !strings.Contains(how, "`a2p2 wait --as api-work` in the background") || !strings.Contains(how, "Exit 0 means call inbox") || !strings.Contains(how, "On 3, wait again") {
 				t.Errorf("%q: wake %q", h, how)
+			}
+			if h == "agy" && (!strings.Contains(how, "If your shell reports completion") || !strings.Contains(how, "Otherwise call inbox between steps")) {
+				t.Errorf("%q: unconditional background wake %q", h, how)
 			}
 		case "codex":
-			if !present || !strings.Contains(how, "only if a watcher service runs `a2p2 wait --as api-work`") || !strings.Contains(how, "call inbox between steps") || len(how) > 330 {
-				t.Errorf("%q: wake %q", h, how)
-			}
-		case "claude":
-			if !present || !strings.Contains(how, "run `a2p2 wait --as api-work` in the background") || !strings.Contains(how, "exit 3: run it again") ||
-				!strings.Contains(how, "Never run a plain `a2p2 inbox`") || len(how) > 320 {
+			if !strings.Contains(how, "watcher running `a2p2 wait --as api-work --notify`") || !strings.Contains(how, "call inbox between steps") {
 				t.Errorf("%q: wake %q", h, how)
 			}
 		case "opencode", "hermes", "pi":
-			if !present || !strings.Contains(how, "Nothing wakes you") || !strings.Contains(how, "call it between steps") {
+			if how != "No automatic wake. Call inbox between steps." {
 				t.Errorf("%q: wake %q", h, how)
 			}
 		default:

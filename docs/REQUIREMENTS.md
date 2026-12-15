@@ -200,8 +200,8 @@ there is no server.
 
 - **A1 Harness-neutral.** The same small set of tools over stdio MCP for
   every harness; a CLI with JSON output; a local socket API for programs.
-- **A2 Token budget.** Tool definitions total at most 1,000 tokens (1,000 by the
-  bytes/4 proxy today, seven tools); the per-turn notice is one line.
+- **A2 Token budget.** Tool definitions total at most 1,000 tokens by the
+  compact JSON bytes/4 proxy, rounded up. The per-turn notice is one line.
 - **A3 Human view and alert.** A local web page where a person can read
   rooms, post, answer questions and confirm requests. A person can be alerted
   that something is waiting without keeping the page open; the core offers a

@@ -60,17 +60,19 @@ func (s *Surface) Unread(ctx context.Context, agent, room string, lines bool) (U
 	}
 	u := UnreadView{Agent: agent}
 	byRoom := make([][]Entry, len(rs))
-	var all []Entry
 	for i, r := range rs {
 		v, err := s.m.Inbox(ctx, r.ID, label)
 		if err != nil {
 			return UnreadView{}, err
 		}
 		byRoom[i] = v.Entries
-		all = append(all, v.Entries...)
+		u.Count += len(v.Entries)
+	}
+	if u.Count == 0 {
+		return u, nil
 	}
 	// One snapshot of the memberships for every room's entries.
-	x, err := s.ids(ctx, entryNodes(all))
+	x, err := s.ids(ctx, entryNodes(byRoom...))
 	if err != nil {
 		return UnreadView{}, err
 	}
@@ -84,7 +86,6 @@ func (s *Surface) Unread(ctx context.Context, agent, room string, lines bool) (U
 		if len(es) == 0 {
 			continue
 		}
-		u.Count += len(es)
 		u.Rooms = append(u.Rooms, RoomCount{Room: r.ID, Label: shown[r.ID], Count: len(es)})
 		for _, e := range es {
 			// The sender named is the writer of what the entry shows: the

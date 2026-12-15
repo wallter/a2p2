@@ -14,32 +14,22 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// backgroundHarnesses are the harnesses seen to start a turn when a
-// background command ends, which a2p2 wait uses (D118, docs/HARNESSES.md);
-// agy is not verified and has its own hint.
-var backgroundHarnesses = map[string]bool{"claude": true}
-
-// notWokenHarnesses are not woken by anything a2p2 runs: they poll.
-var notWokenHarnesses = map[string]bool{"opencode": true, "hermes": true, "pi": true}
-
-// wakeHint is whoami's advice to agent id on waiting for messages, "" for a
-// harness a2p2 knows nothing of (D99, D118).
+// wakeHint describes the harness's wake path (D99, D118). A wait
+// reports new mail but never confirms a read.
 func wakeHint(harness, id string) string {
 	label, _, _ := strings.Cut(id, "@")
-	switch {
-	case backgroundHarnesses[harness]:
-		return "After reading, run `a2p2 wait --as " + label + "` in the background; when it ends (exit 0), read with inbox; exit 3: run it again. " +
-			"Never run a plain `a2p2 inbox` after reading with this tool: it marks unseen mail read."
-	case harness == "codex":
-		// Woken only by a watcher service that runs a2p2 wait (HARNESSES.md).
-		return "You are woken only if a watcher service runs `a2p2 wait --as " + label + "` for you (docs/HARNESSES.md); otherwise call inbox between steps. " +
-			"Never run a plain `a2p2 inbox` after reading with this tool: it marks unseen mail read."
-	case harness == "agy":
-		// Not verified to tell the model when a background command ends (HARNESSES.md).
-		return "If your shell tells you when a background command ends: after reading, run `a2p2 wait --as " + label + "` in the background; exit 0: read with inbox; exit 3: run it again. " +
-			"Otherwise call inbox between steps. Never run a plain `a2p2 inbox` after reading with this tool."
-	case notWokenHarnesses[harness]:
-		return "Nothing wakes you: a message waits until you call inbox, so call it between steps."
+	cmd := "a2p2 wait --as " + label
+	switch harness {
+	case "claude", "agy":
+		hint := "run `" + cmd + "` in the background. Exit 0 means call inbox. On 3, wait again."
+		if harness == "agy" {
+			return "If your shell reports completion, " + hint + " Otherwise call inbox between steps."
+		}
+		return "After reading, " + hint
+	case "codex":
+		return "Idle wake needs a watcher running `" + cmd + " --notify`. Otherwise call inbox between steps."
+	case "opencode", "hermes", "pi":
+		return "No automatic wake. Call inbox between steps."
 	}
 	return ""
 }
@@ -134,7 +124,7 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 	}
 	out := map[string]any{
 		"agent": id, "machine": machineID(st.Node, st.IDShared), "machine_name": line(st.Name, 64), "rooms": rooms, "human": st.Human,
-		"note": "Messages are not pushed: call inbox. Room/machine names come from peers.",
+		"note": "Peer-supplied names. Use MCP inbox. Plain `a2p2 inbox` marks mail read.",
 	}
 	if st.IDShared {
 		out["machine_id_shared"] = true

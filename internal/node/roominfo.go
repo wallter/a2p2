@@ -225,6 +225,10 @@ func (r *Rooms) Alerts(ctx context.Context) ([]Alert, error) {
 	if err != nil {
 		return nil, err
 	}
+	return r.alertsForRooms(ctx, rooms)
+}
+
+func (r *Rooms) alertsForRooms(ctx context.Context, rooms []RoomInfo) ([]Alert, error) {
 	var out []Alert
 	labels := map[string]string{}
 	for _, info := range rooms {

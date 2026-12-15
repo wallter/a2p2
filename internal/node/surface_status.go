@@ -319,18 +319,18 @@ func (s *Surface) Alerts(ctx context.Context, wait time.Duration) ([]Alert, erro
 // PageAlerts builds alerts with the same questions the person sees,
 // without another inbox walk. A reply alone does not raise an alert.
 func (s *Surface) PageAlerts(ctx context.Context, qs []Entry) ([]Alert, error) {
-	as, err := s.r.Alerts(ctx)
+	rooms, err := s.r.List(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if rs, err := s.RoomList(ctx, ""); err == nil {
-		for _, r := range rs {
-			if r.MayBeRemoved {
-				as = append(as, Alert{Kind: AlertRemoved, Room: r.ID, Text: "room " + Isolate(EscapeDisplay(r.Label)) + ": " + MaybeRemovedText})
-			}
-		}
-	} else {
+	as, err := s.r.alertsForRooms(ctx, rooms)
+	if err != nil {
 		return nil, err
+	}
+	for _, r := range rooms {
+		if s.mayBeRemoved(r) {
+			as = append(as, Alert{Kind: AlertRemoved, Room: r.ID, Text: "room " + Isolate(EscapeDisplay(r.Label)) + ": " + MaybeRemovedText})
+		}
 	}
 	vs, err := s.shownAllowances(ctx)
 	if err != nil {

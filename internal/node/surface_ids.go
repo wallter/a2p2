@@ -139,13 +139,16 @@ func (s *Surface) marked(ctx context.Context, es []Entry) ([]Entry, error) {
 	return s.markWith(x, es), nil
 }
 
-// entryNodes are the machine keys of the authors and addressees of es.
-func entryNodes(es []Entry) []string {
+// entryNodes collects all author and addressee keys without flattening
+// a multi-room inbox into a second copy of every entry.
+func entryNodes(groups ...[]Entry) []string {
 	var out []string
-	for _, e := range es {
-		out = append(out, e.FromNode)
-		for _, a := range e.To {
-			out = append(out, a.Node)
+	for _, es := range groups {
+		for i := range es {
+			out = append(out, es[i].FromNode)
+			for _, a := range es[i].To {
+				out = append(out, a.Node)
+			}
 		}
 	}
 	return out

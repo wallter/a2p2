@@ -1,8 +1,10 @@
 ## 6. MCP tools (golden file)
 
-The [golden file](../../internal/mcpshim/testdata/tools.json) is 3,733 bytes
-in compact JSON, as the server writes it. The A2 proxy is ⌈3,733 / 4⌉ =
-934 ≤ 1,000. D115 added optional `name` to `whoami` and tightened all seven
+The [golden file](../../internal/mcpshim/testdata/tools.json) fits the A2
+budget of 4,000 compact bytes. Run
+`go test -v ./internal/mcpshim -run '^TestToolDefinitionsFitTheTokenBudget$'`
+to print its current size and token estimate (bytes divided by four, rounded up).
+D115 added optional `name` to `whoami` and tightened all seven
 tool descriptions, parameter descriptions and server instructions, bringing
 the definitions down from 3,976 bytes to 3,733 bytes and the server
 instructions from 276 bytes to 187 bytes.
