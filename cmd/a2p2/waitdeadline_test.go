@@ -130,7 +130,7 @@ func TestWatchMailRearmsAndBoundsRetries(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				start, calls := time.Now(), 0
-				err := watchMail(t.Context(), func() error {
+				err := new(wakeDelivery).watchMail(t.Context(), func() error {
 					if calls >= len(tc.results) {
 						t.Fatal("unexpected redelivery")
 					}
@@ -156,10 +156,54 @@ func TestWatchMailCancellationInterruptsPauses(t *testing.T) {
 			start := time.Now()
 			time.AfterFunc(time.Second, cancel)
 			calls := 0
-			err := watchMail(ctx, func() error { calls++; return result })
+			err := new(wakeDelivery).watchMail(ctx, func() error { calls++; return result })
 			if err != nil || calls != 1 || time.Since(start) != time.Second {
 				t.Fatalf("calls %d, elapsed %s: %v", calls, time.Since(start), err)
 			}
 		})
 	}
+}
+
+// Requirements: A1
+func TestWatchMailGroupsOnlySustainedUnreadBursts(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		steps := []struct {
+			at      int
+			overlap bool
+			work    int
+			result  error
+		}{
+			{0, false, 0, nil},
+			{2, true, 0, nil},
+			{6, true, 0, nil},
+			{14, true, 0, nil},  // capped
+			{22, false, 0, nil}, // reader caught up or older daemon
+			{24, true, 2, nil},  // a slower wait resets the pause too
+			{28, true, 0, nil},
+			{32, false, 0, errWaitRanOut},
+			{32, true, 0, nil}, // restart after timeout
+			{34, true, 0, errors.New("adapter failed")},
+			{39, true, 0, nil},
+			{41, false, 0, &localapi.Error{Code: node.ErrorNotFound, Msg: "stop"}},
+		}
+		var d wakeDelivery
+		start := time.Now()
+		calls := 0
+		err := d.watchMail(t.Context(), func() error {
+			if calls >= len(steps) {
+				t.Fatal("unexpected wake")
+			}
+			step := steps[calls]
+			if elapsed := time.Since(start); elapsed != time.Duration(step.at)*time.Second {
+				t.Fatalf("call %d at %s, want %ds", calls, elapsed, step.at)
+			}
+			d.overlap = step.overlap
+			time.Sleep(time.Duration(step.work) * time.Second)
+			calls++
+			return step.result
+		})
+		if calls != len(steps) || exitCode(err) != 2 {
+			t.Fatalf("calls %d: %v", calls, err)
+		}
+	})
 }

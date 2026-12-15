@@ -150,6 +150,7 @@ archive.
 | D134 | Report the running local API and features during upgrades | 2026-12-15 | current | [here](#d134) |
 | D135 | Check inbox features during registration | 2026-12-15 | current | [here](#d135) |
 | D136 | Inspect an open wait without reading the mailbox | 2026-12-15 | current | [here](#d136) |
+| D137 | Group repeated wakes while earlier mail remains unread | 2026-12-15 | current | [here](#d137)
 
 ## Entries in full
 
@@ -2651,3 +2652,17 @@ return full status. Match the label exactly and require evidence of
 listening support before interpreting an absent flag as false.
 Keep the full mailbox command separate so callers never mistake missing
 counts for zero. Starting a daemon would change the state being checked.
+
+<a id="d137"></a>
+## D137. Group repeated wakes while earlier mail remains unread (2026-12-15)
+
+D127's fixed pause can queue a new turn every two seconds while an
+agent is still reviewing the first page. The daemon already knows how
+many matches it reported before. Include one optional boolean in a
+positive signal when any are still visible. This avoids polling the
+inbox again or exposing message content to the adapter.
+
+Double the pause after consecutive quick deliveries with that overlap,
+up to eight seconds. Keep the first wake immediate and the normal pause
+for readers who keep up. A missing field preserves D127's timing.
+Revisit if harnesses can report that a turn is already queued.

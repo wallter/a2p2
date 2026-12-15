@@ -292,6 +292,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 						// Include previously reported matches too. After a restart
 						// the daemon considers the entire visible set fresh.
 						v.Batch = report.batch(w.counted)
+						v.Overlap = len(w.counted) > report.count
 					}
 					v.Unread = report.count
 					v.Mark = s.prepare(label, mk, w.counted, report, len(v.Waiting) == 0)

@@ -196,6 +196,8 @@ type InboxView struct {
 	Mark string
 	// Batch identifies the matching unread versions in a positive signal (D129).
 	Batch string
+	// Overlap means a previously reported version is still among the matches.
+	Overlap bool
 	// levels is the agent's reading level in each room the look read
 	// (what wakes a waiting Inbox: touchWrite).
 	levels map[string]string

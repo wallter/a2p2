@@ -217,7 +217,13 @@ repeat the same batch.
 
 With `--watch` (D127) the CLI parses filters once, then repeats the
 adapter wait with a fresh deadline. After a successful handoff and commit
-it allows two seconds for a reader to drain the burst. A failed handoff
+it allows two seconds for a reader to drain the burst. If another wait
+through commit takes less than two seconds and earlier reported versions
+still match, the next pause doubles up to eight seconds (D137). The
+daemon detects overlap by comparing the number of visible matches to
+the fresh count. It sends only a flag on positive signals. No extra
+inbox read is needed. The pause returns to two seconds after a slow
+wait, replay or delivery without overlap. A failed handoff
 retries from the inbox after five seconds. An unconfirmed commit stops
 the loop. The daemon has no adapter path or scheduling state.
 

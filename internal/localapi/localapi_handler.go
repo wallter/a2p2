@@ -149,7 +149,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		o := node.InboxOpts{Limit: r.Limit, Wait: wait, MaxBytes: r.MaxBytes, Level: r.Level, Ceiling: r.Ceiling, After: r.After,
 			From: r.From, First: r.First, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: true, SignalOnly: r.SignalOnly}
 		v, err := s.Inbox(ctx, r.Agent, r.Room, o)
-		out := MarkResp{Unread: v.Unread, Mark: v.Mark, SignalOnly: r.SignalOnly, Batch: v.Batch}
+		out := MarkResp{Unread: v.Unread, Mark: v.Mark, SignalOnly: r.SignalOnly, Batch: v.Batch, Overlap: v.Overlap}
 		if v.Newest != nil {
 			n := entriesOf([]node.Entry{*v.Newest})
 			out.Newest = &n[0]

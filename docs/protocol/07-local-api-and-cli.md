@@ -205,6 +205,9 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
   A running watcher skips adapter delivery only when this matches the
   last accepted and committed batch for the same agent. It must still
   commit the new mark. Without `batch` it always delivers.
+  A positive signal includes `overlap:true` when at least one matching
+  unread version is already in the committed report for these filters.
+  The flag affects only the pause after delivery (D137).
   Waiting marks nothing seen
   and counts as listening. A daemon that stops or restarts meanwhile is
   reconnected to with a short backoff until the deadline; status 2 only for a
@@ -219,7 +222,11 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
   With `--notify-to`, an unconfirmed token ends the wait with exit 2
   immediately. This stops automatic redelivery after acceptance.
 - `--watch` requires `--notify-to`. It repeats the same wait with a fresh
-  deadline after a timeout or two seconds after a successful delivery.
+  deadline immediately after a timeout. After a successful delivery it
+  pauses two seconds. If the next wait through commit takes less than
+  two seconds and reports overlap for the same agent, the pause doubles
+  up to eight seconds. A timeout, error, replay or delivery without
+  overlap resets the schedule.
   It retries status 1 after five seconds and exits 1 on the fifth
   consecutive failure. Status 2 stops the loop immediately. Interrupting
   an idle wait or pause stops it with exit 0.

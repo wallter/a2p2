@@ -250,4 +250,15 @@ echo accepted >> "$0.log"`)}
 	if got, err := os.ReadFile(w.path + ".log"); err != nil || string(got) != strings.Repeat("accepted\n", 3) {
 		t.Fatalf("deliveries %q: %v", got, err)
 	}
+	d.mailBob(t, "alice", "two")
+	_, next, err := inboxPage(ctx, d.cl, q, 0, time.Now().Add(time.Second))
+	if err != nil || !next.Overlap || next.Unread != 1 {
+		t.Fatalf("next signal: %+v %v", next, err)
+	}
+	if err := w.accept(ctx, d.cl, bob.ID, next); err != nil || !w.overlap {
+		t.Fatalf("ongoing burst: %v", err)
+	}
+	if err := w.accept(ctx, d.cl, bob.ID, next); err != nil || w.overlap {
+		t.Fatalf("replay treated as ongoing burst: %v", err)
+	}
 }

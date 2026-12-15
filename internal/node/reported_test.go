@@ -607,21 +607,26 @@ func TestSignalBatchTracksAllMatchingVersions(t *testing.T) {
 	one := e.lookCommit(b, opts)
 	send("READY: first")
 	two := e.lookCommit(b, opts)
-	if one.Batch == "" || two.Batch == "" || one.Batch == two.Batch || two.Unread != 1 {
+	if one.Overlap || !two.Overlap || one.Batch == "" || two.Batch == "" || one.Batch == two.Batch || two.Unread != 1 {
 		t.Fatal("distinct messages with identical text must change the batch")
 	}
 	e.s.reported = reportedMarks{}
 	send("unrelated")
 	replay := e.lookCommit(b, opts)
-	if replay.Unread != 2 || replay.Batch != two.Batch || replay.Mark == two.Mark {
+	if replay.Overlap || replay.Unread != 2 || replay.Batch != two.Batch || replay.Mark == two.Mark {
 		t.Fatal("a new mark for the same matches must keep the batch")
 	}
 	e.send(SendInput{Agent: a, Replaces: first.ID, Text: "READY: edited"})
 	edited := e.lookCommit(b, opts)
-	if edited.Unread != 1 || edited.Batch == "" || edited.Batch == two.Batch {
+	if !edited.Overlap || edited.Unread != 1 || edited.Batch == "" || edited.Batch == two.Batch {
 		t.Fatal("edit did not change the batch")
 	}
-	if quiet := e.look(b, opts); quiet.Unread != 0 || quiet.Batch != "" {
+	if quiet := e.look(b, opts); quiet.Overlap || quiet.Unread != 0 || quiet.Batch != "" {
 		t.Fatal("quiet wait returned a batch")
+	}
+	e.read(b)
+	send("READY: after review")
+	if next := e.lookCommit(b, opts); next.Overlap || next.Unread != 1 {
+		t.Fatalf("after draining: %+v", next)
 	}
 }

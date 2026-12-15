@@ -44,7 +44,7 @@ session or a filtered wait. Use the full mailbox check for room details.
 | Level is none or addressed | None excludes messages. Addressed includes messages to the agent and room posts marked for everyone. Check the destination before changing levels. |
 | Unread mail and a filtered wait | Compare the watcher’s `--from` and `--first` options with the message. Both must match when both are set. |
 | Unread mail and an unfiltered wait | A previous wait may have reported the message. Check which session the adapter targeted and whether it accepted the prompt. |
-| No open wait | A watcher can pause briefly after delivery. Check its process and last exit before starting another. |
+| No open wait | After delivery, a watcher pauses for two seconds, up to eight during a burst. Check its process and last exit before starting another. |
 
 ## Catch up
 

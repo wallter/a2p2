@@ -389,9 +389,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - **Mobile drafts.** Incoming questions now scroll above the conversation
   so the message box stays in view on phone-sized screens.
 
-- **Fewer watcher prompts.** [watch.sh](recipes/watch.sh) sends the first
-  prompt immediately, then gives agents two seconds to read follow-ups
-  before checking for more unread mail.
+- **Fewer watcher prompts.** `wait --watch` and [watch.sh](recipes/watch.sh)
+  send the first prompt immediately. With a current daemon, the pause
+  between checks grows from two to four to eight seconds when new mail
+  keeps arriving while earlier messages remain unread.
 
 - **Duplicate MCP sends.** If the daemon saves a message but loses the
   response, an automatic retry now recovers the original ID. A lost file

@@ -914,6 +914,20 @@ func TestSignalWaitOmitsContentAndSharesPreviewMark(t *testing.T) {
 	if _, again, err := inboxPage(ctx, d.cl, q, 0, time.Now().Add(time.Second)); err != nil || again.Unread != 0 {
 		t.Fatalf("repeated signal: %+v %v", again, err)
 	}
+	d.mailBob(t, "alice", "READY: follow-up")
+	// Only a positive signal gets the hint, even though a preview and a
+	// regular inbox read also encounter the already reported message.
+	for _, request := range []localapi.InboxReq{q, {Agent: bob.ID}} {
+		raw, _, err := inboxPage(ctx, d.cl, request, 0, time.Now().Add(time.Second))
+		if err != nil || strings.Contains(string(raw), `"overlap"`) {
+			t.Fatalf("unexpected overlap field %s: %v", raw, err)
+		}
+	}
+	q.SignalOnly = true
+	raw, signal, err = inboxPage(ctx, d.cl, q, 0, time.Now().Add(time.Second))
+	if err != nil || !signal.Overlap || signal.Unread != 1 || signal.Newest != nil || strings.Contains(string(raw), "follow-up") {
+		t.Fatalf("overlapping signal %s: %v", raw, err)
+	}
 }
 
 func TestSignalWaitRequiresAgreementAndToken(t *testing.T) {

@@ -85,26 +85,39 @@ func waitCmd(c *cmd, args []string) error {
 		ctx, stop := signal.NotifyContext(c.ctx, syscall.SIGHUP)
 		defer stop()
 		c.ctx = ctx
-		return watchMail(ctx, once)
+		return delivery.watchMail(ctx, once)
 	}
 	return once()
 }
 
 // watchMail repeats the same filtered wait. Retry a failed handoff with
 // a fresh look so that mail read in the meantime drops out of the batch.
-func watchMail(ctx context.Context, once func() error) error {
+func (d *wakeDelivery) watchMail(ctx context.Context, once func() error) error {
+	const normal = 2 * time.Second
+	var pause time.Duration
 	failures := 0
 	for ctx.Err() == nil {
+		d.overlap = false
+		started := time.Now()
 		err := once()
 		var delay time.Duration
 		switch exitCode(err) {
 		case 0:
 			failures = 0
-			delay = 2 * time.Second // let the agent drain a burst
+			// Grow the pause only when rearming finds more mail quickly
+			// and the previous reports are still unread (D137).
+			if d.overlap && time.Since(started) < normal {
+				pause = min(8*time.Second, max(normal, 2*pause))
+			} else {
+				pause = normal
+			}
+			delay = pause
 		case exitWaitRanOut:
+			pause = 0
 			failures = 0
 			continue
 		case 1:
+			pause = 0
 			if ctx.Err() != nil {
 				return nil
 			}
@@ -133,6 +146,7 @@ func watchMail(ctx context.Context, once func() error) error {
 type wakeDelivery struct {
 	path         string
 	agent, batch string
+	overlap      bool
 }
 
 func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, notify bool, delivery *wakeDelivery) error {
@@ -254,6 +268,7 @@ func (d *wakeDelivery) accept(ctx context.Context, cl *localapi.Client, me strin
 		return &localapi.Error{Code: localapi.RefusalOf(err).Code, Cause: err,
 			Msg: msg + ". Check a2p2 status and review the inbox before restarting the watcher"}
 	}
+	d.overlap = !replay && d.agent == me && res.SignalOnly && res.Overlap
 	d.agent, d.batch = me, batch
 	return nil
 }
