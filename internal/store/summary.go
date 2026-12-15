@@ -72,7 +72,8 @@ type textNote struct {
 // for a write transaction the notes of its writes in order and the rooms
 // whose entry it drops.
 type txState struct {
-	inboxUnchanged bool // true only for writes that cannot affect pending inbox waits
+	inboxLabel     string // empty unless every inbox change is confined to this label
+	inboxUnchanged bool   // true only for writes that cannot affect pending inbox waits
 	s              *Store
 	write          bool
 	notes          []textNote

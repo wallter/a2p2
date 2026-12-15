@@ -51,22 +51,31 @@ func (s *Store) Write(ctx context.Context, now time.Time, build func(*Reader) (*
 		if r, err = build(&Reader{tx: tx}); err != nil {
 			return err
 		}
-		if r == nil || r.ID() == "" {
-			return ErrUnverified
-		}
-		out, err := place(tx, r, PutOpts{Now: now, MayRead: true})
-		if err != nil {
-			return err
-		}
-		if out != OutcomeStored {
-			return &NotPlaced{out}
-		}
-		return nil
+		_, err = placeLocal(tx, r, now)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	return r, nil
+}
+
+// placeLocal is for one local write without file request changes. Only a
+// direct, standalone message has a single known inbox. Resolving older
+// records below can widen the scope again.
+func placeLocal(tx *sql.Tx, r *core.VerifiedRecord, now time.Time) (core.RecordFields, error) {
+	if r == nil || r.ID() == "" {
+		return core.RecordFields{}, ErrUnverified
+	}
+	f := r.Fields()
+	if f.Kind == core.KindMessage && f.Parent == "" && f.Files == "" && len(f.To) == 1 {
+		stateOf(tx).inboxLabel = f.To[0].Agent
+	}
+	out, err := place(tx, r, PutOpts{Now: now, MayRead: true})
+	if err == nil && out != OutcomeStored {
+		err = &NotPlaced{out}
+	}
+	return f, err
 }
 
 func place(tx *sql.Tx, r *core.VerifiedRecord, o PutOpts) (Outcome, error) {

@@ -77,6 +77,7 @@ func (s *Store) SetLevel(ctx context.Context, agent, room string, plan func(*Rea
 		if !ValidLevel(p.Level) {
 			return errors.New("store: not a level: " + p.Level)
 		}
+		stateOf(tx).inboxLabel = agent
 		for _, m := range p.Skip {
 			if _, err := tx.Exec(`INSERT INTO skips (agent, room, msg) VALUES (?,?,?) ON CONFLICT DO NOTHING`,
 				agent, room, m); err != nil {

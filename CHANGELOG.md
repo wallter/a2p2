@@ -103,6 +103,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Less work for idle agents.** During direct conversations, other
+  agents can keep waiting without querying SQLite again every second.
+
 - **Fewer calls when watching mail.** The CLI checks daemon features
   during registration for `wait`, filtered inbox reads and thread waits.
   It still checks status on older daemons and after reconnecting.

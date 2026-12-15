@@ -218,7 +218,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		}
 		// Sample before the first read so concurrent commits invalidate
 		// the walk even when the writer does not signal this waiter.
-		before := s.m.st.InboxChanges()
+		before := s.m.st.InboxVersion(label)
 		var w *inboxWindow
 		if watch == nil {
 			w = newInboxWindow(f, limit)
@@ -319,7 +319,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		checkMark := mk != "" && len(w.counted) != 0
 		ok := waitUntil(ctx, x.ch, deadline, func() bool {
 			return watch == nil && len(v.Waiting) == 0 &&
-				before == s.m.st.InboxChanges() && v.expiry.stable(s.m.now()) &&
+				before == s.m.st.InboxVersion(label) && v.expiry.stable(s.m.now()) &&
 				(!checkMark || s.reported.current(mk) == report.prior)
 		})
 		ended := time.Now()

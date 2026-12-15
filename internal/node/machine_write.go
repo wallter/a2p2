@@ -87,15 +87,14 @@ func (m *Machine) write(ctx context.Context, room, agent string, decide func(*ro
 	return m.writeWith(ctx, room, agent, decide, nil)
 }
 
-// writeWith is write storing through put: the store's Write (put nil), or
-// its WriteWithFiles for a send with files. A plain write wakes only the
+// writeWith is write storing through put: the store's Write (put nil), WriteRef
+// for a send key, or WriteWithFiles for a send with files. A plain write wakes only the
 // waiting inboxes the record may show something to (touchWrite); a send
 // with files also changes its request, which its writer's inbox lists,
 // so it wakes every waiter of the room.
 func (m *Machine) writeWith(ctx context.Context, room, agent string, decide func(*roomView, *core.RecordFields) error,
 	put func(context.Context, time.Time, func(*store.Reader) (*core.VerifiedRecord, error)) (*core.VerifiedRecord, error)) (Sent, error) {
-	narrow := put == nil
-	if narrow {
+	if put == nil {
 		put = m.st.Write
 	}
 	if err := checkAgent(agent); err != nil {
@@ -116,15 +115,16 @@ func (m *Machine) writeWith(ctx context.Context, room, agent string, decide func
 		return Sent{}, err
 	}
 	m.out[room] = epoch
-	if narrow {
-		m.wakes.touchWrite(room, m.ID, r.Fields())
+	f := r.Fields()
+	if f.Files == "" {
+		m.wakes.touchWrite(room, m.ID, f)
 	} else {
 		m.wakes.touch(room)
 	}
-	if k := r.Fields().Kind; m.filesChanged != nil && (k == core.KindReplace || k == core.KindWithdraw) {
+	if k := f.Kind; m.filesChanged != nil && (k == core.KindReplace || k == core.KindWithdraw) {
 		m.filesChanged(ctx, room) // [F1]: files the new version no longer lists
 	}
-	return Sent{ID: r.ID(), Room: room, Created: r.Fields().Created}, nil
+	return Sent{ID: r.ID(), Room: room, Created: f.Created}, nil
 }
 
 // buildRecord builds and signs, in rd's transaction, the record a write of

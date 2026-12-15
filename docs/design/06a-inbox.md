@@ -355,6 +355,15 @@ Adding, lowering or removing a gap changes that version even when
 the peer supplies no new records. Text
 can also expire by the clock before the pruning pass.
 
+The fallback version for a label is the greater of the shared version
+and the version in its slot (D141). A local standalone message to one
+recipient, a reading level change, a new receipt or a confirmation can
+advance just one slot. Retrying a successful send with the same client
+reference changes no inbox. Other writes that can affect mail advance
+the shared version, including a direct send that also resolves an older
+record. A send with a client reference uses the same immediate wakes as
+an ordinary send. File requests still wake the room.
+
 For a wait with no matching mail and no blocked streams, a tick compares the version
 sampled before the walk and the earliest expiry of the records read.
 If neither changed the answer, the same waiter stays registered without

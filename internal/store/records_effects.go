@@ -196,6 +196,10 @@ func resolveDependants(tx *sql.Tx, rd *Reader, room, id string) error {
 	if err != nil {
 		return err
 	}
+	if len(deps) != 0 {
+		// A resolved reply or reference can affect other recipients.
+		stateOf(tx).inboxLabel = ""
+	}
 	for _, d := range deps {
 		e, err := effectOf(rd, d.Record.Author(), d.Record.Fields())
 		if err != nil {

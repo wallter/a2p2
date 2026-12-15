@@ -154,6 +154,7 @@ archive.
 | D138 | Wait for a daemon that answers during startup | 2026-12-15 | current | [here](#d138)
 | D139 | Keep one broadcast report per watcher at 1,400 watchers | 2026-12-15 | current | [here](#d139)
 | D140 | Report MCP and daemon version differences in whoami | 2026-12-15 | current | [here](#d140)
+| D141 | Keep unrelated inboxes asleep during direct traffic | 2026-12-15 | current | [here](#d141)
 
 ## Entries in full
 
@@ -2711,3 +2712,18 @@ both versions are available and differ, include the MCP and daemon
 versions in `whoami`. Matching sessions pay no extra tool output or
 round trip. Version labels alone cannot establish build order or
 compatibility. Leave restarts to the operator.
+
+<a id="d141"></a>
+## D141. Keep unrelated inboxes asleep during direct traffic (2026-12-15)
+
+In a local test, sending one direct message led to 32 extra reads for
+32 unrelated waiting agents on the next one-second check. Reading and
+confirming it cost another 32. The immediate wake already selected its
+recipients, but the fallback check saw the same counter for every agent.
+
+Publish the existing transaction number to a shared counter by default.
+When the change affects only one label, update a slot selected by that
+label instead. Each waiter checks the newer of the two values. Use
+4,096 slots (32 KiB per store) to bound memory as agents come and go.
+A collision costs an extra look. No delivery decision uses the slot.
+Keep the one-second fallback for missed wakes and clock changes.

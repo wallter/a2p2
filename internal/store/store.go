@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"io/fs"
 	"os"
@@ -49,6 +50,10 @@ type Store struct {
 	// changes was read sees every write counted by then (see Changes).
 	changes      atomic.Int64
 	inboxChanges atomic.Int64
+	// Only a write confined to one mailbox may skip the shared version.
+	// A fixed table bounds memory across short-lived registrations.
+	inboxShared atomic.Int64
+	inboxLabels [4096]atomic.Int64
 	// root is the directory under which attachments live (files.go):
 	// the database's own directory. fileMu serialises putting bytes at a
 	// path with the deletion queue's run.
@@ -96,6 +101,20 @@ func (s *Store) Changes() int64 { return s.changes.Load() }
 // Profile refreshes and duplicate receipts leave it alone. Sample it
 // before the read, as for Changes. It says nothing about clock expiry.
 func (s *Store) InboxChanges() int64 { return s.inboxChanges.Load() }
+
+// InboxVersion is the last Changes value that may affect label's inbox.
+// Sample before reading, as for InboxChanges. The single SQLite writer
+// publishes increasing versions before commit, so neither source can
+// hide a later write from the other.
+func (s *Store) InboxVersion(label string) int64 {
+	return max(s.inboxShared.Load(), s.inboxSlot(label).Load())
+}
+
+// A collision only makes both labels check again. No IDs or mail are
+// stored here, and this index never decides which messages to show.
+func (s *Store) inboxSlot(label string) *atomic.Int64 {
+	return &s.inboxLabels[crc32.ChecksumIEEE([]byte(label))%uint32(len(s.inboxLabels))]
+}
 
 // Open opens (creating and migrating if needed) the database at path.
 func Open(path string) (*Store, error) {
@@ -512,6 +531,11 @@ func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
 	version := s.changes.Add(1)
 	if !ts.inboxUnchanged {
 		s.inboxChanges.Store(version)
+		if ts.inboxLabel == "" {
+			s.inboxShared.Store(version)
+		} else {
+			s.inboxSlot(ts.inboxLabel).Store(version)
+		}
 	}
 	if len(ts.notes) == 0 && len(ts.drop) == 0 {
 		return endedBy(ctx, tx.Commit())

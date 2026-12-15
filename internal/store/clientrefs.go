@@ -55,6 +55,7 @@ func (s *Store) WriteRef(ctx context.Context, now time.Time, ref ClientRef,
 			}
 			p.Created = time.UnixMilli(created)
 			prior = &p
+			stateOf(tx).inboxUnchanged = true
 			return nil
 		case !errors.Is(err, sql.ErrNoRows):
 			return err
@@ -63,17 +64,10 @@ func (s *Store) WriteRef(ctx context.Context, now time.Time, ref ClientRef,
 		if r, err = build(&Reader{tx: tx}); err != nil {
 			return err
 		}
-		if r == nil || r.ID() == "" {
-			return ErrUnverified
-		}
-		out, err := place(tx, r, PutOpts{Now: now, MayRead: true})
+		f, err := placeLocal(tx, r, now)
 		if err != nil {
 			return err
 		}
-		if out != OutcomeStored {
-			return &NotPlaced{out}
-		}
-		f := r.Fields()
 		_, err = tx.Exec(`INSERT INTO client_refs (agent, ref, digest, room, record, created, at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 			ref.Agent, ref.Ref, ref.Digest, f.Room, r.ID(), ms(f.Created), ms(now))
 		return err

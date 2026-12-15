@@ -199,6 +199,7 @@ func (s *Store) Seen(ctx context.Context, agent, room string, plan func(*Reader)
 			stateOf(tx).inboxUnchanged = true
 			return nil
 		}
+		stateOf(tx).inboxLabel = agent
 		for batch := range slices.Chunk(p.Reads, readingBatch) {
 			if _, err := writeReadingBatch(tx, putReads, agent, room, batch); err != nil {
 				return err
