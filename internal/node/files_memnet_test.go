@@ -117,6 +117,8 @@ func newFNode(t *testing.T, net *memNet, fn *memFiles, name string, clock *time.
 
 func (n *fnode) attachFiles() {
 	n.f = NewFiles(n.r, memFileLink{n.fn, n.id}, FilesOpts{Chunk: 4})
+	// Stop retries and join transfers before the store closes or the next test installs hooks.
+	n.t.Cleanup(n.f.Close)
 	n.x.UseFiles(n.f)
 	n.fn.mu.Lock()
 	n.fn.nodes[n.id] = n.f
