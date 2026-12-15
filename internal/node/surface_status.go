@@ -135,6 +135,44 @@ func (s *Surface) status(ctx context.Context, peersOnly bool) (StatusView, error
 	if err != nil {
 		return StatusView{}, err
 	}
+	return s.statusForRooms(ctx, rooms, peersOnly)
+}
+
+// PageStatusView groups the console data derived from the same pending
+// requests, including the cards in creation order across all rooms.
+type PageStatusView struct {
+	Status   StatusView
+	Alerts   []Alert
+	Requests []RequestView
+}
+
+// PageStatus builds room alerts before status fills in display names and
+// moves the local room first. Approval text uses names recorded in the log.
+func (s *Surface) PageStatus(ctx context.Context, questions []Entry) (PageStatusView, error) {
+	pending, err := s.r.Requests(ctx)
+	if err != nil {
+		return PageStatusView{}, err
+	}
+	rooms, pending, err := s.r.listWithRequests(pending)
+	if err != nil {
+		return PageStatusView{}, err
+	}
+	alerts, err := s.roomAlerts(ctx, rooms)
+	if err != nil {
+		return PageStatusView{}, err
+	}
+	st, err := s.statusForRooms(ctx, rooms, false)
+	if err != nil {
+		return PageStatusView{}, err
+	}
+	requests, err := s.requestViews(ctx, pending)
+	if err != nil {
+		return PageStatusView{}, err
+	}
+	return PageStatusView{Status: st, Alerts: s.appendAlerts(alerts, st.Allowances, st.Fault, questions), Requests: requests}, nil
+}
+
+func (s *Surface) statusForRooms(ctx context.Context, rooms []RoomInfo, peersOnly bool) (StatusView, error) {
 	s.named(ctx, rooms)
 	sort.SliceStable(rooms, func(i, j int) bool { return rooms[i].ID == s.local && rooms[j].ID != s.local })
 	ids, err := s.ids(ctx, nil)
@@ -327,12 +365,21 @@ func (s *Surface) Alerts(ctx context.Context, wait time.Duration) ([]Alert, erro
 		if err != nil {
 			return nil, err
 		}
-		as, err := s.PageAlerts(ctx, qs)
+		rooms, err := s.r.List(ctx)
 		if err != nil {
 			return nil, err
 		}
+		as, err := s.roomAlerts(ctx, rooms)
+		if err != nil {
+			return nil, err
+		}
+		vs, err := s.shownAllowances(ctx)
+		if err != nil {
+			return nil, err
+		}
+		as = s.appendAlerts(as, vs, s.fault(), qs)
 		if len(as) > 0 || wait == 0 {
-			return as, err
+			return as, nil
 		}
 		if !waitUntil(ctx, wake, deadline, nil) {
 			return as, ctx.Err()
@@ -340,13 +387,7 @@ func (s *Surface) Alerts(ctx context.Context, wait time.Duration) ([]Alert, erro
 	}
 }
 
-// PageAlerts builds alerts with the same questions the person sees,
-// without another inbox walk. A reply alone does not raise an alert.
-func (s *Surface) PageAlerts(ctx context.Context, qs []Entry) ([]Alert, error) {
-	rooms, err := s.r.List(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (s *Surface) roomAlerts(ctx context.Context, rooms []RoomInfo) ([]Alert, error) {
 	as, err := s.r.alertsForRooms(ctx, rooms)
 	if err != nil {
 		return nil, err
@@ -356,12 +397,13 @@ func (s *Surface) PageAlerts(ctx context.Context, qs []Entry) ([]Alert, error) {
 			as = append(as, Alert{Kind: AlertRemoved, Room: r.ID, Text: "room " + Isolate(EscapeDisplay(r.Label)) + ": " + MaybeRemovedText})
 		}
 	}
-	vs, err := s.shownAllowances(ctx)
-	if err != nil {
-		return nil, err
-	}
+	return as, nil
+}
+
+// A reply alone does not raise an alert.
+func (s *Surface) appendAlerts(as []Alert, vs []AllowanceView, f string, qs []Entry) []Alert {
 	as = append(as, allowanceAlerts(vs)...)
-	if f := s.fault(); f != "" && s.net.State == NetworkOn {
+	if f != "" && s.net.State == NetworkOn {
 		as = append(as, Alert{Kind: AlertNetwork, Text: "networking is on, " + f})
 	}
 	for _, q := range qs {
@@ -380,5 +422,5 @@ func (s *Surface) PageAlerts(ctx context.Context, qs []Entry) ([]Alert, error) {
 		}
 		as = append(as, Alert{Kind: AlertQuestion, ID: q.ID, Room: q.Room, Since: q.Created, Text: who + " asks: " + EscapeDisplayText(q.Text)})
 	}
-	return as, nil
+	return as
 }

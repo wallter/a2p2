@@ -82,11 +82,7 @@ func (s *Surface) decideSendShown(ctx context.Context, id string, approve bool, 
 	if q.State != store.RequestPending {
 		return Confirmation{}, &UserError{errNotPendingText, ErrorAlreadyDone}
 	}
-	qs, err := s.r.withDeadlines(ctx, []store.Request{q})
-	if err != nil {
-		return Confirmation{}, err
-	}
-	v, err := s.Describe(ctx, qs[0])
+	v, err := s.Describe(ctx, q)
 	if err != nil {
 		return Confirmation{}, err
 	}
@@ -132,11 +128,7 @@ func (s *Surface) waitingOne(ctx context.Context, id string) (RequestView, error
 	if err != nil {
 		return RequestView{}, err
 	}
-	qs, err := s.r.withDeadlines(ctx, []store.Request{q})
-	if err != nil {
-		return RequestView{}, err
-	}
-	return s.Describe(ctx, qs[0])
+	return s.Describe(ctx, q)
 }
 
 // NotCaughtUpWarning is what a surface shows before asking for the

@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/localapi"
@@ -1018,4 +1019,90 @@ func TestConsoleKeepsPendingFilesOutsideSelectedRoom(t *testing.T) {
 	selected := e.roomState(t, team)
 	check(selected.Unread, ordinary, "notes")
 	check(selected.Questions, pending, "details")
+}
+
+// BenchmarkStateRooms measures a complete console poll including JSON.
+// The decision history grows independently of the current pending list.
+func BenchmarkStateRooms(b *testing.B) {
+	for _, count := range []int{1, 24} {
+		b.Run(strconv.Itoa(count), func(b *testing.B) {
+			e := open(b, 1, nil)
+			for i := range count {
+				room, err := e.s.CreateRoom(e.ctx, "team"+strconv.Itoa(i))
+				if err != nil {
+					b.Fatal(err)
+				}
+				for j := range 20 {
+					q := store.Request{Room: room.ID, ID: room.ID + strconv.Itoa(j), Created: time.Now(), Action: node.ActionPromote}
+					if err := e.st.CreateRequest(e.ctx, q); err != nil {
+						b.Fatal(err)
+					}
+					if err := e.st.DecideRequest(e.ctx, q.ID, store.RequestDeclined, "", q.Created); err != nil {
+						b.Fatal(err)
+					}
+				}
+			}
+			sv := &server{s: e.s, ss: e.ss}
+			r := httptest.NewRequest(http.MethodGet, "/api/state", nil)
+			b.ReportAllocs()
+			for b.Loop() {
+				v, err := sv.state(r)
+				if err != nil {
+					b.Fatal(err)
+				}
+				if _, err := json.Marshal(v); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+// Requirements: A3
+func TestConsoleKeepsRequestOrderAndInviteDeadlinesAcrossRooms(t *testing.T) {
+	admin := setup(t)
+	a, err := admin.s.CreateRoom(admin.ctx, "alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := admin.s.CreateRoom(admin.ctx, "beta")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{b.ID, a.ID, b.ID}
+	for i, room := range want {
+		joinRequest(t, admin, open(t, byte(2+i), admin), room, node.RoleMember)
+	}
+	page := admin.state(t)
+	if page.Status.Waiting != len(want) || len(page.Requests) != len(want) || len(page.Alerts) != len(want) {
+		t.Fatalf("requests: %+v, alerts: %+v", page.Requests, page.Alerts)
+	}
+	byID := map[string]localapi.Alert{}
+	for _, a := range page.Alerts {
+		byID[a.ID] = a
+	}
+	for i, q := range page.Requests {
+		alert := byID[q.ID]
+		if q.Room != want[i] || q.Deadline == "" || q.NameFrom != node.NameFromMachine || alert.Room != q.Room || alert.Text != q.Text {
+			t.Fatalf("request %d: %+v, alert: %+v", i, q, alert)
+		}
+	}
+}
+
+// Requirements: A3
+func TestConsoleOmitsAgentWorkingDirectories(t *testing.T) {
+	e := setup(t)
+	dir := t.TempDir()
+	a, err := e.s.Register(e.ctx, "test", "reader", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, body := e.do(t, "GET", "/api/state", nil, nil)
+	if code != 200 || bytes.Contains(body, []byte(`"cwd"`)) || !bytes.Contains(body, []byte(a.ID)) {
+		t.Fatalf("console status %d: %s", code, body)
+	}
+	saved, found, err := e.st.AgentByID(e.ctx, a.ID)
+	if err != nil || !found || saved.Cwd == "" {
+		t.Fatalf("stored route: %+v %v", saved, err)
+	}
 }

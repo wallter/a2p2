@@ -220,22 +220,19 @@ func (sv *server) state(r *http.Request) (any, error) {
 		return map[string]string{"run": run}, nil
 	}
 	ctx := r.Context()
-	st, err := sv.s.Status(ctx)
-	if err != nil {
-		return nil, err
-	}
 	in, err := sv.s.PageInbox(ctx, query.Get("room"))
 	if err != nil {
 		return nil, err
 	}
 	questions := in.Questions
-	as, err := sv.s.PageAlerts(ctx, questions)
+	page, err := sv.s.PageStatus(ctx, questions)
 	if err != nil {
 		return nil, err
 	}
-	qs, err := sv.s.Waiting(ctx)
-	if err != nil {
-		return nil, err
+	st := page.Status
+	// Working directories route local hooks. The console never displays them.
+	for i := range st.Agents {
+		st.Agents[i].Cwd = ""
 	}
 	out := map[string]any{"status": localapi.StatusOf(st, sv.s.Addrs(), localapi.Info{}), "run": run}
 	unread := make([]localapi.Entry, 0, len(in.Entries))
@@ -243,11 +240,11 @@ func (sv *server) state(r *http.Request) (any, error) {
 		unread = append(unread, localapi.EntryOf(e))
 	}
 	alerts := []localapi.Alert{}
-	for _, a := range as {
+	for _, a := range page.Alerts {
 		alerts = append(alerts, localapi.AlertOf(a))
 	}
 	requests := []localapi.Request{}
-	for _, q := range qs {
+	for _, q := range page.Requests {
 		requests = append(requests, localapi.RequestOf(q))
 	}
 	out["unread"], out["unread_counts"] = unread, in.Counts

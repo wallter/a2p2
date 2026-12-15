@@ -82,15 +82,23 @@ func (s *Store) SecondingRequests(ctx context.Context, room string, pendingOnly 
 	return out, rows.Err()
 }
 
-const requestCols = `id, kind, action, room, node, name, role, history, seconds, created_at, state, decided_at, entries, reason, admins, not_caught_up, draft, terms, allowance, allowed_by`
+// Read an invite deadline alongside its pending request using the
+// room_invites_request index. Keep the outer table named requests.
+const requestCols = `id, kind, action, room, node, name, role, history, seconds, created_at, state, decided_at, entries, reason, admins, not_caught_up, draft, terms, allowance, allowed_by,
+	CASE WHEN requests.state = '` + RequestPending + `' AND requests.id != '' THEN
+		(SELECT expires_at FROM room_invites WHERE request = requests.id LIMIT 1) END`
 
 func scanRequest(sc interface{ Scan(...any) error }) (Request, error) {
 	var q Request
 	var created, decided int64
+	var deadline sql.NullInt64
 	if err := sc.Scan(&q.ID, &q.Kind, &q.Action, &q.Room, &q.Node, &q.Name, &q.Role, &q.History, &q.Seconds,
 		&created, &q.State, &decided, &q.Entries, &q.Reason, &q.Admins, &q.NotCaughtUp, &q.Draft, &q.Terms,
-		&q.Allowance, &q.AllowedBy); err != nil {
+		&q.Allowance, &q.AllowedBy, &deadline); err != nil {
 		return Request{}, err
+	}
+	if deadline.Valid {
+		q.Deadline = fromMS(deadline.Int64)
 	}
 	q.Created = fromMS(created)
 	if decided != 0 {
@@ -102,8 +110,17 @@ func scanRequest(sc interface{ Scan(...any) error }) (Request, error) {
 // Requests lists requests, oldest first: of one room if room is set, and
 // in one state if state is set.
 func (s *Store) Requests(ctx context.Context, room, state string) ([]Request, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+requestCols+` FROM requests
-		WHERE (? = '' OR room = ?) AND (? = '' OR state = ?) ORDER BY created_at, rowid`, room, room, state, state)
+	query := `SELECT ` + requestCols + ` FROM requests WHERE 1`
+	var args []any
+	if room != "" {
+		query += " AND room = ?"
+		args = append(args, room)
+	}
+	if state != "" {
+		query += " AND state = ?"
+		args = append(args, state)
+	}
+	rows, err := s.db.QueryContext(ctx, query+" ORDER BY created_at, rowid", args...)
 	if err != nil {
 		return nil, err
 	}

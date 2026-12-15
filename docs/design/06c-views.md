@@ -155,6 +155,13 @@ local API responds. It says nothing about the health of the store.
 Older API 2 daemons ignore the flag and return the same fields in full
 status. Clients still check features again after a connection loss.
 
+**Console refresh.** Each poll reads pending requests once with their
+invite deadlines. The cards keep creation order across rooms. Status
+and alerts group the same requests by room and use the same permissions.
+The daemon builds alerts from recorded member names before adding
+display names to the room list. The browser receives agent labels and
+activity without the working directories used for local hook routing.
+
 **What each local agent is doing (D116).** The harness hooks report an
 agent's state (`agent_status`); the daemon keeps one entry per registered
 agent of this machine in memory, never stored, replicated or logged, and

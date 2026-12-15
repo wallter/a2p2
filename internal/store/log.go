@@ -92,7 +92,7 @@ type Request struct {
 	// room's log since it started, on the person's explicit override.
 	NotCaughtUp bool
 	// Deadline, for a request an invite raised, is the invite's expiry
-	// (filled by the node; not stored with the request).
+	// (read from the invite while the request is pending).
 	Deadline time.Time
 	// Draft and Terms, for a send with files (kind RequestSendFiles): the
 	// stored SendDraft, as JSON, and the SHA-384 of what the person

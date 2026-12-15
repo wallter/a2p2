@@ -445,3 +445,28 @@ func TestJoinRequestWithAnExpiredInviteIsNotShown(t *testing.T) {
 		t.Fatalf("showing them changed the store: %+v", qs)
 	}
 }
+
+// Requirements: A3
+func TestRoomListDropsRequestsForARoomLeftDuringRefresh(t *testing.T) {
+	ctx := t.Context()
+	clock := lclock()
+	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
+	net := newJoinNet()
+	net.serve(a)
+	room := a.create("team")
+	tok := a.invite(room, RoleMember, false)
+	j := b.joiner(net)
+	b.preview(j, tok)
+	b.accept(j, tok, 0)
+	pending, err := a.r.Requests(ctx)
+	if err != nil || len(pending) != 1 {
+		t.Fatalf("pending: %+v %v", pending, err)
+	}
+	if err := a.r.Leave(ctx, room); err != nil {
+		t.Fatal(err)
+	}
+	_, cards, err := a.r.listWithRequests(pending)
+	if err != nil || len(cards) != 0 {
+		t.Fatalf("after leaving: %+v %v", cards, err)
+	}
+}

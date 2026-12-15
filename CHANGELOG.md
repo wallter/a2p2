@@ -84,6 +84,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- Console refreshes share one list of pending requests across rooms,
+  alerts and approval cards. Agent working directories stay out of the
+  browser response.
+
 - Empty inbox reads, shared-room recipient lookups and the activity board
   now read just the agent profiles they need. This helps machines where
   many short-lived workers have registered.

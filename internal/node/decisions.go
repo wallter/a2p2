@@ -101,6 +101,10 @@ func (s *Surface) Waiting(ctx context.Context) ([]RequestView, error) {
 	if err != nil {
 		return nil, err
 	}
+	return s.requestViews(ctx, qs)
+}
+
+func (s *Surface) requestViews(ctx context.Context, qs []store.Request) ([]RequestView, error) {
 	out := make([]RequestView, 0, len(qs))
 	for _, q := range qs {
 		v, err := s.Describe(ctx, q)

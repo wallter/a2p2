@@ -249,25 +249,7 @@ func (r *Rooms) Requests(ctx context.Context) ([]store.Request, error) {
 	if _, err := r.m.st.ExpireInvites(ctx, r.m.now()); err != nil {
 		return nil, err
 	}
-	qs, err := r.m.st.Requests(ctx, "", store.RequestPending)
-	if err != nil {
-		return nil, err
-	}
-	return r.withDeadlines(ctx, qs)
-}
-
-// withDeadlines fills the deadline of each request an invite raised.
-func (r *Rooms) withDeadlines(ctx context.Context, qs []store.Request) ([]store.Request, error) {
-	for i, q := range qs {
-		inv, err := r.m.st.InviteByRequest(ctx, q.ID)
-		switch {
-		case err == nil:
-			qs[i].Deadline = inv.Expires
-		case !errors.Is(err, store.ErrNotFound):
-			return nil, err
-		}
-	}
-	return qs, nil
+	return r.m.st.Requests(ctx, "", store.RequestPending)
 }
 
 // ReasonNotCaughtUp is why an approval that would sign was refused: this

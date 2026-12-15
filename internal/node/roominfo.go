@@ -8,7 +8,6 @@ package node
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -121,56 +120,82 @@ type Alert struct {
 
 // Info returns what a person is shown about room.
 func (r *Rooms) Info(ctx context.Context, room string) (RoomInfo, error) {
-	r.mu.Lock()
-	rl, err := r.room(room)
-	var info RoomInfo
-	if err == nil {
-		info = r.info(rl)
-	}
-	r.mu.Unlock()
+	info, err := r.roomInfo(room)
 	if err != nil {
 		return RoomInfo{}, err
 	}
-	qs, err := r.m.st.Requests(ctx, room, store.RequestPending)
+	qs, err := r.pending(ctx, room)
 	if err != nil {
 		return RoomInfo{}, err
 	}
-	// A request whose invite has expired can no longer be approved: it is
-	// not shown, although only Requests or Confirm record the expiry.
-	now := r.m.now()
-	for _, q := range qs {
-		inv, err := r.m.st.InviteByRequest(ctx, q.ID)
-		switch {
-		case err == nil && !now.Before(inv.Expires):
-			continue
-		case err != nil && !errors.Is(err, store.ErrNotFound):
-			return RoomInfo{}, err
-		}
-		if err == nil {
-			q.Deadline = inv.Expires
-		}
-		info.Requests = append(info.Requests, q)
-	}
+	info.Requests = qs
 	return info, nil
 }
 
-// List returns Info for every room with a log, ordered by id.
+func (r *Rooms) roomInfo(room string) (RoomInfo, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	rl, err := r.room(room)
+	if err != nil {
+		return RoomInfo{}, err
+	}
+	return r.info(rl), nil
+}
+
+// Hide expired invites without recording a decision. Keep the store’s
+// oldest-first order within a room.
+func (r *Rooms) pending(ctx context.Context, room string) ([]store.Request, error) {
+	qs, err := r.m.st.Requests(ctx, room, store.RequestPending)
+	if err != nil {
+		return nil, err
+	}
+	now := r.m.now()
+	return slices.DeleteFunc(qs, func(q store.Request) bool { return !q.Deadline.IsZero() && !now.Before(q.Deadline) }), nil
+}
+
+// List returns Info for every room with a log, ordered by id. Fetch
+// pending requests once, including deadlines, for the entire list.
 func (r *Rooms) List(ctx context.Context) ([]RoomInfo, error) {
+	qs, err := r.pending(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	rooms, _, err := r.listWithRequests(qs)
+	return rooms, err
+}
+
+// listWithRequests filters the private request slice in place. A room
+// left since the query must not leave a card behind on the console.
+func (r *Rooms) listWithRequests(qs []store.Request) ([]RoomInfo, []store.Request, error) {
 	r.mu.Lock()
 	ids := sortedIDs(r.rooms)
 	r.mu.Unlock()
 	var out []RoomInfo
 	for _, id := range ids {
-		info, err := r.Info(ctx, id)
+		info, err := r.roomInfo(id)
 		if err == ErrNoRoom {
-			continue // left meanwhile
+			continue
 		}
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		out = append(out, info)
 	}
-	return out, nil
+	if len(qs) == 0 {
+		return out, nil, nil
+	}
+	byRoom := make(map[string]*RoomInfo, len(out))
+	for i := range out {
+		byRoom[out[i].ID] = &out[i]
+	}
+	kept := qs[:0]
+	for _, q := range qs {
+		if room := byRoom[q.Room]; room != nil {
+			room.Requests = append(room.Requests, q)
+			kept = append(kept, q)
+		}
+	}
+	return out, kept, nil
 }
 
 func (r *Rooms) info(rl *roomLog) RoomInfo {
