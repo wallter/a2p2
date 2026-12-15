@@ -14,6 +14,7 @@
 # - scripts/licences.sh: the licence type is read from the text (MIT, BSD-2,
 #   BSD-3, ISC, Apache-2.0, the SDK's mix, and a GPL text it refuses), and
 #   the notices check fails on a stale file;
+# - checkbuild accepts the native release build and refuses a wrong target;
 # - scripts/sbom.sh on a binary built here: valid SPDX JSON with one
 #   package for each module in the binary, each with a purl;
 # - the publish job's file check in .github/workflows/release.yml, taken
@@ -277,9 +278,17 @@ release blank
 printf '\n' >> "$work/blank/SHA256SUMS"
 vr blank; [ "$rc" -ne 0 ]; ok "a blank SHA256SUMS line is refused" $?
 
-# Six lines, one of them repeated in place of another binary's.
+# Six lines, one repeated in place of another binary's. Verify the fixture
+# itself so that the missing-line case cannot pass for a duplicate.
+duplicate_sum() {
+  sums=$work/$1/SHA256SUMS
+  awk '$2 != "a2p2_darwin_amd64" {print} $2 == "a2p2_linux_amd64" {print}' "$sums" > "$sums.tmp" &&
+    mv "$sums.tmp" "$sums" &&
+    awk '$2 == "a2p2_linux_amd64" {n++} END {exit !(NR == 6 && n == 2)}' "$sums"
+  ok "$1 has six lines including a duplicate" $?
+}
 release dup
-grep -v a2p2_darwin_amd64 "$work/dup/SHA256SUMS" > "$work/dup.s"; grep a2p2_linux_amd64 "$work/dup.s" >> "$work/dup.s"; mv "$work/dup.s" "$work/dup/SHA256SUMS"
+duplicate_sum dup
 vr dup; [ "$rc" -ne 0 ] && grep -q "exactly one line for each" "$work/out"; ok "a repeated SHA256SUMS line in place of another is refused" $?
 
 release more
@@ -307,7 +316,7 @@ dc() { # dc NAME: run the check in $work/NAME
 }
 dist dgood; dc dgood; ok "the dist/ check passes the files the build makes" "$rc"
 dist ddup
-grep -v a2p2_darwin_amd64 "$work/ddup/SHA256SUMS" > "$work/ddup.s"; grep a2p2_linux_amd64 "$work/ddup.s" >> "$work/ddup.s"; mv "$work/ddup.s" "$work/ddup/SHA256SUMS"
+duplicate_sum ddup
 dc ddup; [ "$rc" -ne 0 ]; ok "the dist/ check refuses a repeated line that leaves a binary unchecked" $?
 dist dblank; printf '\n' >> "$work/dblank/SHA256SUMS"
 dc dblank; [ "$rc" -ne 0 ]; ok "the dist/ check refuses a blank line" $?
@@ -364,6 +373,19 @@ grep -q 'Apache-2.0 AND MIT' THIRD_PARTY_NOTICES.md; ok "the SDK's Apache-2.0 an
 
 # --- sbom.sh --------------------------------------------------------------
 CGO_ENABLED=0 go build -trimpath -o "$work/a2p2bin" ./cmd/a2p2; ok "a binary builds for the SBOM test" $?
+# Reuse the native build on hosts in the release matrix.
+os=$(go env GOOS)
+arch=$(go env GOARCH)
+case "$os/$arch" in
+  linux/amd64|linux/arm64|darwin/amd64|darwin/arm64|windows/amd64|windows/arm64)
+    go run ./scripts/checkbuild "$os/$arch" "$work/a2p2bin"; ok "native binary passes the release checks" $?
+    other=amd64
+    if [ "$arch" = amd64 ]; then other=arm64; fi
+    rc=0
+    go run ./scripts/checkbuild "$os/$other" "$work/a2p2bin" > "$work/out" 2>&1 || rc=$?
+    [ "$rc" -ne 0 ] && grep -q "want GOARCH=$other" "$work/out"; ok "wrong architecture refused before checksumming" $?
+    ;;
+esac
 SOURCE_DATE_EPOCH=1700000000 scripts/sbom.sh "$work/a2p2bin" v9.9.9 > "$work/sbom.json"; ok "sbom.sh runs" $?
 python3 -I - "$work/sbom.json" "$work/a2p2bin" <<'PY'
 import json, subprocess, sys

@@ -137,12 +137,15 @@ e2e-local: build  ## OpenCode, Hermes, Pi on local Ollama models: make e2e-local
 review:           ## independent review of uncommitted changes: make review WHO=sol
 	scripts/review.sh $${WHO:-sol}
 
-release:          ## static binaries a2p2_<os>_<arch> (.exe on Windows) and SHA256SUMS in dist/ (VERSION=v1.2.3 to name it)
-	@rm -rf dist && mkdir dist && for t in darwin/arm64 darwin/amd64 linux/arm64 linux/amd64 windows/arm64 windows/amd64; do \
-	  os=$${t%/*}; arch=$${t#*/}; ext=""; [ "$$os" = windows ] && ext=.exe; \
-	  CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch $(GO) build -trimpath -ldflags '$(LDFLAGS)' \
-	    -o dist/a2p2_$${os}_$$arch$$ext ./cmd/a2p2 || exit 1; done; \
-	cd dist && if command -v sha256sum >/dev/null; then sha256sum a2p2_*; else shasum -a 256 a2p2_*; fi > SHA256SUMS
+release:          ## checked binaries a2p2_<os>_<arch> (.exe on Windows) and SHA256SUMS in dist/ (VERSION=v1.2.3 to name it)
+	@set -e; rm -rf dist; mkdir dist; set --; for t in darwin/arm64 darwin/amd64 linux/arm64 linux/amd64 windows/arm64 windows/amd64; do \
+	  os=$${t%/*}; arch=$${t#*/}; ext=""; if [ "$$os" = windows ]; then ext=.exe; fi; \
+	  out=dist/a2p2_$${os}_$$arch$$ext; \
+	  CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o "$$out" ./cmd/a2p2; \
+	  set -- "$$@" "$$t" "$$out"; \
+	done; \
+	$(GO) run ./scripts/checkbuild "$$@"; \
+	cd dist; if command -v sha256sum >/dev/null; then sha256sum a2p2_*; else shasum -a 256 a2p2_*; fi > SHA256SUMS
 
 # The same tests on Linux, in a container, without leaving this machine:
 # the hosted CI is kept small on purpose (docs/RELEASING.md). The module and

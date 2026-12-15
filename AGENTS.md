@@ -26,7 +26,7 @@ fault matrix through. For delivery changes, also read the
 ## Commands
 
 ```bash
-make build                      # bin/a2p2 (static, no cgo)
+make build                      # bin/a2p2 (CGO disabled)
 make check                      # gofmt, go vet, make trace, the race tests and more, at the same time; CI runs it with make lint
 make quick                      # the same tests without the race detector, for a look while changing code
 make test SHARDS=4              # just the race tests; slow packages run as shards of one test binary

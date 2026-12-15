@@ -61,6 +61,15 @@ hand. It runs `make check` and `make lint`. Nothing runs on a push to
 `main`, and no job runs on macOS. `make check` runs there with
 `SHARDS=2` for the runner's two cores.
 
+`make release` inspects each binary before writing `SHA256SUMS`.
+[`checkbuild`](../scripts/checkbuild/main.go) compares the Go package,
+OS, architecture, CGO and path settings with the intended build and
+checks the target CPU in the executable header. Linux binaries must be
+static. The macOS and Windows builds import system libraries. Review any
+change to the Mach-O library list or the named PE imports when upgrading
+Go. These checks inspect build output and cannot enumerate libraries
+loaded later at runtime.
+
 The [release workflow](../.github/workflows/release.yml) runs when a
 tag starting with `v` is pushed. A build job on Linux, with a read-only
 token and without a module or build cache, runs `go vet ./...`, checks
@@ -149,7 +158,7 @@ single change.
 
 ## What a release contains
 
-Static binaries `a2p2_<os>_<arch>` for linux and darwin on amd64 and
+Binaries `a2p2_<os>_<arch>` for Linux and macOS (darwin) on amd64 and
 arm64, and `a2p2_windows_<arch>.exe` for windows on amd64 and arm64 (from
 0.2.0), built by GitHub Actions from the tag with no build cache, CGO off
 and `-trimpath`, and `SHA256SUMS`. From the release after 0.5.0 it also

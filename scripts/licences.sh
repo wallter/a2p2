@@ -94,7 +94,7 @@ generate() {
 # Third-party notices
 
 a2p2 is licensed under the Apache License 2.0 (see LICENSE and NOTICE). The
-release binaries are statically linked and contain the Go standard library
+release binaries contain the Go standard library
 (BSD-3-Clause, Copyright The Go Authors, https://go.dev/LICENSE) and the
 modules below. Their licence texts follow, as the licences require for
 redistribution in binary form.

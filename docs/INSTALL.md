@@ -77,10 +77,14 @@ Linux, `getfacl DIR`.
 
 ## From a release binary
 
-Releases start at v0.1.0. Each
-[release](https://github.com/wallter/a2p2/releases) has static binaries
-named `a2p2_<os>_<arch>` for `darwin_arm64`, `darwin_amd64`, `linux_arm64`
-and `linux_amd64`, and a `SHA256SUMS` file. Download your binary and
+Each [release](https://github.com/wallter/a2p2/releases) has one executable
+per platform and a `SHA256SUMS` file. Choose `a2p2_linux_<arch>`,
+`a2p2_darwin_<arch>` for macOS, or `a2p2_windows_<arch>.exe` for
+[Windows](#on-windows). Use `arm64` for Apple silicon or other 64-bit Arm
+machines and `amd64` for 64-bit Intel or AMD machines. Linux builds are
+static. macOS and Windows builds use libraries included with the OS.
+
+Download your binary and
 `SHA256SUMS` from the same release. On an Apple silicon Mac, this checks
 the binary and moves it into place only if it prints
 `a2p2_darwin_arm64: OK` (on Linux, use `sha256sum -c`):
