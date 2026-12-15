@@ -305,6 +305,7 @@ Rows marked "model" include tests of the rules in `internal/members` or
 | Connection and feature checks (D91) | Brief status matches full status even with the store closed. Recheck capabilities after an outage. Measure socket replies with 32 registered agents. | `TestBriefStatusMatchesFullWithoutReadingStore`, `TestFeatureIsCheckedAgainAfterAnOutage`, `BenchmarkStatusProbe` |
 | A report prepared against the oldest mark while the shared id cap is reached; a long wait whose Connect needs its daemon-start fallback; an empty wait with broken stdout; a filtered peek whose first probe stalls | The cap holds at once and the mark it was prepared against is kept, so the re-armed wait is quiet; Connect gets the whole deadline; exit 1; exit 2 by the cap | `TestAPreparedReportNeverEvictsTheMarkItWasPreparedAgainstAndTheCapHoldsAtOnce`, `TestAWaitGivesConnectTheWholeDeadlineNotTheRegistrationTimeout`, `TestAnEmptyWaitWithBrokenStdoutExitsOneNotThree`, `TestAFilteredPeekWaitWithAStalledFirstProbeEndsAtTheRetryCapWithExitTwo` |
 | `a2p2 wait` meets a daemon without `wait_mark`, or without `inbox_wait` | Refused with "the daemon is older: restart it" before any wait | `TestWaitIsRefusedByAnOlderDaemon` |
+| A large report replaces a committed mark while pending and committed sets share a full cache | The daemon protects the original mark and evicts the oldest eligible sets across both groups in age order | `TestBulkEvictionPreservesBaseAndOrdersPendingWithCommitted` |
 | 1,400 watchers share one unread broadcast, then commit immediately or in a batch. Reports are replaced, retried and evicted | Every watcher can commit once without a repeat. The tracked ID count matches the retained sets and stays within budget | `TestBroadcastReportsSurvive1400Watchers`, `TestWaitMarkIDCountTracksReplacementStaleCommitsAndEviction` |
 | Two waits for one label race; a request is refused (`too_large`); equivalent filters in another order; many different filters | The check and advance of the reported set are one locked step; a refusal advances nothing and a marked wait writes no receipt; the same filter set shares a mark; at most 2,048 committed marks are kept | `TestAMarkedWaitTakesNoBudgetAndWritesNoReceipt`, `TestWaitMarkOfEquivalentFiltersIsShared`, `TestTheTotalOfRetainedIdsIsBoundedAndTheOldestSetsGoFirst` |
 | More unread mail than one page; the daemon restarts as a new process over the same store; the feature probe stalls | The exact newest id and total are reported; the first wait after a restart reports the still-unread mail once and the next does not; the probe ends with the wait | `TestMarkedWaitNamesTheNewestAndCountsAllWithNoEntries`, `TestWaitNamesTheExactNewestAndTotalOverMoreThanOnePage`, `TestAfterADaemonRestartTheFirstWaitReportsStillUnreadMailOnceAndTheNextSuppressesIt`, `TestTheFeatureProbeEndsWithTheWait` |
@@ -1342,6 +1343,11 @@ containers through kills, pauses and network splits (see
   to measure report tracking after the inbox scan. The quiet case checks
   1,024 messages. The changed cases edit the first of 1,024 or 16,384
   messages and include preparing the next mark.
+  Run `go test ./internal/node -run '^$' -bench '^BenchmarkWaitMark(Fanout|Pressure)$' -benchmem`
+  to measure the cache in isolation. Fanout measures a single report at
+  14, 100 and 1,400 watchers. Pressure times eviction from a full cache
+  when a new report displaces 1, 2, 16 or 1,400 small sets. Both exclude
+  inbox reads, transport and adapter time.
   Run `go test ./internal/node -run '^$' -bench '^Benchmark(LongThread|BranchPage)$' -benchmem`
   to compare first, middle and final page costs and default recipient
   selection on a 512-message thread. The branch benchmark reads a middle

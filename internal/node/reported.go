@@ -19,10 +19,12 @@ package node
 // per key), MaxReportedTotal (ids kept in all), MaxPendingMarks (looks awaiting their commit).
 
 import (
+	"cmp"
 	"crypto/rand"
 	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
+	"iter"
 	"slices"
 	"strings"
 	"sync"
@@ -302,43 +304,79 @@ func (r *reportedMarks) trim(keep string) {
 	for len(r.pending) > MaxPendingMarks {
 		r.dropOldest(false, true, "")
 	}
-	for r.ids > MaxReportedTotal && len(r.m)+len(r.pending) > 1 {
-		if !r.dropOldest(true, true, keep) {
-			break
+	// A few scans cost less than allocating and sorting the whole
+	// cache (BenchmarkWaitMarkPressure). Bound the scans so a large
+	// report cannot cause a full scan for every small set it displaces.
+	for range 4 {
+		if !r.overBudget() {
+			return
+		}
+		r.dropOldest(true, true, keep)
+	}
+	if r.overBudget() {
+		batch := make([]markVictim, 0, len(r.m)+len(r.pending))
+		for v := range r.eligible(true, true, keep) {
+			batch = append(batch, v)
+		}
+		slices.SortFunc(batch, func(a, b markVictim) int { return cmp.Compare(a.at, b.at) })
+		for _, v := range batch {
+			if !r.overBudget() {
+				break
+			}
+			r.drop(v)
 		}
 	}
 }
 
-// dropOldest removes the oldest eligible set and reports whether it found one.
-func (r *reportedMarks) dropOldest(committed, pending bool, keep string) bool {
-	var ok string
-	var oat uint64
-	isPending := false
-	if committed {
-		for k, v := range r.m {
-			if k != keep && (ok == "" || v.at < oat) {
-				ok, oat = k, v.at
+func (r *reportedMarks) overBudget() bool {
+	return r.ids > MaxReportedTotal && len(r.m)+len(r.pending) > 1
+}
+
+type markVictim struct {
+	key     string // token for pending reports
+	at      uint64
+	pending bool
+}
+
+func (r *reportedMarks) eligible(committed, pending bool, keep string) iter.Seq[markVictim] {
+	return func(yield func(markVictim) bool) {
+		if committed {
+			for k, v := range r.m {
+				if k != keep && !yield(markVictim{key: k, at: v.at}) {
+					return
+				}
+			}
+		}
+		if pending {
+			for t, p := range r.pending {
+				if !yield(markVictim{key: t, at: p.at, pending: true}) {
+					return
+				}
 			}
 		}
 	}
-	if pending {
-		for t, p := range r.pending {
-			if ok == "" || p.at < oat {
-				ok, oat, isPending = t, p.at, true
-			}
+}
+
+func (r *reportedMarks) dropOldest(committed, pending bool, keep string) {
+	var oldest markVictim
+	for v := range r.eligible(committed, pending, keep) {
+		if oldest.key == "" || v.at < oldest.at {
+			oldest = v
 		}
 	}
-	if ok == "" {
-		return false
+	if oldest.key != "" {
+		r.drop(oldest)
 	}
-	if isPending {
-		r.ids -= len(r.pending[ok].set.order)
-		delete(r.pending, ok)
+}
+
+func (r *reportedMarks) drop(v markVictim) {
+	if v.pending {
+		r.ids -= len(r.pending[v.key].set.order)
+		delete(r.pending, v.key)
 	} else {
-		r.ids -= len(r.m[ok].order)
-		delete(r.m, ok)
+		r.ids -= len(r.m[v.key].order)
+		delete(r.m, v.key)
 	}
-	return true
 }
 
 // waitPreview cuts the newest message to its first line.
