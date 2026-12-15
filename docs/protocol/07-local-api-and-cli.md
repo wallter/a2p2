@@ -213,8 +213,9 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
   remaining time, or a failed commit after adapter acceptance.
   `inbox --peek --wait` reconnects the same way, for up to two minutes away.
   After printing or adapter acceptance, the CLI sends the answer's
-  `mark` to `inbox_mark_commit`. A lost connection can retry the same
-  token once within two seconds. Failure leaves printed output successful.
+  `mark` to `inbox_mark_commit`. The first attempt has one second.
+  On a connection loss or timeout, the CLI retries the same token once
+  within the original two-second deadline. Failure leaves printed output successful.
   With `--notify-to`, an unconfirmed token ends the wait with exit 2
   immediately. This stops automatic redelivery after acceptance.
 - `--watch` requires `--notify-to`. It repeats the same wait with a fresh

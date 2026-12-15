@@ -331,6 +331,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- A stalled daemon could stop a notification watcher even after it
+  recorded a successful delivery. The CLI now reserves time to retry
+  the same report once without sending another prompt.
+
 - The Windows installer now refuses a folder named `a2p2.exe` at the
   target path. Previously it could report success and leave a staging
   file inside that folder.

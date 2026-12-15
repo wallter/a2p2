@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -82,17 +83,20 @@ func TestWakeAdapterDeadline(t *testing.T) {
 }
 
 // A successful adapter has already queued the prompt. Retry the same
-// commit on a broken connection, never the adapter. If both attempts
+// commit on a dropped or stalled connection, never the adapter. If both attempts
 // fail the watcher must stop instead of immediately waking again.
 func TestWaitStopsWatcherWhenAcceptedWakeCannotBeRecorded(t *testing.T) {
 	for _, tc := range []struct {
-		name        string
-		drops, exit int
-		lostReply   bool
+		name             string
+		drops, exit      int
+		lostReply, stall bool
 	}{
-		{"one lost commit", 1, 0, false},
-		{"one lost reply", 1, 0, true},
-		{"both commits lost", 2, 2, false},
+		{"one lost commit", 1, 0, false, false},
+		{"one lost reply", 1, 0, true, false},
+		{"both commits lost", 2, 2, false, false},
+		{"stalled commit", 1, 0, false, true},
+		{"stalled reply", 1, 0, true, true},
+		{"both commits stalled", 2, 2, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var commits atomic.Int32
@@ -102,6 +106,18 @@ func TestWaitStopsWatcherWhenAcceptedWakeCannotBeRecorded(t *testing.T) {
 						if tc.lostReply {
 							h.ServeHTTP(httptest.NewRecorder(), r)
 						}
+						if tc.stall {
+							// A fully read request lets net/http notice the client's
+							// disconnect even while the handler holds the reply.
+							if !tc.lostReply {
+								_, _ = io.Copy(io.Discard, r.Body)
+							}
+							select {
+							case <-r.Context().Done():
+							case <-time.After(4 * time.Second):
+								// Bound the test handler even if the transport misses cancellation.
+							}
+						}
 						panic(http.ErrAbortHandler)
 					}
 					h.ServeHTTP(w, r)
@@ -110,7 +126,11 @@ func TestWaitStopsWatcherWhenAcceptedWakeCannotBeRecorded(t *testing.T) {
 			registerBob(t, d)
 			d.mailBob(t, "alice", "private body")
 			path := wakeAdapter(t, `echo queued >> "$0.log"`)
+			start := time.Now()
 			out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--notify-to", path, "--wait", "5")
+			if elapsed := time.Since(start); tc.stall && tc.drops == 2 && elapsed > markCommitFor+time.Second {
+				t.Fatalf("stalled attempts exceeded shared deadline: %v", elapsed)
+			}
 			if exitCode(err) != tc.exit || out != "" || commits.Load() != 2 {
 				t.Fatalf("exit %d want %d, output %q, commits %d: %v", exitCode(err), tc.exit, out, commits.Load(), err)
 			}

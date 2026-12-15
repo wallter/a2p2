@@ -391,7 +391,8 @@ Older daemons omit the batch ID, so repeats remain possible.
 
 If the CLI says the wake was accepted but the daemon did not confirm
 the report, the prompt may already be in the session. The CLI retries
-a lost connection once within two seconds using the same report token.
+a lost or stalled connection once within two seconds using the same
+report token. The retry never invokes the adapter again.
 If the daemon has forgotten the token, for example after a restart,
 the CLI skips the retry. Either a forgotten token or a failed retry
 stops the watcher with exit 2. Two watchers using the same mailbox,

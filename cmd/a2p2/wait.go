@@ -311,7 +311,7 @@ func commitMark(cl *localapi.Client, me, mark string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), markCommitFor)
 	defer cancel()
 	req := localapi.MarkCommitReq{Agent: me, Mark: mark}
-	commit := func() error {
+	commit := func(ctx context.Context) error {
 		var resp localapi.MarkCommitResp
 		if err := cl.Call(ctx, "inbox_mark_commit", req, &resp); err != nil {
 			return err
@@ -321,7 +321,11 @@ func commitMark(cl *localapi.Client, me, mark string) error {
 		}
 		return nil
 	}
-	err := commit()
+	// A daemon may read the request and never reply. Reserve time for
+	// a second attempt without extending the overall handoff deadline.
+	first, stop := context.WithTimeout(ctx, markCommitFor/2)
+	err := commit(first)
+	stop()
 	if err == nil || localapi.RefusalOf(err).Code != node.ErrorUnavailable {
 		return err
 	}
@@ -329,7 +333,7 @@ func commitMark(cl *localapi.Client, me, mark string) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-time.After(100 * time.Millisecond):
-		return commit()
+		return commit(ctx)
 	}
 }
 
