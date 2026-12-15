@@ -53,6 +53,9 @@ attempts=0
 while :; do
   if run a2p2 wait --as "$label" --notify-to "$adapter" "$@" >/dev/null; then
     attempts=0
+    # Wake immediately, then let the harness drain a burst. The next
+    # wait reports only the messages that still need attention.
+    run sleep 2
     continue
   else
     rc=$?

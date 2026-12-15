@@ -242,6 +242,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **Fewer watcher prompts.** [watch.sh](recipes/watch.sh) sends the first
+  prompt immediately, then gives agents two seconds to read follow-ups
+  before checking for more unread mail.
+
 - **Duplicate MCP sends.** If the daemon saves a message but loses the
   response, an automatic retry now recovers the original ID. A lost file
   response or an unresolved text send returns `send_uncertain`. Check the

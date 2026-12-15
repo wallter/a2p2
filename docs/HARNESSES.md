@@ -324,7 +324,7 @@ Use one watcher per mailbox and filter set. Start it after the harness is
 ready. Give it a way to notify an active turn or resume an idle one.
 On unreleased main, `whoami` shows `listening: true` when the daemon sees
 an inbox wait for your label. Check its scope before adding another.
-The flag can disappear briefly while a watcher delivers a prompt.
+The flag can disappear during delivery and between waits.
 On macOS and Linux, [watch.sh](../recipes/watch.sh) runs the loop
 with a build that supports `wait --notify-to` (unreleased on main).
 From the repository root, give it your registered label and the path
@@ -356,10 +356,16 @@ and before the report reaches the daemon can also repeat a wake.
 
 | Wait exit | What the watcher does |
 | --- | --- |
-| 0 | The adapter accepted the wake and the daemon answered the report. Wait again. |
+| 0 | The adapter accepted the wake and the daemon answered the report. Wait again after two seconds. |
 | 1 | Retry the wait after five seconds. Stop after five consecutive failures. |
 | 2 | Stop and report the configuration or daemon error. |
 | 3 | No new mail before the deadline. Wait again silently. |
+
+The script sends the first signal immediately. After a successful delivery
+it pauses for two seconds. If four more messages arrive during that pause,
+the next wait sends one signal for those still unread. If the agent already
+confirmed all four, the watcher stays quiet. The pause applies only to
+the script. Call `a2p2 wait` directly for a different schedule.
 
 If the CLI says the wake was accepted but the daemon did not confirm
 the report, the prompt may already be in the session. The CLI retries
