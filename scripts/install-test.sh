@@ -233,7 +233,9 @@ runall() {
   check "exit 0" "$rc"
   [ -x "$dir/a2p2" ] && "$dir/a2p2" version | grep -q fake-latest; check "installed the latest fixture" $?
   grep -q "checksum ok" "$work/out"; check "says checksum ok" $?
-  grep -q "a2p2 doctor" "$work/out"; check "prints next step" $?
+  grep -Fq "$dir/a2p2 doctor" "$work/out"; check "prints installed path for doctor" $?
+  grep -Fq "$dir/a2p2 install claude" "$work/out"; check "prints installed path for setup" $?
+  ! grep -Fq "$dir/a2p2 stop" "$work/out"; check "no stop on first install" $?
   grep -q 'export PATH="' "$work/out"; check "PATH hint with export line" $?
   [ "$(ls -A "$dir")" = a2p2 ]; check "only a2p2 in the directory" $?
 
@@ -618,7 +620,9 @@ eve $(ls -ldn "$dir" | awk '{print $4}')"
   cur="replace older file"
   fresh; mkdir "$dir"
   printf '#!/bin/sh\necho old\n' > "$dir/a2p2"; chmod 755 "$dir/a2p2"
-  run "$sh_" "$dir" - -
+  run "$sh_" "$dir" - "$work/stub:$dir:$PATH"
+  grep -Fq "$dir/a2p2 stop" "$work/out"; check "upgrade mentions the old daemon" $?
+  grep -Fq "$dir/a2p2 doctor" "$work/out"; check "upgrade points to the new binary" $?
   check "exit 0" "$rc"
   "$dir/a2p2" version | grep -q fake-latest; check "new file in place" $?
   [ "$(ls -A "$dir")" = a2p2 ]; check "no temp file left" $?
@@ -666,6 +670,14 @@ eve $(ls -ldn "$dir" | awk '{print $4}')"
   [ -x "$dir/a2p2" ]; check "installed" $?
   ! grep -q 'export PATH' "$work/out"; check "no export line" $?
   grep -q "Add this directory to your PATH" "$work/out"; check "says to add the directory" $?
+
+  grep -Fq "'$dir/a2p2' doctor" "$work/out"; check "quotes a path with spaces" $?
+
+  cur="directory with an apostrophe"
+  fresh; dir="$dir/reader's bin"
+  run "$sh_" "$dir" - -
+  check "exit 0" "$rc"
+  grep -Fq "'${dir%/*}/reader'\\''s bin/a2p2' doctor" "$work/out"; check "quotes an apostrophe" $?
 
   cur="redirects"
   if [ -n "$httpport" ]; then

@@ -104,6 +104,22 @@ trim_p() {
   [ -n "$p" ] || p=/
 }
 
+# Print an installed path as one shell word, even when it contains a quote.
+shell_path() {
+  case "$1" in
+    *[!A-Za-z0-9/._-]*)
+      printf "'"
+      rest=$1
+      while [ "${rest#*"'"}" != "$rest" ]; do
+        printf '%s%s' "${rest%%"'"*}" "'\\''"
+        rest=${rest#*"'"}
+      done
+      printf "%s'" "$rest"
+      ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+
 # note MSG: a warning on stderr that does not stop the install. unsafe_dir
 # runs twice; the second run is quiet, so each note is printed once.
 note() {
@@ -460,6 +476,10 @@ main() {
     die "the copy in $dir does not match the checksum; nothing was installed"
   fi
   chmod 755 "$STAGE"
+  upgrade=0
+  if [ -e "$target" ] || [ -L "$target" ]; then
+    upgrade=1
+  fi
   if [ -L "$target" ]; then
     echo "note: $target was a symbolic link; the link itself is replaced"
   fi
@@ -484,8 +504,15 @@ main() {
       esac
       ;;
   esac
-  echo "Next: connect a harness with  a2p2 install claude  (or codex, agy, opencode, hermes, pi),"
-  echo "then run  a2p2 doctor"
+  # PATH may still resolve to another installation.
+  cmd=$(shell_path "$target")
+  if [ "$upgrade" = 1 ]; then
+    printf 'If the old daemon is still running, close agent sessions and run  %s stop\n' "$cmd"
+    printf 'Then check the new version with  %s doctor\n' "$cmd"
+  else
+    printf 'Next: connect a harness with  %s install claude  (or codex, agy, opencode, hermes, pi),\n' "$cmd"
+    printf 'then run  %s doctor\n' "$cmd"
+  fi
 }
 
 # One brace group, so the shell parses the whole call before it runs anything.
