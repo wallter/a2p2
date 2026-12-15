@@ -93,6 +93,12 @@ func (e *surfEnv) inbox(agent string) []Entry {
 func (e *surfEnv) read(agent string) []Entry {
 	e.t.Helper()
 	es := e.inbox(agent)
+	e.confirmPage(agent, es)
+	return es
+}
+
+func (e *surfEnv) confirmPage(agent string, es []Entry) {
+	e.t.Helper()
 	var reads []store.Read
 	for _, x := range es {
 		reads = append(reads, store.Read{Key: x.Key, Version: x.Version})
@@ -101,12 +107,14 @@ func (e *surfEnv) read(agent string) []Entry {
 	if err != nil {
 		e.t.Fatal(err)
 	}
+	if len(res) != len(reads) {
+		e.t.Fatalf("got %d confirmation results, want %d", len(res), len(reads))
+	}
 	for _, r := range res {
 		if !r.Confirmed {
 			e.t.Fatalf("seen %s refused: %s", r.Key, r.Reason)
 		}
 	}
-	return es
 }
 
 func isUser(err error) bool {

@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -92,26 +93,36 @@ func TestAnAmbiguousIDPrefixIsRefusedWithoutNamingTheMessages(t *testing.T) {
 	if _, err := e.s.Trace(ctx, a[:2]); !isUser(err) {
 		t.Fatalf("trace of an ambiguous prefix: %v", err)
 	}
-	full := 0
-	for _, x := range e.inbox(bob) {
-		if x.ID == a || x.ID == b {
-			if !x.IDsFull {
-				t.Fatalf("an entry whose short id another message shares: %+v", x)
+	// A collision can take more than one inbox page. Read one preview's
+	// worth at a time so both IDs must also appear in the preview checks.
+	var listed []string
+	for {
+		u, err := e.s.Unread(ctx, bob, "", true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		page, err := e.s.Inbox(ctx, bob, "", InboxOpts{Limit: maxFirstLines})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(page.Entries) == 0 || len(page.Entries) != len(u.First) {
+			t.Fatalf("page has %d entries, preview has %d", len(page.Entries), len(u.First))
+		}
+		for i, x := range page.Entries {
+			if x.ID == a || x.ID == b {
+				if !x.IDsFull || u.First[i].ID != x.ID || !u.First[i].IDsFull {
+					t.Fatalf("ambiguous ID in inbox or preview: %+v %+v", x, u.First[i])
+				}
+				listed = append(listed, x.ID)
 			}
-			full++
 		}
-	}
-	if full != 2 {
-		t.Fatalf("inbox showed %d of the two", full)
-	}
-	u, err := e.s.Unread(ctx, bob, "", true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range u.First {
-		if (f.ID == a || f.ID == b) && !f.IDsFull {
-			t.Fatalf("a first line whose short id another message shares: %+v", f)
+		if page.More == 0 {
+			break
 		}
+		e.confirmPage(bob, page.Entries)
+	}
+	if !slices.Equal(listed, []string{a, b}) {
+		t.Fatalf("inbox showed %v, want %s and %s", listed, a, b)
 	}
 	// An id not held here (an unheld parent) whose short id a held message
 	// has: its short id would lead to that message, so it is shown in full.
