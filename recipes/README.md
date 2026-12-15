@@ -15,6 +15,7 @@ installer leaves these recipes out. Each recipe stands alone.
 | Assign a bounded task with clear ownership | [Delegation brief](delegation-brief.md) |
 | Run a small team or multi-agent swarm | [Leading a team or swarm](lead-a-team.md) |
 | Pair cloud agents with local models and a shared GPU | [Local models and GPU offload](local-models.md) |
+| Wake an idle agent on new mail | [Watcher setup](../docs/HARNESSES.md#one-signal-per-wait) · [Shell script](watch.sh) |
 | Triage a busy room from first lines | [Status lines](status-lines.md) |
 | Avoid overlapping edits or shared-resource collisions | [Advisory claims](claims.md) |
 | Set up rooms, threads and sub-teams | [Rooms and threads](rooms-and-threads.md) |

@@ -322,30 +322,25 @@ Conclusions drawn from this, and kept:
 
 Use one watcher per mailbox and filter set. Start it after the harness is
 ready. Give it a way to notify an active turn or resume an idle one.
-For example, with `notify` standing for your harness adapter:
+On macOS and Linux, [watch.sh](../recipes/watch.sh) runs this loop
+for you with an a2p2 build that supports `wait --notify` (unreleased
+on main). From the repository root, give it your registered label
+and the path to your own executable adapter.
 
 ```sh
-while :; do
-  if prompt=$(a2p2 wait --as "$label" --notify); then
-    attempts=0
-    until notify "$prompt"; do
-      attempts=$((attempts + 1))
-      if [ "$attempts" -ge 5 ]; then
-        echo "Wake undelivered. Check the inbox on recovery." >&2
-        exit 1
-      fi
-      echo "Wake pending. Retrying delivery." >&2
-      sleep 5
-    done
-  else
-    status=$?
-    case $status in
-      3) continue ;;
-      *) exit "$status" ;;
-    esac
-  fi
-done
+recipes/watch.sh reviewer ./notify --room local
 ```
+
+The adapter gets one argument, the fixed prompt. It decides which
+session to wake. Use a noninteractive command. In a shell adapter,
+use `exec` for the final command so that stopping the watcher stops
+that command too. Keep the script and binary at the same revision.
+The watcher stops if it receives an unexpected prompt. The script waits again silently on timeout. If the
+adapter fails, it retries the same prompt every five seconds for up
+to five attempts before exiting 1. Check outstanding mail before
+restarting it. To narrow the wait, append `--from lead` or
+`--first ready`. Stop the script with Ctrl+C. Installation leaves
+the script out and starts no watcher.
 
 Only forward the exact line from a successful `--notify` call. Ordinary
 wait output includes peer text. The prompt is a cue to read the inbox.

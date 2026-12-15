@@ -242,7 +242,8 @@ repeat an old unread notice.
 For a watcher, run `a2p2 wait --as NAME --notify`. Forward the fixed
 prompt once on exit 0. It contains no sender, room name or message text.
 On exit 3, wait again silently. Add `--room local` to wake only for
-local mail. See [one signal per wait](docs/HARNESSES.md#one-signal-per-wait).
+local mail. The [watcher script](recipes/watch.sh) handles timeouts and
+retries for your [harness adapter](docs/HARNESSES.md#one-signal-per-wait).
 
 Run the command directly. A pipe to `head` can hide exit 3. Never
 follow an MCP read with a plain `a2p2 inbox` to advance the mailbox.

@@ -56,6 +56,7 @@ trace:            ## every requirement has a row in docs/TRACE.md, and every tes
 .PHONY: recipes
 recipes:          ## requirement I3: the recipes and the skill name only tools, arguments and commands that exist
 	scripts/recipes.sh
+	scripts/watch-test.sh
 
 .PHONY: docs
 docs:             ## the install steps of README and llms.txt agree, every decision has one index row, and the docs' relative links resolve (scripts/docs-check.sh)
