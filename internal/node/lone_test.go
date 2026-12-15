@@ -88,14 +88,11 @@ func describe(ss []sent) string {
 // waiting pull a's write ends (answered with digests), the continuation
 // that brings the page, the closing opening answered same, and the next
 // waiting pull; 3 of them sent after the write. Offered by b to a, it
-// costs 3 requests after the write: the offer (b's waiting pull is
-// abandoned for it), the closing opening, and the next waiting pull.
-// Between two listening machines the writer offers it, as b does, and
-// the reader's waiting pull the write ends is followed by one or two
-// requests (the second when the reader, woken by storing the offer,
-// offers the message back to its writer, from an observation older than
-// the offer) and the next
-// waiting pull: 6 or 7 requests, 5 or 6 of them sent after the write. A
+// costs 2 requests after the write: the offer closes on an exact
+// match (D147), then the next waiting pull. Between two listening
+// machines the writer does the same. The reader sends one or two
+// requests before its next waiting pull. With an older observation it
+// can offer the record back. In total, 4 or 5 follow the write. A
 // change that cuts these counts updates them here; one that raises
 // them, or puts a wait on the path, fails.
 //
@@ -134,10 +131,9 @@ func TestALoneMessageCostsAFixedNumberOfRequestsAndNoTokenWait(t *testing.T) {
 				if took != loneLeg {
 					t.Fatalf("message %d held at b %v after it was sent, want %v (the offer's first leg)", i+1, took, loneLeg)
 				}
-				if len(ab) != 3 || ab[0].offer != 1 || ab[1].wait != 0 || ab[1].offer != 0 || ab[2].wait == 0 ||
-					len(ba) < 2 || len(ba) > 3 || ba[len(ba)-1].wait == 0 {
-					t.Fatalf("message %d: a to b%s, b to a%s; want an offer, a closing opening and a waiting pull, "+
-						"and at most two requests and a waiting pull", i+1, describe(ab), describe(ba))
+				if !offerThenWait(ab) || len(ba) < 2 || len(ba) > 3 || ba[len(ba)-1].wait == 0 {
+					t.Fatalf("message %d: a to b%s, b to a%s; want an offer and a waiting pull, "+
+						"and one or two requests followed by a waiting pull", i+1, describe(ab), describe(ba))
 				}
 			}
 		})
@@ -153,11 +149,16 @@ func TestALoneMessageCostsAFixedNumberOfRequestsAndNoTokenWait(t *testing.T) {
 				if took != loneLeg {
 					t.Fatalf("message %d held at a %v after it was sent, want %v (one leg)", i+1, took, loneLeg)
 				}
-				if len(ab) != 0 || len(ba) != 3 || ba[0].offer != 1 || ba[1].wait != 0 || ba[1].offer != 0 || ba[2].wait == 0 {
-					t.Fatalf("message %d: a to b %d requests, b to a%s; want none, and an offer, a closing opening and a waiting pull",
+				if len(ab) != 0 || !offerThenWait(ba) {
+					t.Fatalf("message %d: a to b %d requests, b to a%s; want none, and an offer and a waiting pull",
 						i+1, len(ab), describe(ba))
 				}
 			}
 		})
 	})
+}
+
+func offerThenWait(requests []sent) bool {
+	return len(requests) == 2 && requests[0].offer == 1 && requests[0].wait == 0 &&
+		requests[1].offer == 0 && requests[1].wait > 0
 }

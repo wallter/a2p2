@@ -734,7 +734,7 @@ func TestAPeerWhoseDigestsKeepChangingAfterAnOfferDoesNotHoldAnExchangeInALoop(t
 // four rooms with one peer, each room writing every 200 ms, sends that
 // peer at most budgetCeiling requests in the minute, and every room's
 // messages still arrive within 2 s. A lone write between two listening
-// machines costs 5 or 6 requests (TestALoneMessageCosts...), so one room
+// machines costs 4 or 5 requests (TestALoneMessageCosts...), so one room
 // writing every 200 ms alone asks for more than the budget's rate, and
 // four for several times it: the shared bucket is spent in the first
 // seconds and the minute lives on its refill (the count lands at the
