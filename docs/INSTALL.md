@@ -146,6 +146,16 @@ metadata only. It cannot verify database integrity or peer versions.
 Keep `a2p2.db` as a regular file in the home. The check and startup
 refuse a symlink there so the database and its log stay together.
 
+On Linux you can rehearse a compatible upgrade from a source checkout
+before switching binaries. Use trusted builds and a candidate from
+current main. This [offline test](TESTING.md#optional-checks) runs copies
+in temporary homes, keeps an MCP session open across the upgrade and
+prints the SHA-256 of each binary. It leaves your running daemon alone.
+
+```sh
+make offline-test A2P2_TEST_PREVIOUS="$(command -v a2p2)" A2P2_TEST_CANDIDATE=bin/a2p2
+```
+
 On unreleased main, use `a2p2 version --daemon` before an upgrade to
 compare the CLI with the running daemon. It leaves a stopped daemon
 alone. Add `--json` for scripts. A successful check returns both version

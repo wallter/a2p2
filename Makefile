@@ -67,7 +67,7 @@ demo-test:        ## two loopback exchanges, optionally with A2P2_TEST_PREVIOUS=
 	scripts/demo-test.sh
 
 .PHONY: offline-test
-offline-test:     ## trace a local CLI, daemon and MCP session on Linux (Python 3, strace and GNU timeout)
+offline-test:     ## trace a Linux session from source or A2P2_TEST_CANDIDATE=PATH (Python 3, strace and GNU timeout)
 	GO=$(GO) python3 -I scripts/offline-test.py
 
 .PHONY: install-test

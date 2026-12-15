@@ -196,19 +196,30 @@ def session():
 
 def check(work):
     binary = work / "a2p2"
-    subprocess.run([os.environ.get("GO") or "go", "build", "-trimpath",
-                    "-o", binary, "./cmd/a2p2"], check=True,
-                   env=dict(os.environ, CGO_ENABLED="0"))
-    binaries = [binary]
+
+    def stage(name, target):
+        source = os.environ.get("A2P2_TEST_" + name.upper())
+        if source is None:
+            return False
+        if not Path(source).is_file():
+            raise RuntimeError(f"{name} binary is not a regular file: {source}")
+        copyfile(source, target)
+        target.chmod(0o700)
+        return True
+
+    if not stage("candidate", binary):
+        subprocess.run([os.environ.get("GO") or "go", "build", "-trimpath",
+                        "-o", binary, "./cmd/a2p2"], check=True,
+                       env=dict(os.environ, CGO_ENABLED="0"))
+    binaries = {"candidate": binary}
     for name in ("previous", "old"):
-        if source := os.environ.get("A2P2_TEST_" + name.upper()):
-            target = work / name
-            copyfile(source, target)
-            target.chmod(0o700)
-            binaries.append(target)
+        target = work / name
+        if stage(name, target):
+            binaries[name] = target
 
     def hashes():
-        return [hashlib.sha256(path.read_bytes()).digest() for path in binaries]
+        return {name: hashlib.sha256(path.read_bytes()).hexdigest()
+                for name, path in binaries.items()}
 
     before = hashes()
     # All descendants, including the automatically started daemon. Observe
@@ -242,6 +253,8 @@ def check(work):
         raise RuntimeError("unexpected IPv4 or IPv6 activity")
     if hashes() != before:
         raise RuntimeError("a2p2 executable changed")
+    for name, digest in before.items():
+        print(f"offline-test: {name} SHA-256 {digest}")
     if (work / "old").is_file():
         print("offline-test: incompatible database refused unchanged, original mail recovered.")
     print("offline-test: newer schema refused unchanged by daemon and CLI.")

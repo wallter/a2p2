@@ -1266,14 +1266,19 @@ containers through kills, pauses and network splits (see
 ## Optional checks
 
 - `make offline-test` checks I6 on Linux with Python 3, GNU timeout and
-  `strace` installed. After building a temporary binary, it traces the CLI,
+  `strace` installed. By default it builds from source. It traces the CLI,
   daemon and MCP server in an empty home. Confirm a page held across a
   daemon restart, then restart during an open CLI wait. The wait must
   reconnect and signal once without consuming the message. The test fails on an IPv4 or IPv6
   connection attempt or send, or a change to the executable's SHA-256.
   It covers that session only. Run it where tracing child processes is allowed.
-  Two optional arguments take paths to trusted local Linux executables.
-  The test copies and runs them in temporary homes.
+  The test prints the SHA-256 of each executable it ran. These optional
+  arguments take paths to trusted local Linux binaries. The test runs
+  copies in temporary homes. You can combine all three.
+  - `make offline-test A2P2_TEST_CANDIDATE=bin/a2p2` tests the specified
+    build without invoking Go. Use a candidate from current main that
+    supports the schema checks and combined paging. Compare its printed
+    digest with the file you plan to install.
   - `make offline-test A2P2_TEST_PREVIOUS=/path/to/previous` starts the
     original daemon and MCP server with a compatible build, then switches
     the daemon to the candidate. The original MCP server confirms its
@@ -1281,7 +1286,7 @@ containers through kills, pauses and network splits (see
   - `make offline-test A2P2_TEST_OLD=/path/to/v0.7.0` also creates a separate
     home with an unsupported schema. It checks that the candidate explains
     the refusal, preserves the database, log and identity, and leaves mail
-    readable by the original binary. Both arguments can be used together.
+    readable by the original binary.
 - `A2P2_MODEL_DEEP=1 go test ./internal/members ./internal/model/delivery ./internal/node`
   uses larger search bounds and includes measurements. The last recorded
   deep membership run took 33 minutes.
