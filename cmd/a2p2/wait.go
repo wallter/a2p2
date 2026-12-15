@@ -25,8 +25,8 @@ const (
 )
 
 // waitCmd is `a2p2 wait`: it ends with exit 0 when the label has unread
-// messages passing the filters that are newer than the newest an earlier
-// wait reported, with exit 3 when the time runs out. It reconnects to a
+// messages passing the filters whose versions it has not reported,
+// with exit 3 when the time runs out. It reconnects to a
 // daemon that stops meanwhile and marks nothing seen.
 func waitCmd(c *cmd, args []string) error {
 	notify := c.fs.Bool("notify", false, "print only a fixed inbox prompt on new mail, silent on timeout")

@@ -194,6 +194,13 @@ to a daemon that stops or restarts, for the whole wait, and `inbox --peek
 line, exit 0, or exit 3 when the time ran out. The README's "Waiting for
 messages" is the one statement of the rule.
 
+The daemon counts fresh versions and records the newest one's position.
+It keeps only the bounded suffix of IDs for a pending report. If the set
+would overflow, it also remembers a fingerprint of the visible IDs and
+versions in inbox order. This includes partial scans where a stream is
+still fetching and its previous reports take up space. An unchanged
+scan stays quiet even when a visible ID fell out of the cache.
+
 A watcher can use `wait --notify` with the same report tracking. It
 prints a fixed prompt only for exit 0 and stays silent on timeout.
 The line is the same for every room and filter. It contains no report data. A prompt-submit hook receiving the

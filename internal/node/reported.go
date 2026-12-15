@@ -11,7 +11,7 @@ package node
 // never swallows it. The reported set (key and version) of each wait key is
 // in memory only, so a daemon restart forgets it. No signed timestamp is
 // used, so one member's clock cannot hide another room's mail. The set is
-// bounded and drops its oldest ids first; when the matching mail passes the
+// bounded and drops its oldest ids first; when the proposed set passes the
 // bound, a fingerprint of all of it is committed too, and the wait stays
 // quiet while that set is unchanged. A wait marks nothing seen and keeps no
 // receipt.
@@ -56,9 +56,9 @@ type reportedMarks struct {
 
 // reportedSet is immutable once stored.
 type reportedSet struct {
-	keys  map[reportedKV]struct{}
-	order []reportedKV // oldest first
-	fp    string       // fingerprint of the whole matching set when it passed the bound, else ""
+	keys  map[reportedKV]int // position in order
+	order []reportedKV       // oldest first
+	fp    string             // fingerprint of the whole matching set when the proposed set overflowed
 	at    uint64
 }
 
@@ -88,13 +88,14 @@ func reportedKey(label, room string, f inboxFilter) string {
 	return string(b)
 }
 
-func reportedID(e Entry) reportedKV { return reportedKV{e.Key, e.Version} }
+func reportedID(e *Entry) reportedKV { return reportedKV{e.Key, e.Version} }
 
 // fingerprint is a hash of the ids of es in the order the inbox lists them,
 // which is deterministic, so no second list is built or sorted.
 func fingerprint(es []Entry) string {
 	h := fnv.New128a() // not security: it only notices that the set changed
-	for _, e := range es {
+	for i := range es {
+		e := &es[i]
 		h.Write([]byte(e.Key))
 		h.Write([]byte{0})
 		h.Write([]byte(e.Version))
@@ -111,65 +112,101 @@ func (r *reportedMarks) current(key string) *reportedSet {
 	return r.m[key]
 }
 
-// freshOf is the part of counted (every message the look counts) that key has
-// not reported: nothing while a bound-passing set is unchanged since its
-// fingerprint was committed.
-func (s *Surface) freshOf(key string, counted []Entry) (fresh []Entry, cur *reportedSet) {
-	cur = s.reported.current(key)
-	if cur == nil {
-		return counted, nil
-	}
-	if cur.fp != "" && len(counted) > MaxReportedKeys && fingerprint(counted) == cur.fp {
-		return nil, cur
-	}
-	for i := range counted {
-		if _, ok := cur.keys[reportedID(counted[i])]; !ok {
-			if fresh == nil {
-				fresh = make([]Entry, 0, len(counted)-i)
-			}
-			fresh = append(fresh, counted[i])
-		}
-	}
-	return fresh, cur
+// A wait reports a count and a single preview. Keep only the index of
+// that message, so a quiet wait need not retain the backlog.
+type waitReport struct {
+	prior         *reportedSet
+	count, newest int
+	fp            string
 }
 
-// prepare keeps what a look reporting fresh would add to key's set (cur, may
-// be nil) and returns the token that commits it. complete: the look reached
-// every stream, so what it did not count is no longer unread; else nothing
-// already reported is forgotten. Only the bounded newest suffix is turned
-// into ids, in a slice of its own.
-func (s *Surface) prepare(label, key string, cur *reportedSet, counted, fresh []Entry, complete bool) string {
-	fresh = fresh[max(0, len(fresh)-MaxReportedKeys):]
-	keep := MaxReportedKeys - len(fresh)
-	var kept []reportedKV
-	if cur != nil && keep > 0 {
-		var still map[reportedKV]struct{}
-		if complete {
-			still = make(map[reportedKV]struct{}, len(counted))
-			for _, e := range counted {
-				still[reportedID(e)] = struct{}{}
+func (s *Surface) freshOf(key string, counted []Entry) waitReport {
+	cur := s.reported.current(key)
+	r := waitReport{prior: cur}
+	if cur != nil && cur.fp != "" {
+		r.fp = fingerprint(counted)
+		if cur.fp == r.fp {
+			return r
+		}
+	}
+	if cur == nil {
+		r.count, r.newest = len(counted), len(counted)-1
+		return r
+	}
+	for i := range counted {
+		// A re-armed watcher usually sees the same messages in the
+		// same order. Edits, deliveries and clock skew can shift them.
+		id := reportedID(&counted[i])
+		if i < len(cur.order) && cur.order[i] == id {
+			continue
+		}
+		if _, ok := cur.keys[id]; !ok {
+			r.count++
+			r.newest = i
+		}
+	}
+	return r
+}
+
+// nextSet keeps fresh ids first in priority, then previously reported
+// ids in commit order. Walk backwards to stop at the bound, then restore
+// oldest-first order for the next look. An incomplete scan cannot tell
+// which previously reported messages are no longer unread.
+func (r waitReport) nextSet(counted []Entry, complete bool) *reportedSet {
+	cur := r.prior
+	n := len(counted)
+	if !complete && cur != nil {
+		n = r.count + len(cur.order)
+	}
+	order := make([]reportedKV, 0, min(n, MaxReportedKeys))
+	for i := r.newest; i >= 0 && len(order) < min(r.count, MaxReportedKeys); i-- {
+		id := reportedID(&counted[i])
+		if cur != nil {
+			if _, known := cur.keys[id]; known {
+				continue
 			}
 		}
-		for _, id := range cur.order {
-			if _, ok := still[id]; !complete || ok {
-				kept = append(kept, id)
+		order = append(order, id)
+	}
+	if cur != nil && len(order) < cap(order) {
+		var still []bool
+		// Each message occurs once. Only look up positions if some
+		// previously reported messages disappeared from a complete scan.
+		if complete && len(counted)-r.count < len(cur.order) {
+			still = make([]bool, len(cur.order))
+			for i := range counted {
+				if pos, ok := cur.keys[reportedID(&counted[i])]; ok {
+					still[pos] = true
+				}
 			}
 		}
-		kept = kept[max(0, len(kept)-keep):]
+		for i := len(cur.order) - 1; i >= 0 && len(order) < cap(order); i-- {
+			if still == nil || still[i] {
+				order = append(order, cur.order[i])
+			}
+		}
 	}
-	order := make([]reportedKV, 0, len(kept)+len(fresh))
-	order = append(order, kept...)
-	for _, e := range fresh {
-		order = append(order, reportedID(e))
+	slices.Reverse(order)
+	keys := make(map[reportedKV]int, len(order))
+	for i, id := range order {
+		keys[id] = i
 	}
-	keys := make(map[reportedKV]struct{}, len(order))
-	for _, id := range order {
-		keys[id] = struct{}{}
+	// An interrupted scan can overflow by retaining old ids even if
+	// the visible mail alone fits. Remember that exact view too, or a
+	// re-armed watcher could report a visible id we just evicted.
+	var fp string
+	if n > MaxReportedKeys {
+		fp = r.fp
+		if fp == "" {
+			fp = fingerprint(counted)
+		}
 	}
-	set := &reportedSet{keys: keys, order: order}
-	if len(counted) > MaxReportedKeys {
-		set.fp = fingerprint(counted)
-	}
+	return &reportedSet{keys: keys, order: order, fp: fp}
+}
+
+// prepare keeps the proposed set until the caller commits its token.
+func (s *Surface) prepare(label, key string, counted []Entry, r waitReport, complete bool) string {
+	set := r.nextSet(counted, complete)
 	var raw [8]byte
 	rand.Read(raw[:])
 	token := hex.EncodeToString(raw[:])
@@ -180,8 +217,8 @@ func (s *Surface) prepare(label, key string, cur *reportedSet, counted, fresh []
 	}
 	s.reported.tick++
 	var gen uint64
-	if cur != nil {
-		gen = cur.at
+	if r.prior != nil {
+		gen = r.prior.at
 	}
 	s.reported.pending[token] = pendingMark{label, key, gen, set, s.reported.tick}
 	s.reported.trim(key)
@@ -278,9 +315,8 @@ func (r *reportedMarks) dropOldest(committed, pending bool, keep string) int {
 	return n
 }
 
-// newestOf is the newest of es (oldest first) cut to what a report shows: the first line of its text.
-func newestOf(es []Entry) Entry {
-	n := es[len(es)-1]
+// waitPreview cuts the newest message to its first line.
+func waitPreview(n Entry) Entry {
 	line, _, _ := strings.Cut(strings.TrimSpace(n.Text), "\n")
 	if r := []rune(line); len(r) > NewestLineRunes {
 		line = string(r[:NewestLineRunes])

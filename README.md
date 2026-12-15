@@ -232,7 +232,10 @@ See [harness notes](docs/HARNESSES.md).
 | 3 | Timeout | Wait again |
 | 2 | Usage error, old daemon or prolonged outage | Follow the error message and retry |
 
-The wait marks nothing read and reconnects after daemon restarts.
+A wait tracks message IDs and versions for the same agent, room and
+filters. An edit or a late delivery can wake it even if a newer message
+was already reported. Waiting leaves mail unread and reconnects after
+daemon restarts.
 It counts as `listening` even with filters. Use `--room`, repeatable
 `--from LABEL` or `--first WORD`, and `--json` for scripts. The default
 `--wait` is 43200 seconds (12 hours), up to 604800. The daemon keeps

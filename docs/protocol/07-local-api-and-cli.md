@@ -156,7 +156,7 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
   other failure.
 - `wait --as LABEL [--notify] [--wait S] [--room R] [--from LABEL]... [--first WORD]...`
   (D118) ends with status 0 when LABEL has unread messages passing the
-  filters that are newer than the newest an earlier `wait` reported (the
+  filters whose versions the same wait has yet to report (the
   request's `wait_mark`), printing one line `N unread for LABEL (newest ID
   from AUTHOR: "FIRST 60 CHARACTERS"); read them with ...` or, with `--json`,
   `{"unread":N,"newest":{"id","from","first_line"}}`; with status 3 and one

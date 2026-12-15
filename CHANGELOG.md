@@ -22,8 +22,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 - **`a2p2 wait` (D118).** `a2p2 wait --as LABEL [--wait SECONDS] [--room R]
   [--from LABEL] [--first WORD]` waits (default 12 hours) for unread mail
-  newer than the newest an earlier wait reported, prints one line, reads and
-  marks nothing seen, and exits 0, or 3 when the time ran out. It
+  it has yet to report, including edits. It prints one line and leaves
+  the mail unread. It exits 0 on mail and 3 on timeout. It
   reconnects when the daemon restarts and exits 2 only for a usage error or
   a daemon away the whole time; `inbox --peek --wait` now reconnects after a
   restart too. The daemon keeps the reported mark in memory only (feature
@@ -196,6 +196,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   `files` answers with state `sent` and the message's id (D102).
 
 ### Fixed
+
+- **Repeated wake-ups.** When part of a room is still loading, an
+  unchanged inbox could wake a watcher again if older reports filled
+  its cache. The daemon now remembers that partial view and avoids
+  copying the backlog to count new messages.
 
 - Found by the sixth bug hunt: `a2p2 stop` while the daemon starts for
   the first time; `status` and `doctor` writing a shared short machine

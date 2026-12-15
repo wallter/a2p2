@@ -66,9 +66,11 @@ that when `node` is not on PATH. Only that exact line counts, and a
 non-zero exit is a failure whatever the log says.
 
 `make test` (`scripts/gotest.sh`) runs every test once with
-`-race -count=1 -timeout 30m`, as `go test ./...` did. How the shards
-are sized, run and checked, and what the timings file does, is
-documented in the header of [`scripts/gotest.sh`](../scripts/gotest.sh).
+`-race -count=1 -timeout 30m`. For the full node package, run
+`make test PKGS=./internal/node`. A plain `go test -race ./internal/node`
+can exceed Go's default 10-minute timeout even when individual tests
+finish quickly. The [test runner](../scripts/gotest.sh) splits slow
+packages across processes and checks that every listed test ran once.
 
 Tests of a sharded package must not share anything between processes.
 Checked on 2026-11-24 for the six packages sharded then (`internal/node`,
@@ -241,6 +243,7 @@ Rows marked "model" include tests of the rules in `internal/members` or
 | One message and two marked waits for one label and filter; a message dated 23 hours ahead in one room, a normal one later in another; `after` on a marked wait | Overlapping waits may both report it (a rare repeat), and a late commit never undoes a newer;  the later message is reported; `after` is refused | `TestCommitsOutOfOrderNeitherLoseNorRepeatMail`, `TestAFutureDatedMessageInOneRoomDoesNotHideALaterMessageInAnother`, `TestAMarkedWaitTakesNoBudgetAndWritesNoReceipt` |
 | A one-second wait with a brief outage, then mail; a short `--peek --thread --wait` across a restart; the daemon unreachable at the start; a small budget with a large newest outside the page | The real retry policy reconnects (a final attempt is reserved) and exits 0; the thread wait resumes from its baseline; exit 2; the answer fits or is refused without advancing | `TestAOneSecondWaitSeesABriefOutageAndReportsMailAfterRecovery`, `TestAShortPeekThreadWaitSurvivesARestartFromItsBaseline`, `TestWaitWithTheDaemonUnreachableAtStartExitsTwo`, `TestAMarkedRequestTakesNoLimitBudgetCeilingOrAfterAndAnswersCountAndNewestOnly`, `TestAMarkedWaitTakesNoBudgetAndWritesNoReceipt` |
 | A replaced message is the newest | The line shows the edit and editor marks; `--json` has the full id and those fields | `TestWaitShowsTheEditorOfAReplacedMessage`, `TestWaitJSONCarriesTheFullIDAndTheEditorOfAReplacedMessage` |
+| An incomplete scan retains older reports and evicts a visible ID | Repeating the scan stays quiet. Edits wake the watcher. Across 500 changing views, the count, newest message and retained IDs match a full list. | `TestWaitDoesNotRepeatUnchangedPartialBacklog`, `TestWaitReportMatchesFullList`, `TestWaitAfterNotifyReportsOnlyTheEditedVersion` |
 | More unread messages than a wait keeps, read, then fresh mail; a mark evicted and recreated while another wait holds the old generation | The wait reports all and still fires on the fresh mail (an old id may repeat); the stale wait looks again | `TestABacklogPastTheBoundStaysQuietWithoutConfirmationAndNewMailWakesIt`, `TestAStaleTokenDoesNotOverwriteAKeyEvictedAndRecreated`, `TestACommitAfterManyOthersKeepsItsOwnMark` |
 | A daemon back only after the reserved retry; a disconnect during registration or the thread baseline; `wait` without `--as` | The last window keeps retrying and exits 0; setup is retried to the deadline and the first baseline kept; exit 2 before anything is registered | `TestAOneSecondWaitRecoversAfterTheReservedRetryHasFailed`, `TestADisconnectDuringRegistrationIsRetriedUntilTheDeadline`, `TestAThreadBaselineWhoseAnswerIsLostIsAnExplicitInterruptionAndNotAReplyHiddenByANewBaseline`, `TestARegistrationThatStallsEndsAtTheDeadlineWithExitTwo`, `TestWaitWithoutAsIsAUsageErrorBeforeAnythingIsRegistered` |
 | A stream blocked on missing text while another message is reported; a daemon back with an empty inbox; a home that is a regular file; the marked response | A look that did not reach every stream forgets nothing, so the unchanged message stays suppressed; exit 3, not 2; exit 2 at once; exactly `{unread, newest}`, null when empty; a registration answer cut short is retried | `TestAnIncompleteLookKeepsWhatWasReportedAndACompleteOneForgetsWhatIsNoLongerUnread`, `TestAWaitThatRecoversWithAnEmptyInboxExitsThreeNotTwo`, `TestAWaitWithAnUnusableHomeExitsTwoAtOnceThroughDaemonConnect`, `TestInboxMarkAnswersExactlyUnreadAndNewest`, `TestAnEmptyInboxMarkAnswerCarriesNewestAsNull`, `TestARegistrationAnswerCutShortIsRetriedAndTheMailReported` |
@@ -1221,6 +1224,10 @@ containers through kills, pauses and network splits (see
   missing-text plans. `TestMissingBetweenPagesByDateThenIDWithinTheWindow`
   checks the cursor when dates tie. Missing-text searches skip expired
   history but may visit every live or missing record in the date range.
+  Run `go test ./internal/node -run '^$' -bench '^BenchmarkWait(Rearm|Changed)$' -benchmem`
+  to measure report tracking after the inbox scan. The quiet case checks
+  1,024 messages. The changed cases edit the first of 1,024 or 16,384
+  messages and include preparing the next mark.
   Run `go test ./internal/node -run '^$' -bench '^Benchmark(LongThread|BranchPage)$' -benchmem`
   to compare first, middle and final page costs and default recipient
   selection on a 512-message thread. The branch benchmark reads a middle

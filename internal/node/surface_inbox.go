@@ -242,16 +242,17 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		}
 		v.Entries = f.narrow(v.Entries, skip)
 		counted := v.Entries
-		var cur *reportedSet
+		var report waitReport
 		if mk != "" {
-			v.Entries, cur = s.freshOf(mk, counted) // D118
+			report = s.freshOf(mk, counted) // D118
+			v.Entries = nil
 		}
 		if err == nil && watch != nil {
 			// Other mail ends a thread wait only when it arrived after
 			// the wait began; what was waiting stays counted, not waited on.
 			v.OtherNew = watch.otherArrived(v.Entries)
 		}
-		ends := len(v.Entries) > 0
+		ends := len(v.Entries) > 0 || report.count > 0
 		if watch != nil {
 			ends = v.OtherNew
 		}
@@ -269,14 +270,13 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 				// a2p2 wait (D118): the count, the newest message and the token
 				// that commits them, no entries, no page, no budget. Nothing is
 				// advanced here: the CLI commits after it has printed.
-				if fresh := v.Entries; len(fresh) > 0 {
-					n := []Entry{newestOf(fresh)}
+				if report.count > 0 {
+					n := []Entry{waitPreview(counted[report.newest])}
 					if err = s.markShortShared(ctx, n); err == nil {
-						v.Newest, v.Unread = &n[0], len(fresh)
-						v.Mark = s.prepare(label, mk, cur, counted, fresh, len(v.Waiting) == 0)
+						v.Newest, v.Unread = &n[0], report.count
+						v.Mark = s.prepare(label, mk, counted, report, len(v.Waiting) == 0)
 					}
 				}
-				v.Entries = nil
 				return v, err
 			}
 			if err == nil {
@@ -300,7 +300,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		ok := waitUntil(ctx, x.ch, deadline, func() bool {
 			return watch == nil && len(v.Waiting) == 0 &&
 				before == s.m.st.InboxChanges() && v.expiry.stable(s.m.now()) &&
-				(!checkMark || s.reported.current(mk) == cur)
+				(!checkMark || s.reported.current(mk) == report.prior)
 		})
 		ended := time.Now()
 		s.m.wakes.doneInbox(x)

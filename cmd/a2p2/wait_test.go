@@ -838,3 +838,30 @@ func TestWaitNotifyIsFixedSilentOnTimeoutAndNeverReads(t *testing.T) {
 		t.Fatalf("unread %q %v", out, err)
 	}
 }
+
+// The message that changed may be older than the last preview. Both
+// output formats share the mark for the same agent and filters.
+func TestWaitAfterNotifyReportsOnlyTheEditedVersion(t *testing.T) {
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	id := d.mailBob(t, "alice", "one")
+	d.mailBob(t, "alice", "two")
+	if _, _, err := d.run(t, false, "", "wait", "--as", "bob", "--notify", "--wait", "5"); err != nil {
+		t.Fatal(err)
+	}
+	editor, err := d.s.Register(t.Context(), "test", "alice", "/w/alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = d.s.Send(t.Context(), node.SendInput{Agent: editor.ID, Room: "local", Text: "edited one", Replaces: id}); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--json", "--wait", "5")
+	var got struct {
+		Unread int        `json:"unread"`
+		Newest waitNewest `json:"newest"`
+	}
+	if err != nil || json.Unmarshal([]byte(out), &got) != nil || got.Unread != 1 || got.Newest.ID != id || !got.Newest.Edited || got.Newest.FirstLine != "edited one" {
+		t.Fatalf("wanted just the edit of %s, got %q: %v", id, out, err)
+	}
+}
