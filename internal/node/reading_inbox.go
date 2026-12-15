@@ -198,30 +198,41 @@ func (m *Machine) Showed(ctx context.Context, room, agent string, es []Entry, in
 	return err
 }
 
-// PageInbox reads the person's unread page and all outstanding questions
-// and replies in one walk. Neither view keeps a receipt. The page calls
-// Listed only for entries it drew, before Seen.
-func (s *Surface) PageInbox(ctx context.Context) (InboxView, []Entry, error) {
+// PageInboxView keeps the sidebar totals and selected room's page on
+// the same snapshot. Questions and replies are global and uncapped.
+type PageInboxView struct {
+	Entries, Questions []Entry
+	Counts             map[string]int
+	Waiting            int
+}
+
+// PageInbox reads all rooms once. An empty room selects the local room.
+// Only Listed, called for entries the page drew, keeps a receipt.
+func (s *Surface) PageInbox(ctx context.Context, room string) (PageInboxView, error) {
+	if room == "" {
+		room = s.local
+	}
 	v, err := s.rawInbox(ctx, HumanLabel, "", "", nil)
 	if err != nil {
-		return InboxView{}, nil, err
+		return PageInboxView{}, err
 	}
 	// Resolve ambiguous author and recipient IDs once across all lists,
 	// including mail beyond the page. Only ordinary mail uses the cap.
 	v.Entries, err = s.listed(ctx, v.Entries, nil)
 	if err != nil {
-		return InboxView{}, nil, err
+		return PageInboxView{}, err
 	}
-	ordinary := v.Entries[:0]
-	var questions []Entry
+	page := PageInboxView{Entries: v.Entries[:0], Counts: make(map[string]int), Waiting: len(v.Waiting)}
 	for _, e := range v.Entries {
 		if s.forPerson(e) {
-			questions = append(questions, e)
-		} else if len(ordinary) < MaxInboxLimit {
-			ordinary = append(ordinary, e)
+			page.Questions = append(page.Questions, e)
+			continue
+		}
+		page.Counts[e.Room]++
+		if e.Room == room && len(page.Entries) < MaxInboxLimit {
+			page.Entries = append(page.Entries, e)
 		}
 	}
-	clear(v.Entries[len(ordinary):])
-	v.Entries = ordinary
-	return v, questions, nil
+	clear(v.Entries[len(page.Entries):])
+	return page, nil
 }

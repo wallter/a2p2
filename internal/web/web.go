@@ -211,19 +211,24 @@ func entries(es []node.Entry, err error) (any, error) {
 
 // state is everything the page shows at once. The human's unread entries
 // and the questions waiting for the person are read without marking
-// anything seen, and without keeping a receipt: the page polls this in
-// the background and before each change, and may not draw what it gets
-// (seen keeps the receipts of what it drew).
+// anything seen. Before a change, the page only needs the session run.
 func (sv *server) state(r *http.Request) (any, error) {
+	// run is the presenting session's: the page refuses a state with another.
+	run, _ := sv.ss.runOf(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+	query := r.URL.Query()
+	if query.Get("check") == "1" {
+		return map[string]string{"run": run}, nil
+	}
 	ctx := r.Context()
 	st, err := sv.s.Status(ctx)
 	if err != nil {
 		return nil, err
 	}
-	in, questions, err := sv.s.PageInbox(ctx)
+	in, err := sv.s.PageInbox(ctx, query.Get("room"))
 	if err != nil {
 		return nil, err
 	}
+	questions := in.Questions
 	as, err := sv.s.PageAlerts(ctx, questions)
 	if err != nil {
 		return nil, err
@@ -232,8 +237,6 @@ func (sv *server) state(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	// run is the presenting session's: the page refuses a state with another.
-	run, _ := sv.ss.runOf(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
 	out := map[string]any{"status": localapi.StatusOf(st, sv.s.Addrs(), localapi.Info{}), "run": run}
 	unread := make([]localapi.Entry, 0, len(in.Entries))
 	for _, e := range in.Entries {
@@ -247,7 +250,8 @@ func (sv *server) state(r *http.Request) (any, error) {
 	for _, q := range qs {
 		requests = append(requests, localapi.RequestOf(q))
 	}
-	out["unread"], out["waiting"], out["alerts"], out["requests"] = unread, len(in.Waiting), alerts, requests
+	out["unread"], out["unread_counts"] = unread, in.Counts
+	out["waiting"], out["alerts"], out["requests"] = in.Waiting, alerts, requests
 	// questions holds the messages that ask; replies the answers to the
 	// person (a parent, no choices), listed apart under "For you".
 	// Both are always arrays, never null.
@@ -270,7 +274,7 @@ func (sv *server) state(r *http.Request) (any, error) {
 	out["questions"], out["replies"] = asked, replies
 	// agent_status is what each local agent is doing (D116), a full
 	// replacement each time; an agent's last message only for ?previews=1.
-	out["agent_status"] = sv.s.AgentStatuses(r.URL.Query().Get("previews") == "1")
+	out["agent_status"] = sv.s.AgentStatuses(query.Get("previews") == "1")
 	if out["sent"], err = sv.sentAlone(ctx); err != nil {
 		return nil, err
 	}
@@ -312,6 +316,7 @@ func (sv *server) send(r *http.Request) (any, error) {
 
 func (sv *server) seen(r *http.Request) (any, error) {
 	var in struct {
+		Room    string               `json:"room"`
 		Entries []localapi.SeenEntry `json:"entries"`
 	}
 	if err := decode(r, &in); err != nil {
@@ -324,7 +329,7 @@ func (sv *server) seen(r *http.Request) (any, error) {
 	for _, e := range in.Entries {
 		reads = append(reads, store.Read{Key: e.Key, Version: e.Version})
 	}
-	if err := sv.drawn(r.Context(), reads); err != nil {
+	if err := sv.drawn(r.Context(), in.Room, reads); err != nil {
 		return nil, err
 	}
 	res, err := sv.s.Seen(r.Context(), sv.s.HumanID(), reads)
@@ -339,18 +344,18 @@ func (sv *server) seen(r *http.Request) (any, error) {
 // key and version it drew, that the person's inbox or questions list so
 // now: the only receipts the page leaves, so that Seen, and a handled
 // report after it, rest on text the page drew (state keeps none).
-func (sv *server) drawn(ctx context.Context, reads []store.Read) error {
+func (sv *server) drawn(ctx context.Context, room string, reads []store.Read) error {
 	want := map[string]string{}
 	for _, rd := range reads {
 		want[rd.Key] = rd.Version
 	}
-	in, qs, err := sv.s.PageInbox(ctx)
+	in, err := sv.s.PageInbox(ctx, room)
 	if err != nil {
 		return err
 	}
 	var es []node.Entry
 	kept := map[string]bool{}
-	for _, entries := range [][]node.Entry{in.Entries, qs} {
+	for _, entries := range [][]node.Entry{in.Entries, in.Questions} {
 		for _, e := range entries {
 			if v, ok := want[e.Key]; ok && v == e.Version && e.Kind != node.EntryRequest && !kept[e.Key] {
 				kept[e.Key] = true

@@ -147,17 +147,19 @@ stream and the window. A hidden tab, open navigation drawer or modal
 dialog suspends these receipts. Explicit answers and dismissals use
 their own confirmation path.
 
-The unread count next to the room name uses the same inbox page and
-exclusions as the sidebar. It focuses the first unread row by key and
-version. When a message is outside loaded history, the console displays
+The unread count next to the room name and the sidebar badge both
+show the room’s full ordinary mail count. Selecting the header count
+focuses the first unread row by key and version. When a message is outside loaded history, the console displays
 the inbox version in a dialog. Closing it leaves the message unread.
 Mark read confirms only the displayed version and sends no handled report.
 
-Each state request reads the person’s inbox once. The daemon separates
-questions and replies before limiting ordinary unread mail to 200 entries
-across rooms. Each returned entry appears in one list. Question alerts use the whole
-read even when the page is full.
-The page checks again before confirming what it drew.
+Each dashboard refresh reads the person’s inbox once. The daemon counts
+ordinary mail in every room and returns up to 200 ordinary entries from
+the selected room, oldest first. Questions, replies and question alerts
+still cover all rooms. A room change discards any outstanding refresh
+for the old room. Before a change or download the console checks the
+session run alone. The daemon rechecks the selected page and pending
+lists when confirming receipts.
 
 The page's "Needs you" section lists requests, alerts and, under "Questions", the messages that ask this machine's person:
 addressed to them (or room-wide with choices) and either carrying choices

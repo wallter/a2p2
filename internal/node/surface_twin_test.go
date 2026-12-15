@@ -111,14 +111,14 @@ func TestAnAuthorSharingThisMachinesShortIDIsNeverShownAsWrittenHere(t *testing.
 		t.Fatal(err)
 	}
 	check("questions", q)
-	page, pending, err := s.PageInbox(ctx)
+	page, err := s.PageInbox(ctx, room)
 	if err != nil {
 		t.Fatal(err)
 	}
 	check("page unread", page.Entries)
-	check("page questions", pending)
-	if len(pending) != len(q) {
-		t.Fatalf("page has %d pending questions, want %d", len(pending), len(q))
+	check("page questions", page.Questions)
+	if len(page.Questions) != len(q) {
+		t.Fatalf("page has %d pending questions, want %d", len(page.Questions), len(q))
 	}
 	asked := map[string]bool{}
 	for _, e := range q {

@@ -229,7 +229,7 @@ const win = {
     }
     if (o && o.method === "POST" && path.startsWith("/api/send")) posts.push(JSON.parse(o.body));
     // asksLater: from the pause on, the daemon lists this reply as a question, at the same version.
-    if (spec && spec.asksLater && paused && path === "/api/state") {
+    if (spec && spec.asksLater && paused && (path === "/api/state" || path.startsWith("/api/state?room="))) {
       return tracked(fetch(new URL(path, base), o).then(async (r) => {
         const d = await r.json(), h = new Headers(r.headers), is = (m) => m.id === spec.asksLater;
         h.delete("content-length");
@@ -679,7 +679,7 @@ async function markdownScenario(out) {
             renderDirectory();
             if (!list.textContent.includes("preview sample")) return "preview missing";
             let finish;
-            api = (path, ...args) => path === "/api/state?previews=1"
+            api = (path, ...args) => path.startsWith("/api/state?previews=1")
               ? new Promise(resolve => { finish = () => resolve({status:S.st, agent_status:[report]}); })
               : original(path, ...args);
             const pending = refresh(true);

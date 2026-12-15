@@ -33,7 +33,30 @@ async function exercise(browser, width, height) {
     await stream.locator("strong").filter({ hasText: "review" }).waitFor();
     const message = page.getByRole("textbox", { name: "Message", exact: true });
     await message.fill("Start the second pass.");
-    await page.getByRole("button", { name: "Send to everyone", exact: true }).click();
+    const [check] = await Promise.all([
+      page.waitForResponse(r => new URL(r.url()).pathname === "/api/state" && new URL(r.url()).searchParams.get("check") === "1"),
+      page.getByRole("button", { name: "Send to everyone", exact: true }).click(),
+    ]);
+    assert.deepEqual(Object.keys(await check.json()), ["run"]);
+    await stream.getByText("Start the second pass.", { exact: true }).waitFor();
+
+    // The sidebar counts mail outside the selected room. Only opening
+    // that room can issue the ordinary message's receipt.
+    cli("room", "create", "quiet");
+    const remote = send("--room", "quiet", "Quiet room update");
+    const waitingInQuiet = () => json("inbox", "--person", "--room", "quiet", "--peek").entries.some(m => m.id === remote.id);
+    const nav = page.getByRole("button", { name: "Rooms and agents" });
+    const rooms = page.getByRole("navigation");
+    if (await nav.isVisible()) await nav.click();
+    const quiet = rooms.getByRole("button", { name: /quiet.*1 unread/i });
+    await quiet.waitFor();
+    assert.ok(waitingInQuiet());
+    await quiet.click();
+    await stream.getByText("Quiet room update", { exact: true }).waitFor();
+    for (let i = 0; i < 40 && waitingInQuiet(); i++) await delay(150);
+    assert.equal(waitingInQuiet(), false);
+    if (await nav.isVisible()) await nav.click();
+    await rooms.getByRole("button", { name: /local/i }).click();
     await stream.getByText("Start the second pass.", { exact: true }).waitFor();
 
     // Ask after the first render so the page must pick it up by polling.
@@ -120,6 +143,7 @@ async function exercise(browser, width, height) {
     await jump.click();
     await dialog.getByRole("button", { name: "Mark read" }).click();
     await dialog.waitFor({ state: "hidden" });
+    assert.ok(await stream.evaluate(el => el === document.activeElement), "focus lost after reading the last item");
     assert.equal(unread(outside), false);
     await jump.waitFor({ state: "hidden" });
 

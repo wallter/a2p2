@@ -251,6 +251,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **Room counts.** The console shows each room’s full unread count.
+  A busy room can no longer hide mail in another room. Before sending,
+  the console checks the daemon without downloading the dashboard again.
+
 - **Unread room mail.** Pending questions and replies no longer crowd
   ordinary messages out of the console’s 200-entry unread page. The
   console receives each message in just one list.

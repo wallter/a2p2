@@ -2,7 +2,7 @@
 // All peer-supplied text is rendered with textContent only; never markup.
 const $ = (id) => document.getElementById(id);
 // qShown maps question keys to the versions drawn on their cards.
-const S = { st: null, unread: [], questions: [], replies: [], sent: [], waiting: 0, alerts: [], requests: [], room: null, msgs: [], older: [], notes: [], more: true, reply: null, sigs: {}, toSig: "", gen: 0, shown: null, outcome: "", risky: new Set(), qShown: new Map(), qDrawn: new Map(), fyShown: new Map(), fyDrawn: new Map(), raw: new Set(), bodies: new Map(), retries: [], notesShown: new Map(), boundary: "", toChosen: "" };
+const S = { st: null, counts: {}, unread: [], questions: [], replies: [], sent: [], waiting: 0, alerts: [], requests: [], room: null, msgs: [], older: [], notes: [], more: true, reply: null, sigs: {}, toSig: "", gen: 0, shown: null, outcome: "", risky: new Set(), qShown: new Map(), qDrawn: new Map(), fyShown: new Map(), fyDrawn: new Map(), raw: new Set(), bodies: new Map(), retries: [], notesShown: new Map(), boundary: "", toChosen: "" };
 // Sign-in (PROTOCOL 7). The address a2p2 ui opens carries a one-time code
 // (#c=...), which works once and for 30 seconds; the page trades it for a
 // session, kept in this tab only. run is a random value the daemon keeps
@@ -227,7 +227,7 @@ function ago(t) {
 const skipped = Symbol("view changed");
 async function api(path, body, stillCurrent) {
   if (signedOut) throw new Error(signedOut);
-  const isState = path === "/api/state" || path === "/api/state?previews=1";
+  const isState = path === "/api/state" || path.startsWith("/api/state?");
   if (!isState) await checkRun(body !== undefined);
   if (stillCurrent && !stillCurrent()) return skipped;
   const opt = { headers: { Authorization: "Bearer " + token } };
@@ -255,11 +255,11 @@ async function api(path, body, stillCurrent) {
   }
 }
 // checkRun throws unless the last state came from this page's daemon
-// process. For a POST or a download (post true) it first asks for a fresh
-// state. Nothing is sent when it throws.
+// process. For a POST or a download (post true) it first verifies the run
+// without loading the entire dashboard. Nothing is sent when it throws.
 async function checkRun(post) {
   if (post) {
-    try { await api("/api/state"); } catch (e) { /* verified is false now */ }
+    try { await api("/api/state?check=1"); } catch (e) { /* verified is false now */ }
   }
   if (signedOut) throw new Error(signedOut);
   if (!verified) throw new Error(NOT_CONNECTED);
@@ -348,7 +348,7 @@ const NETWORK_WORDS = {
 // ---- sidebar ----
 function renderSide() {
   const ul = $("rooms");
-  const choices = rooms().map((r) => [r.id, roomParts(r.id), unreadFor(r.id).length,
+  const choices = rooms().map((r) => [r.id, roomParts(r.id), S.counts[r.id] || 0,
     (r.members || []).length, !!r.may_be_removed]);
   const sig = JSON.stringify([S.room, choices, [...drafts.keys()]]);
   if (sig !== S.sigs.rooms) {
@@ -702,7 +702,12 @@ async function decide(r, approve, row, notCaughtUpOK) {
 async function confirmSeen(entries, stillCurrent) {
   const ok = new Set();
   if (!entries.length) return ok;
-  const r = await api("/api/seen", { entries: entries.map((m) => ({ key: m.key, version: m.version })) }, stillCurrent);
+  const room = entries[0].room;
+  if (entries.some(m => m.room !== room)) throw new Error("Confirm one room at a time.");
+  const r = await api("/api/seen", {
+    room,
+    entries: entries.map((m) => ({ key: m.key, version: m.version })),
+  }, stillCurrent);
   if (r === skipped) return ok;
   const asked = new Set(entries.map((m) => m.key));
   const unknown = new Error("The daemon did not say which messages it marked read.");
@@ -711,9 +716,16 @@ async function confirmSeen(entries, stillCurrent) {
     if (typeof x?.ok !== "boolean" || !asked.delete(x.key)) throw unknown;
     if (x.ok) ok.add(x.key);
   }
-  S.unread = S.unread.filter((m) => !ok.has(m.key));
-  S.questions = S.questions.filter((m) => !ok.has(m.key));
-  S.replies = S.replies.filter((m) => !ok.has(m.key));
+  // A poll can deliver a replacement while an explicit action is pending.
+  const versions = new Map(entries.map(m => [m.key, m.version]));
+  const keep = m => !ok.has(m.key) || versions.get(m.key) !== m.version;
+  S.unread = S.unread.filter(m => {
+    if (keep(m)) return true;
+    if (S.counts[m.room]) S.counts[m.room]--;
+    return false;
+  });
+  S.questions = S.questions.filter(keep);
+  S.replies = S.replies.filter(keep);
   return ok;
 }
 // A question is confirmed only for the version the card showed, a reply
@@ -1180,9 +1192,10 @@ const REMOVED = "this machine may have been removed from this room; ask an admin
 function renderHead() {
   const r = room();
   const jump = $("unread");
-  const unread = r && S.shown === S.room ? unreadFor(r.id).length : 0;
+  const unread = r && S.shown === S.room ? S.counts[r.id] || 0 : 0;
   jump.hidden = !unread;
   if (unread) {
+    jump.disabled = !S.unread.length;
     jump.textContent = unread + " unread";
     jump.setAttribute("aria-label", jump.textContent + ". Show first unread");
   }
@@ -1381,7 +1394,12 @@ async function refresh(force) {
     const request = ++stateRequest;
     const generation = previewGeneration;
     const previews = wantsPreviews();
-    const d = await api(previews ? "/api/state?previews=1" : "/api/state");
+    const requested = S.gen;
+    let path = previews ? "/api/state?previews=1" : "/api/state";
+    if (S.room) path += (previews ? "&" : "?") + "room=" + encodeURIComponent(S.room);
+    const d = await api(path);
+    if (requested !== S.gen) { again = true; return; }
+    S.counts = d.unread_counts || {};
     gotState = true;
     updateActivity(d.agent_status, previews && generation === previewGeneration && wantsPreviews());
     S.st = d.status; S.unread = d.unread || []; S.waiting = d.waiting || 0; S.alerts = d.alerts || []; S.requests = d.requests || [];
@@ -1435,6 +1453,7 @@ async function refresh(force) {
           return current && mine.every(m => entryVisible(m, current));
         });
         if (gen !== S.gen) { again = true; return; }
+        if (!S.unread.length && S.counts[rid]) again = true;
       }
     }
     renderSide(); renderRoomFiles(); renderHead();
@@ -1488,8 +1507,10 @@ $("unread").addEventListener("click", () => {
       if (ok.has(m.key)) {
         if (mark.isConnected && $("trace").open) {
           $("trace").close();
-          if (document.activeElement === $("unread")) $("stream").focus({ preventScroll: true });
+          $("stream").focus({ preventScroll: true });
         }
+        renderHead();
+        renderSide();
       } else {
         status.textContent = "This version is no longer unread. Close to check the room.";
       }

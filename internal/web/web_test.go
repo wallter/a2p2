@@ -216,6 +216,7 @@ func (e *env) agent(t testing.TB, label string) string {
 }
 
 type pageState struct {
+	Counts    map[string]int     `json:"unread_counts"`
 	Questions []localapi.Entry   `json:"questions"`
 	Replies   []localapi.Entry   `json:"replies"`
 	Status    localapi.Status    `json:"status"`
@@ -226,7 +227,16 @@ type pageState struct {
 
 func (e *env) state(t *testing.T) pageState {
 	t.Helper()
-	c, b := e.do(t, "GET", "/api/state", nil, nil)
+	return e.roomState(t, "")
+}
+
+func (e *env) roomState(t *testing.T, room string) pageState {
+	t.Helper()
+	path := "/api/state"
+	if room != "" {
+		path += "?room=" + room
+	}
+	c, b := e.do(t, "GET", path, nil, nil)
 	var st pageState
 	if c != 200 || json.Unmarshal(b, &st) != nil {
 		t.Fatalf("state: %d %s", c, b)

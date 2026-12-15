@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"os"
 	"regexp"
 	"strings"
@@ -211,5 +212,49 @@ func TestPageReservesUnreadForRoomMail(t *testing.T) {
 	after := e.state(t)
 	if len(after.Unread) != 0 || len(after.Questions) != len(st.Questions) || len(after.Replies) != len(st.Replies) {
 		t.Fatalf("after confirmation: %d ordinary, %d questions, %d replies", len(after.Unread), len(after.Questions), len(after.Replies))
+	}
+}
+
+func TestConsoleCountsAllRoomsButPagesOnlyTheSelectedRoom(t *testing.T) {
+	e := setup(t)
+	alice := e.agent(t, "alice")
+	quiet, err := e.s.CreateRoom(e.ctx, "quiet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range node.MaxInboxLimit + 1 {
+		if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Text: "busy update"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	update, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: quiet.ID, Text: "quiet update"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, b := e.do(t, "GET", "/api/state?check=1", nil, nil)
+	var check map[string]any
+	if c != 200 || json.Unmarshal(b, &check) != nil || len(check) != 1 || check["run"] == nil || check["run"] == "" {
+		t.Errorf("expected only the run check, got %d fields", len(check))
+	}
+	local := e.s.LocalRoom()
+	st := e.state(t)
+	if len(st.Unread) != node.MaxInboxLimit || st.Counts[local] != node.MaxInboxLimit+1 || st.Counts[quiet.ID] != 1 {
+		t.Errorf("local page has %d entries, counts %v", len(st.Unread), st.Counts)
+	}
+	st = e.roomState(t, quiet.ID)
+	if len(st.Unread) != 1 || st.Unread[0].ID != update.ID {
+		t.Fatalf("wanted the quiet room update, got %d entries", len(st.Unread))
+	}
+	m := st.Unread[0]
+	if e.seenOK(t, m) {
+		t.Fatal("a local page confirmed another room's mail")
+	}
+	c, b = e.do(t, "POST", "/api/seen", map[string]any{"room": quiet.ID, "entries": []map[string]string{{"key": m.Key, "version": m.Version}}}, nil)
+	if c != 200 || !strings.Contains(string(b), `"ok":true`) {
+		t.Fatalf("quiet room receipt: %d %s", c, b)
+	}
+	after := e.roomState(t, quiet.ID)
+	if len(after.Unread) != 0 || after.Counts[quiet.ID] != 0 || after.Counts[local] != node.MaxInboxLimit+1 {
+		t.Fatalf("after reading quiet room: %v", after.Counts)
 	}
 }
