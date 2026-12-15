@@ -65,7 +65,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 - **Faster session startup.** After registration, `whoami` gets room
   levels and unread counts in one local call. It skips the machine-wide
-  status report. Older daemons still work.
+  status report. Older daemons still work. Counting unread mail and
+  confirming a page skip display formatting for the backlog. Reply
+  previews stop scanning once they reach the word or character limit.
 
 - **Long threads.** Paging through a thread or branch with `max_bytes` or
   continuing with `after` skips decoding unrelated message bodies.

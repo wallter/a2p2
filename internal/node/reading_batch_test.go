@@ -39,7 +39,7 @@ func TestInboxStopsReadingAheadAtMissingText(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		es, _, ws, err := v.walk(g, "bob", false)
+		es, ws, err := v.listing(g, "bob")
 		if err != nil {
 			return err
 		}

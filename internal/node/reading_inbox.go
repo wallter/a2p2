@@ -44,7 +44,7 @@ func (m *Machine) inboxAt(ctx context.Context, room, agent, level string) (Inbox
 			}
 			g.level, g.skip = level, skip
 		}
-		es, _, ws, err := v.walk(g, agent, false)
+		es, ws, err := v.listing(g, agent)
 		out = InboxView{Entries: es, Waiting: ws, expiry: v.expiry, levels: map[string]string{room: g.level}}
 		return err
 	})
@@ -87,13 +87,20 @@ func (m *Machine) Seen(ctx context.Context, room, agent string, reads []store.Re
 		if err != nil {
 			return store.SeenPlan{}, err
 		}
-		shown, _, _, err := v.walk(g, agent, false)
+		// Retain only requested items. Their versions must still match
+		// both the receipt and the current inbox in this transaction.
+		byKey := make(map[string]inboxItem, len(reads))
+		for _, r := range reads {
+			byKey[r.Key] = inboxItem{}
+		}
+		_, _, err = v.walk(g, agent, func(i inboxItem) error {
+			if _, want := byKey[i.key]; want {
+				byKey[i.key] = i
+			}
+			return nil
+		})
 		if err != nil {
 			return store.SeenPlan{}, err
-		}
-		byKey := map[string]Entry{}
-		for _, e := range shown {
-			byKey[e.Key] = e
 		}
 		before := copyCursor(g.cursor)
 		touched := map[string]bool{}
@@ -101,21 +108,21 @@ func (m *Machine) Seen(ctx context.Context, room, agent string, reads []store.Re
 		results = make([]SeenResult, len(reads))
 		for i, r := range reads {
 			results[i] = SeenResult{Key: r.Key, Version: r.Version}
-			e, ok := byKey[r.Key]
+			item := byKey[r.Key]
 			listed, receipt := g.receipts[r.Key]
 			switch {
-			case !ok || !receipt || listed != r.Version:
+			case item.h == nil || !receipt || listed != r.Version:
 				results[i].Reason = SeenNotShown
 				continue
-			case e.Version != r.Version:
+			case item.read().Version != r.Version:
 				results[i].Reason = SeenVersionChanged
 				continue
 			}
 			results[i].Confirmed = true
-			read := store.Read{Key: e.Key, Version: e.Version, Msg: e.ID}
+			read := item.read()
 			g.confirm(read)
 			p.Reads = append(p.Reads, read)
-			h, err := v.get(e.Record)
+			h, err := v.get(item.h.id)
 			if err != nil {
 				return store.SeenPlan{}, err
 			}
@@ -124,7 +131,7 @@ func (m *Machine) Seen(ctx context.Context, room, agent string, reads []store.Re
 				touched[h.author] = true
 			}
 		}
-		_, pos, _, err := v.walk(g, agent, true)
+		pos, _, err := v.walk(g, agent, nil)
 		if err != nil {
 			return store.SeenPlan{}, err
 		}

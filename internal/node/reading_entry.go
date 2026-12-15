@@ -5,7 +5,7 @@ package node
 
 import (
 	"slices"
-	"strings"
+	"unicode"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
@@ -76,24 +76,35 @@ func (v *roomView) parentLine(p string) (string, error) {
 // startWords is the first parentLineWords words of text's first line that
 // has any, at most parentLineRunes runes, with "..." when cut.
 func startWords(text string) string {
-	var ws []string
-	for line := range strings.Lines(text) {
-		if ws = strings.Fields(line); len(ws) > 0 {
+	var out [parentLineRunes]rune
+	n, words := 0, 0
+	space := true
+	for _, r := range text {
+		if r == '\n' && n > 0 {
 			break
 		}
+		if unicode.IsSpace(r) {
+			space = true
+			continue
+		}
+		if space {
+			if words == parentLineWords {
+				return string(out[:n]) + "..."
+			}
+			if n > 0 && n < len(out) {
+				out[n] = ' '
+				n++
+			}
+			words++
+			space = false
+		}
+		if n == len(out) {
+			return string(out[:]) + "..."
+		}
+		out[n] = r
+		n++
 	}
-	cut := len(ws) > parentLineWords
-	if cut {
-		ws = ws[:parentLineWords]
-	}
-	out := strings.Join(ws, " ")
-	if r := []rune(out); len(r) > parentLineRunes {
-		out, cut = string(r[:parentLineRunes]), true
-	}
-	if cut {
-		out += "..."
-	}
-	return out
+	return string(out[:n])
 }
 
 // changedBy is the agent id of the writer of r, a replace or withdraw of

@@ -53,11 +53,27 @@ func (s *Surface) Identity(ctx context.Context, agent string) (AgentIdentity, er
 		Local: s.local, IDShared: ids.shared[s.m.ID], Listening: s.Listening(label),
 		Rooms: make([]IdentityRoom, 0, len(rs))}
 	for _, r := range rs {
-		v, err := s.m.Inbox(ctx, r.ID, label)
+		count, level, err := s.m.inboxCount(ctx, r.ID, label)
 		if err != nil {
 			return AgentIdentity{}, s.notRegistered(label, err)
 		}
-		out.Rooms = append(out.Rooms, IdentityRoom{ID: r.ID, Label: r.Label, Level: v.levels[r.ID], Unread: len(v.Entries)})
+		out.Rooms = append(out.Rooms, IdentityRoom{ID: r.ID, Label: r.Label, Level: level, Unread: count})
 	}
 	return out, nil
+}
+
+func (m *Machine) inboxCount(ctx context.Context, room, agent string) (count int, level string, err error) {
+	err = m.view(ctx, room, func(v *roomView) error {
+		if err := v.requireAgent(agent); err != nil {
+			return err
+		}
+		g, err := v.agent(agent)
+		if err != nil {
+			return err
+		}
+		level = g.level
+		_, _, err = v.walk(g, agent, func(inboxItem) error { count++; return nil })
+		return err
+	})
+	return
 }

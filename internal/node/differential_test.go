@@ -1395,7 +1395,7 @@ func (h *harness) inboxFromStart(s *sim, agent string) []string {
 			return err
 		}
 		g.cursor = copyCursor(g.early)
-		v.Entries, _, v.Waiting, err = rv.walk(g, agent, false)
+		v.Entries, v.Waiting, err = rv.listing(g, agent)
 		return err
 	})
 	if err != nil {

@@ -8,103 +8,127 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// decide says what one position means to one agent: nothing, an entry, or
+// inboxItem holds the result of the reading rules before any display
+// work. Only listings need parent previews, files and late markers.
+type inboxItem struct {
+	h, text, ver *rec
+	kind, key    string
+}
+
+func (i inboxItem) read() store.Read {
+	r := store.Read{Key: i.key, Msg: i.h.id}
+	if i.h.f.Kind != core.KindMessage {
+		r.Msg = i.h.f.Ref
+	}
+	if i.ver != nil {
+		r.Version = i.ver.id
+	}
+	return r
+}
+
+func (v *roomView) render(i inboxItem) (*Entry, error) {
+	h := i.h
+	switch i.kind {
+	case EntryExpired:
+		return v.expiredEntry(h)
+	case EntryVoided:
+		return &Entry{Key: i.key, Kind: i.kind, ID: h.id, Record: h.id, Room: v.room,
+			From: core.AgentID(h.f.Agent, h.author), FromNode: h.author, AuthorRemoved: true,
+			Created: h.f.Created, Epoch: h.f.Epoch, Seq: h.f.Seq, gen: v.gen}, nil
+	}
+	e, err := v.entry(h, i.kind, i.key)
+	if err != nil || i.ver == nil {
+		return e, err
+	}
+	e.Text, e.Choices, e.Version = i.text.f.Text, h.f.Choices, i.ver.id
+	e.Edited = i.kind == EntryReplaced || i.ver.id != h.id
+	if i.kind == EntryMessage {
+		e.ChangedBy = changedBy(h, i.ver)
+	}
+	v.fileState(e, i.ver)
+	return e, nil
+}
+
+// decide says what one position means to one agent: nothing (nil h), an item, or
 // wait (its text, or a replacement's, is missing here). These are the
 // reading rules of [R7]; a handled, withdraw or replace counts only if its
 // reference checks out.
-func (v *roomView) decide(g *agentState, agent string, h *rec, heads map[string][]string) (*Entry, *rec, error) {
-	var e *Entry
-	var err error
+func (v *roomView) decide(g *agentState, agent string, h *rec) (inboxItem, *rec, error) {
+	i := inboxItem{h: h, key: h.id}
 	switch h.f.Kind {
 	case core.KindMessage:
 		if !relevant(h, v.self, agent) || !g.inTime(h, v.self) || g.keptOut(h) {
-			return nil, nil, nil
+			return inboxItem{}, nil, nil
 		}
 		if ok, err := v.unconfirmed(g, agent, h); err != nil || !ok {
-			return nil, nil, err
+			return inboxItem{}, nil, err
 		}
 		switch h.reason {
 		case store.ReasonWithdrawn, store.ReasonNotAdmitted:
-			return nil, nil, nil // withdrawn before shown, or before this machine's time
+			return inboxItem{}, nil, nil // withdrawn before shown, or before this machine's time
 		case store.ReasonMissing:
-			return nil, h, nil
+			return inboxItem{}, h, nil
 		case store.ReasonExpired:
-			if e, err = v.expiredEntry(h); err != nil {
-				return nil, nil, err
-			}
+			i.kind, i.key = EntryExpired, expiredMark+h.id
 		default:
 			text, ver, wait, err := v.currentText(h)
 			if err != nil || wait != nil {
-				return nil, wait, err
+				return inboxItem{}, wait, err
 			}
 			if ver.reason != store.ReasonLive { // its newest text expired
-				if e, err = v.expiredEntry(h); err != nil {
-					return nil, nil, err
-				}
-				break
+				i.kind, i.key = EntryExpired, expiredMark+h.id
+			} else {
+				i.kind, i.text, i.ver = EntryMessage, text, ver
 			}
-			if e, err = v.entry(h, EntryMessage, h.id); err != nil {
-				return nil, nil, err
-			}
-			e.Text, e.Choices, e.Version, e.Edited = text.f.Text, h.f.Choices, ver.id, ver.id != h.id // a replace keeps the choices (it carries none)
-			e.ChangedBy = changedBy(h, ver)
-			v.fileState(e, ver)
 		}
 	case core.KindWithdraw:
 		if h.h.Effect != store.EffectOK {
-			return nil, nil, nil
+			return inboxItem{}, nil, nil
 		}
 		saw, _, err := v.seenVersion(g, h.f.Ref)
 		if err != nil || !saw {
-			return nil, nil, err
+			return inboxItem{}, nil, err
 		}
-		if e, err = v.entry(h, EntryWithdrawn, h.id); err != nil {
-			return nil, nil, err
-		}
+		i.kind = EntryWithdrawn
 	case core.KindReplace:
 		if h.h.Effect != store.EffectOK {
-			return nil, nil, nil
+			return inboxItem{}, nil, nil
 		}
 		saw, vr, err := v.seenVersion(g, h.f.Ref)
 		if err != nil {
-			return nil, nil, err
+			return inboxItem{}, nil, err
 		}
 		t, err := v.get(h.f.Ref)
 		if err != nil || !saw || t == nil || t.reason == store.ReasonWithdrawn {
-			return nil, nil, err
+			return inboxItem{}, nil, err
 		}
 		if vr != nil && !newer(h, vr) {
-			return nil, nil, nil
+			return inboxItem{}, nil, nil
 		}
 		rs, err := v.counted(h.f.Ref, core.KindReplace)
 		if err != nil {
-			return nil, nil, err
+			return inboxItem{}, nil, err
 		}
 		for _, o := range rs { // a newer one will be shown instead
 			if o.reason != store.ReasonWithdrawn && newer(o, h) {
-				return nil, nil, nil
+				return inboxItem{}, nil, nil
 			}
 		}
 		switch h.reason {
 		case store.ReasonMissing:
-			return nil, h, nil
+			return inboxItem{}, h, nil
 		case store.ReasonLive:
 		default:
-			return nil, nil, nil // expired: the newer text is gone too
+			return inboxItem{}, nil, nil // expired: the newer text is gone too
 		}
-		if e, err = v.entry(h, EntryReplaced, h.id); err != nil {
-			return nil, nil, err
-		}
-		e.Text, e.Choices, e.Version, e.Edited = h.f.Text, h.f.Choices, h.id, true
-		v.fileState(e, h)
+		i.kind, i.text, i.ver = EntryReplaced, h, h
 	default:
-		return nil, nil, nil // handled reports are for trace, not the inbox
+		return inboxItem{}, nil, nil // handled reports are for trace, not the inbox
 	}
-	if seen, err := g.confirmed(e.Key); err != nil || seen {
-		return nil, nil, err
+	if seen, err := g.confirmed(i.key); err != nil || seen {
+		return inboxItem{}, nil, err
 	}
-	e.Late = v.late(heads, h)
-	return e, nil, nil
+	return i, nil, nil
 }
 
 // late reports whether r fails to follow some record of its author the
@@ -132,22 +156,39 @@ func (v *roomView) addHead(heads map[string][]string, r *rec) {
 	heads[r.author] = append(keep, r.id)
 }
 
-// walk goes through every stream from the agent's cursor, in order. A
-// stream waits at a position whose text is missing here, and a stream's
-// first record waits until the records it links to have been passed. In
-// inbox mode it collects entries; in advance mode it stops each stream at
-// the first entry not yet confirmed and returns how far it got.
-func (v *roomView) walk(g *agentState, agent string, advance bool) ([]Entry, map[streamKey]int64, []Wait, error) {
-	pos := copyCursor(g.cursor)
+func (v *roomView) listing(g *agentState, agent string) ([]Entry, []Wait, error) {
 	heads := copyHeads(g.heads)
 	var entries []Entry
+	_, ws, err := v.walk(g, agent, func(i inboxItem) error {
+		e, err := v.render(i)
+		if err != nil {
+			return err
+		}
+		if i.kind != EntryVoided {
+			e.Late = v.late(heads, i.h)
+			v.addHead(heads, i.h)
+		}
+		entries = append(entries, *e)
+		return nil
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return entries, ws, nil
+}
+
+// walk visits each unread item in stream order. Missing text and links
+// block their streams. A nil visitor advances only over confirmed or
+// irrelevant records, stopping each stream at its first unread item.
+func (v *roomView) walk(g *agentState, agent string, visit func(inboxItem) error) (map[streamKey]int64, []Wait, error) {
+	pos := copyCursor(g.cursor)
 	wait := map[streamKey]Wait{}
 	for progress := true; progress; {
 		progress = false
 		for _, s := range v.streams {
 			k := streamKey{s.Author, s.Epoch}
 			if u, err := v.unseeded(g, k); err != nil {
-				return nil, nil, nil, err
+				return nil, nil, err
 			} else if u {
 				continue
 			}
@@ -156,7 +197,7 @@ func (v *roomView) walk(g *agentState, agent string, advance bool) ([]Entry, map
 				cold := v.byPos[k][n] == nil
 				h, err := v.at(k, n, walkBatch)
 				if err != nil {
-					return nil, nil, nil, err
+					return nil, nil, err
 				}
 				if h == nil {
 					break
@@ -171,14 +212,14 @@ func (v *roomView) walk(g *agentState, agent string, advance bool) ([]Entry, map
 					wait[k] = Wait{Room: v.room, Author: k.author, Epoch: k.epoch, Have: s.Contig, Known: s.Contig, Reason: WaitLink}
 					break
 				}
-				if cold && !advance {
+				if cold && visit != nil {
 					if err := v.primeUnread(g, k, n); err != nil {
-						return nil, nil, nil, err
+						return nil, nil, err
 					}
 				}
-				e, block, err := v.decide(g, agent, h, heads)
+				item, block, err := v.decide(g, agent, h)
 				if err != nil {
-					return nil, nil, nil, err
+					return nil, nil, err
 				}
 				if block != nil {
 					wait[k] = Wait{Room: v.room, Author: k.author, Epoch: k.epoch, Have: s.Contig, Known: s.Contig,
@@ -186,24 +227,23 @@ func (v *roomView) walk(g *agentState, agent string, advance bool) ([]Entry, map
 					break
 				}
 				delete(wait, k)
-				if e != nil {
-					if advance {
+				if item.h != nil {
+					if visit == nil {
 						break
 					}
-					entries = append(entries, *e)
-					v.addHead(heads, h)
+					if err := visit(item); err != nil {
+						return nil, nil, err
+					}
 				}
 				pos[k] = n
 				progress = true
 			}
 		}
 	}
-	if !advance {
-		vs, err := v.voided(g)
-		if err != nil {
-			return nil, nil, nil, err
+	if visit != nil {
+		if err := v.voided(g, visit); err != nil {
+			return nil, nil, err
 		}
-		entries = append(entries, vs...)
 	}
 	var ws []Wait
 	for _, s := range v.streams {
@@ -215,22 +255,22 @@ func (v *roomView) walk(g *agentState, agent string, advance bool) ([]Entry, map
 			ws = append(ws, w)
 		}
 	}
-	return entries, pos, ws, nil
+	return pos, ws, nil
 }
 
-// voided returns a "voided" notice for each message whose text the agent
+// voided visits a "voided" notice for each message whose text the agent
 // confirmed and whose author is now hidden (no longer in Admitted [M13],
 // [RM1]): the text is no longer shown, and the agent is told once. The
 // stored record stays.
-func (v *roomView) voided(g *agentState) ([]Entry, error) {
+func (v *roomView) voided(g *agentState, visit func(inboxItem) error) error {
 	if !v.hiddenAuthors {
-		return nil, nil
+		return nil
 	}
 	rs, err := v.rd.Reads(g.agent, v.room)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	var out []Entry
+
 	done := map[string]bool{}
 	for _, r := range rs {
 		if r.Version == "" || done[r.Msg] {
@@ -239,7 +279,7 @@ func (v *roomView) voided(g *agentState) ([]Entry, error) {
 		done[r.Msg] = true
 		h, ok, err := v.rd.Record(v.room, r.Msg)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if !ok {
 			continue
@@ -251,15 +291,15 @@ func (v *roomView) voided(g *agentState) ([]Entry, error) {
 		key := voidedMark + x.id
 		if seen, err := g.confirmed(key); err != nil || seen {
 			if err != nil {
-				return nil, err
+				return err
 			}
 			continue
 		}
-		out = append(out, Entry{Key: key, Kind: EntryVoided, ID: x.id, Record: x.id, Room: v.room,
-			From: core.AgentID(x.f.Agent, x.author), FromNode: x.author, AuthorRemoved: true,
-			Created: x.f.Created, Epoch: x.f.Epoch, Seq: x.f.Seq, gen: v.gen})
+		if err := visit(inboxItem{h: x, kind: EntryVoided, key: key}); err != nil {
+			return err
+		}
 	}
-	return out, nil
+	return nil
 }
 
 // expiredEntry is the expired notice of message h, whose text, or whose
@@ -293,14 +333,7 @@ func (v *roomView) threadEntry(h *rec) (*Entry, error) {
 		if ver.reason != store.ReasonLive { // its newest text expired
 			return v.expiredEntry(h)
 		}
-		e, err := v.entry(h, EntryMessage, h.id)
-		if err != nil {
-			return nil, err
-		}
-		e.Text, e.Choices, e.Version, e.Edited = text.f.Text, h.f.Choices, ver.id, ver.id != h.id // a replace keeps the choices (it carries none)
-		e.ChangedBy = changedBy(h, ver)
-		v.fileState(e, ver)
-		return e, nil
+		return v.render(inboxItem{h: h, kind: EntryMessage, key: h.id, text: text, ver: ver})
 	}
 	return nil, nil
 }

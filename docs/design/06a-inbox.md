@@ -220,6 +220,13 @@ error. Under Claude Code, `whoami` gives the
 `a2p2 wait` rule (Codex: only with a watcher service; Antigravity: if its shell reports a background exit) with the registered label in `wake`; under OpenCode, Hermes
 and Pi it says nothing wakes the agent.
 
+The unread count in `whoami`, a full listing and `Seen` use the same walk
+from the agent's cursor. Only the listing builds parent previews, file
+details and late markers. Counting issues no receipts. During confirmation
+the walk keeps only the requested keys, then checks their versions against
+the receipts in the same transaction. A second walk stops each stream at
+its first unconfirmed item before saving the cursors.
+
 When the daemon reports an open wait for the caller,
 `whoami` includes `listening: true`. For Claude Code, Codex and Antigravity,
 the wake hint then cautions against duplicate waits. A wait can cover
