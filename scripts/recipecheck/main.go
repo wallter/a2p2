@@ -131,7 +131,12 @@ func parse(schema, help []byte) (guide, error) {
 			if len(fields) == 0 {
 				return g, fmt.Errorf("empty command in help")
 			}
-			keys = []string{command(fields)}
+			cmd := command(fields)
+			keys = []string{cmd}
+			if cmd != fields[0] {
+				// net and room list only subcommands, but each parent has help.
+				g.commands[fields[0]+" --help"] = nil
+			}
 			g.words[fields[0]] = true
 			// Grouped commands such as stop | daemon | version.
 			for i := 1; i+1 < len(fields) && fields[i] == "|"; i += 2 {
@@ -213,8 +218,8 @@ func (g guide) check(code string) error {
 				return fmt.Errorf("unknown command a2p2 %s", cmd)
 			}
 			for _, opt := range flag.FindAllString(strings.Join(f[i+1:], " "), -1) {
-				// The send FlagSet handles --help even though help all omits it.
-				if (cmd == "send" && opt == "--help") || opt == "--json" || opt == "--as" {
+				// FlagSet handles --help for every command except help itself.
+				if (cmd != "help" && opt == "--help") || opt == "--json" || opt == "--as" {
 					continue
 				}
 				if !slices.Contains(h, opt) {

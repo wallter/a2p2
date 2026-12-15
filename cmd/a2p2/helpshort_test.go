@@ -51,3 +51,22 @@ func TestHelpAllDescribesWhatSendAndAskDoForRoomFiles(t *testing.T) {
 		}
 	}
 }
+
+// Every top-level command in help all shares its synopsis with --help.
+// Uninstall appears in the installation notes rather than on its own line.
+func TestCommandHelpMatchesSynopsis(t *testing.T) {
+	t.Setenv("A2P2_HOME", t.TempDir())
+	commands := map[string]bool{"uninstall": true}
+	for line := range strings.SplitSeq(usage, "\n") {
+		if rest, ok := strings.CutPrefix(line, "  a2p2 "); ok {
+			commands[strings.Fields(rest)[0]] = true
+		}
+	}
+	for name := range commands {
+		head := helpFor([]string{name})
+		got, err := runTop(t, name, "--help")
+		if err != nil || !strings.HasPrefix(head, "a2p2 "+name) || !strings.HasPrefix(got, head+"\nFlags:\n") {
+			t.Errorf("%s --help: expected command synopsis and flags, got %q, error %v", name, got, err)
+		}
+	}
+}

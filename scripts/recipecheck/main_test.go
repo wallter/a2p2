@@ -16,6 +16,7 @@ func TestExamplesAgainstToolSchemasAndHelp(t *testing.T) {
   a2p2 send --to
   a2p2 inbox --peek
   a2p2 net on --outbound-only
+  a2p2 room list [ROOM]
   a2p2 net check --invite
   a2p2 status --agent LABEL
   a2p2 mcp --harness NAME
@@ -52,6 +53,7 @@ func TestExamplesAgainstToolSchemasAndHelp(t *testing.T) {
 		`inbox {"wait_seconds": 30, "peek": false}`, `inbox {}`, `seen`,
 		"a2p2 wait --room local --notify --as mine", "a2p2 net check --invite", "a2p2 version",
 		`a2p2 send "pass --foo; a2p2 bogus"`, "config {", "a2p2 help all", "a2p2 send --help",
+		"a2p2 version --help", "a2p2 net --help", "a2p2 room --help", "a2p2 net check --help",
 	} {
 		if err := g.check(code); err != nil {
 			t.Errorf("%s: %v", code, err)
@@ -72,6 +74,7 @@ func TestExamplesAgainstToolSchemasAndHelp(t *testing.T) {
 		`inbox {"recent":}`:                "invalid",
 		`inbox {"peek":true} {}`:           "invalid",
 		`send_now {}`:                      "unknown tool",
+		"a2p2 net --help --typo":           "no flag",
 		"a2p2 help --help":                 "no flag",
 		"a2p2 send --help --hlep":          "no flag",
 		"a2p2 wait --roo":                  "no flag",

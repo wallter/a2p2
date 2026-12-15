@@ -312,6 +312,9 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		h := c.fs.String("harness", "", "harness running this hook")
 		ev := c.fs.String("event", "", "hook event name")
 		if err := c.fs.Parse(args); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				return errUsage // run prints the flags on stderr and exits successfully
+			}
 			fmt.Fprintln(os.Stderr, "a2p2 hook:", c.flags.msg) // stderr only: a hook must never break a turn
 			return nil
 		}

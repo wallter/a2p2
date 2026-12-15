@@ -344,6 +344,10 @@ harness instead (DESIGN 7). An empty `--as` is refused. `status --json`
 leaves out `ui`; `ui --print` gives it, at a terminal outside an agent's
 shell or with `--person` (then logged as `unattended` `ui`).
 
+For each top-level command listed in `a2p2 help all`, `COMMAND -h` and
+`COMMAND --help` print its synopsis and flags to stderr and exit 0.
+This includes `hook`, which leaves stdout available for harness events.
+
 Every command refuses an argument it does not read, with its usage line
 and exit 2; `hook` is the one exception and says so, exiting 0, because a
 hook must never break a turn. A "Type yes:" prompt takes `y` or `yes` in

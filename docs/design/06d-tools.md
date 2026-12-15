@@ -1,5 +1,9 @@
 ## 6. Reading and surfaces (continued)
 
+**Command help.** Each top-level command in `a2p2 help all` shares its
+synopsis between `a2p2 help COMMAND` and `a2p2 COMMAND --help`. The latter
+adds the flags and writes to stderr so help stays out of harness output.
+
 MCP tools stay seven (PROTOCOL 6): `send` with `reply_to`, `ask_handled`
 and `replaces`; `inbox` with `thread`, `after`, `before`, `recent`,
 `from`, `first`, `level`, `peek`, `skipped`, `wait_seconds` and `max_bytes`; `reply` and `ack` taking `id`; `peers` showing each room's

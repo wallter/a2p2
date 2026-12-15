@@ -32,6 +32,8 @@ var helpHeads = map[string]string{
 	"ui":        "a2p2 ui [--print]\n  Open the local web page; --print only prints its address.",
 	"allow":     "a2p2 allow setup --room ROOM [--machine ID]... | setup --join --from ID | list | stop [ID] | dismiss [ID]\n  Let agents on this computer connect two computers while you are away. At a terminal only, but for list.",
 	"mcp":       "a2p2 mcp --harness NAME [--name LABEL] [--lead AGENT]\n  The stdio MCP server a harness launches; not run by hand.",
+	"hook":      "a2p2 hook --harness NAME --event EVENT\n  Handle an event from a harness. The harness runs this command automatically.",
+	"daemon":    "a2p2 daemon [--wait]\n  Run the local daemon in the foreground. Use --wait in a service to take over when the current daemon exits.",
 	"stop":      "a2p2 stop\n  Stop this machine's daemon.",
 }
 
