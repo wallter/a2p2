@@ -113,6 +113,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Close a trace or thread while it loads.** A late response can no
+  longer replace a newer dialog. A file download can finish after
+  you close the thread without opening it again.
+
 - **Faster message traces.** Trace skips file lookups for text-only
   messages. It reads the text state and attached files together so an
   edit cannot change the file list halfway through that read. One

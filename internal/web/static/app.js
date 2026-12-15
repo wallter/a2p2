@@ -283,6 +283,7 @@ function showAuthFail(why) {
   signedOut = "signed out";
   clearPreviews();
   if ($("info").open) $("info").close();
+  if ($("trace").open) $("trace").close();
   token = "";
   try { sessionStorage.removeItem("a2p2.session"); sessionStorage.removeItem("a2p2.run"); } catch (e) { /* storage blocked */ }
   if (why) $("authwhy").textContent = why;
@@ -1261,7 +1262,7 @@ function setReply(m, focus = true) {
 function showDialog(...kids) {
   kids[0].id = "dialog-title";
   $("tracebody").replaceChildren(...kids);
-  $("dialog-actions").replaceChildren($("traceclose"));
+  if ($("dialog-actions").children.length > 1) $("dialog-actions").replaceChildren($("traceclose"));
   if (!$("trace").open) $("trace").showModal();
 }
 function traceRecipient(r) {
@@ -1284,9 +1285,34 @@ function traceFile(f) {
     el("span", "sub", sizeText(f.size), " · ", FILE_STATES[f.state] || escapeDisplay(f.state))), details);
 }
 
-async function openTrace(id) {
-  try {
-    const t = await api("/api/trace?id=" + encodeURIComponent(id));
+// Each opening owns a distinct heading, even when the same message is
+// reopened. A late response or a file refresh must never reopen a dialog
+// or replace another one. Keep Close mounted and focused while loading.
+function loadDialog(title, path, render, failure, fallback) {
+  const heading = el("h2", "", title);
+  const status = el("p", "sub", "Loading…");
+  status.setAttribute("role", "status");
+  showDialog(heading, status);
+  let revision = 0;
+  async function reload() {
+    const request = ++revision;
+    const current = () => $("trace").open && $("tracebody").firstChild === heading && request === revision;
+    if (!current()) return;
+    try {
+      const data = await api(path, undefined, current);
+      if (current()) $("tracebody").replaceChildren(heading, ...render(data, reload));
+    } catch (e) {
+      if (!current()) return;
+      if (fallback && e.status >= 400 && e.status < 500) return fallback();
+      heading.textContent = failure;
+      $("tracebody").replaceChildren(heading, el("p", "", e.message));
+    }
+  }
+  return reload();
+}
+
+function openTrace(id) {
+  return loadDialog("Message " + fp(id), "/api/trace?id=" + encodeURIComponent(id), t => {
     const ct = el("table"), ht = el("table");
     ct.append(el("tr", "", ...["Machine", "Observed", "Member now"].map((h) => el("th", "", h))));
     const machine = (c) => c.id_shared ? [escapeDisplay(c.node), " ", el("span", "mark", "id written in full: short id shared")] : [fp(c.node)];
@@ -1300,7 +1326,7 @@ async function openTrace(id) {
       not_admitted: "outside this machine's permitted room history",
       withdrawn: "withdrawn by its author", expired: "expired (text is kept 30 days)",
     }[t.reason] || t.reason;
-    showDialog(el("h2", "", "Message " + fp(id)),
+    return [
       ...(t.from ? [el("p", "", "From ", ...who(t))] : []),
       el("p", "", "Header: " + (t.saved ? "saved on this machine" : "not held on this machine") + ". Text: " + textState + "."),
       ...(t.to?.length ? [el("h2", "", "Recipients"), el("ul", "trace-list", ...t.to.map(traceRecipient))] : []),
@@ -1308,27 +1334,24 @@ async function openTrace(id) {
       el("h2", "", "Copy reports"),
       ...(t.copies?.length ? [el("p", "sub", "These are the machines that reported holding the author's messages up to this one, as this machine observed."), ct]
         : [el("div", "sub", "No copy reports yet.")]),
-      el("h2", "", "Handled"), (t.handled || []).length ? ht : el("div", "sub", "No handling reports yet."));
-  } catch (e) { showDialog(el("h2", "", "Could not open message trace"), el("p", "", e.message)); }
+      el("h2", "", "Handled"), (t.handled || []).length ? ht : el("div", "sub", "No handling reports yet."),
+    ];
+  }, "Could not open message trace");
 }
 // openThread shows the thread of message id. When this machine does not hold
 // it (a reply can arrive before the thread's first message), it shows what is
 // held around message held instead.
-async function openThread(id, held) {
-  try {
-    const t = await api("/api/thread?id=" + encodeURIComponent(id));
-    const kids = [el("h2", "", "Thread " + fp(id))];
+function openThread(id, held) {
+  return loadDialog("Thread " + fp(id), "/api/thread?id=" + encodeURIComponent(id), (t, reload) => {
+    const kids = [];
     for (const m of t.entries || []) {
       const meta = entryMeta(m), b = messageBody(m, m.text || m.kind, "body", "thread");
       meta.append(b.link);
-      kids.push(el("div", "thr", meta, b.body, filesOf(m, () => openThread(id))));
+      kids.push(el("div", "thr", meta, b.body, filesOf(m, reload)));
     }
-    if (kids.length === 1) kids.push(el("div", "sub", "Nothing in this thread."));
-    showDialog(...kids);
-  } catch (e) {
-    if (e.status >= 400 && e.status < 500 && held && held !== id) return openThread(held);
-    showDialog(el("h2", "", "Could not open thread"), el("p", "", e.message));
-  }
+    if (!kids.length) kids.push(el("div", "sub", "Nothing in this thread."));
+    return kids;
+  }, "Could not open thread", held && held !== id ? () => openThread(held) : null);
 }
 
 // ---- data flow ----
@@ -1338,6 +1361,7 @@ const loadHistory = (rid, extra, limit) => api("/api/history?room=" + encodeURIC
 // for the daemon to check, without holding a copy of the original text.
 const drafts = new Map();
 function switchTo(id) {
+  if ($("trace").open) $("trace").close();
   const ta = $("text");
   if (S.room && ta.value && room()) {
     const reply = S.reply && {

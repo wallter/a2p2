@@ -132,6 +132,11 @@ never does. `a2p2 trace ID --wait N` asks again every second, for at most
 N seconds (up to 120), and returns at the first copy report from a new machine or the first handled
 report, or when the message is handled.
 
+Trace and Thread open immediately with a loading status and a Close
+button. Only the latest request for that open dialog can update it.
+Closing it, leaving the room or signing out discards late responses.
+An ongoing download can finish without reopening the thread.
+
 The console’s Trace dialog shows each named recipient. For local agents
 it distinguishes an unregistered label, no confirmation yet and a
 confirmed read. A copy report from another machine says nothing about

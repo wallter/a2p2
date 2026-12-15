@@ -429,7 +429,7 @@ dialog td, dialog th { text-align: left; border-bottom: 1px solid var(--line); p
   .send-row button svg { transition: transform 150ms ease-out; }
   .send-row button:is(:hover, :focus-visible):enabled svg { transform: translateX(2px); }
   #compose .row { transition: border-color 120ms, box-shadow 120ms; }
-  dialog[open], #search:not([hidden]), #replying:not([hidden]) { animation: appear 150ms ease-out; }
+  #search:not([hidden]), #replying:not([hidden]) { animation: appear 150ms ease-out; }
   dialog[open]::backdrop { animation: dim 150ms ease-out; }
 }
 @keyframes appear { from { opacity: 0; transform: translateY(4px); } }

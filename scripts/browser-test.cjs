@@ -91,6 +91,46 @@ async function exercise(browser, width, height) {
 
     const trace = stream.locator(".msg").filter({ hasText: "Test attachment" }).getByRole("button", { name: "Trace" });
     const report = page.getByRole("dialog", { name: /^Message / });
+    // Close a slow trace and open its thread. The late response must
+    // leave the thread in place, including focus on its Close button.
+    async function holdNext(pattern) {
+      let release;
+      const paused = new Promise(resolve => { release = resolve; });
+      await page.route(pattern, async route => {
+        await paused;
+        await route.continue();
+      }, { times: 1 });
+      return { pending: page.waitForRequest(pattern), release };
+    }
+    const traceRequest = await holdNext("**/api/trace?*");
+    await trace.click();
+    await traceRequest.pending;
+    assert.ok(await report.getByRole("status").isVisible(), "trace should open before the response");
+    await page.keyboard.press("Escape");
+    const thread = page.getByRole("dialog", { name: /^Thread / });
+    await stream.locator(".msg").filter({ hasText: "Test attachment" }).getByRole("button", { name: "Thread" }).click();
+    await thread.getByText("Test attachment", { exact: true }).waitFor();
+    const late = page.waitForResponse("**/api/trace?*");
+    traceRequest.release();
+    await (await late).finished();
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    assert.ok(await thread.isVisible(), "late trace replaced the thread");
+    assert.ok(await thread.getByRole("button", { name: "Close" }).evaluate(b => b === document.activeElement));
+
+    // An in-flight download can finish after the reader closes the thread.
+    // Its progress callback must not reopen the dialog.
+    const fileRequest = await holdNext("**/api/file?*");
+    await thread.getByRole("button", { name: "Download" }).click();
+    await fileRequest.pending;
+    await page.keyboard.press("Escape");
+    const saved = page.waitForEvent("download");
+    fileRequest.release();
+    const download = await saved;
+    assert.equal(await download.failure(), null);
+    await download.delete();
+    await stream.getByText(/Saved by the browser as a download/).waitFor();
+    assert.equal(await thread.isVisible(), false, "download reopened a closed thread");
+
     await trace.click();
     await report.getByText("No read confirmation yet", { exact: true }).waitFor();
     await report.getByText("File details", { exact: true }).click();
@@ -172,6 +212,13 @@ async function exercise(browser, width, height) {
     assert.ok(json("inbox", "--person", "--peek").entries.some(m => m.text === "Updated wording"),
       "an old preview cleared the replacement");
     await dialog.getByRole("button", { name: "Close" }).click();
+
+    // A session can expire while the dialog is loading. Its error must
+    // leave the sign-in instructions visible and keyboard accessible.
+    await page.route("**/api/trace?*", route => route.fulfill({ status: 401, json: {} }), { times: 1 });
+    await stream.locator(".msg").filter({ hasText: "Later update" }).getByRole("button", { name: "Trace" }).click();
+    await page.locator("#authfail").waitFor();
+    assert.equal(await page.getByRole("dialog").count(), 0, "dialog obscured sign-in instructions");
     assert.deepEqual(errors, []);
     // The CLI must also wake a person who closed the page.
     await page.close();
