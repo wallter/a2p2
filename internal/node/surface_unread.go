@@ -65,7 +65,8 @@ func (s *Surface) Unread(ctx context.Context, agent, room string, lines bool) (U
 	var writers []writer
 	seen := map[writer]bool{}
 	nodes := map[string]bool{}
-	var previews []Entry
+	var previews previewLines
+	var round int
 	collect := func(e Entry) {
 		nodes[e.FromNode] = true
 		for _, a := range e.To {
@@ -83,12 +84,13 @@ func (s *Surface) Unread(ctx context.Context, agent, room string, lines bool) (U
 				writers = append(writers, w)
 			}
 		}
-		if lines && len(previews) < maxFirstLines {
-			previews = append(previews, Entry{ID: e.ID, Room: e.Room, From: e.From, FromNode: e.FromNode,
-				ChangedBy: e.ChangedBy, Edited: e.Edited, To: e.To, Text: firstLine(e)})
+		if lines && round < maxFirstLines {
+			previews.add(e, round)
+			round++
 		}
 	}
 	for _, r := range rs {
+		round = 0
 		count, _, err := s.m.summarizeInbox(ctx, r.ID, label, collect)
 		if err != nil {
 			return UnreadView{}, err
@@ -116,14 +118,41 @@ func (s *Surface) Unread(ctx context.Context, agent, room string, lines bool) (U
 			u.FromHere = append(u.FromHere, id)
 		}
 	}
-	if err := s.markShortShared(ctx, previews); err != nil {
+	if err := s.markShortShared(ctx, previews.entries); err != nil {
 		return UnreadView{}, err
 	}
-	for _, e := range s.markWith(x, previews) {
+	for _, e := range s.markWith(x, previews.entries) {
 		u.First = append(u.First, FirstLine{ID: e.ID, Room: e.Room, From: e.From, ChangedBy: e.ChangedBy, Edited: e.Edited,
 			Here: e.Here, IDShared: e.IDShared, IDsFull: e.IDsFull, Line: e.Text})
 	}
 	return u, nil
+}
+
+// previewLines keeps the first ten entries in round-robin order while
+// reading one room at a time. Round zero is each room's first unread
+// entry. Ties stay in room order, so trimming the tail for max_bytes
+// preserves coverage. Storage is independent of the number of rooms.
+type previewLines struct {
+	entries []Entry
+	rounds  [maxFirstLines]int
+}
+
+func (p *previewLines) add(e Entry, round int) {
+	i := len(p.entries)
+	for i > 0 && p.rounds[i-1] > round {
+		i--
+	}
+	if i == maxFirstLines {
+		return
+	}
+	if len(p.entries) < maxFirstLines {
+		p.entries = append(p.entries, Entry{})
+	}
+	copy(p.rounds[i+1:], p.rounds[i:])
+	copy(p.entries[i+1:], p.entries[i:])
+	p.rounds[i] = round
+	p.entries[i] = Entry{ID: e.ID, Room: e.Room, From: e.From, FromNode: e.FromNode,
+		ChangedBy: e.ChangedBy, Edited: e.Edited, To: e.To, Text: firstLine(e)}
 }
 
 func firstLine(e Entry) string {

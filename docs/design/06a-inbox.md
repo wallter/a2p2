@@ -247,7 +247,11 @@ stops each stream at its first unconfirmed item before saving the cursors.
 
 Hook summaries use the same walk and writer attribution. They collect
 distinct writers in order across all unread entries, even after the ten
-optional first lines are full. Authors and addressees across the whole
+optional first lines are full. An all-room preview takes one line per
+unread room in room order, then a second from each room with more,
+up to ten lines. The daemon keeps only the best ten while scanning
+each room once. A byte limit drops lines from the end. Room totals
+and the order of the full inbox stay the same. Authors and addressees across the whole
 backlog count toward machine ID disambiguation. The hook itself prints
 no message text.
 

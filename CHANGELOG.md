@@ -238,6 +238,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **Inbox previews.** A busy room could take all ten lines of an
+  all-room `peek`. Now each unread room gets a turn before any room
+  gets a second line. Name a room to focus on its messages.
+
 - **File decisions.** After a person approves or declines a file send,
   `whoami`, inbox previews and hooks now count the result until the
   sender confirms it. Previously they could report an empty inbox.

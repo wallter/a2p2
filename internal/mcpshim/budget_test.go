@@ -844,3 +844,71 @@ func TestARequestAboveTheCeilingIsReadAtTheCeilingAndSaysSo(t *testing.T) {
 		t.Fatalf("at the ceiling: %s", s)
 	}
 }
+
+// U4: trimming a peek to a byte budget should retain a line from each
+// unread room before taking a second line from a busy room.
+func TestPeekSharesFirstLinesAcrossRoomsBeforeTrimming(t *testing.T) {
+	c := startDaemon(t)
+	createRoom(t, c, "team")
+	bob := newWriter(t, c, "bob")
+	a := connect(t, c, "alice")
+	agentID(t, a)
+	for i := range 12 {
+		bob.send(localapi.SendReq{Text: fmt.Sprintf("local %d %s", i, strings.Repeat("x", 64))})
+	}
+	bob.send(localapi.SendReq{Room: "team", Text: "team news"})
+	peek := func(max int) peekOut {
+		t.Helper()
+		text := ok(t, a, "inbox", map[string]any{"peek": true, "max_bytes": max})
+		var p peekOut
+		if json.Unmarshal([]byte(text), &p) != nil || p.Unread != 13 || len(p.Rooms) != 2 || p.MarkedSeen || max > 0 && len(text) > max {
+			t.Fatal(text)
+		}
+		return p
+	}
+	full := peek(0)
+	if len(full.First) != 10 || full.FirstOmitted != 0 || full.First[1].Line != "team news" || full.First[1].Room != "team" {
+		t.Fatalf("full peek: %+v", full.First)
+	}
+	for i, f := range slices.Delete(slices.Clone(full.First), 1, 2) {
+		if f.Room != "local" || !strings.HasPrefix(f.Line, fmt.Sprintf("local %d ", i)) {
+			t.Fatalf("local line %d: %+v", i, f)
+		}
+	}
+	want := full
+	want.First, want.FirstOmitted = full.First[:2], 8
+	encoded, err := jsonOut(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := peek(len(encoded))
+	if !slices.Equal(got.First, want.First) || got.FirstOmitted != 8 {
+		t.Fatalf("budgeted peek: %+v", got)
+	}
+	if unread(t, a) != 13 {
+		t.Fatal("peek moved the cursor")
+	}
+}
+
+func TestPeekBudgetFitsEveryPrefixExactly(t *testing.T) {
+	p := peekOut{Notice: notice, Unread: 11, Rooms: []peekRoom{{Unread: 11}}}
+	for i := range 10 {
+		p.First = append(p.First, peekLine{Line: strings.Repeat("界\n\"<&", i+1)})
+	}
+	var previous string
+	for n := 0; n <= len(p.First); n++ {
+		want := p
+		want.First, want.FirstOmitted = p.First[:n], len(p.First)-n
+		text, err := jsonOut(want)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := p.encode(len(text)); err != nil || got != text {
+			t.Fatalf("%d lines at exact budget: %q %v", n, got, err)
+		}
+		if got, err := p.encode(len(text) - 1); got != previous || (err != nil) != (n == 0) {
+			t.Fatalf("%d lines one byte short: %q %v", n, got, err)
+		}
+		previous = text
+	}
+}

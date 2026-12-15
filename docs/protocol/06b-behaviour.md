@@ -37,7 +37,9 @@ History and threads use `view_page`. A `note` explains how to continue
 when the budget leaves out messages. For history or skipped, set
 `before` to the first id. For a thread, set `after` to the last id.
 These views never return `seen` or `more`. The next message must fit
-whole. Peek keeps room counts and drops trailing first lines as needed,
+whole. Peek takes up to ten lines in rounds, one per unread room in
+the order of `rooms` before the next round. For a particular room,
+name it in `room`. Peek keeps room counts and drops trailing first lines as needed,
 reporting how many in `first_lines_omitted`. A next message or room
 summary too large for the budget gives `too_large`.
 

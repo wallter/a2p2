@@ -493,7 +493,7 @@ func (sh *shim) peek(ctx context.Context, room string, levels []localapi.RoomLev
 	}
 	// The daemon resolves room and counts only it, before taking first
 	// lines, so a quiet room's lines are not crowded out by another's.
-	out := peekOut{Notice: notice, Rooms: []peekRoom{}, First: []peekLine{}}
+	out := peekOut{Notice: notice, Rooms: []peekRoom{}}
 	local := sh.localRoom(ctx)
 	out.Levels, out.LevelsUnlisted = localapi.ToolLevels(levels, local)
 	labels := map[string]string{}
@@ -503,30 +503,46 @@ func (sh *shim) peek(ctx context.Context, room string, levels []localapi.RoomLev
 		out.Unread += c.Count
 		out.Rooms = append(out.Rooms, peekRoom{r, c.Count})
 	}
-	out.First = append(out.First, peekLines(u.First, labels)...)
-	for {
-		text, err := jsonOut(out)
+	out.First = peekLines(u.First, labels)
+	text, err := out.encode(budget)
+	if err == nil && (len(u.First) > 0 || out.Unread > 0) {
+		sh.markRead()
+	}
+	return text, err
+}
+
+// encode keeps the longest prefix that fits. Try dropping one
+// line before bisecting the remaining lengths. Each extra line costs more bytes
+// than removing the omission count saves, even at the last line.
+func (out peekOut) encode(budget int) (string, error) {
+	text, err := jsonOut(out)
+	if err != nil || budget == 0 || len(text) <= budget {
+		return text, err
+	}
+	lines := out.First
+	var best string
+	for lo, hi, n := 0, len(lines), len(lines)-1; lo < hi; n = (lo + hi) / 2 {
+		out.First, out.FirstOmitted = lines[:n], len(lines)-n
+		text, err = jsonOut(out)
 		if err != nil {
 			return "", err
 		}
-		if budget == 0 || len(text) <= budget {
-			if len(u.First) > 0 || out.Unread > 0 {
-				sh.markRead()
-			}
-			return text, nil
+		if len(text) > budget {
+			hi = n
+		} else {
+			best, lo = text, n+1
 		}
-		if len(out.First) == 0 {
-			return "", &localapi.Error{User: true, Code: node.ErrorTooLarge, Msg: "room counts exceed max_bytes. Name one room or omit max_bytes"}
-		}
-		out.First = out.First[:len(out.First)-1]
-		out.FirstOmitted++
 	}
+	if best == "" {
+		return "", &localapi.Error{User: true, Code: node.ErrorTooLarge, Msg: "room counts exceed max_bytes. Name one room or omit max_bytes"}
+	}
+	return best, nil
 }
 
 // peekLines are the first lines of peek, each saying whether its author
 // is on this machine as the daemon decided it from the full key.
 func peekLines(first []localapi.FirstLine, labels map[string]string) []peekLine {
-	var out []peekLine
+	out := make([]peekLine, 0, len(first))
 	for _, f := range first {
 		id := f.ID
 		if !f.IDsFull {

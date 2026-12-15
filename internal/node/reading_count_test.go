@@ -1,6 +1,7 @@
 package node
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -138,5 +139,32 @@ func TestUnreadIncludesWritersBeyondPreviewLimit(t *testing.T) {
 	}
 	if got := len(e.read(reader)); got != maxFirstLines+1 {
 		t.Fatalf("after summaries got %d entries", got)
+	}
+}
+
+// Compare the streaming selection against a round-by-round read including
+// uneven backlogs, empty rooms and more rooms than available lines.
+func TestPeekRoundsFollowUnreadRoomOrder(t *testing.T) {
+	for _, sizes := range [][]int{{}, {0}, {1, 0, 3, 12, 5}, {20, 20, 20}, {3, 1, 0, 2, 1, 5, 1, 1, 1, 1, 1, 2}} {
+		var p previewLines
+		for room, size := range sizes {
+			for round := range size {
+				p.add(Entry{ID: fmt.Sprintf("%d/%d", room, round)}, round)
+			}
+		}
+		var want, got []string
+		for round := range maxFirstLines {
+			for room, size := range sizes {
+				if round < size && len(want) < maxFirstLines {
+					want = append(want, fmt.Sprintf("%d/%d", room, round))
+				}
+			}
+		}
+		for _, e := range p.entries {
+			got = append(got, e.ID)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("%v: got %v, want %v", sizes, got, want)
+		}
 	}
 }
