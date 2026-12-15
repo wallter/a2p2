@@ -124,14 +124,21 @@ log, subject to the ordinary byte, entry and request limits.
    request's `sum`, the server answers `same` and records that the peer's
    digests equalled its own at that time. If it is quiet and the server's
    own `sum` equals the request's `seen`, it answers `same` and records
-   nothing. Otherwise it answers with its `authors`, `digests` and `sum`.
+   nothing. A server that stored a complete opening offer may also
+   answer `same` and record equal digests if its updated `sum` matches
+   the request's `sum`, it has no log entry to send, and the request
+   has no `wait_ms`, `seen`, `offer_more` or log entries. No offered
+   record may have been refused (D147).
+   Otherwise it answers with its `authors`, `digests` and `sum`.
 2. The requester works out the authors whose digests differ (present on one
    side only counts as differing), among the authors in both its own
    `Admitted` and the server's `authors`, sorted, and sends its detail for them,
    16 per request, each request carrying `snap`. The server answers each
    with its own detail for those authors and their page; it does not
    compare `snap` with its current state.
-3. When every differing author has been covered, the round ends. If the
+3. A `same` answer to the first opening of an exchange with a
+   complete offer and no log entries ends the exchange. Otherwise, when
+   every differing author has been covered, the round ends. If the
    round stored a record, text or entry on either side (for the server's
    side the requester counts records and entries it gave that it had not
    given earlier in the exchange), a new round opens.

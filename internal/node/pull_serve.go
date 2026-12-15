@@ -16,13 +16,13 @@ import (
 // ---- the server ----
 
 // served is what steps 4 to 6 of 4.4 found, for step 8: this machine's
-// summary at store version ver, and whether the request's log entries or
-// offer stored anything.
+// summary at store version ver, and whether the request requires a full
+// digest response even when the summaries match.
 type served struct {
-	own    summary
-	ver    int64
-	ok     bool
-	stored bool
+	own         summary
+	ver         int64
+	ok          bool
+	needDigests bool
 }
 
 // built is a response as step 8 built it, and what it was built from.
@@ -56,14 +56,10 @@ const (
 	answerSeen           // same: nothing changed since a round that stored nothing
 )
 
-// answer decides the answer to the opening request q (PROTOCOL 4.3):
-// same if the request was quiet (its entries and offer stored nothing,
-// and this machine has no log entry the requester lacks and evidence lets
-// it send) and this machine's sum equals the request's sum, or its seen;
-// otherwise the digests. A waiting pull (step 5b) is held exactly while
-// this is same.
-func answer(rl *roomLog, q *PullRequest, own summary, stored bool, evidence func(string, bool) bool) int {
-	if stored {
+// answer compares the summaries after applying the offer (PROTOCOL 4.3).
+// A waiting pull is held only while the answer is same.
+func answer(rl *roomLog, q *PullRequest, own summary, needDigests bool, evidence func(string, bool) bool) int {
+	if needDigests {
 		return answerDigests
 	}
 	if es, _, _ := rl.entriesFor(q.Log.Heads, q.Log.Extra, true, maxResponseBytes, evidence); len(es) > 0 {
@@ -170,6 +166,7 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 	order := x.next() // received now: later than anything stored
 	member := false
 	var sv served
+	var stored bool
 	commit := func(ctx context.Context, b *store.LogBatch, st members.State, look func(string) *core.VerifiedEntry, keys core.Keys) (int64, error) {
 		member = slices.Contains(st.Members, peer)
 		if !member && !wasMember {
@@ -186,7 +183,8 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 			if !member {
 				return nil
 			}
-			pl, err := r.place(tx, rl, st, look, keys, q.Offer, new(int), now)
+			var refused int
+			pl, err := r.place(tx, rl, st, look, keys, q.Offer, &refused, now)
 			if err != nil {
 				return err
 			}
@@ -195,13 +193,19 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 			if err != nil {
 				return err
 			}
-			sv = served{own: own, ok: true, stored: n > 0 || pl.stored+pl.repaired > 0}
+			stored = n > 0 || pl.stored+pl.repaired > 0
+			// D147: only a complete offer can close on equality after a
+			// write. Waits must return immediately, seen could match an
+			// old summary, and log changes may require another round.
+			complete := len(q.Offer) > 0 && !q.OfferMore && refused == 0 &&
+				len(q.Log.Entries) == 0 && q.WaitMS == 0 && q.Seen == ""
+			sv = served{own: own, ok: true, needDigests: stored && !complete}
 			plog := store.PeerLog{Heads: q.Log.Heads, Extra: q.Log.Extra}
 			switch {
 			case q.Sum == "":
 				// What it holds of the authors of its detail.
 				err = observe(tx, rl.id, peer, st, detailRows(q.Detail), plog, now, false)
-			case answer(rl, q, own, sv.stored, x.evidenceFor(rl.id, peer, false)) == answerSame:
+			case answer(rl, q, own, sv.needDigests, x.evidenceFor(rl.id, peer, false)) == answerSame:
 				// Its digests equal this machine's, as of now.
 				err = observe(tx, rl.id, peer, st, own.rows(), plog, now, true)
 			default:
@@ -231,7 +235,7 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 	if !wasMember {
 		x.hear(rl.id, peer, q.Log.Heads, true) // made a member by its entries
 	}
-	if sv.stored {
+	if stored {
 		r.m.wakes.touch(rl.id)
 		if x.files != nil {
 			x.files.Soon(rl.id) // manifests of headers the request brought (PROTOCOL 10.2)

@@ -128,7 +128,7 @@ func (x *Exchange) stillSame(ctx context.Context, peer string, q *PullRequest, b
 	if r.m.st.Changes() == b.ver {
 		return b, true, nil
 	}
-	nb, err := x.respond(ctx, rl, peer, q, served{stored: b.sv.stored})
+	nb, err := x.respond(ctx, rl, peer, q, served{needDigests: b.sv.needDigests})
 	if err != nil {
 		return nil, false, unavailable(err)
 	}

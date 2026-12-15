@@ -160,6 +160,7 @@ archive.
 | D144 | Let adapters stop retries when delivery is uncertain | 2026-12-15 | current | [here](#d144) |
 | D145 | Sample the daemon’s open files only for doctor | 2026-12-15 | current | [here](#d145) |
 | D146 | Recheck a grouped wake when the reader catches up | 2026-12-15 | current | [here](#d146) |
+| D147 | Close a complete offer when the summaries match | 2026-12-15 | current | [here](#d147) |
 
 ## Entries in full
 
@@ -2803,3 +2804,19 @@ original deadline and coalesce repeated confirmations. When a combined
 confirmation and read already gives the reader another page, keep the
 pause to avoid queuing a prompt for that page. Revisit if harnesses
 can acknowledge queued prompts directly.
+
+<a id="d147"></a>
+## D147. Close a complete offer when the summaries match (2026-12-15)
+
+When a writer offers one new message to an otherwise synchronized
+peer, the peer used to return its author list and digests, then confirm
+equality on a second request. The first response can already confirm
+equality. Use the existing v3 `same` answer after storing a complete
+offer if the resulting summary matches the request and the server has
+no log entries to send. Both sides record the match as usual.
+
+Keep the longer exchange for requests with a wait, `seen`, more offer
+pages, refused records or log entries. A stored offer must answer immediately. A match
+against an older summary cannot confirm the current one. Revisit if the
+summary stops covering the state needed for copy reports. Older servers
+can still return digests and older requesters already accept `same`.

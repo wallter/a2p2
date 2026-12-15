@@ -66,7 +66,7 @@ func (x *Exchange) respond(ctx context.Context, rl *roomLog, peer string, q *Pul
 				return nil, err
 			}
 		}
-		if answer(rl, q, own, sv.stored, x.evidenceFor(rl.id, peer, false)) != answerDigests {
+		if answer(rl, q, own, sv.needDigests, x.evidenceFor(rl.id, peer, false)) != answerDigests {
 			resp.Same = true
 			return b, nil
 		}

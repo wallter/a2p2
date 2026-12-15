@@ -282,3 +282,100 @@ func TestPullPageCarriesLinkedStreamsInOrder(t *testing.T) {
 		t.Fatalf("bob: %d entries", len(es))
 	}
 }
+
+// An outbound-only writer can learn its peer has the new record in the
+// answer to the offer itself. Both observations must include that record.
+func TestMatchingOfferClosesInOneRequest(t *testing.T) {
+	a, b, net, room := twoSynced(t)
+	// Another path delivered the first record without telling b.
+	first := b.send(room, "bob", "starting")
+	for _, r := range b.records(room) {
+		if r.ID() == first {
+			a.take(r)
+		}
+	}
+	if _, ok := a.held(room, first); !ok {
+		t.Fatal("missing first record before offer")
+	}
+	id := b.send(room, "bob", "ready")
+	l := capture(net)
+	st := b.mustPull(room, a, PullOpts{Offer: true})
+	if st.Requests != 1 || st.Offered != 2 || !st.Closed || !l.resps[0].Same || len(l.resps[0].Authors) != 0 {
+		t.Fatalf("expected one offer and a same answer: %+v", st)
+	}
+	if _, ok := a.held(room, id); !ok {
+		t.Fatal("server did not keep the offer")
+	}
+	for _, side := range [][2]*pnode{{a, b}, {b, a}} {
+		_, rows := observedOf(t, side[0], room, side[1].id)
+		m, _ := observedMap(rows)
+		if d := m[b.id].Detail; len(d) != 1 || d[0].C != 2 {
+			t.Fatalf("%s did not observe both records: %+v", side[0].name, d)
+		}
+	}
+}
+
+func TestOfferWithConcurrentWriteNeedsDigests(t *testing.T) {
+	a, b, net, room := twoSynced(t)
+	var left string
+	// The offer matches at commit. Change the server after it builds
+	// the answer so release must recheck the match.
+	a.x.atRelease = func(_, _ string, _ *PullRequest) {
+		a.x.atRelease = nil
+		left = a.send(room, "alice", "left")
+	}
+	right := b.send(room, "bob", "right")
+	l := capture(net)
+	b.mustPull(room, a, PullOpts{Offer: true})
+	if len(l.reqs[0].Offer) != 1 || l.resps[0].Same || len(l.resps[0].Digests) == 0 {
+		t.Fatal("an offer alone cannot close a differing round")
+	}
+	if _, ok := a.held(room, right); !ok {
+		t.Fatal("missing offer")
+	}
+	if _, ok := b.held(room, left); !ok {
+		t.Fatal("missing concurrent write")
+	}
+}
+
+// A matching hash cannot stand in for the digests in these exchanges.
+// Use an actual offer so the server stores a record in every case.
+func TestStoredOfferKeepsDigestsUnlessComplete(t *testing.T) {
+	for _, kind := range []string{"wait", "seen", "cut", "log", "missing-log", "refused"} {
+		t.Run(kind, func(t *testing.T) {
+			a, b, net, room := twoSynced(t)
+			entries, err := b.r.Offer(room)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b.send(room, "bob", "ready")
+			l := capture(net)
+			net.tamperReq = func(_, _ string, q *PullRequest) {
+				if len(q.Offer) == 0 {
+					return
+				}
+				switch kind {
+				case "wait":
+					q.WaitMS = 1
+				case "seen":
+					q.Seen = q.Sum
+				case "cut":
+					q.OfferMore = true
+				case "missing-log":
+					q.Log.Heads = []string{a.r.rooms[room].createID}
+				case "refused":
+					q.Offer = append(q.Offer, []byte("{}"))
+				case "log":
+					q.Log.Entries = append(q.Log.Entries, entries[0])
+				}
+			}
+			b.mustPull(room, a, PullOpts{Offer: true})
+			if len(l.reqs[0].Offer) == 0 || l.resps[0].Same || l.resps[0].Sum != l.reqs[0].Sum {
+				t.Fatalf("expected matching digests after %d offered records, same=%v", len(l.reqs[0].Offer), l.resps[0].Same)
+			}
+			if kind == "missing-log" && len(l.resps[0].Log.Entries) == 0 {
+				t.Fatal("missing log entry was not sent")
+			}
+		})
+	}
+}

@@ -41,9 +41,13 @@ over pinned mutual TLS. See [Protocol section 4](../protocol/04a-format.md#4-pul
   source of copy reports [R5].
 
 **Not modelled: summary encoding.** A round opens with one hash of the
-requester's per-author digests. When neither side has log entries to send
-and the server's hash matches that hash or `seen`, the server answers
-`same`. Otherwise it returns its digests. The requester sends its detail
+requester's per-author digests. With nothing stored and no log entries
+to send, the server answers `same` when its hash matches that hash or
+`seen`. A complete offer can also finish in one request (D147). The
+server compares hashes after storing the offer and checks for missing
+log entries. It can confirm an exact match immediately when the
+request has no wait, `seen` or log entries and every offered record was
+accepted or already held. Otherwise it returns its digests. The requester sends its detail
 for authors whose digests differ, 16 at a time (PROTOCOL 4.3). Equal
 digests stand for equal summaries. For the other authors, the server
 gets the full [R3] summary and pages as the model does.

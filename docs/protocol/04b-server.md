@@ -94,8 +94,7 @@ a failed handshake or a closed connection and retries under its
 back-off.
 
 The requester's budget, batching and spin rule are the requester's own
-choices: no field, message or server step is new. The server's side of the
-pull is unchanged since 0.2.0: it holds any opening that carries `wait_ms`
+choices: no field, message or server step is new. The server still holds any opening that carries `wait_ms`
 while its answer is `same`, and answers one that stored an offer at once. A 0.2.0 to 0.2.3 server therefore
 sees from a requester of this version fewer requests, with changes made
 close together in one offer, and never more than three quarters of its per-peer limit.
