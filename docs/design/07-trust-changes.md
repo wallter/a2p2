@@ -95,7 +95,7 @@ entries or 16 MiB that this machine does not hold; otherwise nothing is
 stored and the join is refused. Kept entries are given again once 64
 more are kept, on the last page, or before a limit ends the join, so a
 page of one entry does not check them all again. A page with more than
-256 entries or 3 MiB, or one marked `more` that does not move past the
+256 entries or 8 MiB, or one marked `more` that does not move past the
 last, ends the join, and so does a join that reads more than 256 pages
 or 256 MiB, or pages for 15 minutes, or for 2 minutes without an entry
 this machine lacks (`ReasonJoinTooLong`). These bounds, the cursor and

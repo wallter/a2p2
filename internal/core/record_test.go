@@ -101,6 +101,23 @@ func TestBodyThatDoesNotMatchItsHashOrSizeIsRefused(t *testing.T) {
 	}
 }
 
+// A missing choices field is valid. An explicit list needs at least
+// one choice and every choice must be nonempty (PROTOCOL 1).
+func TestMessageRefusesEmptyChoiceListsAndEmptyChoices(t *testing.T) {
+	for _, tc := range []struct{ body, want string }{
+		{`{"text":"pick"}`, ""},
+		{`{"text":"pick","choices":["y"]}`, ""},
+		{`{"text":"pick","choices":[]}`, CodeBadBody},
+		{`{"text":"pick","choices":["yes",""]}`, CodeBadBody},
+	} {
+		b := []byte(tc.body)
+		wire := signWire(keyA, messageHeader(fakeID("p"), b), b)
+		if _, err := ParseRecord([]byte(wire)); RefusalCode(err) != tc.want || tc.want == "" && err != nil {
+			t.Errorf("%s: got %v, want code %q", tc.body, err, tc.want)
+		}
+	}
+}
+
 // TestDuplicateJSONKeysAreRefusedAtEveryDepth, including two "room" keys
 // with different values, which a lenient decoder resolves silently and two
 // receivers could resolve differently.

@@ -65,12 +65,12 @@ type DialBackTransport interface {
 
 // Timing of the automatic check. Variables so tests can shorten them.
 var (
-	// ReachEvery is how often the daemon asks again; never a peer more
-	// often than this, except when a person runs a2p2 net check.
+	// ReachEvery is the automatic interval for a known result and the
+	// minimum between automatic requests to a peer per address family.
 	ReachEvery = time.Hour
 	// reachFirst is the wait after a run starts (so the first pulls have
-	// filled the address book), reachRetry the wait after a check no
-	// member answered.
+	// filled the address book), reachRetry the interval while the result
+	// remains unknown.
 	reachFirst = 20 * time.Second
 	reachRetry = 10 * time.Minute
 	// reachAsk is how many members one check asks.
@@ -446,8 +446,8 @@ func dialBackErrText(err error) string {
 	return "not reached"
 }
 
-// Run checks after the run starts, then every ReachEvery (sooner when no
-// member answered), until ctx ends.
+// Run checks after the run starts, then every ReachEvery (sooner while
+// the result is unknown), until ctx ends.
 func (r *Reacher) Run(ctx context.Context) {
 	wait := reachFirst
 	for {

@@ -71,9 +71,12 @@ its deadline unless every address dialled was reached, and limits
 requests per key and for the whole machine, so it adds no way to aim
 traffic at a third party; the one limit left is that a member behind a
 shared address can cause two connection attempts to that address per
-request. The daemon asks after each run starts (so after each networking
-decision) and then hourly; `status` and the page show "reachable by
-peers: yes, no or unknown" with when it was checked. The rules are in `node.DialBackServer`
+request. The daemon checks 20 seconds after each networking run starts.
+It checks again after an hour, or after 10 minutes if the result is
+unknown. Within a run, automatic checks ask the same member about
+the same address family at most once per hour. A person can run
+`a2p2 net check` sooner. Both `status` and the page show the result
+and when it was checked. The rules are in `node.DialBackServer`
 and `node.Reacher`; the dialling is `peer.Prober`.
 
 **Sharing automatic checks.** For each address family, the daemon
