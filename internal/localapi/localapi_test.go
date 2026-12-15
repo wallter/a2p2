@@ -157,6 +157,16 @@ func TestEveryLocalCallRoundTripsAndRefusesAUserError(t *testing.T) {
 		t.Fatalf("inbox = %+v", in)
 	}
 	userError(t, a.c, "inbox", InboxReq{Agent: bob, WaitMS: 200000})
+	for _, next := range []InboxReq{
+		{Agent: alice}, {Agent: bob, WaitMS: 1}, {Agent: bob, Level: "none"}, {Agent: bob, SignalOnly: true},
+		{Agent: bob, Limit: -1}, {Agent: bob, MaxBytes: 1}, {Agent: bob, Ceiling: 512, MaxBytes: 1024},
+		{Agent: bob, First: []string{""}},
+	} {
+		userError(t, a.c, "seen", SeenReq{Agent: bob, Entries: []SeenEntry{{Key: in.Entries[0].Key, Version: in.Entries[0].Version}}, Next: &next})
+	}
+	if got := call[InboxResp](t, a.c, "inbox", InboxReq{Agent: bob}); len(got.Entries) != 1 {
+		t.Fatal("invalid next confirmed the page")
+	}
 	sr := call[SeenResp](t, a.c, "seen", SeenReq{Agent: bob, Entries: []SeenEntry{{Key: in.Entries[0].Key, Version: in.Entries[0].Version},
 		{Key: "nope"}}})
 	if len(sr.Results) != 2 || !sr.Results[0].OK || sr.Results[1].OK {

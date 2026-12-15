@@ -25,7 +25,9 @@ The shim rejects empty lists, invalid lengths and combinations with
 `peek`, `thread`, `recent`, `skipped` or `fetch` before confirming `seen`.
 As for any read, `seen` confirms the previous page independently of the
 new request. The daemon resolves names and checks room membership after
-that confirmation. A daemon without `inbox_wait` returns an error.
+that confirmation. The shim can request both in one local call (D133).
+If the read fails, the confirmation may already have succeeded.
+A daemon without `inbox_wait` returns an error.
 
 **Optional view budgets (D119).** With `recent`, `skipped`, `thread` or
 `peek`, zero or absent `max_bytes` leaves the result uncapped. A positive

@@ -265,6 +265,17 @@ func cutToFit(e Entry, size func(Entry) int, budget int) (Entry, bool) {
 
 // check refuses a budget out of bounds, or one without a size.
 func (o InboxOpts) check() error {
+	if err := o.CheckBudget(); err != nil {
+		return err
+	}
+	if o.MaxBytes != 0 && o.Size == nil {
+		return errors.New("inbox: max_bytes without a size")
+	}
+	return nil
+}
+
+// CheckBudget validates byte bounds before a combined request confirms a page.
+func (o InboxOpts) CheckBudget() error {
 	switch {
 	case o.Ceiling != 0 && (o.Ceiling < MinInboxBytes || o.Ceiling > MaxInboxBytes):
 		return userErr("ceiling is %d to %d, or 0", MinInboxBytes, MaxInboxBytes)
@@ -272,8 +283,6 @@ func (o InboxOpts) check() error {
 		return nil
 	case o.MaxBytes < MinInboxBytes || o.MaxBytes > MaxInboxBytes:
 		return userErr("max_bytes is %d to %d", MinInboxBytes, MaxInboxBytes)
-	case o.Size == nil:
-		return errors.New("inbox: max_bytes without a size")
 	case o.Ceiling != 0 && o.Ceiling < o.MaxBytes:
 		return userErr("ceiling is at least max_bytes")
 	}

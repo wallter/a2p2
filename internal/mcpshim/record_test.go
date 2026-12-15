@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/wallter/a2p2/internal/daemon"
@@ -250,5 +251,82 @@ func TestQuietInboxSkipsStatusAndKeepsConfirmation(t *testing.T) {
 	}
 	if s := ok(t, reader, "inbox", map[string]any{"level": "addressed"}); !strings.Contains(s, notice) || !strings.Contains(s, `"levels":`) {
 		t.Errorf("level labels need notice: %s", s)
+	}
+}
+
+func TestImmediateConfirmationReturnsNextPageInOneCall(t *testing.T) {
+	direct, home := startDaemonHome(t)
+	c, rec := record(t, daemon.SockPath(home))
+	reader := connect(t, c, "reader")
+	agentID(t, reader)
+	writer := newWriter(t, direct, "writer")
+	for _, s := range []string{"READY one", "later", "READY two"} {
+		writer.send(localapi.SendReq{Text: s})
+	}
+	first, _ := readPage(t, reader, map[string]any{"limit": 1, "max_bytes": 512})
+	if len(first.Messages) != 1 || first.Messages[0].Text != "READY one" || first.More != 2 || first.Seen == "" {
+		t.Fatal(first)
+	}
+	second, raw := readPage(t, reader, map[string]any{"seen": first.Seen, "first": []string{"READY"}, "max_bytes": 512})
+	if len(second.Messages) != 1 || second.Messages[0].Text != "READY two" || len(raw) > 512 || second.Seen == "" || !strings.Contains(raw, `"confirmed":1`) {
+		t.Fatal(raw)
+	}
+	third, raw := readPage(t, reader, map[string]any{"seen": second.Seen})
+	if len(third.Messages) != 1 || third.Messages[0].Text != "later" || third.Seen == "" {
+		t.Fatal(raw)
+	}
+	last, raw := readHeld(t, reader, third.Seen)
+	if last.Confirmed != 1 || len(last.Messages) != 0 {
+		t.Fatal(raw)
+	}
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if !slices.Equal(rec.calls, []string{"register", "identity", "inbox", "seen", "seen", "seen"}) {
+		t.Fatalf("daemon calls %v", rec.calls)
+	}
+}
+
+func TestNextPageFallbackAndRetry(t *testing.T) {
+	for _, mode := range []string{"legacy", "lost reply"} {
+		t.Run(mode, func(t *testing.T) {
+			direct, home := startDaemonHome(t)
+			var dropped atomic.Bool
+			c := proxy(t, daemon.SockPath(home), func(path string, b []byte) []byte {
+				if path == "/v2/seen" && mode == "legacy" {
+					return strip(b, "next")
+				}
+				return b
+			}, func(path string, status int, b []byte) (int, []byte) {
+				if path == "/v2/seen" && mode == "lost reply" && status == http.StatusOK && !dropped.Swap(true) {
+					return http.StatusInternalServerError, []byte(`{"error":"injected"}`)
+				}
+				return status, b
+			})
+			reader := connect(t, c, "reader")
+			agentID(t, reader)
+			writer := newWriter(t, direct, "writer")
+			for _, msg := range []string{"one", "later", "READY two"} {
+				writer.send(localapi.SendReq{Text: msg})
+			}
+			first, _ := readPage(t, reader, map[string]any{"limit": 1})
+			second, raw := readPage(t, reader, map[string]any{"seen": first.Seen, "first": []string{"READY"}})
+			if len(second.Messages) != 1 || second.Messages[0].Text != "READY two" || second.Seen == "" {
+				t.Fatal(raw)
+			}
+			if mode == "legacy" && !strings.Contains(raw, `"confirmed":1`) {
+				t.Fatal(raw)
+			}
+			if mode == "lost reply" && strings.Contains(raw, `"confirmed":`) {
+				t.Fatalf("retry counted an already confirmed page: %s", raw)
+			}
+			if mode == "lost reply" && !dropped.Load() {
+				t.Fatal("did not drop a reply")
+			}
+			// Only the first page was confirmed, including after a retry.
+			again, raw := readPage(t, reader, map[string]any{"seen": ""})
+			if len(again.Messages) != 2 || again.Messages[0].Text != "later" || again.Messages[1].Text != "READY two" {
+				t.Fatal(raw)
+			}
+		})
 	}
 }

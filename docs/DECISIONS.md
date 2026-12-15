@@ -146,6 +146,7 @@ archive.
 | D130 | Inspect the home schema before switching builds | 2026-12-15 | current | [here](#d130) |
 | D131 | Check the staged binary before replacing an installation | 2026-12-15 | current | [here](#d131) |
 | D132 | Keep quiet MCP inbox results small | 2026-12-15 | current | [here](#d132) |
+| D133 | Return the next unread page with a confirmation | 2026-12-15 | current | [here](#d133) |
 
 ## Entries in full
 
@@ -2588,3 +2589,18 @@ when present. Retain the peer notice on every page with messages, room
 labels, levels or notes. The daemon still budgets for the notice so an
 older shim can use the same daemon. Only look up the local room when
 there are entries or levels to label. Confirmation stays two-step (D76).
+
+<a id="d133"></a>
+## D133. Return the next unread page with a confirmation (2026-12-15)
+
+Each immediate MCP page turn sent the reviewed keys to seen, received
+the keys again and then called inbox or inbox_wait. Allow seen to take
+an optional next unread request for the same agent. Return the count
+of confirmed versions and the next page. Older daemons ignore next and
+return per-key results, so the shim follows with its usual read.
+
+Confirmation and reading remain sequential operations. A read failure
+or lost response may leave the old page confirmed. A retry uses only the
+original keys and versions, never the next page (D76). Keep waits, level
+changes and other views separate so they cannot delay the confirmation
+reply. This changes neither the MCP arguments nor the peer protocol.

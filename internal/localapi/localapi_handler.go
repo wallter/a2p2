@@ -115,9 +115,8 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		v, err := s.Inbox(ctx, r.Agent, r.Room, o)
 		return respOf(v), err
 	}
-	// The plain route takes none of the D117 options, and inbox_wait is the
-	// only route that does, so a daemon that predates them (which has no
-	// inbox_wait) refuses with 404 rather than read unfiltered mail.
+	// Standalone filtered reads use inbox_wait so pre-D117 daemons
+	// refuse them with 404. Those daemons ignore seen.next entirely.
 	handle(mux, "inbox", func(ctx context.Context, r InboxReq) (InboxResp, error) {
 		if r.WaitMark || r.SignalOnly {
 			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "wait_mark and signal_only require inbox_mark"}
@@ -163,16 +162,48 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		return Entries{entriesOf(es)}, err
 	})
 	handle(mux, "seen", func(ctx context.Context, r SeenReq) (SeenResp, error) {
+		if q := r.Next; q != nil {
+			if q.Agent != r.Agent || q.WaitMS != 0 || q.Level != "" || q.WaitMark || q.SignalOnly || q.After != "" || q.Thread != "" || q.ThreadAfter != "" || q.OtherAfter != "" {
+				return SeenResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "seen next requires an immediate unread page for the same agent"}
+			}
+			if q.Limit < 0 {
+				return SeenResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "limit must not be negative"}
+			}
+			budget := node.InboxOpts{MaxBytes: q.MaxBytes, Ceiling: q.Ceiling}
+			if err := budget.CheckBudget(); err != nil {
+				return SeenResp{}, err
+			}
+			if err := node.CheckInboxFilters(q.From, q.First); err != nil {
+				return SeenResp{}, err
+			}
+		}
 		reads := make([]store.Read, 0, len(r.Entries))
 		for _, e := range r.Entries {
 			reads = append(reads, store.Read{Key: e.Key, Version: e.Version})
 		}
 		res, err := s.Seen(ctx, r.Agent, reads)
+		if err != nil {
+			return SeenResp{}, err
+		}
 		out := SeenResp{Results: []SeenResult{}}
+		if r.Next != nil {
+			// D133: the read can fail after the confirmation commits.
+			v, err := inbox(ctx, *r.Next)
+			if err != nil {
+				return SeenResp{}, err
+			}
+			out.Next = &v
+			for _, x := range res {
+				if x.Confirmed {
+					out.Confirmed++
+				}
+			}
+			return out, nil
+		}
 		for _, x := range res {
 			out.Results = append(out.Results, SeenResult{Key: x.Key, OK: x.Confirmed})
 		}
-		return out, err
+		return out, nil
 	})
 	allowRoutes(mux, s)
 	handle(mux, "ack", func(ctx context.Context, r AckReq) (AckResp, error) {

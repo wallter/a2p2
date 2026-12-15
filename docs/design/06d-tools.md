@@ -24,8 +24,10 @@ The shim selects the exact label even on an older daemon that returned
 full status. It skips the age and roster limits for this lookup.
 
 **Filtered unread mail (D122).** The shim checks filter bounds and
-view conflicts before confirming a previous page. It then sends `from`
-and `first` to `inbox_wait`, even for an immediate read. An unknown route
+view conflicts before confirming a previous page. It sends `from`
+and `first` in `seen.next` when confirming and reading immediately
+without a level change (D133). Otherwise, including when the daemon
+returns no next page field, the filtered read uses `inbox_wait`. An unknown route
 ends the call with a restart hint. Filtering before pagination keeps
 unrelated mail out of the byte budget, receipts and confirmation token.
 

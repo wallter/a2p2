@@ -336,13 +336,17 @@ type (
 	SeenReq struct {
 		Agent   string      `json:"agent"`
 		Entries []SeenEntry `json:"entries"`
+		Next    *InboxReq   `json:"next,omitempty"`
 	}
 	SeenResult struct {
 		Key string `json:"key"`
 		OK  bool   `json:"ok"`
 	}
 	SeenResp struct {
-		Results []SeenResult `json:"results"`
+		// With Next, return only the confirmed count and leave Results empty.
+		Results   []SeenResult `json:"results"`
+		Confirmed int          `json:"confirmed,omitempty"`
+		Next      *InboxResp   `json:"next,omitempty"`
 	}
 	AckReq struct {
 		Agent string `json:"agent"`

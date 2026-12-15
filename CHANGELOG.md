@@ -91,6 +91,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Fewer local calls when paging through mail.** MCP now confirms a
+  reviewed page and reads the next one in one daemon call for immediate
+  reads without a subscription change. Older daemons still work.
+
 - Empty MCP inbox checks now return `{"messages":[]}` in 15 bytes,
   down from 101. Clients should treat `notice` as optional on empty
   results. Messages, room labels and notes keep the peer warning.

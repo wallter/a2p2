@@ -197,13 +197,16 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 	// end, so the page is confirmed now, once every argument has been
 	// checked and before anything else is read. A confirmation that
 	// fails refuses the call and keeps the token for a retry.
-	unknown, confirmed := false, 0
+	if !viewOnly && in.Fetch == "" {
+		return sh.read(ctx, in)
+	}
+	confirmed := 0
 	if in.Seen != "" {
-		n, known, err := sh.confirm(ctx, in.Seen)
+		receipt, _, err := sh.confirm(ctx, in.Seen, nil)
 		if err != nil {
 			return "", err
 		}
-		unknown, confirmed = !known, n
+		confirmed = receipt.Confirmed
 	}
 	if in.Fetch != "" {
 		return sh.fetch(ctx, in.Room, in.Fetch, in.WaitSeconds)
@@ -211,7 +214,7 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 	// A read sets its level in the daemon's inbox call, which checks the
 	// budget first (D70); the other views set it first.
 	var levels []localapi.RoomLevel
-	if in.Level != "" && viewOnly {
+	if in.Level != "" {
 		var err error
 		if levels, err = sh.setLevel(ctx, in.Room, in.Level); err != nil {
 			return "", err
@@ -220,28 +223,25 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 	if in.Peek {
 		return sh.peek(ctx, in.Room, levels, in.MaxBytes)
 	}
-	if viewOnly {
-		var es localapi.Entries
-		err := sh.call(ctx, func(a string) error {
-			switch {
-			case in.Thread != "":
-				return sh.c.Call(ctx, "thread", localapi.ThreadReq{Agent: a, ID: in.Thread, After: in.After}, &es)
-			case in.Skipped:
-				return sh.c.Call(ctx, "history", localapi.HistoryReq{Agent: a, Room: in.Room, Limit: in.Recent, Before: in.Before, Skipped: true}, &es)
-			}
-			return sh.c.Call(ctx, "history", localapi.HistoryReq{Agent: a, Room: in.Room, Limit: in.Recent, Before: in.Before}, &es)
-		})
-		if err != nil {
-			return "", err
+	var es localapi.Entries
+	err := sh.call(ctx, func(a string) error {
+		switch {
+		case in.Thread != "":
+			return sh.c.Call(ctx, "thread", localapi.ThreadReq{Agent: a, ID: in.Thread, After: in.After}, &es)
+		case in.Skipped:
+			return sh.c.Call(ctx, "history", localapi.HistoryReq{Agent: a, Room: in.Room, Limit: in.Recent, Before: in.Before, Skipped: true}, &es)
 		}
-		if len(es.Entries) > 0 {
-			sh.markRead()
-		}
-		out := sh.renderPage(ctx, es.Entries, levels, 0, 0)
-		out.Confirmed = confirmed
-		return pageJSON(out, "")
+		return sh.c.Call(ctx, "history", localapi.HistoryReq{Agent: a, Room: in.Room, Limit: in.Recent, Before: in.Before}, &es)
+	})
+	if err != nil {
+		return "", err
 	}
-	return sh.read(ctx, in, unknown, confirmed)
+	if len(es.Entries) > 0 {
+		sh.markRead()
+	}
+	out := sh.renderPage(ctx, es.Entries, levels, 0, 0)
+	out.Confirmed = confirmed
+	return pageJSON(out, "")
 }
 
 func (sh *shim) viewPage(ctx context.Context, in inboxIn) (string, error) {
@@ -405,7 +405,7 @@ func noteBytes(note string) int {
 // is added only when the result with it still fits its bound (the cap or
 // ceiling, or the ceiling for a result already over the cap): the bound
 // matters more than the explanation.
-func (sh *shim) read(ctx context.Context, in inboxIn, unknown bool, confirmed int) (string, error) {
+func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 	capped := sh.inline
 	ceil, ceilNote := node.MaxInboxBytes, ceilingNote
 	if capped > 0 {
@@ -422,21 +422,37 @@ func (sh *shim) read(ctx context.Context, in inboxIn, unknown bool, confirmed in
 		// of the budget, never below the floor.
 		budget, note = max(ceil-noteBytes(ceilNote), node.MinInboxBytes), ceilNote
 	}
-	var res localapi.InboxResp
-	var asAgent string
-	err := sh.call(ctx, func(a string) error {
-		asAgent = a
-		q := localapi.InboxReq{Agent: a, Room: in.Room, Limit: in.Limit, WaitMS: int64(in.WaitSeconds) * 1000,
-			MaxBytes: budget, Level: in.Level, Ceiling: capped, From: in.From, First: in.First}
-		err := sh.c.Call(ctx, q.InboxRoute(), q, &res)
+	q := localapi.InboxReq{Room: in.Room, Limit: in.Limit, WaitMS: int64(in.WaitSeconds) * 1000,
+		MaxBytes: budget, Level: in.Level, Ceiling: capped, From: in.From, First: in.First}
+	var receipt localapi.SeenResp
+	known := true
+	if in.Seen != "" {
+		var next *localapi.InboxReq
+		if q.WaitMS == 0 && q.Level == "" {
+			next = &q
+		}
+		var err error
+		receipt, known, err = sh.confirm(ctx, in.Seen, next)
+		if err != nil {
+			return "", err
+		}
+	}
+	res := receipt.Next
+	if res == nil {
+		// Also covers older daemons that ignored seen.next (D133).
+		res = &localapi.InboxResp{}
+		err := sh.call(ctx, func(a string) error {
+			q.Agent = a
+			*res = localapi.InboxResp{}
+			return sh.c.Call(ctx, q.InboxRoute(), q, res)
+		})
 		var e *localapi.Error
 		if q.Filtered() && errors.As(err, &e) && e.Unknown {
-			return &localapi.Error{User: true, Code: node.ErrorInvalid, Msg: "the daemon is older. Restart it to filter unread mail"}
+			return "", &localapi.Error{User: true, Code: node.ErrorInvalid, Msg: "the daemon is older. Restart it to filter unread mail"}
 		}
-		return err
-	})
-	if err != nil {
-		return "", err
+		if err != nil {
+			return "", err
+		}
 	}
 	levels := res.Levels
 	if in.Level != "" && len(levels) == 0 && len(res.Entries) > 0 {
@@ -446,7 +462,7 @@ func (sh *shim) read(ctx context.Context, in inboxIn, unknown bool, confirmed in
 	}
 	out := sh.renderPage(ctx, res.Entries, levels, len(res.Waiting), res.More)
 	out.Waited = in.WaitSeconds > 0 && len(res.Entries) == 0
-	out.Confirmed = confirmed
+	out.Confirmed = receipt.Confirmed
 	var page []localapi.SeenEntry
 	for _, e := range res.Entries {
 		page = append(page, localapi.SeenEntry{Key: e.Key, Version: e.Version})
@@ -461,18 +477,18 @@ func (sh *shim) read(ctx context.Context, in inboxIn, unknown bool, confirmed in
 		out.Seen = sh.hold(page)
 		switch {
 		case note != "":
-		case unknown:
+		case !known:
 			note = unknownSeenNote
 		case again > 0:
 			note = fmt.Sprintf(againNote, again)
 		}
 	}
-	if note == "" && unknown {
+	if note == "" && !known {
 		note = unknownSeenNote
 	}
 	if note == "" && res.Earlier > 0 && len(res.Entries) == 0 {
 		// A label new here finds no mail from before it registered.
-		label, _, _ := strings.Cut(asAgent, "@")
+		label, _, _ := strings.Cut(q.Agent, "@")
 		n, room := res.Earlier, roomArg(in.Room)
 		// With every room, the note names a room that holds them, as
 		// the inbox tool's room argument takes it (D109).
@@ -676,38 +692,43 @@ func (sh *shim) offeredBefore(page []localapi.SeenEntry) int {
 	return n
 }
 
-// confirm marks seen the page tok stands for, and forgets it. n is how many
-// of its messages the daemon confirmed. known is
+// confirm marks seen the page tok stands for, and forgets it. Next optionally reads
+// another page in the same daemon call. known is
 // false when tok is not a page this server holds. What the daemon does
 // not confirm (a version changed since, a room set aside) stays unread
 // and comes again. When the confirmation fails the page is kept, so that
 // the token can be passed again, and the error is returned.
-func (sh *shim) confirm(ctx context.Context, tok string) (n int, known bool, err error) {
+func (sh *shim) confirm(ctx context.Context, tok string, next *localapi.InboxReq) (res localapi.SeenResp, known bool, err error) {
 	sh.pendMu.Lock()
 	page, ok := sh.pending[tok]
 	sh.pendMu.Unlock()
 	if !ok {
-		return 0, false, nil
+		return res, false, nil
 	}
-	var res localapi.SeenResp
 	err = sh.call(ctx, func(agent string) error {
 		res = localapi.SeenResp{}
-		return sh.c.Call(ctx, "seen", localapi.SeenReq{Agent: agent, Entries: page}, &res)
+		if next != nil {
+			next.Agent = agent
+		}
+		return sh.c.Call(ctx, "seen", localapi.SeenReq{Agent: agent, Entries: page, Next: next}, &res)
 	})
 	if err != nil {
-		slog.Warn("marking messages seen failed", "err", err)
-		return 0, true, err
+		slog.Warn("inbox confirmation call failed", "err", err)
+		return localapi.SeenResp{}, true, err
 	}
 	sh.pendMu.Lock()
 	defer sh.pendMu.Unlock()
 	delete(sh.pending, tok)
 	sh.order = slices.DeleteFunc(sh.order, func(t string) bool { return t == tok })
-	for _, r := range res.Results {
-		if r.OK {
-			n++
+	if res.Next == nil {
+		res.Confirmed = 0
+		for _, r := range res.Results {
+			if r.OK {
+				res.Confirmed++
+			}
 		}
 	}
-	return n, true, nil
+	return res, true, nil
 }
 
 // roomArg names the room of a scoped inbox in the new-label note.
