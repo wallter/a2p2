@@ -490,23 +490,30 @@ type Agent struct {
 // registration or a call that names it writes a new one (D77).
 const ActiveEvery = time.Minute
 
-// TouchAgent registers an agent or refreshes its last-seen time. A new agent
-// starts with an empty inbox: history before it first appeared is not unread.
-// Its last-active time is set on insert and moved forward on a later
-// registration only when the stored one is older than ActiveEvery, so
-// registering never moves it backward or rewrites it in a burst. It returns
-// the last-active time as stored.
-func (s *Store) TouchAgent(ctx context.Context, a Agent, now time.Time) (time.Time, error) {
+// TouchAgent registers an agent or refreshes its last-seen time. If
+// keepRoute is set, preserve an existing harness and directory together.
+// Decide this inside the upsert so a concurrent registration cannot be
+// lost between a lookup and the write. Return the effective route and
+// last-active time, which moves forward at most once per ActiveEvery.
+func (s *Store) TouchAgent(ctx context.Context, a Agent, now time.Time, keepRoute bool) (Agent, error) {
 	var active int64
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRow(`INSERT INTO agents (id, label, harness, cwd, first_seen_at, last_seen_at, last_active_at)
 		VALUES (?,?,?,?,?,?,?)
-		ON CONFLICT (id) DO UPDATE SET harness = excluded.harness, cwd = excluded.cwd, last_seen_at = excluded.last_seen_at,
+		ON CONFLICT (id) DO UPDATE SET
+			harness = CASE WHEN ? AND harness <> '' AND cwd <> '' THEN harness ELSE excluded.harness END,
+			cwd = CASE WHEN ? AND harness <> '' AND cwd <> '' THEN cwd ELSE excluded.cwd END,
+			last_seen_at = excluded.last_seen_at,
 			last_active_at = CASE WHEN last_active_at < excluded.last_active_at - ? THEN excluded.last_active_at ELSE last_active_at END
-		RETURNING last_active_at`,
-			a.ID, a.Label, a.Harness, a.Cwd, ms(now), ms(now), ms(now), ActiveEvery.Milliseconds()).Scan(&active)
+		RETURNING harness, cwd, last_active_at`,
+			a.ID, a.Label, a.Harness, a.Cwd, ms(now), ms(now), ms(now), keepRoute, keepRoute, ActiveEvery.Milliseconds()).
+			Scan(&a.Harness, &a.Cwd, &active)
 	})
-	return fromMS(active), err
+	if err != nil {
+		return Agent{}, err
+	}
+	a.LastSeen, a.LastActive = now, fromMS(active)
+	return a, nil
 }
 
 // MarkActive records that a call named the agent id (D77), only when the
@@ -520,21 +527,16 @@ func (s *Store) MarkActive(ctx context.Context, id string, now time.Time, every 
 
 // Agents lists local agents, most recently seen first.
 func (s *Store) Agents(ctx context.Context) ([]Agent, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, label, harness, cwd, last_seen_at, last_active_at, first_seen_at FROM agents ORDER BY last_seen_at DESC, id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+agentColumns+` FROM agents ORDER BY last_seen_at DESC, id`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	out := []Agent{}
 	for rows.Next() {
-		var a Agent
-		var seen, active, first int64
-		if err := rows.Scan(&a.ID, &a.Label, &a.Harness, &a.Cwd, &seen, &active, &first); err != nil {
+		a, _, err := scanAgent(rows)
+		if err != nil {
 			return nil, err
-		}
-		a.LastSeen, a.FirstSeen = fromMS(seen), fromMS(first)
-		if active > 0 {
-			a.LastActive = fromMS(active)
 		}
 		out = append(out, a)
 	}

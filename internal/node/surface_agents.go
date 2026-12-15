@@ -5,7 +5,6 @@ package node
 import (
 	"context"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -43,24 +42,12 @@ func (s *Surface) Register(ctx context.Context, harness, label, cwd string) (sto
 	}
 	now := s.m.now()
 	a := store.Agent{ID: s.agentID(label, s.m.ID), Label: label, Harness: harness, Cwd: cwd, LastSeen: now}
-	if harness == CLIHarness {
-		// A CLI call made --as a harness's agent only marks it seen: it
-		// keeps the harness and directory its hook is found by (AgentFor).
-		agents, err := s.m.st.Agents(ctx)
-		if err != nil {
-			return store.Agent{}, err
-		}
-		for _, prev := range agents {
-			if prev.ID == a.ID && prev.Harness != "" && prev.Cwd != "" {
-				a.Harness, a.Cwd = prev.Harness, prev.Cwd
-			}
-		}
-	}
-	active, err := s.m.st.TouchAgent(ctx, a, now)
+	// A CLI call under a harness label must not overwrite the hook
+	// directory, even when the harness registers at the same time.
+	a, err := s.m.st.TouchAgent(ctx, a, now, harness == CLIHarness)
 	if err != nil {
 		return store.Agent{}, err
 	}
-	a.LastActive = active
 	s.act.set(a.ID, now)
 	if _, err := s.m.Register(ctx, label); err != nil {
 		return store.Agent{}, err
@@ -148,25 +135,10 @@ func (s *Surface) Agents(ctx context.Context) ([]store.Agent, error) { return s.
 // keep the first in list order, the most recently seen.
 func (s *Surface) AgentFor(ctx context.Context, harness, label, cwd string) (store.Agent, bool, error) {
 	harness, cwd = core.CleanLabel(harness), cleanDir(cwd)
+	var id string
 	if label != "" {
 		label = core.CleanLabel(label)
+		id = s.agentID(label, s.m.ID)
 	}
-	agents, err := s.m.st.Agents(ctx)
-	if err != nil {
-		return store.Agent{}, false, err
-	}
-	var best store.Agent
-	found := false
-	for _, a := range agents {
-		if a.Harness != harness || a.Cwd == "" || label != "" && a.Label != label {
-			continue
-		}
-		sep := string(filepath.Separator) // "/", and on Windows "\"
-		if cwd == a.Cwd || strings.HasPrefix(cwd, strings.TrimSuffix(a.Cwd, sep)+sep) {
-			if !found || len(a.Cwd) > len(best.Cwd) {
-				best, found = a, true
-			}
-		}
-	}
-	return best, found, nil
+	return s.m.st.AgentForHook(ctx, harness, cwd, id)
 }

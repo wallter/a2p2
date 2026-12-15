@@ -63,6 +63,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Hook routing.** A named hook looks up one agent. Unnamed hooks return
+  the closest matching registration. Running the CLI under an agent's
+  name can no longer undo a concurrent change to its project directory.
+
 - **Faster session startup.** After registration, `whoami` gets room
   levels and unread counts in one local call. It skips the machine-wide
   status report. Older daemons still work. Counting unread mail and

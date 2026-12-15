@@ -29,7 +29,7 @@ func TestAnIdleInboxKeepsItsLookUntilAWrite(t *testing.T) {
 	}
 	// An unannounced write must still trigger the fallback. Touching
 	// just the agent exercises the store counter without any room wake.
-	if _, err := e.st.TouchAgent(context.Background(), store.Agent{ID: bob, Label: "bob"}, time.Now()); err != nil {
+	if _, err := e.st.TouchAgent(context.Background(), store.Agent{ID: bob, Label: "bob"}, time.Now(), false); err != nil {
 		t.Fatal(err)
 	}
 	e.waiterAfter(bob, a.x)

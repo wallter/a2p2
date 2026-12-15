@@ -18,11 +18,11 @@ func TestRegistrationKeepsALaterLastActiveAndReturnsTheStoredOne(t *testing.T) {
 	t0 := time.Now().Truncate(time.Millisecond)
 	a := Agent{ID: "x@1", Label: "x"}
 	got := func(at time.Time) time.Time {
-		v, err := s.TouchAgent(ctx, a, at)
+		v, err := s.TouchAgent(ctx, a, at, false)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return v
+		return v.LastActive
 	}
 	if v := got(t0); !v.Equal(t0) {
 		t.Fatalf("insert: %v", v)

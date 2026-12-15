@@ -53,8 +53,11 @@ The `peers` tool lists each local agent's `last_active` in `local_agents`
 `status` show it too; a label that registered long ago and is not active
 may be dead, which `last_seen` alone could not say. The unread hook sends
 `A2P2_NAME` so that sessions sharing a harness and a directory are told
-apart; a name no agent has matches nobody, and without one the most
-recently seen wins (issue 9).
+apart (issue 9). Named hooks look up one local ID. All hooks require
+the same harness and a matching directory or ancestor. Unnamed hooks
+prefer the deepest directory, then the most recently seen agent, then
+the lowest ID. A CLI refresh preserves the registered harness and
+directory in the same database write that updates the activity time.
 
 **What a new agent sees (D73).** A label is registered the
 first time it is used here (`send`, `inbox`, the MCP shim's first call).
