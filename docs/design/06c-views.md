@@ -23,7 +23,12 @@ account for every unread sender and recipient. The final byte budget
 adds any further omissions to `More`. Thread watches, notification marks
 and the person’s questions still use the full listing.
 
-**Reading a thread or branch.** For a continuation or a byte-limited page,
+**Reading a thread or branch.** The CLI uses the same continuation as
+MCP for an immediate `inbox --thread ID --after ID` read. The message
+selects the room. With a positive wait, `--after` instead sets the
+baseline for detecting new mail and the command prints the full thread.
+
+For a continuation or a byte-limited page,
 the reader checks the anchor and its successors in one snapshot. The
 anchor must still be visible in this thread. SQLite orders message keys
 by the same fields as the full read, starting after the anchor. The

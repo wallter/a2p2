@@ -200,11 +200,12 @@ func TestThreadWaitJSONAddsOtherUnreadAndTimesOutWithExitThree(t *testing.T) {
 	}
 }
 
-func TestFiltersWithAThreadNeedAWait(t *testing.T) {
+func TestThreadWaitAfterStillPrintsTheWholeThread(t *testing.T) {
 	w := world(t, nil)
-	_, _, err := w.d.run(t, false, "", "inbox", "--as", "bob", "--thread", w.rootID, "--first", "DONE")
-	if err == nil || exitCode(err) != 2 {
-		t.Fatalf("%v", err)
+	w.reply(t, "alice", "a new reply", "carol")
+	out, _, err := w.d.run(t, false, "", "inbox", "--as", "bob", "--thread", w.rootID, "--after", w.rootID, "--wait", "2")
+	if err != nil || !strings.Contains(out, "root of the thread") || !strings.Contains(out, "a new reply") {
+		t.Fatalf("thread wait: %q, %v", out, err)
 	}
 }
 
@@ -258,5 +259,50 @@ func TestAReplyEndsAThreadWaitWhileOldUnreadMailExists(t *testing.T) {
 	out, _, err := w.d.run(t, false, "", "inbox", "--as", "bob", "--thread", w.rootID, "--wait", "30")
 	if err != nil || !strings.Contains(out, "the answer") || !strings.Contains(out, "1 other unread message(s)") {
 		t.Fatalf("%q %v", out, err)
+	}
+}
+
+// A thread continuation uses thread order and never advances unread mail.
+func TestImmediateThreadContinuesAfterMessageWithoutConfirmingMail(t *testing.T) {
+	w := world(t, nil)
+	w.reply(t, "alice", "first answer")
+	w.reply(t, "carol", "second answer")
+	entries, err := w.d.s.Thread(t.Context(), w.bobID, w.rootID, "")
+	if err != nil || len(entries) != 3 {
+		t.Fatalf("thread: %v, %d entries", err, len(entries))
+	}
+	read := func(after string) string {
+		t.Helper()
+		out, _, err := w.d.run(t, false, "", "inbox", "--as", "bob", "--json", "--thread", w.rootID[:12], "--after", after)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	var page localapi.Entries
+	if err := json.Unmarshal([]byte(read(entries[1].ID[:12])), &page); err != nil || len(page.Entries) != 1 || page.Entries[0].ID != entries[2].ID {
+		t.Fatalf("continuation: %+v, %v", page, err)
+	}
+	if err := json.Unmarshal([]byte(read(entries[2].ID)), &page); err != nil || len(page.Entries) != 0 {
+		t.Fatalf("end: %+v, %v", page, err)
+	}
+	out, _, err := w.d.run(t, false, "", "inbox", "--as", "bob", "--peek")
+	if err != nil || !strings.Contains(out, "first answer") || !strings.Contains(out, "second answer") {
+		t.Fatalf("unread after continuation: %q, %v", out, err)
+	}
+	other := w.sendTo(t, inboxStep{}, "alice", "outside the thread", "bob")
+	out, _, err = w.d.run(t, false, "", "inbox", "--as", "bob", "--thread", w.rootID, "--after", other)
+	if exitCode(err) != 2 || out != "" || !strings.Contains(err.Error(), "not in this thread") {
+		t.Fatalf("unrelated anchor: %q, %v", out, err)
+	}
+}
+
+func TestImmediateThreadRefusesIgnoredOptions(t *testing.T) {
+	w := world(t, nil)
+	for _, pair := range [][]string{{"--room", "team"}, {"--limit", "1"}, {"--from", "bob"}, {"--first", "ready"}} {
+		out, _, err := w.d.run(t, false, "", "inbox", "--as", "bob", "--thread", w.rootID, pair[0], pair[1])
+		if exitCode(err) != 2 || out != "" || !strings.Contains(err.Error(), pair[0]) {
+			t.Errorf("with %v: %q, %v", pair, out, err)
+		}
 	}
 }

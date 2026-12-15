@@ -31,7 +31,7 @@ func inbox(c *cmd, args []string) error {
 	limit := c.fs.Int("limit", 0, "at most this many entries")
 	peek := c.fs.Bool("peek", false, "do not mark the entries as seen")
 	thread := c.fs.String("thread", "", "show this message's thread (or the replies under it); marks nothing")
-	after := c.fs.String("after", "", "only messages that arrived after message ID count: for what is shown and for ending a wait (earlier unread stay unread)")
+	after := c.fs.String("after", "", "only messages after ID (with --thread --wait, sets the wait baseline and prints the full thread)")
 	var from, first multi
 	c.fs.Var(&from, "from", "only messages from this author, LABEL or LABEL@MACHINE (repeatable: any of them)")
 	c.fs.Var(&first, "first", "only messages whose first word is WORD, a trailing colon optional, case-sensitive: DONE (repeatable: any of them)")
@@ -57,14 +57,15 @@ func inbox(c *cmd, args []string) error {
 	if *levels && (*thread != "" || waitFor > 0 || *limit > 0 || filtered) {
 		return flagError("--levels only lists subscriptions: leave out --thread, --wait, --limit, --after, --from and --first")
 	}
-	if filtered && *thread != "" && waitFor == 0 {
-		return flagError("--after, --from and --first narrow a read or a wait: with --thread they need --wait")
+	threadView := *thread != "" && waitFor == 0
+	if threadView && (*roomName != "" || *limit > 0 || len(from) > 0 || len(first) > 0) {
+		return flagError("for a thread view use --thread ID [--after ID]. Leave out --room, --limit, --from and --first")
 	}
 	// Reading marks the entries seen, which takes a question from the
 	// person's list; --peek, --thread and --levels mark nothing. --level
 	// sets a level, which only an agent has, even with --peek.
 	marks := *level != "" || !*peek && *thread == "" && !*levels
-	registration, err := c.registerActor("inbox", marks, filtered || *thread != "" && waitFor > 0)
+	registration, err := c.registerActor("inbox", marks, !threadView && (filtered || *thread != ""))
 	if err != nil {
 		return err
 	}
@@ -82,17 +83,17 @@ func inbox(c *cmd, args []string) error {
 			}
 		})
 	}
-	if *thread != "" && waitFor > 0 {
-		q := localapi.InboxReq{Agent: me, Room: *roomName, Limit: *limit, After: *after, From: from, First: first, Thread: *thread}
-		return c.threadWait(cl, q, waitFor, as, registration.Features)
-	}
-	if *thread != "" {
+	if threadView {
 		var th localapi.Entries
-		return c.call("thread", localapi.ThreadReq{Agent: me, ID: *thread}, &th, func() {
+		return c.call("thread", localapi.ThreadReq{Agent: me, ID: *thread, After: *after}, &th, func() {
 			for _, e := range th.Entries {
 				printEntry(os.Stdout, e, as)
 			}
 		})
+	}
+	if *thread != "" {
+		q := localapi.InboxReq{Agent: me, Room: *roomName, Limit: *limit, After: *after, From: from, First: first, Thread: *thread}
+		return c.threadWait(cl, q, waitFor, as, registration.Features)
 	}
 	// With --level the daemon sets the level before it reads, as the
 	// MCP inbox does, so the page is the one the new level shows.

@@ -69,11 +69,15 @@ Talking (as the person at a terminal, or --as <label> for a script)
   a2p2 fetch SHA384 [--room R] [--message ID] [--wait SECONDS]
                                   copy a verified file of a message you were shown; never opened.
                                   Waits up to 30 seconds for bytes still coming; --wait 0 returns at once.
-  a2p2 inbox [--room R] [--wait SECONDS] [--limit N] [--peek] [--thread ID]
-                                  Read unread messages. Use --peek or --thread to leave seen status unchanged.
-                                  With --wait, exit status 3 means it ran out with nothing that matched;
-                                  without --wait, finding nothing exits 0. With --thread, --wait also ends
-                                  on a new message in the thread.
+  a2p2 inbox [--room R] [--wait SECONDS] [--limit N] [--peek]
+                                  Read unread messages. Use --peek to leave them unread.
+                                  An empty wait exits 3. Without --wait, finding nothing exits 0.
+  a2p2 inbox --thread ID [--after ID]
+                                  Show a thread or branch without marking it read. Use --after to
+                                  continue from the last message you saw.
+  a2p2 inbox --thread ID --wait SECONDS [--after ID] [--room R] [--from LABEL] [--first WORD]
+                                  Wait for a reply or other matching mail. Here --after sets the
+                                  starting point for the wait. The output includes the full thread.
   a2p2 inbox --after ID [--from LABEL] [--first WORD]
                                   Only messages after message ID, from that author (LABEL or LABEL@MACHINE),
                                   or opening with that word (DONE or DONE:); each repeatable. Others stay unread.

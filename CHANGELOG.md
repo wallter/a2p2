@@ -10,6 +10,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- **Resume a thread from the CLI.** `a2p2 inbox --thread ID --after ID`
+  shows only later entries and leaves mail unread. A positive `--wait`
+  still prints the full thread. Immediate thread reads now reject
+  `--room` and positive `--limit` values that used to be ignored.
+
 - **Retry a text send after losing the answer.** Scripts can use
   `a2p2 send --client-ref KEY` from the first attempt. Repeating the
   same request under the same agent and home within 30 days returns

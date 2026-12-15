@@ -36,7 +36,15 @@ another agent.
    [Waiting for messages](../README.md#waiting-for-messages).
 
 On the command line, `a2p2 history --room team-auth -n 50` shows the same
-history to a person.
+history to a person. On unreleased main, a script can resume a thread
+from the last message it processed. Replace both example IDs.
+
+```sh
+a2p2 inbox --as reviewer --thread 2d6c44fdc9d5 --after 580aa2b709f1 --json
+```
+
+An empty result means you’re caught up. This leaves the inbox unread.
+Adding a positive `--wait` changes the output to the full thread.
 
 If you can't find a brief, tell the lead which id you're using and ask
 for a fresh copy. A claim may have expired or the task may have changed

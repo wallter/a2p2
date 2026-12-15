@@ -173,6 +173,12 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
 - `inbox --after ID`, `--from LABEL` and `--first WORD` narrow a read or
   a wait as the request's `after`, `from` and `first` do; `--from` and
   `--first` repeat (any of them), and different flags combine as AND.
+- `inbox --thread ID [--after ID]` shows the thread or branch without
+  confirming mail. With no wait or a zero wait, `--after` returns only
+  entries following that message in thread order. An anchor outside the
+  branch is refused, as are `--room`, a positive `--limit`, `--from` and
+  `--first`. An empty continuation exits 0.
+  With a positive wait, `--after` instead sets the baseline for the wait.
   `--thread ID --wait N` waits for a message new to the thread or for other
   unread mail that passes the filters, prints the thread view, and, when
   other unread mail is waiting, one line with how many and a hint to run
