@@ -91,6 +91,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- Empty MCP inbox checks now return `{"messages":[]}` in 15 bytes,
+  down from 101. Clients should treat `notice` as optional on empty
+  results. Messages, room labels and notes keep the peer warning.
+  The first empty poll also skips a machine status request.
+
 - Installers check the verified candidate before replacing a working
   binary. With a build that supports `version --check-schema`, they stop
   if the existing schema is unreadable or unsupported. Older releases

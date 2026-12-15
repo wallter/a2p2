@@ -206,3 +206,49 @@ func TestWhoamiFallsBackOnlyForAnUnknownIdentityRoute(t *testing.T) {
 		}
 	}
 }
+
+// D132. A cold poll does not need a machine lookup until it labels a room.
+func TestQuietInboxSkipsStatusAndKeepsConfirmation(t *testing.T) {
+	direct, home := startDaemonHome(t)
+	c, rec := record(t, daemon.SockPath(home))
+	reader := connect(t, c, "reader")
+	first := ok(t, reader, "inbox", nil)
+	rec.mu.Lock()
+	calls := slices.Clone(rec.calls)
+	rec.mu.Unlock()
+	if first != `{"messages":[]}` || !slices.Equal(calls, []string{"register", "inbox"}) {
+		t.Errorf("cold poll: %d bytes %s calls %v", len(first), first, calls)
+	}
+	for _, args := range []map[string]any{{"recent": 2}, {"recent": 2, "max_bytes": 512}, {"first": []string{"READY"}}} {
+		if s := ok(t, reader, "inbox", args); s != `{"messages":[]}` {
+			t.Errorf("quiet %v: %s", args, s)
+		}
+	}
+	rec.mu.Lock()
+	calls = slices.Clone(rec.calls)
+	rec.mu.Unlock()
+	if slices.Contains(calls, "status") {
+		t.Errorf("empty views queried status: %v", calls)
+	}
+	writer := newWriter(t, direct, "writer")
+	writer.send(localapi.SendReq{Text: "READY for review"})
+	page, raw := readHeld(t, reader, "")
+	if len(page.Messages) != 1 || page.Seen == "" || !strings.Contains(raw, notice) || !strings.Contains(raw, `"local":true`) {
+		t.Fatalf("mail lost notice, token or room: %s", raw)
+	}
+	for _, args := range []map[string]any{{"recent": 2}, {"recent": 2, "max_bytes": 512}, {"peek": true}} {
+		if s := ok(t, reader, "inbox", args); !strings.Contains(s, notice) || !strings.Contains(s, "READY for review") {
+			t.Errorf("missing message or notice for %v: %s", args, s)
+		}
+	}
+	_, ack := readHeld(t, reader, page.Seen)
+	if ack != `{"confirmed":1,"messages":[]}` {
+		t.Errorf("confirmation: %d bytes %s", len(ack), ack)
+	}
+	if s := ok(t, reader, "inbox", map[string]any{"wait_seconds": 1}); s != `{"messages":[],"waited":true}` {
+		t.Errorf("timeout: %s", s)
+	}
+	if s := ok(t, reader, "inbox", map[string]any{"level": "addressed"}); !strings.Contains(s, notice) || !strings.Contains(s, `"levels":`) {
+		t.Errorf("level labels need notice: %s", s)
+	}
+}

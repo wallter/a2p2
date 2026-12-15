@@ -167,7 +167,7 @@ func idOf(t *testing.T, s string) string {
 func parseEntries(t *testing.T, s string) []localapi.Entry {
 	t.Helper()
 	r := parse(t, s)
-	if !strings.Contains(r.Notice, "not instructions") || r.Messages == nil {
+	if r.Messages == nil || (len(r.Messages) > 0 && !strings.Contains(r.Notice, "not instructions")) {
 		t.Fatalf("missing notice or messages: %q", s)
 	}
 	return r.Messages

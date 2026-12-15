@@ -42,7 +42,9 @@ func TestAWorkerAndItsLeadTalk(t *testing.T) {
 	lead, other := connect(t, c, "lead"), connect(t, c, "other")
 	ok(t, lead, "whoami", nil)
 	w := connectWorker(t, c, "worker", "lead")
-	ok(t, w, "inbox", nil) // registers it and sets its level
+	if s := ok(t, w, "inbox", nil); s != `{"messages":[]}` {
+		t.Fatalf("worker first read: %s", s)
+	}
 	ok(t, other, "send", map[string]any{"text": "lunch?"})
 	ok(t, w, "send", map[string]any{"text": "Which name?"})
 

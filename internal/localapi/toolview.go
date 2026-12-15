@@ -222,7 +222,7 @@ type ToolEntry struct {
 // ToolInbox is the result of the inbox tool: messages is always present,
 // and rooms gives the id of each room label the messages name.
 type ToolInbox struct {
-	Notice string `json:"notice"`
+	Notice string `json:"notice,omitempty"`
 	// Confirmed: the messages of the earlier page this call's seen stood
 	// for, now confirmed as read (D76; one changed since stays unread and
 	// comes again); omitted when it confirmed none. A page is

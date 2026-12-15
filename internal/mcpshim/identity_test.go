@@ -28,7 +28,7 @@ func TestAHumanOnAnotherMachineIsMarkedAsAnotherMachinesPerson(t *testing.T) {
 		{ID: "4", Room: local, RoomLabel: "local", From: "claude-x@1a2b3c4d", FromThisMachine: true},
 		{ID: "5", Room: "r_b", RoomLabel: "team", From: "bot@9f9f9f9f"},
 	}
-	out, err := jsonOut(view(es, local))
+	out, err := jsonOut(localapi.ToolView(es, local))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +220,7 @@ func TestWhoamiAndPeersShowOnlyTheLocalRoomAsLocal(t *testing.T) {
 // two real keys of one short id.
 func TestAnAuthorSharingAShortIDIsMarkedInWhatAModelReads(t *testing.T) {
 	twin := "5341807a" + strings.Repeat("0", 56)
-	out, err := jsonOut(view([]localapi.Entry{{ID: "1", Room: "r_b", RoomLabel: "team", From: "human@" + twin, FromNode: twin, IDShared: true}}, ""))
+	out, err := jsonOut(localapi.ToolView([]localapi.Entry{{ID: "1", Room: "r_b", RoomLabel: "team", From: "human@" + twin, FromNode: twin, IDShared: true}}, ""))
 	if err != nil {
 		t.Fatal(err)
 	}

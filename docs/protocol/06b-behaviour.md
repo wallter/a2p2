@@ -84,7 +84,7 @@ its `from` shows the short id unless another machine shares it. Any
 program run by the same OS user can send as `human` through the local
 API, so `person` says where and under which label a message was
 written, not who typed it; `ack` returns `{"handled","report","already"?}`; `inbox`
-returns `{"notice","confirmed"?,"messages":[…],"more"?,"waited"?,"rooms"?:[{"room","room_label","local"?}],"streams_still_fetching"?,"levels"?:[{"room","room_label","local"?,"level"}],"levels_unlisted"?,"note"?,"seen"?}`
+returns `{"notice"?,"confirmed"?,"messages":[…],"more"?,"waited"?,"rooms"?:[{"room","room_label","local"?}],"streams_still_fetching"?,"levels"?:[{"room","room_label","local"?,"level"}],"levels_unlisted"?,"note"?,"seen"?}`
 (`seen`, last, on a page with messages: a token of 10 hex characters; the page is confirmed, `seen` with every returned `key` and `version`, only when an `inbox` call of the same server passes it back as `seen`, before that call reads anything; until then its messages stay unread and the next read shows them again, with a `note` counting those shown before if it fits. `confirmed`, omitted when 0: the messages of the page the `seen` passed stood for, confirmed by this call (one whose version changed since stays unread); there is no `marked_seen`, since no page is marked seen as it is returned. A token this server did not give, or gave and already used, confirms nothing, and a read says so in a `note`. A server holds its last 8 unconfirmed pages. A call refused for its arguments does not use its `seen`; a confirmation that fails refuses the call and keeps the token. The daemon measures every page the server asks for (always with `max_bytes`) with room for the token (D76); a daemon of another local API version is refused (D91). `more` counts what this result does not list, never the page awaiting its `seen`;
 `more`, omitted when 0: entries held at the daemon's look that this call left unread, by `limit`, by `max_bytes` or because they were not marked seen; `note`: `max_bytes` was above 32,000 and was read as 32,000, or under Claude Code above the cap and was read as the cap, or the harness's limit is below one page, or the result holds one entry whose fields pass the cap, or the level was set but the rooms are not listed, to fit (D74); a note comes only when the result with it fits its bound; an entry may carry `text_cut`, D70),
 and with `peek` `{"notice","marked_seen":false,"unread","rooms":[{"room","room_label","local"?,"unread"}],"first_lines":[{"id","room_label","from","edited"?,"changed_by"?,"changed_by_person"?,"from_this_machine","person"?,"id_shared"?,"line"}],"first_lines_omitted"?,"levels"?}`.
@@ -111,7 +111,11 @@ is drawn as its id), is shown as `<name>#<machine>`. Writer and local
 agent ids are never cut and use the full key when it is shared, as do
 the machines `inbox` with `fetch` names. A harness named `human` (any case) is
 refused: `a2p2 mcp` never registers as the person.
-Results are compact JSON. An inbox message is `{"id","kind"?,"edited"?,"room_label","from","changed_by"?,"changed_by_person"?,"from_this_machine","person"?,"id_shared"?,"author_removed"?,"to"?,"parent"?,"thread"?,"parent_state"?,"re"?,"late"?,"created","text"?,"choices"?}`:
+Results are compact JSON. A quiet read returns `{"messages":[]}`.
+It keeps `confirmed` after confirming an earlier page and `waited` on
+timeout. The shim omits `notice` only on empty message lists without
+room labels, levels or notes (D132). Previews keep their notice.
+An inbox message is `{"id","kind"?,"edited"?,"room_label","from","changed_by"?,"changed_by_person"?,"from_this_machine","person"?,"id_shared"?,"author_removed"?,"to"?,"parent"?,"thread"?,"parent_state"?,"re"?,"late"?,"created","text"?,"choices"?}`:
 `kind` is left out for `message`, `to` for everyone, `thread` when it equals
 `parent`, `parent_state` when `here`; `id`, `parent` and `thread` are the
 first 12 hex characters of the message ids (in full when another message

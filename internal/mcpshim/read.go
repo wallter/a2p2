@@ -237,11 +237,9 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 		if len(es.Entries) > 0 {
 			sh.markRead()
 		}
-		local := sh.localRoom(ctx)
-		out := view(es.Entries, local)
-		out.Levels, out.LevelsUnlisted = localapi.ToolLevels(levels, local)
+		out := sh.renderPage(ctx, es.Entries, levels, 0, 0)
 		out.Confirmed = confirmed
-		return jsonOut(out)
+		return pageJSON(out, "")
 	}
 	return sh.read(ctx, in, unknown, confirmed)
 }
@@ -264,6 +262,25 @@ func (sh *shim) viewPage(ctx context.Context, in inboxIn) (string, error) {
 	}
 	if len(out.Messages) > 0 {
 		sh.markRead()
+	}
+	return pageJSON(out, "")
+}
+
+// Only entries and levels need the local room ID. Avoid a status call
+// on a cold, empty poll before whoami has populated the cache.
+func (sh *shim) renderPage(ctx context.Context, entries []localapi.Entry, levels []localapi.RoomLevel, fetching, more int) inboxOut {
+	local := ""
+	if len(entries) > 0 || len(levels) > 0 {
+		local = sh.localRoom(ctx)
+	}
+	return localapi.ToolInboxOf(entries, fetching, more, levels, local)
+}
+
+// D132. Keep the peer notice whenever the result can include peer text.
+// Strip it only at the MCP boundary, after the daemon has sized the page.
+func pageJSON(out inboxOut, pendingNote string) (string, error) {
+	if len(out.Messages) == 0 && len(out.Rooms) == 0 && len(out.Levels) == 0 && out.Note == "" && pendingNote == "" {
+		out.Notice = ""
 	}
 	return jsonOut(out)
 }
@@ -427,7 +444,7 @@ func (sh *shim) read(ctx context.Context, in inboxIn, unknown bool, confirmed in
 		// (node.InboxOpts.page).
 		note = levelsNotNote
 	}
-	out := localapi.ToolInboxOf(res.Entries, len(res.Waiting), res.More, levels, sh.localRoom(ctx))
+	out := sh.renderPage(ctx, res.Entries, levels, len(res.Waiting), res.More)
 	out.Waited = in.WaitSeconds > 0 && len(res.Entries) == 0
 	out.Confirmed = confirmed
 	var page []localapi.SeenEntry
@@ -464,7 +481,8 @@ func (sh *shim) read(ctx context.Context, in inboxIn, unknown bool, confirmed in
 		}
 		note = node.NewHereNote(label, n, "inbox (recent: 20"+room+")")
 	}
-	s, err := jsonOut(out)
+	// Measure with the notice when a note might name a room.
+	s, err := pageJSON(out, note)
 	if err != nil {
 		return "", err
 	}

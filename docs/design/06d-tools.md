@@ -29,6 +29,13 @@ and `first` to `inbox_wait`, even for an immediate read. An unknown route
 ends the call with a restart hint. Filtering before pagination keeps
 unrelated mail out of the byte budget, receipts and confirmation token.
 
+**Quiet inbox checks (D132).** An empty read or history view needs
+the local room ID only if it lists subscription levels. The shim skips
+the status lookup otherwise. The daemon still reserves the peer notice
+in its byte budget. The shim omits it only when no messages, rooms,
+levels or notes are shown. A note about earlier mail can name a room.
+Counts, timeout flags and confirmation semantics stay the same.
+
 **Session startup (D121).** After registration, `whoami` makes one
 `identity` call. The daemon resolves duplicate room names before excluding
 rooms set aside. It walks each remaining inbox once for both the reading

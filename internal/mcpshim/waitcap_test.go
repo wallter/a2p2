@@ -104,7 +104,7 @@ func TestMCPInboxOfANewLabelSaysEarlierMessagesExist(t *testing.T) {
 	agentID(t, b)
 	out := ok(t, b, "inbox", nil)
 	// The note is a JSON string: its quotes are written escaped.
-	if !strings.Contains(out, `bob is new here; 1 earlier message is in inbox (recent: 20, room: \"local\").`) {
+	if !strings.Contains(out, notice) || !strings.Contains(out, `bob is new here; 1 earlier message is in inbox (recent: 20, room: \"local\").`) {
 		t.Fatalf("bob's first inbox: %s", out)
 	}
 }

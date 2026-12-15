@@ -145,6 +145,7 @@ archive.
 | D129 | Keep one accepted notification across daemon restarts | 2026-12-15 | current | [here](#d129) |
 | D130 | Inspect the home schema before switching builds | 2026-12-15 | current | [here](#d130) |
 | D131 | Check the staged binary before replacing an installation | 2026-12-15 | current | [here](#d131) |
+| D132 | Keep quiet MCP inbox results small | 2026-12-15 | current | [here](#d132) |
 
 ## Entries in full
 
@@ -2574,3 +2575,16 @@ unreadable or unsupported one. Keep `--schema` as the inspection mode
 that reports incompatible versions successfully (D130). Neither starts
 the daemon. An older release that ignores version flags can only prove
 it runs. Warn that the schema went unchecked in that case.
+
+<a id="d132"></a>
+## D132. Keep quiet MCP inbox results small (2026-12-15)
+
+The first MCP poll of an empty mailbox returned 101 bytes and queried
+machine status to label rooms it never displayed. Confirmation of the last
+page repeated the same warning with no peer content.
+
+Return `{"messages":[]}` for a quiet read. Keep counts and timeout flags
+when present. Retain the peer notice on every page with messages, room
+labels, levels or notes. The daemon still budgets for the notice so an
+older shim can use the same daemon. Only look up the local room when
+there are entries or levels to label. Confirmation stays two-step (D76).

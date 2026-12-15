@@ -304,11 +304,10 @@ const (
 	personYours = localapi.PersonYours
 )
 
-func jsonOut(v any) (string, error)                   { return localapi.ToolJSON(v) }
-func clip(s string, n int) string                     { return localapi.Clip(s, n) }
-func line(s string, n int) string                     { return localapi.ToolLine(s, n) }
-func lines(ss []string) []string                      { return localapi.ToolLines(ss) }
-func view(es []localapi.Entry, local string) inboxOut { return localapi.ToolView(es, local) }
+func jsonOut(v any) (string, error) { return localapi.ToolJSON(v) }
+func clip(s string, n int) string   { return localapi.Clip(s, n) }
+func line(s string, n int) string   { return localapi.ToolLine(s, n) }
+func lines(ss []string) []string    { return localapi.ToolLines(ss) }
 
 // ref is room id with its label as a result shows it.
 func ref(id, label, local string) roomRef {
