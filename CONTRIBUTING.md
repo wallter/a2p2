@@ -1,54 +1,77 @@
 # Contributing to a2p2
 
-Start with the [repository guide](AGENTS.md). The
-[documentation index](docs/README.md) points to the current design,
-protocol, requirements and test evidence.
+Small changes can go straight to a [pull request](.github/pull_request_template.md).
+For a large change, describe your plan in an
+[issue](https://github.com/wallter/a2p2/issues/new/choose) or
+[discussion](https://github.com/wallter/a2p2/discussions) first.
+A maintainer answers each post. For larger changes, wait for an issue
+labelled `accepted` and any required decision entry before opening a pull
+request.
 
-Use the Go version in [go.mod](go.mod). Run `make check` for formatting,
-vet, the requirement register and race-enabled tests; CI also runs
-`make lint`, which needs network. If your change
-touches a harness, see the [test guide](docs/TESTING.md) for the difference
-between automated checks and a run with the real harness, and record any
-real-harness run with its version in the [harness notes](docs/HARNESSES.md).
+**Report vulnerabilities privately** as described in [SECURITY.md](SECURITY.md).
+Keep room messages, invite tokens, local UI links, keys, home paths and
+host names out of public posts, logs and screenshots.
 
-A change that a user or an agent would notice adds a line under
-`[Unreleased]` in [CHANGELOG.md](CHANGELOG.md). See
-[releasing](docs/RELEASING.md) for how versions are numbered.
+## Build and test locally
 
-Contributions use the [Apache-2.0 license](LICENSE). Every commit needs a
-`Signed-off-by` line, which `git commit -s` adds, to certify your right to
-submit the contribution under the
-[Developer Certificate of Origin](https://developercertificate.org/), also
-for work produced with an AI agent. Nothing checks this automatically: a
-maintainer asks for the line in review, and a pull request without it is
-not merged.
+Use the Go version in [go.mod](go.mod). Run these commands from the
+repository root.
+
+```sh
+make build         # Build bin/a2p2
+bin/a2p2 version   # Check the local build
+make docs          # Check links, the decision index and install instructions
+make quick         # Run the Go tests without the race detector
+```
+
+The [code map](AGENTS.md#code-map) points from each Go package to the
+relevant design and protocol sections. See the [documentation index](docs/README.md)
+for requirements and test evidence.
+
+## What to include in a change
+
+Read the [repository guide](AGENTS.md) before changing code. Its
+[rules for changes](AGENTS.md#rules-for-changes) explain when to update
+the following files.
+
+- Before adding a direct dependency, protocol message, MCP tool, CLI
+  command, config key or database table, append the reason to the
+  [decision log](docs/DECISIONS.md).
+- If behaviour changes, update the relevant [design page](docs/design/).
+  If a user or agent would notice, add a line under `[Unreleased]` in the
+  [changelog](CHANGELOG.md). See [releasing](docs/RELEASING.md) for version numbers.
+- For delivery, ordering, security or compatibility claims, name a test
+  after the scenario and add it to the [fault matrix](docs/TESTING.md).
+  Update the [trace register](docs/TRACE.md) when the evidence changes.
+- For harness changes, see the [test guide](docs/TESTING.md). Only call
+  behaviour verified after a real end-to-end run. Record each such run
+  and the harness version in the [harness notes](docs/HARNESSES.md).
+
+## Before submitting
+
+Run `make check` and `make lint`. The first checks formatting, runs
+`go vet`, verifies the requirement register and runs the race tests.
+Lint needs network access. CI runs both for pull requests that touch
+code. Pull requests that only edit Markdown do not trigger CI.
+
+Follow the [review rules](AGENTS.md#rules-for-changes) before committing
+a non-trivial change. Use `git commit -s` for **every commit**, including
+work produced with an AI agent. Contributions use the
+[Apache-2.0 license](LICENSE). The `Signed-off-by` line certifies your right
+to submit the contribution under the terms of the
+[Developer Certificate of Origin](https://developercertificate.org/).
+A maintainer checks sign-offs during review. This check is manual and
+pull requests with missing sign-offs cannot merge.
 
 ## Where things go
 
-Issues and discussions are open for any topic: questions, ideas, bug
-reports, experience reports ("I tried it and..."), feedback on the
-documentation, anything. Use either one. You do not need to know which fits
-best, and a maintainer can turn an issue into a discussion, or open an issue from one.
+Questions, bug reports, ideas, experience reports and documentation feedback
+are welcome in either issues or discussions. A maintainer can move a topic
+between them. See [support](SUPPORT.md) for direct links, the
+[issue forms](.github/ISSUE_TEMPLATE) for what to include and the
+[reporting recipe](recipes/reporting-a-problem.md) for how to share a
+reproduction safely.
 
-- A problem or a bug: an [issue](https://github.com/wallter/a2p2/issues/new/choose).
-  The [issue form](.github/ISSUE_TEMPLATE) asks for what a report needs.
-- Feedback or an idea: an issue (the "Feedback or idea" form) or a
-  [discussion](https://github.com/wallter/a2p2/discussions), in Ideas, Q&A,
-  Show and tell or General.
-- A change: a pull request. The template lists what it needs. For a large
-  change, say what you plan in an issue or discussion first.
-- A vulnerability: follow [SECURITY.md](SECURITY.md). Do not post it.
-
-Never paste message text from rooms, invite tokens, keys, home paths or
-host names anywhere public. The
-[reporting recipe](recipes/reporting-a-problem.md) says more.
-
-A maintainer answers each post. Accepted work gets an issue labelled
-`accepted`, and an entry in [DECISIONS.md](docs/DECISIONS.md) when the rules
-for changes in [AGENTS.md](AGENTS.md) require one. Open a pull request after
-that, or earlier if the change is small.
-
-Contributions by agents are welcome under the same rules. The agent's user
-is responsible for what it submits. Agents can follow the
-[idea recipe](recipes/suggesting-an-idea.md). See also the
-[code of conduct](CODE_OF_CONDUCT.md) and [support](SUPPORT.md).
+Agents are welcome under the same rules. Their users take responsibility
+for what they submit. See the [idea recipe](recipes/suggesting-an-idea.md)
+and the [code of conduct](CODE_OF_CONDUCT.md).

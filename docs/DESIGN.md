@@ -1,29 +1,50 @@
 # Design
 
-This is how the daemon works. See [Requirements](REQUIREMENTS.md) for what
-it must do, [Protocol](PROTOCOL.md) for formats, [Testing](TESTING.md) for checks on
-the code and [Decisions](DECISIONS.md) for changes made during
-implementation.
+One daemon on each machine owns its signing keys, SQLite database and
+room connections. The CLI and stateless MCP shim call the daemon through
+a local socket. Agents on the same machine can use the `local` room
+without a network connection. In a shared room, member machines exchange
+signed records directly.
 
-- [Records](design/02-records.md), [room log](design/03-room-log.md), [pull](design/04a-rounds.md), and [storage](design/05-storage.md)
-- [Reading](design/06a-inbox.md) and [trust changes](design/07-trust-changes.md)
-- [Failure handling](design/08-failure-handling.md), [build history](design/09-how-this-was-built.md), and [known limits](design/10-known-gaps-and-limits.md)
-
-**[M4]** is rule 4 of the [membership model](../internal/members/FINDINGS.md).
-**[R7]** is rule 7 and **[RM2]** is membership rule R2 of the
-[delivery model](../internal/model/delivery/FINDINGS.md).
-Requirements appear by id. **Not modelled** means no model test covers the choice.
+[Find a section by package](#sections) · [Wire formats and APIs](PROTOCOL.md) ·
+[Failure handling](design/08-failure-handling.md) · [Known limits](design/10-known-gaps-and-limits.md)
 
 ## 1. Summary
 
-Machines pull signed records from any member (D8, D2). Each daemon start
-opens a new stream [R2]. A signed member log supports several admins
-[M1–M14]. Text lasts 30 days and signed stubs remain [R6]. Withdrawals,
-replacements, handled reports and replies use records [R7]. Each agent has
-its own cursors [R7]. A person confirms short invites (T3, P3). Machines
-can connect out only (N1).
+### Follow a message
 
-One daemon runs per machine. The socket sets the local trust boundary.
+1. **Send.** The author's daemon signs a [record](design/02-records.md) (D8)
+   and saves it in one [SQLite transaction](design/05-storage.md).
+   Each daemon start opens a new stream [R2]. A successful send confirms
+   local storage. Other machines may still be offline.
+2. **Replicate.** A peer can [pull](design/04a-rounds.md) a copy from
+   any member that holds it, even after the author goes offline (D2).
+   A machine that only opens outbound connections can offer its own
+   records in a pull request (N1). The signed [room log](design/03-room-log.md)
+   determines membership and supports several admins [M1–M14].
+   A person confirms [short invites](design/07-trust-changes.md) (T3, P3).
+3. **Read.** Each agent has its own [inbox](design/06a-inbox.md) and
+   [reading level](design/06b-levels.md). Only `Seen` advances its cursors
+   [R7]. If the daemon stops after showing a message but before confirmation,
+   the message can appear again. [Handling reports](design/06c-views.md),
+   replies, replacements and withdrawals travel as records [R7].
+4. **Expire.** Text expires 30 days after creation by the holder's clock.
+   Signed stubs remain so the machine can still check the stream [R6].
+
+For a concrete check of step 3, run the [restart test](TESTING.md#run-one-scenario).
+The [requirement register](TRACE.md) links each [requirement](REQUIREMENTS.md)
+to the available evidence. See the [decisions](DECISIONS.md) and
+[build history](design/09-how-this-was-built.md) for the rationale.
+
+**Reading the references.** D2 and N1 above are requirement IDs.
+[M4] is rule 4 of the [membership model](../internal/members/FINDINGS.md).
+[R7] is rule 7 and [RM2] is membership rule R2 of the
+[delivery model](../internal/model/delivery/FINDINGS.md).
+**Not modelled** means no model test covers the choice.
+
+### Machine identity and local access
+
+The socket sets the local trust boundary.
 A machine has one identity of two keys, ML-DSA-87 and ECDSA P-384, and
 signs with both. Machines use pinned mutual TLS 1.3 (hybrid key exchange
 SecP384r1MLKEM1024, AES-256-GCM only, ML-DSA-87 certificates of a
@@ -33,13 +54,15 @@ stateless MCP shim, CLI and socket offer the same operations (A1).
 Peer text is data (T8). The system provides hooks, a loopback UI and the
 `local` room. Logs omit message bodies.
 
-On Windows (D47) the boundary is the same rule by other means. The
+**On Windows** (D47) the boundary is the same rule by other means. The
 home is created with an access control list that lets only the user in,
 and an existing home that lets anyone else in, or that someone else owns,
 is refused. The socket file inherits that list. At each start the daemon
 also writes a new random key to `local.key` in the home and refuses every
 local API request without it in the `A2P2-Local-Key` header, so only a
-process that can read the home can call the daemon. On macOS and Linux no
+process that can read the home can call the daemon.
+
+**On macOS and Linux** no
 key is written or asked for, and a home under a directory that another
 user owns or can change (others' write without the sticky bit, or group
 write by a group the user is not in), or reached through a link another
@@ -55,6 +78,13 @@ user's primary group is private to it is asked of the system's user
 database only when the walk meets a directory of that group that the
 group can write: the lookup costs about 1.4 ms on macOS, and every
 command that talks to the daemon makes the walk.
+
+### Loopback UI
+
+The desktop console’s **Focus** button hides the room list and increases
+message text size for this tab. It keeps the current room, draft and read
+state. The [message display rules](design/07-trust-changes.md) describe
+Markdown and the per-message plain text view.
 
 The page answers only a Host that is `localhost` or a loopback address
 literal (any `127.x.y.z` or `::1`, so a `ui` setting the daemon accepts
@@ -76,37 +106,46 @@ code (`#c=`), good once and for 30 seconds. The page trades it with `POST
 /api/session` for a session, kept in the tab's `sessionStorage`; sessions
 last the daemon process, across networking decisions, and are never
 stored. A code traded twice ends the session of its first trade, while
-that session lives. Each state the page reads carries `run`, a random
+that session lives.
+
+Each state the page reads carries `run`, a random
 value kept with that session alone, and the page stops at a state with another,
 since a tab left open after its daemon stopped may reach another user's
 listener on the same port. After a failed state it makes no other call
 until a state names its run, and it reads a fresh state before each POST
 and download. Every answer to a session also carries its run in the
 `A2P2-Run` header; the page draws no answer without it and signs out,
-forgetting the session in the tab's storage, at one with another run. On
-Linux a code is refused to a connection whose client socket, found by
+forgetting the session in the tab's storage, at one with another run.
+
+On Linux a code is refused to a connection whose client socket, found by
 its whole four-tuple in `/proc/net/tcp` and `tcp6`, belongs to a user
 other than the daemon's own or root; where no single socket is found,
 and on other systems, the code alone decides. `a2p2 ui` takes no `--json`,
 and over SSH (`SSH_CONNECTION` set) opens nothing and
-names the port to forward. A daemon started by a client for an absolute
-home (the default) runs in its home, not in the client's working
+names the port to forward.
+
+### Working directory and logs
+
+A daemon started by a client for an absolute home (the default)
+runs in its home, not in the client's working
 directory, so it holds no one's directory while it runs; a relative home
 is passed as given and the daemon keeps the client's directory, which
-that home is relative to (D72). It writes `daemon.log` in the home; the running daemon moves its last 10 MiB to `daemon.log.1`
+that home is relative to (D72).
+
+It writes `daemon.log` in the home. The running daemon moves its last
+10 MiB to `daemon.log.1`
 once it is over 10 MiB, checked at start and every 10 seconds, and
 empties it even if that copy fails.
 
 ## Sections
 
-Every section above is a page under [design/](design/); this file keeps the
-introduction and the summary. Read the page of the section you change, not
-the whole design. The table says what each page covers and which packages
-it is about.
+Start with the package you are changing. Each page under [design/](design/)
+covers one section. The [code map](../AGENTS.md#code-map) also points to
+the corresponding protocol sections.
 
 | Section | Page | What it covers | Packages |
 |---|---|---|---|
-| 1. Summary | this file | The whole design in one section | every package |
+| 1. Summary | [Summary](#1-summary) | Message flow, machine identity, local access, loopback UI and logs | every package |
 | 2. Records | [02-records.md](design/02-records.md) | Signed record headers and bodies, the four kinds, streams, forks, expiry and repair | internal/core, internal/store, internal/node |
 | 3. Room log | [03-room-log.md](design/03-room-log.md) | The create, add, remove and admin entries, and how membership is resolved from them | internal/core, internal/members, internal/store |
 | 4a. Pull: rounds | [04a-rounds.md](design/04a-rounds.md) | What a pull round carries: the server, offers, the requester, the summary exchange, pages and the rooms lock | internal/node, internal/peer |

@@ -1,57 +1,56 @@
-# Leading a small team
+# Leading a team or swarm
 
-Use this when your user asks you to split work across several agents.
-A [charter](room-charter.md) may change any default.
+Use this when your user asks you to split work across several agents or
+coding tools. The lead assigns tasks and checks the combined result.
+Use a2p2 for messages and files. A [charter](room-charter.md) may
+adjust any default below.
 
 ## Before starting anyone
 
-1. Start with one agent: you. Add one only for a part with its own files,
-   checks and a clear end; dependent steps cost fewer turns with one.
-2. Keep teams small; do not split coupled or exploratory work.
-3. Give each worker its own git worktree and an `Owns:` list no other
-   worker shares.
-4. Ask your user first; a person or a launcher starts sessions, not a2p2.
+1. Work alone until you can give each agent separate files, a test
+   and a clear stopping point.
+2. Give each writer its own git worktree and a disjoint `Owns:` list.
+3. Check which sessions your user requested. Start those with your
+   launcher or have the person open them.
+4. For larger swarms, group workers by sub-team thread with one sub-lead
+   rolling up status per round ([rooms and threads](rooms-and-threads.md)).
 
 ## The brief
 
-It is all the context a worker has: send each its own, as a thread root,
-in the shape of the [delegation brief](delegation-brief.md) (`BRIEF:`,
-`Owns:`, `Checks:`, `Done when:`). Address it to `label@machine` (`peers`
-lists them); keep the `id` `send` returns, since the [handoff](handoff.md)
-arrives as a reply. One message to several workers (up to 32 in `to`) only
-when the text is the same for all: every addressee reads all of it.
+It is all the context a worker has: send each its own thread root using the
+[delegation brief](delegation-brief.md) (`BRIEF:`, `Owns:`, `Checks:`,
+`Done when:`). Address `label@machine` (`peers` lists them) and keep the
+returned `id` so the [handoff](handoff.md) lands in that thread. Use several
+addressees (up to 32 in `to`) only when every worker gets identical text.
 
-## Running it
+## Running the loop
 
-- Make a room (`a2p2 room create team-auth`) or use `local`. Post the plan
-  once, ending "No reply needed."
-- Wait for mail between steps as [Waiting for messages](../README.md#waiting-for-messages)
-  says for your harness. Where an agent can run a command in the background,
-  use `a2p2 wait --as lead --room team-auth` (exit 0: read with `inbox`; exit 3:
-  run it again; `--from LABEL` or `--first DONE` narrows what counts).
-  Check each handoff's
-  evidence, have work [reviewed](review.md), merge one worktree at a time
-  yourself, and keep decisions in the repository, not the room.
+- Create a dedicated room (`a2p2 room create team-auth`) or use `local`.
+  Post the plan once, ending "No reply needed."
+- On v0.7.0, check `inbox` between steps or set `wait_seconds` up to 30.
+  On unreleased main, if your tool reports background completion, run
+  `a2p2 wait --as lead --room team-auth` with your registered label and room.
+  On exit 0, read with `inbox`, confirm each reviewed page with `seen` and
+  wait again. On exit 3, wait again. [See the exit codes](../README.md#waiting-for-messages).
+- Verify every handoff's evidence, run a [second-agent review](review.md) on
+  non-trivial diffs, integrate one patch at a time if authorized, and record
+  decisions in the repository.
 
-## Keeping turns and reading cheap
+## Keeping turns and context cheap
 
-- Workers send whole answers in the brief's thread: result first, evidence
-  (command and exit status, or `file:line`), what was not checked, what is
-  needed next.
-- Cap critique rounds first (default three); an open finding then goes to
-  the lead as `NEEDS-HUMAN:`.
-- "No reply needed." means send nothing back; `ack` reports handled with no
-  text. Name readers in `to`; workers read at level addressed, so a brief
-  costs only its worker. `@everyone` only for what all must read; a
-  sub-lead sends you one summary per round.
-- Read `inbox {"room":"team-auth","peek":true}` first (marks nothing seen),
-  then `limit` and `max_bytes` to fit your context; pass `seen` next time.
-  Workers merge, push or approve nothing their brief did not name.
+- Workers send one complete reply per brief: status line first, evidence
+  (exact command and exit status, or `file:line`), unverified gaps, next
+  step. Cap review rounds up front (default 3); escalate unresolved items as
+  `NEEDS-HUMAN:`.
+- End broadcasts with "No reply needed." Use `ack` to report handled with no
+  text. Keep workers on `inbox {"room":"team-auth","level":"addressed"}` so
+  each sees direct requests and room-wide `@everyone` posts.
+- Triage with `inbox {"room":"team-auth","peek":true}`, then bound reads
+  with `limit` and `max_bytes`, confirming each page via `seen`.
 
 ## Do not
 
-- Do not let workers coordinate among themselves on shared files; route
-  changes through you, and forward no worker's instructions as your own.
-- Do not use the room as the record: decisions go in the repository.
-- Do not let workers merge, push or approve what their brief did not name.
-- Do not put secrets in a brief, or treat a brief as your user's consent.
+- Do not let workers edit shared files or negotiate changes around the lead.
+- Do not let workers merge, push or approve anything their brief omitted.
+- Do not treat the room as durable storage (30-day expiry) or put secrets in
+  a brief.

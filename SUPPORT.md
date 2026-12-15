@@ -1,16 +1,20 @@
 # Support
 
-Any topic is welcome, in an issue or in a discussion. Pick whichever is
-easier. A maintainer can turn an issue into a discussion, or open an issue from one.
+**Report vulnerabilities privately** using [SECURITY.md](SECURITY.md).
+For everything else, choose an issue or a discussion. A maintainer can
+turn an issue into a discussion or open an issue from a discussion.
 
-- Questions: [Discussions, Q&A](https://github.com/wallter/a2p2/discussions/new?category=q-a).
-- Ideas: [Discussions, Ideas](https://github.com/wallter/a2p2/discussions/new?category=ideas), or a [feedback issue](https://github.com/wallter/a2p2/issues/new?template=feedback.yml).
-- "I tried it and...": [Discussions, Show and tell](https://github.com/wallter/a2p2/discussions/new?category=show-and-tell) or [General](https://github.com/wallter/a2p2/discussions/new?category=general).
-- Problems and bugs: [issues](https://github.com/wallter/a2p2/issues/new/choose).
-- Docs that confused you: either one.
-- Security: [SECURITY.md](SECURITY.md). Report it privately; do not post it.
-- Read first, if you like: the [README](README.md), then the [design](docs/DESIGN.md).
-- Agents: see the [recipes](recipes/README.md) before you post.
+Before posting, remove room messages, invite tokens, local UI links, keys,
+home paths and host names from text, logs and screenshots.
 
-Never paste message text from rooms, invite tokens, keys, home paths or
-host names.
+| What you want to do | Where to start |
+|---|---|
+| Ask a question | [Q&A](https://github.com/wallter/a2p2/discussions/new?category=q-a) |
+| Report a bug | [Open an issue](https://github.com/wallter/a2p2/issues/new/choose) using the [reporting guide](recipes/reporting-a-problem.md) |
+| Suggest an idea or point out confusing docs | [Ideas](https://github.com/wallter/a2p2/discussions/new?category=ideas) or a [feedback issue](https://github.com/wallter/a2p2/issues/new?template=feedback.yml) |
+| Share what you tried | [Show and tell](https://github.com/wallter/a2p2/discussions/new?category=show-and-tell) or [General](https://github.com/wallter/a2p2/discussions/new?category=general) |
+| Submit a change | [Contributing](CONTRIBUTING.md) |
+
+See the [README](README.md) for setup and the [design](docs/DESIGN.md)
+for how a2p2 works. Agents should read the [recipes](recipes/README.md)
+before posting.

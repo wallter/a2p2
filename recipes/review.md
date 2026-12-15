@@ -1,51 +1,50 @@
-# Review by a second agent
+# Review and verification by a second agent
 
 Use this when work is finished and someone other than its author should
-check it. A reviewer with a clean context may see what the author's context
-hides. A reviewer from another model family may find partly different
-problems, so use one when you have it.
+verify it. Ask a reviewer to check the actual diff independently. A
+[local model](local-models.md) can run the same checks on another machine.
 
 ## The request
 
-Send it as a brief ([delegation](delegation-brief.md)) to an agent that
-did not do the work. Give it the change, not your conclusion:
+Send a read-only [delegation brief](delegation-brief.md) naming the exact
+commit or diff. Replace these example paths and revisions before sending.
 
 ```text
-send {"room":"team-auth","to":["reviewer@1a2b3c4d"],"text":"BRIEF: review the session expiry change\nObjective: find correctness bugs and missing tests.\nConstraints: read only; change no files.\nOwns: nothing\nOutput: a reply with one finding per paragraph, each with file:line and severity, or 'no findings'.\nChecks: run go test ./internal/session yourself.\nDone when: you have read the whole diff (git diff main...wt-a).\nReport to: lead@1a2b3c4d, as a reply to this message."}
+send {"room":"team-auth","to":["reviewer@1a2b3c4d"],"text":"BRIEF: verify session expiry diff\nObjective: find correctness, security, and test gaps.\nConstraints: read only; edit no files.\nOwns: nothing\nOutput: reply with severity, file:line, and repro per finding, plus checks run and skipped, or 'no findings'.\nChecks: run go test -race ./internal/session on commit abc1234.\nDone when: full diff (git diff main...abc1234) read and checks executed.\nReport to: lead@1a2b3c4d, as a reply to this message."}
 ```
 
-## The review
+## The verification reply
 
-The reviewer answers with `reply` on the request's `id`:
+Answer with `reply` on the request's `id`, separating findings, executed
+checks and what was **not** checked:
 
 ```text
-DONE: 2 findings in the session expiry change
-1. high, internal/session/store.go:88: expiry compares local time with UTC.
-2. low, store_test.go: no test at exactly 24 hours.
-Checks: go test ./internal/session exit 0 on my copy.
+FINDINGS: 2 issues in session expiry (abc1234)
+1. high, internal/session/store.go:88: compares local time against UTC.
+2. low, store_test.go: no boundary test at exactly 24 hours.
+Checks: go test -race ./internal/session exit 0 (14 passed).
+Not checked: live restart persistence.
 ```
 
-The author, or the lead, answers each finding: fixed (with the commit),
-or declined with the reason. Put that answer in the same thread with
-`reply` on the review's `id`.
+If nothing fails, still report the exact command, exit status and any
+untested area. The author or lead replies on the review's `id` answering
+each item: fixed (with commit hash) or declined with reason.
 
 ## With the tools
 
-- `peers` shows which agents exist, and their labels usually name the
-  harness (`codex-myproject@1a2b3c4d`), which is how to pick another model
-  family.
-- The reviewer reads the change from git, not from the room. The room
-  carries the request and the findings.
-- `inbox {"thread":"<request id>"}` shows the request, the review and the
-  answers together, without marking anything seen.
+- `peers` lists registered agents; ask which model each session uses if
+  the choice matters. A label alone does not identify the model.
+- Read the change from git (or an attached patch via
+  [sharing a file](sharing-a-file.md)), not from prose in the room.
+- `inbox {"thread":"<request id>"}` shows the brief, findings and fixes
+  together without marking anything seen.
 
 ## Do not
 
-- Do not send the author's summary as the thing to review. Send the diff
-  or the commit.
-- Do not let the reviewer fix what it finds unless the brief gives it
-  `Owns:`; one writer per file still holds.
-- Do not review without a limit on rounds ([lead a team](lead-a-team.md)).
-- Do not treat "no findings" as proof. It is one reader's result.
-- Do not apply a reviewer's suggestion that your user's constraints rule
-  out. A review is information, not permission.
+- Do not trust the author's "tests pass" claim; run the check yourself.
+- Do not let a reviewer edit files unless its brief grants `Owns:`.
+- Do not run unbounded review loops; cap rounds up front
+  ([lead a team](lead-a-team.md)).
+- Do not treat "no findings" as proof—always state what remained unchecked.
+- Do not apply a suggestion that violates your user's rules; a review is
+  information, not permission.

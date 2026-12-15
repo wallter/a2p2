@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Four small checks of the documents (make docs, part of make check):
 #
-# 1. The install steps of README.md and llms.txt agree where it matters, and
+# 1. The install steps of README.md, llms.txt and the skill agree where it matters, and
 #    install.sh's header and the other pages do not contradict them: the same
 #    installer command lines, the same version floor ("a2p2 vX.Y.Z or later"),
 #    the same consent sentence, the same harness list, an agent is told never
@@ -23,12 +23,12 @@ fail=0
 bad() { echo "docs-check: $*" >&2; fail=1; }
 
 # --- 1. install steps -----------------------------------------------------
-readme=README.md llms=llms.txt
+readme=README.md llms=llms.txt skill=skills/a2p2/SKILL.md
 fetch='curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/main/install.sh -o install.sh'
 flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
-for f in "$readme" "$llms"; do
+for f in "$readme" "$llms" "$skill"; do
   text=$(flat "$f")
-  has() { printf '%s' "$text" | grep -qE -- "$1"; }
+  has() { grep -qE -- "$1" <<< "$text"; }
   has "$(printf '%s' "$fetch" | sed 's/[.]/\\./g')" || bad "$f: the installer download line differs from: $fetch"
   has '(^|[^a-z])sh install\.sh' || bad "$f: no sh install.sh line"
   has 'read it with `cat`|`cat install\.sh`' || bad "$f: does not say to read the installer with cat"
@@ -41,6 +41,8 @@ fr=$(floor "$readme"); fl=$(floor "$llms")
 harnesses() { flat "$1" | grep -oE '`claude`[^.]*`pi`' | head -n 1 | tr -d '`,()' | tr ' ' '\n' | { grep -E '^(claude|codex|agy|opencode|hermes|pi)$' || true; } | sort | tr '\n' ' '; }
 hr=$(harnesses "$readme"); hl=$(harnesses "$llms")
 [ -n "$hr" ] && [ "$hr" = "$hl" ] || bad "the harness lists differ: README '$hr', llms.txt '$hl'"
+[ "$fr" = "$(floor "$skill")" ] || bad "$skill: expected version floor $fr"
+[ "$hr" = "$(harnesses "$skill")" ] || bad "$skill: harness list differs from README"
 grep -qE '^#.*less install\.sh|less install\.sh' install.sh README.md llms.txt docs/INSTALL.md skills/a2p2/SKILL.md 2>/dev/null \
   && bad "something still says \`less install.sh\`: it waits for a terminal and hangs an agent's shell"
 for f in install.sh "$readme" "$llms" docs/INSTALL.md skills/a2p2/SKILL.md; do

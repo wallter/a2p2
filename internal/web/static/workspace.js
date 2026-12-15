@@ -273,6 +273,14 @@ function initWorkspace() {
     "room-tab":"hash", "machines-tab":"machine", "agents-tab":"agents",
     prev:"up", next:"down", details:"details", machine:"sliders", latest:"down",
   })) $(id).append(icon(name));
+  // Desktop only. Leave the room, message nodes and mobile navigation intact.
+  const focusMode = $("focus-mode");
+  focusMode.addEventListener("click", () => {
+    const on = focusMode.getAttribute("aria-pressed") !== "true";
+    focusMode.setAttribute("aria-pressed", String(on));
+    focusMode.title = on ? "Show the room list" : "Hide the room list";
+    $("app").dataset.focus = String(on);
+  });
   const dark = matchMedia("(prefers-color-scheme: dark)");
   function setTheme(night) {
     document.body.dataset.theme = night ? "dark" : "light";

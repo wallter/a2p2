@@ -121,6 +121,32 @@ publish that commit untested. Do not tag by hand.
    version on the same commit: its stamp still holds.
 7. Start the next cycle: CHANGELOG.md already has an empty `[Unreleased]`.
 
+## Keep the site and agent instructions in sync
+
+The tagged README, CLI help and protocol define the published behavior.
+Before tagging, search `skills/a2p2/SKILL.md`, `README.md` and `llms.txt`
+for the previous version and unreleased features. Update the examples
+and permission rules together. Run `make docs recipes` and test a fresh
+Pi install and an upgrade in temporary homes.
+The default branch can describe upcoming changes if it clearly labels them.
+After verifying a stable release, update the public site on `gh-pages` as a
+single change.
+
+1. Check the homepage install commands, the agent setup page, the examples
+   and the site's `llms.txt` against the same tag. Review permissions for
+   files, invitations, waiting for mail and optional network features.
+   Keep the repository's `llms.txt` distinct if main has unreleased changes.
+2. Check the homepage illustration against `docs/assets/room.svg` and
+   refresh the social preview if the branding changed. Point code examples
+   at the release tag. Rerun benchmarks before attributing results to the
+   new version, or keep the original measurements labeled separately.
+3. In the site checkout, regenerate the page metadata and sitemap with
+   `python3 metadata.py --write`, then check with `python3 metadata.py`.
+   Inspect the diff and verify navigation, install examples and the mobile
+   layout with and without JavaScript. The published HTML needs no build.
+4. After publication, check the canonical URLs and agent guide on the
+   project site. Check that the README and site agree on the release.
+
 ## What a release contains
 
 Static binaries `a2p2_<os>_<arch>` for linux and darwin on amd64 and

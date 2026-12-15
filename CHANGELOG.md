@@ -10,6 +10,12 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- **Desktop reading view.** Focus hides the room list and enlarges message
+  text without clearing the draft. Sender details take less space in the
+  conversation. Use **Show as written** to inspect the original Markdown.
+- **Local model recipe.** Pair a coding agent with an Ollama-backed reviewer
+  and request a reproducible check of one commit.
+
 - **`a2p2 wait` (D118).** `a2p2 wait --as LABEL [--wait SECONDS] [--room R]
   [--from LABEL] [--first WORD]` waits (default 12 hours) for unread mail
   newer than the newest an earlier wait reported, prints one line, reads and

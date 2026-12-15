@@ -1,19 +1,20 @@
 # Installing a2p2
 
-The [README](../README.md#install) has the one-line installer, the
-cautious form (download, read, run), `go install` and building from
-source. To have an AI agent install it, see
-[If you are an AI agent asked to install a2p2](../README.md#if-you-are-an-ai-agent-asked-to-install-a2p2)
-and [llms.txt](../llms.txt). This page holds the other routes: upgrading,
-the hub, a release binary checked by hand, and Windows.
+Start with the [standard installation](../README.md#install) for macOS or
+Linux. If you’re setting up an agent, use the
+[agent instructions](../README.md#if-you-are-an-ai-agent-asked-to-install-a2p2)
+or [llms.txt](../llms.txt). Installing the binary and changing a tool’s
+configuration are separate steps.
+
+[Pin a release](#the-installer-at-a-fixed-version) ·
+[Upgrade an existing installation](#upgrading) · [Windows](#on-windows)
 
 ## The installer at a fixed version
 
-The one-line form in the README fetches `install.sh` from the `main`
-branch, which changes over time, and installs the latest release. To fix
-both the script and the binary to one release, take the script from that
-release's tag and name the version. Release tags cannot be moved or
-deleted (a rule of the repository):
+The standard installer comes from the development branch and selects the
+latest published binary. To reproduce a setup, use the same release tag
+for the script and the binary. Run these commands in a fresh directory.
+Inspect the script before running the last line.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/v0.7.0/install.sh -o install.sh

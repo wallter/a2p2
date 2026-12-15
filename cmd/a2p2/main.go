@@ -113,17 +113,25 @@ func flagLine(name, msg string) string {
 	return msg + "; a2p2 " + name + " -h lists its flags"
 }
 
+// helpName keeps the -h heading and the hint after a flag error in sync.
+// A subcommand such as "net check" shares its parent's FlagSet, so the
+// FlagSet name alone would point the reader to "net -h".
+func (c *cmd) helpName() string {
+	if c.sub != "" {
+		return c.sub
+	}
+	return c.fs.Name()
+}
+
 func newCmd(ctx context.Context, name string) *cmd {
 	c := &cmd{ctx: ctx, fs: flag.NewFlagSet(name, flag.ContinueOnError), home: daemon.Home()}
 	c.fs.SetOutput(&c.flags)
-	c.fs.Usage = func() { // only -h reaches here without a message to give
+	// flag calls Usage for both -h and parse errors. On error it first
+	// writes a diagnostic to c.flags, which run turns into a one-line hint.
+	c.fs.Usage = func() {
 		if c.flags.msg == "" {
 			c.help = true
-			shown := name
-			if c.sub != "" {
-				shown = c.sub
-			}
-			if head := helpHead(shown); head != "" {
+			if head := helpHead(c.helpName()); head != "" {
 				fmt.Fprintf(&c.helpText, "%s\n\nFlags:\n", head)
 			} else {
 				fmt.Fprintf(&c.helpText, "Usage of %s:\n", name)
@@ -191,11 +199,7 @@ func run(ctx context.Context, name string, args []string) (err error) {
 			err = nil // -h printed the flags: no "usage" line after them, and success
 		}
 		if errors.Is(err, errUsage) && c.flags.msg != "" {
-			shown := name
-			if c.sub != "" {
-				shown = c.sub
-			}
-			err = flagError(flagLine(shown, c.flags.msg))
+			err = flagError(flagLine(c.helpName(), c.flags.msg))
 		}
 		var apiErr *localapi.Error
 		if !*c.json && errors.As(err, &apiErr) && apiErr.User {

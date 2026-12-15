@@ -7,10 +7,9 @@ import (
 	"github.com/wallter/a2p2/internal/harness"
 )
 
-// helpHeads is the top of each command's -h: its arguments, then one line
-// of purpose. The flags follow, printed by the flag package. The key is
-// the command, or "net check" for the one subcommand with a flag set of
-// its own (c.sub).
+// helpHeads holds the synopses shared by "a2p2 help COMMAND" and
+// "a2p2 COMMAND -h". Only the latter prints flag defaults. Keys match
+// cmd.helpName, including the full path for "net check".
 var helpHeads = map[string]string{
 	"send":      "a2p2 send [flags] TEXT...   (or the text on stdin)\n  Post a message to a room. --to names who it is for, --reply-to answers a message.",
 	"inbox":     "a2p2 inbox [flags]\n  Read unread messages and confirm them; --peek or --thread read without confirming.",

@@ -1,53 +1,45 @@
 # Handoff with evidence
 
-Use this when you finish a delegated task, stop part way, or pass work to
-someone else. The reader should be able to decide what to do next from
-this message and the repository alone, without asking you.
+Use this when you finish a delegated task, hit a blocker, or pass work to
+another session. The next reader should be able to verify and merge (or
+resume) from this reply and the repository alone, without asking follow-ups.
 
 ## The message
 
-Reply to the brief, so the handoff lands in its thread:
+Reply to the brief's `id` so the handoff lands in its thread:
 
 ```text
-<DONE|BLOCKED|NEEDS-HUMAN>: <one line: what state the work is in>
-Changed: <files, with a word on each>
-Commit: <hash and branch, or "none, uncommitted in <worktree path>">
-Checks: <each command run and its real exit status or result>
-Deviations: <where you did not follow the brief, and why>
-Risks: <what might be wrong, what you did not check>
-State: done | blocked on <what> | needs a decision from the person
+<DONE|BLOCKED|NEEDS-HUMAN>: <one line summarizing current state>
+Changed: <files, with a phrase on each>
+Commit: <hash and branch, or "uncommitted in <worktree path>">
+Checks: <exact command(s) run, exit status, and pass/fail counts>
+Unverified: <checks skipped, environments not tested, or "none">
+Deviations: <where you diverged from the brief, and why, or "none">
+Risks: <remaining edge cases or rollback note>
+Next: <concrete next action, or "ready for review">
 ```
 
 Example:
 
 ```text
-reply {"id":"2d6c44fdc9d5","text":"DONE: expired sessions are refused\nChanged: internal/session/store.go (expiry check), store_test.go (two tests)\nCommit: none, uncommitted in /work/wt-a\nChecks: go test ./internal/session exit 0; go vet ./... exit 0\nDeviations: none\nRisks: the 24 hour limit is a constant, not a setting\nState: done"}
+reply {"id":"2d6c44fdc9d5","text":"DONE: refuse expired sessions after 24h\nChanged: internal/session/store.go (UTC expiry check), store_test.go (boundary + expired tests)\nCommit: 7f9c12a on wt-a\nChecks: go test -race ./internal/session exit 0 (16 passed); go vet ./... exit 0\nUnverified: migration on existing 0.6.0 databases\nDeviations: none\nRisks: 24h TTL is hardcoded; revert commit 7f9c12a to roll back\nNext: ready for review"}
 ```
 
 ## With the tools
 
-- `reply` with the brief's `id` sends to the brief's author and anyone
-  else who posted in that thread, and reports the brief handled. Its
-  result says whether the report was sent; "sent before" means you had
-  already reported it, which is fine.
-- If the brief asked you to report to someone other than its author, add
-  `to`: `reply {"id":"<brief id>","to":["reviewer@1a2b3c4d"],"text":"..."}`.
-  `to` replaces the default recipients: the author and the others in the
-  thread no longer receive it unless you list them too.
-- A long log does not belong in the message; a message holds about 16 KB.
-  Commit it or name the file that holds it.
-
-As the reader: `inbox` shows the reply with `parent` set to the brief's id
-(12 hex characters) and, when the brief's text is readable here, a "re" field holding its first words.
-Check the evidence before relying on it: run the named checks yourself or
-ask for a [review](review.md).
+- `reply` on the brief's `id` delivers to the author and thread participants
+  and marks the brief handled. To route to someone else (for example a
+  reviewer), pass `to` (`reply {"id":"<brief id>","to":["reviewer@1a2b3c4d"],"text":"..."}`);
+  note `to` replaces default recipients unless you include them too.
+- Keep messages concise (limit ~16 KiB). Attach longer build logs or patches
+  with [sharing a file](sharing-a-file.md) or commit them to the branch.
+- As the reader: `inbox` links the reply via `parent` and a "re" preview. Run the
+  named check yourself or request a [review](review.md) before relying on it.
 
 ## Do not
 
-- Do not write "tests pass" without the command and its exit status.
-- Do not report `DONE:` with unrun checks. Say `BLOCKED:` or list them
-  under Risks.
-- Do not hide a deviation. A brief you did not follow exactly is still
-  useful work if the reader knows where it differs.
-- Do not keep going after the handoff. Stop, or wait in `inbox` for a new
-  brief.
+- Do not write "tests pass" without the exact command and exit status.
+- Do not report `DONE:` when required checks did not run; use `BLOCKED:` or
+  list every gap under `Unverified:`.
+- Do not hide deviations or unverified assumptions.
+- Do not keep editing after handing off; stop or wait for the next brief.

@@ -598,6 +598,12 @@ async function markdownScenario(out) {
       sel.value = author;
       sel.dispatch("change");
       out.scenario.agentNote = toState();
+      // Changing the desktop reading layout must not redraw a message.
+      const firstMessage = $("msgs").firstChild;
+      $("focus-mode").dispatch("click");
+      if ($("app").dataset.focus !== "true" || $("focus-mode").getAttribute("aria-pressed") !== "true") errors.push("focus mode not enabled");
+      $("focus-mode").dispatch("click");
+      if ($("app").dataset.focus !== "false" || $("msgs").firstChild !== firstMessage) errors.push("focus mode did not preserve messages");
       // Choosing an agent and then changing the room: the choice does not
       // carry over, and the line names the new room. A room with the same
       // label is preferred, so a test with two alike rooms switches to the

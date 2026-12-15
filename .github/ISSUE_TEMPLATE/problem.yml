@@ -1,17 +1,18 @@
-name: Problem
-description: a2p2 did something wrong or said something unclear.
+name: Report a problem
+description: Report a bug, an unclear message or a documentation error.
 labels: ["bug", "needs-triage"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thank you for reporting. One problem per issue. For a question, an idea
-        or other feedback, use the Feedback or idea form. Never paste message text from
+        Please report one problem per issue. Use the feedback form for questions or ideas.
+
+        **This report is public.** Never paste message text from
         rooms, invite tokens, key files, attachments, your home directory path or user
         name, host names, public IP addresses, employer or customer names,
         or anything from your code. Replace them with HOST, USER or
         203.0.113.9. Trim `a2p2 status` and `a2p2 doctor` output first.
-        Security problems do not go here: see the security policy.
+        Report security problems privately using the [security policy](https://github.com/wallter/a2p2/security/policy).
   - type: input
     id: version
     attributes:
@@ -21,13 +22,15 @@ body:
   - type: input
     id: platform
     attributes:
-      label: OS, architecture, and harness with its version if relevant
+      label: Operating system, architecture and coding tool version
+      placeholder: Linux, amd64, OpenCode 2.5.1
     validations:
       required: true
   - type: textarea
     id: command
     attributes:
-      label: Command and its output
+      label: Command and redacted output
+      description: For a documentation issue, include the page link and the step that was unclear.
       render: text
     validations:
       required: true
@@ -44,7 +47,7 @@ body:
   - type: dropdown
     id: seen
     attributes:
-      label: Seen or read
+      label: Where did you notice the problem?
       options:
         - I saw it happen
         - I only read it in the documentation

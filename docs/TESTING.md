@@ -1,25 +1,57 @@
 # Testing
 
-Run `make check` before submitting changes. It checks Go formatting, runs
-`go vet`, builds and vets for Windows (`make windows`), checks the direct
-dependencies against an allow-list (`make licences`), checks the
-[requirement register](TRACE.md), and runs the Go test suite with the race
-detector. `make trace` checks just the register against
-the [requirements](REQUIREMENTS.md) and the named tests. Add a fault matrix
-row when you add a test for a delivery, ordering, security or compatibility
-guarantee.
+Before submitting a change, run `make check` and `make lint` from the
+repository root. Lint needs network access. While working, use `make quick`
+for the Go suite without the race detector or run a single scenario below.
+
+| Task | Start here |
+|---|---|
+| Find a test for a failure | Search the [fault matrix](#fault-matrix) for a symptom or test name. |
+| Check a guarantee | Look up its ID in the [requirement register](TRACE.md), then check the [test gaps](#test-gaps). |
+| Choose where to add a test | See [coverage by package](#what-the-suite-covers) and [acceptance tests](#acceptance). |
+| Try a real exchange locally | Run `make demo-test` or use [two homes on one computer](#two-homes-on-one-computer). |
+| Investigate a failed check | See [parallel steps and test shards](#how-make-check-and-make-test-run), [CI](#ci) and [the release run](#the-release-run). |
+| Test beyond the default suite | See [chaos runs](#chaos-runs-of-real-daemons), [optional checks](#optional-checks) and [real harness results](HARNESSES.md). |
+
+## Run one scenario
+
+What if the daemon stops after showing an inbox but before the reader
+confirms it? Run the [restart test](../internal/node/machine_test.go) for
+the [inbox rule](design/06a-inbox.md).
+
+```sh
+go test -race -count=1 -run '^TestCrashBetweenShowAndSeenShowsTheEntriesAgain$' ./internal/node
+```
+
+Bob sees three messages. After the first restart, all three appear again.
+Bob confirms only the first and third with `Seen`. After the next restart,
+only the second appears. This is the crash exception in
+[delivery requirement D3](REQUIREMENTS.md#delivery).
+
+## Add a scenario
 
 Keep tests in temporary directories so they leave your a2p2 state and harness
 configuration alone. Use controlled clocks and seeded randomness for tests
 that need to replay the same steps.
 
+For a delivery, ordering, security or compatibility guarantee, name the
+test for the scenario and add a [fault matrix](#fault-matrix) row. Update
+the [requirement register](TRACE.md) when its evidence changes. Run
+`make trace` to check the register against the [requirements](REQUIREMENTS.md)
+and named tests. This verifies the references without running the tests.
+
 ## How make check and make test run
 
-`make check` runs its steps at the same time (`scripts/gate.sh`): fmt,
-vet, the Windows build gate, licences, trace, recipes, docs, web-js, the race
-tests and `pipeline-test` (the gate's step budgets and the chaos hub
-run's verdicts on made-up inputs, without Docker:
-`scripts/gate-test.sh`, `scripts/chaos/test_chaos.py`). It prints one line per step as it ends,
+`make check` runs the [steps listed in the Makefile](../Makefile) in
+parallel through [`scripts/gate.sh`](../scripts/gate.sh). These include Go
+formatting, `go vet`, Windows builds and vetting, cryptographic imports,
+dependency licences and the allow-list, the requirement register, recipes,
+docs, the page script, installer, release scripts, demo and race tests.
+The `pipeline-test` step checks time budgets and chaos hub verdicts with
+synthetic inputs, without Docker (see [gate tests](../scripts/gate-test.sh)
+and [chaos tests](../scripts/chaos/test_chaos.py)).
+
+The runner prints one line per step as it ends,
 with its time, then the full log of every step that failed, and exits
 non-zero naming each failed step. A step that exits 0 and prints a line
 `gate: skip: REASON` anywhere in its log is printed as `skip  NAME  SECONDS  (REASON)`,
@@ -31,7 +63,7 @@ non-zero exit is a failure whatever the log says.
 `make test` (`scripts/gotest.sh`) runs every test once with
 `-race -count=1 -timeout 30m`, as `go test ./...` did. How the shards
 are sized, run and checked, and what the timings file does, is
-documented in the header of `scripts/gotest.sh`.
+documented in the header of [`scripts/gotest.sh`](../scripts/gotest.sh).
 
 Tests of a sharded package must not share anything between processes.
 Checked on 2026-11-24 for the six packages sharded then (`internal/node`,
@@ -75,7 +107,7 @@ A2P2_HOME=$A a2p2 net on 127.0.0.1:PORT
 A2P2_HOME=$B a2p2 net on --outbound-only
 ```
 
-`scripts/demo.sh` does the whole exchange and cleans up after itself
+[`scripts/demo.sh`](../scripts/demo.sh) does the whole exchange and cleans up after itself
 (under `$TMPDIR`, or `/tmp`). Joins, confirms and `net on` ask a person
 to type `yes` at a terminal and refuse without one, by design: that is
 where the fingerprint is checked, and there is no flag that skips it.
@@ -102,9 +134,39 @@ with `A2P2_HOME=$A a2p2 stop` and remove the folders.
 | [`internal/peer`](../internal/peer) | Mutual TLS on loopback, joins, access checks, request limits, waiting pulls and address fallback. |
 | [`internal/localapi`](../internal/localapi), [`internal/mcpshim`](../internal/mcpshim), [`internal/web`](../internal/web), [`internal/daemon`](../internal/daemon) | Unix-socket API, MCP calls, web server checks and integration with two daemons. |
 | [`internal/harness`](../internal/harness) | Install and uninstall preserve the settings exercised by the tests. Hook tests check the output sent to the harness. |
-| [`internal/web/page_script_test.go`](../internal/web/page_script_test.go), [`testdata/page_harness.js`](../internal/web/testdata/page_harness.js) (`make web-js`, in `make check`) | `static/app.js`, unchanged, runs in Node against the real handler with a small hand-written stand-in for the DOM. The stand-in's elements are built from `static/index.html` (an id it lacks is null, and the `/app.js` script tag must exist). The first refresh must end, without an error and before a 15 second deadline, with the app shown by the script, the status line hidden, the sidebar holding exactly the server's room ids (two rooms with one label show their ids), the room heading and alice's message in the stream, and alice in the agent list. A scenario then calls the script's own listeners: it opens the room, chooses alice as the recipient, reloads with a history that no longer holds alice, and sends; the post must still name alice. Search finds a message and resets on switching rooms. The local recipient list includes agents before they write. Synthetic status reports cover waiting, zero context and cost, missing token counts, snapshot replacement and a late preview after leaving Agents. A typed draft and its recipient return together only in the original room, even with identical room labels. A draft whose recipient was lost some other way must be refused with a message and send nothing. It does not test layout, styling, real clicks and typing, the script's own polling or any browser behaviour; Node is not a browser. Without `node` the Go test is skipped, and `make check` prints `skip` for `web-js` and counts it as skipped; `make prerelease` fails without node. CI's runner has node. The test is skipped on Windows: the harness has not been tried there. It was added after 0.2.2 shipped a page that never drew (`Cannot access 'roomLabel' before initialization`). |
-| [`scripts/docs-check.sh`](../scripts/docs-check.sh) (`make docs`, in `make check`) | README and llms.txt give the same installer lines, version floor, consent sentence and harness list; nothing says `less install.sh` or `a2p2 room invite`; every decision has one index row and each row links to an anchor that exists. | |
+| [`internal/web/page_script_test.go`](../internal/web/page_script_test.go), [`testdata/page_harness.js`](../internal/web/testdata/page_harness.js) | [Page script checks](#page-script-checks) run the unchanged JavaScript in Node against the real handler. |
+| [`scripts/docs-check.sh`](../scripts/docs-check.sh) (`make docs`, in `make check`) | README and llms.txt give the same installer lines, version floor, consent sentence and harness list; nothing says `less install.sh` or `a2p2 room invite`; every decision has one index row and each row links to an anchor that exists. It also checks relative links and heading anchors in the files listed in the script. |
 | [`scripts/recipes.sh`](../scripts/recipes.sh) (`make recipes`, in `make check`) | Every tool, tool argument and CLI command named in [`recipes/`](../recipes) and [`skills/`](../skills) exists in the golden tools file and `a2p2 help all`, and each recipe and the skill stay short. |
+
+### Page script checks
+
+`make web-js` runs `static/app.js` against the real handler with a small
+stand-in for the DOM. It builds elements from `static/index.html`. A
+missing ID returns null and the `/app.js` script tag must exist. This
+check followed a page that never rendered in 0.2.2
+(`Cannot access 'roomLabel' before initialization`).
+
+- **First refresh.** Within 15 seconds the script must show the app without
+  errors, hide the status line and list exactly the server's room IDs in
+  the sidebar. Two rooms with the same label show their IDs. The room
+  heading, alice's message in the stream and alice in the agent list must
+  all appear.
+- **Recipient and draft.** The test calls the script's listeners to open
+  the room, select alice, reload history without alice and send. The post
+  must still name alice. The local recipient list includes agents before
+  they write. A draft and its recipient return together only in the original
+  room, even with identical labels. If the draft loses its recipient, the
+  page must explain the refusal and send nothing.
+- **Search and status.** Search finds a message and resets when switching
+  rooms. Synthetic status reports cover waiting, zero context and cost,
+  missing token counts, snapshot replacement and a late preview after
+  leaving Agents.
+
+This test does not cover layout, styling, real clicks and typing, the
+script's own polling or browser behaviour. It skips Windows, where the
+harness has not been tried. Without Node, the Go test skips and
+`make check` counts `web-js` as skipped. CI has Node and `make prerelease`
+requires it.
 
 ## Fault matrix
 
@@ -1025,18 +1087,19 @@ Not covered by any step, most important first:
 
 ## Acceptance
 
-1. `TestTwoDaemonsOnLoopbackPairSendReplyAckAndTrace` covers messaging with two
-   daemons. `TestJoinOverTLSBetweenTwoMachines` covers the join itself.
+1. [`TestTwoDaemonsOnLoopbackPairSendReplyAckAndTrace`](../internal/daemon/daemon_test.go) covers messaging with two daemons.
+   [`TestJoinOverTLSBetweenTwoMachines`](../internal/peer/join_test.go) covers the join itself.
 2. A message reaches three machines over loopback TLS and its handled report
-   returns in `TestOverTLSAMessageReachesThreeMachinesAndItsHandledReportReturns`.
-3. The seven MCP tool definitions match their fixture and fit the token budget
-   in `TestToolsGolden` and `TestToolDefinitionsFitTheTokenBudget`.
+   returns in [`TestOverTLSAMessageReachesThreeMachinesAndItsHandledReportReturns`](../internal/peer/pull_test.go).
+3. The seven MCP tool definitions match their [fixture](../internal/mcpshim/testdata/tools.json) and fit the token budget
+   in [`TestToolsGolden` and `TestToolDefinitionsFitTheTokenBudget`](../internal/mcpshim/mcpshim_test.go).
 
 ## CI
 
 Most testing is local, and the hosted CI is kept small on purpose
 ([releasing](RELEASING.md#what-is-tested-where)). The
-[CI workflow](../.github/workflows/ci.yml) is one Linux job, and the
+[CI workflow](../.github/workflows/ci.yml) runs one Linux job on qualifying
+pull requests. A manual run can select Linux, Windows or both. The
 [release workflow](../.github/workflows/release.yml) runs on a pushed
 `v*` tag: the paths that trigger a run, the jobs each runs and what
 they check are described in [Releasing](RELEASING.md#what-is-tested-where).
