@@ -63,7 +63,7 @@ docs:             ## the install steps of README and llms.txt agree, every decis
 	scripts/docs-check.sh
 
 .PHONY: demo-test
-demo-test:        ## scripts/demo.sh, plain and with --file, two runs at once on free loopback ports (about 15 seconds)
+demo-test:        ## two loopback exchanges, optionally with A2P2_TEST_PREVIOUS=/path/to/previous
 	scripts/demo-test.sh
 
 .PHONY: offline-test

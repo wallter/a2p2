@@ -39,7 +39,11 @@ The release is titled `a2p2 <tag>`.
 
 ## What is tested where
 
-Most testing is local, on purpose: it keeps the hosted CI small.
+Most testing runs locally to keep hosted CI small.
+
+For a release expected to share rooms with the previous version, run
+[`make demo-test A2P2_TEST_PREVIOUS=/path/to/previous`](TESTING.md#test-two-versions-on-loopback)
+with the earlier executable. This checks both listener roles on loopback.
 
 To rehearse an upgrade on Linux, use the [offline test](TESTING.md#optional-checks)
 with a compatible previous build or a release whose schema should be

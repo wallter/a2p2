@@ -114,6 +114,21 @@ A2P2_HOME=$A a2p2 net on 127.0.0.1:PORT
 A2P2_HOME=$B a2p2 net on --outbound-only
 ```
 
+### Test two versions on loopback
+
+Run `make demo-test A2P2_TEST_PREVIOUS=/path/to/previous` with a trusted
+executable. The test builds the candidate and runs two independent rooms
+in parallel. Each build takes a turn as the listening inviter and the
+outbound-only joiner. The test checks the running daemon versions, the
+question and reply, the handled report and the bytes of a generated file
+sent from each build. With v0.7.0 the demo confirms the file request on
+the sending machine. Without a previous build, both sides use the
+candidate and only one room sends a file.
+
+Each machine gets a fresh home. This exercises the wire protocol and CLI
+workflow. Use the [offline test](#optional-checks) to check database
+compatibility separately.
+
 [`scripts/demo.sh`](../scripts/demo.sh) does the whole exchange and cleans up after itself
 (under `$TMPDIR`, or `/tmp`). Joins, confirms and `net on` ask a person
 to type `yes` at a terminal and refuse without one, by design: that is
@@ -281,6 +296,7 @@ Rows marked "model" include tests of the rules in `internal/members` or
 | A status that answers while `inbox_wait` stays down; the daemon is rebuilt over the same store while the CLI is blocked | A peek wait exits 2 at its retry cap; the original `wait` reports the mail | `TestAStatusThatAnswersWhileInboxWaitStaysDownEndsAPeekWaitAtItsRetryCap`, `TestARestartWithAFreshSurfaceWhileTheCommandIsBlockedStillReportsTheMail` |
 | A write to stdout fails after a good answer; commits arrive out of order (A on message 1, B on 1 and 2, then A); a thread wait finds the daemon gone at its feature probe | No commit, exit non-zero, the next wait reports the message; neither message is reported again; exit 2 | `TestAFailedWriteToStdoutCommitsNothingSoTheNextWaitStillReportsTheMessage`, `TestCommitsOutOfOrderNeitherLoseNorRepeatMail`, `TestAThreadWaitWhoseFeatureProbeFindsTheDaemonGoneExitsTwo` |
 | A long peek thread wait while `status` stalls; a registration attempt that is accepted and never answered; the committed and pending sets together pass their id total | Exit 2 at the retry cap; the next attempt registers within the wait; the oldest sets go first | `TestAPeekThreadWaitWithAStalledStatusEndsAtTheRetryCapWithExitTwo`, `TestARegistrationAttemptThatStallsIsRetriedWithinTheWait`, `TestTheTotalOfRetainedIdsIsBoundedAndTheOldestSetsGoFirst` |
+| Two builds sharing rooms over loopback | Each invites the other in a separate room. Both deliver a reply, a handled report and identical file bytes. Each daemon reports its expected build. | `make demo-test A2P2_TEST_PREVIOUS=/path/to/previous` |
 | Inspect the home with a candidate binary | Report current, migration required, too old or too new. Refuse unknown files. Read committed migrations in the log and leave a stopped home unchanged. | `TestInspectSchemaNeverMigratesOrCreatesALog`, `TestInspectSchemaRefusesUnknownDatabase`, `TestInspectAndOpenRefuseDatabaseSymlink`, `TestSchemaCheckReadsMigrationPastOldHeader`, `TestVersionExplainsSchemaRangeOffline`, `TestVersionReportsSchemaWithAndWithoutDaemonVersion`, `make offline-test` |
 | Inspect running capabilities across an upgrade | GET /version includes only the build, API prefix and features. Accept a build-only reply and compare advertised features with status after restart. | `TestVersionAdvertisesOnlyBuildAndLocalCapabilities`, `TestVersionPreservesReportedCapabilities`, `TestDaemonVersionRequiresOneUsableReply`, `make offline-test` |
 | Compare versions before an upgrade | Plain and JSON output work offline. A missing or empty home stays untouched. Compare matching and different daemon versions. Avoid suggesting a downgrade. | `TestDaemonVersionRequiresOneUsableReply`, `TestVersionNeverStartsADaemon`, `TestVersionComparesRunningDaemon`, `TestDaemonVersionNoteSaysOlderNewerOrDifferent` |

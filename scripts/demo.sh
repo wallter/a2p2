@@ -16,7 +16,8 @@ reads the message, replies and acks; alpha traces it.
   --keep    leave both folders and the daemons; print how to stop and remove
   --help    this text
 
-It uses bin/a2p2 (or A2P2_BIN; run `make build` first). It makes two
+It uses bin/a2p2 (or A2P2_BIN; run `make build` first). Set A2P2_BIN_B
+to use a different executable for beta. It makes two
 throwaway folders under $TMPDIR (/tmp when it is not set), passes A2P2_HOME to every command, listens
 only on 127.0.0.1 (alpha on a free port the system picks, or the port in
 A2P2_DEMO_PORT_A, which must be free; beta listens on nothing), so two
@@ -38,13 +39,17 @@ for a in "$@"; do
   esac
 done
 
-here=$(cd "$(dirname "$0")" && pwd)
+here=$(CDPATH= cd "$(dirname "$0")" && pwd)
 BIN=${A2P2_BIN:-$here/../bin/a2p2}
 PTY=$here/demo_pty.py
 PORT=${A2P2_DEMO_PORT_A:-}
 
-[ -x "$BIN" ] || { echo "demo: $BIN not found; run: make build" >&2; exit 2; }
-BIN=$(cd "$(dirname "$BIN")" && pwd)/$(basename "$BIN")
+executable() {
+  [ -f "$1" ] && [ -x "$1" ] || { echo "demo: $1 is not executable; run: make build" >&2; return 2; }
+  case $1 in /*) printf '%s\n' "$1" ;; *) printf '%s/%s\n' "$PWD" "$1" ;; esac
+}
+BIN=$(executable "$BIN") || exit 2
+BIN_B=$(executable "${A2P2_BIN_B:-$BIN}") || exit 2
 command -v python3 >/dev/null 2>&1 || { echo "demo: python3 is needed" >&2; exit 2; }
 [ -f "$PTY" ] || { echo "demo: $PTY not found" >&2; exit 2; }
 # The port: the one asked for if it is free, else any free loopback port.
@@ -74,6 +79,14 @@ status=0
 JPID=""
 HF="" # the file sent is kept outside alpha's home: a2p2 does not attach files from its home
 
+machine() {
+  case $1 in
+    alpha) home=$HA bin=$BIN ;;
+    beta)  home=$HB bin=$BIN_B ;;
+    *) die "unknown machine: $1" ;;
+  esac
+}
+
 cleanup() {
   trap '' INT TERM
   rc=$status
@@ -81,7 +94,7 @@ cleanup() {
     echo
     echo "Kept. Both machines are still running. To stop and remove them:"
     echo "  A2P2_HOME=$HA $BIN stop"
-    echo "  A2P2_HOME=$HB $BIN stop"
+    echo "  A2P2_HOME=$HB $BIN_B stop"
     echo "  rm -rf $HA $HB"
     exit "$rc"
   fi
@@ -94,11 +107,13 @@ cleanup() {
     done
   fi
   [ -n "$JPID" ] && kill "$JPID" 2>/dev/null
-  for h in "$HA" "$HB"; do
-    A2P2_HOME=$h "$BIN" stop >/dev/null 2>&1
+  for side in alpha beta; do
+    machine "$side"
+    h=$home
+    A2P2_HOME=$h "$bin" stop >/dev/null 2>&1
     n=20
     while [ "$n" -gt 0 ]; do
-      [ "$(A2P2_HOME=$h "$BIN" stop 2>&1)" = "not running" ] && break
+      [ "$(A2P2_HOME=$h "$bin" stop 2>&1)" = "not running" ] && break
       n=$((n - 1)); sleep 0.25
     done
     [ "$n" -gt 0 ] || { echo "demo: a daemon under $h did not stop" >&2; rc=1; }
@@ -122,9 +137,8 @@ die() { echo "demo: FAILED: $*" >&2; status=1; exit 1; }
 
 # a2 SIDE ARGS...: run a2p2 as one machine. pty SIDE ARGS...: the same on a
 # pseudo-terminal, answering "yes" where a person decides.
-home_of() { case $1 in alpha) echo "$HA" ;; beta) echo "$HB" ;; esac; }
-a2() { s=$1; shift; A2P2_HOME=$(home_of "$s") "$BIN" "$@"; }
-pty() { s=$1; shift; A2P2_HOME=$(home_of "$s") python3 -I "$PTY" yes "$BIN" "$@"; }
+a2() { machine "$1"; shift; A2P2_HOME=$home "$bin" "$@"; }
+pty() { machine "$1"; shift; A2P2_HOME=$home python3 -I "$PTY" yes "$bin" "$@"; }
 
 step() {
   printf '\n== %s\n' "$*"
@@ -181,6 +195,13 @@ echo "to its machine's folder."
 step "1. Start both and look at them"
 do_ alpha 4 status
 do_ beta 4 status
+for side in alpha beta; do
+  build=$(a2 "$side" version) || die "no CLI version on $side"
+  running=$(a2 "$side" status --json | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["version"])') || die "no daemon version on $side"
+  [ "$build" = "a2p2 $running" ] || die "CLI and daemon differ on $side"
+  if [ "$side" = alpha ]; then alpha_build=$running; fi
+  echo "$side: daemon $running"
+done
 
 step "2. Turn networking on (a person types yes at a terminal; the demo types it)"
 do_pty alpha 6 net on "127.0.0.1:$PORT"
@@ -198,7 +219,7 @@ step "4. Beta previews the invite and joins"
 # join waits for the admin, so it runs in the background and its output goes
 # to a file; the file shows when it has finished.
 show beta "join <invite>"
-A2P2_HOME=$HB python3 -I "$PTY" yes "$BIN" join "$INVITE" > "$HB/join.out" 2>&1 &
+A2P2_HOME=$HB python3 -I "$PTY" yes "$BIN_B" join "$INVITE" > "$HB/join.out" 2>&1 &
 JPID=$!
 n=40
 while [ "$n" -gt 0 ] && ! grep -q 'Waiting for approval' "$HB/join.out" 2>/dev/null; do
@@ -259,19 +280,27 @@ do_ beta 3 ack --as reviewer "$MID"
 
 step "9. Alpha reads the reply and traces the message"
 show alpha "inbox --as planner --room design-review --wait 5    (repeated until the reply arrives)"
-poll alpha 'finished' 20 inbox --as planner --room design-review --wait 5 || { emit "$OUT"; die "alpha never received the reply"; }
+poll alpha 'Yes, it is finished[.]' 20 inbox --as planner --room design-review --wait 5 || { emit "$OUT"; die "alpha never received the reply"; }
 emit "$OUT"
 show alpha "trace $MID    (repeated until the handled report arrives)"
-poll alpha 'handled report' 40 trace "$MID" && ! printf '%s\n' "$OUT" | grep -q 'handled: no report yet' || { emit "$OUT"; die "no handled report arrived"; }
+poll alpha 'by reviewer@' 40 trace "$MID" && ! printf '%s\n' "$OUT" | grep -q 'handled: no report yet' || { emit "$OUT"; die "no handled report arrived"; }
 emit "$OUT"
 
 if [ "$withfile" = 1 ]; then
-  step "10. A file from alpha to beta (agents send files as they send messages)"
+  step "10. A generated file from alpha to beta"
   HF=$(mktemp -d "$TMPBASE/a2p2demo.XXXXXX") || die "mktemp"
   printf 'demo file\nline two\n' > "$HF/note.txt"
   SENT=$(cat "$HF/note.txt")
   do_ alpha 3 send --as planner --room design-review --file "$HF/note.txt" "A small file"
-  FMID=$(printf '%s\n' "$OUT" | sed -n 's/^\([0-9a-f]\{12,64\}\)$/\1/p' | head -n 1)
+  # v0.7.0 asks for confirmation before sending the generated note.
+  FQID=$(printf '%s\n' "$OUT" | sed -n 's/^request \(q_[0-9a-f]*\) waiting.*/\1/p' | head -n 1)
+  if [ -n "$FQID" ]; then
+    [ "$alpha_build" = v0.7.0 ] || die "unexpected confirmation for the generated note"
+    do_pty alpha 12 confirm "$FQID"
+    FMID=$(printf '%s\n' "$OUT" | sed -n 's/^.*approved (\([0-9a-f]\{64\}\)).*/\1/p' | head -n 1)
+  else
+    FMID=$(printf '%s\n' "$OUT" | sed -n 's/^\([0-9a-f]\{12,64\}\)$/\1/p' | head -n 1)
+  fi
   [ -n "$FMID" ] || die "no message id for the file"
   # The message can arrive before its file list does, and a plain inbox would
   # mark it seen without the list; --peek leaves it unread until it is whole.
