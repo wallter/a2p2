@@ -6,6 +6,7 @@ package node
 import (
 	"context"
 	"sort"
+	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
@@ -156,14 +157,29 @@ func sortEntries(es []Entry) {
 	sort.SliceStable(es, func(i, j int) bool { return entryBefore(es[i], es[j]) })
 }
 
-func entryBefore(a, b Entry) bool {
+func entryBefore(a, b Entry) bool { return a.position().before(b.position()) }
+
+// entryPosition is the signed ordering information needed even when
+// a wait discards the rest of the message.
+type entryPosition struct {
+	created time.Time
+	author  string
+	seq     int64
+	record  string
+}
+
+func (e *Entry) position() entryPosition {
+	return entryPosition{e.Created, e.FromNode, e.Seq, e.Record}
+}
+
+func (a entryPosition) before(b entryPosition) bool {
 	switch {
-	case !a.Created.Equal(b.Created):
-		return a.Created.Before(b.Created)
-	case a.FromNode != b.FromNode:
-		return a.FromNode < b.FromNode
-	case a.Seq != b.Seq:
-		return a.Seq < b.Seq
+	case !a.created.Equal(b.created):
+		return a.created.Before(b.created)
+	case a.author != b.author:
+		return a.author < b.author
+	case a.seq != b.seq:
+		return a.seq < b.seq
 	}
-	return a.Record < b.Record
+	return a.record < b.record
 }

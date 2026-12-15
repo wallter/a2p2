@@ -1,13 +1,20 @@
 package node
 
+import "sort"
+
 // A room's (limit+1)th matching entry cannot make the combined page.
 // Keep the oldest matches as we walk, counting everything left out. A
-// nil window keeps the entire listing (questions, watches and marks).
+// nil window keeps the entire listing (questions and thread watches).
 type inboxWindow struct {
 	limit  int
 	filter inboxFilter
 	more   int
 	nodes  map[string]bool
+
+	// A marked wait returns only the newest fresh message. Keep the
+	// immutable prior set for both preview selection and the commit.
+	prior   *reportedSet
+	counted []waitItem
 }
 
 func newInboxWindow(f inboxFilter, limit int) *inboxWindow {
@@ -27,12 +34,47 @@ func (w *inboxWindow) add(es []Entry, e Entry) []Entry {
 	if !w.filter.match(e) {
 		return es
 	}
+	if w.filter.mark {
+		item := waitItem{e.Key, e.Version, e.position()}
+		w.counted = append(w.counted, item)
+		if w.prior != nil {
+			if _, known := w.prior.keys[reportedID(&item)]; known {
+				return es
+			}
+		}
+		return keepNewest(es, e)
+	}
 	// Sort in batches to bound scratch space even for out-of-order streams.
 	es = append(es, e)
 	if len(es) >= 2*w.limit {
 		return w.trim(es)
 	}
 	return es
+}
+
+// keepNewest needs at most one entry, including when merging rooms.
+func keepNewest(es []Entry, e Entry) []Entry {
+	if len(es) == 0 {
+		return append(es, e)
+	}
+	if entryBefore(es[0], e) {
+		es[0] = e
+	}
+	return es
+}
+
+func (w *inboxWindow) merge(all, room []Entry) []Entry {
+	if w != nil && w.filter.mark && len(room) > 0 {
+		return keepNewest(all, room[0])
+	}
+	return w.trim(append(all, room...))
+}
+
+func (w *inboxWindow) report() waitReport {
+	sort.SliceStable(w.counted, func(i, j int) bool {
+		return w.counted[i].position.before(w.counted[j].position)
+	})
+	return w.prior.freshOf(w.counted)
 }
 
 func (w *inboxWindow) trim(es []Entry) []Entry {

@@ -200,7 +200,13 @@ to a daemon that stops or restarts, for the whole wait, and `inbox --peek
 line, exit 0, or exit 3 when the time ran out. The README's "Waiting for
 messages" is the one statement of the rule.
 
-The daemon counts fresh versions and records the newest one's position.
+The daemon filters message headers while walking each room. It keeps
+the key, version and inbox position of each match for counting and
+ordering. Only the newest fresh candidate in each room needs parent
+and file details. The newest of those candidates supplies the preview.
+Machine ID disambiguation still considers every author and addressee.
+If a simultaneous commit or eviction changes the mark during the scan,
+the daemon repeats the selection once under the same wake registration.
 It keeps only the bounded suffix of IDs for a pending report. If the set
 would overflow, it also remembers a fingerprint of the visible IDs and
 versions in inbox order. This includes partial scans where a stream is

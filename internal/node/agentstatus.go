@@ -16,7 +16,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/wallter/a2p2/internal/core"
 )
@@ -154,10 +153,13 @@ func validState(s string) bool {
 
 // capRunes cuts s to n runes, on a rune boundary.
 func capRunes(s string, n int) string {
-	if utf8.RuneCountInString(s) <= n {
-		return s
+	for i := range s {
+		if n == 0 {
+			return s[:i]
+		}
+		n--
 	}
-	return string([]rune(s)[:n])
+	return s
 }
 
 func cleanLine(s string, n int) *string {

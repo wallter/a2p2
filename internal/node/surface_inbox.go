@@ -171,7 +171,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 	}
 	mk := ""
 	if o.Mark {
-		f.only = true
+		f.mark = true
 		mk = reportedKey(label, room, f)
 	}
 	watch, err := s.watchThread(ctx, agent, label, o, f)
@@ -229,10 +229,23 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		// the walk even when the writer does not signal this waiter.
 		before := s.m.st.InboxChanges()
 		var w *inboxWindow
-		if watch == nil && mk == "" {
+		if watch == nil {
 			w = newInboxWindow(f, limit)
+			if mk != "" {
+				w.prior = s.reported.current(mk)
+			}
 		}
 		v, err := s.inbox(ctx, label, room, "", w)
+		// An overlapping wait can commit or evict the mark during a
+		// scan. Re-select the preview once against the updated set.
+		// Keep the same wake registration and the original deadline.
+		if err == nil && mk != "" && len(w.counted) > 0 {
+			if now := s.reported.current(mk); now != w.prior {
+				w = newInboxWindow(f, limit)
+				w.prior = now
+				v, err = s.inbox(ctx, label, room, "", w)
+			}
+		}
 		v.LevelsSet = set
 		var skip map[string]bool
 		var preloaded []Entry
@@ -247,11 +260,12 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		if w == nil {
 			v.Entries = f.narrow(v.Entries, skip)
 		}
-		counted := v.Entries
 		var report waitReport
-		if mk != "" {
-			report = s.freshOf(mk, counted) // D118
-			v.Entries = nil
+		if err == nil && mk != "" {
+			report = w.report() // D118
+			if report.count == 0 {
+				v.Entries = nil
+			}
 		}
 		if err == nil && watch != nil {
 			// Other mail ends a thread wait only when it arrived after
@@ -277,10 +291,11 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 				// that commits them, no entries, no page, no budget. Nothing is
 				// advanced here: the CLI commits after it has printed.
 				if report.count > 0 {
-					n := []Entry{waitPreview(counted[report.newest])}
+					n := []Entry{waitPreview(v.Entries[0])}
+					v.Entries = nil
 					if err = s.markShortShared(ctx, n); err == nil {
 						v.Newest, v.Unread = &n[0], report.count
-						v.Mark = s.prepare(label, mk, counted, report, len(v.Waiting) == 0)
+						v.Mark = s.prepare(label, mk, w.counted, report, len(v.Waiting) == 0)
 					}
 				}
 				return v, err
@@ -302,7 +317,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		}
 		// Nothing matched. Filters are fixed for this call, but a
 		// notification mark can change or disappear without a write.
-		checkMark := mk != "" && len(counted) != 0
+		checkMark := mk != "" && len(w.counted) != 0
 		ok := waitUntil(ctx, x.ch, deadline, func() bool {
 			return watch == nil && len(v.Waiting) == 0 &&
 				before == s.m.st.InboxChanges() && v.expiry.stable(s.m.now()) &&
@@ -376,7 +391,7 @@ func (s *Surface) rawInbox(ctx context.Context, label, room, level string, w *in
 		if err != nil {
 			return InboxView{}, err
 		}
-		out.Entries = w.trim(append(out.Entries, v.Entries...))
+		out.Entries = w.merge(out.Entries, v.Entries)
 		out.Waiting = append(out.Waiting, v.Waiting...)
 		out.expiry.merge(v.expiry)
 		if out.levels == nil {

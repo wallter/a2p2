@@ -35,6 +35,31 @@ func BenchmarkUnreadThread(b *testing.B) {
 			}
 		}
 	})
+	for _, tc := range []struct {
+		name string
+		opts InboxOpts
+		want int
+	}{
+		{"wake", InboxOpts{Mark: true}, 256},
+		{"filtered", InboxOpts{Mark: true, First: []string{"READY"}}, 0},
+		{"rearmed", InboxOpts{Mark: true}, 0},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			e.s.reported = reportedMarks{}
+			if tc.name == "rearmed" {
+				v, err := e.s.Inbox(ctx, reader, room, tc.opts)
+				if err != nil || v.Unread != 256 || e.s.CommitMark(reader, v.Mark) != nil {
+					b.Fatalf("preparing wait: %d unread: %v", v.Unread, err)
+				}
+			}
+			for b.Loop() {
+				v, err := e.s.Inbox(ctx, reader, room, tc.opts)
+				if err != nil || v.Unread != tc.want {
+					b.Fatalf("%d unread: %v", v.Unread, err)
+				}
+			}
+		})
+	}
 	b.Run("inbox", func(b *testing.B) {
 		for b.Loop() {
 			view, err := e.s.m.Inbox(ctx, room, "reader")

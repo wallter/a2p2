@@ -88,11 +88,18 @@ func reportedKey(label, room string, f inboxFilter) string {
 	return string(b)
 }
 
-func reportedID(e *Entry) reportedKV { return reportedKV{e.Key, e.Version} }
+// waitItem retains the fields needed for report ordering and deduplication.
+// In particular it keeps no text, parent previews, choices or files.
+type waitItem struct {
+	Key, Version string
+	position     entryPosition
+}
+
+func reportedID(e *waitItem) reportedKV { return reportedKV{e.Key, e.Version} }
 
 // fingerprint is a hash of the ids of es in the order the inbox lists them,
 // which is deterministic, so no second list is built or sorted.
-func fingerprint(es []Entry) string {
+func fingerprint(es []waitItem) string {
 	h := fnv.New128a() // not security: it only notices that the set changed
 	for i := range es {
 		e := &es[i]
@@ -120,8 +127,7 @@ type waitReport struct {
 	fp            string
 }
 
-func (s *Surface) freshOf(key string, counted []Entry) waitReport {
-	cur := s.reported.current(key)
+func (cur *reportedSet) freshOf(counted []waitItem) waitReport {
 	r := waitReport{prior: cur}
 	if cur != nil && cur.fp != "" {
 		r.fp = fingerprint(counted)
@@ -152,7 +158,7 @@ func (s *Surface) freshOf(key string, counted []Entry) waitReport {
 // ids in commit order. Walk backwards to stop at the bound, then restore
 // oldest-first order for the next look. An incomplete scan cannot tell
 // which previously reported messages are no longer unread.
-func (r waitReport) nextSet(counted []Entry, complete bool) *reportedSet {
+func (r waitReport) nextSet(counted []waitItem, complete bool) *reportedSet {
 	cur := r.prior
 	n := len(counted)
 	if !complete && cur != nil {
@@ -205,7 +211,7 @@ func (r waitReport) nextSet(counted []Entry, complete bool) *reportedSet {
 }
 
 // prepare keeps the proposed set until the caller commits its token.
-func (s *Surface) prepare(label, key string, counted []Entry, r waitReport, complete bool) string {
+func (s *Surface) prepare(label, key string, counted []waitItem, r waitReport, complete bool) string {
 	set := r.nextSet(counted, complete)
 	var raw [8]byte
 	rand.Read(raw[:])
@@ -318,10 +324,7 @@ func (r *reportedMarks) dropOldest(committed, pending bool, keep string) int {
 // waitPreview cuts the newest message to its first line.
 func waitPreview(n Entry) Entry {
 	line, _, _ := strings.Cut(strings.TrimSpace(n.Text), "\n")
-	if r := []rune(line); len(r) > NewestLineRunes {
-		line = string(r[:NewestLineRunes])
-	}
-	n.Text = line
+	n.Text = strings.Clone(capRunes(line, NewestLineRunes))
 	n.TextCut = 0
 	return n
 }
