@@ -275,3 +275,41 @@ func (s *Store) ForkAuthors(ctx context.Context, rooms []string) (map[string][]F
 	}
 	return out, rows.Err()
 }
+
+// RecordConflict identifies one refused record. Held is the record now at
+// that position, if any. A predecessor mismatch (P6) can leave it empty.
+type RecordConflict struct {
+	Author, Epoch string
+	Seq           int64
+	Refused, Held string
+	At            time.Time
+}
+
+// RecentConflicts limits the evidence before looking up held records.
+// The room overview and the periodic status query need neither lookup.
+func (s *Store) RecentConflicts(ctx context.Context, room string) ([]RecordConflict, bool, error) {
+	const limit = 20
+	rows, err := s.db.QueryContext(ctx, `SELECT f.author, f.epoch, f.seq, f.id, f.at, coalesce(r.id, '')
+ FROM (SELECT room, author, epoch, seq, id, at FROM forks WHERE room = ?
+ ORDER BY at DESC, id LIMIT ?) f
+ LEFT JOIN records r USING (room, author, epoch, seq)
+ ORDER BY f.at DESC, f.id`, room, limit+1)
+	if err != nil {
+		return nil, false, err
+	}
+	defer rows.Close()
+	var out []RecordConflict
+	for rows.Next() {
+		if len(out) == limit {
+			return out, true, nil
+		}
+		var c RecordConflict
+		var at int64
+		if err := rows.Scan(&c.Author, &c.Epoch, &c.Seq, &c.Refused, &at, &c.Held); err != nil {
+			return nil, false, err
+		}
+		c.At = fromMS(at)
+		out = append(out, c)
+	}
+	return out, false, rows.Err()
+}

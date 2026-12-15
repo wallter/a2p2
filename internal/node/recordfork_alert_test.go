@@ -65,7 +65,8 @@ func TestRecordStreamForkRaisesAlertForADay(t *testing.T) {
 	if as := forkAlerts(t, e.s); len(as) != 0 {
 		t.Fatalf("alert before any fork: %+v", as)
 	}
-	if _, out := put(bad, 1, "", "two"); out != store.OutcomeFork {
+	refused, out := put(bad, 1, "", "two")
+	if out != store.OutcomeFork {
 		t.Fatalf("outcome %s, want fork", out)
 	}
 	first := now
@@ -88,6 +89,22 @@ func TestRecordStreamForkRaisesAlertForADay(t *testing.T) {
 	now = first.Add(6*time.Hour + RecordForkAlertFor)
 	if as := forkAlerts(t, e.s); len(as) != 0 {
 		t.Fatalf("alert after 24 hours: %+v", as)
+	}
+	rs, err := e.s.RoomList(ctx, "team")
+	if err != nil || len(rs) != 1 || len(rs[0].Conflicts) != 2 || rs[0].MoreConflicts {
+		t.Fatalf("after alert expiry: %+v %v", rs, err)
+	}
+	if c := rs[0].Conflicts[1]; c.Author != id || c.Seq != 1 || c.Epoch != "00000000000000e1" || c.Refused != refused.ID() || c.Held != b1.ID() || !c.At.Equal(first) {
+		t.Fatalf("first conflict: %+v", c)
+	}
+	all, err := e.s.RoomList(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range all {
+		if len(r.Conflicts) > 0 || r.MoreConflicts {
+			t.Fatalf("overview returned evidence for %s", r.ID)
+		}
 	}
 }
 

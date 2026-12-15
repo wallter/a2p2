@@ -102,7 +102,7 @@ Linux the daemon writes no key and ignores the header (D47).
 | `room/admin` (new) | `{"room","node"}` | `{"request","terms"}`: raises a request, `terms` the request as `requests` shows it; nothing is signed until `confirm` |
 | `room/remove` (changed) | `{"room","node"}` | as `room/admin` |
 | `room/leave` (new) | `{"room"}` | `{}` |
-| `room/list` (new) | `{"room"?}` | `{"rooms":[{"id","label","members":[…],"admins":[…],"pending":[…],"no_effect":[{"entry","reason"}],"forks":[…],"limits":[…],"waiting","may_be_removed"?}]}`; `waiting` counts the room's requests for this machine's person; `may_be_removed: true` when every other member has refused this machine as not a member for at least 10 minutes (never for `local`). It only changes what the surfaces show |
+| `room/list` (new) | `{"room"?}` | `{"rooms":[{"id","label","members":[…],"admins":[…],"pending":[…],"no_effect":[{"entry","reason"}],"forks":[…],"limits":[…],"waiting","may_be_removed"?,"record_conflicts"?,"more_record_conflicts"?}]}`; only with a room specified, `record_conflicts` lists up to 20 retained refusals as `{"author","epoch","seq","refused","held"?,"observed_ms"}` ordered by local observation time (Unix milliseconds, newest first), then refused ID ascending. `held` is the ID currently at that position if occupied. `more_record_conflicts` is true only when truncated; `waiting` counts the room's requests for this machine's person; `may_be_removed: true` when every other member has refused this machine as not a member for at least 10 minutes (never for `local`). It only changes what the surfaces show |
 
 At first start each machine creates `local` with itself as the only
 member. The room cannot be shared by invite or left. `room create`

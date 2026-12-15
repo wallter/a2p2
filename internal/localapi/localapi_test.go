@@ -435,3 +435,16 @@ func TestStatusCarriesTheSizeOfUnknownFiles(t *testing.T) {
 		t.Errorf("no unknown files, yet: %s", b)
 	}
 }
+
+// Requirements: A4
+func TestRecordConflictFieldsInRoomJSON(t *testing.T) {
+	r := node.RoomInfo{MoreConflicts: true, Conflicts: []store.RecordConflict{{Author: "alice", Epoch: "epoch", Seq: 2, Refused: "other", At: time.UnixMilli(123)}}}
+	data, err := json.Marshal(RoomOf(r))
+	if err != nil || !strings.Contains(string(data), `"record_conflicts":[{"author":"alice","epoch":"epoch","seq":2,"refused":"other","observed_ms":123}],"more_record_conflicts":true`) {
+		t.Fatalf("conflict: %s %v", data, err)
+	}
+	data, err = json.Marshal(RoomOf(node.RoomInfo{}))
+	if err != nil || strings.Contains(string(data), "record_conflicts") {
+		t.Fatalf("empty: %s %v", data, err)
+	}
+}

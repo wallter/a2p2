@@ -483,6 +483,14 @@ type (
 		Seq    int64  `json:"seq"`
 		Open   bool   `json:"open,omitempty"`
 	}
+	RecordConflict struct {
+		Author     string `json:"author"`
+		Epoch      string `json:"epoch"`
+		Seq        int64  `json:"seq"`
+		Refused    string `json:"refused"`
+		Held       string `json:"held,omitempty"`
+		ObservedMS int64  `json:"observed_ms"`
+	}
 	Room struct {
 		ID       string     `json:"id"`
 		Label    string     `json:"label"`
@@ -492,6 +500,9 @@ type (
 		NoEffect []NoEffect `json:"no_effect"`
 		Forks    []Fork     `json:"forks"`
 		Limits   []string   `json:"limits"`
+		// Record conflicts appear only on a named room/list request.
+		Conflicts     []RecordConflict `json:"record_conflicts,omitempty"`
+		MoreConflicts bool             `json:"more_record_conflicts,omitempty"`
 		// Waiting is the number of requests in this room waiting for this
 		// machine's person.
 		Waiting int `json:"waiting"`

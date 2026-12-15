@@ -990,3 +990,40 @@ func TestBatchRecordsOwnTheirBytesAfterScan(t *testing.T) {
 		}
 	}
 }
+
+// Requirements: A4
+func TestRecentConflictsBoundedWithinRoom(t *testing.T) {
+	s, _ := openTest(t)
+	ctx := context.Background()
+	k := testKey("a")
+	var prev string
+	var ids []string
+	for seq := int64(1); seq <= 20; seq++ {
+		held := mk(t, k, core.RecordFields{Seq: seq, Prev: prev, Text: "held"})
+		other := mk(t, k, core.RecordFields{Seq: seq, Prev: prev, Text: "other"})
+		wantOutcome(t, put(t, s, held, t0), OutcomeStored)
+		wantOutcome(t, put(t, s, other, t0), OutcomeFork)
+		prev = held.ID()
+		ids = append(ids, other.ID())
+	}
+	slices.Sort(ids)
+	got, more, err := s.RecentConflicts(ctx, testRoom)
+	if err != nil || more || len(got) != 20 {
+		t.Fatalf("at limit: %d %v %v", len(got), more, err)
+	}
+	for i, c := range got {
+		if c.Refused != ids[i] || c.Held == "" {
+			t.Fatalf("conflict %d: %+v", i, c)
+		}
+	}
+	// P6: the next position is empty and the previous id differs.
+	bad := mk(t, k, core.RecordFields{Seq: 21, Prev: ids[0], Text: "wrong predecessor"})
+	wantOutcome(t, put(t, s, bad, t0.Add(time.Second)), OutcomeFork)
+	got, more, err = s.RecentConflicts(ctx, testRoom)
+	if err != nil || !more || len(got) != 20 || got[0].Refused != bad.ID() || got[0].Held != "" || got[19].Refused != ids[18] {
+		t.Fatalf("over limit: %+v %v %v", got, more, err)
+	}
+	if other, more, err := s.RecentConflicts(ctx, "other-room"); err != nil || more || len(other) != 0 {
+		t.Fatalf("another room: %+v %v %v", other, more, err)
+	}
+}

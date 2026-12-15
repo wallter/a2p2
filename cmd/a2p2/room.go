@@ -70,6 +70,17 @@ func roomWith(c *cmd, args []string, invite bool) error {
 					}
 					fmt.Printf("  conflicting membership entries from %s at position %d (%s)\n", short(f.Author), f.Seq, state)
 				}
+				for _, f := range r.Conflicts {
+					fmt.Printf("  record conflict from %s at %s/%d\n    refused %s\n", f.Author, f.Epoch, f.Seq, f.Refused)
+					if f.Held != "" {
+						fmt.Printf("    held    %s\n", f.Held)
+					} else {
+						fmt.Println("    no record held at this position")
+					}
+				}
+				if r.MoreConflicts {
+					fmt.Printf("  Showing the %d most recent record conflicts.\n", len(r.Conflicts))
+				}
 				// The limits of a shared room are for whoever asks about it by
 				// name; a room of this machine alone has none worth showing.
 				if req.Room != "" && len(r.Members) > 1 {

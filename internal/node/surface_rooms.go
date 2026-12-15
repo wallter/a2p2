@@ -125,6 +125,10 @@ func (s *Surface) RoomList(ctx context.Context, room string) ([]RoomInfo, error)
 	if err != nil {
 		return nil, err
 	}
+	info.Conflicts, info.MoreConflicts, err = s.m.st.RecentConflicts(ctx, id)
+	if err != nil {
+		return nil, err
+	}
 	s.named(ctx, []RoomInfo{info})
 	return []RoomInfo{info}, nil
 }

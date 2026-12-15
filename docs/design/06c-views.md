@@ -251,8 +251,12 @@ one query grouped by room, author, epoch and sequence. Each record fork
 alert ID includes the full author key. For both record and membership log
 forks, the text expands a short machine ID when it matches another current
 member or another author in the evidence. Peer discovery skips this query. `a2p2 status` (and `status --json`, as `record_forks` of each
-room) keeps the count of positions under a room and points to `a2p2 alerts`;
-the stored headers are not listed. Passing the evidence on to other members
+room) counts positions. After an alert expires, `a2p2 room list ROOM`
+still shows up to 20 recent refused records, including multiple records at
+one position. Each row identifies the author, epoch, position, refused ID and
+any ID currently held there. A predecessor mismatch can leave the position
+empty. Only a named room listing reads these details. Headers, signatures
+and bodies stay out of the report. Passing the evidence on to other members
 is not built
 (`TestRecordStreamForkRaisesAlertForADay`,
 `TestForkPositionsCountsPositionsNotRecordsAndOnlyOfTheRoom`,

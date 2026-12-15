@@ -41,9 +41,8 @@ type LogChange struct {
 // already holds is refused and kept; nothing is delivered from it. The alert
 // for it (recordForkAlerts) names the machine and what to do.
 func RecordForkText(n int) string {
-	return "signed records conflict at " + positionsText(n) + " of its authors' streams; the conflicting record was refused and kept as evidence. " +
-		"a2p2 alerts names the machine and what to ask for 24 hours after the newest evidence: ask the person of that author's machine " +
-		"whether it was restored from a copy, or whether two programs share its key."
+	return "Signed records conflict at " + positionsText(n) + " in this room. See a2p2 room list ROOM for record IDs. " +
+		"For 24 hours after each machine's latest conflict, a2p2 alerts lists the machine and what to check."
 }
 
 // ForkInfo is evidence that one key signed two entries at one position.
@@ -72,8 +71,11 @@ type RoomInfo struct {
 	Pending  []LogChange // waiting for a matching entry from another admin [M4]
 	NoEffect []LogChange // with reasons (A4)
 	Forks    []ForkInfo
-	Limits   []string
-	Requests []store.Request // waiting for this machine's person
+	// Only included when room/list names a single room.
+	Conflicts     []store.RecordConflict
+	MoreConflicts bool
+	Limits        []string
+	Requests      []store.Request // waiting for this machine's person
 }
 
 // Limits stated for a room's shape (REQUIREMENTS section 6).

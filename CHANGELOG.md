@@ -10,6 +10,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- **Inspect record conflicts after an alert expires.** `a2p2 room list ROOM`
+  shows the 20 most recent conflicting records this machine kept as evidence.
+  Compare the refused ID with the ID held at the same position, if any.
+
 - **Check versions before upgrading.** `a2p2 version --daemon` compares
   CLI and daemon versions without starting a daemon. Use `--json` with
   either form of `version` for scripts. Previously `version --json`

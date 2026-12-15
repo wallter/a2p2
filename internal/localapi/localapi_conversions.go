@@ -90,6 +90,10 @@ func RoomOf(r node.RoomInfo) Room {
 	for _, c := range r.NoEffect {
 		out.NoEffect = append(out.NoEffect, NoEffect{Entry: c.Entry, Reason: c.Reason})
 	}
+	out.MoreConflicts = r.MoreConflicts
+	for _, f := range r.Conflicts {
+		out.Conflicts = append(out.Conflicts, RecordConflict{Author: f.Author, Epoch: f.Epoch, Seq: f.Seq, Refused: f.Refused, Held: f.Held, ObservedMS: f.At.UnixMilli()})
+	}
 	for _, f := range r.Forks {
 		out.Forks = append(out.Forks, Fork{Author: f.Author, Seq: f.Seq, Open: f.Open})
 	}

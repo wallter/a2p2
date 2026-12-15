@@ -110,7 +110,7 @@ Rooms across machines
                                   is none and asks to turn networking on if it is off
   a2p2 join [TOKEN] [--no-wait]   preview an invite, approve it here, then wait for the admin;
                                   asks to turn networking on if it is off
-  a2p2 room list [ROOM]           members, admins, changes waiting, limits
+  a2p2 room list [ROOM]           members, admins, pending changes, limits, record conflicts
   a2p2 room admin ROOM MACHINE    ask to make a member an admin (confirm to sign)
   a2p2 room remove ROOM MACHINE   ask to remove a member (confirm to sign)
   a2p2 room leave ROOM            stop carrying a room and delete its data here (asks at a terminal)
