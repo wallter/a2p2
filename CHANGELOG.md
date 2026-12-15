@@ -84,6 +84,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- `peers` now asks the daemon for the 25 most recent local agents and skips
+  file and permission checks. Full `status --json` still lists every registration.
+
 - **Daemon connections.** The CLI checks whether the daemon answers
   and which inbox features it supports without gathering room details,
   agent lists or file usage. Normal `a2p2 status` output is unchanged.

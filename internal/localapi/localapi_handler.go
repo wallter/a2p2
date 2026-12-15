@@ -326,6 +326,19 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	})
 	handleAgentStatus(mux, s)
 	handle(mux, "status", func(ctx context.Context, r StatusReq) (any, error) {
+		if r.PeersOnly {
+			if r.Brief || r.LocalAgent != "" {
+				return nil, userErr("choose only one of peers_only, brief or local_agent")
+			}
+			st, err := s.PeerStatus(ctx)
+			if err != nil {
+				return nil, err
+			}
+			out := StatusOf(st, nil, Info{})
+			return map[string]any{"node": out.Node, "name": out.Name, "local": out.Local, "id_shared": out.IDShared,
+				"rooms": out.Rooms, "agents": out.Agents, "agents_omitted": st.AgentsOmitted, "peers": out.Peers,
+				"network": Network{State: out.Network.State}, "quarantined": out.Quarantined}, nil
+		}
 		if r.LocalAgent != "" {
 			if r.Brief {
 				return nil, userErr("choose brief or local_agent")

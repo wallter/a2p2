@@ -7,6 +7,9 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
+// MaxPeerAgents bounds the local roster returned for peers.
+const MaxPeerAgents = 25
+
 // AgentRecentFor is how long after its latest sign of life an agent of
 // this machine is still listed by peers and by the text of status (D96).
 // Labels are never deleted, so a machine that runs short-lived workers

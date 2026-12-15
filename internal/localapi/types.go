@@ -711,6 +711,7 @@ type (
 		Label string `json:"label,omitempty"`
 	}
 	StatusReq struct {
+		PeersOnly bool `json:"peers_only,omitempty"`
 		// LocalAgent selects an exact registration, independent of Agent.
 		LocalAgent string `json:"local_agent,omitempty"`
 		// Brief asks for just the identifiers and API features, all in memory.
@@ -800,15 +801,16 @@ type (
 		Local string `json:"local"`
 		// IDShared: another machine known here has this machine's short
 		// id, so human and this machine's agents in entries name it in full.
-		IDShared bool          `json:"id_shared,omitempty"`
-		Rooms    []Room        `json:"rooms"`
-		Agents   []store.Agent `json:"agents"`
-		Peers    []Peer        `json:"peers"`
-		Network  Network       `json:"network"`
-		Waiting  int           `json:"waiting"` // requests waiting for this machine's person
-		Listen   []string      `json:"listen"`  // addresses other machines can dial; empty: no listener
-		Version  string        `json:"version"`
-		PID      int           `json:"pid"`
+		IDShared      bool          `json:"id_shared,omitempty"`
+		Rooms         []Room        `json:"rooms"`
+		Agents        []store.Agent `json:"agents"`
+		AgentsOmitted int           `json:"agents_omitted,omitempty"`
+		Peers         []Peer        `json:"peers"`
+		Network       Network       `json:"network"`
+		Waiting       int           `json:"waiting"` // requests waiting for this machine's person
+		Listen        []string      `json:"listen"`  // addresses other machines can dial; empty: no listener
+		Version       string        `json:"version"`
+		PID           int           `json:"pid"`
 		// Levels are the local agents' reading levels other than the
 		// default: an agent and room not listed is at "all".
 		Levels []store.AgentLevel `json:"levels"`

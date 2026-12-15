@@ -49,7 +49,8 @@ background, for at most half a second, so a read never waits for the
 database's write lock, and a write that fails is tried again by the next
 call. An agent's id may be written with the short or the full machine key.
 The `peers` tool lists each local agent's `last_active` in `local_agents`
-(those that registered in the last 7 days, the 25 most recent of them;
+(the 25 most recently registered or active in the last 7 days;
+the daemon selects the newest 25 and the shim applies the age cutoff;
 `local_agents_omitted` counts the rest, D96), and the CLI `status` and the local API's
 `status` show it too; a label that registered long ago and is not active
 may be dead, which `last_seen` alone could not say. The unread hook sends

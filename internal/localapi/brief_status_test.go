@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"reflect"
 	"testing"
+	"time"
+
+	"github.com/wallter/a2p2/internal/node"
 )
 
 // Requirements: A1
@@ -52,6 +55,59 @@ func BenchmarkStatusProbe(b *testing.B) {
 			var size int
 			for b.Loop() {
 				raw, err := a.c.CallRaw(ctx, "status", req, nil)
+				if err != nil {
+					b.Fatal(err)
+				}
+				size = len(raw)
+			}
+			b.ReportMetric(float64(size), "reply-B/op")
+		})
+	}
+}
+
+// Requirements: A1
+func TestPeerStatusMatchesRecentAgents(t *testing.T) {
+	a, _ := newPair(t)
+	ctx := t.Context()
+	active := time.Now().Add(time.Hour)
+	for i := node.MaxPeerAgents + 8; i > 0; i-- {
+		agent, err := a.s.Register(ctx, "test", fmt.Sprintf("reader%02d", i), "/private")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i > node.MaxPeerAgents {
+			if err := a.st.MarkActive(ctx, agent.ID, active, 0); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	full := call[Status](t, a.c, "status", StatusReq{})
+	want, n := node.RecentAgents(full.Agents, time.Now(), node.MaxPeerAgents)
+	for i := range want {
+		want[i].Cwd = ""
+	}
+	got := call[Status](t, a.c, "status", StatusReq{PeersOnly: true})
+	if got.Node != full.Node || got.Local != full.Local || got.Network.State != full.Network.State || len(got.Rooms) != len(full.Rooms) || got.AgentsOmitted != n || n < 8 || !reflect.DeepEqual(got.Agents, want) {
+		t.Fatalf("got %v omitted %d, want %v omitted %d", got.Agents, got.AgentsOmitted, want, n)
+	}
+	userError(t, a.c, "status", StatusReq{PeersOnly: true, Brief: true})
+	userError(t, a.c, "status", StatusReq{PeersOnly: true, LocalAgent: "reader01"})
+}
+
+func BenchmarkPeerStatus(b *testing.B) {
+	a, _ := newPair(b)
+	ctx := b.Context()
+	for i := range 256 {
+		if _, err := a.s.Register(ctx, "test", fmt.Sprintf("reader%d", i), "/tmp/test"); err != nil {
+			b.Fatal(err)
+		}
+	}
+	for _, only := range []bool{false, true} {
+		b.Run(fmt.Sprintf("peers_only=%t", only), func(b *testing.B) {
+			req := StatusReq{PeersOnly: only}
+			var size int
+			for b.Loop() {
+				raw, err := a.c.CallRaw(ctx, "status", req, &Status{})
 				if err != nil {
 					b.Fatal(err)
 				}

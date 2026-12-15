@@ -113,3 +113,29 @@ func TestPeersFindsOneOlderLocalAgentBeyondTheRoster(t *testing.T) {
 	}
 	t.Logf("roster %d bytes, lookup %d bytes", len(all), len(found))
 }
+
+// Requirements: A1
+func TestPeersCountsOlderAgentsAndDaemonOmissions(t *testing.T) {
+	c := fakeDaemon(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v2/register" {
+			_ = json.NewEncoder(w).Encode(store.Agent{ID: "alice@aaaaaaaa"})
+			return
+		}
+		var req localapi.StatusReq
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || !req.PeersOnly {
+			t.Errorf("request %+v: %v", req, err)
+		}
+		st := localapi.Status{Node: strings.Repeat("a", 64), AgentsOmitted: 8}
+		for i := range maxLocalAgents {
+			st.Agents = append(st.Agents, store.Agent{ID: fmt.Sprintf("worker%d@aaaaaaaa", i), LastSeen: time.Now().Add(-2 * node.AgentRecentFor)})
+		}
+		_ = json.NewEncoder(w).Encode(st)
+	}))
+	s := ok(t, connect(t, c, "alice"), "peers", nil)
+	var p struct {
+		Omitted int `json:"local_agents_omitted"`
+	}
+	if err := json.Unmarshal([]byte(s), &p); err != nil || p.Omitted != 8+maxLocalAgents {
+		t.Fatalf("peers %s: %v", s, err)
+	}
+}

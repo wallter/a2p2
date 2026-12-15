@@ -177,7 +177,7 @@ func (sh *shim) identity(ctx context.Context, id string) (node.AgentIdentity, er
 // What peers lists at most: local agents seen or active within node.AgentRecentFor,
 // newest first, and the machines and writers of each room.
 const (
-	maxLocalAgents = 25
+	maxLocalAgents = node.MaxPeerAgents
 	maxListed      = 64
 )
 
@@ -327,7 +327,7 @@ func (sh *shim) peers(ctx context.Context, in peersIn) (string, error) {
 	// The call names the caller, so a session that only polls peers counts
 	// as active (D77).
 	var st localapi.Status
-	err = sh.c.Call(ctx, "status", localapi.StatusReq{Agent: id, LocalAgent: label}, &st)
+	err = sh.c.Call(ctx, "status", localapi.StatusReq{Agent: id, LocalAgent: label, PeersOnly: label == ""}, &st)
 	if err != nil {
 		return "", err
 	}
@@ -408,6 +408,7 @@ func (sh *shim) peers(ctx context.Context, in peersIn) (string, error) {
 		rooms = append(rooms, x)
 	}
 	agents, omitted := node.RecentAgents(st.Agents, now, maxLocalAgents)
+	omitted += st.AgentsOmitted
 	local := make([]peerAgent, 0, len(agents))
 	for _, a := range agents {
 		local = append(local, describeAgent(a, st))

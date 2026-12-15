@@ -48,11 +48,12 @@ type StatusView struct {
 	Human string // the person's agent id, as entries show it
 	// Shared holds every machine key whose short id another machine
 	// known here shares: those are written in full.
-	Shared map[string]bool
-	Local  string
-	Rooms  []RoomInfo
-	Agents []store.Agent
-	Peers  []PeerView
+	Shared        map[string]bool
+	Local         string
+	Rooms         []RoomInfo
+	Agents        []store.Agent
+	AgentsOmitted int
+	Peers         []PeerView
 	// Waiting is the number of requests waiting for this machine's person.
 	Waiting int
 	// Network is what this run applies; Decided the latest decision, which
@@ -121,6 +122,15 @@ func (s *Surface) writers(ctx context.Context, rooms []RoomInfo, x idForms) (map
 
 // Status gathers rooms, agents and peers.
 func (s *Surface) Status(ctx context.Context) (StatusView, error) {
+	return s.status(ctx, false)
+}
+
+// PeerStatus gathers the roster without file, permission or fork diagnostics.
+func (s *Surface) PeerStatus(ctx context.Context) (StatusView, error) {
+	return s.status(ctx, true)
+}
+
+func (s *Surface) status(ctx context.Context, peersOnly bool) (StatusView, error) {
 	rooms, err := s.r.List(ctx)
 	if err != nil {
 		return StatusView{}, err
@@ -131,14 +141,20 @@ func (s *Surface) Status(ctx context.Context) (StatusView, error) {
 	if err != nil {
 		return StatusView{}, err
 	}
-	agents, err := s.Agents(ctx)
+	var agents []store.Agent
+	var omitted int
+	if peersOnly {
+		agents, omitted, err = s.m.st.LatestAgents(ctx, MaxPeerAgents)
+	} else {
+		agents, err = s.Agents(ctx)
+	}
 	if err != nil {
 		return StatusView{}, err
 	}
 	for i := range agents {
 		agents[i].Listening = s.board.Listening(agents[i].Label)
 	}
-	peers, err := s.peers(ctx, rooms)
+	peers, err := s.peers(ctx, rooms, peersOnly)
 	if err != nil {
 		return StatusView{}, err
 	}
@@ -153,6 +169,11 @@ func (s *Surface) Status(ctx context.Context) (StatusView, error) {
 	decided, err := LoadNetwork(ctx, s.m.st)
 	if err != nil {
 		return StatusView{}, err
+	}
+	out := StatusView{Node: s.m.ID, Name: s.name, Human: ids.agent(HumanLabel, s.m.ID), Shared: ids.shared, Local: s.local, Rooms: rooms,
+		Agents: agents, AgentsOmitted: omitted, Peers: peers, Waiting: waiting, Network: s.net, Decided: decided, Writers: writers, Quarantined: s.r.Quarantined()}
+	if peersOnly {
+		return out, nil
 	}
 	levels, err := s.AgentLevels(ctx)
 	if err != nil {
@@ -181,10 +202,10 @@ func (s *Surface) Status(ctx context.Context) (StatusView, error) {
 	if err != nil {
 		return StatusView{}, err
 	}
-	return StatusView{Allowances: allowances, RecordForks: forks, Node: s.m.ID, Name: s.name, Human: ids.agent(HumanLabel, s.m.ID), Shared: ids.shared, Local: s.local, Rooms: rooms, Agents: agents,
-		Peers: peers, Waiting: waiting, Network: s.net, Decided: decided, Fault: s.fault(), Writers: writers,
-		Levels: levels, Reach: s.ReachNow(), Files: files, RoomFiles: roomFiles,
-		Quarantined: s.r.Quarantined()}, nil
+	out.Allowances, out.RecordForks = allowances, forks
+	out.Fault, out.Levels, out.Reach = s.fault(), levels, s.ReachNow()
+	out.Files, out.RoomFiles = files, roomFiles
+	return out, nil
 }
 
 // mayBeRemoved: every other member of r has refused this machine as not a
@@ -235,7 +256,7 @@ func (s *Surface) named(ctx context.Context, rooms []RoomInfo) {
 	}
 }
 
-func (s *Surface) peers(ctx context.Context, rooms []RoomInfo) ([]PeerView, error) {
+func (s *Surface) peers(ctx context.Context, rooms []RoomInfo, peersOnly bool) ([]PeerView, error) {
 	// A machine whose join waits for this machine's person: an admitting
 	// or rejoining request of its is pending (RoomInfo.Requests, expired
 	// invites already left out). Only a member can be a peer here, so this
@@ -257,10 +278,13 @@ func (s *Surface) peers(ctx context.Context, rooms []RoomInfo) ([]PeerView, erro
 		if err != nil {
 			return err
 		}
-		now := s.m.now()
-		joined, err := rd.ConfirmedJoins(now.Add(-RecentlyAdmittedFor), now, ActionAdmit, ActionAdmitAdmin, ActionRejoin)
-		if err != nil {
-			return err
+		var joined map[string]time.Time
+		if !peersOnly {
+			now := s.m.now()
+			joined, err = rd.ConfirmedJoins(now.Add(-RecentlyAdmittedFor), now, ActionAdmit, ActionAdmitAdmin, ActionRejoin)
+			if err != nil {
+				return err
+			}
 		}
 		for _, r := range rooms {
 			for _, m := range r.Members {
@@ -273,7 +297,7 @@ func (s *Surface) peers(ctx context.Context, rooms []RoomInfo) ([]PeerView, erro
 					if p.LastHeard.IsZero() {
 						p.Joined = joined[m.Node]
 					}
-					if s.book != nil {
+					if !peersOnly && s.book != nil {
 						p.Addrs, p.Held = s.book.Addrs(m.Node), s.book.Held(m.Node)
 					}
 					byNode[m.Node] = p
