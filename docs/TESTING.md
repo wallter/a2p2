@@ -1132,6 +1132,12 @@ containers through kills, pauses and network splits (see
 
 ## Optional checks
 
+- `make offline-test` checks I6 on Linux with Python 3, GNU timeout and
+  `strace` installed. After building a temporary binary, it traces the CLI,
+  daemon and MCP server in an empty home. A local send, read and confirmation
+  must succeed over the local socket. The test fails on an IPv4 or IPv6
+  connection attempt or send, or a change to the executable's SHA-256.
+  It covers that session only. Run it where tracing child processes is allowed.
 - `A2P2_MODEL_DEEP=1 go test ./internal/members ./internal/model/delivery ./internal/node`
   uses larger search bounds and includes measurements. The last recorded
   deep membership run took 33 minutes.

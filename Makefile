@@ -66,6 +66,10 @@ docs:             ## the install steps of README and llms.txt agree, every decis
 demo-test:        ## scripts/demo.sh, plain and with --file, two runs at once on free loopback ports (about 15 seconds)
 	scripts/demo-test.sh
 
+.PHONY: offline-test
+offline-test:     ## trace a local CLI, daemon and MCP session on Linux (Python 3, strace and GNU timeout)
+	GO=$(GO) python3 -I scripts/offline-test.py
+
 .PHONY: install-test
 install-test:     ## install.sh against a fake release in a temporary directory, offline (under a minute)
 	scripts/install-test.sh
