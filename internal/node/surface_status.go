@@ -41,7 +41,7 @@ type PeerView struct {
 	WaitsConfirm bool
 }
 
-// StatusView is the machine at a glance: what whoami and peers show.
+// StatusView supplies machine status, peer discovery and the console.
 type StatusView struct {
 	Node  string
 	Name  string
@@ -63,7 +63,7 @@ type StatusView struct {
 	Decided Network
 	Fault   string
 	// Writers is, per room id, the agents of current members seen writing
-	// messages there, newest first: whom an agent can address.
+	// messages there, newest first. Omitted for the console.
 	Writers map[string][]WriterView
 	// Levels are the local agents' reading levels that are not the
 	// default: an agent and room not listed is at "all".
@@ -78,7 +78,7 @@ type StatusView struct {
 	// not load in this version (Rooms.Quarantined).
 	Quarantined []Quarantine
 	// RecordForks is, per room id, how many positions of record streams
-	// hold fork evidence (store.Reader.ForkPositions); absent when none.
+	// hold fork evidence. Absent when none.
 	RecordForks map[string]int
 	// Allowances are the setup permissions open now, and those that ended
 	// and were not dismissed since (D98).
@@ -122,20 +122,20 @@ func (s *Surface) writers(ctx context.Context, rooms []RoomInfo, x idForms) (map
 
 // Status gathers rooms, agents and peers.
 func (s *Surface) Status(ctx context.Context) (StatusView, error) {
-	return s.status(ctx, false)
+	report, err := s.r.report(ctx)
+	if err != nil {
+		return StatusView{}, err
+	}
+	return s.statusForRooms(ctx, report, fullStatus)
 }
 
 // PeerStatus gathers the roster without file, permission or fork diagnostics.
 func (s *Surface) PeerStatus(ctx context.Context) (StatusView, error) {
-	return s.status(ctx, true)
-}
-
-func (s *Surface) status(ctx context.Context, peersOnly bool) (StatusView, error) {
 	rooms, err := s.r.List(ctx)
 	if err != nil {
 		return StatusView{}, err
 	}
-	return s.statusForRooms(ctx, rooms, peersOnly)
+	return s.statusForRooms(ctx, roomReport{rooms: rooms}, peerStatus)
 }
 
 // PageStatusView groups the console data derived from the same pending
@@ -157,11 +157,15 @@ func (s *Surface) PageStatus(ctx context.Context, questions []Entry) (PageStatus
 	if err != nil {
 		return PageStatusView{}, err
 	}
-	alerts, err := s.roomAlerts(ctx, rooms)
+	report, err := s.r.reportForRooms(ctx, rooms)
 	if err != nil {
 		return PageStatusView{}, err
 	}
-	st, err := s.statusForRooms(ctx, rooms, false)
+	alerts, err := s.roomAlerts(ctx, report)
+	if err != nil {
+		return PageStatusView{}, err
+	}
+	st, err := s.statusForRooms(ctx, report, consoleStatus)
 	if err != nil {
 		return PageStatusView{}, err
 	}
@@ -172,13 +176,21 @@ func (s *Surface) PageStatus(ctx context.Context, questions []Entry) (PageStatus
 	return PageStatusView{Status: st, Alerts: s.appendAlerts(alerts, st.Allowances, st.Fault, questions), Requests: requests}, nil
 }
 
-func (s *Surface) statusForRooms(ctx context.Context, rooms []RoomInfo, peersOnly bool) (StatusView, error) {
+type statusMode uint8
+
+const (
+	fullStatus statusMode = iota
+	peerStatus
+	consoleStatus
+)
+
+func (s *Surface) statusForRooms(ctx context.Context, report roomReport, mode statusMode) (StatusView, error) {
+	peersOnly := mode == peerStatus
+	rooms := report.rooms
 	s.named(ctx, rooms)
 	sort.SliceStable(rooms, func(i, j int) bool { return rooms[i].ID == s.local && rooms[j].ID != s.local })
-	ids, err := s.ids(ctx, nil)
-	if err != nil {
-		return StatusView{}, err
-	}
+	ids := report.machineIDs(s.r, nil)
+	var err error
 	var agents []store.Agent
 	var omitted int
 	if peersOnly {
@@ -196,9 +208,14 @@ func (s *Surface) statusForRooms(ctx context.Context, rooms []RoomInfo, peersOnl
 	if err != nil {
 		return StatusView{}, err
 	}
-	writers, err := s.writers(ctx, rooms, ids)
-	if err != nil {
-		return StatusView{}, err
+	// The console addresses local agents and authors in the displayed
+	// history. Only status and peers need the room-wide writer list.
+	var writers map[string][]WriterView
+	if mode != consoleStatus {
+		writers, err = s.writers(ctx, rooms, ids)
+		if err != nil {
+			return StatusView{}, err
+		}
 	}
 	waiting := 0
 	for _, r := range rooms {
@@ -221,20 +238,11 @@ func (s *Surface) statusForRooms(ctx context.Context, rooms []RoomInfo, peersOnl
 	if err != nil {
 		return StatusView{}, err
 	}
-	forks := map[string]int{}
-	if err := s.m.st.View(ctx, func(rd *store.Reader) error {
-		for _, r := range rooms {
-			n, err := rd.ForkPositions(r.ID)
-			if err != nil {
-				return err
-			}
-			if n > 0 {
-				forks[r.ID] = n
-			}
+	forks := make(map[string]int, len(report.forks))
+	for id, authors := range report.forks {
+		for _, a := range authors {
+			forks[id] += a.Positions
 		}
-		return nil
-	}); err != nil {
-		return StatusView{}, err
 	}
 	allowances, err := s.shownAllowances(ctx)
 	if err != nil {
@@ -365,11 +373,11 @@ func (s *Surface) Alerts(ctx context.Context, wait time.Duration) ([]Alert, erro
 		if err != nil {
 			return nil, err
 		}
-		rooms, err := s.r.List(ctx)
+		report, err := s.r.report(ctx)
 		if err != nil {
 			return nil, err
 		}
-		as, err := s.roomAlerts(ctx, rooms)
+		as, err := s.roomAlerts(ctx, report)
 		if err != nil {
 			return nil, err
 		}
@@ -387,12 +395,12 @@ func (s *Surface) Alerts(ctx context.Context, wait time.Duration) ([]Alert, erro
 	}
 }
 
-func (s *Surface) roomAlerts(ctx context.Context, rooms []RoomInfo) ([]Alert, error) {
-	as, err := s.r.alertsForRooms(ctx, rooms)
+func (s *Surface) roomAlerts(ctx context.Context, report roomReport) ([]Alert, error) {
+	as, err := s.r.alertsForRooms(ctx, report)
 	if err != nil {
 		return nil, err
 	}
-	for _, r := range rooms {
+	for _, r := range report.rooms {
 		if s.mayBeRemoved(r) {
 			as = append(as, Alert{Kind: AlertRemoved, Room: r.ID, Text: "room " + Isolate(EscapeDisplay(r.Label)) + ": " + MaybeRemovedText})
 		}

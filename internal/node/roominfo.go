@@ -110,10 +110,10 @@ const maxMissingAlerts = 100
 // Alert is something a person should act on.
 type Alert struct {
 	Kind  string
-	ID    string // the request, or the second entry of the fork
+	ID    string // request ID, log entry ID or record fork ID
 	Room  string
 	Text  string
-	Since time.Time // zero for a fork: when evidence arrived is not kept
+	Since time.Time // zero for a log fork, newest evidence time for a record fork
 	// Node is the peer a network alert is about; empty for others.
 	Node string
 }
@@ -243,20 +243,82 @@ func (r *Rooms) info(rl *roomLog) RoomInfo {
 	return info
 }
 
+// roomReport keeps the evidence used for alerts and position counts
+// together. Neither room/list nor peer discovery needs this extra read.
+type roomReport struct {
+	rooms []RoomInfo
+	forks map[string][]store.ForkAuthor
+}
+
+func (r *Rooms) report(ctx context.Context) (roomReport, error) {
+	rooms, err := r.List(ctx)
+	if err != nil {
+		return roomReport{}, err
+	}
+	return r.reportForRooms(ctx, rooms)
+}
+
+func (r *Rooms) reportForRooms(ctx context.Context, rooms []RoomInfo) (roomReport, error) {
+	ids := make([]string, len(rooms))
+	for i := range rooms {
+		ids[i] = rooms[i].ID
+	}
+	forks, err := r.m.st.ForkAuthors(ctx, ids)
+	return roomReport{rooms: rooms, forks: forks}, err
+}
+
+// Include former authors as well as current members. An author can have
+// evidence in one room and share a prefix with a member of another.
+func (report roomReport) forkIDs(r *Rooms) idForms {
+	var keys []string
+	for _, authors := range report.forks {
+		for _, a := range authors {
+			keys = append(keys, a.Author)
+		}
+	}
+	for _, room := range report.rooms {
+		for _, f := range room.Forks {
+			keys = append(keys, f.Author)
+		}
+	}
+	if len(keys) == 0 {
+		return idForms{}
+	}
+	return report.machineIDs(r, keys)
+}
+
+// Compare both the members being displayed and the latest published
+// membership. A join or leave can occur after the room list was read.
+func (report roomReport) machineIDs(r *Rooms, keys []string) idForms {
+	keys = append(keys, r.m.ID)
+	r.smu.Lock()
+	for _, st := range r.states {
+		keys = append(keys, st.Members...)
+	}
+	r.smu.Unlock()
+	for _, room := range report.rooms {
+		for _, m := range room.Members {
+			keys = append(keys, m.Node)
+		}
+	}
+	return idForms{shared: sharedShort(keys)}
+}
+
 // Alerts lists what waits for a person: requests to confirm, and forks not
 // settled, in every room.
 func (r *Rooms) Alerts(ctx context.Context) ([]Alert, error) {
-	rooms, err := r.List(ctx)
+	report, err := r.report(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return r.alertsForRooms(ctx, rooms)
+	return r.alertsForRooms(ctx, report)
 }
 
-func (r *Rooms) alertsForRooms(ctx context.Context, rooms []RoomInfo) ([]Alert, error) {
+func (r *Rooms) alertsForRooms(ctx context.Context, report roomReport) ([]Alert, error) {
+	ids := report.forkIDs(r)
 	var out []Alert
 	labels := map[string]string{}
-	for _, info := range rooms {
+	for _, info := range report.rooms {
 		labels[info.ID] = info.Label
 		for _, q := range info.Requests {
 			out = append(out, Alert{Kind: AlertRequest, ID: q.ID, Room: info.ID, Since: q.Created,
@@ -265,16 +327,12 @@ func (r *Rooms) alertsForRooms(ctx context.Context, rooms []RoomInfo) ([]Alert, 
 		for _, f := range info.Forks {
 			if f.Open {
 				out = append(out, Alert{Kind: AlertFork, ID: f.Entries[1], Room: info.ID,
-					Text: "machine " + short(f.Author) + " signed two different log entries at position " +
+					Text: "machine " + ids.node(f.Author) + " signed two different log entries at position " +
 						strconv.FormatInt(f.Seq, 10) + "; another admin's removal of it settles which stands"})
 			}
 		}
 	}
-	fas, err := r.recordForkAlerts(ctx, rooms)
-	if err != nil {
-		return nil, err
-	}
-	out = append(out, fas...)
+	out = append(out, report.recordForkAlerts(r.m.now(), ids)...)
 	ms, err := r.missing(ctx, labels)
 	if err != nil {
 		return nil, err
@@ -294,33 +352,25 @@ const RecordForkAlertFor = 24 * time.Hour
 // recordForkAlerts derives, and does not store, one alert per author machine
 // and room whose record streams hold fork evidence recorded in the last
 // RecordForkAlertFor.
-func (r *Rooms) recordForkAlerts(ctx context.Context, rooms []RoomInfo) ([]Alert, error) {
-	now := r.m.now()
+func (report roomReport) recordForkAlerts(now time.Time, ids idForms) []Alert {
 	var out []Alert
-	for _, info := range rooms {
-		var fas []store.ForkAuthor
-		if err := r.m.st.View(ctx, func(rd *store.Reader) (err error) {
-			fas, err = rd.ForkAuthors(info.ID)
-			return err
-		}); err != nil {
-			return nil, err
-		}
-		for _, fa := range fas {
+	for _, info := range report.rooms {
+		for _, fa := range report.forks[info.ID] {
 			if now.Sub(fa.Newest) >= RecordForkAlertFor {
 				continue
 			}
 			name := EscapeDisplay(recordedName(info.Members, fa.Author))
-			who := "(" + short(fa.Author) + ")"
+			who := "(" + ids.node(fa.Author) + ")"
 			if name != "" {
 				who = Isolate(name) + " " + who
 			}
-			out = append(out, Alert{Kind: AlertFork, ID: "rf-" + info.ID + "-" + short(fa.Author), Room: info.ID, Since: fa.Newest,
+			out = append(out, Alert{Kind: AlertFork, ID: "rf-" + info.ID + "-" + fa.Author, Room: info.ID, Since: fa.Newest,
 				Text: "Machine " + who + " signed conflicting messages at " + positionsText(fa.Positions) + " in room " +
 					Isolate(EscapeDisplay(info.Label)) + " (" + info.ID + "). Ask its person whether they restored it from a backup or " +
 					"copied its a2p2 folder to another computer. If neither, its key may be stolen: remove it from the room."})
 		}
 	}
-	return out, nil
+	return out
 }
 
 func positionsText(n int) string {

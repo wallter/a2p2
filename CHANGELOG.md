@@ -84,6 +84,12 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- Record fork alerts now use the full machine key in their IDs. Two machines
+  with the same short ID get distinct alerts. Clients that save alert IDs
+  may see an existing alert once more after upgrading.
+- Console refreshes share one query for conflicting records across rooms
+  and skip the writer history scan used by `status` and `peers`.
+
 - Console refreshes share one list of pending requests across rooms,
   alerts and approval cards. Agent working directories stay out of the
   browser response.

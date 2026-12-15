@@ -141,3 +141,33 @@ func TestSurfaceThreadReplyAddresseesAreCappedWithTheParentsAuthorKept(t *testin
 		t.Fatal("the sender addressed itself")
 	}
 }
+
+// Requirements: A3
+func TestConsoleSkipsWriterHistoryButKeepsTheLocalDirectory(t *testing.T) {
+	e := newSurf(t)
+	alice := e.agent("alice")
+	e.agent("quiet")
+	e.send(SendInput{Agent: alice, Text: "one"})
+	ctx := t.Context()
+	page, err := e.s.PageStatus(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full, err := e.s.Status(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	peers, err := e.s.PeerStatus(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Status.Writers) != 0 || len(page.Status.Agents) != 3 || !slices.Equal(page.Status.Agents, full.Agents) {
+		t.Fatalf("console writers %v agents %v", page.Status.Writers, page.Status.Agents)
+	}
+	for _, st := range []StatusView{full, peers} {
+		ws := st.Writers[e.s.LocalRoom()]
+		if len(ws) != 1 || ws[0].Agent != alice {
+			t.Fatalf("writers: %v", ws)
+		}
+	}
+}

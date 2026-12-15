@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 )
@@ -191,44 +190,6 @@ func (rd *Reader) Streams(room string) ([]Stream, error) {
 			s.KnownAt = fromMS(knownAt)
 		}
 		out = append(out, s)
-	}
-	return out, rows.Err()
-}
-
-// ForkPositions is how many positions of record streams in room hold fork
-// evidence: places where a second, different record was refused.
-func (rd *Reader) ForkPositions(room string) (int, error) {
-	var n int
-	err := rd.tx.QueryRow(`SELECT count(*) FROM (SELECT 1 FROM forks WHERE room = ? GROUP BY author, epoch, seq)`, room).Scan(&n)
-	return n, err
-}
-
-// ForkAuthor is one author machine whose record streams in a room hold fork
-// evidence: how many positions, and when the newest evidence was recorded.
-type ForkAuthor struct {
-	Author    string
-	Positions int
-	Newest    time.Time
-}
-
-// ForkAuthors lists, by author, the fork evidence of room's record streams.
-func (rd *Reader) ForkAuthors(room string) ([]ForkAuthor, error) {
-	rows, err := rd.tx.Query(`SELECT author, count(*), max(at) FROM
-		(SELECT author, max(at) AS at FROM forks WHERE room = ? GROUP BY author, epoch, seq)
-		GROUP BY author ORDER BY author`, room)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []ForkAuthor
-	for rows.Next() {
-		var a ForkAuthor
-		var at int64
-		if err := rows.Scan(&a.Author, &a.Positions, &at); err != nil {
-			return nil, err
-		}
-		a.Newest = fromMS(at)
-		out = append(out, a)
 	}
 	return out, rows.Err()
 }

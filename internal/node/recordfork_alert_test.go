@@ -2,6 +2,8 @@ package node
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -86,5 +88,105 @@ func TestRecordStreamForkRaisesAlertForADay(t *testing.T) {
 	now = first.Add(6*time.Hour + RecordForkAlertFor)
 	if as := forkAlerts(t, e.s); len(as) != 0 {
 		t.Fatalf("alert after 24 hours: %+v", as)
+	}
+}
+
+// Requirements: A4
+func TestForkAlertsDistinguishMatchingPrefixesAndKeepRoomCounts(t *testing.T) {
+	other, victim, s, room, _ := twinRoom(t)
+	ctx := t.Context()
+	now := *victim.clock
+	add := func(key *core.PrivateKey, room, epoch string) {
+		t.Helper()
+		for i, text := range []string{"one", "two", "three"} {
+			r, err := core.NewRecord(key, core.RecordFields{Room: room, Epoch: epoch, Seq: 1, Kind: core.KindMessage, Agent: "writer", Created: now, Text: text})
+			if err != nil {
+				t.Fatal(err)
+			}
+			v, err := r.Verified(testKeys)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := victim.st.PutRecord(ctx, v, store.PutOpts{Now: now, MayRead: true})
+			want := store.OutcomeFork
+			if i == 0 {
+				want = store.OutcomeStored
+			}
+			if err != nil || got != want {
+				t.Fatalf("record %d: %v %v", i, got, err)
+			}
+		}
+	}
+	second, err := s.CreateRoom(ctx, "second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	add(other.key, room, "00000000000000e1")
+	add(victim.key, room, "00000000000000e1")
+	add(victim.key, room, "00000000000000e2")
+	add(victim.key, second.ID, "00000000000000e1")
+	page, err := s.PageStatus(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts := page.Status.RecordForks
+	if len(counts) != 2 || counts[room] != 3 || counts[second.ID] != 1 {
+		t.Fatalf("counts: %v", counts)
+	}
+	full, err := s.Status(ctx)
+	if err != nil || !maps.Equal(counts, full.RecordForks) {
+		t.Fatalf("status counts: %v %v", full.RecordForks, err)
+	}
+	peers, err := s.PeerStatus(ctx)
+	if err != nil || len(peers.RecordForks) != 0 {
+		t.Fatalf("peer discovery: %v %v", peers.RecordForks, err)
+	}
+	alerts := forkAlerts(t, s)
+	if len(alerts) != 3 || !slices.Equal(page.Alerts, alerts) {
+		t.Fatalf("page %+v, alerts %+v", page.Alerts, alerts)
+	}
+	ids := map[string]bool{}
+	for _, a := range alerts {
+		if ids[a.ID] {
+			t.Fatalf("duplicate alert %q", a.ID)
+		}
+		ids[a.ID] = true
+		author := victim.id
+		if a.Room == room && strings.Contains(a.Text, "at 1 position ") {
+			author = other.id
+		}
+		if a.ID != "rf-"+a.Room+"-"+author || !strings.Contains(a.Text, "("+author+")") {
+			t.Fatalf("ambiguous author: %+v", a)
+		}
+	}
+	*victim.clock = now.Add(RecordForkAlertFor)
+	page, err = s.PageStatus(ctx, nil)
+	if err != nil || len(page.Alerts) != 0 || !maps.Equal(page.Status.RecordForks, counts) {
+		t.Fatalf("after expiry: %v %+v %v", page.Status.RecordForks, page.Alerts, err)
+	}
+}
+
+// Requirements: A4
+func TestForkAlertsCheckMembershipPublishedAfterRoomList(t *testing.T) {
+	e := newSurf(t)
+	room, err := e.s.CreateRoom(t.Context(), "team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := e.s.r
+	st, err := r.State(room.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	author := "01234567" + strings.Repeat("a", 56)
+	twin := author[:8] + strings.Repeat("b", 56)
+	report := roomReport{rooms: []RoomInfo{room}, forks: map[string][]store.ForkAuthor{
+		room.ID: {{Author: author, Positions: 1, Newest: e.s.m.now()}},
+	}}
+	st.Members = append(slices.Clone(st.Members), twin)
+	r.setState(room.ID, &st)
+	alerts, err := r.alertsForRooms(t.Context(), report)
+	if err != nil || len(alerts) != 1 || !strings.Contains(alerts[0].Text, "("+author+")") {
+		t.Fatalf("updated membership: %+v %v", alerts, err)
 	}
 }

@@ -864,12 +864,18 @@ func TestForkPositionsCountsPositionsNotRecordsAndOnlyOfTheRoom(t *testing.T) {
 	wantOutcome(t, put(t, s, m1, t0), OutcomeStored)
 	wantOutcome(t, put(t, s, m2, t0), OutcomeStored)
 	count := func(room string) int {
-		var n int
-		if err := s.View(ctx, func(rd *Reader) (err error) {
-			n, err = rd.ForkPositions(room)
-			return err
-		}); err != nil {
+		byRoom, err := s.ForkAuthors(ctx, []string{room})
+		if err != nil {
 			t.Fatal(err)
+		}
+		var n int
+		for id, authors := range byRoom {
+			if id != room {
+				t.Fatalf("unrequested room %s", id)
+			}
+			for _, a := range authors {
+				n += a.Positions
+			}
 		}
 		return n
 	}

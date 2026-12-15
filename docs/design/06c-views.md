@@ -161,6 +161,8 @@ and alerts group the same requests by room and use the same permissions.
 The daemon builds alerts from recorded member names before adding
 display names to the room list. The browser receives agent labels and
 activity without the working directories used for local hook routing.
+The recipient picker uses the local directory and the displayed messages.
+Only full status and peer discovery scan room history for writers.
 
 **What each local agent is doing (D116).** The harness hooks report an
 agent's state (`agent_status`); the daemon keeps one entry per registered
@@ -219,15 +221,18 @@ never written, D89), and the second record of a forked stream is kept in the
 `forks` table. Fork evidence of a
 record stream raises one `fork` alert per author machine and room (D87),
 derived from the `forks` table and not stored, as the `network` alerts are:
-it names the machine (name and short id), the room and the number of
+it names the machine, the room and the number of
 positions (evidence is a record that conflicts with the chain the author
 signed: a second record at a position, or one whose predecessor differs),
 tells what to ask its person (restored from a backup, or its
 folder copied to another computer) and says that otherwise its key may be
 stolen and it should be removed from the room. It is shown for 24 hours
 after the newest evidence of that author in that room was recorded, in
-`a2p2 alerts` and on the page; nothing is added to the MCP tools or to what
-agents see. `a2p2 status` (and `status --json`, as `record_forks` of each
+`a2p2 alerts` and on the page. The console computes alerts and counts from
+one query grouped by room, author, epoch and sequence. Each record fork
+alert ID includes the full author key. For both record and membership log
+forks, the text expands a short machine ID when it matches another current
+member or another author in the evidence. Peer discovery skips this query. `a2p2 status` (and `status --json`, as `record_forks` of each
 room) keeps the count of positions under a room and points to `a2p2 alerts`;
 the stored headers are not listed. Passing the evidence on to other members
 is not built

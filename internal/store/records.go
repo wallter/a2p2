@@ -240,3 +240,38 @@ func (s *Store) Seen(ctx context.Context, agent, room string, plan func(*Reader)
 		return nil
 	})
 }
+
+// ForkAuthor is one author machine whose record streams in a room hold fork
+// evidence: how many positions, and when the newest evidence was recorded.
+type ForkAuthor struct {
+	Author    string
+	Positions int
+	Newest    time.Time
+}
+
+// ForkAuthors groups evidence for the requested rooms in one read.
+// Several conflicting headers at one stream position count only once.
+// Within each room the authors are ordered by their full machine key.
+func (s *Store) ForkAuthors(ctx context.Context, rooms []string) (map[string][]ForkAuthor, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT room, author, count(*), max(at) FROM
+		(SELECT room, author, max(at) AS at FROM forks
+		 WHERE room IN (SELECT value FROM json_each(?))
+		 GROUP BY room, author, epoch, seq)
+		GROUP BY room, author ORDER BY room, author`, jsonText(rooms))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[string][]ForkAuthor)
+	for rows.Next() {
+		var room string
+		var a ForkAuthor
+		var at int64
+		if err := rows.Scan(&room, &a.Author, &a.Positions, &at); err != nil {
+			return nil, err
+		}
+		a.Newest = fromMS(at)
+		out[room] = append(out[room], a)
+	}
+	return out, rows.Err()
+}
