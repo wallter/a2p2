@@ -92,7 +92,7 @@ type guide struct {
 	commands map[string][]string
 }
 
-const allowed = "local everyone human id parent from created kind local_agents more agents_seen_writing claude codex agy opencode hermes pi yes ok recent answer_from from_this_machine person handled_report daemon_features"
+const allowed = "local everyone human id parent from created kind local_agents more agents_seen_writing claude codex agy opencode hermes pi yes ok recent answer_from from_this_machine person handled_report daemon_features listening"
 
 func command(fields []string) string {
 	if len(fields) > 1 && (fields[0] == "net" || fields[0] == "room") {

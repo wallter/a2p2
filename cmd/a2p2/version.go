@@ -9,8 +9,6 @@ import (
 	"runtime/debug"
 	"strconv"
 	"strings"
-	"syscall"
-	"time"
 
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
@@ -61,11 +59,13 @@ func versionCmd(c *cmd, args []string, w io.Writer) error {
 		Schema         *store.SchemaReport `json:"schema,omitempty"`
 	}{Version: version}
 	if *running {
-		v, err := runningVersion(c.ctx, c.home)
+		var v localapi.VersionResp
+		err := c.probeDaemon(func(ctx context.Context, cl *localapi.Client) error {
+			var err error
+			v, err = cl.DaemonVersion(ctx)
+			return err
+		})
 		if err != nil {
-			if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED) {
-				return errors.New("no daemon listening in this a2p2 home. The version check did not start one")
-			}
 			return fmt.Errorf("cannot read running daemon version: %w", err)
 		}
 		same := version == v.Version
@@ -106,15 +106,6 @@ func versionCmd(c *cmd, args []string, w io.Writer) error {
 	}
 	_, err := io.WriteString(w, out.String())
 	return err
-}
-
-func runningVersion(ctx context.Context, home string) (localapi.VersionResp, error) {
-	if err := daemon.CheckHome(home); err != nil {
-		return localapi.VersionResp{}, err
-	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	return daemon.Client(home).DaemonVersion(ctx)
 }
 
 // daemonVersionNote compares the running daemon's version with this

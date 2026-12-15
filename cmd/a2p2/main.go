@@ -179,6 +179,28 @@ func (c *cmd) client() (*localapi.Client, error) {
 	return cl, err
 }
 
+// probeDaemon checks a running process without starting it or creating a
+// home. Avoid even a preliminary status call on this diagnostic path.
+func (c *cmd) probeDaemon(probe func(context.Context, *localapi.Client) error) error {
+	cl := c.cl
+	if cl == nil {
+		if err := daemon.CheckHome(c.home); err != nil {
+			return probeError(err)
+		}
+		cl = daemon.Client(c.home)
+	}
+	ctx, cancel := context.WithTimeout(c.ctx, 2*time.Second)
+	defer cancel()
+	return probeError(probe(ctx, cl))
+}
+
+func probeError(err error) error {
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED) {
+		return errors.New("no daemon listening in this a2p2 home. The check did not start one")
+	}
+	return err
+}
+
 // call makes one local API call; with --json it prints the response as
 // received, otherwise human runs.
 func (c *cmd) call(name string, req, resp any, human func()) error {

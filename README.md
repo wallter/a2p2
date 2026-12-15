@@ -265,6 +265,8 @@ On main, [diagnose a missed alert](recipes/missed-alerts.md) with
 `a2p2 status --agent NAME`. It shows
 each room’s subscription level, unread count and open wait without
 reading messages or changing the agent’s activity time.
+Add `--listening --json` to check only for an open wait without starting
+a daemon. Both open and closed return exit 0. Read the `listening` field.
 
 On main, keep a harness listening with one command. Give it a trusted
 [adapter](docs/HARNESSES.md#one-signal-per-wait) that queues a fixed

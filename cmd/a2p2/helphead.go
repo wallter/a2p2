@@ -19,7 +19,7 @@ var helpHeads = map[string]string{
 	"ack":       "a2p2 ack ID\n  Report a message you read as handled. It takes no note: to say something, a2p2 send --reply-to ID TEXT.",
 	"trace":     "a2p2 trace ID [--wait SECONDS]\n  Show which machines hold a copy of a message and who handled it.",
 	"fetch":     "a2p2 fetch SHA384 [flags]\n  Copy a verified file of a message you were shown to a folder under the a2p2 home and print its path; it is never opened. Waits up to 30 seconds for bytes still coming; --wait 0 returns at once.",
-	"status":    "a2p2 status [--agent LABEL | --fingerprint]\n  List rooms, agent IDs and network settings. Use --agent for unread counts, levels and open waits.",
+	"status":    "a2p2 status [--agent LABEL [--listening] | --fingerprint]\n  List rooms, agent IDs and network settings. Use --agent for unread counts, levels and open waits. Add --listening to check only for an open wait.",
 	"version":   "a2p2 version [--daemon] [--schema | --check-schema] [--json]\n  Show the CLI version. Compare a running daemon with --daemon or check the home with --schema. Use --check-schema before installation. It accepts a missing database and fails for unsupported schemas. No mode starts a daemon or migrates data.",
 	"doctor":    "a2p2 doctor\n  Check the daemon and each harness connection, and say what to fix.",
 	"join":      "a2p2 join [TOKEN] [--no-wait]\n  Preview an invite, approve it here, then wait for the admin. Asks to turn networking on if it is off.",

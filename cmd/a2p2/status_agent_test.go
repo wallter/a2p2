@@ -5,11 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -67,7 +71,7 @@ func TestStatusAgentShowsWaitAndUnreadWithoutActingAsTheAgent(t *testing.T) {
 
 func TestStatusAgentRejectsAmbiguousLookups(t *testing.T) {
 	d := newDaemonForCLI(t)
-	for _, args := range [][]string{{"--agent="}, {"--agent", "bad label"}, {"--agent", "bob", "--agent", "alice"}, {"--agent", "bob", "--fingerprint"}, {"--agent", "bob", "--as", "alice"}, {"--agent", "bob", "--person"}} {
+	for _, args := range [][]string{{"--listening"}, {"--agent", "bob", "--listening", "--fingerprint"}, {"--agent="}, {"--agent", "bad label"}, {"--agent", "bob", "--agent", "alice"}, {"--agent", "bob", "--fingerprint"}, {"--agent", "bob", "--as", "alice"}, {"--agent", "bob", "--person"}} {
 		if _, _, err := d.run(t, false, "", "status", args...); !errors.Is(err, errUsage) {
 			t.Errorf("%v: %v", args, err)
 		}
@@ -101,5 +105,84 @@ func TestStatusAgentRecognizesOlderDaemonsWithoutHidingOtherRefusals(t *testing.
 				t.Fatalf("output %q, error %v", out, err)
 			}
 		})
+	}
+}
+
+func TestListeningCheckSelectsOnlyTheRequestedAgent(t *testing.T) {
+	for _, tc := range []struct{ name, reply, want, code string }{
+		{"open", `{"agents":[{"id":"bob@12345678","label":"bob","listening":true}]}`, `{"agent":"bob@12345678","listening":true}`, ""},
+		{"closed", `{"agents":[{"id":"bob@12345678","label":"bob"}]}`, `{"agent":"bob@12345678","listening":false}`, ""},
+		{"older full status", `{"node":"legacy","features":["inbox_filters"],"agents":[{"label":"bobby","id":"other"},{"label":"bob","id":"bob@12345678","cwd":"/private","listening":true}]}`, `{"agent":"bob@12345678","listening":true}`, ""},
+		{"empty legacy registry", `{"node":"legacy","features":["inbox_filters"],"agents":null}`, "", node.ErrorNotRegistered},
+		{"too old", `{"node":"legacy","agents":[{"label":"bob","id":"bob@12345678"}]}`, "", node.ErrorVersion},
+		{"missing ID", `{"agents":[{"label":"bob"}]}`, "", node.ErrorUnavailable},
+		{"incomplete", `{"agents":[],"agents_omitted":5}`, "", node.ErrorVersion},
+		{"missing", `{"agents":[]}`, "", node.ErrorNotRegistered},
+		{"prefix", `{"node":"legacy","features":["inbox_filters"],"agents":[{"label":"bobby","id":"other"}]}`, "", node.ErrorNotRegistered},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			d := newDaemonForCLIWith(t, func(_ http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					calls.Add(1)
+					var req localapi.StatusReq
+					if r.URL.Path != "/v2/status" || json.NewDecoder(r.Body).Decode(&req) != nil || req != (localapi.StatusReq{LocalAgent: "bob"}) {
+						t.Errorf("unexpected %s %+v", r.URL.Path, req)
+					}
+					_, _ = w.Write([]byte(tc.reply))
+				})
+			})
+			out, _, err := d.run(t, false, "", "status", "--agent", "bob", "--listening", "--json")
+			if calls.Load() != 1 || (err == nil) != (tc.code == "") || err != nil && localapi.RefusalOf(err).Code != tc.code || strings.Join(strings.Fields(out), "") != tc.want {
+				t.Fatalf("output %q, calls %d, err %v", out, calls.Load(), err)
+			}
+			if tc.code == "" {
+				want := "bob@12345678  inbox wait open\n"
+				if tc.name == "closed" {
+					want = "bob@12345678  no open inbox wait\n"
+				}
+				if got, _, err := d.run(t, false, "", "status", "--agent", "bob", "--listening"); err != nil || got != want || calls.Load() != 2 {
+					t.Fatalf("plain text %q, calls %d, err %v", got, calls.Load(), err)
+				}
+			}
+		})
+	}
+}
+
+func TestListeningCheckNeverStartsADaemon(t *testing.T) {
+	old := connectDaemon
+	t.Cleanup(func() { connectDaemon = old })
+	connectDaemon = func(context.Context, string) (*localapi.Client, error) {
+		t.Fatal("unexpected startup")
+		return nil, nil
+	}
+	base := "/tmp"
+	if runtime.GOOS == "windows" {
+		base = os.TempDir()
+	}
+	dir, err := os.MkdirTemp(base, "a2p2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	home := filepath.Join(dir, "absent")
+	c := newCmd(t.Context(), "status")
+	c.home = home
+	if err := statusCmd(c, []string{"--agent", "reader", "--listening"}); err == nil || !strings.Contains(err.Error(), "did not start") {
+		t.Fatalf("missing home: %v", err)
+	}
+	if _, err := os.Stat(home); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("home changed: %v", err)
+	}
+	if err := daemon.PrepareHome(home); err != nil {
+		t.Fatal(err)
+	}
+	c = newCmd(t.Context(), "status")
+	c.home = home
+	if err := statusCmd(c, []string{"--agent", "reader", "--listening"}); err == nil || !strings.Contains(err.Error(), "did not start") {
+		t.Fatalf("stopped daemon: %v", err)
+	}
+	if files, err := os.ReadDir(home); err != nil || len(files) != 0 {
+		t.Fatalf("home changed: %v %v", files, err)
 	}
 }

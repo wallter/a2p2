@@ -149,6 +149,7 @@ archive.
 | D133 | Return the next unread page with a confirmation | 2026-12-15 | current | [here](#d133) |
 | D134 | Report the running local API and features during upgrades | 2026-12-15 | current | [here](#d134) |
 | D135 | Check inbox features during registration | 2026-12-15 | current | [here](#d135) |
+| D136 | Inspect an open wait without reading the mailbox | 2026-12-15 | current | [here](#d136) |
 
 ## Entries in full
 
@@ -2635,3 +2636,18 @@ Use it for the first check only. If absent, ask for brief status.
 A disconnect invalidates that check. Request brief status again on
 reconnection and keep the dedicated routes and response checks
 (D117, D118). Other registrations retain their ordinary response.
+
+<a id="d136"></a>
+## D136. Inspect an open wait without reading the mailbox (2026-12-15)
+
+Verifying a watcher on an earlier API 2 daemon required full status
+and a manual search through every registration. It supported listening
+(D117) but lacked identity by label (D125). On current builds, counting
+unread messages in every room is unnecessary for this check.
+
+Add `status --agent LABEL --listening`. Ask the running daemon for the
+exact registration (D128), with no acting agent. Older daemons may
+return full status. Match the label exactly and require evidence of
+listening support before interpreting an absent flag as false.
+Keep the full mailbox command separate so callers never mistake missing
+counts for zero. Starting a daemon would change the state being checked.

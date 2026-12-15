@@ -3,9 +3,11 @@ package main
 // a2p2 status: this machine's rooms, agents, peers and network; --fingerprint prints its full node id alone.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -26,15 +28,22 @@ func statusCmd(c *cmd, args []string) error {
 		label = value
 		return nil
 	})
+	listening := c.fs.Bool("listening", false, "with --agent, check only for an open inbox wait without starting a daemon")
 	fp := c.fs.Bool("fingerprint", false, "print only this machine's full fingerprint, to send to the other admin")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil || c.fs.NArg() > 0 {
-		return usagef("a2p2 status takes no arguments. Use [--agent LABEL | --fingerprint] [--json]")
+		return usagef("a2p2 status takes no arguments. Use [--agent LABEL [--listening] | --fingerprint] [--json]")
 	}
 	if label != "" {
 		if *fp || *c.as != "" || *c.person {
 			return flagError("--agent cannot be combined with --fingerprint, --as or --person")
 		}
+		if *listening {
+			return agentListening(c, label)
+		}
 		return agentStatus(c, label)
+	}
+	if *listening {
+		return flagError("--listening requires --agent LABEL")
 	}
 	if !*fp {
 		return status(c)
@@ -52,6 +61,62 @@ func statusCmd(c *cmd, args []string) error {
 	}
 	_, err = fmt.Fprintln(os.Stdout, node.Fingerprint(st.Node))
 	return err
+}
+
+// agentListening is a snapshot of the running daemon (D136). A normal
+// client connection would start a daemon and change what we observe.
+func agentListening(c *cmd, label string) error {
+	// Older API 2 daemons ignore local_agent. Decode only the fields
+	// needed to select one registration, even with a full status reply.
+	var st struct {
+		Node          string   `json:"node"`
+		Features      []string `json:"features"`
+		AgentsOmitted int      `json:"agents_omitted"`
+		Agents        []struct {
+			ID        string `json:"id"`
+			Label     string `json:"label"`
+			Listening bool   `json:"listening"`
+		} `json:"agents"`
+	}
+	err := c.probeDaemon(func(ctx context.Context, cl *localapi.Client) error {
+		return cl.Call(ctx, "status", localapi.StatusReq{LocalAgent: label}, &st)
+	})
+	if err != nil {
+		return err
+	}
+	// Exact registration replies postdate listening. In full status,
+	// inbox_filters and listening were introduced together (D117).
+	supported := st.Agents != nil
+	if st.Node != "" {
+		supported = slices.Contains(st.Features, localapi.FeatureInboxFilters)
+	}
+	if !supported {
+		return &localapi.Error{User: true, Code: node.ErrorVersion, Msg: "the running daemon does not report open waits"}
+	}
+	for _, a := range st.Agents {
+		if a.Label != label {
+			continue
+		}
+		if a.ID == "" {
+			return errors.New("the daemon reported an agent without an ID")
+		}
+		if *c.json {
+			return writeJSON(os.Stdout, struct {
+				Agent     string `json:"agent"`
+				Listening bool   `json:"listening"`
+			}{a.ID, a.Listening})
+		}
+		state := "no open inbox wait"
+		if a.Listening {
+			state = "inbox wait open"
+		}
+		_, err := fmt.Fprintf(os.Stdout, "%s  %s\n", node.EscapeDisplay(a.ID), state)
+		return err
+	}
+	if st.AgentsOmitted > 0 {
+		return &localapi.Error{User: true, Code: node.ErrorVersion, Msg: "the running daemon returned an incomplete agent list"}
+	}
+	return &localapi.Error{User: true, Code: node.ErrorNotRegistered, Msg: fmt.Sprintf("agent %s is not registered on this machine", label)}
 }
 
 // agentStatus observes the mailbox without registering as the agent.
@@ -74,7 +139,7 @@ func agentStatus(c *cmd, label string) error {
 	// reject the empty agent ID. Preserve any other refusal.
 	var e *localapi.Error
 	if errors.As(err, &e) && (e.Unknown || (e.Code == node.ErrorInvalid && e.Msg == `"" is not an agent on this machine`)) {
-		return &localapi.Error{User: true, Code: node.ErrorVersion, Msg: "status --agent needs a daemon that supports identity by label. Check a2p2 status for the running version."}
+		return &localapi.Error{User: true, Code: node.ErrorVersion, Msg: "status --agent needs a daemon that supports identity by label. Try --listening to check for an open wait, or a2p2 version --daemon to compare builds."}
 	}
 	return err
 }

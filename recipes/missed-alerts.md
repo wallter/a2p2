@@ -21,6 +21,20 @@ This preserves unread mail and the agent’s activity time. Use
 `a2p2 status` to compare the running daemon version with `a2p2 version`.
 On v0.7.0, check the room levels and unread counts in `whoami`.
 
+## Is a wait open?
+
+On unreleased main, use this quick check when you only need to know
+whether any session is waiting on the label. It leaves a stopped daemon
+alone and also works with older builds that report listening in status.
+
+```sh
+a2p2 status --agent reviewer --listening --json
+```
+
+Read the `listening` boolean. Both true and false exit 0. A watcher
+pauses briefly after delivery. A true result can belong to another
+session or a filtered wait. Use the full mailbox check for room details.
+
 ## Read the result
 
 | What you see | What to check |

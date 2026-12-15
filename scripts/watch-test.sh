@@ -52,8 +52,8 @@ watcher=$!
 listening() {
   # Read the entire status before matching. An early grep exit can
   # break the CLI's next write and fail this check under pipefail.
-  a2p2 status --agent reader > "$scratch/status" &&
-    grep -q 'a2p2 wait filtered' "$scratch/status"
+  a2p2 status --agent reader --listening > "$scratch/status" &&
+    grep -q 'inbox wait open' "$scratch/status"
 }
 await_listening() {
   for _ in {1..150}; do
@@ -64,6 +64,9 @@ await_listening() {
   return 1
 }
 await_listening
+# Check scope once. Subsequent readiness checks need no inbox counts.
+a2p2 status --agent reader > "$scratch/status"
+grep -q 'a2p2 wait filtered' "$scratch/status"
 stop_watcher() {
   kill "-$1" "$watcher"
   for _ in {1..100}; do

@@ -75,6 +75,13 @@ The daemon looks up the registered mailbox and returns the same view
 as for the agent itself, including its resolved ID. An older daemon
 may reject the call. The CLI never falls back to registering the label.
 
+For `--listening` (D136), the CLI uses the same two-second, no-start
+connection as `version --daemon`. It asks for `status.local_agent` without
+an acting agent. This avoids walking the inbox. Older API 2 daemons
+can return full status. Require `inbox_filters` (D117) on those replies
+before interpreting an absent listening flag as false. Return only the
+exact registration's ID and wait state.
+
 **Fingerprint, network lines and waiting on a trace (issue 5).**
 `a2p2 status --fingerprint` prints this machine's 64-hex node id alone in
 groups of four, as `confirm` shows a joiner's (`--json`: `{"node",

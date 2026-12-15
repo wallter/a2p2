@@ -137,9 +137,10 @@ Requests and decisions
                                   what was allowed and what it was used for; end it; mark it as read
 
 This machine
-  a2p2 status [--agent LABEL | --fingerprint]
+  a2p2 status [--agent LABEL [--listening] | --fingerprint]
                                   list rooms, agent IDs and network settings;
                                   --agent shows unread counts, levels and open waits for one local label
+                                  --listening checks only for an open wait without starting a daemon
                                   --fingerprint prints only this machine's, to send to the other admin
   a2p2 version [--daemon] [--schema | --check-schema] [--json]  show builds and check the home schema
   a2p2 stop | daemon
