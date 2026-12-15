@@ -153,6 +153,11 @@ strings and `same_version`. A mismatch alone does not tell you which
 development build is newer. If a service manager runs the daemon, check
 which binary it starts and use it to stop and start the service.
 
+Look for `daemon_api_prefix` and `daemon_features` in that JSON.
+For example, `seen_next` means the running daemon can confirm and
+read the next page in one call. Older daemons may omit both fields.
+In that case support is unknown. This check covers only the local daemon.
+
 For a daemon started by the CLI, close the agent sessions that use a2p2, run
 `a2p2 stop` with the old binary, replace the binary (see
 [From a release binary](#from-a-release-binary), or run the installer

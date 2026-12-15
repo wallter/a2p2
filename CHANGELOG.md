@@ -15,7 +15,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   either form of `version` for scripts. Previously `version --json`
   printed the same text as `version`. Add `--schema` to check whether
   the candidate supports an existing home or would need to migrate it.
-  The schema check works with the daemon stopped.
+  The schema check works with the daemon stopped. With `--daemon --json`,
+  the report includes the running daemon's local API prefix and features
+  when available.
 
 - **Local agent lookup.** Use `peers {"local_agent":"reviewer"}` to
   find a registered label outside the 25 most recent agents. The reply

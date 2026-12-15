@@ -29,9 +29,12 @@ const (
 // the refusal of a daemon of another API version names it.
 var Program = "dev"
 
-// VersionResp is the answer at VersionPath: the daemon's build.
+// VersionResp is the answer at VersionPath: the build and local API.
+// Daemons predating D134 supply only Version.
 type VersionResp struct {
-	Version string `json:"version"`
+	Version   string   `json:"version"`
+	APIPrefix string   `json:"api_prefix,omitempty"`
+	Features  []string `json:"features,omitzero"`
 }
 
 // VersionText is the refusal when the daemon (version daemon) and the
@@ -46,7 +49,7 @@ func VersionText(daemon, program string) string {
 // that a2p2 clients of every version print.
 func serveVersions(mux *http.ServeMux, version string) {
 	mux.HandleFunc("GET "+VersionPath, func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, VersionResp{Version: version})
+		writeJSON(w, http.StatusOK, VersionResp{Version: version, APIPrefix: Prefix, Features: features()})
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, Prefix) {
@@ -65,38 +68,38 @@ func IsVersion(err error) bool {
 	return errors.As(err, &e) && e.Code == node.ErrorVersion
 }
 
-// DaemonVersion asks only for the running build. The unversioned route
+// DaemonVersion asks for the running build and local API. The unversioned route
 // also works when the daemon and client use different API versions.
-func (c *Client) DaemonVersion(ctx context.Context) (string, error) {
+func (c *Client) DaemonVersion(ctx context.Context) (VersionResp, error) {
 	hr, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://a2p2"+VersionPath, nil)
 	if err != nil {
-		return "", err
+		return VersionResp{}, err
 	}
 	c.withKey(hr)
 	res, err := c.hc.Do(hr)
 	if err != nil {
-		return "", err
+		return VersionResp{}, err
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return "", errors.New(res.Status)
+		return VersionResp{}, errors.New(res.Status)
 	}
 	const maxReply = 1 << 20
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxReply+1))
 	if err != nil {
-		return "", err
+		return VersionResp{}, err
 	}
 	if len(body) > maxReply {
-		return "", errors.New("daemon version reply too large")
+		return VersionResp{}, errors.New("daemon version reply too large")
 	}
 	var v VersionResp
 	if err := json.Unmarshal(body, &v); err != nil {
-		return "", err
+		return VersionResp{}, err
 	}
 	if strings.TrimSpace(v.Version) == "" {
-		return "", errors.New("daemon did not report a version")
+		return VersionResp{}, errors.New("daemon did not report a version")
 	}
-	return v.Version, nil
+	return v, nil
 }
 
 // versionError is the refusal for a daemon that answered a call of this
@@ -104,7 +107,7 @@ func (c *Client) DaemonVersion(ctx context.Context) (string, error) {
 func (c *Client) versionError(ctx context.Context) error {
 	daemon, err := c.DaemonVersion(ctx)
 	if err != nil {
-		daemon = "of another version"
+		daemon.Version = "of another version"
 	}
-	return &Error{Msg: VersionText(daemon, Program), User: true, Code: node.ErrorVersion}
+	return &Error{Msg: VersionText(daemon.Version, Program), User: true, Code: node.ErrorVersion}
 }

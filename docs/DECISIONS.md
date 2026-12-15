@@ -147,6 +147,7 @@ archive.
 | D131 | Check the staged binary before replacing an installation | 2026-12-15 | current | [here](#d131) |
 | D132 | Keep quiet MCP inbox results small | 2026-12-15 | current | [here](#d132) |
 | D133 | Return the next unread page with a confirmation | 2026-12-15 | current | [here](#d133) |
+| D134 | Report the running local API and features during upgrades | 2026-12-15 | current | [here](#d134) |
 
 ## Entries in full
 
@@ -2604,3 +2605,19 @@ or lost response may leave the old page confirmed. A retry uses only the
 original keys and versions, never the next page (D76). Keep waits, level
 changes and other views separate so they cannot delay the confirmation
 reply. This changes neither the MCP arguments nor the peer protocol.
+
+<a id="d134"></a>
+## D134. Report the running local API and features during upgrades (2026-12-15)
+
+A machine can have three builds in use at once. The candidate, installed
+CLI and running daemon can all differ even with a current database.
+Build strings alone cannot tell a script whether the daemon supports
+combined inbox reads (D133). A status query may start the very daemon
+the operator wants to inspect and can expose room and machine names.
+
+Include the local API prefix and existing feature list in the unversioned
+version reply. Surface them in `version --daemon --json`. Keep both
+optional for older daemons and never infer capabilities from the CLI.
+The probe reads no room state. It describes only this running process.
+Clients still handle an older daemon on the actual call since it can
+restart between the two requests.

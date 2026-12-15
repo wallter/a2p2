@@ -166,9 +166,9 @@ func PreviewOf(p node.Preview) PreviewResp {
 		History: p.History, Member: p.Member, Admin: p.Admin, Expires: Time(p.Expires), Preview: p.ID}
 }
 
-// Both status formats advertise the same API additions (D91).
+// Both status formats and GET /version share one feature list (D91, D134).
 func features() []string {
-	return []string{FeatureSendClientRef, FeatureAgentStatus, FeatureInboxFilters, FeatureWaitMark}
+	return []string{FeatureSendClientRef, FeatureAgentStatus, FeatureInboxFilters, FeatureWaitMark, FeatureSeenNext}
 }
 
 // StatusOf renders the machine at a glance.

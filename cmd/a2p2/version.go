@@ -53,10 +53,12 @@ func versionCmd(c *cmd, args []string, w io.Writer) error {
 		return usagef("choose --schema to inspect or --check-schema to check compatibility")
 	}
 	report := struct {
-		Version string              `json:"version"`
-		Daemon  string              `json:"daemon_version,omitempty"`
-		Same    *bool               `json:"same_version,omitempty"`
-		Schema  *store.SchemaReport `json:"schema,omitempty"`
+		Version        string              `json:"version"`
+		Daemon         string              `json:"daemon_version,omitempty"`
+		Same           *bool               `json:"same_version,omitempty"`
+		DaemonAPI      string              `json:"daemon_api_prefix,omitempty"`
+		DaemonFeatures []string            `json:"daemon_features,omitzero"`
+		Schema         *store.SchemaReport `json:"schema,omitempty"`
 	}{Version: version}
 	if *running {
 		v, err := runningVersion(c.ctx, c.home)
@@ -66,8 +68,9 @@ func versionCmd(c *cmd, args []string, w io.Writer) error {
 			}
 			return fmt.Errorf("cannot read running daemon version: %w", err)
 		}
-		same := version == v
-		report.Daemon, report.Same = v, &same
+		same := version == v.Version
+		report.Daemon, report.Same = v.Version, &same
+		report.DaemonAPI, report.DaemonFeatures = v.APIPrefix, v.Features
 	}
 	if *schema || *check {
 		info, err := daemon.InspectSchema(c.home)
@@ -105,9 +108,9 @@ func versionCmd(c *cmd, args []string, w io.Writer) error {
 	return err
 }
 
-func runningVersion(ctx context.Context, home string) (string, error) {
+func runningVersion(ctx context.Context, home string) (localapi.VersionResp, error) {
 	if err := daemon.CheckHome(home); err != nil {
-		return "", err
+		return localapi.VersionResp{}, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()

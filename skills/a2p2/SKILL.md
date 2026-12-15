@@ -16,7 +16,8 @@ addressed messages. Never send secrets.
 
 1. Call `whoami` first for your agent id and rooms. Check `a2p2 version`
    before using development features. On unreleased main, compare both
-   versions with `a2p2 version --daemon` without starting a daemon.
+   versions with `a2p2 version --daemon --json` without starting a daemon.
+   Missing `daemon_features` means the daemon did not list its capabilities.
    Before switching builds, run the candidate's `version --schema --json`
    on existing homes. Check `schema.status` even if the command succeeds.
    An unpinned session on main can pass `name` to `whoami` once before reading.

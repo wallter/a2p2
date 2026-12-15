@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -116,6 +117,8 @@ func TestDaemonVersionRequiresOneUsableReply(t *testing.T) {
 		{200, `{"version":"v1.2.3","extra":true}`, "v1.2.3"},
 		{404, `{"version":"v1.2.3"}`, ""},
 		{200, `{"version":" "}`, ""},
+		{200, `{"version":"dev","api_prefix":2}`, ""},
+		{200, `{"version":"dev","features":[false]}`, ""},
 		{200, `{}`, ""},
 		{200, `{"version":`, ""},
 		{200, `{"version":"dev"} {}`, ""},
@@ -123,8 +126,51 @@ func TestDaemonVersionRequiresOneUsableReply(t *testing.T) {
 	} {
 		c := Client{hc: &http.Client{Transport: versionReply{tc.code, tc.body}}}
 		got, err := c.DaemonVersion(t.Context())
-		if got != tc.want || (err != nil) != (tc.want == "") {
-			t.Fatalf("status %d (%d bytes): got %q, %v", tc.code, len(tc.body), got, err)
+		if got.Version != tc.want || got.APIPrefix != "" || got.Features != nil || (err != nil) != (tc.want == "") {
+			t.Fatalf("status %d (%d bytes): got %+v, %v", tc.code, len(tc.body), got, err)
+		}
+	}
+}
+
+// TestVersionAdvertisesOnlyBuildAndLocalCapabilities checks that upgrade
+// tooling sees the same features as status without a machine or room ID.
+func TestVersionAdvertisesOnlyBuildAndLocalCapabilities(t *testing.T) {
+	a, _ := newPair(t)
+	st, err := a.c.BriefStatus(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://a2p2"+VersionPath, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.c.withKey(req)
+	resp, err := a.c.hc.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var fields map[string]json.RawMessage
+	if err := json.NewDecoder(resp.Body).Decode(&fields); err != nil {
+		t.Fatal(err)
+	}
+	var f []string
+	if len(fields) != 3 || fields["version"] == nil || string(fields["api_prefix"]) != `"/v2/"` || json.Unmarshal(fields["features"], &f) != nil || !slices.Equal(f, st.Features) || !slices.Contains(f, "seen_next") {
+		t.Fatalf("version fields: %v, status features: %v", fields, st.Features)
+	}
+}
+
+func TestVersionPreservesReportedCapabilities(t *testing.T) {
+	for _, features := range []string{`[]`, `["future_feature"]`} {
+		body := `{"version":"dev","api_prefix":"/v3/","features":` + features + `}`
+		c := Client{hc: &http.Client{Transport: versionReply{200, body}}}
+		got, err := c.DaemonVersion(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		encoded, err := json.Marshal(got)
+		if err != nil || string(encoded) != body {
+			t.Fatalf("reported %s, retained %s, err %v", body, encoded, err)
 		}
 	}
 }

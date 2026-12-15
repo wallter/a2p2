@@ -377,7 +377,8 @@ a2p2 is independent of the A2A (Agent2Agent) protocol.
 or [start a discussion](https://github.com/wallter/a2p2/discussions).
 Include `a2p2 version`, the command, redacted output and expected result.
 On unreleased main, `a2p2 version --daemon` gives both versions without
-listing your rooms or starting a daemon.
+listing your rooms or starting a daemon. Add `--json` to include the
+local API and features when the daemon reports them.
 Omit messages, invite tokens, keys and host names.
 [Report security problems privately](SECURITY.md).
 

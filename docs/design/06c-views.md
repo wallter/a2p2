@@ -147,6 +147,9 @@ know before it asks is in `status.features`; `status` and `doctor` still
 say when the daemon is another build. During an upgrade, `version --daemon`
 uses only the existing `GET /version` route. It checks the state directory
 without creating it and never starts a daemon or queries room state.
+The route shares the feature list with both forms of status. Its local
+API prefix and features appear in JSON when supplied (D134). A client
+can inspect another build even when its versioned routes differ.
 The optional `--schema` flag reads local metadata independently of
 the daemon (D130, [storage](05-storage.md)). Installers run
 `version --check-schema` on the staged executable after verification

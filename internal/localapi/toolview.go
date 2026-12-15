@@ -35,6 +35,9 @@ const FeatureInboxFilters = "inbox_filters"
 // daemon without it answers 404, so a client must check before it calls.
 const FeatureWaitMark = "wait_mark"
 
+// FeatureSeenNext advertises immediate unread pages on seen (D133).
+const FeatureSeenNext = "seen_next"
+
 // ToolSeenLen is the length of a seen token (ToolInbox.Seen): every token
 // has it, so a page measured with a placeholder fits with the real one.
 const ToolSeenLen = 10

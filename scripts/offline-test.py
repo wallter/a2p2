@@ -76,6 +76,12 @@ def session():
         expected = cli("version", binary=binary).strip().removeprefix("a2p2 ")
         if versions["daemon_version"] != expected or status["version"] != expected:
             raise RuntimeError("unexpected daemon build")
+        if binary == "./a2p2" or "daemon_features" in versions:
+            if versions.get("daemon_features") != status["features"]:
+                raise RuntimeError("version and status disagree on daemon features")
+        if binary == "./a2p2" and (versions.get("daemon_api_prefix") != "/v2/"
+                                    or "seen_next" not in (versions.get("daemon_features") or [])):
+            raise RuntimeError("new daemon did not advertise combined paging")
         return status["node"]
 
     def restart(binary="./a2p2"):
