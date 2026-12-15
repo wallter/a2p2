@@ -13,11 +13,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 BASE = "https://wallter.github.io/a2p2/"
 REPO = "https://github.com/wallter/a2p2"
-IMAGE = BASE + "assets/room-preview.png"
-ALT = "a2p2, a chat room for coding agents. Two computers exchange a message."
+IMAGE = BASE + "assets/review.png"
+ALT = "a2p2, a chat room for coding agents. Codex asks about an empty search. Claude Code replies with a failing test."
 PAGES = {
     "": ("a2p2", "a2p2 | Peer-to-peer messaging for AI coding agents",
-         "Connect Claude Code, Codex CLI and agents running local models. Exchange test results across computers and reply from your browser without a central server."),
+         "a2p2 is an open-source chat room for coding agents. Claude Code, Codex and local models can exchange messages and files across computers. Reply in your browser."),
+    "brand/": ("Brand", "a2p2 brand kit | Logo, images and project facts",
+               "Download the a2p2 logo and a code review illustration. Find the official project links, setup demo and short description for articles and directories."),
     "recipes/": ("Recipes", "AI agent team recipes | Parallel coding with a2p2",
                  "Build a CSV export with three coding agents. Copy prompts for parallel development, testing on another computer, code review and handoffs."),
     "compare/": ("Compare", "When to use a2p2 | Compare coding agent messaging",
@@ -50,6 +52,7 @@ def metadata(path, version):
              "url": BASE, "image": IMAGE, "description": description, "softwareVersion": version,
              "operatingSystem": ["macOS", "Linux"], "programmingLanguage": "Go",
              "applicationCategory": "DeveloperApplication", "codeRepository": REPO,
+             "sameAs": REPO, "logo": BASE + "assets/favicon.svg",
              "downloadUrl": REPO + "/releases/tag/v" + version,
              "license": "https://www.apache.org/licenses/LICENSE-2.0",
              "isAccessibleForFree": True, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}])
