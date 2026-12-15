@@ -34,6 +34,7 @@ func (r *rec) stream() streamKey { return streamKey{r.author, r.f.Epoch} }
 // roomView reads one room inside one store transaction, at one time,
 // caching what it reads.
 type roomView struct {
+	routes  *inboxRoutes
 	rd      *store.Reader
 	room    string
 	self    string
@@ -127,7 +128,7 @@ func (m *Machine) newView(rd *store.Reader, room string, now time.Time) *roomVie
 	if m.fronts != nil {
 		front = m.fronts()[room]
 	}
-	return &roomView{rd: rd, room: room, self: m.ID, now: now, front: front, contig: map[streamKey]int64{},
+	return &roomView{routes: &m.routes, rd: rd, room: room, self: m.ID, now: now, front: front, contig: map[streamKey]int64{},
 		first: map[streamKey]*rec{}, byID: map[string]*rec{}, absent: map[string]bool{},
 		byPos: map[streamKey]map[int64]*rec{}, byRef: map[string][]*rec{}}
 }
@@ -303,6 +304,7 @@ func (v *roomView) readAt(k streamKey, n int64) (*rec, error) {
 	if err != nil {
 		return nil, err
 	}
+	v.routes.remember(v, k, n, hs)
 	for _, h := range hs {
 		v.cache(h, nil)
 	}

@@ -274,7 +274,8 @@ type Machine struct {
 
 	// wakes is touched for a room after each write that can change its
 	// summary or log (wake.go).
-	wakes roomWakes
+	wakes  roomWakes
+	routes inboxRoutes
 }
 
 // readFront is this machine's reading frontier in a room: per author, the

@@ -195,7 +195,11 @@ func (v *roomView) walk(g *agentState, agent string, visit func(inboxItem) error
 				continue
 			}
 			for {
-				n := pos[k] + 1
+				n := v.nextCandidate(k, pos[k]+1, agent)
+				if n-1 > pos[k] {
+					pos[k] = n - 1
+					progress = true
+				}
 				cold := v.byPos[k][n] == nil
 				h, err := v.readAt(k, n)
 				if err != nil {

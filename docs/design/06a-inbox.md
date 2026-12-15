@@ -32,6 +32,21 @@ in one query. Only messages with neither kind of receipt and no referring
 record can skip those individual lookups. Pending confirmations still
 take precedence.
 
+**Skipping unrelated traffic.** A signed header at a held stream
+position stays fixed for the lifetime of that room generation. After
+decoding a message with one recipient and no ordering links, the
+reader can remember a hash of the recipient label. A different hash
+rules out the message for this reader. A matching hash, a collision,
+a missing hint or any other record takes the ordinary path. This also
+applies when confirming a page or walking messages for a level change.
+Skipping can advance the position within the walk. Only Seen can save it.
+
+The machine shares 256 blocks of 32 positions across rooms. Each
+lookup checks the room, generation, author, epoch and block number.
+Rejoining changes the generation. Overwriting a block or restarting
+costs another read. The index holds no bodies, receipts, versions,
+expiry decisions or levels.
+
 **Finding the last brief again (D77).** An agent that restarts under its
 label reads `recent` on the inbox tool, or `a2p2 history --as LABEL`: the
 room's last messages, read or not, each shown with its addressees, marking
