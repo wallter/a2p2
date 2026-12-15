@@ -206,15 +206,22 @@ func (s *Surface) PageInbox(ctx context.Context) (InboxView, []Entry, error) {
 	if err != nil {
 		return InboxView{}, nil, err
 	}
-	// Select before capping the unread list. Keep each view's own set
-	// of potentially ambiguous author and recipient IDs, as Questions does.
-	qs, err := s.marked(ctx, s.appendQuestions(nil, v.Entries))
+	// Resolve ambiguous author and recipient IDs once across all lists,
+	// including mail beyond the page. Only ordinary mail uses the cap.
+	v.Entries, err = s.listed(ctx, v.Entries, nil)
 	if err != nil {
 		return InboxView{}, nil, err
 	}
-	v.Entries, err = s.listed(ctx, v.Entries, nil)
-	if len(v.Entries) > MaxInboxLimit {
-		v.Entries = v.Entries[:MaxInboxLimit]
+	ordinary := v.Entries[:0]
+	var questions []Entry
+	for _, e := range v.Entries {
+		if s.forPerson(e) {
+			questions = append(questions, e)
+		} else if len(ordinary) < MaxInboxLimit {
+			ordinary = append(ordinary, e)
+		}
 	}
-	return v, qs, err
+	clear(v.Entries[len(ordinary):])
+	v.Entries = ordinary
+	return v, questions, nil
 }

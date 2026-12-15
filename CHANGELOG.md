@@ -251,6 +251,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **Unread room mail.** Pending questions and replies no longer crowd
+  ordinary messages out of the console’s 200-entry unread page. The
+  console receives each message in just one list.
+
 - **Console reading position.** New messages no longer scroll a focused
   message button out of view. Offscreen messages stay unread. The console
   pauses polling in hidden tabs and checks again when you return.

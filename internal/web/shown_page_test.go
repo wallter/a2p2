@@ -1,7 +1,6 @@
 package web
 
 import (
-	"encoding/json"
 	"os"
 	"regexp"
 	"strings"
@@ -15,18 +14,9 @@ import (
 // report are tied to the question text the page drew, and the page's
 // background state requests keep no receipt of text it may not draw.
 
-type questionsState struct {
-	Questions []localapi.Entry `json:"questions"`
-}
-
 func (e *env) questions(t *testing.T) []localapi.Entry {
 	t.Helper()
-	c, b := e.do(t, "GET", "/api/state", nil, nil)
-	var st questionsState
-	if c != 200 || json.Unmarshal(b, &st) != nil {
-		t.Fatalf("state: %d %s", c, b)
-	}
-	return st.Questions
+	return e.state(t).Questions
 }
 
 func (e *env) seenOK(t *testing.T, q localapi.Entry) bool {
@@ -163,15 +153,7 @@ func TestPageKeepsQuestionsBeyondTheUnreadLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var st struct {
-		Unread    []localapi.Entry
-		Questions []localapi.Entry
-		Alerts    []localapi.Alert
-	}
-	c, b := e.do(t, "GET", "/api/state", nil, nil)
-	if c != 200 || json.Unmarshal(b, &st) != nil {
-		t.Fatalf("state: %d", c)
-	}
+	st := e.state(t)
 	if len(st.Unread) != node.MaxInboxLimit {
 		t.Fatalf("got %d unread entries", len(st.Unread))
 	}
@@ -191,5 +173,43 @@ func TestPageKeepsQuestionsBeyondTheUnreadLimit(t *testing.T) {
 	}
 	if !e.seenOK(t, st.Questions[0]) || len(e.questions(t)) != 0 {
 		t.Fatal("could not clear the question beyond the unread limit")
+	}
+}
+
+// Questions and replies have dedicated lists. Even a full page of them
+// must leave ordinary room mail visible and independently confirmable.
+func TestPageReservesUnreadForRoomMail(t *testing.T) {
+	e := setup(t)
+	alice := e.agent(t, "alice")
+	parent, err := e.s.Send(e.ctx, node.SendInput{Agent: e.s.HumanID(), Text: "Start here"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range node.MaxInboxLimit {
+		in := node.SendInput{Agent: alice, Text: "Ready?", To: []string{e.s.HumanID()}}
+		if i%2 == 1 {
+			in.ReplyTo, in.Text = parent.ID, "Progress report"
+		}
+		if _, err := e.s.Send(e.ctx, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mail, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Text: "Room update"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := e.state(t)
+	if len(st.Questions) != node.MaxInboxLimit/2 || len(st.Replies) != node.MaxInboxLimit/2 {
+		t.Fatalf("got %d questions and %d replies", len(st.Questions), len(st.Replies))
+	}
+	if len(st.Unread) != 1 || st.Unread[0].ID != mail.ID {
+		t.Fatalf("want only the room update, got %d unread entries", len(st.Unread))
+	}
+	if !e.seenOK(t, st.Unread[0]) {
+		t.Fatal("could not confirm the room update")
+	}
+	after := e.state(t)
+	if len(after.Unread) != 0 || len(after.Questions) != len(st.Questions) || len(after.Replies) != len(st.Replies) {
+		t.Fatalf("after confirmation: %d ordinary, %d questions, %d replies", len(after.Unread), len(after.Questions), len(after.Replies))
 	}
 }

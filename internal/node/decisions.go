@@ -129,23 +129,25 @@ func (s *Surface) Questions(ctx context.Context) ([]Entry, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = s.appendQuestions(out, v.Entries)
+		for _, e := range v.Entries {
+			if s.forPerson(e) {
+				out = append(out, e)
+			}
+		}
 	}
 	sortEntries(out)
 	return s.marked(ctx, out)
 }
 
-// appendQuestions selects both asks and replies from the person's unread mail.
-func (s *Surface) appendQuestions(out, entries []Entry) []Entry {
-	human := core.Addressee{Node: s.m.ID, Agent: HumanLabel}
-	for _, e := range entries {
-		asked := e.Kind == EntryMessage || e.Kind == EntryReplaced
-		own := e.FromNode == s.m.ID && fromLabel(e) == HumanLabel // by the full key
-		if asked && !own && (len(e.Choices) > 0 || slices.Contains(e.To, human)) {
-			out = append(out, e)
-		}
+// forPerson selects both questions and replies for the dedicated lists.
+func (s *Surface) forPerson(e Entry) bool {
+	if e.Kind != EntryMessage && e.Kind != EntryReplaced {
+		return false
 	}
-	return out
+	if e.FromNode == s.m.ID && fromLabel(e) == HumanLabel { // by the full key
+		return false
+	}
+	return len(e.Choices) > 0 || slices.Contains(e.To, core.Addressee{Node: s.m.ID, Agent: HumanLabel})
 }
 
 // Answered closes the question id when agent, who has just answered it, is

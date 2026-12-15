@@ -216,10 +216,12 @@ func (e *env) agent(t testing.TB, label string) string {
 }
 
 type pageState struct {
-	Status   localapi.Status    `json:"status"`
-	Unread   []localapi.Entry   `json:"unread"`
-	Alerts   []localapi.Alert   `json:"alerts"`
-	Requests []localapi.Request `json:"requests"`
+	Questions []localapi.Entry   `json:"questions"`
+	Replies   []localapi.Entry   `json:"replies"`
+	Status    localapi.Status    `json:"status"`
+	Unread    []localapi.Entry   `json:"unread"`
+	Alerts    []localapi.Alert   `json:"alerts"`
+	Requests  []localapi.Request `json:"requests"`
 }
 
 func (e *env) state(t *testing.T) pageState {
@@ -337,13 +339,13 @@ func TestQuestionAnswerFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := e.state(t)
-	if len(st.Unread) != 1 || st.Unread[0].ID != q.ID || len(st.Unread[0].Choices) != 2 {
-		t.Fatalf("unread: %+v", st.Unread)
+	if len(st.Questions) != 1 || st.Questions[0].ID != q.ID || len(st.Questions[0].Choices) != 2 {
+		t.Fatalf("questions: %+v", st.Questions)
 	}
 	if c, b := e.do(t, "POST", "/api/send", map[string]any{"text": "yes", "reply_to": q.ID}, nil); c != 200 {
 		t.Fatalf("answer: %d %s", c, b)
 	}
-	u := st.Unread[0]
+	u := st.Questions[0]
 	if c, b := e.do(t, "POST", "/api/seen", map[string]any{"entries": []map[string]string{{"key": u.Key, "version": u.Version}}}, nil); c != 200 ||
 		!strings.Contains(string(b), `"ok":true`) {
 		t.Fatalf("seen: %d %s", c, b)
@@ -355,8 +357,8 @@ func TestQuestionAnswerFlow(t *testing.T) {
 	if len(in.Entries) != 1 || in.Entries[0].Parent != q.ID || in.Entries[0].Text != "yes" || in.Entries[0].From != e.s.HumanID() {
 		t.Errorf("alice inbox: %+v", in)
 	}
-	if st := e.state(t); len(st.Unread) != 0 {
-		t.Errorf("question still unread: %+v", st.Unread)
+	if st := e.state(t); len(st.Questions) != 0 || len(st.Unread) != 0 {
+		t.Errorf("question still unread: %+v %+v", st.Questions, st.Unread)
 	}
 }
 

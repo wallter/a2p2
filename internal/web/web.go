@@ -251,8 +251,15 @@ func (sv *server) state(r *http.Request) (any, error) {
 	// questions holds the messages that ask; replies the answers to the
 	// person (a parent, no choices), listed apart under "For you".
 	// Both are always arrays, never null.
-	asked := make([]localapi.Entry, 0, len(questions))
-	replies := make([]localapi.Entry, 0, len(questions))
+	// Allocate one slot per entry across the two lists.
+	n := 0
+	for i := range questions {
+		if node.Asks(questions[i]) {
+			n++
+		}
+	}
+	asked := make([]localapi.Entry, 0, n)
+	replies := make([]localapi.Entry, 0, len(questions)-n)
 	for _, e := range questions {
 		if node.Asks(e) {
 			asked = append(asked, localapi.EntryOf(e))
@@ -343,10 +350,12 @@ func (sv *server) drawn(ctx context.Context, reads []store.Read) error {
 	}
 	var es []node.Entry
 	kept := map[string]bool{}
-	for _, e := range append(in.Entries, qs...) {
-		if v, ok := want[e.Key]; ok && v == e.Version && e.Kind != node.EntryRequest && !kept[e.Key] {
-			kept[e.Key] = true
-			es = append(es, e)
+	for _, entries := range [][]node.Entry{in.Entries, qs} {
+		for _, e := range entries {
+			if v, ok := want[e.Key]; ok && v == e.Version && e.Kind != node.EntryRequest && !kept[e.Key] {
+				kept[e.Key] = true
+				es = append(es, e)
+			}
 		}
 	}
 	return sv.s.Listed(ctx, sv.s.HumanID(), es)

@@ -2,7 +2,7 @@
 // All peer-supplied text is rendered with textContent only; never markup.
 const $ = (id) => document.getElementById(id);
 // qShown maps question keys to the versions drawn on their cards.
-const S = { st: null, unread: [], questions: [], replies: [], sent: [], qKeys: new Set(), waiting: 0, alerts: [], requests: [], room: null, msgs: [], older: [], notes: [], more: true, reply: null, sigs: {}, toSig: "", gen: 0, shown: null, outcome: "", risky: new Set(), qShown: new Map(), qDrawn: new Map(), fyShown: new Map(), fyDrawn: new Map(), raw: new Set(), bodies: new Map(), retries: [], notesShown: new Map(), boundary: "", toChosen: "" };
+const S = { st: null, unread: [], questions: [], replies: [], sent: [], waiting: 0, alerts: [], requests: [], room: null, msgs: [], older: [], notes: [], more: true, reply: null, sigs: {}, toSig: "", gen: 0, shown: null, outcome: "", risky: new Set(), qShown: new Map(), qDrawn: new Map(), fyShown: new Map(), fyDrawn: new Map(), raw: new Set(), bodies: new Map(), retries: [], notesShown: new Map(), boundary: "", toChosen: "" };
 // Sign-in (PROTOCOL 7). The address a2p2 ui opens carries a one-time code
 // (#c=...), which works once and for 30 seconds; the page trades it for a
 // session, kept in this tab only. run is a random value the daemon keeps
@@ -336,7 +336,7 @@ function machineName(node, roomId) {
   return m && m.name ? escapeDisplay(m.name) + " " + fp(node) : "machine " + fp(node);
 }
 // Badges count ordinary mail only: questions and replies have their own sections.
-const unreadFor = (id) => S.unread.filter((m) => m.room === id && !S.qKeys.has(m.key));
+const unreadFor = (id) => S.unread.filter((m) => m.room === id);
 const all = () => S.older.concat(S.msgs);
 
 const NETWORK_WORDS = {
@@ -1386,9 +1386,6 @@ async function refresh(force) {
     updateActivity(d.agent_status, previews && generation === previewGeneration && wantsPreviews());
     S.st = d.status; S.unread = d.unread || []; S.waiting = d.waiting || 0; S.alerts = d.alerts || []; S.requests = d.requests || [];
     S.questions = d.questions || []; S.replies = d.replies || []; S.sent = d.sent || [];
-    // Both have their own sections: neither is counted in a badge nor
-    // confirmed by the stream's own seen.
-    S.qKeys = new Set(S.questions.concat(S.replies).map((m) => m.key));
     // Only a request started after the last attempt tells us whether
     // the card is back or a newer version has replaced it. A message
     // still listed — a question card or a For you row — is its own
@@ -1423,7 +1420,7 @@ async function refresh(force) {
       S.shown = rid;
       // Ordinary mail of this room: notices are kept for display, and
       // everything is confirmed only as rendered. Questions are never here.
-      const ord = S.unread.filter((m) => m.room === rid && !S.qKeys.has(m.key));
+      const ord = unreadFor(rid);
       for (const n of ord) {
         if (n.kind === "message") continue;
         const i = S.notes.findIndex((x) => x.key === n.key);

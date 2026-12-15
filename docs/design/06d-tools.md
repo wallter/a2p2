@@ -153,8 +153,10 @@ version. When a message is outside loaded history, the console displays
 the inbox version in a dialog. Closing it leaves the message unread.
 Mark read confirms only the displayed version and sends no handled report.
 
-Each state request reads the person’s inbox once. Questions, replies and
-question alerts use the whole read even when the unread list is full.
+Each state request reads the person’s inbox once. The daemon separates
+questions and replies before limiting ordinary unread mail to 200 entries
+across rooms. Each returned entry appears in one list. Question alerts use the whole
+read even when the page is full.
 The page checks again before confirming what it drew.
 
 The page's "Needs you" section lists requests, alerts and, under "Questions", the messages that ask this machine's person:
