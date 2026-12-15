@@ -88,6 +88,11 @@ const DaemonStoppedText = "the a2p2 daemon stopped while waiting; run the comman
 
 func refusal(msg, code string) apiError { return apiError{msg, code, node.Retryable(code)} }
 
+// StartingOrStopping answers local API calls while no run can serve them.
+func StartingOrStopping(w http.ResponseWriter) {
+	writeJSON(w, http.StatusServiceUnavailable, refusal("the a2p2 daemon is starting or stopping. Try again", node.ErrorUnavailable))
+}
+
 // route is the mux a handler is added to, with what it does for a request
 // that names an agent: the call is the agent's activity (D77).
 type route struct {

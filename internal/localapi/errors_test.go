@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -155,6 +156,32 @@ func TestAWaitCutShortByTheDaemonStoppingSaysSoAndCanBeRepeated(t *testing.T) {
 			}
 		case <-time.After(5 * time.Second):
 			t.Fatalf("%s kept waiting after the daemon stopped", name)
+		}
+	}
+}
+
+// A pre-upgrade daemon can still be serving a plain HTTP error while
+// opening its home. Preserve explicit codes from newer daemons.
+type startupReply string
+
+func (s startupReply) RoundTrip(*http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: http.StatusServiceUnavailable, Status: "503 Service Unavailable", Body: io.NopCloser(strings.NewReader(string(s)))}, nil
+}
+
+// Requirements: I5
+func TestLegacyStartupReplyIsRetryable(t *testing.T) {
+	for _, tc := range []struct {
+		body, code string
+		retry      bool
+	}{
+		{"starting or stopping", node.ErrorUnavailable, true},
+		{`{"code":"internal","error":"other","retryable":false}`, node.ErrorInternal, false},
+	} {
+		c := Client{hc: &http.Client{Transport: startupReply(tc.body)}}
+		_, err := c.BriefStatus(t.Context())
+		var reply *Error
+		if !errors.As(err, &reply) || reply.Code != tc.code || reply.Retryable != tc.retry {
+			t.Fatalf("%q: %#v", tc.body, err)
 		}
 	}
 }

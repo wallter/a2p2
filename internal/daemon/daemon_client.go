@@ -14,12 +14,15 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// daemonStart is how long a client waits for a daemon that starts to
-// answer.
-const daemonStart = 5 * time.Second
+// A reachable socket can precede readiness by a database migration.
+const (
+	daemonStart = 5 * time.Second  // grace for a missing socket
+	daemonReady = 30 * time.Second // ceiling even if the daemon keeps answering 503
+)
 
 // ExitOldSchema and ExitNewSchema let the launching CLI explain a refused upgrade without
 // opening the database or copying private log output into the terminal.
@@ -28,63 +31,90 @@ const (
 	ExitNewSchema = 5
 )
 
-// Connect returns a client for the daemon of home. If none runs it leaves
-// the start to the service's daemon, if one waits (D100); else, or if that
-// one does not answer in time, it starts the daemon in the background.
+// Connect waits for a daemon already starting or for a waiting service
+// (D100). Only fall back to launching a child if neither answers.
 func Connect(ctx context.Context, home string) (*localapi.Client, error) {
 	if err := PrepareHome(home); err != nil {
 		return nil, err
 	}
 	c := Client(home)
-	switch err := ping(ctx, c); {
-	case err == nil:
-		return c, nil
-	case localapi.IsVersion(err):
-		return nil, err // a daemon of another API runs: starting one cannot help
-	}
-	if serviceStands(home) {
-		if err := answers(ctx, c, daemonStart, nil); err == nil {
-			return c, nil
-		} else if localapi.IsVersion(err) {
-			return nil, err
-		}
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err // the caller gave up: nobody asks for a daemon now
-	}
-	refused, err := startDaemon(home)
-	if err != nil {
+	if err := ensureReady(ctx, home, func(ctx context.Context) error { return ping(ctx, c) }); err != nil {
 		return nil, err
-	}
-	if err := answers(ctx, c, daemonStart, refused); err != nil {
-		if errors.Is(err, store.ErrOldSchema) || errors.Is(err, store.ErrNewSchema) || localapi.IsVersion(err) {
-			return nil, err
-		}
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		return nil, fmt.Errorf("the a2p2 daemon did not start; see %s", filepath.Join(home, "daemon.log"))
 	}
 	return c, nil
 }
 
-// answers waits up to d for the daemon of c to answer; a daemon of another
-// API is an answer too (localapi.IsVersion). Only a child we launched
-// can signal an unsupported schema. A service has no such channel.
-func answers(ctx context.Context, c *localapi.Client, d time.Duration, refused <-chan error) error {
-	ctx, cancel := context.WithTimeout(ctx, d)
+// A service that disappears late in startup must not give a fallback
+// child a second full startup window.
+func ensureReady(parent context.Context, home string, probe func(context.Context) error) error {
+	ctx, cancel := context.WithTimeout(parent, daemonReady)
 	defer cancel()
+	err := probe(ctx)
+	if err == nil || localapi.IsVersion(err) {
+		return err
+	}
+	if transitioning(err) || serviceStands(home) {
+		err = answers(ctx, probe, nil)
+	} else {
+		err = errNoAnswer
+	}
+	if errors.Is(err, errNoAnswer) && ctx.Err() == nil {
+		refused, startErr := startDaemon(home)
+		if startErr != nil {
+			return startErr
+		}
+		err = answers(ctx, probe, refused)
+	}
+	switch {
+	case parent.Err() != nil:
+		return parent.Err()
+	case errors.Is(err, context.DeadlineExceeded):
+		return &localapi.Error{Code: node.ErrorUnavailable, Retryable: true, Msg: fmt.Sprintf("the a2p2 daemon did not become ready within %s. Check %s and try again", daemonReady, logPath(home))}
+	case errors.Is(err, errNoAnswer):
+		return fmt.Errorf("the a2p2 daemon did not start; see %s", logPath(home))
+	}
+	return err
+}
+
+// Only an actual daemon reply extends the wait. A transport error is
+// retryable too, but says nothing about whether the socket is serving.
+func transitioning(err error) bool {
+	var reply *localapi.Error
+	return errors.As(err, &reply) && reply.Code == node.ErrorUnavailable
+}
+
+var errNoAnswer = errors.New("no daemon answered during startup")
+
+// answers preserves the caller's deadline and the child's schema refusal
+// even during a slow start. Back off after the usual startup window.
+func answers(ctx context.Context, probe func(context.Context) error, refused <-chan error) error {
+	start := time.Now()
 	for {
-		err := ping(ctx, c)
+		err := probe(ctx)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		if err == nil || localapi.IsVersion(err) {
 			return err
+		}
+		delay := 50 * time.Millisecond
+		if time.Since(start) >= daemonStart {
+			if !transitioning(err) {
+				select {
+				case reason := <-refused:
+					return reason
+				default:
+					return errNoAnswer
+				}
+			}
+			delay = 250 * time.Millisecond
 		}
 		select {
 		case reason := <-refused:
 			return reason
 		case <-ctx.Done():
-			return err
-		case <-time.After(50 * time.Millisecond):
+			return ctx.Err()
+		case <-time.After(delay):
 		}
 	}
 }

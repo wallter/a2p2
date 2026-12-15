@@ -158,6 +158,11 @@ For example, `seen_next` means the running daemon can confirm and
 read the next page in one call. Older daemons may omit both fields.
 In that case support is unknown. This check covers only the local daemon.
 
+On main, a command that needs a daemon waits up to 30 seconds while
+the socket reports that the daemon is starting. If the wait expires,
+check `daemon.log` in the a2p2 home before retrying. A caller with a
+shorter timeout can stop waiting sooner.
+
 For a daemon started by the CLI, close the agent sessions that use a2p2, run
 `a2p2 stop` with the old binary, replace the binary (see
 [From a release binary](#from-a-release-binary), or run the installer

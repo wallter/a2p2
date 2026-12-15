@@ -291,6 +291,12 @@ is shown.
 one ends with an error, or with `a2p2 daemon --wait`, meant for a service,
 waits and takes over when the first has ended. While such a daemon runs or
 waits, clients that find no daemon leave the start to it (D100).
+The socket opens before the database. While brief status returns
+`unavailable`, a client waits for that daemon for up to 30 seconds
+(D138). Probes slow from 50 to 250 ms after five seconds. A transport
+failure alone does not extend the five-second grace period. If the
+service stops answering, a client may fall back to launching a child.
+The service and fallback child share the same 30-second limit or shorter caller deadline.
 
 **Networking and stopping.** A person's networking decision (`a2p2 net`)
 is recorded as a decided request, and the daemon applies it at once,

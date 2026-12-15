@@ -134,6 +134,10 @@ func (c *Client) CallRaw(ctx context.Context, name string, req, resp any) ([]byt
 			// no such route and answers its mux's plain 404.
 			return nil, c.versionError(ctx)
 		}
+		// Older daemons answer with a plain HTTP 503 between runs.
+		if ae.Code == "" && res.StatusCode == http.StatusServiceUnavailable {
+			ae.Code, ae.Retryable = node.ErrorUnavailable, true
+		}
 		if ae.Code == "" {
 			ae.Code, ae.Retryable = node.ErrorInternal, node.Retryable(node.ErrorInternal)
 		}

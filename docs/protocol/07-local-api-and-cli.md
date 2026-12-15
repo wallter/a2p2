@@ -38,7 +38,7 @@ carries `client_ref` (D90). A refusal with `retryable: true` (`unavailable`,
 repeated unchanged; any other needs a changed call.
 
 Errors return `{"error","code","retryable"}` with 400 (user error), 503
-(`unavailable`: the daemon stopped while the call waited) or 500: `error` is a plain sentence saying what to do, `code` one of the
+(`unavailable` during startup, shutdown or restart) or 500: `error` is a plain sentence saying what to do, `code` one of the
 codes below, and `retryable` whether the same call, repeated later
 unchanged, may succeed. The codes are few and never renamed (the list in
 the code is `node.ErrorCodes`):
@@ -56,7 +56,7 @@ the code is `node.ErrorCodes`):
 | `not_caught_up` | no | signing needs the person's explicit `not_caught_up_ok` |
 | `terms_changed` | no | an approval of a send with files without the terms shown or with terms that are no longer the request's; nothing is sent, show the request again |
 | `rate_limited` | yes | another machine is limiting requests |
-| `unavailable` | yes | the daemon was not reached (reported by clients and the MCP shim), or it stopped or restarted while a call was waiting (503 from the daemon: "the a2p2 daemon stopped while waiting; run the command again") |
+| `unavailable` | yes | the daemon is starting or stopping (older plain HTTP 503 responses also map to this code), could not be reached, or stopped or restarted while a call was waiting (503 from the daemon: "the a2p2 daemon stopped while waiting; run the command again") |
 | `internal` | yes | the daemon failed (500) |
 | `send_uncertain` | no | MCP only. A write may have succeeded. Check the room and any pending file request before sending again. |
 | `no_permission` | no | no setup permission covers this (D98): a person must do it, or allow it, on this computer |

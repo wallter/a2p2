@@ -93,7 +93,7 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 			_, _ = w.Write([]byte("{}\n"))
 			return
 		}
-		stopping(w, r)
+		localapi.StartingOrStopping(w)
 	})}
 	cur.Store(between)
 	var servers []*http.Server

@@ -337,6 +337,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **Slow daemon startup.** Commands now wait up to 30 seconds when a
+  daemon answers while opening its database. Previously a command could
+  start a competing process and report failure after five seconds.
+
 - **Harness diagnostics.** `a2p2 doctor` checks that all five MCP
   integrations launch `a2p2 mcp` and flags disabled JSON and TOML
   registrations. A changed Pi skill prompts a

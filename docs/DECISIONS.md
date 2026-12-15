@@ -151,6 +151,7 @@ archive.
 | D135 | Check inbox features during registration | 2026-12-15 | current | [here](#d135) |
 | D136 | Inspect an open wait without reading the mailbox | 2026-12-15 | current | [here](#d136) |
 | D137 | Group repeated wakes while earlier mail remains unread | 2026-12-15 | current | [here](#d137)
+| D138 | Wait for a daemon that answers during startup | 2026-12-15 | current | [here](#d138)
 
 ## Entries in full
 
@@ -1523,8 +1524,8 @@ seemed well, but nothing would have restarted that daemon after a crash.
 - **Clients leave the start to it** (added the same day, after a tool server
   again won the race in an upgrade). A daemon with `--wait` keeps the file
   `lock.service` locked while it runs or waits. A client that finds no daemon
-  and that lock held waits up to five seconds for the service's daemon, and only
-  then starts one of its own. A crash frees the lock, as it does the home's.
+  and that lock held gives the service five seconds to answer before
+  starting one of its own. A temporary 503 counts as an answer (D138). A crash frees the lock, as it does the home's.
 
 **Not done.** Clients do not ask the system for a service that is stopped: each
 system has its own kind, and a client must work without one.
@@ -2666,3 +2667,17 @@ Double the pause after consecutive quick deliveries with that overlap,
 up to eight seconds. Keep the first wake immediate and the normal pause
 for readers who keep up. A missing field preserves D127's timing.
 Revisit if harnesses can report that a turn is already queued.
+
+<a id="d138"></a>
+## D138. Wait for a daemon that answers during startup (2026-12-15)
+
+The daemon serves its socket before opening the database so it can
+honor a stop during startup. A six-second delay in a local rehearsal
+caused the client to launch another process and report failure at five
+seconds even though the socket was answering.
+
+Treat a temporary 503 on the brief status probe as evidence that a
+daemon is present. Allow up to 30 seconds for a responding daemon to
+become ready, slowing the probes after five seconds. Keep D100's
+five-second grace for a missing socket. A caller's shorter deadline
+and a child reporting an unsupported schema still end the wait.
