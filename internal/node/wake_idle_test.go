@@ -52,7 +52,7 @@ func TestEmptyWalkExpiresAtTheFirstClockBoundary(t *testing.T) {
 	e.s.m.now = func() time.Time { return now }
 	alice := e.agent("alice")
 	e.send(SendInput{Agent: alice, Text: "own message"})
-	v, err := e.s.inbox(context.Background(), "alice", "", "")
+	v, err := e.s.inbox(context.Background(), "alice", "", "", nil)
 	if err != nil || len(v.Entries) != 0 {
 		t.Fatalf("empty walk: %v, %v", v.Entries, err)
 	}
@@ -62,7 +62,7 @@ func TestEmptyWalkExpiresAtTheFirstClockBoundary(t *testing.T) {
 		t.Fatalf("expiry %+v, want %v", v.expiry, until)
 	}
 	now = until
-	v, err = e.s.inbox(context.Background(), "alice", "", "")
+	v, err = e.s.inbox(context.Background(), "alice", "", "", nil)
 	if err != nil || v.expiry.stable(now.Add(-time.Hour)) {
 		t.Fatalf("clock-only expiry lost on rollback: %+v, %v", v.expiry, err)
 	}

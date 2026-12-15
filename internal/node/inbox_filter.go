@@ -195,8 +195,9 @@ func (f inboxFilter) match(e Entry) bool {
 	}
 	if len(f.first) > 0 {
 		w := ""
-		if fs := strings.Fields(e.Text); len(fs) > 0 {
-			w = strings.TrimSuffix(fs[0], ":")
+		for word := range strings.FieldsSeq(e.Text) {
+			w = strings.TrimSuffix(word, ":")
+			break
 		}
 		if w == "" || !slices.Contains(f.first, w) {
 			return false

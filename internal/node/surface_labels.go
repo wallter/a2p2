@@ -36,12 +36,24 @@ func (s *Surface) listed(ctx context.Context, es []Entry, err error) ([]Entry, e
 	if err != nil || len(es) == 0 {
 		return es, err
 	}
-	labels, err := s.roomLabels(ctx)
+	return s.listedWithNodes(ctx, es, entryNodes(es))
+}
+
+func (s *Surface) listedWithNodes(ctx context.Context, es []Entry, nodes []string) ([]Entry, error) {
+	if len(es) == 0 {
+		return es, nil
+	}
+	rs, err := s.m.st.LogRooms(ctx)
+	if err != nil {
+		return es, err
+	}
+	labels := s.shownLabels(rs)
+	x, _, err := s.idsIn(rs, nodes)
 	if err != nil {
 		return es, err
 	}
 	for i := range es {
 		es[i].RoomLabel = labels[es[i].Room]
 	}
-	return s.marked(ctx, es)
+	return s.markWith(x, es), nil
 }

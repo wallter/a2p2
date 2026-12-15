@@ -8,6 +8,15 @@ Each response stays in reading order. Only the final slice reaches
 `Showed`. A missing `view_page` route gives a version hint. Retrying
 through the old route could record more messages than the caller sees.
 
+**Reading an inbox page.** The reader walks all unread positions for
+the count, stream waits and late markers. It filters headers and keeps
+the oldest matches in batches. A match past a room’s limit cannot make
+the combined page. Only the remaining candidates need parent previews
+and file details, read in the same room snapshot. Machine IDs still
+account for every unread sender and recipient. The final byte budget
+adds any further omissions to `More`. Thread watches, notification marks
+and the person’s questions still use the full listing.
+
 **Reading a thread or branch.** For a continuation or a byte-limited page,
 the reader checks the anchor and its successors in one snapshot. The
 anchor must still be visible in this thread. SQLite orders message keys

@@ -71,7 +71,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   filtered waits asleep. Large listings and confirmations use fewer
   database statements. Each call still commits its changes per room.
   Confirming a page finds all its rooms in one lookup without loading
-  message bodies to identify the room for each key.
+  message bodies to identify the room for each key. Small inbox reads
+  now skip file details and parent previews beyond each room’s page limit.
 
 - **Session registration.** The agent profile and its first inbox cursors
   now commit together. Refreshing an existing session takes one write

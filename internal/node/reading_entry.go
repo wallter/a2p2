@@ -69,17 +69,20 @@ func (v *roomView) render(i inboxItem) (*Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	if i.kind == EntryVoided {
-		return &e, nil
+	return &e, v.details(&e)
+}
+
+// details completes a header inside the same room snapshot. The
+// version chosen by decide is already in the room's record cache.
+func (v *roomView) details(e *Entry) error {
+	if e.Version != "" {
+		v.fileState(e, v.byID[e.Version])
 	}
-	if i.ver != nil {
-		v.fileState(&e, i.ver)
+	var err error
+	if e.ParentState, err = v.parentState(e.Parent); err == nil && e.ParentState == ParentHere {
+		e.ParentLine, err = v.parentLine(e.Parent)
 	}
-	if e.ParentState, err = v.parentState(e.Parent); err != nil || e.ParentState != ParentHere {
-		return &e, err
-	}
-	e.ParentLine, err = v.parentLine(e.Parent)
-	return &e, err
+	return err
 }
 
 // parentLineWords and parentLineRunes bound ParentLine: enough of a

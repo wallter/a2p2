@@ -12,14 +12,14 @@ import (
 // Inbox shows agent what it has not confirmed in room, in each author's
 // order, and what the walk waits for. It marks nothing [R7].
 func (m *Machine) Inbox(ctx context.Context, room, agent string) (InboxView, error) {
-	return m.inboxAt(ctx, room, agent, "")
+	return m.inboxAt(ctx, room, agent, "", nil)
 }
 
 // inboxAt is Inbox as it will be once agent's level in room is level, by
 // SetLevel's rule, with nothing written: a read that also sets a level
 // checks its budget against it before the level is set (D70). "" is the
 // level as it is.
-func (m *Machine) inboxAt(ctx context.Context, room, agent, level string) (InboxView, error) {
+func (m *Machine) inboxAt(ctx context.Context, room, agent, level string, w *inboxWindow) (InboxView, error) {
 	var out InboxView
 	err := m.view(ctx, room, func(v *roomView) error {
 		if err := v.requireAgent(agent); err != nil {
@@ -44,7 +44,7 @@ func (m *Machine) inboxAt(ctx context.Context, room, agent, level string) (Inbox
 			}
 			g.level, g.skip = level, skip
 		}
-		es, ws, err := v.listing(g, agent)
+		es, ws, err := v.listing(g, agent, w)
 		out = InboxView{Entries: es, Waiting: ws, expiry: v.expiry, levels: map[string]string{room: g.level}}
 		return err
 	})
@@ -196,7 +196,7 @@ func (m *Machine) Showed(ctx context.Context, room, agent string, es []Entry, in
 // and replies in one walk. Neither view keeps a receipt. The page calls
 // Listed only for entries it drew, before Seen.
 func (s *Surface) PageInbox(ctx context.Context) (InboxView, []Entry, error) {
-	v, err := s.rawInbox(ctx, HumanLabel, "", "")
+	v, err := s.rawInbox(ctx, HumanLabel, "", "", nil)
 	if err != nil {
 		return InboxView{}, nil, err
 	}

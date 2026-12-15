@@ -136,12 +136,12 @@ func FitPage(count, max int, size func(n int) int) (n, need int) {
 	return lo, 0
 }
 
-// page cuts v, the whole inbox looked at, to what one read returns: at
+// page cuts v, including any matches already counted in More, to at
 // most limit entries, then what o's budget holds, and counts in More the
 // entries held that it leaves out. levelSet: this read has already set a
 // level, which a refusal then says.
 func (o InboxOpts) page(v InboxView, limit int, levelSet bool) (InboxView, error) {
-	held := len(v.Entries)
+	held := len(v.Entries) + v.More
 	es := v.Entries
 	if len(es) > limit {
 		es = es[:limit]

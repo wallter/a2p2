@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -195,8 +196,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		}
 		// The look as it will be at the level, so that a page that does
 		// not fit is refused before anything is written.
-		v, err := s.inbox(ctx, label, room, o.Level)
-		v.Entries = f.narrow(v.Entries, nil)
+		v, err := s.inbox(ctx, label, room, o.Level, newInboxWindow(f, limit))
 		if err == nil {
 			v.LevelsSet = set
 			v, err = s.pageOf(ctx, o, v, limit, false)
@@ -228,7 +228,11 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		// Sample before the first read so concurrent commits invalidate
 		// the walk even when the writer does not signal this waiter.
 		before := s.m.st.InboxChanges()
-		v, err := s.inbox(ctx, label, room, "")
+		var w *inboxWindow
+		if watch == nil && mk == "" {
+			w = newInboxWindow(f, limit)
+		}
+		v, err := s.inbox(ctx, label, room, "", w)
 		v.LevelsSet = set
 		var skip map[string]bool
 		var preloaded []Entry
@@ -240,7 +244,9 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 				v.ThreadNew, err = s.moved(ctx, watch, label)
 			}
 		}
-		v.Entries = f.narrow(v.Entries, skip)
+		if w == nil {
+			v.Entries = f.narrow(v.Entries, skip)
+		}
 		counted := v.Entries
 		var report waitReport
 		if mk != "" {
@@ -327,22 +333,25 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 	}
 }
 
-// inbox is every entry agent label has not confirmed, in room or in every
-// room, sorted: at its level, or as it will be at level when not "".
-func (s *Surface) inbox(ctx context.Context, label, room, level string) (InboxView, error) {
-	out, err := s.rawInbox(ctx, label, room, level)
+// inbox selects candidates before paying for parent previews and files.
+// A nil window leaves filtering to the caller, which needs the full set.
+func (s *Surface) inbox(ctx context.Context, label, room, level string, w *inboxWindow) (InboxView, error) {
+	out, err := s.rawInbox(ctx, label, room, level, w)
 	if err != nil {
 		return InboxView{}, err
 	}
-	// Every unread entry: short ids are checked only for those a page
-	// may carry (pageOf), not for all of them.
-	out.Entries, err = s.listed(ctx, out.Entries, nil)
+	if w == nil {
+		out.Entries, err = s.listed(ctx, out.Entries, nil)
+	} else {
+		out.More = w.more
+		out.Entries, err = s.listedWithNodes(ctx, out.Entries, slices.Collect(maps.Keys(w.nodes)))
+	}
 	return out, err
 }
 
 // rawInbox returns the sorted entries before adding room labels and
 // disambiguating machine IDs for each view.
-func (s *Surface) rawInbox(ctx context.Context, label, room, level string) (InboxView, error) {
+func (s *Surface) rawInbox(ctx context.Context, label, room, level string, w *inboxWindow) (InboxView, error) {
 	var ids []string
 	if room != "" {
 		ids = []string{room}
@@ -360,14 +369,14 @@ func (s *Surface) rawInbox(ctx context.Context, label, room, level string) (Inbo
 	}
 	var out InboxView
 	for _, id := range ids {
-		v, err := s.m.inboxAt(ctx, id, label, level)
+		v, err := s.m.inboxAt(ctx, id, label, level, w)
 		if errors.Is(err, ErrUnknownAgent) {
 			return InboxView{}, codedErr(ErrorNotRegistered, "agent %s is not registered; call register first", s.agentID(label, s.m.ID))
 		}
 		if err != nil {
 			return InboxView{}, err
 		}
-		out.Entries = append(out.Entries, v.Entries...)
+		out.Entries = w.trim(append(out.Entries, v.Entries...))
 		out.Waiting = append(out.Waiting, v.Waiting...)
 		out.expiry.merge(v.expiry)
 		if out.levels == nil {
@@ -379,7 +388,10 @@ func (s *Surface) rawInbox(ctx context.Context, label, room, level string) (Inbo
 	if err != nil {
 		return InboxView{}, err
 	}
-	out.Entries = append(out.Entries, reqs...)
+	for _, e := range reqs {
+		out.Entries = w.add(out.Entries, e)
+	}
+	out.Entries = w.trim(out.Entries)
 	sortEntries(out.Entries)
 	return out, nil
 }

@@ -133,11 +133,11 @@ func (v *roomView) addHead(heads map[string][]string, r *rec) {
 	heads[r.author] = append(keep, r.id)
 }
 
-func (v *roomView) listing(g *agentState, agent string) ([]Entry, []Wait, error) {
+func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry, []Wait, error) {
 	heads := copyHeads(g.heads)
 	var entries []Entry
 	_, ws, err := v.walk(g, agent, func(i inboxItem) error {
-		e, err := v.render(i)
+		e, err := v.header(i)
 		if err != nil {
 			return err
 		}
@@ -145,11 +145,17 @@ func (v *roomView) listing(g *agentState, agent string) ([]Entry, []Wait, error)
 			e.Late = v.late(heads, i.h)
 			v.addHead(heads, i.h)
 		}
-		entries = append(entries, *e)
+		entries = w.add(entries, e)
 		return nil
 	})
 	if err != nil {
 		return nil, nil, err
+	}
+	entries = w.trim(entries)
+	for i := range entries {
+		if err := v.details(&entries[i]); err != nil {
+			return nil, nil, err
+		}
 	}
 	return entries, ws, nil
 }
