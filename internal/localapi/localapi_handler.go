@@ -99,23 +99,28 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		v, err := s.RoomFiles(ctx, r.Room, r.Mode)
 		return RoomFilesOf(v), err
 	})
-	inbox := func(ctx context.Context, r InboxReq) (InboxResp, error) {
-		wait, err := waitOf(r.WaitMS)
-		if err != nil {
-			return InboxResp{}, err
-		}
-		o := node.InboxOpts{Limit: r.Limit, Wait: wait, MaxBytes: r.MaxBytes, Level: r.Level, Ceiling: r.Ceiling,
+	respOf := func(v node.InboxView) InboxResp {
+		out := InboxResp{Entries: entriesOf(v.Entries), Waiting: make([]Wait, node.Streams(v.Waiting)), More: v.More, Earlier: v.Earlier, EarlierRooms: earlierRoomsOf(v.EarlierRooms), Levels: roomLevelsOf(v.LevelsSet), ThreadNew: v.ThreadNew, ThreadHead: v.ThreadHead, OtherNew: v.OtherNew, OtherHead: v.OtherHead, ThreadEntries: entriesOf(v.ThreadEntries)}
+		return out
+	}
+	inboxOpts := func(r InboxReq) node.InboxOpts {
+		o := node.InboxOpts{Limit: r.Limit, MaxBytes: r.MaxBytes, Level: r.Level, Ceiling: r.Ceiling,
 			After: r.After, From: r.From, First: r.First, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: r.WaitMark}
-		respOf := func(v node.InboxView) InboxResp {
-			out := InboxResp{Entries: entriesOf(v.Entries), Waiting: make([]Wait, node.Streams(v.Waiting)), More: v.More, Earlier: v.Earlier, EarlierRooms: earlierRoomsOf(v.EarlierRooms), Levels: roomLevelsOf(v.LevelsSet), ThreadNew: v.ThreadNew, ThreadHead: v.ThreadHead, OtherNew: v.OtherNew, OtherHead: v.OtherHead, ThreadEntries: entriesOf(v.ThreadEntries)}
-			return out
-		}
 		if r.MaxBytes != 0 {
 			local := s.LocalRoom()
 			o.Size = func(v node.InboxView) int {
 				return ToolInboxSize(entriesOf(v.Entries), node.Streams(v.Waiting), v.More, roomLevelsOf(v.LevelsSet), local)
 			}
 		}
+		return o
+	}
+	inbox := func(ctx context.Context, r InboxReq) (InboxResp, error) {
+		wait, err := waitOf(r.WaitMS)
+		if err != nil {
+			return InboxResp{}, err
+		}
+		o := inboxOpts(r)
+		o.Wait = wait
 		v, err := s.Inbox(ctx, r.Agent, r.Room, o)
 		return respOf(v), err
 	}
@@ -188,17 +193,13 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		for _, e := range r.Entries {
 			reads = append(reads, store.Read{Key: e.Key, Version: e.Version})
 		}
-		res, err := s.Seen(ctx, r.Agent, reads)
-		if err != nil {
-			return SeenResp{}, err
-		}
 		out := SeenResp{Results: []SeenResult{}}
-		if r.Next != nil {
-			// D133: the read can fail after the confirmation commits.
-			v, err := inbox(ctx, *r.Next)
+		if q := r.Next; q != nil {
+			res, page, err := s.SeenNext(ctx, r.Agent, reads, q.Room, inboxOpts(*q))
 			if err != nil {
 				return SeenResp{}, err
 			}
+			v := respOf(page)
 			out.Next = &v
 			for _, x := range res {
 				if x.Confirmed {
@@ -206,6 +207,10 @@ func Handler(s *node.Surface, info Info) http.Handler {
 				}
 			}
 			return out, nil
+		}
+		res, err := s.Seen(ctx, r.Agent, reads)
+		if err != nil {
+			return SeenResp{}, err
 		}
 		for _, x := range res {
 			out.Results = append(out.Results, SeenResult{Key: x.Key, OK: x.Confirmed})

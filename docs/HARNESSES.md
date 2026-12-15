@@ -380,9 +380,10 @@ and before the report reaches the daemon can also repeat a wake.
 The watcher sends the first signal immediately and starts listening again.
 If the reader has cleared the earlier messages when the next one arrives,
 the harness wakes right away. Otherwise the watcher gives the reader two
-seconds from the last handoff to catch up. Four messages during that time
-produce one prompt if any still need attention, or none if the reader
-already got them. Sustained bursts extend the window to four seconds
+seconds from the last handoff to catch up. Confirming the earlier
+messages during that pause lets the watcher check again right away.
+If the confirmation call already returns another page, the pause
+continues so the reader has time to review it. Sustained bursts extend the window to four seconds
 and then eight. Older daemons keep the pause even after the reader catches
 up. Run single waits without `--watch` for a different schedule.
 

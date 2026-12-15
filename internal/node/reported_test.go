@@ -631,3 +631,160 @@ func TestSignalBatchTracksAllMatchingVersions(t *testing.T) {
 		t.Fatalf("after draining: %+v", next)
 	}
 }
+
+// Confirm the first page after the watcher has read both messages, but
+// before it starts sleeping. The second message must beat the short wait.
+func TestGroupRechecksWhenPriorPageIsConfirmed(t *testing.T) {
+	e := newSurf(t)
+	alice, bob := e.agent("alice"), e.agent("bob")
+	e.send(SendInput{Agent: alice, To: []string{bob}, Text: "first"})
+	o := InboxOpts{Mark: true, SignalOnly: true}
+	if v := e.lookCommit(bob, o); v.Unread != 1 {
+		t.Fatal(v.Unread)
+	}
+	page := e.inbox(bob)
+	second := e.send(SendInput{Agent: alice, To: []string{bob}, Text: "second"})
+	e.s.scanned = func(int, time.Time) {
+		e.s.scanned = nil
+		e.confirmPage(bob, page)
+	}
+	o.Wait = time.Second
+	o.Group = 8 * time.Second
+	v := e.lookCommit(bob, o)
+	if v.Unread != 1 || v.Overlap || v.Mark == "" {
+		t.Fatalf("follow-up delayed or stale: %+v", v)
+	}
+	onlyEntry(t, e.inbox(bob), second.ID)
+	if next := e.look(bob, InboxOpts{Mark: true, SignalOnly: true}); next.Unread != 0 {
+		t.Fatal("duplicate report")
+	}
+}
+
+func TestGroupKeepsPauseWhenSeenNextReturnsMoreMail(t *testing.T) {
+	e := newSurf(t)
+	a, b := e.agent("alice"), e.agent("bob")
+	e.send(SendInput{Agent: a, To: []string{b}, Text: "first"})
+	o := InboxOpts{Mark: true, SignalOnly: true}
+	e.lookCommit(b, o)
+	first := e.inbox(b)[0]
+	second := e.send(SendInput{Agent: a, To: []string{b}, Text: "second"})
+	e.s.scanned = func(int, time.Time) {
+		e.s.scanned = nil
+		res, page, err := e.s.SeenNext(t.Context(), b, []store.Read{{Key: first.Key, Version: first.Version}}, "", InboxOpts{})
+		if err != nil || len(res) != 1 || !res[0].Confirmed {
+			t.Fatalf("seen next: %v %v", res, err)
+		}
+		onlyEntry(t, page.Entries, second.ID)
+	}
+	o.Wait = 250 * time.Millisecond
+	o.Group = 8 * time.Second
+	if v := e.look(b, o); v.Mark != "" || v.Unread != 0 {
+		t.Fatalf("duplicate prompt during combined read: %+v", v)
+	}
+	if len(e.s.reported.groups) != 0 {
+		t.Fatal("group listener survived timeout")
+	}
+	if v := e.look(b, InboxOpts{Mark: true, SignalOnly: true}); v.Unread != 1 {
+		t.Fatal("follow-up hidden without confirmation")
+	}
+}
+
+func TestGroupedConfirmationsMatchAgentFilterAndVersion(t *testing.T) {
+	r := reportedMarks{m: map[string]*reportedSet{"one": {keys: map[reportedKV]int{{"first", "v1"}: 0}}, "two": {keys: map[reportedKV]int{{"second", "v2"}: 0}}}}
+	first, stop := r.watchConfirmations("bob", "one")
+	another, stopAnother := r.watchConfirmations("bob", "one")
+	other, stopOther := r.watchConfirmations("bob", "two")
+	results := []SeenResult{{Key: "first", Version: "v1", Confirmed: true}}
+	r.confirmed("alice", results)
+	r.confirmed("bob", []SeenResult{{Key: "first", Version: "v1"}, {Key: "first", Version: "v0", Confirmed: true}})
+	if len(first)+len(another)+len(other) != 0 {
+		t.Fatal("foreign, rejected or stale confirmation interrupted grouping")
+	}
+	for range 2 {
+		r.confirmed("bob", results)
+	}
+	if len(first) != 1 || len(another) != 1 || len(other) != 0 {
+		t.Fatal("expected one recheck per matching wait")
+	}
+	stop()
+	stopAnother()
+	stopOther()
+	if len(r.groups) != 0 {
+		t.Fatal("leaked registrations")
+	}
+}
+
+// Confirm pages from another call. A partial confirmation still leaves
+// overlap. The empty filtered follow-up lets the watcher look again.
+func TestGroupedWaitRechecksUntilOverlapClears(t *testing.T) {
+	e := newSurf(t)
+	a, b := e.agent("alice"), e.agent("bob")
+	for _, text := range []string{"first", "second"} {
+		e.send(SendInput{Agent: a, To: []string{b}, Text: text})
+	}
+	o := InboxOpts{Mark: true, SignalOnly: true}
+	e.lookCommit(b, o)
+	page := e.inbox(b)
+	if len(page) != 2 {
+		t.Fatalf("got %d entries", len(page))
+	}
+	e.send(SendInput{Agent: a, To: []string{b}, Text: "third"})
+	scans := make(chan struct{}, 8)
+	e.s.scanned = func(int, time.Time) {
+		select {
+		case scans <- struct{}{}:
+		default:
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	o.Wait, o.Group = 10*time.Second, 8*time.Second
+	done := make(chan inboxResult, 1)
+	go func() {
+		v, err := e.s.Inbox(ctx, b, "", o)
+		done <- inboxResult{v, err, time.Now()}
+	}()
+	scan := func() {
+		t.Helper()
+		select {
+		case <-scans:
+		case r := <-done:
+			t.Fatalf("ended while grouped: %+v", r)
+		case <-time.After(3 * time.Second):
+			t.Fatal("no recheck")
+		}
+	}
+	scan()
+	e.confirmPage(b, page[:1])
+	scan()
+	last := page[1]
+	_, next, err := e.s.SeenNext(ctx, b, []store.Read{{Key: last.Key, Version: last.Version}}, "", InboxOpts{First: []string{"missing"}})
+	if err != nil || len(next.Entries) != 0 {
+		t.Fatalf("follow-up: %v %v", next.Entries, err)
+	}
+	select {
+	case r := <-done:
+		if r.err != nil || r.v.Unread != 1 || r.v.Mark == "" || r.v.Overlap {
+			t.Fatalf("after confirmation: %+v", r)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("wait kept sleeping after both confirmations")
+	}
+}
+
+func TestCanceledGroupingRemovesConfirmationListener(t *testing.T) {
+	e := newSurf(t)
+	a, b := e.agent("alice"), e.agent("bob")
+	e.send(SendInput{Agent: a, To: []string{b}, Text: "first"})
+	o := InboxOpts{Mark: true, SignalOnly: true}
+	e.lookCommit(b, o)
+	e.send(SendInput{Agent: a, To: []string{b}, Text: "second"})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	e.s.scanned = func(int, time.Time) { cancel() }
+	o.Group, o.Wait = 8*time.Second, 10*time.Second
+	v, err := e.s.Inbox(ctx, b, "", o)
+	if err != context.Canceled || v.Mark != "" || len(e.s.reported.groups) != 0 || e.s.Listening("bob") {
+		t.Fatalf("canceled group: %+v %v", v, err)
+	}
+}

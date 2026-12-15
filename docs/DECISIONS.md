@@ -159,6 +159,7 @@ archive.
 | D143 | Skip the wake pause when the previous messages are gone | 2026-12-15 | current | [here](#d143) |
 | D144 | Let adapters stop retries when delivery is uncertain | 2026-12-15 | current | [here](#d144) |
 | D145 | Sample the daemon’s open files only for doctor | 2026-12-15 | current | [here](#d145) |
+| D146 | Recheck a grouped wake when the reader catches up | 2026-12-15 | current | [here](#d146) |
 
 ## Entries in full
 
@@ -2786,3 +2787,19 @@ Report the count and soft limit, with an advisory warning near the
 limit. The number of agents alone cannot predict demand from files,
 peers and other clients. Revisit the thresholds if measured bursts
 show operators need more notice.
+
+<a id="d146"></a>
+## D146. Recheck a grouped wake when the reader catches up (2026-12-15)
+
+D143 could miss a chance to wake promptly if a reader confirmed the
+previous page just after the watcher compared it with the new mail.
+A one-second wait with eight seconds of grouping returned empty even
+though only the new message remained.
+
+Subscribe before the comparison. A successful confirmation of an exact
+version in the retained report lets the watcher look again. Only a full
+comparison with no remaining overlap can end the pause early. Keep the
+original deadline and coalesce repeated confirmations. When a combined
+confirmation and read already gives the reader another page, keep the
+pause to avoid queuing a prompt for that page. Revisit if harnesses
+can acknowledge queued prompts directly.

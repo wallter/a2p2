@@ -207,6 +207,12 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 	start := time.Now()
 	deadline := start.Add(wait)
 	groupUntil := start.Add(min(wait, o.Group))
+	var confirmed <-chan struct{}
+	if o.SignalOnly && o.Group > 0 && wait > 0 {
+		var stop func()
+		confirmed, stop = s.reported.watchConfirmations(label, mk)
+		defer stop()
+	}
 	for {
 		// Registered before the look, so that a change committed after it
 		// wakes this call (roomWakes.waitInbox).
@@ -277,13 +283,17 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 				// CLI commits after printing or adapter acceptance.
 				if report.count > 0 {
 					// A complete, disjoint look can wake a reader immediately.
-					// Otherwise drop the snapshot and look again after the
-					// window, before preparing any mark. Never extend a wait.
+					// Otherwise look again on confirmation or at the end of
+					// the original window, before preparing any mark.
 					if o.SignalOnly && o.Group > 0 && !report.disjoint(len(w.counted), len(v.Waiting) == 0) &&
 						(o.Group >= wait || time.Now().Before(groupUntil)) {
 						select {
 						case <-ctx.Done():
 							return InboxView{}, ctx.Err()
+						case <-confirmed:
+							if time.Now().Before(deadline) {
+								continue
+							}
 						case <-time.After(time.Until(groupUntil)):
 						}
 						if o.Group >= wait {
@@ -471,6 +481,33 @@ func (s *Surface) Seen(ctx context.Context, agent string, reads []store.Read) ([
 	if err != nil {
 		return nil, err
 	}
+	res, err := s.seen(ctx, label, reads)
+	if err == nil {
+		s.reported.confirmed(label, res)
+	}
+	return res, err
+}
+
+// SeenNext confirms a page and performs the immediate follow-up read
+// requested by the local API. Keep grouping when that read already
+// returns mail. An error reading the next page cannot undo Seen (D133).
+func (s *Surface) SeenNext(ctx context.Context, agent string, reads []store.Read, room string, o InboxOpts) ([]SeenResult, InboxView, error) {
+	label, err := s.label(agent)
+	if err != nil {
+		return nil, InboxView{}, err
+	}
+	res, err := s.seen(ctx, label, reads)
+	if err != nil {
+		return nil, InboxView{}, err
+	}
+	next, err := s.Inbox(ctx, agent, room, o)
+	if err != nil || len(next.Entries) == 0 {
+		s.reported.confirmed(label, res)
+	}
+	return res, next, err
+}
+
+func (s *Surface) seen(ctx context.Context, label string, reads []store.Read) ([]SeenResult, error) {
 	ids := make([]string, 0, len(reads))
 	for _, rd := range reads {
 		if !strings.HasPrefix(rd.Key, "q_") {

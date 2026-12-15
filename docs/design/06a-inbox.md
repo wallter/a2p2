@@ -245,9 +245,13 @@ the watcher immediately listens again on daemons with `group_wake` (D143).
 The CLI gives the daemon the remaining time in a two-second window.
 When fresh mail arrives, a complete scan with no versions from the
 previous report can return at once. Otherwise the daemon unregisters
-the waiter and sleeps until the window ends or the call is cancelled.
-It scans again before preparing a mark so a reader that caught up
-during the pause gets no extra prompt. Missing or truncated prior sets
+the inbox waiter and groups arrivals until the window ends. A separate
+listener registered before the scan can interrupt this pause (D146).
+It coalesces confirmations of versions in this agent’s committed report
+for these filters. The watcher then checks the inbox again before
+preparing a mark. A combined confirmation and read that returns more
+mail leaves the pause in place, even if that page has different filters.
+No recheck extends the deadline. Missing or truncated prior sets
 and streams still fetching keep the pause. Older daemons use a CLI pause.
 
 The daemon reports overlap when visible matches outnumber fresh ones.

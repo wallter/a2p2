@@ -53,8 +53,56 @@ type reportedMarks struct {
 	mu      sync.Mutex
 	m       map[string]*reportedSet
 	pending map[string]pendingMark
+	groups  map[string]map[chan struct{}]string // label -> grouped waits and their filter keys
 	tick    uint64
 	ids     int // sum of order lengths in m and pending, protected by mu
+}
+
+// watchConfirmations subscribes before the scan so a reader that catches
+// up between the scan and the grouping pause cannot be missed. Coalesce
+// confirmations: only a new inbox scan can decide whether to send a wake.
+func (r *reportedMarks) watchConfirmations(label, key string) (<-chan struct{}, func()) {
+	ch := make(chan struct{}, 1)
+	r.mu.Lock()
+	if r.groups == nil {
+		r.groups = make(map[string]map[chan struct{}]string)
+	}
+	if r.groups[label] == nil {
+		r.groups[label] = make(map[chan struct{}]string)
+	}
+	r.groups[label][ch] = key
+	r.mu.Unlock()
+	return ch, func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		delete(r.groups[label], ch)
+		if len(r.groups[label]) == 0 {
+			delete(r.groups, label)
+		}
+	}
+}
+
+// confirmed interrupts only a grouping pause whose previous report
+// contains a version the reader just confirmed. Normal waits stay asleep.
+func (r *reportedMarks) confirmed(label string, results []SeenResult) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for ch, key := range r.groups[label] {
+		prior := r.m[key]
+		if prior == nil || prior.fp != "" {
+			continue
+		}
+		for _, res := range results {
+			if _, ok := prior.keys[reportedKV{res.Key, res.Version}]; !ok || !res.Confirmed {
+				continue
+			}
+			select {
+			case ch <- struct{}{}:
+			default:
+			}
+			break
+		}
+	}
 }
 
 // reportedSet is immutable once stored.

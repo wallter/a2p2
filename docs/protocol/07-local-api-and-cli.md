@@ -214,7 +214,9 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
   default 0, nonzero requires `signal_only`). Within that window the
   daemon returns fresh mail immediately only when a complete comparison
   with a retained, untruncated report shows no overlap. Otherwise it
-  checks again at the end of the window. If `wait_ms` expires first or
+  checks again at the end of the window. Confirming a version from
+  that report can trigger an earlier comparison unless the same call
+  returns another unread page (D146). If `wait_ms` expires first or
   at the same time, the deferred wait returns zero without a mark.
   Waiting marks nothing seen
   and counts as listening. A daemon that stops or restarts meanwhile is

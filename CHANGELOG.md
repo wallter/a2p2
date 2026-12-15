@@ -380,6 +380,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **Wake sooner after a reader catches up.** A watcher can now recheck
+  new mail as soon as the reader confirms the previous page during a
+  burst. When that confirmation also returns another page, the watcher
+  keeps the pause to avoid a second prompt while the reader reviews it.
+
 - **Separate canceled pulls from server errors.** When a peer abandons
   a waiting pull before the reply starts, the debug log and network
   benchmark now count a cancellation. Previously it could appear as
