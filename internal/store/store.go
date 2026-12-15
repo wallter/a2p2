@@ -476,8 +476,6 @@ type Agent struct {
 	Harness  string    `json:"harness"`
 	Cwd      string    `json:"cwd,omitempty"`
 	LastSeen time.Time `json:"last_seen"`
-	// FirstSeen is when the label first registered here (Agents only).
-	FirstSeen time.Time `json:"-"`
 	// LastActive is when a call last named this agent (D77): a tool or a
 	// CLI call made as it. Zero when none was recorded.
 	LastActive time.Time `json:"last_active"`

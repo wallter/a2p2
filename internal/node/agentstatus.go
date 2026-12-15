@@ -310,49 +310,26 @@ func (b *AgentBoard) prune(now time.Time) {
 // AgentStatuses lists the entries by label, with the stale rule applied;
 // Last is left out unless previews.
 func (s *Surface) AgentStatuses(previews bool) []AgentStatusView {
-	out := s.board.list(s.m.now(), previews)
-	// An agent with an open inbox wait that never sent a report is still
-	// listening: it shows, state unknown (D117).
-	have := map[string]bool{}
-	for _, v := range out {
-		have[v.Agent] = true
-	}
-	var extra []AgentStatusView
-	var harnesses map[string]string // read once, when a listener needs it
-	for _, label := range s.board.listeners() {
-		if have[label] {
-			continue
+	now := s.m.now()
+	out, labels := s.board.snapshot(now, previews)
+	if len(labels) > 0 {
+		ids := make([]string, len(labels))
+		for i, label := range labels {
+			ids[i] = s.agentID(label, s.m.ID)
 		}
-		if harnesses == nil {
-			harnesses = map[string]string{}
-			if as, err := s.m.st.Agents(context.Background()); err == nil {
-				for _, a := range as {
-					harnesses[a.Label] = a.Harness
-				}
-			}
+		// Keep showing open waits even if their harness names are unavailable.
+		harnesses, _ := s.m.st.AgentHarnesses(context.Background(), ids)
+		for _, label := range labels {
+			out = append(out, AgentStatusView{Agent: label, Harness: harnesses[label], State: StateUnknown, SeenAt: now.UnixMilli(), Listening: true})
 		}
-		harness := harnesses[label]
-		extra = append(extra, AgentStatusView{Agent: label, Harness: harness, State: StateUnknown, SeenAt: s.m.now().UnixMilli(), Listening: true})
 	}
-	if len(extra) > 0 {
-		out = append(out, extra...)
-		sort.Slice(out, func(i, j int) bool { return out[i].Agent < out[j].Agent })
-	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Agent < out[j].Agent })
 	return out
 }
 
-// listeners are the labels with an inbox wait open.
-func (b *AgentBoard) listeners() []string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	out := make([]string, 0, len(b.listen))
-	for l := range b.listen {
-		out = append(out, l)
-	}
-	return out
-}
-
-func (b *AgentBoard) list(now time.Time, previews bool) []AgentStatusView {
+// snapshot takes reports and waits under the same lock. Return labels
+// without reports separately so their harness lookup runs outside the lock.
+func (b *AgentBoard) snapshot(now time.Time, previews bool) ([]AgentStatusView, []string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.prune(now)
@@ -368,8 +345,13 @@ func (b *AgentBoard) list(now time.Time, previews bool) []AgentStatusView {
 		}
 		out = append(out, v)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Agent < out[j].Agent })
-	return out
+	var labels []string
+	for label := range b.listen {
+		if b.by[label] == nil {
+			labels = append(labels, label)
+		}
+	}
+	return out, labels
 }
 
 // A plain inbox wait has the zero scope. For a2p2 wait, an empty room

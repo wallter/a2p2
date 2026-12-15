@@ -176,7 +176,8 @@ func TestAgentStatusTheStaleTimeIsConfigurable(t *testing.T) {
 	b := NewAgentBoard(time.Minute)
 	now := time.Unix(1_800_000_000, 0)
 	b.apply(now, "h", StatusReport{Agent: "a", State: StateWorking})
-	if got := b.list(now.Add(time.Minute), false)[0].State; got != StateUnknown {
+	reports, _ := b.snapshot(now.Add(time.Minute), false)
+	if got := reports[0].State; got != StateUnknown {
 		t.Fatal(got)
 	}
 	if got := NewAgentBoard(0).stale; got != DefaultStatusStale {

@@ -169,6 +169,9 @@ last; leaving working clears doing; only a state report moves `state_at`; a
 working agent with no state report for `status_stale` (config.json, default
 10m) is served unknown; `listening` is true while an inbox wait is open for the agent (D117); an ended one is dropped after a day. A report for
 an unregistered label or for the person is dropped without an error.
+The board takes one snapshot of reports and open waits. After releasing
+the lock, it looks up harnesses for listeners without reports in one
+query and sorts the combined list by label.
 
 **What a reply answers.** An entry whose parent's text this machine holds
 and may show carries `parent_line`: the first words of the parent's text

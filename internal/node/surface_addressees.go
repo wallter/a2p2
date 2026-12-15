@@ -144,15 +144,15 @@ func (s *Surface) agentNamed(ctx context.Context, st members.State, room, label 
 	if room == s.local && !IsPerson(label) && core.CleanLabel(label) == label {
 		return core.Addressee{Node: s.m.ID, Agent: label}, nil
 	}
-	agents, err := s.m.st.Agents(ctx)
-	if err != nil {
-		return core.Addressee{}, err
-	}
 	var nodes []string
-	if slices.ContainsFunc(agents, func(a store.Agent) bool { return a.Label == label }) {
-		nodes = append(nodes, s.m.ID)
-	}
 	if err := s.m.st.View(ctx, func(rd *store.Reader) error {
+		local, err := rd.HasProfile(s.agentID(label, s.m.ID))
+		if err != nil {
+			return err
+		}
+		if local {
+			nodes = append(nodes, s.m.ID)
+		}
 		wrote, err := rd.WroteAs(room, label)
 		for _, n := range wrote {
 			if slices.Contains(st.Members, n) && !slices.Contains(nodes, n) {

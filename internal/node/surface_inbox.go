@@ -61,25 +61,8 @@ func (s *Surface) earlierMessages(ctx context.Context, agent, room string) (int,
 	if err != nil {
 		return 0, nil
 	}
-	agents, err := s.m.st.Agents(ctx)
-	if err != nil {
-		return 0, nil
-	}
-	fresh := false
-	var first time.Time
-	for _, a := range agents {
-		if a.Label == label && s.m.now().Sub(a.FirstSeen) <= NewLabelWindow {
-			fresh, first = true, a.FirstSeen
-		}
-	}
-	if !fresh {
-		return 0, nil
-	}
-	confirmed := false
-	if err := s.m.st.View(ctx, func(rd *store.Reader) (err error) {
-		confirmed, err = rd.HasRead(label)
-		return err
-	}); err != nil || confirmed {
+	first, ok, err := s.m.st.FirstSeenWithoutReads(ctx, s.agentID(label, s.m.ID))
+	if err != nil || !ok || s.m.now().Sub(first) > NewLabelWindow {
 		return 0, nil
 	}
 	if room != "" {

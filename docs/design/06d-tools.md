@@ -45,18 +45,18 @@ for an unfiltered wait in either scope before checking filtered waits.
 A plain inbox wait affects only `listening`. Ending a wait removes its
 own count, including on cancellation. The board keeps no filter values.
 
-An empty inbox of a label that first registered within the last 10
-minutes and has not confirmed any message yet (no Seen in any room), while its rooms hold earlier messages, adds "LABEL is new here; N
-earlier messages are in a2p2 history" (the tool's `note` says `inbox (recent:
-20)`): a new label starts with nothing unread, and a person who sent
-before it existed otherwise sees only "no unread messages". With every
-room read the note names a room holding them, as `a2p2 history --room`
-shows it — the one holding most, at most 3 rooms named — and the MCP
-note names the room argument the same way (D109). The registration
-time stands for "first inbox", since the store keeps nothing else for it;
-only messages signed before the label registered count, and a read that sets a level (`level`) or a result without room for the note gets none; the daemon counts at most 50 messages a room and the local API's `inbox`
-carries the number as `earlier`, and with every room the rooms as
-`earlier_rooms`. A command names such a room by its label only when the
+**Earlier messages (D109).** A new label starts with room history already
+behind its cursor. When its inbox is empty, the daemon checks the original
+registration time and the absence of confirmed reads in one query. An
+empty read leaves no record, so the hint remains available for ten minutes
+after registration or until the first confirmation in any room.
+
+The hint counts up to 50 earlier messages per room. The CLI points to
+`a2p2 history` and the MCP tool suggests `inbox(recent: 20)`. A read that
+sets a level or has no space for the hint omits it. The local API returns
+the count as `earlier`. For an all-room read, `earlier_rooms` names up to
+three rooms with the most earlier messages, largest count first.
+A command names such a room by its label only when the
 label is one plain word that names it alone; else by its id, since
 another machine chose the label.
 

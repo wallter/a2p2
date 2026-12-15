@@ -84,6 +84,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- Empty inbox reads, shared-room recipient lookups and the activity board
+  now read just the agent profiles they need. This helps machines where
+  many short-lived workers have registered.
+
 - MCP file fetches no longer request full machine status. The CLI and MCP
   show full file source and holder IDs when short IDs collide or an older
   daemon cannot confirm uniqueness.
