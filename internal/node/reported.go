@@ -56,9 +56,9 @@ type reportedMarks struct {
 
 // reportedSet is immutable once stored.
 type reportedSet struct {
-	keys  map[string]struct{}
-	order []string // oldest first
-	fp    string   // fingerprint of the whole matching set when it passed the bound, else ""
+	keys  map[reportedKV]struct{}
+	order []reportedKV // oldest first
+	fp    string       // fingerprint of the whole matching set when it passed the bound, else ""
 	at    uint64
 }
 
@@ -88,7 +88,7 @@ func reportedKey(label, room string, f inboxFilter) string {
 	return string(b)
 }
 
-func reportedID(e Entry) string { return e.Key + "\x00" + e.Version }
+func reportedID(e Entry) reportedKV { return reportedKV{e.Key, e.Version} }
 
 // fingerprint is a hash of the ids of es in the order the inbox lists them,
 // which is deterministic, so no second list is built or sorted.
@@ -103,23 +103,31 @@ func fingerprint(es []Entry) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
+// current returns the immutable set for a wait. A different pointer
+// means another wait committed or the set was evicted.
+func (r *reportedMarks) current(key string) *reportedSet {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.m[key]
+}
+
 // freshOf is the part of counted (every message the look counts) that key has
 // not reported: nothing while a bound-passing set is unchanged since its
 // fingerprint was committed.
 func (s *Surface) freshOf(key string, counted []Entry) (fresh []Entry, cur *reportedSet) {
-	s.reported.mu.Lock()
-	cur = s.reported.m[key]
-	s.reported.mu.Unlock()
+	cur = s.reported.current(key)
 	if cur == nil {
 		return counted, nil
 	}
 	if cur.fp != "" && len(counted) > MaxReportedKeys && fingerprint(counted) == cur.fp {
 		return nil, cur
 	}
-	fresh = make([]Entry, 0, len(counted))
-	for _, e := range counted {
-		if _, ok := cur.keys[reportedID(e)]; !ok {
-			fresh = append(fresh, e)
+	for i := range counted {
+		if _, ok := cur.keys[reportedID(counted[i])]; !ok {
+			if fresh == nil {
+				fresh = make([]Entry, 0, len(counted)-i)
+			}
+			fresh = append(fresh, counted[i])
 		}
 	}
 	return fresh, cur
@@ -133,29 +141,28 @@ func (s *Surface) freshOf(key string, counted []Entry) (fresh []Entry, cur *repo
 func (s *Surface) prepare(label, key string, cur *reportedSet, counted, fresh []Entry, complete bool) string {
 	fresh = fresh[max(0, len(fresh)-MaxReportedKeys):]
 	keep := MaxReportedKeys - len(fresh)
-	var kept []string
+	var kept []reportedKV
 	if cur != nil && keep > 0 {
 		var still map[reportedKV]struct{}
 		if complete {
 			still = make(map[reportedKV]struct{}, len(counted))
 			for _, e := range counted {
-				still[reportedKV{e.Key, e.Version}] = struct{}{}
+				still[reportedID(e)] = struct{}{}
 			}
 		}
 		for _, id := range cur.order {
-			k, v, _ := strings.Cut(id, "\x00")
-			if _, ok := still[reportedKV{k, v}]; !complete || ok {
+			if _, ok := still[id]; !complete || ok {
 				kept = append(kept, id)
 			}
 		}
 		kept = kept[max(0, len(kept)-keep):]
 	}
-	order := make([]string, 0, len(kept)+len(fresh))
+	order := make([]reportedKV, 0, len(kept)+len(fresh))
 	order = append(order, kept...)
 	for _, e := range fresh {
 		order = append(order, reportedID(e))
 	}
-	keys := make(map[string]struct{}, len(order))
+	keys := make(map[reportedKV]struct{}, len(order))
 	for _, id := range order {
 		keys[id] = struct{}{}
 	}

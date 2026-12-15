@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"fmt"
 	"github.com/wallter/a2p2/internal/store"
 	"strings"
 	"testing"
@@ -331,5 +332,26 @@ func TestAPreparedReportNeverEvictsTheMarkItWasPreparedAgainstAndTheCapHoldsAtOn
 	e.s.CommitMark(bob, tok)
 	if fresh, _ := e.s.freshOf("k1", more); len(fresh) != 0 {
 		t.Fatalf("the re-armed wait reports again: %d", len(fresh))
+	}
+}
+
+// BenchmarkWaitRearm measures filtering and mark lookup once the database
+// has returned a backlog that the watcher already reported.
+func BenchmarkWaitRearm(b *testing.B) {
+	var s Surface
+	es := make([]Entry, 1024)
+	for i := range es {
+		id := fmt.Sprintf("%064x", i)
+		es[i] = Entry{Kind: EntryMessage, Key: id, Version: id}
+	}
+	token := s.prepare("bob", "wait", nil, es, es, true)
+	s.reported.m = map[string]*reportedSet{"wait": s.reported.pending[token].set}
+	f := inboxFilter{only: true}
+	b.ReportAllocs()
+	for b.Loop() {
+		counted := f.narrow(es, nil)
+		if fresh, _ := s.freshOf("wait", counted); len(counted) != len(es) || len(fresh) != 0 {
+			b.Fatal("reported old mail")
+		}
 	}
 }

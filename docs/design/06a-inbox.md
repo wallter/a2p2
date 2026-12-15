@@ -227,14 +227,20 @@ staged send it declined as expired or failed as voided or replaced, after
 a pull, a fetch or the periodic pass), a file that became available, a
 membership or access change, a pruning pass, a room joined, created, left
 or set aside. A waiting inbox checks once a second for changes without a wake.
-A gap hint or a failed file list changes the store's write counter. Text
+A gap hint or a failed file list advances the inbox version. A pull
+that only refreshes peer reports still saves them and advances the
+store's general write counter. It leaves the inbox version alone.
+Adding, lowering or removing a gap changes that version even when
+the peer supplies no new records. Text
 can also expire by the clock before the pruning pass.
 
-For an empty walk with no blocked streams, a tick compares the counter
+For a wait with no matching mail and no blocked streams, a tick compares the version
 sampled before the walk and the earliest expiry of the records read.
 If neither changed the answer, the same waiter stays registered without
-another database read. A thread watch, entries hidden by a filter or
-a previous notification, a blocked stream, or text expired only by the
+another database read. Filters stay fixed during a wait. If an earlier
+notification covered matching messages, the tick also checks that its
+mark is still current. Evicting or replacing that mark triggers a new
+look. A thread watch, a blocked stream, or text expired only by the
 clock still calls for a fresh look each second. This covers a clock
 moving back before pruning. No inbox entries are cached across calls.
 

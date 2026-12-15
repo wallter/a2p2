@@ -47,7 +47,8 @@ type Store struct {
 	// changes counts write transactions, raised inside each one just
 	// before its commit. With one connection, a read that starts after
 	// changes was read sees every write counted by then (see Changes).
-	changes atomic.Int64
+	changes      atomic.Int64
+	inboxChanges atomic.Int64
 	// root is the directory under which attachments live (files.go):
 	// the database's own directory. fileMu serialises putting bytes at a
 	// path with the deletion queue's run.
@@ -90,6 +91,11 @@ type Store struct {
 // saw has changed since (a raise for a commit that failed only makes the
 // caller look again).
 func (s *Store) Changes() int64 { return s.changes.Load() }
+
+// InboxChanges is the last Changes value that could affect an inbox.
+// Pulls that only update peer observations leave it alone. Sample it
+// before the read, as for Changes. It says nothing about clock expiry.
+func (s *Store) InboxChanges() int64 { return s.inboxChanges.Load() }
 
 // Open opens (creating and migrating if needed) the database at path.
 func Open(path string) (*Store, error) {
@@ -426,7 +432,10 @@ func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
 		tx.Rollback()
 		return endedBy(ctx, err)
 	}
-	s.changes.Add(1)
+	version := s.changes.Add(1)
+	if !ts.observationsOnly {
+		s.inboxChanges.Store(version)
+	}
 	if len(ts.notes) == 0 && len(ts.drop) == 0 {
 		return endedBy(ctx, tx.Commit())
 	}

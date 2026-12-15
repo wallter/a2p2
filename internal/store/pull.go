@@ -191,7 +191,10 @@ func (s *Store) Copies(ctx context.Context, room, author, epoch string, seq int6
 // Tx is one write transaction of the pull exchange: applying one request's
 // log entries, offer and observation, or one response's log entries, page
 // and observation, together (PROTOCOL 4.4).
-type Tx struct{ tx *sql.Tx }
+type Tx struct {
+	read  *sql.Tx // queries only. Writes go through write or execObserved.
+	state *txState
+}
 
 // Exchange runs fn inside one write transaction after checking that room
 // is held, not left, and (if gen is not zero) at generation gen. If fn
@@ -204,7 +207,9 @@ func (s *Store) Exchange(ctx context.Context, room string, gen int64, fn func(*T
 		if err := checkGen(tx, room, gen); err != nil {
 			return err
 		}
-		if err := fn(&Tx{tx: tx}); err != nil {
+		t := &Tx{read: tx, state: stateOf(tx)}
+		t.state.observationsOnly = true
+		if err := fn(t); err != nil {
 			return err
 		}
 		ver = s.changes.Load() + 1 // the raise s.tx makes before committing
@@ -213,18 +218,32 @@ func (s *Store) Exchange(ctx context.Context, room string, gen int64, fn func(*T
 	return ver, err
 }
 
+// write invalidates idle readers, including for a gap hint that
+// changes without the peer supplying any records.
+func (t *Tx) write() *sql.Tx {
+	t.state.observationsOnly = false
+	return t.read
+}
+
+// execObserved is solely for the observed table. Refreshing a peer
+// report never cancels the effect of a previous write in this exchange.
+func (t *Tx) execObserved(query string, args ...any) error {
+	_, err := t.read.Exec(query, args...)
+	return err
+}
+
 // Reader reads inside the transaction, seeing what it wrote so far.
-func (t *Tx) Reader() *Reader { return &Reader{tx: t.tx} }
+func (t *Tx) Reader() *Reader { return &Reader{tx: t.read} }
 
 // ApplyLog is Store.ApplyLog inside the transaction.
-func (t *Tx) ApplyLog(b LogBatch) (int64, error) { return applyLog(t.tx, b) }
+func (t *Tx) ApplyLog(b LogBatch) (int64, error) { return applyLog(t.write(), b) }
 
 // PutRecordPlanned is Store.PutRecordPlanned inside the transaction.
 func (t *Tx) PutRecordPlanned(r *core.VerifiedRecord, gen int64, plan func(*Reader) (RecordPlan, error)) (Outcome, error) {
 	if r == nil || r.ID() == "" {
 		return "", ErrUnverified
 	}
-	return putPlanned(t.tx, r, gen, plan)
+	return putPlanned(t.write(), r, gen, plan)
 }
 
 // MaxHintedStreams bounds the streams one peer's reports can make this
@@ -249,7 +268,7 @@ func (t *Tx) NoteKnown(room, peer, author string, known map[string]int64, at tim
 		from          string
 	}
 	have := map[string]row{}
-	rows, err := t.tx.Query(`SELECT epoch, contig, known, known_from FROM streams WHERE room = ? AND author = ?`, room, author)
+	rows, err := t.read.Query(`SELECT epoch, contig, known, known_from FROM streams WHERE room = ? AND author = ?`, room, author)
 	if err != nil {
 		return err
 	}
@@ -297,7 +316,7 @@ func (t *Tx) NoteKnown(room, peer, author string, known map[string]int64, at tim
 			if c <= 0 || hinted >= MaxHintedStreams {
 				continue
 			}
-			if _, err := t.tx.Exec(`INSERT INTO streams (room, author, epoch, contig, known, known_at, known_from)
+			if _, err := t.write().Exec(`INSERT INTO streams (room, author, epoch, contig, known, known_at, known_from)
 				VALUES (?,?,?,0,?,?,?)`, room, author, epoch, c, ms(at), peer); err != nil {
 				return err
 			}
@@ -319,7 +338,7 @@ func (t *Tx) NoteKnown(room, peer, author string, known map[string]int64, at tim
 			}
 			continue
 		}
-		if _, err := t.tx.Exec(`UPDATE streams SET known = ?, known_at = ?, known_from = ? WHERE room = ? AND author = ? AND epoch = ?`,
+		if _, err := t.write().Exec(`UPDATE streams SET known = ?, known_at = ?, known_from = ? WHERE room = ? AND author = ? AND epoch = ?`,
 			c, ms(at), peer, room, author, epoch); err != nil {
 			return err
 		}
@@ -345,13 +364,13 @@ func (t *Tx) lowerKnown(room, peer, author, epoch string, contig, c int64, at ti
 	if k > c && k > 0 {
 		n := 0
 		if contig == 0 {
-			if err := t.tx.QueryRow(`SELECT count(*) FROM streams WHERE room = ? AND author = ? AND known_from = ? AND contig = 0
+			if err := t.read.QueryRow(`SELECT count(*) FROM streams WHERE room = ? AND author = ? AND known_from = ? AND contig = 0
 				AND epoch <> ?`, room, author, from, epoch).Scan(&n); err != nil {
 				return err
 			}
 		}
 		if n < MaxHintedStreams {
-			_, err := t.tx.Exec(`UPDATE streams SET known = ?, known_at = ?, known_from = ? WHERE room = ? AND author = ? AND epoch = ?`,
+			_, err := t.write().Exec(`UPDATE streams SET known = ?, known_at = ?, known_from = ? WHERE room = ? AND author = ? AND epoch = ?`,
 				k, kat, from, room, author, epoch)
 			return err
 		}
@@ -359,7 +378,7 @@ func (t *Tx) lowerKnown(room, peer, author, epoch string, contig, c int64, at ti
 	if gone || c <= 0 && contig == 0 {
 		return t.dropKnown(room, author, epoch, contig)
 	}
-	_, err = t.tx.Exec(`UPDATE streams SET known = ?, known_at = ?, known_from = ? WHERE room = ? AND author = ? AND epoch = ?`,
+	_, err = t.write().Exec(`UPDATE streams SET known = ?, known_at = ?, known_from = ? WHERE room = ? AND author = ? AND epoch = ?`,
 		c, ms(at), peer, room, author, epoch)
 	return err
 }
@@ -370,7 +389,7 @@ func (t *Tx) lowerKnown(room, peer, author, epoch string, contig, c int64, at ti
 // (this machine's clock, in milliseconds); 0 when none reports it. Only
 // reports elig accepts count.
 func (t *Tx) otherKnown(room, peer, author, epoch string, elig reportFilter) (known int64, from string, at int64, err error) {
-	rows, err := t.tx.Query(`SELECT peer, detail, at FROM observed WHERE room = ? AND author = ? AND peer <> ?
+	rows, err := t.read.Query(`SELECT peer, detail, at FROM observed WHERE room = ? AND author = ? AND peer <> ?
 		AND detail IS NOT NULL ORDER BY peer`, room, author, peer)
 	if err != nil {
 		return 0, "", 0, err
@@ -402,7 +421,7 @@ func (t *Tx) dropKnown(room, author, epoch string, contig int64) error {
 	if contig == 0 {
 		q = `DELETE FROM streams WHERE room = ? AND author = ? AND epoch = ? AND contig = 0`
 	}
-	_, err := t.tx.Exec(q, room, author, epoch)
+	_, err := t.write().Exec(q, room, author, epoch)
 	return err
 }
 
@@ -410,7 +429,7 @@ func (t *Tx) dropKnown(room, author, epoch string, contig int64) error {
 // an author not in keep: a whole observation that leaves an author out
 // says the peer reports none of its streams (F9).
 func (t *Tx) dropHints(room, peer string, keep map[string]bool) error {
-	rows, err := t.tx.Query(`SELECT DISTINCT author FROM streams WHERE room = ? AND known_from = ?`, room, peer)
+	rows, err := t.read.Query(`SELECT DISTINCT author FROM streams WHERE room = ? AND known_from = ?`, room, peer)
 	if err != nil {
 		return err
 	}
@@ -465,7 +484,7 @@ func (t *Tx) DropReports(room string, members []string, before time.Time) error 
 	for _, m := range members {
 		f.member[m] = true
 	}
-	rows, err := t.tx.Query(`SELECT DISTINCT peer FROM observed WHERE room = ?`, room)
+	rows, err := t.read.Query(`SELECT DISTINCT peer FROM observed WHERE room = ?`, room)
 	if err != nil {
 		return err
 	}
@@ -485,7 +504,7 @@ func (t *Tx) DropReports(room string, members []string, before time.Time) error 
 	sort.Strings(peers)
 	for _, p := range peers {
 		if !f.member[p] {
-			if _, err := t.tx.Exec(`DELETE FROM observed WHERE room = ? AND peer = ?`, room, p); err != nil {
+			if err := t.execObserved(`DELETE FROM observed WHERE room = ? AND peer = ?`, room, p); err != nil {
 				return err
 			}
 		}
@@ -495,7 +514,7 @@ func (t *Tx) DropReports(room string, members []string, before time.Time) error 
 		contig              int64
 		held                bool
 	}
-	rows, err = t.tx.Query(`SELECT s.author, s.epoch, s.known_from, s.contig, o.at FROM streams s
+	rows, err = t.read.Query(`SELECT s.author, s.epoch, s.known_from, s.contig, o.at FROM streams s
 		LEFT JOIN observed o ON o.room = s.room AND o.peer = s.known_from AND o.author = s.author AND o.detail IS NOT NULL
 		WHERE s.room = ? AND s.known_from <> '' ORDER BY s.author, s.epoch`, room)
 	if err != nil {
@@ -546,17 +565,15 @@ func (t *Tx) ObservePart(room, peer string, at time.Time, obs []Observation) err
 
 // ObserveLog replaces only peer's log row.
 func (t *Tx) ObserveLog(room, peer string, at time.Time, log PeerLog) error {
-	_, err := t.tx.Exec(`INSERT INTO observed (room, peer, author, digest, detail, at) VALUES (?,?,'','',?,?)
+	return t.execObserved(`INSERT INTO observed (room, peer, author, digest, detail, at) VALUES (?,?,'','',?,?)
 		ON CONFLICT (room, peer, author) DO UPDATE SET detail = excluded.detail, at = excluded.at`,
 		room, peer, jsonText(log), ms(at))
-	return err
 }
 
 // ForgetLog deletes what was observed of peer's log in room, so the next
 // request sends the accepted log from the start (PROTOCOL 4.4).
 func (t *Tx) ForgetLog(room, peer string) error {
-	_, err := t.tx.Exec(`DELETE FROM observed WHERE room = ? AND peer = ? AND author = ''`, room, peer)
-	return err
+	return t.execObserved(`DELETE FROM observed WHERE room = ? AND peer = ? AND author = ''`, room, peer)
 }
 
 func (t *Tx) observe(room, peer string, at time.Time, obs []Observation, whole bool) error {
@@ -570,7 +587,7 @@ func (t *Tx) observe(room, peer string, at time.Time, obs []Observation, whole b
 		case o.Detail != nil:
 			detail = jsonText(o.Detail)
 		}
-		if _, err := t.tx.Exec(`INSERT INTO observed (room, peer, author, digest, detail, at) VALUES (?,?,?,?,?,?)
+		if err := t.execObserved(`INSERT INTO observed (room, peer, author, digest, detail, at) VALUES (?,?,?,?,?,?)
 			ON CONFLICT (room, peer, author) DO UPDATE SET digest = excluded.digest, detail = excluded.detail,
 			at = excluded.at`, room, peer, o.Author, o.Digest, detail, ms(at)); err != nil {
 			return err
@@ -579,7 +596,7 @@ func (t *Tx) observe(room, peer string, at time.Time, obs []Observation, whole b
 	if !whole {
 		return nil
 	}
-	rows, err := t.tx.Query(`SELECT author FROM observed WHERE room = ? AND peer = ?`, room, peer)
+	rows, err := t.read.Query(`SELECT author FROM observed WHERE room = ? AND peer = ?`, room, peer)
 	if err != nil {
 		return err
 	}
@@ -599,7 +616,7 @@ func (t *Tx) observe(room, peer string, at time.Time, obs []Observation, whole b
 		return err
 	}
 	for _, a := range gone {
-		if _, err := t.tx.Exec(`DELETE FROM observed WHERE room = ? AND peer = ? AND author = ?`, room, peer, a); err != nil {
+		if err := t.execObserved(`DELETE FROM observed WHERE room = ? AND peer = ? AND author = ?`, room, peer, a); err != nil {
 			return err
 		}
 	}

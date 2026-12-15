@@ -227,9 +227,8 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		}
 		// Sample before the first read so concurrent commits invalidate
 		// the walk even when the writer does not signal this waiter.
-		before := s.m.st.Changes()
+		before := s.m.st.InboxChanges()
 		v, err := s.inbox(ctx, label, room, "")
-		empty := watch == nil && len(v.Entries) == 0 && len(v.Waiting) == 0
 		v.LevelsSet = set
 		var skip map[string]bool
 		var preloaded []Entry
@@ -295,8 +294,13 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		if s.waiting != nil {
 			s.waiting()
 		}
+		// Nothing matched. Filters are fixed for this call, but a
+		// notification mark can change or disappear without a write.
+		checkMark := mk != "" && len(counted) != 0
 		ok := waitUntil(ctx, x.ch, deadline, func() bool {
-			return empty && before == s.m.st.Changes() && v.expiry.stable(s.m.now())
+			return watch == nil && len(v.Waiting) == 0 &&
+				before == s.m.st.InboxChanges() && v.expiry.stable(s.m.now()) &&
+				(!checkMark || s.reported.current(mk) == cur)
 		})
 		ended := time.Now()
 		s.m.wakes.doneInbox(x)

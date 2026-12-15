@@ -3,6 +3,7 @@ package node
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 )
@@ -68,4 +69,37 @@ func TestPullSmoke(t *testing.T) {
 	}
 	st = b.mustPull(room, a, PullOpts{})
 	t.Logf("%+v", st)
+}
+
+// Both sides persist peer observations on an idle pull. Waiting readers
+// can reuse an empty inbox until a record, membership or gap changes.
+func TestIdlePullKeepsEmptyInboxesCurrent(t *testing.T) {
+	a, b, _, room, ac, bc := pairWithClocks(t)
+	a.send(room, "alice", "hello")
+	b.mustPull(room, a, PullOpts{})
+	b.mustPull(room, a, PullOpts{})
+	versions := func() [2]int64 { return [2]int64{a.st.InboxChanges(), b.st.InboxChanges()} }
+	before := versions()
+	x, y := a.st.Changes(), b.st.Changes()
+	for range 10 {
+		*ac, *bc = ac.Add(time.Second), bc.Add(time.Second)
+		b.mustPull(room, a, PullOpts{})
+	}
+	if a.st.Changes() == x || b.st.Changes() == y {
+		t.Fatal("expected peer observation writes on both sides")
+	}
+	for _, side := range [][2]*pnode{{a, b}, {b, a}} {
+		_, rows := observedOf(t, side[0], room, side[1].id)
+		if len(rows) == 0 || !rows[0].At.Equal(*side[0].clock) {
+			t.Fatalf("%s did not refresh its report: %+v", side[0].name, rows)
+		}
+	}
+	if after := versions(); after != before {
+		t.Fatalf("10 idle pulls changed inbox versions from %v to %v", before, after)
+	}
+	a.send(room, "alice", "new")
+	b.mustPull(room, a, PullOpts{})
+	if after := versions(); after[0] == before[0] || after[1] == before[1] {
+		t.Fatalf("new mail did not invalidate both inboxes: %v -> %v", before, after)
+	}
 }

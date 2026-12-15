@@ -226,7 +226,7 @@ func summaryCacheSchedule(t *testing.T, seed int64, steps int) {
 				}); err != nil {
 					return err
 				}
-				if _, err := queryNoted(tx.tx, `UPDATE records SET body = NULL, reason = ? WHERE room = ? AND seq = 1 `+returningNoted,
+				if _, err := queryNoted(tx.write(), `UPDATE records SET body = NULL, reason = ? WHERE room = ? AND seq = 1 `+returningNoted,
 					ReasonWithdrawn, r); err != nil {
 					return err
 				}
@@ -247,7 +247,7 @@ func summaryCacheSchedule(t *testing.T, seed int64, steps int) {
 				}); err != nil {
 					return err
 				}
-				if _, err := queryNoted(tx.tx, `UPDATE records SET body = NULL, reason = ? WHERE room = ? AND seq = 2 AND reason = 'live' `+returningNoted,
+				if _, err := queryNoted(tx.write(), `UPDATE records SET body = NULL, reason = ? WHERE room = ? AND seq = 2 AND reason = 'live' `+returningNoted,
 					ReasonExpired, r); err != nil {
 					return err
 				}

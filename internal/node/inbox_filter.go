@@ -217,19 +217,15 @@ func fromMatches(e Entry, names []fromSel) bool {
 	return false
 }
 
-// narrow is es without what the filter rejects, and without the entries in
+// narrow filters the owned inbox slice in place, also removing entries in
 // skip (the watched thread's own messages, which are not "other" mail).
 func (f inboxFilter) narrow(es []Entry, skip map[string]bool) []Entry {
 	if !f.active() && len(skip) == 0 {
 		return es
 	}
-	out := make([]Entry, 0, len(es))
-	for _, e := range es {
-		if !skip[e.ID] && f.match(e) {
-			out = append(out, e)
-		}
-	}
-	return out
+	return slices.DeleteFunc(es, func(e Entry) bool {
+		return skip[e.ID] || !f.match(e)
+	})
 }
 
 // threadWatch is a thread (or the branch under a message) watched for a

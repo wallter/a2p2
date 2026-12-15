@@ -445,3 +445,19 @@ func TestHintsOfAPeerNoLongerAMemberOrSilentGoAndAMembersStay(t *testing.T) {
 		t.Fatalf("observed rows of a peer no longer a member: %+v %v", obs, err)
 	}
 }
+
+func TestInboxChangesTracksGapHints(t *testing.T) {
+	s, _ := openTest(t)
+	peer, author := nodeOf(testKey("peer")), nodeOf(testKey("author"))
+	for i, n := range []int64{3, 3, 5, 2, 0} {
+		before := s.InboxChanges()
+		report := map[string]int64{}
+		if n > 0 {
+			report[epochN(0)] = n
+		}
+		noteKnown(t, s, peer, author, report, t0.Add(time.Duration(i)*time.Second))
+		if changed := before != s.InboxChanges(); changed != (i != 1) {
+			t.Fatalf("report %d (position %d): inbox version changed = %t", i, n, changed)
+		}
+	}
+}

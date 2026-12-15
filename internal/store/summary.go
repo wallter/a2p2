@@ -72,10 +72,11 @@ type textNote struct {
 // for a write transaction the notes of its writes in order and the rooms
 // whose entry it drops.
 type txState struct {
-	s     *Store
-	write bool
-	notes []textNote
-	drop  map[string]bool
+	observationsOnly bool // set only by Exchange, cleared on the first inbox write
+	s                *Store
+	write            bool
+	notes            []textNote
+	drop             map[string]bool
 }
 
 // summaryHook, when a test sets it, runs at the named points of Summary.

@@ -15,7 +15,14 @@ func TestAnIdleInboxKeepsItsLookUntilAWrite(t *testing.T) {
 	e.read(bob)
 	looks := e.looks()
 	a := e.arm(bob, "")
-	// Cross a fallback tick. A quiet room needs no new SQL walk.
+	// Cross a fallback tick after a peer observation. This advances the
+	// general store version but cannot change an empty inbox.
+	room := e.s.LocalRoom()
+	if _, err := e.st.Exchange(context.Background(), room, 0, func(tx *store.Tx) error {
+		return tx.ObserveLog(room, "peer", time.Now(), store.PeerLog{})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	time.Sleep(1100 * time.Millisecond)
 	if n := looks.Load(); n != 1 {
 		t.Fatalf("idle inbox walked %d times, want once", n)
@@ -72,4 +79,36 @@ func TestAlertSubscriptionWakesOnAnyRoom(t *testing.T) {
 		default:
 		}
 	}
+}
+
+func TestReportedAndFilteredMailDoesNotPollTheBacklog(t *testing.T) {
+	e := newSurf(t)
+	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
+	old := e.send(SendInput{Agent: alice, Text: "old"})
+	if v := e.lookCommit(bob, InboxOpts{Mark: true}); v.Unread != 1 {
+		t.Fatal("expected one message before rearming")
+	}
+	looks := e.looks()
+	marked, _ := e.armOpts(bob, InboxOpts{Mark: true})
+	filtered, _ := e.armOpts(carol, InboxOpts{First: []string{"ready"}})
+	time.Sleep(1100 * time.Millisecond)
+	if n := looks.Load(); n != 2 {
+		t.Fatalf("got %d walks for two idle waits, want two", n)
+	}
+
+	// Eviction has no database write or wake. The next tick must
+	// report the still-unread message again.
+	e.s.reported.mu.Lock()
+	e.s.reported.dropOldest(true, false, "")
+	e.s.reported.mu.Unlock()
+	select {
+	case r := <-marked.ch:
+		if r.err != nil || r.v.Unread != 1 || r.v.Newest == nil || r.v.Newest.ID != old.ID {
+			t.Fatalf("after eviction: %+v, %v", r.v.Newest, r.err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("mark eviction was missed")
+	}
+	next := e.send(SendInput{Agent: alice, Text: "ready now"})
+	onlyEntry(t, filtered.result(t), next.ID)
 }
