@@ -731,6 +731,11 @@ type (
 		Agent string `json:"agent,omitempty"`
 		Label string `json:"label,omitempty"`
 	}
+	// IdentityResp keeps the daemon build alongside the node snapshot.
+	IdentityResp struct {
+		node.AgentIdentity
+		Version string `json:"version,omitempty"`
+	}
 	StatusReq struct {
 		PeersOnly bool `json:"peers_only,omitempty"`
 		// LocalAgent selects an exact registration, independent of Agent.

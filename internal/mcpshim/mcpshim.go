@@ -51,6 +51,7 @@ func Run(ctx context.Context, c *localapi.Client, harness, label, cwd, lead, ver
 }
 
 type shim struct {
+	version             string // this running MCP process, independent of the daemon
 	c                   *localapi.Client
 	harness, label, cwd string
 	// pinned is true when the launcher fixed label (--name / A2P2_NAME).
@@ -138,6 +139,7 @@ func newShim(c *localapi.Client, harness, label, cwd string) *shim {
 // NewServer builds the MCP server with its seven tools.
 func NewServer(c *localapi.Client, harness, label, cwd, version string) *mcp.Server {
 	sh := newShim(c, harness, label, cwd)
+	sh.version = version
 	s := mcp.NewServer(&mcp.Implementation{Name: "a2p2", Version: version}, &mcp.ServerOptions{Instructions: Instructions})
 	add(s, "whoami", descWhoami, readOnly, sh.whoami)
 	add(s, "peers", descPeers, readOnly, sh.peers)

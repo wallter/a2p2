@@ -3,6 +3,7 @@ package mcpshim
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -187,6 +188,9 @@ func TestWhoamiFallsBackOnlyForAnUnknownIdentityRoute(t *testing.T) {
 	ok(t, reader, "inbox", map[string]any{"level": "addressed", "peek": true})
 	ok(t, writer, "send", map[string]any{"text": "direct", "to": []string{id}})
 	want := ok(t, reader, "whoami", nil)
+	if !strings.Contains(want, `"different_versions"`) {
+		t.Fatalf("expected different MCP and daemon builds before testing fallback: %s", want)
+	}
 	if strings.Count(want, "team#") != 2 || !strings.Contains(want, `"unread":1`) || !strings.Contains(want, `"level":"addressed"`) {
 		t.Fatal(want)
 	}
@@ -328,5 +332,57 @@ func TestNextPageFallbackAndRetry(t *testing.T) {
 				t.Fatal(raw)
 			}
 		})
+	}
+}
+
+// A harness can keep the same MCP process across daemon upgrades.
+// Requirements: A1
+func TestWhoamiReportsOnlyKnownVersionDifferences(t *testing.T) {
+	real, home := startDaemonHome(t)
+	unknown := newShim(real, "test", "unknown", "/work/unknown")
+	if body, err := unknown.whoami(t.Context(), whoamiIn{}); err != nil || strings.Contains(body, `"different_versions"`) {
+		t.Fatalf("MCP build unavailable: %s, %v", body, err)
+	}
+	var calls atomic.Int32
+	c := proxy(t, daemon.SockPath(home), func(_ string, body []byte) []byte { return body },
+		func(path string, status int, body []byte) (int, []byte) {
+			if path != "/v2/identity" {
+				return status, body
+			}
+			var snapshot localapi.IdentityResp
+			if err := json.Unmarshal(body, &snapshot); err != nil || snapshot.Version != "test" {
+				t.Errorf("daemon identity version %q: %v", snapshot.Version, err)
+				return status, body
+			}
+			switch calls.Add(1) {
+			case 1:
+				snapshot.Version = "" // prior identity route
+			case 2, 4:
+				snapshot.Version = "v0" // same as the MCP process
+			default:
+				return status, body
+			}
+			out, err := json.Marshal(snapshot)
+			if err != nil {
+				t.Error(err)
+			}
+			return status, out
+		})
+	a := connect(t, c, "reader")
+	for i, mismatch := range []bool{false, false, true, false} {
+		body := ok(t, a, "whoami", nil)
+		var who struct {
+			Versions map[string]string `json:"different_versions"`
+		}
+		if err := json.Unmarshal([]byte(body), &who); err != nil {
+			t.Fatal(err)
+		}
+		if mismatch {
+			if who.Versions["mcp"] != "v0" || who.Versions["daemon"] != "test" {
+				t.Fatalf("missing build labels: %s", body)
+			}
+		} else if strings.Contains(body, `"different_versions"`) {
+			t.Fatalf("unnecessary field on call %d: %s", i+1, body)
+		}
 	}
 }

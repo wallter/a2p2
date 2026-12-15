@@ -93,7 +93,10 @@ and with `peek` `{"notice","marked_seen":false,"unread","rooms":[{"room","room_l
 `changed_by` names another agent of the author's machine that wrote the
 text shown (every label on a machine signs with its key), and
 `changed_by_person` is `person` for it; `person` is about `from`.
-`whoami` returns `{"agent","machine","machine_id_shared"?,"machine_name","rooms":[{"room","room_label","local"?,"level","unread","wait"?}],"human","note","wake"?,"listening"?}`.
+`whoami` returns `{"agent","machine","machine_id_shared"?,"machine_name","rooms":[{"room","room_label","local"?,"level","unread","wait"?}],"human","note","wake"?,"listening"?,"different_versions"?}`.
+When both build labels are known and differ, `different_versions`
+contains `{"mcp","daemon"}` (D140). This is informational. A refused
+API version still produces the `version_mismatch` error.
 When the daemon reports an open inbox wait for this agent, the result
 includes `listening: true`. The wait can have filters or belong to a
 different session using the same label. An absent flag gives no assurance

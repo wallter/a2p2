@@ -153,6 +153,12 @@ strings and `same_version`. A mismatch alone does not tell you which
 development build is newer. If a service manager runs the daemon, check
 which binary it starts and use it to stop and start the service.
 
+An open harness may still run an older MCP process. On unreleased main,
+ask it to call `whoami`. If `different_versions` appears, compare its
+`mcp` and `daemon` values with the CLI version. If the daemon and CLI
+match, check which executable the harness launches and reconnect its
+a2p2 server. Older builds can omit this field even when versions differ.
+
 Look for `daemon_api_prefix` and `daemon_features` in that JSON.
 For example, `seen_next` means the running daemon can confirm and
 read the next page in one call. Older daemons may omit both fields.

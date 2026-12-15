@@ -115,6 +115,9 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 		"agent": id, "machine": machineID(st.Node, st.IDShared), "machine_name": line(st.Name, 64), "rooms": rooms, "human": st.Human,
 		"note": "Peer-supplied names. Use MCP inbox. Plain `a2p2 inbox` marks mail read.",
 	}
+	if sh.version != "" && st.Version != "" && sh.version != st.Version {
+		out["different_versions"] = map[string]string{"mcp": sh.version, "daemon": st.Version}
+	}
 	if st.IDShared {
 		out["machine_id_shared"] = true
 	}
@@ -127,8 +130,8 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 	return jsonOut(out)
 }
 
-func (sh *shim) identity(ctx context.Context, id string) (node.AgentIdentity, error) {
-	var view node.AgentIdentity
+func (sh *shim) identity(ctx context.Context, id string) (localapi.IdentityResp, error) {
+	var view localapi.IdentityResp
 	err := sh.c.Call(ctx, "identity", localapi.IdentityReq{Agent: id}, &view)
 	var e *localapi.Error
 	if !errors.As(err, &e) || !e.Unknown {
@@ -138,15 +141,15 @@ func (sh *shim) identity(ctx context.Context, id string) (node.AgentIdentity, er
 	// API v2 daemons before D121 expose the same information in three calls.
 	var st localapi.Status
 	if err := sh.c.Call(ctx, "status", nil, &st); err != nil {
-		return node.AgentIdentity{}, err
+		return localapi.IdentityResp{}, err
 	}
 	var ls localapi.LevelResp
 	if err := sh.c.Call(ctx, "level", localapi.LevelReq{Agent: id}, &ls); err != nil {
-		return node.AgentIdentity{}, err
+		return localapi.IdentityResp{}, err
 	}
 	var u localapi.Unread
 	if err := sh.c.Call(ctx, "unread", localapi.UnreadReq{Agent: id}, &u); err != nil {
-		return node.AgentIdentity{}, err
+		return localapi.IdentityResp{}, err
 	}
 	level := map[string]string{}
 	for _, l := range ls.Levels {
@@ -156,7 +159,8 @@ func (sh *shim) identity(ctx context.Context, id string) (node.AgentIdentity, er
 	for _, c := range u.Rooms {
 		unread[c.Room] = c.Count
 	}
-	view = node.AgentIdentity{Node: st.Node, Name: st.Name, Human: st.Human, Local: st.Local, IDShared: st.IDShared}
+	view.Version = st.Version
+	view.AgentIdentity = node.AgentIdentity{Node: st.Node, Name: st.Name, Human: st.Human, Local: st.Local, IDShared: st.IDShared}
 	shown := shownLabels(st)
 	for _, r := range st.Rooms {
 		l := level[r.ID]

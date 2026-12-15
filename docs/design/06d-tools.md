@@ -55,6 +55,11 @@ identify local messages without requesting machine status. An older
 v2 daemon that lacks the route still serves the three original calls.
 Other errors reach the caller.
 
+On each `whoami`, compare the running MCP version with the daemon
+version in that identity response, or in the fallback status (D140).
+Only include `different_versions` when both are known and differ.
+A daemon that serves identity without a version costs no extra probe.
+
 **Open waits (D124).** After counting mail, the daemon takes one snapshot
 of the label’s open waits under the activity board lock. Each marked wait
 counts against its resolved room ID or all rooms. For each room, look

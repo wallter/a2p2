@@ -153,6 +153,7 @@ archive.
 | D137 | Group repeated wakes while earlier mail remains unread | 2026-12-15 | current | [here](#d137)
 | D138 | Wait for a daemon that answers during startup | 2026-12-15 | current | [here](#d138)
 | D139 | Keep one broadcast report per watcher at 1,400 watchers | 2026-12-15 | current | [here](#d139)
+| D140 | Report MCP and daemon version differences in whoami | 2026-12-15 | current | [here](#d140)
 
 ## Entries in full
 
@@ -2696,3 +2697,17 @@ shared 65,536-ID limit to bound large backlogs. Track the total under
 the same lock as the maps so only eviction needs to scan for the oldest
 set. This increases the space available for small sets. It makes no
 delivery guarantee when a limit is reached.
+
+<a id="d140"></a>
+## D140. Report MCP and daemon version differences in whoami (2026-12-15)
+
+A harness can keep its original MCP process after the executable on
+disk and the daemon have both changed. We saw an old session give
+outdated advice about a running watcher. Comparing the CLI and daemon
+alone misses that case.
+
+Return the daemon version on the existing local identity read. When
+both versions are available and differ, include the MCP and daemon
+versions in `whoami`. Matching sessions pay no extra tool output or
+round trip. Version labels alone cannot establish build order or
+compatibility. Leave restarts to the operator.

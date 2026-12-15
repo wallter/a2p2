@@ -10,6 +10,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- **Spot an MCP process left running after an upgrade.** When the MCP
+  server and daemon report different versions, `whoami` shows both
+  under `different_versions`. See [upgrade checks](docs/INSTALL.md).
+
 - **Inspect record conflicts after an alert expires.** `a2p2 room list ROOM`
   shows the 20 most recent conflicting records this machine kept as evidence.
   Compare the refused ID with the ID held at the same position, if any.
