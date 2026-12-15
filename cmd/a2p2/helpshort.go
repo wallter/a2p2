@@ -141,7 +141,8 @@ This machine
                                   list rooms, agent IDs and network settings;
                                   --agent shows unread counts, levels and open waits for one local label
                                   --fingerprint prints only this machine's, to send to the other admin
-  a2p2 stop | daemon | version
+  a2p2 version [--daemon] [--json]  show the CLI version and optionally compare the running daemon
+  a2p2 stop | daemon
   a2p2 daemon --wait              for a service: if a daemon runs already, take over when it ends
   a2p2 mcp --harness NAME [--name LABEL]     stdio MCP server (launched by harnesses)
   a2p2 mcp --harness NAME --name LABEL --lead AGENT

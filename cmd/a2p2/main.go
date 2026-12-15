@@ -211,14 +211,7 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		fmt.Print(helpFor(args))
 		return nil
 	case "version", "--version":
-		if err := c.fs.Parse(args); err != nil {
-			return errUsage
-		}
-		if c.fs.NArg() > 0 {
-			return usagef("a2p2 version: takes no arguments")
-		}
-		fmt.Println("a2p2", version)
-		return nil
+		return versionCmd(c, args, os.Stdout)
 
 	case "daemon":
 		wait := c.fs.Bool("wait", false, "if a daemon runs already, wait for it to end and take over (for a service)")

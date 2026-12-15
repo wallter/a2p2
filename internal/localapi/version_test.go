@@ -94,3 +94,37 @@ func TestADaemonOfAPI2RefusesAProgramOfAnotherVersionButStillStops(t *testing.T)
 	}
 	stopped("the client's stop")
 }
+
+// Exercise the probe without any versioned status or room routes.
+type versionReply struct {
+	code int
+	body string
+}
+
+func (v versionReply) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.Method != http.MethodGet || r.URL.Path != "/version" {
+		return nil, errors.New("unexpected version probe")
+	}
+	return &http.Response{StatusCode: v.code, Status: http.StatusText(v.code), Body: io.NopCloser(strings.NewReader(v.body))}, nil
+}
+
+func TestDaemonVersionRequiresOneUsableReply(t *testing.T) {
+	for _, tc := range []struct {
+		code       int
+		body, want string
+	}{
+		{200, `{"version":"v1.2.3","extra":true}`, "v1.2.3"},
+		{404, `{"version":"v1.2.3"}`, ""},
+		{200, `{"version":" "}`, ""},
+		{200, `{}`, ""},
+		{200, `{"version":`, ""},
+		{200, `{"version":"dev"} {}`, ""},
+		{200, `{"version":"dev"}` + strings.Repeat(" ", 1<<20), ""},
+	} {
+		c := Client{hc: &http.Client{Transport: versionReply{tc.code, tc.body}}}
+		got, err := c.DaemonVersion(t.Context())
+		if got != tc.want || (err != nil) != (tc.want == "") {
+			t.Fatalf("status %d (%d bytes): got %q, %v", tc.code, len(tc.body), got, err)
+		}
+	}
+}

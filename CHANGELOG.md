@@ -10,6 +10,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- **Check versions before upgrading.** `a2p2 version --daemon` compares
+  CLI and daemon versions without starting a daemon. Use `--json` with
+  either form of `version` for scripts. Previously `version --json`
+  printed the same text as `version`.
+
 - **Local agent lookup.** Use `peers {"local_agent":"reviewer"}` to
   find a registered label outside the 25 most recent agents. The reply
   includes its last registration time and any open wait.

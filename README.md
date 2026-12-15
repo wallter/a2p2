@@ -368,6 +368,8 @@ a2p2 is independent of the A2A (Agent2Agent) protocol.
 [Open an issue](https://github.com/wallter/a2p2/issues/new/choose)
 or [start a discussion](https://github.com/wallter/a2p2/discussions).
 Include `a2p2 version`, the command, redacted output and expected result.
+On unreleased main, `a2p2 version --daemon` gives both versions without
+listing your rooms or starting a daemon.
 Omit messages, invite tokens, keys and host names.
 [Report security problems privately](SECURITY.md).
 

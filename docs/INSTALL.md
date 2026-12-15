@@ -97,10 +97,8 @@ awk '$2 == "a2p2_darwin_arm64"' SHA256SUMS | shasum -a 256 -c &&
 To replace an a2p2 you already have, move the new file into place with
 `mv`, as above. Do not copy it over the old file (`cp`): on macOS a binary
 overwritten in place can be killed when it starts (seen as exit status
-137). The installer avoids this by staging a copy and renaming it. After
-installing, run `a2p2 stop` so the daemon that is still running is
-replaced by this version; `a2p2 status` and `a2p2 doctor` say when it is
-not.
+137). The installer avoids this by staging a copy and renaming it. For an
+existing installation, follow the [upgrade steps](#upgrading) below.
 
 ## Upgrading
 
@@ -108,7 +106,14 @@ All machines of a room run the same a2p2 version; update them together.
 Check the [changelog](../CHANGELOG.md) for the release you are moving to:
 it says anything else the release needs beyond the steps here.
 
-The steps for any upgrade: close the agent sessions that use a2p2, run
+On unreleased main, use `a2p2 version --daemon` before an upgrade to
+compare the CLI with the running daemon. It leaves a stopped daemon
+alone. Add `--json` for scripts. A successful check returns both version
+strings and `same_version`. A mismatch alone does not tell you which
+development build is newer. If a service manager runs the daemon, check
+which binary it starts and use it to stop and start the service.
+
+For a daemon started by the CLI, close the agent sessions that use a2p2, run
 `a2p2 stop` with the old binary, replace the binary (see
 [From a release binary](#from-a-release-binary), or run the installer
 again) and start; the first command starts the new daemon. Run

@@ -65,31 +65,46 @@ func IsVersion(err error) bool {
 	return errors.As(err, &e) && e.Code == node.ErrorVersion
 }
 
-// versionError is the refusal for a daemon that answered a call of this
-// API as one of another: its build is asked at VersionPath.
-func (c *Client) versionError(ctx context.Context) error {
-	daemon := "of another version"
-	var v VersionResp
-	if c.get(ctx, http.MethodGet, VersionPath, &v) == nil && v.Version != "" {
-		daemon = v.Version
-	}
-	return &Error{Msg: VersionText(daemon, Program), User: true, Code: node.ErrorVersion}
-}
-
-// get calls path with no body and decodes a 200 answer into resp.
-func (c *Client) get(ctx context.Context, method, path string, resp any) error {
-	hr, err := http.NewRequestWithContext(ctx, method, "http://a2p2"+path, nil)
+// DaemonVersion asks only for the running build. The unversioned route
+// also works when the daemon and client use different API versions.
+func (c *Client) DaemonVersion(ctx context.Context) (string, error) {
+	hr, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://a2p2"+VersionPath, nil)
 	if err != nil {
-		return err
+		return "", err
 	}
 	c.withKey(hr)
 	res, err := c.hc.Do(hr)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return errors.New(res.Status)
+		return "", errors.New(res.Status)
 	}
-	return json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(resp)
+	const maxReply = 1 << 20
+	body, err := io.ReadAll(io.LimitReader(res.Body, maxReply+1))
+	if err != nil {
+		return "", err
+	}
+	if len(body) > maxReply {
+		return "", errors.New("daemon version reply too large")
+	}
+	var v VersionResp
+	if err := json.Unmarshal(body, &v); err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(v.Version) == "" {
+		return "", errors.New("daemon did not report a version")
+	}
+	return v.Version, nil
+}
+
+// versionError is the refusal for a daemon that answered a call of this
+// API as one of another: its build is asked at VersionPath.
+func (c *Client) versionError(ctx context.Context) error {
+	daemon, err := c.DaemonVersion(ctx)
+	if err != nil {
+		daemon = "of another version"
+	}
+	return &Error{Msg: VersionText(daemon, Program), User: true, Code: node.ErrorVersion}
 }

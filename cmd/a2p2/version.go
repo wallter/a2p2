@@ -1,10 +1,18 @@
 package main
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
 	"runtime/debug"
 	"strconv"
 	"strings"
+	"syscall"
+	"time"
 
+	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -26,6 +34,54 @@ func resolveVersion(ldflags string, read func() (*debug.BuildInfo, bool)) string
 		return bi.Main.Version
 	}
 	return ldflags
+}
+
+// versionCmd never starts the daemon. This matters during an upgrade,
+// when the binary being inspected may be about to replace the old one.
+func versionCmd(c *cmd, args []string, w io.Writer) error {
+	running := c.fs.Bool("daemon", false, "compare with the running daemon without starting it")
+	if err := c.fs.Parse(args); err != nil {
+		return errUsage
+	}
+	if c.fs.NArg() != 0 {
+		return usagef("a2p2 version: takes no arguments")
+	}
+	if !*running {
+		if *c.json {
+			return writeJSON(w, localapi.VersionResp{Version: version})
+		}
+		_, err := fmt.Fprintln(w, "a2p2", node.EscapeDisplay(version))
+		return err
+	}
+	v, err := runningVersion(c.ctx, c.home)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED) {
+			return errors.New("no daemon listening in this a2p2 home. The version check did not start one")
+		}
+		return fmt.Errorf("cannot read running daemon version: %w", err)
+	}
+	if *c.json {
+		return writeJSON(w, struct {
+			Version string `json:"version"`
+			Daemon  string `json:"daemon_version"`
+			Same    bool   `json:"same_version"`
+		}{version, v, version == v})
+	}
+	match := "different versions"
+	if version == v {
+		match = "same version"
+	}
+	_, err = fmt.Fprintf(w, "a2p2   %s\ndaemon %s (%s)\n", node.EscapeDisplay(version), node.EscapeDisplay(v), match)
+	return err
+}
+
+func runningVersion(ctx context.Context, home string) (string, error) {
+	if err := daemon.CheckHome(home); err != nil {
+		return "", err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	return daemon.Client(home).DaemonVersion(ctx)
 }
 
 // daemonVersionNote compares the running daemon's version with this
@@ -54,9 +110,9 @@ func daemonVersionNote(daemon, binary string) (cmp int, line string) {
 	case -1:
 		return cmp, head + ": the daemon is older. Run a2p2 stop to start this one."
 	case 1:
-		return cmp, head + ": the daemon is newer. Install the newer a2p2, or run a2p2 stop to start this one."
+		return cmp, head + ": the daemon is newer. Update the CLI to match the daemon."
 	}
-	return cmp, head + ": they differ. Run a2p2 stop to start this one."
+	return cmp, head + ": they differ. Check which build you want to run before restarting."
 }
 
 // versionCore reads the three numbers of vMAJOR.MINOR.PATCH, ignoring any

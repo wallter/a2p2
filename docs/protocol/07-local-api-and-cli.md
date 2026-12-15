@@ -220,6 +220,12 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
   addressee is a machine's id, in full or its first 8 or more characters;
   anything else is refused, listing the room's machines by name and id. A
   machine chooses its own name, so a name never routes a message (D109).
+- `version [--daemon] [--json]` prints the CLI version. With `--daemon`
+  it also compares the running version using `GET /version` with a
+  two-second timeout. Neither form starts a daemon. JSON has `version`,
+  plus `daemon_version` and `same_version` (exact string equality) when
+  requested. A difference exits 0. An unavailable daemon or missing
+  version with `--daemon` exits 1 with no stdout.
 - `status --agent LABEL [--json]` makes one `identity` call by label.
   It reports the resolved agent ID, room levels, unread counts and open
   waits. JSON returns the identity response. An unknown label returns

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"runtime"
@@ -25,9 +26,12 @@ func TestDaemonVersionNoteSaysOlderNewerOrDifferent(t *testing.T) {
 		{"v0.2.3", "v0.3.0", -1, "the daemon is older. Run a2p2 stop"},
 		{"v0.3.1", "v0.3.0", 1, "the daemon is newer"},
 		{"v0.10.0", "v0.9.0", 1, "the daemon is newer"},
-		{"dev", "v0.3.0", 0, "they differ. Run a2p2 stop"},
+		{"dev", "v0.3.0", 0, "they differ. Check which build"},
 	} {
 		cmp, line := daemonVersionNote(c.daemon, c.binary)
+		if cmp >= 0 && strings.Contains(line, "a2p2 stop") {
+			t.Errorf("suggested switching to a potentially older build: %s", line)
+		}
 		if cmp != c.cmp || (c.has == "") != (line == "") || !strings.Contains(line, c.has) {
 			t.Errorf("%q vs %q: %d %q", c.daemon, c.binary, cmp, line)
 		}
@@ -109,5 +113,92 @@ func TestSendSaysAMessageToAnUnregisteredLabelIsHeldForIt(t *testing.T) {
 	}
 	if notRegisteredLine(nil) != "" {
 		t.Fatal("none must print nothing")
+	}
+}
+
+func versionOutput(t *testing.T, home string, args ...string) (string, error) {
+	t.Helper()
+	c := newCmd(t.Context(), "version")
+	c.home = home
+	var out bytes.Buffer
+	err := versionCmd(c, args, &out)
+	if *c.json && err == nil {
+		var compact bytes.Buffer
+		if err := json.Compact(&compact, out.Bytes()); err != nil {
+			t.Fatal(err)
+		}
+		return compact.String(), nil
+	}
+	return out.String(), err
+}
+
+func TestVersionNeverStartsADaemon(t *testing.T) {
+	old := version
+	version = "v1.2.3"
+	t.Cleanup(func() { version = old })
+	connectDaemon = func(context.Context, string) (*localapi.Client, error) {
+		t.Fatal("version must never use the auto-start path")
+		return nil, nil
+	}
+	t.Cleanup(func() { connectDaemon = daemon.Connect })
+	base := "/tmp"
+	if runtime.GOOS == "windows" {
+		base = os.TempDir()
+	}
+	dir, err := os.MkdirTemp(base, "a2p2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	home := dir + "/missing"
+	for _, tc := range []struct {
+		args []string
+		want string
+		code int
+	}{
+		{nil, "a2p2 v1.2.3\n", 0},
+		{[]string{"--json"}, `{"version":"v1.2.3"}`, 0},
+		{[]string{"--daemon", "--json"}, "", 1},
+		{[]string{"--daemon", "extra"}, "", 2},
+	} {
+		out, err := versionOutput(t, home, tc.args...)
+		if code := exitCode(err); code != tc.code || out != tc.want {
+			t.Errorf("%v: exit %d, %q, %v", tc.args, code, out, err)
+		}
+	}
+	if _, err := os.Stat(home); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("unexpected daemon home: %v", err)
+	}
+	if err := daemon.PrepareHome(home); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := versionOutput(t, home, "--daemon"); out != "" || exitCode(err) != 1 || !strings.Contains(err.Error(), "no daemon listening") {
+		t.Fatalf("empty home: %q %v", out, err)
+	}
+	if files, err := os.ReadDir(home); err != nil || len(files) != 0 {
+		t.Fatalf("home changed: %v %v", files, err)
+	}
+}
+
+func TestVersionComparesRunningDaemon(t *testing.T) {
+	d := wholeDaemon(t)
+	old := version
+	t.Cleanup(func() { version = old })
+	for _, tc := range []struct{ cli, match, json string }{
+		{"test", "same version", `{"version":"test","daemon_version":"test","same_version":true}`},
+		{"dev", "different versions", `{"version":"dev","daemon_version":"test","same_version":false}`},
+	} {
+		version = tc.cli
+		for _, asJSON := range []bool{false, true} {
+			args := []string{"--daemon"}
+			want := "a2p2   " + tc.cli + "\ndaemon test (" + tc.match + ")\n"
+			if asJSON {
+				args = append(args, "--json")
+				want = tc.json
+			}
+			if out, err := versionOutput(t, d.home, args...); err != nil || out != want {
+				t.Errorf("%v: got %q, %v; want %q", args, out, err, want)
+			}
+		}
 	}
 }

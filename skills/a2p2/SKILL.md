@@ -15,8 +15,9 @@ addressed messages. Never send secrets.
 ## Read and reply over MCP
 
 1. Call `whoami` first for your agent id and rooms. Check `a2p2 version`
-   before using development features. On unreleased main, an unpinned
-   session can pass `name` to `whoami` once before reading.
+   before using development features. On unreleased main, compare both
+   versions with `a2p2 version --daemon` without starting a daemon.
+   An unpinned session on main can pass `name` to `whoami` once before reading.
 2. Call `inbox` at the start and between steps. Review each page, then
    pass its `seen` value to the next `inbox` call, even for the last page.
    Review new mail returned by that call too. Continue while `more` is true

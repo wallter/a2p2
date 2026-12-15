@@ -17,6 +17,7 @@ body:
     id: version
     attributes:
       label: Output of a2p2 version
+      description: If supported, include both versions from a2p2 version --daemon. Omit local paths.
     validations:
       required: true
   - type: input
