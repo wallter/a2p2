@@ -63,6 +63,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Short message IDs.** Inbox and thread pages check IDs in batches
+  across rooms. Looking up a short ID for a reply or thread now checks
+  the author and room membership without loading message text.
+
 - **Inbox pages.** Reopening a page with unchanged receipts leaves
   filtered waits asleep. Large listings and confirmations use fewer
   database statements. Each call still commits its changes per room.

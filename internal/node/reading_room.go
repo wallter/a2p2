@@ -163,6 +163,22 @@ func requireRegistered(rd *store.Reader, agent string) error {
 	return err
 }
 
+// A prefix lookup needs the same author visibility as a full room
+// view, but it never walks streams.
+func (v *roomView) loadMembers() error {
+	ms, err := v.rd.RoomMembers(v.room)
+	if err != nil {
+		return err
+	}
+	if len(ms) > 0 {
+		v.members = map[string]store.RoomMember{}
+		for _, m := range ms {
+			v.members[m.Node] = m
+		}
+	}
+	return nil
+}
+
 // load reads the room's streams, ordered as the model's streams(): by
 // author, then by when each began, so that streams the history does not
 // order come out oldest first. Streams only known of (nothing held) come
@@ -173,15 +189,8 @@ func (v *roomView) load() error {
 		return err
 	}
 	v.gen = gen
-	ms, err := v.rd.RoomMembers(v.room)
-	if err != nil {
+	if err := v.loadMembers(); err != nil {
 		return err
-	}
-	if len(ms) > 0 {
-		v.members = map[string]store.RoomMember{}
-		for _, m := range ms {
-			v.members[m.Node] = m
-		}
 	}
 	ss, err := v.rd.Streams(v.room)
 	if err != nil {

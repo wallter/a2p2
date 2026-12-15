@@ -349,3 +349,45 @@ func TestRecordRoomsOnlyReturnsHeldLogRooms(t *testing.T) {
 	}
 	check("")
 }
+
+func TestMessagePrefixesSeekByRoomAndIDRange(t *testing.T) {
+	s, _ := openTest(t)
+	for _, q := range []string{messageIDsSQL, conflictingIDsSQL(1), conflictingIDsSQL(256)} {
+		plan := strings.Join(queryPlan(t, s, q), "; ")
+		t.Log(plan)
+		if !strings.Contains(plan, "(room=? AND id>? AND id<?)") {
+			t.Errorf("missing prefix range: %s", plan)
+		}
+	}
+}
+
+func TestMessagePrefixLimitAppliesPerHeldRoom(t *testing.T) {
+	s, _ := openTest(t)
+	ctx := t.Context()
+	room := "r_11223344556677889900aabbccddeeff"
+	if _, err := s.db.Exec("UPDATE rooms SET create_id = 'held' WHERE id = ?", testRoom); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddRoom(ctx, room, "other", "held", t0); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []string{testRoom, room} {
+		wantOutcome(t, put(t, s, mk(t, testKey("first"), core.RecordFields{Room: r}), t0), OutcomeStored)
+	}
+	check := func(crowded bool) {
+		t.Helper()
+		if err := s.View(ctx, func(rd *Reader) error {
+			// An empty range prefix includes every message in this fixture.
+			matches, hit, err := rd.MessageIDs(ctx, "", 2)
+			if err != nil || hit != crowded || !hit && len(matches) != 2 {
+				t.Fatalf("matches %v crowded %v: %v", matches, hit, err)
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(false)
+	wantOutcome(t, put(t, s, mk(t, testKey("second"), core.RecordFields{Room: room}), t0), OutcomeStored)
+	check(true)
+}

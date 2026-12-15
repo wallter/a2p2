@@ -98,7 +98,9 @@ the local API and the tools) also takes a prefix of 12 to 63 hex
 characters, in either case. The daemon resolves it in one place
 (`Surface.resolveID`), before the exact lookup: among the messages (kind
 `message`) of the rooms held now, whose author is not hidden, through a
-range on the records' primary key. No match is left to the exact lookup,
+range on the records' primary key. The lookup reads candidate IDs,
+authors and room membership in one snapshot. It needs no message bodies
+or stream heads. No match is left to the exact lookup,
 which says the message is not held; more than one is refused ("names more
 than one message here: give more of its characters"), naming none of
 them, and so is a prefix that 16 messages of one room start with, so
@@ -109,8 +111,11 @@ that starts with its short id is that message itself: two held messages
 whose short ids are the same (about one chance in 2^48 a pair, but a
 member can hash headers to make one), or a parent not held whose short id
 a held message has, mark the entry `ids_full`, and the CLI and the tools
-then show its ids in full, so a shown id never leads elsewhere. The
-inbox checks this only for the entries within its limit, before it
+then show its ids in full, so a shown id never leads elsewhere.
+The display check groups up to 256 distinct IDs per query. It looks
+for a different held message with the same prefix, including messages
+by hidden authors. A missing parent with no other match stays short.
+The inbox checks this only for the entries within its limit, before it
 measures the page; thread, history, skipped and peek's first lines check
 what they list. An inbox page with `max_bytes` is measured with short
 ids, as the MCP server shows it. `ack`, `replaced` and `withdrew` echo

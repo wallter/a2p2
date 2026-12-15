@@ -76,25 +76,29 @@ func (s *Surface) resolveID(ctx context.Context, id string) (string, error) {
 	if len(low) < shortLen {
 		return "", userErr("message id %s is too short: give at least %d of its hex characters, as inbox shows them", id, shortLen)
 	}
-	rooms, err := s.m.st.LogRooms(ctx)
-	if err != nil {
-		return "", err
-	}
-	byRoom := map[string][]string{}
-	var order []string
-	crowded := false
-	err = s.m.st.View(ctx, func(rd *store.Reader) error {
-		for _, r := range rooms {
-			ids, err := rd.MessageIDs(r.ID, low, prefixScan)
-			if err != nil {
+	var found string
+	var ambiguous bool
+	err := s.m.st.View(ctx, func(rd *store.Reader) error {
+		byRoom, crowded, err := rd.MessageIDs(ctx, low, prefixScan)
+		if err != nil || crowded {
+			ambiguous = crowded
+			return err
+		}
+		// Check membership in the same snapshot as the prefix range.
+		for room, matches := range byRoom {
+			v := roomView{rd: rd, room: room, self: s.m.ID}
+			if err := v.loadMembers(); err != nil {
 				return err
 			}
-			// So many alike that hidden ones might keep a second visible
-			// one out of view: refused as naming more than one.
-			crowded = crowded || len(ids) == prefixScan
-			if len(ids) > 0 {
-				byRoom[r.ID] = ids
-				order = append(order, r.ID)
+			for _, candidate := range matches {
+				if v.hidden(candidate.Author) {
+					continue
+				}
+				if found != "" {
+					ambiguous = true
+					return nil
+				}
+				found = candidate.ID
 			}
 		}
 		return nil
@@ -102,32 +106,13 @@ func (s *Surface) resolveID(ctx context.Context, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var found []string
-	for _, room := range order {
-		// Only what a reader here may be shown counts: not the records
-		// of an author no longer admitted (roomView.hidden).
-		err := s.m.view(ctx, room, func(v *roomView) error {
-			for _, c := range byRoom[room] {
-				if r, err := v.get(c); err != nil {
-					return err
-				} else if r != nil {
-					found = append(found, c)
-				}
-			}
-			return nil
-		})
-		if err != nil {
-			return "", err
-		}
+	if ambiguous {
+		return "", userErr("message id %s names more than one message here: give more of its characters", id)
 	}
-	switch {
-	case crowded:
-	case len(found) == 0:
+	if found == "" {
 		return keep + id, nil
-	case len(found) == 1:
-		return keep + found[0], nil
 	}
-	return "", userErr("message id %s names more than one message here: give more of its characters", id)
+	return keep + found, nil
 }
 
 // prefixScan is how many messages of one room a prefix is compared with:
@@ -155,56 +140,27 @@ func (s *Surface) resolveIDs(ctx context.Context, ids ...*string) error {
 // shows that entry's ids in full, which resolve where a short one would
 // be refused as naming more than one message.
 func (s *Surface) markShortShared(ctx context.Context, es []Entry) error {
-	if len(es) == 0 {
-		return nil
+	prefixes := make(map[string]string)
+	for i := range es {
+		e := &es[i]
+		for _, id := range [...]string{e.ID, e.Parent, e.Thread} {
+			if id == "" || prefixes[id] != "" {
+				continue
+			}
+			if prefix := ShortID(id); prefix != id {
+				prefixes[id] = prefix
+			}
+		}
 	}
-	rooms, err := s.m.st.LogRooms(ctx)
+	shared, err := s.m.st.ConflictingMessageIDs(ctx, prefixes)
 	if err != nil {
 		return err
 	}
-	shared := map[string]bool{}
-	return s.m.st.View(ctx, func(rd *store.Reader) error {
-		// A short id is shown only when the one message held here that
-		// starts with it is id itself: not when another starts with it
-		// too, nor when id is not held and another is (an unheld parent),
-		// since the short id would then lead to that other message.
-		check := func(id string) (bool, error) {
-			p := ShortID(id)
-			if p == id {
-				return false, nil
-			}
-			if v, ok := shared[id]; ok {
-				return v, nil
-			}
-			var all []string
-			for _, r := range rooms {
-				ids, err := rd.MessageIDs(r.ID, p, 2)
-				if err != nil {
-					return false, err
-				}
-				if all = append(all, ids...); len(all) > 1 {
-					break
-				}
-			}
-			x := len(all) > 1 || len(all) == 1 && all[0] != id
-			shared[id] = x
-			return x, nil
+	for i := range es {
+		e := &es[i]
+		if shared[e.ID] || shared[e.Parent] || shared[e.Thread] {
+			e.IDsFull = true
 		}
-		for i := range es {
-			for _, id := range []string{es[i].ID, es[i].Parent, es[i].Thread} {
-				if id == "" {
-					continue
-				}
-				x, err := check(id)
-				if err != nil {
-					return err
-				}
-				if x {
-					es[i].IDsFull = true
-					break
-				}
-			}
-		}
-		return nil
-	})
+	}
+	return nil
 }

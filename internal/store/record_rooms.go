@@ -48,8 +48,9 @@ func (s *Store) RecordRooms(ctx context.Context, ids []string) (map[string]strin
 
 // Keep rooms on the outside of the join so SQLite can seek both
 // columns of the (room, id) index without reading any signed bodies.
+const heldRecords = `FROM rooms h CROSS JOIN records r
+		WHERE h.create_id <> '' AND h.left_at = 0 AND r.room = h.id`
+
 func recordRoomsSQL(n int) string {
-	return `SELECT r.id, r.room FROM rooms h CROSS JOIN records r
-		WHERE h.create_id <> '' AND h.left_at = 0 AND r.room = h.id
-		AND r.id IN (?` + strings.Repeat(",?", n-1) + ")"
+	return "SELECT r.id, r.room " + heldRecords + " AND r.id IN (?" + strings.Repeat(",?", n-1) + ")"
 }
