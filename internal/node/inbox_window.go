@@ -16,8 +16,9 @@ type inboxWindow struct {
 
 	// A marked wait returns only the newest fresh message. Keep the
 	// immutable prior set for both preview selection and the commit.
-	prior   *reportedSet
-	counted []waitItem
+	prior        *reportedSet
+	counted      []waitItem
+	hasCandidate bool
 }
 
 // A console window keeps all questions and replies separate from the
@@ -64,6 +65,11 @@ func (w *inboxWindow) add(es []Entry, e Entry) []Entry {
 		return es
 	}
 	if w.filter.mark {
+		// Re-arming usually sees the same backlog, plus one arrival.
+		// Wait for a match before allocating. The prior set is capped.
+		if w.counted == nil && w.prior != nil {
+			w.counted = make([]waitItem, 0, len(w.prior.order)+1)
+		}
 		item := waitItem{e.Key, e.Version, e.position()}
 		w.counted = append(w.counted, item)
 		if w.prior != nil {
@@ -71,6 +77,7 @@ func (w *inboxWindow) add(es []Entry, e Entry) []Entry {
 				return es
 			}
 		}
+		w.hasCandidate = true
 		return keepNewest(es, e)
 	}
 	// Once any room or merged page has limit entries, a later item
@@ -112,6 +119,14 @@ func (w *inboxWindow) merge(all, room []Entry) []Entry {
 }
 
 func (w *inboxWindow) report() waitReport {
+	// add already checked each version against this immutable mark.
+	// With no candidate there is nothing to order or commit. Keep the
+	// prior pointer so a concurrent eviction still invalidates the wait.
+	if !w.hasCandidate {
+		return waitReport{prior: w.prior}
+	}
+	// A candidate can still be a repeat when the prior set overflowed.
+	// Compare that fingerprint in inbox order, independent of scan order.
 	sort.SliceStable(w.counted, func(i, j int) bool {
 		return w.counted[i].position.before(w.counted[j].position)
 	})

@@ -208,7 +208,8 @@ messages" is the one statement of the rule.
 
 The daemon filters message headers while walking each room. It keeps
 the key, version and inbox position of each match for counting and
-ordering. Only the newest fresh candidate in each room needs parent
+ordering. If every matching version is already in the mark, the scan
+skips sorting and keeps the mark for the stability check. Only the newest fresh candidate in each room needs parent
 and file details. The newest of those candidates supplies the preview.
 Machine ID disambiguation still considers every author and addressee.
 If a simultaneous commit or eviction changes the mark during the scan,

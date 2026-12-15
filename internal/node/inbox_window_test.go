@@ -220,3 +220,77 @@ func TestConsoleWindowCountsOffRoomMachineKeys(t *testing.T) {
 		t.Fatal("off-room recipient did not disambiguate the selected author")
 	}
 }
+
+// Include the room walk's selection and ordering work, without store I/O.
+func BenchmarkMarkedWindow(b *testing.B) {
+	for _, n := range []int{512, MaxReportedKeys + 1} {
+		es := make([]Entry, n)
+		for i := range es {
+			key := fmt.Sprint(i)
+			es[i] = Entry{Kind: EntryMessage, Key: key, Seq: int64(i)}
+		}
+		w := newInboxWindow(inboxFilter{mark: true}, 1)
+		var preview []Entry
+		for _, e := range es {
+			preview = w.add(preview, e)
+		}
+		prior := w.report().nextSet(w.counted, true)
+		for _, order := range []string{"ordered", "reverse"} {
+			b.Run(fmt.Sprintf("%d/%s", n, order), func(b *testing.B) {
+				b.ReportAllocs()
+				for b.Loop() {
+					w := newInboxWindow(inboxFilter{mark: true}, 1)
+					w.prior = prior
+					var preview []Entry
+					for _, e := range es {
+						preview = w.add(preview, e)
+					}
+					if r := w.report(); r.count != 0 {
+						b.Fatal(r.count)
+					}
+				}
+			})
+			slices.Reverse(es)
+		}
+	}
+}
+
+func TestQuietMarkedWindowKeepsPriorWithoutSorting(t *testing.T) {
+	a := Entry{Kind: EntryMessage, Key: "a", Seq: 1}
+	b := Entry{Kind: EntryMessage, Key: "b", Seq: 2}
+	items := []waitItem{{Key: a.Key}, {Key: b.Key}}
+	prior := waitReport{count: 2, newest: 1}.nextSet(items, true)
+	w := newInboxWindow(inboxFilter{mark: true}, 1)
+	w.prior = prior
+	preview := w.add(nil, b)
+	preview = w.add(preview, a)
+	r := w.report()
+	if len(preview) != 0 || r.count != 0 || r.prior != prior {
+		t.Fatalf("quiet scan lost its mark or reported known mail: %+v", r)
+	}
+	if len(w.counted) != 2 || w.counted[0].Key != b.Key {
+		t.Fatal("quiet scan should leave matches in walk order")
+	}
+}
+
+func TestOverflowMarkRecognizesReorderedBacklog(t *testing.T) {
+	old := MaxReportedKeys
+	MaxReportedKeys = 1
+	t.Cleanup(func() { MaxReportedKeys = old })
+
+	a := Entry{Kind: EntryMessage, Key: "a", Seq: 1}
+	b := Entry{Kind: EntryMessage, Key: "b", Seq: 2}
+	first := newInboxWindow(inboxFilter{mark: true}, 1)
+	first.add(first.add(nil, a), b)
+	prior := first.report().nextSet(first.counted, true)
+
+	w := newInboxWindow(inboxFilter{mark: true}, 1)
+	w.prior = prior
+	preview := w.add(w.add(nil, b), a)
+	if len(preview) != 1 || preview[0].Key != a.Key {
+		t.Fatal("expected the evicted ID to be a candidate")
+	}
+	if r := w.report(); r.count != 0 || r.fp == "" || r.fp != prior.fp {
+		t.Fatalf("reordered backlog did not match the prior fingerprint: %+v", r)
+	}
+}

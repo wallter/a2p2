@@ -82,6 +82,7 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - **Watcher scans.** `a2p2 wait` now builds parent previews and file
   details for at most one candidate per room. Large unread threads
   take less memory to check, including when a filter matches nothing.
+  Watchers skip sorting when the mark already covers every match.
 
 - **Local reads.** Inbox and reading level scans use less memory on
   long backlogs. They leave signature bytes in SQLite when reading
