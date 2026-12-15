@@ -202,9 +202,15 @@ func TestAllowanceJoinTakesItsPlaceWhenItCompletes(t *testing.T) {
 		return nil
 	}
 	for i, end := range []string{JoinRefused, JoinExpired, JoinSigned} {
+		if got, err := s.Joins(ctx, JoinAccepted); err != nil || len(got) != 0 {
+			t.Fatalf("before allowed join: %v %v", got, err)
+		}
 		j := Join{Invite: fmt.Sprint("i", i), Room: logRoom, Admin: "admin", Created: t0}
 		if _, added, err := s.AddAllowedJoin(ctx, j, under("j", joining)); err != nil || !added {
 			t.Fatalf("%s: %v", end, err)
+		}
+		if got, err := s.Joins(ctx, JoinAccepted); err != nil || len(got) != 1 || got[0].Invite != j.Invite {
+			t.Fatalf("after allowed join: %v %v", got, err)
 		}
 		if _, _, err := s.AddAllowedJoin(ctx, Join{Invite: "other", Room: logRoom, Created: t0}, under("j", joining)); !errors.Is(err, errRule) {
 			t.Fatalf("a second join while one is in progress: %v", err)

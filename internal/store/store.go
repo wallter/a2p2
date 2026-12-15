@@ -48,8 +48,9 @@ type Store struct {
 	// changes counts write transactions, raised inside each one just
 	// before its commit. With one connection, a read that starts after
 	// changes was read sees every write counted by then (see Changes).
-	changes      atomic.Int64
-	inboxChanges atomic.Int64
+	changes        atomic.Int64
+	inboxChanges   atomic.Int64
+	noPendingJoins atomic.Int64 // Changes + 1 at the last empty accepted-join scan
 	// Only a write confined to one mailbox may skip the shared version.
 	// A fixed table bounds memory across short-lived registrations.
 	inboxShared atomic.Int64
@@ -278,7 +279,10 @@ func isA2P2Database(path string) (int, bool) {
 	return v, true
 }
 
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error {
+	s.noPendingJoins.Store(-1) // disable the shortcut even if an earlier scan is finishing
+	return s.db.Close()
+}
 
 // Scrub moves everything in the write-ahead log into the database file and
 // truncates the log, so that text dropped since the last scrub (withdrawn,

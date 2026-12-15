@@ -52,9 +52,8 @@ func (b *AddrBook) Worked(node, addr string) {
 	a := e.addrs[i]
 	a.Good, a.Fails, a.Failed = true, 0, time.Time{}
 	e.addrs = slices.Insert(slices.Delete(e.addrs, i, i+1), 0, a)
-	rows := e.rows(node)
 	b.mu.Unlock()
-	b.save(node, rows)
+	b.save(node)
 }
 
 // Failed records a failed attempt at addr (unreachable, a handshake
@@ -84,9 +83,8 @@ func (b *AddrBook) Failed(node, addr string, at time.Time) {
 	}
 	order(e.addrs)
 	e.trim()
-	rows := e.rows(node)
 	b.mu.Unlock()
-	b.save(node, rows)
+	b.save(node)
 }
 
 // trim forgets which addresses were given once they are no longer kept.

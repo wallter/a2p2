@@ -310,10 +310,7 @@ func (s *Surface) AllowedJoin(ctx context.Context, by, token string, wait time.D
 			return JoinOutcome{}, s.r.refused(ctx, u.ID, err, false)
 		}
 	}
-	o, err := s.j.joinAccept(ctx, token, p.ID, min(wait, MaxWait), &u)
-	if serr := s.SeedBook(ctx); err == nil {
-		err = serr
-	}
+	o, err := s.j.joinAccept(ctx, token, p.ID, min(wait, MaxWait), &u, s.book)
 	if err != nil {
 		return o, s.r.refused(ctx, u.ID, err, false)
 	}

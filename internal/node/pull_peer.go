@@ -118,8 +118,11 @@ func (x *Exchange) keepBook() {
 			members[n] = true
 		}
 	}
+	// A join may install its admin's address as soon as membership
+	// changes. Never drop it using an older snapshot of the rooms.
+	gone := x.book.removeNonmembers(func(n string) bool { return members[n] })
 	r.mu.Unlock()
-	x.book.Keep(func(n string) bool { return members[n] })
+	x.book.saveRemoved(gone)
 }
 
 // evidenceFor is the server's evidence filter for peer: evidence the peer

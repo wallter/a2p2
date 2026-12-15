@@ -25,6 +25,20 @@ expired invite or not, until the joiner is removed, which `poll` then says.
 A machine that left locally but is still listed needs a fresh invite,
 preview and confirmation. No choice means no history.
 
+**Background joins.** The daemon checks for pending joins at startup
+and every five seconds. An empty scan stays valid until the store’s
+write counter changes. The scan samples the counter before reading, so
+a concurrent write can only cause another check. Active joins still poll
+the admin. Startup restores addresses from the recorded joins once.
+Accepting an invite and completing a join each teach the address book
+only the admin addresses recorded for that invite. An idle check or
+a join with a different admin leaves dropped addresses alone.
+
+The scheduler removes nonmembers from memory while it still holds the
+room membership lock. It releases that lock before saving. The address
+book serializes each snapshot with its write, so a delayed removal
+cannot erase an address learned after the member rejoined.
+
 **Setup permissions: a confirmation given in advance (D98).** A person may
 allow, at a terminal on each computer, that agents connect them while
 nobody is there. A permission is a row of the local table `allowances`: for

@@ -28,7 +28,6 @@ package node
 // addrbook_learn.go and dialling in addrbook_dial.go.
 
 import (
-	"slices"
 	"sync"
 	"time"
 
@@ -52,9 +51,11 @@ const (
 // an address is never a credential, every connection is pinned to the
 // node id.
 type AddrBook struct {
-	mu sync.Mutex
-	m  map[string]*bookEntry
-	st *store.Store // nil: in memory only
+	// Rooms.mu or saveMu may precede mu. Release mu before disk I/O.
+	saveMu sync.Mutex
+	mu     sync.Mutex
+	m      map[string]*bookEntry
+	st     *store.Store // nil: in memory only
 }
 
 type bookEntry struct {
@@ -74,11 +75,6 @@ func (b *AddrBook) canDial(node string) bool {
 	defer b.mu.Unlock()
 	e := b.m[node]
 	return e != nil && len(e.addrs) > 0
-}
-
-// rows is what is stored for the node.
-func (e *bookEntry) rows(node string) []store.PeerAddr {
-	return slices.Clone(e.addrs)
 }
 
 // DialAddr is one address to try, and whether it ever completed a pinned

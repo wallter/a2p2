@@ -16,6 +16,10 @@ import (
 // Resume follows every recorded join that has no outcome yet, for up to
 // wait each (a restart calls it), and returns how each stands.
 func (j *Joiner) Resume(ctx context.Context, wait time.Duration) ([]JoinOutcome, error) {
+	return j.resume(ctx, wait, nil)
+}
+
+func (j *Joiner) resume(ctx context.Context, wait time.Duration, book *AddrBook) ([]JoinOutcome, error) {
 	js, err := j.r.m.st.Joins(ctx, store.JoinAccepted)
 	if err != nil {
 		return nil, err
@@ -31,6 +35,10 @@ func (j *Joiner) Resume(ctx context.Context, wait time.Duration) ([]JoinOutcome,
 		release()
 		if err != nil {
 			return out, err
+		}
+		if o.State == JoinStateSigned {
+			// The scheduler may have dropped the admin before admission.
+			book.learnJoin(jn)
 		}
 		out = append(out, o)
 	}

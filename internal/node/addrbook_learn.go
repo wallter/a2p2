@@ -46,6 +46,12 @@ func LoadAddrBook(ctx context.Context, st *store.Store) (*AddrBook, error) {
 // (Exchange.serve, learnPeers); the scheduler calls this as rooms come
 // and go.
 func (b *AddrBook) Keep(member func(node string) bool) {
+	b.saveRemoved(b.removeNonmembers(member))
+}
+
+// removeNonmembers changes memory only, so the scheduler can use
+// the current membership without holding Rooms.mu during disk writes.
+func (b *AddrBook) removeNonmembers(member func(string) bool) []string {
 	b.mu.Lock()
 	var gone []string
 	for n := range b.m {
@@ -55,8 +61,12 @@ func (b *AddrBook) Keep(member func(node string) bool) {
 		}
 	}
 	b.mu.Unlock()
+	return gone
+}
+
+func (b *AddrBook) saveRemoved(gone []string) {
 	for _, n := range gone {
-		b.save(n, nil)
+		b.save(n)
 	}
 }
 
@@ -78,6 +88,13 @@ func order(as []store.PeerAddr) {
 		return r
 	}
 	slices.SortStableFunc(as, func(x, y store.PeerAddr) int { return rank(x) - rank(y) })
+}
+
+// learnJoin uses only the addresses recorded with the approved preview.
+func (b *AddrBook) learnJoin(j store.Join) {
+	if b != nil && j.Admin != "" && len(j.Addrs) != 0 {
+		b.Learn(j.Admin, j.Addrs, time.Time{})
+	}
 }
 
 // Learn adds addresses this machine's person gave for node, as a third
@@ -237,10 +254,9 @@ func (b *AddrBook) add(node string, addrs []string, source string, seen time.Tim
 	changed := !slices.EqualFunc(before, e.addrs, func(x, y store.PeerAddr) bool {
 		return x.Addr == y.Addr && x.Source == y.Source
 	})
-	rows := e.rows(node)
 	b.mu.Unlock()
 	if changed {
-		b.save(node, rows)
+		b.save(node)
 	}
 }
 
@@ -254,11 +270,20 @@ func (b *AddrBook) evict() {
 	delete(b.m, oldest)
 }
 
-// save writes node's addresses through to the store, if there is one.
-// A failed write leaves the copy in memory as it is: the next change
-// writes again.
-func (b *AddrBook) save(node string, rows []store.PeerAddr) {
-	if b.st != nil {
-		_ = b.st.SetPeerAddrs(context.Background(), node, rows)
+// Serialize snapshots with their writes. A delayed removal must save
+// any replacement learned in the meantime, never delete it. As before,
+// a failed write leaves memory intact and the next change writes again.
+func (b *AddrBook) save(node string) {
+	if b.st == nil {
+		return
 	}
+	b.saveMu.Lock()
+	defer b.saveMu.Unlock()
+	b.mu.Lock()
+	var rows []store.PeerAddr
+	if e := b.m[node]; e != nil {
+		rows = slices.Clone(e.addrs)
+	}
+	b.mu.Unlock()
+	_ = b.st.SetPeerAddrs(context.Background(), node, rows)
 }

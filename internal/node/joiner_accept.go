@@ -26,12 +26,12 @@ import (
 // by Resume. If the accept's answer is lost, calling JoinAccept again is
 // safe.
 func (j *Joiner) JoinAccept(ctx context.Context, token, preview string, wait time.Duration) (JoinOutcome, error) {
-	return j.joinAccept(ctx, token, preview, wait, nil)
+	return j.joinAccept(ctx, token, preview, wait, nil, nil)
 }
 
 // joinAccept is JoinAccept; with under, no person approved the preview: a
 // setup permission must cover it, judged as the join is recorded (D98).
-func (j *Joiner) joinAccept(ctx context.Context, token, preview string, wait time.Duration, under *store.Under) (JoinOutcome, error) {
+func (j *Joiner) joinAccept(ctx context.Context, token, preview string, wait time.Duration, under *store.Under, book *AddrBook) (JoinOutcome, error) {
 	tok, err := core.DecodeToken(token)
 	if err != nil {
 		return JoinOutcome{}, userErr("bad invite token: %v", err)
@@ -86,6 +86,9 @@ func (j *Joiner) joinAccept(ctx context.Context, token, preview string, wait tim
 	case !sameTerms(rec, p):
 		return JoinOutcome{}, ErrTermsChanged
 	}
+	// The accept may have reached the admin even if its response was
+	// lost. Use the recorded addresses on every return after acceptance.
+	defer book.learnJoin(rec)
 	check := func(server string) error {
 		if server != rec.Admin {
 			return ErrWrongKey

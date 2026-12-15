@@ -201,3 +201,32 @@ func TestAMachinesOwnNewListReplacesItsOldOneAndAnEmptyListChangesNothing(t *tes
 		t.Fatalf("an empty list changed %v to %v", got, after)
 	}
 }
+
+// Requirements: T3
+func TestDelayedRemovalPreservesReadmittedAddress(t *testing.T) {
+	ctx := t.Context()
+	st, err := store.Open(filepath.Join(t.TempDir(), "book.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	b, err := LoadAddrBook(ctx, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Learn(wNode, []string{"old:1"}, bookT0)
+	// Force the scheduler's disk write to trail admission on another goroutine.
+	gone := b.removeNonmembers(func(string) bool { return false })
+	if len(gone) != 1 {
+		t.Fatal(gone)
+	}
+	b.Learn(wNode, []string{"new:2"}, bookT0)
+	b.saveRemoved(gone)
+	reloaded, err := LoadAddrBook(ctx, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := reloaded.Addrs(wNode); !slices.Equal(got, []string{"new:2"}) {
+		t.Fatalf("stored %v", got)
+	}
+}

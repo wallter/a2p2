@@ -517,6 +517,15 @@ func getJoin(q queryRower, invite string) (Join, error) {
 
 // Joins lists joins, oldest first, in one state if state is set.
 func (s *Store) Joins(ctx context.Context, state string) ([]Join, error) {
+	// Cache only an empty result for the daemon's periodic poll.
+	// With the store's single connection, a query sees every write
+	// counted before it starts (Changes). Sample first so an overlapping
+	// write invalidates the result. Zero means no scan yet, -1 closed.
+	version := s.Changes() + 1
+	prior := s.noPendingJoins.Load()
+	if state == JoinAccepted && prior == version {
+		return nil, ctx.Err()
+	}
 	rows, err := s.db.QueryContext(ctx, `SELECT `+joinCols+` FROM joins WHERE (? = '' OR state = ?)
 		ORDER BY created_at, invite`, state, state)
 	if err != nil {
@@ -531,7 +540,13 @@ func (s *Store) Joins(ctx context.Context, state string) ([]Join, error) {
 		}
 		out = append(out, j)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if state == JoinAccepted && len(out) == 0 && prior >= 0 {
+		s.noPendingJoins.CompareAndSwap(prior, version)
+	}
+	return out, nil
 }
 
 // AdminNames are the names admin machines gave in the previews of the

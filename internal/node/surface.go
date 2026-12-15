@@ -157,6 +157,7 @@ func OpenSurface(ctx context.Context, m *Machine, r *Rooms, o SurfaceOpts) (*Sur
 	if _, err := s.Register(ctx, HumanLabel, HumanLabel, ""); err != nil {
 		return nil, err
 	}
+	// Mark addresses from locally accepted invites before the daemon dials.
 	if err := s.SeedBook(ctx); err != nil {
 		return nil, err
 	}

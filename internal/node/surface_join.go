@@ -41,14 +41,7 @@ func (s *Surface) JoinAccept(ctx context.Context, token, preview string, wait ti
 	if err := s.dials(); err != nil {
 		return JoinOutcome{}, err
 	}
-	o, err := s.j.JoinAccept(ctx, token, preview, min(wait, MaxWait))
-	// The invite's addresses are dialled as given from the moment the
-	// person accepted it, which recorded the join, so that the room is
-	// pulled as soon as it is held; also when the outcome is not known yet.
-	if serr := s.SeedBook(ctx); err == nil {
-		err = serr
-	}
-	return o, err
+	return s.j.joinAccept(ctx, token, preview, min(wait, MaxWait), nil, s.book)
 }
 
 // ResumeJoins follows every join still waiting for the admin machine's
@@ -58,17 +51,11 @@ func (s *Surface) ResumeJoins(ctx context.Context, wait time.Duration) ([]JoinOu
 	if s.j == nil || s.dials() != nil {
 		return nil, nil
 	}
-	o, err := s.j.Resume(ctx, wait)
-	if err == nil {
-		err = s.SeedBook(ctx)
-	}
-	return o, err
+	return s.j.resume(ctx, wait, s.book)
 }
 
-// SeedBook learns the admin machines' addresses from the joins recorded
-// here, through the book (which stores them when the daemon loaded it
-// with LoadAddrBook): an admin the book dropped while the join waited, as
-// not yet a member, is learned again once the join completes.
+// SeedBook restores addresses from recorded joins at startup. During
+// normal operation only the invite being accepted or signed is learned.
 func (s *Surface) SeedBook(ctx context.Context) error {
 	if s.book == nil {
 		return nil
@@ -78,9 +65,7 @@ func (s *Surface) SeedBook(ctx context.Context) error {
 		return err
 	}
 	for _, j := range js {
-		if j.Admin != "" && len(j.Addrs) > 0 {
-			s.book.Learn(j.Admin, j.Addrs, time.Time{})
-		}
+		s.book.learnJoin(j)
 	}
 	return nil
 }

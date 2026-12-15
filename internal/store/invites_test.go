@@ -325,3 +325,49 @@ func TestInviteSecretIsKeptOnlyWhileLiveAndTheJoinersKeySurvivesAReopen(t *testi
 		t.Fatalf("the accepted invite's request after the sweep: %+v", got)
 	}
 }
+
+// Requirements: T3
+func TestEmptyJoinScanHonorsCancellationAndRestart(t *testing.T) {
+	s, ctx := logStore(t)
+	if got, err := s.Joins(ctx, JoinAccepted); err != nil || len(got) != 0 {
+		t.Fatalf("initial: %v %v", got, err)
+	}
+	// Hold the only connection. A repeat scan must not need SQLite.
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bounded, stop := context.WithTimeout(ctx, time.Second)
+	got, err := s.Joins(bounded, JoinAccepted)
+	stop()
+	conn.Close()
+	if err != nil || len(got) != 0 {
+		t.Fatalf("cached: %v %v", got, err)
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := s.Joins(cancelled, JoinAccepted); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Joins(ctx, JoinAccepted); err == nil {
+		t.Fatal("cached result after close")
+	}
+	original := s
+	s = reopen(t, original)
+	j := Join{Invite: strings.Repeat("5", 96), Room: logRoom, Role: "member", Created: t0}
+	if _, _, err := s.AddJoin(ctx, j); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Joins(ctx, JoinAccepted); err != nil || len(got) != 1 || got[0].Invite != j.Invite {
+		t.Fatalf("added: %v %v", got, err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := reopen(t, original).Joins(ctx, JoinAccepted); err != nil || len(got) != 1 || got[0].Invite != j.Invite {
+		t.Fatalf("reopened: %v %v", got, err)
+	}
+}

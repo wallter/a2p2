@@ -103,6 +103,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Less idle work after joining rooms.** The daemon skips repeat checks
+  of an unchanged, empty join queue. Idle checks also leave failed
+  addresses out of the address book once they age out. A delayed cleanup
+  can no longer erase a rejoining member’s newly saved address.
+
 - **Breaking change for notification adapters.** Exit 2 now stops
   `wait --watch` when the adapter cannot tell whether the harness
   queued a prompt. Use exit 1 for a retryable failure. Upgrade the CLI
