@@ -15,6 +15,7 @@ case "$scenario:$(grep -c wait "$scratch/events")" in
   retry:1) exit 3 ;;
   retry:4) exit 2 ;;
   old:1) exit 2 ;;
+  uncertain:1) "$5" 'fixed prompt' || exit 9; exit 2 ;;
   retry:2|retry:3|fail:*) "$5" 'fixed prompt' || exit 1 ;;
   *) exit 9 ;;
 esac
@@ -23,6 +24,7 @@ cat > "$scratch/my adapter" <<'STUB'
 #!/bin/sh
 [ "$#" = 1 ] && [ "$1" = 'fixed prompt' ] || exit 9
 echo signal >> "$scratch/events"
+[ "$scenario" = uncertain ] && exit 0
 [ "$scenario" = retry ] && [ "$(grep -c signal "$scratch/events")" = 2 ]
 STUB
 printf '#!/bin/sh\nexit 0\n' > "$scratch/sleep"
@@ -40,6 +42,7 @@ check() {
 }
 check retry 2 'wait wait signal wait signal wait'
 check old 2 'wait'
+check uncertain 2 'wait signal'
 check fail 1 'wait signal wait signal wait signal wait signal wait signal'
 # Filter arguments cannot override the chosen adapter or output mode.
 for option in --notify-to --notify --json; do

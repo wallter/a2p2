@@ -237,8 +237,8 @@ func inboxPage(ctx context.Context, cl inboxClient, q localapi.InboxReq, turn ti
 	if q.Filtered() && errors.As(err, &le) && le.Unknown {
 		err = errDaemonOlder // no inbox_wait: it would have ignored the options
 	}
-	if err == nil && q.WaitMark && page.Unread > 0 && page.Newest == nil {
-		err = errDaemonOlder // an answer that does not name the newest did not apply the mark
+	if err == nil && q.WaitMark && page.Unread > 0 && (page.Newest == nil || page.Mark == "") {
+		err = errDaemonOlder // without both fields a watcher could repeat the same wake forever
 	}
 	return raw, page, err
 }

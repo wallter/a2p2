@@ -356,10 +356,17 @@ and before the report reaches the daemon can also repeat a wake.
 
 | Wait exit | What the watcher does |
 | --- | --- |
-| 0 | The adapter accepted the wake. Wait again. |
+| 0 | The adapter accepted the wake and the daemon answered the report. Wait again. |
 | 1 | Retry the wait after five seconds. Stop after five consecutive failures. |
 | 2 | Stop and report the configuration or daemon error. |
 | 3 | No new mail before the deadline. Wait again silently. |
+
+If the CLI says the wake was accepted but the daemon did not confirm
+the report, the prompt may already be in the session. The CLI retries
+a lost connection once within two seconds using the same report token.
+If the commit still fails, the watcher exits 2. Check `a2p2 status` and
+review the inbox before restarting. Avoid an unconditional restart on
+exit 2 in your service manager.
 
 An adapter failure leaves the report uncommitted. Retrying checks
 current mail, so a message read in the meantime can drop out and new

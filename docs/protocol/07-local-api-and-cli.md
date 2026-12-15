@@ -172,11 +172,14 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
   mutually exclusive. Waiting marks nothing seen
   and counts as listening. A daemon that stops or restarts meanwhile is
   reconnected to with a short backoff until the deadline; status 2 only for a
-  usage error, a refused request (a daemon without `wait_mark` is "older:
-  restart it"), or a daemon unreachable for the whole remaining time.
+  usage error, a refused request, an incomplete marked report (missing
+  `newest` or `mark` on mail), a daemon unreachable for the whole
+  remaining time, or a failed commit after adapter acceptance.
   `inbox --peek --wait` reconnects the same way, for up to two minutes away.
   After printing or adapter acceptance, the CLI sends the answer's
-  `mark` to `inbox_mark_commit` (best effort, a failure is not an error).
+  `mark` to `inbox_mark_commit`. A lost connection can retry the same
+  token once within two seconds. Failure leaves printed output successful.
+  With `--notify-to`, exit 2 after acceptance stops automatic redelivery.
 - `confirm [<id>] [--decline]` lists requests without an id.
   `alerts [--wait <seconds>]` shows or waits for alerts.
 - Room commands include `room list [ROOM]`, `room admin <room> <machine>`

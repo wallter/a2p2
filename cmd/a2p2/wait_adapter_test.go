@@ -5,9 +5,12 @@ package main
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -73,5 +76,73 @@ func TestWakeAdapterDeadline(t *testing.T) {
 	path := wakeAdapter(t, "exec sleep 20")
 	if err := deliverWake(t.Context(), path, 100*time.Millisecond); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("want deadline error, got %v", err)
+	}
+}
+
+// A successful adapter has already queued the prompt. Retry the same
+// commit on a broken connection, never the adapter. If both attempts
+// fail the watcher must stop instead of immediately waking again.
+func TestWaitStopsWatcherWhenAcceptedWakeCannotBeRecorded(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		drops, exit int
+		lostReply   bool
+	}{
+		{"one lost commit", 1, 0, false},
+		{"one lost reply", 1, 0, true},
+		{"both commits lost", 2, 2, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var commits atomic.Int32
+			d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if strings.HasSuffix(r.URL.Path, "/inbox_mark_commit") && int(commits.Add(1)) <= tc.drops {
+						if tc.lostReply {
+							h.ServeHTTP(httptest.NewRecorder(), r)
+						}
+						panic(http.ErrAbortHandler)
+					}
+					h.ServeHTTP(w, r)
+				})
+			})
+			registerBob(t, d)
+			d.mailBob(t, "alice", "private body")
+			path := wakeAdapter(t, `echo queued >> "$0.log"`)
+			out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--notify-to", path, "--wait", "5")
+			if exitCode(err) != tc.exit || out != "" || commits.Load() != 2 {
+				t.Fatalf("exit %d want %d, output %q, commits %d: %v", exitCode(err), tc.exit, out, commits.Load(), err)
+			}
+			if err != nil && (!strings.Contains(err.Error(), "accepted") || strings.Contains(err.Error(), "private body")) {
+				t.Fatalf("ambiguous delivery diagnostic: %v", err)
+			}
+			if log, err := os.ReadFile(path + ".log"); err != nil || string(log) != "queued\n" {
+				t.Fatalf("adapter log %q: %v", log, err)
+			}
+			out, _, err = d.run(t, false, "", "wait", "--as", "bob", "--wait", "1")
+			if tc.exit == 0 && exitCode(err) != 3 || tc.exit == 2 && (err != nil || !strings.Contains(out, "private body")) {
+				t.Fatalf("next wait after %s: %q %v", tc.name, out, err)
+			}
+		})
+	}
+}
+
+func TestWaitDoesNotWakeWithoutAReportToken(t *testing.T) {
+	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, "/inbox_mark") {
+				w.Write([]byte(`{"unread":1,"newest":{"text":"no mark"}}`))
+				return
+			}
+			h.ServeHTTP(w, r)
+		})
+	})
+	registerBob(t, d)
+	path := wakeAdapter(t, `echo queued >> "$0.log"`)
+	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--notify-to", path, "--wait", "5")
+	if exitCode(err) != 2 || out != "" {
+		t.Fatalf("missing mark: %q %v", out, err)
+	}
+	if _, err := os.Stat(path + ".log"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("unexpected adapter log: %v", err)
 	}
 }

@@ -238,6 +238,12 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **Watcher retries.** After an adapter accepts a wake, `wait --notify-to`
+  now exits 2 if the daemon fails to confirm the report. This stops
+  [watch.sh](recipes/watch.sh) from queuing the same prompt in a loop.
+  Review the inbox before restarting the watcher. Printed reports keep
+  their previous exit codes.
+
 - **Inbox previews.** A busy room could take all ten lines of an
   all-room `peek`. Now each unread room gets a turn before any room
   gets a second line. Name a room to focus on its messages.

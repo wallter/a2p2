@@ -116,13 +116,20 @@ func waitCmd(c *cmd, args []string) error {
 		}
 		return errWaitRanOut
 	}
-	if *notify || adapter != "" {
-		if adapter != "" {
-			err = deliverWake(c.ctx, adapter, 30*time.Second)
-		} else {
-			_, err = fmt.Fprintln(os.Stdout, harness.WakePrompt)
+	if adapter != "" {
+		if err := deliverWake(c.ctx, adapter, 30*time.Second); err != nil {
+			return err
 		}
-		if err != nil {
+		if err := commitMark(cl, me, res.Mark); err != nil {
+			// Exit 2 stops watch.sh. Retrying delivery here could queue a
+			// prompt on every loop while the commit endpoint is down.
+			return &localapi.Error{Code: localapi.RefusalOf(err).Code, Cause: err,
+				Msg: "wake accepted by adapter but daemon did not confirm the report. Check a2p2 status and review the inbox before restarting the watcher"}
+		}
+		return nil
+	}
+	if *notify {
+		if _, err := fmt.Fprintln(os.Stdout, harness.WakePrompt); err != nil {
 			return err
 		}
 		commitMark(cl, me, res.Mark)
@@ -211,19 +218,21 @@ func waitLine(text string) string {
 	return node.EscapeDisplay(line)
 }
 
-// commitMark tells the daemon the report was printed; best effort, once more on
-// a transport error, within markCommitFor, and never an error of the command.
-func commitMark(cl *localapi.Client, me, mark string) {
-	if mark == "" {
-		return
-	}
+// commitMark retries the same token once on an outage. Only adapter
+// delivery needs the result. Printed reports retain D118's best effort.
+func commitMark(cl *localapi.Client, me, mark string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), markCommitFor)
 	defer cancel()
-	for range 2 {
-		if err := cl.Call(ctx, "inbox_mark_commit", localapi.MarkCommitReq{Agent: me, Mark: mark}, nil); err == nil || localapi.RefusalOf(err).Code != node.ErrorUnavailable {
-			return
-		}
-		time.Sleep(100 * time.Millisecond)
+	req := localapi.MarkCommitReq{Agent: me, Mark: mark}
+	err := cl.Call(ctx, "inbox_mark_commit", req, nil)
+	if err == nil || localapi.RefusalOf(err).Code != node.ErrorUnavailable {
+		return err
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(100 * time.Millisecond):
+		return cl.Call(ctx, "inbox_mark_commit", req, nil)
 	}
 }
 

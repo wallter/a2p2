@@ -252,7 +252,9 @@ For a watcher, run `a2p2 wait --as NAME --notify-to ./notify --room local`.
 Your [adapter](docs/HARNESSES.md#one-signal-per-wait) gets one fixed
 prompt and exits 0 once the harness accepts it. If delivery fails,
 the next wait can try again. The [watcher script](recipes/watch.sh)
-handles retries and timeouts. For integrations that read stdout,
+handles retries and timeouts. If the adapter accepts the prompt but the
+daemon fails to confirm the report, the watcher stops to avoid a loop.
+For integrations that read stdout,
 `--notify` still prints the prompt and records delivery when it writes.
 
 Run the command directly. A pipe to `head` can hide exit 3. Never
