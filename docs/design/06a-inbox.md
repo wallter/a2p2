@@ -263,7 +263,13 @@ The line is the same for every room and filter. It contains no report data. A pr
 same prompt after trimming whitespace skips the unread request. Normal prompts and Stop hooks
 still check unread mail.
 
-The registration of `wait` is tried again every 5 seconds (that call only; connecting gets the whole deadline, so the daemon-start fallback works), and for a peek wait the outage cap of two minutes starts with the first feature probe and ends when the inbox call answers.
+The CLI requests the feature list at registration for `wait`, filtered
+inbox reads and thread waits (D135). A missing list triggers a brief
+status check. An explicit list missing a required feature ends the
+command before it can read. After a disconnect the CLI checks status
+again. The thread baseline is still taken only once.
+
+The registration of `wait` is tried again every 5 seconds (that call only; connecting gets the whole deadline, so the daemon-start fallback works), and for a peek wait the outage cap of two minutes covers the first inbox call and any preceding feature probe.
 
 Each call has five seconds beyond its own wait for the socket and reply.
 The overall deadline bounds calls, pauses and retries. At that deadline

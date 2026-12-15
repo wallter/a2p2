@@ -21,6 +21,12 @@ CLI and the MCP server check the other way too (a daemon of API 1 answers
 naming both builds. A build of the same API version is not refused. An
 unknown call under `/v2/` is a 404 with code `invalid_request`.
 
+A client about to read with filters or wait for a thread or notification
+can include `"with_features":true` in `register` (D135). The agent fields
+stay at the top level. The optional `features` array matches
+`status.features`. An empty list advertises no additions. If absent,
+request brief status. Recheck after connection loss.
+
 A program that reads for an agent calls `register` once (`{"harness","label"}`
 → the agent's `id`), then loops: `inbox` (with `wait_ms` to wait) returns
 entries, the program shows or handles them, and `seen` with the `key` and

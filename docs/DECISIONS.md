@@ -148,6 +148,7 @@ archive.
 | D132 | Keep quiet MCP inbox results small | 2026-12-15 | current | [here](#d132) |
 | D133 | Return the next unread page with a confirmation | 2026-12-15 | current | [here](#d133) |
 | D134 | Report the running local API and features during upgrades | 2026-12-15 | current | [here](#d134) |
+| D135 | Check inbox features during registration | 2026-12-15 | current | [here](#d135) |
 
 ## Entries in full
 
@@ -2621,3 +2622,16 @@ optional for older daemons and never infer capabilities from the CLI.
 The probe reads no room state. It describes only this running process.
 Clients still handle an older daemon on the actual call since it can
 restart between the two requests.
+
+<a id="d135"></a>
+## D135. Check inbox features during registration (2026-12-15)
+
+Each new CLI wait registered the agent and then made a second call
+for the daemon's feature list. A watcher repeated this after every
+delivery and timeout. Filtered inbox reads paid the same cost.
+
+Allow registration to include the status feature list on request.
+Use it for the first check only. If absent, ask for brief status.
+A disconnect invalidates that check. Request brief status again on
+reconnection and keep the dedicated routes and response checks
+(D117, D118). Other registrations retain their ordinary response.

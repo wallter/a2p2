@@ -58,13 +58,22 @@ func readInbox(ctx context.Context, cl inboxClient, q localapi.InboxReq, wait ti
 // wait (D118). The zero value: only a wait longer than one call reconnects,
 // for waitRetryFor. Any: every wait reconnects (inbox --peek --wait). Forever
 // as well: until the deadline, not waitRetryFor (a2p2 wait).
-type waitRide struct{ Any, Forever bool }
+type waitRide struct {
+	Any, Forever bool
+	Features     []string // from this registration only, nil for older daemons
+}
 
 // readInboxRide is readInbox with ride.
 func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wait time.Duration, ride waitRide) ([]byte, localapi.InboxResp, error) {
-	need := q.After != "" || len(q.From) > 0 || len(q.First) > 0 || q.Thread != "" || q.WaitMark
+	need := q.Filtered()
+	// D135: registration can answer the initial feature check. Never
+	// carry that answer across an outage, even within one watch.
+	if need && ride.Features != nil && !supportsQuery(ride.Features, q) {
+		return nil, localapi.InboxResp{}, errDaemonOlder
+	}
+	recheck := need && ride.Features == nil
 	if wait == 0 {
-		if need {
+		if recheck {
 			if err := requireQueryFeatures(ctx, cl, q, time.Now().Add(waitMargin)); err != nil {
 				return nil, localapi.InboxResp{}, err
 			}
@@ -74,9 +83,9 @@ func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wai
 	// A daemon that does not know these options would ignore them and show
 	// unfiltered mail, so the feature is checked before the first call and
 	// again after every outage, which an upgrade can be the cause of (D91).
-	recheck := need
 	end := time.Now().Add(wait)
-	if q.Thread != "" && q.OtherAfter == "" {
+	baseline := q.Thread != "" && q.OtherAfter == ""
+	if baseline {
 		// The baseline "new" is measured from is taken by a call that does
 		// not wait, before the first one that does, and carried on every
 		// retry: a daemon that restarts during a blocking call then cannot
@@ -94,15 +103,15 @@ func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wai
 			probeEnd = minTime(end, time.Now().Add(waitRetryFor))
 		}
 		probe := func() error {
-			return requireInboxFilters(ctx, cl, minTime(probeEnd, time.Now().Add(waitMargin)))
+			return requireQueryFeatures(ctx, cl, q, minTime(probeEnd, time.Now().Add(waitMargin)))
 		}
-		if ride.Any {
+		if recheck && ride.Any {
 			err = retryUntil(ctx, probeEnd, probe)
 			if err != nil && ctx.Err() == nil && unreachable(err) && !errors.As(err, new(*localapi.Error)) {
 				// Retries ran out: unavailable, so exit 2 (D117).
 				err = &localapi.Error{Msg: "the daemon could not be reached for the rest of the wait: " + err.Error(), Code: node.ErrorUnavailable, Retryable: true, Cause: err}
 			}
-		} else {
+		} else if recheck {
 			err = probe()
 		}
 		if err == nil {
@@ -125,9 +134,9 @@ func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wai
 	var raw []byte
 	var res localapi.InboxResp
 	var last error
-	if recheck && !ride.Forever {
-		// The outage clock starts with the first probe and is cleared by
-		// the first answer of the inbox call itself.
+	if need && !ride.Forever && !baseline {
+		// Bound the first call even if registration answered the probe.
+		// A successful thread baseline has already cleared this limit.
 		limit = minTime(end, time.Now().Add(waitRetryFor))
 	}
 	for time.Now().Before(limit) {
@@ -261,25 +270,20 @@ func ended(q localapi.InboxReq, p localapi.InboxResp) bool {
 	return len(p.Entries) != 0
 }
 
-// requireInboxFilters refuses to go on unless the daemon says it applies the
-// inbox options after, from, first and thread (localapi.FeatureInboxFilters).
-func requireInboxFilters(ctx context.Context, cl inboxClient, deadline time.Time) error {
-	return requireFeatures(ctx, cl, deadline, localapi.FeatureInboxFilters)
+func supportsQuery(features []string, q localapi.InboxReq) bool {
+	return slices.Contains(features, localapi.FeatureInboxFilters) && (!q.WaitMark || slices.Contains(features, localapi.FeatureWaitMark))
 }
 
-// requireFeatures refuses to go on unless the daemon lists every feature.
-// The probe ends by deadline too, so it never outlives the wait.
-func requireFeatures(ctx context.Context, cl inboxClient, deadline time.Time, features ...string) error {
+// requireQueryFeatures checks the connected daemon within the wait deadline.
+func requireQueryFeatures(ctx context.Context, cl inboxClient, q localapi.InboxReq, deadline time.Time) error {
 	call, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	var st localapi.BriefStatus
 	if _, err := cl.CallRaw(call, "status", localapi.StatusReq{Brief: true}, &st); err != nil {
 		return err
 	}
-	for _, f := range features {
-		if !slices.Contains(st.Features, f) {
-			return errDaemonOlder
-		}
+	if !supportsQuery(st.Features, q) {
+		return errDaemonOlder
 	}
 	return nil
 }
@@ -287,14 +291,6 @@ func requireFeatures(ctx context.Context, cl inboxClient, deadline time.Time, fe
 // errDaemonOlder refuses a filtered read or a thread watch on a daemon that
 // would ignore the options (D117): it has no inbox_wait route.
 var errDaemonOlder = &localapi.Error{User: true, Msg: "the daemon is older: restart it (run a2p2 stop, then the command again); it would ignore --after, --from, --first, --thread or the wait mark and show unfiltered or already reported mail"}
-
-// requireQueryFeatures is requireFeatures for what q uses.
-func requireQueryFeatures(ctx context.Context, cl inboxClient, q localapi.InboxReq, deadline time.Time) error {
-	if q.WaitMark {
-		return requireFeatures(ctx, cl, deadline, localapi.FeatureInboxFilters, localapi.FeatureWaitMark)
-	}
-	return requireInboxFilters(ctx, cl, deadline)
-}
 
 func minTime(a, b time.Time) time.Time {
 	if a.Before(b) {

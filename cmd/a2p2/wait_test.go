@@ -335,6 +335,14 @@ func (f *answersWithoutNewest) CallRaw(ctx context.Context, name string, q any, 
 
 func TestWaitIsRefusedByAnOlderDaemon(t *testing.T) {
 	ride := waitRide{Any: true, Forever: true}
+	// A partial list in registration must also refuse before any wait call.
+	for _, features := range [][]string{{}, {localapi.FeatureWaitMark}, {localapi.FeatureInboxFilters}} {
+		f := &markDaemon{}
+		_, _, err := readInboxRide(t.Context(), f, localapi.InboxReq{WaitMark: true}, time.Second, waitRide{Features: features})
+		if err != errDaemonOlder || len(f.routes) != 0 {
+			t.Fatalf("features %v: routes %v, err %v", features, f.routes, err)
+		}
+	}
 	// Without the feature: refused before any wait call.
 	f := &fakeInbox{features: [][]string{{localapi.FeatureInboxFilters}}}
 	if _, _, err := readInboxRide(context.Background(), f, localapi.InboxReq{WaitMark: true}, 5*time.Second, ride); err == nil || !strings.Contains(err.Error(), "the daemon is older: restart it") || f.inboxes != 0 {
@@ -732,7 +740,9 @@ func TestAThreadWaitWhoseFeatureProbeFindsTheDaemonGoneExitsTwo(t *testing.T) {
 				panic(http.ErrAbortHandler)
 			}
 			if strings.HasSuffix(r.URL.Path, "/register") {
-				defer gone.Store(true) // registration works, then every status call drops
+				defer gone.Store(true) // a legacy registration needs the separate check
+				registerWithoutFeatures(h, w, r)
+				return
 			}
 			h.ServeHTTP(w, r)
 		})
@@ -926,5 +936,86 @@ func TestSignalWaitRequiresAgreementAndToken(t *testing.T) {
 		if _, _, err := inboxPage(t.Context(), d.cl, q, 0, time.Now().Add(time.Second)); (err == nil) != tc.ok {
 			t.Fatalf("signal_only=%t, reply %s: %v", tc.request, tc.body, err)
 		}
+	}
+}
+
+// Simulate an older daemon by returning only its ordinary agent fields.
+func registerWithoutFeatures(h http.Handler, w http.ResponseWriter, r *http.Request) {
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, r)
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(rec.Body.Bytes(), &fields); err != nil {
+		panic(err)
+	}
+	delete(fields, "features")
+	w.WriteHeader(rec.Code)
+	json.NewEncoder(w).Encode(fields)
+}
+
+func TestWaitUsesRegistrationFeaturesUntilAnOutage(t *testing.T) {
+	for _, mode := range []string{"current", "legacy", "outage", "filtered"} {
+		t.Run(mode, func(t *testing.T) {
+			shortTurns(t, time.Second, time.Millisecond, 5*time.Second)
+			var probes, marks atomic.Int32
+			d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					switch r.URL.Path {
+					case localapi.Prefix + "register":
+						if mode == "legacy" {
+							registerWithoutFeatures(h, w, r)
+							return
+						}
+					case localapi.Prefix + "status":
+						probes.Add(1)
+					case localapi.Prefix + "inbox_mark":
+						if marks.Add(1) == 1 && mode == "outage" {
+							panic(http.ErrAbortHandler)
+						}
+					}
+					h.ServeHTTP(w, r)
+				})
+			})
+			registerBob(t, d)
+			d.mailBob(t, "alice", "READY now")
+			args := []string{"wait", "--as", "bob", "--notify", "--first", "READY", "--wait", "3"}
+			if mode == "filtered" {
+				args = []string{"inbox", "--as", "bob", "--first", "READY", "--peek"}
+			}
+			probes.Store(0)
+			out, _, err := d.run(t, false, "", args[0], args[1:]...)
+			want := int32(0)
+			if mode == "legacy" || mode == "outage" {
+				want = 1
+			}
+			if err != nil || out == "" || probes.Load() != want {
+				t.Fatalf("status calls %d, want %d, output %q, err %v", probes.Load(), want, out, err)
+			}
+		})
+	}
+}
+
+// A lost thread baseline is ambiguous. Even with features in hand,
+// do not take a second baseline that could hide an intervening reply.
+func TestThreadRegistrationSkipsProbeAndNeverRepeatsLostBaseline(t *testing.T) {
+	var probes, baselines atomic.Int32
+	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case localapi.Prefix + "status":
+				probes.Add(1)
+			case localapi.Prefix + "inbox_wait":
+				baselines.Add(1)
+				h.ServeHTTP(httptest.NewRecorder(), r)
+				panic(http.ErrAbortHandler)
+			}
+			h.ServeHTTP(w, r)
+		})
+	})
+	registerBob(t, d)
+	root := d.mailBob(t, "alice", "root")
+	probes.Store(0)
+	_, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--thread", root, "--wait", "2")
+	if exitCode(err) != 2 || !strings.Contains(err.Error(), "baseline is unknown") || probes.Load() != 0 || baselines.Load() != 1 {
+		t.Fatalf("err %v, status %d, baseline %d", err, probes.Load(), baselines.Load())
 	}
 }

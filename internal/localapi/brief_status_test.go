@@ -117,3 +117,22 @@ func BenchmarkPeerStatus(b *testing.B) {
 		})
 	}
 }
+
+// Requirements: A1
+func TestRegistrationFeaturesAreOptInAndMatchStatus(t *testing.T) {
+	a, _ := newPair(t)
+	ctx := t.Context()
+	req := RegisterReq{Harness: "cli", Label: "reader"}
+	var plain RegisterResp
+	raw, err := a.c.CallRaw(ctx, "register", req, &plain)
+	var fields map[string]json.RawMessage
+	if err != nil || json.Unmarshal(raw, &fields) != nil || fields["features"] != nil || plain.ID == "" {
+		t.Fatalf("ordinary registration %s, %v", raw, err)
+	}
+	req.WithFeatures = true
+	full := call[RegisterResp](t, a.c, "register", req)
+	brief, err := a.c.BriefStatus(ctx)
+	if err != nil || full.ID != plain.ID || len(full.Features) == 0 || !reflect.DeepEqual(full.Features, brief.Features) {
+		t.Fatalf("registration %+v, status %+v, err %v", full, brief, err)
+	}
+}

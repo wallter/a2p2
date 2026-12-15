@@ -93,6 +93,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Fewer calls when watching mail.** The CLI checks daemon features
+  during registration for `wait`, filtered inbox reads and thread waits.
+  It still checks status on older daemons and after reconnecting.
+
 - **Fewer local calls when paging through mail.** MCP now confirms a
   reviewed page and reads the next one in one daemon call for immediate
   reads without a subscription change. Older daemons still work.

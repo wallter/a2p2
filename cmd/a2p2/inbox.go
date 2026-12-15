@@ -61,10 +61,11 @@ func inbox(c *cmd, args []string) error {
 	// person's list; --peek, --thread and --levels mark nothing. --level
 	// sets a level, which only an agent has, even with --peek.
 	marks := *level != "" || !*peek && *thread == "" && !*levels
-	me, err := c.who("inbox", marks)
+	registration, err := c.registerActor("inbox", marks, filtered || *thread != "" && waitFor > 0)
 	if err != nil {
 		return err
 	}
+	me := registration.ID
 	as := actingAgent(me)
 	cl, err := c.client()
 	if err != nil {
@@ -80,7 +81,7 @@ func inbox(c *cmd, args []string) error {
 	}
 	if *thread != "" && waitFor > 0 {
 		q := localapi.InboxReq{Agent: me, Room: *roomName, Limit: *limit, After: *after, From: from, First: first, Thread: *thread}
-		return c.threadWait(cl, q, waitFor, as)
+		return c.threadWait(cl, q, waitFor, as, registration.Features)
 	}
 	if *thread != "" {
 		var th localapi.Entries
@@ -92,7 +93,7 @@ func inbox(c *cmd, args []string) error {
 	}
 	// With --level the daemon sets the level before it reads, as the
 	// MCP inbox does, so the page is the one the new level shows.
-	raw, res, err := readInboxRide(c.ctx, cl, localapi.InboxReq{Agent: me, Room: *roomName, Limit: *limit, Level: *level, After: *after, From: from, First: first}, waitFor, waitRide{Any: *peek})
+	raw, res, err := readInboxRide(c.ctx, cl, localapi.InboxReq{Agent: me, Room: *roomName, Limit: *limit, Level: *level, After: *after, From: from, First: first}, waitFor, waitRide{Any: *peek, Features: registration.Features})
 	if err != nil {
 		return err
 	}
@@ -181,10 +182,10 @@ const exitWaitRanOut = 3
 // the thread or for other unread mail that passes the filters, then prints
 // the thread as the thread view does, and how many other messages are
 // unread. Nothing is marked seen. It ends with errWaitRanOut when neither came.
-func (c *cmd) threadWait(cl *localapi.Client, q localapi.InboxReq, wait time.Duration, as string) error {
+func (c *cmd) threadWait(cl *localapi.Client, q localapi.InboxReq, wait time.Duration, as string, features []string) error {
 	// Nothing is marked seen, so a daemon that restarts is reconnected to
 	// like a peek wait, from the baseline the first call fixed.
-	_, res, err := readInboxRide(c.ctx, cl, q, wait, waitRide{Any: true})
+	_, res, err := readInboxRide(c.ctx, cl, q, wait, waitRide{Any: true, Features: features})
 	if err != nil {
 		return err
 	}

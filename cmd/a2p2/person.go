@@ -179,15 +179,22 @@ var openURL = openBrowser
 
 // who resolves the acting agent for command (see actor) and registers it.
 func (c *cmd) who(command string, writes bool) (string, error) {
+	a, err := c.registerActor(command, writes, false)
+	return a.ID, err
+}
+
+// registerActor optionally asks for the features needed by a following inbox call.
+func (c *cmd) registerActor(command string, writes, withFeatures bool) (localapi.RegisterResp, error) {
+	var a localapi.RegisterResp
 	req, shell, err := c.actor(command, writes)
 	if err != nil {
-		return "", err
+		return a, err
 	}
 	cl, err := c.client()
 	if err != nil {
-		return "", err
+		return a, err
 	}
-	var a store.Agent
+	req.WithFeatures = withFeatures
 	ctx := c.ctx
 	if c.registerFor > 0 { // one attempt of a long wait: short, within its deadline
 		var stop context.CancelFunc
@@ -195,7 +202,7 @@ func (c *cmd) who(command string, writes bool) (string, error) {
 		defer stop()
 	}
 	if err := cl.Call(ctx, "register", req, &a); err != nil {
-		return "", err
+		return localapi.RegisterResp{}, err
 	}
 	if shell != "" {
 		// Always said: the agent's MCP tools may use another label (set
@@ -203,7 +210,7 @@ func (c *cmd) who(command string, writes bool) (string, error) {
 		// shell does not show), and then this is another mailbox.
 		fmt.Fprintf(os.Stderr, "acting as %s (%s is set: an agent's shell; --as LABEL to act as another)\n", node.EscapeDisplay(a.ID), shell)
 	}
-	return a.ID, nil
+	return a, nil
 }
 
 // showUI prints the page's address and opens it with open unless

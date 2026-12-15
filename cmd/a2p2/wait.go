@@ -141,7 +141,7 @@ func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, notify bool, d
 	// now is waited for.
 	deadline := time.Now().Add(waitFor)
 	asked := waitFor
-	var me string
+	var registration localapi.RegisterResp
 	var cl *localapi.Client
 	outer := c.ctx
 	var cancel context.CancelFunc
@@ -151,7 +151,7 @@ func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, notify bool, d
 		// Each attempt is short: a request accepted and never answered must
 		// not use the whole wait.
 		c.registerFor = registerTry
-		if me, err = c.who("wait", false); err == nil {
+		if registration, err = c.registerActor("wait", false, true); err == nil {
 			cl, err = c.client()
 		}
 		return err
@@ -164,11 +164,12 @@ func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, notify bool, d
 		}
 		return startupError(err)
 	}
+	me := registration.ID
 	label := strings.SplitN(me, "@", 2)[0]
 	var res localapi.InboxResp
 	if waitFor = time.Until(deadline); waitFor > 0 {
 		q.Agent = me
-		if _, res, err = readInboxRide(c.ctx, cl, q, waitFor, waitRide{Any: true, Forever: true}); err != nil {
+		if _, res, err = readInboxRide(c.ctx, cl, q, waitFor, waitRide{Any: true, Forever: true, Features: registration.Features}); err != nil {
 			if c.ctx.Err() == nil && localapi.RefusalOf(err).Code == node.ErrorUnavailable && !errors.As(err, new(*localapi.Error)) {
 				// Reconnecting failed for the whole remaining time: exit 2.
 				return &localapi.Error{Msg: "the daemon could not be reached for the rest of the wait: " + err.Error(), Code: node.ErrorUnavailable, Retryable: true}

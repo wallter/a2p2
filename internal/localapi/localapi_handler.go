@@ -22,7 +22,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	if info.Uses == nil {
 		info.Uses = &PersonUses{}
 	}
-	handle(mux, "register", func(ctx context.Context, r RegisterReq) (store.Agent, error) {
+	handle(mux, "register", func(ctx context.Context, r RegisterReq) (RegisterResp, error) {
 		a, err := s.Register(ctx, r.Harness, r.Label, r.Cwd)
 		if err == nil && r.Unattended != "" && a.Label == node.HumanLabel {
 			// The record of a2p2 --person: the person's identity taken
@@ -31,7 +31,11 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			info.Uses.add(command, time.Now())
 			slog.Warn("acting as the person with --person, away from a terminal or in an agent's shell", "command", command, "agent", a.ID)
 		}
-		return a, err
+		out := RegisterResp{Agent: a}
+		if err == nil && r.WithFeatures {
+			out.Features = features()
+		}
+		return out, err
 	})
 	handle(mux, "send", func(ctx context.Context, r SendReq) (any, error) {
 		in := node.SendInput{Agent: r.Agent, Room: r.Room, Text: r.Text, To: r.To, ReplyTo: r.ReplyTo,

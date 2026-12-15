@@ -18,7 +18,12 @@ type (
 		// gives the page's address (ui), with --person away from a
 		// terminal or in an agent's shell; the daemon logs it. Older
 		// daemons ignore it.
-		Unattended string `json:"unattended,omitempty"`
+		Unattended   string `json:"unattended,omitempty"`
+		WithFeatures bool   `json:"with_features,omitempty"`
+	}
+	RegisterResp struct {
+		store.Agent
+		Features []string `json:"features,omitzero"`
 	}
 	SendReq struct {
 		Agent      string   `json:"agent"`
