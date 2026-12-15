@@ -231,6 +231,13 @@ a joiner sends an accept answered 429 or 503 again after the stated
 delay. What a flood from many source groups can still do is in
 SECURITY.md.
 
+**Access logs.** If the handler returns without starting a response and
+the request context is canceled, the debug log records
+`status=0 outcome=canceled`. Zero is a log marker only. A listener
+shutting down can still answer a waiting peer with HTTP 503. Once a
+response starts, the log keeps its status even if the peer disconnects.
+That status alone cannot confirm delivery.
+
 **Cost (estimates).** About 130 transfers of about 2 KB deliver a 1 KiB
 message to 63 machines. Not yet measured: duplicate offers, 100 rooms,
 anchor load, and N1 behind a relay.

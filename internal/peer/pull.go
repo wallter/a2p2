@@ -156,6 +156,9 @@ func (s *pullServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// or more than it sends, is caught here — then strict JSON at every
 	// level, version and field limits.
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxPullBody))
+	if r.Context().Err() != nil {
+		return
+	}
 	if err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
@@ -181,6 +184,12 @@ func (s *pullServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// The source, by which requests that carry entries from keys that are
 	// not members are shared out (node.WithSource); it grants nothing.
 	resp, err := s.h.Serve(node.WithSource(ctx, r.RemoteAddr), from, q)
+	// A requester can cancel a hold while the answer is being rebuilt.
+	// Check the request itself before mapping an interrupted read to 503.
+	// Listener shutdown cancels only the child context and still gets 503.
+	if r.Context().Err() != nil {
+		return
+	}
 	if err != nil {
 		var pe *node.PullError
 		switch {
@@ -190,8 +199,6 @@ func (s *pullServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		case s.closing.Err() != nil:
 			pe = &node.PullError{Status: http.StatusServiceUnavailable, Code: node.CodeUnavailable, Detail: "closing"}
-		case r.Context().Err() != nil:
-			return // the requester went away
 		default:
 			pe = &node.PullError{Status: http.StatusServiceUnavailable, Code: node.CodeUnavailable}
 		}

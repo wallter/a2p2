@@ -47,9 +47,10 @@ parallel through [`scripts/gate.sh`](../scripts/gate.sh). These include Go
 formatting, `go vet`, Windows builds and vetting, cryptographic imports,
 dependency licences and the allow-list, the requirement register, recipes,
 docs, the page script, installer, release scripts, demo and race tests.
-The `pipeline-test` step checks time budgets and chaos hub verdicts with
-synthetic inputs, without Docker (see [gate tests](../scripts/gate-test.sh)
-and [chaos tests](../scripts/chaos/test_chaos.py)).
+The `pipeline-test` step checks [time budgets](../scripts/gate-test.sh),
+[chaos hub verdicts](../scripts/chaos/test_chaos.py) and
+[network benchmark counts](../scripts/bench-net/test_bench_net.py)
+with synthetic inputs, without Docker.
 
 `make check` and `make test-timings` run the whole Go suite with the
 race detector even when the shell exports `PKGS` or `RACE=0`. Use
@@ -425,6 +426,7 @@ Rows marked "model" include tests of the rules in `internal/members` or
 | A request waits for a slot of its peer's budget when the peer is removed | It is never sent; its token goes back | `TestARequestQueuedWhenItsPeerIsRemovedIsNeverSent` |
 | A request cancelled waiting for a slot, waiting for its token (by the room's context or a write's stop), or after admission before it is sent | Nothing is charged: the token and the slot go back; a sent request keeps its token and frees its slot once | `TestABudgetChargesNothingForARequestCancelledAtAnyPoint` |
 | 200 requests to one peer queued while its 3 slots hang for 10 s | No token is taken while queued: at most 45 in any second and 930 in any minute, 3 in flight | `TestRequestsQueuedForASlotHoldNoTokenAndCannotLeaveTogether` |
+| A peer cancels a waiting pull before the reply starts | Debug log records a cancellation. A live peer still gets HTTP 503 and a retry delay when the server is unavailable. | `TestAbandonedPullIsLoggedSeparatelyFromAnUnavailableServer` |
 | A waiting pull's slot | Freed by its answer or after 1 s, whichever is first, once | `TestAWaitingPullsSlotIsFreedAfterTheAdmissionIntervalOrItsAnswer` |
 | 1,024 buckets in use and more peers | No bucket in use is dropped; peers past the cap share one overflow bucket and its 3 slots; a full unused bucket makes room | `TestABucketInUseIsNeverDroppedAndPeersPastTheCapShareOne` |
 | One room keeps 16 requests to a peer queued; another asks once | It is admitted after at most the 16 ahead of it, within 17 token gaps | `TestAQuietRoomsRequestGetsItsTurnWhileABusyRoomIsPaced` |

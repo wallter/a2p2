@@ -370,6 +370,12 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **Separate canceled pulls from server errors.** When a peer abandons
+  a waiting pull before the reply starts, the debug log and network
+  benchmark now count a cancellation. Previously it could appear as
+  HTTP 200 or 503. The benchmark also tracks stdout and stderr separately
+  so new lines on one stream cannot skew counts on the other.
+
 - **Recent connections.** Status lists each peer once across shared
   rooms and breaks ties by machine ID. The connection history stays
   within 1,024 entries even when the clock stalls or moves backward.

@@ -56,7 +56,19 @@ type statusWriter struct {
 	code int
 }
 
-func (s *statusWriter) WriteHeader(code int) { s.code = code; s.ResponseWriter.WriteHeader(code) }
+func (s *statusWriter) WriteHeader(code int) {
+	if s.code == 0 && code >= 200 {
+		s.code = code
+	}
+	s.ResponseWriter.WriteHeader(code)
+}
+
+func (s *statusWriter) Write(p []byte) (int, error) {
+	if s.code == 0 {
+		s.code = http.StatusOK
+	}
+	return s.ResponseWriter.Write(p)
+}
 
 // InboundHandler, if the handler has it, is told of every request whose
 // TLS client key is known: the key and the local address it arrived on.
@@ -91,7 +103,7 @@ func guard(lims limiters, next http.Handler, in func(from, local string)) http.H
 			}
 			in(from, local)
 		}
-		sw := &statusWriter{ResponseWriter: w, code: http.StatusOK}
+		sw := &statusWriter{ResponseWriter: w}
 		switch {
 		case from == "" && r.URL.Path == pathPullV3:
 			pullRefuse(sw, &node.PullError{Status: http.StatusForbidden, Code: node.CodeNotMember})
@@ -116,7 +128,15 @@ func guard(lims limiters, next http.Handler, in func(from, local string)) http.H
 			next.ServeHTTP(sw, r)
 		}
 		lvl := slog.LevelDebug
-		if sw.code != http.StatusOK && !strange {
+		var outcome slog.Attr
+		if sw.code == 0 {
+			if r.Context().Err() != nil {
+				// No response started. Zero is only an access-log marker.
+				outcome = slog.String("outcome", "canceled")
+			} else {
+				sw.code = http.StatusOK // implicit empty response
+			}
+		} else if sw.code != http.StatusOK && !strange {
 			if ok, _ := said.take(from); ok {
 				lvl = slog.LevelInfo
 			}
@@ -125,7 +145,8 @@ func guard(lims limiters, next http.Handler, in func(from, local string)) http.H
 		if len(path) > 64 {
 			path = path[:64]
 		}
-		slog.Log(r.Context(), lvl, "peer request", "from", core.ShortNode(from), "route", path,
-			"status", sw.code, "ms", time.Since(start).Milliseconds())
+		slog.LogAttrs(r.Context(), lvl, "peer request", slog.String("from", core.ShortNode(from)),
+			slog.String("route", path), slog.Int("status", sw.code),
+			slog.Int64("ms", time.Since(start).Milliseconds()), outcome)
 	})
 }

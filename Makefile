@@ -83,9 +83,10 @@ public-check:     ## scan every commit's patch, paths and message in origin/main
 
 .PHONY: pipeline-test
 pipeline-test: export MAKE := $(MAKE)
-pipeline-test:    ## the gate's step budgets and the chaos hub run's verdicts, on made-up inputs, no Docker (a few seconds)
+pipeline-test:    ## gate budgets, chaos verdicts and network benchmark counts without Docker
 	scripts/gate-test.sh
 	python3 scripts/chaos/test_chaos.py
+	python3 scripts/bench-net/test_bench_net.py
 
 .PHONY: browser-test
 browser-test: build ## test the console in Chrome with Node and playwright-core

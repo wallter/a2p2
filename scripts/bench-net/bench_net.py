@@ -15,9 +15,9 @@ it on another. Links are shaped inside each daemon's container with
 containers get a capability, NET_ADMIN, for tc.
 
 The daemons are a2p2-netd by default: `a2p2 daemon` with its log at Debug,
-so every request a listener serves is logged with its route and status;
-the request and 429 counts come from those lines. --plain-daemon runs the
-product's `a2p2 daemon` instead (no request counts).
+so each request has a route and status. Pull totals include cancellations
+before a response starts. Those are also counted separately from 503s.
+--plain-daemon runs the product's `a2p2 daemon` instead (no request counts).
 
 Docker objects are made and removed as the chaos harness does (its Owned
 class, scripts/chaos/chaos.py), under the prefix a2p2bnet and the label
@@ -102,7 +102,7 @@ class Topo:
         self.room = None
         self.nodes = {}  # name -> {name, home, node, agent} for the driver
         self.plain = plain
-        self.log_lines = collections.Counter()  # name -> lines of its log already counted
+        self.log_lines = collections.Counter()  # (name, stream) -> lines counted
         self.shaping = "none"
 
     def start(self):
@@ -185,12 +185,23 @@ class Topo:
     def requests(self):
         """Peer requests each listener logged since the last call, by route
         and status (a2p2-netd logs every one at Debug)."""
+        if self.plain:
+            return {}
         got = {}
         for nm in self.names:
             rc, o, e = sh(["docker", "logs", self.cid[nm]], timeout=120)
-            lines = (o + e).splitlines()
-            new = lines[self.log_lines[nm]:]
-            self.log_lines[nm] = len(lines)
+            if rc:
+                raise RuntimeError("cannot read request log for %s (exit %d)" % (nm, rc))
+            # New stdout lines precede all of stderr in a concatenated
+            # snapshot. Keep independent offsets so neither gets replayed.
+            new = []
+            for stream, data in enumerate((o, e)):
+                lines = data.splitlines()
+                start = self.log_lines[nm, stream]
+                if len(lines) < start:
+                    raise RuntimeError("request log for %s shrank during the run" % nm)
+                new.extend(lines[start:])
+                self.log_lines[nm, stream] = len(lines)
             cnt = collections.Counter()
             for l in new:
                 if '"peer request"' not in l and '"peer connection refused"' not in l:
@@ -205,7 +216,8 @@ class Topo:
                 route = j.get("route", "")
                 route = "pull" if route.endswith("/pull") else "join" if "join" in route else \
                     "files" if "file" in route or "blob" in route else route
-                cnt["%s %s" % (route, j.get("status"))] += 1
+                outcome = j.get("outcome") or j.get("status")
+                cnt["%s %s" % (route, outcome)] += 1
             got[nm] = cnt
         return got
 
@@ -259,6 +271,19 @@ class Sampler:
 # Cases
 
 
+def request_totals(reqs):
+    totals = collections.Counter()
+    for counts in reqs.values():
+        totals.update(counts)
+    return {
+        "pull_requests": sum(v for k, v in totals.items() if k.startswith("pull ")),
+        "pull_canceled": totals["pull canceled"],
+        "pull_503": totals["pull 503"],
+        "file_requests": sum(v for k, v in totals.items() if k.startswith("files ")),
+        "http_429": sum(v for k, v in totals.items() if k.endswith(" 429")),
+    }
+
+
 class Bench:
     def __init__(self, o, log, out):
         self.o, self.log, self.out = o, log, out
@@ -297,12 +322,7 @@ class Bench:
         if not file:  # messages meant to be sent, per sender
             row["planned"] = spec["count"] if spec["mode"] != "rate" else int(spec["rate"] * spec["duration"])
             row["planned"] *= len(spec["senders"])
-        tot = collections.Counter()
-        for c in reqs.values():
-            tot.update(c)
-        row["pull_requests"] = sum(v for k, v in tot.items() if k.startswith("pull "))
-        row["file_requests"] = sum(v for k, v in tot.items() if k.startswith("files "))
-        row["http_429"] = sum(v for k, v in tot.items() if k.endswith(" 429"))
+        row.update(request_totals(reqs))
         row["retrans"] = sum(t["RetransSegs"] for t in row["tcp"].values())
         row["new_conns"] = sum(t["ActiveOpens"] for t in row["tcp"].values())
         # Bytes every daemon put on the private network (eth0), both ways.
@@ -351,6 +371,10 @@ def table(rows, title):
         dl = r.get("delivered", 0)
         rate = r.get("msgs_per_s", 0)
         note = []
+        if row.get("pull_canceled"):
+            note.append("%d canceled pulls" % row["pull_canceled"])
+        if row.get("pull_503"):
+            note.append("%d pull 503s" % row["pull_503"])
         if r.get("timed_out"):
             note.append("timed out: %d of %d planned sent" % (r.get("sent", 0), row.get("planned", 0)))
         if r.get("size") and r.get("size") != row.get("size_asked", r.get("size")):
