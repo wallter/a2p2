@@ -51,6 +51,11 @@ The `pipeline-test` step checks time budgets and chaos hub verdicts with
 synthetic inputs, without Docker (see [gate tests](../scripts/gate-test.sh)
 and [chaos tests](../scripts/chaos/test_chaos.py)).
 
+`make check` and `make test-timings` run the whole Go suite with the
+race detector even when the shell exports `PKGS` or `RACE=0`. Use
+`make test PKGS=./internal/web` for a single package with race detection
+or `make quick` for a run without it.
+
 The runner prints one line per step as it ends,
 with its time, then the full log of every step that failed, and exits
 non-zero naming each failed step. A step that exits 0 and prints a line

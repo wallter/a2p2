@@ -15,7 +15,7 @@ build:            ## build bin/a2p2
 # defaults to the number of CPUs, at most 12.
 .PHONY: test-timings
 test:             ## unit, property and integration tests with the race detector, slow packages sharded [SHARDS=n]
-	GO=$(GO) scripts/gotest.sh
+	GO=$(GO) RACE=1 scripts/gotest.sh
 
 # Without the race detector more shards fit: most tests wait, not compute.
 .PHONY: quick
@@ -23,7 +23,7 @@ quick:            ## the same tests without the race detector, for a look while 
 	GO=$(GO) RACE=0 SHARDS=$${SHARDS:-24} scripts/gotest.sh
 
 test-timings:     ## run the tests and rewrite scripts/test-timings.tsv, by which the shards are balanced
-	GO=$(GO) TIMINGS_OUT=scripts/test-timings.tsv scripts/gotest.sh
+	GO=$(GO) RACE=1 PKGS=./... TIMINGS_OUT=scripts/test-timings.tsv scripts/gotest.sh
 
 fmt:              ## fail if any file is not gofmt-clean
 	@out=$$(gofmt -l cmd internal); [ -z "$$out" ] || { echo "gofmt needed:"; echo "$$out"; exit 1; }
@@ -77,6 +77,7 @@ public-check:     ## scan every commit's patch, paths and message in origin/main
 	scripts/public-check.sh
 
 .PHONY: pipeline-test
+pipeline-test: export MAKE := $(MAKE)
 pipeline-test:    ## the gate's step budgets and the chaos hub run's verdicts, on made-up inputs, no Docker (a few seconds)
 	scripts/gate-test.sh
 	python3 scripts/chaos/test_chaos.py
@@ -89,7 +90,7 @@ web-js:           ## the web page's script runs in Node against the real handler
 # step with its time, then the full log of any step that failed.
 CHECK_STEPS := fmt vet crypto-imports windows licences trace recipes docs web-js install-test release-test demo-test test pipeline-test
 check:            ## everything CI runs except lint/vuln (which need network), steps at the same time
-	@scripts/gate.sh $(foreach s,$(CHECK_STEPS),$(s)='$(MAKE) --no-print-directory $(s)')
+	@scripts/gate.sh $(foreach s,$(CHECK_STEPS),$(s)='$(MAKE) --no-print-directory PKGS=./... $(s)')
 
 fuzz:             ## short fuzz smoke run of the record and entry decoders; FUZZTIME=10m for a long one
 	$(GO) test ./internal/core -run '^$$' -fuzz '^FuzzParseRecord$$' -fuzztime $${FUZZTIME:-20s}

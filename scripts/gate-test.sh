@@ -41,5 +41,24 @@ out=$(scripts/gate.sh a='true' b='exit 3' 2>&1); rc=$?
 echo "$out" | grep -q '^FAIL  b .*(exit 3)' || bad "a failing step was not named: $out"
 echo "$out" | grep -q '^ok    a' || bad "a passing step was not ok: $out"
 
+# 4. Exercise the real recursive make calls without running the suite
+# again. Local settings may narrow a targeted run, never the full gate.
+mkdir "$tmp/scripts" || exit 2
+cp Makefile "$tmp/" && cp scripts/gate.sh "$tmp/scripts/" || exit 2
+cat > "$tmp/scripts/gotest.sh" <<'EOF'
+#!/bin/sh
+printf '%s %s\n' "$RACE" "$PKGS" > observed
+EOF
+chmod +x "$tmp/scripts/gotest.sh"
+check_run() {
+  rm -f "$tmp/observed"
+  MAKEFLAGS= RACE=0 PKGS=./internal/web "${MAKE:-make}" -s -C "$tmp" CHECK_STEPS=test "$1" >/dev/null &&
+    [ "$(cat "$tmp/observed")" = "$2" ] || bad "$1: expected RACE and PKGS of $2"
+}
+check_run check '1 ./...'
+check_run test-timings '1 ./...'
+check_run test '1 ./internal/web'
+check_run quick '0 ./internal/web'
+
 [ "$fail" = 0 ] && echo "gate-test: ok"
 exit "$fail"
