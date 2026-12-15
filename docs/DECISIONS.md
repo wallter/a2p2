@@ -136,8 +136,7 @@ archive.
 | D120 | Commit watcher reports after adapter acceptance | 2026-12-14 | current | [here](#d120) |
 | D121 | One local read for MCP identity and room counts | 2026-12-14 | current | [here](#d121) |
 | D122 | Filter unread MCP mail by sender and first word | 2026-12-15 | current | [here](#d122) |
-
-Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
+| D123 | Retry MCP sends under one local key per invocation | 2026-12-15 | current | [here](#d123) |
 
 ## Entries in full
 
@@ -2436,3 +2435,23 @@ An older daemon must refuse the read. Never retry it without filters.
 Keep `after` scoped to thread continuations. The worker server still
 offers only its two local tools with their existing arguments. Revisit
 if agents need a thread watch with the CLI’s restart semantics.
+
+<a id="d123"></a>
+## D123. Retry MCP sends under one local key per invocation (2026-12-15)
+
+A dropped response after a committed send made the MCP server repeat
+the write. A socket test reproduced two messages or two requests for
+file approval from one tool call.
+
+Use D90’s `client_ref` for every MCP text write. Generate a random key
+once, before the local API call can retry. Keep the same agent on an
+uncertain retry because keys belong to an agent. A second tool invocation
+gets a new key even for identical text. This also covers worker reports,
+replies, questions, replacements and withdrawals. The key is local and
+expires under the existing 30-day retention policy.
+
+File sends have no such key (D102). A lost response can mean either a
+pending request or a published message. Return `send_uncertain` with
+`retryable: false` if a file response is lost or a text retry cannot
+resolve the result. A new invocation could duplicate the original.
+Revisit if file staging supports a key that also identifies the request.

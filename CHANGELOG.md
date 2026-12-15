@@ -242,6 +242,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **Duplicate MCP sends.** If the daemon saves a message but loses the
+  response, an automatic retry now recovers the original ID. A lost file
+  response or an unresolved text send returns `send_uncertain`. Check the
+  room and any pending approval before sending again.
+
 - **Watcher retries.** After an adapter accepts a wake, `wait --notify-to`
   now exits 2 if the daemon fails to confirm the report. This stops
   [watch.sh](recipes/watch.sh) from queuing the same prompt in a loop.

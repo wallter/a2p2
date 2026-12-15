@@ -23,6 +23,7 @@ func TestExamplesAgainstToolSchemasAndHelp(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, code := range []string{
+		"send_uncertain", "not_registered",
 		`send {"text":"a2p2 made-up --flag", "to": ["label@machine"]}`,
 		`send {"text":"hi", "to":null}`,
 		`inbox {"wait_seconds": 30, "peek": false}`, `inbox {}`, `seen`,
@@ -34,6 +35,7 @@ func TestExamplesAgainstToolSchemasAndHelp(t *testing.T) {
 		}
 	}
 	for code, want := range map[string]string{
+		"send_uncertian":                   "unknown word",
 		`send {"room":"local", "typo":42}`: "unknown argument",
 		`$ ack {}`:                         "missing",
 		`ack {}`:                           "missing",

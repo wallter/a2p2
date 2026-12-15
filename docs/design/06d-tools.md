@@ -243,3 +243,9 @@ same key with another request is refused. Keys are kept 30 days per agent and
 removed by the pruning pass. The key stays on this machine: it is not in the
 record, so only this daemon dedupes by it.
 
+The MCP server generates one key per text write (D123). A retry uses
+that key under the original agent. A replay returns the original ID
+and omits the audience because the stored result has no recipient list.
+For a lost file response or an unresolved text write the server returns
+`send_uncertain`. Check the room and any file request before posting again.
+

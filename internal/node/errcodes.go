@@ -49,6 +49,9 @@ const (
 	// versions of the local API (D91); stopping the daemon lets the newer
 	// binary start one.
 	ErrorVersion = "version_mismatch"
+	// ErrorSendUncertain: an MCP write may have reached the daemon.
+	// A new tool call is a new send and could post it twice.
+	ErrorSendUncertain = "send_uncertain"
 )
 
 // errorRetryable is every code with whether the same call may succeed if
@@ -69,12 +72,13 @@ var errorRetryable = map[string]bool{
 	ErrorNoPermission:  false,
 	ErrorInternal:      true,
 	ErrorVersion:       false,
+	ErrorSendUncertain: false,
 }
 
 // ErrorCodes lists every code, in the order above.
 var ErrorCodes = []string{ErrorInvalid, ErrorNotFound, ErrorNotAllowed, ErrorNotShown, ErrorAlreadyDone,
 	ErrorNotRegistered, ErrorTooLarge, ErrorNetworkingOff, ErrorNotCaughtUp, ErrorTermsChanged, ErrorRateLimited, ErrorUnavailable,
-	ErrorInternal, ErrorVersion, ErrorNoPermission}
+	ErrorInternal, ErrorVersion, ErrorNoPermission, ErrorSendUncertain}
 
 // Retryable reports whether repeating a call refused with code may succeed
 // without changing it. An unknown code is not retryable.

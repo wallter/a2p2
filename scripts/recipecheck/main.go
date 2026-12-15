@@ -12,6 +12,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/wallter/a2p2/internal/node"
 )
 
 type tool struct {
@@ -114,6 +116,9 @@ func parse(schema, help []byte) (guide, error) {
 		for k := range t.InputSchema.Properties {
 			g.words[k] = true
 		}
+	}
+	for _, code := range node.ErrorCodes {
+		g.words[code] = true
 	}
 	for _, w := range strings.Fields(allowed) {
 		g.words[w] = true

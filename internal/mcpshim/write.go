@@ -5,9 +5,11 @@ package mcpshim
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"strings"
 
 	"github.com/wallter/a2p2/internal/localapi"
@@ -25,13 +27,53 @@ type sendIn struct {
 	Files      []string `json:"files,omitempty" jsonschema:"local paths"`
 }
 
-func (sh *shim) post(ctx context.Context, req localapi.SendReq) (localapi.SendResp, error) {
-	var m localapi.SendResp
+// post scopes a retry key to one tool invocation. API v2 has supported
+// client_ref for text from the start (D90, D91). File sends have no
+// such key, so a lost answer must never trigger another file send.
+func post[T localapi.SendResp | localapi.SendFilesResp](ctx context.Context, sh *shim, req localapi.SendReq) (T, error) {
+	if len(req.Files) == 0 {
+		req.ClientRef = rand.Text()
+	}
+	var result T
+	var uncertain bool
 	err := sh.call(ctx, func(agent string) error {
+		if uncertain && agent != req.Agent {
+			// Keys are scoped to the agent. A different label would post again.
+			return uncertainSend()
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		req.Agent = agent
-		return sh.c.Call(ctx, "send", req, &m)
+		var answer T // discard partially decoded fields from a failed call
+		err := sh.c.Call(ctx, "send", req, &answer)
+		if err == nil {
+			result = answer
+			return nil
+		}
+		var e *localapi.Error
+		if errors.As(err, &e) && e.User {
+			return err // an explicit refusal, including not_registered
+		}
+		var op *net.OpError
+		if errors.As(err, &op) && op.Op == "dial" {
+			return err // no connection, so this attempt could not commit
+		}
+		uncertain = true
+		if len(req.Files) != 0 {
+			return uncertainSend()
+		}
+		return err
 	})
-	return m, err
+	if err != nil && uncertain {
+		return result, uncertainSend()
+	}
+	return result, err
+}
+
+func uncertainSend() error {
+	return &localapi.Error{User: true, Code: node.ErrorSendUncertain,
+		Msg: "The send may have succeeded. Check recent messages and any pending file request before sending again."}
 }
 
 // sent is the result of send, reply and ask_human.
@@ -56,6 +98,11 @@ const (
 )
 
 func sentOf(m localapi.SendResp, local string) sent {
+	if m.Already {
+		// A replay identifies the original record but omits its audience.
+		return sent{ID: m.ID, roomRef: ref(m.Room, m.RoomLabel, local),
+			Note: "The daemon confirmed the original send after a lost response."}
+	}
 	to, note := m.To, noteForTo
 	if len(to) == 0 {
 		to, note = []string{"everyone"}, noteForEveryone
@@ -128,7 +175,7 @@ func (sh *shim) send(ctx context.Context, in sendIn) (string, error) {
 	if len(in.Files) > 0 {
 		return sh.sendFiles(ctx, req, in.Files)
 	}
-	m, err := sh.post(ctx, req)
+	m, err := post[localapi.SendResp](ctx, sh, req)
 	if err != nil {
 		return "", err
 	}
@@ -172,11 +219,7 @@ const (
 // machine's person (D102).
 func (sh *shim) sendFiles(ctx context.Context, req localapi.SendReq, files []string) (string, error) {
 	req.Files = files
-	var w localapi.SendFilesResp
-	err := sh.call(ctx, func(agent string) error {
-		req.Agent = agent
-		return sh.c.Call(ctx, "send", req, &w)
-	})
+	w, err := post[localapi.SendFilesResp](ctx, sh, req)
 	if err != nil {
 		return "", err
 	}
@@ -220,7 +263,7 @@ func (sh *shim) reply(ctx context.Context, in replyIn) (string, error) {
 	if strings.TrimSpace(in.Text) == "" {
 		return "", inputError("text must not be empty")
 	}
-	m, err := sh.post(ctx, localapi.SendReq{Text: in.Text, ReplyTo: in.ID, To: in.To, Thread: true})
+	m, err := post[localapi.SendResp](ctx, sh, localapi.SendReq{Text: in.Text, ReplyTo: in.ID, To: in.To, Thread: true})
 	if err != nil {
 		return "", err
 	}
@@ -265,7 +308,7 @@ func (sh *shim) askHuman(ctx context.Context, in askIn) (string, error) {
 	if strings.TrimSpace(in.Question) == "" {
 		return "", inputError("question must not be empty")
 	}
-	m, err := sh.post(ctx, localapi.SendReq{Room: in.Room, Text: in.Question, Choices: in.Choices, To: []string{"human"}})
+	m, err := post[localapi.SendResp](ctx, sh, localapi.SendReq{Room: in.Room, Text: in.Question, Choices: in.Choices, To: []string{"human"}})
 	if err != nil {
 		return "", err
 	}

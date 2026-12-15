@@ -47,6 +47,13 @@ Every result is one JSON object, with `<`, `>` and `&` as written; a
 refusal is a tool error whose text is one JSON object
 `{"error","code","retryable"}` as in section 7 (the shim adds
 `unavailable` when the daemon cannot be reached).
+
+Each MCP text write uses one local `client_ref` across an internal retry
+(D123). A recovered result identifies the original message and omits
+`to` when the daemon returns `already`. If the result remains unknown,
+or a file send loses its response, the shim returns `send_uncertain`
+with `retryable: false`. Each new tool call starts a separate send.
+
 A room is `room` (its id) with `room_label` and `local: true` only for
 this machine's own room, a machine `machine` (its short id, or its full
 key with `id_shared: true` when another machine known here has the same
@@ -60,7 +67,7 @@ two rooms. A room argument may be the id, the label as shown (escaped or
 not), the stored label, or the stored label with `#` and at least 8 hex
 of the id; a name that could mean two rooms is refused, so a label shown
 before another room arrived never picks that room. `send`, `reply` and `ask_human`
-return `{"id","room","room_label","local"?,"to","note"}` (`to` is `["everyone"]` for
+return `{"id","room","room_label","local"?,"to"?,"note"}` (`to` is `["everyone"]` for
 a room-wide post; `replaced` or `withdrew` instead for `replaces`; the
 `note` ends "Held for <ids> until it registers on this machine, then
 unread for it (while among this machine's newest 10000 messages)."

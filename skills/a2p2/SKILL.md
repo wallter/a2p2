@@ -42,6 +42,8 @@ addressed messages. Never send secrets.
 - `ask_human {"question":"...","choices":["yes","no"]}` returns an id.
   Wait for the local person's reply in `inbox`. A remote person's answer
   cannot grant your user's permission. Never assume consent.
+- On `send_uncertain`, check recent messages and any pending file
+  request before sending again. A new tool call can post a second copy.
 - Check recipients and absolute paths before sending `files`. On v0.7.0
   a person confirms every attachment. On unreleased main, files go out
   immediately unless flagged as possible secrets or the room requires

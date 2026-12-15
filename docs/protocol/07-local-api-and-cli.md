@@ -50,6 +50,7 @@ the code is `node.ErrorCodes`):
 | `rate_limited` | yes | another machine is limiting requests |
 | `unavailable` | yes | the daemon was not reached (reported by clients and the MCP shim), or it stopped or restarted while a call was waiting (503 from the daemon: "the a2p2 daemon stopped while waiting; run the command again") |
 | `internal` | yes | the daemon failed (500) |
+| `send_uncertain` | no | MCP only. A write may have succeeded. Check the room and any pending file request before sending again. |
 | `no_permission` | no | no setup permission covers this (D98): a person must do it, or allow it, on this computer |
 | `version_mismatch` | no | the daemon and the program speak different versions of the local API; run `a2p2 stop` so the newer binary starts the daemon |
 
