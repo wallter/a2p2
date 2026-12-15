@@ -215,6 +215,9 @@ func (r *Rooms) prepared(ctx context.Context, rl *roomLog, q store.Request, hist
 		q.Admins = len(rl.st.Admins) // one admin's entry, or two [M4]
 	}
 	if reason := r.check(rl, q); reason != "" {
+		if reason == members.ReasonNotAdmin {
+			return store.Request{}, codedErr(ErrorNotAllowed, "only an admin of this room can change its membership")
+		}
 		return store.Request{}, &UserError{Msg: reason}
 	}
 	pending, err := r.m.st.Requests(ctx, rl.id, store.RequestPending)

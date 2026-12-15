@@ -1,5 +1,11 @@
 ## 7. Trust changes
 
+**While admins are offline (T4).** Reachable members can exchange signed
+membership entries, messages, replies and handled reports. Authority is
+per room. A machine that administers another room still gets
+`not_allowed` when it tries to invite, promote or remove a member here
+without admin rights. A pending request is checked again at confirmation.
+
 **Not modelled: join (T3).** The token holds a secret, the admin key's
 fingerprint and addresses (PROTOCOL 5). The joiner checks the admin's TLS
 key against the fingerprint and stops on a mismatch; sends the invite's id

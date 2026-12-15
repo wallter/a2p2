@@ -36,8 +36,9 @@ a laptop cannot gain a member. So:
   After a start the hub signs nothing until it has caught up, and it dials
   no laptop, so `a2p2 confirm` refuses (not caught up) until a member
   pulls from it and names only heads the hub holds; then it works again.
-- **Hub down.** No message reaches another laptop. With two hubs, both
-  members that listen, laptops use whichever answers; both read everything.
+- **Hub down.** If the hub is the only path between laptops, messages
+  wait for it to return. A second reachable room member can relay them
+  even when every admin is offline. Both hubs can read room messages.
 - **Hub restored from a backup.** It knows the room only as of the backup.
   It refuses a laptop admitted since until a pull has brought it the
   missing log, and cannot dial one to ask, so invite that laptop again.

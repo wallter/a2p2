@@ -173,6 +173,12 @@ networking if needed. A runs `a2p2 confirm` and approves only a match.
 Use `--admin` to grant admin rights. Removing an admin takes two other
 admins.
 
+**Can the admin go offline?** Yes. Members that can reach each other
+can still exchange messages and sync membership changes the admin
+already approved. If the admin’s computer is also the only
+[hub](recipes/always-on-member.md), delivery between laptops waits for
+that computer to return.
+
 **Check delivery.** On A send a message and save the printed ID.
 
 ```sh

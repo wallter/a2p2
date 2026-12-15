@@ -333,6 +333,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- A machine without room admin rights now gets `not_allowed` when it
+  tries to promote or remove a member. Previously these requests
+  returned `invalid_request`, even when the command was valid.
+
 - A stalled daemon could stop a notification watcher even after it
   recorded a successful delivery. The CLI now reserves time to retry
   the same report once without sending another prompt.

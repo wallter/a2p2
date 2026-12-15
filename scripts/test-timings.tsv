@@ -192,6 +192,7 @@ github.com/wallter/a2p2/internal/daemon	TestKeepLogRotatesWhileRunning	0.13
 github.com/wallter/a2p2/internal/daemon	TestLocalAPICallWithoutTheLocalKeyIsRefusedBeforeAnyHandler	0.10
 github.com/wallter/a2p2/internal/daemon	TestLocalKeyIsNewAtEachStartAndRemovedAtStop	0.11
 github.com/wallter/a2p2/internal/daemon	TestMachineAddedWithoutHistorySeesNoEarlierTextThroughAnySurface	10.78
+github.com/wallter/a2p2/internal/daemon	TestMembersCatchUpAndExchangeMailWithAllAdminsOffline	3.38
 github.com/wallter/a2p2/internal/daemon	TestNetworkStatesAfterARestart	9.04
 github.com/wallter/a2p2/internal/daemon	TestNetworkingIsOffOnANewHomeAndAConfigListenIsIgnoredWithAWarning	0.12
 github.com/wallter/a2p2/internal/daemon	TestPageDecisionNeedsTheExactOriginAndShowsTheFullFingerprint	0.59
