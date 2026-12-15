@@ -42,5 +42,10 @@ your machine id (`1a2b3c4d` is a placeholder).
 - The repository is the durable record. Code, decisions and test evidence
   belong in commits and documents. Message text expires after 30 days.
 
-`scripts/recipes.sh` (part of `make check`) verifies that every tool,
-argument and CLI command named here exists.
+## Checking examples
+
+Write each MCP example on one line, in a code span or fenced block.
+Run `make recipes` to check JSON syntax, required arguments, names and
+types against the MCP tool definitions. The check also looks up CLI
+commands and long flags in `a2p2 help all`. It never executes examples.
+Test behavior separately, including which options work together.

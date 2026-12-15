@@ -141,7 +141,8 @@ with `A2P2_HOME=$A a2p2 stop` and remove the folders.
 | [`internal/harness`](../internal/harness) | Install and uninstall preserve the settings exercised by the tests. Hook tests check the output sent to the harness. |
 | [`internal/web/page_script_test.go`](../internal/web/page_script_test.go), [`testdata/page_harness.js`](../internal/web/testdata/page_harness.js) | [Page script checks](#page-script-checks) run the unchanged JavaScript in Node against the real handler. |
 | [`scripts/docs-check.sh`](../scripts/docs-check.sh) (`make docs`, in `make check`) | README and llms.txt give the same installer lines, version floor, consent sentence and harness list; nothing says `less install.sh` or `a2p2 room invite`; every decision has one index row and each row links to an anchor that exists. It also checks relative links and heading anchors in the files listed in the script. |
-| [`scripts/recipes.sh`](../scripts/recipes.sh) (`make recipes`, in `make check`) | Every tool, tool argument and CLI command named in [`recipes/`](../recipes) and [`skills/`](../skills) exists in the golden tools file and `a2p2 help all`, and each recipe and the skill stay short. |
+| [`scripts/recipes.sh`](../scripts/recipes.sh) (`make recipes`), `TestExamplesAgainstToolSchemasAndHelp` | The skill and recipes stay short. Single-line MCP calls match the golden file's required arguments, names and types. Invalid JSON, duplicate keys and partial CLI flag names fail. Global `--as` and `--json` are exempt from per-command help checks. |
+| `TestInstallLeavesOptionalGuidanceOut` | A dry run writes no files in the scratch home. A fresh install writes only integration files and ownership markers. Pi receives the generated CLI skill. Harness CLIs are simulated. |
 
 ### Page script checks
 

@@ -36,14 +36,14 @@ send {"room":"team-auth","to":["worker-a@1a2b3c4d"],"text":"BRIEF: add token exp
    and wait for it in your `inbox`.
 2. Keep the `id` that `send` returns. The worker's handoff arrives as a
    reply to it; read the whole exchange with `inbox {"thread":"<id>"}`.
-3. Wait with `inbox {"room":"team-auth","wait_seconds":30}` between other
-   steps, not in a tight loop.
+3. When idle, wait with `inbox {"room":"team-auth","wait_seconds":30}`.
+   Pass each reviewed page's `seen` to the next call, even on the last page.
 
-As the worker: read the brief with `inbox`. Do not `ack` it on receipt;
-`ack` means "handled", not "received". Answer with `reply` when you finish
-or are blocked; `reply` also reports the brief handled. If the brief
-reached you only through `recent` or a thread view, `reply` still works,
-but it cannot report the brief handled.
+As the worker, read and confirm your mail. Answer the brief with `reply`
+when done or blocked. Check `handled_report` in the result. A full text
+read in `recent`, a thread or `skipped` also counts for a handled report
+if the brief addressed you or requested one. Use `ack` only after handling
+a message that needs no reply.
 
 ## Do not
 

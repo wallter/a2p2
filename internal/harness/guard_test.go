@@ -200,3 +200,42 @@ func TestNoHarnessIsApprovedAnyToolByDefault(t *testing.T) {
 		})
 	}
 }
+
+// I3. A fresh install may write the harness integration and its ownership
+// marker. The portable skill, watcher and team recipes stay in the repo.
+func TestInstallLeavesOptionalGuidanceOut(t *testing.T) {
+	for _, name := range Names {
+		t.Run(name, func(t *testing.T) {
+			o, _ := setup(t)
+			o.Run = fakeCLI(o.HomeDir)
+			p := target(t, name, o)
+			allowed := map[string]bool{p: true, p + newSuffix: true}
+			if _, ok := adapters[name]; !ok {
+				allowed[filepath.Join(append([]string{o.HomeDir}, mcpFiles[name]...)...)] = true
+			}
+			for _, dry := range []bool{true, false} {
+				o.DryRun = dry
+				if _, err := Install(name, o); err != nil {
+					t.Fatal(err)
+				}
+				for rel, v := range tree(t, o.HomeDir) {
+					if strings.HasPrefix(v, "d") {
+						continue
+					}
+					path := filepath.Join(o.HomeDir, rel)
+					if dry || !allowed[path] {
+						t.Errorf("dry=%v: unexpected file %s", dry, rel)
+					}
+					if strings.Contains(v, "recipes/") || strings.Contains(v, "watch.sh") {
+						t.Errorf("dry=%v: %s refers to optional recipes", dry, rel)
+					}
+				}
+			}
+			if name == "pi" {
+				if current, err := piCurrent(o); err != nil || !current {
+					t.Fatalf("expected only the generated Pi CLI skill: current=%v, err=%v", current, err)
+				}
+			}
+		})
+	}
+}

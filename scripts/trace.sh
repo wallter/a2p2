@@ -14,7 +14,7 @@ missing=$(comm -23 <(printf '%s\n' "$req") <(printf '%s\n' "$rows" | sort -u))
 [ -z "$missing" ] || { echo "trace: requirement without a row: $missing" | tr '\n' ' '; echo; fail=1; }
 extra=$(comm -13 <(printf '%s\n' "$req") <(printf '%s\n' "$rows" | sort -u))
 [ -z "$extra" ] || { echo "trace: row without a requirement: $extra" | tr '\n' ' '; echo; fail=1; }
-tests=$(grep -rhoE '^func (Test|Fuzz)[A-Za-z0-9_]+' --include='*_test.go' cmd internal | awk '{print $2}' | sort -u)
+tests=$(grep -rhoE '^func (Test|Fuzz)[A-Za-z0-9_]+' --include='*_test.go' cmd internal scripts | awk '{print $2}' | sort -u)
 # Tests in internal/model show a rule is sound, not that the daemon follows it.
 built=$(grep -rhoE '^func (Test|Fuzz)[A-Za-z0-9_]+' --include='*_test.go' --exclude-dir=model cmd internal | awk '{print $2}' | sort -u)
 while IFS= read -r line; do

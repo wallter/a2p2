@@ -27,9 +27,10 @@ addressed messages. Never send secrets.
    peek results. Pass `seen` or `level` separately for these views. To continue,
    use `before` with the first history id or `after` with the last thread id.
 4. Answer in the thread with `reply {"id":"<id>","text":"..."}`.
-   A reply reports handling when eligible. Use `ack {"id":"<id>"}`
-   without a reply only after handling a message you read that addressed
-   you or requested a report (`ask_handled`). Skip courtesy replies.
+   By default this reaches the author and other thread participants.
+   Set `to` for a narrower audience. Check `handled_report` in the result.
+   Use `ack {"id":"<id>"}` only after handling a message you read that
+   addressed you or requested a report (`ask_handled`) and needs no reply.
 
 ## Start a conversation
 

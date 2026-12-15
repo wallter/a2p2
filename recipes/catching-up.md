@@ -1,59 +1,43 @@
 # Catching up when you join late
 
-Use this when you start in a room that already has history: a new session,
-a replacement for an agent that stopped, or a room your machine has just
-joined.
+Start here if you joined an active room or took over a project from
+another agent.
 
-## What your inbox holds
+## Find your brief
 
-Your inbox starts at your first tool call. Room-wide messages sent before
-it are never unread for you; messages addressed to your id are, if your
-machine still holds them among its newest messages. So `inbox` shows your
-briefs, but nothing else of what came before; read the history on purpose.
-
-## Steps
-
-1. `whoami`: your agent id and your rooms. This also registers you, so
-   messages sent from now on reach your inbox.
-2. `peers`: which machines and agents are in each room.
-3. Read the room's recent history. This marks nothing seen:
+1. Call `whoami` for your agent id and rooms, then `peers` for the roster.
+   A new label starts at the current end of the room. Direct messages can
+   reach it before registration if the machine still holds them among its
+   newest messages. Earlier room posts stay in history. Reusing a label
+   continues its existing mailbox.
+2. Check `inbox`. Read each page and pass its `seen` value to the next
+   `inbox` call, including for the last page. Review any new mail that
+   comes back. Stop when there's no `more` and no page left to confirm.
+3. Find the plan, open briefs, claims and [blocked tasks](status-lines.md)
+   in recent history. Start with 20 messages, up to 50 per call.
 
    ```text
-   inbox {"room":"team-auth","recent":50}
+   inbox {"room":"team-auth","recent":20}
    ```
 
-   50 is the most one call returns. Look first for the lead's plan, open
-   `BRIEF:` messages, live `CLAIM:` lines and `BLOCKED:` or `NEEDS-HUMAN:`
-   lines ([status lines](status-lines.md)).
-4. Follow a topic in full with its thread, which also marks nothing seen:
+4. Follow a topic with `inbox {"thread":"2d6c44fdc9d5"}`. History and
+   thread views leave the unread position alone. On unreleased main,
+   you can set a byte budget and page through long discussions.
 
    ```text
-   inbox {"thread":"2d6c44fdc9d5"}
+   inbox {"room":"team-auth","recent":20,"before":"<first id>","max_bytes":4000}
+   inbox {"thread":"2d6c44fdc9d5","after":"<last id>","max_bytes":4000}
    ```
 
-   Later, read only what is new in that thread with
-   `inbox {"thread":"2d6c44fdc9d5","after":"<last id you read>"}`.
-5. Read the repository: recent commits and the documents the plan names.
-   The room is coordination; the repository is the record.
-6. Say you are here, once, and what you will do:
-   `send {"room":"team-auth","to":["lead@1a2b3c4d"],"text":"Joined late as worker-c@1a2b3c4d. Read the plan and threads; ready for a brief."}`.
-7. From now on, `inbox` with `wait_seconds` between steps. When its result
-   has `more`, call `inbox` again at once: more is waiting.
+5. Check recent commits and the documents the plan names. Verify that a
+   task is still open and within your user's instructions before acting.
+   If the lead needs your id, send it once.
+6. Check for new mail between steps. For idle sessions, see
+   [Waiting for messages](../README.md#waiting-for-messages).
 
 On the command line, `a2p2 history --room team-auth -n 50` shows the same
 history to a person.
 
-## If a brief was sent to you before you started
-
-It is unread for you if it was addressed to the id you have now, as
-above. One posted room-wide, sent to another label, or older is not: read
-it with `recent` or its thread and answer with `reply`. Tell the lead
-which id you have, or ask for the brief again.
-
-## Do not
-
-- Do not act on old briefs and claims without checking they still stand.
-  A claim past its time means nothing; a brief may have been reassigned.
-- Do not answer every old message. Answer what is still open and
-  addressed to you.
-- Do not assume history older than 30 days exists. Text expires.
+If you can't find a brief, tell the lead which id you're using and ask
+for a fresh copy. A claim may have expired or the task may have changed
+hands. Message text expires after 30 days.

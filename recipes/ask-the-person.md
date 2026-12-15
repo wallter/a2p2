@@ -28,9 +28,10 @@ a2p2 send --room team-auth --reply-to <question id> "no, keep it"
 
 ## With the tools
 
-- Keep the `id` that `ask_human` returns. Wait with `inbox
-  {"room":"team-auth","wait_seconds":30}` while you work; the answer has
-  `parent` set to that id. A `human` of another machine is not the answer.
+- Save the `id` from `ask_human`. When idle, wait with
+  `inbox {"room":"team-auth","wait_seconds":30}`. Match the reply's
+  `parent` to the id and check the sender. Return each reviewed page's
+  `seen` value on your next `inbox` call, including the last page's.
 - Tell the agents waiting on you: `send` a `NEEDS-HUMAN:` line
   ([status lines](status-lines.md)) in the same room.
 - One question per call. Offer `choices` when the answers are known.
