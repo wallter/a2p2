@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -424,45 +423,6 @@ func rawPost(t *testing.T, from *Identity, to *pm, body []byte, size int64) (int
 	return resp.StatusCode, b, resp.Header
 }
 
-// rawBurst sends n copies of body at once over one pinned HTTP/2 connection
-// and returns the first 429 answer, if any. Requests that fail are skipped.
-func rawBurst(t *testing.T, from *Identity, to *pm, body []byte, n int) (int, []byte, http.Header, bool) {
-	t.Helper()
-	tr := linkClient(t, from, true).Transport.(*http.Transport)
-	defer tr.CloseIdleConnections()
-	cl := &http.Client{Transport: tr}
-	type answer struct {
-		status int
-		body   []byte
-		hdr    http.Header
-	}
-	got := make(chan answer, n)
-	var wg sync.WaitGroup
-	for i := 0; i < n; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			req, err := http.NewRequestWithContext(bg, http.MethodPost, "https://"+to.addr+pathPullV3, bytes.NewReader(body))
-			if err != nil {
-				return
-			}
-			resp, err := cl.Do(req)
-			if err != nil {
-				return
-			}
-			defer resp.Body.Close()
-			b, _ := io.ReadAll(resp.Body)
-			if resp.StatusCode == http.StatusTooManyRequests {
-				got <- answer{resp.StatusCode, b, resp.Header}
-			}
-		}()
-	}
-	wg.Wait()
-	close(got)
-	a, ok := <-got
-	return a.status, a.body, a.hdr, ok
-}
-
 type zeros struct{}
 
 func (zeros) Read(p []byte) (int, error) {
@@ -543,47 +503,34 @@ func TestOverTLSMalformedOrNonStrictJSONGets400(t *testing.T) {
 	}
 }
 
-// More than the burst of requests at once: 429 rate_limited with a
-// Retry-After the client maps back.
+// Count requests in sequence so the concurrent request limit cannot
+// supply the 429. The server copies the refill rate at construction.
 //
 // Requirements: PROTOCOL 4.5, 4.6
 func TestOverTLSTheRateLimitGives429WithRetryAfter(t *testing.T) {
+	set(t, &pullRatePerSec, 0.001) // no whole token returns for 1,000 seconds
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
-	room := group(t, a, b)
+	b.knows(a) // group would already spend tokens on a pull
 	q := &node.PullRequest{V: node.PullVersion, Room: "r_" + strings.Repeat("ab", 16), Sum: strings.Repeat("0", 96),
 		Log: node.PullLog{Heads: []string{strings.Repeat("1", 64)}}}
-	// Requests are sent at once, not one after another: the bucket holds
-	// 40 and refills at 20 a second, so a slow machine sending in sequence
-	// may never exceed it. On a loaded machine 160 handshakes at once can
-	// take longer than the refill of 120, so the refill is slowed for the
-	// test: the burst, the limit asserted, is the product's.
-	set(t, &pullRatePerSec, 0.01)
-	const burst = 160
-	var mu sync.Mutex
+	for i := range 40 {
+		_, err := b.cl.Pull(bg, a.node(), q)
+		var pe *node.PullError
+		if !errors.As(err, &pe) || pe.Status != http.StatusForbidden || pe.Code != node.CodeNotMember {
+			t.Fatalf("request %d did not reach membership checking: %v", i+1, err)
+		}
+	}
+	_, err := b.cl.Pull(bg, a.node(), q)
 	var limited *node.PullError
-	var wg sync.WaitGroup
-	for i := 0; i < burst; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			_, err := b.cl.Pull(bg, a.node(), q)
-			var pe *node.PullError
-			if errors.As(err, &pe) && pe.Status == 429 {
-				mu.Lock()
-				limited = pe
-				mu.Unlock()
-			}
-		}()
+	if !errors.As(err, &limited) || limited.Status != http.StatusTooManyRequests ||
+		limited.Code != node.CodeRateLimited || limited.RetryAfter < time.Second {
+		t.Fatalf("request 41: want 429 with Retry-After, got %v", err)
 	}
-	wg.Wait()
-	if limited == nil || limited.Code != node.CodeRateLimited || limited.RetryAfter < time.Second {
-		t.Fatalf("no 429 with Retry-After: %+v", limited)
+	// A new connection from the same machine shares its budget.
+	status, rb, hdr := rawPost(t, b.id, a, mustBody(t, q), -1)
+	if status != http.StatusTooManyRequests || hdr.Get("Retry-After") == "" || !strings.HasPrefix(string(rb), `{"error":"rate_limited"`) {
+		t.Fatalf("raw: want 429 with Retry-After, got %d %s %v", status, rb, hdr)
 	}
-	status, rb, hdr, ok := rawBurst(t, b.id, a, mustBody(t, q), burst)
-	if !ok || hdr.Get("Retry-After") == "" || !strings.HasPrefix(string(rb), `{"error":"rate_limited"`) {
-		t.Fatalf("raw: no 429 among %d requests sent at once, or a malformed one: %d %s %v", burst, status, rb, hdr)
-	}
-	_ = room
 }
 
 // N1: a machine with no listener converges with two others through its
