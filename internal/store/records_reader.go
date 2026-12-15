@@ -117,12 +117,13 @@ func (rd *Reader) ReadStream(room, author, epoch string, from int64, n int) ([]R
 	var header, body sql.RawBytes
 	var sigLen int
 	var r ReadRecord
+	var decoder core.StoredRecordDecoder
 	out := make([]ReadRecord, 0, min(n, 32))
 	for rows.Next() {
 		if err := rows.Scan(&header, &sigLen, &body, &r.Reason, &r.Effect); err != nil {
 			return nil, err
 		}
-		r.Fields, r.ID, r.Author, err = core.StoredRecordFields(header, sigLen, body)
+		r.Fields, r.ID, r.Author, err = decoder.Decode(header, sigLen, body)
 		if err != nil {
 			return nil, fmt.Errorf("stored record does not parse: %w", err)
 		}

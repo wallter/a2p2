@@ -275,10 +275,23 @@ func scanWire(wire []byte, allowBody bool) (h, s, b []byte, hasB, ok bool) {
 	return h, s, b, hasB, p.i == len(wire) && len(h) > 0 && len(s) > 0
 }
 
+// Most signed headers have 9 to 16 members. Larger objects grow normally.
+// The duplicate-key check also tells recordFields which fields were present.
+type headerBuffer struct {
+	members [16]jmember
+	keys    map[string]bool
+}
+
 // headerObject is S4 and S5: valid text, then one strict JSON object.
-func headerObject(h []byte) (jvalue, *Refusal) {
-	// Most record headers have 9 to 16 members. Reserve only at the root.
-	v, err := (&jparser{b: h, rootCap: 16}).parse()
+// The returned object is valid until the next call on this buffer.
+func (buf *headerBuffer) headerObject(h []byte) (jvalue, *Refusal) {
+	if buf.keys == nil {
+		buf.keys = make(map[string]bool, len(buf.members))
+	} else {
+		clear(buf.keys)
+		clear(buf.members[:])
+	}
+	v, err := (&jparser{b: h, root: buf}).parse()
 	if err == errJSONUTF8 {
 		return jvalue{}, refuse("S4", "")
 	}

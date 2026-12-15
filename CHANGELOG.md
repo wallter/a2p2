@@ -84,6 +84,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- Inbox reads reuse header storage within each batch of records. Fixed
+  notifications filter messages without building display headers.
+
 - Console refreshes calculate attachment usage across all rooms once,
   including the bytes reserved for pending sends.
 

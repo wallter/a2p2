@@ -243,7 +243,7 @@ func RecordFromParts(header, sig, body []byte) (*Record, error) {
 }
 
 func recordFromParts(h, s, b []byte, hasB bool) (*Record, *Refusal) {
-	r, err := decodeRecord(h, len(s), b, hasB)
+	r, err := new(headerBuffer).decodeRecord(h, len(s), b, hasB)
 	if err != nil {
 		return nil, err
 	}
@@ -254,18 +254,22 @@ func recordFromParts(h, s, b []byte, hasB bool) (*Record, *Refusal) {
 	return r, nil
 }
 
-// StoredRecordFields runs the same S3–S9 and V1 checks as RecordFromParts
+// StoredRecordDecoder reuses header storage within one sequential read.
+// Its zero value is ready for use. Do not share it across goroutines.
+type StoredRecordDecoder struct{ header headerBuffer }
+
+// Decode runs the same S3–S9 and V1 checks as RecordFromParts
 // for a local read. Only the signature length is needed for S3. The result
 // owns its fields but has no wire representation and cannot be relayed.
-func StoredRecordFields(header []byte, signatureLen int, body []byte) (fields RecordFields, id, author string, err error) {
-	r, refusal := decodeRecord(header, signatureLen, body, false)
+func (d *StoredRecordDecoder) Decode(header []byte, signatureLen int, body []byte) (fields RecordFields, id, author string, err error) {
+	r, refusal := d.header.decodeRecord(header, signatureLen, body, false)
 	if refusal != nil {
 		return RecordFields{}, "", "", refusal
 	}
 	return r.f, r.id, r.author, nil
 }
 
-func decodeRecord(h []byte, signatureLen int, b []byte, hasB bool) (*Record, *Refusal) {
+func (buf *headerBuffer) decodeRecord(h []byte, signatureLen int, b []byte, hasB bool) (*Record, *Refusal) {
 	switch {
 	case signatureLen != sigSize:
 		return nil, refuse("S3", "signature")
@@ -276,11 +280,11 @@ func decodeRecord(h []byte, signatureLen int, b []byte, hasB bool) (*Record, *Re
 	case len(h) > maxFirstHeader || (len(h) > maxHeader && !firstRecord(h)):
 		return nil, refuse("S3", "header")
 	}
-	top, err := headerObject(h) // S4, S5
+	top, err := buf.headerObject(h) // S4, S5
 	if err != nil {
 		return nil, err
 	}
-	r, err := recordFields(top) // S6, S7
+	r, err := recordFields(top, buf.keys) // S6, S7
 	if err != nil {
 		return nil, err
 	}
@@ -310,10 +314,9 @@ func firstRecord(h []byte) bool {
 
 // recordFields is S6 (types and formats) then S7 (fields per kind and seq,
 // order and uniqueness).
-func recordFields(top jvalue) (*Record, *Refusal) {
+func recordFields(top jvalue, has map[string]bool) (*Record, *Refusal) {
 	r := &Record{}
 	f := &r.f
-	has := map[string]bool{}
 	var files *jvalue
 	for i, m := range top.obj {
 		k, v := m.key, m.val
@@ -380,7 +383,6 @@ func recordFields(top jvalue) (*Record, *Refusal) {
 		if !ok || !v.present() {
 			return nil, refuse("S6", k)
 		}
-		has[k] = true
 	}
 
 	// S7.

@@ -566,3 +566,23 @@ func TestSignalWaitWakesOnEditWithoutPreview(t *testing.T) {
 		t.Fatal("edited message did not wake the signal wait")
 	}
 }
+
+func TestSignalWaitMatchesOriginalSenderAndCurrentText(t *testing.T) {
+	e := newSurf(t)
+	a, b, editor := e.agent("alice"), e.agent("bob"), e.agent("editor")
+	m := e.send(SendInput{Agent: a, Text: "draft", To: []string{b}})
+	e.send(SendInput{Agent: editor, Replaces: m.ID, Text: "\u3000READY: revised"})
+	e.send(SendInput{Agent: editor, Text: "READY: separate", To: []string{b}})
+	opts := InboxOpts{Mark: true, SignalOnly: true, From: []string{a}, First: []string{"READY"}}
+	if v := e.lookCommit(b, opts); v.Unread != 1 || v.Mark == "" || v.Newest != nil {
+		t.Fatal(v)
+	}
+	opts.SignalOnly = false
+	if v := e.look(b, opts); v.Unread != 0 || v.Mark != "" {
+		t.Fatalf("preview repeated a committed signal: %+v", v)
+	}
+	e.send(SendInput{Agent: editor, Replaces: m.ID, Text: "READY: revised again"})
+	if v := e.look(b, opts); v.Unread != 1 || v.Newest == nil || v.Newest.ID != m.ID {
+		t.Fatalf("missed new version: %+v", v)
+	}
+}

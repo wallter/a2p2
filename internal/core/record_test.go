@@ -670,6 +670,7 @@ func TestWritersRefuseRatherThanDrop(t *testing.T) {
 // Local reads must check and decode the same fields as a full reload,
 // including when a relay holds only a header or SQLite reuses its buffers.
 func TestStoredRecordFieldsMatchFullDecode(t *testing.T) {
+	var decoder StoredRecordDecoder
 	r := testMessage(t)
 	h, s, b := r.Header(), r.Sig(), r.Body()
 	for _, tc := range []struct {
@@ -684,7 +685,7 @@ func TestStoredRecordFieldsMatchFullDecode(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			full, want := RecordFromParts(tc.header, tc.sig, tc.body)
 			hdr, body := bytes.Clone(tc.header), bytes.Clone(tc.body)
-			fields, id, author, err := StoredRecordFields(hdr, len(tc.sig), body)
+			fields, id, author, err := decoder.Decode(hdr, len(tc.sig), body)
 			clear(hdr)
 			clear(body)
 			if !reflect.DeepEqual(err, want) {
@@ -715,5 +716,30 @@ func TestStrictStringsKeepPlainRunsAroundEscapes(t *testing.T) {
 		if err != nil || v.str != want {
 			t.Errorf("%s: got %q %v, want %q", raw, v.str, err, want)
 		}
+	}
+}
+
+// One batch can include wide headers, nested names and failed decodes.
+// No earlier field can satisfy a later record's required-field check.
+func TestStoredRecordDecoderReusesOnlyScratch(t *testing.T) {
+	r := testMessage(t)
+	var d StoredRecordDecoder
+	wide := insert(r.Header(), `"more":{"agent":"nested","ref":1},"a":1,"b":2,"c":3,"d":4`)
+	first, _, _, err := d.Decode(wide, len(r.Sig()), r.Body())
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing := bytes.Replace(r.Header(), []byte(`"agent":"claude"`), []byte(`"extra":{"agent":"nested"}`), 1)
+	_, _, _, err = d.Decode(missing, len(r.Sig()), r.Body())
+	if ref, ok := err.(*Refusal); !ok || ref.Check != "S7" || ref.Field != "agent" {
+		t.Fatalf("missing root agent: %v", err)
+	}
+	duplicate := insert(r.Header(), `"ag\u0065nt":"other"`)
+	if _, _, _, err := d.Decode(duplicate, len(r.Sig()), r.Body()); RefusalCode(err) != CodeBadJSON {
+		t.Fatalf("duplicate key: %v", err)
+	}
+	last, id, _, err := d.Decode(r.Header(), len(r.Sig()), nil)
+	if err != nil || id != r.ID() || last.Text != "" || !reflect.DeepEqual(first, r.Fields()) {
+		t.Fatalf("record changed after reuse or failed to recover: %v", err)
 	}
 }

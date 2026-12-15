@@ -210,12 +210,17 @@ func (f inboxFilter) match(e Entry) bool {
 	if f.after != nil && !entryBefore(*f.after, e) {
 		return false
 	}
-	if len(f.from) > 0 && !fromMatches(e, f.from) {
+	return f.matchesMessage(e.From, e.FromNode, e.Text)
+}
+
+// matchesMessage applies sender and first-word filters before display formatting.
+func (f inboxFilter) matchesMessage(from, node, text string) bool {
+	if len(f.from) > 0 && !fromMatches(from, node, f.from) {
 		return false
 	}
 	if len(f.first) > 0 {
 		w := ""
-		for word := range strings.FieldsSeq(e.Text) {
+		for word := range strings.FieldsSeq(text) {
 			w = strings.TrimSuffix(word, ":")
 			break
 		}
@@ -228,10 +233,10 @@ func (f inboxFilter) match(e Entry) bool {
 
 // fromMatches: the author's label is a name's, and with label@machine the
 // author's machine is that one.
-func fromMatches(e Entry, names []fromSel) bool {
-	label, _, _ := strings.Cut(e.From, "@")
+func fromMatches(from, node string, names []fromSel) bool {
+	label, _, _ := strings.Cut(from, "@") // raw label or display ID
 	for _, n := range names {
-		if n.label == label && (n.node == "" || n.node == e.FromNode) {
+		if n.label == label && (n.node == "" || n.node == node) {
 			return true
 		}
 	}

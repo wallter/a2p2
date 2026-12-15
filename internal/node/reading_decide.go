@@ -138,14 +138,14 @@ func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry
 	// newest message. Keep the ordinary walk and its version decisions.
 	if w != nil && w.filter.signalOnly {
 		_, ws, err := v.walk(g, agent, func(i inboxItem) error {
-			if i.kind != EntryMessage {
-				return nil
+			// An edit changes the text and version, never the original
+			// sender or position. Marked waits cannot have an after cursor.
+			h := i.h
+			if i.kind == EntryMessage && w.filter.matchesMessage(h.f.Agent, h.author, i.text.f.Text) {
+				pos := entryPosition{h.f.Created, h.author, h.f.Seq, h.id}
+				w.track(waitItem{i.key, i.ver.id, pos})
 			}
-			e, err := v.header(i)
-			if err == nil && w.filter.match(e) {
-				w.track(e)
-			}
-			return err
+			return nil
 		})
 		return nil, ws, err
 	}

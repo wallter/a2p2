@@ -135,10 +135,10 @@ func hex4(b []byte, i int) (rune, bool) {
 const maxDepth = 16
 
 type jparser struct {
-	b       []byte
-	i       int
-	depth   int
-	rootCap int // expected members of the outer object, never a limit
+	b     []byte
+	i     int
+	depth int
+	root  *headerBuffer // optional scratch for the outer object only
 }
 
 func (p *jparser) ws() {
@@ -197,10 +197,13 @@ func (p *jparser) object() (jvalue, error) {
 		p.i++
 		return v, nil
 	}
-	if p.depth == 1 && p.rootCap > 0 {
-		v.obj = make([]jmember, 0, p.rootCap)
+	var seen map[string]bool
+	if p.depth == 1 && p.root != nil {
+		v.obj = p.root.members[:0]
+		seen = p.root.keys
+	} else {
+		seen = make(map[string]bool)
 	}
-	seen := map[string]bool{}
 	for {
 		p.ws()
 		if p.i >= len(p.b) || p.b[p.i] != '"' {

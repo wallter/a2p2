@@ -65,7 +65,7 @@ func (w *inboxWindow) add(es []Entry, e Entry) []Entry {
 		return es
 	}
 	if w.filter.mark {
-		if !w.track(e) {
+		if !w.track(waitItem{e.Key, e.Version, e.position()}) {
 			return es
 		}
 		return keepNewest(es, e)
@@ -89,13 +89,12 @@ func (w *inboxWindow) add(es []Entry, e Entry) []Entry {
 
 // track records a match for the next mark and reports whether it is
 // a candidate for a fresh wake. Both forms of wait share this set.
-func (w *inboxWindow) track(e Entry) bool {
+func (w *inboxWindow) track(item waitItem) bool {
 	// Re-arming usually sees the same backlog, plus one arrival.
 	// Wait for a match before allocating. The prior set is capped.
 	if w.counted == nil && w.prior != nil {
 		w.counted = make([]waitItem, 0, len(w.prior.order)+1)
 	}
-	item := waitItem{e.Key, e.Version, e.position()}
 	w.counted = append(w.counted, item)
 	if w.prior != nil {
 		if _, known := w.prior.keys[reportedID(&item)]; known {

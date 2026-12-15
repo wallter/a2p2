@@ -210,9 +210,10 @@ messages" is the one statement of the rule.
 
 For `--notify` and `--notify-to`, the CLI requests a signal without a
 preview. The daemon applies the same reading rules and filters and tracks
-the same versions. It skips late flags, machine labels, parent lines and
-file details. Both modes share the ordinary wait's mark so switching
-formats cannot repeat the same batch.
+the same versions. It matches the original sender and the current text
+directly, skipping display headers, late flags, parent lines and file details.
+Both modes share the ordinary wait's mark so switching formats cannot
+repeat the same batch.
 
 With `--watch` (D127) the CLI parses filters once, then repeats the
 adapter wait with a fresh deadline. After a successful handoff and commit
@@ -247,10 +248,11 @@ prints a fixed prompt only for exit 0 and stays silent on timeout.
 With `--notify-to PATH` (D120), the CLI instead runs a caller-selected
 executable with that prompt as its sole argument. It commits the mark
 only on adapter exit 0. A later wait can retry a failed wake against
-current unread mail. Both modes use the same wait key. A positive
-report needs both the newest message and a commit token before any
-output or delivery. After adapter acceptance a failed commit returns
-exit 2 so a watcher stops before it can resend the accepted prompt.
+current unread mail. Both modes use the same wait key. Every positive
+report needs a commit token before output or delivery. A preview is
+required unless both sides agree to omit it. After adapter acceptance a
+failed commit returns exit 2 so a watcher stops before it can resend
+the accepted prompt.
 The CLI can retry the same token once on an outage within two seconds.
 Printed reports still use best-effort commits.
 The line is the same for every room and filter. It contains no report data. A prompt-submit hook receiving the

@@ -216,7 +216,7 @@ func entryFromParts(h, s []byte, stored bool) (*Entry, *Refusal) {
 	case len(h) > maxEntry:
 		return nil, refuse("S3", "header")
 	}
-	top, err := headerObject(h)
+	top, err := new(headerBuffer).headerObject(h)
 	if err != nil {
 		return nil, err
 	}
