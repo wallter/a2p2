@@ -1,7 +1,8 @@
 package node
 
 import (
-	"hash/maphash"
+	"hash/fnv"
+	"math/rand/v2"
 	"sync"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -16,32 +17,60 @@ import (
 type inboxRoutes struct {
 	mu    sync.Mutex
 	pages [256]*routePage
+	index map[routeKey]*routePage
 }
 
-type routePage struct {
+type routeKey struct {
 	room   string
 	gen    int64
 	stream streamKey
 	block  int64
-	to     [walkBatch]uint64 // zero means the ordinary walk must read this position
 }
 
-var routeSeed = maphash.MakeSeed()
+type routePage struct {
+	routeKey
+	to [routeBlock]uint32 // zero means the ordinary walk must read this position
+}
 
-// Spread streams around the ring, keeping consecutive blocks adjacent.
-// The hash chooses a slot only. All keys must match before a skip.
+// Two read batches per page keep the destination array at 256 bytes.
+// Zero is an absent hint. A zero checksum simply costs a normal read.
+const routeBlock = 64
+
+func routeLabel(agent string) uint32 {
+	h := fnv.New32a()
+	h.Write([]byte(agent))
+	return h.Sum32()
+}
+
+// Use the full key so overlapping streams can share the available space.
+// The caller holds mu and never keeps a page after releasing it.
 func (c *inboxRoutes) page(v *roomView, k streamKey, n int64, create bool) *routePage {
-	block := (n - 1) / walkBatch
-	slot := (maphash.String(routeSeed, k.epoch) + uint64(block)) % uint64(len(c.pages))
-	p := c.pages[slot]
-	if p != nil && p.block == block && p.gen == v.gen && p.stream == k && p.room == v.room {
+	key := routeKey{v.room, v.gen, k, (n - 1) / routeBlock}
+	p := c.index[key]
+	if p != nil || !create {
 		return p
 	}
-	if !create {
-		return nil
+	if c.index == nil {
+		c.index = make(map[routeKey]*routePage)
 	}
-	p = &routePage{room: v.room, gen: v.gen, stream: k, block: block}
-	c.pages[slot] = p
+
+	// Reuse the block falling out of this stream's window first.
+	old := key
+	old.block -= int64(len(c.pages))
+	p = c.index[old]
+	if p == nil && len(c.index) == len(c.pages) {
+		// Round-robin eviction would miss on every read of a repeating
+		// scan just larger than the index.
+		p = c.pages[rand.IntN(len(c.pages))]
+	}
+	if p == nil {
+		p = new(routePage)
+		c.pages[len(c.index)] = p
+	} else {
+		delete(c.index, p.routeKey)
+	}
+	*p = routePage{routeKey: key}
+	c.index[key] = p
 	return p
 }
 
@@ -54,8 +83,8 @@ func (c *inboxRoutes) remember(v *roomView, k streamKey, start int64, rows []sto
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	var p *routePage
-	// A scan longer than the ring must not evict the tail on every pass.
-	last := (v.contig[k] - 1) / walkBatch
+	// A scan longer than the window must not evict the tail on every pass.
+	last := (v.contig[k] - 1) / routeBlock
 	for i := range rows {
 		h := &rows[i]
 		f := &h.Fields
@@ -63,16 +92,16 @@ func (c *inboxRoutes) remember(v *roomView, k streamKey, start int64, rows []sto
 			continue
 		}
 		n := start + int64(i)
-		if last-(n-1)/walkBatch >= int64(len(c.pages)) {
+		if last-(n-1)/routeBlock >= int64(len(c.pages)) {
 			continue
 		}
 		if f.Room != v.room || f.Seq != n || f.Epoch != k.epoch || h.Author != k.author {
 			continue
 		}
-		if p == nil || p.block != (n-1)/walkBatch {
+		if p == nil || p.block != (n-1)/routeBlock {
 			p = c.page(v, k, n, true)
 		}
-		p.to[(n-1)%walkBatch] = maphash.String(routeSeed, f.To[0].Agent)
+		p.to[(n-1)%routeBlock] = routeLabel(f.To[0].Agent)
 	}
 }
 
@@ -104,9 +133,9 @@ func (c *inboxRoutes) skip(v *roomView, k streamKey, n int64, agent string) int6
 	}
 	// Different hashes prove different labels. Equal hashes (including
 	// collisions) always go through the full reader.
-	label := maphash.String(routeSeed, agent)
+	label := routeLabel(agent)
 	var count int64
-	for _, to := range p.to[(n-1)%walkBatch:] {
+	for _, to := range p.to[(n-1)%routeBlock:] {
 		if to == 0 || to == label {
 			break
 		}

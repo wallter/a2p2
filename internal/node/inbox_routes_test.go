@@ -104,7 +104,7 @@ func TestWarmInboxSkipsOnlyOtherRecipients(t *testing.T) {
 func TestInboxRoutesRespectLinksGenerationsAndEviction(t *testing.T) {
 	var c inboxRoutes
 	k := streamKey{"author", "epoch"}
-	end := int64(len(c.pages)*walkBatch + 1)
+	end := int64(len(c.pages)*routeBlock + 1)
 	v := &roomView{room: "room", gen: 1, contig: map[streamKey]int64{k: 3}}
 	row := func(n int64) store.ReadRecord {
 		return store.ReadRecord{Author: k.author, Fields: core.RecordFields{Kind: core.KindMessage, Room: v.room, Epoch: k.epoch, Seq: n, To: []core.Addressee{{Node: "here", Agent: "one"}}}}
@@ -128,7 +128,99 @@ func TestInboxRoutesRespectLinksGenerationsAndEviction(t *testing.T) {
 	v.contig[k] = end
 	c.remember(v, k, end, []store.ReadRecord{row(end)})
 	c.remember(v, k, 1, rows)
-	if c.skip(v, k, 2, "two") != 0 || c.skip(v, k, end, "two") != 1 {
+	if len(c.index) != 1 || c.skip(v, k, 2, "two") != 0 || c.skip(v, k, end, "two") != 1 {
 		t.Fatal("overlapping slots must favor the current tail")
 	}
+}
+
+// Cycle through rooms with separate streams. Each operation reads one room
+// after the reader has visited all rooms in that group.
+func BenchmarkInboxAcrossRooms(b *testing.B) {
+	e := newSurf(b)
+	sender, reader, other := e.agent("alice"), e.agent("reader"), e.agent("other")
+	var rooms, want [16]string
+	for i := range rooms {
+		r, err := e.s.CreateRoom(b.Context(), fmt.Sprintf("room%d", i))
+		if err != nil {
+			b.Fatal(err)
+		}
+		rooms[i] = r.ID
+		for range 639 {
+			e.send(SendInput{Agent: sender, Room: r.ID, To: []string{other}, Text: "Update"})
+		}
+		want[i] = e.send(SendInput{Agent: sender, Room: r.ID, To: []string{reader}, Text: "Ready"}).ID
+	}
+	for _, n := range []int{1, 8, 16} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			read := func(i int) {
+				v, err := e.s.m.Inbox(b.Context(), rooms[i], "reader")
+				if err != nil || len(v.Entries) != 1 || v.Entries[0].ID != want[i] || len(v.Waiting) > 0 {
+					b.Fatalf("room %d got %d entries, %v, %v", i, len(v.Entries), v.Waiting, err)
+				}
+			}
+			for i := range n {
+				read(i)
+			}
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				read(i % n)
+				i++
+			}
+		})
+	}
+}
+
+// Two rooms can use the same stream coordinates. No room should displace
+// another room's hints while there is capacity for both.
+func TestInboxRoutesShareCapacityAcrossRooms(t *testing.T) {
+	var c inboxRoutes
+	k := streamKey{"author", "epoch"}
+	v := &roomView{gen: 1, contig: map[streamKey]int64{k: 2}}
+	add := func(i int, seq int64) {
+		v.room = fmt.Sprintf("room%d", i)
+		f := core.RecordFields{
+			Kind: core.KindMessage, Room: v.room, Epoch: k.epoch, Seq: seq,
+			To: []core.Addressee{{Node: "here", Agent: fmt.Sprintf("reader%d", i)}},
+		}
+		c.remember(v, k, seq, []store.ReadRecord{{Author: k.author, Fields: f}})
+	}
+	for i := range len(c.pages) {
+		add(i, 2)
+	}
+	for i := range len(c.pages) {
+		v.room = fmt.Sprintf("room%d", i)
+		if c.skip(v, k, 2, "other") != 1 || c.skip(v, k, 2, fmt.Sprintf("reader%d", i)) != 0 {
+			t.Fatalf("missing or incorrect destination for %s", v.room)
+		}
+	}
+	// The next insertion reuses a page. Its unwritten second position
+	// must be unknown, whichever page was chosen.
+	add(len(c.pages), 1)
+	if len(c.index) != len(c.pages) || c.skip(v, k, 1, "other") != 1 || c.skip(v, k, 2, "other") != 0 {
+		t.Fatal("overflow grew the index or retained the previous room's hint")
+	}
+	for _, p := range c.pages {
+		if c.index[p.routeKey] != p {
+			t.Fatal("evicted key still refers to a reused page")
+		}
+	}
+}
+
+// A matching checksum must leave the actual addressee check to the reader.
+func TestInboxRoutesReadBothLabelsOnChecksumCollision(t *testing.T) {
+	const a, b = "re25a812c48cf6247", "re1d1a330c1d4be3c"
+	if routeLabel(a) != routeLabel(b) || routeLabel(a) == 0 {
+		t.Fatal("expected two labels with the same nonzero checksum")
+	}
+	e := newSurf(t)
+	sender, first, second := e.agent("sender"), e.agent(a), e.agent(b)
+	// The first stream record is always loaded separately.
+	e.send(SendInput{Agent: sender, To: []string{e.agent("other")}, Text: "start"})
+	msg := e.send(SendInput{Agent: sender, To: []string{first}, Text: "only for the first reader"})
+	onlyEntry(t, e.inbox(first), msg.ID)
+	if got := e.inbox(second); len(got) != 0 {
+		t.Fatalf("checksum match exposed %d entries", len(got))
+	}
+	onlyEntry(t, e.read(first), msg.ID)
 }

@@ -35,15 +35,19 @@ take precedence.
 **Skipping unrelated traffic.** A signed header at a held stream
 position stays fixed for the lifetime of that room generation. After
 decoding a message with one recipient and no ordering links, the
-reader can remember a hash of the recipient label. A different hash
+reader can remember a 32-bit hash of the recipient label. A different hash
 rules out the message for this reader. A matching hash, a collision,
 a missing hint or any other record takes the ordinary path. This also
 applies when confirming a page or walking messages for a level change.
 Skipping can advance the position within the walk. Only Seen can save it.
 
-The machine shares 256 blocks of 32 positions across rooms. Each
+The machine shares 256 blocks of 64 positions across rooms. Each
 lookup checks the room, generation, author, epoch and block number.
-Rejoining changes the generation. Overwriting a block or restarting
+Rejoining changes the generation. Streams can use any free block.
+As a stream grows it reuses its own block from 256 blocks earlier.
+If that block is absent and the index is full, the reader replaces
+a random block. This avoids repeatedly evicting the next block needed
+when a walk cycles through more than 256 blocks. Eviction or restart
 costs another read. The index holds no bodies, receipts, versions,
 expiry decisions or levels.
 

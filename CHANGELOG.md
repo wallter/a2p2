@@ -111,7 +111,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - **Less repeated work in busy rooms.** When many agents share a room,
   inbox reads, confirmations and level changes can skip recent direct
   messages addressed to someone else. The in-memory index holds no
-  message text and rebuilds as agents read.
+  message text and rebuilds as agents read. Busy rooms share its
+  capacity, even when their streams overlap.
 
 - **Faster direct messages in busy local rooms.** The daemon looks up
   waiting inboxes by recipient. It also checks thread watches, which
