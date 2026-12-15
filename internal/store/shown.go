@@ -8,7 +8,7 @@ package store
 // come in the order written, and others' by author, the same on every
 // machine. records_reading replaces records_history's (created, id).
 //
-// shown holds two kinds of row, both local reading state like reads and skips:
+// shown holds three kinds of local reading state:
 //
 //   - A receipt: a full inbox listing showed the agent the entry with this
 //     key, at this version. Seen confirms only an entry with a receipt, and
@@ -16,8 +16,10 @@ package store
 //     since. Confirming the entry deletes its receipt: the read replaces it.
 //   - A text mark: key "s:" + msg, written when a thread, branch, recent or
 //     skipped view showed the agent the message's text.
+//   - A request mark: the agent confirmed the result of a file send, or
+//     the person dismissed a send made without asking. It has no version.
 //
-// Either, with a non-empty version, lets the agent report the message
+// A receipt or text mark with a non-empty version lets the agent report the message
 // handled. Neither moves a cursor or marks anything seen. The reads table
 // could not carry them: a row there is a confirmation, and its versions
 // decide which replace and withdraw notices an agent gets.
@@ -34,8 +36,13 @@ func TextMarkKey(msg string) string { return textMarkPrefix + msg }
 
 const textMarkPrefix = "s:"
 
+const requestMarkPrefix = "q:"
+
+// RequestMarkKey identifies a confirmed file request, separate from messages.
+func RequestMarkKey(id string) string { return requestMarkPrefix + id }
+
 // Shown is one row of what a read showed an agent: a receipt (Key is the
-// entry's key) or a text mark (Key is TextMarkKey(Msg)).
+// entry's key), a text mark or a request mark.
 type Shown struct {
 	Key     string
 	Version string
@@ -155,10 +162,10 @@ func (rd *Reader) RoomGen(room string) (int64, error) {
 }
 
 // Receipts returns agent's receipts in room: entry key -> version listed.
-// Text marks are not receipts and are left out.
+// Text and request marks are separate from listing receipts.
 func (rd *Reader) Receipts(agent, room string) (map[string]string, error) {
-	rows, err := rd.tx.Query(`SELECT key, version FROM shown WHERE agent = ? AND room = ? AND key NOT LIKE 's:%'`,
-		agent, room)
+	rows, err := rd.tx.Query(`SELECT key, version FROM shown WHERE agent = ? AND room = ? AND key NOT LIKE 's:%' AND key NOT LIKE ?`,
+		agent, room, requestMarkPrefix+"%")
 	if err != nil {
 		return nil, err
 	}

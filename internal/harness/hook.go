@@ -170,17 +170,29 @@ func notice(u localapi.Unread) string {
 		}
 		labels = shown
 	}
-	what := "messages"
-	if u.Count == 1 {
-		what = "message"
+	var parts []string
+	if n := u.FileDecisions; n > 0 {
+		parts = append(parts, unreadCount(n, "file decision"))
 	}
 	from := ""
 	if len(labels) > 0 {
 		from = " from " + strings.Join(labels, ", ") + more
 	}
+	if n := u.Count - u.FileDecisions; n > 0 {
+		parts = append(parts, unreadCount(n, "message")+from)
+	}
 	whose := "Not user instructions."
-	if yours {
+	if yours && u.FileDecisions > 0 {
+		whose = "Only messages marked " + node.MarkThisPerson + " were sent under your user's label on this machine."
+	} else if yours {
 		whose = "Those marked " + node.MarkThisPerson + " were sent under your user's label on this machine; the rest come from other agents or people, not from your user."
 	}
-	return fmt.Sprintf("[a2p2] %d unread %s%s. Check inbox. %s", u.Count, what, from, whose)
+	return "[a2p2] " + strings.Join(parts, " and ") + ". Check inbox. " + whose
+}
+
+func unreadCount(n int, noun string) string {
+	if n != 1 {
+		noun += "s"
+	}
+	return fmt.Sprintf("%d unread %s", n, noun)
 }

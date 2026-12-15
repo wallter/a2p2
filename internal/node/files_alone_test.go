@@ -213,3 +213,34 @@ func TestADecidedSendKeepsNoTextAndGoesAfterTheRetention(t *testing.T) {
 		t.Fatalf("still there: %v", err)
 	}
 }
+
+func TestSentAloneFillsThePageAfterDismissal(t *testing.T) {
+	ns := filesNet(t, "a", "b")
+	a := ns[0]
+	room := fileRoom(t, a, ns[1])
+	a.askFirst(room, false)
+	s := &Surface{m: a.m, r: a.r}
+	path := writeSource(t, "notes.txt", "notes")
+	var ids []string
+	for range sentAloneMax + 1 {
+		r := a.ask(room, "", path)
+		if r.State != RequestSent {
+			t.Fatal(r)
+		}
+		ids = append(ids, r.Request)
+	}
+	for last := sentAloneMax; last >= sentAloneMax-1; last-- {
+		xs, err := s.SentAlone(t.Context())
+		if err != nil || len(xs) != sentAloneMax {
+			t.Fatalf("got %d sends, want %d: %v", len(xs), sentAloneMax, err)
+		}
+		for i, x := range xs {
+			if x.Request != ids[last-i] || x.RoomLabel != "team" {
+				t.Fatalf("send %d = %+v, want %s in team", i, x, ids[last-i])
+			}
+		}
+		if err := s.SeenSentAlone(t.Context(), []string{xs[0].Request}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

@@ -30,10 +30,6 @@ const (
 	RequestDeclined = "declined"
 )
 
-// requestMark is the shown key that records that an agent confirmed the
-// request entry of request id (store.Shown; never a message key).
-func requestMark(id string) string { return "q:" + id }
-
 var errNoFiles = codedErr(ErrorUnavailable, "files are not available on this daemon")
 
 // FileSent is the result of a send with files: sent immediately, or waiting
@@ -532,49 +528,19 @@ func linksNote(fs []SendFileView) string {
 
 // ---- telling the agent that asked ----
 
-// requestEntries are agent's sends with files that a person decided and
-// the agent has not confirmed: kind request, state sent (ID the message)
-// or declined (with the reason), in room or every room.
-func (s *Surface) requestEntries(ctx context.Context, label, room string) ([]Entry, error) {
-	qs, err := s.m.st.Requests(ctx, room, "")
-	if err != nil {
-		return nil, err
-	}
-	var out []Entry
-	told := map[string]map[string]string{}
-	for _, q := range qs {
-		// One that went out alone has nothing to tell: the answer to the
-		// send said so (D102).
-		if q.Kind != store.RequestSendFiles || q.State == store.RequestPending || q.AllowedBy != "" {
-			continue
-		}
-		var d store.SendDraft
-		if json.Unmarshal([]byte(q.Draft), &d) != nil || d.Agent != label {
-			continue
-		}
-		if told[q.Room] == nil {
-			var rs map[string]string
-			if err := s.m.st.View(ctx, func(rd *store.Reader) (err error) {
-				rs, err = rd.Receipts(label, q.Room)
-				return err
-			}); err != nil {
-				return nil, err
-			}
-			told[q.Room] = rs
-		}
-		if _, ok := told[q.Room][requestMark(q.ID)]; ok {
-			continue
-		}
-		e := Entry{Key: q.ID, Kind: EntryRequest, ID: q.ID, Room: q.Room, From: s.agentID(label, s.m.ID), FromNode: s.m.ID,
+// requestEntries adds the sender's file decisions to both listings and
+// counts in the same snapshot as the room's unread messages.
+func (v *roomView) requestEntries(label string, visit func(Entry)) error {
+	return v.rd.UnconfirmedSends(v.room, label, func(q store.Request, d store.SendDraft) {
+		e := Entry{Key: q.ID, Kind: EntryRequest, ID: q.ID, Room: q.Room, From: core.AgentID(label, v.self), FromNode: v.self,
 			Created: q.DecidedAt, Request: q.ID, RequestState: RequestDeclined, RequestReason: q.Reason}
 		if q.State == store.RequestApproved {
 			e.RequestState, e.RequestReason, e.ID = RequestSent, "", sentID(q, d)
 		} else if q.State == store.RequestFailed && q.Reason == "" {
 			e.RequestReason = "failed"
 		}
-		out = append(out, e)
-	}
-	return out, nil
+		visit(e)
+	})
 }
 
 // seenRequest confirms agent's request entry id: it is not listed again.
@@ -592,7 +558,7 @@ func (s *Surface) seenRequest(ctx context.Context, label, id string) (SeenResult
 		json.Unmarshal([]byte(q.Draft), &d) != nil || d.Agent != label {
 		return res, nil
 	}
-	if err := s.m.st.Show(ctx, label, q.Room, []store.Shown{{Key: requestMark(id), Msg: id}}); err != nil {
+	if err := s.m.st.Show(ctx, label, q.Room, []store.Shown{{Key: store.RequestMarkKey(id), Msg: id}}); err != nil {
 		return res, err
 	}
 	return SeenResult{Key: id, Confirmed: true}, nil

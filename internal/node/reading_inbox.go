@@ -12,14 +12,14 @@ import (
 // Inbox shows agent what it has not confirmed in room, in each author's
 // order, and what the walk waits for. It marks nothing [R7].
 func (m *Machine) Inbox(ctx context.Context, room, agent string) (InboxView, error) {
-	return m.inboxAt(ctx, room, agent, "", nil)
+	return m.inboxAt(ctx, room, agent, "", nil, false)
 }
 
 // inboxAt is Inbox as it will be once agent's level in room is level, by
 // SetLevel's rule, with nothing written: a read that also sets a level
 // checks its budget against it before the level is set (D70). "" is the
 // level as it is.
-func (m *Machine) inboxAt(ctx context.Context, room, agent, level string, w *inboxWindow) (InboxView, error) {
+func (m *Machine) inboxAt(ctx context.Context, room, agent, level string, w *inboxWindow, withRequests bool) (InboxView, error) {
 	var out InboxView
 	err := m.view(ctx, room, func(v *roomView) error {
 		if err := v.requireAgent(agent); err != nil {
@@ -45,6 +45,12 @@ func (m *Machine) inboxAt(ctx context.Context, room, agent, level string, w *inb
 			g.level, g.skip = level, skip
 		}
 		es, ws, err := v.listing(g, agent, w)
+		// Only the surface can confirm file decisions. A filtered page
+		// contains only messages, so it cannot include these notices.
+		if err == nil && withRequests && (w == nil || !w.filter.active()) {
+			err = v.requestEntries(agent, func(e Entry) { es = w.add(es, e) })
+			es = w.trim(es)
+		}
 		out = InboxView{Entries: es, Waiting: ws, expiry: v.expiry, levels: map[string]string{room: g.level}}
 		return err
 	})

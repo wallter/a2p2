@@ -238,6 +238,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **File decisions.** After a person approves or declines a file send,
+  `whoami`, inbox previews and hooks now count the result until the
+  sender confirms it. Previously they could report an empty inbox.
+
 - **Repeated wake-ups.** When part of a room is still loading, an
   unchanged inbox could wake a watcher again if older reports filled
   its cache. The daemon now remembers that partial view and avoids

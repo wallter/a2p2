@@ -9,7 +9,6 @@ package node
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"path/filepath"
@@ -113,39 +112,29 @@ const sentAloneMax = 50
 // SentAlone lists the sends with files that agents here made with nobody
 // asked and the person has not marked as seen, the newest first.
 func (s *Surface) SentAlone(ctx context.Context) ([]FilesSentAlone, error) {
-	qs, err := s.m.st.Requests(ctx, "", store.RequestApproved)
+	var out []FilesSentAlone
+	err := s.m.st.View(ctx, func(rd *store.Reader) error {
+		return rd.SentAlone(HumanLabel, func(q store.Request, d store.SendDraft) bool {
+			if d.Agent == HumanLabel {
+				return true
+			}
+			x := FilesSentAlone{Request: q.ID, Agent: d.Agent, Room: q.Room, Message: sentID(q, d), At: q.DecidedAt}
+			for _, df := range d.Files {
+				x.Files = append(x.Files, core.FileRef{Name: df.Name, Size: df.Size})
+			}
+			out = append(out, x)
+			return len(out) < sentAloneMax
+		})
+	})
+	if err != nil || len(out) == 0 {
+		return nil, err
+	}
+	labels, err := s.roomLabels(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var out []FilesSentAlone
-	seen := map[string]map[string]string{}
-	for _, q := range slices.Backward(qs) {
-		if len(out) == sentAloneMax {
-			break
-		}
-		var d store.SendDraft
-		if q.Kind != store.RequestSendFiles || q.AllowedBy == "" || json.Unmarshal([]byte(q.Draft), &d) != nil || d.Agent == HumanLabel {
-			continue
-		}
-		if seen[q.Room] == nil {
-			if err := s.m.st.View(ctx, func(rd *store.Reader) (err error) {
-				seen[q.Room], err = rd.Receipts(HumanLabel, q.Room)
-				return err
-			}); err != nil {
-				return nil, err
-			}
-		}
-		if _, ok := seen[q.Room][requestMark(q.ID)]; ok {
-			continue
-		}
-		x := FilesSentAlone{Request: q.ID, Agent: d.Agent, Room: q.Room, Message: sentID(q, d), At: q.DecidedAt}
-		if x.RoomLabel, err = s.roomLabel(ctx, q.Room); err != nil {
-			return nil, err
-		}
-		for _, df := range d.Files {
-			x.Files = append(x.Files, core.FileRef{Name: df.Name, Size: df.Size})
-		}
-		out = append(out, x)
+	for i := range out {
+		out[i].RoomLabel = labels[out[i].Room]
 	}
 	return out, nil
 }
@@ -159,7 +148,7 @@ func (s *Surface) SeenSentAlone(ctx context.Context, ids []string) error {
 			continue
 		}
 		if err == nil {
-			err = s.m.st.Show(ctx, HumanLabel, q.Room, []store.Shown{{Key: requestMark(id), Msg: id}})
+			err = s.m.st.Show(ctx, HumanLabel, q.Room, []store.Shown{{Key: store.RequestMarkKey(id), Msg: id}})
 		}
 		if err != nil {
 			return err

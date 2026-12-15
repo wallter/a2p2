@@ -230,6 +230,14 @@ The unread count in `whoami`, a full listing and `Seen` use the same walk
 from the agent's cursor. Only the listing builds parent previews, file
 details and late markers. Counting issues no receipts.
 
+The unfiltered inbox, `whoami` and hooks also count unconfirmed file
+decisions for the sender. Each room reads decisions and messages in
+the same snapshot. A preview shows only `(files sent)` or
+`(files declined)` for the decision. The local API includes
+`file_decisions` in the total and reports that subtotal when nonzero.
+The hook names writers only for the message count.
+Sender and status filters and `a2p2 wait` still match messages only.
+
 To confirm a page, the surface first finds rooms for all record keys in
 a single snapshot. The existing room and record ID index answers this
 lookup without loading message bodies. File request IDs use their own

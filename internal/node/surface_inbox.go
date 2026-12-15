@@ -369,7 +369,7 @@ func (s *Surface) rawInbox(ctx context.Context, label, room, level string, w *in
 	}
 	var out InboxView
 	for _, id := range ids {
-		v, err := s.m.inboxAt(ctx, id, label, level, w)
+		v, err := s.m.inboxAt(ctx, id, label, level, w, true)
 		if errors.Is(err, ErrUnknownAgent) {
 			return InboxView{}, codedErr(ErrorNotRegistered, "agent %s is not registered; call register first", s.agentID(label, s.m.ID))
 		}
@@ -384,14 +384,6 @@ func (s *Surface) rawInbox(ctx context.Context, label, room, level string, w *in
 		}
 		maps.Copy(out.levels, v.levels)
 	}
-	reqs, err := s.requestEntries(ctx, label, room)
-	if err != nil {
-		return InboxView{}, err
-	}
-	for _, e := range reqs {
-		out.Entries = w.add(out.Entries, e)
-	}
-	out.Entries = w.trim(out.Entries)
 	sortEntries(out.Entries)
 	return out, nil
 }

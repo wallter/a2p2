@@ -85,7 +85,15 @@ func (m *Machine) summarizeInbox(ctx context.Context, room, agent string, visit 
 			count++
 			return nil
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		return v.requestEntries(agent, func(e Entry) {
+			if visit != nil {
+				visit(e)
+			}
+			count++
+		})
 	})
 	return
 }

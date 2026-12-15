@@ -6,6 +6,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 )
@@ -116,6 +117,65 @@ func (s *Store) Requests(ctx context.Context, room, state string) ([]Request, er
 		out = append(out, q)
 	}
 	return out, rows.Err()
+}
+
+// Exclude confirmed sends before loading their drafts. The same mark
+// records the sender's confirmation or the person's dismissal.
+const unseenSends = `SELECT q.id, q.room, q.state, q.decided_at, q.entries, q.reason, q.draft
+		FROM requests q WHERE q.kind=? AND NOT EXISTS
+		(SELECT 1 FROM shown s WHERE s.agent=? AND s.room=q.room AND s.key=? || q.id)`
+
+// UnconfirmedSends visits decisions for the agent in room, oldest first.
+// Automatic sends were reported immediately.
+func (rd *Reader) UnconfirmedSends(room, agent string, visit func(Request, SendDraft)) error {
+	rows, err := rd.tx.Query(unseenSends+`
+		AND q.room=? AND q.state<>? AND q.allowed_by=''
+		ORDER BY q.created_at, q.rowid`, RequestSendFiles, agent, requestMarkPrefix, room, RequestPending)
+	if err != nil {
+		return err
+	}
+	return visitSends(rows, func(q Request, d SendDraft) bool {
+		if d.Agent == agent {
+			visit(q, d)
+		}
+		return true
+	})
+}
+
+// SentAlone visits automatic sends newest first until visit returns false.
+func (rd *Reader) SentAlone(person string, visit func(Request, SendDraft) bool) error {
+	rows, err := rd.tx.Query(unseenSends+`
+		AND q.state=? AND q.allowed_by<>''
+		ORDER BY q.created_at DESC, q.rowid DESC`, RequestSendFiles, person, requestMarkPrefix, RequestApproved)
+	if err != nil {
+		return err
+	}
+	return visitSends(rows, visit)
+}
+
+// visitSends reads only the decision fields and the draft for each send.
+func visitSends(rows *sql.Rows, visit func(Request, SendDraft) bool) error {
+	defer rows.Close()
+	for rows.Next() {
+		var q Request
+		var decided int64
+		var draft sql.RawBytes
+		if err := rows.Scan(&q.ID, &q.Room, &q.State, &decided, &q.Entries, &q.Reason, &draft); err != nil {
+			return err
+		}
+		var d SendDraft
+		if json.Unmarshal(draft, &d) != nil {
+			continue
+		}
+		q.Kind = RequestSendFiles
+		if decided != 0 {
+			q.DecidedAt = fromMS(decided)
+		}
+		if !visit(q, d) {
+			break
+		}
+	}
+	return rows.Err()
 }
 
 // GetRequest returns one request, or ErrNotFound.

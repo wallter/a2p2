@@ -10,8 +10,9 @@ import (
 // UnreadView is the cheap summary for hooks (U4): counts per room and,
 // when asked, first lines. It never marks anything seen.
 type UnreadView struct {
-	Agent string
-	Count int
+	Agent         string
+	Count         int
+	FileDecisions int // included in Count, with no incoming writer
 	// From: agent ids of the writers of what the entries show (Writer:
 	// the editor when another agent of the author's machine changed the
 	// message), first seen first.
@@ -70,11 +71,17 @@ func (s *Surface) Unread(ctx context.Context, agent, room string, lines bool) (U
 		for _, a := range e.To {
 			nodes[a.Node] = true
 		}
-		name, _, _ := strings.Cut(e.Writer(), "@")
-		w := writer{name, e.FromNode}
-		if !seen[w] {
-			seen[w] = true
-			writers = append(writers, w)
+		// A local file decision has no incoming writer. Count it without
+		// naming the requesting agent as a sender in the hook.
+		if e.Kind == EntryRequest {
+			u.FileDecisions++
+		} else {
+			name, _, _ := strings.Cut(e.Writer(), "@")
+			w := writer{name, e.FromNode}
+			if !seen[w] {
+				seen[w] = true
+				writers = append(writers, w)
+			}
 		}
 		if lines && len(previews) < maxFirstLines {
 			previews = append(previews, Entry{ID: e.ID, Room: e.Room, From: e.From, FromNode: e.FromNode,
@@ -120,6 +127,9 @@ func (s *Surface) Unread(ctx context.Context, agent, room string, lines bool) (U
 }
 
 func firstLine(e Entry) string {
+	if e.Kind == EntryRequest {
+		return "(files " + e.RequestState + ")"
+	}
 	if e.Kind != EntryMessage {
 		return "(" + e.Kind + ")"
 	}

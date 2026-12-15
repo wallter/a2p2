@@ -736,8 +736,9 @@ type (
 	// Unread is counts and sender labels, and first lines only when asked.
 	// It never marks anything seen.
 	Unread struct {
-		Agent string `json:"agent,omitempty"` // empty: no agent matches this hook
-		Count int    `json:"count"`
+		Agent         string `json:"agent,omitempty"` // empty: no agent matches this hook
+		Count         int    `json:"count"`
+		FileDecisions int    `json:"file_decisions,omitempty"` // included in Count
 		// From: the writers of what the entries show, the editor of a
 		// message another agent of its machine changed (node.Entry.Writer).
 		From []string `json:"from,omitempty"`

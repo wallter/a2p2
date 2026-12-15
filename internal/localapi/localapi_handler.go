@@ -307,7 +307,8 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			id = a.ID
 		}
 		u, err := s.Unread(ctx, id, r.Room, r.Lines)
-		out := Unread{Agent: u.Agent, Count: u.Count, From: u.From, FromHere: append([]string{}, u.FromHere...)}
+		out := Unread{Agent: u.Agent, Count: u.Count, FileDecisions: u.FileDecisions,
+			From: u.From, FromHere: append([]string{}, u.FromHere...)}
 		for _, c := range u.Rooms {
 			out.Rooms = append(out.Rooms, RoomCount{Room: c.Room, Label: c.Label, Count: c.Count})
 		}

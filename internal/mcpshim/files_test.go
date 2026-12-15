@@ -173,3 +173,69 @@ func TestSendWithFilesNotesUnregisteredAddressee(t *testing.T) {
 		t.Fatalf("replace with files = %s", out2)
 	}
 }
+
+func TestFileDecisionsCountUntilTheSenderConfirms(t *testing.T) {
+	c := startDaemon(t)
+	a, b := connect(t, c, "alice"), connect(t, c, "bob")
+	agent := agentID(t, a)
+	agentID(t, b)
+	askFirst(t, c, "local")
+	file := filepath.Join(t.TempDir(), "invoice.txt")
+	if err := os.WriteFile(file, []byte("test contents"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want int, state string) {
+		t.Helper()
+		rooms := parseLevels(t, ok(t, a, "whoami", nil)).Rooms
+		if len(rooms) != 1 || rooms[0].Unread != want {
+			t.Errorf("identity counts %+v, want %d", rooms, want)
+		}
+		var hook localapi.Unread
+		if err := c.Call(t.Context(), "unread", localapi.UnreadReq{Agent: agent}, &hook); err != nil || hook.Count != want || hook.FileDecisions != want || len(hook.First) != 0 || len(hook.From) != 0 {
+			t.Errorf("hook %+v %v, want %d with no sender or text", hook, err, want)
+		}
+		text := ok(t, a, "inbox", map[string]any{"peek": true, "room": "local", "seen": ""})
+		var peek peekOut
+		if json.Unmarshal([]byte(text), &peek) != nil || peek.Unread != want || len(peek.First) != want || want > 0 && !strings.Contains(peek.First[0].Line, state) || strings.Contains(text, "invoice") || strings.Contains(text, "draft") {
+			t.Errorf("preview %s, want %d %s", text, want, state)
+		}
+	}
+	for _, approve := range []bool{false, true} {
+		var req struct {
+			Request string `json:"request"`
+		}
+		text := ok(t, a, "send", map[string]any{"text": "private draft", "files": []string{file}})
+		if json.Unmarshal([]byte(text), &req) != nil || req.Request == "" {
+			t.Fatal(text)
+		}
+		check(0, "")
+		var qs localapi.RequestsResp
+		if err := c.Call(t.Context(), "requests", localapi.Empty{}, &qs); err != nil || len(qs.Requests) != 1 {
+			t.Fatalf("got %d pending requests, want one: %v", len(qs.Requests), err)
+		}
+		q := qs.Requests[0]
+		if err := c.Call(t.Context(), "confirm", localapi.ConfirmReq{ID: req.Request, Approve: approve, Terms: q.Terms, Text: q.Text}, nil); err != nil {
+			t.Fatal(err)
+		}
+		state := node.RequestDeclined
+		if approve {
+			state = node.RequestSent
+		}
+		check(1, state)
+		if !approve && unread(t, b) != 0 {
+			t.Fatal("decline leaked to another agent")
+		}
+		if p, _ := readPage(t, a, map[string]any{"from": []string{"alice"}, "seen": ""}); len(p.Messages) != 0 || p.Seen != "" {
+			t.Fatal("filtered read included a decision")
+		}
+		p, _ := readPage(t, a, map[string]any{"seen": ""})
+		if len(p.Messages) != 1 || p.Messages[0].Kind != node.EntryRequest || p.Seen == "" {
+			t.Fatal(p)
+		}
+		check(1, state)
+		if done, _ := readHeld(t, a, p.Seen); done.Confirmed != 1 || len(done.Messages) != 0 {
+			t.Fatal(done)
+		}
+		check(0, "")
+	}
+}

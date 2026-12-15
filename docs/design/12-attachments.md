@@ -207,7 +207,10 @@ against; formats are in
    in the publishing transaction. Approval re-checks the staged digests and sends them;
    the source is never read again. Declined, expired after 24 hours,
    failed, or after this machine's own admission is voided, nothing is
-   written and staging is deleted.
+   written and staging is deleted. A send that waited leaves a result
+   in the sender’s inbox until confirmed. An automatic send already
+   returned its result. The person can review the 50 newest undismissed
+   automatic sends and dismiss them independently.
 9. **Bounds and cleanup [F7, F10].** At most 8 files per record, 256 MiB
    per file, 1 GiB of held, partial, staged and copied bytes per room and 4
    GiB per machine. A reference over a limit is refused before anything is
