@@ -117,35 +117,15 @@ func (s *Surface) Trace(ctx context.Context, id string) (TraceView, error) {
 				t.Reason = store.ReasonMissing
 			}
 		}
+		var local []string
 		for _, a := range x.f.To {
-			rv := RecipientView{Agent: a.Agent, Node: a.Node, Here: a.Node == s.m.ID}
-			if rv.Here {
-				known, err := v.rd.Registered(a.Agent)
-				if err != nil {
-					return err
-				}
-				rv.Known = known
-				if known {
-					g, err := v.agent(a.Agent)
-					if err != nil {
-						return err
-					}
-					// its expired notice's Seen counts too (levels.go)
-					for _, k := range []string{id, expiredMark + id} {
-						seen, err := g.confirmed(k)
-						if err != nil {
-							return err
-						}
-						rv.Read = rv.Read || seen
-					}
-					if !rv.Read {
-						if rv.Read, err = v.handledByAgent(id, a.Agent); err != nil {
-							return err
-						}
-					}
-				}
+			if a.Node == v.self {
+				local = append(local, a.Agent)
 			}
-			t.To = append(t.To, rv)
+		}
+		reads, err := v.rd.RecipientReads(room, id, expiredMark+id, local)
+		if err != nil {
+			return err
 		}
 		hs, err := v.refs(id)
 		if err != nil {
@@ -159,7 +139,18 @@ func (s *Surface) Trace(ctx context.Context, id string) (TraceView, error) {
 			if h.f.Kind == core.KindHandled && h.effect == store.EffectOK {
 				t.Handled = append(t.Handled, HandledView{Agent: h.f.Agent, Node: h.author, At: h.f.Created})
 				handlers = append(handlers, h.author)
+				// A local handling report also confirms a registered recipient.
+				if _, known := reads[h.f.Agent]; known && h.author == v.self {
+					reads[h.f.Agent] = true
+				}
 			}
+		}
+		for _, a := range x.f.To {
+			rv := RecipientView{Agent: a.Agent, Node: a.Node, Here: a.Node == v.self}
+			if rv.Here {
+				rv.Read, rv.Known = reads[a.Agent]
+			}
+			t.To = append(t.To, rv)
 		}
 		if hasFiles {
 			t.Files, err = v.traceFiles(id)

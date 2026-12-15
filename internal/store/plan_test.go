@@ -391,3 +391,14 @@ func TestMessagePrefixLimitAppliesPerHeldRoom(t *testing.T) {
 	wantOutcome(t, put(t, s, mk(t, testKey("second"), core.RecordFields{Room: room}), t0), OutcomeStored)
 	check(true)
 }
+
+func TestRecipientReadsSeeksRegistrationsAndReadKeys(t *testing.T) {
+	s, _ := openTest(t)
+	for _, n := range []int{1, core.MaxTo} {
+		plan := strings.Join(queryPlan(t, s, recipientReadsSQL(n)), "; ")
+		t.Log(plan)
+		if !strings.Contains(plan, "(agent=?)") || !strings.Contains(plan, "(agent=? AND room=? AND key=?)") {
+			t.Fatalf("%d recipients: missing point lookup: %s", n, plan)
+		}
+	}
+}

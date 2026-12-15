@@ -1,6 +1,7 @@
 package node
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -180,4 +181,25 @@ func TestTraceFollowsAttachmentsAddedAndRemovedByEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(original.Message, store.ReasonWithdrawn, "")
+}
+
+func BenchmarkTraceRecipients(b *testing.B) {
+	for _, n := range []int{1, core.MaxTo} {
+		b.Run(fmt.Sprintf("local-%d", n), func(b *testing.B) {
+			e := newSurf(b)
+			to := make([]string, n)
+			for i := range to {
+				to[i] = e.agent(fmt.Sprintf("reader-%02d", i))
+			}
+			msg := e.send(SendInput{Agent: e.agent("alice"), Text: "Build done", To: to})
+			e.read(to[0])
+			b.ReportAllocs()
+			for b.Loop() {
+				tr, err := e.s.Trace(b.Context(), msg.ID)
+				if err != nil || len(tr.To) != n || !tr.To[0].Read {
+					b.Fatalf("recipients: %+v, %v", tr.To, err)
+				}
+			}
+		})
+	}
 }

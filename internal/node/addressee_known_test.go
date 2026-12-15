@@ -23,3 +23,52 @@ func TestSendToANameTheRoomKnowsNoAgentOfSaysWhenAnAgentBecomesKnown(t *testing.
 		t.Fatalf("send to ghost: %v, want %q", err, want)
 	}
 }
+
+// A4. One label can name recipients on both machines. Only the local
+// registration, confirmations and handling reports count as local reads.
+func TestTraceSeparatesLocalAndRemoteRecipientsWithTheSameLabel(t *testing.T) {
+	p := surfacetest.NewPair(t)
+	ctx := t.Context()
+	here := p.Here.Agent(t, "reader")
+	far := p.Far.Agent(t, "reader")
+	worker := p.Here.Agent(t, "worker")
+	missing := "unknown@" + p.Here.ID[:8]
+	msg := p.Far.Send(t, node.SendInput{Agent: p.Far.S.HumanID(), Room: p.Room,
+		Text: "Please review", To: []string{here, far, worker, missing}})
+	p.Deliver(t)
+	p.Far.ReadAll(t, far)
+	if _, err := p.Far.S.Ack(ctx, far, msg, ""); err != nil {
+		t.Fatal(err)
+	}
+	p.Deliver(t)
+	check := func(readerRead, workerRead bool) {
+		t.Helper()
+		tr, err := p.Here.S.Trace(ctx, msg)
+		if err != nil || len(tr.To) != 4 || len(tr.Handled) == 0 {
+			t.Fatalf("trace: %+v, %v", tr, err)
+		}
+		want := map[string][3]bool{
+			here: {true, true, readerRead}, far: {false, false, false},
+			worker: {true, true, workerRead}, missing: {true, false, false},
+		}
+		for _, r := range tr.To {
+			if flags, ok := want[r.Agent]; !ok || flags != [3]bool{r.Here, r.Known, r.Read} {
+				t.Fatalf("recipient %+v, want here/known/read %v", r, flags)
+			}
+			delete(want, r.Agent)
+		}
+	}
+	check(false, false)
+	p.Here.ReadAll(t, here)
+	check(true, false)
+	// A thread view alone does not mark the message read. A subsequent
+	// handling report counts even without an inbox confirmation.
+	if _, err := p.Here.S.Thread(ctx, worker, msg, ""); err != nil {
+		t.Fatal(err)
+	}
+	check(true, false)
+	if _, err := p.Here.S.Ack(ctx, worker, msg, ""); err != nil {
+		t.Fatal(err)
+	}
+	check(true, true)
+}

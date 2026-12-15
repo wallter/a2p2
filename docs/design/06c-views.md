@@ -234,8 +234,11 @@ added files. Copy reports are separate observations.
 Trace names each addressee and, for an agent
 of this machine only, whether its label is registered here and whether the
 daemon has its Seen (or handled report): "recipient known here: yes; read".
-An agent of another machine gets no read state, since none crosses
-machines. It shows no refusal and no fork evidence.
+One indexed query checks registrations and both read keys (message
+and expiry notice) for the local labels in the signed recipient list.
+The trace folds in local handling reports from the same room snapshot.
+An agent of another machine gets no read state, even when its label
+matches a local recipient, since none crosses machines. It shows no refusal and no fork evidence.
 The reasons a log entry has no effect (every `members.Resolve` reason,
 including a fork refused) and the entries waiting for a second admin show
 in `room list` and the page. A record refused on receipt (does not

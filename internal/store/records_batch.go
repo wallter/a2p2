@@ -37,3 +37,38 @@ func plainUnreadSQL(n int) string {
 		WHERE NOT EXISTS (SELECT 1 FROM reads WHERE agent=? AND room=? AND key IN (c.id, ? || c.id))
 		AND NOT EXISTS (SELECT 1 FROM records WHERE room=? AND ref=c.id)`
 }
+
+// RecipientReads returns a key for each registered local addressee.
+// A true value means the message or its expiry notice was confirmed.
+// The caller supplies at most one message's worth of local labels.
+func (rd *Reader) RecipientReads(room, msg, expiredKey string, agents []string) (map[string]bool, error) {
+	if len(agents) == 0 {
+		return nil, nil
+	}
+	args := make([]any, 0, 3+len(agents))
+	args = append(args, room, msg, expiredKey)
+	for _, agent := range agents {
+		args = append(args, agent)
+	}
+	rows, err := rd.tx.Query(recipientReadsSQL(len(agents)), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	reads := make(map[string]bool, len(agents))
+	for rows.Next() {
+		var agent string
+		var confirmed bool
+		if err := rows.Scan(&agent, &confirmed); err != nil {
+			return nil, err
+		}
+		reads[agent] = confirmed
+	}
+	return reads, rows.Err()
+}
+
+func recipientReadsSQL(n int) string {
+	return `SELECT r.agent, EXISTS (
+		SELECT 1 FROM reads WHERE agent=r.agent AND room=? AND key IN (?,?)
+	) FROM registrations r WHERE r.agent IN (?` + strings.Repeat(",?", n-1) + ")"
+}
