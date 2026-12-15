@@ -312,6 +312,7 @@ Rows marked "model" include tests of the rules in `internal/members` or
 | A long peek thread wait while `status` stalls; a registration attempt that is accepted and never answered; the committed and pending sets together pass their id total | Exit 2 at the retry cap; the next attempt registers within the wait; the oldest sets go first | `TestAPeekThreadWaitWithAStalledStatusEndsAtTheRetryCapWithExitTwo`, `TestARegistrationAttemptThatStallsIsRetriedWithinTheWait`, `TestTheTotalOfRetainedIdsIsBoundedAndTheOldestSetsGoFirst` |
 | Two builds sharing rooms over loopback | Each invites the other in a separate room. Both deliver a reply, a handled report and identical file bytes. Each daemon reports its expected build. | `make demo-test A2P2_TEST_PREVIOUS=/path/to/previous` |
 | Inspect the home with a candidate binary | Report current, migration required, too old or too new. Refuse unknown files. Read committed migrations in the log and leave a stopped home unchanged. | `TestInspectSchemaNeverMigratesOrCreatesALog`, `TestInspectSchemaRefusesUnknownDatabase`, `TestInspectAndOpenRefuseDatabaseSymlink`, `TestSchemaCheckReadsMigrationPastOldHeader`, `TestVersionExplainsSchemaRangeOffline`, `TestVersionReportsSchemaWithAndWithoutDaemonVersion`, `make offline-test` |
+| Retry a text send across a daemon upgrade while an MCP page is open | The candidate CLI recovers the first ID. Confirming the earlier page yields one copy | `make offline-test A2P2_TEST_PREVIOUS=/path/to/previous` |
 | Inspect running capabilities across an upgrade | GET /version includes only the build, API prefix and features. Accept a build-only reply and compare advertised features with status after restart. | `TestVersionAdvertisesOnlyBuildAndLocalCapabilities`, `TestVersionPreservesReportedCapabilities`, `TestDaemonVersionRequiresOneUsableReply`, `make offline-test` |
 | Compare versions before an upgrade | Plain and JSON output work offline. A missing or empty home stays untouched. Compare matching and different daemon versions. Avoid suggesting a downgrade. | `TestDaemonVersionRequiresOneUsableReply`, `TestVersionNeverStartsADaemon`, `TestVersionComparesRunningDaemon`, `TestDaemonVersionNoteSaysOlderNewerOrDifferent` |
 | CLI registration before a filtered read or marked wait | No separate status probe on current daemons. Probe on older daemons and again after an outage. Refuse incomplete feature lists. | `TestRegistrationFeaturesAreOptInAndMatchStatus`, `TestWaitUsesRegistrationFeaturesUntilAnOutage`, `TestWaitIsRefusedByAnOlderDaemon`, `TestThreadRegistrationSkipsProbeAndNeverRepeatsLostBaseline` |
@@ -1270,8 +1271,11 @@ containers through kills, pauses and network splits (see
 
 - `make offline-test` checks I6 on Linux with Python 3, GNU timeout and
   `strace` installed. By default it builds from source. It traces the CLI,
-  daemon and MCP server in an empty home. Confirm a page held across a
-  daemon restart, then restart during an open CLI wait. The wait must
+  daemon and MCP server in an empty home. The candidate CLI sends a
+  message with `--client-ref` and retries it after a daemon restart.
+  The retry must return the original ID with `already` set. The same
+  MCP process confirms its earlier page and receives one copy alongside
+  a fresh post. A second restart tests an open CLI wait, which must
   reconnect and signal once without consuming the message. The test fails on an IPv4 or IPv6
   connection attempt or send, or a change to the executable's SHA-256.
   It covers that session only. Run it where tracing child processes is allowed.
@@ -1280,12 +1284,12 @@ containers through kills, pauses and network splits (see
   copies in temporary homes. You can combine all three.
   - `make offline-test A2P2_TEST_CANDIDATE=bin/a2p2` tests the specified
     build without invoking Go. Use a candidate from current main that
-    supports the schema checks and combined paging. Compare its printed
+    supports schema checks, combined paging and `--client-ref`. Compare its printed
     digest with the file you plan to install.
   - `make offline-test A2P2_TEST_PREVIOUS=/path/to/previous` starts the
     original daemon and MCP server with a compatible build, then switches
     the daemon to the candidate. The original MCP server confirms its
-    earlier page and reads the next message.
+    earlier page and reads both messages.
   - `make offline-test A2P2_TEST_OLD=/path/to/v0.7.0` also creates a separate
     home with an unsupported schema. It checks that the candidate explains
     the refusal, preserves the database, log and identity, and leaves mail

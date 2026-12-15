@@ -149,8 +149,9 @@ refuse a symlink there so the database and its log stay together.
 On Linux you can rehearse a compatible upgrade from a source checkout
 before switching binaries. Use trusted builds and a candidate from
 current main. This [offline test](TESTING.md#optional-checks) runs copies
-in temporary homes, keeps an MCP session open across the upgrade and
-prints the SHA-256 of each binary. It leaves your running daemon alone.
+in temporary homes and prints the SHA-256 of each binary. It checks
+that an MCP session stays open and a retried text send reaches the
+reader once. It leaves your running daemon alone.
 
 ```sh
 make offline-test A2P2_TEST_PREVIOUS="$(command -v a2p2)" A2P2_TEST_CANDIDATE=bin/a2p2

@@ -143,12 +143,25 @@ def session():
             page = tool(3, "inbox", room="local")
             if [m["text"] for m in page["messages"]] != ["offline smoke"]:
                 raise RuntimeError("unexpected local page")
+            # Use the candidate CLI on both sides of the restart. The previous
+            # daemon understands client_ref even if its CLI lacks the flag.
+            send = ("send", "--client-ref", "build-42", "--as", "author", "--json", "build ready")
+            posted = json.loads(cli(*send))
+            if not posted.get("id") or posted.get("already"):
+                raise RuntimeError("first keyed send did not create a message")
             # Keep the original MCP process and its unconfirmed page alive.
             restart(first)
+            replay = json.loads(cli(*send))
+            if replay.get("id") != posted["id"] or replay.get("already") is not True:
+                raise RuntimeError("retry did not recover the original send across restart")
             cli("send", "--as", "author", "after upgrade")
             page = tool(4, "inbox", room="local", seen=page["seen"])
-            if [m["text"] for m in page["messages"]] != ["after upgrade"]:
+            if sorted(m["text"] for m in page["messages"]) != ["after upgrade", "build ready"]:
                 raise RuntimeError("upgrade repeated or skipped mail")
+            # MCP normally shows the first 12 hex digits, CLI JSON the full ID.
+            received = next(m["id"] for m in page["messages"] if m["text"] == "build ready")
+            if received not in (posted["id"], posted["id"][:12]):
+                raise RuntimeError("MCP received a different message for the retried send")
             if tool(5, "inbox", room="local", seen=page["seen"]).get("messages"):
                 raise RuntimeError("reviewed page repeated")
 
@@ -258,6 +271,7 @@ def check(work):
     if (work / "old").is_file():
         print("offline-test: incompatible database refused unchanged, original mail recovered.")
     print("offline-test: newer schema refused unchanged by daemon and CLI.")
+    print("offline-test: CLI recovered the original send across restart. MCP received one copy.")
     print("offline-test: MCP confirmed mail across a daemon change. CLI wait reconnected. "
           "No IP connection or send observed. Executables unchanged.")
 
