@@ -255,6 +255,16 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
 - `send` supports `--reply-to`, `--ask-handled`, `--replaces` and
   `--choice TEXT` (repeatable, at most 8: offered answers, as `choices`).
   `inbox --thread ID` and `trace ID` inspect messages.
+- For a text send that a script may retry, put `--client-ref KEY` before
+  the text on the first attempt. For example,
+  `a2p2 send --client-ref build-42-ready --as builder --json "Build 42 passed"`.
+  If the answer is lost, repeat that command with the same local home
+  and agent within 30 days. A replay returns the original ID and
+  `"already":true`. Plain output keeps the message ID on stdout and
+  prints `already sent` on stderr. Use a fresh key for each event,
+  even across rooms. A changed request under the same key is refused.
+  Keys take 1 to 128 printable ASCII bytes. File sends cannot use them.
+  Once a key expires, repeating a send can post again (D90).
 - `search TEXT [--room R] [-n N]` prints the messages whose text holds
   TEXT, a case-insensitive substring, newest last as history prints, in
   every room without `--room`; `history TEXT` is the same read. Nothing

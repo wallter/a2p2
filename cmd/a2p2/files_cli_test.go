@@ -468,3 +468,66 @@ func TestSendWithAFileToUnregisteredLabelPrintsHeldLine(t *testing.T) {
 		t.Fatalf("stderr missing held line:\n%s", serr)
 	}
 }
+
+// The first write committed but the script never received the id (D90).
+func TestCLISendClientRefRecoversLostOutput(t *testing.T) {
+	d := newDaemonForCLI(t)
+	args := []string{"--as", "builder", "--to", "reviewer", "--client-ref", "build-42"}
+	d.brokenOut = true
+	if _, _, err := d.run(t, false, "", "send", append(args, "--json", "ready")...); err == nil {
+		t.Fatal("write to closed stdout succeeded")
+	}
+	d.brokenOut = false
+	out, stderr, err := d.run(t, false, "", "send", append(args, "--json", "ready")...)
+	var replay localapi.SendResp
+	if err != nil || stderr != "" || json.Unmarshal([]byte(out), &replay) != nil || !replay.Already || replay.ID == "" {
+		t.Fatalf("retry: %q, %q, %v", out, stderr, err)
+	}
+	out, diagnostic, err := d.run(t, false, "", "send", append(args, "ready")...)
+	if err != nil || strings.TrimSpace(out) != node.ShortID(replay.ID) || strings.TrimSpace(diagnostic) != "already sent" {
+		t.Fatalf("plain retry: %q, %q, %v", out, diagnostic, err)
+	}
+	if _, _, err := d.run(t, false, "", "send", append(args, "failed")...); err == nil || !strings.Contains(err.Error(), "different message") {
+		t.Fatalf("changed text: %v", err)
+	}
+	out, _, err = d.run(t, true, "", "history", "--json")
+	var history localapi.Entries
+	if err != nil || json.Unmarshal([]byte(out), &history) != nil || len(history.Entries) != 1 || history.Entries[0].ID != replay.ID {
+		t.Fatalf("history: %q, %v", out, err)
+	}
+}
+
+func TestCLISendClientRefReplaysEditWithOriginalMessageID(t *testing.T) {
+	d := newDaemonForCLI(t)
+	id, _, err := d.run(t, true, "", "send", "v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"--client-ref", "edit-1", "--replaces", strings.TrimSpace(id), "v2"}
+	if _, _, err := d.run(t, true, "", "send", args...); err != nil {
+		t.Fatal(err)
+	}
+	out, diagnostic, err := d.run(t, true, "", "send", args...)
+	if err != nil || out != id || strings.TrimSpace(diagnostic) != "already sent" {
+		t.Fatalf("edit replay: %q, %q, %v", out, diagnostic, err)
+	}
+}
+
+func TestCLISendRejectsInvalidClientRefs(t *testing.T) {
+	d := newDaemonForCLI(t)
+	for _, args := range [][]string{
+		{"--client-ref="},
+		{"--client-ref", "a", "--client-ref", "b"},
+		{"--client-ref", "a", "--file", "notes.txt"},
+	} {
+		_, _, err := d.run(t, true, "", "send", append(args, "ready")...)
+		if !errors.Is(err, errUsage) {
+			t.Errorf("%v: want usage error, got %v", args, err)
+		}
+	}
+	for _, key := range []string{strings.Repeat("a", node.MaxClientRef+1), "line\nbreak"} {
+		if _, _, err := d.run(t, true, "", "send", "--client-ref", key, "ready"); err == nil || !strings.Contains(err.Error(), "client_ref") {
+			t.Errorf("invalid key %q: %v", key, err)
+		}
+	}
+}

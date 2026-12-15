@@ -62,6 +62,7 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   Find machine IDs with a2p2 room list ROOM.
                                   Empty text with --replaces ID withdraws your message.
                                   --choice TEXT (repeatable) offers answers: a question.
+                                  --client-ref KEY lets a script retry the same text send within 30 days.
   a2p2 send --file PATH [--file PATH]... [flags] TEXT
                                   attach up to 8 files. One that looks as if it held a secret waits for
                                   a person's confirm. With --replaces, list kept files as sha384:HEX.

@@ -3,6 +3,7 @@ package main
 // a2p2 send: a message posted, with or without files, and the lines a send prints after it.
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -21,12 +22,23 @@ func send(c *cmd, args []string) error {
 	replyTo := c.fs.String("reply-to", "", "message id this replies to")
 	askHandled := c.fs.Bool("ask-handled", false, "room-wide post: ask readers to report handling")
 	replaces := c.fs.String("replaces", "", "id of your own message: new text, or withdraw it with empty text")
+	var clientRef string
+	c.fs.Func("client-ref", "reuse this `KEY` to retry the same text send within 30 days (1 to 128 printable ASCII bytes, no files)", func(key string) error {
+		if key == "" || clientRef != "" {
+			return errors.New("give one nonempty key per send")
+		}
+		clientRef = key
+		return nil
+	})
 	var to, files, choices multi
 	c.fs.Var(&to, "to", "agent ID such as human@1a2b3c4d, or everyone (repeatable)")
 	c.fs.Var(&choices, "choice", "an answer the reader may pick, which makes the message a question (repeatable, at most 8)")
 	c.fs.Var(&files, "file", "attach this file (repeatable, at most 8); with --replaces, sha384:HEX keeps a file")
 	if err := c.fs.Parse(knownFlagsFirst(c.fs, args)); err != nil {
 		return errUsage
+	}
+	if clientRef != "" && len(files) != 0 {
+		return usagef("--client-ref cannot be combined with --file")
 	}
 	for i, p := range files {
 		if strings.HasPrefix(p, node.KeptPrefix) {
@@ -57,7 +69,7 @@ func send(c *cmd, args []string) error {
 		return err
 	}
 	req := localapi.SendReq{Agent: me, Room: *roomName, Text: text, To: to, ReplyTo: *replyTo, AskHandled: *askHandled,
-		Replaces: *replaces, Files: files, Choices: choices}
+		Replaces: *replaces, Files: files, Choices: choices, ClientRef: clientRef}
 	if len(files) > 0 {
 		var w localapi.SendFilesResp
 		return c.call("send", req, &w, func() {
@@ -87,6 +99,11 @@ func send(c *cmd, args []string) error {
 			id = m.ID
 		}
 		fmt.Println(node.ShortID(id))
+		if m.Already {
+			// A replay has the original id but no audience details.
+			fmt.Fprintln(os.Stderr, "already sent")
+			return
+		}
 		amended(*replaces, text)
 		if len(choices) > 0 && toThePerson(to) {
 			// A question: where the person answers it, in the reply's

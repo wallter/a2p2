@@ -347,6 +347,14 @@ same key with another request is refused. Keys are kept 30 days per agent and
 removed by the pruning pass. The key stays on this machine: it is not in the
 record, so only this daemon dedupes by it.
 
+A script can supply the key on its first attempt with
+`a2p2 send --client-ref KEY`. The CLI passes it through unchanged so a
+fresh process can retry after losing the first process's output. An
+explicitly empty key would disable deduplication, so the CLI rejects it.
+On a replay, stdout still gives the message ID. The CLI reports
+`already sent` on stderr and skips audience details, which the daemon
+doesn't retain with the key.
+
 The MCP server generates one key per text write (D123). A retry uses
 that key under the original agent. A replay returns the original ID
 and omits the audience because the stored result has no recipient list.
