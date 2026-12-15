@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -98,7 +99,8 @@ func (d *wakeDelivery) watchMail(ctx context.Context, once func() error) error {
 	failures := 0
 	for ctx.Err() == nil {
 		d.overlap = false
-		started := time.Now()
+		// Exclude the previous grouping window from the burst test.
+		started := d.idleStart()
 		err := once()
 		var delay time.Duration
 		switch exitCode(err) {
@@ -111,12 +113,19 @@ func (d *wakeDelivery) watchMail(ctx context.Context, once func() error) error {
 			} else {
 				pause = normal
 			}
+			if d.groupWake {
+				d.groupUntil = time.Now().Add(pause)
+				continue
+			}
+			d.groupUntil = time.Time{}
 			delay = pause
 		case exitWaitRanOut:
+			d.groupUntil = time.Time{}
 			pause = 0
 			failures = 0
 			continue
 		case 1:
+			d.groupUntil = time.Time{}
 			pause = 0
 			if ctx.Err() != nil {
 				return nil
@@ -147,13 +156,25 @@ type wakeDelivery struct {
 	path         string
 	agent, batch string
 	overlap      bool
+	groupWake    bool
+	groupUntil   time.Time
+}
+
+func (d *wakeDelivery) idleStart() time.Time {
+	now := time.Now()
+	if d.groupUntil.After(now) {
+		return d.groupUntil
+	}
+	return now
 }
 
 func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, notify bool, delivery *wakeDelivery) error {
 	// One absolute deadline bounds connecting, registering and the wait: a
 	// registration that stalls ends at it, and a daemon that restarts just
 	// now is waited for.
-	deadline := time.Now().Add(waitFor)
+	// Start the idle budget where the old CLI pause would end. Otherwise
+	// --wait 1 can reset the burst schedule before the next delivery.
+	deadline := delivery.idleStart().Add(waitFor)
 	asked := waitFor
 	var registration localapi.RegisterResp
 	var cl *localapi.Client
@@ -183,7 +204,9 @@ func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, notify bool, d
 	var res localapi.InboxResp
 	if waitFor = time.Until(deadline); waitFor > 0 {
 		q.Agent = me
-		if _, res, err = readInboxRide(c.ctx, cl, q, waitFor, waitRide{Any: true, Forever: true, Features: registration.Features}); err != nil {
+		delivery.groupWake = slices.Contains(registration.Features, localapi.FeatureGroupWake)
+		ride := waitRide{Any: true, Forever: true, Features: registration.Features, GroupUntil: delivery.groupUntil}
+		if _, res, err = readInboxRide(c.ctx, cl, q, waitFor, ride); err != nil {
 			if c.ctx.Err() == nil && localapi.RefusalOf(err).Code == node.ErrorUnavailable && !errors.As(err, new(*localapi.Error)) {
 				// Reconnecting failed for the whole remaining time: exit 2.
 				return &localapi.Error{Msg: "the daemon could not be reached for the rest of the wait: " + err.Error(), Code: node.ErrorUnavailable, Retryable: true}

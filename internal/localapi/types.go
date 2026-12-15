@@ -201,7 +201,8 @@ type (
 		// and goes to the inbox_mark route.
 		WaitMark bool `json:"wait_mark,omitempty"`
 		// SignalOnly requests a marked wait without a message preview.
-		SignalOnly bool `json:"signal_only,omitempty"`
+		SignalOnly bool  `json:"signal_only,omitempty"`
+		GroupMS    int64 `json:"group_ms,omitempty"` // remaining overlap window for a watch
 	}
 	Entry struct {
 		Key       string `json:"key"`

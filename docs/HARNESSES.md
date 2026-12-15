@@ -372,20 +372,19 @@ and before the report reaches the daemon can also repeat a wake.
 
 | Single wait exit | What `--watch` does |
 | --- | --- |
-| 0 | The adapter accepted the wake and the daemon answered the report. Check again after two to eight seconds. |
+| 0 | The adapter accepted the wake and the daemon answered the report. Listen again and group follow-ups if earlier mail is still unread. |
 | 1 | Retry the wait after five seconds. Stop after five consecutive failures. |
 | 2 | Stop for a configuration error, daemon error or uncertain handoff. |
 | 3 | No new mail before the deadline. Wait again silently. |
 
-The watcher sends the first signal immediately. After a successful delivery
-it pauses for two seconds. If four more messages arrive during that pause,
-the next wait sends one signal for those still unread. If the agent already
-confirmed all four, the watcher stays quiet. With a current daemon,
-quick follow-ups that still include previously reported mail double
-the pause to four seconds and then eight. The next delivery after the
-reader catches up restores the two-second pause. Older daemons keep
-the two-second pause throughout. Run single waits without `--watch`
-for a different schedule.
+The watcher sends the first signal immediately and starts listening again.
+If the reader has cleared the earlier messages when the next one arrives,
+the harness wakes right away. Otherwise the watcher gives the reader two
+seconds from the last handoff to catch up. Four messages during that time
+produce one prompt if any still need attention, or none if the reader
+already got them. Sustained bursts extend the window to four seconds
+and then eight. Older daemons keep the pause even after the reader catches
+up. Run single waits without `--watch` for a different schedule.
 
 If the daemon restarts after a successful commit, a running watcher
 recognizes the last batch and restores its report without sending the

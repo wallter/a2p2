@@ -122,8 +122,8 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	// Standalone filtered reads use inbox_wait so pre-D117 daemons
 	// refuse them with 404. Those daemons ignore seen.next entirely.
 	handle(mux, "inbox", func(ctx context.Context, r InboxReq) (InboxResp, error) {
-		if r.WaitMark || r.SignalOnly {
-			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "wait_mark and signal_only require inbox_mark"}
+		if r.WaitMark || r.SignalOnly || r.GroupMS != 0 {
+			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "wait_mark, signal_only and group_ms require inbox_mark"}
 		}
 		if r.Filtered() {
 			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "after, from, first and thread go to inbox_wait"}
@@ -131,14 +131,17 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		return inbox(ctx, r)
 	})
 	handle(mux, "inbox_wait", func(ctx context.Context, r InboxReq) (InboxResp, error) {
-		if r.WaitMark || r.SignalOnly {
-			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "wait_mark and signal_only require inbox_mark"}
+		if r.WaitMark || r.SignalOnly || r.GroupMS != 0 {
+			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "wait_mark, signal_only and group_ms require inbox_mark"}
 		}
 		return inbox(ctx, r)
 	})
 	// A marked wait (D118) has a route of its own, so that a daemon that
 	// predates it refuses with 404 and never ignores the mark.
 	handle(mux, "inbox_mark", func(ctx context.Context, r InboxReq) (MarkResp, error) {
+		if r.GroupMS < 0 || r.GroupMS > 8000 || r.GroupMS != 0 && !r.SignalOnly {
+			return MarkResp{}, userErr("group_ms requires signal_only and must be 0 to 8000")
+		}
 		if !r.WaitMark {
 			return MarkResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "inbox_mark takes wait_mark"}
 		}
@@ -147,7 +150,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			return MarkResp{}, err
 		}
 		o := node.InboxOpts{Limit: r.Limit, Wait: wait, MaxBytes: r.MaxBytes, Level: r.Level, Ceiling: r.Ceiling, After: r.After,
-			From: r.From, First: r.First, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: true, SignalOnly: r.SignalOnly}
+			From: r.From, First: r.First, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: true, SignalOnly: r.SignalOnly, Group: time.Duration(r.GroupMS) * time.Millisecond}
 		v, err := s.Inbox(ctx, r.Agent, r.Room, o)
 		out := MarkResp{Unread: v.Unread, Mark: v.Mark, SignalOnly: r.SignalOnly, Batch: v.Batch, Overlap: v.Overlap}
 		if v.Newest != nil {
@@ -167,7 +170,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	})
 	handle(mux, "seen", func(ctx context.Context, r SeenReq) (SeenResp, error) {
 		if q := r.Next; q != nil {
-			if q.Agent != r.Agent || q.WaitMS != 0 || q.Level != "" || q.WaitMark || q.SignalOnly || q.After != "" || q.Thread != "" || q.ThreadAfter != "" || q.OtherAfter != "" {
+			if q.Agent != r.Agent || q.WaitMS != 0 || q.Level != "" || q.WaitMark || q.SignalOnly || q.GroupMS != 0 || q.After != "" || q.Thread != "" || q.ThreadAfter != "" || q.OtherAfter != "" {
 				return SeenResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "seen next requires an immediate unread page for the same agent"}
 			}
 			if q.Limit < 0 {

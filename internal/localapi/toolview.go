@@ -35,6 +35,9 @@ const FeatureInboxFilters = "inbox_filters"
 // daemon without it answers 404, so a client must check before it calls.
 const FeatureWaitMark = "wait_mark"
 
+// FeatureGroupWake allows a signal wait to group overlapping reports (D143).
+const FeatureGroupWake = "group_wake"
+
 // FeatureSeenNext advertises immediate unread pages on seen (D133).
 const FeatureSeenNext = "seen_next"
 

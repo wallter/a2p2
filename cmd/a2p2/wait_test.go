@@ -1033,3 +1033,51 @@ func TestThreadRegistrationSkipsProbeAndNeverRepeatsLostBaseline(t *testing.T) {
 		t.Fatalf("err %v, status %d, baseline %d", err, probes.Load(), baselines.Load())
 	}
 }
+
+// Requirements: A1
+func TestSignalGroupsOnlyWhilePriorMailRemains(t *testing.T) {
+	d := newDaemonForCLI(t)
+	ctx := t.Context()
+	bob, err := d.s.Register(ctx, "test", "bob", "/w/bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := localapi.InboxReq{Agent: bob.ID, WaitMark: true, SignalOnly: true}
+	for _, bad := range []localapi.InboxReq{
+		{Agent: bob.ID, WaitMark: true, GroupMS: 1},
+		{Agent: bob.ID, WaitMark: true, SignalOnly: true, GroupMS: -1},
+		{Agent: bob.ID, WaitMark: true, SignalOnly: true, GroupMS: 8001},
+	} {
+		if err := d.cl.Call(ctx, "inbox_mark", bad, nil); err == nil || localapi.RefusalOf(err).Code != node.ErrorInvalid {
+			t.Fatalf("accepted invalid window %+v: %v", bad, err)
+		}
+	}
+	look := func(group int64, wait time.Duration, want int, overlap bool) string {
+		t.Helper()
+		q.GroupMS = group
+		_, r, err := inboxPage(ctx, d.cl, q, wait, time.Now().Add(3*time.Second))
+		if err != nil || r.Unread != want || r.Overlap != overlap || (r.Mark == "") != (want == 0) || r.Newest != nil {
+			t.Fatalf("group %d: %+v %v", group, r, err)
+		}
+		return r.Mark
+	}
+	d.mailBob(t, "alice", "first")
+	look(8000, 10*time.Millisecond, 0, false) // no prior mark
+	if err := commitMark(d.cl, bob.ID, look(0, 0, 1, false)); err != nil {
+		t.Fatal(err)
+	}
+	d.mailBob(t, "alice", "second")
+	look(8000, 10*time.Millisecond, 0, false) // no token on a short wait
+	cancelCtx, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+	defer cancel()
+	v, err := d.s.Inbox(cancelCtx, bob.ID, "", node.InboxOpts{Mark: true, SignalOnly: true, Wait: 10 * time.Second, Group: 8 * time.Second})
+	if err != context.DeadlineExceeded || v.Mark != "" || d.s.Listening("bob") {
+		t.Fatalf("cancelled group: %+v %v", v, err)
+	}
+	look(10, time.Second, 1, true)
+	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob"); err != nil {
+		t.Fatal(err)
+	}
+	d.mailBob(t, "alice", "third")
+	look(8000, time.Second, 1, false) // a disjoint signal beats the deadline
+}

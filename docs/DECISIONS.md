@@ -156,6 +156,7 @@ archive.
 | D140 | Report MCP and daemon version differences in whoami | 2026-12-15 | current | [here](#d140)
 | D141 | Keep unrelated inboxes asleep during direct traffic | 2026-12-15 | current | [here](#d141)
 | D142 | Stop automatic retries when adapter acceptance is unknown | 2026-12-15 | current | [here](#d142)
+| D143 | Skip the wake pause when the previous messages are gone | 2026-12-15 | current | [here](#d143) |
 
 ## Entries in full
 
@@ -2740,3 +2741,18 @@ for launch failures and explicit nonzero exits, which adapters should
 use only when the harness declined the prompt. An operator stopping
 the watcher can still interrupt a handoff. Check the session before
 restarting it.
+
+<a id="d143"></a>
+## D143. Skip the wake pause when the previous messages are gone (2026-12-15)
+
+D137 groups bursts well for a busy reader. For a reader replying 200 ms
+after each delivery, the unconditional pause added about 1.8 seconds
+to each exchange. The daemon already compares matching versions with
+the committed report. Let a watcher pass the remaining grouping window
+on a signal wait. A complete comparison with no overlap can answer early.
+
+For overlapping or uncertain reports, wait once and look again before
+issuing a token. This avoids retaining a speculative mark and skips mail
+that the reader cleared during the window. The CLI still owns timing and
+uses the previous schedule with older daemons. Revisit if adapters can
+tell the watcher directly that a prompt is already queued.

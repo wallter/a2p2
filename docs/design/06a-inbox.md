@@ -222,16 +222,23 @@ repeat the same batch.
 
 With `--watch` (D127) the CLI parses filters once, then repeats the
 adapter wait with a fresh deadline. After a successful handoff and commit
-it allows two seconds for a reader to drain the burst. If another wait
-through commit takes less than two seconds and earlier reported versions
-still match, the next pause doubles up to eight seconds (D137). The
-daemon detects overlap by comparing the number of visible matches to
-the fresh count. It sends only a flag on positive signals. No extra
-inbox read is needed. The pause returns to two seconds after a slow
-wait, replay or delivery without overlap. A launch failure or explicit nonzero adapter exit
+the watcher immediately listens again on daemons with `group_wake` (D143).
+The CLI gives the daemon the remaining time in a two-second window.
+When fresh mail arrives, a complete scan with no versions from the
+previous report can return at once. Otherwise the daemon unregisters
+the waiter and sleeps until the window ends or the call is cancelled.
+It scans again before preparing a mark so a reader that caught up
+during the pause gets no extra prompt. Missing or truncated prior sets
+and streams still fetching keep the pause. Older daemons use a CLI pause.
+
+The daemon reports overlap when visible matches outnumber fresh ones.
+If the next handoff through commit takes less than two seconds beyond
+the window and reports overlap, double the window up to eight seconds
+(D137). The pause returns to two seconds after a slow wait, replay
+or delivery without overlap. A launch failure or explicit nonzero adapter exit
 retries from the inbox after five seconds. A timeout or signal during
 handoff leaves acceptance unknown (D142). This and an unconfirmed
-commit both stop the loop with exit 2. The daemon has no adapter path or scheduling state.
+commit both stop the loop with exit 2. The daemon has no adapter path or persistent scheduling state.
 
 Each committed mark keeps its token and agent label until replacement
 or eviction. If the commit reply was lost, retrying that token for the

@@ -131,6 +131,12 @@ type waitReport struct {
 	fp            string
 }
 
+// disjoint requires a complete comparison. A restart, a fetching stream
+// or a prior set capped at MaxReportedKeys leaves the overlap unknown.
+func (r waitReport) disjoint(matches int, complete bool) bool {
+	return complete && r.prior != nil && r.prior.fp == "" && matches == r.count
+}
+
 // batch shares one hash between a signal and overflow handling.
 // Only nextSet decides whether the committed set needs it.
 func (r *waitReport) batch(counted []waitItem) string {

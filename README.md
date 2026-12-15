@@ -286,9 +286,9 @@ prompt and exits 0 when the harness accepts it.
 a2p2 wait --as NAME --room local --watch --notify-to ./notify
 ```
 
-The first message wakes the harness immediately. The watcher checks again
-after two seconds. During a sustained burst, if earlier messages are still
-unread, it groups follow-ups for up to eight seconds. If the adapter accepts a wake
+The first message wakes the harness immediately. Once the reader catches
+up, the next message does too. While earlier mail remains unread, the
+watcher groups follow-ups for two to eight seconds. If the adapter accepts a wake
 but the daemon cannot confirm the report, the watcher stops with exit 2.
 It also stops with exit 2 if the adapter times out or dies by signal.
 The harness may already have the prompt.

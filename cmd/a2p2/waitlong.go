@@ -60,7 +60,8 @@ func readInbox(ctx context.Context, cl inboxClient, q localapi.InboxReq, wait ti
 // as well: until the deadline, not waitRetryFor (a2p2 wait).
 type waitRide struct {
 	Any, Forever bool
-	Features     []string // from this registration only, nil for older daemons
+	GroupUntil   time.Time // absolute across retries and short waits
+	Features     []string  // from this registration only, nil for older daemons
 }
 
 // readInboxRide is readInbox with ride.
@@ -143,6 +144,19 @@ func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wai
 		var body []byte
 		var page localapi.InboxResp
 		var err error
+		// After a disconnect or downgrade the new daemon may not group.
+		// Finish this window locally, as a legacy watcher would.
+		if !ride.GroupUntil.IsZero() && (recheck || !slices.Contains(ride.Features, localapi.FeatureGroupWake)) {
+			if left := time.Until(minTime(limit, ride.GroupUntil)); left > 0 {
+				select {
+				case <-ctx.Done():
+					return nil, res, ctx.Err()
+				case <-time.After(left):
+				}
+			}
+			ride.GroupUntil = time.Time{}
+			q.GroupMS = 0
+		}
 		// The feature is checked first, bounded by the wait's deadline, and
 		// the call's duration is worked out after it returns.
 		if recheck {
@@ -169,6 +183,9 @@ func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wai
 				case <-time.After(left):
 				}
 				continue
+			}
+			if !ride.GroupUntil.IsZero() {
+				q.GroupMS = max(0, time.Until(ride.GroupUntil).Milliseconds())
 			}
 			body, page, err = inboxPage(ctx, cl, q, turn, limit)
 		}

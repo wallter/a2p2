@@ -90,6 +90,8 @@ type InboxOpts struct {
 	Mark bool
 	// SignalOnly skips the newest preview on a marked wait.
 	SignalOnly bool
+	// Group delays overlapping signals within this wait (D143).
+	Group time.Duration
 }
 
 // ceiling is the most a read of o holds: Ceiling, or MaxInboxBytes.

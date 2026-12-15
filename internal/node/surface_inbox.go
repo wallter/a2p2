@@ -204,7 +204,9 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 			return v, s.showed(ctx, label, withoutRequests(v.Entries), true)
 		}
 	}
-	deadline := time.Now().Add(wait)
+	start := time.Now()
+	deadline := start.Add(wait)
+	groupUntil := start.Add(min(wait, o.Group))
 	for {
 		// Registered before the look, so that a change committed after it
 		// wakes this call (roomWakes.waitInbox).
@@ -281,6 +283,21 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 				// D118: a count, optional preview and commit token. The
 				// CLI commits after printing or adapter acceptance.
 				if report.count > 0 {
+					// A complete, disjoint look can wake a reader immediately.
+					// Otherwise drop the snapshot and look again after the
+					// window, before preparing any mark. Never extend a wait.
+					if o.SignalOnly && o.Group > 0 && !report.disjoint(len(w.counted), len(v.Waiting) == 0) &&
+						(o.Group >= wait || time.Now().Before(groupUntil)) {
+						select {
+						case <-ctx.Done():
+							return InboxView{}, ctx.Err()
+						case <-time.After(time.Until(groupUntil)):
+						}
+						if o.Group >= wait {
+							return InboxView{}, nil
+						}
+						continue
+					}
 					if !o.SignalOnly {
 						n := []Entry{waitPreview(v.Entries[0])}
 						v.Entries = nil

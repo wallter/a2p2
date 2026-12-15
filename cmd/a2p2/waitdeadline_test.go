@@ -239,3 +239,73 @@ func TestMarkCommitAttemptsShareOneDeadline(t *testing.T) {
 		}
 	})
 }
+
+// Requirements: A1
+func TestWatchRearmsWithinGroupingWindow(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := wakeDelivery{groupWake: true}
+		calls := 0
+		stop := &localapi.Error{Code: node.ErrorNotFound, Msg: "stop"}
+		err := d.watchMail(t.Context(), func() error {
+			calls++
+			switch calls {
+			case 1:
+				return nil
+			case 2:
+				if left := time.Until(d.groupUntil); left != 2*time.Second {
+					t.Fatalf("initial window %s", left)
+				}
+				return nil // reader already caught up
+			case 3, 4:
+				want := time.Duration(2*(calls-2)) * time.Second
+				if left := time.Until(d.groupUntil); left != want || d.idleStart() != d.groupUntil {
+					t.Fatalf("call %d window %s", calls, left)
+				}
+				time.Sleep(want)
+				d.overlap = true
+				return nil
+			default:
+				if left := time.Until(d.groupUntil); left != 8*time.Second {
+					t.Fatalf("counted grouping time as idle: %s", left)
+				}
+				return stop
+			}
+		})
+		if err != stop || calls != 5 {
+			t.Fatalf("calls %d: %v", calls, err)
+		}
+	})
+}
+
+type groupProbe func(localapi.InboxReq)
+
+func (p groupProbe) CallRaw(_ context.Context, _ string, req, resp any) ([]byte, error) {
+	p(req.(localapi.InboxReq))
+	return []byte("{}"), nil
+}
+
+// Requirements: A1
+func TestGroupWindowAcrossInboxTurns(t *testing.T) {
+	for _, modern := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			start := time.Now()
+			ride := waitRide{Any: true, Forever: true, GroupUntil: start.Add(4 * time.Second), Features: []string{localapi.FeatureInboxFilters, localapi.FeatureWaitMark}}
+			if modern {
+				ride.Features = append(ride.Features, localapi.FeatureGroupWake)
+			}
+			calls := 0
+			probe := groupProbe(func(q localapi.InboxReq) {
+				calls++
+				left := max(int64(0), time.Until(ride.GroupUntil).Milliseconds())
+				if q.GroupMS != left || !modern && left > 0 {
+					t.Fatalf("modern %t: group %d, remaining %d", modern, q.GroupMS, left)
+				}
+				time.Sleep(time.Second)
+			})
+			_, _, err := readInboxRide(t.Context(), probe, localapi.InboxReq{WaitMark: true, SignalOnly: true}, 5*time.Second, ride)
+			if err != nil || modern && calls != 5 || !modern && calls != 1 {
+				t.Fatalf("modern %t: %d calls: %v", modern, calls, err)
+			}
+		})
+	}
+}

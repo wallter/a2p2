@@ -172,7 +172,7 @@ func PreviewOf(p node.Preview) PreviewResp {
 
 // Both status formats and GET /version share one feature list (D91, D134).
 func features() []string {
-	return []string{FeatureSendClientRef, FeatureAgentStatus, FeatureInboxFilters, FeatureWaitMark, FeatureSeenNext}
+	return []string{FeatureSendClientRef, FeatureAgentStatus, FeatureInboxFilters, FeatureWaitMark, FeatureSeenNext, FeatureGroupWake}
 }
 
 // StatusOf renders the machine at a glance.
