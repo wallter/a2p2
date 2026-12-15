@@ -125,6 +125,11 @@ func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wai
 	var raw []byte
 	var res localapi.InboxResp
 	var last error
+	if recheck && !ride.Forever {
+		// The outage clock starts with the first probe and is cleared by
+		// the first answer of the inbox call itself.
+		limit = minTime(end, time.Now().Add(waitRetryFor))
+	}
 	for time.Now().Before(limit) {
 		var body []byte
 		var page localapi.InboxResp

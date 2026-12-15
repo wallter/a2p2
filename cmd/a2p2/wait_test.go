@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -746,7 +748,7 @@ func TestAPeekThreadWaitWithAStalledStatusEndsAtTheRetryCapWithExitTwo(t *testin
 	shortTurns(t, time.Second, 20*time.Millisecond, 300*time.Millisecond)
 	start := time.Now()
 	_, _, err := readInboxRide(context.Background(), stalledStatus{}, localapi.InboxReq{Thread: "x"}, time.Hour, waitRide{Any: true})
-	if localapi.RefusalOf(err).Code != node.ErrorUnavailable || time.Since(start) > 5*time.Second {
+	if exitCode(err) != 2 || time.Since(start) > 5*time.Second {
 		t.Fatalf("after %s: %v", time.Since(start), err)
 	}
 }
@@ -770,5 +772,44 @@ func TestARegistrationAttemptThatStallsIsRetriedWithinTheWait(t *testing.T) {
 	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "30")
 	if err != nil || !strings.Contains(out, "after a stalled attempt") {
 		t.Fatalf("%q %v", out, err)
+	}
+}
+
+func TestAnEmptyWaitWithBrokenStdoutExitsOneNotThree(t *testing.T) {
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	d.brokenOut = true
+	_, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "1")
+	if err == nil || exitCode(err) != 1 {
+		t.Fatalf("exit %d: %v", exitCode(err), err)
+	}
+}
+
+func TestAWaitGivesConnectTheWholeDeadlineNotTheRegistrationTimeout(t *testing.T) {
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	d.mailBob(t, "alice", "through connect")
+	var left time.Duration
+	connectDaemon = func(ctx context.Context, _ string) (*localapi.Client, error) {
+		if dl, ok := ctx.Deadline(); ok {
+			left = time.Until(dl)
+		}
+		return d.cl, nil
+	}
+	t.Cleanup(func() { connectDaemon = daemon.Connect })
+	c := newCmd(context.Background(), "wait")
+	c.fs.SetOutput(io.Discard)
+	err := waitCmd(c, []string{"--as", "bob", "--wait", "60"})
+	if err != nil || left < 30*time.Second {
+		t.Fatalf("connect had %s: %v", left, err)
+	}
+}
+
+func TestAFilteredPeekWaitWithAStalledFirstProbeEndsAtTheRetryCapWithExitTwo(t *testing.T) {
+	shortTurns(t, time.Second, 20*time.Millisecond, 300*time.Millisecond)
+	start := time.Now()
+	_, _, err := readInboxRide(context.Background(), stalledStatus{}, localapi.InboxReq{From: []string{"alice"}}, time.Hour, waitRide{Any: true})
+	if exitCode(err) != 2 || time.Since(start) > 5*time.Second {
+		t.Fatalf("after %s: exit %d %v", time.Since(start), exitCode(err), err)
 	}
 }

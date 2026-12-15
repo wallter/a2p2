@@ -63,16 +63,14 @@ func waitCmd(c *cmd, args []string) error {
 	err = retryUntil(whole, deadline, func() (err error) {
 		// Each attempt is short: a request accepted and never answered must
 		// not use the whole wait.
-		var stop context.CancelFunc
-		c.ctx, stop = context.WithTimeout(whole, registerTry)
-		defer stop()
+		c.registerFor = registerTry
 		if me, err = c.who("wait", false); err == nil {
 			cl, err = c.client()
 		}
 		return err
 	})
 	cancel()
-	c.ctx = outer
+	c.ctx, c.registerFor = outer, 0
 	if err != nil {
 		return startupError(err)
 	}

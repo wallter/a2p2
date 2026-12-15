@@ -177,7 +177,7 @@ func (s *Surface) prepare(label, key string, cur *reportedSet, counted, fresh []
 		gen = cur.at
 	}
 	s.reported.pending[token] = pendingMark{label, key, gen, set, s.reported.tick}
-	s.reported.trim()
+	s.reported.trim(key)
 	return token
 }
 
@@ -207,19 +207,20 @@ func (s *Surface) CommitMark(agent, token string) error {
 	s.reported.tick++
 	p.set.at = s.reported.tick
 	s.reported.m[p.key] = p.set
-	s.reported.trim()
+	s.reported.trim("")
 	return nil
 }
 
 // trim keeps the caches within their bounds, oldest first: MaxReportedMarks
 // committed sets, MaxPendingMarks pending looks, and MaxReportedTotal ids in
-// both together. The caller holds mu.
-func (r *reportedMarks) trim() {
+// both together. The committed set of keep, which a pending look was
+// prepared against, is never evicted by that look. The caller holds mu.
+func (r *reportedMarks) trim(keep string) {
 	for len(r.m) > MaxReportedMarks {
-		r.dropOldest(true, false)
+		r.dropOldest(true, false, "")
 	}
 	for len(r.pending) > MaxPendingMarks {
-		r.dropOldest(false, true)
+		r.dropOldest(false, true, "")
 	}
 	total := 0
 	for _, v := range r.m {
@@ -229,19 +230,23 @@ func (r *reportedMarks) trim() {
 		total += len(p.set.order)
 	}
 	for total > MaxReportedTotal && len(r.m)+len(r.pending) > 1 {
-		total -= r.dropOldest(true, true)
+		n := r.dropOldest(true, true, keep)
+		if n == 0 {
+			break
+		}
+		total -= n
 	}
 }
 
 // dropOldest removes the oldest committed set and/or pending look and says
 // how many ids that held.
-func (r *reportedMarks) dropOldest(committed, pending bool) int {
+func (r *reportedMarks) dropOldest(committed, pending bool, keep string) int {
 	var ok string
 	var oat uint64
 	isPending := false
 	if committed {
 		for k, v := range r.m {
-			if ok == "" || v.at < oat {
+			if k != keep && (ok == "" || v.at < oat) {
 				ok, oat = k, v.at
 			}
 		}

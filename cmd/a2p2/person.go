@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -187,7 +188,13 @@ func (c *cmd) who(command string, writes bool) (string, error) {
 		return "", err
 	}
 	var a store.Agent
-	if err := cl.Call(c.ctx, "register", req, &a); err != nil {
+	ctx := c.ctx
+	if c.registerFor > 0 { // one attempt of a long wait: short, within its deadline
+		var stop context.CancelFunc
+		ctx, stop = context.WithTimeout(ctx, c.registerFor)
+		defer stop()
+	}
+	if err := cl.Call(ctx, "register", req, &a); err != nil {
 		return "", err
 	}
 	if shell != "" {

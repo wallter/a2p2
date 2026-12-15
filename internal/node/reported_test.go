@@ -129,7 +129,7 @@ func TestAMarkedWaitTakesNoBudgetAndWritesNoReceipt(t *testing.T) {
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	m1 := e.send(SendInput{Agent: alice, Text: "one", To: []string{bob}})
-	for _, o := range []InboxOpts{{Mark: true, MaxBytes: MinInboxBytes}, {Mark: true, Ceiling: MinInboxBytes}, {Mark: true, Limit: 1}, {Mark: true, After: m1.ID}} {
+	for _, o := range []InboxOpts{{Mark: true, MaxBytes: MinInboxBytes}, {Mark: true, Ceiling: MinInboxBytes}, {Mark: true, Limit: 1}, {Mark: true, After: m1.ID}, {Mark: true, Thread: m1.ID}} {
 		if _, err := e.s.Inbox(context.Background(), bob, "", o); err == nil {
 			t.Fatalf("%+v was accepted", o)
 		}
@@ -295,5 +295,41 @@ func TestTheTotalOfRetainedIdsIsBoundedAndTheOldestSetsGoFirst(t *testing.T) {
 	e.s.reported.mu.Unlock()
 	if n != 2 || !has4 || has1 {
 		t.Fatalf("%d sets kept, newest kept %v, oldest kept %v", n, has4, has1)
+	}
+}
+
+func TestAPreparedReportNeverEvictsTheMarkItWasPreparedAgainstAndTheCapHoldsAtOnce(t *testing.T) {
+	e := newSurf(t)
+	bob := e.agent("bob")
+	label, _ := e.s.label(bob)
+	old := MaxReportedTotal
+	MaxReportedTotal = 9
+	t.Cleanup(func() { MaxReportedTotal = old })
+	three := func(p string) []Entry {
+		return []Entry{{Key: p + "1", Version: "v"}, {Key: p + "2", Version: "v"}, {Key: p + "3", Version: "v"}}
+	}
+	for _, k := range []string{"k1", "k2", "k3"} {
+		commitPrepared(e, bob, k, three(k))
+	}
+	// A new message for the oldest mark: its pending look would pass the cap.
+	more := append(three("k1"), Entry{Key: "new", Version: "v"})
+	_, cur := e.s.freshOf("k1", more)
+	tok := e.s.prepare(label, "k1", cur, more, more[3:], true)
+	e.s.reported.mu.Lock()
+	total := 0
+	for _, v := range e.s.reported.m {
+		total += len(v.order)
+	}
+	for _, p := range e.s.reported.pending {
+		total += len(p.set.order)
+	}
+	_, has1 := e.s.reported.m["k1"]
+	e.s.reported.mu.Unlock()
+	if total > MaxReportedTotal || !has1 {
+		t.Fatalf("total %d (cap %d), the oldest mark kept: %v", total, MaxReportedTotal, has1)
+	}
+	e.s.CommitMark(bob, tok)
+	if fresh, _ := e.s.freshOf("k1", more); len(fresh) != 0 {
+		t.Fatalf("the re-armed wait reports again: %d", len(fresh))
 	}
 }

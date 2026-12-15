@@ -73,17 +73,18 @@ func notNegative(flagName string, n int) error {
 
 // cmd bundles what most subcommands need.
 type cmd struct {
-	ctx      context.Context
-	fs       *flag.FlagSet
-	json     *bool
-	as       *string
-	person   *bool
-	home     string
-	cl       *localapi.Client
-	flags    flagSink
-	helpText strings.Builder
-	help     bool   // -h was asked for: the flags are printed and that is the answer
-	sub      string // the subcommand whose flags were being read, for its -h line
+	ctx         context.Context
+	registerFor time.Duration // when set, one register call is limited to it (a2p2 wait)
+	fs          *flag.FlagSet
+	json        *bool
+	as          *string
+	person      *bool
+	home        string
+	cl          *localapi.Client
+	flags       flagSink
+	helpText    strings.Builder
+	help        bool   // -h was asked for: the flags are printed and that is the answer
+	sub         string // the subcommand whose flags were being read, for its -h line
 }
 
 // flagSink keeps what the flag package says about a bad flag, so that the
