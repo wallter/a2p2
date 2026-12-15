@@ -76,6 +76,14 @@ decision) and then hourly; `status` and the page show "reachable by
 peers: yes, no or unknown" with when it was checked. The rules are in `node.DialBackServer`
 and `node.Reacher`; the dialling is `peer.Prober`.
 
+**Sharing automatic checks.** For each address family, the daemon
+prefers members whose first address for that family has completed a
+pinned handshake. Within each group it starts after its own machine ID
+in sorted order and wraps around. When 30 machines can all reach each
+other with equally ranked addresses, each answers three checks per
+family in a round. A machine with fewer reachable peers may still
+depend on one hub. Manual `net check` uses the members it reached.
+
 **The address others see is shown, never advertised.** The dial-back
 answer carries the IP address the responder saw the request come from
 (`saw`). `net check` shows it ("members see this machine as"). It never becomes an address to advertise, even after a

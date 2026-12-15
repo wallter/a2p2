@@ -108,6 +108,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Shared reachability checks.** Machines now start with different
+  peers when checking who can reach them. This spreads requests across
+  large rooms and keeps verified addresses first for IPv4 and IPv6.
+
 - **Smaller first contact in shared rooms.** The scheduler compares
   membership log heads before resending signed entries. With matching
   logs in a 30-machine test room, the first JSON request fell from

@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -82,6 +81,8 @@ var (
 
 // ReachOpts configure a Reacher.
 type ReachOpts struct {
+	// Self is this machine's node ID, used to spread checks across peers.
+	Self string
 	// Members lists the other machines that are members of a room held
 	// here now.
 	Members func() []string
@@ -187,22 +188,6 @@ func (r *Reacher) ConnectedIn(node, local string) {
 // maxInbound bounds the connections in remembered (one per key).
 const maxInbound = 1024
 
-// order puts members with a verified address first, then the rest, each
-// group in a stable order.
-func (r *Reacher) order(peers []string) []string {
-	out := slices.Clone(peers)
-	slices.Sort(out)
-	out = slices.Compact(out)
-	if r.o.Book != nil {
-		good := func(n string) bool {
-			d := r.o.Book.Dial(n)
-			return len(d) > 0 && d[0].Good
-		}
-		sort.SliceStable(out, func(i, j int) bool { return good(out[i]) && !good(out[j]) })
-	}
-	return out
-}
-
 // Address families, as a dial-back checks them: a member checks the IP
 // address the request came from, so each family is asked over itself.
 const (
@@ -229,15 +214,46 @@ func AddrFamily(addr string) string {
 // a member asked about a family in the last ReachEvery is not asked again.
 // A check that no member answers changes nothing already known.
 func (r *Reacher) Check(ctx context.Context, peers []string, force bool) Reach {
-	by := map[string][]string{}
-	for _, f := range []string{FamilyIPv4, FamilyIPv6} {
-		for _, p := range r.order(peers) {
-			if r.o.Book == nil || slices.ContainsFunc(r.o.Book.Addrs(p), func(a string) bool { return AddrFamily(a) == f }) {
+	return r.CheckFamilies(ctx, r.candidates(peers), force)
+}
+
+// candidates starts at the next node ID and wraps around. With equally
+// eligible members each receives at most three requests per family in a
+// round. Within a family prefer peers whose first address is verified.
+func (r *Reacher) candidates(peers []string) map[string][]string {
+	peers = slices.Clone(peers)
+	slices.Sort(peers)
+	peers = slices.Compact(peers)
+	start, _ := slices.BinarySearch(peers, r.o.Self)
+	by, rest := map[string][]string{}, map[string][]string{}
+	for i := range peers {
+		p := peers[(start+i)%len(peers)]
+		if p == r.o.Self {
+			continue
+		}
+		if r.o.Book == nil {
+			by[FamilyIPv4] = append(by[FamilyIPv4], p)
+			by[FamilyIPv6] = append(by[FamilyIPv6], p)
+			continue
+		}
+		seen := map[string]bool{}
+		for _, d := range r.o.Book.Dial(p) {
+			f := AddrFamily(d.Addr)
+			if f == "" || seen[f] {
+				continue
+			}
+			seen[f] = true
+			if d.Good {
 				by[f] = append(by[f], p)
+			} else {
+				rest[f] = append(rest[f], p)
 			}
 		}
 	}
-	return r.CheckFamilies(ctx, by, force)
+	for f, ps := range rest {
+		by[f] = append(by[f], ps...)
+	}
+	return by
 }
 
 // CheckFamilies is Check with the members to ask given per family (net

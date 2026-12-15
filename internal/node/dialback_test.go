@@ -514,3 +514,61 @@ func TestNetCheckAdviceSaysWhatToDoInEachSituation(t *testing.T) {
 		}
 	}
 }
+
+// Every machine sees the same room and can reach all its other members.
+// A shared lowest-ID preference would send 29 checks to a single peer.
+func TestAutomaticDialBackSpreadsChecksAcrossThirtyMembers(t *testing.T) {
+	book := NewAddrBook()
+	addrs := []string{"192.0.2.1:7423", "[2001:db8::1]:7423"}
+	var members []string
+	for i := range 30 {
+		id := junkNode(i)
+		members = append(members, id)
+		book.Learn(id, addrs, time.Time{})
+		for _, addr := range addrs {
+			book.Worked(id, addr)
+		}
+	}
+	for _, addr := range addrs {
+		t.Run(AddrFamily(addr), func(t *testing.T) {
+			load := map[string]int{}
+			for i, self := range members {
+				f := &fakeDialBack{}
+				r := NewReacher(f, ReachOpts{Self: self, Book: book, Addrs: func() []string { return []string{addr} }})
+				peers := slices.Delete(slices.Clone(members), i, i+1)
+				r.Check(t.Context(), peers, false)
+				if len(f.asked) != 3 || slices.Contains(f.asked, self) {
+					t.Fatalf("%s asked %v", self, f.asked)
+				}
+				for _, p := range f.asked {
+					load[p]++
+				}
+			}
+			for _, p := range members {
+				if load[p] != 3 {
+					t.Fatalf("%s received %d checks, want 3", p, load[p])
+				}
+			}
+		})
+	}
+}
+
+func TestDialBackPrefersVerifiedAddressesInTheRequestedFamily(t *testing.T) {
+	book := NewAddrBook()
+	const v4, v6 = "192.0.2.1:7423", "[2001:db8::1]:7423"
+	for _, p := range []string{"a", "b", "c", "d"} {
+		book.Learn(p, []string{v4, v6, "192.0.2.2:7423"}, time.Time{})
+	}
+	book.Worked("a", v4)
+	book.Worked("d", v6)
+	// d's verified IPv4 address failed. Its preferred IPv4 address
+	// is now unverified, so d must stay behind c for that family.
+	book.Worked("d", v4)
+	book.Failed("d", v4, time.Now())
+	r := NewReacher(&fakeDialBack{}, ReachOpts{Self: "b", Book: book})
+	by := r.candidates([]string{"d", "c", "b", "d", "a", "missing"})
+	if !slices.Equal(by[FamilyIPv4], []string{"a", "c", "d"}) ||
+		!slices.Equal(by[FamilyIPv6], []string{"d", "c", "a"}) {
+		t.Fatalf("candidates by family: %v", by)
+	}
+}
