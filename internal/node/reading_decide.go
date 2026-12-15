@@ -135,6 +135,7 @@ func (v *roomView) addHead(heads map[string][]string, r *rec) {
 
 func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry, []Wait, error) {
 	heads := copyHeads(g.heads)
+	firstQuestion := len(w.questions())
 	var entries []Entry
 	_, ws, err := v.walk(g, agent, func(i inboxItem) error {
 		e, err := v.header(i)
@@ -152,9 +153,12 @@ func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry
 		return nil, nil, err
 	}
 	entries = w.trim(entries)
-	for i := range entries {
-		if err := v.details(&entries[i]); err != nil {
-			return nil, nil, err
+	// Resolve files and parent previews in the room that owns the entry.
+	for _, batch := range [][]Entry{entries, w.questions()[firstQuestion:]} {
+		for i := range batch {
+			if err := v.details(&batch[i]); err != nil {
+				return nil, nil, err
+			}
 		}
 	}
 	return entries, ws, nil

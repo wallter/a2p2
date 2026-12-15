@@ -112,3 +112,111 @@ func TestInboxWindowKeepsOldestAndAllMachineKeys(t *testing.T) {
 		t.Fatalf("kept %d + %d, keys %d", len(es), w.more, len(w.nodes))
 	}
 }
+
+// A person switches between a busy room and a quiet one. The sidebar
+// always counts the backlog, but only the selected room needs message details.
+func BenchmarkPageInboxBacklog(b *testing.B) {
+	e := newSurf(b)
+	a := e.agent("alice")
+	quiet, err := e.s.CreateRoom(b.Context(), "quiet")
+	if err != nil {
+		b.Fatal(err)
+	}
+	for range 512 {
+		e.send(SendInput{Agent: a, Text: "Update"})
+	}
+	e.send(SendInput{Agent: a, Room: quiet.ID, Text: "Ready"})
+	for _, tc := range []struct {
+		name, room string
+		size       int
+	}{{"busy", e.s.local, MaxInboxLimit}, {"quiet", quiet.ID, 1}} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				page, err := e.s.PageInbox(b.Context(), tc.room)
+				if err != nil || len(page.Entries) != tc.size || page.Counts[e.s.local] != 512 || page.Counts[quiet.ID] != 1 {
+					b.Fatalf("got %d entries, counts %v, %v", len(page.Entries), page.Counts, err)
+				}
+			}
+		})
+	}
+}
+
+func TestPageInboxMatchesFullRead(t *testing.T) {
+	e := newSurf(t)
+	ctx := t.Context()
+	a := e.agent("alice")
+	quiet, err := e.s.CreateRoom(ctx, "quiet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, room := range []string{e.s.local, quiet.ID} {
+		root := e.send(SendInput{Agent: a, Room: room, Text: "Original discussion"})
+		e.send(SendInput{Agent: a, Room: room, Text: "Choose", Choices: []string{"yes", "no"}})
+		if room == e.s.local {
+			for range 2*MaxInboxLimit + 1 {
+				e.send(SendInput{Agent: a, Text: "Update"})
+			}
+		}
+		e.send(SendInput{Agent: a, Room: room, ReplyTo: root.ID, To: []string{e.s.HumanID()}, Text: "Reply"})
+		q := e.send(SendInput{Agent: a, Room: room, To: []string{e.s.HumanID()}, Text: "Original question"})
+		e.send(SendInput{Agent: a, Room: room, Replaces: q.ID, Text: "Revised question"})
+	}
+
+	full, err := e.s.inbox(ctx, HumanLabel, "", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, room := range []string{e.s.local, quiet.ID} {
+		want := PageInboxView{Counts: map[string]int{}, Waiting: len(full.Waiting)}
+		for _, m := range full.Entries {
+			if e.s.forPerson(m) {
+				want.Questions = append(want.Questions, m)
+				continue
+			}
+			want.Counts[m.Room]++
+			if m.Room == room && len(want.Entries) < MaxInboxLimit {
+				want.Entries = append(want.Entries, m)
+			}
+		}
+		got, err := e.s.PageInbox(ctx, room)
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Fatalf("room %s: got %d ordinary, %d pending, %v; want %d ordinary, %d pending, %v with identical details; err %v",
+				room, len(got.Entries), len(got.Questions), got.Counts, len(want.Entries), len(want.Questions), want.Counts, err)
+		}
+	}
+}
+
+func TestInboxWindowCountsLaterItemsButKeepsEarlierOnesAcrossRooms(t *testing.T) {
+	w := newInboxWindow(inboxFilter{}, 3)
+	var all []Entry
+	for _, seqs := range [][]int64{{9, 7, 8, 10, 11}, {20, 6, 4, 5}, {12, 1, 3, 2}} {
+		var room []Entry
+		for _, seq := range seqs {
+			room = w.add(room, Entry{Seq: seq, FromNode: "alice", To: []core.Addressee{{Node: fmt.Sprint(seq)}}})
+		}
+		if len(all) == 0 && len(room) != w.limit {
+			t.Fatal("later entries grew a full page")
+		}
+		all = w.merge(all, w.trim(room))
+	}
+	sortEntries(all)
+	if len(all) != 3 || all[0].Seq != 1 || all[1].Seq != 2 || all[2].Seq != 3 || w.more != 10 || len(w.nodes) != 14 {
+		t.Fatalf("got %d entries, %d more, %d machine keys", len(all), w.more, len(w.nodes))
+	}
+}
+
+func TestConsoleWindowCountsOffRoomMachineKeys(t *testing.T) {
+	e := newSurf(t)
+	w := newInboxWindow(inboxFilter{}, MaxInboxLimit)
+	w.page = &pageWindow{room: e.s.local, forPerson: e.s.forPerson, counts: make(map[string]int)}
+	left, right := "12345678a", "12345678b"
+	entries := w.add(nil, Entry{Room: e.s.local, FromNode: left, From: "alice@12345678", Kind: EntryMessage})
+	entries = w.add(entries, Entry{Room: "other", FromNode: "bob", To: []core.Addressee{{Node: right}}, Kind: EntryMessage})
+	if err := e.s.labelEntries(t.Context(), slices.Collect(maps.Keys(w.nodes)), entries); err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || !entries[0].IDShared || entries[0].From != "alice@"+left || w.page.counts["other"] != 1 {
+		t.Fatal("off-room recipient did not disambiguate the selected author")
+	}
+}

@@ -985,3 +985,37 @@ func BenchmarkStateBacklog(b *testing.B) {
 		}
 	}
 }
+
+func TestConsoleKeepsPendingFilesOutsideSelectedRoom(t *testing.T) {
+	e, alice := setupFiles(t)
+	ordinary := e.approve(t, e.sendFile(t, alice, "notes.txt", "notes"))
+	path := filepath.Join(t.TempDir(), "question.txt")
+	if err := os.WriteFile(path, []byte("details"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	in := node.SendInput{Agent: alice, Room: "team", Text: "Review?", To: []string{e.s.HumanID()}}
+	if _, err := e.s.SendFiles(e.ctx, in, []string{path}); err != nil {
+		t.Fatal(err)
+	}
+	st := e.state(t)
+	if len(st.Requests) != 1 {
+		t.Fatalf("got %d file requests", len(st.Requests))
+	}
+	team := st.Requests[0].Room
+	pending := e.approve(t, st.Requests[0])
+	check := func(entries []localapi.Entry, id, body string) {
+		t.Helper()
+		if len(entries) != 1 || entries[0].ID != id || len(entries[0].Files) != 1 ||
+			entries[0].Files[0].SHA384 != shaOf(body) || entries[0].Files[0].State != node.FileStateHere {
+			t.Fatalf("missing file details for %s", id)
+		}
+	}
+	local := e.state(t)
+	if local.Unread == nil || len(local.Unread) != 0 || local.Counts[team] != 1 {
+		t.Fatalf("expected an empty local array and a team badge, got %v", local.Counts)
+	}
+	check(local.Questions, pending, "details")
+	selected := e.roomState(t, team)
+	check(selected.Unread, ordinary, "notes")
+	check(selected.Questions, pending, "details")
+}

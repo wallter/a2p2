@@ -36,24 +36,33 @@ func (s *Surface) listed(ctx context.Context, es []Entry, err error) ([]Entry, e
 	if err != nil || len(es) == 0 {
 		return es, err
 	}
-	return s.listedWithNodes(ctx, es, entryNodes(es))
+	return es, s.labelEntries(ctx, entryNodes(es), es)
 }
 
-func (s *Surface) listedWithNodes(ctx context.Context, es []Entry, nodes []string) ([]Entry, error) {
-	if len(es) == 0 {
-		return es, nil
+// labelEntries marks all returned lists in place using one snapshot of
+// room labels and ambiguous IDs. nodes includes off-page correspondents.
+func (s *Surface) labelEntries(ctx context.Context, nodes []string, lists ...[]Entry) error {
+	var size int
+	for _, es := range lists {
+		size += len(es)
+	}
+	if size == 0 {
+		return nil
 	}
 	rs, err := s.m.st.LogRooms(ctx)
 	if err != nil {
-		return es, err
+		return err
 	}
 	labels := s.shownLabels(rs)
 	x, _, err := s.idsIn(rs, nodes)
 	if err != nil {
-		return es, err
+		return err
 	}
-	for i := range es {
-		es[i].RoomLabel = labels[es[i].Room]
+	for _, es := range lists {
+		for i := range es {
+			es[i].RoomLabel = labels[es[i].Room]
+		}
+		s.markWith(x, es)
 	}
-	return s.markWith(x, es), nil
+	return nil
 }

@@ -156,7 +156,10 @@ Mark read confirms only the displayed version and sends no handled report.
 Each dashboard refresh reads the person’s inbox once. The daemon counts
 ordinary mail in every room and returns up to 200 ordinary entries from
 the selected room, oldest first. Questions, replies and question alerts
-still cover all rooms. A room change discards any outstanding refresh
+still cover all rooms. The daemon resolves parent previews and file
+details for pending items and the selected room’s page during each room
+read. It checks for ambiguous machine IDs across the whole inbox,
+including entries outside the page. A room change discards any outstanding refresh
 for the old room. Before a change or download the console checks the
 session run alone. The daemon rechecks the selected page and pending
 lists when confirming receipts.

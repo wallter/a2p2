@@ -212,27 +212,15 @@ func (s *Surface) PageInbox(ctx context.Context, room string) (PageInboxView, er
 	if room == "" {
 		room = s.local
 	}
-	v, err := s.rawInbox(ctx, HumanLabel, "", "", nil)
+	w := newInboxWindow(inboxFilter{}, MaxInboxLimit)
+	p := &pageWindow{room: room, forPerson: s.forPerson, counts: make(map[string]int)}
+	w.page = p
+	v, err := s.inbox(ctx, HumanLabel, "", "", w)
 	if err != nil {
 		return PageInboxView{}, err
 	}
-	// Resolve ambiguous author and recipient IDs once across all lists,
-	// including mail beyond the page. Only ordinary mail uses the cap.
-	v.Entries, err = s.listed(ctx, v.Entries, nil)
-	if err != nil {
-		return PageInboxView{}, err
-	}
-	page := PageInboxView{Entries: v.Entries[:0], Counts: make(map[string]int), Waiting: len(v.Waiting)}
-	for _, e := range v.Entries {
-		if s.forPerson(e) {
-			page.Questions = append(page.Questions, e)
-			continue
-		}
-		page.Counts[e.Room]++
-		if e.Room == room && len(page.Entries) < MaxInboxLimit {
-			page.Entries = append(page.Entries, e)
-		}
-	}
-	clear(v.Entries[len(page.Entries):])
-	return page, nil
+	sortEntries(p.questions)
+	return PageInboxView{
+		Entries: v.Entries, Questions: p.questions, Counts: p.counts, Waiting: len(v.Waiting),
+	}, nil
 }

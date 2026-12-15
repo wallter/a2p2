@@ -366,7 +366,7 @@ func (s *Surface) inbox(ctx context.Context, label, room, level string, w *inbox
 		out.Entries, err = s.listed(ctx, out.Entries, nil)
 	} else {
 		out.More = w.more
-		out.Entries, err = s.listedWithNodes(ctx, out.Entries, slices.Collect(maps.Keys(w.nodes)))
+		err = s.labelEntries(ctx, slices.Collect(maps.Keys(w.nodes)), out.Entries, w.questions())
 	}
 	return out, err
 }

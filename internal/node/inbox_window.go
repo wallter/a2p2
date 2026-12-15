@@ -10,11 +10,30 @@ type inboxWindow struct {
 	filter inboxFilter
 	more   int
 	nodes  map[string]bool
+	page   *pageWindow
+	cutoff entryPosition
+	full   bool
 
 	// A marked wait returns only the newest fresh message. Keep the
 	// immutable prior set for both preview selection and the commit.
 	prior   *reportedSet
 	counted []waitItem
+}
+
+// A console window keeps all questions and replies separate from the
+// bounded page. Ordinary entries in other rooms only affect the counts.
+type pageWindow struct {
+	room      string
+	forPerson func(Entry) bool
+	counts    map[string]int
+	questions []Entry
+}
+
+func (w *inboxWindow) questions() []Entry {
+	if w == nil || w.page == nil {
+		return nil
+	}
+	return w.page.questions
 }
 
 func newInboxWindow(f inboxFilter, limit int) *inboxWindow {
@@ -31,6 +50,16 @@ func (w *inboxWindow) add(es []Entry, e Entry) []Entry {
 	for _, a := range e.To {
 		w.nodes[a.Node] = true
 	}
+	if p := w.page; p != nil {
+		if p.forPerson(e) {
+			p.questions = append(p.questions, e)
+			return es
+		}
+		p.counts[e.Room]++
+		if e.Room != p.room {
+			return es
+		}
+	}
 	if !w.filter.match(e) {
 		return es
 	}
@@ -43,6 +72,15 @@ func (w *inboxWindow) add(es []Entry, e Entry) []Entry {
 			}
 		}
 		return keepNewest(es, e)
+	}
+	// Once any room or merged page has limit entries, a later item
+	// cannot displace them. Earlier items still compete across rooms.
+	if !w.full && len(es) == w.limit {
+		w.order(es)
+	}
+	if w.full && !e.position().before(w.cutoff) {
+		w.more++
+		return es
 	}
 	// Sort in batches to bound scratch space even for out-of-order streams.
 	es = append(es, e)
@@ -67,6 +105,9 @@ func (w *inboxWindow) merge(all, room []Entry) []Entry {
 	if w != nil && w.filter.mark && len(room) > 0 {
 		return keepNewest(all, room[0])
 	}
+	if len(all) == 0 {
+		return w.trim(room)
+	}
 	return w.trim(append(all, room...))
 }
 
@@ -77,11 +118,19 @@ func (w *inboxWindow) report() waitReport {
 	return w.prior.freshOf(w.counted)
 }
 
+func (w *inboxWindow) order(es []Entry) {
+	sortEntries(es)
+	last := es[w.limit-1].position()
+	if !w.full || last.before(w.cutoff) {
+		w.cutoff, w.full = last, true
+	}
+}
+
 func (w *inboxWindow) trim(es []Entry) []Entry {
 	if w == nil || len(es) <= w.limit {
 		return es
 	}
-	sortEntries(es)
+	w.order(es)
 	w.more += len(es) - w.limit
 	clear(es[w.limit:])
 	return es[:w.limit]

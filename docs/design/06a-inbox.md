@@ -146,6 +146,12 @@ committed and waits for them (D96,
 An agent registered before this rule existed keeps its cursors as they
 were.
 
+**Bounded inbox pages.** Once the walk has a full page, later candidates
+that sort after its last entry count toward the remaining total without
+growing the page. Earlier entries can still displace it, including those
+from rooms visited later. All authors and recipients participate in the
+short ID check. A marked wait selects the newest fresh match separately.
+
 **A long CLI wait (D99).** `a2p2 inbox --wait` accepts up to 7 days.
 Registration starts the daemon if needed. The wait never starts one.
 Above 120 seconds the CLI repeats calls of at most 120 seconds. It sends
