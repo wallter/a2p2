@@ -224,7 +224,17 @@ func commitMark(cl *localapi.Client, me, mark string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), markCommitFor)
 	defer cancel()
 	req := localapi.MarkCommitReq{Agent: me, Mark: mark}
-	err := cl.Call(ctx, "inbox_mark_commit", req, nil)
+	commit := func() error {
+		var resp localapi.MarkCommitResp
+		if err := cl.Call(ctx, "inbox_mark_commit", req, &resp); err != nil {
+			return err
+		}
+		if resp.Unconfirmed {
+			return &localapi.Error{Code: node.ErrorNotFound, Msg: "wait report is no longer current"}
+		}
+		return nil
+	}
+	err := commit()
 	if err == nil || localapi.RefusalOf(err).Code != node.ErrorUnavailable {
 		return err
 	}
@@ -232,7 +242,7 @@ func commitMark(cl *localapi.Client, me, mark string) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-time.After(100 * time.Millisecond):
-		return cl.Call(ctx, "inbox_mark_commit", req, nil)
+		return commit()
 	}
 }
 

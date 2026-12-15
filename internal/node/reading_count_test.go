@@ -48,8 +48,11 @@ func BenchmarkUnreadThread(b *testing.B) {
 			e.s.reported = reportedMarks{}
 			if tc.name == "rearmed" {
 				v, err := e.s.Inbox(ctx, reader, room, tc.opts)
-				if err != nil || v.Unread != 256 || e.s.CommitMark(reader, v.Mark) != nil {
+				if err != nil || v.Unread != 256 {
 					b.Fatalf("preparing wait: %d unread: %v", v.Unread, err)
+				}
+				if ok, err := e.s.CommitMark(reader, v.Mark); err != nil || !ok {
+					b.Fatalf("commit confirmed=%v: %v", ok, err)
 				}
 			}
 			for b.Loop() {

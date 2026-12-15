@@ -256,6 +256,12 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **Watcher restarts.** If the daemon forgets a report token between
+  adapter acceptance and commit, `wait --notify-to` exits 2 so the
+  watcher can stop before sending a duplicate prompt. Retrying a lost
+  reply still succeeds while that token is current. Update both the
+  daemon and CLI for this check.
+
 - **Message trace.** Trace now reports when an edit has expired or is
   still arriving, even if the original text is available. The console
   shows local recipient confirmations, attachment availability and file

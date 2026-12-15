@@ -315,6 +315,10 @@ type (
 		Agent string `json:"agent"`
 		Mark  string `json:"mark"`
 	}
+	// MarkCommitResp preserves the empty success reply of older daemons.
+	MarkCommitResp struct {
+		Unconfirmed bool `json:"unconfirmed,omitempty"`
+	}
 	// ThreadReq: after, a message id in the thread, returns only what
 	// follows it.
 	ThreadReq struct {

@@ -146,3 +146,42 @@ func TestWaitDoesNotWakeWithoutAReportToken(t *testing.T) {
 		t.Fatalf("unexpected adapter log: %v", err)
 	}
 }
+
+// A daemon that restarted between the look and the commit no longer
+// knows the token. Exercise the real commit handler with an unknown mark.
+func TestWaitStopsAfterDaemonForgetsAcceptedWake(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		drops int32
+	}{
+		{"immediate", 0},
+		{"after connection loss", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var commits atomic.Int32
+			d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if strings.HasSuffix(r.URL.Path, "/inbox_mark") {
+						w.Write([]byte(`{"unread":1,"newest":{"text":"private body"},"mark":"forgotten"}`))
+						return
+					}
+					if strings.HasSuffix(r.URL.Path, "/inbox_mark_commit") {
+						if commits.Add(1) <= tc.drops {
+							panic(http.ErrAbortHandler)
+						}
+					}
+					h.ServeHTTP(w, r)
+				})
+			})
+			registerBob(t, d)
+			path := wakeAdapter(t, `echo queued >> "$0.log"`)
+			out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--notify-to", path, "--wait", "5")
+			if exitCode(err) != 2 || out != "" || commits.Load() != tc.drops+1 || !strings.Contains(err.Error(), "accepted") {
+				t.Fatalf("forgotten mark: output %q, commits %d: %v", out, commits.Load(), err)
+			}
+			if log, err := os.ReadFile(path + ".log"); err != nil || string(log) != "queued\n" {
+				t.Fatalf("adapter log %q: %v", log, err)
+			}
+		})
+	}
+}

@@ -19,7 +19,7 @@ import (
 func (e *surfEnv) lookCommit(agent string, o InboxOpts) InboxView {
 	e.t.Helper()
 	v := e.look(agent, o)
-	if err := e.s.CommitMark(agent, v.Mark); err != nil {
+	if _, err := e.s.CommitMark(agent, v.Mark); err != nil {
 		e.t.Fatal(err)
 	}
 	return v
@@ -59,18 +59,27 @@ func TestALookAdvancesNothingUntilItsCommitSoALostAnswerReportsTheMailAgain(t *t
 		}
 	}
 	v := e.look(bob, InboxOpts{Mark: true})
-	if err := e.s.CommitMark(bob, v.Mark); err != nil {
-		t.Fatal(err)
+	for range 2 { // The second call retries a lost commit reply.
+		if ok, err := e.s.CommitMark(bob, v.Mark); err != nil || !ok {
+			t.Fatalf("current mark confirmed=%v: %v", ok, err)
+		}
 	}
 	if v := e.look(bob, InboxOpts{Mark: true}); v.Unread != 0 {
 		t.Fatalf("after the commit: %d", v.Unread)
 	}
 	// Another agent cannot commit for bob, and an unknown token changes nothing.
 	carol := e.agent("carol")
+	if ok, err := e.s.CommitMark(carol, v.Mark); err != nil || ok {
+		t.Fatalf("foreign retry confirmed=%v: %v", ok, err)
+	}
 	e.send(SendInput{Agent: alice, Text: "two", To: []string{bob}})
 	v = e.look(bob, InboxOpts{Mark: true})
-	e.s.CommitMark(carol, v.Mark)
-	e.s.CommitMark(bob, "nonsense")
+	if ok, err := e.s.CommitMark(carol, v.Mark); err != nil || ok {
+		t.Fatalf("foreign mark confirmed=%v: %v", ok, err)
+	}
+	if ok, err := e.s.CommitMark(bob, "nonsense"); err != nil || ok {
+		t.Fatalf("unknown mark confirmed=%v: %v", ok, err)
+	}
 	if v := e.look(bob, InboxOpts{Mark: true}); v.Unread != 1 {
 		t.Fatalf("a foreign commit advanced it: %d", v.Unread)
 	}
@@ -232,8 +241,8 @@ func TestCommitsOutOfOrderNeitherLoseNorRepeatMail(t *testing.T) {
 	a := e.look(bob, InboxOpts{Mark: true}) // A sees message 1 and pauses
 	e.send(SendInput{Agent: alice, Text: "two", To: []string{bob}})
 	e.lookCommit(bob, InboxOpts{Mark: true}) // B reports 1 and 2 and commits
-	if err := e.s.CommitMark(bob, a.Mark); err != nil {
-		t.Fatal(err)
+	if ok, err := e.s.CommitMark(bob, a.Mark); err != nil || ok {
+		t.Fatalf("superseded mark confirmed=%v: %v", ok, err)
 	}
 	if v := e.look(bob, InboxOpts{Mark: true}); v.Unread != 0 {
 		t.Fatalf("the older commit undid the newer: %d reported again", v.Unread)
@@ -245,7 +254,7 @@ func commitPrepared(e *surfEnv, agent, key string, es []waitItem) {
 	label, _ := e.s.label(agent)
 	report := e.s.reported.current(key).freshOf(es)
 	tok := e.s.prepare(label, key, es, report, true)
-	if err := e.s.CommitMark(agent, tok); err != nil {
+	if _, err := e.s.CommitMark(agent, tok); err != nil {
 		e.t.Fatal(err)
 	}
 }
@@ -468,7 +477,7 @@ func TestMarkedWaitObservesCommitDuringScan(t *testing.T) {
 	first := e.look(b, opts)
 	e.s.scanned = func(int, time.Time) {
 		e.s.scanned = nil
-		if err := e.s.CommitMark(b, first.Mark); err != nil {
+		if _, err := e.s.CommitMark(b, first.Mark); err != nil {
 			t.Fatal(err)
 		}
 	}

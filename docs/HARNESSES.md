@@ -382,7 +382,11 @@ the script. Call `a2p2 wait` directly for a different schedule.
 If the CLI says the wake was accepted but the daemon did not confirm
 the report, the prompt may already be in the session. The CLI retries
 a lost connection once within two seconds using the same report token.
-If the commit still fails, the watcher exits 2. Check `a2p2 status` and
+If the daemon has forgotten the token, for example after a restart,
+the CLI skips the retry. Either a forgotten token or a failed retry
+stops the watcher with exit 2. Two watchers using the same mailbox,
+room and filters can also invalidate each other's tokens. Keep one
+watcher per filter set. Check `a2p2 status` and
 review the inbox before restarting. Avoid an unconditional restart on
 exit 2 in your service manager.
 

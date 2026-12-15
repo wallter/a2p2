@@ -56,10 +56,11 @@ type reportedMarks struct {
 
 // reportedSet is immutable once stored.
 type reportedSet struct {
-	keys  map[reportedKV]int // position in order
-	order []reportedKV       // oldest first
-	fp    string             // fingerprint of the whole matching set when the proposed set overflowed
-	at    uint64
+	label, token string             // identify a retry after a lost commit reply
+	keys         map[reportedKV]int // position in order
+	order        []reportedKV       // oldest first
+	fp           string             // fingerprint of the whole matching set when the proposed set overflowed
+	at           uint64
 }
 
 // pendingMark is what a look would add, kept until its commit.
@@ -231,34 +232,45 @@ func (s *Surface) prepare(label, key string, counted []waitItem, r waitReport, c
 	return token
 }
 
-// CommitMark makes what the look named by token would add the reported set of
-// its wait key, if agent is the one that looked. It is best effort: an
-// unknown or evicted token, or one whose look was made before another
-// commit of the same key, changes nothing, and that mail is reported once
-// more. The set's age is that of the commit, so it cannot evict itself.
-func (s *Surface) CommitMark(agent, token string) error {
+// CommitMark reports whether this token is the current mark for its wait.
+// An expired, foreign or superseded token changes nothing. A retry after
+// a lost reply succeeds without changing the age of the committed set.
+func (s *Surface) CommitMark(agent, token string) (bool, error) {
 	label, err := s.label(agent)
 	if err != nil {
-		return err
+		return false, err
+	}
+	if token == "" {
+		return false, nil
 	}
 	s.reported.mu.Lock()
 	defer s.reported.mu.Unlock()
 	p, ok := s.reported.pending[token]
-	if !ok || p.label != label {
-		return nil
+	if !ok {
+		// Only retries and unknown tokens need this bounded search.
+		for _, cur := range s.reported.m {
+			if cur.token == token && cur.label == label {
+				return true, nil
+			}
+		}
+		return false, nil
+	}
+	if p.label != label {
+		return false, nil
 	}
 	delete(s.reported.pending, token)
 	if now := s.reported.m[p.key]; (now == nil && p.gen != 0) || (now != nil && now.at != p.gen) {
-		return nil // another report was committed since this look: it is the older
+		return false, nil
 	}
 	if s.reported.m == nil {
 		s.reported.m = map[string]*reportedSet{}
 	}
 	s.reported.tick++
 	p.set.at = s.reported.tick
+	p.set.label, p.set.token = label, token
 	s.reported.m[p.key] = p.set
 	s.reported.trim("")
-	return nil
+	return true, nil
 }
 
 // trim keeps the caches within their bounds, oldest first: MaxReportedMarks
