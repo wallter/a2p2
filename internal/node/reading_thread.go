@@ -54,10 +54,10 @@ func inThread(h *rec, root string) bool {
 		(h.id == root || h.f.Thread == root && h.h.Effect != store.EffectBadReference)
 }
 
-// threadPage reads the visible suffix of a root thread. Check the anchor
+// threadPage reads the visible suffix of a thread or branch. Check the anchor
 // against the same snapshot as its successors: a withdrawn message or one
 // whose current text is unavailable is not a valid continuation.
-func (m *Machine) threadPage(ctx context.Context, room, root, after string, opts ViewOpts) ([]Entry, error) {
+func (m *Machine) threadPage(ctx context.Context, room, root, after string, branch bool, opts ViewOpts) ([]Entry, error) {
 	var out []Entry
 	err := m.view(ctx, room, func(v *roomView) error {
 		r, err := v.get(root)
@@ -76,7 +76,7 @@ func (m *Machine) threadPage(ctx context.Context, room, root, after string, opts
 			if err != nil {
 				return err
 			}
-			if !inThread(a, root) {
+			if a == nil || a.f.Kind != core.KindMessage || (!branch && !inThread(a, root)) {
 				return threadAnchorError(after)
 			}
 			entry, err := v.threadEntry(a)
@@ -89,12 +89,12 @@ func (m *Machine) threadPage(ctx context.Context, room, root, after string, opts
 			start = store.PlaceOf(a.h.Record)
 		}
 		left := opts.MaxBytes
-		return v.rd.WalkThreadIDs(room, root, start, func(id string) (bool, error) {
+		visit := func(id string) (bool, error) {
 			h, err := v.get(id)
 			if err != nil {
 				return false, err
 			}
-			if !inThread(h, root) {
+			if h == nil || (!branch && !inThread(h, root)) {
 				return true, nil
 			}
 			entry, err := v.threadEntry(h)
@@ -112,7 +112,27 @@ func (m *Machine) threadPage(ctx context.Context, room, root, after string, opts
 			// retry size includes a continuation note only if another
 			// visible message follows.
 			return left >= 0 || len(out) == 1, nil
+		}
+		if !branch {
+			return v.rd.WalkThreadIDs(room, root, start, visit)
+		}
+		// The inclusive seek must start at the requested message. A
+		// sibling can have the same thread id without being reachable.
+		pending := after != ""
+		err = v.rd.WalkBranchIDs(room, root, v.self, r == nil, start, func(id string) (bool, error) {
+			if pending {
+				if id != after {
+					return false, threadAnchorError(after)
+				}
+				pending = false
+				return true, nil
+			}
+			return visit(id)
 		})
+		if err == nil && pending {
+			return threadAnchorError(after)
+		}
+		return err
 	})
 	return out, err
 }
@@ -123,51 +143,7 @@ func (m *Machine) threadPage(ctx context.Context, room, root, after string, opts
 // missing (D10). A reply below a reply this machine does not hold is not
 // reached, and appears only in Thread (gap G3). It marks nothing.
 func (m *Machine) Branch(ctx context.Context, room, under string) ([]Entry, error) {
-	var out []Entry
-	err := m.view(ctx, room, func(v *roomView) error {
-		u, err := v.get(under)
-		if err != nil || u != nil && u.f.Kind != core.KindMessage {
-			return err
-		}
-		// Not held: its replies still name it, so they are listed with the
-		// parent marked missing (D10); they wait as unresolved.
-		queue := []string{under}
-		done := map[string]bool{}
-		for len(queue) > 0 {
-			id := queue[0]
-			queue = queue[1:]
-			if done[id] {
-				continue
-			}
-			done[id] = true
-			x, err := v.get(id)
-			if err != nil {
-				return err
-			}
-			if x != nil {
-				e, err := v.threadEntry(x)
-				if err != nil {
-					return err
-				}
-				if e != nil {
-					out = append(out, *e)
-				}
-			}
-			kids, err := v.rd.ByParent(room, id)
-			if err != nil {
-				return err
-			}
-			for _, k := range kids {
-				ok := k.Effect == store.EffectOK || k.Effect == store.EffectUnresolved && x == nil
-				if c := v.keep(k); ok && !v.hidden(c.author) {
-					queue = append(queue, c.id)
-				}
-			}
-		}
-		return nil
-	})
-	sortEntries(out)
-	return out, err
+	return m.threadPage(ctx, room, under, "", true, ViewOpts{})
 }
 
 // sortEntries orders a view for a reader (the model's sortEntries): by

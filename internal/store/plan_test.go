@@ -69,6 +69,8 @@ func TestPerRecordLookupsSeekOnTheirKeyNotOnTheWholeRoom(t *testing.T) {
 		{"by ref", pos + whereByRef, []step{{"records", "ref"}}},
 		{"by parent", pos + whereByParent, []step{{"records", "parent"}}},
 		{"by thread", pos + whereByThread, []step{{"records", "thread"}}},
+		{"branch start", branchStart, []step{{"records", "parent"}, {"records", "id"}}},
+		{"branch after", branchAfter, []step{{"records", "parent"}, {"records", "id"}}},
 		{"thread start", threadStart, []step{{"records", "thread"}, {"records", "id"}}},
 		{"thread after", threadAfter, []step{{"records", "thread"}, {"records", "id"}}},
 		{"thread writers", threadWriters, []step{{"records", "thread"}, {"records", "id"}}},
@@ -275,5 +277,42 @@ func TestThreadKeysPreserveBothOrdersAcrossStreams(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// An older reply can connect a newer descendant. An author who was
+// never admitted cannot, even when the descendant is local.
+func TestBranchKeysFollowAdmittedParentsBeforeSeeking(t *testing.T) {
+	s, _ := openTest(t)
+	root := mk(t, testKey("root"), core.RecordFields{Created: t0})
+	mid := mk(t, testKey("mid"), core.RecordFields{Created: t0.Add(-time.Second), Thread: root.ID(), Parent: root.ID()})
+	end := mk(t, testKey("end"), core.RecordFields{Created: t0.Add(time.Second), Thread: root.ID(), Parent: mid.ID()})
+	wantOutcome(t, put(t, s, root, t0), OutcomeStored)
+	wantOutcome(t, put(t, s, mid, t0), OutcomeStored)
+	wantOutcome(t, put(t, s, end, t0), OutcomeStored)
+	check := func(want ...string) {
+		t.Helper()
+		var got []string
+		err := s.View(t.Context(), func(rd *Reader) error {
+			return rd.WalkBranchIDs(testRoom, root.ID(), end.Author(), false, Place{ID: root.ID(), Created: t0, Author: root.Author(), Seq: root.Fields().Seq}, func(id string) (bool, error) {
+				got = append(got, id)
+				return true, nil
+			})
+		})
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Fatalf("got %v, want %v: %v", got, want, err)
+		}
+	}
+	check(root.ID(), end.ID())
+	for _, admitted := range []bool{false, true} {
+		members := []RoomMember{{Node: root.Author(), Admitted: true}, {Node: mid.Author(), Admitted: admitted}}
+		if err := s.ReplaceMembers(t.Context(), testRoom, members); err != nil {
+			t.Fatal(err)
+		}
+		if admitted {
+			check(root.ID(), end.ID())
+		} else {
+			check(root.ID())
+		}
 	}
 }

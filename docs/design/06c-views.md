@@ -8,7 +8,7 @@ Each response stays in reading order. Only the final slice reaches
 `Showed`. A missing `view_page` route gives a version hint. Retrying
 through the old route could record more messages than the caller sees.
 
-**Reading a root thread.** For a continuation or a byte-limited page,
+**Reading a thread or branch.** For a continuation or a byte-limited page,
 the reader checks the anchor and its successors in one snapshot. The
 anchor must still be visible in this thread. SQLite orders message keys
 by the same fields as the full read, starting after the anchor. The
@@ -16,7 +16,15 @@ reader decodes candidates until even a lower bound on the result exceeds
 the budget. When the first message alone is too large, one more visible
 message tells the reader whether the retry size must include a continuation
 note. The exact rendered size still decides what fits. Sorting keys can
-touch the whole thread. A branch still follows parent links before paging.
+touch the whole thread.
+
+For a branch, SQLite follows parent links before applying the time
+cutoff. An older reply can link a newer descendant to the branch.
+A withdrawn message still connects its replies. A hidden author on the
+path breaks it. If the starting message is missing, direct replies
+naming it can still appear (D10). The ordered keys include the anchor
+for one check before the reader skips it. A sibling in the same thread
+cannot serve as a continuation.
 
 For default reply recipients, the reader looks up the parent's author
 and reads writer ids in descending creation time. Ties follow author,

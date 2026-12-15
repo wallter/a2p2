@@ -56,7 +56,7 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
-- **Long threads.** Reading a page from the root with `max_bytes` or
+- **Long threads.** Paging through a thread or branch with `max_bytes` or
   continuing with `after` skips decoding unrelated message bodies.
   Replies select recipients from writer ids without loading the full thread.
 

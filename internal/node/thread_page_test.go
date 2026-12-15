@@ -68,6 +68,11 @@ func BenchmarkLongThread(b *testing.B) {
 
 func TestThreadPageDecodesOnlyTheVisibleWindowAndLookahead(t *testing.T) {
 	e, ids := threadFixture(t, 96)
+	checkPageWindow(t, e, ids)
+}
+
+func checkPageWindow(t *testing.T, e *surfEnv, ids []string) {
+	t.Helper()
 	reader := e.agent("reader")
 	var kept int
 	keepHook = func() { kept++ }
