@@ -185,6 +185,12 @@ to a daemon that stops or restarts, for the whole wait, and `inbox --peek
 line, exit 0, or exit 3 when the time ran out. The README's "Waiting for
 messages" is the one statement of the rule.
 
+A watcher can use `wait --notify` with the same report tracking. It
+prints a fixed prompt only for exit 0 and stays silent on timeout.
+The line is the same for every room and filter. It contains no report data. A prompt-submit hook receiving the
+same prompt after trimming whitespace skips the unread request. Normal prompts and Stop hooks
+still check unread mail.
+
 The registration of `wait` is tried again every 5 seconds (that call only; connecting gets the whole deadline, so the daemon-start fallback works), and for a peek wait the outage cap of two minutes starts with the first feature probe and ends when the inbox call answers.
 
 Each call has five seconds beyond its own wait for the socket and reply.

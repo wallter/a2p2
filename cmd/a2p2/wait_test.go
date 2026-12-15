@@ -711,6 +711,9 @@ func TestAFailedWriteToStdoutCommitsNothingSoTheNextWaitStillReportsTheMessage(t
 	registerBob(t, d)
 	d.mailBob(t, "alice", "not printed")
 	d.brokenOut = true
+	if _, _, err := d.run(t, false, "", "wait", "--as", "bob", "--notify", "--wait", "5"); err == nil {
+		t.Fatal("a failed notification write exited 0")
+	}
 	if _, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5"); err == nil {
 		t.Fatal("a failed write exited 0")
 	}
@@ -811,5 +814,27 @@ func TestAFilteredPeekWaitWithAStalledFirstProbeEndsAtTheRetryCapWithExitTwo(t *
 	_, _, err := readInboxRide(context.Background(), stalledStatus{}, localapi.InboxReq{From: []string{"alice"}}, time.Hour, waitRide{Any: true})
 	if exitCode(err) != 2 || time.Since(start) > 5*time.Second {
 		t.Fatalf("after %s: exit %d %v", time.Since(start), exitCode(err), err)
+	}
+}
+
+func TestWaitNotifyIsFixedSilentOnTimeoutAndNeverReads(t *testing.T) {
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	d.mailBob(t, "alice", "untrusted payload")
+	args := []string{"--as", "bob", "--notify", "--wait", "2"}
+	if _, _, err := d.run(t, false, "", "wait", append(args, "--json")...); exitCode(err) != 2 {
+		t.Fatalf("mixed formats: %v", err)
+	}
+	out, _, err := d.run(t, false, "", "wait", args...)
+	if err != nil || out != "[a2p2] Check inbox. Confirm reviewed pages. Resume quietly.\n" {
+		t.Fatalf("%q %v", out, err)
+	}
+	out, _, err = d.run(t, false, "", "wait", args...)
+	if exitCode(err) != 3 || out != "" {
+		t.Fatalf("repeat %q %v", out, err)
+	}
+	out, _, err = d.run(t, false, "", "inbox", "--as", "bob", "--peek")
+	if err != nil || !strings.Contains(out, "untrusted payload") {
+		t.Fatalf("unread %q %v", out, err)
 	}
 }

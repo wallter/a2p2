@@ -153,13 +153,16 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
   matched (the output is printed first); 2 for a usage error or a refused
   request (`wait`: also a daemon unreachable for the whole wait); 1 for any
   other failure.
-- `wait --as LABEL [--wait S] [--room R] [--from LABEL]... [--first WORD]...`
+- `wait --as LABEL [--notify] [--wait S] [--room R] [--from LABEL]... [--first WORD]...`
   (D118) ends with status 0 when LABEL has unread messages passing the
   filters that are newer than the newest an earlier `wait` reported (the
   request's `wait_mark`), printing one line `N unread for LABEL (newest ID
   from AUTHOR: "FIRST 60 CHARACTERS"); read them with ...` or, with `--json`,
   `{"unread":N,"newest":{"id","from","first_line"}}`; with status 3 and one
-  line when `S` (default 43200, 1 to 604800) ran out. It marks nothing seen
+  line when `S` (default 43200, 1 to 604800) ran out. With `--notify` it prints
+  only `[a2p2] Check inbox. Confirm reviewed pages. Resume quietly.`
+  on mail and nothing on timeout. Combining it with `--json` is a usage
+  error. It marks nothing seen
   and counts as listening. A daemon that stops or restarts meanwhile is
   reconnected to with a short backoff until the deadline; status 2 only for a
   usage error, a refused request (a daemon without `wait_mark` is "older:

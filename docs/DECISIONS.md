@@ -2291,7 +2291,10 @@ like mail. Each pattern needs `--after LAST_ID` and the exit codes right.
   characters, escaped as `inbox` escapes), and how to read. `--json`:
   `{"unread": n, "newest": {"id", "from", "first_line"}}`.
 - Default `--wait` is 43200 s, at most 604800, the bound of `inbox --wait`.
-  Exit 3 with one line when the time runs out.
+  Exit 3 with one line when the time runs out by default.
+- For a watcher, `--notify` prints only `[a2p2] Check inbox. Confirm reviewed pages. Resume quietly.`
+  on mail, nothing on timeout. It excludes `--json`. This keeps peer text
+  out of harness prompts and leaves the choice of adapter to the harness.
 - If the daemon stops or restarts during the wait, the CLI reconnects with a
   short backoff and keeps waiting until the deadline. Exit 2 for a usage error, an older daemon, or when the
   daemon could not be reached for the whole remaining time. `inbox --peek --wait` gets the same reconnect, from the

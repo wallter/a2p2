@@ -14,10 +14,11 @@ import (
 	"testing"
 
 	"github.com/wallter/a2p2/internal/daemon"
+	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
 )
 
-func hookInput(t *testing.T) *os.File {
+func hookInput(t *testing.T, prompt string) *os.File {
 	t.Helper()
 	r, w, err := os.Pipe()
 	if err != nil {
@@ -27,7 +28,7 @@ func hookInput(t *testing.T) *os.File {
 	os.Stdin = r
 	t.Cleanup(func() { os.Stdin = old; r.Close() })
 	defer w.Close()
-	if _, err := w.WriteString(`{"cwd":"project"}`); err != nil {
+	if err := json.NewEncoder(w).Encode(map[string]string{"cwd": "project", "prompt": prompt}); err != nil {
 		t.Fatal(err)
 	}
 	return r
@@ -67,7 +68,11 @@ func TestHookAsksOnlyForUnread(t *testing.T) {
 	})}
 	defer srv.Close()
 	go srv.Serve(ln)
-	hookInput(t)
+	hookInput(t, harness.WakePrompt)
+	if out, err := cli(t, "hook", "--harness", "codex", "--event", "UserPromptSubmit"); err != nil || calls.Load() != 0 || out != "" {
+		t.Fatalf("watcher prompt made %d requests, output %q, error %v", calls.Load(), out, err)
+	}
+	hookInput(t, "")
 	out, err := cli(t, "hook", "--harness", "codex", "--event", "UserPromptSubmit")
 	if err != nil || calls.Load() != 1 || !strings.Contains(out, "1 unread message") {
 		t.Fatalf("hook made %d requests, output %q, error %v", calls.Load(), out, err)
@@ -82,7 +87,7 @@ func TestHookWithoutASocketNeitherStartsADaemonNorReadsStdin(t *testing.T) {
 		t.Fatal("hook tried to start a daemon")
 		return nil, nil
 	}
-	r := hookInput(t)
+	r := hookInput(t, "")
 	out, err := cli(t, "hook", "--harness", "codex", "--event", "UserPromptSubmit")
 	if err != nil || out != "" {
 		t.Fatalf("hook without a daemon: output %q, error %v", out, err)

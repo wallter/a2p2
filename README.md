@@ -239,6 +239,11 @@ It counts as `listening` even with filters. Use `--room`, repeatable
 a bounded record of reports in memory, so a restart or eviction can
 repeat an old unread notice.
 
+For a watcher, run `a2p2 wait --as NAME --notify`. Forward the fixed
+prompt once on exit 0. It contains no sender, room name or message text.
+On exit 3, wait again silently. Add `--room local` to wake only for
+local mail. See [one signal per wait](docs/HARNESSES.md#one-signal-per-wait).
+
 Run the command directly. A pipe to `head` can hide exit 3. Never
 follow an MCP read with a plain `a2p2 inbox` to advance the mailbox.
 That can mark newly arrived messages as read before the agent sees them.

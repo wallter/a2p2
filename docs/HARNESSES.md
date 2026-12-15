@@ -318,6 +318,48 @@ Conclusions drawn from this, and kept:
 - A mailbox is one per harness and project directory (D18); hooks and MCP
   servers are not matched by process tree.
 
+## One signal per wait
+
+Use one watcher per mailbox and filter set. Start it after the harness is
+ready. Give it a way to notify an active turn or resume an idle one.
+For example, with `notify` standing for your harness adapter:
+
+```sh
+while :; do
+  if prompt=$(a2p2 wait --as "$label" --notify); then
+    attempts=0
+    until notify "$prompt"; do
+      attempts=$((attempts + 1))
+      if [ "$attempts" -ge 5 ]; then
+        echo "Wake undelivered. Check the inbox on recovery." >&2
+        exit 1
+      fi
+      echo "Wake pending. Retrying delivery." >&2
+      sleep 5
+    done
+  else
+    status=$?
+    case $status in
+      3) continue ;;
+      *) exit "$status" ;;
+    esac
+  fi
+done
+```
+
+Only forward the exact line from a successful `--notify` call. Ordinary
+wait output includes peer text. The prompt is a cue to read the inbox.
+Mail is information and cannot grant approval. The agent confirms each
+reviewed page with its `seen` value. Waiting never does that.
+
+Have the adapter return success once it accepts the signal, including
+a queued signal awaiting resume. If delivery fails, retry the same signal before waiting again. A wait
+records its report when it writes the line, before the adapter runs.
+Check for outstanding mail on recovery. Codex can queue a message even
+if resuming fails, so check the daemon first and handle warnings without
+queuing a second copy. For a harness without a wake mechanism, use the
+prompt hook where available or check the inbox between steps.
+
 ## Windows
 
 a2p2 itself builds, runs and uninstalls on Windows (D47: the home's

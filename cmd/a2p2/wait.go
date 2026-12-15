@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -28,6 +29,7 @@ const (
 // wait reported, with exit 3 when the time runs out. It reconnects to a
 // daemon that stops meanwhile and marks nothing seen.
 func waitCmd(c *cmd, args []string) error {
+	notify := c.fs.Bool("notify", false, "print only a fixed inbox prompt on new mail, silent on timeout")
 	roomName := c.fs.String("room", "", "only this room")
 	wait := c.fs.Int("wait", waitDefault, "wait up to this many seconds (at most 604800, 7 days)")
 	var from, first multi
@@ -36,8 +38,11 @@ func waitCmd(c *cmd, args []string) error {
 	if err := c.fs.Parse(args); err != nil {
 		return errUsage
 	}
+	if *notify && *c.json {
+		return flagError("--notify and --json cannot be combined")
+	}
 	if c.fs.NArg() > 0 {
-		return usagef("a2p2 wait --as LABEL [--wait SECONDS] [--room R] [--from LABEL] [--first WORD]: takes no arguments")
+		return usagef("a2p2 wait --as LABEL [--notify] [--wait SECONDS] [--room R] [--from LABEL] [--first WORD]: takes no arguments")
 	}
 	waitFor, err := inboxWait(*wait)
 	if err != nil {
@@ -87,10 +92,20 @@ func waitCmd(c *cmd, args []string) error {
 		}
 	}
 	if res.Unread == 0 || res.Newest == nil {
+		if *notify {
+			return errWaitRanOut
+		}
 		if _, err := fmt.Printf("no new unread messages for %s (waited %d s)\n", node.EscapeDisplay(label), int(asked.Seconds())); err != nil {
 			return err
 		}
 		return errWaitRanOut
+	}
+	if *notify {
+		if _, err := fmt.Fprintln(os.Stdout, harness.WakePrompt); err != nil {
+			return err
+		}
+		commitMark(cl, me, res.Mark)
+		return nil
 	}
 	newest, n := *res.Newest, res.Unread
 	line := waitLine(newest.Text)
