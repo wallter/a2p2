@@ -1,0 +1,20 @@
+.routes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(1.25rem, 3vw, 3rem);
+  margin-block: 1.8rem .5rem;
+}
+.routes article {
+  border-top: 1px solid var(--border);
+  padding-top: 1rem;
+}
+.routes .room-route { border-top: 3px solid var(--orange); }
+.routes h3 { font-size: clamp(1.15rem, 1.6vw, 1.5rem); margin: 0 0 .6rem; letter-spacing: -.03em; }
+.routes p:last-child, #a2p2-limits p { color: var(--muted); max-width: 55ch; }
+#a2p2-limits { background: var(--surface); }
+#a2p2-limits .split { gap: 4%; }
+#a2p2-limits details { margin-top: 1rem; border-top: 1px solid var(--rule); }
+#a2p2-limits summary { color: var(--accent); }
+@media (max-width: 55rem) {
+  .routes, #a2p2-limits .split { grid-template-columns: minmax(0, 1fr); gap: 1.8rem; }
+}

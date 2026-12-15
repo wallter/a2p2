@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 360" fill="none" stroke="#20221f" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+<defs>
+  <pattern id="dots" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1.3" fill="#888c80" stroke="none"/></pattern>
+  <pattern id="lines" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-30)"><path d="M0 0V6" stroke-width="1.7"/></pattern>
+  <g id="tick">
+    <rect width="30" height="30" rx="5" fill="#a8e4bf"/>
+    <path d="M7 14L15 22L32 2" stroke-width="5"/>
+    <path d="M46 9H132M46 22H102"/>
+  </g>
+</defs>
+<ellipse cx="309" cy="289" rx="285" ry="54" fill="url(#dots)" stroke="none"/>
+<path d="M162 268C65 305 10 229 75 216S107 161 67 162" stroke-width="14"/>
+<path d="M162 268C65 305 10 229 75 216S107 161 67 162" stroke="#ff713b" stroke-width="7"/>
+<g transform="translate(68 162) rotate(-10)">
+  <rect x="-39" y="-14" width="39" height="28" rx="4" fill="#ff713b"/>
+  <path d="M-39-10H-60V10H-39Z" fill="#fffdef"/><path d="M-30-7V7M-21-7V7"/>
+</g>
+<g transform="rotate(-5 230 196)">
+  <rect x="163" y="261" width="156" height="38" rx="7" fill="#bcbeb1"/>
+  <rect x="172" y="69" width="62" height="50" rx="15" fill="#fffdef"/>
+  <path d="M203 69V44" stroke-width="7"/><circle cx="203" cy="35" r="15" fill="#ff713b"/>
+  <rect x="105" y="94" width="303" height="183" rx="30" fill="#c3c5b9"/>
+  <rect x="105" y="94" width="303" height="183" rx="30" fill="url(#lines)"/>
+  <rect x="140" y="94" width="268" height="183" rx="30" fill="#fffdef"/>
+  <rect x="160" y="114" width="224" height="126" rx="24" fill="#242926"/>
+  <path d="M176 153Q176 130 199 130H220" stroke="#626760" stroke-width="5"/>
+  <path d="M224 157V193M304 157V193" stroke="#a6cfff" stroke-linecap="butt" stroke-width="17"/>
+  <path d="M251 204Q264 216 277 204" stroke="#a6cfff" stroke-width="5"/>
+  <rect x="170" y="251" width="26" height="15" rx="4" fill="#ff713b"/>
+  <path d="M216 258H262" stroke-width="6"/>
+</g>
+<g transform="translate(382 70) rotate(10)">
+  <rect x="8" y="7" width="187" height="230" rx="13" fill="#20221f"/>
+  <rect width="187" height="230" rx="13" fill="#ff7946"/>
+  <rect x="12" y="16" width="163" height="201" rx="4" fill="#fffdef"/>
+  <path d="M52 35V13Q52 1 65 1H76A18 18 0 0 1 112 1H123Q135 1 135 13V35Z" fill="#a6cfff"/>
+  <circle cx="94" cy="2" r="5"/>
+  <use href="#tick" x="27" y="58"/><use href="#tick" x="27" y="111"/>
+  <rect x="27" y="164" width="30" height="30" rx="5"/><path d="M73 173H159M73 186H135"/>
+</g>
+<path d="M85 83L63 73M99 63L89 42M574 76L596 66M565 54L572 35M315 25Q315 41 330 41Q315 41 315 57Q315 41 300 41Q315 41 315 25Z" stroke="#ff713b" fill="#ff713b" stroke-width="5"/>
+</svg>

@@ -1,0 +1,43 @@
+.recipe-map { background: var(--surface); border-block: 1px solid var(--rule); }
+.recipe-map .wrap {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem 1.5rem;
+  padding-block: 1.35rem;
+}
+.recipe-map a { color: var(--ink); font-size: .96rem; font-weight: 600; text-decoration: none; }
+.recipe-map a:hover { color: var(--accent); text-decoration: underline; }
+.recipe-setup { color: var(--muted); margin: 2rem auto; max-width: 85ch; }
+.recipe-setup strong { color: var(--ink); }
+section.recipe {
+  display: grid;
+  grid-template-columns: 28% minmax(0, 1fr);
+  gap: 7%;
+  align-items: start;
+  border-top: 1px solid var(--rule);
+}
+.recipe img { width: 100%; max-width: 18rem; margin: 2rem auto 0; }
+.recipe .eyebrow { margin-bottom: .5rem; }
+.recipe .code { margin-block: 1.25rem; }
+.recipe pre { font: 1rem/1.6 var(--sans); padding: .5rem; }
+.recipe p:last-child { margin: 0; }
+@media (max-width: 48rem) {
+  section.recipe { grid-template-columns: minmax(0,1fr); gap: 1rem; padding-block: 2rem; }
+  .recipe img { width: 10rem; margin: 0; }
+  .recipe-map .wrap { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+  .recipe .code { flex-direction: column; }
+  .recipe .code pre { flex: auto; width: 100%; }
+  .recipe .copy { align-self: end; }
+}
+#projects { background: var(--surface); }
+#projects details:first-child { padding-top: 0; }
+#projects .split > div:first-child { max-width: 46ch; }
+.csv-demo { margin-bottom: 1rem; }
+.fixture { margin: 0; padding: .5rem 0; }
+.fixture figcaption { font-size: 1.25rem; font-weight: 650; }
+.fixture :is(span,label,small) { display: block; font-size: .9rem; color: var(--muted); margin-block: 1rem .25rem; }
+.fixture [hidden] { display: none; }
+.fixture input { width: 100%; color: var(--ink); padding: .5rem; background: var(--bg); border: 1px solid var(--border); border-radius: .25rem; font: 1rem var(--mono); }
+.fixture samp { font: 1rem var(--mono); overflow-wrap: anywhere; white-space: pre-wrap; }
+#csv-row { color: var(--accent); font-weight: bold; }

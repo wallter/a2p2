@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 360" fill="none" stroke="#20221f" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+<defs>
+  <pattern id="dots" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1.3" fill="#888c80" stroke="none"/></pattern>
+  <path id="wire" d="M176 198C-19 126 -15 291 144 278S264 345 393 310S598 302 593 236Q589 197 446 212"/>
+</defs>
+<ellipse cx="307" cy="275" rx="287" ry="57" fill="url(#dots)" stroke="none"/>
+<use href="#wire" stroke-width="21"/><use href="#wire" stroke-width="12" stroke="#ff733c"/>
+<g transform="translate(155 190) rotate(15)">
+  <rect x="62" y="-22" width="54" height="44" rx="4" fill="#fffdef"/>
+  <path d="M93-9H101M93 9H101" stroke-width="7"/>
+  <rect x="-10" y="-33" width="84" height="66" rx="8" fill="#a6cfff"/>
+  <path d="M6-16V16M18-16V16M30-16V16"/>
+</g>
+<g transform="translate(467 211) rotate(-8)">
+  <rect x="-106" y="-36" width="111" height="72" rx="10" fill="#a6e5bb"/>
+  <rect x="-111" y="-36" width="36" height="72" rx="8" fill="#fffdef"/>
+  <rect x="-100" y="-23" width="14" height="46" rx="4" fill="#20221f"/>
+  <path d="M-35-17V17M-23-17V17M-11-17V17"/>
+</g>
+<g transform="translate(310 82) rotate(-7)">
+  <rect x="-58" y="-45" width="138" height="107" rx="16" fill="#20221f"/>
+  <path d="M-54-54H54Q70-54 70-38V38Q70 54 54 54H15L-16 79V54H-54Q-70 54-70 38V-38Q-70-54-54-54Z" fill="#ff7946"/>
+  <path d="M-19-14C-19-40 23-37 19-13C18 0 0-4 0 12M0 29V30" stroke-width="10"/>
+</g>
+<path d="M203 100L178 93M209 75L191 55M413 60L433 40M424 86L451 78M288 250L276 266M320 251L326 270M307 184V200" stroke="#ff713b" stroke-width="6"/>
+</svg>
