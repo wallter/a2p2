@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"slices"
+	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/members"
@@ -100,9 +101,25 @@ var errServerNotMember = errors.New("the answering machine is not a member of th
 // batch or after it. Otherwise nothing is stored (errServerNotMember).
 // The test and the write are one step under r.mu, so a membership
 // gained meanwhile is seen.
-func (r *Rooms) receiveJoin(ctx context.Context, room string, gen int64, server string, held bool, wires ...[]byte) ([]EntryResult, error) {
+func (r *Rooms) receiveJoin(ctx context.Context, jn store.Join, gen int64, book *AddrBook, held bool, wires ...[]byte) ([]EntryResult, error) {
+	save := false
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer func() {
+		r.mu.Unlock()
+		if save {
+			book.save(jn.Admin)
+		}
+	}()
+	results, err := r.receiveJoinLocked(ctx, jn.Room, gen, jn.Admin, held, wires...)
+	// Cleanup can drop the admin while approval is pending. Restore the
+	// approved route before the scheduler can see the new membership.
+	if rl := r.rooms[jn.Room]; err == nil && book != nil && rl != nil && slices.Contains(rl.st.Members, jn.Admin) {
+		save = book.remember(jn.Admin, jn.Addrs, store.AddrPeer, time.Time{}, true, false)
+	}
+	return results, err
+}
+
+func (r *Rooms) receiveJoinLocked(ctx context.Context, room string, gen int64, server string, held bool, wires ...[]byte) ([]EntryResult, error) {
 	if err := hookAt("join:receive"); err != nil {
 		return nil, err
 	}

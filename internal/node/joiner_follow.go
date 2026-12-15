@@ -31,7 +31,7 @@ func (j *Joiner) resume(ctx context.Context, wait time.Duration, book *AddrBook)
 		if !ok {
 			continue // an accept is following it now
 		}
-		o, err := j.follow(ctx, jn, wait)
+		o, err := j.follow(ctx, jn, wait, book)
 		release()
 		if err != nil {
 			return out, err
@@ -96,7 +96,7 @@ func (j *Joiner) end(ctx context.Context, jn store.Join, o JoinOutcome) (JoinOut
 // doubling to JoinRetryMax. The caller holds jn's slot. The paging of the
 // join, its cursor and bounds, carries over to the next run while the
 // join stays accepted, and is dropped once it ends.
-func (j *Joiner) follow(ctx context.Context, jn store.Join, wait time.Duration) (JoinOutcome, error) {
+func (j *Joiner) follow(ctx context.Context, jn store.Join, wait time.Duration, book *AddrBook) (JoinOutcome, error) {
 	j.mu.Lock()
 	pg := j.runs[jn.Invite]
 	if pg == nil {
@@ -104,7 +104,7 @@ func (j *Joiner) follow(ctx context.Context, jn store.Join, wait time.Duration) 
 		j.runs[jn.Invite] = pg
 	}
 	j.mu.Unlock()
-	o, err := j.run(ctx, jn, pg, wait)
+	o, err := j.run(ctx, jn, pg, wait, book)
 	pg.stop(j.r.m.now())
 	// A join answered previewed stays recorded as accepted, so its paging
 	// stays too: an answer cannot start the bounds again by saying so.
@@ -117,7 +117,7 @@ func (j *Joiner) follow(ctx context.Context, jn store.Join, wait time.Duration) 
 }
 
 // run is one run of follow, with the join's paging pg.
-func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.Duration) (JoinOutcome, error) {
+func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.Duration, book *AddrBook) (JoinOutcome, error) {
 	// A failed run leaves only a room its own pin made: between runs the
 	// room may have become this machine's another way (another join).
 	pg.pinned = false
@@ -210,7 +210,7 @@ func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.D
 			if pg.pages > maxJoinPages || pg.bytes > maxJoinBytes {
 				return fail(ReasonJoinTooLong)
 			}
-			reason, err := j.apply(ctx, jn, pg, a)
+			reason, err := j.apply(ctx, jn, pg, a, book)
 			switch {
 			case err != nil:
 				return JoinOutcome{}, err

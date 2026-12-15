@@ -34,8 +34,11 @@ Accepting an invite and completing a join each teach the address book
 only the admin addresses recorded for that invite. An idle check or
 a join with a different admin leaves dropped addresses alone.
 
-The scheduler removes nonmembers from memory while it still holds the
-room membership lock. It releases that lock before saving. The address
+A signed join page restores the approved address if the admin belongs
+to the room. The scheduler sees the membership and route together, even
+if it removed the address while approval was pending. Both admission and
+cleanup change the address book under the room membership lock and
+release it before saving. The address
 book serializes each snapshot with its write, so a delayed removal
 cannot erase an address learned after the member rejoined.
 

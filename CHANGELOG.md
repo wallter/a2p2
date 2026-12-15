@@ -361,6 +361,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **Rejoining through a hub.** A laptop can now use the hub as soon as
+  it rejoins, even if address cleanup ran while it waited for approval.
+  Previously it could briefly try to reach other laptops directly.
+
 - **Fewer repeat notifications in large rooms.** A single broadcast to
   1,400 watchers now fits in the daemon’s report cache even if all
   adapters wait to confirm. Large backlogs still share a 65,536-ID limit.

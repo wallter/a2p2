@@ -105,7 +105,7 @@ func pageProblem(pg *paging, a JoinAnswer) string {
 // takes the generation from that write. It then gives the entries to
 // Receive as one batch under that generation. It returns what failed, or
 // "".
-func (j *Joiner) apply(ctx context.Context, jn store.Join, pg *paging, a JoinAnswer) (string, error) {
+func (j *Joiner) apply(ctx context.Context, jn store.Join, pg *paging, a JoinAnswer, book *AddrBook) (string, error) {
 	if !validJoinRoom(a.Room) || a.Room.ID != jn.Room || a.Room.Create != jn.CreateID {
 		return "the admin machine's signed answer names another room", nil
 	}
@@ -188,7 +188,7 @@ func (j *Joiner) apply(ctx context.Context, jn store.Join, pg *paging, a JoinAns
 	}
 	var err error
 	if len(pg.pending) == 0 {
-		_, err = j.r.receiveJoin(ctx, jn.Room, pg.gen, jn.Admin, pg.held, wires...)
+		_, err = j.r.receiveJoin(ctx, jn, pg.gen, book, pg.held, wires...)
 		if errors.Is(err, errServerNotMember) {
 			pg.keep(lack, ids)
 			pg.fresh = 0 // all of it was just tried
@@ -201,7 +201,7 @@ func (j *Joiner) apply(ctx context.Context, jn store.Join, pg *paging, a JoinAns
 		pg.keep(lack, ids)
 		over := pg.over()
 		if !a.More || over || pg.fresh >= joinTryAgain {
-			_, err = j.r.receiveJoin(ctx, jn.Room, pg.gen, jn.Admin, pg.held, pg.pending...)
+			_, err = j.r.receiveJoin(ctx, jn, pg.gen, book, pg.held, pg.pending...)
 			switch {
 			case errors.Is(err, errServerNotMember) && (!a.More || over):
 				return ReasonJoinServerNotMember, nil

@@ -124,7 +124,7 @@ func (j *Joiner) joinAccept(ctx context.Context, token, preview string, wait tim
 		return JoinOutcome{}, errors.New("join: unexpected answer from the admin machine")
 	}
 	j.forget(h) // the secret is not needed any more: polls name the invite by its hash
-	return j.follow(ctx, rec, wait)
+	return j.follow(ctx, rec, wait, book)
 }
 
 func (j *Joiner) forget(h string) {

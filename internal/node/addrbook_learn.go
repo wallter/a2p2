@@ -189,11 +189,19 @@ func (b *AddrBook) Held(node string) []HeldAddr {
 // add puts addrs for node from source; given marks them as this
 // machine's person's. empty: an empty addrs still replaces node's own.
 func (b *AddrBook) add(node string, addrs []string, source string, seen time.Time, given, empty bool) {
+	if b.remember(node, addrs, source, seen, given, empty) {
+		b.save(node)
+	}
+}
+
+// remember updates memory only. The caller persists a changed entry after
+// releasing any room lock.
+func (b *AddrBook) remember(node string, addrs []string, source string, seen time.Time, given, empty bool) bool {
 	// Only host:port is dialled: a link URL a saved join still holds from
 	// before D114 must not take one of a peer's places.
 	addrs = slices.DeleteFunc(slices.Clone(addrs), func(a string) bool { return !core.ValidAddr(a) })
 	if len(addrs) == 0 && !empty {
-		return
+		return false
 	}
 	b.mu.Lock()
 	e := b.m[node]
@@ -255,9 +263,7 @@ func (b *AddrBook) add(node string, addrs []string, source string, seen time.Tim
 		return x.Addr == y.Addr && x.Source == y.Source
 	})
 	b.mu.Unlock()
-	if changed {
-		b.save(node)
-	}
+	return changed
 }
 
 func (b *AddrBook) evict() {

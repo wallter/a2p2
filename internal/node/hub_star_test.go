@@ -517,15 +517,16 @@ func TestInAHubRoomEveryFeatureWorksThroughTheHubAlone(t *testing.T) {
 			t.Fatal(err)
 		}
 		j := NewJoiner(l3.r, starJoinLink{s.jn, l3}, JoinerOpts{Name: l3.name})
-		if _, err := j.JoinPreview(ctx, inv.Token); err != nil {
+		client := &Surface{j: j, book: l3.x.book, net: Network{State: NetworkOn}}
+		if _, err := client.JoinPreview(ctx, inv.Token); err != nil {
 			t.Fatal(err)
 		}
-		if o, err := j.JoinAccept(ctx, inv.Token, previewOf(j, inv.Token), 0); err != nil || o.State != JoinStateAccepted {
+		if o, err := client.JoinAccept(ctx, inv.Token, previewOf(j, inv.Token), 0); err != nil || o.State != JoinStateAccepted {
 			t.Fatalf("accept: %+v %v", o, err)
 		}
-		// What the surface does once a join is accepted: the invite's
-		// addresses go into the book (SeedBook).
-		l3.x.book.Learn(hub.id, []string{s.addr(hub)}, s.net.clock.Now())
+		// Force scheduler cleanup while the laptop is still out of the room.
+		// Admission must restore the hub address even in this ordering.
+		l3.x.keepBook()
 		qs, err := hub.r.Requests(ctx)
 		if err != nil || len(qs) != 1 || qs[0].Node != l3.id {
 			t.Fatalf("hub requests: %+v %v", qs, err)
@@ -533,7 +534,7 @@ func TestInAHubRoomEveryFeatureWorksThroughTheHubAlone(t *testing.T) {
 		if _, err := hub.r.Confirm(ctx, qs[0].ID, true, ConfirmOpts{}); err != nil {
 			t.Fatal(err)
 		}
-		os, err := j.Resume(ctx, time.Minute)
+		os, err := client.ResumeJoins(ctx, time.Minute)
 		if err != nil || len(os) != 1 || os[0].State != JoinStateSigned {
 			t.Fatalf("resume: %+v %v", os, err)
 		}
