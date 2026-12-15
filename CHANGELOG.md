@@ -113,6 +113,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Catch conflicting inbox options.** `inbox --levels` now returns
+  exit 2 if you also request a thread, a positive wait or a positive
+  message limit. Earlier versions silently ignored those options.
+
 - **Close a trace or thread while it loads.** A late response can no
   longer replace a newer dialog. A file download can finish after
   you close the thread without opening it again.

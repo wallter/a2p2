@@ -36,7 +36,7 @@ func inbox(c *cmd, args []string) error {
 	c.fs.Var(&from, "from", "only messages from this author, LABEL or LABEL@MACHINE (repeatable: any of them)")
 	c.fs.Var(&first, "first", "only messages whose first word is WORD, a trailing colon optional, case-sensitive: DONE (repeatable: any of them)")
 	level := c.fs.String("level", "", "set the acting agent's level in --room, or every room, then read: all; addressed, only messages whose --to names it; or none")
-	levels := c.fs.Bool("levels", false, "show the acting agent's level in each room")
+	levels := c.fs.Bool("levels", false, "list subscription levels only (optionally in --room)")
 	if err := c.fs.Parse(args); err != nil {
 		return errUsage
 	}
@@ -54,8 +54,11 @@ func inbox(c *cmd, args []string) error {
 		return flagError("--level sets the level and reads the inbox: leave out --thread and --levels")
 	}
 	filtered := *after != "" || len(from) > 0 || len(first) > 0
-	if filtered && (*levels || *thread != "" && waitFor == 0) {
-		return flagError("--after, --from and --first narrow a read or a wait: with --thread they need --wait, and --levels takes none")
+	if *levels && (*thread != "" || waitFor > 0 || *limit > 0 || filtered) {
+		return flagError("--levels only lists subscriptions: leave out --thread, --wait, --limit, --after, --from and --first")
+	}
+	if filtered && *thread != "" && waitFor == 0 {
+		return flagError("--after, --from and --first narrow a read or a wait: with --thread they need --wait")
 	}
 	// Reading marks the entries seen, which takes a question from the
 	// person's list; --peek, --thread and --levels mark nothing. --level

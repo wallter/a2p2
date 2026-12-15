@@ -324,7 +324,10 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
 - `inbox --level all|addressed|none [--room ROOM]` sets the acting agent's
   level (`--as`; not the person's) and then reads at it, as the MCP `inbox`
   with `level` does: it prints the rooms set, then the messages, and marks
-  them seen unless `--peek`; `inbox --levels` only prints the levels. `history --skipped [--as LABEL]` lists what that agent's
+  them seen unless `--peek`. `inbox --levels [--room R]` only prints levels.
+  It refuses `--level`, `--thread`, message filters and positive values of
+  `--wait` or `--limit` with exit 2 before contacting the daemon.
+  `history --skipped [--as LABEL]` lists what that agent's
   level kept out (every room unless `--room` is given), paging with
   `--before ID`; `history` marks entries the acting agent's level kept out
   `[skipped by your level]` and room-wide posts asking for handled reports

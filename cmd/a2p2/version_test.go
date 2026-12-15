@@ -29,3 +29,12 @@ func TestVersionFallsBackToTheModuleVersionWithoutLdflags(t *testing.T) {
 		}
 	}
 }
+
+func TestDaemonVersionComparisonIgnoresBuildMetadata(t *testing.T) {
+	if cmp, note := daemonVersionNote("v0.7.1+local", "v0.7.0"); cmp != 1 {
+		t.Errorf("newer daemon: %q", note)
+	}
+	if cmp, note := daemonVersionNote("v0.7.1+local", "v0.7.1"); cmp != 0 || note == "" {
+		t.Errorf("different build of same release: %q", note)
+	}
+}

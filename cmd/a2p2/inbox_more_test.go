@@ -27,3 +27,12 @@ func TestInboxSaysHowManyMoreAreUnreadWhenItsLimitLeftSomeOut(t *testing.T) {
 		t.Fatalf("second: %v\n%s", err, out)
 	}
 }
+
+func TestHistoryHintEscapesRoomAndShowsPlaceholderWhenAbsent(t *testing.T) {
+	if got := historyCommand("team\a\n\x1b"); got != `a2p2 history --room team\u{7}\u{a}\u{1b}` {
+		t.Errorf("room hint: %q", got)
+	}
+	if got := historyCommand(""); got != "a2p2 history --room ROOM" {
+		t.Errorf("empty room hint: %q", got)
+	}
+}

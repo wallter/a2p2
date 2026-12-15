@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -1080,4 +1081,27 @@ func TestSignalGroupsOnlyWhilePriorMailRemains(t *testing.T) {
 	}
 	d.mailBob(t, "alice", "third")
 	look(8000, time.Second, 1, false) // a disjoint signal beats the deadline
+}
+
+func TestWaitStartupPreservesRefusalsAndClassifiesOutages(t *testing.T) {
+	for _, err := range []error{errNoTerminal, errUsage, &localapi.Error{User: true, Msg: "refused"}} {
+		if got := startupError(err); got != err {
+			t.Errorf("startup changed %v into %v", err, got)
+		}
+	}
+	err := startupError(errors.New("connection failed"))
+	var le *localapi.Error
+	if !errors.As(err, &le) || le.Code != node.ErrorUnavailable || !le.Retryable {
+		t.Fatalf("startup failure: %v", err)
+	}
+}
+
+func TestWaitPreviewTruncatesOnlyBeyondRuneLimit(t *testing.T) {
+	line := strings.Repeat("界", waitFirstLine)
+	if got := waitLine("  " + line + "\nnext"); got != line {
+		t.Errorf("exact limit: %q", got)
+	}
+	if got := waitLine(line + "字"); got != line+"…" {
+		t.Errorf("over limit: %q", got)
+	}
 }

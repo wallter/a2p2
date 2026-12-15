@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -86,5 +87,15 @@ func TestAStopDuringANetworkingDecisionEndsTheDaemonWithoutError(t *testing.T) {
 		}
 	case <-time.After(15 * time.Second):
 		t.Fatal("the daemon did not stop")
+	}
+}
+
+func TestWaitStoppedRequiresAnAccessibleLock(t *testing.T) {
+	home := t.TempDir()
+	if WaitStopped(filepath.Join(home, "missing"), 0) {
+		t.Fatal("reported stopped without opening the lock")
+	}
+	if !WaitStopped(home, 0) {
+		t.Fatal("unused home should have a free lock")
 	}
 }

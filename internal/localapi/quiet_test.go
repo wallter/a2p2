@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -64,5 +65,14 @@ func TestASendNamesAQuietMachineByItsFullIDWhenShortIDsCollide(t *testing.T) {
 		if _, err := time.Parse(time.RFC3339, r.Quiet[0].LastHeard); err != nil {
 			t.Errorf("%s: last heard %q", name, r.Quiet[0].LastHeard)
 		}
+	}
+}
+
+func TestQuietMachinesSkipsMissingRecipientIDs(t *testing.T) {
+	to := []core.Addressee{{Node: "one"}, {Node: "two"}}
+	quiet := []node.QuietMachine{{Node: "two"}, {Node: "other"}, {Node: "one"}}
+	got := quietMachinesOf(to, []string{"worker@1234abcd"}, quiet)
+	if len(got) != 1 || got[0].Machine != "1234abcd" {
+		t.Fatalf("quiet machines: %+v", got)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
 
@@ -44,6 +45,9 @@ func TestInboxLevelFlagSetsAndReads(t *testing.T) {
 	}
 	if out, _, err := d.run(t, false, "", "inbox", "--as", "w", "--levels"); err != nil || !strings.Contains(out, "team\taddressed") {
 		t.Fatalf("--levels: %q %v", out, err)
+	}
+	if out, _, err := d.run(t, false, "", "inbox", "--as", "w", "--levels", "--room", "team", "--peek", "--wait", "0", "--limit", "0"); err != nil || strings.TrimSpace(out) != "team\taddressed" {
+		t.Fatalf("room levels: %q %v", out, err)
 	}
 	if _, _, err := d.run(t, false, "", "inbox", "--as", "w", "--level", "all", "--thread", "abc"); err == nil || !strings.Contains(err.Error(), "leave out --thread") {
 		t.Fatalf("--level with --thread: %v", err)
@@ -180,5 +184,26 @@ func TestSendReplacesSaysWhetherItReplacedOrWithdrew(t *testing.T) {
 	other := strings.TrimSpace(out)
 	if _, errOut, err = d.run(t, false, "", "send", "--as", "w", "--replaces", other, "   "); err != nil || !strings.Contains(errOut, "withdrew "+other) {
 		t.Fatalf("withdraw with white space: %q %v", errOut, err)
+	}
+}
+
+func TestInboxLevelsRejectsConflictingFlagsBeforeRegistration(t *testing.T) {
+	t.Setenv("A2P2_HOME", t.TempDir())
+	old := connectDaemon
+	t.Cleanup(func() { connectDaemon = old })
+	connectDaemon = func(context.Context, string) (*localapi.Client, error) {
+		t.Error("contacted daemon for incompatible flags")
+		return nil, errUsage
+	}
+	for _, args := range [][]string{
+		{"--level", "none"}, {"--thread", "abc"}, {"--wait", "1"},
+		{"--limit", "1"}, {"--from", "bob"}, {"--first", "ready"}, {"--after", "abc"},
+	} {
+		t.Run(args[0], func(t *testing.T) {
+			err := run(t.Context(), "inbox", append([]string{"--as", "reader", "--levels"}, args...))
+			if exitCode(err) != 2 || !strings.Contains(err.Error(), "--levels") {
+				t.Fatalf("with %v: %v", args, err)
+			}
+		})
 	}
 }

@@ -17,6 +17,10 @@ missing, the mark is unknown: the inbox walk waits for the text rather than
 classify the message. Machines that do not know levels show such a post to
 everyone, as before. Replies count as addressed when they name the agent,
 which the reply tool does for the parent's author and the thread's posters.
+
+The CLI checks `inbox --levels` before registration. It lists subscriptions
+for one room or all rooms. Combining it with a level change, thread,
+message filter, positive wait or positive limit is a usage error.
 A level is the reader's and applies to what the reader has not yet been
 shown. An agent starts reading when it registers (its first inbox read,
 tool call or level setting; D73), so a message that arrived before that is
