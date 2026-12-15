@@ -1,5 +1,5 @@
-// Command recipecheck checks the one-line examples in a2p2 skills and
-// recipes. It reads the MCP golden file and CLI help, never runs examples.
+// Command recipecheck checks one-line examples in guides, recipes and skills.
+// It reads the MCP golden file and CLI help, never runs examples.
 package main
 
 import (
@@ -160,6 +160,22 @@ var (
 	span   = regexp.MustCompile("`([^`]+)`")
 )
 
+// User guides include output, shell tools and third-party vocabulary.
+// Keep the bare-word spelling check for recipes and skills only.
+var guides = []string{"README.md", "llms.txt", "docs/INSTALL.md", "docs/HARNESSES.md"}
+var versionOutput = regexp.MustCompile(`^a2p2 v[0-9]+\.[0-9]+\.[0-9]+$`)
+
+func (g guide) checkGuide(code string) error {
+	if bare.MatchString(code) || versionOutput.MatchString(code) {
+		return nil
+	}
+	return g.check(code)
+}
+
+func cliBinary(word string) bool {
+	return word == "a2p2" || word == "$BIN" || word == "~/.local/bin/a2p2"
+}
+
 func (g guide) check(code string) error {
 	if m := call.FindStringSubmatch(code); m != nil {
 		t, ok := g.tools[m[1]]
@@ -183,7 +199,12 @@ func (g guide) check(code string) error {
 	for _, part := range strings.FieldsFunc(code, func(r rune) bool { return strings.ContainsRune(";&|", r) }) {
 		f := strings.Fields(part)
 		for i, w := range f {
-			if w != "a2p2" || i+1 == len(f) {
+			// Harness registration names the server before --. Check
+			// the actual invocation after it, never quoted message text.
+			if w == "a2p2" && i > 0 && i+2 < len(f) && f[i+1] == "--" && cliBinary(f[i+2]) {
+				continue
+			}
+			if !cliBinary(w) || i+1 == len(f) {
 				continue
 			}
 			cmd := command(f[i+1:])
@@ -225,6 +246,7 @@ func main() {
 	}
 	files := os.Args[2:]
 	if len(files) == 0 {
+		files = append(files, guides...)
 		for _, name := range []string{"AGENTS.md", "recipes/README.md", "skills/a2p2/SKILL.md"} {
 			if len(strings.TrimSpace(string(read(name)))) == 0 {
 				fail(fmt.Errorf("%s is empty", name))
@@ -258,6 +280,10 @@ func main() {
 			fmt.Fprintf(os.Stderr, "%s: %d lines, keep under %d\n", path, len(lines), limit)
 			failed = true
 		}
+		validate := g.check
+		if slices.Contains(guides, filepath.ToSlash(filepath.Clean(path))) {
+			validate = g.checkGuide
+		}
 		fenced := false
 		for i, line := range lines {
 			line = strings.TrimSpace(line)
@@ -266,7 +292,7 @@ func main() {
 				continue
 			}
 			check := func(code string) {
-				if err := g.check(strings.TrimSpace(code)); err != nil {
+				if err := validate(strings.TrimSpace(code)); err != nil {
 					fmt.Fprintf(os.Stderr, "%s:%d: %v\n", path, i+1, err)
 					failed = true
 				}

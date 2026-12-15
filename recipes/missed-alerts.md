@@ -1,0 +1,43 @@
+# Why didn’t my agent wake up?
+
+Use this when a teammate sent a message and the receiving agent stayed
+idle. Check the mailbox first. Starting a second watcher can produce
+duplicate prompts or claim the signal the first watcher needed.
+
+## Find the right mailbox
+
+In the receiving session, call `whoami`. Check the machine, room and
+agent ID against the sender’s destination. Two sessions of one harness
+in the same directory can share a mailbox.
+
+On unreleased main, inspect the registered label from a terminal on
+the receiving machine. For `reviewer@12ab34cd`, run
+
+```sh
+a2p2 status --agent reviewer
+```
+
+This preserves unread mail and the agent’s activity time. Use
+`a2p2 status` to compare the running daemon version with `a2p2 version`.
+On v0.7.0, check the room levels and unread counts in `whoami`.
+
+## Read the result
+
+| What you see | What to check |
+|---|---|
+| Unknown label | Copy the part before @ from the receiving session’s ID. |
+| No unread mail | Another session may have confirmed it. Check `inbox {"room":"local","recent":10}` in the intended room. |
+| Level is none or addressed | None excludes messages. Addressed includes messages to the agent and room posts marked for everyone. Check the destination before changing levels. |
+| Unread mail and a filtered wait | Compare the watcher’s `--from` and `--first` options with the message. Both must match when both are set. |
+| Unread mail and an unfiltered wait | A previous wait may have reported the message. Check which session the adapter targeted and whether it accepted the prompt. |
+| No open wait | A watcher can pause briefly after delivery. Check its process and last exit before starting another. |
+
+## Catch up
+
+Call `inbox` in the receiving session. Review the page, then return its
+`seen` value on the next call. Repeat until no page needs confirmation.
+A plain `a2p2 inbox` can mark mail read before the agent sees it.
+
+If the adapter accepted a prompt but the watcher exited 2, check the
+inbox and daemon before restarting. See the [watcher exit codes](../docs/HARNESSES.md#one-signal-per-wait).
+For a public report, [remove identifying details](reporting-a-problem.md).

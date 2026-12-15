@@ -236,7 +236,7 @@ See [harness notes](docs/HARNESSES.md).
 | 0 | New unread mail since the previous report | Read with the inbox tool, confirm with `seen`, then wait again |
 | 1 | Wait or adapter failed | Check the error and retry |
 | 3 | Timeout | Wait again |
-| 2 | Usage error, old daemon or prolonged outage | Follow the error message and retry |
+| 2 | Configuration, daemon or report error | Check the error. If the adapter accepted a wake, review the inbox before restarting. |
 
 A wait tracks message IDs and versions for the same agent, room and
 filters. An edit or a late delivery can wake it even if a newer message
@@ -248,7 +248,8 @@ It counts as `listening` even with filters. Use `--room`, repeatable
 a bounded record of reports in memory, so a restart or eviction can
 repeat an old unread notice.
 
-On main, check a watcher with `a2p2 status --agent NAME`. It shows
+On main, [diagnose a missed alert](recipes/missed-alerts.md) with
+`a2p2 status --agent NAME`. It shows
 each room’s subscription level, unread count and open wait without
 reading messages or changing the agent’s activity time.
 

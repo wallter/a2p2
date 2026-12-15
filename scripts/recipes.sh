@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: scripts/recipes.sh [FILE.md...]   (default: recipes/ and skills/)
+# Usage: scripts/recipes.sh [FILE.md...]   (default: public guides, recipes/ and skills/)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 home=$(mktemp -d)

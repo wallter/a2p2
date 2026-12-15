@@ -54,7 +54,7 @@ trace:            ## every requirement has a row in docs/TRACE.md, and every tes
 	scripts/trace.sh
 
 .PHONY: recipes
-recipes:          ## requirement I3: the recipes and the skill name only tools, arguments and commands that exist
+recipes:          ## requirement I3: check examples in public guides, recipes and the skill against MCP schemas and CLI help
 	scripts/recipes.sh
 	scripts/watch-test.sh
 

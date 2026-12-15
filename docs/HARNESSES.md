@@ -309,8 +309,8 @@ Conclusions drawn from this, and kept:
   verified. `whoami` gives it a conditional hint (run `a2p2 wait` if the shell
   tells you when a background command ends, else call `inbox` between steps); it once improvised `a2p2 inbox >/dev/null` to "advance",
   which marks unread mail seen and loses it (D118).
-- Exit codes of `a2p2 wait`: 0 mail, 3 timed out, 2 usage or an unreachable
-  daemon. Piping it through `head` hides them. Untried for waking: the
+- See [wait exit codes](../README.md#waiting-for-messages).
+  Piping the command through `head` hides them. Untried for waking: the
   `asyncRewake` hook and `codex queue --resume`. OpenCode, Hermes and Pi have
   no hook and are not woken; `whoami` says to call `inbox` between steps.
 - None of the three harnesses is documented to show a server-initiated MCP
@@ -331,7 +331,7 @@ without a room field. Older daemons omit the room field too. A watcher
 may wake a different session using the same label.
 The flag can disappear during delivery and between waits.
 
-To diagnose a missed alert from the terminal on main, run
+To [diagnose a missed alert](../recipes/missed-alerts.md) on main, run
 `a2p2 status --agent reviewer` with the watcher’s label. Add `--json`
 for scripts. Check the room’s subscription level and unread count
 alongside its open wait. A filtered wait can stay open while unrelated

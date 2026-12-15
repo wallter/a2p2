@@ -17,10 +17,33 @@ func TestExamplesAgainstToolSchemasAndHelp(t *testing.T) {
   a2p2 inbox --peek
   a2p2 net on --outbound-only
   a2p2 net check --invite
+  a2p2 status --agent LABEL
+  a2p2 mcp --harness NAME
   a2p2 stop | daemon | version
 `))
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, code := range []string{
+		`send {"text":"a2p2 -- $BIN mcp --bad"}`,
+		`a2p2 send "run a2p2 -- $BIN mcp --bad"`,
+		"sudo", "a2p2 v0.7.0", "codex mcp add a2p2 -- $BIN mcp --harness codex",
+		"codex mcp add a2p2 -- ~/.local/bin/a2p2 mcp --harness codex",
+		"agy mcp add a2p2 -- a2p2 mcp --harness agy",
+		"~/.local/bin/a2p2 version", "a2p2 status --agent reviewer",
+	} {
+		if err := g.checkGuide(code); err != nil {
+			t.Errorf("guide %q: %v", code, err)
+		}
+	}
+	for _, code := range []string{
+		"a2p2 status --agen reviewer", "a2p2 v0.7.0 && a2p2 typo",
+		"codex mcp add a2p2 -- $BIN mcp --harnes codex", "$BIN mcp --typo", "~/.local/bin/a2p2 typo",
+		`inbox {"wate":30}`, `inbx {}`,
+	} {
+		if err := g.checkGuide(code); err == nil {
+			t.Errorf("accepted guide typo %q", code)
+		}
 	}
 	for _, code := range []string{
 		"send_uncertain", "not_registered",

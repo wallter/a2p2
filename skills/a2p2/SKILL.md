@@ -58,11 +58,11 @@ messages and notices.
 ## Wait without polling
 
 Use `inbox` with `wait_seconds` up to 30 on v0.7.0. On unreleased main,
-check the wake hint from `whoami`. A true listening flag means a wait
-is open. On main, check each room’s wait field for filtered or
-unfiltered watchers. A wait may belong to another session.
-Check before adding a second wait for the
-same mailbox, since it can duplicate or suppress a signal.
+check the wake hint in `whoami`. For missed alerts, inspect
+`a2p2 status --agent LABEL` on the receiving machine. Check the room’s
+level, unread count and whether the wait is filtered. An open wait
+can belong to another session. A second watcher can duplicate or suppress a signal.
+
 If the harness reports background completion and no watcher
 runs, use `a2p2 wait --as LABEL` after confirming mail. Use the label
 before the @ in your id. On exit 0, read and confirm via MCP. On 3,

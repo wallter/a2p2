@@ -11,8 +11,8 @@
 #    `<a id="dn">` in the archive) has exactly one row in the index, and
 #    every row links to an anchor that exists in the file it names.
 # 3. Every relative Markdown link in README.md, AGENTS.md, CONTRIBUTING.md,
-#    SECURITY.md and docs/**/*.md (not DECISIONS-ARCHIVE.md) names a file
-#    that exists, and an #anchor of a Markdown file is a heading or an
+#    SECURITY.md, SUPPORT.md, llms.txt and Markdown in docs, recipes and skills
+#    (except DECISIONS-ARCHIVE.md) resolves. Each Markdown anchor is a heading or an
 #    <a id> there. Links in code spans and fenced blocks are not links.
 # 4. No tracked file holds the conflict markers of a merge.
 #
@@ -98,14 +98,9 @@ case $rc in
 esac
 
 # --- 3. the documents' relative links ---------------------------------------
-# Every relative link in README.md, AGENTS.md, CONTRIBUTING.md, SECURITY.md
-# and docs/**/*.md (not DECISIONS-ARCHIVE.md) names a file that exists, and
-# an #anchor of a Markdown file is a heading or an <a id> there. Links in
-# code spans and fenced blocks are not links.
-
-scan_files=(README.md AGENTS.md CONTRIBUTING.md SECURITY.md)
+scan_files=(README.md AGENTS.md CONTRIBUTING.md SECURITY.md SUPPORT.md llms.txt)
 while IFS= read -r f; do scan_files+=("$f"); done \
-  < <(find docs -name '*.md' ! -name 'DECISIONS-ARCHIVE.md' | sort)
+  < <(find docs recipes skills -name '*.md' ! -name 'DECISIONS-ARCHIVE.md' | sort)
 
 # the anchors of one file: heading slugs the way GitHub makes them (lower
 # case, punctuation dropped, spaces to hyphens) and <a id> or <a name>
@@ -120,7 +115,7 @@ file_anchors() {
       return s
     }
     FNR == 1 { infence = 0 }
-    /^```/ { infence = !infence; next }
+    /^[ \t]*```/ { infence = !infence; next }
     infence { next }
     /^#+[ \t]/ {
       h = $0
@@ -145,7 +140,7 @@ file_anchors() {
 links=$(
   awk '
     FNR == 1 { infence = 0 }
-    /^```/ { infence = !infence; next }
+    /^[ \t]*```/ { infence = !infence; next }
     infence { next }
     {
       line = $0
