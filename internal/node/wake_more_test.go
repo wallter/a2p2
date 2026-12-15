@@ -180,3 +180,28 @@ func TestRepeatedListingsKeepFilteredWaitAsleep(t *testing.T) {
 	next := e.send(SendInput{Agent: a, Text: "ready now", To: []string{b}})
 	onlyEntry(t, waiting.result(t), next.ID)
 }
+
+// A subscription racing a write may land on either side of it. The
+// channel and counter must agree about which side.
+func TestRoomSubscriptionPairsTheWakeWithItsChangeCounter(t *testing.T) {
+	var w roomWakes
+	for i := range uint64(1000) {
+		done := make(chan struct{})
+		go func() {
+			w.touch("room")
+			close(done)
+		}()
+		wake, seq := w.sub("room")
+		<-done
+		select {
+		case <-wake:
+			if seq != i {
+				t.Fatalf("closed channel at %d carries count %d", i, seq)
+			}
+		default:
+			if seq != i+1 {
+				t.Fatalf("open channel after %d carries count %d", i+1, seq)
+			}
+		}
+	}
+}

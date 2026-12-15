@@ -11,6 +11,10 @@
 | Failure | Back off 1 s doubling to 5 min with jitter; next member |
 | `not_member` twice running | Leave the peer until either side's log heads change, or for 5 min, doubling at each further mute of one run of refusals to 1 h; then ask again with the whole log (F22) |
 
+The scheduler subscribes to changes and reads the room’s change counter
+under the same lock before choosing a peer. A later write closes that
+channel and advances the counter for the next offer.
+
 A server holds a waiting pull at most 60 s; client and server deadlines
 exceed it by 30 s. A rotating anchor is first probed with a 10 s pull; failure moves on.
 The start pulls and the anchors do not take a member that this machine holds no way to dial (no

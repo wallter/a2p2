@@ -61,10 +61,9 @@ type inboxWaiter struct {
 // remembers it can tell later whether room changed since, though it took
 // no channel in between (the scheduler's mark of a write not yet offered).
 func (w *roomWakes) sub(room string) (<-chan struct{}, uint64) {
-	c := w.wait(room)
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return c, w.seq[room] + w.all
+	return w.waitLocked(room), w.seq[room] + w.all
 }
 
 // wait returns a channel closed by the next touch of room. A caller takes
@@ -73,6 +72,11 @@ func (w *roomWakes) sub(room string) (<-chan struct{}, uint64) {
 func (w *roomWakes) wait(room string) <-chan struct{} {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	return w.waitLocked(room)
+}
+
+// waitLocked keeps the channel and the touch count in the same snapshot.
+func (w *roomWakes) waitLocked(room string) <-chan struct{} {
 	if w.ch == nil {
 		w.ch = map[string]chan struct{}{}
 	}
@@ -176,9 +180,15 @@ func (w *roomWakes) close(x *inboxWaiter) {
 	if x.closed {
 		return
 	}
-	x.closed = true
+	w.removeInbox(x)
 	w.woke++
 	close(x.ch)
+}
+
+// removeInbox unregisters a waiter after a wake or cancellation.
+// The caller holds mu.
+func (w *roomWakes) removeInbox(x *inboxWaiter) {
+	x.closed = true
 	for _, k := range x.keys {
 		delete(w.inbox[k], x)
 		if len(w.inbox[k]) == 0 {
@@ -207,9 +217,6 @@ func (w *roomWakes) waitInbox(agent, room string, also ...string) *inboxWaiter {
 	defer w.mu.Unlock()
 	if w.inbox == nil {
 		w.inbox = map[string]map[*inboxWaiter]bool{}
-	}
-	if w.inbox[key] == nil {
-		w.inbox[key] = map[*inboxWaiter]bool{}
 	}
 	for _, k := range x.keys {
 		if w.inbox[k] == nil {
@@ -241,13 +248,7 @@ func (w *roomWakes) doneInbox(x *inboxWaiter) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if !x.closed {
-		x.closed = true
-		for _, k := range x.keys {
-			delete(w.inbox[k], x)
-			if len(w.inbox[k]) == 0 {
-				delete(w.inbox, k)
-			}
-		}
+		w.removeInbox(x)
 	}
 }
 

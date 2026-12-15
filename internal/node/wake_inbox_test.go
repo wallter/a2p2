@@ -668,3 +668,35 @@ func BenchmarkATouchWriteScansTwoHundredWaiters(b *testing.B) {
 		w.touchWrite("room", "self", f)
 	}
 }
+
+// One hundred live Inbox calls share a room. A direct message must not
+// wake the other 99, which must all receive the following broadcast.
+//
+// Requirements: A1
+func TestDirectThenBroadcastWithOneHundredWaitingInboxes(t *testing.T) {
+	e := newSurf(t)
+	sender := e.agent("sender")
+	var agents [100]string
+	for i := range agents {
+		agents[i] = e.agent(fmt.Sprintf("reader%d", i))
+	}
+	var waiting [len(agents)]*armedInbox
+	for i, agent := range agents {
+		room := ""
+		if i%2 == 0 {
+			room = e.s.LocalRoom()
+		}
+		waiting[i] = e.arm(agent, room)
+	}
+	direct := e.send(SendInput{Agent: sender, Text: "private", To: []string{agents[0]}})
+	onlyEntry(t, waiting[0].result(t), direct.ID)
+	for i, w := range waiting[1:] {
+		if w.woken() {
+			t.Fatalf("direct message woke %s", agents[i+1])
+		}
+	}
+	all := e.send(SendInput{Agent: sender, Text: "room-wide"})
+	for _, w := range waiting[1:] {
+		onlyEntry(t, w.result(t), all.ID)
+	}
+}
