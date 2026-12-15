@@ -7,12 +7,10 @@ package node
 // hear of a change to one room only, so that a write in one room does not
 // wake every waiting pull: each write that can change a room's summary or
 // log touches that room here after it has committed.
-
 //
-// A waiting Inbox is woken more narrowly (inboxWaiter): a record this
-// machine writes wakes only the waiters it can show something to, so that
-// with N agents waiting in one room a send costs one look, not N. Every
-// other touch wakes every waiting inbox of the room, as before.
+// Local writes use the reading rules of [R7] to avoid waking unrelated
+// inboxes. Replacements, withdrawals and changes from peers still wake
+// the whole room because they can change earlier entries.
 
 import (
 	"sync"
@@ -37,23 +35,36 @@ type roomWakes struct {
 	seq map[string]uint64 // touches per room
 	all uint64            // touches of every room
 	// inbox is, per room (or everyRoom), the Inbox calls waiting in it.
-	inbox map[string]map[*inboxWaiter]bool
+	inbox map[string]inboxGroups
 	// woke counts the inbox waiters woken (tests).
 	woke uint64
 }
+
+// Each room groups waits by agent. A thread watch reads the whole thread
+// regardless of addressee, so it registers under a separate key.
+type inboxGroups map[string]*inboxSlot
+
+// A waiter belongs to one or two rooms. Each slot tracks its position
+// in one group so cancellation takes constant time even for shared labels.
+type inboxSlot struct {
+	*inboxWaiter
+	room       string
+	prev, next *inboxSlot
+}
+
+const threadGroup = "\x00thread"
 
 // inboxWaiter is one Inbox call between its look and the next. Its
 // channel is closed by any touch of a room it waits in, except a record
 // this machine wrote that cannot show the agent anything (touchWrite).
 type inboxWaiter struct {
 	agent string
-	keys  []string
+	slots []inboxSlot
 	ch    chan struct{}
 	// levels is the agent's reading level in each room as the look read
-	// it; a room without one is not known yet, and any record wakes.
+	// it. Until then any relevant message wakes it.
 	levels map[string]string
-	// thread: the call watches a thread, so any write in the room wakes it.
-	thread bool
+	group  string // agent or threadGroup
 	closed bool
 }
 
@@ -94,7 +105,7 @@ func (w *roomWakes) touch(rooms ...string) {
 	defer w.mu.Unlock()
 	for _, room := range rooms {
 		w.bump(room)
-		w.wakeInbox(room, nil)
+		w.wakeInbox(room, "", nil)
 	}
 }
 
@@ -126,53 +137,89 @@ func (w *roomWakes) touchAll() {
 		close(c)
 		delete(w.ch, room)
 	}
-	for _, xs := range w.inbox {
-		for x := range xs {
-			w.close(x)
-		}
-	}
+	w.wakeInbox(roomSet, "", nil)
 }
 
-// touchWrite is touch(room) after this machine (self) wrote the record
-// with fields f in room, except that of the inbox waiters it wakes only
-// those f may show something to (mayShow). Everything else waiting on room
-// is woken, as by touch.
+// touchWrite wakes thread watches and selects candidate inboxes by local
+// addressee before checking reading levels. Even a message addressed only
+// to another machine can change a thread watched here.
 func (w *roomWakes) touchWrite(room, self string, f core.RecordFields) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.bump(room)
-	w.wakeInbox(room, func(x *inboxWaiter) bool {
-		l, known := x.levels[room]
-		return x.thread || mayShow(self, f, x.agent, l, known)
-	})
+	switch {
+	case f.Kind == core.KindMessage && len(f.To) > 0:
+		w.wakeInbox(room, threadGroup, nil)
+		for _, a := range f.To {
+			if a.Node == self && a.Agent != f.Agent {
+				w.wakeInbox(room, a.Agent, func(x *inboxWaiter) bool { return x.levels[room] != store.LevelNone })
+			}
+		}
+	case f.Kind == core.KindHandled:
+		w.wakeInbox(room, threadGroup, nil)
+		w.wakeInbox(room, f.Agent, nil)
+	case f.Kind == core.KindMessage:
+		w.wakeInbox(room, "", func(x *inboxWaiter) bool {
+			if x.group == threadGroup {
+				return true
+			}
+			if x.agent == f.Agent {
+				return false
+			}
+			switch x.levels[room] {
+			case store.LevelNone:
+				return false
+			case store.LevelAddressed:
+				return core.MarkedForEveryone(f.Text)
+			}
+			return true // all, or still reading the level
+		})
+	default:
+		w.wakeInbox(room, "", nil)
+	}
 }
 
-// touchInbox wakes the inbox waiters of agent in room ("" every agent),
-// and nothing else: a change of what only Inbox reads (a reading level).
+// touchInbox wakes only the agent whose level or receipt changed.
 func (w *roomWakes) touchInbox(room, agent string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.wakeInbox(room, func(x *inboxWaiter) bool { return agent == "" || x.agent == agent })
+	w.wakeInbox(room, agent, nil)
+	if agent != "" {
+		w.wakeInbox(room, threadGroup, func(x *inboxWaiter) bool { return x.agent == agent })
+	}
 }
 
-// wakeInbox closes the inbox waiters of room, and of every room, that
-// match (nil: all of them); a touch of roomSet wakes every waiter. The
-// caller holds mu.
-func (w *roomWakes) wakeInbox(room string, match func(*inboxWaiter) bool) {
-	keys := []string{room, everyRoom}
-	if room == roomSet {
-		keys = keys[:0]
-		for k := range w.inbox {
-			keys = append(keys, k)
-		}
-	}
-	for _, k := range keys {
-		for x := range w.inbox[k] {
+// wakeInbox selects one group (empty means all) in room and everyRoom.
+// A room-set change reaches all rooms. The caller holds mu. Closing a
+// waiter deletes it from every group it belongs to, even during iteration.
+func (w *roomWakes) wakeInbox(room, group string, match func(*inboxWaiter) bool) {
+	wake := func(head *inboxSlot) {
+		for slot := head; slot != nil; {
+			next := slot.next // close unlinks this slot from all its rooms
+			x := slot.inboxWaiter
 			if match == nil || match(x) {
 				w.close(x)
 			}
+			slot = next
 		}
 	}
+	visit := func(groups inboxGroups) {
+		if group != "" {
+			wake(groups[group])
+			return
+		}
+		for _, xs := range groups {
+			wake(xs)
+		}
+	}
+	if room == roomSet {
+		for _, groups := range w.inbox {
+			visit(groups)
+		}
+		return
+	}
+	visit(w.inbox[room])
+	visit(w.inbox[everyRoom])
 }
 
 // close wakes x and takes it off every list. The caller holds mu.
@@ -189,11 +236,23 @@ func (w *roomWakes) close(x *inboxWaiter) {
 // The caller holds mu.
 func (w *roomWakes) removeInbox(x *inboxWaiter) {
 	x.closed = true
-	for _, k := range x.keys {
-		delete(w.inbox[k], x)
-		if len(w.inbox[k]) == 0 {
-			delete(w.inbox, k)
+	for i := range x.slots {
+		slot := &x.slots[i]
+		groups := w.inbox[slot.room]
+		if slot.prev != nil {
+			slot.prev.next = slot.next
+		} else if slot.next != nil {
+			groups[x.group] = slot.next
+		} else {
+			delete(groups, x.group)
+			if len(groups) == 0 {
+				delete(w.inbox, slot.room)
+			}
 		}
+		if slot.next != nil {
+			slot.next.prev = slot.prev
+		}
+		slot.prev, slot.next = nil, nil
 	}
 }
 
@@ -201,38 +260,37 @@ func (w *roomWakes) removeInbox(x *inboxWaiter) {
 // looks, so that a change committed after the look is never missed; its
 // level in each room is not known until setLevels. The caller ends it with
 // doneInbox.
-func (w *roomWakes) waitInbox(agent, room string, also ...string) *inboxWaiter {
-	key := room
+func (w *roomWakes) waitInbox(agent, room string, watch *threadWatch) *inboxWaiter {
 	if room == "" {
-		key = everyRoom
-		also = nil // already woken by every room
+		room = everyRoom
 	}
-	x := &inboxWaiter{agent: agent, keys: []string{key}, ch: make(chan struct{})}
-	for _, r := range also {
-		if r != key {
-			x.keys = append(x.keys, r)
+	x := &inboxWaiter{agent: agent, group: agent, ch: make(chan struct{})}
+	x.slots = []inboxSlot{{inboxWaiter: x, room: room}}
+	if watch != nil {
+		x.group = threadGroup
+		if room != everyRoom && room != watch.room {
+			x.slots = append(x.slots, inboxSlot{inboxWaiter: x, room: watch.room})
 		}
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.inbox == nil {
-		w.inbox = map[string]map[*inboxWaiter]bool{}
+		w.inbox = make(map[string]inboxGroups)
 	}
-	for _, k := range x.keys {
-		if w.inbox[k] == nil {
-			w.inbox[k] = map[*inboxWaiter]bool{}
+	for i := range x.slots {
+		slot := &x.slots[i]
+		groups := w.inbox[slot.room]
+		if groups == nil {
+			groups = make(inboxGroups)
+			w.inbox[slot.room] = groups
 		}
-		w.inbox[k][x] = true
+		slot.next = groups[x.group]
+		if slot.next != nil {
+			slot.next.prev = slot
+		}
+		groups[x.group] = slot
 	}
 	return x
-}
-
-// watchThread makes x woken by every write in its rooms (a thread is read
-// whole, whoever a message in it is addressed to).
-func (w *roomWakes) watchThread(x *inboxWaiter) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	x.thread = true
 }
 
 // setLevels gives x the agent's level in each room its look read. A level
@@ -257,50 +315,4 @@ func (w *roomWakes) inboxWoken() uint64 {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.woke
-}
-
-// mayShow says whether a record with fields f, just written by this
-// machine (self), can change what Inbox shows agent, reading the room at
-// level (known: the level is the agent's now). A look that showed agent
-// nothing shows it nothing more after a record of which this is false: the
-// record is at a new position, and no earlier position reads it. These
-// are the reading rules of [R7] (decide, relevant, admits):
-//
-//   - a message is shown only to an agent it is relevant to (not its own
-//     writer; an addressee, or anyone when it has none) and that the level
-//     admits (a new message is neither listed nor skipped);
-//   - a handled report changes only its writer's inbox (handledByAgent);
-//   - anything else (a replace or withdraw) may change what any agent is
-//     shown: it wakes every waiter.
-func mayShow(self string, f core.RecordFields, agent, level string, known bool) bool {
-	switch f.Kind {
-	case core.KindMessage:
-		if f.Agent == agent {
-			return false
-		}
-		if len(f.To) > 0 {
-			to := false
-			for _, a := range f.To {
-				if a.Node == self && a.Agent == agent {
-					to = true
-				}
-			}
-			if !to {
-				return false
-			}
-		}
-		if !known {
-			return true
-		}
-		switch level {
-		case store.LevelAddressed:
-			return len(f.To) > 0 || core.MarkedForEveryone(f.Text)
-		case store.LevelNone:
-			return false
-		}
-		return true
-	case core.KindHandled:
-		return f.Agent == agent
-	}
-	return true
 }

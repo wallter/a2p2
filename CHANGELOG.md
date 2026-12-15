@@ -108,6 +108,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Faster direct messages in busy local rooms.** The daemon looks up
+  waiting inboxes by recipient. It also checks thread watches, which
+  can show replies addressed to someone else.
+
 - **Shared reachability checks.** Machines now start with different
   peers when checking who can reach them. This spreads requests across
   large rooms and keeps verified addresses first for IPv4 and IPv6.

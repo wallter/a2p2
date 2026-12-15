@@ -54,17 +54,7 @@ func (w *randWaiter) stop() {
 // armed reports whether w's call has a waiter registered whose look ended
 // (it has its levels): it waits.
 func (w *randWaiter) armed(s *Surface) bool {
-	k := &s.m.wakes
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	for _, xs := range k.inbox {
-		for x := range xs {
-			if x.agent == w.label && x.levels != nil {
-				return true
-			}
-		}
-	}
-	return false
+	return s.m.wakes.findWaiter(w.label, nil, true) != nil
 }
 
 // randSent is a message the driver sent: replies, replaces, withdrawals

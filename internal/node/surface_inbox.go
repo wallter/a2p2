@@ -210,14 +210,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 	for {
 		// Registered before the look, so that a change committed after it
 		// wakes this call (roomWakes.waitInbox).
-		var x *inboxWaiter
-		if watch != nil {
-			// The inbox's rooms and the watched thread's, no others.
-			x = s.m.wakes.waitInbox(label, room, watch.room)
-			s.m.wakes.watchThread(x)
-		} else {
-			x = s.m.wakes.waitInbox(label, room)
-		}
+		x := s.m.wakes.waitInbox(label, room, watch)
 		// Sample before the first read so concurrent commits invalidate
 		// the walk even when the writer does not signal this waiter.
 		before := s.m.st.InboxVersion(label)

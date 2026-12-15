@@ -57,7 +57,7 @@ func TestAReceiptThatRestoresVisibilityWakesTheAgentsOtherSession(t *testing.T) 
 // fileWaiter registers a waiting inbox of agent in room on n's machine and
 // returns it once it knows its level, as Surface.Inbox does.
 func fileWaiter(n *fnode, agent, room string) *inboxWaiter {
-	x := n.r.m.wakes.waitInbox(agent, room)
+	x := n.r.m.wakes.waitInbox(agent, room, nil)
 	n.r.m.wakes.setLevels(x, map[string]string{room: store.LevelAll})
 	return x
 }

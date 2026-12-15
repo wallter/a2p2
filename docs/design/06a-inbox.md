@@ -342,7 +342,16 @@ message or handled report this machine writes wakes only the waiters it
 can show something to: a message wakes the agents it is relevant to whose
 level lets it in (an addressee, or anyone at level `all`, or anyone at
 `addressed` for a post marked for everyone); a handled report wakes its
-writer, the only inbox it changes. A waiter whose look has not yet told
+writer, the only inbox it changes.
+
+Each room groups waiting calls by agent, with a separate group for
+thread watches. A local direct message looks up the local recipients
+and the thread group in that room and in the group for all rooms.
+A thread can show replies addressed to someone else, even on another
+machine. A watch that spans two rooms registers in both under the same
+lock. A wake or cancellation removes both registrations together.
+
+A waiter whose look has not yet told
 it its levels is woken by any message relevant to it. A level set wakes
 only that agent's waiters, which look again at the new level, and so does
 a new or changed inbox receipt (a listing's `Showed`), which lets its

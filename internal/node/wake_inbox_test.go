@@ -12,8 +12,8 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Tests of how a waiting Inbox is woken (wake.go: inboxWaiter, touchWrite,
-// mayShow). Each asserts on the wake channel itself: after a write has
+// Tests of how a waiting Inbox is woken (wake.go: inboxWaiter, touchWrite).
+// Each asserts on the wake channel itself: after a write has
 // returned, the waiter registered for the look is closed or it is not.
 // touchWrite runs before the write returns, so this needs no timing.
 
@@ -42,6 +42,23 @@ func isClosed(x *inboxWaiter) bool {
 	}
 }
 
+// findWaiter observes registrations without racing the first inbox read.
+func (w *roomWakes) findWaiter(label string, prev *inboxWaiter, ready bool) *inboxWaiter {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, groups := range w.inbox {
+		for _, group := range []string{label, threadGroup} {
+			for slot := groups[group]; slot != nil; slot = slot.next {
+				x := slot.inboxWaiter
+				if x.agent == label && x != prev && (!ready || x.levels != nil) {
+					return x
+				}
+			}
+		}
+	}
+	return nil
+}
+
 // waiterAfter returns agent's inbox waiter once it is registered and its
 // look has given it levels (it waits), other than prev.
 func (e *surfEnv) waiterAfter(agent string, prev *inboxWaiter) *inboxWaiter {
@@ -53,16 +70,9 @@ func (e *surfEnv) waiterAfter(agent string, prev *inboxWaiter) *inboxWaiter {
 	w := &e.s.m.wakes
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
-		w.mu.Lock()
-		for _, xs := range w.inbox {
-			for x := range xs {
-				if x.agent == label && x != prev && x.levels != nil {
-					w.mu.Unlock()
-					return x
-				}
-			}
+		if x := w.findWaiter(label, prev, true); x != nil {
+			return x
 		}
-		w.mu.Unlock()
 		time.Sleep(time.Millisecond)
 	}
 	e.t.Fatalf("no waiting inbox of %s", agent)
@@ -384,19 +394,7 @@ func TestAMessageCommittedBetweenTheLookAndTheWaitWakesTheInbox(t *testing.T) {
 	alice, bob := e.agent("alice"), e.agent("bob")
 	label, _ := e.s.label(bob)
 	// waiterOf is bob's waiter, registered and not yet given levels.
-	waiterOf := func() *inboxWaiter {
-		w := &e.s.m.wakes
-		w.mu.Lock()
-		defer w.mu.Unlock()
-		for _, xs := range w.inbox {
-			for x := range xs {
-				if x.agent == label {
-					return x
-				}
-			}
-		}
-		return nil
-	}
+	waiterOf := func() *inboxWaiter { return e.s.m.wakes.findWaiter(label, nil, false) }
 	for _, c := range []struct {
 		name  string
 		level string
@@ -652,20 +650,30 @@ func TestNoLostWakeUpWithManyConcurrentSendersAndWaiters(t *testing.T) {
 	}
 }
 
-// BenchmarkATouchWriteScansTwoHundredWaiters is the cost of one narrow
-// wake with 200 inbox waiters in the room, none of them woken: the scan
-// that touchWrite does under the wakes' mutex.
-func BenchmarkATouchWriteScansTwoHundredWaiters(b *testing.B) {
-	var w roomWakes
-	for i := 0; i < 200; i++ {
-		x := w.waitInbox(fmt.Sprintf("a%d", i), "")
-		w.setLevels(x, map[string]string{"room": store.LevelAll})
-	}
-	f := core.RecordFields{Kind: core.KindMessage, Agent: "sender", Text: "to someone else",
-		To: []core.Addressee{{Node: "self", Agent: "nobody"}}}
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		w.touchWrite("room", "self", f)
+// Measure dispatch with unrelated waits already registered. A hit includes
+// rearming the single recipient. Neither case includes a database read.
+func BenchmarkDirectInboxWake(b *testing.B) {
+	for _, n := range []int{1, 200, 1400} {
+		for _, hit := range []bool{false, true} {
+			b.Run(fmt.Sprintf("waiting=%d/hit=%t", n, hit), func(b *testing.B) {
+				var w roomWakes
+				levels := map[string]string{"room": store.LevelAll}
+				for i := 0; i < n; i++ {
+					x := w.waitInbox(fmt.Sprintf("a%d", i), "", nil)
+					w.setLevels(x, levels)
+				}
+				f := core.RecordFields{Kind: core.KindMessage, Agent: "sender", To: []core.Addressee{{Node: "self", Agent: "reader"}}}
+				for b.Loop() {
+					if hit {
+						w.setLevels(w.waitInbox("reader", "room", nil), levels)
+					}
+					w.touchWrite("room", "self", f)
+				}
+				if hit && w.inboxWoken() != uint64(b.N) || !hit && w.inboxWoken() != 0 {
+					b.Fatalf("woke %d", w.inboxWoken())
+				}
+			})
+		}
 	}
 }
 
@@ -698,5 +706,39 @@ func TestDirectThenBroadcastWithOneHundredWaitingInboxes(t *testing.T) {
 	all := e.send(SendInput{Agent: sender, Text: "room-wide"})
 	for _, w := range waiting[1:] {
 		onlyEntry(t, w.result(t), all.ID)
+	}
+}
+
+// A thread watch can be registered in two rooms. Canceling a session
+// must unlink it from both lists without disturbing adjacent sessions.
+func TestInboxGroupsKeepOtherSessionsAndThreadWatches(t *testing.T) {
+	var w roomWakes
+	watch := &threadWatch{room: "second"}
+	tail := w.waitInbox("a", "first", watch)
+	canceled := w.waitInbox("b", "first", watch)
+	head := w.waitInbox("c", "first", watch)
+	all := w.waitInbox("d", "", watch)
+	w.doneInbox(canceled)
+	w.touchInbox("second", "a")
+	if !isClosed(tail) || isClosed(head) || isClosed(all) {
+		t.Fatal("level change must wake only a")
+	}
+	w.touchWrite("second", "here", core.RecordFields{Kind: core.KindMessage, Agent: "sender", To: []core.Addressee{{Node: "remote", Agent: "other"}}})
+	if !isClosed(head) || !isClosed(all) || isClosed(canceled) || len(w.inbox) != 0 {
+		t.Fatal("remote-only message must wake remaining thread watches and release both rooms")
+	}
+
+	first := w.waitInbox("reader", "first", nil)
+	muted := w.waitInbox("reader", "first", nil)
+	w.setLevels(muted, map[string]string{"first": store.LevelNone})
+	last := w.waitInbox("reader", "first", nil)
+	other := w.waitInbox("other", "", nil)
+	w.touchWrite("first", "here", core.RecordFields{Kind: core.KindMessage, Agent: "sender", To: []core.Addressee{{Node: "here", Agent: "reader"}, {Node: "remote", Agent: "other"}}})
+	if !isClosed(first) || !isClosed(last) || isClosed(muted) || isClosed(other) {
+		t.Fatal("direct wake skipped a session or woke a muted or remote recipient")
+	}
+	w.touchAll()
+	if !isClosed(muted) || !isClosed(other) || len(w.inbox) != 0 || w.inboxWoken() != 7 {
+		t.Fatal("expected seven wakes and no remaining registrations")
 	}
 }
