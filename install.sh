@@ -2,8 +2,8 @@
 # Install the a2p2 binary from a GitHub release (macOS and Linux).
 #
 # What it does: downloads a2p2_<os>_<arch> and SHA256SUMS from one release,
-# checks the binary's SHA-256 against SHA256SUMS, then puts the binary in
-# the install directory and runs `a2p2 version`. Needs curl.
+# checks the binary's SHA-256 against SHA256SUMS and runs the staged
+# version check before replacing the installed binary. Needs curl.
 # The checksum shows the download is intact, not who built it: SHA256SUMS
 # comes from the same release page. With A2P2_VERIFY_ATTESTATION=1 it also
 # runs `gh attestation verify` and installs only a binary built by this
@@ -389,6 +389,7 @@ main() {
       [ "$version" != latest ] || echo "would ask gh for the tag of the latest release and download from that tag"
       echo "would run gh attestation verify on $asset (signer $SIGNER, source ref the release tag)"
     fi
+    echo "would run the staged version check before replacing any binary"
     echo "would install it as $target"
     return 0
   fi
@@ -476,6 +477,19 @@ main() {
     die "the copy in $dir does not match the checksum; nothing was installed"
   fi
   chmod 755 "$STAGE"
+  # Probe the verified file on the destination filesystem. A failed
+  # launch or incompatible schema leaves the previous binary in place.
+  report=$("$STAGE" version --check-schema) || die "the staged version check failed; nothing was installed"
+  case "$report" in
+    "a2p2 "?*) ;;
+    *) die "the staged binary did not report an a2p2 version; nothing was installed" ;;
+  esac
+  printf '%s\n' "$report"
+  case "$report" in
+    *'
+schema '*) ;;
+    *) echo "note: this release did not check the home schema. Check compatibility before starting it." ;;
+  esac
   upgrade=0
   if [ -e "$target" ] || [ -L "$target" ]; then
     upgrade=1
@@ -487,7 +501,6 @@ main() {
   STAGE=""
 
   echo "installed $target"
-  "$target" version || die "installed $target but it did not run"
 
   case ":$PATH:" in
     *":$dir:"*) echo "$dir is on your PATH." ;;

@@ -113,7 +113,16 @@ All machines of a room run the same a2p2 version; update them together.
 Check the [changelog](../CHANGELOG.md) for the release you are moving to:
 it says anything else the release needs beyond the steps here.
 
-Before replacing a binary, run the candidate from unreleased main
+The installers on main run `version --check-schema` on the verified
+staging copy before replacing the installed binary. With a supporting
+build, a missing database or a supported schema passes. If the candidate
+cannot run, read the schema or support it, the previous binary stays in
+place. No daemon starts and no migration runs. The installer checks only
+the home selected by `A2P2_HOME` or its default. A legacy release such
+as v0.7.0 ignores the flag. The installer warns and continues without a
+schema check. Verify compatibility yourself before using a legacy release.
+
+To see the schema number even when it is unsupported, run the candidate from unreleased main
 against the home you plan to use. Repeat on each member machine.
 
 ```sh
@@ -130,7 +139,7 @@ the running build. Neither starts a daemon or applies a migration.
 | `migration_required` | Keep the previous binary and a full copy of the stopped home. Starting the candidate will migrate the database. |
 | `too_old` or `too_new` | Keep the existing binary in place. Choose a build that supports this home. |
 
-Scripts should read `schema.status` in JSON. Exit 0 means the check
+When using `--schema`, read `schema.status` in JSON. Exit 0 means the check
 produced a report, including when the schema is outside the supported
 range. A missing home or database exits 1. The check reads schema
 metadata only. It cannot verify database integrity or peer versions.

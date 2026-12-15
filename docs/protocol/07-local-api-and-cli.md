@@ -231,7 +231,7 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
   The CLI that launched it reports the refusal as a startup failure
   (exit 1 for `status`). A service manager can use 4 and 5 to avoid restarting
   the same incompatible daemon.
-- `version [--daemon] [--schema] [--json]` prints the CLI version. With `--daemon`
+- `version [--daemon] [--schema | --check-schema] [--json]` prints the CLI version. With `--daemon`
   it also compares the running version using `GET /version` with a
   two-second timeout. No form starts a daemon. JSON has `version`,
   plus `daemon_version` and `same_version` (exact string equality) when
@@ -242,6 +242,11 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
   `status` of `current`, `migration_required`, `too_old` or `too_new`.
   All four results exit 0. A missing or unreadable schema exits 1
   without partial output, including when both flags are given.
+  Use `--check-schema` instead of `--schema` to check an installation
+  candidate. A supported schema gives the same output. A missing database
+  exits 0 with a `schema absent` line in text or no `schema` field in JSON.
+  An unsupported or unreadable schema exits 1 with no stdout. Specifying
+  both schema modes is a usage error (exit 2).
 - `status --agent LABEL [--json]` makes one `identity` call by label.
   It reports the resolved agent ID, room levels, unread counts and open
   waits. JSON returns the identity response. An unknown label returns

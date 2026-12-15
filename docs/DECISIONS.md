@@ -144,6 +144,7 @@ archive.
 | D128 | Find one local agent by label | 2026-12-15 | current | [here](#d128) |
 | D129 | Keep one accepted notification across daemon restarts | 2026-12-15 | current | [here](#d129) |
 | D130 | Inspect the home schema before switching builds | 2026-12-15 | current | [here](#d130) |
+| D131 | Check the staged binary before replacing an installation | 2026-12-15 | current | [here](#d131) |
 
 ## Entries in full
 
@@ -2558,3 +2559,18 @@ Require a regular database file for both paths so the WAL lookup uses
 the database location. Check both ends of the range before opening for
 writes. Keep exit 4 for old schemas and use exit 5 for newer schemas so
 the launcher can explain which way to update without reading the log.
+
+<a id="d131"></a>
+## D131. Check the staged binary before replacing an installation (2026-12-15)
+
+A checksum-matching download that failed to run displaced a working
+binary in the installer rehearsal. Run the verified staging copy before
+the move. Let the candidate decide whether its schema range includes
+the selected home. This keeps migration policy in Go across both
+installers and avoids parsing JSON in a POSIX shell.
+
+`version --check-schema` accepts a missing database and fails for an
+unreadable or unsupported one. Keep `--schema` as the inspection mode
+that reports incompatible versions successfully (D130). Neither starts
+the daemon. An older release that ignores version flags can only prove
+it runs. Warn that the schema went unchecked in that case.

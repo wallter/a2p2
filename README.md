@@ -88,7 +88,8 @@ sh install.sh
 ```
 
 The installer checks the latest release binary against its SHA-256
-checksum and writes it to `~/.local/bin`. It needs no `sudo` and leaves
+checksum and runs the staged version check before installing it in
+`~/.local/bin`. It needs no `sudo` and leaves
 shell and agent settings alone. If the directory is outside your PATH,
 use the full path it prints. Preview with `sh install.sh --dry-run`.
 

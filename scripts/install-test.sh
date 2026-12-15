@@ -233,6 +233,7 @@ runall() {
   check "exit 0" "$rc"
   [ -x "$dir/a2p2" ] && "$dir/a2p2" version | grep -q fake-latest; check "installed the latest fixture" $?
   grep -q "checksum ok" "$work/out"; check "says checksum ok" $?
+  grep -q "did not check the home schema" "$work/out"; check "reports missing schema check for older releases" $?
   grep -Fq "$dir/a2p2 doctor" "$work/out"; check "prints installed path for doctor" $?
   grep -Fq "$dir/a2p2 install claude" "$work/out"; check "prints installed path for setup" $?
   ! grep -Fq "$dir/a2p2 stop" "$work/out"; check "no stop on first install" $?
@@ -632,6 +633,38 @@ eve $(ls -ldn "$dir" | awk '{print $4}')"
   run "$sh_" "$dir" "file://$work/bad" -
   "$dir/a2p2" | grep -q old; check "a failed install keeps the older file" $?
   rm -rf "$work/bad"
+
+  cur="staged version check"
+  fresh; mkdir "$dir"
+  printf '#!/bin/sh\necho previous\n' > "$dir/a2p2"; chmod 755 "$dir/a2p2"
+  tree=$work/$sh_.$n
+  mkdir -p "$tree/latest/download"
+  candidate=$tree/latest/download/a2p2_linux_amd64
+  for probe in refuse empty success; do
+    cat > "$candidate" <<'PROBE'
+#!/bin/sh
+[ "$#" = 2 ] && [ "$1" = version ] && [ "$2" = --check-schema ] || exit 9
+case "$0" in */.a2p2.new.*) ;; *) exit 8 ;; esac
+PROBE
+    case "$probe" in
+      refuse) echo 'echo "incompatible schema" >&2; exit 1' >> "$candidate" ;;
+      empty) echo 'exit 0' >> "$candidate" ;;
+      success) echo 'echo "a2p2 candidate"; echo "schema 25 (current)"' >> "$candidate" ;;
+    esac
+    printf '%s  a2p2_linux_amd64\n' "$(sum "$candidate")" > "$tree/latest/download/SHA256SUMS"
+    run "$sh_" "$dir" "file://$tree" -
+    if [ "$probe" = success ]; then
+      check "version probe accepted" "$rc"
+      cmp "$candidate" "$dir/a2p2"; check "candidate installed" $?
+      ! grep -q "did not check" "$work/out"; check "no legacy note" $?
+    else
+      [ "$rc" -ne 0 ]; check "$probe refused" $?
+      "$dir/a2p2" | grep -q previous; check "$probe preserves the installed file" $?
+      if [ "$probe" = refuse ]; then
+        grep -q "incompatible schema" "$work/out"; check "candidate diagnostic preserved" $?
+      fi
+    fi
+  done
 
   cur="staged copy differs"
   fresh; mkdir "$dir"

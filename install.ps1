@@ -2,7 +2,8 @@
 # UNTRIED: this script has not been run on Windows.
 # It downloads a2p2_windows_<arch>.exe and SHA256SUMS from one release, checks
 # the SHA-256, and only then copies the file to the install directory.
-# It never edits PATH or the registry, configures a harness or starts anything.
+# It checks the staged executable before replacement. It never edits PATH
+# or the registry, configures a harness or starts the daemon.
 # Read it first:  irm https://raw.githubusercontent.com/wallter/a2p2/main/install.ps1 -OutFile install.ps1
 # Settings: $env:A2P2_VERSION (default latest), $env:A2P2_INSTALL_DIR
 # (default $env:LOCALAPPDATA\a2p2\bin), $env:A2P2_VERIFY_ATTESTATION = '1'
@@ -216,14 +217,21 @@ function Main {
     foreach ($m in $missing) { New-PrivateDir $m }
     if ((Assert-Path $dir).Count -ne 0) { throw "$dir is missing after it was made; nothing was installed" }
     $target = Join-Path $dir 'a2p2.exe'
-    $stage = Join-Path $dir (".a2p2.$([guid]::NewGuid()).new")
+    $stage = Join-Path $dir (".a2p2.$([guid]::NewGuid()).new.exe")
     Copy-Item -LiteralPath (Join-Path $tmp $asset) -Destination $stage
     if ((Get-FileHash -Algorithm SHA256 -LiteralPath $stage).Hash.ToLower() -ne $want) { throw "the copy in $dir does not match the checksum; nothing was installed" }
+    try { $report = @(& $stage version --check-schema) }
+    catch { throw "could not check the staged binary ($($_.Exception.Message)); nothing was installed" }
+    if ($LASTEXITCODE -ne 0 -or $report.Count -eq 0 -or $report[0] -notmatch '^a2p2 .+') {
+      throw "the staged version check failed; nothing was installed"
+    }
+    foreach ($line in $report) { Write-Host $line }
+    if (-not ($report -match '^schema ')) {
+      Write-Host 'note: this release did not check the home schema. Check compatibility before starting it.'
+    }
     try { Move-Item -LiteralPath $stage -Destination $target -Force }
     catch { throw "could not replace $target ($($_.Exception.Message)). If a2p2 is running, stop a2p2 first (a2p2 stop), then run this again." }
     Write-Host "installed $target"
-    & $target version
-    if ($LASTEXITCODE -ne 0) { throw "installed $target but 'version' failed (exit $LASTEXITCODE)" }
   } finally {
     if ($stage -and (Test-Path -LiteralPath $stage)) { Remove-Item -LiteralPath $stage -Force -ErrorAction SilentlyContinue }
     Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue

@@ -164,6 +164,9 @@ func TestVersionNeverStartsADaemon(t *testing.T) {
 		{[]string{"--json"}, `{"version":"v1.2.3"}`, 0},
 		{[]string{"--daemon", "--json"}, "", 1},
 		{[]string{"--schema", "--json"}, "", 1},
+		{[]string{"--check-schema", "--json"}, `{"version":"v1.2.3"}`, 0},
+		{[]string{"--check-schema"}, "a2p2 v1.2.3\nschema absent (no database to migrate)\n", 0},
+		{[]string{"--check-schema", "--schema"}, "", 2},
 		{[]string{"--daemon", "extra"}, "", 2},
 	} {
 		out, err := versionOutput(t, home, tc.args...)
@@ -254,7 +257,7 @@ func TestVersionExplainsSchemaRangeOffline(t *testing.T) {
 	for _, tc := range []struct {
 		v      int
 		status string
-	}{{r.Oldest - 1, "too old"}, {r.Oldest, "migration required"}, {r.Latest + 1, "too new"}} {
+	}{{r.Latest, "current"}, {r.Oldest - 1, "too old"}, {r.Oldest, "migration required"}, {r.Latest + 1, "too new"}} {
 		if tc.status == "migration required" && r.Oldest == r.Latest {
 			continue
 		}
@@ -266,5 +269,30 @@ func TestVersionExplainsSchemaRangeOffline(t *testing.T) {
 		if err != nil || !strings.Contains(out, fmt.Sprintf("schema %d (%s,", tc.v, tc.status)) {
 			t.Fatalf("version %d: %q %v", tc.v, out, err)
 		}
+		checked, err := versionOutput(t, home, "--check-schema")
+		if tc.v >= r.Oldest && tc.v <= r.Latest {
+			if err != nil || checked != out {
+				t.Fatalf("candidate: %q %v", checked, err)
+			}
+		} else if checked != "" || exitCode(err) != 1 || !strings.Contains(err.Error(), "outside this build") {
+			t.Fatalf("unsupported schema: %q %v", checked, err)
+		}
+		if got, err := os.ReadFile(path); err != nil || !bytes.Equal(data, got) {
+			t.Fatalf("schema check changed the database: %v", err)
+		}
+	}
+}
+
+func TestVersionCheckSchemaRefusesUnreadableDatabase(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "state")
+	if err := daemon.PrepareHome(home); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "a2p2.db"), []byte("unknown"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := versionOutput(t, home, "--check-schema", "--json")
+	if out != "" || exitCode(err) != 1 || !strings.Contains(err.Error(), "cannot read home schema") {
+		t.Fatalf("broken database: %q %v", out, err)
 	}
 }

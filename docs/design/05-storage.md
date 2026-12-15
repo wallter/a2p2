@@ -15,7 +15,11 @@ migrations that the header alone would miss.
 The explicit `version --schema` check (D130) shares the startup reader.
 Both require an existing database path to be a regular file. A missing
 database allows daemon initialization, while inspection returns an
-error. Check for a log before and after reading a WAL-mode header.
+error. For installer use, `version --check-schema` accepts a missing
+database and refuses an unsupported schema (D131). Both modes leave
+migration to the daemon.
+
+Check for a log before and after reading a WAL-mode header.
 If a checkpoint removed a log during the read, consult SQLite for the
 committed version and application ID in a single read transaction.
 

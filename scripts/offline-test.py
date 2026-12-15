@@ -12,6 +12,13 @@ import tempfile
 import time
 
 
+def expect_schema_refusal(env):
+    result = subprocess.run(["./a2p2", "version", "--check-schema"], env=env,
+                            capture_output=True, text=True, timeout=12)
+    if result.returncode != 1 or result.stdout or "outside this build" not in result.stderr:
+        raise RuntimeError("candidate did not refuse an unsupported home")
+
+
 def refused_upgrade():
     """Exercise a known unsupported schema in a second, disposable home."""
     env = dict(os.environ, A2P2_HOME=str(Path.cwd() / "old-state"))
@@ -29,6 +36,7 @@ def refused_upgrade():
         old("send", "--as", "author", "keep this")
         old("stop")
         before = saved()
+        expect_schema_refusal(env)
         report = json.loads(subprocess.check_output(
             ["./a2p2", "version", "--schema", "--json"], env=env, text=True, timeout=12))
         if report["schema"]["status"] != "too_old" or saved() != before:
@@ -61,6 +69,8 @@ def session():
     def start(binary):
         status = json.loads(cli("status", "--json", binary=binary))
         versions = json.loads(cli("version", "--daemon", "--schema", "--json"))
+        if json.loads(cli("version", "--check-schema", "--json"))["schema"] != versions["schema"]:
+            raise RuntimeError("schema check and report disagree")
         if versions["schema"]["status"] not in ("current", "migration_required"):
             raise RuntimeError("unexpected schema before upgrade")
         expected = cli("version", binary=binary).strip().removeprefix("a2p2 ")
@@ -108,6 +118,8 @@ def session():
         return json.loads(result["content"][0]["text"])
 
     try:
+        if "schema absent" not in cli("version", "--check-schema") or Path("state").exists():
+            raise RuntimeError("fresh installation check created a home or expected a database")
         node = start(first)
         if "network off" not in " ".join(cli("net", "check", binary=first).split()):
             raise RuntimeError("expected networking off by default")
@@ -167,6 +179,7 @@ def session():
     data = bytearray(path.read_bytes())
     data[60:64] = (2**30).to_bytes(4, "big")
     path.write_bytes(data)
+    expect_schema_refusal(os.environ)
     for command, code in (("daemon", 5), ("status", 1)):
         result = subprocess.run(["./a2p2", command], capture_output=True, text=True, timeout=10)
         if result.returncode != code or "newer than this build" not in result.stderr:

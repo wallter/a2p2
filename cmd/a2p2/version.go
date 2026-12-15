@@ -41,12 +41,16 @@ func resolveVersion(ldflags string, read func() (*debug.BuildInfo, bool)) string
 // when the binary being inspected may be about to replace the old one.
 func versionCmd(c *cmd, args []string, w io.Writer) error {
 	schema := c.fs.Bool("schema", false, "check the existing home schema without starting or migrating it")
+	check := c.fs.Bool("check-schema", false, "exit 1 if an existing database schema is unreadable or unsupported")
 	running := c.fs.Bool("daemon", false, "compare with the running daemon without starting it")
 	if err := c.fs.Parse(args); err != nil {
 		return errUsage
 	}
 	if c.fs.NArg() != 0 {
 		return usagef("a2p2 version: takes no arguments")
+	}
+	if *check && *schema {
+		return usagef("choose --schema to inspect or --check-schema to check compatibility")
 	}
 	report := struct {
 		Version string              `json:"version"`
@@ -65,12 +69,18 @@ func versionCmd(c *cmd, args []string, w io.Writer) error {
 		same := version == v
 		report.Daemon, report.Same = v, &same
 	}
-	if *schema {
+	if *schema || *check {
 		info, err := daemon.InspectSchema(c.home)
-		if err != nil {
+		switch {
+		case *check && errors.Is(err, os.ErrNotExist):
+			// A fresh install has nothing to migrate. Never create a home here.
+		case err != nil:
 			return fmt.Errorf("cannot read home schema: %w", err)
+		case *check && (info.Version < info.Oldest || info.Version > info.Latest):
+			return fmt.Errorf("home schema %d is outside this build's range of %d to %d. Keep using a compatible build with this home", info.Version, info.Oldest, info.Latest)
+		default:
+			report.Schema = &info
 		}
-		report.Schema = &info
 	}
 	if *c.json {
 		return writeJSON(w, report)
@@ -87,6 +97,9 @@ func versionCmd(c *cmd, args []string, w io.Writer) error {
 	}
 	if r := report.Schema; r != nil {
 		fmt.Fprintf(&out, "schema %d (%s, this build supports %d to %d)\n", r.Version, strings.ReplaceAll(r.Status, "_", " "), r.Oldest, r.Latest)
+	}
+	if *check && report.Schema == nil {
+		fmt.Fprintln(&out, "schema absent (no database to migrate)")
 	}
 	_, err := io.WriteString(w, out.String())
 	return err
