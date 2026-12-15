@@ -31,6 +31,13 @@ identify local messages without requesting machine status. An older
 v2 daemon that lacks the route still serves the three original calls.
 Other errors reach the caller.
 
+**Open waits (D124).** After counting mail, the daemon takes one snapshot
+of the label’s open waits under the activity board lock. Each marked wait
+counts against its resolved room ID or all rooms. For each room, look
+for an unfiltered wait in either scope before checking filtered waits.
+A plain inbox wait affects only `listening`. Ending a wait removes its
+own count, including on cancellation. The board keeps no filter values.
+
 An empty inbox of a label that first registered within the last 10
 minutes and has not confirmed any message yet (no Seen in any room), while its rooms hold earlier messages, adds "LABEL is new here; N
 earlier messages are in a2p2 history" (the tool's `note` says `inbox (recent:

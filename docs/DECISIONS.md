@@ -137,6 +137,7 @@ archive.
 | D121 | One local read for MCP identity and room counts | 2026-12-14 | current | [here](#d121) |
 | D122 | Filter unread MCP mail by sender and first word | 2026-12-15 | current | [here](#d122) |
 | D123 | Retry MCP sends under one local key per invocation | 2026-12-15 | current | [here](#d123) |
+| D124 | Show the scope of open watcher waits per room | 2026-12-15 | current | [here](#d124) |
 
 ## Entries in full
 
@@ -2455,3 +2456,17 @@ pending request or a published message. Return `send_uncertain` with
 `retryable: false` if a file response is lost or a text retry cannot
 resolve the result. A new invocation could duplicate the original.
 Revisit if file staging supports a key that also identifies the request.
+
+<a id="d124"></a>
+## D124. Show the scope of open watcher waits per room (2026-12-15)
+
+A label can have a wait for one room while unread mail builds up in
+another. The same listening flag also appears for a blocking inbox read.
+Agents deciding whether to start a watcher need to know the difference.
+
+Include the widest open marked wait in each room of `identity` and
+`whoami`. Count by label, resolved room and filter presence. Keep
+sender names and keywords out of the activity board. An ordinary
+inbox wait still counts as listening. No additional call or stored
+configuration is needed. Revisit if adapters can confirm which
+session actually receives the signal.

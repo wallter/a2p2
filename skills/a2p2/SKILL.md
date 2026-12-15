@@ -59,7 +59,9 @@ messages and notices.
 
 Use `inbox` with `wait_seconds` up to 30 on v0.7.0. On unreleased main,
 check the wake hint from `whoami`. A true listening flag means a wait
-is open. It may be filtered. Check before adding a second wait for the
+is open. On main, check each room’s wait field for filtered or
+unfiltered watchers. A wait may belong to another session.
+Check before adding a second wait for the
 same mailbox, since it can duplicate or suppress a signal.
 If the harness reports background completion and no watcher
 runs, use `a2p2 wait --as LABEL` after confirming mail. Use the label

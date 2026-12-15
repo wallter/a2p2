@@ -181,7 +181,14 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 	if wait > 0 {
 		// An open wait is what "listening" means (D117); every way out
 		// of this call, a cancelled one included, ends it.
-		defer s.board.Listen(label)()
+		var scope waitScope
+		if o.Mark {
+			scope = waitScope{room, waitUnfiltered}
+			if len(f.from) > 0 || len(f.first) > 0 {
+				scope.kind = waitFiltered
+			}
+		}
+		defer s.board.openWait(label, scope)()
 	}
 	var set []RoomLevel
 	if o.Level != "" {

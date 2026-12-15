@@ -19,9 +19,9 @@ import (
 // reports new mail but never confirms a read.
 func wakeHint(harness, id string, listening bool) string {
 	// A wait can belong to a different session with the same mailbox.
-	// Its filters and ability to wake this session are unknown.
+	// Even an unfiltered wait may not wake this session.
 	if listening && (harness == "claude" || harness == "agy" || harness == "codex") {
-		return "The open wait may be filtered. Avoid duplicate waits. Check inbox between steps."
+		return "An open wait may be filtered or belong to another session. Avoid duplicate waits. Check inbox between steps."
 	}
 	label, _, _ := strings.Cut(id, "@")
 	cmd := "a2p2 wait --as " + label
@@ -105,10 +105,11 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 		roomRef
 		Level  string `json:"level"`
 		Unread int    `json:"unread"`
+		Wait   string `json:"wait,omitempty"`
 	}
 	rooms := make([]room, 0, len(st.Rooms))
 	for _, r := range st.Rooms {
-		rooms = append(rooms, room{ref(r.ID, r.Label, st.Local), r.Level, r.Unread})
+		rooms = append(rooms, room{ref(r.ID, r.Label, st.Local), r.Level, r.Unread, r.Wait})
 	}
 	out := map[string]any{
 		"agent": id, "machine": machineID(st.Node, st.IDShared), "machine_name": line(st.Name, 64), "rooms": rooms, "human": st.Human,

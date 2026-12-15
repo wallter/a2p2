@@ -422,3 +422,42 @@ func TestIdentityOmitsRoomsSetAsideButKeepsTheirLabelsReserved(t *testing.T) {
 		t.Fatalf("unknown agent with all rooms set aside: %v", err)
 	}
 }
+
+// An ordinary inbox wait is listening, but only marked waits describe
+// the scope of a2p2 wait. Overlaps count independently (D124).
+func TestIdentityReportsWidestOpenWaitPerRoom(t *testing.T) {
+	_, _, s, room, agent := sharedRoom(t, "team")
+	label, err := s.label(agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(listening bool, local, team string) {
+		t.Helper()
+		got, err := s.Identity(t.Context(), agent)
+		if err != nil || got.Listening != listening || len(got.Rooms) != 2 || got.Rooms[0].ID != s.local || got.Rooms[0].Wait != local || got.Rooms[1].ID != room || got.Rooms[1].Wait != team {
+			t.Fatalf("want listening=%v local=%q team=%q, got %+v (%v)", listening, local, team, got, err)
+		}
+	}
+	plain := s.board.openWait(label, waitScope{})
+	check(true, "", "")
+	filtered := s.board.openWait(label, waitScope{room, "filtered"})
+	check(true, "", "filtered")
+	all := s.board.openWait(label, waitScope{"", "unfiltered"})
+	same := s.board.openWait(label, waitScope{"", "unfiltered"})
+	check(true, "unfiltered", "unfiltered")
+	all()
+	all()
+	check(true, "unfiltered", "unfiltered")
+	same()
+	check(true, "", "filtered")
+	broad := s.board.openWait(label, waitScope{"", "filtered"})
+	local := s.board.openWait(label, waitScope{s.local, "unfiltered"})
+	check(true, "unfiltered", "filtered")
+	filtered()
+	local()
+	check(true, "filtered", "filtered")
+	broad()
+	check(true, "", "")
+	plain()
+	check(false, "", "")
+}

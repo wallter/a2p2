@@ -323,7 +323,12 @@ Conclusions drawn from this, and kept:
 Use one watcher per mailbox and filter set. Start it after the harness is
 ready. Give it a way to notify an active turn or resume an idle one.
 On unreleased main, `whoami` shows `listening: true` when the daemon sees
-an inbox wait for your label. Check its scope before adding another.
+an inbox wait for your label. Check each room’s `wait` before adding another.
+`filtered` means every open watcher for the room selects senders or first
+words. `unfiltered` means at least one watches the room at your subscription
+level without those filters. An ordinary inbox read can show `listening`
+without a room field. Older daemons omit the room field too. A watcher
+may wake a different session using the same label.
 The flag can disappear during delivery and between waits.
 On macOS and Linux, [watch.sh](../recipes/watch.sh) runs the loop
 with a build that supports `wait --notify-to` (unreleased on main).

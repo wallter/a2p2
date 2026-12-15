@@ -74,7 +74,8 @@ func TestWhoamiReflectsOnlyThisAgentsOpenWait(t *testing.T) {
 		Listening bool   `json:"listening"`
 		Wake      string `json:"wake"`
 		Rooms     []struct {
-			Unread int `json:"unread"`
+			Unread int    `json:"unread"`
+			Wait   string `json:"wait"`
 		} `json:"rooms"`
 	}
 	deadline := time.Now().Add(10 * time.Second)
@@ -90,10 +91,10 @@ func TestWhoamiReflectsOnlyThisAgentsOpenWait(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if !strings.Contains(who.Wake, "filtered") || strings.Contains(who.Wake, "a2p2 wait") || len(who.Rooms) != 1 || who.Rooms[0].Unread != 1 {
+	if !strings.Contains(who.Wake, "filtered") || strings.Contains(who.Wake, "a2p2 wait") || len(who.Rooms) != 1 || who.Rooms[0].Unread != 1 || who.Rooms[0].Wait != "filtered" {
 		t.Fatalf("during wait: %+v", who)
 	}
-	if other := ok(t, b, "whoami", nil); strings.Contains(other, "\"listening\"") || !strings.Contains(other, "a2p2 wait --as other") {
+	if other := ok(t, b, "whoami", nil); strings.Contains(other, `"wait":`) || strings.Contains(other, "\"listening\"") || !strings.Contains(other, "a2p2 wait --as other") {
 		t.Fatalf("other agent: %s", other)
 	}
 	ok(t, b, "send", map[string]any{"text": "ready now", "to": []string{id}})
@@ -105,7 +106,7 @@ func TestWhoamiReflectsOnlyThisAgentsOpenWait(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("matching mail did not release the wait")
 	}
-	if after := ok(t, a, "whoami", nil); strings.Contains(after, "\"listening\"") || !strings.Contains(after, "a2p2 wait --as reader") {
+	if after := ok(t, a, "whoami", nil); strings.Contains(after, `"wait":`) || strings.Contains(after, "\"listening\"") || !strings.Contains(after, "a2p2 wait --as reader") {
 		t.Fatalf("after wait: %s", after)
 	}
 }

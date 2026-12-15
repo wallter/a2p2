@@ -24,6 +24,7 @@ type IdentityRoom struct {
 	Label  string `json:"label"`
 	Level  string `json:"level"`
 	Unread int    `json:"unread"`
+	Wait   string `json:"wait,omitempty"`
 }
 
 // Identity reads one room at a time without issuing receipts. A room
@@ -50,7 +51,7 @@ func (s *Surface) Identity(ctx context.Context, agent string) (AgentIdentity, er
 		}
 	}
 	out := AgentIdentity{Node: s.m.ID, Name: s.name, Human: ids.agent(HumanLabel, s.m.ID),
-		Local: s.local, IDShared: ids.shared[s.m.ID], Listening: s.Listening(label),
+		Local: s.local, IDShared: ids.shared[s.m.ID],
 		Rooms: make([]IdentityRoom, 0, len(rs))}
 	for _, r := range rs {
 		count, level, err := s.m.summarizeInbox(ctx, r.ID, label, nil)
@@ -59,7 +60,28 @@ func (s *Surface) Identity(ctx context.Context, agent string) (AgentIdentity, er
 		}
 		out.Rooms = append(out.Rooms, IdentityRoom{ID: r.ID, Label: r.Label, Level: level, Unread: count})
 	}
+	out.Listening = s.board.waitSnapshot(label, out.Rooms)
 	return out, nil
+}
+
+// waitSnapshot takes listening and room scopes under the same lock.
+// A wider wait covers the room even if a narrower one is also open.
+func (b *AgentBoard) waitSnapshot(label string, rooms []IdentityRoom) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	waits := b.listen[label]
+	if len(waits) == 0 {
+		return false
+	}
+	for i := range rooms {
+		for _, kind := range [...]string{waitUnfiltered, waitFiltered} {
+			if waits[waitScope{"", kind}] > 0 || waits[waitScope{rooms[i].ID, kind}] > 0 {
+				rooms[i].Wait = kind
+				break
+			}
+		}
+	}
+	return true
 }
 
 // summarizeInbox counts the same entries as a full listing. A hook

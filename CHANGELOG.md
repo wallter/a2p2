@@ -18,7 +18,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   [watcher](recipes/watch.sh) after a failed handoff can now retry
   unread mail. The script needs a CLI with `--notify-to`. Existing
   `--notify` integrations keep their stdout behavior. `whoami` now
-  flags an open wait for your label so you can avoid starting a duplicate.
+  flags an open wait for your label. Each room’s `wait` shows whether
+  an open watcher covers the room with or without filters.
 
 - **MCP view budgets.** Use `max_bytes` with `recent`, `skipped`, `thread`
   or `peek`. Continue through history with `before` and threads with

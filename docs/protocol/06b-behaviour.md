@@ -91,11 +91,19 @@ and with `peek` `{"notice","marked_seen":false,"unread","rooms":[{"room","room_l
 `changed_by` names another agent of the author's machine that wrote the
 text shown (every label on a machine signs with its key), and
 `changed_by_person` is `person` for it; `person` is about `from`.
-`whoami` returns `{"agent","machine","machine_id_shared"?,"machine_name","rooms":[{"room","room_label","local"?,"level","unread"}],"human","note","wake"?,"listening"?}`.
+`whoami` returns `{"agent","machine","machine_id_shared"?,"machine_name","rooms":[{"room","room_label","local"?,"level","unread","wait"?}],"human","note","wake"?,"listening"?}`.
 When the daemon reports an open inbox wait for this agent, the result
 includes `listening: true`. The wait can have filters or belong to a
 different session using the same label. An absent flag gives no assurance
 that the mailbox has no watcher.
+
+A room’s optional `wait` describes an open `a2p2 wait` for this label
+(D124). `unfiltered` means at least one covers that room without
+`--from` or `--first`. `filtered` means all such waits use filters.
+Both respect the room’s subscription level. A plain inbox wait adds no
+room field. Older daemons omit it. Neither field confirms delivery to a
+session.
+
 `peers` marks each room's machine that is this one `this_machine: true`;
 a machine name that another machine in the result also uses, or that
 reads as another machine's id (compared as drawn; a machine with no name
