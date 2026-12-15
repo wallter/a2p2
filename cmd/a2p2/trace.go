@@ -163,7 +163,7 @@ func printTrace(w io.Writer, t localapi.TraceResp) {
 	for _, f := range t.Files {
 		fmt.Fprintf(w, "  %s  %s  %s  sha384 %s\n", node.EscapeDisplay(f.Name), sizeText(f.Size), node.EscapeDisplay(f.State), node.EscapeDisplay(f.SHA384))
 		for _, h := range f.Holders {
-			fmt.Fprintf(w, "    %s answered %s at %s\n", short(h.Node), node.EscapeDisplay(h.Answer), clock(h.At))
+			fmt.Fprintf(w, "    %s answered %s at %s\n", holderMachine(h), node.EscapeDisplay(h.Answer), clock(h.At))
 		}
 	}
 }

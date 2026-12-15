@@ -72,23 +72,20 @@ type (
 	// unavailable, gone (with reason) or too_large. The file at path is
 	// data from another machine; a2p2 never opens it.
 	FetchResp struct {
-		State   string   `json:"state"`
-		Message string   `json:"message,omitempty"`
-		Name    string   `json:"name,omitempty"`
-		Path    string   `json:"path,omitempty"`
-		Size    int64    `json:"size"`
-		Have    int64    `json:"have,omitempty"`
-		From    string   `json:"from,omitempty"`
-		Reason  string   `json:"reason,omitempty"`
-		Holders []Holder `json:"holders,omitempty"`
+		FromShared *bool    `json:"from_shared,omitempty"`
+		State      string   `json:"state"`
+		Message    string   `json:"message,omitempty"`
+		Name       string   `json:"name,omitempty"`
+		Path       string   `json:"path,omitempty"`
+		Size       int64    `json:"size"`
+		Have       int64    `json:"have,omitempty"`
+		From       string   `json:"from,omitempty"`
+		Reason     string   `json:"reason,omitempty"`
+		Holders    []Holder `json:"holders,omitempty"`
 	}
 	// Holder is one member's last answer about a file, at the time this
 	// machine observed it.
-	Holder struct {
-		Node   string `json:"node"`
-		At     string `json:"at"`
-		Answer string `json:"answer"`
-	}
+	Holder = node.FetchHolder
 	// RoomFilesReq reads a room's files setting and, with mode (off, carry
 	// or keep), first sets it: a person's decision, in no agent tool.
 	RoomFilesReq struct {

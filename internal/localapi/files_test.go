@@ -5,14 +5,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/wallter/a2p2/internal/core"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -418,5 +419,28 @@ func TestRoomFilesSetsTheSettingAndStatusShowsTheBudgets(t *testing.T) {
 		if r.Label == "team" && (r.Files == nil || r.Files.Mode != store.FilesKeep || r.Files.Held != 3) {
 			t.Fatalf("status room files = %+v", r.Files)
 		}
+	}
+}
+
+// Requirements: L1
+func TestTraceIncludesFormerFileHoldersInIDChecks(t *testing.T) {
+	m := newFilesMachine(t)
+	room, err := m.s.ResolveRoom(t.Context(), "team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := call[SendFilesResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "log", Files: []string{writeFile(t, "build.log", "text")}})
+	msg := m.approve(t, w.Request).Effect
+	former := m.id[:8] + strings.Repeat("0", 56)
+	if err := m.st.NoteFileObs(t.Context(), room, msg, sha("text"), former, store.AnswerNotYet, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	tr := call[TraceResp](t, m.c, "trace", IDReq{ID: msg})
+	if !tr.IDShared || len(tr.Files) != 1 || len(tr.Files[0].Holders) != 1 {
+		t.Fatalf("trace: %+v", tr)
+	}
+	h := tr.Files[0].Holders[0]
+	if h.Node != former || h.IDShared == nil || !*h.IDShared {
+		t.Fatalf("former holder: %+v", h)
 	}
 }

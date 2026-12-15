@@ -3,12 +3,13 @@ package mcpshim
 import (
 	"context"
 	"encoding/json"
-	"github.com/wallter/a2p2/internal/core"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -237,5 +238,39 @@ func TestFileDecisionsCountUntilTheSenderConfirms(t *testing.T) {
 			t.Fatal(done)
 		}
 		check(0, "")
+	}
+}
+
+// Requirements: L1
+func TestFetchDisplaysMachineIDsWithoutStatus(t *testing.T) {
+	key := strings.Repeat("ab", 32)
+	for _, tc := range []struct {
+		name   string
+		shared *bool
+		want   string
+	}{
+		{"unique", new(false), key[:8]}, {"shared", new(true), key}, {"legacy", nil, key},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := fakeDaemon(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/v2/register":
+					_ = json.NewEncoder(w).Encode(map[string]string{"id": "alice@12345678"})
+				case "/v2/fetch":
+					_ = json.NewEncoder(w).Encode(localapi.FetchResp{State: node.FetchHere, From: key, FromShared: tc.shared, Holders: []localapi.Holder{{Node: key, IDShared: tc.shared}}})
+				default:
+					t.Errorf("unexpected call %s", r.URL.Path)
+					http.NotFound(w, r)
+				}
+			}))
+			got := ok(t, connect(t, c, "alice"), "inbox", map[string]any{"fetch": strings.Repeat("a", 96)})
+			var out struct {
+				From    string
+				Holders []struct{ Machine string }
+			}
+			if err := json.Unmarshal([]byte(got), &out); err != nil || out.From != tc.want || len(out.Holders) != 1 || out.Holders[0].Machine != tc.want {
+				t.Fatalf("fetch: %s %v", got, err)
+			}
+		})
 	}
 }

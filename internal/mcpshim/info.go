@@ -136,8 +136,8 @@ func (sh *shim) identity(ctx context.Context, id string) (node.AgentIdentity, er
 	}
 
 	// API v2 daemons before D121 expose the same information in three calls.
-	st, err := sh.status(ctx)
-	if err != nil {
+	var st localapi.Status
+	if err := sh.c.Call(ctx, "status", nil, &st); err != nil {
 		return node.AgentIdentity{}, err
 	}
 	var ls localapi.LevelResp

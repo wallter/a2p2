@@ -227,7 +227,15 @@ writers, status and the person's id (the approval card of a send with
 files writes such an id in full too), and a short id that names two
 members is refused as an addressee. The part after the @ is a member's
 id; anything else, a machine's name included, is refused, listing the
-room's machines by name and id so the id meant can be copied. A machine
+room's machines by name and id so the id meant can be copied.
+
+Fetch checks the source and holders against the known machines in the
+same call. Trace includes former holders from the file history in its
+ID check. The CLI and MCP keep the full file source or holder key when
+the short ID is shared or the daemon cannot confirm that it is unique.
+A failed display lookup leaves a successful file copy available.
+
+A machine
 chooses its own name, and a join preview can name any machine anything,
 so a name only shows (D109). Agent-facing labels are shown so
 that only the local room reads as `local` and no two rooms read alike

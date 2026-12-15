@@ -30,10 +30,7 @@ func EntryOf(e node.Entry) Entry {
 // FetchOf renders a fetch's answer.
 func FetchOf(r node.FetchResult) FetchResp {
 	out := FetchResp{State: r.State, Message: r.Message, Name: r.Name, Path: r.Path, Size: r.Size,
-		Have: r.Have, From: r.From, Reason: r.Reason}
-	for _, h := range r.Holders {
-		out.Holders = append(out.Holders, Holder{Node: h.Node, At: h.At, Answer: h.Answer})
-	}
+		Have: r.Have, From: r.From, FromShared: r.FromShared, Reason: r.Reason, Holders: r.Holders}
 	return out
 }
 
@@ -157,10 +154,7 @@ func TraceOf(t node.TraceView) TraceResp {
 		out.To = append(out.To, rc)
 	}
 	for _, f := range t.Files {
-		tf := TraceFile{SHA384: f.SHA384, Name: f.Name, Size: f.Size, State: f.State, Holders: []Holder{}}
-		for _, h := range f.Holders {
-			tf.Holders = append(tf.Holders, Holder{Node: h.Node, At: h.At, Answer: h.Answer})
-		}
+		tf := TraceFile{SHA384: f.SHA384, Name: f.Name, Size: f.Size, State: f.State, Holders: append([]Holder{}, f.Holders...)}
 		out.Files = append(out.Files, tf)
 	}
 	return out

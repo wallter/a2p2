@@ -105,7 +105,7 @@ func TestFetchPrintsThePathAloneAndSaysItWasNotOpened(t *testing.T) {
 	}
 	out.Reset()
 	printFetch(&out, &notes, localapi.FetchResp{State: node.FetchUnavailable, Reason: "not_carried",
-		Holders: []localapi.Holder{{Node: "0123456789abcdef", At: "2026-11-24T10:00:00Z", Answer: "gave_up"}}})
+		Holders: []localapi.Holder{{Node: "0123456789abcdef", IDShared: new(false), At: "2026-11-24T10:00:00Z", Answer: "gave_up"}}})
 	if !strings.Contains(out.String(), "unavailable: not_carried") || !strings.Contains(out.String(), "01234567 answered gave_up") {
 		t.Fatalf("unavailable: %q", out.String())
 	}
@@ -128,6 +128,20 @@ func TestSizeText(t *testing.T) {
 		256 << 20: "256.0 MiB (268435456 bytes)", 4 << 30: "4.0 GiB (4294967296 bytes)"} {
 		if got := sizeText(n); got != want {
 			t.Errorf("sizeText(%d) = %q, want %q", n, got, want)
+		}
+	}
+}
+
+// Requirements: L1
+func TestFetchAndTraceKeepAmbiguousHolderIDsInFull(t *testing.T) {
+	key := strings.Repeat("ab", 32)
+	holders := []localapi.Holder{{Node: key, IDShared: new(true)}, {Node: key[:8] + strings.Repeat("c", 56)}}
+	var fetch, trace, notes bytes.Buffer
+	printFetch(&fetch, &notes, localapi.FetchResp{State: node.FetchUnavailable, Holders: holders})
+	printTrace(&trace, localapi.TraceResp{Files: []localapi.TraceFile{{Holders: holders}}})
+	for _, out := range []string{fetch.String(), trace.String()} {
+		if !strings.Contains(out, key+" ["+idSharedWords+"]") || !strings.Contains(out, holders[1].Node+" answered") {
+			t.Fatal(out)
 		}
 	}
 }

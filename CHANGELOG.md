@@ -84,6 +84,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- MCP file fetches no longer request full machine status. The CLI and MCP
+  show full file source and holder IDs when short IDs collide or an older
+  daemon cannot confirm uniqueness.
+
 - `peers` now asks the daemon for the 25 most recent local agents and skips
   file and permission checks. Full `status --json` still lists every registration.
 

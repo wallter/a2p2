@@ -674,23 +674,26 @@ const (
 
 // FetchHolder is one member's last answer about a file.
 type FetchHolder struct {
-	Node   string `json:"node"`
-	At     string `json:"at"`
-	Answer string `json:"answer"`
+	// Nil until the surface has checked this key against known machines.
+	IDShared *bool  `json:"id_shared,omitempty"`
+	Node     string `json:"node"`
+	At       string `json:"at"`
+	Answer   string `json:"answer"`
 }
 
 // FetchResult is the answer to an agent's fetch.
 type FetchResult struct {
-	State   string        `json:"state"`
-	Room    string        `json:"room,omitempty"`
-	Message string        `json:"message,omitempty"`
-	Name    string        `json:"name,omitempty"`
-	Path    string        `json:"path,omitempty"`
-	Size    int64         `json:"size"`
-	Have    int64         `json:"have,omitempty"`
-	From    string        `json:"from,omitempty"`
-	Reason  string        `json:"reason,omitempty"`
-	Holders []FetchHolder `json:"holders,omitempty"`
+	FromShared *bool         `json:"from_shared,omitempty"`
+	State      string        `json:"state"`
+	Room       string        `json:"room,omitempty"`
+	Message    string        `json:"message,omitempty"`
+	Name       string        `json:"name,omitempty"`
+	Path       string        `json:"path,omitempty"`
+	Size       int64         `json:"size"`
+	Have       int64         `json:"have,omitempty"`
+	From       string        `json:"from,omitempty"`
+	Reason     string        `json:"reason,omitempty"`
+	Holders    []FetchHolder `json:"holders,omitempty"`
 }
 
 // FetchOpts name the file an agent asks for.

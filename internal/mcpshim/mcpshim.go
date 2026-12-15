@@ -284,11 +284,6 @@ func (sh *shim) call(ctx context.Context, fn func(agent string) error) error {
 	return err
 }
 
-func (sh *shim) status(ctx context.Context) (localapi.Status, error) {
-	var st localapi.Status
-	return st, sh.c.Call(ctx, "status", nil, &st)
-}
-
 // markRead records that messages were shown to this session, locking the
 // session's label against a later whoami(name) (D115).
 func (sh *shim) markRead() {

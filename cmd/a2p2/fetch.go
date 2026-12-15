@@ -45,6 +45,14 @@ func fetch(c *cmd, args []string) error {
 	return err
 }
 
+// An older daemon may not know whether this short ID is unique.
+func holderMachine(h localapi.Holder) string {
+	if h.IDShared == nil {
+		return node.EscapeDisplay(h.Node)
+	}
+	return machineShown(h.Node, *h.IDShared)
+}
+
 // printFetch prints the path of a file that is here, alone on its line on
 // out, or the state and what members answered.
 func printFetch(out, notes io.Writer, r localapi.FetchResp) {
@@ -69,6 +77,6 @@ func printFetch(out, notes io.Writer, r localapi.FetchResp) {
 	}
 	fmt.Fprintln(out, line)
 	for _, h := range r.Holders {
-		fmt.Fprintf(out, "  %s answered %s at %s\n", short(h.Node), node.EscapeDisplay(h.Answer), clock(h.At))
+		fmt.Fprintf(out, "  %s answered %s at %s\n", holderMachine(h), node.EscapeDisplay(h.Answer), clock(h.At))
 	}
 }

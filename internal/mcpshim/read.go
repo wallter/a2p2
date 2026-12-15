@@ -585,20 +585,14 @@ func (sh *shim) fetch(ctx context.Context, room, sha string, wait int) (string, 
 		Holders []holder `json:"holders,omitempty"`
 		Note    string   `json:"note,omitempty"`
 	}
-	var shared map[string]bool
-	if st, err := sh.status(ctx); err == nil {
-		shared = sharedOf(st)
-	}
+	// Older daemons omit collision flags. Keep full keys in that case.
 	o := out{State: r.State, Path: r.Path, Name: line(r.Name, 0), Message: r.Message, Size: r.Size, Have: r.Have,
-		From: machineID(r.From, shared[r.From]), Reason: r.Reason}
-	if r.From == "" {
-		o.From = ""
-	}
+		From: machineID(r.From, r.FromShared == nil || *r.FromShared), Reason: r.Reason}
 	for i, h := range r.Holders {
 		if i >= maxListed {
 			break
 		}
-		o.Holders = append(o.Holders, holder{machineID(h.Node, shared[h.Node]), h.At, h.Answer})
+		o.Holders = append(o.Holders, holder{machineID(h.Node, h.IDShared == nil || *h.IDShared), h.At, h.Answer})
 	}
 	switch r.State {
 	case node.FetchHere:

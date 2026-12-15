@@ -175,6 +175,16 @@ func (s *Surface) Trace(ctx context.Context, id string) (TraceView, error) {
 	for _, c := range cs {
 		keys = append(keys, c.Peer)
 	}
+	// Observations may name former members no longer in any room.
+	t.Files, err = s.traceFiles(ctx, room, id)
+	if err != nil {
+		return TraceView{}, err
+	}
+	for _, f := range t.Files {
+		for _, h := range f.Holders {
+			keys = append(keys, h.Node)
+		}
+	}
 	x, err := s.ids(ctx, keys)
 	if err != nil {
 		return TraceView{}, err
@@ -191,6 +201,8 @@ func (s *Surface) Trace(ctx context.Context, id string) (TraceView, error) {
 	for _, c := range cs {
 		t.Copies = append(t.Copies, CopyView{Node: c.Peer, At: c.At, Member: slices.Contains(st.Members, c.Peer), IDShared: x.shared[c.Peer]})
 	}
-	t.Files, err = s.traceFiles(ctx, room, id)
-	return t, err
+	for _, f := range t.Files {
+		x.markHolders(f.Holders)
+	}
+	return t, nil
 }

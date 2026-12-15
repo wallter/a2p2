@@ -183,7 +183,34 @@ func (s *Surface) Fetch(ctx context.Context, agent, room, sha, msg string, wait 
 	if err := s.resolveIDs(ctx, &msg); err != nil {
 		return FetchResult{}, err
 	}
-	return s.r.files.fetchWaiting(ctx, FetchOpts{Agent: label, Room: room, SHA384: sha, Message: msg, Wait: wait})
+	res, err := s.r.files.fetchWaiting(ctx, FetchOpts{Agent: label, Room: room, SHA384: sha, Message: msg, Wait: wait})
+	if err == nil && (res.From != "" || len(res.Holders) > 0) {
+		s.markFetchIDs(ctx, &res)
+	}
+	return res, err
+}
+
+// A successful copy stays successful if the display lookup fails. Clients
+// keep the full key unless the surface confirms a unique short ID.
+func (s *Surface) markFetchIDs(ctx context.Context, res *FetchResult) {
+	keys := []string{res.From}
+	for _, h := range res.Holders {
+		keys = append(keys, h.Node)
+	}
+	ids, err := s.ids(ctx, keys)
+	if err != nil {
+		return
+	}
+	if res.From != "" {
+		res.FromShared = new(ids.shared[res.From])
+	}
+	ids.markHolders(res.Holders)
+}
+
+func (x idForms) markHolders(holders []FetchHolder) {
+	for i, h := range holders {
+		holders[i].IDShared = new(x.shared[h.Node])
+	}
 }
 
 // fetchPoll is how often a fetch that waits asks again while the file is

@@ -189,3 +189,13 @@ func TestAnAgentIDWithThisMachinesFullKeyIsAccepted(t *testing.T) {
 		t.Fatalf("shared ids %v %v", shared, err)
 	}
 }
+
+// Requirements: L1
+func TestFetchChecksSourceAndHolderAgainstAllKnownMachines(t *testing.T) {
+	other, _, s, _, _ := twinRoom(t)
+	r := FetchResult{From: other.id, Holders: []FetchHolder{{Node: other.id}, {Node: "0123456789abcdef"}}}
+	s.markFetchIDs(t.Context(), &r)
+	if r.FromShared == nil || !*r.FromShared || r.Holders[0].IDShared == nil || !*r.Holders[0].IDShared || r.Holders[1].IDShared == nil || *r.Holders[1].IDShared {
+		t.Fatalf("wrong file machine IDs: %+v", r)
+	}
+}
