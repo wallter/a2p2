@@ -37,7 +37,7 @@ func waitCmd(c *cmd, args []string) error {
 	notify := c.fs.Bool("notify", false, "print only a fixed inbox prompt on new mail, silent on timeout")
 	watch := c.fs.Bool("watch", false, "keep waiting after delivery or timeout (requires --notify-to)")
 	var adapter string
-	c.fs.Func("notify-to", "run the executable at `PATH` with the fixed prompt and record delivery on exit 0", func(path string) error {
+	c.fs.Func("notify-to", "run the adapter at `PATH` with the fixed prompt (0 accepted, 1 retryable, 2 uncertain)", func(path string) error {
 		if dir, _ := filepath.Split(path); dir == "" || adapter != "" {
 			return errors.New("give one explicit executable path, such as ./notify")
 		}
@@ -308,14 +308,16 @@ func deliverWake(parent context.Context, path string, timeout time.Duration) err
 		if parent.Err() != nil {
 			return fmt.Errorf("wake adapter stopped: %w", parent.Err())
 		}
-		// A timeout or signal can land between queueing the wake and
-		// reporting success. Leave the mark uncommitted and stop the
-		// watcher so it cannot queue another copy automatically.
+		// The adapter can lose its own acknowledgement before our
+		// deadline. Exit 2 reports the same uncertainty as a timeout
+		// or signal. Leave the mark uncommitted and stop (D144).
 		timedOut := ctx.Err() == context.DeadlineExceeded
 		if timedOut {
 			err = context.DeadlineExceeded
 		}
-		if timedOut || (cmd.Process != nil && (cmd.ProcessState == nil || !cmd.ProcessState.Exited())) {
+		state := cmd.ProcessState
+		uncertain := cmd.Process != nil && (state == nil || !state.Exited() || state.ExitCode() == 2)
+		if timedOut || uncertain {
 			return &localapi.Error{Code: node.ErrorUnavailable, Cause: err,
 				Msg: "wake adapter stopped (" + err.Error() + "). The prompt may already be queued. Check the session and inbox before restarting"}
 		}

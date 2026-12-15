@@ -261,19 +261,31 @@ echo accepted >> "$0.log"`)}
 
 // Requirements: A1
 func TestWatchStopsWhenAdapterDiesAfterQueuing(t *testing.T) {
+	checkUncertainWake(t, `kill -TERM "$$"`, "--watch")
+}
+
+// Requirements: A1
+func TestWatchStopsWhenAdapterReportsUncertainDelivery(t *testing.T) {
+	t.Run("watch", func(t *testing.T) { checkUncertainWake(t, "exit 2", "--watch") })
+	t.Run("once", func(t *testing.T) { checkUncertainWake(t, "exit 2") })
+}
+
+func checkUncertainWake(t *testing.T, finish string, flags ...string) {
+	t.Helper()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	d.mailBob(t, "alice", "private body")
-	// A second invocation exits normally to keep a broken watcher
-	// from retrying forever. Its second log line would fail this test.
+	// Stop a broken watcher on the second attempt. The log must
+	// contain just the first handoff.
 	path := wakeAdapter(t, `
 if [ -f "$0.log" ]; then
   echo again >> "$0.log"
-  exit 1
+  kill -TERM "$$"
 fi
 echo queued >> "$0.log"
-kill -TERM "$$"`)
-	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--watch", "--notify-to", path, "--wait", "5")
+`+finish)
+	args := []string{"--as", "bob", "--notify-to", path, "--wait", "5"}
+	out, _, err := d.run(t, false, "", "wait", append(args, flags...)...)
 	if exitCode(err) != 2 || out != "" || !strings.Contains(err.Error(), "already") || strings.Contains(err.Error(), "private body") {
 		t.Fatalf("ambiguous adapter result: %q, %v", out, err)
 	}

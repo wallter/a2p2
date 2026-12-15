@@ -80,7 +80,7 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   Wait up to 12 h by default for unreported mail, including edits.
                                   Mail stays unread. Exit 0 on mail or 3 on timeout. Run again to keep waiting.
                                   --notify prints a fixed inbox prompt on mail and nothing on timeout.
-                                  --notify-to PATH gives the prompt to your adapter. Exit 0 accepts the wake.
+                                  --notify-to PATH gives the prompt to your adapter. Adapter exits 0 if accepted, 1 to retry, 2 if uncertain.
                                   Add --watch to repeat after delivery or timeout until interrupted.
   a2p2 inbox --level all|addressed|none [--room R] --as LABEL
                                   Set how closely an agent follows a room, then read at that level

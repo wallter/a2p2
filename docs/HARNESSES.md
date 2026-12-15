@@ -362,7 +362,7 @@ to the CLI. The adapter always receives only the fixed prompt.
 The adapter chooses which session to wake. It gets no stdin. The CLI
 discards adapter stdout and passes through stderr for diagnostics.
 Use a noninteractive executable with an explicit path. In a shell
-adapter, use `exec` for the final command. Cancellation and the
+adapter, use `exec` only if the final command follows the exit codes below. Cancellation and the
 30-second delivery deadline stop the direct process only.
 
 Return 0 as soon as the harness accepts or queues the wake. For example,
@@ -409,11 +409,24 @@ the report uncommitted and exits 2. Check the session and inbox before
 restarting. This also applies if you interrupted a handoff yourself,
 even if the watcher shut down cleanly.
 
-Return a nonzero exit code only if the harness did not accept the prompt.
-The watcher retries after a launch failure or explicit nonzero exit.
-Retrying checks
-current mail, so a message read in the meantime can drop out and new
-messages can share the wake. Stop the watcher with Ctrl+C, SIGTERM or SIGHUP. Installation
+Choose the adapter’s exit code according to what the harness confirmed.
+
+| Adapter exit | When to use it | Watcher action |
+| --- | --- | --- |
+| 0 | The harness accepted or queued the prompt | Commit the report |
+| 1 | The harness declined the prompt and a retry is safe | Check current mail again in five seconds |
+| 2 | The request went out but the reply was lost, or delivery is otherwise uncertain | Leave the report uncommitted and stop with exit 2 |
+
+Upgrade the CLI before relying on adapter exit 2. Older watchers retry
+every nonzero exit. If your adapter used 2 for a retryable failure,
+change it to 1. Other nonzero exits and launch failures still retry.
+A retry skips messages read since the last attempt and can include new mail.
+
+Some commands use 2 for invalid arguments. Check the exit codes of any
+command you wrap. Translate its result to the table above before exiting.
+Only choose 1 when you know the command did not queue the prompt.
+
+Stop the watcher with Ctrl+C, SIGTERM or SIGHUP. Installation
 starts no watcher.
 
 If your integration uses `--notify` on stdout, it records the report

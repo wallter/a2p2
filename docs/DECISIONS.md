@@ -157,6 +157,7 @@ archive.
 | D141 | Keep unrelated inboxes asleep during direct traffic | 2026-12-15 | current | [here](#d141)
 | D142 | Stop automatic retries when adapter acceptance is unknown | 2026-12-15 | current | [here](#d142)
 | D143 | Skip the wake pause when the previous messages are gone | 2026-12-15 | current | [here](#d143) |
+| D144 | Let adapters stop retries when delivery is uncertain | 2026-12-15 | current | [here](#d144) |
 
 ## Entries in full
 
@@ -2756,3 +2757,17 @@ issuing a token. This avoids retaining a speculative mark and skips mail
 that the reader cleared during the window. The CLI still owns timing and
 uses the previous schedule with older daemons. Revisit if adapters can
 tell the watcher directly that a prompt is already queued.
+
+<a id="d144"></a>
+## D144. Let adapters stop retries when delivery is uncertain (2026-12-15)
+
+An adapter can time out waiting for its harness before the CLI’s
+30-second deadline. Returning failure used to queue a second prompt
+after five seconds. Returning success could hide a missed wake.
+
+Reserve adapter exit 2 for uncertainty. The CLI leaves the report
+uncommitted and returns 2, just as it does for a timeout or signal
+(D142). A supervisor can use the same stop rule for all three.
+Adapters that used 2 for a safe retry must switch to 1. Preserve
+retries for other nonzero exits. Revisit if harnesses support a
+durable identifier for checking whether a prompt was accepted.

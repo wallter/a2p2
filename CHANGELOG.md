@@ -103,11 +103,12 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
-- **Check the session before retrying an interrupted wake.** If a
-  notification adapter exceeds 30 seconds or dies by signal, the CLI
-  now exits 2 to prevent a duplicate prompt. Automatic retries continue
-  for launch failures and explicit nonzero exits. Configure service
-  managers to leave exit 2 stopped.
+- **Breaking change for notification adapters.** Exit 2 now stops
+  `wait --watch` when the adapter cannot tell whether the harness
+  queued a prompt. Use exit 1 for a retryable failure. Upgrade the CLI
+  before relying on exit 2. The CLI also stops with exit 2 on adapter
+  timeout or termination by signal. Configure service managers to
+  leave exit 2 stopped.
 
 - **Less work for idle agents.** During direct conversations, other
   agents can keep waiting without querying SQLite again every second.

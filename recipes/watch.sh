@@ -1,6 +1,6 @@
 #!/bin/sh
 # One watcher per mailbox and filter set. The adapter takes one argument
-# and exits 0 once the harness accepts it. See docs/HARNESSES.md.
+# and exits 0 on acceptance, 1 to retry, 2 if uncertain. See docs/HARNESSES.md.
 set -eu
 if [ "$#" -lt 2 ]; then
   echo "usage: watch.sh LABEL ADAPTER [--room ROOM] [--from LABEL] [--first WORD] [--wait SECONDS]" >&2

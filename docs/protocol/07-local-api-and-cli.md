@@ -193,9 +193,10 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
   on mail and nothing on timeout. With `--notify-to PATH` (D120), the CLI
   gives that prompt directly to the named executable as one argument.
   This mode prints nothing on stdout. An explicit path is required.
-  Launch failure or an explicit nonzero exit yields status 1. If the
-  adapter exceeds 30 seconds or dies by signal, acceptance is uncertain
-  and the CLI returns status 2 (D142). Neither failure commits a mark. The adapter never
+  Adapter exit 0 accepts the prompt. Exit 2 signals uncertain delivery
+  (D144). The CLI returns status 2 for that exit, a timeout after
+  30 seconds or termination by signal (D142). Launch failure or any
+  other nonzero adapter exit yields status 1. Failures never commit a mark. The adapter never
   runs on wait timeout. The two notification modes and `--json` are
   mutually exclusive. Both notification modes request `signal_only:true`
   on `inbox_mark` with `wait_mark:true`. A supporting daemon echoes

@@ -235,9 +235,10 @@ The daemon reports overlap when visible matches outnumber fresh ones.
 If the next handoff through commit takes less than two seconds beyond
 the window and reports overlap, double the window up to eight seconds
 (D137). The pause returns to two seconds after a slow wait, replay
-or delivery without overlap. A launch failure or explicit nonzero adapter exit
-retries from the inbox after five seconds. A timeout or signal during
-handoff leaves acceptance unknown (D142). This and an unconfirmed
+or delivery without overlap. A launch failure or nonzero adapter
+exit other than 2 retries from the inbox after five seconds. A timeout
+or signal during handoff (D142) or adapter exit 2 (D144) leaves
+acceptance unknown. This and an unconfirmed
 commit both stop the loop with exit 2. The daemon has no adapter path or persistent scheduling state.
 
 Each committed mark keeps its token and agent label until replacement

@@ -290,8 +290,9 @@ The first message wakes the harness immediately. Once the reader catches
 up, the next message does too. While earlier mail remains unread, the
 watcher groups follow-ups for two to eight seconds. If the adapter accepts a wake
 but the daemon cannot confirm the report, the watcher stops with exit 2.
-It also stops with exit 2 if the adapter times out or dies by signal.
-The harness may already have the prompt.
+Have the adapter exit 1 if the harness declined the prompt and a retry
+is safe. If the harness may already have the prompt, exit 2. The
+watcher stops on adapter exit 2, timeout or signal.
 Omit `--watch` for one delivery.
 For integrations that read stdout,
 `--notify` still prints the prompt and records delivery when it writes.
