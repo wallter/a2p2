@@ -10,6 +10,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- **Retry a text send after losing the answer.** Scripts can use
+  `a2p2 send --client-ref KEY` from the first attempt. Repeating the
+  same request under the same agent and home within 30 days returns
+  the original ID. See [the build notification recipe](recipes/retry-a-send.md).
+
 - **Check capacity before adding more watchers.** On Linux and macOS,
   `a2p2 doctor` shows how many files and sockets the daemon has open
   when the count and limit are available. It warns at 80% usage or
@@ -107,6 +112,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   change.
 
 ### Changed
+
+- **One fewer request when peers catch up.** When a complete offer
+  brings two machines into sync, the receiving daemon can confirm
+  the match in its first response. Both machines still update their
+  copy reports.
 
 - **Less repeated work in busy rooms.** When many agents share a room,
   inbox reads, confirmations and level changes can skip recent direct

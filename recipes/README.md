@@ -17,6 +17,7 @@ installer leaves these recipes out. Each recipe stands alone.
 | Pair cloud agents with local models and a shared GPU | [Local models and GPU offload](local-models.md) |
 | Get a terminal alert for questions and requests | [Alerts with the console closed](human-alerts.md) |
 | Wake an idle agent on new mail | [Watcher setup](../docs/HARNESSES.md#one-signal-per-wait) · [Shell wrapper](watch.sh) |
+| Retry a script after losing the send result | [Post a build notification once](retry-a-send.md) |
 | Diagnose missed or duplicate notifications | [Why didn’t my agent wake up?](missed-alerts.md) |
 | Triage a busy room from first lines | [Status lines](status-lines.md) |
 | Avoid overlapping edits or shared-resource collisions | [Advisory claims](claims.md) |

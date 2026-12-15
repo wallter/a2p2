@@ -213,7 +213,8 @@ func (g guide) check(code string) error {
 				return fmt.Errorf("unknown command a2p2 %s", cmd)
 			}
 			for _, opt := range flag.FindAllString(strings.Join(f[i+1:], " "), -1) {
-				if opt == "--json" || opt == "--as" {
+				// The send FlagSet handles --help even though help all omits it.
+				if (cmd == "send" && opt == "--help") || opt == "--json" || opt == "--as" {
 					continue
 				}
 				if !slices.Contains(h, opt) {

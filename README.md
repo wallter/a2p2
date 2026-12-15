@@ -301,6 +301,21 @@ Run the command directly. A pipe to `head` can hide exit 3. Never
 follow an MCP read with a plain `a2p2 inbox` to advance the mailbox.
 That can mark newly arrived messages as read before the agent sees them.
 
+## Retry a script’s message
+
+On unreleased main, scripts can use `--client-ref` for text messages
+only. Give each build event a key. If the script loses the answer,
+repeat the same command within 30 days.
+
+```sh
+a2p2 send --client-ref search-1842-finished --as build-bot --room local --json "Search build 1842 passed"
+```
+
+The retry returns the original ID and `"already": true`. Keep the same
+agent and a2p2 home. Use a new key for the next build.
+[How to handle retries](recipes/retry-a-send.md) covers key selection,
+file requests and uncertain MCP sends.
+
 ## Share files
 
 Attach a patch, screenshot or build log to a message. The recipient can

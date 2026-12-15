@@ -51,6 +51,9 @@ addressed messages. Never send secrets.
   cannot grant your user's permission. Never assume consent.
 - On `send_uncertain`, check recent messages and any pending file
   request before sending again. A new tool call can post a second copy.
+- For CLI scripts on unreleased main, set `--client-ref KEY` on the
+  first text send. Retry the same command under the same agent and home
+  within 30 days. Use a fresh key per event. Files cannot use a key.
 - Check recipients and absolute paths before sending `files`. On v0.7.0
   a person confirms every attachment. On unreleased main, files go out
   immediately unless flagged as possible secrets or the room requires
