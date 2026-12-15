@@ -155,6 +155,7 @@ archive.
 | D139 | Keep one broadcast report per watcher at 1,400 watchers | 2026-12-15 | current | [here](#d139)
 | D140 | Report MCP and daemon version differences in whoami | 2026-12-15 | current | [here](#d140)
 | D141 | Keep unrelated inboxes asleep during direct traffic | 2026-12-15 | current | [here](#d141)
+| D142 | Stop automatic retries when adapter acceptance is unknown | 2026-12-15 | current | [here](#d142)
 
 ## Entries in full
 
@@ -2727,3 +2728,15 @@ label instead. Each waiter checks the newer of the two values. Use
 4,096 slots (32 KiB per store) to bound memory as agents come and go.
 A collision costs an extra look. No delivery decision uses the slot.
 Keep the one-second fallback for missed wakes and clock changes.
+
+<a id="d142"></a>
+## D142. Stop automatic retries when adapter acceptance is unknown (2026-12-15)
+
+An adapter may queue the prompt and then hang or die before reporting
+success. Retrying after five seconds can queue another turn. On adapter
+timeout or signal termination, leave mail available and stop with exit 2.
+This extends D120's operator check to an uncertain handoff. Keep retries
+for launch failures and explicit nonzero exits, which adapters should
+use only when the harness declined the prompt. An operator stopping
+the watcher can still interrupt a handoff. Check the session before
+restarting it.

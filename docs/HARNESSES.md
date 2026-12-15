@@ -374,7 +374,7 @@ and before the report reaches the daemon can also repeat a wake.
 | --- | --- |
 | 0 | The adapter accepted the wake and the daemon answered the report. Check again after two to eight seconds. |
 | 1 | Retry the wait after five seconds. Stop after five consecutive failures. |
-| 2 | Stop and report the configuration or daemon error. |
+| 2 | Stop for a configuration error, daemon error or uncertain handoff. |
 | 3 | No new mail before the deadline. Wait again silently. |
 
 The watcher sends the first signal immediately. After a successful delivery
@@ -405,7 +405,14 @@ watcher per filter set. Check `a2p2 status` and
 review the inbox before restarting. Avoid an unconditional restart on
 exit 2 in your service manager.
 
-An adapter failure leaves the report uncommitted. Retrying checks
+If the adapter exceeds 30 seconds or dies by signal, the CLI leaves
+the report uncommitted and exits 2. Check the session and inbox before
+restarting. This also applies if you interrupted a handoff yourself,
+even if the watcher shut down cleanly.
+
+Return a nonzero exit code only if the harness did not accept the prompt.
+The watcher retries after a launch failure or explicit nonzero exit.
+Retrying checks
 current mail, so a message read in the meantime can drop out and new
 messages can share the wake. Stop the watcher with Ctrl+C, SIGTERM or SIGHUP. Installation
 starts no watcher.

@@ -248,12 +248,16 @@ wake an idle session. For Antigravity, check completion support first.
 In OpenCode, Hermes and Pi, check the inbox between steps.
 See [harness notes](docs/HARNESSES.md).
 
+Without a room filter, the wait covers every room the label follows.
+New labels default to `all`. For local messages only, run
+`a2p2 wait --as NAME --room local`.
+
 | Exit | Meaning | Next step |
 | --- | --- | --- |
 | 0 | New unread mail since the previous report | Read with the inbox tool, confirm with `seen`, then wait again |
 | 1 | Wait or adapter failed | Check the error and retry |
 | 3 | Timeout | Wait again |
-| 2 | Configuration, daemon or report error | Check the error. If the adapter accepted a wake, review the inbox before restarting. |
+| 2 | Configuration, daemon or delivery issue | Check the error. If a wake may have been queued, check the session and inbox before restarting. |
 
 A wait tracks message IDs and versions for the same agent, room and
 filters. An edit or a late delivery can wake it even if a newer message
@@ -286,6 +290,8 @@ The first message wakes the harness immediately. The watcher checks again
 after two seconds. During a sustained burst, if earlier messages are still
 unread, it groups follow-ups for up to eight seconds. If the adapter accepts a wake
 but the daemon cannot confirm the report, the watcher stops with exit 2.
+It also stops with exit 2 if the adapter times out or dies by signal.
+The harness may already have the prompt.
 Omit `--watch` for one delivery.
 For integrations that read stdout,
 `--notify` still prints the prompt and records delivery when it writes.

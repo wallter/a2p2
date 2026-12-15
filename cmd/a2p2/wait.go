@@ -276,14 +276,25 @@ func (d *wakeDelivery) accept(ctx context.Context, cl *localapi.Client, me strin
 // deliverWake runs only the local adapter selected by the caller. No
 // message data or mark token goes to it. A failed handoff must leave
 // the report uncommitted so a restarted watcher can try again.
-func deliverWake(ctx context.Context, path string, timeout time.Duration) error {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+func deliverWake(parent context.Context, path string, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, harness.WakePrompt)
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
-		if ctx.Err() != nil {
-			err = ctx.Err()
+		if parent.Err() != nil {
+			return fmt.Errorf("wake adapter stopped: %w", parent.Err())
+		}
+		// A timeout or signal can land between queueing the wake and
+		// reporting success. Leave the mark uncommitted and stop the
+		// watcher so it cannot queue another copy automatically.
+		timedOut := ctx.Err() == context.DeadlineExceeded
+		if timedOut {
+			err = context.DeadlineExceeded
+		}
+		if timedOut || (cmd.Process != nil && (cmd.ProcessState == nil || !cmd.ProcessState.Exited())) {
+			return &localapi.Error{Code: node.ErrorUnavailable, Cause: err,
+				Msg: "wake adapter stopped (" + err.Error() + "). The prompt may already be queued. Check the session and inbox before restarting"}
 		}
 		return fmt.Errorf("wake adapter failed: %w", err)
 	}
@@ -322,13 +333,13 @@ func waitLine(text string) string {
 
 // commitMark retries the same token once on an outage. Only adapter
 // delivery needs the result. Printed reports retain D118's best effort.
-func commitMark(cl *localapi.Client, me, mark string) error {
+func commitMark(cl inboxClient, me, mark string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), markCommitFor)
 	defer cancel()
 	req := localapi.MarkCommitReq{Agent: me, Mark: mark}
 	commit := func(ctx context.Context) error {
 		var resp localapi.MarkCommitResp
-		if err := cl.Call(ctx, "inbox_mark_commit", req, &resp); err != nil {
+		if _, err := cl.CallRaw(ctx, "inbox_mark_commit", req, &resp); err != nil {
 			return err
 		}
 		if resp.Unconfirmed {

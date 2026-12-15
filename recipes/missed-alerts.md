@@ -52,6 +52,6 @@ Call `inbox` in the receiving session. Review the page, then return its
 `seen` value on the next call. Repeat until no page needs confirmation.
 A plain `a2p2 inbox` can mark mail read before the agent sees it.
 
-If the adapter accepted a prompt but the watcher exited 2, check the
-inbox and daemon before restarting. See the [watcher exit codes](../docs/HARNESSES.md#one-signal-per-wait).
+If the watcher exited 2 after starting the adapter, the session may
+already have the prompt. Check the queue, inbox and daemon before restarting. See the [watcher exit codes](../docs/HARNESSES.md#one-signal-per-wait).
 For a public report, [remove identifying details](reporting-a-problem.md).

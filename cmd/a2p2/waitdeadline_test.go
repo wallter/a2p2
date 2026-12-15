@@ -207,3 +207,35 @@ func TestWatchMailGroupsOnlySustainedUnreadBursts(t *testing.T) {
 		}
 	})
 }
+
+// Both calls block until their deadline, including the retry after the
+// backoff. Process startup and adapter execution precede this clock.
+type stalledMarkCommit struct {
+	calls int
+	first time.Duration
+}
+
+func (s *stalledMarkCommit) CallRaw(ctx context.Context, name string, req, _ any) ([]byte, error) {
+	if name != "inbox_mark_commit" || req != (localapi.MarkCommitReq{Agent: "bob", Mark: "token"}) {
+		return nil, &localapi.Error{Msg: "unexpected commit"}
+	}
+	s.calls++
+	start := time.Now()
+	<-ctx.Done()
+	if s.calls == 1 {
+		s.first = time.Since(start)
+	}
+	return nil, ctx.Err()
+}
+
+// Requirements: A1
+func TestMarkCommitAttemptsShareOneDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		client := new(stalledMarkCommit)
+		err := commitMark(client, "bob", "token")
+		if !errors.Is(err, context.DeadlineExceeded) || client.calls != 2 || client.first != time.Second || time.Since(start) != 2*time.Second {
+			t.Fatalf("commit took %s across %d attempts (first %s): %v", time.Since(start), client.calls, client.first, err)
+		}
+	})
+}

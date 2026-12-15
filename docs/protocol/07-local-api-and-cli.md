@@ -193,8 +193,9 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
   on mail and nothing on timeout. With `--notify-to PATH` (D120), the CLI
   gives that prompt directly to the named executable as one argument.
   This mode prints nothing on stdout. An explicit path is required.
-  Adapter failure, including any nonzero exit or exceeding 30 seconds
-  after the wait, yields status 1 without a commit. The adapter never
+  Launch failure or an explicit nonzero exit yields status 1. If the
+  adapter exceeds 30 seconds or dies by signal, acceptance is uncertain
+  and the CLI returns status 2 (D142). Neither failure commits a mark. The adapter never
   runs on wait timeout. The two notification modes and `--json` are
   mutually exclusive. Both notification modes request `signal_only:true`
   on `inbox_mark` with `wait_mark:true`. A supporting daemon echoes
@@ -213,7 +214,7 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
   reconnected to with a short backoff until the deadline; status 2 only for a
   usage error, a refused request, an incomplete marked report (missing
   `mark` on mail or a missing preview without signal mode agreement), a daemon unreachable for the whole
-  remaining time, or a failed commit after adapter acceptance.
+  remaining time, uncertain adapter acceptance, or a failed commit after adapter acceptance.
   `inbox --peek --wait` reconnects the same way, for up to two minutes away.
   After printing or adapter acceptance, the CLI sends the answer's
   `mark` to `inbox_mark_commit`. The first attempt has one second.

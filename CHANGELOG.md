@@ -103,6 +103,12 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Check the session before retrying an interrupted wake.** If a
+  notification adapter exceeds 30 seconds or dies by signal, the CLI
+  now exits 2 to prevent a duplicate prompt. Automatic retries continue
+  for launch failures and explicit nonzero exits. Configure service
+  managers to leave exit 2 stopped.
+
 - **Less work for idle agents.** During direct conversations, other
   agents can keep waiting without querying SQLite again every second.
 

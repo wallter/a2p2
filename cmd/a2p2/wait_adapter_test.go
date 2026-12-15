@@ -77,8 +77,8 @@ func TestWaitRejectsAmbiguousAdaptersBeforeWaiting(t *testing.T) {
 
 func TestWakeAdapterDeadline(t *testing.T) {
 	path := wakeAdapter(t, "exec sleep 20")
-	if err := deliverWake(t.Context(), path, 100*time.Millisecond); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("want deadline error, got %v", err)
+	if err := deliverWake(t.Context(), path, 100*time.Millisecond); !errors.Is(err, context.DeadlineExceeded) || exitCode(err) != 2 {
+		t.Fatalf("want deadline error with exit 2, got %v", err)
 	}
 }
 
@@ -126,11 +126,7 @@ func TestWaitStopsWatcherWhenAcceptedWakeCannotBeRecorded(t *testing.T) {
 			registerBob(t, d)
 			d.mailBob(t, "alice", "private body")
 			path := wakeAdapter(t, `echo queued >> "$0.log"`)
-			start := time.Now()
 			out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--notify-to", path, "--wait", "5")
-			if elapsed := time.Since(start); tc.stall && tc.drops == 2 && elapsed > markCommitFor+time.Second {
-				t.Fatalf("stalled attempts exceeded shared deadline: %v", elapsed)
-			}
 			if exitCode(err) != tc.exit || out != "" || commits.Load() != 2 {
 				t.Fatalf("exit %d want %d, output %q, commits %d: %v", exitCode(err), tc.exit, out, commits.Load(), err)
 			}
@@ -260,5 +256,32 @@ echo accepted >> "$0.log"`)}
 	}
 	if err := w.accept(ctx, d.cl, bob.ID, next); err != nil || w.overlap {
 		t.Fatalf("replay treated as ongoing burst: %v", err)
+	}
+}
+
+// Requirements: A1
+func TestWatchStopsWhenAdapterDiesAfterQueuing(t *testing.T) {
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	d.mailBob(t, "alice", "private body")
+	// A second invocation exits normally to keep a broken watcher
+	// from retrying forever. Its second log line would fail this test.
+	path := wakeAdapter(t, `
+if [ -f "$0.log" ]; then
+  echo again >> "$0.log"
+  exit 1
+fi
+echo queued >> "$0.log"
+kill -TERM "$$"`)
+	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--watch", "--notify-to", path, "--wait", "5")
+	if exitCode(err) != 2 || out != "" || !strings.Contains(err.Error(), "already") || strings.Contains(err.Error(), "private body") {
+		t.Fatalf("ambiguous adapter result: %q, %v", out, err)
+	}
+	if log, err := os.ReadFile(path + ".log"); err != nil || string(log) != "queued\n" {
+		t.Fatalf("adapter log %q: %v", log, err)
+	}
+	out, _, err = d.run(t, false, "", "wait", "--as", "bob", "--wait", "1")
+	if err != nil || !strings.Contains(out, "private body") {
+		t.Fatalf("unconfirmed handoff suppressed mail: %q, %v", out, err)
 	}
 }
