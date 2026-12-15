@@ -41,6 +41,7 @@ func BenchmarkUnreadThread(b *testing.B) {
 		want int
 	}{
 		{"wake", InboxOpts{Mark: true}, 256},
+		{"signal", InboxOpts{Mark: true, SignalOnly: true}, 256},
 		{"filtered", InboxOpts{Mark: true, First: []string{"READY"}}, 0},
 		{"rearmed", InboxOpts{Mark: true}, 0},
 	} {

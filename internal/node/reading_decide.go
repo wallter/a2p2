@@ -134,6 +134,21 @@ func (v *roomView) addHead(heads map[string][]string, r *rec) {
 }
 
 func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry, []Wait, error) {
+	// A fixed prompt never displays late flags, machine labels or a
+	// newest message. Keep the ordinary walk and its version decisions.
+	if w != nil && w.filter.signalOnly {
+		_, ws, err := v.walk(g, agent, func(i inboxItem) error {
+			if i.kind != EntryMessage {
+				return nil
+			}
+			e, err := v.header(i)
+			if err == nil && w.filter.match(e) {
+				w.track(e)
+			}
+			return err
+		})
+		return nil, ws, err
+	}
 	heads := copyHeads(g.heads)
 	firstQuestion := len(w.questions())
 	var entries []Entry

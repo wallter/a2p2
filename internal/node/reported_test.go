@@ -527,6 +527,11 @@ func TestMarkedWaitMatchesFullInboxAcrossRoomsAndEdits(t *testing.T) {
 		if err := e.s.markShortShared(ctx, preview); err != nil {
 			t.Fatal(err)
 		}
+		signal := opts
+		signal.SignalOnly = true
+		if got := e.look(b, signal); got.Unread != len(want) || got.Newest != nil || got.Entries != nil || got.Mark == "" {
+			t.Fatalf("step %d: signal %+v", step, got)
+		}
 		v := e.lookCommit(b, opts)
 		if v.Unread != len(want) || v.More != 0 || v.Entries != nil || !reflect.DeepEqual(v.Newest, &preview[0]) {
 			t.Fatalf("step %d: got %+v, want %+v", step, v.Newest, preview[0])
@@ -537,5 +542,27 @@ func TestMarkedWaitMatchesFullInboxAcrossRoomsAndEdits(t *testing.T) {
 		if again := e.look(b, opts); again.Unread != 0 || again.Newest != nil {
 			t.Fatal(again)
 		}
+	}
+}
+
+func TestSignalWaitWakesOnEditWithoutPreview(t *testing.T) {
+	e := newSurf(t)
+	alice, bob := e.agent("alice"), e.agent("bob")
+	m := e.send(SendInput{Agent: alice, Text: "READY first", To: []string{bob}})
+	opts := InboxOpts{Mark: true, First: []string{"READY"}}
+	if v := e.lookCommit(bob, opts); v.Unread != 1 {
+		t.Fatal(v)
+	}
+	opts.SignalOnly = true
+	a, _ := e.armOpts(bob, opts)
+	a.still(t)
+	e.send(SendInput{Agent: alice, Replaces: m.ID, Text: "READY revised"})
+	select {
+	case r := <-a.ch:
+		if r.err != nil || r.v.Unread != 1 || r.v.Mark == "" || r.v.Newest != nil || r.v.Entries != nil {
+			t.Fatalf("edited signal: %+v %v", r.v, r.err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("edited message did not wake the signal wait")
 	}
 }

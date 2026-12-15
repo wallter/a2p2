@@ -76,7 +76,7 @@ func waitCmd(c *cmd, args []string) error {
 	if *c.as == "" {
 		return usagef("a2p2 wait needs --as LABEL: the mailbox it waits for")
 	}
-	q := localapi.InboxReq{Room: *roomName, From: from, First: first, WaitMark: true}
+	q := localapi.InboxReq{Room: *roomName, From: from, First: first, WaitMark: true, SignalOnly: *notify || adapter != ""}
 	once := func() error { return waitOnce(c, q, waitFor, *notify, adapter) }
 	if *watch {
 		// Keep the wrapper's clean terminal hangup in addition to
@@ -168,7 +168,7 @@ func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, notify bool, a
 			return err
 		}
 	}
-	if res.Unread == 0 || res.Newest == nil {
+	if res.Unread <= 0 {
 		if notify || adapter != "" {
 			return errWaitRanOut
 		}

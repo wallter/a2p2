@@ -37,10 +37,11 @@ const (
 
 // inboxFilter is InboxOpts' After, From and First, ready to apply.
 type inboxFilter struct {
-	after *Entry // only the fields entryBefore compares
-	from  []fromSel
-	first []string
-	mark  bool // a marked wait matches messages even without explicit filters
+	after      *Entry // only the fields entryBefore compares
+	from       []fromSel
+	first      []string
+	signalOnly bool
+	mark       bool // a marked wait matches messages even without explicit filters
 }
 
 // fromSel is one --from name: a label, and with label@machine the machine's full id.
@@ -55,6 +56,9 @@ func (f inboxFilter) active() bool {
 func (o InboxOpts) checkFilters() error {
 	if o.Level != "" && (o.Thread != "" || o.ThreadAfter != "" || o.OtherAfter != "") {
 		return userErr("level sets a level and reads: leave out thread")
+	}
+	if o.SignalOnly && !o.Mark {
+		return userErr("signal_only requires wait_mark")
 	}
 	if o.Mark && (o.After != "" || o.MaxBytes != 0 || o.Ceiling != 0 || o.Limit != 0) {
 		return userErr("wait_mark takes no after, limit, max_bytes or ceiling: it answers a count and the newest message")

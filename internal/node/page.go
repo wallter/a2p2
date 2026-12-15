@@ -88,6 +88,8 @@ type InboxOpts struct {
 	// Newest, and the reported set moves with it. Not with Thread, Level,
 	// After, Limit, MaxBytes or Ceiling.
 	Mark bool
+	// SignalOnly skips the newest preview on a marked wait.
+	SignalOnly bool
 }
 
 // ceiling is the most a read of o holds: Ceiling, or MaxInboxBytes.

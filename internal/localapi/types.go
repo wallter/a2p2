@@ -198,6 +198,8 @@ type (
 		// max_bytes, ceiling or after. Marks nothing seen, keeps no receipt,
 		// and goes to the inbox_mark route.
 		WaitMark bool `json:"wait_mark,omitempty"`
+		// SignalOnly requests a marked wait without a message preview.
+		SignalOnly bool `json:"signal_only,omitempty"`
 	}
 	Entry struct {
 		Key       string `json:"key"`
@@ -279,6 +281,7 @@ type (
 		// ThreadEntries: with InboxReq.Thread, the thread view as of this
 		// answer; thread_new is settled by it.
 		ThreadEntries []Entry     `json:"thread_entries,omitempty"`
+		SignalOnly    bool        `json:"signal_only,omitempty"`
 		Newest        *Entry      `json:"newest,omitempty"` // with WaitMark: the newest message reported (text cut to a line)
 		Unread        int         `json:"unread,omitempty"` // with WaitMark: how many messages it reports; no entries
 		Mark          string      `json:"mark,omitempty"`   // with WaitMark: commits the report
@@ -303,12 +306,13 @@ type (
 	Entries struct {
 		Entries []Entry `json:"entries"`
 	}
-	// MarkResp is the answer of inbox_mark (D118): exactly the count and the
-	// newest message reported (its text cut to a line); no entries, no streams.
+	// MarkResp answers inbox_mark. SignalOnly acknowledges the caller's
+	// request to skip the preview, so missing data cannot look like a signal.
 	MarkResp struct {
-		Unread int    `json:"unread"`
-		Newest *Entry `json:"newest"`         // null when nothing is reported
-		Mark   string `json:"mark,omitempty"` // commits the report: inbox_mark_commit
+		Unread     int    `json:"unread"`
+		SignalOnly bool   `json:"signal_only,omitempty"`
+		Newest     *Entry `json:"newest"`         // null on timeout or signal-only waits
+		Mark       string `json:"mark,omitempty"` // commits the report: inbox_mark_commit
 	}
 	// MarkCommitReq commits the report a marked wait printed (D118).
 	MarkCommitReq struct {

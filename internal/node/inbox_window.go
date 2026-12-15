@@ -65,19 +65,9 @@ func (w *inboxWindow) add(es []Entry, e Entry) []Entry {
 		return es
 	}
 	if w.filter.mark {
-		// Re-arming usually sees the same backlog, plus one arrival.
-		// Wait for a match before allocating. The prior set is capped.
-		if w.counted == nil && w.prior != nil {
-			w.counted = make([]waitItem, 0, len(w.prior.order)+1)
+		if !w.track(e) {
+			return es
 		}
-		item := waitItem{e.Key, e.Version, e.position()}
-		w.counted = append(w.counted, item)
-		if w.prior != nil {
-			if _, known := w.prior.keys[reportedID(&item)]; known {
-				return es
-			}
-		}
-		w.hasCandidate = true
 		return keepNewest(es, e)
 	}
 	// Once any room or merged page has limit entries, a later item
@@ -95,6 +85,25 @@ func (w *inboxWindow) add(es []Entry, e Entry) []Entry {
 		return w.trim(es)
 	}
 	return es
+}
+
+// track records a match for the next mark and reports whether it is
+// a candidate for a fresh wake. Both forms of wait share this set.
+func (w *inboxWindow) track(e Entry) bool {
+	// Re-arming usually sees the same backlog, plus one arrival.
+	// Wait for a match before allocating. The prior set is capped.
+	if w.counted == nil && w.prior != nil {
+		w.counted = make([]waitItem, 0, len(w.prior.order)+1)
+	}
+	item := waitItem{e.Key, e.Version, e.position()}
+	w.counted = append(w.counted, item)
+	if w.prior != nil {
+		if _, known := w.prior.keys[reportedID(&item)]; known {
+			return false
+		}
+	}
+	w.hasCandidate = true
+	return true
 }
 
 // keepNewest needs at most one entry, including when merging rooms.

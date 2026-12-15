@@ -172,6 +172,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 	mk := ""
 	if o.Mark {
 		f.mark = true
+		f.signalOnly = o.SignalOnly
 		mk = reportedKey(label, room, f)
 	}
 	watch, err := s.watchThread(ctx, agent, label, o, f)
@@ -270,7 +271,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		var report waitReport
 		if err == nil && mk != "" {
 			report = w.report() // D118
-			if report.count == 0 {
+			if report.count == 0 || o.SignalOnly {
 				v.Entries = nil
 			}
 		}
@@ -294,16 +295,19 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		if err != nil || ends || v.ThreadNew || wait == 0 {
 			s.m.wakes.doneInbox(x)
 			if err == nil && mk != "" {
-				// a2p2 wait (D118): the count, the newest message and the token
-				// that commits them, no entries, no page, no budget. Nothing is
-				// advanced here: the CLI commits after it has printed.
+				// D118: a count, optional preview and commit token. The
+				// CLI commits after printing or adapter acceptance.
 				if report.count > 0 {
-					n := []Entry{waitPreview(v.Entries[0])}
-					v.Entries = nil
-					if err = s.markShortShared(ctx, n); err == nil {
-						v.Newest, v.Unread = &n[0], report.count
-						v.Mark = s.prepare(label, mk, w.counted, report, len(v.Waiting) == 0)
+					if !o.SignalOnly {
+						n := []Entry{waitPreview(v.Entries[0])}
+						v.Entries = nil
+						if err := s.markShortShared(ctx, n); err != nil {
+							return InboxView{}, err
+						}
+						v.Newest = &n[0]
 					}
+					v.Unread = report.count
+					v.Mark = s.prepare(label, mk, w.counted, report, len(v.Waiting) == 0)
 				}
 				return v, err
 			}

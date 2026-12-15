@@ -119,8 +119,8 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	// only route that does, so a daemon that predates them (which has no
 	// inbox_wait) refuses with 404 rather than read unfiltered mail.
 	handle(mux, "inbox", func(ctx context.Context, r InboxReq) (InboxResp, error) {
-		if r.WaitMark {
-			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "wait_mark goes to inbox_mark"}
+		if r.WaitMark || r.SignalOnly {
+			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "wait_mark and signal_only require inbox_mark"}
 		}
 		if r.Filtered() {
 			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "after, from, first and thread go to inbox_wait"}
@@ -128,8 +128,8 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		return inbox(ctx, r)
 	})
 	handle(mux, "inbox_wait", func(ctx context.Context, r InboxReq) (InboxResp, error) {
-		if r.WaitMark {
-			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "wait_mark goes to inbox_mark"}
+		if r.WaitMark || r.SignalOnly {
+			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "wait_mark and signal_only require inbox_mark"}
 		}
 		return inbox(ctx, r)
 	})
@@ -144,9 +144,9 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			return MarkResp{}, err
 		}
 		o := node.InboxOpts{Limit: r.Limit, Wait: wait, MaxBytes: r.MaxBytes, Level: r.Level, Ceiling: r.Ceiling, After: r.After,
-			From: r.From, First: r.First, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: true}
+			From: r.From, First: r.First, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: true, SignalOnly: r.SignalOnly}
 		v, err := s.Inbox(ctx, r.Agent, r.Room, o)
-		out := MarkResp{Unread: v.Unread, Mark: v.Mark}
+		out := MarkResp{Unread: v.Unread, Mark: v.Mark, SignalOnly: r.SignalOnly}
 		if v.Newest != nil {
 			n := entriesOf([]node.Entry{*v.Newest})
 			out.Newest = &n[0]

@@ -865,3 +865,66 @@ func TestWaitAfterNotifyReportsOnlyTheEditedVersion(t *testing.T) {
 		t.Fatalf("wanted just the edit of %s, got %q: %v", id, out, err)
 	}
 }
+
+func TestSignalWaitOmitsContentAndSharesPreviewMark(t *testing.T) {
+	d := newDaemonForCLI(t)
+	ctx := t.Context()
+	bob, err := d.s.Register(ctx, "test", "bob", "/w/bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.mailBob(t, "alice", "READY: private details")
+	d.mailBob(t, "alice", "unrelated")
+	d.mailBob(t, "carol", "READY: another writer")
+	for _, route := range []string{"inbox", "inbox_wait", "inbox_mark"} {
+		bad := localapi.InboxReq{Agent: bob.ID, SignalOnly: true}
+		if err := d.cl.Call(ctx, route, bad, nil); err == nil || localapi.RefusalOf(err).Code != node.ErrorInvalid {
+			t.Fatalf("%s without wait_mark: %v", route, err)
+		}
+	}
+	q := localapi.InboxReq{Agent: bob.ID, WaitMark: true, From: []string{"alice"}, First: []string{"READY"}}
+	preview, full, err := inboxPage(ctx, d.cl, q, 0, time.Now().Add(time.Second))
+	if err != nil || full.Unread != 1 || full.Newest == nil || full.Newest.Text != "READY: private details" {
+		t.Fatalf("preview %q: %v", preview, err)
+	}
+	q.SignalOnly = true
+	raw, signal, err := inboxPage(ctx, d.cl, q, 0, time.Now().Add(time.Second))
+	if err != nil || signal.Unread != 1 || !signal.SignalOnly || signal.Mark == "" || signal.Newest != nil {
+		t.Fatalf("signal %q: %v", raw, err)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil || len(fields) != 4 || string(fields["newest"]) != "null" {
+		t.Fatalf("unexpected signal fields %q: %v", raw, err)
+	}
+	t.Logf("preview %d bytes, signal %d bytes", len(preview), len(raw))
+	if err := commitMark(d.cl, bob.ID, signal.Mark); err != nil {
+		t.Fatal(err)
+	}
+	q.SignalOnly = false
+	if _, again, err := inboxPage(ctx, d.cl, q, 0, time.Now().Add(time.Second)); err != nil || again.Unread != 0 {
+		t.Fatalf("repeated signal: %+v %v", again, err)
+	}
+}
+
+func TestSignalWaitRequiresAgreementAndToken(t *testing.T) {
+	for _, tc := range []struct {
+		request bool
+		body    string
+		ok      bool
+	}{
+		{true, `{"unread":1,"mark":"a","newest":{"text":"older daemon"}}`, true},
+		{true, `{"unread":1,"mark":"a"}`, false},
+		{true, `{"unread":1,"signal_only":true}`, false},
+		{false, `{"unread":1,"mark":"a","signal_only":true}`, false},
+	} {
+		d := newDaemonForCLIWith(t, func(_ http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				io.WriteString(w, tc.body)
+			})
+		})
+		q := localapi.InboxReq{WaitMark: true, SignalOnly: tc.request}
+		if _, _, err := inboxPage(t.Context(), d.cl, q, 0, time.Now().Add(time.Second)); (err == nil) != tc.ok {
+			t.Fatalf("signal_only=%t, reply %s: %v", tc.request, tc.body, err)
+		}
+	}
+}

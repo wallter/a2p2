@@ -355,6 +355,10 @@ gets exactly one argument, the same fixed prompt for all rooms and filters.
 [a2p2] Check inbox. Confirm reviewed pages. Resume quietly.
 ```
 
+On main, both notification modes ask the daemon to leave message
+content out of the wait reply. Older daemons can still send a preview
+to the CLI. The adapter always receives only the fixed prompt.
+
 The adapter chooses which session to wake. It gets no stdin. The CLI
 discards adapter stdout and passes through stderr for diagnostics.
 Use a noninteractive executable with an explicit path. In a shell

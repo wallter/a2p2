@@ -84,7 +84,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   rooms but builds parent previews and file details only for the selected
   page and pending questions and replies.
 
-- **Watcher scans.** `a2p2 wait` now builds parent previews and file
+- **Watcher scans.** With an updated daemon, `--notify` and `--notify-to`
+  skip previews and leave message content out of the local wait reply.
+  Ordinary `a2p2 wait` now builds parent previews and file
   details for at most one candidate per room. Large unread threads
   take less memory to check, including when a filter matches nothing.
   Watchers skip sorting when the mark already covers every match.

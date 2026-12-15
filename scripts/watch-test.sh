@@ -50,7 +50,10 @@ a2p2 inbox --as reader --room local --peek >/dev/null
 recipes/watch.sh reader "$scratch/my adapter" --room local --first ready &
 watcher=$!
 listening() {
-  a2p2 status --agent reader | grep -q 'a2p2 wait filtered'
+  # Read the entire status before matching. An early grep exit can
+  # break the CLI's next write and fail this check under pipefail.
+  a2p2 status --agent reader > "$scratch/status" &&
+    grep -q 'a2p2 wait filtered' "$scratch/status"
 }
 for _ in {1..100}; do
   listening && break
@@ -84,5 +87,6 @@ if kill -0 "$child" 2>/dev/null; then
   echo "watch-test: adapter left behind" >&2
   exit 1
 fi
-a2p2 wait --as reader --room local --first ready --wait 2 | grep -q 'ready to review'
+a2p2 wait --as reader --room local --first ready --wait 2 > "$scratch/report"
+grep -q 'ready to review' "$scratch/report"
 echo 'watch-test: ok'

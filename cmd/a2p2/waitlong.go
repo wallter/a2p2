@@ -237,8 +237,13 @@ func inboxPage(ctx context.Context, cl inboxClient, q localapi.InboxReq, turn ti
 	if q.Filtered() && errors.As(err, &le) && le.Unknown {
 		err = errDaemonOlder // no inbox_wait: it would have ignored the options
 	}
-	if err == nil && q.WaitMark && page.Unread > 0 && (page.Newest == nil || page.Mark == "") {
-		err = errDaemonOlder // without both fields a watcher could repeat the same wake forever
+	if err == nil && q.WaitMark && page.Unread > 0 {
+		// Older daemons ignore signal_only and return a normal preview.
+		// Only a negotiated signal can omit it. Both need a commit token.
+		signal := q.SignalOnly && page.SignalOnly
+		if page.Mark == "" || page.Newest == nil && !signal {
+			err = errDaemonOlder
+		}
 	}
 	return raw, page, err
 }
