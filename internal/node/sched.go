@@ -248,7 +248,7 @@ func (s *Scheduler) start(ctx context.Context, room string, gen int64) {
 			return
 		}
 		tried[peer] = true
-		if _, err := s.x.Pull(ctx, room, peer, PullOpts{Offer: true, OfferLimit: s.offerOf(room, peer)}); err != nil {
+		if _, err := s.x.Pull(ctx, room, peer, PullOpts{headsFirst: true, Offer: true, OfferLimit: s.offerOf(room, peer)}); err != nil {
 			s.failed(room, peer, err)
 			continue
 		}
@@ -294,7 +294,7 @@ func (s *Scheduler) anchor(ctx context.Context, room string, gen int64, slot int
 		again = false
 		offer := first || seq != offered
 		began := s.o.Now()
-		st, err := s.x.Pull(ctx, room, peer, PullOpts{Offer: offer, OfferLimit: s.offerOf(room, peer),
+		st, err := s.x.Pull(ctx, room, peer, PullOpts{headsFirst: true, Offer: offer, OfferLimit: s.offerOf(room, peer),
 			WaitMS: wait.Milliseconds(), Stop: wake})
 		switch {
 		case ctx.Err() != nil:

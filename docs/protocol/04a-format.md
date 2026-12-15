@@ -112,6 +112,12 @@ Equal digests are treated as equal summaries.
 `sum`: SHA-384(`"a2p2 sum v3"` ‖ `0x00` ‖ the sorted `author:digest\n` lines
 of every author in the sender's `Admitted` it holds anything of), 96 hex.
 
+A first opening to a peer whose log is unknown may omit entries and
+ask for an immediate answer. When the returned heads differ, the
+requester continues with the entries the peer lacks even if the reply
+says `same`. A `not_member` reply permits one retry with the accepted
+log, subject to the ordinary byte, entry and request limits.
+
 1. The requester opens a round with its `sum`. Call the exchange *quiet* if
    the request's entries and offer stored nothing and the server has no log
    entry to send. If it is quiet and the server's own `sum` equals the

@@ -57,6 +57,17 @@ Compared with the model, they reach the server later or only in part if
 the difference persists. The differential test counts the reports it
 leaves uncompared for this reason.
 
+**First contact.** Two machines often join through the same admin and
+already have identical signed membership logs. The scheduler asks for
+the peer’s heads before sending entries when it has no observation of
+that log, no offer, fewer than 64 heads and no held or refused entries.
+The opening never waits. Equal heads then cover every accepted entry.
+If the heads differ, the next request sends the missing entries, even
+when the peer answered `same` for the record summaries. A `not_member`
+answer gets one immediate retry with the accepted log under the usual
+request budget. A second refusal mutes the peer as usual. One-shot
+pulls still include the log on first contact.
+
 **How a summary is computed.** A summary needs, for every stream held,
 its contiguous position (the `streams` table) and the positions held
 without text. Those are the records whose reason is not `live`, and the

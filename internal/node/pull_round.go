@@ -34,7 +34,7 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 	// that differs from base.
 	digest, detail, baseDetail := map[string]string{}, map[string]string{}, map[string]string{}
 	learned := map[string][]store.StreamDetail{}
-	send := func(chunk []string, snap string, useSeen bool) (prepared, *PullResponse, error) {
+	send := func(chunk []string, snap string, first bool) (prepared, *PullResponse, error) {
 		// An exchange sends at most pullMaxRequests. Every request is
 		// admitted by the peer's budget first, a slot and then a token;
 		// only then is it prepared, so the membership check is the one at
@@ -50,12 +50,12 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 		if err != nil {
 			return prepared{}, nil, err
 		}
-		p, err := x.prepare(ctx, room, peer, gen, chunk, snap, useSeen, o.Offer, o.OfferLimit, base, sent, peerLog, st.relog)
+		p, err := x.prepare(ctx, room, peer, gen, chunk, snap, first, o, base, sent, peerLog, st.relog)
 		if err != nil {
 			ticket.cancel()
 			return p, nil, err
 		}
-		waiting := o.WaitMS > 0 && st.Requests == 0 && snap == "" && !p.relog &&
+		waiting := o.WaitMS > 0 && st.Requests == 0 && snap == "" && !p.relog && !p.probe &&
 			len(p.req.Offer) == 0 && len(p.req.Log.Entries) == 0
 		if waiting {
 			p.req.WaitMS = min(o.WaitMS, MaxWaitMS)
@@ -88,7 +88,7 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 		}
 		ticket.done()
 		if aerr := x.answered(ctx, room, peer, gen, p.req, err); aerr != nil {
-			return p, nil, errors.Join(err, aerr)
+			return prepared{}, nil, errors.Join(err, aerr)
 		}
 		if err != nil {
 			return p, nil, err
@@ -196,6 +196,11 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 
 	st.Closed = false
 	p, resp, err := send(nil, "", st.Rounds == 1)
+	if p.probe && isNotMember(err) {
+		// The peer may need our admission entry. answered marked the
+		// next request for a full log. Pay the normal budget for it now.
+		p, resp, err = send(nil, "", false)
+	}
 	if err != nil {
 		return false, err
 	}
@@ -206,7 +211,10 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 	if st.relog {
 		return relogged()
 	}
-	if resp.Same {
+	// A same answer compares record summaries. It cannot tell us that
+	// the server has our membership entries. Send missing entries now.
+	needLog := p.probe && !sameSet(p.req.Log.Heads, resp.Log.Heads)
+	if resp.Same && !needLog {
 		same(p)
 		return progress, nil
 	}
@@ -217,7 +225,8 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 	// was on the way: the opening goes on until pullQuietPages running
 	// moved nothing.
 	quiet := 0
-	for resp.Log.More || p.logCut || p.offerCut {
+	for needLog || resp.Log.More || p.logCut || p.offerCut {
+		needLog = false
 		var moved bool
 		if p, resp, err = send(nil, "", false); err != nil {
 			return false, err

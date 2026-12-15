@@ -15,6 +15,9 @@ import (
 
 // PullOpts are the requester's choices for one exchange.
 type PullOpts struct {
+	// The scheduler can ask for heads before sending a log to a peer
+	// it has never observed. One-shot callers send entries immediately.
+	headsFirst bool
 	// Offer attaches, to each request, records the peer lacks by its last
 	// observed summary [RM3]; none without one.
 	Offer bool

@@ -22,13 +22,14 @@ type prepared struct {
 	heads    []string        // the peer's log heads it was built against (nil: not known)
 	offered  map[string]bool // authors of the records offered
 	offerCut bool
+	probe    bool // first contact: ask for heads before sending entries
 	logCut   bool
 	relog    bool // only reads the rest of the log of a peer removed here (prepare)
 }
 
-// prepare builds an opening request (with seen if useSeen and still
+// prepare builds an opening request (with seen on the first request if still
 // valid) or a continuing one with detail for chunk and snap; with an offer
-// if offer is set (built against base, the peer's summary as observed when
+// if o.Offer is set (built against base, the peer's summary as observed when
 // the round began, less what sent holds: one offer for the round, sent in
 // pages); and with the log entries not at or before peerLog (the peer's
 // heads; nil: as last observed), evidence the peer could hold unlisted at
@@ -41,8 +42,8 @@ type prepared struct {
 // summary and this machine's log heads and extra: no seen, addresses,
 // peers, entries, detail or offer, so the removed peer learns nothing
 // more of this machine.
-func (x *Exchange) prepare(ctx context.Context, room, peer string, gen int64, chunk []string, snap string, useSeen,
-	offer bool, offerLimit int, base map[string]store.Observation, sent map[string]bool, peerLog *store.PeerLog, relog bool) (prepared, error) {
+func (x *Exchange) prepare(ctx context.Context, room, peer string, gen int64, chunk []string, snap string, first bool,
+	o PullOpts, base map[string]store.Observation, sent map[string]bool, peerLog *store.PeerLog, relog bool) (prepared, error) {
 	r := x.r
 	var p prepared
 	r.mu.Lock()
@@ -81,7 +82,7 @@ func (x *Exchange) prepare(ctx context.Context, room, peer string, gen int64, ch
 		}
 		if snap == "" {
 			q.Sum = own.sum()
-			if s, ok := x.seenOf(key, gen); useSeen && ok && s.own == q.Sum {
+			if s, ok := x.seenOf(key, gen); first && ok && s.own == q.Sum {
 				q.Seen = s.server
 			}
 			q.Addrs = x.addrs
@@ -101,7 +102,7 @@ func (x *Exchange) prepare(ctx context.Context, room, peer string, gen int64, ch
 			base = p.old
 		}
 		rf := x.refusalOf(key, heads)
-		offering := offer && len(base) > 0 && rf == nil
+		offering := o.Offer && len(base) > 0 && rf == nil
 		entryBudget := budget
 		if offering {
 			entryBudget = budget / 2
@@ -117,6 +118,10 @@ func (x *Exchange) prepare(ctx context.Context, room, peer string, gen int64, ch
 			q.Log.Entries, p.logCut, _ = rl.entriesFor(nil, nil, false, budget, acceptedOnly)
 		case rf != nil:
 			// Refused even the whole log: none until something changes.
+		case pl == nil && o.headsFirst && first && !offering && len(extra) == 0 && len(heads) < MaxLogHeads:
+			// Equal heads cover every accepted entry only when our list
+			// is complete. Held and refused entries need their own exchange.
+			p.probe = true
 		case pl == nil:
 			q.Log.Entries, p.logCut, unlisted = rl.entriesFor(nil, nil, false, entryBudget, once)
 		default:
@@ -137,8 +142,8 @@ func (x *Exchange) prepare(ctx context.Context, room, peer string, gen int64, ch
 					}
 				}
 				limit := x.offerLimit
-				if offerLimit > 0 && offerLimit < limit {
-					limit = offerLimit
+				if o.OfferLimit > 0 && o.OfferLimit < limit {
+					limit = o.OfferLimit
 				}
 				items, cut, err := x.buildPage(v, readableBy(v, perm), want, authors, sent, nil, limit, budget)
 				if err != nil {

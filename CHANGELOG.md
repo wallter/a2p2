@@ -108,6 +108,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Smaller first contact in shared rooms.** The scheduler compares
+  membership log heads before resending signed entries. With matching
+  logs in a 30-machine test room, the first JSON request fell from
+  351,021 bytes to 241 bytes. This excludes transport overhead.
+
 - **Less idle work after joining rooms.** The daemon skips repeat checks
   of an unchanged, empty join queue. Idle checks also leave failed
   addresses out of the address book once they age out. A delayed cleanup
