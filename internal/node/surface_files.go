@@ -341,27 +341,25 @@ type TraceFile struct {
 
 // traceFiles lists the files of msg's winning version with what this
 // machine holds and what each member last answered.
-func (s *Surface) traceFiles(ctx context.Context, room, msg string) ([]TraceFile, error) {
+func (v *roomView) traceFiles(msg string) ([]TraceFile, error) {
+	rd, room := v.rd, v.room
+	mf, err := rd.MessageFiles(room, msg, v.self, v.now)
+	if err != nil || mf.Gone || mf.Winner == nil || !mf.Winner.Keep {
+		return nil, err
+	}
 	var out []TraceFile
-	err := s.m.st.View(ctx, func(rd *store.Reader) error {
-		mf, err := rd.MessageFiles(room, msg, s.m.ID, s.m.now())
-		if err != nil || mf.Gone || mf.Winner == nil || !mf.Winner.Keep {
-			return err
+	for _, it := range mf.Winner.Items {
+		tf := TraceFile{SHA384: it.SHA384, Name: it.Name, Size: it.Size, State: itemState(rd, room, msg, it.SHA384)}
+		obs, err := rd.FileObs(room, msg, it.SHA384)
+		if err != nil {
+			return nil, err
 		}
-		for _, it := range mf.Winner.Items {
-			tf := TraceFile{SHA384: it.SHA384, Name: it.Name, Size: it.Size, State: itemState(rd, room, msg, it.SHA384)}
-			obs, err := rd.FileObs(room, msg, it.SHA384)
-			if err != nil {
-				return err
-			}
-			for _, ob := range obs {
-				tf.Holders = append(tf.Holders, FetchHolder{Node: ob.Peer, At: ob.At.UTC().Format(time.RFC3339), Answer: ob.Answer})
-			}
-			out = append(out, tf)
+		for _, ob := range obs {
+			tf.Holders = append(tf.Holders, FetchHolder{Node: ob.Peer, At: ob.At.UTC().Format(time.RFC3339), Answer: ob.Answer})
 		}
-		return nil
-	})
-	return out, err
+		out = append(out, tf)
+	}
+	return out, nil
 }
 
 // ---- the request a person decides ----

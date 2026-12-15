@@ -151,11 +151,19 @@ func (s *Surface) Trace(ctx context.Context, id string) (TraceView, error) {
 		if err != nil {
 			return err
 		}
+		// Only messages and replacements can name a manifest. Use the
+		// headers we already have to skip file resolution for text.
+		hasFiles := x.f.Files != ""
 		for _, h := range hs {
+			hasFiles = hasFiles || h.f.Files != ""
 			if h.f.Kind == core.KindHandled && h.effect == store.EffectOK {
 				t.Handled = append(t.Handled, HandledView{Agent: h.f.Agent, Node: h.author, At: h.f.Created})
 				handlers = append(handlers, h.author)
 			}
+		}
+		if hasFiles {
+			t.Files, err = v.traceFiles(id)
+			return err
 		}
 		return nil
 	})
@@ -176,10 +184,6 @@ func (s *Surface) Trace(ctx context.Context, id string) (TraceView, error) {
 		keys = append(keys, c.Peer)
 	}
 	// Observations may name former members no longer in any room.
-	t.Files, err = s.traceFiles(ctx, room, id)
-	if err != nil {
-		return TraceView{}, err
-	}
 	for _, f := range t.Files {
 		for _, h := range f.Holders {
 			keys = append(keys, h.Node)

@@ -113,6 +113,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Faster message traces.** Trace skips file lookups for text-only
+  messages. It reads the text state and attached files together so an
+  edit cannot change the file list halfway through that read.
+
 - **One fewer request when peers catch up.** When a complete offer
   brings two machines into sync, the receiving daemon can confirm
   the match in its first response. Both machines still update their

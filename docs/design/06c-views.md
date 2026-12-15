@@ -225,6 +225,12 @@ history, withdrawn or expired. For a live original, trace uses the same
 edit selection as the inbox. A missing edit means the reader is waiting
 for a copy. If the winning edit expired, the original cannot stand in
 for it. A later edit cannot extend the original’s retention period.
+Trace reads the text state and attachments from one room snapshot.
+If neither the original nor any replacement names a manifest, the
+headers already read for the trace rule out attachments. Otherwise
+the store resolves the winning file list, even when only an edit
+added files. Copy reports are separate observations.
+
 Trace names each addressee and, for an agent
 of this machine only, whether its label is registered here and whether the
 daemon has its Seen (or handled report): "recipient known here: yes; read".

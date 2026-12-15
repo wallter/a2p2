@@ -110,3 +110,74 @@ func TestTraceKeepsOriginalExpiryWithANewerEdit(t *testing.T) {
 		t.Fatalf("trace of expired original: reason %q, err %v", tr.Reason, err)
 	}
 }
+
+func BenchmarkTraceText(b *testing.B) {
+	for _, tc := range []struct {
+		name  string
+		edits int
+	}{{"original", 0}, {"edited", 8}} {
+		b.Run(tc.name, func(b *testing.B) {
+			e := newSurf(b)
+			agent := e.agent("alice")
+			msg := e.send(SendInput{Agent: agent, Text: "Build started"})
+			for range tc.edits {
+				e.send(SendInput{Agent: agent, Replaces: msg.ID, Text: "Build progress"})
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				tr, err := e.s.Trace(b.Context(), msg.ID)
+				if err != nil || tr.Reason != store.ReasonLive || len(tr.Files) != 0 {
+					b.Fatalf("trace: %+v, %v", tr, err)
+				}
+			}
+		})
+	}
+}
+
+// A4, L1. A text-only original does not rule out a later attachment.
+// Trace must follow the winning version, even when the file is still held.
+func TestTraceFollowsAttachmentsAddedAndRemovedByEdits(t *testing.T) {
+	ctx := t.Context()
+	ns := filesNet(t, "a", "b")
+	a := ns[0]
+	room := fileRoom(t, a, ns[1])
+	a.askFirst(room, false)
+	s, err := OpenSurface(ctx, a.m, a.r, SurfaceOpts{Name: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg := a.send(room, "alice", "report pending")
+	check := func(id, reason, name string) {
+		t.Helper()
+		tr, err := s.Trace(ctx, id)
+		if err != nil || tr.Reason != reason {
+			t.Fatalf("trace reason %q, error %v", tr.Reason, err)
+		}
+		if name == "" {
+			if len(tr.Files) != 0 {
+				t.Fatalf("unexpected files: %+v", tr.Files)
+			}
+		} else if len(tr.Files) != 1 || tr.Files[0].Name != name || tr.Files[0].State != FileStateHere {
+			t.Fatalf("want local %q, got %+v", name, tr.Files)
+		}
+	}
+	check(msg, store.ReasonLive, "")
+	if r := a.ask(room, msg, writeSource(t, "report.txt", "done")); r.State != RequestSent || r.Message != msg {
+		t.Fatalf("attach: %+v", r)
+	}
+	check(msg, store.ReasonLive, "report.txt")
+	if _, err := a.m.Replace(ctx, room, "alice", msg, "report removed"); err != nil {
+		t.Fatal(err)
+	}
+	check(msg, store.ReasonLive, "")
+
+	original := a.ask(room, "", writeSource(t, "draft.txt", "draft"))
+	if original.State != RequestSent {
+		t.Fatalf("original: %+v", original)
+	}
+	check(original.Message, store.ReasonLive, "draft.txt")
+	if _, err := a.m.Withdraw(ctx, room, "alice", original.Message); err != nil {
+		t.Fatal(err)
+	}
+	check(original.Message, store.ReasonWithdrawn, "")
+}
