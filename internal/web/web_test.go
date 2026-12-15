@@ -62,7 +62,7 @@ func testSessions() *Sessions {
 	return ss
 }
 
-func open(t *testing.T, seed byte, peer *env) *env {
+func open(t testing.TB, seed byte, peer *env) *env {
 	t.Helper()
 	st, err := store.Open(filepath.Join(t.TempDir(), "a2p2.db"))
 	if err != nil {
@@ -76,7 +76,7 @@ func open(t *testing.T, seed byte, peer *env) *env {
 // does: no room has been checked with another member since.
 func (e *env) restart(t *testing.T) *env { return openOn(t, e.st, e.seed, e.peer) }
 
-func openOn(t *testing.T, st *store.Store, seed byte, peer *env) *env {
+func openOn(t testing.TB, st *store.Store, seed byte, peer *env) *env {
 	t.Helper()
 	ctx := context.Background()
 	k := derive(append([]byte{seed}, make([]byte, 31)...))
@@ -206,7 +206,7 @@ func (e *env) do(t *testing.T, method, path string, body any, mod func(*http.Req
 	return resp.StatusCode, b
 }
 
-func (e *env) agent(t *testing.T, label string) string {
+func (e *env) agent(t testing.TB, label string) string {
 	t.Helper()
 	a, err := e.s.Register(e.ctx, "test", label, "")
 	if err != nil {
@@ -947,5 +947,29 @@ func TestADownloadNameIsSanitisedAndPercentEncoded(t *testing.T) {
 	}
 	if got := percentName("a b;é\"%.txt"); got != "a%20b%3B%C3%A9%22%25.txt" {
 		t.Errorf("percentName = %q", got)
+	}
+}
+
+// BenchmarkStateBacklog measures a dashboard refresh without HTTP or JSON
+// encoding. Every fifth message goes directly to the person.
+func BenchmarkStateBacklog(b *testing.B) {
+	e := open(b, 1, nil)
+	a := e.agent(b, "alice")
+	sv := &server{s: e.s, ss: e.ss}
+	r := httptest.NewRequest(http.MethodGet, "/api/state", nil)
+	for i := range 200 {
+		in := node.SendInput{Agent: a, Text: "Hello"}
+		if i%5 == 0 {
+			in.To = []string{e.s.HumanID()}
+		}
+		if _, err := e.s.Send(e.ctx, in); err != nil {
+			b.Fatal(err)
+		}
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := sv.state(r); err != nil {
+			b.Fatal(err)
+		}
 	}
 }

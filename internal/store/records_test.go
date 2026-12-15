@@ -919,3 +919,29 @@ func TestMissingBetweenPagesByDateThenIDWithinTheWindow(t *testing.T) {
 	check(a, 2, b, c)
 	check(c, 2)
 }
+
+func TestPlainUnreadExcludesBothKindsOfReceipt(t *testing.T) {
+	s, _ := openTest(t)
+	ctx := context.Background()
+	if err := s.Seen(ctx, "bob", testRoom, func(*Reader) (SeenPlan, error) {
+		return SeenPlan{Reads: []Read{{"one", "one", "one"}, {"x:two", "", "two"}}}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{"one", "three", "two"}
+	if err := s.View(ctx, func(rd *Reader) error {
+		for agent, want := range map[string][]string{"bob": {"three"}, "carol": ids} {
+			got, err := rd.PlainUnread(agent, testRoom, "x:", ids)
+			if err != nil {
+				return err
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, want) {
+				t.Fatalf("%s: got %v want %v", agent, got, want)
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}

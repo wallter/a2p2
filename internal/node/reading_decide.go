@@ -20,12 +20,7 @@ func (v *roomView) decide(g *agentState, agent string, h *rec, heads map[string]
 		if !relevant(h, v.self, agent) || !g.inTime(h, v.self) || g.keptOut(h) {
 			return nil, nil, nil
 		}
-		for _, k := range []string{h.id, expiredMark + h.id} {
-			if seen, err := g.confirmed(k); err != nil || seen {
-				return nil, nil, err
-			}
-		}
-		if done, err := v.handledByAgent(h.id, agent); err != nil || done {
+		if ok, err := v.unconfirmed(g, agent, h); err != nil || !ok {
 			return nil, nil, err
 		}
 		switch h.reason {
@@ -158,7 +153,8 @@ func (v *roomView) walk(g *agentState, agent string, advance bool) ([]Entry, map
 			}
 			for {
 				n := pos[k] + 1
-				h, err := v.at(k, n)
+				cold := v.byPos[k][n] == nil
+				h, err := v.at(k, n, walkBatch)
 				if err != nil {
 					return nil, nil, nil, err
 				}
@@ -174,6 +170,11 @@ func (v *roomView) walk(g *agentState, agent string, advance bool) ([]Entry, map
 				if !linked {
 					wait[k] = Wait{Room: v.room, Author: k.author, Epoch: k.epoch, Have: s.Contig, Known: s.Contig, Reason: WaitLink}
 					break
+				}
+				if cold && !advance {
+					if err := v.primeUnread(g, k, n); err != nil {
+						return nil, nil, nil, err
+					}
 				}
 				e, block, err := v.decide(g, agent, h, heads)
 				if err != nil {

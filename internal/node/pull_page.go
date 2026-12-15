@@ -69,28 +69,6 @@ func (x *Exchange) buildPage(v *roomView, readable func(*rec) (bool, error), wan
 		}
 		return readable(h)
 	}
-	// Every read of a stream here is bounded: atMost(k, n, upto) reads
-	// positions n to upto of k, at most, and only when n is not read yet;
-	// v.at would read the rest of the stream.
-	atMost := func(k streamKey, n, upto int64) (*rec, error) {
-		if n < 1 || n > v.contig[k] {
-			return nil, nil
-		}
-		if h := v.byPos[k][n]; h != nil {
-			return h, nil
-		}
-		if lo, ok := v.loaded[k]; ok && n >= lo {
-			return nil, nil // read already, from lo on: not held
-		}
-		hs, err := v.rd.RecordsFromN(v.room, k.author, k.epoch, n, int(max(upto, n)-n+1))
-		if err != nil {
-			return nil, err
-		}
-		for _, h := range hs {
-			v.keep(h)
-		}
-		return v.byPos[k][n], nil
-	}
 	var out []pageItem
 	for _, k := range streams {
 		for _, s := range want[k.author] {
@@ -98,7 +76,7 @@ func (x *Exchange) buildPage(v *roomView, readable func(*rec) (bool, error), wan
 				continue
 			}
 			for _, n := range s.W {
-				h, err := atMost(k, n, n)
+				h, err := v.at(k, n, 1)
 				if err != nil {
 					return nil, false, err
 				}
@@ -127,7 +105,7 @@ func (x *Exchange) buildPage(v *roomView, readable func(*rec) (bool, error), wan
 	for _, k := range streams {
 		from := reqC(k) + 1
 		for n := from; n <= v.contig[k] && len(per[k]) <= limit; n++ {
-			h, err := atMost(k, n, n+int64(limit))
+			h, err := v.at(k, n, limit+1)
 			if err != nil {
 				return nil, false, err
 			}

@@ -78,7 +78,7 @@ func (g *agentState) keptOut(r *rec) bool {
 // unconfirmed says whether the agent has neither confirmed message r nor
 // reported it handled.
 func (v *roomView) unconfirmed(g *agentState, agent string, r *rec) (bool, error) {
-	for _, k := range []string{r.id, "x:" + r.id} {
+	for _, k := range []string{r.id, expiredMark + r.id} {
 		if seen, err := g.confirmed(k); err != nil || seen {
 			return false, err
 		}
@@ -100,7 +100,7 @@ func (v *roomView) forAgent(g *agentState, agent string, fn func(*rec) error) er
 			continue
 		}
 		for n := g.early[k] + 1; n <= s.Contig; n++ {
-			r, err := v.at(k, n)
+			r, err := v.at(k, n, walkBatch)
 			if err != nil {
 				return err
 			}

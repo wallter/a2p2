@@ -43,7 +43,6 @@ type roomView struct {
 	byID    map[string]*rec
 	absent  map[string]bool
 	byPos   map[streamKey]map[int64]*rec
-	loaded  map[streamKey]int64 // lowest position loaded of each stream
 	byRef   map[string][]*rec
 	expiry  inboxExpiry
 	// members is the room's member cache, nil for a room without a log
@@ -129,7 +128,7 @@ func (m *Machine) newView(rd *store.Reader, room string, now time.Time) *roomVie
 	}
 	return &roomView{rd: rd, room: room, self: m.ID, now: now, front: front, contig: map[streamKey]int64{},
 		first: map[streamKey]*rec{}, byID: map[string]*rec{}, absent: map[string]bool{},
-		byPos: map[streamKey]map[int64]*rec{}, loaded: map[streamKey]int64{}, byRef: map[string][]*rec{}}
+		byPos: map[streamKey]map[int64]*rec{}, byRef: map[string][]*rec{}}
 }
 
 // view runs fn over room in one read-only transaction.
@@ -266,24 +265,26 @@ func (v *roomView) get(id string) (*rec, error) {
 	return nil, nil
 }
 
-// at returns the record at position n of stream k, loading the stream from
-// n on when it is not loaded yet.
-func (v *roomView) at(k streamKey, n int64) (*rec, error) {
+// Read short runs for sequential walks. A missing text or an unmet
+// link may stop the walk long before the end of the stream.
+const walkBatch = 32
+
+// at returns position n, reading at most batch records on a cache miss.
+// The view belongs to a single transaction. Entries already read by ID,
+// by reference or for a peer page are available through byPos too.
+func (v *roomView) at(k streamKey, n int64, batch int) (*rec, error) {
 	if n < 1 || n > v.contig[k] {
 		return nil, nil
 	}
 	if r := v.byPos[k][n]; r != nil {
 		return r, nil
 	}
-	if lo, ok := v.loaded[k]; !ok || n < lo {
-		hs, err := v.rd.RecordsFrom(v.room, k.author, k.epoch, n)
-		if err != nil {
-			return nil, err
-		}
-		for _, h := range hs {
-			v.keep(h)
-		}
-		v.loaded[k] = n
+	hs, err := v.rd.RecordsFromN(v.room, k.author, k.epoch, n, batch)
+	if err != nil {
+		return nil, err
+	}
+	for _, h := range hs {
+		v.keep(h)
 	}
 	return v.byPos[k][n], nil
 }
@@ -359,7 +360,7 @@ func (v *roomView) ownHeads(self string) ([]core.Link, error) {
 		if s.Author != self || s.Contig == 0 {
 			continue
 		}
-		r, err := v.at(streamKey{s.Author, s.Epoch}, s.Contig)
+		r, err := v.at(streamKey{s.Author, s.Epoch}, s.Contig, 1)
 		if err != nil {
 			return nil, err
 		}

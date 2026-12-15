@@ -24,7 +24,7 @@ type agentState struct {
 	// at or below start (store.Cursor.Early; inTime).
 	early   map[streamKey]int64
 	heads   map[string][]string
-	keys    map[string]*store.Read // nil: not confirmed
+	keys    map[string]bool // cached confirmation by key
 	byMsg   map[string][]store.Read
 	pending map[string]store.Read
 	// level is how closely the agent follows the room, and skip the
@@ -58,7 +58,7 @@ func (v *roomView) agent(agent string) (*agentState, error) {
 		return nil, err
 	}
 	g := &agentState{rd: v.rd, agent: agent, room: v.room, cursor: map[streamKey]int64{}, start: map[streamKey]int64{},
-		early: map[streamKey]int64{}, keys: map[string]*store.Read{}, byMsg: map[string][]store.Read{}, pending: map[string]store.Read{}}
+		early: map[streamKey]int64{}, keys: map[string]bool{}, byMsg: map[string][]store.Read{}, pending: map[string]store.Read{}}
 	for _, c := range cs {
 		k := streamKey{c.Author, c.Epoch}
 		g.cursor[k], g.start[k], g.early[k] = c.Pos, c.Start, c.Early
@@ -78,24 +78,48 @@ func (v *roomView) agent(agent string) (*agentState, error) {
 	return g, nil
 }
 
+// primeUnread fills only negative lookups for the batch just loaded.
+// decide still applies the full visibility, expiry and ordering rules,
+// and confirmed checks pending confirmations before consulting keys.
+func (v *roomView) primeUnread(g *agentState, k streamKey, start int64) error {
+	var ids []string
+	for i := range walkBatch {
+		r := v.byPos[k][start+int64(i)]
+		if r == nil {
+			break
+		}
+		if r.f.Kind == core.KindMessage && relevant(r, v.self, g.agent) && g.inTime(r, v.self) && !g.keptOut(r) {
+			ids = append(ids, r.id)
+		}
+	}
+	if len(ids) < 4 {
+		return nil
+	}
+	plain, err := v.rd.PlainUnread(g.agent, v.room, expiredMark, ids)
+	if err != nil {
+		return err
+	}
+	for _, id := range plain {
+		g.keys[id] = false
+		g.keys[expiredMark+id] = false
+		v.byRef[id] = nil
+	}
+	return nil
+}
+
 // confirmed reports whether the agent confirmed key.
 func (g *agentState) confirmed(key string) (bool, error) {
 	if _, ok := g.pending[key]; ok {
 		return true, nil
 	}
-	if r, ok := g.keys[key]; ok {
-		return r != nil, nil
+	if confirmed, ok := g.keys[key]; ok {
+		return confirmed, nil
 	}
-	r, ok, err := g.rd.Read(g.agent, g.room, key)
-	if err != nil {
-		return false, err
+	_, ok, err := g.rd.Read(g.agent, g.room, key)
+	if err == nil {
+		g.keys[key] = ok
 	}
-	if ok {
-		g.keys[key] = &r
-	} else {
-		g.keys[key] = nil
-	}
-	return ok, nil
+	return ok, err
 }
 
 func (g *agentState) readsOf(msg string) ([]store.Read, error) {

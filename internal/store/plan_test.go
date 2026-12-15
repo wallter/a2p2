@@ -195,3 +195,12 @@ func TestPruningAndMissingTextSeekTheExpiryIndex(t *testing.T) {
 		}
 	}
 }
+
+func TestPlainUnreadSeeksEachKeyAndReference(t *testing.T) {
+	s, _ := openTest(t)
+	plan := strings.Join(queryPlan(t, s, plainUnreadSQL(32)), "; ")
+	t.Log(plan)
+	if !strings.Contains(plan, "(agent=? AND room=? AND key=?)") || !strings.Contains(plan, "(room=? AND ref=?)") {
+		t.Fatalf("missing point lookup: %s", plan)
+	}
+}

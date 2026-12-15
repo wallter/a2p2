@@ -163,7 +163,7 @@ func (m *Machine) buildRecord(rd *store.Reader, room, agent string, now time.Tim
 		}
 		epoch, f.Seq, f.Links = epochFn(), 1, links
 	} else {
-		last, err := v.at(streamKey{m.ID, epoch}, contig)
+		last, err := v.at(streamKey{m.ID, epoch}, contig, 1)
 		if err != nil || last == nil {
 			return nil, "", errors.Join(err, errors.New("own stream lost its last record"))
 		}

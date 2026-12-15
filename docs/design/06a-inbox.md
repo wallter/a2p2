@@ -23,6 +23,15 @@ room's last messages through `history`. None of these three marks anything
 seen. A reply goes to its
 parent's author unless the sender names addressees (D10).
 
+**Reading ahead.** The inbox walks each stream in batches of 32 records.
+If text is missing, the walk stops there. It can still read the stream
+head separately. A fully readable backlog is scanned through the end
+for ordering and counts. Within the same snapshot, the reader checks
+groups of four or more candidate messages for receipts and references
+in one query. Only messages with neither kind of receipt and no referring
+record can skip those individual lookups. Pending confirmations still
+take precedence.
+
 **Finding the last brief again (D77).** An agent that restarts under its
 label reads `recent` on the inbox tool, or `a2p2 history --as LABEL`: the
 room's last messages, read or not, each shown with its addressees, marking
