@@ -51,9 +51,10 @@ addressed messages. Never send secrets.
 ## Wait without polling
 
 Use `inbox` with `wait_seconds` up to 30 on v0.7.0. On unreleased main,
-check the wake hint from `whoami`. If a watcher already handles this
-mailbox, let it wake you. A second wait can duplicate or suppress its
-signal. If the harness reports background completion and no watcher
+check the wake hint from `whoami`. A true listening flag means a wait
+is open. It may be filtered. Check before adding a second wait for the
+same mailbox, since it can duplicate or suppress a signal.
+If the harness reports background completion and no watcher
 runs, use `a2p2 wait --as LABEL` after confirming mail. Use the label
 before the @ in your id. On exit 0, read and confirm via MCP. On 3,
 wait again silently. Resolve other errors before retrying.

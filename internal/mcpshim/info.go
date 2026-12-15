@@ -16,7 +16,12 @@ import (
 
 // wakeHint describes the harness's wake path (D99, D118). A wait
 // reports new mail but never confirms a read.
-func wakeHint(harness, id string) string {
+func wakeHint(harness, id string, listening bool) string {
+	// A wait can belong to a different session with the same mailbox.
+	// Its filters and ability to wake this session are unknown.
+	if listening && (harness == "claude" || harness == "agy" || harness == "codex") {
+		return "The open wait may be filtered. Avoid duplicate waits. Check inbox between steps."
+	}
 	label, _, _ := strings.Cut(id, "@")
 	cmd := "a2p2 wait --as " + label
 	switch harness {
@@ -129,7 +134,15 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 	if st.IDShared {
 		out["machine_id_shared"] = true
 	}
-	if how := wakeHint(sh.harness, id); how != "" {
+	listening := false
+	for _, a := range st.Agents {
+		if a.ID == id && a.Listening {
+			listening = true
+			out["listening"] = true
+			break
+		}
+	}
+	if how := wakeHint(sh.harness, id, listening); how != "" {
 		out["wake"] = how
 	}
 	return jsonOut(out)

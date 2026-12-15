@@ -1,9 +1,13 @@
 package mcpshim
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/wallter/a2p2/internal/localapi"
 )
 
 // Requirements: A1
@@ -49,5 +53,59 @@ func TestWhoamiSaysHowToWaitForMailPerHarness(t *testing.T) {
 				t.Errorf("%q: unexpected wake %q", h, how)
 			}
 		}
+	}
+}
+
+// A filtered wait can be open while the agent has unread mail. Its
+// presence says nothing about another label, or the adapter's reach.
+func TestWhoamiReflectsOnlyThisAgentsOpenWait(t *testing.T) {
+	c := startDaemon(t)
+	a := connectAs(t, c, "codex", "reader")
+	b := connectAs(t, c, "claude", "other")
+	id := agentID(t, a)
+	agentID(t, b)
+	ok(t, b, "send", map[string]any{"text": "ordinary mail", "to": []string{id}})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	q := localapi.InboxReq{Agent: id, Room: "local", WaitMark: true, First: []string{"ready"}, WaitMS: 60000}
+	done := make(chan error, 1)
+	go func() { done <- c.Call(ctx, q.InboxRoute(), q, nil) }()
+	var who struct {
+		Listening bool   `json:"listening"`
+		Wake      string `json:"wake"`
+		Rooms     []struct {
+			Unread int `json:"unread"`
+		} `json:"rooms"`
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if err := json.Unmarshal([]byte(ok(t, a, "whoami", nil)), &who); err != nil {
+			t.Fatal(err)
+		}
+		if who.Listening {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("never saw the open wait")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !strings.Contains(who.Wake, "filtered") || strings.Contains(who.Wake, "a2p2 wait") || len(who.Rooms) != 1 || who.Rooms[0].Unread != 1 {
+		t.Fatalf("during wait: %+v", who)
+	}
+	if other := ok(t, b, "whoami", nil); strings.Contains(other, "\"listening\"") || !strings.Contains(other, "a2p2 wait --as other") {
+		t.Fatalf("other agent: %s", other)
+	}
+	ok(t, b, "send", map[string]any{"text": "ready now", "to": []string{id}})
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("matching mail did not release the wait")
+	}
+	if after := ok(t, a, "whoami", nil); strings.Contains(after, "\"listening\"") || !strings.Contains(after, "a2p2 wait --as reader") {
+		t.Fatalf("after wait: %s", after)
 	}
 }

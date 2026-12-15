@@ -220,6 +220,12 @@ error. Under Claude Code, `whoami` gives the
 `a2p2 wait` rule (Codex: only with a watcher service; Antigravity: if its shell reports a background exit) with the registered label in `wake`; under OpenCode, Hermes
 and Pi it says nothing wakes the agent.
 
+When the existing status snapshot shows an open wait for the caller,
+`whoami` includes `listening: true`. For Claude Code, Codex and Antigravity,
+the wake hint then cautions against duplicate waits. A wait can cover
+only some messages. It can also end between the status and unread calls.
+This signal says nothing about whether an adapter can wake this session.
+
 **Waiting and looking again.** An inbox with a wait registers before it
 looks, so a write committed after the look always ends the wait. A
 message or handled report this machine writes wakes only the waiters it
