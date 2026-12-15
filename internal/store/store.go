@@ -93,7 +93,7 @@ type Store struct {
 func (s *Store) Changes() int64 { return s.changes.Load() }
 
 // InboxChanges is the last Changes value that could affect an inbox.
-// Peer observations and repeat registrations leave it alone. Sample it
+// Profile refreshes and duplicate receipts leave it alone. Sample it
 // before the read, as for Changes. It says nothing about clock expiry.
 func (s *Store) InboxChanges() int64 { return s.inboxChanges.Load() }
 

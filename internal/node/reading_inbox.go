@@ -183,8 +183,8 @@ func (m *Machine) Showed(ctx context.Context, room, agent string, es []Entry, in
 			rows = append(rows, store.Shown{Key: store.TextMarkKey(e.ID), Version: e.Version, Msg: e.ID})
 		}
 	}
-	err := m.st.ShowAt(ctx, agent, room, gen, rows)
-	if err == nil && inbox && len(rows) > 0 {
+	changed, err := m.st.ShowAt(ctx, agent, room, gen, rows)
+	if changed {
 		// A receipt lets its message through the agent's level (keptOut):
 		// another session of agent waiting in room looks again now.
 		m.wakes.touchInbox(room, agent)

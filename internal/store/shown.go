@@ -26,10 +26,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 )
 
 // TextMarkKey is the key of the text mark of message msg.
-func TextMarkKey(msg string) string { return "s:" + msg }
+func TextMarkKey(msg string) string { return textMarkPrefix + msg }
+
+const textMarkPrefix = "s:"
 
 // Shown is one row of what a read showed an agent: a receipt (Key is the
 // entry's key) or a text mark (Key is TextMarkKey(Msg)).
@@ -42,7 +45,8 @@ type Shown struct {
 // Show records rows for agent in room, in one transaction: ShowAt with
 // no generation, so only a room no longer held is refused.
 func (s *Store) Show(ctx context.Context, agent, room string, rows []Shown) error {
-	return s.ShowAt(ctx, agent, room, 0, rows)
+	_, err := s.ShowAt(ctx, agent, room, 0, rows)
+	return err
 }
 
 // ShowAt records rows for agent in room, in one transaction. A row for a
@@ -51,26 +55,88 @@ func (s *Store) Show(ctx context.Context, agent, room string, rows []Shown) erro
 // known): if room is no longer held, or was left and joined again since
 // (another generation), nothing is recorded, so no receipt outlives the
 // leave into a rejoin (F70).
-func (s *Store) ShowAt(ctx context.Context, agent, room string, gen int64, rows []Shown) error {
+// It reports whether an inbox receipt changed. A text mark lets an
+// agent handle a message or fetch files but never changes its inbox.
+func (s *Store) ShowAt(ctx context.Context, agent, room string, gen int64, rows []Shown) (bool, error) {
 	if len(rows) == 0 {
-		return nil
+		return false, nil
 	}
-	return s.tx(ctx, func(tx *sql.Tx) error {
+	changed := false
+	err := s.tx(ctx, func(tx *sql.Tx) error {
 		switch err := checkGen(tx, room, gen); {
 		case errors.Is(err, ErrLeft), errors.Is(err, ErrNotFound), errors.Is(err, ErrStaleGeneration):
+			stateOf(tx).inboxUnchanged = true
 			return nil
 		case err != nil:
 			return err
 		}
-		for _, r := range rows {
-			if _, err := tx.Exec(`INSERT INTO shown (agent, room, key, version, msg) VALUES (?,?,?,?,?)
-				ON CONFLICT (agent, room, key) DO UPDATE SET version = excluded.version, msg = excluded.msg`,
-				agent, room, r.Key, r.Version, r.Msg); err != nil {
+		// Separate text marks from receipts so RowsAffected can tell
+		// whether any inbox state changed, even for a mixed page.
+		for len(rows) > 0 {
+			mark := strings.HasPrefix(rows[0].Key, textMarkPrefix)
+			n := 1
+			for n < min(len(rows), readingBatch) && strings.HasPrefix(rows[n].Key, textMarkPrefix) == mark {
+				n++
+			}
+			res, err := writeReadingBatch(tx, putShown, agent, room, rows[:n])
+			if err != nil {
 				return err
 			}
+			if !mark && !changed {
+				count, err := res.RowsAffected()
+				if err != nil {
+					return err
+				}
+				changed = count > 0
+			}
+			rows = rows[n:]
 		}
+		stateOf(tx).inboxUnchanged = !changed
 		return nil
 	})
+	return changed && err == nil, err
+}
+
+// Bind agent and room once, plus three parameters per row. Even a
+// large page stays below SQLite's original 999-variable limit.
+const (
+	readingBatch   = 128
+	readingColumns = " (agent, room, key, version, msg) VALUES (?1,?2,?,?,?)"
+	putShown       = "INSERT INTO shown" + readingColumns
+	putReads       = "INSERT INTO reads" + readingColumns
+	updateReading  = `
+		ON CONFLICT (agent, room, key) DO UPDATE SET version = excluded.version, msg = excluded.msg
+		WHERE version <> excluded.version OR msg <> excluded.msg`
+)
+
+// writeReadingBatch preserves input order for repeated keys in a page.
+func writeReadingBatch[T Shown | Read](tx *sql.Tx, insert, agent, room string, batch []T) (sql.Result, error) {
+	if len(batch) == 1 {
+		r := Read(batch[0])
+		return tx.Exec(insert+updateReading, agent, room, r.Key, r.Version, r.Msg)
+	}
+	args := make([]any, 2, 2+len(batch)*3)
+	args[0], args[1] = agent, room
+	for _, item := range batch {
+		r := Read(item)
+		args = append(args, r.Key, r.Version, r.Msg)
+	}
+	return tx.Exec(insert+strings.Repeat(",(?1,?2,?,?,?)", len(batch)-1)+updateReading, args...)
+}
+
+func deleteReceipts(tx *sql.Tx, agent, room string, batch []Read) error {
+	const prefix = "DELETE FROM shown WHERE agent = ? AND room = ? AND key"
+	if len(batch) == 1 {
+		_, err := tx.Exec(prefix+" = ?", agent, room, batch[0].Key)
+		return err
+	}
+	keys := make([]any, 2, 2+len(batch))
+	keys[0], keys[1] = agent, room
+	for _, r := range batch {
+		keys = append(keys, r.Key)
+	}
+	_, err := tx.Exec(prefix+" IN (?"+strings.Repeat(",?", len(batch)-1)+")", keys...)
+	return err
 }
 
 // RoomGen returns room's generation, or 0 when room is not held (never

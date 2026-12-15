@@ -63,6 +63,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Inbox pages.** Reopening a page with unchanged receipts leaves
+  filtered waits asleep. Large listings and confirmations use fewer
+  database statements and still commit together within each room per call.
+
 - **Session registration.** The agent profile and its first inbox cursors
   now commit together. Refreshing an existing session takes one write
   transaction and leaves idle listeners asleep.

@@ -159,3 +159,24 @@ func TestARoomSetAsideAtRunTimeWakesItsWaitingInboxes(t *testing.T) {
 		t.Fatal("the room was not set aside")
 	}
 }
+
+func TestRepeatedListingsKeepFilteredWaitAsleep(t *testing.T) {
+	e := newSurf(t)
+	a, b := e.agent("alice"), e.agent("bob")
+	m := e.send(SendInput{Agent: a, Text: "progress", To: []string{b}})
+	onlyEntry(t, e.inbox(b), m.ID)
+	waiting, _ := e.armOpts(b, InboxOpts{First: []string{"ready"}})
+	before := e.st.InboxChanges()
+	onlyEntry(t, e.inbox(b), m.ID)
+	if waiting.woken() || e.st.InboxChanges() != before {
+		t.Fatal("repeat receipt invalidated a filtered wait")
+	}
+	if _, err := e.s.Thread(t.Context(), b, m.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if waiting.woken() || e.st.InboxChanges() != before {
+		t.Fatal("thread text mark invalidated a filtered wait")
+	}
+	next := e.send(SendInput{Agent: a, Text: "ready now", To: []string{b}})
+	onlyEntry(t, waiting.result(t), next.ID)
+}

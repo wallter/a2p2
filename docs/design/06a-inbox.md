@@ -254,8 +254,11 @@ level lets it in (an addressee, or anyone at level `all`, or anyone at
 writer, the only inbox it changes. A waiter whose look has not yet told
 it its levels is woken by any message relevant to it. A level set wakes
 only that agent's waiters, which look again at the new level, and so does
-an inbox receipt (a listing's `Showed`), which lets its message through
-the level for every session of that agent. Every other change of the
+a new or changed inbox receipt (a listing's `Showed`), which lets its
+message through the level for every session of that agent. Repeating
+a receipt or recording a thread's text mark leaves idle waits asleep.
+Listings and confirmations write up to 128 rows per statement. The
+whole page for one room still commits or rolls back together. Every other change of the
 room wakes every waiter of the room: a replace or withdraw, a record or
 log entry pulled from a peer, a send with files and its approval,
 decline or failure, a file sweep that changed anything (among them a

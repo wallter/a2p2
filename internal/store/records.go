@@ -14,6 +14,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -194,15 +195,16 @@ func (s *Store) Seen(ctx context.Context, agent, room string, plan func(*Reader)
 		if err != nil {
 			return err
 		}
-		for _, r := range p.Reads {
-			if _, err := tx.Exec(`INSERT INTO reads (agent, room, key, version, msg) VALUES (?,?,?,?,?)
-				ON CONFLICT (agent, room, key) DO UPDATE SET version = excluded.version, msg = excluded.msg`,
-				agent, room, r.Key, r.Version, r.Msg); err != nil {
+		if len(p.Reads) == 0 && len(p.Cursors) == 0 && len(p.Heads) == 0 {
+			stateOf(tx).inboxUnchanged = true
+			return nil
+		}
+		for batch := range slices.Chunk(p.Reads, readingBatch) {
+			if _, err := writeReadingBatch(tx, putReads, agent, room, batch); err != nil {
 				return err
 			}
-			// The confirmation replaces the receipt it needed (shown.go).
-			if _, err := tx.Exec(`DELETE FROM shown WHERE agent = ? AND room = ? AND key = ?`,
-				agent, room, r.Key); err != nil {
+			// The confirmations replace their receipts (shown.go).
+			if err := deleteReceipts(tx, agent, room, batch); err != nil {
 				return err
 			}
 		}
