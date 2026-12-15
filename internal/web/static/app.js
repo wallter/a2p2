@@ -666,12 +666,12 @@ function renderNeeds() {
 // and is never among the questions (node.Surface.Questions).
 const askedBy = (m) => [...sentBy(m), (m.to || []).includes(S.st.human) ? ", asked of you" : ", asked of everyone in the room"];
 function sentBy(m) {
-  const marks = authorMarks(m);
+  const marks = authorMarks(m, false); // The machine is named below.
   marks.push(...removedMark(m));
   return [iso(escapeDisplay(m.from)), marks.length ? " (" + marks.join(", ") + ")" : "", " on ",
     iso(machineName(m.from_node, m.room)), " in ", ...roomNode(m.room)];
 }
-const ASK_NOTE = "A message, not a request: a choice sends that text as your reply, and approves nothing.";
+const ASK_NOTE = "Choosing an answer sends it as your reply and approves nothing.";
 const HIDDEN_CHOICE = "This choice holds characters that do not show, that change how text reads, or blanks that " +
   "would not be sent as shown (written \\u{...}). " +
   "It was not sent. Type your reply instead.";
@@ -934,7 +934,7 @@ $("foryou-clear").addEventListener("click", clearAllForYou);
 // can post as human, so a human on another machine is never drawn as
 // this machine's person.
 const removedMark = (m) => m.author_removed ? ["removed machine"] : [];
-function authorMarks(m) {
+function authorMarks(m, showLocal = true) {
   const from = String(m.from || "");
   const label = from.split("@")[0];
   const person = label.toLowerCase() === "human";
@@ -942,7 +942,7 @@ function authorMarks(m) {
   if (from && person && !m.from_this_machine) out.push("another machine's person, not you");
   else if (from && person && label === "human") out.push("this machine's person");
   else if (from && person) out.push("this machine, not its person");
-  else if (from && m.from_this_machine) out.push("this machine");
+  else if (from && m.from_this_machine && showLocal) out.push("this machine");
   if (m.id_shared) out.push("id written in full: short id shared");
   if (m.edited) out.push("edited");
   // changed_by is an agent of the author's machine (node.ChangedWords)

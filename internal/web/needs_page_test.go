@@ -15,7 +15,7 @@ import (
 )
 
 // "Mark all handled without replying" on the page's "Needs you" list: the
-// button beside "Messages that ask you (not requests)" handles the messages
+// button beside "Questions" handles the messages
 // drawn at the press, by the same path as the single button, and nothing
 // else. The page's script runs in node against the real handler
 // (testdata/page_harness.js, needsScenario).

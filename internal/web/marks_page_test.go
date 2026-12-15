@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -31,7 +32,7 @@ func TestThePageMarksAnotherMachinesPersonThisMachineAndEdits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fn := regexp.MustCompile(`(?ms)^function authorMarks\(m\) \{.*?^\}`).Find(src)
+	fn := regexp.MustCompile(`(?ms)^function authorMarks\([^)]*\) \{.*?^\}`).Find(src)
 	if fn == nil {
 		t.Fatal("app.js has no authorMarks")
 	}
@@ -60,25 +61,31 @@ func TestThePageMarksAnotherMachinesPersonThisMachineAndEdits(t *testing.T) {
 		in = append(in, c.e)
 	}
 	arg, _ := json.Marshal(in)
-	script := string(fn) + "\nprocess.stdout.write(JSON.stringify(JSON.parse(process.argv[1]).map(authorMarks)));"
+	script := string(fn) + "\nprocess.stdout.write(JSON.stringify(JSON.parse(process.argv[1]).flatMap(m => [authorMarks(m), authorMarks(m, false)])));"
 	out, err := exec.Command(nodeBin, "-e", script, string(arg)).Output()
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, out)
 	}
 	var got [][]string
-	if err := json.Unmarshal(out, &got); err != nil || len(got) != len(cases) {
+	if err := json.Unmarshal(out, &got); err != nil || len(got) != 2*len(cases) {
 		t.Fatalf("output %q: %v", out, err)
 	}
 	for i, c := range cases {
-		g, _ := json.Marshal(got[i])
-		w, _ := json.Marshal(c.want)
-		if string(g) != string(w) {
-			t.Errorf("%+v: marks %s, want %s", c.e, g, w)
+		if g := got[2*i]; !slices.Equal(g, c.want) {
+			t.Errorf("%+v: marks %q, want %q", c.e, g, c.want)
+		}
+		// The card names the machine separately. Keep every other mark.
+		wantCard := c.want
+		if len(wantCard) > 0 && wantCard[0] == "this machine" {
+			wantCard = wantCard[1:]
+		}
+		if g := got[2*i+1]; !slices.Equal(g, wantCard) {
+			t.Errorf("%+v: card marks %q, want %q", c.e, g, wantCard)
 		}
 	}
 	// The stream, the question cards (edited included) and the notices
 	// draw the marks.
-	for _, use := range []string{`for (const k of authorMarks(m)) meta.append(el("span", "mark", k));`, `const marks = authorMarks(m);`,
+	for _, use := range []string{`for (const k of authorMarks(m)) meta.append(el("span", "mark", k));`, `const marks = authorMarks(m, false);`,
 		`for (const k of authorMarks(n)) line.append(" ", el("span", "mark", k));`} {
 		if !regexp.MustCompile(regexp.QuoteMeta(use)).Match(src) {
 			t.Errorf("app.js no longer draws the marks with %q", use)

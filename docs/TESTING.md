@@ -176,6 +176,25 @@ harness has not been tried. Without Node, the Go test skips and
 `make check` counts `web-js` as skipped. CI has Node and `make prerelease`
 requires it.
 
+### Console in Chrome
+
+`make browser-test` builds a2p2 and runs [the browser test](../scripts/browser-test.cjs).
+It needs Node, the optional `playwright-core` package and Google Chrome.
+For example, with Playwright Core installed outside the checkout, run
+
+```sh
+NODE_PATH=/path/to/node_modules make browser-test
+```
+
+The test uses a temporary home under /tmp and a fresh browser context
+at each size. It opens the console in dark mode at 1440 × 900 and
+390 × 844, checks rendered Markdown, sends with the button and Enter,
+answers a question that arrived during a draft, and approves a synthetic
+attachment. The receiving agents check the reply parent and file digest.
+After the page closes, a new question must reach a CLI alert wait.
+The test ran on Linux with Node 24, Playwright Core 1.62.1 and Chrome 159.
+It runs separately from `make check`.
+
 ## Fault matrix
 
 Rows marked "model" include tests of the rules in `internal/members` or
@@ -810,6 +829,7 @@ Rows marked "model" include tests of the rules in `internal/members` or
 | A message replaced on its author's machine: the person's message by a local agent, a local agent's message by the person, a remote agent's message by itself; one reader had read it (a replaced notice), one had not | From the stored records to `Unread`, the hook's notice, MCP `peek`, the CLI's entry head, the page's marks and a question alert: the senders named are the writers of the text shown, so a local agent's text in the person's message is never said to be sent under the user's label and the person's text in an agent's message is; first lines and `peek` lines carry the author, `changed_by` (with `changed_by_person`) and `edited`; a `human` editor is marked; a local agent's replacement of the person's own message is not offered to the person as a question | `TestUnreadNamesTheWriterOfAReplacementAndMarksIt`, `TestTheHookNamesTheWriterOfAReplacement`, `TestPeekCarriesTheEditorAndEditedOfAReplacement`, `TestTheCLIMarksWhoChangedAMessageOnThisMachine`, `TestThePageMarksWhoChangedAMessageOnThisMachine`, `TestAQuestionAlertNamesTheEditorWithItsMark`, `TestALocalAgentsReplacementOfThePersonsMessageIsNotAQuestion` |
 | A send with files by this machine's agent to an agent of another machine and to this machine's person, while another known machine shares this machine's short id | From the stored request to the approval card's text: the asking agent and the person are written with the full key, each followed by its mark (`this machine`, `this machine's person`) outside the isolated id; the other machine's agent keeps its short id and no mark; the request's agent and addressee fields carry the same ids | `TestTheSendWithFilesCardWritesSharedIDsInFullAndMarksEachAgent` |
 | A message replaced between the read and a handled report, or a reply that names the version shown; a replacement whose header arrives without its text, then its text; an expired message with a live replacement | Refused as `not_shown` until a read shows the newest text; while the text is missing, refused too; after the repair and a read, both go through. A withdrawn message, an expired one never replaced, or an expired one the agent only listed or read in its thread, is reported as before | `TestAHandledReportOrReplyToAVersionReplacedSinceTheReadIsRefused`, `TestAHandledReportOrReplyAfterTheNewTextIsShownGoesThrough`, `TestAHandledReportOrReplyWaitsForAReplacementWhoseTextIsMissingUntilItIsRepairedAndShown`, `TestAHandledReportOfAnExpiredMessageNeedsItsLiveReplacementShown`, model `TestAHandledReportOfAnExpiredMessageWithALiveReplacementNeedsItShownOnlyAfterAConfirmedRead`, `TestImplementationAgreesWithTheDeliveryModelOnRandomSchedules` |
+| A question arrives while a person types on a phone-sized screen | The draft stays in view through polling. The selected answer reaches the right thread. Enter sends the draft once. A CLI wait returns the next question with the page closed. | [`make browser-test`](#console-in-chrome) |
 | A question falls beyond the unread page | The page still lists and alerts on the question. Only listed entries can be confirmed. | `TestPageKeepsQuestionsBeyondTheUnreadLimit` |
 | A reply without a version (CLI, MCP reply tool, local API) by an addressee shown an older text; a reply and an ack from the page naming the text it drew, after a replacement and the state request every change makes first; an ack after only the page's state request | Refused as `not_shown` until a read shows the new text; then they go through. A reply by an agent never shown the message, or not addressed, goes through. The page's state request keeps no receipt; its seen keeps one only for an entry listed at the version drawn | `TestAReplyWithoutAVersionToTextReplacedSinceTheReadIsRefused`, `TestAReplyWithoutAVersionGoesThroughOnceTheNewTextIsShownOrWhenNothingWasShown`, `TestTheReplyToolToTextReplacedSinceTheReadIsRefusedUntilTheNewTextIsShown`, `TestAReplyAndAnAckThroughTheLocalAPIToTextReplacedSinceTheReadAreRefused`, `TestAReplyAndAnAckThroughTheLocalAPIToTextShownGoThrough`, `TestThePageCannotAnswerOrReportHandledAQuestionReplacedAfterItWasDrawn`, `TestThePagesStateRequestKeepsNoReceiptOfWhatItReturns`, `TestThePageSendsTheVersionItDrewWithEachAnswerAndReport`, `TestQuestionAnswerFlow`, model `TestAReplyToTextReplacedSinceTheReadWaitsForTheNewTextAsAHandledReportDoes`, `TestImplementationAgreesWithTheDeliveryModelOnRandomSchedules` |
 | A peer reports 1,000 made-up epochs of another author, then stops; two peers hand made-up epochs back and forth with higher reports; a whole report leaves the author out | At most 32 streams are kept on each peer's word, also when taken over, and none once it stops or leaves the author out; a real stream, a held one and another peer's are kept; rows from before the bound still load | `TestPeerReportOfManyUnknownEpochsKeepsABoundedNumberOfStreamsAndNoneAfterItStops`, `TestTwoPeersHandingHintsBackAndForthKeepABoundedNumberOfStreams`, `TestAWholeReportThatLeavesAnAuthorOutDropsThePeersHintsForIt`, `TestAHigherReportFromAnotherPeerRaisesAKnownPosition`, `TestPeerReportOfARealStreamIsKeptAndAHeldStreamStaysWhenNoLongerReported`, `TestStreamRowsHintedBeyondTheBoundBeforeItStillLoadAndAreDroppedWhenNoLongerReported` |
@@ -1215,13 +1235,9 @@ containers through kills, pauses and network splits (see
   between two chunks of a body (the lease tests above cover that); it
   compares who received the file, not how often or from whom; and where
   the model and the code share a mistaken rule, both agree.
-- Automated tests of the local page in a browser. `make web-js` runs its
-  script in Node against the real handler and checks the first render
-  and choosing a recipient (see the table above). Real clicks, the
-  script's own polling, layout, themes and keyboard use are not tested. Before this fix the page had been looked at by
-  hand in headless Chrome at 1280 and 390 pixels wide, in light and dark
-  themes and with the keyboard, but 0.2.2 did not load at all, so treat
-  that as not done for the current page until it is repeated.
+- [The Chrome check](#console-in-chrome) uses two desktop browser
+  viewport sizes. Other browsers, touch input, on-screen keyboards,
+  screen readers and light mode remain outside its coverage.
 - The end-to-end runner after the delivery rewrite, interactive sessions,
   hooks inside a real session (including end-of-turn hooks and Codex and
   Antigravity models seeing hook text), and a real installed configuration.

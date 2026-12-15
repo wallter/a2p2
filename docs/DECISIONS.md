@@ -139,6 +139,7 @@ archive.
 | D123 | Retry MCP sends under one local key per invocation | 2026-12-15 | current | [here](#d123) |
 | D124 | Show the scope of open watcher waits per room | 2026-12-15 | current | [here](#d124) |
 | D125 | Inspect a registered mailbox from the CLI | 2026-12-15 | current | [here](#d125) |
+| D126 | Exercise the human console in Chrome | 2026-12-15 | current | [here](#d126) |
 
 ## Entries in full
 
@@ -2483,3 +2484,16 @@ Give `status` a read-only `--agent LABEL` view. Accept an exact local
 label on the existing `identity` route and return the resolved ID.
 A miss must leave the registry alone. Revisit if an operator needs to
 inspect many labels at once.
+
+<a id="d126"></a>
+## D126. Exercise the human console in Chrome (2026-12-15)
+
+The Node page test supplies its own DOM and drives listeners directly.
+It cannot tell us if a person can reach a button, type in the composer
+or answer a question after the next poll.
+
+Add an optional browser test with a fresh local daemon and browser
+profile. Use Playwright Core with an installed Chrome. Keep both out
+of the shipped binary and the default build. Verify actions through
+the CLI so a screen change alone cannot count as delivery. Revisit
+running this in CI once a browser is provisioned there.

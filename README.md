@@ -220,6 +220,10 @@ the full inbox between tasks.
 
 ## Waiting for messages
 
+**For people** · Run `a2p2 alerts --wait 120` to wait up to two minutes
+for a question, request or room alert. [Use a terminal bell](recipes/human-alerts.md)
+to keep message text out of the notification.
+
 **v0.7.0** · Ask agents to check `inbox` between steps. Claude Code,
 Codex and Antigravity can show an unread notice at the next prompt.
 A script can wait with `a2p2 inbox --as NAME --peek --wait 30`.

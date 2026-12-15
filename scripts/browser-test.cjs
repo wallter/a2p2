@@ -1,0 +1,112 @@
+// Optional A3 check. All messages and decisions belong to this temporary
+// daemon. Drive the human console through real browser controls only.
+const assert = require("node:assert/strict");
+const { createHash } = require("node:crypto");
+const { execFile, execFileSync } = require("node:child_process");
+const { mkdtempSync, rmSync, writeFileSync } = require("node:fs");
+const { resolve, join } = require("node:path");
+const { promisify } = require("node:util");
+const { setTimeout: delay } = require("node:timers/promises");
+const { chromium } = require("playwright-core");
+
+const binary = resolve(__dirname, "../bin/a2p2");
+
+async function exercise(browser, width, height) {
+  const page = await browser.newPage({ viewport: { width, height }, colorScheme: "dark" });
+  const home = mkdtempSync("/tmp/a2p2-browser-");
+  const env = { HOME: home, A2P2_HOME: join(home, "state"), PATH: "/usr/bin:/bin" };
+  const cli = (...args) => execFileSync(binary, args, {
+    cwd: home, env, encoding: "utf8", timeout: 15000, stdio: ["ignore", "pipe", "pipe"],
+  }).trim();
+  const json = (...args) => JSON.parse(cli(...args, "--json"));
+  const send = (...args) => json("send", "--as", "reviewer", ...args);
+  const inbox = (label = "reviewer") => json("inbox", "--as", label, "--peek").entries;
+  page.setDefaultTimeout(12000);
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  try {
+    send("The **review** is ready.");
+    const address = cli("ui", "--print", "--person");
+    // Never include the one-time address in a test failure.
+    await page.goto(address).catch(() => { throw new Error("Could not open the test console"); });
+    const stream = page.getByRole("region", { name: "Room history" });
+    await stream.locator("strong").filter({ hasText: "review" }).waitFor();
+    const message = page.getByRole("textbox", { name: "Message", exact: true });
+    await message.fill("Start the second pass.");
+    await page.getByRole("button", { name: "Send to everyone", exact: true }).click();
+    await stream.getByText("Start the second pass.", { exact: true }).waitFor();
+
+    // Ask after the first render so the page must pick it up by polling.
+    const draft = "Keep my draft";
+    await message.fill(draft);
+    const question = send("--to", "human", "--choice", "Run tests", "--choice", "Skip tests", "What next?");
+    const choice = page.getByRole("button", { name: "Run tests", exact: true });
+    await choice.waitFor();
+    assert.equal(await message.inputValue(), draft);
+    const box = await message.boundingBox();
+    assert.ok(box && box.y >= 0 && box.y + box.height <= height, "question pushed composer off screen");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await choice.click();
+    await choice.waitFor({ state: "hidden" });
+    assert.equal(await message.inputValue(), draft);
+    const mail = inbox().filter(m => m.kind === "message");
+    assert.deepEqual(mail.map(m => m.text), ["Start the second pass.", "Run tests"]);
+    assert.equal(mail[1].parent, question.id);
+    assert.ok(mail.every(m => m.from_this_machine && m.from.startsWith("human@")));
+
+    // The filename triggers file review. Its contents are synthetic.
+    inbox("observer"); // Register a separate recipient before the send.
+    const sample = "SAMPLE=blue\n";
+    writeFileSync(join(home, ".env"), sample);
+    const request = send("--file", join(home, ".env"), "Test attachment");
+    assert.equal(request.state, "waiting");
+    await page.getByRole("button", { name: "Approve send with files" }).click();
+    await stream.getByText("Test attachment", { exact: true }).waitFor();
+    assert.ok(inbox().some(m => m.request === request.request && m.state === "sent"));
+    const received = inbox("observer").find(m => m.text === "Test attachment");
+    assert.equal(received?.files?.[0]?.sha384, createHash("sha384").update(sample).digest("hex"));
+
+    await message.press("Enter");
+    await stream.getByText(draft, { exact: true }).waitFor();
+    assert.equal(inbox().filter(m => m.text === draft).length, 1);
+    assert.deepEqual(errors, []);
+    // The CLI must also wake a person who closed the page.
+    await page.close();
+    assert.equal(json("alerts").alerts?.length ?? 0, 0);
+    const waiting = promisify(execFile)(binary, ["alerts", "--wait", "10", "--json"], {
+      cwd: home, env, timeout: 15000,
+    });
+    const [result, next] = await Promise.all([
+      waiting,
+      delay(250).then(() => send("--to", "human", "Which test should run next?")),
+    ]);
+    const alerts = JSON.parse(result.stdout).alerts;
+    assert.ok(alerts.some(a => a.kind === "question" && a.id === next.id));
+    console.log("browser-test: passed at " + width + "x" + height);
+  } finally {
+    try {
+      await page.close();
+    } finally {
+      try {
+        cli("stop");
+      } catch {
+        console.error("browser-test: could not stop the temporary daemon");
+        process.exitCode = 1;
+      }
+      rmSync(home, { recursive: true, force: true });
+    }
+  }
+}
+
+async function main() {
+  const browser = await chromium.launch({ channel: "chrome", chromiumSandbox: true });
+  try {
+    console.log("browser-test: Chrome " + browser.version());
+    await exercise(browser, 1440, 900);
+    await exercise(browser, 390, 844);
+  } finally {
+    await browser.close();
+  }
+}
+
+main().catch(error => { console.error(error.stack); process.exitCode = 1; });

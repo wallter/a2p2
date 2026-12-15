@@ -144,8 +144,7 @@ Each state request reads the person’s inbox once. Questions, replies and
 question alerts use the whole read even when the unread list is full.
 The page checks again before confirming what it drew.
 
-The page's "Needs you" section lists requests, alerts and, under "Messages
-that ask you (not requests)", the messages that ask this machine's person:
+The page's "Needs you" section lists requests, alerts and, under "Questions", the messages that ask this machine's person:
 addressed to them (or room-wide with choices) and either carrying choices
 or not a reply — a message asks when it has choices or no parent
 (node.Asks); a reply with no choices is listed for the person apart, under
@@ -159,9 +158,11 @@ handled report with the version drawn, and the same retry. "Clear all", inside
 the list so that it shows only when the replies do, does that for exactly the replies drawn at the press,
 one after another, and never for a question, a request or a reply that
 arrives afterwards. The "Needs you" count leaves the replies
-out, and the unread badge leaves out both lists. A sentence under the "Messages that ask you" heading says each
+out, and the unread badge leaves out both lists. A note under "Questions" says each
 stays until the person replies or marks it handled, and marking approves
-nothing. With two or more of them, a
+nothing. On narrow screens the question and request panel scrolls
+independently and takes at most 48% of the main view so the room
+composer stays reachable. With two or more questions, a
 button beside the heading, "Mark all handled without replying", does for each
 what its own "Mark handled without replying" does (a confirmed seen, then
 the handled report with the version drawn), one after another. It handles

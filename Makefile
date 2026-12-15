@@ -87,6 +87,10 @@ pipeline-test:    ## the gate's step budgets and the chaos hub run's verdicts, o
 	scripts/gate-test.sh
 	python3 scripts/chaos/test_chaos.py
 
+.PHONY: browser-test
+browser-test: build ## test the console in Chrome with Node and playwright-core
+	node scripts/browser-test.cjs
+
 .PHONY: web-js
 web-js:           ## the web page's script runs in Node against the real handler (skips, and says so, without node)
 	scripts/web-js.sh

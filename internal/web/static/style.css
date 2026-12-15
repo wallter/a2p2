@@ -366,9 +366,13 @@ dialog td, dialog th { text-align: left; border-bottom: 1px solid var(--line); p
 }
 @media (max-width: 48rem) {
   main { display: flex; flex-direction: column; overflow-y: auto; }
-  #aside, #permissions { flex: none; overflow: visible; max-height: none; }
-  #aside > section { width: 100%; }
-  #conversation { flex: 1 0 auto; height: 100%; }
+  /* Incoming questions scroll independently so a draft stays in view.
+     Allow the whole page to scroll on very short screens. */
+  #aside { flex: none; max-height: 48%; }
+  #aside:has(> section:not([hidden])) { border: 0; border-bottom: 1px solid var(--line); }
+  #aside > section { width: 100%; padding: .85rem 1rem; }
+  #permissions { flex: none; overflow: visible; max-height: none; }
+  #conversation { flex: 1 0 min(20rem, 100%); }
   #stream { overscroll-behavior: auto; }
   #details { width: 2.4rem; height: 2.4rem; justify-content: center; margin: 0; padding: 0; border: 0; color: var(--muted); flex: none; }
   #details span { display: none; }
