@@ -141,7 +141,7 @@ func TestEveryToolMakesOnlyAgentCalls(t *testing.T) {
 		}
 		call(t, cs, step.tool, step.args)
 	}
-	allowed := []string{"register", "send", "inbox", "seen", "thread", "history", "view_page", "ack", "status", "level", "unread", "fetch"}
+	allowed := []string{"identity", "register", "send", "inbox", "seen", "thread", "history", "view_page", "ack", "status", "level", "unread", "fetch"}
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
 	if len(rec.calls) < 15 || !slices.Contains(rec.calls, "view_page") {
@@ -154,5 +154,55 @@ func TestEveryToolMakesOnlyAgentCalls(t *testing.T) {
 	}
 	if len(rec.notes) != 0 {
 		t.Errorf("a tool used up a person's notice: %v", rec.notes)
+	}
+}
+
+// After registration, identity costs one call. The first inbox can
+// reuse the immutable machine and local room IDs from that response.
+func TestWhoamiAndInboxSkipMachineStatus(t *testing.T) {
+	_, home := startDaemonHome(t)
+	c, rec := record(t, daemon.SockPath(home))
+	a := connect(t, c, "reader")
+	ok(t, a, "whoami", nil)
+	ok(t, a, "whoami", nil)
+	ok(t, a, "inbox", nil)
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if !slices.Equal(rec.calls, []string{"register", "identity", "identity", "inbox"}) {
+		t.Fatalf("local calls: %v", rec.calls)
+	}
+}
+
+func TestWhoamiFallsBackOnlyForAnUnknownIdentityRoute(t *testing.T) {
+	c, home := startDaemonHome(t)
+	for range 2 {
+		if err := c.Call(t.Context(), "room/create", localapi.RoomReq{Room: "team"}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reader := connectAs(t, c, "codex", "reader")
+	writer := connect(t, c, "writer")
+	id := agentID(t, reader)
+	ok(t, reader, "inbox", map[string]any{"level": "addressed", "peek": true})
+	ok(t, writer, "send", map[string]any{"text": "direct", "to": []string{id}})
+	want := ok(t, reader, "whoami", nil)
+	if strings.Count(want, "team#") != 2 || !strings.Contains(want, `"unread":1`) || !strings.Contains(want, `"level":"addressed"`) {
+		t.Fatal(want)
+	}
+	for _, status := range []int{404, 400, 500} {
+		pc := proxy(t, daemon.SockPath(home), func(path string, body []byte) []byte { return body }, func(path string, code int, body []byte) (int, []byte) {
+			if path == "/v2/identity" {
+				return status, []byte(`{"error":"identity refused","code":"invalid_request"}`)
+			}
+			return code, body
+		})
+		got, isErr := call(t, connectAs(t, pc, "codex", "reader"), "whoami", nil)
+		if status == 404 {
+			if isErr || got != want {
+				t.Fatalf("old daemon: %s, want %s", got, want)
+			}
+		} else if !isErr || !strings.Contains(got, "identity refused") {
+			t.Fatalf("status %d: %s", status, got)
+		}
 	}
 }

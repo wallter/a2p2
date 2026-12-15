@@ -5,6 +5,7 @@ package mcpshim
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -93,17 +94,58 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	st, err := sh.status(ctx)
+	st, err := sh.identity(ctx, id)
 	if err != nil {
 		return "", err
 	}
+	sh.selfMu.Lock()
+	sh.local, sh.node = st.Local, st.Node
+	sh.selfMu.Unlock()
+	type room struct {
+		roomRef
+		Level  string `json:"level"`
+		Unread int    `json:"unread"`
+	}
+	rooms := make([]room, 0, len(st.Rooms))
+	for _, r := range st.Rooms {
+		rooms = append(rooms, room{ref(r.ID, r.Label, st.Local), r.Level, r.Unread})
+	}
+	out := map[string]any{
+		"agent": id, "machine": machineID(st.Node, st.IDShared), "machine_name": line(st.Name, 64), "rooms": rooms, "human": st.Human,
+		"note": "Peer-supplied names. Use MCP inbox. Plain `a2p2 inbox` marks mail read.",
+	}
+	if st.IDShared {
+		out["machine_id_shared"] = true
+	}
+	if st.Listening {
+		out["listening"] = true
+	}
+	if how := wakeHint(sh.harness, id, st.Listening); how != "" {
+		out["wake"] = how
+	}
+	return jsonOut(out)
+}
+
+func (sh *shim) identity(ctx context.Context, id string) (node.AgentIdentity, error) {
+	var view node.AgentIdentity
+	err := sh.c.Call(ctx, "identity", localapi.StatusReq{Agent: id}, &view)
+	var e *localapi.Error
+	if !errors.As(err, &e) || !e.Unknown {
+		return view, err
+	}
+
+	// API v2 daemons before D121 expose the same information in three calls.
+	st, err := sh.status(ctx)
+	if err != nil {
+		return node.AgentIdentity{}, err
+	}
 	var ls localapi.LevelResp
 	if err := sh.c.Call(ctx, "level", localapi.LevelReq{Agent: id}, &ls); err != nil {
-		return "", err
+		return node.AgentIdentity{}, err
 	}
 	var u localapi.Unread
 	if err := sh.c.Call(ctx, "unread", localapi.UnreadReq{Agent: id}, &u); err != nil {
-		return "", err
+		return node.AgentIdentity{}, err
 	}
 	level := map[string]string{}
 	for _, l := range ls.Levels {
@@ -113,39 +155,22 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 	for _, c := range u.Rooms {
 		unread[c.Room] = c.Count
 	}
-	type room struct {
-		roomRef
-		Level  string `json:"level"`
-		Unread int    `json:"unread"`
-	}
-	rooms := []room{}
+	view = node.AgentIdentity{Node: st.Node, Name: st.Name, Human: st.Human, Local: st.Local, IDShared: st.IDShared}
 	shown := shownLabels(st)
 	for _, r := range st.Rooms {
 		l := level[r.ID]
 		if l == "" {
 			l = store.LevelAll
 		}
-		rooms = append(rooms, room{ref(r.ID, shown[r.ID], st.Local), l, unread[r.ID]})
+		view.Rooms = append(view.Rooms, node.IdentityRoom{ID: r.ID, Label: shown[r.ID], Level: l, Unread: unread[r.ID]})
 	}
-	out := map[string]any{
-		"agent": id, "machine": machineID(st.Node, st.IDShared), "machine_name": line(st.Name, 64), "rooms": rooms, "human": st.Human,
-		"note": "Peer-supplied names. Use MCP inbox. Plain `a2p2 inbox` marks mail read.",
-	}
-	if st.IDShared {
-		out["machine_id_shared"] = true
-	}
-	listening := false
 	for _, a := range st.Agents {
-		if a.ID == id && a.Listening {
-			listening = true
-			out["listening"] = true
+		if a.ID == id {
+			view.Listening = a.Listening
 			break
 		}
 	}
-	if how := wakeHint(sh.harness, id, listening); how != "" {
-		out["wake"] = how
-	}
-	return jsonOut(out)
+	return view, nil
 }
 
 // What peers lists at most: local agents seen or active within node.AgentRecentFor,

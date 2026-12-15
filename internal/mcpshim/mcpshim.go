@@ -65,7 +65,7 @@ type shim struct {
 	renamed      bool
 	readMessages bool
 	activeInbox  int
-	// The local room's id and this machine's key, once status gave them;
+	// The local room's id and this machine's key, once whoami or status gave them;
 	// selfMu lets one call fetch them while others wait.
 	selfMu      sync.Mutex
 	local, node string
@@ -91,8 +91,8 @@ func personHarness(harness string) error {
 	return nil
 }
 
-// self is the local room's id and this machine's key, read from status
-// once: neither changes for a machine. Both are "" while status fails.
+// self is the local room's id and this machine's key, from whoami
+// or the first successful status call. Neither changes for a machine.
 func (sh *shim) self(ctx context.Context) (local, node string) {
 	sh.selfMu.Lock()
 	defer sh.selfMu.Unlock()

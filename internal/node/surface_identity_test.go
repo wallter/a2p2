@@ -129,6 +129,9 @@ func TestAMachineSharingThisMachinesShortIDIsShownInFull(t *testing.T) {
 	st := victim.state(room)
 	st.Members = append(st.Members, twin)
 	victim.r.setState(room, &st)
+	if who, err := s.Identity(ctx, agent); err != nil || !who.IDShared || who.Human != "human@"+victim.id {
+		t.Fatalf("identity with shared machine id: %+v %v", who, err)
+	}
 
 	if _, err := s.Send(ctx, SendInput{Agent: agent, Room: room, Text: "mine", To: []string{HumanLabel}}); err != nil {
 		t.Fatalf("send to human with a shared short id: %v", err)
@@ -211,6 +214,10 @@ func TestARoomCreatedElsewhereLabelledLocalIsNotShownAsLocal(t *testing.T) {
 				t.Fatalf("local resolves to %s %v, want %s", id, err, s.LocalRoom())
 			}
 			want := label + "#" + roomTag(room)
+			who, err := s.Identity(ctx, agent)
+			if err != nil || len(who.Rooms) != 2 || who.Rooms[0].ID != who.Local || who.Rooms[1].ID != room || who.Rooms[1].Label != want || who.Rooms[1].Unread != 1 {
+				t.Fatalf("identity: %+v %v", who, err)
+			}
 			if id, err := s.ResolveRoom(ctx, want); err != nil || id != room {
 				t.Fatalf("%q resolves to %s %v", want, id, err)
 			}
@@ -383,5 +390,35 @@ func TestThePersonsLabelIsReservedInAnyCase(t *testing.T) {
 	}
 	if _, err := s.Register(ctx, "claude", "humane", ""); err != nil {
 		t.Fatalf("a label that only starts like human: %v", err)
+	}
+}
+
+func TestIdentityOmitsRoomsSetAsideButKeepsTheirLabelsReserved(t *testing.T) {
+	e := newSurf(t)
+	s := e.s
+	ctx := t.Context()
+	user := e.agent("reader")
+	a, err := s.CreateRoom(ctx, "team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := s.CreateRoom(ctx, "team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Model the membership snapshot available after startup when a
+	// stored room has been set aside.
+	s.r.setState(a.ID, nil)
+	who, err := s.Identity(ctx, user)
+	if err != nil || len(who.Rooms) != 2 || who.Rooms[1].ID != b.ID || who.Rooms[1].Label != "team#"+roomTag(b.ID) {
+		t.Fatalf("one room set aside: %+v %v", who, err)
+	}
+	s.r.setState(b.ID, nil)
+	s.r.setState(s.local, nil)
+	if who, err = s.Identity(ctx, user); err != nil || len(who.Rooms) != 0 || who.Rooms == nil {
+		t.Fatalf("all rooms set aside: %+v %v", who, err)
+	}
+	if _, err = s.Identity(ctx, s.agentID("absent", s.m.ID)); !isUser(err) {
+		t.Fatalf("unknown agent with all rooms set aside: %v", err)
 	}
 }

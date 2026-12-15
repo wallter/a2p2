@@ -294,6 +294,9 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		}
 		return RoomsResp{out}, err
 	})
+	handle(mux, "identity", func(ctx context.Context, r StatusReq) (node.AgentIdentity, error) {
+		return s.Identity(ctx, r.Agent)
+	})
 	handle(mux, "unread", func(ctx context.Context, r UnreadReq) (Unread, error) {
 		id := r.Agent
 		if id == "" {

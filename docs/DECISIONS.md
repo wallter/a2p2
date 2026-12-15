@@ -134,6 +134,7 @@ archive.
 | D118 | `a2p2 wait`: waiting for mail is one command that survives daemon restarts and never reports the same mail twice | 2026-12-13 | current | [here](#d118) |
 | D119 | Optional byte budgets for MCP history, threads and previews | 2026-12-14 | current | [here](#d119) |
 | D120 | Commit watcher reports after adapter acceptance | 2026-12-14 | current | [here](#d120) |
+| D121 | One local read for MCP identity and room counts | 2026-12-14 | current | [here](#d121) |
 
 Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
 
@@ -2399,3 +2400,21 @@ The existing `--notify` stdout contract stays available.
 
 Acceptance and commit are separate. A crash between them can repeat
 a wake. Revisit if harnesses support durable acknowledgements.
+
+<a id="d121"></a>
+## D121. One local read for MCP identity and room counts (2026-12-14)
+
+Every agent starts with `whoami`. Asking for machine status, levels and
+unread mail separately also loads file usage, activity for other agents,
+room writers and sender lists. The level can change before the unread
+count is taken.
+
+Add a read-only `identity` call on the local socket. Each room's inbox
+walk already knows the level that produced its count. Return those two
+values together with the caller's listening flag and machine identity.
+The shim keeps formatting the MCP result and can reuse the machine key
+and local room ID on its next call. An older v2 daemon can still answer
+the original three calls. Use that path only for an unknown route.
+
+Revisit if clients need a single snapshot across rooms or the underlying
+inbox walk dominates the cost of reading counts.

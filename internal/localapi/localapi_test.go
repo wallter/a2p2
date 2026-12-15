@@ -146,6 +146,11 @@ func TestEveryLocalCallRoundTripsAndRefusesAUserError(t *testing.T) {
 		t.Fatalf("send = %+v", m)
 	}
 	userError(t, a.c, "send", SendReq{Agent: alice, Text: "x", Room: "nowhere"})
+	userError(t, a.c, "identity", StatusReq{Agent: "missing@" + a.id})
+	who := call[node.AgentIdentity](t, a.c, "identity", StatusReq{Agent: bob})
+	if who.Node != a.id || who.Local != m.Room || len(who.Rooms) != 1 || who.Rooms[0].Level != store.LevelAll || who.Rooms[0].Unread != 1 {
+		t.Fatalf("identity = %+v", who)
+	}
 	in := call[InboxResp](t, a.c, "inbox", InboxReq{Agent: bob})
 	if len(in.Entries) != 1 || in.Entries[0].Text != "hello" || in.Entries[0].From != alice || in.Entries[0].To[0] != bob ||
 		in.Entries[0].Kind != node.EntryMessage || in.Waiting == nil {

@@ -77,6 +77,14 @@ func (s *Surface) ids(ctx context.Context, extra []string) (idForms, error) {
 	if err != nil {
 		return idForms{}, err
 	}
+	x, _, err := s.idsIn(rs, extra)
+	return x, err
+}
+
+// idsIn returns the rooms whose members contributed to the ID forms.
+// It filters the caller's private room list in place.
+func (s *Surface) idsIn(rs []store.LogRoom, extra []string) (idForms, []store.LogRoom, error) {
+	held := rs[:0]
 	keys := append([]string{s.m.ID}, extra...)
 	for _, r := range rs {
 		st, err := s.r.State(r.ID)
@@ -84,11 +92,12 @@ func (s *Surface) ids(ctx context.Context, extra []string) (idForms, error) {
 			continue // set aside, or left meanwhile
 		}
 		if err != nil {
-			return idForms{}, err
+			return idForms{}, nil, err
 		}
+		held = append(held, r)
 		keys = append(keys, st.Members...)
 	}
-	return idForms{shared: sharedShort(keys)}, nil
+	return idForms{shared: sharedShort(keys)}, held, nil
 }
 
 // fromLabel is the agent label of an entry's author.

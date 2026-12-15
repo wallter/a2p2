@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
 
@@ -84,6 +85,9 @@ func TestStatusAndTheAgentBoardShowAnAgentListeningWhileItsWaitIsOpen(t *testing
 			t.Fatal("never listening")
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+	if !call[node.AgentIdentity](t, a.c, "identity", StatusReq{Agent: bob}).Listening {
+		t.Error("identity missed open wait")
 	}
 	cancel()
 	<-done

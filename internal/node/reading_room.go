@@ -149,10 +149,14 @@ func (m *Machine) view(ctx context.Context, room string, fn func(*roomView) erro
 }
 
 func (v *roomView) requireAgent(agent string) error {
+	return requireRegistered(v.rd, agent)
+}
+
+func requireRegistered(rd *store.Reader, agent string) error {
 	if err := checkAgent(agent); err != nil {
 		return err
 	}
-	ok, err := v.rd.Registered(agent)
+	ok, err := rd.Registered(agent)
 	if err == nil && !ok {
 		err = ErrUnknownAgent
 	}

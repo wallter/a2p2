@@ -15,6 +15,16 @@ negative wait is refused (D107). The local API allows
 harness's timeout is cited, so a longer wait there would risk a cut call. It says when a wait ended with nothing, and a cancelled wait
 marks nothing seen. Results are compact JSON with `<`, `>` and `&` as
 written. Copy and handled reports stay in `a2p2 trace` and the page.
+
+**Session startup (D121).** After registration, `whoami` makes one
+`identity` call. The daemon resolves duplicate room names before excluding
+rooms set aside. It walks each remaining inbox once for both the reading
+level and count. Different rooms can reflect different instants. The
+shim keeps the machine key and local room ID so the next inbox can
+identify local messages without requesting machine status. An older
+v2 daemon that lacks the route still serves the three original calls.
+Other errors reach the caller.
+
 An empty inbox of a label that first registered within the last 10
 minutes and has not confirmed any message yet (no Seen in any room), while its rooms hold earlier messages, adds "LABEL is new here; N
 earlier messages are in a2p2 history" (the tool's `note` says `inbox (recent:
