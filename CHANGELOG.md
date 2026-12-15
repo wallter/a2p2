@@ -84,6 +84,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- Console refreshes calculate attachment usage across all rooms once,
+  including the bytes reserved for pending sends.
+
 - Record fork alerts now use the full machine key in their IDs. Two machines
   with the same short ID get distinct alerts. Clients that save alert IDs
   may see an existing alert once more after upgrading.

@@ -309,32 +309,25 @@ type FilesUsage struct {
 // filesStatus is the machine's file usage and each room's setting.
 func (s *Surface) filesStatus(ctx context.Context, rooms []RoomInfo) (FilesUsage, map[string]RoomFilesView, error) {
 	var u FilesUsage
-	per := map[string]RoomFilesView{}
 	rb, mb := s.m.st.FileBudgets()
 	u.Budget, u.Unknown, u.UnknownBytes = mb, s.m.st.UnknownFiles(), s.m.st.UnknownBytes()
+	status := make(map[string]store.RoomFileStatus, len(rooms))
+	for _, r := range rooms {
+		status[r.ID] = store.RoomFileStatus{}
+	}
 	err := s.m.st.View(ctx, func(rd *store.Reader) error {
-		for _, r := range rooms {
-			v := RoomFilesView{Room: r.ID, Budget: rb}
-			var err error
-			if v.Mode, err = rd.FileMode(r.ID); err != nil {
-				return err
-			}
-			if v.Ask, err = rd.FilesAsk(r.ID); err != nil {
-				return err
-			}
-			if v.Held, u.Held, err = rd.FileUsage(r.ID); err != nil {
-				return err
-			}
-			per[r.ID] = v
-		}
-		if len(rooms) == 0 {
-			var err error
-			_, u.Held, err = rd.FileUsage("")
-			return err
-		}
-		return nil
+		var err error
+		u.Held, err = rd.FileStatus(status)
+		return err
 	})
-	return u, per, err
+	if err != nil {
+		return FilesUsage{}, nil, err
+	}
+	per := make(map[string]RoomFilesView, len(status))
+	for id, v := range status {
+		per[id] = RoomFilesView{Room: id, Budget: rb, Mode: v.Mode, Ask: v.Ask, Held: v.Held}
+	}
+	return u, per, nil
 }
 
 // TraceFile is one file of a message's winning version, as trace shows it.

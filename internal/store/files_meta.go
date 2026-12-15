@@ -169,52 +169,117 @@ func (s *Store) OpenBlob(room, sha string) (*os.File, error) {
 // part, copy or staged send of a decided request: an entry marked
 // unlinked (removed where a directory cannot be synced, kept until a start
 // sees it gone) counts nothing, and a run that cannot show it absent clears
-// the mark (runTrashLocked).
+// the mark (runTrashLocked). An empty room selects the whole machine.
 func (rd *Reader) FileUsage(room string) (int64, int64, error) { return fileUsage(rd.tx, room) }
 
 // FileBudgets returns the budgets in force.
 func (s *Store) FileBudgets() (room, machine int64) { return s.budgets() }
 
-const usageSQL = `SELECT
-	(SELECT coalesce(sum(size), 0) FROM files WHERE ?1 = '' OR room = ?1) +
-	(SELECT coalesce(sum(size), 0) FROM file_parts WHERE ?1 = '' OR room = ?1) +
-	(SELECT coalesce(sum(size), 0) FROM file_copies WHERE ?1 = '' OR room = ?1) +
-	(SELECT coalesce(sum(t.size), 0) FROM file_trash t WHERE t.size > 0 AND t.unlinked = 0 AND (?1 = '' OR t.room = ?1)
+// Keep the same charges for budget enforcement and the all-room view.
+// UNION ALL preserves equal charges for distinct files and reservations.
+const usageSQL = `
+	SELECT room, size FROM files
+	UNION ALL SELECT room, size FROM file_parts
+	UNION ALL SELECT room, size FROM file_copies
+	UNION ALL SELECT t.room, t.size FROM file_trash t WHERE t.size > 0 AND t.unlinked = 0
 	  AND CASE t.kind
 	    WHEN 'blob' THEN NOT EXISTS (SELECT 1 FROM files f WHERE f.room = t.room AND f.sha256 = t.sha256)
 	    WHEN 'part' THEN NOT EXISTS (SELECT 1 FROM file_parts p WHERE p.room = t.room AND p.msg = t.msg AND p.sha256 = t.sha256)
 	    WHEN 'copy' THEN NOT EXISTS (SELECT 1 FROM file_copies c WHERE c.room = t.room AND c.path = t.path)
 	    WHEN 'stage' THEN NOT EXISTS (SELECT 1 FROM requests r WHERE r.id = t.msg AND r.state = 'pending')
-	    ELSE 0 END) +
-	(SELECT coalesce(sum(w.size), 0) FROM file_wants w WHERE (?1 = '' OR w.room = ?1) AND w.lapsed_at = 0
+	    ELSE 0 END
+	UNION ALL SELECT w.room, w.size FROM file_wants w WHERE w.lapsed_at = 0
 	  AND NOT EXISTS (SELECT 1 FROM file_parts p WHERE p.room = w.room AND p.msg = w.msg AND p.sha256 = w.sha256)
 	  AND NOT EXISTS (SELECT 1 FROM file_trash t WHERE t.kind = 'part' AND t.room = w.room AND t.msg = w.msg AND t.sha256 = w.sha256
-	    AND t.size > 0 AND t.unlinked = 0))`
+	    AND t.size > 0 AND t.unlinked = 0)`
 
 func fileUsage(tx *sql.Tx, room string) (int64, int64, error) {
 	var r, m int64
-	if err := tx.QueryRow(usageSQL, room).Scan(&r); err != nil {
+	const query = `SELECT coalesce(sum(size) FILTER (WHERE ?1 = '' OR room = ?1), 0),
+		coalesce(sum(size), 0) FROM (` + usageSQL + `)`
+	if err := tx.QueryRow(query, room).Scan(&r, &m); err != nil {
 		return 0, 0, err
 	}
-	if err := tx.QueryRow(usageSQL, "").Scan(&m); err != nil {
-		return 0, 0, err
+	err := stagedUsage(tx, func(id string, size int64) {
+		m += size
+		if room == "" || id == room {
+			r += size
+		}
+	})
+	return r, m, err
+}
+
+// RoomFileStatus combines the room's file settings and budget charges.
+type RoomFileStatus struct {
+	Mode string
+	Ask  bool
+	Held int64
+}
+
+// FileStatus fills in the requested rooms and returns the total for the
+// whole machine. Even rooms left with files awaiting deletion still count.
+func (rd *Reader) FileStatus(rooms map[string]RoomFileStatus) (int64, error) {
+	for id := range rooms {
+		rooms[id] = RoomFileStatus{Mode: FilesCarry}
 	}
-	sr, sm, err := stagedUsage(tx, room)
-	return r + sr, m + sm, err
+	rows, err := rd.tx.Query(`SELECT room, mode, ask FROM room_files`)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var v RoomFileStatus
+		if err := rows.Scan(&id, &v.Mode, &v.Ask); err != nil {
+			return 0, err
+		}
+		if _, ok := rooms[id]; ok {
+			rooms[id] = v
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+
+	var total int64
+	add := func(id string, size int64) {
+		total += size
+		if v, ok := rooms[id]; ok {
+			v.Held += size
+			rooms[id] = v
+		}
+	}
+	charges, err := rd.tx.Query(`SELECT room, sum(size) FROM (` + usageSQL + `) GROUP BY room`)
+	if err != nil {
+		return 0, err
+	}
+	defer charges.Close()
+	for charges.Next() {
+		var id string
+		var size int64
+		if err := charges.Scan(&id, &size); err != nil {
+			return 0, err
+		}
+		add(id, size)
+	}
+	if err := charges.Err(); err != nil {
+		return 0, err
+	}
+	err = stagedUsage(rd.tx, add)
+	return total, err
 }
 
 // stagedUsage counts the staged bytes of pending sends.
-func stagedUsage(tx *sql.Tx, room string) (int64, int64, error) {
+func stagedUsage(tx *sql.Tx, add func(string, int64)) error {
 	rows, err := tx.Query(`SELECT room, draft FROM requests WHERE kind = ? AND state = ?`, RequestSendFiles, RequestPending)
 	if err != nil {
-		return 0, 0, err
+		return err
 	}
 	defer rows.Close()
-	var r, m int64
 	for rows.Next() {
 		var rm, d string
 		if err := rows.Scan(&rm, &d); err != nil {
-			return 0, 0, err
+			return err
 		}
 		var df draftFiles
 		_ = json.Unmarshal([]byte(d), &df)
@@ -222,13 +287,10 @@ func stagedUsage(tx *sql.Tx, room string) (int64, int64, error) {
 			if f.Kept {
 				continue
 			}
-			m += f.Size
-			if rm == room {
-				r += f.Size
-			}
+			add(rm, f.Size)
 		}
 	}
-	return r, m, rows.Err()
+	return rows.Err()
 }
 
 // fits says whether n more bytes fit both budgets, counting the
