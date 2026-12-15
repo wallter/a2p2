@@ -291,7 +291,7 @@ func TestToolsGolden(t *testing.T) {
 func TestToolDefinitionsFitTheTokenBudget(t *testing.T) {
 	t.Setenv(envClaudeToolTimeout, "")
 	c := startDaemon(t)
-	for _, harness := range []string{"codex", "claude", "agy", "opencode", "hermes", "other"} {
+	for _, harness := range mcpHarnesses {
 		compact, err := json.Marshal(toolsOnTheWire(t, c, harness))
 		if err != nil {
 			t.Fatal(err)

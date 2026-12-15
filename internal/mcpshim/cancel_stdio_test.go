@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -135,16 +134,7 @@ func gatedHome(t *testing.T, home string) (gated string, held <-chan struct{}, r
 // call; with 2025-11-25 it is still written, and the client, having
 // cancelled, discards it. The wire is logged and checked for each.
 func TestACancelledInboxCallLeavesItsPageUnreadOnEachRevision(t *testing.T) {
-	if testing.Short() {
-		t.Skip("builds the binary")
-	}
-	bin := filepath.Join(t.TempDir(), "a2p2")
-	if runtime.GOOS == "windows" {
-		bin += ".exe"
-	}
-	if out, err := exec.Command("go", "build", "-o", bin, "github.com/wallter/a2p2/cmd/a2p2").CombinedOutput(); err != nil {
-		t.Fatalf("build: %v\n%s", err, out)
-	}
+	bin := buildCLI(t)
 	c, home := startDaemonHome(t)
 	bob := newWriter(t, c, "bob")
 	for _, rev := range []string{"2025-11-25", "2026-07-28"} {
