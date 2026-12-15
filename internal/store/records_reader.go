@@ -89,11 +89,48 @@ func (rd *Reader) RecordsFrom(room, author, epoch string, from int64) ([]Held, e
 		room, author, epoch, from)
 }
 
+const streamRange = `WHERE room = ? AND author = ? AND epoch = ? AND seq >= ? ORDER BY seq LIMIT ?`
+
 // RecordsFromN is RecordsFrom of at most n records: what a page can carry
 // of a stream, without reading the rest of it.
 func (rd *Reader) RecordsFromN(room, author, epoch string, from int64, n int) ([]Held, error) {
-	return rd.query(`WHERE room = ? AND author = ? AND epoch = ? AND seq >= ? ORDER BY seq LIMIT ?`,
+	return rd.query(streamRange, room, author, epoch, from, n)
+}
+
+// ReadRecord contains everything a local reader uses from a stored record.
+type ReadRecord struct {
+	Fields                     core.RecordFields
+	ID, Author, Reason, Effect string
+}
+
+// ReadStream reads a bounded run like RecordsFromN, leaving signatures
+// in SQLite. The decoder owns all fields before Rows.Next reuses the bytes.
+func (rd *Reader) ReadStream(room, author, epoch string, from int64, n int) ([]ReadRecord, error) {
+	if n <= 0 {
+		return nil, nil
+	}
+	rows, err := rd.tx.Query(`SELECT hdr, octet_length(sig), body, reason, effect FROM records `+streamRange,
 		room, author, epoch, from, n)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var header, body sql.RawBytes
+	var sigLen int
+	var r ReadRecord
+	out := make([]ReadRecord, 0, min(n, 32))
+	for rows.Next() {
+		if err := rows.Scan(&header, &sigLen, &body, &r.Reason, &r.Effect); err != nil {
+			return nil, err
+		}
+		r.Fields, r.ID, r.Author, err = core.StoredRecordFields(header, sigLen, body)
+		if err != nil {
+			return nil, fmt.Errorf("stored record does not parse: %w", err)
+		}
+		out = append(out, r)
+		rd.read++
+	}
+	return out, rows.Err()
 }
 
 // ByRef returns the records whose ref is id (handled, withdraw, replace),

@@ -51,7 +51,7 @@ func (m *Machine) Thread(ctx context.Context, room, root string) ([]Entry, error
 // An unresolved parent still permits a reply in the root thread (G3).
 func inThread(h *rec, root string) bool {
 	return h != nil && h.f.Kind == core.KindMessage &&
-		(h.id == root || h.f.Thread == root && h.h.Effect != store.EffectBadReference)
+		(h.id == root || h.f.Thread == root && h.effect != store.EffectBadReference)
 }
 
 // threadPage reads the visible suffix of a thread or branch. Check the anchor
@@ -86,7 +86,7 @@ func (m *Machine) threadPage(ctx context.Context, room, root, after string, bran
 			if entry == nil {
 				return threadAnchorError(after)
 			}
-			start = store.PlaceOf(a.h.Record)
+			start = store.Place{Created: a.f.Created, Author: a.author, Seq: a.f.Seq, ID: a.id}
 		}
 		left := opts.MaxBytes
 		visit := func(id string) (bool, error) {

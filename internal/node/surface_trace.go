@@ -140,7 +140,7 @@ func (s *Surface) Trace(ctx context.Context, id string) (TraceView, error) {
 			return err
 		}
 		for _, h := range hs {
-			if h.f.Kind == core.KindHandled && h.h.Effect == store.EffectOK {
+			if h.f.Kind == core.KindHandled && h.effect == store.EffectOK {
 				t.Handled = append(t.Handled, HandledView{Agent: h.f.Agent, Node: h.author, At: h.f.Created})
 				handlers = append(handlers, h.author)
 			}

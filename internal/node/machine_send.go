@@ -153,7 +153,7 @@ func replyShown(v *roomView, d Draft, p *rec) error {
 	if d.ReplyVersion != "" {
 		return namedCurrent(v, d.Agent, p, d.ReplyVersion, ErrReplyTextChanged, ErrReplyTextPending)
 	}
-	if !store.CanHandle(p.h.Record, v.self, d.Agent) {
+	if !store.CanHandle(p.f, p.author, v.self, d.Agent) {
 		return nil
 	}
 	saw, err := sawText(v, d.Agent, p)

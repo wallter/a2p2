@@ -243,8 +243,31 @@ func RecordFromParts(header, sig, body []byte) (*Record, error) {
 }
 
 func recordFromParts(h, s, b []byte, hasB bool) (*Record, *Refusal) {
+	r, err := decodeRecord(h, len(s), b, hasB)
+	if err != nil {
+		return nil, err
+	}
+	r.header, r.sig = h, s
+	if len(b) > 0 {
+		r.body = b
+	}
+	return r, nil
+}
+
+// StoredRecordFields runs the same S3–S9 and V1 checks as RecordFromParts
+// for a local read. Only the signature length is needed for S3. The result
+// owns its fields but has no wire representation and cannot be relayed.
+func StoredRecordFields(header []byte, signatureLen int, body []byte) (fields RecordFields, id, author string, err error) {
+	r, refusal := decodeRecord(header, signatureLen, body, false)
+	if refusal != nil {
+		return RecordFields{}, "", "", refusal
+	}
+	return r.f, r.id, r.author, nil
+}
+
+func decodeRecord(h []byte, signatureLen int, b []byte, hasB bool) (*Record, *Refusal) {
 	switch {
-	case len(s) != sigSize:
+	case signatureLen != sigSize:
 		return nil, refuse("S3", "signature")
 	case len(b) > maxBody:
 		return nil, refuse("S3", "body")
@@ -268,10 +291,6 @@ func recordFromParts(h, s, b []byte, hasB bool) (*Record, *Refusal) {
 		return nil, refuse("V1", "")
 	}
 	r.id = RecordID(h)
-	r.header, r.sig = h, s
-	if len(b) > 0 {
-		r.body = b
-	}
 	return r, nil
 }
 

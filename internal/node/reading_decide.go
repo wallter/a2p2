@@ -59,7 +59,7 @@ func (v *roomView) decide(g *agentState, agent string, h *rec) (inboxItem, *rec,
 			}
 		}
 	case core.KindWithdraw:
-		if h.h.Effect != store.EffectOK {
+		if h.effect != store.EffectOK {
 			return inboxItem{}, nil, nil
 		}
 		saw, _, err := v.seenVersion(g, h.f.Ref)
@@ -68,7 +68,7 @@ func (v *roomView) decide(g *agentState, agent string, h *rec) (inboxItem, *rec,
 		}
 		i.kind = EntryWithdrawn
 	case core.KindReplace:
-		if h.h.Effect != store.EffectOK {
+		if h.effect != store.EffectOK {
 			return inboxItem{}, nil, nil
 		}
 		saw, vr, err := v.seenVersion(g, h.f.Ref)
@@ -178,7 +178,7 @@ func (v *roomView) walk(g *agentState, agent string, visit func(inboxItem) error
 			for {
 				n := pos[k] + 1
 				cold := v.byPos[k][n] == nil
-				h, err := v.at(k, n, walkBatch)
+				h, err := v.readAt(k, n)
 				if err != nil {
 					return nil, nil, err
 				}

@@ -63,6 +63,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Local reads.** Inbox and reading level scans use less memory on
+  long backlogs. They leave signature bytes in SQLite when reading
+  batches of messages for display.
+
 - **Short message IDs.** Inbox and thread pages check IDs in batches
   across rooms. Looking up a short ID for a reply or thread now checks
   the author and room membership without loading message text.

@@ -8,6 +8,12 @@ Each response stays in reading order. Only the final slice reaches
 `Showed`. A missing `view_page` route gives a version hint. Retrying
 through the old route could record more messages than the caller sees.
 
+**Reading stored records.** Inbox and level scans load a run of headers
+and bodies with the length of each stored signature. The decoder runs
+the same S3 through S9 and V1 checks as a full reload. Signature
+verification still happens on receipt. A peer page needs the original
+bytes, so a full read fills them in even for a cached position.
+
 **Reading an inbox page.** The reader walks all unread positions for
 the count, stream waits and late markers. It filters headers and keeps
 the oldest matches in batches. A match past a room’s limit cannot make

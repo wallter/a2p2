@@ -35,7 +35,7 @@ func (m *Machine) Handled(ctx context.Context, room, agent, ref, version string)
 		if t == nil {
 			return ErrNotHeld
 		}
-		if !store.CanHandle(t.h.Record, m.ID, agent) {
+		if !store.CanHandle(t.f, t.author, m.ID, agent) {
 			switch {
 			case t.f.Kind != core.KindMessage:
 				return ErrAckNotMessage
@@ -49,7 +49,7 @@ func (m *Machine) Handled(ctx context.Context, room, agent, ref, version string)
 			return err
 		}
 		for _, h := range hs {
-			if h.f.Kind == core.KindHandled && h.author == m.ID && h.f.Agent == agent && h.h.Effect == store.EffectOK {
+			if h.f.Kind == core.KindHandled && h.author == m.ID && h.f.Agent == agent && h.effect == store.EffectOK {
 				return existing{h}
 			}
 		}

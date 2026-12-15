@@ -1,6 +1,7 @@
 package node
 
 import (
+	"bytes"
 	"context"
 	"testing"
 
@@ -90,4 +91,42 @@ func TestInboxBatchKeepsPerAgentReadsAndReferences(t *testing.T) {
 	wantKinds(t, r.read("bob"), "message:first", "message:edited", "message:a", "message:b", "message:c", "message:d")
 	wantKinds(t, r.inbox("bob"))
 	wantKinds(t, r.inbox("carol"), "message:first", "message:confirmed", "message:edited", "message:handled", "message:a", "message:b", "message:c", "message:d")
+}
+
+// A peer page needs the exact signed bytes even if an inbox walk has
+// already cached the same position in this transaction.
+func TestPeerPageAfterLocalWalkKeepsOriginalBytes(t *testing.T) {
+	r := newRig(t)
+	peer := preregPeer()
+	const epoch = "00000000000000f1"
+	first := r.chain(peer, "", 1, 1, func(int64) core.RecordFields { return core.RecordFields{} })
+	msg := r.put(peer, core.RecordFields{Epoch: epoch, Seq: 2, Prev: first, Kind: core.KindMessage, Agent: "lead", Text: "second"})
+	k := streamKey{msg.Author(), epoch}
+	err := r.m.view(t.Context(), mRoom, func(v *roomView) error {
+		local, err := v.readAt(k, 2)
+		if err != nil {
+			return err
+		}
+		if local == nil || local.wire != nil || local.id != msg.ID() || local.f.Text != "second" {
+			t.Fatal("local walk needs fields only")
+		}
+		full, err := v.at(k, 2, 1)
+		if err != nil {
+			return err
+		}
+		if full != local || full.wire == nil {
+			t.Fatal("peer read did not upgrade the cached record")
+		}
+		if !bytes.Equal((pageItem{full, true}).wire(), msg.Wire()) || !bytes.Equal((pageItem{full, false}).wire(), msg.WithoutBody().Wire()) {
+			t.Fatal("peer bytes changed")
+		}
+		reads := v.rd.RecordsRead()
+		if again, err := v.readAt(k, 2); err != nil || again != full || v.rd.RecordsRead() != reads {
+			t.Fatal("local read missed full record")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }

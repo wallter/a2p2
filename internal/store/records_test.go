@@ -960,16 +960,25 @@ func TestBatchRecordsOwnTheirBytesAfterScan(t *testing.T) {
 		prev = r.ID()
 	}
 	var got []Held
+	var local []ReadRecord
 	err := s.View(t.Context(), func(rd *Reader) error {
 		var err error
 		got, err = rd.RecordsFromN(testRoom, nodeOf(k), want[0].Fields().Epoch, 1, len(want))
+		if err != nil {
+			return err
+		}
+		local, err = rd.ReadStream(testRoom, nodeOf(k), want[0].Fields().Epoch, 1, len(want))
 		return err
 	})
-	if err != nil || len(got) != len(want) {
-		t.Fatalf("got %d records: %v", len(got), err)
+	if err != nil || len(got) != len(want) || len(local) != len(want) {
+		t.Fatalf("got %d records, %d local: %v", len(got), len(local), err)
 	}
 	for i, h := range got {
 		r := want[i]
+		x := local[i]
+		if x.ID != r.ID() || x.Author != r.Author() || x.Reason != h.Reason || x.Effect != h.Effect || !reflect.DeepEqual(x.Fields, r.Fields()) {
+			t.Fatalf("local record %d changed after scan", i)
+		}
 		if !slices.Equal(h.Record.Header(), r.Header()) || !slices.Equal(h.Record.Sig(), r.Sig()) || !slices.Equal(h.Record.Body(), r.Body()) {
 			t.Fatalf("record %d changed after scan", i)
 		}

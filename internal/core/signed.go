@@ -277,10 +277,11 @@ func scanWire(wire []byte, allowBody bool) (h, s, b []byte, hasB, ok bool) {
 
 // headerObject is S4 and S5: valid text, then one strict JSON object.
 func headerObject(h []byte) (jvalue, *Refusal) {
-	if !validText(h) {
+	// Most record headers have 9 to 16 members. Reserve only at the root.
+	v, err := (&jparser{b: h, rootCap: 16}).parse()
+	if err == errJSONUTF8 {
 		return jvalue{}, refuse("S4", "")
 	}
-	v, err := parseStrict(h)
 	if err != nil || v.kind != jObject {
 		return jvalue{}, refuse("S5", "")
 	}

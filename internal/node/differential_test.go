@@ -1067,7 +1067,7 @@ func (h *harness) inject(s *sim, o op) {
 		f.Agent = ""
 		for _, a := range s.agents {
 			x := h.keepOne(t)
-			if relevant(x, s.m.ID, a) && !store.CanHandle(t.Record, s.m.ID, a) {
+			if relevant(x, s.m.ID, a) && !store.CanHandle(x.f, x.author, s.m.ID, a) {
 				f.Agent = a
 				break
 			}
@@ -1156,7 +1156,7 @@ func (h *harness) advance(d delivery.Time) {
 }
 
 func (h *harness) keepOne(x store.Held) *rec {
-	return &rec{h: x, f: x.Record.Fields(), id: x.Record.ID(), author: x.Record.Author(), reason: x.Reason}
+	return &rec{wire: x.Record, effect: x.Effect, f: x.Record.Fields(), id: x.Record.ID(), author: x.Record.Author(), reason: x.Reason}
 }
 
 func (h *harness) prune(s *sim) {

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -663,5 +664,56 @@ func TestWritersRefuseRatherThanDrop(t *testing.T) {
 	from[nodeA] = append(from[nodeOf(testKey("0"))], fakeID("one more"))
 	if _, err := NewEntry(keyA, ef); err == nil || err.Error() != "bad_field: from" {
 		t.Errorf("65 authors / 17 heads: %v", err)
+	}
+}
+
+// Local reads must check and decode the same fields as a full reload,
+// including when a relay holds only a header or SQLite reuses its buffers.
+func TestStoredRecordFieldsMatchFullDecode(t *testing.T) {
+	r := testMessage(t)
+	h, s, b := r.Header(), r.Sig(), r.Body()
+	for _, tc := range []struct {
+		name              string
+		header, sig, body []byte
+	}{
+		{"full", h, s, b}, {"bare", h, s, nil}, {"short signature", h, s[:1], b},
+		{"size", h, s, make([]byte, maxBody+1)}, {"wrong body", h, s, bytes.Repeat([]byte{'x'}, len(b))},
+		{"syntax", []byte("{"), s, b}, {"invalid text before syntax", []byte{'{', 0xff}, s, b},
+		{"missing fields", []byte("{}"), s, b}, {"wrong type", []byte(`{"agent":9}`), s, b},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			full, want := RecordFromParts(tc.header, tc.sig, tc.body)
+			hdr, body := bytes.Clone(tc.header), bytes.Clone(tc.body)
+			fields, id, author, err := StoredRecordFields(hdr, len(tc.sig), body)
+			clear(hdr)
+			clear(body)
+			if !reflect.DeepEqual(err, want) {
+				t.Fatalf("got %v, want %v", err, want)
+			}
+			if want != nil {
+				if id != "" || author != "" || !reflect.DeepEqual(fields, RecordFields{}) {
+					t.Fatal("returned fields on failure")
+				}
+				return
+			}
+			if id != full.ID() || author != full.Author() || !reflect.DeepEqual(fields, full.Fields()) {
+				t.Fatal("decoded fields differ after input reuse")
+			}
+		})
+	}
+}
+
+func TestStrictStringsKeepPlainRunsAroundEscapes(t *testing.T) {
+	for raw, want := range map[string]string{
+		`"plain 🌙"`:                           "plain 🌙",
+		`"\nfirst\tsecond\uD83C\uDF19 end\\"`: "\nfirst\tsecond🌙 end\\",
+		`"a\"b\/c\u0000d\b\f\r尾"`:             "a\"b/c\x00d\b\f\r尾",
+	} {
+		input := []byte(raw)
+		v, err := parseStrict(input)
+		clear(input)
+		if err != nil || v.str != want {
+			t.Errorf("%s: got %q %v, want %q", raw, v.str, err, want)
+		}
 	}
 }

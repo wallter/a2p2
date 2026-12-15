@@ -21,9 +21,9 @@ type pageItem struct {
 
 func (it pageItem) wire() []byte {
 	if it.text {
-		return it.r.h.Record.Wire()
+		return it.r.wire.Wire()
 	}
-	return it.r.h.Record.WithoutBody().Wire()
+	return it.r.wire.WithoutBody().Wire()
 }
 
 // buildPage is what this machine sends a peer whose detail is want, for

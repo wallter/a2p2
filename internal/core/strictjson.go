@@ -44,17 +44,20 @@ var (
 // parseStrict parses one JSON value that must fill b, apart from
 // insignificant whitespace.
 func parseStrict(b []byte) (jvalue, error) {
-	if !validText(b) {
+	return (&jparser{b: b}).parse()
+}
+
+func (p *jparser) parse() (jvalue, error) {
+	if !validText(p.b) {
 		return jvalue{}, errJSONUTF8
 	}
-	p := jparser{b: b}
 	p.ws()
 	v, err := p.value()
 	if err != nil {
 		return jvalue{}, err
 	}
 	p.ws()
-	if p.i != len(b) {
+	if p.i != len(p.b) {
 		return jvalue{}, errJSONSyntax
 	}
 	return v, nil
@@ -132,9 +135,10 @@ func hex4(b []byte, i int) (rune, bool) {
 const maxDepth = 16
 
 type jparser struct {
-	b     []byte
-	i     int
-	depth int
+	b       []byte
+	i       int
+	depth   int
+	rootCap int // expected members of the outer object, never a limit
 }
 
 func (p *jparser) ws() {
@@ -192,6 +196,9 @@ func (p *jparser) object() (jvalue, error) {
 	if p.i < len(p.b) && p.b[p.i] == '}' {
 		p.i++
 		return v, nil
+	}
+	if p.depth == 1 && p.rootCap > 0 {
+		v.obj = make([]jmember, 0, p.rootCap)
 	}
 	seen := map[string]bool{}
 	for {
@@ -267,23 +274,29 @@ func (p *jparser) array() (jvalue, error) {
 
 func (p *jparser) string() (string, error) {
 	p.i++ // opening quote
+	// Copy plain strings once. Only an escape needs a scratch buffer.
+	start := p.i
 	var out []byte
 	for p.i < len(p.b) {
 		c := p.b[p.i]
 		switch {
 		case c == '"':
+			tail := p.b[start:p.i]
 			p.i++
-			return string(out), nil
+			if out == nil {
+				return string(tail), nil
+			}
+			return string(append(out, tail...)), nil
 		case c < 0x20:
 			return "", errJSONSyntax
 		case c != '\\':
-			out = append(out, c)
 			p.i++
 			continue
 		}
 		if p.i+1 >= len(p.b) {
 			return "", errJSONSyntax
 		}
+		out = append(out, p.b[start:p.i]...)
 		e := p.b[p.i+1]
 		p.i += 2
 		switch e {
@@ -323,6 +336,7 @@ func (p *jparser) string() (string, error) {
 		default:
 			return "", errJSONSyntax
 		}
+		start = p.i
 	}
 	return "", errJSONSyntax
 }

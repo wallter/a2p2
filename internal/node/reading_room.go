@@ -21,7 +21,8 @@ type streamKey struct{ author, epoch string }
 // rec is one held record with its fields decoded once and its reason as
 // read now: the durable mark, or expired if this machine's clock says so.
 type rec struct {
-	h      store.Held
+	wire   *core.Record // only at guarantees the original bytes for a peer page
+	effect string
 	f      core.RecordFields
 	id     string
 	author string
@@ -232,14 +233,20 @@ func (v *roomView) load() error {
 var keepHook func()
 
 func (v *roomView) keep(h store.Held) *rec {
+	return v.cache(store.ReadRecord{ID: h.Record.ID(), Author: h.Record.Author(), Fields: h.Record.Fields(), Reason: h.Reason, Effect: h.Effect}, h.Record)
+}
+
+func (v *roomView) cache(h store.ReadRecord, wire *core.Record) *rec {
 	if keepHook != nil {
 		keepHook()
 	}
-	id := h.Record.ID()
-	if r := v.byID[id]; r != nil {
+	if r := v.byID[h.ID]; r != nil {
+		if wire != nil {
+			r.wire = wire
+		}
 		return r
 	}
-	r := &rec{h: h, f: h.Record.Fields(), id: id, author: h.Record.Author(), reason: h.Reason}
+	r := &rec{wire: wire, effect: h.Effect, f: h.Fields, id: h.ID, author: h.Author, reason: h.Reason}
 	if r.reason == store.ReasonLive || r.reason == store.ReasonMissing && !v.undecidedAuthor(r.author) {
 		if store.TextExpired(r.f.Created, v.now) {
 			r.reason = store.ReasonExpired
@@ -248,7 +255,7 @@ func (v *roomView) keep(h store.Held) *rec {
 			v.expiry.merge(inboxExpiry{next: r.f.Created.Add(store.Retention)})
 		}
 	}
-	v.byID[id] = r
+	v.byID[r.id] = r
 	k := r.stream()
 	if v.byPos[k] == nil {
 		v.byPos[k] = map[int64]*rec{}
@@ -282,14 +289,34 @@ func (v *roomView) get(id string) (*rec, error) {
 // link may stop the walk long before the end of the stream.
 const walkBatch = 32
 
-// at returns position n, reading at most batch records on a cache miss.
+// readAt is the sequential walk for inboxes and levels. These reads
+// never need the original wire bytes.
+func (v *roomView) readAt(k streamKey, n int64) (*rec, error) {
+	if n < 1 || n > v.contig[k] {
+		return nil, nil
+	}
+	if r := v.byPos[k][n]; r != nil {
+		return r, nil
+	}
+	count := min(walkBatch, v.contig[k]-n+1)
+	hs, err := v.rd.ReadStream(v.room, k.author, k.epoch, n, int(count))
+	if err != nil {
+		return nil, err
+	}
+	for _, h := range hs {
+		v.cache(h, nil)
+	}
+	return v.byPos[k][n], nil
+}
+
+// at returns position n with its wire bytes, upgrading a readAt hit.
 // The view belongs to a single transaction. Entries already read by ID,
 // by reference or for a peer page are available through byPos too.
 func (v *roomView) at(k streamKey, n int64, batch int) (*rec, error) {
 	if n < 1 || n > v.contig[k] {
 		return nil, nil
 	}
-	if r := v.byPos[k][n]; r != nil {
+	if r := v.byPos[k][n]; r != nil && r.wire != nil {
 		return r, nil
 	}
 	hs, err := v.rd.RecordsFromN(v.room, k.author, k.epoch, n, batch)
@@ -330,7 +357,7 @@ func (v *roomView) counted(id string, k core.Kind) ([]*rec, error) {
 	}
 	var out []*rec
 	for _, r := range rs {
-		if r.f.Kind == k && r.h.Effect == store.EffectOK {
+		if r.f.Kind == k && r.effect == store.EffectOK {
 			out = append(out, r)
 		}
 	}

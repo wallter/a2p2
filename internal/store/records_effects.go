@@ -75,7 +75,7 @@ func effectOf(rd *Reader, author string, f core.RecordFields) (string, error) {
 	case core.KindWithdraw, core.KindReplace:
 		good = good && t.Record.Author() == author
 	case core.KindHandled:
-		good = good && CanHandle(t.Record, author, f.Agent)
+		good = good && CanHandle(tf, t.Record.Author(), author, f.Agent)
 	}
 	if good {
 		return EffectOK, nil
@@ -86,13 +86,12 @@ func effectOf(rd *Reader, author string, f core.RecordFields) (string, error) {
 // CanHandle says whether agent on node may report handling msg: it is an
 // addressee, or msg is a room-wide post that asked and agent is not its
 // author (the model's canHandle).
-func CanHandle(msg *core.Record, node, agent string) bool {
-	f := msg.Fields()
+func CanHandle(f core.RecordFields, author, node, agent string) bool {
 	if f.Kind != core.KindMessage {
 		return false
 	}
 	if len(f.To) == 0 {
-		return f.AskHandled && !(msg.Author() == node && f.Agent == agent)
+		return f.AskHandled && !(author == node && f.Agent == agent)
 	}
 	for _, a := range f.To {
 		if a.Node == node && a.Agent == agent {

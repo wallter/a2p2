@@ -100,7 +100,7 @@ func (v *roomView) forAgent(g *agentState, agent string, fn func(*rec) error) er
 			continue
 		}
 		for n := g.early[k] + 1; n <= s.Contig; n++ {
-			r, err := v.at(k, n, walkBatch)
+			r, err := v.readAt(k, n)
 			if err != nil {
 				return err
 			}

@@ -43,7 +43,7 @@ func (v *roomView) header(i inboxItem) (Entry, error) {
 		e.To, e.AskHandled = msg.f.To, msg.f.AskHandled
 		// A reply whose parent fails its check is shown without a parent
 		// (PROTOCOL section 2).
-		if msg.h.Effect != store.EffectBadReference {
+		if msg.effect != store.EffectBadReference {
 			e.Parent, e.Thread = msg.f.Parent, msg.f.Thread
 		}
 	}
