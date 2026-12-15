@@ -736,8 +736,9 @@ it, and refuse these cases:
   or take ownership. It makes a missing directory with an access list of
   its own already in place (you, SYSTEM, Administrators; nothing
   inherited), checks that it is a real folder, still empty and yours, and
-  checks the whole path again before it copies the file. `install.ps1`
-  has not been run on Windows.
+  checks the whole path again before it copies the file. The
+  [installer rehearsal](scripts/install-test.ps1) covers fresh directory
+  creation and replacement. It does not test access by another account.
 
 See the [design](docs/DESIGN.md), [protocol](docs/PROTOCOL.md)
 and [limits](docs/REQUIREMENTS.md#6-limits-in-plain-words).

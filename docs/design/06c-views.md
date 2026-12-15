@@ -151,6 +151,9 @@ The optional `--schema` flag reads local metadata independently of
 the daemon (D130, [storage](05-storage.md)). Installers run
 `version --check-schema` on the staged executable after verification
 and before replacement. Its exit code decides whether to proceed.
+Both installers refuse a directory at the executable path. Otherwise
+the move could put the staging file inside that directory and report
+success without installing an executable at the requested path.
 The build comparison
 is exact, including suffixes. When the daemon is newer
 or the versions cannot be ordered, status and doctor avoid suggesting

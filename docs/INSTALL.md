@@ -266,8 +266,9 @@ version that can share the room.
 
 A PowerShell script, `install.ps1`, does what `install.sh` does (the
 latest release, or `$env:A2P2_VERSION`, into `$env:A2P2_INSTALL_DIR`,
-default `%LOCALAPPDATA%\a2p2\bin`). It is untried: it was written without
-a Windows machine to run it on. Download it and read it before running it:
+default `%LOCALAPPDATA%\a2p2\bin`). Set the directory, leaving the final
+`a2p2.exe` filename to the installer. A directory with that filename
+blocks installation. Download and read the script before running it.
 `irm https://raw.githubusercontent.com/wallter/a2p2/main/install.ps1 -OutFile install.ps1`.
 
 a2p2 runs on Windows 10 (1803 or later) and 11. Its test suite passes on

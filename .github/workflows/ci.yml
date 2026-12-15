@@ -5,8 +5,8 @@ name: ci
 # code, and on request. Nothing runs on a push to main; macOS is covered
 # by local development and the release checklist. A run by hand (Actions,
 # ci, Run workflow) chooses what to run with `what`: linux (the default),
-# windows, or all. Every action is pinned to a full commit SHA with its
-# release tag in the comment (scripts/workflows.sh checks it), and no
+# installer (Windows setup only), windows, or all. Every action is pinned
+# to a full commit SHA with its release tag in the comment (scripts/workflows.sh checks it), and no
 # checkout keeps the token in .git/config.
 on:
   pull_request:
@@ -26,7 +26,7 @@ on:
       what:
         description: 'Which jobs to run'
         type: choice
-        options: [linux, windows, all]
+        options: [linux, installer, windows, all]
         default: linux
 permissions:
   contents: read
@@ -36,7 +36,7 @@ concurrency:
 jobs:
   check:
     # Pull requests, and a run by hand that asks for linux or all.
-    if: github.event_name == 'pull_request' || inputs.what != 'windows'
+    if: github.event_name == 'pull_request' || inputs.what == 'linux' || inputs.what == 'all'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -52,14 +52,14 @@ jobs:
       - run: make check SHARDS=2
       # staticcheck at a pinned version, downloaded by `go run`.
       - run: make lint
-  # Windows: only a run by hand that asks for windows or all, never a pull
+  # Windows: only a run by hand that asks for installer, windows or all, never a pull
   # request. The log prints a package's tests only when it fails, and lists
   # the tests skipped on Windows. The deep differential schedules of
   # internal/node (minutes each, and about the delivery rules, not the
   # operating system) are left out here with -skip; they run on Linux and
   # macOS.
   windows:
-    if: github.event_name == 'workflow_dispatch' && (inputs.what == 'windows' || inputs.what == 'all')
+    if: github.event_name == 'workflow_dispatch' && (inputs.what == 'installer' || inputs.what == 'windows' || inputs.what == 'all')
     runs-on: windows-latest
     timeout-minutes: 40
     defaults:
@@ -78,9 +78,21 @@ jobs:
         run: cmd //c ver && go version && go env GOOS GOARCH TEMP && whoami && (sc query afunix || true)
       - name: line endings are as committed
         run: git ls-files --eol | grep -v 'w/lf\|w/-text\|w/none' || echo "every text file is LF in the working tree"
+      - name: Build the local installer fixture
+        shell: pwsh
+        run: go build -o "$env:RUNNER_TEMP/a2p2.exe" ./cmd/a2p2
+      - name: Offline installer on Windows PowerShell
+        shell: powershell
+        run: ./scripts/install-test.ps1 -Binary "$env:RUNNER_TEMP/a2p2.exe"
+      - name: Offline installer on PowerShell Core
+        shell: pwsh
+        run: ./scripts/install-test.ps1 -Binary "$env:RUNNER_TEMP/a2p2.exe"
       - run: go build ./...
+        if: inputs.what != 'installer'
       - run: go vet ./...
+        if: inputs.what != 'installer'
       - name: go test ./... (verbose output only for failing packages)
+        if: inputs.what != 'installer'
         run: |
           echo "left out on Windows (-skip): $DEEP"
           fail=0

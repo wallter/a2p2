@@ -316,6 +316,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- The Windows installer now refuses a folder named `a2p2.exe` at the
+  target path. Previously it could report success and leave a staging
+  file inside that folder.
+
 - A running `wait --watch` now skips duplicate prompts when a daemon
   restarts after confirming a wake for the same unread messages. Both
   CLI and daemon need this update. Restarting the watcher clears its

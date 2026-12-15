@@ -1,5 +1,5 @@
 # Install the a2p2 binary from a GitHub release (Windows PowerShell 5.1 or later).
-# UNTRIED: this script has not been run on Windows.
+# Offline rehearsal: scripts/install-test.ps1 (both PowerShell editions).
 # It downloads a2p2_windows_<arch>.exe and SHA256SUMS from one release, checks
 # the SHA-256, and only then copies the file to the install directory.
 # It checks the staged executable before replacement. It never edits PATH
@@ -217,6 +217,11 @@ function Main {
     foreach ($m in $missing) { New-PrivateDir $m }
     if ((Assert-Path $dir).Count -ne 0) { throw "$dir is missing after it was made; nothing was installed" }
     $target = Join-Path $dir 'a2p2.exe'
+    # Move-Item treats an existing directory as a container and reports
+    # success even though the requested executable was never installed.
+    if (Test-Path -LiteralPath $target -PathType Container) {
+      throw "$target is a directory; nothing was installed"
+    }
     $stage = Join-Path $dir (".a2p2.$([guid]::NewGuid()).new.exe")
     Copy-Item -LiteralPath (Join-Path $tmp $asset) -Destination $stage
     if ((Get-FileHash -Algorithm SHA256 -LiteralPath $stage).Hash.ToLower() -ne $want) { throw "the copy in $dir does not match the checksum; nothing was installed" }
@@ -229,7 +234,16 @@ function Main {
     if (-not ($report -match '^schema ')) {
       Write-Host 'note: this release did not check the home schema. Check compatibility before starting it.'
     }
-    try { Move-Item -LiteralPath $stage -Destination $target -Force }
+    # File operations require an exact destination, even if a folder
+    # appears during the probe. Replace preserves the existing file on
+    # a sharing violation. Pass a real null for the optional backup.
+    try {
+      if ([IO.File]::Exists($target)) {
+        [IO.File]::Replace($stage, $target, [NullString]::Value)
+      } else {
+        [IO.File]::Move($stage, $target)
+      }
+    }
     catch { throw "could not replace $target ($($_.Exception.Message)). If a2p2 is running, stop a2p2 first (a2p2 stop), then run this again." }
     Write-Host "installed $target"
   } finally {
