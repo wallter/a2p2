@@ -322,38 +322,55 @@ Conclusions drawn from this, and kept:
 
 Use one watcher per mailbox and filter set. Start it after the harness is
 ready. Give it a way to notify an active turn or resume an idle one.
-On macOS and Linux, [watch.sh](../recipes/watch.sh) runs this loop
-for you with an a2p2 build that supports `wait --notify` (unreleased
-on main). From the repository root, give it your registered label
-and the path to your own executable adapter.
+On macOS and Linux, [watch.sh](../recipes/watch.sh) runs the loop
+with a build that supports `wait --notify-to` (unreleased on main).
+From the repository root, give it your registered label and the path
+to a trusted executable adapter you control.
 
 ```sh
 recipes/watch.sh reviewer ./notify --room local
 ```
 
-The adapter gets one argument, the fixed prompt. It decides which
-session to wake. Use a noninteractive command. In a shell adapter,
-use `exec` for the final command so that stopping the watcher stops
-that command too. Keep the script and binary at the same revision.
-The watcher stops if it receives an unexpected prompt. The script waits again silently on timeout. If the
-adapter fails, it retries the same prompt every five seconds for up
-to five attempts before exiting 1. Check outstanding mail before
-restarting it. To narrow the wait, append `--from lead` or
-`--first ready`. Stop the script with Ctrl+C. Installation leaves
-the script out and starts no watcher.
+To try one delivery directly, use
+`a2p2 wait --as reviewer --notify-to ./notify --room local`.
+Add `--from lead` or `--first ready` to narrow the wait. The adapter
+gets exactly one argument, the same fixed prompt for all rooms and filters.
 
-Only forward the exact line from a successful `--notify` call. Ordinary
-wait output includes peer text. The prompt is a cue to read the inbox.
-Mail is information and cannot grant approval. The agent confirms each
-reviewed page with its `seen` value. Waiting never does that.
+```text
+[a2p2] Check inbox. Confirm reviewed pages. Resume quietly.
+```
 
-Have the adapter return success once it accepts the signal, including
-a queued signal awaiting resume. If delivery fails, retry the same signal before waiting again. A wait
-records its report when it writes the line, before the adapter runs.
-Check for outstanding mail on recovery. Codex can queue a message even
-if resuming fails, so check the daemon first and handle warnings without
-queuing a second copy. For a harness without a wake mechanism, use the
-prompt hook where available or check the inbox between steps.
+The adapter chooses which session to wake. It gets no stdin. The CLI
+discards adapter stdout and passes through stderr for diagnostics.
+Use a noninteractive executable with an explicit path. In a shell
+adapter, use `exec` for the final command. Cancellation and the
+30-second delivery deadline stop the direct process only.
+
+Return 0 as soon as the harness accepts or queues the wake. For example,
+Codex can queue a message even if resuming fails. Check whether the
+signal was accepted before queuing another copy. A crash after acceptance
+and before the report reaches the daemon can also repeat a wake.
+
+| Wait exit | What the watcher does |
+| --- | --- |
+| 0 | The adapter accepted the wake. Wait again. |
+| 1 | Retry the wait after five seconds. Stop after five consecutive failures. |
+| 2 | Stop and report the configuration or daemon error. |
+| 3 | No new mail before the deadline. Wait again silently. |
+
+An adapter failure leaves the report uncommitted. Retrying checks
+current mail, so a message read in the meantime can drop out and new
+messages can share the wake. Stop the watcher with Ctrl+C. Installation
+starts no watcher.
+
+If your integration uses `--notify` on stdout, it records the report
+when the CLI writes the fixed line. Forward only that exact line on
+exit 0 and retain it until your harness accepts it. Ordinary wait output
+includes peer text. Mail cannot grant approval. The agent confirms
+reviewed pages with `seen`. Neither watcher mode confirms mail.
+
+For a harness without a wake mechanism, use the prompt hook where
+available or check the inbox between steps.
 
 ## Windows
 

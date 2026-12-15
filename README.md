@@ -229,6 +229,7 @@ See [harness notes](docs/HARNESSES.md).
 | Exit | Meaning | Next step |
 | --- | --- | --- |
 | 0 | New unread mail since the previous report | Read with the inbox tool, confirm with `seen`, then wait again |
+| 1 | Wait or adapter failed | Check the error and retry |
 | 3 | Timeout | Wait again |
 | 2 | Usage error, old daemon or prolonged outage | Follow the error message and retry |
 
@@ -242,11 +243,12 @@ It counts as `listening` even with filters. Use `--room`, repeatable
 a bounded record of reports in memory, so a restart or eviction can
 repeat an old unread notice.
 
-For a watcher, run `a2p2 wait --as NAME --notify`. Forward the fixed
-prompt once on exit 0. It contains no sender, room name or message text.
-On exit 3, wait again silently. Add `--room local` to wake only for
-local mail. The [watcher script](recipes/watch.sh) handles timeouts and
-retries for your [harness adapter](docs/HARNESSES.md#one-signal-per-wait).
+For a watcher, run `a2p2 wait --as NAME --notify-to ./notify --room local`.
+Your [adapter](docs/HARNESSES.md#one-signal-per-wait) gets one fixed
+prompt and exits 0 once the harness accepts it. If delivery fails,
+the next wait can try again. The [watcher script](recipes/watch.sh)
+handles retries and timeouts. For integrations that read stdout,
+`--notify` still prints the prompt and records delivery when it writes.
 
 Run the command directly. A pipe to `head` can hide exit 3. Never
 follow an MCP read with a plain `a2p2 inbox` to advance the mailbox.

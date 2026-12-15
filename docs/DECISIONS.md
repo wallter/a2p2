@@ -133,6 +133,7 @@ archive.
 | D117 | `inbox` can wait for what matters: `--after`, `--from`, `--first`, a thread wait, exit status 3 and a `listening` flag | 2026-12-13 | current | [here](#d117) |
 | D118 | `a2p2 wait`: waiting for mail is one command that survives daemon restarts and never reports the same mail twice | 2026-12-13 | current | [here](#d118) |
 | D119 | Optional byte budgets for MCP history, threads and previews | 2026-12-14 | current | [here](#d119) |
+| D120 | Commit watcher reports after adapter acceptance | 2026-12-14 | current | [here](#d120) |
 
 Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
 
@@ -2380,3 +2381,21 @@ page or change a level. Those combinations need a separate decision
 about side effects if the result cannot fit.
 
 Revisit if callers need to read one oversized message in parts.
+
+<a id="d120"></a>
+## D120. Commit watcher reports after adapter acceptance (2026-12-14)
+
+D118 commits a printed report after the write succeeds. A watcher can
+still lose the wake if its adapter fails after that write and the watcher
+restarts. The next wait considers the unread message already reported.
+
+With `wait --notify-to PATH`, the CLI runs one explicitly selected local
+adapter with the fixed prompt. Exit 0 means the adapter accepted the
+signal and the CLI can commit the report. Failure leaves it available
+for the next wait. An adapter has 30 seconds to accept or queue a wake.
+This keeps the opt-in harness integration (D8) in the local CLI. No
+daemon command execution, new endpoint or persistent queue is needed.
+The existing `--notify` stdout contract stays available.
+
+Acceptance and commit are separate. A crash between them can repeat
+a wake. Revisit if harnesses support durable acknowledgements.

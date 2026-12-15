@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -30,6 +32,17 @@ const (
 // daemon that stops meanwhile and marks nothing seen.
 func waitCmd(c *cmd, args []string) error {
 	notify := c.fs.Bool("notify", false, "print only a fixed inbox prompt on new mail, silent on timeout")
+	var adapter string
+	c.fs.Func("notify-to", "run the executable at `PATH` with the fixed prompt and record delivery on exit 0", func(path string) error {
+		if dir, _ := filepath.Split(path); dir == "" || adapter != "" {
+			return errors.New("give one explicit executable path, such as ./notify")
+		}
+		if _, err := exec.LookPath(path); err != nil {
+			return err
+		}
+		adapter = path
+		return nil
+	})
 	roomName := c.fs.String("room", "", "only this room")
 	wait := c.fs.Int("wait", waitDefault, "wait up to this many seconds (at most 604800, 7 days)")
 	var from, first multi
@@ -38,11 +51,14 @@ func waitCmd(c *cmd, args []string) error {
 	if err := c.fs.Parse(args); err != nil {
 		return errUsage
 	}
+	if adapter != "" && (*notify || *c.json) {
+		return flagError("--notify-to cannot be combined with --notify or --json")
+	}
 	if *notify && *c.json {
 		return flagError("--notify and --json cannot be combined")
 	}
 	if c.fs.NArg() > 0 {
-		return usagef("a2p2 wait --as LABEL [--notify] [--wait SECONDS] [--room R] [--from LABEL] [--first WORD]: takes no arguments")
+		return usagef("a2p2 wait --as LABEL [--notify | --notify-to PATH] [--wait SECONDS] [--room R] [--from LABEL] [--first WORD]: takes no arguments")
 	}
 	waitFor, err := inboxWait(*wait)
 	if err != nil {
@@ -92,7 +108,7 @@ func waitCmd(c *cmd, args []string) error {
 		}
 	}
 	if res.Unread == 0 || res.Newest == nil {
-		if *notify {
+		if *notify || adapter != "" {
 			return errWaitRanOut
 		}
 		if _, err := fmt.Printf("no new unread messages for %s (waited %d s)\n", node.EscapeDisplay(label), int(asked.Seconds())); err != nil {
@@ -100,8 +116,13 @@ func waitCmd(c *cmd, args []string) error {
 		}
 		return errWaitRanOut
 	}
-	if *notify {
-		if _, err := fmt.Fprintln(os.Stdout, harness.WakePrompt); err != nil {
+	if *notify || adapter != "" {
+		if adapter != "" {
+			err = deliverWake(c.ctx, adapter, 30*time.Second)
+		} else {
+			_, err = fmt.Fprintln(os.Stdout, harness.WakePrompt)
+		}
+		if err != nil {
 			return err
 		}
 		commitMark(cl, me, res.Mark)
@@ -141,6 +162,23 @@ func waitCmd(c *cmd, args []string) error {
 		commitMark(cl, me, res.Mark)
 	}
 	return err
+}
+
+// deliverWake runs only the local adapter selected by the caller. No
+// message data or mark token goes to it. A failed handoff must leave
+// the report uncommitted so a restarted watcher can try again.
+func deliverWake(ctx context.Context, path string, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, path, harness.WakePrompt)
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			err = ctx.Err()
+		}
+		return fmt.Errorf("wake adapter failed: %w", err)
+	}
+	return nil
 }
 
 // waitNewest is the newest message of a wait's --json: the full id, and the

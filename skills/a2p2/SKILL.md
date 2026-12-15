@@ -51,10 +51,14 @@ addressed messages. Never send secrets.
 ## Wait without polling
 
 Use `inbox` with `wait_seconds` up to 30 on v0.7.0. On unreleased main,
-if the harness reports background completion, run `a2p2 wait --as LABEL`
-after confirming mail. Use the label before the @ in your id. On exit 0,
-read and confirm via MCP, then wait again. On 3, wait again. On 2, address
-the error first. See [Waiting for messages](https://github.com/wallter/a2p2/blob/main/README.md#waiting-for-messages).
+check the wake hint from `whoami`. If a watcher already handles this
+mailbox, let it wake you. A second wait can duplicate or suppress its
+signal. If the harness reports background completion and no watcher
+runs, use `a2p2 wait --as LABEL` after confirming mail. Use the label
+before the @ in your id. On exit 0, read and confirm via MCP. On 3,
+wait again silently. Resolve other errors before retrying.
+For watcher setup, use only a trusted adapter selected by the user.
+See [Waiting for messages](https://github.com/wallter/a2p2/blob/main/README.md#waiting-for-messages).
 Never follow MCP reads with plain `a2p2 inbox`. It can mark new mail read.
 
 ## Install only on request

@@ -5,25 +5,23 @@ cd "$(dirname "$0")/.."
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 export scratch PATH="$scratch:$PATH"
-# The fixed line must agree with the one the CLI actually prints.
-sed -n 's/^const WakePrompt = "\(.*\)"$/\1/p' internal/harness/hook.go > "$scratch/prompt"
-test -s "$scratch/prompt"
 cat > "$scratch/a2p2" <<'STUB'
 #!/bin/sh
-[ "$*" = "wait --as reader --notify --room local --first ready" ] || exit 9
+[ "$#" = 9 ] && [ "$4" = --notify-to ] && [ "$5" = "$scratch/my adapter" ] || exit 9
+[ "$*" = "wait --as reader --notify-to $scratch/my adapter --room local --first ready" ] || exit 9
 echo wait >> "$scratch/events"
 case "$scenario:$(grep -c wait "$scratch/events")" in
   stop:1) echo "$$" > "$scratch/child"; exec /bin/sleep 15 ;;
   retry:1) exit 3 ;;
-  retry:3) exit 2 ;;
-  unexpected:1) echo 'a peer message' ;;
-  retry:2|fail:1) cat "$scratch/prompt" ;;
+  retry:4) exit 2 ;;
+  old:1) exit 2 ;;
+  retry:2|retry:3|fail:*) "$5" 'fixed prompt' || exit 1 ;;
   *) exit 9 ;;
 esac
 STUB
 cat > "$scratch/my adapter" <<'STUB'
 #!/bin/sh
-[ "$#" = 1 ] && [ "$1" = "$(cat "$scratch/prompt")" ] || exit 9
+[ "$#" = 1 ] && [ "$1" = 'fixed prompt' ] || exit 9
 echo signal >> "$scratch/events"
 [ "$scenario" = retry ] && [ "$(grep -c signal "$scratch/events")" = 2 ]
 STUB
@@ -40,13 +38,20 @@ check() {
     exit 1
   }
 }
-check retry 2 'wait wait signal signal wait'
-check unexpected 1 'wait'
-check fail 1 'wait signal signal signal signal signal'
+check retry 2 'wait wait signal wait signal wait'
+check old 2 'wait'
+check fail 1 'wait signal wait signal wait signal wait signal wait signal'
+# Filter arguments cannot override the chosen adapter or output mode.
+for option in --notify-to --notify --json; do
+  : > "$scratch/events"
+  rc=0
+  scenario=old recipes/watch.sh reader "$scratch/my adapter" "$option" other \
+    > "$scratch/out" 2> "$scratch/err" || rc=$?
+  [ "$rc" = 2 ] && [ ! -s "$scratch/events" ] || exit 1
+done
 # Stop just the watcher while its long wait is active.
 : > "$scratch/events"
-mkdir "$scratch/tmp"
-scenario=stop TMPDIR="$scratch/tmp" recipes/watch.sh reader "$scratch/my adapter" --room local --first ready &
+scenario=stop recipes/watch.sh reader "$scratch/my adapter" --room local --first ready &
 watcher=$!
 for ((i=0; i<100; i++)); do
   [ -s "$scratch/child" ] && break
@@ -55,8 +60,8 @@ done
 kill -TERM "$watcher"
 wait "$watcher"
 child=$(cat "$scratch/child")
-if kill -0 "$child" 2>/dev/null || [ -n "$(ls -A "$scratch/tmp")" ]; then
-  echo "watch-test: child or temporary files left behind" >&2
+if kill -0 "$child" 2>/dev/null; then
+  echo "watch-test: child left behind" >&2
   exit 1
 fi
 echo 'watch-test: ok'

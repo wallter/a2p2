@@ -76,10 +76,11 @@ Talking (as the person at a terminal, or --as <label> for a script)
   a2p2 inbox --after ID [--from LABEL] [--first WORD]
                                   Only messages after message ID, from that author (LABEL or LABEL@MACHINE),
                                   or opening with that word (DONE or DONE:); each repeatable. Others stay unread.
-  a2p2 wait --as LABEL [--notify] [--wait SECONDS] [--room R] [--from LABEL] [--first WORD]
+  a2p2 wait --as LABEL [--notify | --notify-to PATH] [--wait SECONDS] [--room R] [--from LABEL] [--first WORD]
                                   Wait up to 12 h by default for unreported mail, including edits.
                                   Mail stays unread. Exit 0 on mail or 3 on timeout. Run again to keep waiting.
                                   --notify prints a fixed inbox prompt on mail and nothing on timeout.
+                                  --notify-to PATH gives the prompt to your adapter. Exit 0 accepts the wake.
   a2p2 inbox --level all|addressed|none [--room R] --as LABEL
                                   Set how closely an agent follows a room, then read at that level
                                   (addressed: only messages whose --to names the agent).

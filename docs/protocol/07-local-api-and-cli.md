@@ -154,7 +154,7 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
   matched (the output is printed first); 2 for a usage error or a refused
   request (`wait`: also a daemon unreachable for the whole wait); 1 for any
   other failure.
-- `wait --as LABEL [--notify] [--wait S] [--room R] [--from LABEL]... [--first WORD]...`
+- `wait --as LABEL [--notify | --notify-to PATH] [--wait S] [--room R] [--from LABEL]... [--first WORD]...`
   (D118) ends with status 0 when LABEL has unread messages passing the
   filters whose versions the same wait has yet to report (the
   request's `wait_mark`), printing one line `N unread for LABEL (newest ID
@@ -162,14 +162,19 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
   `{"unread":N,"newest":{"id","from","first_line"}}`; with status 3 and one
   line when `S` (default 43200, 1 to 604800) ran out. With `--notify` it prints
   only `[a2p2] Check inbox. Confirm reviewed pages. Resume quietly.`
-  on mail and nothing on timeout. Combining it with `--json` is a usage
-  error. It marks nothing seen
+  on mail and nothing on timeout. With `--notify-to PATH` (D120), the CLI
+  gives that prompt directly to the named executable as one argument.
+  This mode prints nothing on stdout. An explicit path is required.
+  Adapter failure, including any nonzero exit or exceeding 30 seconds
+  after the wait, yields status 1 without a commit. The adapter never
+  runs on wait timeout. The two notification modes and `--json` are
+  mutually exclusive. Waiting marks nothing seen
   and counts as listening. A daemon that stops or restarts meanwhile is
   reconnected to with a short backoff until the deadline; status 2 only for a
   usage error, a refused request (a daemon without `wait_mark` is "older:
   restart it"), or a daemon unreachable for the whole remaining time.
   `inbox --peek --wait` reconnects the same way, for up to two minutes away.
-  The look advances nothing; after printing, the CLI sends the answer's
+  After printing or adapter acceptance, the CLI sends the answer's
   `mark` to `inbox_mark_commit` (best effort, a failure is not an error).
 - `confirm [<id>] [--decline]` lists requests without an id.
   `alerts [--wait <seconds>]` shows or waits for alerts.

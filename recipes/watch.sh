@@ -28,15 +28,13 @@ check_filters "$@" || { echo "Expected filter and value pairs." >&2; exit 2; }
 case "$adapter" in */*) ;; *) adapter=./$adapter ;; esac
 
 # Waiting on a child lets a service manager stop the watcher promptly
-# even during a twelve-hour wait. Keep stdout separate from diagnostics.
-tmp=$(mktemp -d)
+# even during a twelve-hour wait.
 child=
 cleanup() {
   if [ -n "$child" ]; then
     kill "$child" 2>/dev/null || :
     wait "$child" 2>/dev/null || :
   fi
-  rm -rf "$tmp"
 }
 trap cleanup 0
 trap 'exit 0' HUP INT TERM
@@ -49,27 +47,25 @@ run() {
   return "$status"
 }
 
-prompt='[a2p2] Check inbox. Confirm reviewed pages. Resume quietly.'
-printf '%s\n' "$prompt" > "$tmp/expected"
+# The CLI commits only after the adapter accepts the prompt. A fresh
+# wait after failure can coalesce new mail or skip mail already read.
+attempts=0
 while :; do
-  if run a2p2 wait --as "$label" --notify "$@" > "$tmp/output"; then
-    if ! cmp -s "$tmp/expected" "$tmp/output"; then
-      echo "Unexpected wait output. Check the inbox and the a2p2 version." >&2
-      exit 1
-    fi
+  if run a2p2 wait --as "$label" --notify-to "$adapter" "$@" >/dev/null; then
+    attempts=0
+    continue
   else
     rc=$?
-    [ "$rc" = 3 ] && continue
-    exit "$rc"
   fi
-  attempts=0
-  until run "$adapter" "$prompt"; do
-    attempts=$((attempts + 1))
-    if [ "$attempts" -ge 5 ]; then
-      echo "Wake undelivered. Check the inbox on recovery." >&2
-      exit 1
-    fi
-    echo "Wake pending. Retrying delivery." >&2
-    run sleep 5
-  done
+  case "$rc" in
+    3) attempts=0; continue ;;
+    1) attempts=$((attempts + 1)) ;;
+    *) exit "$rc" ;;
+  esac
+  if [ "$attempts" -ge 5 ]; then
+    echo "Five consecutive failures. Check the errors above and restart the watcher." >&2
+    exit 1
+  fi
+  echo "Wait or delivery failed. Retrying in five seconds." >&2
+  run sleep 5
 done

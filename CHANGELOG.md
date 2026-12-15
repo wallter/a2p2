@@ -10,6 +10,12 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- **Watcher delivery.** `a2p2 wait --as NAME --notify-to ./notify` records
+  delivery only after your adapter accepts the prompt. Restarting the
+  [watcher](recipes/watch.sh) after a failed handoff can now retry
+  unread mail. The script needs a CLI with `--notify-to`. Existing
+  `--notify` integrations keep their stdout behavior.
+
 - **MCP view budgets.** Use `max_bytes` with `recent`, `skipped`, `thread`
   or `peek`. Continue through history with `before` and threads with
   `after`. Only messages returned count as shown for handled reports.

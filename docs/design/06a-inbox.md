@@ -203,6 +203,10 @@ scan stays quiet even when a visible ID fell out of the cache.
 
 A watcher can use `wait --notify` with the same report tracking. It
 prints a fixed prompt only for exit 0 and stays silent on timeout.
+With `--notify-to PATH` (D120), the CLI instead runs a caller-selected
+executable with that prompt as its sole argument. It commits the mark
+only on adapter exit 0. A later wait can retry a failed wake against
+current unread mail. Both modes use the same wait key.
 The line is the same for every room and filter. It contains no report data. A prompt-submit hook receiving the
 same prompt after trimming whitespace skips the unread request. Normal prompts and Stop hooks
 still check unread mail.
