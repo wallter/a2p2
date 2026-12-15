@@ -80,6 +80,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Daemon connections.** The CLI checks whether the daemon answers
+  and which inbox features it supports without gathering room details,
+  agent lists or file usage. Normal `a2p2 status` output is unchanged.
+
 - **Console refreshes.** The daemon counts unread messages across all
   rooms but builds parent previews and file details only for the selected
   page and pending questions and replies.

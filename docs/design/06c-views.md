@@ -148,6 +148,13 @@ say when the daemon is another build. `status` carries no address of the page: o
 the `ui` call makes a one-time code, so a status an agent runs into its
 transcript holds none.
 
+Connection checks, inbox feature checks and local ID lookups request
+`status` with `brief:true`. The daemon returns the full machine ID,
+local room ID and API feature list from memory. This checks that the
+local API responds. It says nothing about the health of the store.
+Older API 2 daemons ignore the flag and return the same fields in full
+status. Clients still check features again after a connection loss.
+
 **What each local agent is doing (D116).** The harness hooks report an
 agent's state (`agent_status`); the daemon keeps one entry per registered
 agent of this machine in memory, never stored, replicated or logged, and

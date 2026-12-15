@@ -144,7 +144,7 @@ func SockPath(home string) string { return sockPath(home) }
 func ping(ctx context.Context, c *localapi.Client) error {
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
-	return c.Call(ctx, "status", nil, nil)
+	return c.Call(ctx, "status", localapi.StatusReq{Brief: true}, nil)
 }
 
 // Running reports whether a daemon is serving home, without starting one.

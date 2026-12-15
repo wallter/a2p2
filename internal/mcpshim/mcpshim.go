@@ -97,7 +97,7 @@ func (sh *shim) self(ctx context.Context) (local, node string) {
 	sh.selfMu.Lock()
 	defer sh.selfMu.Unlock()
 	if sh.local == "" {
-		if st, err := sh.status(ctx); err == nil {
+		if st, err := sh.c.BriefStatus(ctx); err == nil {
 			sh.local, sh.node = st.Local, st.Node
 		}
 	}

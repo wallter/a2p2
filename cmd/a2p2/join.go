@@ -76,8 +76,8 @@ func join(c *cmd, args []string) error {
 	}
 	if !*noWait {
 		fmt.Fprintln(os.Stderr, "Waiting for approval. Run a2p2 confirm on the admin machine; it shows a fingerprint that must be this one:")
-		var st localapi.Status
-		if err := cl.Call(c.ctx, "status", localapi.StatusReq{}, &st); err != nil {
+		st, err := cl.BriefStatus(c.ctx)
+		if err != nil {
 			return err
 		}
 		fmt.Fprintln(os.Stderr, "  "+node.Fingerprint(st.Node))

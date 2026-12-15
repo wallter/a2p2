@@ -54,13 +54,13 @@ type machine struct {
 func (m *machine) ahead(d time.Duration) { m.skew.Add(int64(d)) }
 
 // newPair starts two machines with local APIs; b joins through a.
-func newPair(t *testing.T) (*machine, *machine) {
+func newPair(t testing.TB) (*machine, *machine) {
 	t.Helper()
 	return newPairSeeds(t, append([]byte{1}, make([]byte, 31)...), append([]byte{2}, make([]byte, 31)...))
 }
 
 // newPairSeeds is newPair with the machines' key seeds.
-func newPairSeeds(t *testing.T, seedA, seedB []byte) (*machine, *machine) {
+func newPairSeeds(t testing.TB, seedA, seedB []byte) (*machine, *machine) {
 	t.Helper()
 	a, b := &machine{}, &machine{}
 	start := func(m *machine, seed byte, peer *machine) {

@@ -172,10 +172,15 @@ func PreviewOf(p node.Preview) PreviewResp {
 		History: p.History, Member: p.Member, Admin: p.Admin, Expires: Time(p.Expires), Preview: p.ID}
 }
 
+// Both status formats advertise the same API additions (D91).
+func features() []string {
+	return []string{FeatureSendClientRef, FeatureAgentStatus, FeatureInboxFilters, FeatureWaitMark}
+}
+
 // StatusOf renders the machine at a glance.
 func StatusOf(st node.StatusView, listen []string, info Info) Status {
 	out := Status{Node: st.Node, Name: st.Name, Human: st.Human, Local: st.Local, IDShared: st.Shared[st.Node], Rooms: roomsOf(st.Rooms),
-		Agents: st.Agents, Peers: []Peer{}, Listen: listen, Version: info.Version, PID: info.PID, Features: []string{FeatureSendClientRef, FeatureAgentStatus, FeatureInboxFilters, FeatureWaitMark},
+		Agents: st.Agents, Peers: []Peer{}, Listen: listen, Version: info.Version, PID: info.PID, Features: features(),
 		Network: statusNetwork(st), Waiting: st.Waiting, Levels: st.Levels, Reach: st.Reach}
 	if out.Levels == nil {
 		out.Levels = []store.AgentLevel{}

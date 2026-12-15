@@ -184,6 +184,9 @@ func (s *Surface) createLocal(ctx context.Context) error {
 	return r.pin(ctx, v)
 }
 
+// MachineID returns the full local machine ID without reading room state.
+func (s *Surface) MachineID() string { return s.m.ID }
+
 // LocalRoom is the id of the local room.
 func (s *Surface) LocalRoom() string { return s.local }
 

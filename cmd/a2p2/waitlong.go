@@ -272,8 +272,8 @@ func requireInboxFilters(ctx context.Context, cl inboxClient, deadline time.Time
 func requireFeatures(ctx context.Context, cl inboxClient, deadline time.Time, features ...string) error {
 	call, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
-	var st localapi.Status
-	if _, err := cl.CallRaw(call, "status", localapi.StatusReq{}, &st); err != nil {
+	var st localapi.BriefStatus
+	if _, err := cl.CallRaw(call, "status", localapi.StatusReq{Brief: true}, &st); err != nil {
 		return err
 	}
 	for _, f := range features {

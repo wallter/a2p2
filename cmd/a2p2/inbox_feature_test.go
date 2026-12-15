@@ -17,14 +17,18 @@ type fakeInbox struct {
 	features [][]string // one per status call
 	inboxErr []error    // one per inbox call; then an empty answer
 	statuses int
+	brief    int
 	inboxes  int
 }
 
-func (f *fakeInbox) CallRaw(_ context.Context, name string, _ any, resp any) ([]byte, error) {
+func (f *fakeInbox) CallRaw(_ context.Context, name string, req any, resp any) ([]byte, error) {
 	switch name {
 	case "status":
 		fs := f.features[min(f.statuses, len(f.features)-1)]
 		f.statuses++
+		if q, ok := req.(localapi.StatusReq); ok && q.Brief {
+			f.brief++
+		}
 		b, _ := json.Marshal(localapi.Status{Features: fs})
 		return b, json.Unmarshal(b, resp)
 	case "inbox", "inbox_wait":
@@ -58,6 +62,9 @@ func TestFeatureIsCheckedAgainAfterAnOutage(t *testing.T) {
 		inboxErr: []error{&localapi.Error{Msg: "gone", Code: node.ErrorUnavailable, Retryable: true}},
 	}
 	_, _, err := readInbox(context.Background(), f, localapi.InboxReq{First: []string{"DONE"}}, timeSeconds(3600))
+	if f.statuses != 2 || f.brief != 2 {
+		t.Fatalf("expected two brief checks across the outage, got %d brief of %d", f.brief, f.statuses)
+	}
 	if err == nil || !strings.Contains(err.Error(), "restart it") || f.inboxes != 1 {
 		t.Fatalf("%v, inbox calls %d", err, f.inboxes)
 	}

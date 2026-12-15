@@ -325,7 +325,10 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		return out, err
 	})
 	handleAgentStatus(mux, s)
-	handle(mux, "status", func(ctx context.Context, r StatusReq) (Status, error) {
+	handle(mux, "status", func(ctx context.Context, r StatusReq) (any, error) {
+		if r.Brief {
+			return BriefStatus{Node: s.MachineID(), Local: s.LocalRoom(), Features: features()}, nil
+		}
 		st, err := s.Status(ctx)
 		out := StatusOf(st, s.Addrs(), info)
 		out.Unattended = info.Uses.get()

@@ -98,8 +98,8 @@ func allowSetup(c *cmd, req localapi.AllowReq) error {
 	if err != nil {
 		return err
 	}
-	var st localapi.Status
-	if err := cl.Call(c.ctx, "status", localapi.StatusReq{}, &st); err != nil {
+	st, err := cl.BriefStatus(c.ctx)
+	if err != nil {
 		return err
 	}
 	other := "--from"

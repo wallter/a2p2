@@ -88,6 +88,13 @@ func RefusalOf(err error) Refusal {
 	return Refusal{"the a2p2 daemon is unavailable: " + err.Error(), node.ErrorUnavailable, true}
 }
 
+// BriefStatus asks only for the local IDs and supported features.
+func (c *Client) BriefStatus(ctx context.Context) (BriefStatus, error) {
+	var st BriefStatus
+	err := c.Call(ctx, "status", StatusReq{Brief: true}, &st)
+	return st, err
+}
+
 // Call invokes POST /v2/<name> (Prefix + name). req may be nil; resp may
 // be nil. A daemon of another API version is refused with VersionText
 // (IsVersion).

@@ -711,6 +711,8 @@ type (
 		Label string `json:"label,omitempty"`
 	}
 	StatusReq struct {
+		// Brief asks for just the identifiers and API features, all in memory.
+		Brief bool `json:"brief,omitempty"`
 		// Agent is the caller, when it is an agent: the call counts as its
 		// activity (D77).
 		Agent string `json:"agent,omitempty"`
@@ -781,6 +783,13 @@ type (
 		// WaitsConfirm: a join from this machine waits for this machine's
 		// person (a2p2 confirm); it wants to be admitted or to rejoin.
 		WaitsConfirm bool `json:"waits_confirm,omitempty"`
+	}
+	// BriefStatus is the subset of Status needed by connection and feature
+	// checks. Older daemons send full status, which decodes into it too.
+	BriefStatus struct {
+		Node     string   `json:"node"`
+		Local    string   `json:"local"`
+		Features []string `json:"features"`
 	}
 	Status struct {
 		Node  string `json:"node"`
