@@ -416,14 +416,58 @@ func hermesFind(o Options) (bool, string, error) {
 	if err != nil || y.entry < 0 {
 		return false, "", err
 	}
-	for _, l := range y.lines[y.entry+1 : y.eod] {
+	// Inspect only direct fields. An env mapping can itself contain
+	// keys named command or args.
+	var indent, command string
+	var startsMCP bool
+	lines := y.lines[y.entry+1 : y.eod]
+	for i, l := range lines {
+		if !significant(l) {
+			continue
+		}
+		if indent == "" {
+			indent = indentOf(l)
+		}
+		if indentOf(l) != indent {
+			continue
+		}
 		if v, ok := keyIs(strings.TrimSpace(l), "command"); ok {
-			var s string
-			if json.Unmarshal([]byte(v), &s) == nil {
-				return true, s, nil
+			if json.Unmarshal([]byte(v), &command) != nil {
+				command = strings.Trim(v, "'")
 			}
-			return true, strings.Trim(v, `'`), nil
+		}
+		if v, ok := keyIs(strings.TrimSpace(l), "args"); ok {
+			startsMCP = hermesStartsMCP(v, lines[i+1:])
 		}
 	}
-	return true, "", nil
+	return checkMCPCommand(o, command, startsMCP, false)
+}
+
+// Hermes writes block lists as well as the inline list install uses.
+func hermesStartsMCP(v string, rest []string) bool {
+	if v == "" {
+		for _, line := range rest {
+			if !significant(line) {
+				continue
+			}
+			arg, ok := strings.CutPrefix(strings.TrimSpace(line), "- ")
+			if !ok {
+				return false
+			}
+			v, _, _ = strings.Cut(arg, " #")
+			break
+		}
+	} else {
+		list, ok := strings.CutPrefix(v, "[")
+		if !ok {
+			return false
+		}
+		v, _, _ = strings.Cut(list, ",")
+		v = strings.TrimSuffix(strings.TrimSpace(v), "]")
+	}
+	switch strings.TrimSpace(v) {
+	case "mcp", "'mcp'", `"mcp"`:
+		return true
+	}
+	return false
 }

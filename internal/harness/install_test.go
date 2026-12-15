@@ -459,3 +459,39 @@ func must[T any](v T, err error) T {
 	}
 	return v
 }
+
+// Requirements: I2
+func TestBrokenMCPRegistrationSurvivesFailedRemoval(t *testing.T) {
+	for name, fields := range map[string]string{
+		"disabled":      "args = ['mcp']\nenabled = false",
+		"wrong command": "args = ['status']",
+	} {
+		t.Run(name, func(t *testing.T) {
+			o, _ := setup(t)
+			o.Run = fakeCLI(o.HomeDir)
+			if _, err := Install("codex", o); err != nil {
+				t.Fatal(err)
+			}
+			path, err := codexConfig(o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, path, codexTable+"\ncommand = '/opt/a2p2'\n"+fields+"\n")
+			remove := o.Run
+			o.Run = func(string, ...string) error { return errors.New("remove unavailable") }
+			if report, err := Uninstall("codex", o); err != nil || !strings.Contains(report, "still registered") {
+				t.Fatalf("first removal: %s %v", report, err)
+			}
+			if r, err := loadRecord("codex", o); err != nil || r == nil {
+				t.Fatalf("lost record: %v", err)
+			}
+			o.Run = remove
+			if _, err := Uninstall("codex", o); err != nil {
+				t.Fatal(err)
+			}
+			if r, err := loadRecord("codex", o); err != nil || r != nil {
+				t.Fatalf("record after retry: %v", err)
+			}
+		})
+	}
+}

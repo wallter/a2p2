@@ -16,8 +16,11 @@ harness's timeout is cited, so a longer wait there would risk a cut call. It say
 marks nothing seen. Results are compact JSON with `<`, `>` and `&` as
 written. Copy and handled reports stay in `a2p2 trace` and the page.
 
-**Harness checks.** `doctor` distinguishes an absent registration from
-an OpenCode or Hermes entry with no usable command. For Pi, it checks
+**Harness checks.** `doctor` reads each MCP registration without running
+the configured command. It checks the executable and first argument, and
+reports explicit disable flags in the supported JSON and TOML entries.
+A broken or disabled registration still counts as present when deciding
+whether to keep an uninstall record. For Pi, it checks
 the binary path and the generated skill against one file snapshot. A
 template mismatch alone says nothing about the age of the file.
 

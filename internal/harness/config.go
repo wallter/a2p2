@@ -190,21 +190,29 @@ func (a fileAdapter) uninstall(name string, o Options) (string, error) {
 func (a fileAdapter) doctor(name string, o Options) Check {
 	c := Check{Name: name + " " + a.what, Fix: "a2p2 install " + name}
 	found, command, err := a.find(o)
+	if !found && err == nil {
+		c.OK, c.Info, c.Fix, c.NotConnected = true, "not connected (to connect: a2p2 install "+name+")", "", true
+	} else {
+		c.checkLaunch(command, o.Binary, err, a.what+" in place for "+name)
+	}
+	return c
+}
+
+func (c *Check) checkLaunch(command, binary string, err error, success string) {
 	switch {
-	case errors.Is(err, errSkillChanged):
+	case errors.Is(err, errDisabled):
+		c.Info, c.Fix = err.Error(), "Enable the server in the harness if you want to use it."
+	case errors.Is(err, errMCPArgs), errors.Is(err, errSkillChanged):
 		c.Info = err.Error()
 	case err != nil:
 		c.Info = "cannot read the configuration: " + err.Error()
-	case !found:
-		c.OK, c.Info, c.Fix, c.NotConnected = true, "not connected (to connect: a2p2 install "+name+")", "", true
 	case strings.TrimSpace(command) == "":
 		c.Info = "the a2p2 entry has no usable command"
-	case command != o.Binary:
+	case command != binary:
 		c.Info = "the entry points at a different a2p2 binary: " + command
 	default:
-		c.OK, c.Info, c.Fix = true, a.what+" in place for "+name, ""
+		c.OK, c.Info, c.Fix = true, success, ""
 	}
-	return c
 }
 
 // saveRecorded writes b to path in a guarded write (see writeGuarded): only

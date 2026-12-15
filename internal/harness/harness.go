@@ -551,13 +551,13 @@ func Uninstall(name string, o Options) (string, error) {
 			// run again (I2), as when the CLI is not on PATH.
 			still, _, rerr := registered(name, o)
 			switch {
-			case rerr != nil:
-				return strings.Join(append(rep, mcp...), "\n"), fmt.Errorf("could not read whether a2p2 is still registered with %s (%w); "+
-					"the install record is kept: run uninstall again", name, rerr)
 			case still:
 				mcp = append(mcp, "the a2p2 MCP server is still registered with "+name+
 					". The install record is kept: run uninstall again once "+cli+" mcp remove a2p2 works")
 				return strings.Join(append(rep, mcp...), "\n"), nil
+			case rerr != nil:
+				return strings.Join(append(rep, mcp...), "\n"), fmt.Errorf("could not read whether a2p2 is still registered with %s (%w); "+
+					"the install record is kept: run uninstall again", name, rerr)
 			}
 		}
 	}
@@ -701,15 +701,10 @@ func Doctor(o Options) []Check {
 				hook.Info += "; approve it in /hooks (Codex runs it only then; doctor cannot check that)"
 			}
 		}
-		switch {
-		case regErr != nil:
-			reg.Info = "cannot read the MCP registration: " + regErr.Error()
-		case !isReg:
+		if !isReg && regErr == nil {
 			reg.Info = "the a2p2 MCP server is not registered with " + name + " although its hook is installed"
-		case command != "" && command != o.Binary:
-			reg.Info = "the MCP server points at a different a2p2 binary: " + command
-		default:
-			reg.OK, reg.Info, reg.Fix = true, "MCP server registered with "+name, ""
+		} else {
+			reg.checkLaunch(command, o.Binary, regErr, "MCP server registered with "+name)
 		}
 		out = append(out, hook, reg)
 	}

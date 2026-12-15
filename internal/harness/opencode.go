@@ -211,12 +211,16 @@ func opencodeFind(o Options) (bool, string, error) {
 		}
 		var e struct {
 			Command []string `json:"command"`
+			Enabled *bool    `json:"enabled"`
 		}
-		_ = json.Unmarshal(raw, &e)
+		if err := json.Unmarshal(raw, &e); err != nil {
+			return true, "", err
+		}
+		var cmd string
 		if len(e.Command) > 0 {
-			return true, e.Command[0], nil
+			cmd = e.Command[0]
 		}
-		return true, "", nil
+		return checkMCPCommand(o, cmd, len(e.Command) > 1 && e.Command[1] == "mcp", e.Enabled != nil && !*e.Enabled)
 	}
 	return false, "", nil
 }

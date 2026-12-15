@@ -636,8 +636,13 @@ arguments and standard input; no model has run the new skill yet. `a2p2
 send` drops newlines at the end of text it reads on standard input.
 `a2p2 doctor` checks the installed skill against the current template.
 Even a wording change can fail this check. Review local edits before
-running `a2p2 install pi` to refresh the file. For OpenCode and Hermes,
-a registered entry must name the a2p2 executable to pass.
+running `a2p2 install pi` to refresh the file. For all five MCP integrations,
+`doctor` checks that the registration names this binary and starts its
+argument list with `mcp`. It reports an explicit `disabled: true` in the
+JSON server entry for agy or Claude and `enabled = false` in Codex or
+OpenCode. It leaves those choices alone. These checks read the supported
+configuration layouts. They do not start a harness or validate later
+arguments, tool approvals or project overrides.
 
 ### Not verified
 

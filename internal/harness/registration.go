@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -414,6 +413,47 @@ func replaceFile(path string, b []byte, check func(path string) error) error {
 	return os.Rename(tmp.Name(), path)
 }
 
+// checkMCPCommand keeps presence separate from usability. Even a disabled or
+// incomplete registration must count as present during uninstall.
+func checkMCPCommand(o Options, command string, startsMCP, disabled bool) (bool, string, error) {
+	if disabled {
+		return true, command, errDisabled
+	}
+	if command == o.Binary && !startsMCP {
+		return true, command, errMCPArgs
+	}
+	return true, command, nil
+}
+
+var (
+	errDisabled = errors.New("the a2p2 MCP server is disabled")
+	errMCPArgs  = errors.New("the first argument must be the mcp subcommand")
+)
+
+// tomlStartsMCP reads just the first argument, including arrays with
+// comments and line breaks. Stop before unrelated TOML keys.
+func tomlStartsMCP(value string, rest []string) bool {
+	v, ok := strings.CutPrefix(strings.TrimSpace(value), "[")
+	if !ok {
+		return false
+	}
+	for {
+		v = strings.TrimSpace(v)
+		if v != "" && !strings.HasPrefix(v, "#") {
+			break
+		}
+		if len(rest) == 0 {
+			return false
+		}
+		v, rest = rest[0], rest[1:]
+	}
+	if !strings.HasPrefix(v, `"`) && !strings.HasPrefix(v, "'") {
+		return false
+	}
+	first, ok := tomlValue(v)
+	return ok && first == "mcp"
+}
+
 // registered reports whether the harness's own config registers the a2p2
 // MCP server, and the command it runs ("" when unknown).
 func registered(name string, o Options) (found bool, command string, err error) {
@@ -435,30 +475,48 @@ func registered(name string, o Options) (found bool, command string, err error) 
 			if kind[i] != tomlHeader || tomlHeaderName(l) != codexTable {
 				continue
 			}
-			for j, x := range lines[i+1:] {
-				x = strings.TrimSpace(x)
-				if kind[i+1+j] == tomlHeader {
+			var startsMCP, disabled bool
+			for j := i + 1; j < len(lines); j++ {
+				x := strings.TrimSpace(lines[j])
+				if kind[j] == tomlHeader {
 					break
 				}
-				if kind[i+1+j] == tomlInside {
+				if kind[j] == tomlInside {
 					continue
 				}
-				if key, v, ok := tomlKey(x); ok && slices.Equal(key, []string{"command"}) {
-					command, _ = tomlValue(v)
+				if key, v, ok := tomlKey(x); ok && len(key) == 1 {
+					switch key[0] {
+					case "command":
+						command, _ = tomlValue(v)
+					case "args":
+						startsMCP = tomlStartsMCP(v, lines[j+1:])
+					case "enabled":
+						raw, _, _ := strings.Cut(v, "#")
+						disabled = strings.TrimSpace(raw) == "false"
+					}
 				}
 			}
-			return true, command, nil
+			return checkMCPCommand(o, command, startsMCP, disabled)
 		}
 		return false, "", nil
 	}
 	var doc struct {
-		MCPServers map[string]struct {
-			Command string `json:"command"`
-		} `json:"mcpServers"`
+		MCPServers map[string]json.RawMessage `json:"mcpServers"`
 	}
 	if err := json.Unmarshal(b, &doc); err != nil {
 		return false, "", err
 	}
-	s, ok := doc.MCPServers["a2p2"]
-	return ok, s.Command, nil
+	raw, ok := doc.MCPServers["a2p2"]
+	if !ok {
+		return false, "", nil
+	}
+	var server struct {
+		Command  string   `json:"command"`
+		Args     []string `json:"args"`
+		Disabled bool     `json:"disabled"`
+	}
+	if err := json.Unmarshal(raw, &server); err != nil {
+		return true, "", err
+	}
+	return checkMCPCommand(o, server.Command, len(server.Args) > 0 && server.Args[0] == "mcp", server.Disabled)
 }

@@ -374,3 +374,59 @@ func TestDoctorRequiresACommandInFileRegistrations(t *testing.T) {
 		})
 	}
 }
+
+// Requirements: I1
+func TestDoctorChecksMCPLaunchWithoutRunningIt(t *testing.T) {
+	for _, tc := range []struct{ name, body, want string }{
+		{"claude", `{"mcpServers":{"a2p2":{"args":["mcp"]}}}`, "command"},
+		{"claude", `{"mcpServers":{"a2p2":{"command":"/opt/a2p2","args":["status","mcp"]}}}`, "subcommand"},
+		{"claude", `{"mcpServers":{"a2p2":{"command":"/opt/a2p2","args":["mcp","--name","custom"]},"other":{"command":42}}}`, ""},
+		{"claude", `{"mcpServers":{"a2p2":{"command":"/opt/a2p2","args":["mcp"],"disabled":true}}}`, "disabled"},
+		{"agy", `{"mcpServers":{"a2p2":{"command":"/opt/a2p2","args":[]}}}`, "subcommand"},
+		{"agy", `{"mcpServers":{"a2p2":{"command":"/opt/a2p2","args":["mcp"],"disabled":true}}}`, "disabled"},
+		{"codex", codexTable + "\ncommand = '/opt/a2p2'\nargs = ['status']\n", "subcommand"},
+		{"codex", codexTable + "\ncommand = '/opt/a2p2'\nargs = [ # launch\n  'mcp',\n  '--name','custom']\n", ""},
+		{"codex", codexTable + "\ncommand = '/opt/a2p2'\nargs = ['mcp']\nenabled = false # paused\n", "disabled"},
+		{"codex", codexTable + "\nargs = ['mcp']\n", "command"},
+		{"opencode", `{"mcp":{"a2p2":{"command":["/opt/a2p2","version"]}}}`, "subcommand"},
+		{"opencode", `{"mcp":{"a2p2":{"command":["/opt/a2p2","mcp"],"enabled":false}}}`, "disabled"},
+		{"hermes", "mcp_servers:\n  a2p2:\n    command: /opt/a2p2\n    args: [mcp] # inline\n", ""},
+		{"hermes", "mcp_servers:\n  a2p2:\n    command: /opt/a2p2\n    args: [status, mcp]\n", "subcommand"},
+		{"hermes", "mcp_servers:\n  a2p2:\n    command: /opt/a2p2\n    args: # start\n      - 'mcp' # command\n      - --name\n      - custom\n", ""},
+		{"hermes", "mcp_servers:\n  a2p2:\n    env:\n      command: /opt/a2p2\n      args: [mcp]\n", "command"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			o, _ := setup(t)
+			o.LookPath = func(f string) (string, error) {
+				if f == tc.name {
+					return f, nil
+				}
+				return "", os.ErrNotExist
+			}
+			o.Run = func(string, ...string) error { t.Fatal("doctor ran a harness"); return nil }
+			var path string
+			if rel, ok := mcpFiles[tc.name]; ok {
+				path = filepath.Join(append([]string{o.HomeDir}, rel...)...)
+			} else {
+				path = adapterPath(t, tc.name, o)
+			}
+			writeFile(t, path, tc.body)
+			for _, c := range Doctor(o) {
+				if c.Name != tc.name+" MCP server" {
+					continue
+				}
+				if c.OK != (tc.want == "") || c.NotConnected || !strings.Contains(c.Info, tc.want) {
+					t.Fatalf("want %q: %+v", tc.want, c)
+				}
+				if tc.want == "disabled" && strings.Contains(c.Fix, "install") {
+					t.Fatal("suggested reinstall for disabled entry")
+				}
+				if got, err := os.ReadFile(path); err != nil || string(got) != tc.body {
+					t.Fatal("doctor changed configuration")
+				}
+				return
+			}
+			t.Fatal("missing diagnostic")
+		})
+	}
+}

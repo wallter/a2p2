@@ -337,8 +337,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
-- **Harness diagnostics.** `a2p2 doctor` now flags missing commands in
-  OpenCode and Hermes registrations. A changed Pi skill prompts a
+- **Harness diagnostics.** `a2p2 doctor` checks that all five MCP
+  integrations launch `a2p2 mcp` and flags disabled JSON and TOML
+  registrations. A changed Pi skill prompts a
   template refresh without guessing which version wrote it.
 
 - A machine without room admin rights now gets `not_allowed` when it
