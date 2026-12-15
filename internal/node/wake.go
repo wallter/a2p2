@@ -100,6 +100,12 @@ func (w *roomWakes) bump(room string) {
 		w.seq = map[string]uint64{}
 	}
 	w.seq[room]++
+	// Alerts subscribe once before their look, even when a room is
+	// created during it. No room enumeration or per-room helpers.
+	if c := w.ch[everyRoom]; c != nil {
+		close(c)
+		delete(w.ch, everyRoom)
+	}
 	if c := w.ch[room]; c != nil {
 		close(c)
 		delete(w.ch, room)

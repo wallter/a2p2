@@ -163,7 +163,7 @@ func (m *Machine) SetLevel(ctx context.Context, room, agent, level string) error
 	var expiredByClock bool
 	err := m.st.SetLevel(ctx, agent, room, func(rd *store.Reader) (store.LevelPlan, error) {
 		v := m.newView(rd, room, now)
-		defer func() { expiredByClock = v.expiredByClock }()
+		defer func() { expiredByClock = v.expiry.clockOnly }()
 		if err := v.load(); err != nil {
 			return store.LevelPlan{}, err
 		}

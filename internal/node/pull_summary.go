@@ -91,7 +91,7 @@ func (m *Machine) viewLazy(ctx context.Context, room string, fn func(*roomView) 
 	return m.st.View(ctx, func(rd *store.Reader) error {
 		v := m.newView(rd, room, now)
 		defer func() {
-			if v.expiredByClock {
+			if v.expiry.clockOnly {
 				m.pruneDue.Store(true)
 			}
 		}()

@@ -45,7 +45,7 @@ func (m *Machine) inboxAt(ctx context.Context, room, agent, level string) (Inbox
 			g.level, g.skip = level, skip
 		}
 		es, _, ws, err := v.walk(g, agent, false)
-		out = InboxView{Entries: es, Waiting: ws, levels: map[string]string{room: g.level}}
+		out = InboxView{Entries: es, Waiting: ws, expiry: v.expiry, levels: map[string]string{room: g.level}}
 		return err
 	})
 	return out, err
@@ -76,7 +76,7 @@ func (m *Machine) Seen(ctx context.Context, room, agent string, reads []store.Re
 	var expiredByClock bool
 	err := m.st.Seen(ctx, agent, room, func(rd *store.Reader) (store.SeenPlan, error) {
 		v := m.newView(rd, room, now)
-		defer func() { expiredByClock = v.expiredByClock }()
+		defer func() { expiredByClock = v.expiry.clockOnly }()
 		if err := v.load(); err != nil {
 			return store.SeenPlan{}, err
 		}
@@ -185,21 +185,23 @@ func (m *Machine) Showed(ctx context.Context, room, agent string, es []Entry, in
 	return err
 }
 
-// InboxPeek is agent's inbox as Inbox lists it now, at most limit entries
-// (0: MaxInboxLimit), without waiting, and it keeps no receipt: for a
-// surface that polls in the background and keeps receipts only of what it
-// then drew (the page, with Listed before Seen).
-func (s *Surface) InboxPeek(ctx context.Context, agent string, limit int) (InboxView, error) {
-	label, err := s.label(agent)
+// PageInbox reads the person's unread page and all outstanding questions
+// and replies in one walk. Neither view keeps a receipt. The page calls
+// Listed only for entries it drew, before Seen.
+func (s *Surface) PageInbox(ctx context.Context) (InboxView, []Entry, error) {
+	v, err := s.rawInbox(ctx, HumanLabel, "", "")
 	if err != nil {
-		return InboxView{}, err
+		return InboxView{}, nil, err
 	}
-	if limit <= 0 || limit > MaxInboxLimit {
-		limit = MaxInboxLimit
+	// Select before capping the unread list. Keep each view's own set
+	// of potentially ambiguous author and recipient IDs, as Questions does.
+	qs, err := s.marked(ctx, s.appendQuestions(nil, v.Entries))
+	if err != nil {
+		return InboxView{}, nil, err
 	}
-	v, err := s.inbox(ctx, label, "", "")
-	if len(v.Entries) > limit {
-		v.Entries = v.Entries[:limit]
+	v.Entries, err = s.listed(ctx, v.Entries, nil)
+	if len(v.Entries) > MaxInboxLimit {
+		v.Entries = v.Entries[:MaxInboxLimit]
 	}
-	return v, err
+	return v, qs, err
 }

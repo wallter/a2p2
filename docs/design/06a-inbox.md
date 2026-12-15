@@ -211,14 +211,17 @@ decline or failure, a file sweep that changed anything (among them a
 staged send it declined as expired or failed as voided or replaced, after
 a pull, a fetch or the periodic pass), a file that became available, a
 membership or access change, a pruning pass, a room joined, created, left
-or set aside. Some changes are announced by nothing and are left to the
-fallback: a waiting inbox looks again at least once a second, so it sees
-them within about a second (plus the time its look waits for the
-database). These are an entry expiring by the clock before the pruning
-pass removes it, a gap hint changing what a walk waits for, and a file
-list marked invalid or failed, which only changes how an entry already
-shown is described. Inbox and Seen always walk from the cursors: no look
-is remembered.
+or set aside. A waiting inbox checks once a second for changes without a wake.
+A gap hint or a failed file list changes the store's write counter. Text
+can also expire by the clock before the pruning pass.
+
+For an empty walk with no blocked streams, a tick compares the counter
+sampled before the walk and the earliest expiry of the records read.
+If neither changed the answer, the same waiter stays registered without
+another database read. A thread watch, entries hidden by a filter or
+a previous notification, a blocked stream, or text expired only by the
+clock still calls for a fresh look each second. This covers a clock
+moving back before pruning. No inbox entries are cached across calls.
 
 **Not modelled: the reply tool's addressees.** Without `to`, the `reply`
 tool addresses the parent's author and every agent of a current member that

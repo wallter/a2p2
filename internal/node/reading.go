@@ -155,6 +155,7 @@ const (
 
 // InboxView is what Inbox returns.
 type InboxView struct {
+	expiry  inboxExpiry
 	Entries []Entry
 	Waiting []Wait
 	// More (Surface.Inbox): the entries the inbox holds now that this

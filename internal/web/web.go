@@ -220,19 +220,15 @@ func (sv *server) state(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	in, err := sv.s.InboxPeek(ctx, sv.s.HumanID(), node.MaxInboxLimit)
+	in, questions, err := sv.s.PageInbox(ctx)
 	if err != nil {
 		return nil, err
 	}
-	as, err := sv.s.Alerts(ctx, 0)
+	as, err := sv.s.PageAlerts(ctx, questions)
 	if err != nil {
 		return nil, err
 	}
 	qs, err := sv.s.Waiting(ctx)
-	if err != nil {
-		return nil, err
-	}
-	questions, err := sv.s.Questions(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -341,11 +337,7 @@ func (sv *server) drawn(ctx context.Context, reads []store.Read) error {
 	for _, rd := range reads {
 		want[rd.Key] = rd.Version
 	}
-	in, err := sv.s.InboxPeek(ctx, sv.s.HumanID(), node.MaxInboxLimit)
-	if err != nil {
-		return err
-	}
-	qs, err := sv.s.Questions(ctx)
+	in, qs, err := sv.s.PageInbox(ctx)
 	if err != nil {
 		return err
 	}

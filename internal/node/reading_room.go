@@ -45,8 +45,7 @@ type roomView struct {
 	byPos   map[streamKey]map[int64]*rec
 	loaded  map[streamKey]int64 // lowest position loaded of each stream
 	byRef   map[string][]*rec
-	// expiredByClock: some text read is past retention but not yet marked.
-	expiredByClock bool
+	expiry  inboxExpiry
 	// members is the room's member cache, nil for a room without a log
 	// (step 3a's rooms), where every author counts.
 	members map[string]store.RoomMember
@@ -139,7 +138,7 @@ func (m *Machine) view(ctx context.Context, room string, fn func(*roomView) erro
 	return m.st.View(ctx, func(rd *store.Reader) error {
 		v := m.newView(rd, room, now)
 		defer func() {
-			if v.expiredByClock {
+			if v.expiry.clockOnly {
 				m.pruneDue.Store(true)
 			}
 		}()
@@ -229,10 +228,13 @@ func (v *roomView) keep(h store.Held) *rec {
 		return r
 	}
 	r := &rec{h: h, f: h.Record.Fields(), id: id, author: h.Record.Author(), reason: h.Reason}
-	if (r.reason == store.ReasonLive || r.reason == store.ReasonMissing && !v.undecidedAuthor(r.author)) &&
-		store.TextExpired(r.f.Created, v.now) {
-		r.reason = store.ReasonExpired
-		v.expiredByClock = true
+	if r.reason == store.ReasonLive || r.reason == store.ReasonMissing && !v.undecidedAuthor(r.author) {
+		if store.TextExpired(r.f.Created, v.now) {
+			r.reason = store.ReasonExpired
+			v.expiry.clockOnly = true
+		} else {
+			v.expiry.merge(inboxExpiry{next: r.f.Created.Add(store.Retention)})
+		}
 	}
 	v.byID[id] = r
 	k := r.stream()

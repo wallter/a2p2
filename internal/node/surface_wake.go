@@ -1,56 +1,54 @@
 package node
 
-// Waking on a room change: the channels a waiting read waits on, and the wait itself.
-
 import (
 	"context"
 	"time"
 )
 
-// wakes are channels closed at the next change of room (or of any room,
-// and of the set of rooms).
-func (s *Surface) wakes(ctx context.Context, room string) []<-chan struct{} {
-	out := []<-chan struct{}{s.m.wakes.wait(roomSet)}
-	if room != "" {
-		return append(out, s.m.wakes.wait(room))
-	}
-	rs, _ := s.m.st.LogRooms(ctx)
-	for _, r := range rs {
-		out = append(out, s.m.wakes.wait(r.ID))
-	}
-	return out
+// An empty walk can change without a write when a record expires. Keep
+// only the earliest such boundary. If text has expired by the clock alone,
+// keep looking each second in case the clock moves back before pruning.
+type inboxExpiry struct {
+	next      time.Time
+	clockOnly bool
 }
 
-// waitAny waits for one of chans, at most a second (so that a change no
-// wake announces is seen soon) and not past deadline. It reports false if
-// the deadline passed or ctx ended.
-func waitAny(ctx context.Context, chans []<-chan struct{}, deadline time.Time) bool {
+func (e *inboxExpiry) merge(other inboxExpiry) {
+	e.clockOnly = e.clockOnly || other.clockOnly
+	if !other.next.IsZero() && (e.next.IsZero() || other.next.Before(e.next)) {
+		e.next = other.next
+	}
+}
+
+func (e inboxExpiry) stable(now time.Time) bool {
+	return !e.clockOnly && (e.next.IsZero() || now.Before(e.next))
+}
+
+// waitUntil waits directly on the registered channel. A tick checks for
+// unannounced changes. An unchanged empty inbox can keep its registration
+// and timer instead of walking all rooms and records again.
+func waitUntil(ctx context.Context, wake <-chan struct{}, deadline time.Time, unchanged func() bool) bool {
 	d := time.Until(deadline)
 	if d <= 0 {
 		return false
 	}
 	t := time.NewTimer(min(d, time.Second))
 	defer t.Stop()
-	done := make(chan struct{})
-	defer close(done)
-	hit := make(chan struct{}, 1)
-	for _, c := range chans {
-		go func() {
-			select {
-			case <-c:
-				select {
-				case hit <- struct{}{}:
-				default:
-				}
-			case <-done:
+	for {
+		select {
+		case <-wake:
+			return true
+		case <-ctx.Done():
+			return false
+		case <-t.C:
+			if unchanged == nil || !unchanged() {
+				return true
 			}
-		}()
+			d = time.Until(deadline)
+			if d <= 0 {
+				return false
+			}
+			t.Reset(min(d, time.Second))
+		}
 	}
-	select {
-	case <-hit:
-	case <-t.C:
-	case <-ctx.Done():
-		return false
-	}
-	return true
 }

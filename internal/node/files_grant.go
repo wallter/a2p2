@@ -70,7 +70,7 @@ func (f *Files) within(ctx context.Context, room string, now time.Time, fn func(
 			}
 			v := f.m.newView(rd, room, now)
 			defer func() {
-				if v.expiredByClock {
+				if v.expiry.clockOnly {
 					f.m.pruneDue.Store(true)
 				}
 			}()

@@ -296,10 +296,16 @@ func run(ctx context.Context, name string, args []string) (err error) {
 			fmt.Fprintln(os.Stderr, "a2p2 hook: a2p2 hook --harness NAME --event EVENT takes no other arguments")
 			return nil
 		}
-		cl, ok := daemon.Running(ctx, c.home) // never start a daemon from a hook
-		if !ok {
+		// Never start a daemon or wait for stdin when the socket is
+		// absent. The unread call itself checks that the daemon answers,
+		// without computing status on every turn.
+		if daemon.CheckHome(c.home) != nil {
 			return nil
 		}
+		if _, err := os.Lstat(daemon.SockPath(c.home)); err != nil {
+			return nil
+		}
+		cl := daemon.Client(c.home)
 		hctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
 		_ = harness.Hook(hctx, cl, *h, *ev, os.Stdin, os.Stdout)

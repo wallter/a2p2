@@ -111,6 +111,10 @@ history or changing receipts. On narrow screens the room list replaces the
 stream, and ordinary messages wait for the stream to be visible before the
 page confirms them. Appearance starts with the system preference.
 
+Each state request reads the person’s inbox once. Questions, replies and
+question alerts use the whole read even when the unread list is full.
+The page checks again before confirming what it drew.
+
 The page's "Needs you" section lists requests, alerts and, under "Messages
 that ask you (not requests)", the messages that ask this machine's person:
 addressed to them (or room-wide with choices) and either carrying choices

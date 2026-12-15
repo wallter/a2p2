@@ -145,3 +145,51 @@ func TestThePageSendsTheVersionItDrewWithEachAnswerAndReport(t *testing.T) {
 		t.Errorf("app.js calls /api/ack %d times, want once (with the version)", n)
 	}
 }
+
+// A question can be outside the unread page. It still appears in the
+// question list and alerts, and only entries the page can draw can be seen.
+func TestPageKeepsQuestionsBeyondTheUnreadLimit(t *testing.T) {
+	e := setup(t)
+	alice := e.agent(t, "alice")
+	var hidden node.Sent
+	for range node.MaxInboxLimit + 1 {
+		sent, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Text: "room update"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		hidden = sent
+	}
+	q, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Text: "ready?", To: []string{e.s.HumanID()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st struct {
+		Unread    []localapi.Entry
+		Questions []localapi.Entry
+		Alerts    []localapi.Alert
+	}
+	c, b := e.do(t, "GET", "/api/state", nil, nil)
+	if c != 200 || json.Unmarshal(b, &st) != nil {
+		t.Fatalf("state: %d", c)
+	}
+	if len(st.Unread) != node.MaxInboxLimit {
+		t.Fatalf("got %d unread entries", len(st.Unread))
+	}
+	for _, m := range st.Unread {
+		if m.ID == hidden.ID || m.ID == q.ID {
+			t.Fatalf("entry beyond the page appeared in unread: %s", m.ID)
+		}
+	}
+	if len(st.Questions) != 1 || st.Questions[0].ID != q.ID {
+		t.Fatalf("questions %+v", st.Questions)
+	}
+	if len(st.Alerts) != 1 || st.Alerts[0].Kind != node.AlertQuestion || st.Alerts[0].ID != q.ID {
+		t.Fatalf("alerts %+v", st.Alerts)
+	}
+	if e.seenOK(t, localapi.Entry{Key: hidden.ID, Version: hidden.ID}) {
+		t.Fatal("confirmed a message outside both lists")
+	}
+	if !e.seenOK(t, st.Questions[0]) || len(e.questions(t)) != 0 {
+		t.Fatal("could not clear the question beyond the unread limit")
+	}
+}

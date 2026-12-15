@@ -183,3 +183,15 @@ func TestRefParentAndThreadLookupsKeepThePositionOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Pruning rooms with undecided permissions and listing missing text
+// must not scan all the signed stubs retained after expiry.
+func TestPruningAndMissingTextSeekTheExpiryIndex(t *testing.T) {
+	s, _ := openTest(t)
+	for _, q := range []string{sqlExpireLive, sqlMissingPairs, sqlMissingBetween} {
+		plan := strings.Join(queryPlan(t, s, q), "; ")
+		if !strings.Contains(plan, "SEARCH records USING INDEX records_expiry (created") || strings.Contains(plan, "SCAN records") {
+			t.Errorf("%s: want a date range in records_expiry, got %s", q, plan)
+		}
+	}
+}

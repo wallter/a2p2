@@ -225,7 +225,11 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		} else {
 			x = s.m.wakes.waitInbox(label, room)
 		}
+		// Sample before the first read so concurrent commits invalidate
+		// the walk even when the writer does not signal this waiter.
+		before := s.m.st.Changes()
 		v, err := s.inbox(ctx, label, room, "")
+		empty := watch == nil && len(v.Entries) == 0 && len(v.Waiting) == 0
 		v.LevelsSet = set
 		var skip map[string]bool
 		var preloaded []Entry
@@ -291,7 +295,9 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		if s.waiting != nil {
 			s.waiting()
 		}
-		ok := waitAny(ctx, []<-chan struct{}{x.ch}, deadline)
+		ok := waitUntil(ctx, x.ch, deadline, func() bool {
+			return empty && before == s.m.st.Changes() && v.expiry.stable(s.m.now())
+		})
 		ended := time.Now()
 		s.m.wakes.doneInbox(x)
 		if !ok {
@@ -320,6 +326,19 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 // inbox is every entry agent label has not confirmed, in room or in every
 // room, sorted: at its level, or as it will be at level when not "".
 func (s *Surface) inbox(ctx context.Context, label, room, level string) (InboxView, error) {
+	out, err := s.rawInbox(ctx, label, room, level)
+	if err != nil {
+		return InboxView{}, err
+	}
+	// Every unread entry: short ids are checked only for those a page
+	// may carry (pageOf), not for all of them.
+	out.Entries, err = s.listed(ctx, out.Entries, nil)
+	return out, err
+}
+
+// rawInbox returns the sorted entries before adding room labels and
+// disambiguating machine IDs for each view.
+func (s *Surface) rawInbox(ctx context.Context, label, room, level string) (InboxView, error) {
 	var ids []string
 	if room != "" {
 		ids = []string{room}
@@ -346,6 +365,7 @@ func (s *Surface) inbox(ctx context.Context, label, room, level string) (InboxVi
 		}
 		out.Entries = append(out.Entries, v.Entries...)
 		out.Waiting = append(out.Waiting, v.Waiting...)
+		out.expiry.merge(v.expiry)
 		if out.levels == nil {
 			out.levels = map[string]string{}
 		}
@@ -357,10 +377,7 @@ func (s *Surface) inbox(ctx context.Context, label, room, level string) (InboxVi
 	}
 	out.Entries = append(out.Entries, reqs...)
 	sortEntries(out.Entries)
-	// Every unread entry: short ids are checked only for those a page
-	// may carry (pageOf), not for all of them.
-	out.Entries, err = s.listed(ctx, out.Entries, nil)
-	return out, err
+	return out, nil
 }
 
 // pageOf is o.page of v, after marking the entries within limit whose

@@ -124,8 +124,8 @@ func TestAWaitingInboxIsNotWokenByTrafficItCannotSee(t *testing.T) {
 	q := e.send(SendInput{Agent: alice, Text: "for carol", To: []string{carol}})
 	e.read(carol)
 	looks := e.looks()
-	// A waiting inbox also looks again once a second whatever happened (the
-	// fallback poll in waitAny), which on a busy machine can fall inside this
+	// A waiting inbox can also look again after a write (the
+	// fallback poll in waitUntil), which on a busy machine can fall inside this
 	// test. That look is not a wake, so it is counted apart.
 	var fallbacks atomic.Int64
 	e.s.fallback = func(string, time.Time) { fallbacks.Add(1) }

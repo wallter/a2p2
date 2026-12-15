@@ -298,53 +298,63 @@ func (s *Surface) Alerts(ctx context.Context, wait time.Duration) ([]Alert, erro
 	}
 	deadline := time.Now().Add(wait)
 	for {
-		wakes := s.wakes(ctx, "")
-		as, err := s.r.Alerts(ctx)
-		if err != nil {
-			return nil, err
-		}
-		if rs, err := s.RoomList(ctx, ""); err == nil {
-			for _, r := range rs {
-				if r.MayBeRemoved {
-					as = append(as, Alert{Kind: AlertRemoved, Room: r.ID, Text: "room " + Isolate(EscapeDisplay(r.Label)) + ": " + MaybeRemovedText})
-				}
-			}
-		} else {
-			return nil, err
-		}
-		vs, err := s.shownAllowances(ctx)
-		if err != nil {
-			return nil, err
-		}
-		as = append(as, allowanceAlerts(vs)...)
-		if f := s.fault(); f != "" && s.net.State == NetworkOn {
-			as = append(as, Alert{Kind: AlertNetwork, Text: "networking is on, " + f})
-		}
+		wake := s.m.wakes.wait(everyRoom)
 		qs, err := s.Questions(ctx)
 		if err != nil {
 			return nil, err
 		}
-		for _, q := range qs {
-			if !Asks(q) {
-				continue // a reply to the person is not a question: it waits under "For you"
-			}
-			who := EscapeDisplay(q.From)
-			if m := AuthorMark(q.From, q.Here); m != "" {
-				who += " [" + m + "]"
-			}
-			if q.Edited {
-				who += " [edited]"
-			}
-			if c := ChangedWords(q.ChangedBy, q.Here); c != "" {
-				who += " [" + c + "]"
-			}
-			as = append(as, Alert{Kind: AlertQuestion, ID: q.ID, Room: q.Room, Since: q.Created, Text: who + " asks: " + EscapeDisplayText(q.Text)})
+		as, err := s.PageAlerts(ctx, qs)
+		if err != nil {
+			return nil, err
 		}
 		if len(as) > 0 || wait == 0 {
 			return as, err
 		}
-		if !waitAny(ctx, wakes, deadline) {
+		if !waitUntil(ctx, wake, deadline, nil) {
 			return as, ctx.Err()
 		}
 	}
+}
+
+// PageAlerts builds alerts with the same questions the person sees,
+// without another inbox walk. A reply alone does not raise an alert.
+func (s *Surface) PageAlerts(ctx context.Context, qs []Entry) ([]Alert, error) {
+	as, err := s.r.Alerts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if rs, err := s.RoomList(ctx, ""); err == nil {
+		for _, r := range rs {
+			if r.MayBeRemoved {
+				as = append(as, Alert{Kind: AlertRemoved, Room: r.ID, Text: "room " + Isolate(EscapeDisplay(r.Label)) + ": " + MaybeRemovedText})
+			}
+		}
+	} else {
+		return nil, err
+	}
+	vs, err := s.shownAllowances(ctx)
+	if err != nil {
+		return nil, err
+	}
+	as = append(as, allowanceAlerts(vs)...)
+	if f := s.fault(); f != "" && s.net.State == NetworkOn {
+		as = append(as, Alert{Kind: AlertNetwork, Text: "networking is on, " + f})
+	}
+	for _, q := range qs {
+		if !Asks(q) {
+			continue // a reply to the person is not a question: it waits under "For you"
+		}
+		who := EscapeDisplay(q.From)
+		if m := AuthorMark(q.From, q.Here); m != "" {
+			who += " [" + m + "]"
+		}
+		if q.Edited {
+			who += " [edited]"
+		}
+		if c := ChangedWords(q.ChangedBy, q.Here); c != "" {
+			who += " [" + c + "]"
+		}
+		as = append(as, Alert{Kind: AlertQuestion, ID: q.ID, Room: q.Room, Since: q.Created, Text: who + " asks: " + EscapeDisplayText(q.Text)})
+	}
+	return as, nil
 }

@@ -887,3 +887,35 @@ func TestForkPositionsCountsPositionsNotRecordsAndOnlyOfTheRoom(t *testing.T) {
 		t.Errorf("%d fork positions in another room, want 0", n)
 	}
 }
+
+// Adjacent pages can split records created in the same millisecond.
+// Moving the retention window past the cursor still excludes older rows.
+func TestMissingBetweenPagesByDateThenIDWithinTheWindow(t *testing.T) {
+	s, _ := openTest(t)
+	end := t0.Add(time.Hour)
+	add := func(name string, at time.Time) MissingRecord {
+		r := mk(t, testKey(name), core.RecordFields{Created: at})
+		putUndecided(t, s, r, end)
+		return MissingRecord{Room: testRoom, ID: r.ID(), Created: at}
+	}
+	before := add("before", t0.Add(-2*time.Millisecond))
+	add("outside", t0.Add(-time.Millisecond))
+	a, b := add("a", t0), add("b", t0)
+	if b.ID < a.ID {
+		a, b = b, a
+	}
+	c := add("c", end.Add(-time.Millisecond))
+	add("end", end)
+	wantOutcome(t, put(t, s, mk(t, testKey("live"), core.RecordFields{}), end), OutcomeStored)
+	check := func(after MissingRecord, limit int, want ...MissingRecord) {
+		t.Helper()
+		got, err := s.MissingBetween(context.Background(), t0, end, after, limit)
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("after %v: got %v, %v; want %v", after, got, err, want)
+		}
+	}
+	check(MissingRecord{}, 1, a)
+	check(before, 5, a, b, c)
+	check(a, 2, b, c)
+	check(c, 2)
+}

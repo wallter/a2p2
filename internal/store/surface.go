@@ -116,6 +116,10 @@ type MissingRecord struct {
 	Created time.Time
 }
 
+const sqlMissingBetween = `SELECT room, id, created FROM records
+	WHERE ` + expiryCandidates + ` AND reason = 'missing' AND created >= ? AND created < ? AND (created, id) > (?, ?)
+	ORDER BY created, id LIMIT ?`
+
 // MissingBetween lists up to limit records whose text is missing here and
 // that were written at or after from and before to, oldest first by
 // (created, id), strictly after the record after (zero: from the start).
@@ -126,9 +130,9 @@ func (s *Store) MissingBetween(ctx context.Context, from, to time.Time, after Mi
 	if !after.Created.IsZero() {
 		lo, id = ms(after.Created), after.ID
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT room, id, created FROM records
-		WHERE reason = 'missing' AND created >= ? AND created < ? AND (created > ? OR (created = ? AND id > ?))
-		ORDER BY created, id LIMIT ?`, ms(from), ms(to), lo, lo, id, limit)
+	// Seek from the later of the retention boundary and this page's
+	// cursor. The ID breaks ties within the cursor's millisecond.
+	rows, err := s.db.QueryContext(ctx, sqlMissingBetween, max(ms(from), lo), ms(to), lo, id, limit)
 	if err != nil {
 		return nil, err
 	}

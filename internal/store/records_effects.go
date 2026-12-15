@@ -231,6 +231,18 @@ func idAt(tx *sql.Tx, room, author, epoch string, seq int64) (string, error) {
 	return id, err
 }
 
+// SQLite matches the partial index records_expiry only when its full
+// predicate is present, even in queries selecting just one reason.
+// +room keeps DISTINCT from scanning the entire position index in room
+// order to avoid sorting the (usually few) expired pairs.
+const (
+	expiryCandidates = `reason IN ('live', 'missing')`
+	sqlExpireLive    = `UPDATE records SET body = NULL, reason = ? WHERE ` + expiryCandidates +
+		` AND reason = 'live' AND created <= ? ` + returningNoted
+	sqlMissingPairs = `SELECT DISTINCT +room, author FROM records WHERE ` + expiryCandidates +
+		` AND reason = 'missing' AND created <= ?`
+)
+
 // ExpireText is the pruning pass [R6]: every record whose text is held or
 // missing and whose created time is 30 days or more before now (this
 // machine's clock) is marked expired, and send keys (WriteRef) and decided
@@ -259,7 +271,7 @@ func (s *Store) ExpireText(ctx context.Context, now time.Time, undecided func(*R
 				return err
 			}
 		}
-		const q = `UPDATE records SET body = NULL, reason = ? WHERE reason IN ('live', 'missing') AND created <= ? ` + returningNoted
+		const q = `UPDATE records SET body = NULL, reason = ? WHERE ` + expiryCandidates + ` AND created <= ? ` + returningNoted
 		if len(keep) == 0 {
 			c, err := queryNoted(tx, q, ReasonExpired, cutoff)
 			n = c
@@ -272,11 +284,10 @@ func (s *Store) ExpireText(ctx context.Context, now time.Time, undecided func(*R
 		// time, for the pairs not kept: one statement per such pair, on
 		// the (room, author) prefix of the records position index.
 		var err error
-		if n, err = queryNoted(tx, `UPDATE records SET body = NULL, reason = ? WHERE reason = 'live' AND created <= ? `+returningNoted,
-			ReasonExpired, cutoff); err != nil {
+		if n, err = queryNoted(tx, sqlExpireLive, ReasonExpired, cutoff); err != nil {
 			return err
 		}
-		rows, err := tx.Query(`SELECT DISTINCT room, author FROM records WHERE reason = 'missing' AND created <= ?`, cutoff)
+		rows, err := tx.Query(sqlMissingPairs, cutoff)
 		if err != nil {
 			return err
 		}
