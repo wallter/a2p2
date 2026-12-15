@@ -242,7 +242,8 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
   replay or delivery without overlap resets the schedule.
   It retries status 1 after five seconds and exits 1 on the fifth
   consecutive failure. Status 2 stops the loop immediately. Interrupting
-  an idle wait or pause stops it with exit 0.
+  an idle wait or pause stops it with exit 0. Interrupting a running
+  adapter before it confirms delivery stops the watcher with exit 2.
 - `confirm [<id>] [--decline]` lists requests without an id.
   `alerts [--wait <seconds>]` shows or waits for alerts.
 - Room commands include `room list [ROOM]`, `room admin <room> <machine>`

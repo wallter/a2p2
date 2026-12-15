@@ -406,9 +406,10 @@ review the inbox before restarting. Avoid an unconditional restart on
 exit 2 in your service manager.
 
 If the adapter exceeds 30 seconds or dies by signal, the CLI leaves
-the report uncommitted and exits 2. Check the session and inbox before
-restarting. This also applies if you interrupted a handoff yourself,
-even if the watcher shut down cleanly.
+the report uncommitted and exits 2. On unreleased main this includes
+stopping the watcher during a handoff. The adapter may already have
+queued the prompt. Check the session and inbox before restarting.
+Older watchers can exit 0 after an interrupted handoff.
 
 Choose the adapter’s exit code according to what the harness confirmed.
 
@@ -427,8 +428,8 @@ Some commands use 2 for invalid arguments. Check the exit codes of any
 command you wrap. Translate its result to the table above before exiting.
 Only choose 1 when you know the command did not queue the prompt.
 
-Stop the watcher with Ctrl+C, SIGTERM or SIGHUP. Installation
-starts no watcher.
+Stop the watcher with Ctrl+C, SIGTERM or SIGHUP. An idle watcher
+exits 0. Installation starts no watcher.
 
 If your integration uses `--notify` on stdout, it records the report
 when the CLI writes the fixed line. Forward only that exact line on

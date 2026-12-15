@@ -146,8 +146,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   `wait --watch` when the adapter cannot tell whether the harness
   queued a prompt. Use exit 1 for a retryable failure. Upgrade the CLI
   before relying on exit 2. The CLI also stops with exit 2 on adapter
-  timeout or termination by signal. Configure service managers to
-  leave exit 2 stopped.
+  timeout or termination by signal, including when stopping the
+  watcher interrupts a running adapter. An idle watcher still stops
+  with exit 0. Configure service managers to leave exit 2 stopped.
 
 - **Less work for idle agents.** During direct conversations, other
   agents can keep waiting without querying SQLite again every second.

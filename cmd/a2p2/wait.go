@@ -305,9 +305,6 @@ func deliverWake(parent context.Context, path string, timeout time.Duration) err
 	cmd := exec.CommandContext(ctx, path, harness.WakePrompt)
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
-		if parent.Err() != nil {
-			return fmt.Errorf("wake adapter stopped: %w", parent.Err())
-		}
 		// The adapter can lose its own acknowledgement before our
 		// deadline. Exit 2 reports the same uncertainty as a timeout
 		// or signal. Leave the mark uncommitted and stop (D144).
@@ -316,7 +313,9 @@ func deliverWake(parent context.Context, path string, timeout time.Duration) err
 			err = context.DeadlineExceeded
 		}
 		state := cmd.ProcessState
-		uncertain := cmd.Process != nil && (state == nil || !state.Exited() || state.ExitCode() == 2)
+		// A stop before launch is clean. Once started, the adapter may
+		// already have queued a prompt when the watcher interrupts it.
+		uncertain := cmd.Process != nil && (parent.Err() != nil || state == nil || !state.Exited() || state.ExitCode() == 2)
 		if timedOut || uncertain {
 			return &localapi.Error{Code: node.ErrorUnavailable, Cause: err,
 				Msg: "wake adapter stopped (" + err.Error() + "). The prompt may already be queued. Check the session and inbox before restarting"}

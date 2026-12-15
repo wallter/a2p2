@@ -261,7 +261,9 @@ the window and reports overlap, double the window up to eight seconds
 or delivery without overlap. A launch failure or nonzero adapter
 exit other than 2 retries from the inbox after five seconds. A timeout
 or signal during handoff (D142) or adapter exit 2 (D144) leaves
-acceptance unknown. This and an unconfirmed
+acceptance unknown. This includes a watcher stop that interrupts a running
+adapter. A stop before launch leaves no prompt to check and the watcher
+exits cleanly. Uncertain acceptance and an unconfirmed
 commit both stop the loop with exit 2. The daemon has no adapter path or persistent scheduling state.
 
 Each committed mark keeps its token and agent label until replacement

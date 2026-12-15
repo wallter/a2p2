@@ -68,11 +68,16 @@ await_listening
 a2p2 status --agent reader > "$scratch/status"
 grep -q 'a2p2 wait filtered' "$scratch/status"
 stop_watcher() {
+  local code=0 expected=${2:-0}
   kill "-$1" "$watcher"
   for _ in {1..100}; do
     if ! kill -0 "$watcher" 2>/dev/null; then
-      wait "$watcher"
+      wait "$watcher" || code=$?
       watcher=
+      if [ "$code" != "$expected" ]; then
+        echo "watch-test: got exit $code after $1, expected $expected" >&2
+        return 1
+      fi
       return
     fi
     sleep 0.05
@@ -82,14 +87,16 @@ stop_watcher() {
 }
 stop_watcher HUP
 a2p2 send --as writer --room local --to reader 'ready to review' >/dev/null
-recipes/watch.sh reader "$scratch/my adapter" --room local --first ready &
+recipes/watch.sh reader "$scratch/my adapter" --room local --first ready 2>"$scratch/handoff" &
 watcher=$!
 for _ in {1..100}; do
   [ -s "$scratch/child" ] && break
   sleep 0.05
 done
 child=$(cat "$scratch/child")
-stop_watcher TERM
+# Once the adapter starts it may have queued the wake before termination.
+stop_watcher TERM 2
+grep -q 'prompt may already be queued' "$scratch/handoff"
 if kill -0 "$child" 2>/dev/null; then
   echo "watch-test: adapter left behind" >&2
   exit 1
