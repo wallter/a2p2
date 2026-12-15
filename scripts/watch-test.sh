@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Exercise the watcher offline with a fake CLI and a failing adapter.
+# Test wrapper arguments, then exercise cancellation with an isolated daemon.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 scratch=$(mktemp -d)
@@ -7,79 +7,82 @@ trap 'rm -rf "$scratch"' EXIT
 export scratch PATH="$scratch:$PATH"
 cat > "$scratch/a2p2" <<'STUB'
 #!/bin/sh
-[ "$#" = 9 ] && [ "$4" = --notify-to ] && [ "$5" = "$scratch/my adapter" ] || exit 9
-[ "$*" = "wait --as reader --notify-to $scratch/my adapter --room local --first ready" ] || exit 9
-echo wait >> "$scratch/events"
-case "$scenario:$(grep -c wait "$scratch/events")" in
-  stop:1) exec "$scratch/block" ;;
-  pause:1) exec "$5" 'fixed prompt' ;;
-  retry:1) exit 3 ;;
-  retry:4) exit 2 ;;
-  old:1) exit 2 ;;
-  uncertain:1) "$5" 'fixed prompt' || exit 9; exit 2 ;;
-  retry:2|retry:3|fail:*) "$5" 'fixed prompt' || exit 1 ;;
-  *) exit 9 ;;
-esac
+printf '%s\n' "$@" > "$scratch/events"
+exit 2
 STUB
-cat > "$scratch/my adapter" <<'STUB'
-#!/bin/sh
-[ "$#" = 1 ] && [ "$1" = 'fixed prompt' ] || exit 9
-echo signal >> "$scratch/events"
-case "$scenario" in uncertain|pause) exit 0 ;; esac
-[ "$scenario" = retry ] && [ "$(grep -c signal "$scratch/events")" = 2 ]
-STUB
-cat > "$scratch/sleep" <<'STUB'
-#!/bin/sh
-echo "sleep-$1" >> "$scratch/events"
-if [ "$scenario" = pause ] && [ "$1" = 2 ]; then
-  exec "$scratch/block"
-fi
-STUB
-cat > "$scratch/block" <<'STUB'
-#!/bin/sh
-echo "$$" > "$scratch/pid" && mv "$scratch/pid" "$scratch/child"
-exec /bin/sleep 15
-STUB
-chmod +x "$scratch/block" "$scratch/a2p2" "$scratch/my adapter" "$scratch/sleep"
-check() {
-  : > "$scratch/events"
-  rc=0
-  scenario=$1 recipes/watch.sh reader "$scratch/my adapter" --room local --first ready \
-    > "$scratch/out" 2> "$scratch/err" || rc=$?
-  [ "$rc" = "$2" ] && [ ! -s "$scratch/out" ] && [ "$(paste -sd ' ' "$scratch/events")" = "$3" ] || {
-    echo "watch-test: $1 failed with exit $rc" >&2
-    cat "$scratch/events" "$scratch/err" >&2
-    exit 1
-  }
-}
-check retry 2 'wait wait signal sleep-5 wait signal sleep-2 wait'
-check old 2 'wait'
-check uncertain 2 'wait signal'
-check fail 1 'wait signal sleep-5 wait signal sleep-5 wait signal sleep-5 wait signal sleep-5 wait signal'
+touch "$scratch/my adapter"
+chmod +x "$scratch/a2p2" "$scratch/my adapter"
+printf '%s\n' wait --as reader --notify-to "$scratch/my adapter" --watch --room local --first ready > "$scratch/want"
+rc=0
+recipes/watch.sh reader "$scratch/my adapter" --room local --first ready || rc=$?
+[ "$rc" = 2 ]
+diff -u "$scratch/want" "$scratch/events"
 # Filter arguments cannot override the chosen adapter or output mode.
-for option in --notify-to --notify --json; do
+for option in --notify-to --notify --json --watch; do
   : > "$scratch/events"
   rc=0
-  scenario=old recipes/watch.sh reader "$scratch/my adapter" "$option" other \
+  recipes/watch.sh reader "$scratch/my adapter" "$option" other \
     > "$scratch/out" 2> "$scratch/err" || rc=$?
   [ "$rc" = 2 ] && [ ! -s "$scratch/events" ] || exit 1
 done
-# Stop just the watcher during a long wait or the pause after delivery.
-for phase in stop pause; do
-  rm -f "$scratch/child"
-  : > "$scratch/events"
-  scenario=$phase recipes/watch.sh reader "$scratch/my adapter" --room local --first ready &
-  watcher=$!
-  for ((i=0; i<100; i++)); do
-    [ -s "$scratch/child" ] && break
-    /bin/sleep 0.05
-  done
-  kill -TERM "$watcher"
-  wait "$watcher"
-  child=$(cat "$scratch/child")
-  if kill -0 "$child" 2>/dev/null; then
-    echo "watch-test: child left behind" >&2
-    exit 1
+
+# The wrapper must forward signals to the actual CLI, including while it
+# runs the adapter. Never use an installed daemon or an existing mailbox.
+rm "$scratch/a2p2"
+go build -o "$scratch/a2p2" ./cmd/a2p2
+export A2P2_HOME="$scratch/state"
+mkdir -m 700 "$A2P2_HOME"
+echo '{"name":"watch-test","ui":"127.0.0.1:0"}' > "$A2P2_HOME/config.json"
+cleanup() {
+  if [ -n "${watcher:-}" ]; then
+    kill -TERM "$watcher" 2>/dev/null || :
   fi
+  "$scratch/a2p2" stop >/dev/null 2>&1 || :
+  rm -rf "$scratch"
+}
+trap cleanup EXIT
+cat > "$scratch/my adapter" <<'ADAPTER'
+#!/bin/sh
+echo "$$" > "$scratch/pid" && mv "$scratch/pid" "$scratch/child"
+exec sleep 10
+ADAPTER
+a2p2 inbox --as reader --room local --peek >/dev/null
+recipes/watch.sh reader "$scratch/my adapter" --room local --first ready &
+watcher=$!
+listening() {
+  a2p2 status --agent reader | grep -q 'a2p2 wait filtered'
+}
+for _ in {1..100}; do
+  listening && break
+  sleep 0.05
 done
+listening
+stop_watcher() {
+  kill "-$1" "$watcher"
+  for _ in {1..100}; do
+    if ! kill -0 "$watcher" 2>/dev/null; then
+      wait "$watcher"
+      watcher=
+      return
+    fi
+    sleep 0.05
+  done
+  echo "watch-test: watcher did not exit on $1" >&2
+  return 1
+}
+stop_watcher HUP
+a2p2 send --as writer --room local --to reader 'ready to review' >/dev/null
+recipes/watch.sh reader "$scratch/my adapter" --room local --first ready &
+watcher=$!
+for _ in {1..100}; do
+  [ -s "$scratch/child" ] && break
+  sleep 0.05
+done
+child=$(cat "$scratch/child")
+stop_watcher TERM
+if kill -0 "$child" 2>/dev/null; then
+  echo "watch-test: adapter left behind" >&2
+  exit 1
+fi
+a2p2 wait --as reader --room local --first ready --wait 2 | grep -q 'ready to review'
 echo 'watch-test: ok'

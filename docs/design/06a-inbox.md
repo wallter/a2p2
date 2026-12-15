@@ -206,6 +206,12 @@ to a daemon that stops or restarts, for the whole wait, and `inbox --peek
 line, exit 0, or exit 3 when the time ran out. The README's "Waiting for
 messages" is the one statement of the rule.
 
+With `--watch` (D127) the CLI parses filters once, then repeats the
+adapter wait with a fresh deadline. After a successful handoff and commit
+it allows two seconds for a reader to drain the burst. A failed handoff
+retries from the inbox after five seconds. An unconfirmed commit stops
+the loop. The daemon has no adapter path or scheduling state.
+
 Each committed mark keeps its token and agent label until replacement
 or eviction. If the commit reply was lost, retrying that token for the
 same label succeeds without advancing the mark again. The daemon

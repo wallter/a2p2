@@ -162,7 +162,7 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
   matched (the output is printed first); 2 for a usage error or a refused
   request (`wait`: also a daemon unreachable for the whole wait); 1 for any
   other failure.
-- `wait --as LABEL [--notify | --notify-to PATH] [--wait S] [--room R] [--from LABEL]... [--first WORD]...`
+- `wait --as LABEL [--notify | --notify-to PATH [--watch]] [--wait S] [--room R] [--from LABEL]... [--first WORD]...`
   (D118) ends with status 0 when LABEL has unread messages passing the
   filters whose versions the same wait has yet to report (the
   request's `wait_mark`), printing one line `N unread for LABEL (newest ID
@@ -188,6 +188,11 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
   token once within two seconds. Failure leaves printed output successful.
   With `--notify-to`, an unconfirmed token ends the wait with exit 2
   immediately. This stops automatic redelivery after acceptance.
+- `--watch` requires `--notify-to`. It repeats the same wait with a fresh
+  deadline after a timeout or two seconds after a successful delivery.
+  It retries status 1 after five seconds and exits 1 on the fifth
+  consecutive failure. Status 2 stops the loop immediately. Interrupting
+  an idle wait or pause stops it with exit 0.
 - `confirm [<id>] [--decline]` lists requests without an id.
   `alerts [--wait <seconds>]` shows or waits for alerts.
 - Room commands include `room list [ROOM]`, `room admin <room> <machine>`

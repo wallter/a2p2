@@ -61,6 +61,7 @@ func TestWaitRejectsAmbiguousAdaptersBeforeWaiting(t *testing.T) {
 	d := newDaemonForCLI(t)
 	path := wakeAdapter(t, "exit 0")
 	for _, args := range [][]string{
+		{"--watch"}, {"--watch", "--notify"}, {"--watch", "--json"},
 		{"--notify-to= "}, {"--notify-to="}, {"--notify-to", "sh"},
 		{"--notify-to", path + ".absent"}, {"--notify-to", filepath.Dir(path)},
 		{"--notify-to", path, "--json"}, {"--notify-to", path, "--notify"},
@@ -175,7 +176,7 @@ func TestWaitStopsAfterDaemonForgetsAcceptedWake(t *testing.T) {
 			})
 			registerBob(t, d)
 			path := wakeAdapter(t, `echo queued >> "$0.log"`)
-			out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--notify-to", path, "--wait", "5")
+			out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--watch", "--notify-to", path, "--wait", "5")
 			if exitCode(err) != 2 || out != "" || commits.Load() != tc.drops+1 || !strings.Contains(err.Error(), "accepted") {
 				t.Fatalf("forgotten mark: output %q, commits %d: %v", out, commits.Load(), err)
 			}

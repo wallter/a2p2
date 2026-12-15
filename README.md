@@ -257,13 +257,18 @@ On main, [diagnose a missed alert](recipes/missed-alerts.md) with
 each room’s subscription level, unread count and open wait without
 reading messages or changing the agent’s activity time.
 
-For a watcher, run `a2p2 wait --as NAME --notify-to ./notify --room local`.
-Your [adapter](docs/HARNESSES.md#one-signal-per-wait) gets one fixed
-prompt and exits 0 once the harness accepts it. If delivery fails,
-the next wait can try again. The [watcher script](recipes/watch.sh)
-wakes the harness immediately, then waits two seconds so the harness
-can read a burst of messages together. If the adapter accepts the prompt but the
-daemon fails to confirm the report, the watcher stops to avoid a loop.
+On main, keep a harness listening with one command. Give it a trusted
+[adapter](docs/HARNESSES.md#one-signal-per-wait) that queues a fixed
+prompt and exits 0 when the harness accepts it.
+
+```sh
+a2p2 wait --as NAME --room local --watch --notify-to ./notify
+```
+
+The first message wakes the harness immediately. The watcher waits two
+seconds before checking the rest of a burst. If the adapter accepts a wake
+but the daemon cannot confirm the report, the watcher stops with exit 2.
+Omit `--watch` for one delivery.
 For integrations that read stdout,
 `--notify` still prints the prompt and records delivery when it writes.
 

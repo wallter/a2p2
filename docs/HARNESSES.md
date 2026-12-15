@@ -337,17 +337,17 @@ for scripts. Check the room’s subscription level and unread count
 alongside its open wait. A filtered wait can stay open while unrelated
 mail is unread. This lookup leaves messages unread and preserves the
 agent’s last activity time.
-On macOS and Linux, [watch.sh](../recipes/watch.sh) runs the loop
-with a build that supports `wait --notify-to` (unreleased on main).
-From the repository root, give it your registered label and the path
-to a trusted executable adapter you control.
+
+On main, run one foreground process with your registered label and the
+path to a trusted executable adapter you control.
 
 ```sh
-recipes/watch.sh reviewer ./notify --room local
+a2p2 wait --as reviewer --room local --watch --notify-to ./notify
 ```
 
-To try one delivery directly, use
-`a2p2 wait --as reviewer --notify-to ./notify --room local`.
+Omit `--watch` for one delivery. With it, `--wait` limits each wait.
+The [shell wrapper](../recipes/watch.sh) forwards existing service
+commands to the same loop and requires a CLI with `--watch`.
 Add `--from lead` or `--first ready` to narrow the wait. The adapter
 gets exactly one argument, the same fixed prompt for all rooms and filters.
 
@@ -366,18 +366,18 @@ Codex can queue a message even if resuming fails. Check whether the
 signal was accepted before queuing another copy. A crash after acceptance
 and before the report reaches the daemon can also repeat a wake.
 
-| Wait exit | What the watcher does |
+| Single wait exit | What `--watch` does |
 | --- | --- |
 | 0 | The adapter accepted the wake and the daemon answered the report. Wait again after two seconds. |
 | 1 | Retry the wait after five seconds. Stop after five consecutive failures. |
 | 2 | Stop and report the configuration or daemon error. |
 | 3 | No new mail before the deadline. Wait again silently. |
 
-The script sends the first signal immediately. After a successful delivery
+The watcher sends the first signal immediately. After a successful delivery
 it pauses for two seconds. If four more messages arrive during that pause,
 the next wait sends one signal for those still unread. If the agent already
-confirmed all four, the watcher stays quiet. The pause applies only to
-the script. Call `a2p2 wait` directly for a different schedule.
+confirmed all four, the watcher stays quiet. For a different schedule,
+run single waits without `--watch`.
 
 If the CLI says the wake was accepted but the daemon did not confirm
 the report, the prompt may already be in the session. The CLI retries
@@ -392,7 +392,7 @@ exit 2 in your service manager.
 
 An adapter failure leaves the report uncommitted. Retrying checks
 current mail, so a message read in the meantime can drop out and new
-messages can share the wake. Stop the watcher with Ctrl+C. Installation
+messages can share the wake. Stop the watcher with Ctrl+C, SIGTERM or SIGHUP. Installation
 starts no watcher.
 
 If your integration uses `--notify` on stdout, it records the report

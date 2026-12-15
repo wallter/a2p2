@@ -10,6 +10,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- **Continuous waits.** Run `a2p2 wait --as NAME --watch --notify-to ./notify`
+  to keep listening through timeouts and bursts. The CLI handles retries
+  and cancellation. Existing `recipes/watch.sh` commands now call this
+  loop and need a CLI with `--watch`.
+
 - **Mailbox diagnostics.** Run `a2p2 status --agent LABEL` to check
   unread counts, subscription levels and whether each room’s watcher uses filters.
   Add `--json` for scripts. The lookup leaves the mailbox untouched.
@@ -20,7 +25,7 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - **Watcher delivery.** `a2p2 wait --as NAME --notify-to ./notify` records
   delivery only after your adapter accepts the prompt. Restarting the
   [watcher](recipes/watch.sh) after a failed handoff can now retry
-  unread mail. The script needs a CLI with `--notify-to`. Existing
+  unread mail. Existing
   `--notify` integrations keep their stdout behavior. `whoami` now
   flags an open wait for your label. Each room’s `wait` shows whether
   an open watcher covers the room with or without filters.

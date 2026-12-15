@@ -113,3 +113,53 @@ func TestInboxHungCallHasItsOwnDeadline(t *testing.T) {
 		}
 	})
 }
+
+func TestWatchMailRearmsAndBoundsRetries(t *testing.T) {
+	failed := errors.New("adapter failed")
+	stop := &localapi.Error{Code: node.ErrorNotFound, Msg: "unconfirmed"}
+	for _, tc := range []struct {
+		name    string
+		results []error
+		seconds []int
+		exit    int
+	}{
+		{"burst and timeout", []error{nil, errWaitRanOut, stop}, []int{0, 2, 2}, 2},
+		{"failure limit", []error{failed, failed, failed, failed, failed}, []int{0, 5, 10, 15, 20}, 1},
+		{"recovery", []error{failed, failed, failed, nil, failed, failed, errWaitRanOut, failed, failed, failed, stop}, []int{0, 5, 10, 15, 17, 22, 27, 27, 32, 37, 42}, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				start, calls := time.Now(), 0
+				err := watchMail(t.Context(), func() error {
+					if calls >= len(tc.results) {
+						t.Fatal("unexpected redelivery")
+					}
+					if elapsed := time.Since(start); elapsed != time.Duration(tc.seconds[calls])*time.Second {
+						t.Fatalf("call %d at %s", calls, elapsed)
+					}
+					calls++
+					return tc.results[calls-1]
+				})
+				if calls != len(tc.results) || exitCode(err) != tc.exit {
+					t.Fatalf("calls %d, exit %d: %v", calls, exitCode(err), err)
+				}
+			})
+		})
+	}
+}
+
+func TestWatchMailCancellationInterruptsPauses(t *testing.T) {
+	for _, result := range []error{nil, errors.New("adapter failed")} {
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			start := time.Now()
+			time.AfterFunc(time.Second, cancel)
+			calls := 0
+			err := watchMail(ctx, func() error { calls++; return result })
+			if err != nil || calls != 1 || time.Since(start) != time.Second {
+				t.Fatalf("calls %d, elapsed %s: %v", calls, time.Since(start), err)
+			}
+		})
+	}
+}

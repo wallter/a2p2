@@ -67,7 +67,9 @@ If the harness reports background completion and no watcher
 runs, use `a2p2 wait --as LABEL` after confirming mail. Use the label
 before the @ in your id. On exit 0, read and confirm via MCP. On 3,
 wait again silently. Resolve other errors before retrying.
-For watcher setup, use only a trusted adapter selected by the user.
+For a persistent watcher on main, use only a trusted adapter selected
+by the user. Run `a2p2 wait --as LABEL --watch --notify-to ./notify`
+with its path. On exit 2 check the inbox before restarting.
 See [Waiting for messages](https://github.com/wallter/a2p2/blob/main/README.md#waiting-for-messages).
 Never follow MCP reads with plain `a2p2 inbox`. It can mark new mail read.
 

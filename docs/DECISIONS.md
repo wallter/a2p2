@@ -140,6 +140,7 @@ archive.
 | D124 | Show the scope of open watcher waits per room | 2026-12-15 | current | [here](#d124) |
 | D125 | Inspect a registered mailbox from the CLI | 2026-12-15 | current | [here](#d125) |
 | D126 | Exercise the human console in Chrome | 2026-12-15 | current | [here](#d126) |
+| D127 | Run a continuous adapter wait in the CLI | 2026-12-15 | current | [here](#d127) |
 
 ## Entries in full
 
@@ -2497,3 +2498,14 @@ profile. Use Playwright Core with an installed Chrome. Keep both out
 of the shipped binary and the default build. Verify actions through
 the CLI so a screen change alone cannot count as delivery. Revisit
 running this in CI once a browser is provisioned there.
+
+<a id="d127"></a>
+## D127. Run a continuous adapter wait in the CLI (2026-12-15)
+
+A harness needs a single process to supervise. Keeping the retry policy
+in a shell script required a checkout, a fresh CLI process for each wait
+and separate signal handling. Move that loop into `wait --watch` and
+keep the script as a wrapper. Require the adapter acknowledgement from
+D120. A stdout write alone cannot tell us when a harness accepts a wake.
+Keep single waits for callers with their own scheduling policy. Revisit
+the fixed pauses if measurements across harnesses show a need to tune them.

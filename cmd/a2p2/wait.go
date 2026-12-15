@@ -10,8 +10,10 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/wallter/a2p2/internal/harness"
@@ -32,6 +34,7 @@ const (
 // daemon that stops meanwhile and marks nothing seen.
 func waitCmd(c *cmd, args []string) error {
 	notify := c.fs.Bool("notify", false, "print only a fixed inbox prompt on new mail, silent on timeout")
+	watch := c.fs.Bool("watch", false, "keep waiting after delivery or timeout (requires --notify-to)")
 	var adapter string
 	c.fs.Func("notify-to", "run the executable at `PATH` with the fixed prompt and record delivery on exit 0", func(path string) error {
 		if dir, _ := filepath.Split(path); dir == "" || adapter != "" {
@@ -51,6 +54,9 @@ func waitCmd(c *cmd, args []string) error {
 	if err := c.fs.Parse(args); err != nil {
 		return errUsage
 	}
+	if *watch && adapter == "" {
+		return flagError("--watch requires --notify-to PATH")
+	}
 	if adapter != "" && (*notify || *c.json) {
 		return flagError("--notify-to cannot be combined with --notify or --json")
 	}
@@ -58,7 +64,7 @@ func waitCmd(c *cmd, args []string) error {
 		return flagError("--notify and --json cannot be combined")
 	}
 	if c.fs.NArg() > 0 {
-		return usagef("a2p2 wait --as LABEL [--notify | --notify-to PATH] [--wait SECONDS] [--room R] [--from LABEL] [--first WORD]: takes no arguments")
+		return usagef("a2p2 wait --as LABEL [--notify | --notify-to PATH [--watch]] [--wait SECONDS] [--room R] [--from LABEL] [--first WORD]: takes no arguments")
 	}
 	waitFor, err := inboxWait(*wait)
 	if err != nil {
@@ -70,6 +76,58 @@ func waitCmd(c *cmd, args []string) error {
 	if *c.as == "" {
 		return usagef("a2p2 wait needs --as LABEL: the mailbox it waits for")
 	}
+	q := localapi.InboxReq{Room: *roomName, From: from, First: first, WaitMark: true}
+	once := func() error { return waitOnce(c, q, waitFor, *notify, adapter) }
+	if *watch {
+		// Keep the wrapper's clean terminal hangup in addition to
+		// the interrupt and termination signals handled by main.
+		ctx, stop := signal.NotifyContext(c.ctx, syscall.SIGHUP)
+		defer stop()
+		c.ctx = ctx
+		return watchMail(ctx, once)
+	}
+	return once()
+}
+
+// watchMail repeats the same filtered wait. Retry a failed handoff with
+// a fresh look so that mail read in the meantime drops out of the batch.
+func watchMail(ctx context.Context, once func() error) error {
+	failures := 0
+	for ctx.Err() == nil {
+		err := once()
+		var delay time.Duration
+		switch exitCode(err) {
+		case 0:
+			failures = 0
+			delay = 2 * time.Second // let the agent drain a burst
+		case exitWaitRanOut:
+			failures = 0
+			continue
+		case 1:
+			if ctx.Err() != nil {
+				return nil
+			}
+			failures++
+			if failures == 5 {
+				return fmt.Errorf("watch stopped after five consecutive failures: %w", err)
+			}
+			fmt.Fprintf(os.Stderr, "a2p2: %s. Retrying in five seconds.\n", errorText(err))
+			delay = 5 * time.Second
+		default:
+			// A refused request or an accepted but unconfirmed wake
+			// needs attention before another delivery is safe.
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(delay):
+		}
+	}
+	return nil
+}
+
+func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, notify bool, adapter string) error {
 	// One absolute deadline bounds connecting, registering and the wait: a
 	// registration that stalls ends at it, and a daemon that restarts just
 	// now is waited for.
@@ -81,7 +139,7 @@ func waitCmd(c *cmd, args []string) error {
 	var cancel context.CancelFunc
 	c.ctx, cancel = context.WithDeadline(outer, deadline)
 	whole := c.ctx
-	err = retryUntil(whole, deadline, func() (err error) {
+	err := retryUntil(whole, deadline, func() (err error) {
 		// Each attempt is short: a request accepted and never answered must
 		// not use the whole wait.
 		c.registerFor = registerTry
@@ -93,12 +151,15 @@ func waitCmd(c *cmd, args []string) error {
 	cancel()
 	c.ctx, c.registerFor = outer, 0
 	if err != nil {
+		if outer.Err() != nil {
+			return outer.Err()
+		}
 		return startupError(err)
 	}
 	label := strings.SplitN(me, "@", 2)[0]
 	var res localapi.InboxResp
 	if waitFor = time.Until(deadline); waitFor > 0 {
-		q := localapi.InboxReq{Agent: me, Room: *roomName, From: from, First: first, WaitMark: true}
+		q.Agent = me
 		if _, res, err = readInboxRide(c.ctx, cl, q, waitFor, waitRide{Any: true, Forever: true}); err != nil {
 			if c.ctx.Err() == nil && localapi.RefusalOf(err).Code == node.ErrorUnavailable && !errors.As(err, new(*localapi.Error)) {
 				// Reconnecting failed for the whole remaining time: exit 2.
@@ -108,7 +169,7 @@ func waitCmd(c *cmd, args []string) error {
 		}
 	}
 	if res.Unread == 0 || res.Newest == nil {
-		if *notify || adapter != "" {
+		if notify || adapter != "" {
 			return errWaitRanOut
 		}
 		if _, err := fmt.Printf("no new unread messages for %s (waited %d s)\n", node.EscapeDisplay(label), int(asked.Seconds())); err != nil {
@@ -121,14 +182,14 @@ func waitCmd(c *cmd, args []string) error {
 			return err
 		}
 		if err := commitMark(cl, me, res.Mark); err != nil {
-			// Exit 2 stops watch.sh. Retrying delivery here could queue a
+			// Exit 2 stops the watcher. Retrying delivery here could queue a
 			// prompt on every loop while the commit endpoint is down.
 			return &localapi.Error{Code: localapi.RefusalOf(err).Code, Cause: err,
 				Msg: "wake accepted by adapter but daemon did not confirm the report. Check a2p2 status and review the inbox before restarting the watcher"}
 		}
 		return nil
 	}
-	if *notify {
+	if notify {
 		if _, err := fmt.Fprintln(os.Stdout, harness.WakePrompt); err != nil {
 			return err
 		}
