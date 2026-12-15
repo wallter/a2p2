@@ -349,3 +349,28 @@ func TestDoctorChecksTheFileAdapters(t *testing.T) {
 		t.Fatalf("strip: %v %v", v, err)
 	}
 }
+
+// Requirements: I1
+func TestDoctorRequiresACommandInFileRegistrations(t *testing.T) {
+	for _, tc := range []struct{ name, body string }{
+		{"opencode", `{"mcp":{"a2p2":{"type":"local","command":[]}}}`},
+		{"opencode", `{"mcp":{"a2p2":{"command":[""]}}}`},
+		{"opencode", `{"mcp":{"a2p2":{"command":["   "]}}}`},
+		{"opencode", `{"mcp":{"a2p2":{"type":"local","command":"a2p2"}}}`},
+		{"hermes", "mcp_servers:\n  a2p2:\n    args: [mcp]\n"},
+		{"hermes", "mcp_servers:\n  a2p2:\n    command: \"\"\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			o, _ := setup(t)
+			path := adapterPath(t, tc.name, o)
+			writeFile(t, path, tc.body)
+			c := adapters[tc.name].doctor(tc.name, o)
+			if c.OK || c.NotConnected || !strings.Contains(c.Info, "command") || c.Fix != "a2p2 install "+tc.name {
+				t.Fatalf("incomplete registration: %+v", c)
+			}
+			if got, err := os.ReadFile(path); err != nil || string(got) != tc.body {
+				t.Fatal("doctor changed the entry")
+			}
+		})
+	}
+}

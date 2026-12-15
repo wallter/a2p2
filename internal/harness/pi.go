@@ -30,7 +30,6 @@ var piAdapter = fileAdapter{
 	empty: func(b []byte) bool { return len(b) == 0 },
 	same:  func(a, b []byte) bool { return bytes.Equal(a, b) },
 	find:  piFind,
-	stale: piCurrent,
 	notes: []string{"Pi has no MCP: the skill tells the model to run the a2p2 CLI with --as pi-<directory>"},
 }
 
@@ -77,22 +76,6 @@ func piEnd(b []byte) string {
 		return string(m[1])
 	}
 	return ""
-}
-
-// piCurrent reports whether the skill at its path is the one this a2p2
-// writes for o.Binary. Doctor fails an older one, which may tell the model
-// to put message text in double quotes for bash.
-func piCurrent(o Options) (bool, error) {
-	path, err := piPath(o)
-	if err != nil {
-		return false, err
-	}
-	b, _, err := readMaybe(path)
-	if err != nil {
-		return false, err
-	}
-	end := piEnd(b)
-	return end != "" && string(b) == PiSkill(o.Binary, end), nil
 }
 
 // PiSkill is the skill text for a2p2 at binary bin, with end as the word
@@ -167,10 +150,21 @@ func piFind(o Options) (bool, string, error) {
 	if err != nil || !ok || !bytes.Contains(b, []byte(piMarker)) {
 		return false, "", err
 	}
-	for _, l := range strings.Split(string(b), "\n") {
+	// Check the path and template against the same file snapshot.
+	// A wording change alone can make a skill differ from this build.
+	if end := piEnd(b); end != "" && string(b) == PiSkill(o.Binary, end) {
+		return true, o.Binary, nil
+	}
+	for l := range strings.SplitSeq(string(b), "\n") {
 		if v, ok := strings.CutPrefix(l, "Binary: "); ok {
-			return true, v, nil
+			v = strings.TrimSuffix(v, "\r")
+			if strings.TrimSpace(v) != "" && v != o.Binary {
+				return true, v, nil
+			}
+			break
 		}
 	}
-	return true, "", nil
+	return true, "", errSkillChanged
 }
+
+var errSkillChanged = errors.New("the Pi skill differs from this build's template. Refresh it before sending messages and pass message text on standard input")

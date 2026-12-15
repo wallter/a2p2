@@ -30,9 +30,8 @@ type fileAdapter struct {
 	put   func(b []byte, prior string) ([]byte, error) // b with that entry put back
 	empty func(b []byte) bool                          // nothing but what the harness itself adds is left
 	same  func(a, b []byte) bool                       // a and b are the same configuration
-	find  func(o Options) (bool, string, error)        // doctor: registered, and the binary it runs
-	stale func(o Options) (bool, error)                // doctor: whether a2p2's entry is the current one (nil: not checked)
-	notes []string                                     // printed after a successful install
+	find  func(o Options) (found bool, command string, err error)
+	notes []string // printed after a successful install
 }
 
 var adapters = map[string]fileAdapter{
@@ -192,24 +191,18 @@ func (a fileAdapter) doctor(name string, o Options) Check {
 	c := Check{Name: name + " " + a.what, Fix: "a2p2 install " + name}
 	found, command, err := a.find(o)
 	switch {
+	case errors.Is(err, errSkillChanged):
+		c.Info = err.Error()
 	case err != nil:
 		c.Info = "cannot read the configuration: " + err.Error()
 	case !found:
 		c.OK, c.Info, c.Fix, c.NotConnected = true, "not connected (to connect: a2p2 install "+name+")", "", true
-	case command != "" && command != o.Binary:
+	case strings.TrimSpace(command) == "":
+		c.Info = "the a2p2 entry has no usable command"
+	case command != o.Binary:
 		c.Info = "the entry points at a different a2p2 binary: " + command
 	default:
 		c.OK, c.Info, c.Fix = true, a.what+" in place for "+name, ""
-		if a.stale == nil {
-			break
-		}
-		if ok, err := a.stale(o); err != nil || !ok {
-			c.OK, c.Fix = false, "a2p2 install "+name
-			c.Info = "the " + a.what + " was written by an older a2p2, whose commands may put message text where the shell runs it"
-			if err != nil {
-				c.Info = "cannot read the " + a.what + ": " + err.Error()
-			}
-		}
 	}
 	return c
 }

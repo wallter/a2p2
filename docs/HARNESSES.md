@@ -634,7 +634,10 @@ backticks. A test runs the new commands in bash with hostile text, the
 end word without its digits among it, and a fake binary that records its
 arguments and standard input; no model has run the new skill yet. `a2p2
 send` drops newlines at the end of text it reads on standard input.
-Doctor fails a skill that is not the one this a2p2 writes.
+`a2p2 doctor` checks the installed skill against the current template.
+Even a wording change can fail this check. Review local edits before
+running `a2p2 install pi` to refresh the file. For OpenCode and Hermes,
+a registered entry must name the a2p2 executable to pass.
 
 ### Not verified
 

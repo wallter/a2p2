@@ -16,6 +16,11 @@ harness's timeout is cited, so a longer wait there would risk a cut call. It say
 marks nothing seen. Results are compact JSON with `<`, `>` and `&` as
 written. Copy and handled reports stay in `a2p2 trace` and the page.
 
+**Harness checks.** `doctor` distinguishes an absent registration from
+an OpenCode or Hermes entry with no usable command. For Pi, it checks
+the binary path and the generated skill against one file snapshot. A
+template mismatch alone says nothing about the age of the file.
+
 **Local agent lookup (D128).** With `local_agent`, `peers` names the caller
 for activity as usual and asks for a single registered label. The daemon
 looks it up by ID, checks whether to expand the machine ID and adds the

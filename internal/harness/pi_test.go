@@ -159,7 +159,7 @@ func TestPiSkillEndWordIsPerInstallAndDoctorFailsAnOlderSkill(t *testing.T) {
 	old := "---\nname: a2p2\n---\n" + piMarker + "\n\nBinary: " + o.Binary + "\n\n```sh\nME=\"pi-$(basename \"$PWD\")\"\n" +
 		o.Binary + " send --as \"$ME\" --reply-to ID \"text\"\n```\n"
 	writeFile(t, p, old)
-	if c := adapters["pi"].doctor("pi", o); c.OK || !strings.Contains(c.Info, "older a2p2") || c.Fix != "a2p2 install pi" {
+	if c := adapters["pi"].doctor("pi", o); c.OK || !strings.Contains(c.Info, "standard input") || c.Fix != "a2p2 install pi" {
 		t.Fatalf("doctor on an older skill: %+v", c)
 	}
 	if _, err := Install("pi", o); err != nil {
@@ -167,5 +167,27 @@ func TestPiSkillEndWordIsPerInstallAndDoctorFailsAnOlderSkill(t *testing.T) {
 	}
 	if c := adapters["pi"].doctor("pi", o); !c.OK {
 		t.Fatalf("doctor after reinstall: %+v", c)
+	}
+}
+
+// Requirements: I1
+func TestDoctorDescribesPiSkillDriftWithoutGuessingItsCause(t *testing.T) {
+	o, _ := setup(t)
+	path := adapterPath(t, "pi", o)
+	text := PiSkill(o.Binary, piTextEnd+"_0123abcd")
+	for name, changed := range map[string]string{
+		"copy":   strings.Replace(text, "# a2p2", "# Agent mail", 1),
+		"empty":  strings.Replace(text, "Binary: "+o.Binary, "Binary: ", 1),
+		"spaces": strings.Replace(text, "Binary: "+o.Binary, "Binary:   ", 1),
+		"CRLF":   strings.ReplaceAll(text, "\n", "\r\n"),
+	} {
+		writeFile(t, path, changed)
+		c := adapters["pi"].doctor("pi", o)
+		if c.OK || c.NotConnected || !strings.Contains(c.Info, "differs") || strings.Contains(c.Info, "older") || strings.Contains(c.Info, "shell runs") || c.Fix != "a2p2 install pi" {
+			t.Fatalf("%s: %+v", name, c)
+		}
+		if got, err := os.ReadFile(path); err != nil || string(got) != changed {
+			t.Fatalf("%s: doctor changed the skill", name)
+		}
 	}
 }

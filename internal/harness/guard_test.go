@@ -232,8 +232,8 @@ func TestInstallLeavesOptionalGuidanceOut(t *testing.T) {
 				}
 			}
 			if name == "pi" {
-				if current, err := piCurrent(o); err != nil || !current {
-					t.Fatalf("expected only the generated Pi CLI skill: current=%v, err=%v", current, err)
+				if found, cmd, err := piFind(o); err != nil || !found || cmd != o.Binary {
+					t.Fatalf("expected only the generated Pi CLI skill: found=%v, command=%q, err=%v", found, cmd, err)
 				}
 			}
 		})
