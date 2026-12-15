@@ -69,6 +69,23 @@ async function exercise(browser, width, height) {
     await message.press("Enter");
     await stream.getByText(draft, { exact: true }).waitFor();
     assert.equal(inbox().filter(m => m.text === draft).length, 1);
+    // A burst should neither move a keyboard reader nor consume unseen mail.
+    const reply = stream.locator(".msg").filter({ hasText: draft }).getByRole("button", { name: "Reply" });
+    await reply.focus();
+    send("Long update\n\n" + "Another paragraph.\n\n".repeat(80));
+    const tail = send("Last item in burst.");
+    const unread = () => json("inbox", "--person", "--peek").entries.some(m => m.id === tail.id);
+    await stream.getByText("Last item in burst.", { exact: true }).waitFor();
+    await page.waitForResponse(r => new URL(r.url()).pathname === "/api/history");
+    const inView = await reply.evaluate(button => {
+      const bounds = button.closest("#stream").getBoundingClientRect();
+      const rect = button.getBoundingClientRect();
+      return document.activeElement === button && rect.top >= bounds.top && rect.bottom <= bounds.bottom;
+    });
+    assert.deepEqual({ inView, unread: unread() }, { inView: true, unread: true });
+    await page.getByRole("button", { name: "Jump to latest" }).click();
+    for (let i = 0; i < 40 && unread(); i++) await delay(150);
+    assert.equal(unread(), false, "visible message stayed unread");
     assert.deepEqual(errors, []);
     // The CLI must also wake a person who closed the page.
     await page.close();

@@ -136,9 +136,16 @@ messages only while the person opts in on the Agents panel. Leaving
 that panel clears previews and discards any still on the way.
 
 Find searches authors and bodies of loaded messages only, without filtering
-history or changing receipts. On narrow screens the room list replaces the
-stream, and ordinary messages wait for the stream to be visible before the
-page confirms them. Appearance starts with the system preference.
+history or changing receipts. A focused message control pauses automatic
+scrolling. The console pauses periodic polling in hidden tabs and refreshes
+on return. Appearance starts with the system preference.
+
+For an automatic receipt, the same version of the message or notice must
+be visible at the poll and again just before submission. At least 24 CSS
+pixels of the row (or the entire row if shorter) must be inside both the
+stream and the window. A hidden tab, open navigation drawer or modal
+dialog suspends these receipts. Explicit answers and dismissals use
+their own confirmation path.
 
 Each state request reads the person’s inbox once. Questions, replies and
 question alerts use the whole read even when the unread list is full.

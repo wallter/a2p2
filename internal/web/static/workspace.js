@@ -230,10 +230,20 @@ function toggleSearch(open) {
 }
 // A narrow layout can put the entire stream behind navigation or below
 // pending work. Recheck after the asynchronous session check as well.
-function streamVisible() {
-  if ($("info").open || $("trace").open || $("app").classList.contains("nav-open")) return false;
+function streamViewport() {
+  if (document.hidden || $("info").open || $("trace").open || $("app").classList.contains("nav-open")) return null;
   const rect = $("stream").getBoundingClientRect();
-  return rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight;
+  const top = Math.max(0, rect.top), bottom = Math.min(window.innerHeight, rect.bottom);
+  return bottom > top ? { top, bottom } : null;
+}
+function entryVisible(m, bounds) {
+  const id = m.key + "@" + m.version;
+  const row = m.kind === "message" ? S.bodies.get(id)?.row : S.notesShown.get(id);
+  if (!row) return false;
+  const rect = row.getBoundingClientRect();
+  // Allow tall messages without counting a sliver at either edge.
+  const overlap = Math.min(rect.bottom, bounds.bottom) - Math.max(rect.top, bounds.top);
+  return rect.height > 0 && overlap >= Math.min(24, rect.height);
 }
 function trackScroll() {
   const sc = $("stream");

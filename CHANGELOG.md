@@ -247,6 +247,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **Console reading position.** New messages no longer scroll a focused
+  message button out of view. Offscreen messages stay unread. The console
+  pauses polling in hidden tabs and checks again when you return.
+
 - **Mobile drafts.** Incoming questions now scroll above the conversation
   so the message box stays in view on phone-sized screens.
 

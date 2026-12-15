@@ -1,9 +1,8 @@
 "use strict";
 // All peer-supplied text is rendered with textContent only; never markup.
 const $ = (id) => document.getElementById(id);
-// onscreen: key -> version of every entry as
-// rendered; only that is ever confirmed. qShown: the same for question cards.
-const S = { st: null, unread: [], questions: [], replies: [], sent: [], qKeys: new Set(), waiting: 0, alerts: [], requests: [], room: null, msgs: [], older: [], notes: [], more: true, reply: null, sigs: {}, toSig: "", gen: 0, shown: null, outcome: "", risky: new Set(), onscreen: new Map(), qShown: new Map(), qDrawn: new Map(), fyShown: new Map(), fyDrawn: new Map(), raw: new Set(), bodies: new Map(), retries: [], notesShown: new Map(), boundary: "", toChosen: "" };
+// qShown maps question keys to the versions drawn on their cards.
+const S = { st: null, unread: [], questions: [], replies: [], sent: [], qKeys: new Set(), waiting: 0, alerts: [], requests: [], room: null, msgs: [], older: [], notes: [], more: true, reply: null, sigs: {}, toSig: "", gen: 0, shown: null, outcome: "", risky: new Set(), qShown: new Map(), qDrawn: new Map(), fyShown: new Map(), fyDrawn: new Map(), raw: new Set(), bodies: new Map(), retries: [], notesShown: new Map(), boundary: "", toChosen: "" };
 // Sign-in (PROTOCOL 7). The address a2p2 ui opens carries a one-time code
 // (#c=...), which works once and for 30 seconds; the page trades it for a
 // session, kept in this tab only. run is a random value the daemon keeps
@@ -1109,7 +1108,6 @@ function renderStream(force) {
   const sig = JSON.stringify([S.room, S.st.human, signatures, notes.map(rowSignature), S.more, all().length]);
   if (sig === S.sigs.s && !force) return;
   S.sigs.s = sig;
-  S.onscreen = new Map(list.map((m) => [m.key, m.version]));
   const sc = $("stream");
   const atBottom = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 40;
   const box = $("msgs");
@@ -1128,8 +1126,9 @@ function renderStream(force) {
   S.bodies = drawn;
   S.notesShown = new Map();
   for (const n of notes) {
-    rows.push(noteLine(n));
-    S.notesShown.set(n.key, n.version);
+    const row = noteLine(n);
+    rows.push(row);
+    S.notesShown.set(n.key + "@" + n.version, row);
   }
   // Preserve selection, focus and horizontal code scroll on an ordinary
   // arrival, even when the oldest message falls off the front of the page.
@@ -1142,7 +1141,7 @@ function renderStream(force) {
   $("empty").hidden = !S.room || list.length > 0 || notes.length > 0 || all().length > 0;
   $("install-tip").hidden = (S.st.agents || []).some((a) => a.label !== "human");
   findMessages();
-  if (atBottom && !selectedMatch) sc.scrollTop = sc.scrollHeight;
+  if (atBottom && !selectedMatch && !box.contains(document.activeElement)) sc.scrollTop = sc.scrollHeight;
   trackScroll();
 }
 function updateCompose() {
@@ -1423,11 +1422,13 @@ async function refresh(force) {
         if (i < 0) S.notes.push(n); else S.notes[i] = n;
       }
       renderStream(force);
-      const mine = ord.filter((m) => m.kind === "message"
-        ? S.onscreen.get(m.key) === m.version
-        : S.notesShown.get(m.key) === m.version);
-      if (mine.length && streamVisible()) {
-        await confirmSeen(mine, () => gen === S.gen && streamVisible());
+      const bounds = ord.length && streamViewport();
+      const mine = bounds ? ord.filter(m => entryVisible(m, bounds)) : [];
+      if (mine.length) {
+        await confirmSeen(mine, () => {
+          const current = gen === S.gen && streamViewport();
+          return current && mine.every(m => entryVisible(m, current));
+        });
         if (gen !== S.gen) { again = true; return; }
       }
     }
@@ -1526,5 +1527,8 @@ initWorkspace();
   }
   if (!token) { showAuthFail(); return; }
   if (signedOut) return;
-  refresh(true); setInterval(refresh, 2000);
+  refresh(true);
+  const poll = () => { if (!document.hidden) refresh(); };
+  document.addEventListener("visibilitychange", poll);
+  setInterval(poll, 2000);
 })();

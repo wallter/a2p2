@@ -618,15 +618,20 @@ async function markdownScenario(out) {
         // Closing the conversation during the last session check must
         // prevent the automatic receipt, even if the check succeeds.
         const seenBefore = calls.filter(c => c.path === "/api/seen").length;
-        const checking = inPage("confirmSeen([all()[0]], streamVisible)");
+        const checking = inPage("confirmSeen([all()[0]], streamViewport)");
         $("open-nav").dispatch("click");
         await checking;
         if (calls.filter(c => c.path === "/api/seen").length !== seenBefore) errors.push("confirmed behind navigation");
         $("close-nav").dispatch("click");
+        const background = inPage("confirmSeen([all()[0]], streamViewport)");
+        document.hidden = true;
+        await background;
+        if (calls.filter(c => c.path === "/api/seen").length !== seenBefore) errors.push("confirmed in hidden tab");
+        document.hidden = false;
         $("info").showModal();
-        if (inPage("streamVisible()")) errors.push("stream visible behind Details");
+        if (inPage("streamViewport()")) errors.push("stream visible behind Details");
         $("info").close();
-        if (!inPage("streamVisible()")) errors.push("stream hidden after closing Details");
+        if (!inPage("streamViewport()")) errors.push("stream hidden after closing Details");
         const glyphs = inPage(`["codex", "claude", "agy", "sol", "terra", "luna"].map(
           label => avatar(label + "-work@1234", "local").firstChild.firstChild.getAttribute("d"))`);
         if (new Set(glyphs).size !== 6 || glyphs.some(d => !d)) errors.push("missing agent emblem");
