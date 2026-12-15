@@ -65,26 +65,14 @@ func taggedLabel(name string, r store.LogRoom) bool {
 // notice's key names).
 func (s *Surface) roomOf(ctx context.Context, id string) (string, error) {
 	_, id = cutNotice(id)
-	rooms, err := s.m.st.LogRooms(ctx)
+	rooms, err := s.m.st.RecordRooms(ctx, []string{id})
 	if err != nil {
 		return "", err
 	}
-	var found string
-	err = s.m.st.View(ctx, func(rd *store.Reader) error {
-		for _, r := range rooms {
-			if _, ok, err := rd.Record(r.ID, id); err != nil {
-				return err
-			} else if ok {
-				found = r.ID
-				return nil
-			}
-		}
-		return nil
-	})
-	if err == nil && found == "" {
-		err = ErrNotHeld
+	if room, ok := rooms[id]; ok {
+		return room, nil
 	}
-	return found, err
+	return "", ErrNotHeld
 }
 
 // dialsOnly: this machine listens on nothing, by choice (outbound) or

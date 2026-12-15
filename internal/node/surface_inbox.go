@@ -435,10 +435,22 @@ func (s *Surface) showed(ctx context.Context, label string, es []Entry, inbox bo
 }
 
 // Seen confirms what the inbox showed agent: each key with its version.
-// A key is looked up in every room; results come back in the given order.
+// Resolve record keys together, then validate receipts inside each
+// room's write transaction. Results stay in the caller's order.
 // A key of a room set aside is left unconfirmed (SeenNotShown).
 func (s *Surface) Seen(ctx context.Context, agent string, reads []store.Read) ([]SeenResult, error) {
 	label, err := s.label(agent)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(reads))
+	for _, rd := range reads {
+		if !strings.HasPrefix(rd.Key, "q_") {
+			_, id := cutNotice(rd.Key)
+			ids = append(ids, id)
+		}
+	}
+	rooms, err := s.m.st.RecordRooms(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -453,12 +465,10 @@ func (s *Surface) Seen(ctx context.Context, agent string, reads []store.Read) ([
 			}
 			continue
 		}
-		room, err := s.roomOf(ctx, rd.Key)
-		if errors.Is(err, ErrNotHeld) {
+		_, id := cutNotice(rd.Key)
+		room, ok := rooms[id]
+		if !ok {
 			continue
-		}
-		if err != nil {
-			return nil, err
 		}
 		if byRoom[room] == nil {
 			order = append(order, room)

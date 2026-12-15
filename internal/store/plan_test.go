@@ -316,3 +316,36 @@ func TestBranchKeysFollowAdmittedParentsBeforeSeeking(t *testing.T) {
 		}
 	}
 }
+
+func TestRecordRoomsUsesRoomAndRecordKeys(t *testing.T) {
+	s, _ := openTest(t)
+	for _, n := range []int{1, 200, 256} {
+		plan := strings.Join(queryPlan(t, s, recordRoomsSQL(n)), "; ")
+		t.Log(plan)
+		if !strings.Contains(plan, "COVERING INDEX") || !strings.Contains(plan, "(room=? AND id=?)") {
+			t.Fatalf("missing key lookup: %s", plan)
+		}
+	}
+}
+
+func TestRecordRoomsOnlyReturnsHeldLogRooms(t *testing.T) {
+	s, _ := openTest(t)
+	r := mk(t, testKey("writer"), core.RecordFields{})
+	wantOutcome(t, put(t, s, r, t0), OutcomeStored)
+	check := func(want string) {
+		t.Helper()
+		got, err := s.RecordRooms(t.Context(), []string{r.ID(), r.ID()[:8], r.ID()})
+		if err != nil || got[r.ID()] != want || len(got) > 1 {
+			t.Fatalf("rooms %v want %q: %v", got, want, err)
+		}
+	}
+	check("")
+	if _, err := s.db.Exec("UPDATE rooms SET create_id = 'held' WHERE id = ?", testRoom); err != nil {
+		t.Fatal(err)
+	}
+	check(testRoom)
+	if _, err := s.db.Exec("UPDATE rooms SET left_at = 1 WHERE id = ?", testRoom); err != nil {
+		t.Fatal(err)
+	}
+	check("")
+}

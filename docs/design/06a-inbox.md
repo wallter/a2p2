@@ -228,10 +228,14 @@ and Pi it says nothing wakes the agent.
 
 The unread count in `whoami`, a full listing and `Seen` use the same walk
 from the agent's cursor. Only the listing builds parent previews, file
-details and late markers. Counting issues no receipts. During confirmation
-the walk keeps only the requested keys, then checks their versions against
-the receipts in the same transaction. A second walk stops each stream at
-its first unconfirmed item before saving the cursors.
+details and late markers. Counting issues no receipts.
+
+To confirm a page, the surface first finds rooms for all record keys in
+a single snapshot. The existing room and record ID index answers this
+lookup without loading message bodies. File request IDs use their own
+lookup. Within each room's transaction, the walk keeps only the requested
+keys and checks their versions against the receipts. A second walk
+stops each stream at its first unconfirmed item before saving the cursors.
 
 Hook summaries use the same walk and writer attribution. They collect
 distinct writers in order across all unread entries, even after the ten
