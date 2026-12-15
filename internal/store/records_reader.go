@@ -30,7 +30,15 @@ const heldCols = `hdr, sig, body, reason, effect`
 func scanHeld(sc interface{ Scan(...any) error }, pre ...any) (Held, error) {
 	var hdr, sig, body []byte
 	var h Held
-	if err := sc.Scan(append(pre, &hdr, &sig, &body, &h.Reason, &h.Effect)...); err != nil {
+	// RecordFromParts copies all three slices before the next Next or
+	// Scan. Borrow them for batch reads to avoid a second full copy.
+	// QueryRow closes its rows inside Scan, so it needs owned bytes.
+	if _, batch := sc.(*sql.Rows); batch {
+		pre = append(pre, (*sql.RawBytes)(&hdr), (*sql.RawBytes)(&sig), (*sql.RawBytes)(&body), &h.Reason, &h.Effect)
+	} else {
+		pre = append(pre, &hdr, &sig, &body, &h.Reason, &h.Effect)
+	}
+	if err := sc.Scan(pre...); err != nil {
 		return Held{}, err
 	}
 	r, err := core.RecordFromParts(hdr, sig, body)

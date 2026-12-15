@@ -1,6 +1,7 @@
 package node
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,6 +18,14 @@ func BenchmarkUnreadThread(b *testing.B) {
 		e.send(SendInput{Agent: a, ReplyTo: root.ID, Text: strings.Repeat("x", 1024), To: to})
 	}
 	ctx, room := b.Context(), e.s.LocalRoom()
+	b.Run("hooks", func(b *testing.B) {
+		for b.Loop() {
+			u, err := e.s.Unread(ctx, reader, "", true)
+			if err != nil || u.Count != 256 || len(u.From) != 1 || len(u.First) != maxFirstLines {
+				b.Fatalf("%+v: %v", u, err)
+			}
+		}
+	})
 	b.Run("identity", func(b *testing.B) {
 		for b.Loop() {
 			who, err := e.s.Identity(ctx, reader)
@@ -99,5 +108,35 @@ func TestParentPreviewBoundaries(t *testing.T) {
 		if got := startWords(input); got != want {
 			t.Errorf("startWords(%q)=%q, want %q", input, got, want)
 		}
+	}
+}
+
+func TestUnreadIncludesWritersBeyondPreviewLimit(t *testing.T) {
+	e := newSurf(t)
+	reader, a, b := e.agent("reader"), e.agent("alice"), e.agent("bob")
+	to := []string{reader}
+	full := strings.Repeat("界", firstLineRunes)
+	root := e.send(SendInput{Agent: a, To: to, Text: full + "\nsecond line"})
+	for range maxFirstLines - 1 {
+		e.send(SendInput{Agent: a, To: to, Text: full + "x", ReplyTo: root.ID})
+	}
+	e.send(SendInput{Agent: b, To: to, Text: "later"})
+	for _, lines := range []bool{false, true} {
+		u, err := e.s.Unread(t.Context(), reader, "", lines)
+		if err != nil || u.Count != maxFirstLines+1 || !slices.Equal(u.From, []string{a, b}) || !slices.Equal(u.FromHere, u.From) {
+			t.Fatalf("%+v: %v", u, err)
+		}
+		if !lines {
+			if len(u.First) != 0 {
+				t.Fatal("unexpected preview")
+			}
+			continue
+		}
+		if len(u.First) != maxFirstLines || u.First[0].Line != full || u.First[1].Line != full+"..." {
+			t.Fatalf("previews %+v", u.First)
+		}
+	}
+	if got := len(e.read(reader)); got != maxFirstLines+1 {
+		t.Fatalf("after summaries got %d entries", got)
 	}
 }

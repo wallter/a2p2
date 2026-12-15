@@ -135,7 +135,7 @@ func (s *Surface) skipped(ctx context.Context, label, room, before string, limit
 			err = s.m.view(ctx, broom, func(v *roomView) error {
 				h, err := placeOf(v, broom, before, "this machine's rooms")
 				if err == nil {
-					at, err = v.entry(v.keep(h), EntryMessage, h.Record.ID())
+					at, err = v.render(inboxItem{h: v.keep(h), kind: EntryMessage, key: h.Record.ID()})
 				}
 				return err
 			})

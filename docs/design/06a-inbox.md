@@ -227,6 +227,12 @@ the walk keeps only the requested keys, then checks their versions against
 the receipts in the same transaction. A second walk stops each stream at
 its first unconfirmed item before saving the cursors.
 
+Hook summaries use the same walk and writer attribution. They collect
+distinct writers in order across all unread entries, even after the ten
+optional first lines are full. Authors and addressees across the whole
+backlog count toward machine ID disambiguation. The hook itself prints
+no message text.
+
 When the daemon reports an open wait for the caller,
 `whoami` includes `listening: true`. For Claude Code, Codex and Antigravity,
 the wake hint then cautions against duplicate waits. A wait can cover

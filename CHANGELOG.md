@@ -68,6 +68,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   status report. Older daemons still work. Counting unread mail and
   confirming a page skip display formatting for the backlog. Reply
   previews stop scanning once they reach the word or character limit.
+  Unread summaries skip parent previews and file details. Batch reads
+  avoid a second copy of each record.
 
 - **Long threads.** Paging through a thread or branch with `max_bytes` or
   continuing with `after` skips decoding unrelated message bodies.

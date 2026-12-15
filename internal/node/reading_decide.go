@@ -26,29 +26,6 @@ func (i inboxItem) read() store.Read {
 	return r
 }
 
-func (v *roomView) render(i inboxItem) (*Entry, error) {
-	h := i.h
-	switch i.kind {
-	case EntryExpired:
-		return v.expiredEntry(h)
-	case EntryVoided:
-		return &Entry{Key: i.key, Kind: i.kind, ID: h.id, Record: h.id, Room: v.room,
-			From: core.AgentID(h.f.Agent, h.author), FromNode: h.author, AuthorRemoved: true,
-			Created: h.f.Created, Epoch: h.f.Epoch, Seq: h.f.Seq, gen: v.gen}, nil
-	}
-	e, err := v.entry(h, i.kind, i.key)
-	if err != nil || i.ver == nil {
-		return e, err
-	}
-	e.Text, e.Choices, e.Version = i.text.f.Text, h.f.Choices, i.ver.id
-	e.Edited = i.kind == EntryReplaced || i.ver.id != h.id
-	if i.kind == EntryMessage {
-		e.ChangedBy = changedBy(h, i.ver)
-	}
-	v.fileState(e, i.ver)
-	return e, nil
-}
-
 // decide says what one position means to one agent: nothing (nil h), an item, or
 // wait (its text, or a replacement's, is missing here). These are the
 // reading rules of [R7]; a handled, withdraw or replace counts only if its
@@ -302,36 +279,20 @@ func (v *roomView) voided(g *agentState, visit func(inboxItem) error) error {
 	return nil
 }
 
-// expiredEntry is the expired notice of message h, whose text, or whose
-// newest replacement's text, expired here: Edited when it was replaced.
-// It shows no text, so it names no writer of one (ChangedBy is empty).
-func (v *roomView) expiredEntry(h *rec) (*Entry, error) {
-	e, err := v.entry(h, EntryExpired, expiredMark+h.id)
-	if err != nil {
-		return nil, err
-	}
-	_, ver, _, err := v.currentText(h)
-	if err != nil {
-		return nil, err
-	}
-	e.Edited = ver.id != h.id
-	return e, nil
-}
-
 // threadEntry is a message as the thread and branch views show it, or nil
 // when there is nothing to show: its text is not here, or (as for Inbox) a
 // newer replacement's text is on its way.
 func (v *roomView) threadEntry(h *rec) (*Entry, error) {
 	switch h.reason {
 	case store.ReasonExpired:
-		return v.expiredEntry(h)
+		return v.render(inboxItem{h: h, kind: EntryExpired, key: expiredMark + h.id})
 	case store.ReasonLive:
 		text, ver, wait, err := v.currentText(h)
 		if err != nil || wait != nil {
 			return nil, err
 		}
 		if ver.reason != store.ReasonLive { // its newest text expired
-			return v.expiredEntry(h)
+			return v.render(inboxItem{h: h, kind: EntryExpired, key: expiredMark + h.id})
 		}
 		return v.render(inboxItem{h: h, kind: EntryMessage, key: h.id, text: text, ver: ver})
 	}

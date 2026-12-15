@@ -945,3 +945,33 @@ func TestPlainUnreadExcludesBothKindsOfReceipt(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// The batch scanner borrows driver buffers. Each record must own its
+// parts after the next row, closing the query and leaving the transaction.
+func TestBatchRecordsOwnTheirBytesAfterScan(t *testing.T) {
+	s, _ := openTest(t)
+	k := testKey("batch")
+	var want []*core.VerifiedRecord
+	prev := ""
+	for i := range 8 {
+		r := mk(t, k, core.RecordFields{Seq: int64(i + 1), Prev: prev, Text: strings.Repeat(string(rune('a'+i)), 1024)})
+		wantOutcome(t, put(t, s, r, t0), OutcomeStored)
+		want = append(want, r)
+		prev = r.ID()
+	}
+	var got []Held
+	err := s.View(t.Context(), func(rd *Reader) error {
+		var err error
+		got, err = rd.RecordsFromN(testRoom, nodeOf(k), want[0].Fields().Epoch, 1, len(want))
+		return err
+	})
+	if err != nil || len(got) != len(want) {
+		t.Fatalf("got %d records: %v", len(got), err)
+	}
+	for i, h := range got {
+		r := want[i]
+		if !slices.Equal(h.Record.Header(), r.Header()) || !slices.Equal(h.Record.Sig(), r.Sig()) || !slices.Equal(h.Record.Body(), r.Body()) {
+			t.Fatalf("record %d changed after scan", i)
+		}
+	}
+}

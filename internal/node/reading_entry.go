@@ -11,16 +11,23 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-func (v *roomView) entry(h *rec, kind, key string) (*Entry, error) {
-	e := &Entry{Key: key, Kind: kind, ID: h.id, Record: h.id, Room: v.room,
+// header attributes messages and notices the same way for hooks and
+// full listings. It does not load parent previews or file details.
+func (v *roomView) header(i inboxItem) (Entry, error) {
+	h, kind, key := i.h, i.kind, i.key
+	e := Entry{Key: key, Kind: kind, ID: h.id, Record: h.id, Room: v.room,
 		From: core.AgentID(h.f.Agent, h.author), FromNode: h.author, Created: h.f.Created,
 		Epoch: h.f.Epoch, Seq: h.f.Seq, AuthorRemoved: v.removed(h.author), gen: v.gen}
+	if kind == EntryVoided {
+		e.AuthorRemoved = true
+		return e, nil
+	}
 	msg := h
 	if h.f.Kind != core.KindMessage {
 		e.ID = h.f.Ref
 		t, err := v.get(h.f.Ref)
 		if err != nil {
-			return nil, err
+			return Entry{}, err
 		}
 		msg = t
 	}
@@ -29,7 +36,7 @@ func (v *roomView) entry(h *rec, kind, key string) (*Entry, error) {
 		// the agent that wrote the replace or withdraw in ChangedBy when
 		// it is another: any agent of the author's machine may (T2), so
 		// the same message never shows two labels (D65).
-		if msg.author == h.author {
+		if msg != h && msg.author == h.author {
 			e.From = core.AgentID(msg.f.Agent, msg.author)
 			e.ChangedBy = changedBy(msg, h)
 		}
@@ -40,12 +47,39 @@ func (v *roomView) entry(h *rec, kind, key string) (*Entry, error) {
 			e.Parent, e.Thread = msg.f.Parent, msg.f.Thread
 		}
 	}
-	var err error
+	if kind == EntryExpired {
+		// An expired edit marks the message edited but shows no writer of text.
+		_, ver, _, err := v.currentText(h)
+		if err != nil {
+			return Entry{}, err
+		}
+		e.Edited = ver.id != h.id
+	} else if i.ver != nil {
+		e.Text, e.Choices, e.Version = i.text.f.Text, h.f.Choices, i.ver.id
+		e.Edited = kind == EntryReplaced || i.ver.id != h.id
+		if kind == EntryMessage {
+			e.ChangedBy = changedBy(h, i.ver)
+		}
+	}
+	return e, nil
+}
+
+func (v *roomView) render(i inboxItem) (*Entry, error) {
+	e, err := v.header(i)
+	if err != nil {
+		return nil, err
+	}
+	if i.kind == EntryVoided {
+		return &e, nil
+	}
+	if i.ver != nil {
+		v.fileState(&e, i.ver)
+	}
 	if e.ParentState, err = v.parentState(e.Parent); err != nil || e.ParentState != ParentHere {
-		return e, err
+		return &e, err
 	}
 	e.ParentLine, err = v.parentLine(e.Parent)
-	return e, err
+	return &e, err
 }
 
 // parentLineWords and parentLineRunes bound ParentLine: enough of a

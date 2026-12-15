@@ -5,7 +5,6 @@ package node
 import (
 	"context"
 	"strings"
-	"unicode/utf8"
 )
 
 // UnreadView is the cheap summary for hooks (U4): counts per room and,
@@ -59,62 +58,63 @@ func (s *Surface) Unread(ctx context.Context, agent, room string, lines bool) (U
 		return UnreadView{}, err
 	}
 	u := UnreadView{Agent: agent}
-	byRoom := make([][]Entry, len(rs))
-	for i, r := range rs {
-		v, err := s.m.Inbox(ctx, r.ID, label)
+	// Deduplicate by full machine key before deciding which keys can
+	// be shortened. Even an addressee outside the preview can collide.
+	type writer struct{ label, node string }
+	var writers []writer
+	seen := map[writer]bool{}
+	nodes := map[string]bool{}
+	var previews []Entry
+	collect := func(e Entry) {
+		nodes[e.FromNode] = true
+		for _, a := range e.To {
+			nodes[a.Node] = true
+		}
+		name, _, _ := strings.Cut(e.Writer(), "@")
+		w := writer{name, e.FromNode}
+		if !seen[w] {
+			seen[w] = true
+			writers = append(writers, w)
+		}
+		if lines && len(previews) < maxFirstLines {
+			previews = append(previews, Entry{ID: e.ID, Room: e.Room, From: e.From, FromNode: e.FromNode,
+				ChangedBy: e.ChangedBy, Edited: e.Edited, To: e.To, Text: firstLine(e)})
+		}
+	}
+	for _, r := range rs {
+		count, _, err := s.m.summarizeInbox(ctx, r.ID, label, collect)
 		if err != nil {
 			return UnreadView{}, err
 		}
-		byRoom[i] = v.Entries
-		u.Count += len(v.Entries)
+		if count > 0 {
+			u.Count += count
+			u.Rooms = append(u.Rooms, RoomCount{Room: r.ID, Label: r.Label, Count: count})
+		}
 	}
 	if u.Count == 0 {
 		return u, nil
 	}
-	// One snapshot of the memberships for every room's entries.
-	x, err := s.ids(ctx, entryNodes(byRoom...))
+	extra := make([]string, 0, len(nodes))
+	for node := range nodes {
+		extra = append(extra, node)
+	}
+	x, err := s.ids(ctx, extra)
 	if err != nil {
 		return UnreadView{}, err
 	}
-	shown, err := s.roomLabels(ctx)
-	if err != nil {
+	for _, w := range writers {
+		id := x.agent(w.label, w.node)
+		u.From = append(u.From, id)
+		if w.node == s.m.ID {
+			u.FromHere = append(u.FromHere, id)
+		}
+	}
+	if err := s.markShortShared(ctx, previews); err != nil {
 		return UnreadView{}, err
 	}
-	seen := map[string]bool{}
-	for i, r := range rs {
-		es := s.markWith(x, byRoom[i])
-		if len(es) == 0 {
-			continue
-		}
-		u.Rooms = append(u.Rooms, RoomCount{Room: r.ID, Label: shown[r.ID], Count: len(es)})
-		for _, e := range es {
-			// The sender named is the writer of what the entry shows: the
-			// editor of a message another agent of its machine changed,
-			// which is on the author's machine, so Here is the author's.
-			if w := e.Writer(); !seen[w] {
-				seen[w] = true
-				u.From = append(u.From, w)
-				if e.Here {
-					u.FromHere = append(u.FromHere, w)
-				}
-			}
-			if lines && len(u.First) < maxFirstLines {
-				u.First = append(u.First, FirstLine{ID: e.ID, Room: r.ID, From: e.From, ChangedBy: e.ChangedBy, Edited: e.Edited,
-					Here: e.Here, IDShared: e.IDShared, Line: firstLine(e)})
-			}
-		}
-	}
-	if len(u.First) > 0 {
-		es := make([]Entry, len(u.First))
-		for i, f := range u.First {
-			es[i].ID = f.ID
-		}
-		if err := s.markShortShared(ctx, es); err != nil {
-			return UnreadView{}, err
-		}
-		for i := range es {
-			u.First[i].IDsFull = es[i].IDsFull
-		}
+	for _, e := range s.markWith(x, previews) {
+		u.First = append(u.First, FirstLine{ID: e.ID, Room: e.Room, From: e.From, ChangedBy: e.ChangedBy, Edited: e.Edited,
+			Here: e.Here, IDShared: e.IDShared, IDsFull: e.IDsFull, Line: e.Text})
 	}
 	return u, nil
 }
@@ -123,9 +123,21 @@ func firstLine(e Entry) string {
 	if e.Kind != EntryMessage {
 		return "(" + e.Kind + ")"
 	}
-	line, _, _ := strings.Cut(e.Text, "\n")
-	if utf8.RuneCountInString(line) > firstLineRunes {
-		line = string([]rune(line)[:firstLineRunes]) + "..."
+	return firstLineOf(e.Text)
+}
+
+// firstLineOf is shared by hook previews and file confirmations.
+// Stop before decoding a long remainder or retaining the whole body.
+func firstLineOf(text string) string {
+	n := 0
+	for i, r := range text {
+		if r == '\n' {
+			return strings.Clone(text[:i])
+		}
+		if n == firstLineRunes {
+			return text[:i] + "..."
+		}
+		n++
 	}
-	return line
+	return text
 }

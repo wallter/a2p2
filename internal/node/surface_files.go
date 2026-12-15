@@ -15,7 +15,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
@@ -529,14 +528,6 @@ func linksNote(fs []SendFileView) string {
 		}
 	}
 	return b.String()
-}
-
-func firstLineOf(text string) string {
-	line, _, _ := strings.Cut(text, "\n")
-	if utf8.RuneCountInString(line) > firstLineRunes {
-		line = string([]rune(line)[:firstLineRunes]) + "..."
-	}
-	return line
 }
 
 // ---- telling the agent that asked ----

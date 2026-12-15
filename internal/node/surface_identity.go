@@ -53,7 +53,7 @@ func (s *Surface) Identity(ctx context.Context, agent string) (AgentIdentity, er
 		Local: s.local, IDShared: ids.shared[s.m.ID], Listening: s.Listening(label),
 		Rooms: make([]IdentityRoom, 0, len(rs))}
 	for _, r := range rs {
-		count, level, err := s.m.inboxCount(ctx, r.ID, label)
+		count, level, err := s.m.summarizeInbox(ctx, r.ID, label, nil)
 		if err != nil {
 			return AgentIdentity{}, s.notRegistered(label, err)
 		}
@@ -62,7 +62,9 @@ func (s *Surface) Identity(ctx context.Context, agent string) (AgentIdentity, er
 	return out, nil
 }
 
-func (m *Machine) inboxCount(ctx context.Context, room, agent string) (count int, level string, err error) {
+// summarizeInbox counts the same entries as a full listing. A hook
+// also collects headers, while identity needs only the count and level.
+func (m *Machine) summarizeInbox(ctx context.Context, room, agent string, visit func(Entry)) (count int, level string, err error) {
 	err = m.view(ctx, room, func(v *roomView) error {
 		if err := v.requireAgent(agent); err != nil {
 			return err
@@ -72,7 +74,17 @@ func (m *Machine) inboxCount(ctx context.Context, room, agent string) (count int
 			return err
 		}
 		level = g.level
-		_, _, err = v.walk(g, agent, func(inboxItem) error { count++; return nil })
+		_, _, err = v.walk(g, agent, func(i inboxItem) error {
+			if visit != nil {
+				e, err := v.header(i)
+				if err != nil {
+					return err
+				}
+				visit(e)
+			}
+			count++
+			return nil
+		})
 		return err
 	})
 	return
