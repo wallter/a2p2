@@ -24,6 +24,20 @@ whether to keep an uninstall record. For Pi, it checks
 the binary path and the generated skill against one file snapshot. A
 template mismatch alone says nothing about the age of the file.
 
+**Daemon open files (D145).** `doctor` asks for the daemon’s soft
+file descriptor limit and current usage in its existing status request.
+Linux counts entries in `/proc/self/fd` and macOS uses `/dev/fd`.
+The sample excludes the directory opened to take it. Only counts cross
+the local API. Ordinary status calls skip this work. Without a finite
+limit or a usable sample, the check is omitted. If opening the directory
+fails because the process or system is at its limit, identify which
+limit was reached and omit the count.
+
+Warn at 80% usage or fewer than 32 free descriptors. These thresholds
+leave room for bursts, including on a daemon with a small limit. The
+warning leaves the exit status unchanged. The count can change while
+the daemon is measuring it.
+
 **Local agent lookup (D128).** With `local_agent`, `peers` names the caller
 for activity as usual and asks for a single registered label. The daemon
 looks it up by ID, checks whether to expand the machine ID and adds the

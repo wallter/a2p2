@@ -109,3 +109,31 @@ func TestDoctorGivesARoomSetAsideAFixThatWorks(t *testing.T) {
 		t.Fatalf("other room fix: %q", cs[1].Fix)
 	}
 }
+
+// Requirements: I1
+func TestDoctorOpenFilesWarnsWithoutFailing(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		f    localapi.OpenFiles
+		warn bool
+	}{
+		{"comfortable", localapi.OpenFiles{Used: 799, Limit: 1000}, false},
+		{"four fifths", localapi.OpenFiles{Used: 800, Limit: 1000}, true},
+		{"room for 32", localapi.OpenFiles{Used: 32, Limit: 64}, false},
+		{"room for 31", localapi.OpenFiles{Used: 33, Limit: 64}, true},
+		{"at limit", localapi.OpenFiles{Limit: 64, Exhausted: "process"}, true},
+		{"host limit", localapi.OpenFiles{Limit: 4096, Exhausted: "system"}, true},
+		{"zero limit", localapi.OpenFiles{}, true},
+		{"limit reduced", localapi.OpenFiles{Used: 100, Limit: 64}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := openFilesCheck(tc.f)
+			if !c.OK || strings.HasPrefix(c.Info, "warning: ") != tc.warn || (c.Fix != "") != tc.warn {
+				t.Fatalf("unexpected check: %+v", c)
+			}
+			if tc.f.Exhausted != "" && strings.Contains(c.Info, "0 open") {
+				t.Fatalf("invented a count: %s", c.Info)
+			}
+		})
+	}
+}

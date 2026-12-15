@@ -158,6 +158,7 @@ archive.
 | D142 | Stop automatic retries when adapter acceptance is unknown | 2026-12-15 | current | [here](#d142)
 | D143 | Skip the wake pause when the previous messages are gone | 2026-12-15 | current | [here](#d143) |
 | D144 | Let adapters stop retries when delivery is uncertain | 2026-12-15 | current | [here](#d144) |
+| D145 | Sample the daemon’s open files only for doctor | 2026-12-15 | current | [here](#d145) |
 
 ## Entries in full
 
@@ -2771,3 +2772,17 @@ uncommitted and returns 2, just as it does for a timeout or signal
 Adapters that used 2 for a safe retry must switch to 1. Preserve
 retries for other nonzero exits. Revisit if harnesses support a
 durable identifier for checking whether a prompt was accepted.
+
+<a id="d145"></a>
+## D145. Sample the daemon’s open files only for doctor (2026-12-15)
+
+Each open wait uses a connection. When many agents share a daemon,
+the process can run out of descriptors even if the terminal running
+`doctor` has a high limit. Request an optional count from the daemon
+in the full status call that `doctor` already makes. Ordinary clients
+pay no directory scan cost. Older daemons can ignore the request.
+
+Report the count and soft limit, with an advisory warning near the
+limit. The number of agents alone cannot predict demand from files,
+peers and other clients. Revisit the thresholds if measured bursts
+show operators need more notice.

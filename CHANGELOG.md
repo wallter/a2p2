@@ -10,6 +10,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- **Check capacity before adding more watchers.** On Linux and macOS,
+  `a2p2 doctor` shows how many files and sockets the daemon has open
+  when the count and limit are available. It warns at 80% usage or
+  fewer than 32 free descriptors. The check does not change the limit.
+
 - **Spot an MCP process left running after an upgrade.** When the MCP
   server and daemon report different versions, `whoami` shows both
   under `different_versions`. See [upgrade checks](docs/INSTALL.md).

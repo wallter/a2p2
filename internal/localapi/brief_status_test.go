@@ -136,3 +136,27 @@ func TestRegistrationFeaturesAreOptInAndMatchStatus(t *testing.T) {
 		t.Fatalf("registration %+v, status %+v, err %v", full, brief, err)
 	}
 }
+
+// Requirements: I1
+func TestStatusSamplesOpenFilesOnlyOnRequest(t *testing.T) {
+	a, _ := newPair(t)
+	plain := call[map[string]json.RawMessage](t, a.c, "status", StatusReq{})
+	if _, exists := plain["open_files"]; exists {
+		t.Fatal("ordinary status included doctor fields")
+	}
+	for _, q := range []StatusReq{{Brief: true}, {PeersOnly: true}, {LocalAgent: "a"}} {
+		q.OpenFiles = true
+		userError(t, a.c, "status", q)
+	}
+	sample := openFiles()
+	got := call[Status](t, a.c, "status", StatusReq{OpenFiles: true})
+	if sample == nil {
+		if got.OpenFiles != nil {
+			t.Fatalf("unexpected count: %+v", got.OpenFiles)
+		}
+		return
+	}
+	if got.OpenFiles == nil || got.OpenFiles.Limit != sample.Limit || (got.OpenFiles.Exhausted == "" && got.OpenFiles.Used == 0) {
+		t.Fatalf("daemon sample %+v, expected limit %d", got.OpenFiles, sample.Limit)
+	}
+}

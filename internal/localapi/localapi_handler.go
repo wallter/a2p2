@@ -372,6 +372,9 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	})
 	handleAgentStatus(mux, s)
 	handle(mux, "status", func(ctx context.Context, r StatusReq) (any, error) {
+		if r.OpenFiles && (r.Brief || r.PeersOnly || r.LocalAgent != "") {
+			return nil, userErr("open_files requires full status")
+		}
 		if r.PeersOnly {
 			if r.Brief || r.LocalAgent != "" {
 				return nil, userErr("choose only one of peers_only, brief or local_agent")
@@ -407,6 +410,9 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		st, err := s.Status(ctx)
 		out := StatusOf(st, s.Addrs(), info)
 		out.Unattended = info.Uses.get()
+		if err == nil && r.OpenFiles {
+			out.OpenFiles = openFiles()
+		}
 		return out, err
 	})
 	// net records a person's networking decision, with the authority of

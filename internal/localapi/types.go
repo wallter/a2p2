@@ -738,6 +738,7 @@ type (
 		Version string `json:"version,omitempty"`
 	}
 	StatusReq struct {
+		OpenFiles bool `json:"open_files,omitempty"` // sample daemon descriptors for doctor only
 		PeersOnly bool `json:"peers_only,omitempty"`
 		// LocalAgent selects an exact registration, independent of Agent.
 		LocalAgent string `json:"local_agent,omitempty"`
@@ -821,11 +822,19 @@ type (
 		Local    string   `json:"local"`
 		Features []string `json:"features"`
 	}
+	// OpenFiles is a snapshot of daemon descriptor use and the soft limit.
+	// When exhausted, the count could not be sampled.
+	OpenFiles struct {
+		Used      uint64 `json:"used,omitempty"`
+		Limit     uint64 `json:"limit"`
+		Exhausted string `json:"exhausted,omitempty"` // process or system
+	}
 	Status struct {
-		Node  string `json:"node"`
-		Name  string `json:"name"`
-		Human string `json:"human"`
-		Local string `json:"local"`
+		OpenFiles *OpenFiles `json:"open_files,omitempty"`
+		Node      string     `json:"node"`
+		Name      string     `json:"name"`
+		Human     string     `json:"human"`
+		Local     string     `json:"local"`
 		// IDShared: another machine known here has this machine's short
 		// id, so human and this machine's agents in entries name it in full.
 		IDShared      bool          `json:"id_shared,omitempty"`

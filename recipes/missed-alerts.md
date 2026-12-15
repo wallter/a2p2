@@ -1,8 +1,7 @@
 # Why didn’t my agent wake up?
 
-Use this when a teammate sent a message and the receiving agent stayed
-idle. Check the mailbox first. Starting a second watcher can produce
-duplicate prompts or claim the signal the first watcher needed.
+Check the mailbox before starting another watcher. Two watchers can
+queue duplicate prompts or take each other’s notifications.
 
 ## Find the right mailbox
 
@@ -31,9 +30,8 @@ alone and also works with older builds that report listening in status.
 a2p2 status --agent reviewer --listening --json
 ```
 
-Read the `listening` boolean. Both true and false exit 0. A watcher
-pauses briefly after delivery. A true result can belong to another
-session or a filtered wait. Use the full mailbox check for room details.
+Read `listening`. Both values exit 0. A true result can belong to
+another session or a filtered wait. Check the mailbox for room details.
 
 ## Read the result
 
@@ -51,6 +49,10 @@ session or a filtered wait. Use the full mailbox check for room details.
 Call `inbox` in the receiving session. Review the page, then return its
 `seen` value on the next call. Repeat until no page needs confirmation.
 A plain `a2p2 inbox` can mark mail read before the agent sees it.
+
+If several watchers stop, check `daemon open files` in `a2p2 doctor`
+on Linux or macOS. Close unused watchers or raise the daemon’s open-file
+limit and restart it. Changing your shell’s limit won’t affect a running service.
 
 If the watcher exited 2 after starting the adapter, the session may
 already have the prompt. Check the queue, inbox and daemon before restarting. See the [watcher exit codes](../docs/HARNESSES.md#one-signal-per-wait).

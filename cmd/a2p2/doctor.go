@@ -45,6 +45,26 @@ func quarantineChecks(st localapi.Status) []harness.Check {
 	return out
 }
 
+// Leave room for bursts of connections and transient file opens.
+// The count includes files and peer connections as well as watchers.
+func openFilesCheck(f localapi.OpenFiles) harness.Check {
+	ch := harness.Check{Name: "daemon open files", OK: true, Info: fmt.Sprintf("%d open, soft limit %d", f.Used, f.Limit)}
+	if f.Exhausted == "system" {
+		ch.Info = "warning: system-wide open-file limit reached"
+		ch.Fix = "check open file usage across the host"
+		return ch
+	}
+	if f.Exhausted != "" {
+		ch.Info = fmt.Sprintf("limit reached (soft limit %d)", f.Limit)
+	}
+	free := f.Limit - min(f.Used, f.Limit)
+	if f.Exhausted != "" || free <= f.Limit/5 || free < 32 {
+		ch.Info = "warning: " + ch.Info
+		ch.Fix = "close unused watchers or raise the open-file limit for the daemon and restart it"
+	}
+	return ch
+}
+
 // runDoctor writes the checks to w. o says how to look for harnesses.
 func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 	checks := []harness.Check{}
@@ -71,9 +91,12 @@ func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 		add("daemon", err, "running", "see "+filepath.Join(c.home, "daemon.log"))
 		if err == nil {
 			var st localapi.Status
-			err = cl.Call(c.ctx, "status", nil, &st)
+			err = cl.Call(c.ctx, "status", localapi.StatusReq{OpenFiles: true}, &st)
 			add("local API", err, fmt.Sprintf("machine %s, %d room(s), %d agent(s)", machineShown(st.Node, st.IDShared), len(st.Rooms), len(st.Agents)), "")
 			if err == nil {
+				if st.OpenFiles != nil {
+					checks = append(checks, openFilesCheck(*st.OpenFiles))
+				}
 				if cmp, line := daemonVersionNote(st.Version, version); cmp < 0 {
 					checks = append(checks, harness.Check{Name: "daemon version", Info: line, Fix: "a2p2 stop"})
 				} else if line != "" {
