@@ -68,7 +68,7 @@ func TestASendWithFilesWaitsForThePersonAndFetchReturnsAPathNotBytes(t *testing.
 		State   string `json:"state"`
 		Note    string `json:"note"`
 	}
-	out := ok(t, a, "send", map[string]any{"text": "the log", "files": []string{file}})
+	out := ok(t, a, "send", map[string]any{"text": "the log\nsecond line", "files": []string{file}})
 	if err := json.Unmarshal([]byte(out), &w); err != nil || w.State != "waiting" || w.Request == "" ||
 		!strings.Contains(w.Note, "nothing is sent until then") {
 		t.Fatalf("send with files = %s", out)
@@ -89,7 +89,22 @@ func TestASendWithFilesWaitsForThePersonAndFetchReturnsAPathNotBytes(t *testing.
 	if err := c.Call(context.Background(), "confirm", localapi.ConfirmReq{ID: w.Request, Approve: true, Terms: qs.Requests[0].Terms, Text: qs.Requests[0].Text}, &cr); err != nil || cr.Effect == "" {
 		t.Fatalf("confirm: %+v %v", cr, err)
 	}
-	es := parseEntries(t, ok(t, b, "inbox", nil))
+	// Counts and previews leave the full message unread and the file
+	// metadata for the full read. File contents require a separate fetch.
+	counts := ok(t, b, "whoami", nil)
+	peek := ok(t, b, "inbox", map[string]any{"peek": true, "max_bytes": 1000})
+	rooms := parseLevels(t, counts).Rooms
+	if len(rooms) != 1 || rooms[0].Room != "local" || rooms[0].Unread != 1 ||
+		strings.Contains(counts, "the log") || !strings.Contains(peek, "the log") || strings.Contains(peek, "second line") ||
+		strings.Contains(counts+peek, sha) || strings.Contains(counts+peek, body) ||
+		strings.Contains(counts+peek, "build.log") || unread(t, b) != 1 {
+		t.Fatalf("counts %s, peek %s", counts, peek)
+	}
+	full := ok(t, b, "inbox", nil)
+	if strings.Contains(full, body) || !strings.Contains(full, "second line") {
+		t.Fatal("expected full message text and no file contents")
+	}
+	es := parseEntries(t, full)
 	if len(es) != 1 || es[0].ID != node.ShortID(cr.Effect) || len(es[0].Files) != 1 || es[0].Files[0].SHA384 != sha || es[0].Files[0].Name != "build.log" {
 		t.Fatalf("inbox = %+v", es)
 	}

@@ -83,11 +83,11 @@ archive.
 | D67 | A one-time code opens the page, the daemon log is rotated, and a home under a shared directory is refused | 2026-11-25 | current | [archive](DECISIONS-ARCHIVE.md#d67) |
 | D68 | Port mapping checks what a host answering as the router says | 2026-11-25 | current | [archive](DECISIONS-ARCHIVE.md#d68) |
 | D69 | The team launcher keeps its state from other users and its options from manifest values | 2026-11-25 | superseded by D112 | [archive](DECISIONS-ARCHIVE.md#d69) |
-| D70 | The reader sets a byte budget on the inbox, and the daemon pages by it | 2026-11-26 | current | [here](#d70) |
+| D70 | The reader sets a byte budget on the inbox, and the daemon pages by it | 2026-11-26 | partly superseded by D119 | [here](#d70) |
 | D71 | What a key that is not a member leaves behind, and what a member makes this machine dial | 2026-11-27 | current | [archive](DECISIONS-ARCHIVE.md#d71) |
 | D72 | The inbox's byte sizes follow measured tokens: 18,000 by default, 32,000 at most | 2026-11-27 | current | [archive](DECISIONS-ARCHIVE.md#d72) |
 | D73 | A message addressed to an agent before it registers is unread when it does | 2026-11-27 | current | [archive](DECISIONS-ARCHIVE.md#d73) |
-| D74 | Under Claude Code the inbox is capped at the harness's token limit, read as bytes | 2026-11-27 | current | [here](#d74) |
+| D74 | Under Claude Code the inbox is capped at the harness's token limit, read as bytes | 2026-11-27 | partly superseded by D119 | [here](#d74) |
 | D75 | Wire version 3: composite post-quantum signatures, a hybrid key exchange and SHA-384 | 2026-12-07 | current | [here](#d75) |
 | D76 | An inbox page is confirmed when the model passes its seen token back | 2026-12-07 | current | [here](#d76) |
 | D77 | Agents record when they were last active; the hook sends its session's name | 2026-12-07 | current | [archive](DECISIONS-ARCHIVE.md#d77) |
@@ -132,6 +132,7 @@ archive.
 | D116 | The daemon keeps what each local agent is doing, in memory only | 2026-12-13 | current | [here](#d116) |
 | D117 | `inbox` can wait for what matters: `--after`, `--from`, `--first`, a thread wait, exit status 3 and a `listening` flag | 2026-12-13 | current | [here](#d117) |
 | D118 | `a2p2 wait`: waiting for mail is one command that survives daemon restarts and never reports the same mail twice | 2026-12-13 | current | [here](#d118) |
+| D119 | Optional byte budgets for MCP history, threads and previews | 2026-12-14 | current | [here](#d119) |
 
 Entries D88 to D92 are appended by other changes and may not be below yet; the titles are the planned ones. Later entries follow the full entries, in order.
 
@@ -2360,3 +2361,22 @@ already make, and it runs only on wake events: a bound on that scan was
 declined.
 
 **Revisit if** a harness gets a push wake, or two agents share a label.
+
+<a id="d119"></a>
+## D119. Optional byte budgets for MCP history, threads and previews (2026-12-14)
+
+In both December 8 Codex runs, the agent passed `max_bytes` to
+`recent` and had to retry. Ignoring the parameter could flood a small
+context. Trimming a history or thread response in the shim would let
+the agent report omitted messages handled.
+
+This supersedes the restrictions on other views in D70 and D74.
+With an explicit budget, `view_page` measures the MCP result before
+recording which whole messages it showed. History works backward and
+threads forward. The shim can shorten `peek` itself because previews
+give no right to report handling. No budget means the existing routes.
+Keep refusing a budget with `fetch` or a view that would confirm a
+page or change a level. Those combinations need a separate decision
+about side effects if the result cannot fit.
+
+Revisit if callers need to read one oversized message in parts.

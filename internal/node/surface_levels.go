@@ -106,6 +106,18 @@ func (s *Surface) Skipped(ctx context.Context, agent, room, before string, limit
 	if err != nil {
 		return nil, err
 	}
+	es, err := s.skipped(ctx, label, room, before, limit)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.showed(ctx, label, es, false); err != nil {
+		return nil, err
+	}
+	return es, nil
+}
+
+func (s *Surface) skipped(ctx context.Context, label, room, before string, limit int) ([]Entry, error) {
+	var err error
 	if limit, err = historyLimit(limit); err != nil {
 		return nil, err
 	}
@@ -151,9 +163,6 @@ func (s *Surface) Skipped(ctx context.Context, agent, room, before string, limit
 	sortEntries(out)
 	if len(out) > limit {
 		out = out[len(out)-limit:]
-	}
-	if err := s.showed(ctx, label, out, false); err != nil {
-		return nil, err
 	}
 	return s.withLabels(ctx, out, nil)
 }

@@ -156,6 +156,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	handle(mux, "inbox_mark_commit", func(ctx context.Context, r MarkCommitReq) (Empty, error) {
 		return Empty{}, s.CommitMark(r.Agent, r.Mark)
 	})
+	handle(mux, "view_page", viewPage(s))
 	handle(mux, "thread", func(ctx context.Context, r ThreadReq) (Entries, error) {
 		es, err := s.Thread(ctx, r.Agent, r.ID, r.After)
 		return Entries{entriesOf(es)}, err

@@ -333,9 +333,7 @@ func TestTheDefaultBudgetAppliesWhenMaxBytesIsAbsent(t *testing.T) {
 	}
 }
 
-// [U4] max_bytes is refused below its range, and with the views that mark
-// nothing seen (peek, recent, skipped, thread, fetch), which do not take
-// it; a level set with a read counts its levels in the budget.
+// [U4] Invalid budgets and incompatible views fail before any level change.
 func TestMaxBytesIsCheckedAndCountsTheLevelsOfTheSameCall(t *testing.T) {
 	c := startDaemon(t)
 	for i := 0; i < 6; i++ {
@@ -346,8 +344,8 @@ func TestMaxBytesIsCheckedAndCountsTheLevelsOfTheSameCall(t *testing.T) {
 	agentID(t, a)
 	for _, args := range []map[string]any{
 		{"max_bytes": 511}, {"max_bytes": 1}, {"max_bytes": -1},
-		{"max_bytes": 1000, "peek": true}, {"max_bytes": 1000, "recent": 5}, {"max_bytes": 1000, "skipped": true},
-		{"max_bytes": 1000, "thread": strings.Repeat("0", 32)}, {"max_bytes": 1000, "fetch": strings.Repeat("0", 64)},
+		{"max_bytes": 1000, "peek": true, "level": "none"}, {"max_bytes": 1000, "recent": 5, "level": "none"},
+		{"max_bytes": 1000, "fetch": strings.Repeat("0", 64)},
 	} {
 		if r := refusal(t, a, "inbox", args); r.Code != node.ErrorInvalid || !strings.Contains(r.Error, "max_bytes") {
 			t.Errorf("%v: %+v", args, r)

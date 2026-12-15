@@ -32,6 +32,7 @@ func TestInboxRefusesConflictingViewsAndIgnoredOptions(t *testing.T) {
 		"recent with limit":     {map[string]any{"recent": 3, "limit": 1}, "limit and wait_seconds"},
 		"skipped with wait":     {map[string]any{"skipped": true, "wait_seconds": 5}, "limit and wait_seconds"},
 		"fetch with limit":      {map[string]any{"fetch": strings.Repeat("a", 64), "limit": 1}, "fetch goes alone"},
+		"seen with capped view": {map[string]any{"seen": p.Seen, "recent": 1, "max_bytes": 1000}, "separate call"},
 		"seen, peek and thread": {map[string]any{"seen": p.Seen, "peek": true, "thread": "0123456789ab"}, "separate views"},
 	} {
 		args := map[string]any{}
@@ -43,7 +44,7 @@ func TestInboxRefusesConflictingViewsAndIgnoredOptions(t *testing.T) {
 			t.Errorf("%s: err=%v %s", name, isErr, s)
 		}
 	}
-	// None of the refusals, one of them carrying it, used up the token.
+	// None of the refusals, two carrying it, used up the token.
 	if q, _ := readHeld(t, a, p.Seen); q.Confirmed != 1 {
 		t.Fatalf("the token after refused calls: %+v", q)
 	}

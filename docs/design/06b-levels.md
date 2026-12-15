@@ -87,8 +87,8 @@ budget comes cut at the cap. An entry whose fields alone pass the cap
 comes alone with no text, over the cap but within 32,000: it is the only
 result that can pass the cap, and it never holds the queue. A note of
 the server's own comes only when the result with it fits its bound. Any
-other harness reads as before. `peek`, `recent`,
-`skipped`, `thread` and `fetch` mark nothing seen and are not capped; an
+other harness reads as before. Other views mark nothing seen. An explicit
+budget can limit them [except for fetch](06c-views.md) (D119). An
 error repeats at most 200 bytes of any string (`node.MaxErrorEcho`). A
 read that set a level before a wait leaves the list of rooms set out of
 its result when that list would keep the first entry from fitting whole.

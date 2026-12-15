@@ -231,12 +231,12 @@ func (c rawConn) Read(ctx context.Context) (jsonrpc.Message, error) {
 }
 
 // toolsOnTheWire lists the tools and returns them as the server sent them.
-func toolsOnTheWire(t *testing.T, c *localapi.Client) []map[string]any {
+func toolsOnTheWire(t *testing.T, c *localapi.Client, harness string) []map[string]any {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	ct, st := mcp.NewInMemoryTransports()
-	go NewServer(c, "test", "a", "/work/a", "v0").Run(ctx, st)
+	go NewServer(c, harness, "a", "/work/a", "v0").Run(ctx, st)
 	rt := &rawTransport{Transport: ct}
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "c", Version: "1"}, nil).Connect(ctx, rt, nil)
 	if err != nil {
@@ -261,7 +261,7 @@ func toolsOnTheWire(t *testing.T, c *localapi.Client) []map[string]any {
 }
 
 func TestToolsGolden(t *testing.T) {
-	tools := toolsOnTheWire(t, startDaemon(t))
+	tools := toolsOnTheWire(t, startDaemon(t), "test")
 	var names []string
 	for _, tl := range tools {
 		names = append(names, tl["name"].(string))
@@ -286,19 +286,21 @@ func TestToolsGolden(t *testing.T) {
 	}
 }
 
-// A2: the compact definitions are at most 4,000 bytes, under 1,000 tokens
-// by the bytes/4 proxy.
+// A2 uses compact bytes divided by four, rounded up. Exercise the
+// actual descriptions, including Claude's longer wait_seconds value.
 func TestToolDefinitionsFitTheTokenBudget(t *testing.T) {
-	var tools []any
-	golden, err := os.ReadFile(filepath.Join("testdata", "tools.json"))
-	if err != nil || json.Unmarshal(golden, &tools) != nil {
-		t.Fatal(err)
+	t.Setenv(envClaudeToolTimeout, "")
+	c := startDaemon(t)
+	for _, harness := range []string{"codex", "claude", "agy", "opencode", "hermes", "other"} {
+		compact, err := json.Marshal(toolsOnTheWire(t, c, harness))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(compact) > 4000 {
+			t.Errorf("%s: compact definitions are %d bytes, over 4,000 (A2)", harness, len(compact))
+		}
+		t.Logf("%s: compact definitions: %d bytes, proxy %d tokens", harness, len(compact), (len(compact)+3)/4)
 	}
-	compact, _ := json.Marshal(tools)
-	if len(compact) > 4000 {
-		t.Fatalf("compact definitions are %d bytes, over 4,000 (A2)", len(compact))
-	}
-	t.Logf("compact definitions: %d bytes, proxy %d tokens", len(compact), (len(compact)+3)/4)
 }
 
 // The initialize result carries the server instructions, at most 300

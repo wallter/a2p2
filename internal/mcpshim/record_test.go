@@ -105,8 +105,12 @@ func TestEveryToolMakesOnlyAgentCalls(t *testing.T) {
 		{"b", "inbox", map[string]any{}},
 		{"b", "inbox", map[string]any{"thread": id}},
 		{"b", "inbox", map[string]any{"recent": 5}},
+		{"b", "inbox", map[string]any{"recent": 5, "max_bytes": 1000}},
+		{"b", "inbox", map[string]any{"thread": id, "max_bytes": 1000}},
 		{"b", "inbox", map[string]any{"level": "none", "peek": true}},
 		{"b", "inbox", map[string]any{"skipped": true}},
+		{"b", "inbox", map[string]any{"skipped": true, "max_bytes": 1000}},
+		{"b", "inbox", map[string]any{"peek": true, "max_bytes": 1000}},
 		{"b", "inbox", map[string]any{"level": "all"}},
 		{"b", "reply", map[string]any{"id": id, "text": "ok"}},
 		{"b", "ack", map[string]any{"id": id}},
@@ -137,10 +141,10 @@ func TestEveryToolMakesOnlyAgentCalls(t *testing.T) {
 		}
 		call(t, cs, step.tool, step.args)
 	}
-	allowed := []string{"register", "send", "inbox", "seen", "thread", "history", "ack", "status", "level", "unread", "fetch"}
+	allowed := []string{"register", "send", "inbox", "seen", "thread", "history", "view_page", "ack", "status", "level", "unread", "fetch"}
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
-	if len(rec.calls) < 15 {
+	if len(rec.calls) < 15 || !slices.Contains(rec.calls, "view_page") {
 		t.Fatalf("recorded only %v", rec.calls)
 	}
 	for _, name := range rec.calls {

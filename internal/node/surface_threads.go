@@ -20,6 +20,18 @@ import (
 // that follow message after in the thread's order, so re-reading a thread
 // does not repeat it.
 func (s *Surface) Thread(ctx context.Context, agent, id, after string) ([]Entry, error) {
+	es, err := s.threadAfter(ctx, agent, id, after)
+	if err != nil {
+		return nil, err
+	}
+	label, err := s.label(agent)
+	if err == nil {
+		err = s.showed(ctx, label, es, false)
+	}
+	return es, err
+}
+
+func (s *Surface) threadAfter(ctx context.Context, agent, id, after string) ([]Entry, error) {
 	if err := s.resolveIDs(ctx, &id, &after); err != nil {
 		return nil, err
 	}
@@ -35,11 +47,7 @@ func (s *Surface) Thread(ctx context.Context, agent, id, after string) ([]Entry,
 		}
 		es = es[i+1:]
 	}
-	label, err := s.label(agent)
-	if err == nil {
-		err = s.showed(ctx, label, es, false)
-	}
-	return es, err
+	return es, nil
 }
 
 func (s *Surface) thread(ctx context.Context, agent, id string) ([]Entry, error) {

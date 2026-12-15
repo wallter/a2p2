@@ -7,7 +7,9 @@ to print its current size and token estimate (bytes divided by four, rounded up)
 D115 added optional `name` to `whoami` and tightened all seven
 tool descriptions, parameter descriptions and server instructions, bringing
 the definitions down from 3,976 bytes to 3,733 bytes and the server
-instructions from 276 bytes to 187 bytes.
+instructions from 276 bytes to 187 bytes. The D119 budget guidance brings
+the default definitions to 3,769 bytes. The Claude Code description
+allows a three-digit wait and takes 3,770 bytes. Both estimate to 943 tokens.
 
 The server also sends `instructions` in the `initialize` result (and in
 the `server/discover` result of the newest MCP revision, which the SDK
@@ -114,7 +116,7 @@ left out of the list (section 10.7).
           "type": "integer"
         },
         "max_bytes": {
-          "description": "unread: 512-32000 (default 18000)",
+          "description": "512-32000, unread default 18000. Omit with fetch or view + seen/level",
           "type": "integer"
         },
         "peek": {

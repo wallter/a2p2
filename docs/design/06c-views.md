@@ -1,5 +1,13 @@
 ## 6. Reading and surfaces (continued)
 
+**Optional view budgets (D119).** For a bounded history, skipped or
+thread read, the daemon resolves labels and short ids before measuring
+the compact MCP response. It uses the same page search as unread mail.
+History and skipped take the newest suffix, threads the earliest prefix.
+Each response stays in reading order. Only the final slice reaches
+`Showed`. A missing `view_page` route gives a version hint. Retrying
+through the old route could record more messages than the caller sees.
+
 **Handled reports.** Only an agent shown the text can report it handled
 [R7]. Every read that shows an agent a message's text counts: `inbox`, a
 thread or branch view, `recent` and `skipped`. Those other views record

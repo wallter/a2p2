@@ -10,6 +10,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- **MCP view budgets.** Use `max_bytes` with `recent`, `skipped`, `thread`
+  or `peek`. Continue through history with `before` and threads with
+  `after`. Only messages returned count as shown for handled reports.
+
 - **Desktop reading view.** Focus hides the room list and enlarges message
   text without clearing the draft. Sender details take less space in the
   conversation. Use **Show as written** to inspect the original Markdown.

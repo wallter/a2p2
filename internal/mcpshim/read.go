@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -33,7 +34,7 @@ type inboxIn struct {
 	Peek        bool   `json:"peek,omitempty" jsonschema:"counts + first lines"`
 	Skipped     bool   `json:"skipped,omitempty" jsonschema:"filtered by level"`
 	Fetch       string `json:"fetch,omitempty" jsonschema:"file sha384 to fetch"`
-	MaxBytes    int    `json:"max_bytes,omitempty" jsonschema:"unread: 512-32000 (default 18000)"`
+	MaxBytes    int    `json:"max_bytes,omitempty" jsonschema:"512-32000, unread default 18000. Omit with fetch or view + seen/level"`
 	Seen        string `json:"seen,omitempty"`
 }
 
@@ -74,12 +75,13 @@ func waitCap(harness string, getenv func(string) string) int {
 // peekOut is the result of inbox with peek: unread counts per room and
 // first lines, nothing marked seen (U4).
 type peekOut struct {
-	Notice     string     `json:"notice"`
-	MarkedSeen bool       `json:"marked_seen"`
-	Unread     int        `json:"unread"`
-	Rooms      []peekRoom `json:"rooms"`
-	First      []peekLine `json:"first_lines"`
-	Levels     []levelOut `json:"levels,omitempty"`
+	Notice       string     `json:"notice"`
+	MarkedSeen   bool       `json:"marked_seen"`
+	Unread       int        `json:"unread"`
+	Rooms        []peekRoom `json:"rooms"`
+	First        []peekLine `json:"first_lines"`
+	FirstOmitted int        `json:"first_lines_omitted,omitempty"`
+	Levels       []levelOut `json:"levels,omitempty"`
 	// LevelsUnlisted: rooms set past the levels listed (MaxToolLevels).
 	LevelsUnlisted int `json:"levels_unlisted,omitempty"`
 }
@@ -144,10 +146,8 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 	if in.MaxBytes != 0 && in.MaxBytes < node.MinInboxBytes {
 		return "", inputError(fmt.Sprintf("max_bytes must be between %d and %d, or 0 (or left out) for the default, %d", node.MinInboxBytes, node.MaxInboxBytes, node.DefaultInboxBytes))
 	}
-	if in.MaxBytes != 0 && (in.Fetch != "" || in.Peek || in.Thread != "" || in.Recent > 0 || in.Skipped) {
-		// They mark nothing seen, so a result a harness cuts loses nothing:
-		// read again with a smaller recent, or with after or before.
-		return "", inputError("max_bytes goes with reading unread messages only: peek, recent, skipped, thread and fetch mark nothing seen and do not take it")
+	if in.MaxBytes != 0 && in.Fetch != "" {
+		return "", inputError("omit max_bytes with fetch")
 	}
 	if in.Seen != "" && !seenToken.MatchString(in.Seen) {
 		return "", inputError("seen is the seen of an earlier inbox result, as it was given")
@@ -161,11 +161,24 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 	if n := btoi(in.Peek) + btoi(in.Thread != "") + btoi(history); n > 1 {
 		return "", inputError("peek, thread and recent or skipped are separate views: ask for one in a call (recent with skipped is one view)")
 	}
-	if in.Fetch == "" && (in.Peek || in.Thread != "" || history) && (in.Limit > 0 || in.WaitSeconds > 0) {
+	viewOnly := in.Peek || in.Thread != "" || history
+	if viewOnly && (in.Limit > 0 || in.WaitSeconds > 0) {
 		return "", inputError("limit and wait_seconds go with reading unread messages only: peek, thread, recent and skipped answer at once (recent is their count)")
 	}
 	if in.Fetch != "" && in.Limit > 0 {
 		return "", inputError("fetch goes alone, or with room and wait_seconds")
+	}
+	if in.MaxBytes > 0 && viewOnly {
+		if in.Seen != "" || in.Level != "" {
+			return "", inputError("with max_bytes on a view, pass seen or level in a separate call")
+		}
+		in.MaxBytes = min(in.MaxBytes, node.MaxInboxBytes)
+		if sh.inline > 0 {
+			in.MaxBytes = min(in.MaxBytes, sh.inline)
+		}
+		if !in.Peek {
+			return sh.viewPage(ctx, in)
+		}
 	}
 	// The model passed back a page's token: it read that result to its
 	// end, so the page is confirmed now, once every argument has been
@@ -184,18 +197,17 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 	}
 	// A read sets its level in the daemon's inbox call, which checks the
 	// budget first (D70); the other views set it first.
-	reading := !in.Peek && in.Thread == "" && in.Recent == 0 && !in.Skipped
 	var levels []localapi.RoomLevel
-	if in.Level != "" && !reading {
+	if in.Level != "" && viewOnly {
 		var err error
 		if levels, err = sh.setLevel(ctx, in.Room, in.Level); err != nil {
 			return "", err
 		}
 	}
 	if in.Peek {
-		return sh.peek(ctx, in.Room, levels)
+		return sh.peek(ctx, in.Room, levels, in.MaxBytes)
 	}
-	if !reading {
+	if viewOnly {
 		var es localapi.Entries
 		err := sh.call(ctx, func(a string) error {
 			switch {
@@ -219,6 +231,28 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 		return jsonOut(out)
 	}
 	return sh.read(ctx, in, unknown, confirmed)
+}
+
+func (sh *shim) viewPage(ctx context.Context, in inboxIn) (string, error) {
+	var out inboxOut
+	err := sh.call(ctx, func(agent string) error {
+		err := sh.c.Call(ctx, "view_page", localapi.ViewReq{
+			Agent: agent, Room: in.Room, Before: in.Before, Limit: in.Recent,
+			Skipped: in.Skipped, Thread: in.Thread, After: in.After, MaxBytes: in.MaxBytes,
+		}, &out)
+		var e *localapi.Error
+		if errors.As(err, &e) && e.Unknown {
+			return &localapi.Error{User: true, Code: node.ErrorInvalid, Msg: "the daemon is older. Restart it or omit max_bytes for this view"}
+		}
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	if len(out.Messages) > 0 {
+		sh.markRead()
+	}
+	return jsonOut(out)
 }
 
 func btoi(b bool) int {
@@ -430,7 +464,7 @@ func (sh *shim) read(ctx context.Context, in inboxIn, unknown bool, confirmed in
 
 // peek is inbox with peek: unread counts per room and up to ten first
 // lines, in room or every room. It marks nothing (U4).
-func (sh *shim) peek(ctx context.Context, room string, levels []localapi.RoomLevel) (string, error) {
+func (sh *shim) peek(ctx context.Context, room string, levels []localapi.RoomLevel, budget int) (string, error) {
 	var u localapi.Unread
 	err := sh.call(ctx, func(a string) error {
 		return sh.c.Call(ctx, "unread", localapi.UnreadReq{Agent: a, Room: room, Lines: true}, &u)
@@ -441,20 +475,33 @@ func (sh *shim) peek(ctx context.Context, room string, levels []localapi.RoomLev
 	// The daemon resolves room and counts only it, before taking first
 	// lines, so a quiet room's lines are not crowded out by another's.
 	out := peekOut{Notice: notice, Rooms: []peekRoom{}, First: []peekLine{}}
-	out.Levels, out.LevelsUnlisted = localapi.ToolLevels(levels, sh.localRoom(ctx))
-	labels := map[string]string{}
 	local := sh.localRoom(ctx)
+	out.Levels, out.LevelsUnlisted = localapi.ToolLevels(levels, local)
+	labels := map[string]string{}
 	for _, c := range u.Rooms {
 		r := ref(c.Room, c.Label, local)
 		labels[c.Room] = r.Label
 		out.Unread += c.Count
 		out.Rooms = append(out.Rooms, peekRoom{r, c.Count})
 	}
-	if len(u.First) > 0 || out.Unread > 0 {
-		sh.markRead()
-	}
 	out.First = append(out.First, peekLines(u.First, labels)...)
-	return jsonOut(out)
+	for {
+		text, err := jsonOut(out)
+		if err != nil {
+			return "", err
+		}
+		if budget == 0 || len(text) <= budget {
+			if len(u.First) > 0 || out.Unread > 0 {
+				sh.markRead()
+			}
+			return text, nil
+		}
+		if len(out.First) == 0 {
+			return "", &localapi.Error{User: true, Code: node.ErrorTooLarge, Msg: "room counts exceed max_bytes. Name one room or omit max_bytes"}
+		}
+		out.First = out.First[:len(out.First)-1]
+		out.FirstOmitted++
+	}
 }
 
 // peekLines are the first lines of peek, each saying whether its author

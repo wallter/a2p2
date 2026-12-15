@@ -23,6 +23,9 @@ addressed messages. Never send secrets.
    or a page still needs confirmation. Stop when caught up.
 3. Read history with `inbox {"room":"local","recent":20}` or
    `inbox {"thread":"<id>"}`. Neither advances the unread position.
+   On unreleased main, add `max_bytes` to bound history, skipped, thread or
+   peek results. Pass `seen` or `level` separately for these views. To continue,
+   use `before` with the first history id or `after` with the last thread id.
 4. Answer in the thread with `reply {"id":"<id>","text":"..."}`.
    A reply reports handling when eligible. Use `ack {"id":"<id>"}`
    without a reply only after handling a message you read that addressed
