@@ -6,6 +6,7 @@ package node
 // it can.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -83,8 +84,7 @@ var (
 type ReachOpts struct {
 	// Self is this machine's node ID, used to spread checks across peers.
 	Self string
-	// Members lists the other machines that are members of a room held
-	// here now.
+	// Members lists each other machine in a room held here once.
 	Members func() []string
 	// Book orders them: members with an address that completed a pinned
 	// handshake first.
@@ -103,8 +103,13 @@ type Reacher struct {
 	mu    sync.Mutex
 	asked map[string]time.Time // member and family: when last asked
 	cur   Reach
-	in    map[string]ConnectIn // key: its latest connection in (memory only)
-	inAt  map[string]time.Time
+	in    map[string]inbound
+}
+
+// inbound records the last connection for one machine.
+type inbound struct {
+	at    time.Time
+	local string
 }
 
 // NewReacher asks through t.
@@ -113,7 +118,7 @@ func NewReacher(t DialBackTransport, o ReachOpts) *Reacher {
 		o.Now = time.Now
 	}
 	return &Reacher{t: t, o: o, asked: map[string]time.Time{},
-		in: map[string]ConnectIn{}, inAt: map[string]time.Time{}, cur: Reach{State: ReachUnknown, Why: "not checked yet"}}
+		in: map[string]inbound{}, cur: Reach{State: ReachUnknown, Why: "not checked yet"}}
 }
 
 // Get is the latest answer.
@@ -124,22 +129,29 @@ func (r *Reacher) Get() Reach {
 	}
 	now := r.o.Now()
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	c := r.cur
 	c.Reached, c.Saw = slices.Clone(c.Reached), slices.Clone(c.Saw)
 	c.NotTried, c.NotChecked = slices.Clone(c.NotTried), slices.Clone(c.NotChecked)
 	// A current member's connection in within InboundFor: a key that
 	// shares no room any more, or one that never did, counts
 	// for nothing.
-	for n, at := range r.inAt {
-		if !slices.Contains(members, n) || now.Sub(at) >= InboundFor || at.After(now) { // a clock stepped back: not yet
+	for _, n := range members {
+		in, ok := r.in[n]
+		if !ok || now.Sub(in.at) >= InboundFor || in.at.After(now) {
 			continue
 		}
-		ci := r.in[n]
-		ci.AgoS = int64(now.Sub(at) / time.Second)
-		c.ConnectedIn = append(c.ConnectedIn, ci)
+		if c.ConnectedIn == nil {
+			c.ConnectedIn = make([]ConnectIn, 0, min(len(members), len(r.in)))
+		}
+		c.ConnectedIn = append(c.ConnectedIn, ConnectIn{Node: n, Local: in.local, AgoS: int64(now.Sub(in.at) / time.Second)})
 	}
-	slices.SortFunc(c.ConnectedIn, func(a, b ConnectIn) int { return int(a.AgoS - b.AgoS) })
+	r.mu.Unlock()
+	slices.SortFunc(c.ConnectedIn, func(a, b ConnectIn) int {
+		if a.AgoS == b.AgoS {
+			return strings.Compare(a.Node, b.Node)
+		}
+		return cmp.Compare(a.AgoS, b.AgoS)
+	})
 	if len(c.ConnectedIn) > 0 && c.State != ReachYes {
 		ci := c.ConnectedIn[0]
 		c.State = ReachYes
@@ -170,19 +182,20 @@ func (r *Reacher) ConnectedIn(node, local string) {
 	now := r.o.Now()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if _, ok := r.inAt[node]; !ok && len(r.inAt) >= maxInbound {
-		// Full: forget the oldest, so a flood of keys cannot grow this.
-		old, oldAt := "", now
-		for n, at := range r.inAt {
-			if at.Before(oldAt) {
-				old, oldAt = n, at
+	if _, ok := r.in[node]; !ok && len(r.in) >= maxInbound {
+		// The clock can step back or return the same time for every key.
+		// Choose an existing entry even when none predates now.
+		var old string
+		var oldest time.Time
+		found := false
+		for n, in := range r.in {
+			if !found || in.at.Before(oldest) {
+				old, oldest, found = n, in.at, true
 			}
 		}
-		delete(r.inAt, old)
 		delete(r.in, old)
 	}
-	r.inAt[node] = now
-	r.in[node] = ConnectIn{Node: node, Local: local}
+	r.in[node] = inbound{at: now, local: local}
 }
 
 // maxInbound bounds the connections in remembered (one per key).

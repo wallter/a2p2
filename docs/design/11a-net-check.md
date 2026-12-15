@@ -99,7 +99,10 @@ laptops connect out only) no member can be dialled, so no dial-back can
 run, yet the listener has direct evidence: a member completed a pinned
 connection to it. The daemon keeps in memory, per key TLS proved, the
 last such connection and the local address it arrived on (nothing on
-disk, no new message). While a current member of a shared room connected
+disk, no new message). At 1,024 keys, a new key replaces one of the
+oldest entries, including when timestamps tie or the clock moves back.
+Status looks up each current member once across all rooms and breaks
+ties in the displayed connection age by machine ID. While a current member of a shared room connected
 in within the last 10 minutes, "reachable by peers" is `yes`, saying so
 ("bfb81469 connected in 5 s ago"), unlike a dial-back's "reached
 ADDRESS". That proves the member reaches the local address it used and

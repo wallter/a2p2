@@ -249,18 +249,19 @@ func (r *Rooms) SharesRoom(node string) bool {
 // OtherMembers lists, once each, the other machines that are members
 // now of a room held here.
 func (r *Rooms) OtherMembers() []string {
+	var seen map[string]struct{}
 	r.mu.Lock()
-	defer r.mu.Unlock()
-	var out []string
 	for _, rl := range r.rooms {
+		if seen == nil {
+			seen = make(map[string]struct{}, len(rl.st.Members))
+		}
 		for _, n := range rl.st.Members {
-			if n != r.m.ID && !slices.Contains(out, n) {
-				out = append(out, n)
-			}
+			seen[n] = struct{}{}
 		}
 	}
-	slices.Sort(out)
-	return out
+	r.mu.Unlock()
+	delete(seen, r.m.ID)
+	return sortedIDs(seen)
 }
 
 // MayAsk is the first check of a dial-back (PROTOCOL 4.7, step 1): from

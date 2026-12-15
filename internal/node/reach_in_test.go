@@ -2,10 +2,14 @@ package node
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/wallter/a2p2/internal/core"
 )
 
 // A listener whose members only connect out has no dial-back answer, but
@@ -85,5 +89,46 @@ func TestStatusAndNetCheckShowTheSameConnectedInState(t *testing.T) {
 	nc, err := s.NetCheck(context.Background())
 	if err != nil || nc.Reach.State != ReachYes || len(nc.Reach.ConnectedIn) != 1 {
 		t.Fatalf("net check %+v %v", nc.Reach, err)
+	}
+}
+
+func TestInboundHistoryStaysBoundedWhenTheClockStallsOrStepsBack(t *testing.T) {
+	now := time.Unix(100, 0)
+	r := NewReacher(&fakeDialBack{}, ReachOpts{Now: func() time.Time { return now }})
+	for i := range maxInbound {
+		r.ConnectedIn(fmt.Sprint(i), "first")
+	}
+	for _, node := range []string{"same-time", "earlier"} {
+		r.ConnectedIn(node, "initial")
+		r.ConnectedIn(node, "updated")
+		if len(r.in) != maxInbound || r.in[node].local != "updated" {
+			t.Fatalf("after %s: %d connections, latest %+v", node, len(r.in), r.in[node])
+		}
+		now = now.Add(-time.Minute)
+	}
+	now = now.Add(time.Hour)
+	r.ConnectedIn("latest", "local")
+	if _, ok := r.in["earlier"]; ok {
+		t.Fatal("the oldest connection was not evicted")
+	}
+}
+
+func TestInboundStatusCountsSharedMembersOnceAndOrdersTiesByID(t *testing.T) {
+	a, b, c, _, _ := dialBackRoom(t)
+	other := a.create("other")
+	for _, peer := range []*lnode{b, c} {
+		a.change(other, Change{Kind: core.EntryAdd, Target: peer.id, Name: "member", History: true})
+	}
+	ids := []string{b.id, c.id}
+	slices.Sort(ids)
+	r := NewReacher(&fakeDialBack{}, ReachOpts{Members: a.r.OtherMembers, Now: func() time.Time { return *a.clock }})
+	for _, id := range []string{ids[1], a.id, ids[0]} {
+		r.ConnectedIn(id, "local")
+	}
+	for range 5 {
+		got := r.Get().ConnectedIn
+		if len(got) != 2 || got[0].Node != ids[0] || got[1].Node != ids[1] {
+			t.Fatalf("got %+v, want %v", got, ids)
+		}
 	}
 }

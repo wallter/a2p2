@@ -370,6 +370,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **Recent connections.** Status lists each peer once across shared
+  rooms and breaks ties by machine ID. The connection history stays
+  within 1,024 entries even when the clock stalls or moves backward.
+
 - **Rejoining through a hub.** A laptop can now use the hub as soon as
   it rejoins, even if address cleanup ran while it waited for approval.
   Previously it could briefly try to reach other laptops directly.
