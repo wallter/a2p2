@@ -330,6 +330,13 @@ level without those filters. An ordinary inbox read can show `listening`
 without a room field. Older daemons omit the room field too. A watcher
 may wake a different session using the same label.
 The flag can disappear during delivery and between waits.
+
+To diagnose a missed alert from the terminal on main, run
+`a2p2 status --agent reviewer` with the watcher’s label. Add `--json`
+for scripts. Check the room’s subscription level and unread count
+alongside its open wait. A filtered wait can stay open while unrelated
+mail is unread. This lookup leaves messages unread and preserves the
+agent’s last activity time.
 On macOS and Linux, [watch.sh](../recipes/watch.sh) runs the loop
 with a build that supports `wait --notify-to` (unreleased on main).
 From the repository root, give it your registered label and the path

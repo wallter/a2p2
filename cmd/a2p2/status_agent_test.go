@@ -1,0 +1,105 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
+)
+
+// D125. Observe an existing mailbox through the same read as whoami.
+// Neither a human check nor a script should register or touch the agent.
+func TestStatusAgentShowsWaitAndUnreadWithoutActingAsTheAgent(t *testing.T) {
+	var calls atomic.Int32
+	d := newDaemonForCLIWith(t, func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/v2/identity" {
+				t.Errorf("unexpected call %s", r.URL.Path)
+			}
+			calls.Add(1)
+			next.ServeHTTP(w, r)
+		})
+	})
+	a, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.mailBob(t, "alice", "private message")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = d.s.Inbox(ctx, a.ID, "local", node.InboxOpts{Mark: true, First: []string{"important"}, Wait: time.Minute})
+	}()
+	d.untilListening(t, "bob")
+	out, _, err := d.run(t, false, "", "status", "--agent", "bob")
+	if err != nil || !strings.Contains(out, a.ID) || !strings.Contains(out, "local") || !strings.Contains(out, "1 unread") || !strings.Contains(out, "filtered") || !strings.Contains(out, "team") || strings.Contains(out, "private message") || strings.Contains(out, "important") {
+		t.Fatalf("status: %q, %v", out, err)
+	}
+	cancel()
+	<-done
+	raw, _, err := d.run(t, false, "", "status", "--json", "--agent=bob")
+	var got node.AgentIdentity
+	if err != nil || json.Unmarshal([]byte(raw), &got) != nil || got.Listening || len(got.Rooms) != 2 || got.Rooms[0].Unread != 1 || got.Rooms[0].Wait != "" || got.Rooms[0].Level != "all" || strings.Contains(raw, "private message") || !strings.Contains(raw, a.ID) || calls.Load() != 2 {
+		t.Fatalf("json: %q, calls %d, %v", raw, calls.Load(), err)
+	}
+	if _, _, err := d.run(t, false, "", "status", "--agent", "missing"); localapi.RefusalOf(err).Code != node.ErrorNotRegistered {
+		t.Fatalf("unknown label: %v", err)
+	}
+	agents, err := d.s.Agents(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, agent := range agents {
+		if agent.Label == "missing" {
+			t.Fatal("lookup created an agent")
+		}
+	}
+}
+
+func TestStatusAgentRejectsAmbiguousLookups(t *testing.T) {
+	d := newDaemonForCLI(t)
+	for _, args := range [][]string{{"--agent="}, {"--agent", "bad label"}, {"--agent", "bob", "--agent", "alice"}, {"--agent", "bob", "--fingerprint"}, {"--agent", "bob", "--as", "alice"}, {"--agent", "bob", "--person"}} {
+		if _, _, err := d.run(t, false, "", "status", args...); !errors.Is(err, errUsage) {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+}
+
+// Old v2 daemons either lack identity, or ignore label and reject
+// the empty agent ID. Never retry as the observed agent.
+func TestStatusAgentRecognizesOlderDaemonsWithoutHidingOtherRefusals(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		status        int
+		message, want string
+	}{
+		{"missing route", 404, "unknown route", node.ErrorVersion},
+		{"only agent IDs", 400, `"" is not an agent on this machine`, node.ErrorVersion},
+		{"different refusal", 400, "cannot inspect this room", node.ErrorInvalid},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := newDaemonForCLIWith(t, func(_ http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path != "/v2/identity" {
+						t.Errorf("unexpected request %s", r.URL.Path)
+					}
+					w.WriteHeader(tc.status)
+					_ = json.NewEncoder(w).Encode(localapi.Refusal{Code: node.ErrorInvalid, Error: tc.message})
+				})
+			})
+			out, _, err := d.run(t, false, "", "status", "--agent", "bob")
+			if err == nil || out != "" || localapi.RefusalOf(err).Code != tc.want {
+				t.Fatalf("output %q, error %v", out, err)
+			}
+		})
+	}
+}

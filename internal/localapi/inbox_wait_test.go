@@ -86,7 +86,7 @@ func TestStatusAndTheAgentBoardShowAnAgentListeningWhileItsWaitIsOpen(t *testing
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	if !call[node.AgentIdentity](t, a.c, "identity", StatusReq{Agent: bob}).Listening {
+	if !call[node.AgentIdentity](t, a.c, "identity", IdentityReq{Agent: bob}).Listening {
 		t.Error("identity missed open wait")
 	}
 	cancel()

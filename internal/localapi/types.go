@@ -696,6 +696,12 @@ type (
 	NetResp struct {
 		Network
 	}
+	// IdentityReq names the caller by Agent (counts as activity) or
+	// a mailbox to inspect by Label (no activity, D125).
+	IdentityReq struct {
+		Agent string `json:"agent,omitempty"`
+		Label string `json:"label,omitempty"`
+	}
 	StatusReq struct {
 		// Agent is the caller, when it is an agent: the call counts as its
 		// activity (D77).

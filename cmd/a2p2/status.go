@@ -3,10 +3,12 @@ package main
 // a2p2 status: this machine's rooms, agents, peers and network; --fingerprint prints its full node id alone.
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"time"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
@@ -16,9 +18,23 @@ import (
 // id alone, in groups of four as confirm shows a joiner's, so a person can
 // send it to the other admin.
 func statusCmd(c *cmd, args []string) error {
+	var label string
+	c.fs.Func("agent", "show one registered `LABEL`'s unread counts, levels and waits", func(value string) error {
+		if label != "" || !core.ValidLabel(value) {
+			return errors.New("give one exact local agent label, such as reviewer")
+		}
+		label = value
+		return nil
+	})
 	fp := c.fs.Bool("fingerprint", false, "print only this machine's full fingerprint, to send to the other admin")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil || c.fs.NArg() > 0 {
-		return usagef("a2p2 status takes no arguments, only --fingerprint and --json; it lists rooms, agent IDs and network settings")
+		return usagef("a2p2 status takes no arguments. Use [--agent LABEL | --fingerprint] [--json]")
+	}
+	if label != "" {
+		if *fp || *c.as != "" || *c.person {
+			return flagError("--agent cannot be combined with --fingerprint, --as or --person")
+		}
+		return agentStatus(c, label)
 	}
 	if !*fp {
 		return status(c)
@@ -35,6 +51,31 @@ func statusCmd(c *cmd, args []string) error {
 		return writeJSON(os.Stdout, map[string]string{"node": st.Node, "fingerprint": node.Fingerprint(st.Node)})
 	}
 	_, err = fmt.Fprintln(os.Stdout, node.Fingerprint(st.Node))
+	return err
+}
+
+// agentStatus observes the mailbox without registering as the agent.
+func agentStatus(c *cmd, label string) error {
+	var view node.AgentIdentity
+	err := c.call("identity", localapi.IdentityReq{Label: label}, &view, func() {
+		fmt.Printf("agent    %s\n", node.EscapeDisplay(view.Agent))
+		for _, r := range view.Rooms {
+			wait := "no open a2p2 wait"
+			if r.Wait != "" {
+				wait = "a2p2 wait " + r.Wait
+			}
+			fmt.Printf("  %-20s level %-9s %d unread  %s\n", node.EscapeDisplay(r.Label), r.Level, r.Unread, wait)
+		}
+		if view.Listening {
+			fmt.Println("An inbox wait is open. It may belong to another session.")
+		}
+	})
+	// Earlier v2 daemons either lack identity or ignore Label and
+	// reject the empty agent ID. Preserve any other refusal.
+	var e *localapi.Error
+	if errors.As(err, &e) && (e.Unknown || (e.Code == node.ErrorInvalid && e.Msg == `"" is not an agent on this machine`)) {
+		return &localapi.Error{User: true, Code: node.ErrorVersion, Msg: "status --agent needs a daemon that supports identity by label. Check a2p2 status for the running version."}
+	}
 	return err
 }
 

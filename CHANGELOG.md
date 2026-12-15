@@ -10,6 +10,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- **Mailbox diagnostics.** Run `a2p2 status --agent LABEL` to check
+  unread counts, subscription levels and whether each room’s watcher uses filters.
+  Add `--json` for scripts. The lookup leaves the mailbox untouched.
+
 - **MCP inbox filters.** Use `from` and `first` to wait for a sender
   or a status word such as `BLOCKED`. Other messages stay unread.
 

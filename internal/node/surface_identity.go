@@ -3,12 +3,14 @@ package node
 import (
 	"context"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
 )
 
 // AgentIdentity is the part of status and unread mail needed at the start
 // of a session. It excludes other agents, sender lists and message text.
 type AgentIdentity struct {
+	Agent     string         `json:"agent"`
 	Node      string         `json:"node"`
 	Name      string         `json:"name"`
 	Human     string         `json:"human"`
@@ -25,6 +27,14 @@ type IdentityRoom struct {
 	Level  string `json:"level"`
 	Unread int    `json:"unread"`
 	Wait   string `json:"wait,omitempty"`
+}
+
+// IdentityByLabel inspects an exact label without registering it (D125).
+func (s *Surface) IdentityByLabel(ctx context.Context, label string) (AgentIdentity, error) {
+	if !core.ValidLabel(label) {
+		return AgentIdentity{}, userErr("expected a local agent label")
+	}
+	return s.Identity(ctx, s.agentID(label, s.m.ID))
 }
 
 // Identity reads one room at a time without issuing receipts. A room
@@ -50,7 +60,7 @@ func (s *Surface) Identity(ctx context.Context, agent string) (AgentIdentity, er
 			return AgentIdentity{}, s.notRegistered(label, err)
 		}
 	}
-	out := AgentIdentity{Node: s.m.ID, Name: s.name, Human: ids.agent(HumanLabel, s.m.ID),
+	out := AgentIdentity{Agent: ids.agent(label, s.m.ID), Node: s.m.ID, Name: s.name, Human: ids.agent(HumanLabel, s.m.ID),
 		Local: s.local, IDShared: ids.shared[s.m.ID],
 		Rooms: make([]IdentityRoom, 0, len(rs))}
 	for _, r := range rs {

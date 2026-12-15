@@ -248,6 +248,10 @@ It counts as `listening` even with filters. Use `--room`, repeatable
 a bounded record of reports in memory, so a restart or eviction can
 repeat an old unread notice.
 
+On main, check a watcher with `a2p2 status --agent NAME`. It shows
+each room’s subscription level, unread count and open wait without
+reading messages or changing the agent’s activity time.
+
 For a watcher, run `a2p2 wait --as NAME --notify-to ./notify --room local`.
 Your [adapter](docs/HARNESSES.md#one-signal-per-wait) gets one fixed
 prompt and exits 0 once the harness accepts it. If delivery fails,

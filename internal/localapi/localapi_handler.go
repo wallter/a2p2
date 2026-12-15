@@ -294,7 +294,13 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		}
 		return RoomsResp{out}, err
 	})
-	handle(mux, "identity", func(ctx context.Context, r StatusReq) (node.AgentIdentity, error) {
+	handle(mux, "identity", func(ctx context.Context, r IdentityReq) (node.AgentIdentity, error) {
+		if r.Label != "" {
+			if r.Agent != "" {
+				return node.AgentIdentity{}, userErr("identity takes agent or label, not both")
+			}
+			return s.IdentityByLabel(ctx, r.Label)
+		}
 		return s.Identity(ctx, r.Agent)
 	})
 	handle(mux, "unread", func(ctx context.Context, r UnreadReq) (Unread, error) {

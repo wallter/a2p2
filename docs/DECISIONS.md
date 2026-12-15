@@ -138,6 +138,7 @@ archive.
 | D122 | Filter unread MCP mail by sender and first word | 2026-12-15 | current | [here](#d122) |
 | D123 | Retry MCP sends under one local key per invocation | 2026-12-15 | current | [here](#d123) |
 | D124 | Show the scope of open watcher waits per room | 2026-12-15 | current | [here](#d124) |
+| D125 | Inspect a registered mailbox from the CLI | 2026-12-15 | current | [here](#d125) |
 
 ## Entries in full
 
@@ -2470,3 +2471,15 @@ sender names and keywords out of the activity board. An ordinary
 inbox wait still counts as listening. No additional call or stored
 configuration is needed. Revisit if adapters can confirm which
 session actually receives the signal.
+
+<a id="d125"></a>
+## D125. Inspect a registered mailbox from the CLI (2026-12-15)
+
+A person diagnosing missed notifications needs the same room counts,
+subscription levels and wait scopes an agent sees in `whoami`. Acting
+as that agent registers the label and can change its apparent activity.
+
+Give `status` a read-only `--agent LABEL` view. Accept an exact local
+label on the existing `identity` route and return the resolved ID.
+A miss must leave the registry alone. Revisit if an operator needs to
+inspect many labels at once.

@@ -129,7 +129,7 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 
 func (sh *shim) identity(ctx context.Context, id string) (node.AgentIdentity, error) {
 	var view node.AgentIdentity
-	err := sh.c.Call(ctx, "identity", localapi.StatusReq{Agent: id}, &view)
+	err := sh.c.Call(ctx, "identity", localapi.IdentityReq{Agent: id}, &view)
 	var e *localapi.Error
 	if !errors.As(err, &e) || !e.Unknown {
 		return view, err

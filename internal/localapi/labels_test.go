@@ -100,6 +100,23 @@ func TestACallNamingAnAgentRecordsLastActiveOncePerMinute(t *testing.T) {
 	}
 }
 
+// Looking up a label must not count as activity by its owner (D125).
+func TestIdentityByLabelLeavesLastActiveAlone(t *testing.T) {
+	a, _ := newPair(t)
+	id := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "reader"}).ID
+	before := lastActive(t, a, id)
+	a.ahead(2 * time.Minute)
+	req := IdentityReq{Label: "reader"}
+	if got := call[node.AgentIdentity](t, a.c, "identity", req); got.Agent != id || agentOf(req) != "" {
+		t.Fatalf("unexpected identity: %+v", got)
+	}
+	if after := lastActive(t, a, id); !after.Equal(before) {
+		t.Fatalf("active time moved from %v to %v", before, after)
+	}
+	userError(t, a.c, "identity", IdentityReq{Label: "reader!"})
+	userError(t, a.c, "identity", IdentityReq{Label: "reader", Agent: id})
+}
+
 // Another connection holds the database's write lock: a call from an agent
 // whose last-active time is fresh does not wait for it, and one whose time
 // is stale still returns its answer.

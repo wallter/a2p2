@@ -53,6 +53,12 @@ carries the number as `earlier`, and with every room the rooms as
 label is one plain word that names it alone; else by its id, since
 another machine chose the label.
 
+**Mailbox inspection (D125).** `status --agent LABEL` calls `identity`
+with an exact local label. The activity tracker sees no acting agent.
+The daemon looks up the registered mailbox and returns the same view
+as for the agent itself, including its resolved ID. An older daemon
+may reject the call. The CLI never falls back to registering the label.
+
 **Fingerprint, network lines and waiting on a trace (issue 5).**
 `a2p2 status --fingerprint` prints this machine's 64-hex node id alone in
 groups of four, as `confirm` shows a joiner's (`--json`: `{"node",

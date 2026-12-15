@@ -136,7 +136,9 @@ Requests and decisions
                                   what was allowed and what it was used for; end it; mark it as read
 
 This machine
-  a2p2 status [--fingerprint]     list rooms, agent IDs and network settings;
+  a2p2 status [--agent LABEL | --fingerprint]
+                                  list rooms, agent IDs and network settings;
+                                  --agent shows unread counts, levels and open waits for one local label
                                   --fingerprint prints only this machine's, to send to the other admin
   a2p2 stop | daemon | version
   a2p2 daemon --wait              for a service: if a daemon runs already, take over when it ends
