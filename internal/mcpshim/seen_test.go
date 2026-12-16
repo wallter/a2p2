@@ -3,6 +3,7 @@ package mcpshim
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -362,5 +363,91 @@ func TestConcurrentOffersCountEachVersionOnce(t *testing.T) {
 	}
 	if _, n := sh.hold([]localapi.SeenEntry{page[0], {Key: "two", Version: "v2"}}); n != 1 {
 		t.Fatalf("one unchanged entry and one edit counted as %d repeats", n)
+	}
+}
+
+func TestPendingPagesCountAcrossEviction(t *testing.T) {
+	var sh shim
+	a := localapi.SeenEntry{Key: "a", Version: "1"}
+	b := localapi.SeenEntry{Key: "b", Version: "1"}
+	sh.hold([]localapi.SeenEntry{a})
+	for i := 1; i < maxPending; i++ {
+		sh.hold([]localapi.SeenEntry{b})
+	}
+	// Count the oldest page before evicting it. Repeated copies of b
+	// must still count as one match for this incoming entry.
+	if _, n := sh.hold([]localapi.SeenEntry{a, b}); n != 2 {
+		t.Fatalf("matched %d entries across pending pages, want 2", n)
+	}
+	b.Version = "2"
+	if _, n := sh.hold([]localapi.SeenEntry{a, b}); n != 1 {
+		t.Fatalf("matched %d entries after edit, want 1", n)
+	}
+}
+
+// Measure receipt bookkeeping without transport or message rendering.
+// Vary the last version to exercise the partial overlap path.
+func BenchmarkPendingPages(b *testing.B) {
+	for _, size := range []int{1, 32, 100} {
+		for _, mode := range []string{"repeat", "edit", "distinct"} {
+			if size == 1 && mode == "edit" {
+				continue
+			} // same as distinct
+			b.Run(mode+"/"+strconv.Itoa(size), func(b *testing.B) {
+				sh := &shim{}
+				pages := make([][]localapi.SeenEntry, maxPending+1)
+				for i := range pages {
+					for j := range size {
+						key := fmt.Sprintf("%064x", j)
+						version := fmt.Sprintf("%064x", j+size)
+						if mode == "distinct" || (mode == "edit" && j == size-1) {
+							version = fmt.Sprintf("%064x", i+2*size)
+						}
+						pages[i] = append(pages[i], localapi.SeenEntry{Key: key, Version: version})
+					}
+				}
+				i := 0
+				b.ReportAllocs()
+				for b.Loop() {
+					sh.hold(pages[i])
+					i = (i + 1) % len(pages)
+				}
+			})
+		}
+	}
+}
+
+// The daemon can confirm a page while other reads evict it. Applying
+// that reply must not remove the page now occupying the same position.
+func TestConfirmationDuringPendingPageEviction(t *testing.T) {
+	c, home := startDaemonHome(t)
+	sh := &shim{id: newWriter(t, c, "reader").id}
+	newWriter(t, c, "writer").send(localapi.SendReq{Text: "first"})
+	sh.c = proxy(t, daemon.SockPath(home), func(_ string, body []byte) []byte {
+		return body
+	}, func(path string, status int, body []byte) (int, []byte) {
+		if path == "/v2/seen" {
+			for i := range maxPending {
+				sh.hold([]localapi.SeenEntry{{Key: strconv.Itoa(i)}})
+			}
+		}
+		return status, body
+	})
+	raw, err := sh.read(t.Context(), inboxIn{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var page heldPage
+	if err := json.Unmarshal([]byte(raw), &page); err != nil || page.Seen == "" {
+		t.Fatalf("missing token: %s", raw)
+	}
+	res, known, err := sh.confirm(t.Context(), page.Seen, nil)
+	if err != nil || !known || res.Confirmed != 1 {
+		t.Fatalf("confirmed %d, known %t, err %v", res.Confirmed, known, err)
+	}
+	sh.pendMu.Lock()
+	defer sh.pendMu.Unlock()
+	if len(sh.pending) != maxPending || sh.pending[0].entries[0].Key != "0" {
+		t.Fatal("late confirmation displaced a newer page")
 	}
 }

@@ -114,8 +114,11 @@ levels or notes are shown. A note about earlier mail can name a room.
 Counts, timeout flags and confirmation semantics stay the same.
 
 **Repeat reminders (D76).** The shim counts matching keys and versions
-and holds the new page under one lock. It indexes only the incoming page
-and counts each entry once across the previous eight offers. A reminder
+and holds the new page under one lock. One list keeps up to eight pending
+offers in order. An exact repeat of the latest page shares its immutable
+keys and versions, with a separate token. Otherwise the shim indexes only
+the incoming page and counts each entry once across all pending offers
+before evicting the oldest. A reminder
 must fit the requested or default byte budget after the messages and
 token. An unknown token says nothing about whether another call already
 confirmed that page.

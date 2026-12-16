@@ -549,11 +549,12 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 	}
 	out.Waited = in.WaitSeconds > 0 && len(res.Entries) == 0
 	out.Confirmed = receipt.Confirmed
-	var page []localapi.SeenEntry
-	for _, e := range res.Entries {
-		page = append(page, localapi.SeenEntry{Key: e.Key, Version: e.Version})
-	}
-	if len(page) > 0 {
+	if len(res.Entries) > 0 {
+		page := make([]localapi.SeenEntry, len(res.Entries))
+		for i := range res.Entries {
+			e := &res.Entries[i]
+			page[i] = localapi.SeenEntry{Key: e.Key, Version: e.Version}
+		}
 		sh.markRead()
 		// Held until the model passes the token back (D76): a result the
 		// harness cuts, sets aside or drops is not confirmed, and its
@@ -745,6 +746,11 @@ func (sh *shim) fetch(ctx context.Context, room, sha string, wait, confirmed int
 // an older one is forgotten, and its messages, still unread, come again.
 const maxPending = 8
 
+type pendingPage struct {
+	token   string
+	entries []localapi.SeenEntry // immutable, may be shared by repeat offers
+}
+
 // seenToken is the form of a seen token (hold).
 var seenToken = regexp.MustCompile(`^[0-9a-f]{10}$`)
 
@@ -755,7 +761,7 @@ func (sh *shim) hold(page []localapi.SeenEntry) (string, int) {
 	sh.pendMu.Lock()
 	defer sh.pendMu.Unlock()
 	if sh.pending == nil {
-		sh.pending = map[string][]localapi.SeenEntry{}
+		sh.pending = make([]pendingPage, 0, maxPending)
 		var b [8]byte
 		_, _ = rand.Read(b[:])
 		sh.tokens = binary.BigEndian.Uint64(b[:])
@@ -764,20 +770,26 @@ func (sh *shim) hold(page []localapi.SeenEntry) (string, int) {
 	// process share a token (it wraps only after 2^40 pages).
 	sh.tokens++
 	tok := fmt.Sprintf("%0*x", localapi.ToolSeenLen, sh.tokens&(1<<(4*localapi.ToolSeenLen)-1))
-	again := sh.offeredBefore(page)
-	sh.pending[tok] = page
-	sh.order = append(sh.order, tok)
-	for len(sh.order) > maxPending {
-		delete(sh.pending, sh.order[0])
-		sh.order = sh.order[1:]
+	var again int
+	if n := len(sh.pending); n > 0 {
+		last := sh.pending[n-1].entries
+		if slices.Equal(last, page) {
+			page, again = last, len(last)
+		} else {
+			again = sh.offeredBefore(page)
+		}
 	}
+	if len(sh.pending) == maxPending {
+		sh.pending = slices.Delete(sh.pending, 0, 1)
+	}
+	sh.pending = append(sh.pending, pendingPage{tok, page})
 	return tok, again
 }
 
 // Index just this page, even when the session holds eight large pages.
 // Count each entry once across all prior offers. Caller holds pendMu.
 func (sh *shim) offeredBefore(page []localapi.SeenEntry) int {
-	if len(sh.pending) == 0 || len(page) == 0 {
+	if len(page) == 0 {
 		return 0
 	}
 	remaining := make(map[localapi.SeenEntry]int, len(page))
@@ -786,7 +798,7 @@ func (sh *shim) offeredBefore(page []localapi.SeenEntry) int {
 	}
 	n := 0
 	for _, p := range sh.pending {
-		for _, e := range p {
+		for _, e := range p.entries {
 			if count := remaining[e]; count > 0 {
 				n += count
 				delete(remaining, e)
@@ -807,9 +819,13 @@ func (sh *shim) offeredBefore(page []localapi.SeenEntry) int {
 // the token can be passed again, and the error is returned.
 func (sh *shim) confirm(ctx context.Context, tok string, next *localapi.InboxReq) (res localapi.SeenResp, known bool, err error) {
 	sh.pendMu.Lock()
-	page, ok := sh.pending[tok]
+	i := slices.IndexFunc(sh.pending, func(p pendingPage) bool { return p.token == tok })
+	var page []localapi.SeenEntry
+	if i >= 0 {
+		page = sh.pending[i].entries
+	}
 	sh.pendMu.Unlock()
-	if !ok {
+	if i < 0 {
 		return res, false, nil
 	}
 	err = sh.call(ctx, func(agent string) error {
@@ -824,9 +840,9 @@ func (sh *shim) confirm(ctx context.Context, tok string, next *localapi.InboxReq
 		return localapi.SeenResp{}, true, err
 	}
 	sh.pendMu.Lock()
-	defer sh.pendMu.Unlock()
-	delete(sh.pending, tok)
-	sh.order = slices.DeleteFunc(sh.order, func(t string) bool { return t == tok })
+	// A concurrent read may have moved or evicted this page during the call.
+	sh.pending = slices.DeleteFunc(sh.pending, func(p pendingPage) bool { return p.token == tok })
+	sh.pendMu.Unlock()
 	if res.Next == nil {
 		res.Confirmed = 0
 		for _, r := range res.Results {

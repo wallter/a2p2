@@ -91,12 +91,11 @@ type shim struct {
 	// when not known (inlineCap); floored: its limit is below the floor.
 	inline  int
 	floored bool
-	// pending holds the pages returned and not yet confirmed, by seen
-	// token, oldest first in order; tokens counts up from a random start,
-	// so no token is given twice in a process (D76).
+	// pending holds the pages returned and not yet confirmed, oldest
+	// first. Each offer gets a new token, counting up from a random
+	// start (D76).
 	pendMu  sync.Mutex
-	pending map[string][]localapi.SeenEntry
-	order   []string
+	pending []pendingPage
 	tokens  uint64
 }
 
