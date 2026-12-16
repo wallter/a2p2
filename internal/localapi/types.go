@@ -162,7 +162,7 @@ type (
 		Limit  int    `json:"limit,omitempty"`
 		WaitMS int64  `json:"wait_ms,omitempty"`
 		// MaxBytes (512 to 32,000; 0: none): the MCP inbox tool's result
-		// for this answer (ToolInboxSize) stays within that many bytes.
+		// for this answer stays within that many bytes.
 		// The entries returned, oldest first, are what fits; the rest is
 		// not returned and keeps no receipt; an oldest entry that fits no
 		// budget comes with its text cut (text_cut). Level, when given:
@@ -171,6 +171,9 @@ type (
 		// budget sets nothing (D70).
 		MaxBytes int    `json:"max_bytes,omitempty"`
 		Level    string `json:"level,omitempty"`
+		// CompactPreviews: the reader runs ToolInbox.CompactPreviews
+		// before encoding, so only the first copy costs space (D151).
+		CompactPreviews bool `json:"compact_previews,omitempty"`
 		// Ceiling (max_bytes to 32,000; 0: 32,000): the most any read
 		// of this caller holds, for an MCP server whose harness shows less
 		// inline (D74). An oldest entry is cut at it rather than at 32,000;

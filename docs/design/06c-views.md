@@ -291,10 +291,12 @@ parent that was ever replaced: which text the reply answered is not
 known, and words written after an answer must not read as what it agreed
 to (D62).
 It lets an agent with several questions open match each answer to its
-question without reading the thread. For unread mail the daemon budgets for all
-copies so older MCP servers still fit. The MCP server removes duplicates
-after page selection. For budgeted history and thread views, the daemon
-renders the result itself and measures it with duplicates removed.
+question without reading the thread. For unread mail the MCP server sets
+`compact_previews` (D151). The daemon charges for the first copy of each
+preview on a page. It returns all parent lines and the MCP server removes
+duplicates when rendering. Without that flag the daemon reserves space
+for every copy. For budgeted history and thread views the daemon renders
+the result itself and measures it with duplicates removed.
 
 **Branch view under an unheld message.** The replies to a message name it,
 so the branch under a message this machine does not hold, or holds only as

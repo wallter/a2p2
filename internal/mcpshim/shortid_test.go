@@ -167,3 +167,52 @@ func TestPreviewCompactionMatchesRoomParentAndText(t *testing.T) {
 		t.Fatalf("only the last preview should be redundant: %s", after)
 	}
 }
+
+func TestUnreadBudgetCountsOneParentPreviewPerPage(t *testing.T) {
+	c := startDaemon(t)
+	lead := newWriter(t, c, "lead")
+	parent := lead.send(localapi.SendReq{Text: strings.Repeat("界", 55)})
+	w := connect(t, c, "reader")
+	reader := agentID(t, w)
+	var ids []string
+	for range 8 {
+		id := lead.send(localapi.SendReq{Text: "done", ReplyTo: parent, To: []string{reader}})
+		ids = append(ids, id)
+	}
+	// Measure four replies with one preview, including the daemon's
+	// reserves for the confirmation count, continuation and token.
+	var all localapi.InboxResp
+	q := localapi.InboxReq{Agent: reader, Room: "local", Limit: len(ids)}
+	if err := c.Call(t.Context(), "inbox", q, &all); err != nil || len(all.Entries) != len(ids) {
+		t.Fatal(len(all.Entries), err)
+	}
+	out := localapi.ToolInboxOf(all.Entries[:4], 0, len(ids), nil, all.Entries[0].Room)
+	out.CompactPreviews()
+	out.Confirmed, out.Seen = localapi.ToolConfirmedRoom, strings.Repeat("0", localapi.ToolSeenLen)
+	full, err := jsonOut(out)
+	if err != nil || strings.Count(full, `"re":`) != 1 {
+		t.Fatal(full, err)
+	}
+	q.MaxBytes = len(full)
+	var legacy localapi.InboxResp
+	if err := c.Call(t.Context(), "inbox", q, &legacy); err != nil || len(legacy.Entries) >= 4 || len(legacy.Entries) == 0 {
+		t.Fatalf("older reader got %d replies: %v", len(legacy.Entries), err)
+	}
+	t.Logf("%d bytes fit %d replies with repeated previews", q.MaxBytes, len(legacy.Entries))
+	seen := ""
+	for start := 0; start < len(ids); start += 4 {
+		p, raw := readPage(t, w, map[string]any{"room": "local", "max_bytes": q.MaxBytes, "seen": seen})
+		if len(p.Messages) != 4 || p.More != len(ids)-start-4 || p.Seen == "" || strings.Count(raw, `"re":`) != 1 {
+			t.Fatalf("page at %d: %s", start, raw)
+		}
+		for i, m := range p.Messages {
+			if m.ID != ids[start+i] {
+				t.Fatalf("reply %d: got %s, want %s", start+i, m.ID, ids[start+i])
+			}
+		}
+		seen = p.Seen
+	}
+	if last, raw := readHeld(t, w, seen); last.Confirmed != 4 || len(last.Messages) != 0 {
+		t.Fatal(raw)
+	}
+}

@@ -187,7 +187,7 @@ func BenchmarkInboxPageSizing(b *testing.B) {
 			v := node.InboxView{Entries: es, More: len(es)}
 			b.ReportAllocs()
 			for b.Loop() {
-				n, _ := fitInbox(v, tc.budget, "r")
+				n, _ := fitInbox(v, tc.budget, "r", false)
 				if n == 0 {
 					b.Fatal("first message did not fit")
 				}
@@ -225,7 +225,7 @@ func TestToolPageSizeMatchesRenderedJSON(t *testing.T) {
 
 func TestFitInboxMatchesEveryPrefix(t *testing.T) {
 	v := node.InboxView{More: 1000, Waiting: []node.Wait{{Room: "first"}, {Room: "first"}, {Room: "second"}}}
-	if n, need := fitInbox(v, 512, "first"); n != 0 || need != 0 {
+	if n, need := fitInbox(v, 512, "first", false); n != 0 || need != 0 {
 		t.Fatal(n, need)
 	}
 	for i := 0; i < 35; i++ {
@@ -244,17 +244,23 @@ func TestFitInboxMatchesEveryPrefix(t *testing.T) {
 	for _, v := range []node.InboxView{v, {Entries: v.Entries}} {
 		for _, local := range []string{"", "a", "aaa"} {
 			for n := 1; n <= len(v.Entries); n++ {
-				size := ToolInboxSize(entriesOf(v.Entries[:n]), node.Streams(v.Waiting), v.More, roomLevelsOf(v.LevelsSet), local)
-				for _, budget := range []int{size - 1, size, size + 1} {
-					want, need := n, 0
-					if budget < size {
-						want--
-						if want == 0 {
-							need = size
-						}
+				for _, compact := range []bool{false, true} {
+					page := budgetInbox(entriesOf(v.Entries[:n]), node.Streams(v.Waiting), v.More, roomLevelsOf(v.LevelsSet), local)
+					if compact {
+						page.CompactPreviews()
 					}
-					if got, required := fitInbox(v, budget, local); got != want || required != need {
-						t.Fatalf("local %q budget %d: got (%d,%d), want (%d,%d)", local, budget, got, required, want, need)
+					size := toolPageSize(page)
+					for _, budget := range []int{size - 1, size, size + 1} {
+						want, need := n, 0
+						if budget < size {
+							want--
+							if want == 0 {
+								need = size
+							}
+						}
+						if got, required := fitInbox(v, budget, local, compact); got != want || required != need {
+							t.Fatalf("local %q budget %d: got (%d,%d), want (%d,%d)", local, budget, got, required, want, need)
+						}
 					}
 				}
 			}

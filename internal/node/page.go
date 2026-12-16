@@ -48,7 +48,7 @@ type InboxOpts struct {
 	Level string
 	// Size is the bytes of the result showing v as the caller renders it.
 	// The surface knows no result's shape: the local API gives the MCP
-	// tool's (localapi.ToolInboxSize). Required with MaxBytes.
+	// tool's, including the reader's preview policy. Required with MaxBytes.
 	Size func(v InboxView) int
 	// Fit optionally measures a growing prefix without rendering earlier
 	// entries again. Same result as FitPage using Size, with More fixed.

@@ -124,10 +124,10 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		if r.MaxBytes != 0 {
 			local := s.LocalRoom()
 			o.Fit = func(v node.InboxView, budget int) (int, int) {
-				return fitInbox(v, budget, local)
+				return fitInbox(v, budget, local, r.CompactPreviews)
 			}
 			o.Size = func(v node.InboxView) int {
-				return toolPageSize(inboxForSizing(v, local))
+				return toolPageSize(inboxForSizing(v, local, r.CompactPreviews))
 			}
 		}
 		return o

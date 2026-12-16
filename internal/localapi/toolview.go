@@ -384,8 +384,8 @@ func ToolInboxOf(page []Entry, waiting, more int, levels []RoomLevel, local stri
 	return out
 }
 
-// ToolInboxSize is the bytes of ToolInboxOf's result: what the tool's
-// max_bytes counts. It is measured with room for confirmed (any page a
+// ToolInboxSize measures ToolInboxOf before preview compaction. It
+// reserves room for confirmed (any page a
 // seen stands for holds fewer than ToolConfirmedRoom messages), with
 // waited when page is empty, as either may be, and with a seen token when
 // it is not (D76).
@@ -407,23 +407,32 @@ func toolRoom(id, label, local string) ToolRoom {
 	return ToolRoom{Room: id, Label: label, Local: id != "" && id == local}
 }
 
-func inboxForSizing(v node.InboxView, local string) ToolInbox {
-	return budgetInbox(entriesOf(v.Entries), node.Streams(v.Waiting), v.More, roomLevelsOf(v.LevelsSet), local)
+func inboxForSizing(v node.InboxView, local string, compact bool) ToolInbox {
+	out := budgetInbox(entriesOf(v.Entries), node.Streams(v.Waiting), v.More, roomLevelsOf(v.LevelsSet), local)
+	if compact && len(out.Messages) > 1 {
+		out.CompactPreviews()
+	}
+	return out
 }
 
-func fitInbox(v node.InboxView, budget int, local string) (int, int) {
+func fitInbox(v node.InboxView, budget int, local string, compact bool) (int, int) {
 	es := v.Entries
 	if len(es) == 0 {
 		return 0, 0
 	}
 	v.Entries = es[:1]
-	return fitEntries(es, budget, local, inboxForSizing(v, local), unreadPage)
+	kind := unreadPage
+	if compact {
+		kind = compactUnreadPage
+	}
+	return fitEntries(es, budget, local, inboxForSizing(v, local, compact), kind)
 }
 
 type pageKind int
 
 const (
-	unreadPage pageKind = iota
+	unreadPage pageKind = iota // older readers may print every preview
+	compactUnreadPage
 	threadPage
 	historyPage
 )

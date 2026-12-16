@@ -158,7 +158,8 @@ held here starts with the same 12, `ids_full`), and every tool taking an
 id takes such a prefix (DESIGN section 6); `re` is the first words of the
 parent's text when it is here to read (`parent_line`). Within each page,
 only the first reply with that preview for the same room and `parent`
-includes `re`. Every reply keeps `parent`. `from` is `label@<short machine id>`,
+includes `re`. Every reply keeps `parent`. With a D151 daemon this also
+saves space in the unread page budget. Older daemons budget for all copies. `from` is `label@<short machine id>`,
 or `label@<full key>` with `id_shared: true` when another machine known
 here has that short id (`to` likewise). `from_this_machine` is never left
 out: whether the author is this machine, by its full key. `person`

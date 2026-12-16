@@ -164,6 +164,7 @@ archive.
 | D148 | Distinguish reading a page from reporting work done | 2026-12-15 | current | [here](#d148) |
 | D149 | Let workers retry an oversized inbox page | 2026-12-15 | current | [here](#d149) |
 | D150 | Retry offers after a peer loses earlier records | 2026-12-15 | current | [here](#d150) |
+| D151 | Count shared parent previews once for readers that support it | 2026-12-16 | current | [here](#d151) |
 
 ## Entries in full
 
@@ -2879,3 +2880,17 @@ the scheduler’s count of fresh offers, even across capped exchanges.
 Keep the original stream position across a cap until the peer reports
 its detail. Rebuild from the latest observation so that predecessors go
 first and permissions are checked again. The wire format stays the same.
+
+<a id="d151"></a>
+## D151. Count shared parent previews once for readers that support it (2026-12-16)
+
+The MCP reader shows the same parent preview once per page. Charging
+for every copy can split sibling replies across extra inbox calls.
+Older readers can still print every copy, so changing the default could
+put the confirmation token beyond their byte limit.
+
+Let the reader opt in with `compact_previews` on local inbox requests,
+including the next page requested with a confirmation. Older daemons
+ignore the field and return a shorter page. Only sizing changes. Keep
+the original entries and receipts, and start a fresh set of previews
+for every page.

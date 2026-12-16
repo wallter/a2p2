@@ -485,7 +485,7 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 		budget, note = max(ceil-noteBytes(ceilNote), node.MinInboxBytes), ceilNote
 	}
 	q := localapi.InboxReq{Room: in.Room, Limit: in.Limit, WaitMS: int64(in.WaitSeconds) * 1000,
-		MaxBytes: budget, Level: in.Level, Ceiling: capped, From: in.From, First: in.First}
+		MaxBytes: budget, Level: in.Level, Ceiling: capped, CompactPreviews: true, From: in.From, First: in.First}
 	var receipt localapi.SeenResp
 	known := true
 	if in.Seen != "" {
