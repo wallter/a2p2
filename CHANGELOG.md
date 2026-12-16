@@ -120,7 +120,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 - **Faster room checks.** Levels, unread counts and skipped history reuse
   one list of room names. Local checks skip that lookup. When paging
-  through skipped mail, the daemon keeps one page between rooms.
+  through skipped mail, the daemon keeps one page between rooms and
+  loads parent previews and file details only for each room’s page.
 
 - **Faster machine ID lookups.** The daemon uses current room memberships
   to decide when to show full machine IDs. This saves a database query

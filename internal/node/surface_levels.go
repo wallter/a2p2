@@ -8,8 +8,6 @@ package node
 import (
 	"context"
 	"errors"
-	"slices"
-	"sort"
 
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -108,14 +106,15 @@ func (s *Surface) skipped(ctx context.Context, label, room, before string, limit
 	if err := s.resolveIDs(ctx, &before); err != nil {
 		return nil, err
 	}
-	var at *Entry
+	var at *entryPosition
 	if before != "" {
 		broom, err := s.roomOf(ctx, before)
 		if err == nil {
 			err = s.m.view(ctx, broom, func(v *roomView) error {
 				h, err := placeOf(v, broom, before, "this machine's rooms")
 				if err == nil {
-					at, err = v.render(inboxItem{h: v.keep(h), kind: EntryMessage, key: h.Record.ID()})
+					pos := v.keep(h).position()
+					at = &pos
 				}
 				return err
 			})
@@ -129,25 +128,19 @@ func (s *Surface) skipped(ctx context.Context, label, room, before string, limit
 	}
 	var out []Entry
 	for _, r := range rs {
-		es, err := s.m.Skipped(ctx, r.ID, label)
+		es, err := s.m.skippedPage(ctx, r.ID, label, at, limit)
 		if err != nil {
 			return nil, s.notRegistered(label, err)
-		}
-		// Machine.Skipped is oldest first. Keep only the newest eligible
-		// page per room and release the full list before the next room.
-		if at != nil {
-			es = es[:sort.Search(len(es), func(i int) bool { return !entryBefore(es[i], *at) })]
 		}
 		if len(es) == 0 {
 			continue
 		}
-		es = es[max(0, len(es)-limit):]
 		for i := range es {
 			es[i].Skipped = true
 			es[i].RoomLabel = r.Label
 		}
 		if len(out) == 0 {
-			out = slices.Clone(es)
+			out = es
 		} else {
 			out = newestHistory(out, es, limit)
 		}

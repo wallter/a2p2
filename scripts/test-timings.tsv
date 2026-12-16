@@ -1087,7 +1087,8 @@ github.com/wallter/a2p2/internal/node	TestSharedShortIDsAreFoundOnlyForDifferent
 github.com/wallter/a2p2/internal/node	TestSharesRoomDoesNotWaitForTheRoomsLock	0.15
 github.com/wallter/a2p2/internal/node	TestSkippedHistoryPagesThroughEverythingALevelKeptOut	9.17
 github.com/wallter/a2p2/internal/node	TestSkippedListsAHeaderWhoseTextNeverArrivedAsExpired	0.09
-github.com/wallter/a2p2/internal/node	TestSkippedRoomPagesMatchSortedUnion	0.62
+github.com/wallter/a2p2/internal/node	TestSkippedPagesUseOriginalPositionAcrossEdits	0.32
+github.com/wallter/a2p2/internal/node	TestSkippedRoomPagesMatchSortedUnion	1.21
 github.com/wallter/a2p2/internal/node	TestSourceGroupKeysIPv4ByAddressAndIPv6BySlash64	0.00
 github.com/wallter/a2p2/internal/node	TestSparseHistorySearchFollowsEditsAcrossBatches	1.61
 github.com/wallter/a2p2/internal/node	TestStagingAnswersTheSameWhetherTwoFilesAreEqualOrNotWhenRequestsAreFull	1.44

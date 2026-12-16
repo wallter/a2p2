@@ -24,11 +24,14 @@ and label, so a local-only read skips the list. For other names, the
 daemon keeps stored labels until it has checked for ambiguous matches.
 A new agent’s suggested history commands also use one room list.
 
-Skipped messages arrive oldest first from each room. The surface cuts
-each list at the exclusive `before` boundary, then merges the newest
-eligible entries with the page retained from earlier rooms. Only the
-final page gets shown-text receipts. Each room still builds its own
-skipped list.
+A skipped page uses the original signed position of each message, even
+after edits. Each room scans its streams, excluding positions at or after
+`before` before checking confirmation. Stream order can differ from
+display order. Whenever two pages of visible candidates accumulate, the
+reader keeps the newest page. It loads parent previews and file details
+only for the room’s final page. The surface merges these pages and records
+shown-text receipts only for the entries it returns. The scan and room
+record cache still depend on the amount of history.
 
 The CLI checks `inbox --levels` before registration. It lists subscriptions
 for one room or all rooms. Combining it with a level change, thread,

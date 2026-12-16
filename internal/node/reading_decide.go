@@ -142,8 +142,7 @@ func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry
 			// sender or position. Marked waits cannot have an after cursor.
 			h := i.h
 			if i.kind == EntryMessage && w.filter.matchesMessage(h.f.Agent, h.author, i.text.f.Text) {
-				pos := entryPosition{h.f.Created, h.author, h.f.Seq, h.id}
-				w.track(waitItem{pos, i.ver.id})
+				w.track(waitItem{h.position(), i.ver.id})
 			}
 			return nil
 		})

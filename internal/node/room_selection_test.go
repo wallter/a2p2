@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -79,13 +80,14 @@ func TestSkippedRoomPagesMatchSortedUnion(t *testing.T) {
 	}
 	reader, writer := e.agent("reader"), e.agent("writer")
 	e.level(reader, "", store.LevelNone)
-	for i := range 21 {
+	// Each busy room crosses the two-page buffer twice.
+	for i := range 39 {
 		e.send(SendInput{Agent: writer, Room: rooms[i%len(rooms)], Text: fmt.Sprint(i)})
 	}
 	var all []Entry
 	for _, room := range rooms {
 		es, err := e.s.m.Skipped(ctx, room, "reader")
-		if err != nil || len(es) != 7 {
+		if err != nil || len(es) != 13 {
 			t.Fatalf("room %s: %d skipped, %v", room, len(es), err)
 		}
 		all = append(all, es...)
@@ -147,4 +149,68 @@ func BenchmarkNamedRoomRead(b *testing.B) {
 			}
 		}
 	})
+}
+
+func BenchmarkSkippedPage(b *testing.B) {
+	e := newSurf(b)
+	reader, writer := e.agent("reader"), e.agent("writer")
+	e.level(reader, "", store.LevelNone)
+	var middle string
+	for i := range 256 {
+		id := e.send(SendInput{Agent: writer, Text: fmt.Sprint(i)}).ID
+		if i == 128 {
+			middle = id
+		}
+	}
+	for _, before := range []string{"", middle} {
+		name := "latest"
+		if before != "" {
+			name = "older"
+		}
+		b.Run(name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				es, err := e.s.skipped(b.Context(), "reader", LocalLabel, before, 10)
+				if err != nil || len(es) != 10 {
+					b.Fatal(len(es), err)
+				}
+			}
+		})
+	}
+}
+
+// A restart opens a second stream. Its timestamps interleave with the
+// first stream, so neither scan order nor edit time determines a page.
+func TestSkippedPagesUseOriginalPositionAcrossEdits(t *testing.T) {
+	e := newSurf(t)
+	base := time.Now().Add(-time.Minute)
+	now := base
+	e.now = func() time.Time { return now }
+	e.restart()
+	reader, writer := e.agent("reader"), e.agent("writer")
+	e.level(reader, "", store.LevelNone)
+	var id [9]string
+	for _, n := range []int{1, 3, 5, 7, 2, 4, 6, 8} {
+		now = base.Add(time.Duration(n) * time.Second)
+		if n == 2 {
+			e.restart()
+		}
+		id[n] = e.send(SendInput{Agent: writer, Text: fmt.Sprint(n)}).ID
+	}
+	now = base.Add(9 * time.Second)
+	e.send(SendInput{Agent: writer, Replaces: id[5], Text: "edited"})
+	e.send(SendInput{Agent: writer, Replaces: id[7]})
+	var before string
+	for _, want := range [][]string{{id[6], id[8]}, {id[4], id[5]}, {id[2], id[3]}, {id[1]}} {
+		page, err := e.s.Skipped(t.Context(), reader, LocalLabel, before, 2)
+		if err != nil || !slices.Equal(ids(page), want) {
+			t.Fatalf("before %q: %v, want %v, %v", before, ids(page), want, err)
+		}
+		for _, entry := range page {
+			if entry.ID == id[5] && entry.Text != "edited" {
+				t.Fatalf("got stale text %q", entry.Text)
+			}
+		}
+		before = page[0].ID
+	}
 }

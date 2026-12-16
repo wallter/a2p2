@@ -171,6 +171,10 @@ type entryPosition struct {
 	record  string
 }
 
+func (r *rec) position() entryPosition {
+	return entryPosition{r.f.Created, r.author, r.f.Seq, r.id}
+}
+
 func (e *Entry) position() entryPosition {
 	return entryPosition{e.Created, e.FromNode, e.Seq, e.Record}
 }

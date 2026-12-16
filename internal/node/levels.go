@@ -26,6 +26,7 @@ package node
 
 import (
 	"context"
+	"sort"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
@@ -88,9 +89,9 @@ func (v *roomView) unconfirmed(g *agentState, agent string, r *rec) (bool, error
 }
 
 // forAgent calls fn with every message held in the agent's time (inTime)
-// in each stream it reads, that is relevant to it and that it has not
-// confirmed.
-func (v *roomView) forAgent(g *agentState, agent string, fn func(*rec) error) error {
+// in each stream it reads, that matches and is relevant to it, and
+// that it has not confirmed. Filter before looking up confirmations.
+func (v *roomView) forAgent(g *agentState, agent string, matches func(*rec) bool, fn func(*rec) error) error {
 	for _, s := range v.streams {
 		k := streamKey{s.Author, s.Epoch}
 		if u, err := v.unseeded(g, k); err != nil || u {
@@ -108,7 +109,7 @@ func (v *roomView) forAgent(g *agentState, agent string, fn func(*rec) error) er
 			if err != nil {
 				return err
 			}
-			if r == nil || !relevant(r, v.self, agent) || !g.inTime(r, v.self) {
+			if r == nil || !relevant(r, v.self, agent) || !g.inTime(r, v.self) || !matches(r) {
 				continue
 			}
 			if ok, err := v.unconfirmed(g, agent, r); err != nil {
@@ -121,6 +122,17 @@ func (v *roomView) forAgent(g *agentState, agent string, fn func(*rec) error) er
 		}
 	}
 	return nil
+}
+
+// newlyAdmitted keeps level previews and committed changes in sync.
+// Raising a level leaves previously excluded mail in skipped history.
+func (v *roomView) newlyAdmitted(g *agentState, agent, level string, skip func(string)) error {
+	return v.forAgent(g, agent, func(r *rec) bool {
+		return !g.listed(r) && !admits(g.level, r) && admits(level, r)
+	}, func(r *rec) error {
+		skip(r.id)
+		return nil
+	})
 }
 
 // skippedFor says whether message r is one Skipped lists for the agent:
@@ -179,11 +191,8 @@ func (m *Machine) SetLevel(ctx context.Context, room, agent, level string) error
 			return store.LevelPlan{}, err
 		}
 		p := store.LevelPlan{Level: level}
-		err = v.forAgent(g, agent, func(r *rec) error {
-			if !g.listed(r) && !admits(g.level, r) && admits(level, r) {
-				p.Skip = append(p.Skip, r.id)
-			}
-			return nil
+		err = v.newlyAdmitted(g, agent, level, func(id string) {
+			p.Skip = append(p.Skip, id)
 		})
 		return p, err
 	})
@@ -203,6 +212,14 @@ func (m *Machine) SetLevel(ctx context.Context, room, agent, level string) error
 // text, or as expired when the text expired before the agent was shown it
 // (D7). It marks nothing.
 func (m *Machine) Skipped(ctx context.Context, room, agent string) ([]Entry, error) {
+	return m.skippedPage(ctx, room, agent, nil, 0)
+}
+
+// skippedPage scans streams in sequence order, which can differ from
+// display order. Keep the newest visible items in batches and render
+// parent previews and file details only for the final page. Zero limit
+// requests the full list.
+func (m *Machine) skippedPage(ctx context.Context, room, agent string, before *entryPosition, limit int) ([]Entry, error) {
 	var out []Entry
 	err := m.view(ctx, room, func(v *roomView) error {
 		if err := v.requireAgent(agent); err != nil {
@@ -212,17 +229,40 @@ func (m *Machine) Skipped(ctx context.Context, room, agent string) ([]Entry, err
 		if err != nil {
 			return err
 		}
-		return v.forAgent(g, agent, func(r *rec) error {
-			if !g.keptOut(r) || r.f.Kind != core.KindMessage {
-				return nil
+		var items []inboxItem
+		trim := func() {
+			sort.Slice(items, func(i, j int) bool { return items[i].h.position().before(items[j].h.position()) })
+			if limit > 0 && len(items) > limit {
+				copy(items, items[len(items)-limit:])
+				items = items[:limit]
 			}
-			e, err := v.threadEntry(r)
-			if e != nil {
-				out = append(out, *e)
+		}
+		err = v.forAgent(g, agent, func(r *rec) bool {
+			return r.f.Kind == core.KindMessage && (before == nil || r.position().before(*before)) && g.keptOut(r)
+		}, func(r *rec) error {
+			item, err := v.threadItem(r)
+			if err != nil || item.h == nil {
+				return err
 			}
-			return err
+			items = append(items, item)
+			if limit > 0 && len(items) == 2*limit {
+				trim()
+			}
+			return nil
 		})
+		if err != nil || len(items) == 0 {
+			return err
+		}
+		trim()
+		out = make([]Entry, 0, len(items))
+		for _, item := range items {
+			e, err := v.render(item)
+			if err != nil {
+				return err
+			}
+			out = append(out, *e)
+		}
+		return nil
 	})
-	sortEntries(out)
 	return out, err
 }

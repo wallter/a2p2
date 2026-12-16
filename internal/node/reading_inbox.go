@@ -35,11 +35,8 @@ func (m *Machine) inboxAt(ctx context.Context, room, agent, level string, w *inb
 			for id := range g.skip {
 				skip[id] = true
 			}
-			if err := v.forAgent(g, agent, func(r *rec) error {
-				if !g.listed(r) && !admits(g.level, r) && admits(level, r) {
-					skip[r.id] = true
-				}
-				return nil
+			if err := v.newlyAdmitted(g, agent, level, func(id string) {
+				skip[id] = true
 			}); err != nil {
 				return err
 			}
