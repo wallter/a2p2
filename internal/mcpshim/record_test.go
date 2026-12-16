@@ -392,6 +392,13 @@ func TestWorkerRegistersOnceBeforeReading(t *testing.T) {
 	_, home := startDaemonHome(t)
 	c, rec := record(t, daemon.SockPath(home))
 	w := connectStarted(t, c, "worker", "lead")
+	refusal(t, w, "inbox", map[string]any{"max_bytes": 511})
+	rec.mu.Lock()
+	before := slices.Clone(rec.calls)
+	rec.mu.Unlock()
+	if !slices.Equal(before, []string{"status", "register"}) {
+		t.Fatalf("invalid budget changed worker level: %v", before)
+	}
 	ok(t, w, "inbox", nil)
 	rec.mu.Lock()
 	defer rec.mu.Unlock()

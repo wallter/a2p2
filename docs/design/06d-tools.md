@@ -160,7 +160,13 @@ the author's full key with this machine's, and a message labelled
 written here as exactly `human`, which only the person's own path
 registers (the reservation ignores case, and `a2p2 mcp` refuses the
 harness name `human`). A worker's server (`a2p2 mcp --lead`, D105) has no
-argument that names a file, a room or an addressee. `ask_human` addresses this machine's person by
+argument that names a file, a room or an addressee. It accepts
+`max_bytes` for unread pages (D149). The first valid inbox call sets
+the local level to `addressed` separately so level information consumes
+none of the page budget. A worker cannot ask for history, so an empty
+inbox skips the new-label history hint.
+
+`ask_human` addresses this machine's person by
 its full key and names it in `answer_from` by the full key; the answer
 is the reply to the question with `from_this_machine` and `person`
 yours. Any program run as the same OS user can still send as `human`

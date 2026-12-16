@@ -21,8 +21,10 @@ checks that the SDK client receives this text on every supported revision.
 
 **A worker's server** (`a2p2 mcp --lead AGENT`, D105) has two tools instead
 of these seven, under 1,000 bytes: `send` (`text`, `reply_to`), to the lead
-and nobody else, and `inbox` (`wait_seconds`, `seen`). Both act in the local
-room only. The worker reads at level `addressed`, so messages from
+and nobody else, and `inbox` (`wait_seconds`, `seen`, `max_bytes`). Both act
+in the local room only. D149 applies the regular unread page budget and
+harness cap. Empty pages omit the suggestion to use `recent` because
+workers have no history view. The worker reads at level `addressed`, so messages from
 other senders can also arrive. The startup instructions name the lead.
 The worker confirms each reviewed page with `seen`, including the last.
 Results have the same shape as the regular tools.

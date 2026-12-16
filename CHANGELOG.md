@@ -428,6 +428,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **Large messages in worker inboxes.** A worker can now retry with the
+  `max_bytes` value in the error and reach later messages. Empty inboxes
+  no longer suggest a history view that workers cannot open.
+
 - **Wake sooner after handling mail.** When `ack` or a reply marks the
   last message from an earlier notification handled, a watcher can now
   signal fresh mail without waiting out the rest of the grouping delay.

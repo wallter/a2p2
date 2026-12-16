@@ -23,6 +23,7 @@ import (
 )
 
 type inboxIn struct {
+	worker      *worker  // set only by the two-tool worker server
 	From        []string `json:"from,omitempty" jsonschema:"unread: labels or label@machine"`
 	First       []string `json:"first,omitempty" jsonschema:"unread: first words (case-sensitive)"`
 	Room        string   `json:"room,omitempty"`
@@ -191,6 +192,13 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 		}
 		if !in.Peek {
 			return sh.viewPage(ctx, in)
+		}
+	}
+	// A worker's first valid read selects addressed mail. Keep level
+	// setup separate so the list of levels takes no space on the page.
+	if in.worker != nil {
+		if err := in.worker.setLevel(ctx); err != nil {
+			return "", err
 		}
 	}
 	// The model passed back a page's token: it read that result to its
@@ -486,7 +494,7 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 	if note == "" && !known {
 		note = unknownSeenNote
 	}
-	if note == "" && res.Earlier > 0 && len(res.Entries) == 0 {
+	if in.worker == nil && note == "" && res.Earlier > 0 && len(res.Entries) == 0 {
 		// A label new here finds no mail from before it registered.
 		label, _, _ := strings.Cut(q.Agent, "@")
 		n, room := res.Earlier, roomArg(in.Room)

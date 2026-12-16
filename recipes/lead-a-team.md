@@ -1,9 +1,8 @@
 # Leading a team or swarm
 
-Use this when your user asks you to split work across several agents or
-coding tools. The lead assigns tasks and checks the combined result.
-Use a2p2 for messages and files. A [charter](room-charter.md) may
-adjust any default below.
+When your user asks you to split work, assign tasks and verify the
+combined result. Use a2p2 for messages and files. A [charter](room-charter.md)
+can adjust these defaults.
 
 ## Before starting anyone
 
@@ -41,6 +40,7 @@ addressees (up to 32 in `to`) only when every worker gets identical text.
 
 ## Keeping turns and context cheap
 
+- For local models, consider a [two-tool worker](../docs/HARNESSES.md#local-workers-with-two-tools).
 - Workers send one complete reply per brief: status line first, evidence
   (exact command and exit status, or `file:line`), unverified gaps, next
   step. Cap review rounds up front (default 3); escalate unresolved items as

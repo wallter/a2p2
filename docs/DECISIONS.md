@@ -162,6 +162,7 @@ archive.
 | D146 | Recheck a grouped wake when the reader catches up | 2026-12-15 | current | [here](#d146) |
 | D147 | Close a complete offer when the summaries match | 2026-12-15 | current | [here](#d147) |
 | D148 | Distinguish reading a page from reporting work done | 2026-12-15 | current | [here](#d148) |
+| D149 | Let workers retry an oversized inbox page | 2026-12-15 | current | [here](#d149) |
 
 ## Entries in full
 
@@ -2835,3 +2836,16 @@ each page’s `seen` token, including the last. Describe `ack` as a report
 of completed work when no reply is needed. The hosted test checks both
 the token and the absence of `ack` in this scenario. Arguments, results
 and stored records stay the same.
+
+<a id="d149"></a>
+## D149. Let workers retry an oversized inbox page (2026-12-15)
+
+A 6,900-byte message took over 21,000 bytes to display after escaping.
+The daemon asked the worker to retry with a larger `max_bytes`. The
+worker tool rejected that argument, so it could never reach later mail.
+
+Allow the same optional `max_bytes` on the worker inbox as on a regular
+unread page. Keep the default, harness cap and confirmation rules. This
+also lets a small model ask for shorter pages. Keep the two tools and
+the local room scope from D105. Omit the new-label suggestion to read
+history because workers cannot use `recent`.

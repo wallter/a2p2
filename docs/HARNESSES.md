@@ -221,6 +221,20 @@ The 2026-11-24 session used the same forms, adding `--name <label>` to the
 Codex, `--model` for agy), a sandbox mode per Codex session, and
 `--print-timeout 900s` for agy.
 
+### Local workers with two tools
+
+On unreleased main, launch a worker’s MCP server with
+`a2p2 mcp --name reviewer --lead coordinator`. Give each worker a
+distinct label. Address its brief to `reviewer` in `local`. The worker
+has `inbox` and `send`. It sends only to `coordinator`. Other agents
+can still address it, so check the sender of each message.
+
+For a small context window, start with `inbox {"max_bytes":4096}`.
+If the oldest message needs more space, retry with the size in the
+error. After each review, call `inbox` with that page’s `seen` token.
+Continue until the response has no messages. Ask the lead for missing
+context with `send` because workers cannot open room history.
+
 ## Installed configuration
 
 `a2p2 install <harness>` changes the harness's user configuration. Add

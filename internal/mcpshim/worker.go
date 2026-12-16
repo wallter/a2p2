@@ -91,6 +91,7 @@ func (w *worker) setLevel(ctx context.Context) error {
 }
 
 type workerInboxIn struct {
+	MaxBytes    int    `json:"max_bytes,omitempty" jsonschema:"512-32000, default 18000"`
 	WaitSeconds int    `json:"wait_seconds,omitempty"`
 	Seen        string `json:"seen,omitempty"`
 }
@@ -100,8 +101,7 @@ type workerInboxIn struct {
 // the lead: the agents of this machine that could address the worker have
 // the user's rights already, and other workers reach only their own lead.
 func (w *worker) inbox(ctx context.Context, in workerInboxIn) (string, error) {
-	if err := w.setLevel(ctx); err != nil {
-		return "", err
-	}
-	return w.sh.inbox(ctx, inboxIn{Room: workerRoom, WaitSeconds: in.WaitSeconds, Seen: in.Seen})
+	return w.sh.inbox(ctx, inboxIn{
+		worker: w, Room: workerRoom, WaitSeconds: in.WaitSeconds, Seen: in.Seen, MaxBytes: in.MaxBytes,
+	})
 }

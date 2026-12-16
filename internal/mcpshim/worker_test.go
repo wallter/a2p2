@@ -10,6 +10,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
 )
 
 // workerToolBytes bounds a worker's tool definitions; the seven tools of
@@ -136,5 +137,32 @@ func TestTheLeadIsAnAgentOnThisMachine(t *testing.T) {
 	}
 	if again, err := sh.leadID(t.Context(), id); err != nil || again != id {
 		t.Errorf("%s gave %s, %v", id, again, err)
+	}
+}
+
+func TestWorkerCanRetryOversizedMailAndReachTheNextPage(t *testing.T) {
+	c := startDaemon(t)
+	lead := newWriter(t, c, "lead")
+	lead.send(localapi.SendReq{Text: "earlier room talk"})
+	w := connectStarted(t, c, "worker", "lead")
+	if got := ok(t, w, "inbox", nil); got != `{"messages":[]}` {
+		t.Fatalf("worker should not be offered room history: %s", got)
+	}
+	// Display escaping expands this past the default page budget.
+	big := lead.send(localapi.SendReq{To: []string{"worker"}, Text: strings.Repeat("\u200b", 2300)})
+	tail := lead.send(localapi.SendReq{To: []string{"worker"}, Text: strings.Repeat("x", 12000)})
+	if r := refusal(t, w, "inbox", nil); r.Code != node.ErrorTooLarge || !strings.Contains(r.Error, "max_bytes") {
+		t.Fatalf("expected an actionable refusal: %+v", r)
+	}
+	first, _ := readPage(t, w, map[string]any{"max_bytes": node.MaxInboxBytes, "seen": ""})
+	if len(first.Messages) != 1 || first.Messages[0].ID != big || first.Messages[0].TextCut != "" || first.More != 1 || first.Seen == "" {
+		t.Fatal("expected the full first message and a receipt")
+	}
+	next, _ := readPage(t, w, map[string]any{"seen": first.Seen})
+	if len(next.Messages) != 1 || next.Messages[0].ID != tail || next.Seen == "" {
+		t.Fatal("expected the remaining message and a receipt")
+	}
+	if got := ok(t, w, "inbox", map[string]any{"seen": next.Seen}); got != `{"confirmed":1,"messages":[]}` {
+		t.Fatalf("last page: %s", got)
 	}
 }
