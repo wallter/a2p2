@@ -7,6 +7,7 @@ import copy
 import os
 import sys
 import unittest
+from unittest.mock import Mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import chaos  # noqa: E402
@@ -49,6 +50,14 @@ def split_episode(snap, start, end, node="n3"):
         if e["name"] == "split":
             e.update(node=node, start=start, end=end)
     return snap
+
+
+class Workload(unittest.TestCase):
+    def test_withdraw_passes_explicit_empty_argument(self):
+        cluster = Mock(spec=chaos.Cluster)
+        cluster.a2p2.return_value = (0, {"id": "edit"}, "")
+        chaos.send(cluster, chaos.Book(), "n1", "s", replaces="original", text="")
+        self.assertEqual(cluster.a2p2.call_args.args[-3:], ("--replaces", "original", ""))
 
 
 class HubVerdicts(unittest.TestCase):

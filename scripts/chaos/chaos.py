@@ -806,7 +806,7 @@ def _send(cl, book, nm, kind, n, extra, reply_to, ask, replaces, text):
     if replaces:
         args += ["--replaces", replaces]
     t0, wall0 = now(), time.time()
-    rc, res, err = cl.a2p2(nm, *(args + ([text] if text else [])), timeout=60)
+    rc, res, err = cl.a2p2(nm, *args, text, timeout=60)
     rec = {"node": nm, "kind": kind, "n": n, "text": text, "ok": rc == 0 and bool(res and res.get("id")),
            "id": (res or {}).get("id"), "err": "" if rc == 0 else err[-300:], "reply_to": reply_to,
            "ask": ask, "replaces": replaces, "t0": round(t0, 2), "t1": round(now(), 2),
@@ -1704,7 +1704,7 @@ def run_hub(o, cl, log):
                 return True
             if not any(e.get("id") == mid for e in list(book.drains.get(nm, []))):
                 return False
-            rc, res, _ = cl.a2p2(nm, "inbox", "--json", "--as", AGENT, "--room", ROOM, "--thread", mid, timeout=30)
+            rc, res, _ = cl.a2p2(nm, "inbox", "--json", "--as", AGENT, "--thread", mid, timeout=30)
             return rc == 0 and any(lists_file(e) for e in (res or {}).get("entries") or [])
 
         deadline = now() + 90
