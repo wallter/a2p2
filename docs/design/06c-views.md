@@ -15,7 +15,13 @@ drops that hint. For sizing, one copy of a repeated parent preview costs
 the same whichever sibling holds it. Rendering always puts the preview
 on the first matching reply in reading order.
 History and skipped take the newest suffix, threads the earliest prefix.
-Each response stays in reading order. Only the final slice reaches
+Each response stays in reading order. A bounded recent history read
+still checks all candidate senders and recipients for ambiguous IDs.
+Once a lower bound on the encoded size exceeds the budget, older
+messages need no file lookups, parent previews or skipped flags.
+As with threads, an oversized first message needs one more visible
+message to determine whether to include the continuation hint.
+Only the final slice reaches
 `Showed`. A missing `view_page` route gives a version hint. Retrying
 through the old route could record more messages than the caller sees.
 

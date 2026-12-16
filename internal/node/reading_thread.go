@@ -92,7 +92,7 @@ func (m *Machine) threadPage(ctx context.Context, room, root, after string, bran
 			}
 			start = store.Place{Created: a.f.Created, Author: a.author, Seq: a.f.Seq, ID: a.id}
 		}
-		left := opts.MaxBytes
+		window := opts.window()
 		visit := func(id string) (bool, error) {
 			h, err := v.get(id)
 			if err != nil {
@@ -106,16 +106,7 @@ func (m *Machine) threadPage(ctx context.Context, room, root, after string, bran
 				return true, err
 			}
 			out = append(out, *entry)
-			// Keep the first entry that proves the page cannot fit. FitPage
-			// still measures exact JSON and knows there is another page.
-			if opts.MinEntryBytes == nil || opts.MaxBytes == 0 {
-				return true, nil
-			}
-			left -= opts.MinEntryBytes(*entry)
-			// An oversized first message still needs a lookahead: its
-			// retry size includes a continuation note only if another
-			// visible message follows.
-			return left >= 0 || len(out) == 1, nil
+			return window.more(entry, len(out)), nil
 		}
 		if !branch {
 			return v.rd.WalkThreadIDs(room, root, start, visit)

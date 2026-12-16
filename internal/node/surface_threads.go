@@ -98,6 +98,7 @@ type histRead struct {
 	match  string
 	all    bool
 	mark   bool
+	window viewWindow
 }
 
 func (s *Surface) history(ctx context.Context, agent, room string, limit int, r histRead) ([]Entry, error) {
@@ -133,16 +134,13 @@ func (s *Surface) history(ctx context.Context, agent, room string, limit int, r 
 			return nil, err
 		}
 	}
-	want := strings.ToLower(r.match)
+	r.match = strings.ToLower(r.match)
 	nodes := map[string]bool{}
 	var out []Entry
 	for _, room := range rs {
-		es, err := s.roomHistory(ctx, label, room.ID, r.before, want, limit)
+		es, err := s.roomHistory(ctx, label, room.ID, limit, r, nodes)
 		if err != nil {
 			return nil, err
-		}
-		for i := range es {
-			es[i].addNodes(nodes)
 		}
 		// A later room can only displace entries from the newest page.
 		out = newestHistory(out, es, limit)
@@ -193,7 +191,7 @@ func newestHistory(a, b []Entry, limit int) []Entry {
 }
 
 // roomHistory uses an already resolved room and agent.
-func (s *Surface) roomHistory(ctx context.Context, label, id, before, want string, limit int) ([]Entry, error) {
+func (s *Surface) roomHistory(ctx context.Context, label, id string, limit int, r histRead, nodes map[string]bool) ([]Entry, error) {
 	var out []Entry
 	err := s.m.view(ctx, id, func(v *roomView) error {
 		var g *agentState
@@ -207,16 +205,26 @@ func (s *Surface) roomHistory(ctx context.Context, label, id, before, want strin
 			}
 		}
 		var at store.Place
-		if before != "" {
-			h, err := placeOf(v, id, before, "the room's history")
+		if r.before != "" {
+			h, err := placeOf(v, id, r.before, "the room's history")
 			if err != nil {
 				return err
 			}
 			at = store.PlaceOf(h.Record)
 		}
-		_, err := v.walkHistory(at, limit, want, func(item inboxItem) error {
-			e, err := v.render(item)
+		full := false
+		_, err := v.walkHistory(at, limit, r.match, func(item inboxItem) error {
+			e, err := v.header(item)
 			if err != nil {
+				return err
+			}
+			// Even an omitted correspondent can make a displayed ID
+			// ambiguous. Only candidates need file and parent lookups.
+			e.addNodes(nodes)
+			if full {
+				return nil
+			}
+			if err := v.details(&e); err != nil {
 				return err
 			}
 			if g != nil {
@@ -224,7 +232,8 @@ func (s *Surface) roomHistory(ctx context.Context, label, id, before, want strin
 					return err
 				}
 			}
-			out = append(out, *e)
+			out = append(out, e)
+			full = !r.window.more(&e, len(out))
 			return nil
 		})
 		return err

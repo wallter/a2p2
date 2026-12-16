@@ -13,8 +13,31 @@ type ViewOpts struct {
 	// needed for the first message when none fits.
 	Fit func(entries []Entry, budget int) (n, need int)
 	// MinEntryBytes, if set, must never exceed this entry's contribution to
-	// the rendered page, even before labels are filled in. It lets a thread stop early.
+	// the rendered page, even before labels are filled in.
 	MinEntryBytes func(Entry) int
+}
+
+// A view window keeps the first entry that proves the page cannot fit.
+// Exact sizing still chooses the final slice. An oversized first entry
+// needs one more visible entry to price the continuation hint correctly.
+type viewWindow struct {
+	left  int
+	floor func(Entry) int
+}
+
+func (o ViewOpts) window() viewWindow {
+	if o.MaxBytes == 0 {
+		return viewWindow{}
+	}
+	return viewWindow{left: o.MaxBytes, floor: o.MinEntryBytes}
+}
+
+func (w *viewWindow) more(e *Entry, count int) bool {
+	if w.floor == nil {
+		return true
+	}
+	w.left -= w.floor(*e)
+	return w.left >= 0 || count == 1
 }
 
 // ViewPage records which texts were shown only after the complete result
@@ -40,7 +63,7 @@ func (s *Surface) ViewPage(ctx context.Context, agent string, o ViewOpts) ([]Ent
 	case o.Skipped:
 		es, err = s.skipped(ctx, label, o.Room, o.Before, o.Limit)
 	default:
-		es, err = s.history(ctx, agent, o.Room, o.Limit, histRead{before: o.Before})
+		es, err = s.history(ctx, agent, o.Room, o.Limit, histRead{before: o.Before, window: o.window()})
 	}
 	if err != nil {
 		return nil, false, err
