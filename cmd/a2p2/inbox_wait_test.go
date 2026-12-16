@@ -77,6 +77,67 @@ func (w *waitWorld) reply(t *testing.T, from, text string, to ...string) {
 	}
 }
 
+func TestCLIInboxConfirmsOnlyAfterWritingThePage(t *testing.T) {
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	for _, flags := range [][]string{nil, {"--json"}} {
+		d.mailBob(t, "alice", "first body")
+		d.mailBob(t, "alice", "second body")
+		args := append([]string{"--as", "bob"}, flags...)
+		d.brokenOut = true
+		if _, _, err := d.run(t, false, "", "inbox", args...); exitCode(err) != 1 {
+			t.Fatalf("failed output with %v: want exit 1, got %v", flags, err)
+		}
+		d.brokenOut = false
+		out, _, err := d.run(t, false, "", "inbox", args...)
+		if err != nil || !strings.Contains(out, "first body") || !strings.Contains(out, "second body") {
+			t.Fatalf("missing mail with %v: %q %v", flags, out, err)
+		}
+		if flags != nil && !json.Valid([]byte(out)) {
+			t.Fatalf("invalid JSON: %q", out)
+		}
+		out, _, err = d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--json")
+		var page localapi.InboxResp
+		if decode := json.Unmarshal([]byte(out), &page); err != nil || decode != nil || len(page.Entries) != 0 {
+			t.Fatalf("after read with %v: %q err=%v decode=%v", flags, out, err, decode)
+		}
+	}
+}
+
+func TestThreadWaitPreservesTextWithoutConfirmingTheReply(t *testing.T) {
+	w := world(t, nil)
+	const text = "<build> & test"
+	w.reply(t, "alice", text)
+	args := []string{"--as", "bob", "--thread", w.rootID, "--after", w.rootID, "--wait", "2"}
+	for _, extra := range [][]string{nil, {"--json"}} {
+		flags := append(args, extra...)
+		w.d.brokenOut = true
+		if _, _, err := w.d.run(t, false, "", "inbox", flags...); exitCode(err) != 1 {
+			t.Fatalf("failed thread output: %v", err)
+		}
+		w.d.brokenOut = false
+		out, _, err := w.d.run(t, false, "", "inbox", flags...)
+		if err != nil || !strings.Contains(out, text) {
+			t.Fatalf("thread: %q %v", out, err)
+		}
+		if extra != nil {
+			var page struct {
+				Entries   []localapi.Entry
+				ThreadNew bool `json:"thread_new"`
+				Other     int  `json:"other_unread"`
+			}
+			if err := json.Unmarshal([]byte(out), &page); err != nil || !page.ThreadNew || page.Other != 0 ||
+				len(page.Entries) != 2 || page.Entries[1].Text != text ||
+				strings.Count(out, "\n") != 1 || !strings.HasSuffix(out, "\n") {
+				t.Fatalf("thread JSON: %q %v", out, err)
+			}
+		}
+	}
+	if out, _, err := w.d.run(t, false, "", "inbox", "--as", "bob", "--peek"); err != nil || !strings.Contains(out, text) {
+		t.Fatalf("reply should still be unread: %q %v", out, err)
+	}
+}
+
 func TestInboxWithoutWaitThatFindsNothingExitsZero(t *testing.T) {
 	w := world(t, nil)
 	for _, args := range [][]string{{"inbox", "--as", "bob"}, {"inbox", "--as", "bob", "--peek"}, {"inbox", "--as", "bob", "--peek", "--first", "DONE"}, {"inbox", "--as", "bob", "--wait", "0"}} {

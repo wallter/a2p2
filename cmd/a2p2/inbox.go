@@ -3,7 +3,7 @@ package main
 // a2p2 inbox: the unread messages of an agent, confirmed only after they are written; --peek, --thread and --levels mark nothing.
 
 import (
-	"encoding/json"
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -109,14 +109,12 @@ func inbox(c *cmd, args []string) error {
 	if err != nil {
 		return err
 	}
-	// Build the output first and confirm only after it was written: if
-	// stdout is broken the entries must stay unread.
-	var buf strings.Builder
-	if *c.json {
-		buf.Write(raw)
-	} else {
+	// JSON can go straight to stdout. For text, reuse the response buffer
+	// now that the decoded page owns its strings.
+	if !*c.json {
+		buf := bytes.NewBuffer(raw[:0])
 		for _, l := range res.Levels {
-			fmt.Fprintf(&buf, "level %s in %s\n", l.Level, node.EscapeDisplay(l.RoomLabel))
+			fmt.Fprintf(buf, "level %s in %s\n", l.Level, node.EscapeDisplay(l.RoomLabel))
 		}
 		if len(res.Entries) == 0 {
 			none := "no unread messages"
@@ -125,7 +123,7 @@ func inbox(c *cmd, args []string) error {
 			}
 			if waitFor > 0 {
 				// The wait ended by its time with nothing unread.
-				fmt.Fprintf(&buf, "%s (waited %d s)\n", none, int(waitFor.Seconds()))
+				fmt.Fprintf(buf, "%s (waited %d s)\n", none, int(waitFor.Seconds()))
 			} else {
 				buf.WriteString(none + "\n")
 			}
@@ -140,16 +138,18 @@ func inbox(c *cmd, args []string) error {
 			}
 		}
 		for _, e := range res.Entries {
-			printEntry(&buf, e, as)
+			printEntry(buf, e, as)
 		}
 		if len(res.Waiting) > 0 {
-			fmt.Fprintf(&buf, "(%d stream(s) still being fetched from other machines)\n", len(res.Waiting))
+			fmt.Fprintf(buf, "(%d stream(s) still being fetched from other machines)\n", len(res.Waiting))
 		}
 		if res.More > 0 {
-			fmt.Fprintf(&buf, "(%d more unread: run a2p2 inbox again)\n", res.More)
+			fmt.Fprintf(buf, "(%d more unread: run a2p2 inbox again)\n", res.More)
 		}
+		raw = buf.Bytes()
 	}
-	if _, err := io.WriteString(os.Stdout, buf.String()); err != nil {
+	// Confirm only after the whole page reaches stdout.
+	if _, err := os.Stdout.Write(raw); err != nil {
 		return err
 	}
 	if len(res.Entries) == 0 {
@@ -161,10 +161,7 @@ func inbox(c *cmd, args []string) error {
 	if *peek {
 		return nil
 	}
-	seen := localapi.SeenReq{Agent: me}
-	for _, e := range res.Entries {
-		seen.Entries = append(seen.Entries, localapi.SeenEntry{Key: e.Key, Version: e.Version})
-	}
+	seen := localapi.SeenReq{Agent: me, Entries: res.SeenEntries()}
 	return cl.Call(c.ctx, "seen", seen, nil)
 }
 
@@ -197,7 +194,7 @@ const exitWaitRanOut = 3
 func (c *cmd) threadWait(cl *localapi.Client, q localapi.InboxReq, wait time.Duration, as string, features []string) error {
 	// Nothing is marked seen, so a daemon that restarts is reconnected to
 	// like a peek wait, from the baseline the first call fixed.
-	_, res, err := readInboxRide(c.ctx, cl, q, wait, waitRide{Any: true, Features: features})
+	raw, res, err := readInboxRide(c.ctx, cl, q, wait, waitRide{Any: true, Features: features})
 	if err != nil {
 		return err
 	}
@@ -208,29 +205,26 @@ func (c *cmd) threadWait(cl *localapi.Client, q localapi.InboxReq, wait time.Dur
 		if entries == nil {
 			entries = []localapi.Entry{}
 		}
-		out, err := json.Marshal(struct {
+		if err := newJSONEncoder(os.Stdout).Encode(struct {
 			Entries     []localapi.Entry `json:"entries"`
 			OtherUnread int              `json:"other_unread"`
 			ThreadNew   bool             `json:"thread_new"`
-		}{entries, other, res.ThreadNew})
-		if err != nil {
-			return err
-		}
-		if _, err := os.Stdout.Write(append(out, '\n')); err != nil {
+		}{entries, other, res.ThreadNew}); err != nil {
 			return err
 		}
 	} else {
-		var buf strings.Builder
+		// As in inbox, the decoded entries no longer depend on raw.
+		buf := bytes.NewBuffer(raw[:0])
 		for _, e := range res.ThreadEntries {
-			printEntry(&buf, e, as)
+			printEntry(buf, e, as)
 		}
 		if !res.ThreadNew && !res.OtherNew {
-			fmt.Fprintf(&buf, "(nothing new in this thread after waiting %d s)\n", int(wait.Seconds()))
+			fmt.Fprintf(buf, "(nothing new in this thread after waiting %d s)\n", int(wait.Seconds()))
 		}
 		if other > 0 {
-			fmt.Fprintf(&buf, "(%d other unread message(s): run a2p2 inbox to read them)\n", other)
+			fmt.Fprintf(buf, "(%d other unread message(s): run a2p2 inbox to read them)\n", other)
 		}
-		if _, err := io.WriteString(os.Stdout, buf.String()); err != nil {
+		if _, err := os.Stdout.Write(buf.Bytes()); err != nil {
 			return err
 		}
 	}

@@ -320,10 +320,7 @@ func startReader(n *Node, room string, got func(arrival)) *reader {
 				r.got(arrival{tag: tag, from: from, seq: seq, at: now, id: e.ID, files: e.Files})
 			}
 			if len(in.Entries) > 0 {
-				req := localapi.SeenReq{Agent: n.Agent}
-				for _, e := range in.Entries {
-					req.Entries = append(req.Entries, localapi.SeenEntry{Key: e.Key, Version: e.Version})
-				}
+				req := localapi.SeenReq{Agent: n.Agent, Entries: in.SeenEntries()}
 				var res localapi.SeenResp
 				if err := r.c.Call(bg, "seen", req, &res); err != nil {
 					r.errs.Add(1)

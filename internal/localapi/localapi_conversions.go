@@ -7,6 +7,17 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
+// SeenEntries snapshots just the keys and versions on this unread page.
+// Only call it for an inbox read. Thread views and peeks confirm nothing.
+func (p *InboxResp) SeenEntries() []SeenEntry {
+	page := make([]SeenEntry, len(p.Entries))
+	for i := range p.Entries {
+		e := &p.Entries[i]
+		page[i] = SeenEntry{Key: e.Key, Version: e.Version}
+	}
+	return page
+}
+
 // EntryOf renders a node entry (PROTOCOL section 7, Entry).
 func EntryOf(e node.Entry) Entry {
 	out := Entry{Key: e.Key, Version: e.Version, Edited: e.Edited, Kind: e.Kind, ID: e.ID, Room: e.Room, RoomLabel: e.RoomLabel,

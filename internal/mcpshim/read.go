@@ -550,18 +550,13 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 	out.Waited = in.WaitSeconds > 0 && len(res.Entries) == 0
 	out.Confirmed = receipt.Confirmed
 	if len(res.Entries) > 0 {
-		page := make([]localapi.SeenEntry, len(res.Entries))
-		for i := range res.Entries {
-			e := &res.Entries[i]
-			page[i] = localapi.SeenEntry{Key: e.Key, Version: e.Version}
-		}
 		sh.markRead()
 		// Held until the model passes the token back (D76): a result the
 		// harness cuts, sets aside or drops is not confirmed, and its
 		// messages come again. The daemon measured this page with a
 		// token, so the token never takes it over its budget.
 		var again int
-		out.Seen, again = sh.hold(page)
+		out.Seen, again = sh.hold(res.SeenEntries())
 		if known && note == "" && again > 0 {
 			note = fmt.Sprintf(againNote, again)
 		}

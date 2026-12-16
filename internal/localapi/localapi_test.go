@@ -583,3 +583,17 @@ func TestIncompleteSendOptionsCannotBecomeNewPosts(t *testing.T) {
 		t.Fatalf("retry changed: %+v", second)
 	}
 }
+
+func TestSeenEntriesKeepOnlyTheDisplayedKeysAndVersions(t *testing.T) {
+	p := InboxResp{}
+	if got := p.SeenEntries(); len(got) != 0 {
+		t.Fatalf("empty page: %v", got)
+	}
+	p.Entries = []Entry{{Key: "a", Version: "edit"}, {Key: "b"}}
+	p.ThreadEntries = []Entry{{Key: "thread"}}
+	got := p.SeenEntries()
+	p.Entries[0].Version = "later"
+	if len(got) != 2 || got[0] != (SeenEntry{Key: "a", Version: "edit"}) || got[1] != (SeenEntry{Key: "b"}) {
+		t.Fatalf("snapshot: %v", got)
+	}
+}

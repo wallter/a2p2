@@ -193,7 +193,13 @@ label is one plain word that names it alone; else by its id, since
 another machine chose the label.
 
 **CLI replies.** Text formatters share a writer that remembers the first
-stdout error and stops writing. JSON replies pass through unchanged.
+stdout error and stops writing. The CLI writes ordinary inbox JSON
+directly from the daemon response. A long wait that combines the first
+level change with a later page encodes that combined result. Text output
+reuses the response buffer after decoding. A thread wait builds its own one-line
+JSON report using the same escaping as the local API. The CLI confirms
+the keys and versions of an unread page only after the full write
+succeeds. Thread views and peeks leave mail unread.
 A failed write can follow a committed action. For a keyed send, retry
 the same request with the same client reference to recover its ID.
 The CLI writes the UI address before opening the browser. A failed
