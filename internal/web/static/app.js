@@ -550,6 +550,7 @@ function requestCard(r, row) {
     if (due) c.append(el("div", "sub", "Invite expires " + due));
   }
   c.append(row);
+  c.decisionRow = row;
   return c;
 }
 // NAME_NOTES say who chose a request's name (node.NameFrom*), in the
@@ -584,40 +585,72 @@ function sendTerms(r) {
   row("terms", r.terms || "");
   return t;
 }
+// Keep unchanged decisions mounted across polls. A change to any term
+// replaces the whole card and its handlers, including a second approval.
+const pendingDecisions = new Map();
+function renderRequests() {
+  const box = $("requests");
+  if (!S.requests.length && !box.firstChild) return;
+  const focused = document.activeElement;
+  const live = new Set(S.requests.map(r => r.id));
+  const cards = new Map();
+  for (const card of Array.from(box.children)) {
+    if (live.has(card.dataset.id)) cards.set(card.dataset.id, card);
+    else card.remove();
+  }
+  S.requests.forEach((r, index) => {
+    const signature = JSON.stringify([r, S.risky.has(r.id)]);
+    let card = cards.get(r.id);
+    if (card?.requestSignature !== signature) {
+      card?.remove();
+      card = requestCard(r, decisionRow(r));
+      card.dataset.id = r.id;
+      card.requestSignature = signature;
+    }
+    if (box.children[index] !== card) box.insertBefore(card, box.children[index] || null);
+    const pending = pendingDecisions.has(r.id);
+    for (const b of card.decisionRow.querySelectorAll("button")) {
+      if (b.disabled !== pending) b.disabled = pending;
+    }
+  });
+  // Moving a card can blur its button. Never transfer focus to new terms.
+  if (focused && focused !== document.activeElement && box.contains(focused)) focused.focus({ preventScroll: true });
+}
+
+function decisionRow(r) {
+  const row = el("div", "row");
+  if (S.risky.has(r.id)) {
+    // The first approval answered not_caught_up: name the risk and take a
+    // second, explicit approval (sent as not_caught_up_ok).
+    row.append(el("div", "warnline", NOT_CAUGHT_UP),
+      btn("Approve anyway, I accept this risk", "pri", () => decide(r, true, row, true), r.text),
+      btn("Decline request", "", () => decide(r, false, row)));
+  } else {
+    const remove = r.action === "remove";
+    row.append(
+      btn(approvalLabel(r), remove ? "danger" : "pri", () => decide(r, true, row)),
+      btn("Decline request", "", () => decide(r, false, row))
+    );
+  }
+  return row;
+}
+
 function renderNeeds() {
   const qs = S.questions, retries = S.retries.filter((r) => !r.busy);
   const alerts = S.alerts.filter((a) => a.kind === "fork" || a.kind === "missing");
   const sig = JSON.stringify([
-    S.requests, alerts.map((a) => [a.id, roomLabel(a.room), a.text, a.since]),
-    qs.map((m) => [m.key, m.version, roomLabel(m.room)]), S.outcome, [...S.risky], retries.map((r) => [r.m.key, r.m.version, r.message]),
+    S.requests, [...S.risky], alerts.map((a) => [a.id, roomLabel(a.room), a.text, a.since]),
+    qs.map((m) => [m.key, m.version, roomLabel(m.room)]), S.outcome, retries.map((r) => [r.m.key, r.m.version, r.message]),
   ]);
   $("needs").hidden = !(qs.length || alerts.length || S.requests.length || S.outcome || retries.length);
   if (sig === S.sigs.n) return;
   S.sigs.n = sig;
+  renderRequests();
   const count = qs.length + alerts.length + S.requests.length;
   $("needs-title").textContent = count ? "Needs you (" + count + ")" : "Update";
   if ($("outcome").textContent !== S.outcome) $("outcome").textContent = S.outcome;
   $("retries").replaceChildren(...retries.map((r) => el("div", "warnline", "Not marked handled: " + questionName(r.m) + ": " + r.message + " ",
     btn("Retry marking handled", "", () => retryAck(r)))));
-  const rq = $("requests");
-  rq.replaceChildren();
-  for (const r of S.requests) {
-    const row = el("div", "row");
-    if (S.risky.has(r.id)) {
-      // The first approval answered not_caught_up: name the risk and take a
-      // second, explicit approval (sent as not_caught_up_ok).
-      row.append(el("div", "warnline", NOT_CAUGHT_UP),
-        btn("Approve anyway, I accept this risk", "pri", () => decide(r, true, row, true), r.text),
-        btn("Decline request", "", () => decide(r, false, row)));
-    } else {
-      const remove = r.action === "remove";
-      row.append(
-        btn(approvalLabel(r), remove ? "danger" : "pri", () => decide(r, true, row)),
-        btn("Decline request", "", () => decide(r, false, row))
-      );
-    }
-    rq.append(requestCard(r, row));
-  }
   const al = $("alerts");
   al.replaceChildren();
   for (const a of alerts) al.append(el("div", "warnline", a.kind + " in ", ...roomNode(a.room), ": " + escapeDisplay(a.text) + (a.since ? " (since " + fmt(a.since) + ")" : "")));
@@ -691,6 +724,8 @@ const NOT_CAUGHT_UP = "This machine has not checked the room's log with another 
   "signed at one position, a fork). Approve again only if every other member is gone or you are sure this " +
   "machine holds the room's latest log.";
 async function decide(r, approve, row, notCaughtUpOK) {
+  if (pendingDecisions.has(r.id)) return;
+  pendingDecisions.set(r.id, Infinity);
   for (const b of row.querySelectorAll("button")) b.disabled = true;
   try {
     // terms: the digest the card showed; the daemon refuses an approval of a
@@ -704,7 +739,8 @@ async function decide(r, approve, row, notCaughtUpOK) {
       S.outcome = "Request " + fp(r.id) + ": " + o.state + (o.reason ? " (" + o.reason + ")" : "");
     }
   } catch (e) { S.outcome = "Request " + fp(r.id) + " failed: " + e.message; }
-  S.sigs.n = "";
+  // A poll started before this answer can still list the old request.
+  pendingDecisions.set(r.id, stateRequest);
   refresh(true);
 }
 // confirmSeen confirms exactly the key and version given and returns the set
@@ -1462,6 +1498,12 @@ async function refresh(force) {
     S.counts = d.unread_counts || {};
     gotState = true;
     updateActivity(d.agent_status, previews && generation === previewGeneration && wantsPreviews());
+    for (const [id, after] of pendingDecisions) {
+      if (request > after) {
+        pendingDecisions.delete(id);
+        S.sigs.n = "";
+      }
+    }
     S.st = d.status; S.unread = d.unread || []; S.waiting = d.waiting || 0; S.alerts = d.alerts || []; S.requests = d.requests || [];
     S.questions = d.questions || []; S.replies = d.replies || []; S.sent = d.sent || [];
     // Only a request started after the last attempt tells us whether

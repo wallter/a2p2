@@ -55,6 +55,16 @@ async function loopbackAddress() {
   return address;
 }
 
+async function holdNext(page, pattern) {
+  let release;
+  const paused = new Promise(resolve => { release = resolve; });
+  await page.route(pattern, async route => {
+    await paused;
+    await route.continue();
+  }, { times: 1 });
+  return { pending: page.waitForRequest(pattern), release };
+}
+
 // The CLI handles the invite and join. Only Chrome approves admission.
 async function pairing(browser, width, height, role, history) {
   const page = await browser.newPage({ viewport: { width, height }, colorScheme: "dark" });
@@ -89,8 +99,27 @@ async function pairing(browser, width, height, role, history) {
     const membership = role === "admin" ? "an admin" : "a member";
     assert.ok(terms.includes("as " + membership + ", " + (history ? "with" : "without") + " earlier history"));
     assert.ok(await card.evaluate(c => c.scrollWidth <= c.clientWidth), "approval card scrolls horizontally");
-    assert.ok(await card.getByRole("button", { name: "Decline request" }).isVisible());
-    await card.getByRole("button", { name: "Approve " + role, exact: true }).click();
+    const decline = card.getByRole("button", { name: "Decline request" });
+    const approve = card.getByRole("button", { name: "Approve " + role, exact: true });
+    assert.ok(await decline.isVisible());
+    // Polling must not replace a focused decision or enable a second
+    // decision while the first one is on its way to the daemon.
+    async function ask(text) {
+      admin.cli("send", "--as", "planner", "--to", "human", text);
+      await page.locator("#questions").getByText(text, { exact: true }).waitFor();
+    }
+    await approve.focus();
+    await ask("Review the plan?");
+    assert.ok(await approve.evaluate(b => b === document.activeElement), "approval lost focus");
+    const decision = await holdNext(page, "**/api/confirm");
+    try {
+      await approve.press("Enter");
+      await decision.pending;
+      await ask("Review the schedule?");
+      assert.ok(await approve.isDisabled() && await decline.isDisabled(), "pending decision became clickable");
+    } finally {
+      decision.release();
+    }
     await card.waitFor({ state: "detached" });
     assert.ok(await joining, "join did not complete with the invited role");
     joiner.cli("send", "--as", "reviewer", "--room", "design-review", "Joined from the second machine.");
@@ -180,7 +209,31 @@ async function exercise(browser, width, height) {
     writeFileSync(join(home, ".env"), sample);
     const request = send("--to", "observer", "--file", join(home, ".env"), "Test attachment");
     assert.equal(request.state, "waiting");
-    await page.getByRole("button", { name: "Approve send with files" }).click();
+    const approveFile = page.getByRole("button", { name: "Approve send with files" });
+    await approveFile.waitFor();
+    // A failed decision can be retried after a fresh poll still lists it.
+    await page.route("**/api/confirm", route => route.fulfill({ status: 503 }), { times: 1 });
+    const fullPoll = /\/api\/state(?:\?(?!check=).*)?$/;
+    const stale = Promise.withResolvers(), fresh = Promise.withResolvers();
+    let polls = 0;
+    await page.route(fullPoll, async route => {
+      await (++polls === 1 ? stale : fresh).promise;
+      await route.continue();
+    }, { times: 2 });
+    try {
+      await page.waitForRequest(fullPoll);
+      const [failure] = await Promise.all([page.waitForResponse("**/api/confirm"), approveFile.click()]);
+      await failure.finished();
+      const next = page.waitForRequest(fullPoll);
+      stale.resolve();
+      await next;
+      await page.locator("#outcome").getByText(/failed/).waitFor();
+      assert.ok(await approveFile.isDisabled(), "old poll allowed a retry");
+    } finally {
+      stale.resolve();
+      fresh.resolve();
+    }
+    await approveFile.click();
     await stream.getByText("Test attachment", { exact: true }).waitFor();
     assert.ok(inbox().some(m => m.request === request.request && m.state === "sent"));
     const received = inbox("observer").find(m => m.text === "Test attachment");
@@ -190,16 +243,7 @@ async function exercise(browser, width, height) {
     const report = page.getByRole("dialog", { name: /^Message / });
     // Close a slow trace and open its thread. The late response must
     // leave the thread in place, including focus on its Close button.
-    async function holdNext(pattern) {
-      let release;
-      const paused = new Promise(resolve => { release = resolve; });
-      await page.route(pattern, async route => {
-        await paused;
-        await route.continue();
-      }, { times: 1 });
-      return { pending: page.waitForRequest(pattern), release };
-    }
-    const traceRequest = await holdNext("**/api/trace?*");
+    const traceRequest = await holdNext(page, "**/api/trace?*");
     await trace.click();
     await traceRequest.pending;
     assert.ok(await report.getByRole("status").isVisible(), "trace should open before the response");
@@ -216,7 +260,7 @@ async function exercise(browser, width, height) {
 
     // An in-flight download can finish after the reader closes the thread.
     // Its progress callback must not reopen the dialog.
-    const fileRequest = await holdNext("**/api/file?*");
+    const fileRequest = await holdNext(page, "**/api/file?*");
     await thread.getByRole("button", { name: "Download" }).click();
     await fileRequest.pending;
     await page.keyboard.press("Escape");

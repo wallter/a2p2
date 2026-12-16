@@ -321,6 +321,9 @@ lists when confirming receipts.
 For a new machine, the approval button names the role from the request
 action (`Approve member` or `Approve admin`). The card keeps the full
 terms, including the fingerprint and history choice, beside the decision.
+Unrelated updates preserve the focused approval button. If the terms
+change, the page replaces the card. Both buttons stay disabled until a
+poll started after the decision response shows the request is still open.
 
 The page's "Needs you" section lists requests, alerts and, under "Questions", the messages that ask this machine's person:
 addressed to them (or room-wide with choices) and either carrying choices
