@@ -28,6 +28,13 @@ whether to keep an uninstall record. For Pi, it checks
 the binary path and the generated skill against one file snapshot. A
 template mismatch alone says nothing about the age of the file.
 
+**Send flags.** Before reading stdin or contacting the daemon, the CLI
+rejects incompatible flags for edits, attachments and recipients. A reply
+defaults to the parent author. For a directed send or reply, remove
+`--ask-handled` to keep that audience. Named recipients can already
+report completion. The daemon checks the resolved recipients as well,
+including for sends from other clients.
+
 **Daemon open files (D145).** `doctor` asks for the daemon’s soft
 file descriptor limit and current usage in its existing status request.
 Linux counts entries in `/proc/self/fd` and macOS uses `/dev/fd`.

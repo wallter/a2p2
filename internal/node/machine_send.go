@@ -137,7 +137,7 @@ func sendDecide(d Draft, to *[]core.Addressee, replied *string) func(v *roomView
 		})
 		f.To = slices.Compact(f.To)
 		if f.AskHandled && len(f.To) > 0 {
-			return userErr("ask_handled is only for a post to everyone")
+			return userErr("omit ask_handled for an addressed message. Recipients can already report completion with ack")
 		}
 		*to = slices.Clone(f.To)
 		return nil

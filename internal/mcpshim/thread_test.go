@@ -218,6 +218,14 @@ func TestSendWithReplyToAndNoToStillAddressesOnlyTheParentsAuthor(t *testing.T) 
 	alice, _, carol := agentID(t, a), agentID(t, b), agentID(t, k)
 	kick := idOf(t, ok(t, a, "send", map[string]any{"text": "kickoff"}))
 	ok(t, k, "reply", map[string]any{"id": kick, "text": "carol was here"})
+	for _, args := range []map[string]any{
+		{"text": "direct", "to": []string{alice}, "ask_handled": true},
+		{"text": "reply", "reply_to": kick, "ask_handled": true},
+	} {
+		if msg, failed := call(t, b, "send", args); !failed || !strings.Contains(msg, "omit ask_handled") {
+			t.Fatalf("addressed send: %s", msg)
+		}
+	}
 	r := parse(t, ok(t, b, "send", map[string]any{"text": "plain reply", "reply_to": kick}))
 	if !slices.Equal(r.To, []string{alice}) {
 		t.Fatalf("send reply_to = %+v", r)
@@ -225,6 +233,10 @@ func TestSendWithReplyToAndNoToStillAddressesOnlyTheParentsAuthor(t *testing.T) 
 	r = parse(t, ok(t, b, "reply", map[string]any{"id": kick, "text": "tool reply"}))
 	if len(r.To) != 2 || !slices.Contains(r.To, alice) || !slices.Contains(r.To, carol) {
 		t.Fatalf("reply tool = %+v", r)
+	}
+	r = parse(t, ok(t, b, "send", map[string]any{"text": "review", "reply_to": kick, "to": []string{"everyone"}, "ask_handled": true}))
+	if !slices.Equal(r.To, []string{"everyone"}) {
+		t.Fatalf("room-wide reply = %+v", r)
 	}
 	var sr localapi.SendResp
 	if err := c.Call(context.Background(), "send", localapi.SendReq{Agent: alice, Text: "cli", ReplyTo: kick}, &sr); err != nil ||

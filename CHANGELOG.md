@@ -477,6 +477,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **Keep the intended recipients on retry.** If a directed post or reply
+  includes `--ask-handled`, the CLI now suggests removing that flag.
+  It checks incompatible send flags before reading piped text or starting
+  the daemon. The MCP error gives the same guidance.
+
 - **Short trace waits.** `a2p2 trace ID --wait 1` now checks again before
   the deadline. It could previously miss a handling report that arrived
   during the wait. Copy reports and conflicting IDs now come from one

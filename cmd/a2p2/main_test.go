@@ -110,7 +110,6 @@ func TestCLIErrorsSayWhatToDoWithoutRuleCodes(t *testing.T) {
 	for in, want := range map[string]string{
 		"bad invite token: bad_base64 (S2): token":         "Paste the whole invite",
 		"no such request":                                  "a2p2 confirm to list them",
-		"ask_handled is only for a post to everyone":       "leave out --to",
 		`"x" is not an agent id (label@node, as in peers)`: "human@1a2b3c4d",
 	} {
 		got := cliError(&localapi.Error{User: true, Msg: in}).Error()
@@ -154,11 +153,47 @@ func TestInstallReportsEndWithANewline(t *testing.T) {
 	}
 }
 
+// Invalid routing flags must not consume a pipe or register an agent.
+// In particular, a retry should keep the named or implicit recipient.
 func TestAskHandledWithAnAddresseeExplainsWhy(t *testing.T) {
-	got := cliError(&localapi.Error{User: true, Msg: "ask_handled is only for a post to everyone"}).Error()
-	for _, want := range []string{"posts to the whole room", "leave out --to", "addressee can always report a message handled"} {
-		if !strings.Contains(got, want) {
-			t.Fatalf("%q lacks %q", got, want)
+	t.Setenv("A2P2_HOME", t.TempDir())
+	in, err := os.CreateTemp(t.TempDir(), "input")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer in.Close()
+	if _, err := in.WriteString("message"); err != nil {
+		t.Fatal(err)
+	}
+	oldIn, oldConnect := os.Stdin, connectDaemon
+	defer func() { os.Stdin, connectDaemon = oldIn, oldConnect }()
+	os.Stdin = in
+	connectDaemon = func(context.Context, string) (*localapi.Client, error) {
+		return nil, errors.New("unexpected daemon startup")
+	}
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--to", "bob", "--ask-handled"}, "omit --ask-handled"},
+		{[]string{"--json", "--ask-handled", "--reply-to", "123456789abc"}, "omit --ask-handled"},
+		{[]string{"--to", "bob", "--to", "everyone"}, "--to everyone"},
+		{[]string{"--replaces", "123456789abc", "--to", "bob"}, "--replaces"},
+		{[]string{"--replaces", "123456789abc", "--reply-to", "abcdef123456"}, "--replaces"},
+		{[]string{"--replaces", "123456789abc", "--ask-handled"}, "--replaces"},
+		{[]string{"--replaces", "123456789abc", "--choice", "yes"}, "--replaces"},
+		{[]string{"--to", "everyone", "--to", "everyone"}, "--to everyone"},
+		{[]string{"--file", "report", "--choice", "yes"}, "--choice"},
+	} {
+		if _, err := in.Seek(0, io.SeekStart); err != nil {
+			t.Fatal(err)
+		}
+		err := run(t.Context(), "send", append([]string{"--as", "alice", "-"}, tc.args...))
+		if exitCode(err) != 2 || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "leave out --to") {
+			t.Errorf("%v: want %q, got %v", tc.args, tc.want, err)
+		}
+		if pos, err := in.Seek(0, io.SeekCurrent); err != nil || pos != 0 {
+			t.Errorf("%v consumed stdin: offset %d, %v", tc.args, pos, err)
 		}
 	}
 }

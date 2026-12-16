@@ -20,9 +20,9 @@ import (
 type sendIn struct {
 	Text       string   `json:"text"`
 	Room       string   `json:"room,omitempty" jsonschema:"label/id (default local)"`
-	To         []string `json:"to,omitempty" jsonschema:"ids; omit or [\"everyone\"]: room-wide (reply_to: author)"`
-	ReplyTo    string   `json:"reply_to,omitempty" jsonschema:"msg id; defaults room+author"`
-	AskHandled bool     `json:"ask_handled,omitempty" jsonschema:"room-wide: request acks"`
+	To         []string `json:"to,omitempty" jsonschema:"IDs or [\"everyone\"]. Default: room or reply author."`
+	ReplyTo    string   `json:"reply_to,omitempty" jsonschema:"parent ID sets room"`
+	AskHandled bool     `json:"ask_handled,omitempty" jsonschema:"request acks on room-wide posts only"`
 	Replaces   string   `json:"replaces,omitempty" jsonschema:"your msg id; empty withdraws"`
 	Files      []string `json:"files,omitempty" jsonschema:"local paths"`
 }

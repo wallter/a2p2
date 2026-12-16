@@ -266,6 +266,11 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
   as an invite; what is not an invite is refused (D109).
 - `send` supports `--reply-to`, `--ask-handled`, `--replaces` and
   `--choice TEXT` (repeatable, at most 8: offered answers, as `choices`).
+  Only room-wide posts take `--ask-handled`. A named recipient can already
+  use `ack`. A reply defaults to the parent author. To ask the whole room
+  for handling reports on a reply, explicitly use `--to everyone`.
+  Edits keep the original recipients, parent and choices. A file send
+  cannot include `--choice`.
   `inbox --thread ID` and `trace ID` inspect messages. For a message
   with no handling report, `trace ID --wait N` polls for up to N seconds
   (maximum 120) after the initial read. It returns on a handling report

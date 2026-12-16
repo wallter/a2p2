@@ -54,6 +54,28 @@ func TestInboxLevelFlagSetsAndReads(t *testing.T) {
 	}
 }
 
+// Requirements: D10
+func TestRoomWideReplyCanRequestHandlingReports(t *testing.T) {
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	parent := d.mailBob(t, "alice", "ready?")
+	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := d.run(t, false, "", "send", "--as", "bob", "--reply-to", parent, "--to", "everyone", "--ask-handled", "please review"); err != nil {
+		t.Fatal(err)
+	}
+	es, err := d.s.History(t.Context(), "", "local", "", 10)
+	if err != nil || len(es) != 2 {
+		t.Fatalf("history: %+v %v", es, err)
+	}
+	for _, e := range es {
+		if e.ID != parent && (e.Parent != parent || len(e.To) != 0 || !e.AskHandled) {
+			t.Fatalf("room-wide reply: %+v", e)
+		}
+	}
+}
+
 // TestSendWithChoicesAsksAQuestion: `send --choice` offers answers, as the
 // ask_human tool's choices do, and the message carries them in order; more
 // than eight are refused by the daemon.

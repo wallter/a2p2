@@ -428,11 +428,6 @@ func cliError(err *localapi.Error) error {
 		return fmt.Errorf("%w. Run a2p2 room list ROOM to see its machines", err)
 	case err.Msg == "no such request":
 		return &localapi.Error{User: true, Msg: "no request with that ID is waiting. Run a2p2 confirm to list them"}
-	case err.Msg == "ask_handled is only for a post to everyone":
-		return &localapi.Error{User: true, Msg: "--ask-handled is for posts to the whole room, so leave out --to. " +
-			"An addressee can always report a message handled with a2p2 ack ID"}
-	case err.Msg == "everyone is the only addressee when given":
-		return &localapi.Error{User: true, Msg: "--to everyone cannot be combined with other --to names"}
 	case err.Msg == members.ReasonAlreadyAdmin:
 		return &localapi.Error{User: true, Msg: "this machine already lists that member as an admin. Run a2p2 room list ROOM to see the members"}
 	case err.Msg == node.ErrNotHeld.Error():

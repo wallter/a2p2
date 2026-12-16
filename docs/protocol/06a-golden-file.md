@@ -235,7 +235,7 @@ left out of the list (section 10.7).
       "additionalProperties": false,
       "properties": {
         "ask_handled": {
-          "description": "room-wide: request acks",
+          "description": "request acks on room-wide posts only",
           "type": "boolean"
         },
         "files": {
@@ -253,7 +253,7 @@ left out of the list (section 10.7).
           "type": "string"
         },
         "reply_to": {
-          "description": "msg id; defaults room+author",
+          "description": "parent ID sets room",
           "type": "string"
         },
         "room": {
@@ -264,7 +264,7 @@ left out of the list (section 10.7).
           "type": "string"
         },
         "to": {
-          "description": "ids; omit or [\"everyone\"]: room-wide (reply_to: author)",
+          "description": "IDs or [\"everyone\"]. Default: room or reply author.",
           "items": {
             "type": "string"
           },

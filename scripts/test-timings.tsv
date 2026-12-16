@@ -69,6 +69,7 @@ github.com/wallter/a2p2/cmd/a2p2	TestRoomFilesChangesTheSettingOnlyAtATerminalAf
 github.com/wallter/a2p2/cmd/a2p2	TestRoomLeaveNeedsATerminalAndAYes	0.14
 github.com/wallter/a2p2/cmd/a2p2	TestRoomListAndStatusEscapeARoomLabelFromAnotherMachine	0.12
 github.com/wallter/a2p2/cmd/a2p2	TestRoomListJSONKeepsTheLabelAsStored	0.10
+github.com/wallter/a2p2/cmd/a2p2	TestRoomWideReplyCanRequestHandlingReports	0.26
 github.com/wallter/a2p2/cmd/a2p2	TestSendSaysAMessageToAnUnregisteredLabelIsHeldForIt	0.00
 github.com/wallter/a2p2/cmd/a2p2	TestSendWithAFilePrintsTheRequestAloneAndSendsAnAbsolutePath	0.20
 github.com/wallter/a2p2/cmd/a2p2	TestSendWithChoicesAsksAQuestion	0.11

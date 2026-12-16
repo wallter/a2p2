@@ -60,6 +60,8 @@ Talking (as the person at a terminal, or --as <label> for a script)
   a2p2 send [--room R] [--to AGENT]... [--reply-to ID] [--ask-handled] [--replaces ID] TEXT...
                                   Use --to label@machine, for example human@1a2b3c4d.
                                   Find machine IDs with a2p2 room list ROOM.
+                                  Named recipients can already report completion with ack.
+                                  Use --ask-handled only for room-wide posts.
                                   Empty text with --replaces ID withdraws your message.
                                   --choice TEXT (repeatable) offers answers: a question.
                                   --client-ref KEY lets a script retry the same text send within 30 days.

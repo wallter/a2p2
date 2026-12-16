@@ -20,7 +20,7 @@ import (
 func send(c *cmd, args []string) error {
 	roomName := c.fs.String("room", "", "room label or id (default: local)")
 	replyTo := c.fs.String("reply-to", "", "message id this replies to")
-	askHandled := c.fs.Bool("ask-handled", false, "room-wide post: ask readers to report handling")
+	askHandled := c.fs.Bool("ask-handled", false, "request handling reports for a room-wide post only")
 	replaces := c.fs.String("replaces", "", "id of your own message: new text, or withdraw it with empty text")
 	var clientRef string
 	c.fs.Func("client-ref", "reuse this `KEY` to retry the same text send within 30 days (1 to 128 printable ASCII bytes, no files)", func(key string) error {
@@ -31,14 +31,26 @@ func send(c *cmd, args []string) error {
 		return nil
 	})
 	var to, files, choices multi
-	c.fs.Var(&to, "to", "agent ID such as human@1a2b3c4d, or everyone (repeatable)")
+	c.fs.Var(&to, "to", "agent label or ID (repeatable), or everyone alone")
 	c.fs.Var(&choices, "choice", "an answer the reader may pick, which makes the message a question (repeatable, at most 8)")
 	c.fs.Var(&files, "file", "attach this file (repeatable, at most 8); with --replaces, sha384:HEX keeps a file")
 	if err := c.fs.Parse(knownFlagsFirst(c.fs, args)); err != nil {
 		return errUsage
 	}
-	if clientRef != "" && len(files) != 0 {
-		return usagef("--client-ref cannot be combined with --file")
+	// Reject incompatible flags before reading stdin or starting a daemon.
+	// A reply without --to defaults to the parent author.
+	everyone := slices.Contains(to, node.Everyone)
+	switch {
+	case clientRef != "" && len(files) != 0:
+		return flagError("--client-ref cannot be combined with --file")
+	case *replaces != "" && (len(to) > 0 || *replyTo != "" || *askHandled || len(choices) > 0):
+		return flagError("--replaces keeps the original recipients, parent and choices. Use a new message to change them")
+	case len(files) > 0 && len(choices) > 0:
+		return flagError("--file cannot be combined with --choice")
+	case everyone && len(to) != 1:
+		return flagError("--to everyone must be the only --to")
+	case *askHandled && !everyone && (len(to) > 0 || *replyTo != ""):
+		return flagError("for an addressed message, omit --ask-handled. Recipients can already report completion with a2p2 ack ID")
 	}
 	for i, p := range files {
 		if strings.HasPrefix(p, node.KeptPrefix) {
