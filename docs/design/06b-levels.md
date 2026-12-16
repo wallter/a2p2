@@ -73,8 +73,10 @@ whole result the model reads, envelope and `levels` included:
 finds the longest prefix that fits (`node.FitPage`, in
 `InboxOpts.page`). The search doubles the number of entries up to the
 available count. A full page that fits ends the search immediately.
-Otherwise the search halves the interval between the last fit and the
-first oversized page. The local API counts bytes from the same JSON
+Otherwise the search uses the measured byte counts of the last fit and
+first oversized page to estimate which prefix to try next. It measures
+each candidate. It halves the interval when the byte count more than
+doubled or after two attempts. The local API counts bytes from the same JSON
 encoder used for rendering, excluding its trailing newline.
 
 Receipts are written for that page only, so Seen can

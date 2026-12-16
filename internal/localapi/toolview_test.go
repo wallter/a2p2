@@ -163,6 +163,9 @@ func BenchmarkInboxPageSizing(b *testing.B) {
 		{"default", node.DefaultInboxLimit, node.DefaultInboxBytes},
 		{"tight", node.MaxInboxLimit, 4096},
 		{"large", node.MaxInboxLimit, node.MaxInboxBytes},
+		{"mixed", node.MaxInboxLimit, node.MaxInboxBytes},
+		{"large-middle", node.MaxInboxLimit, node.MaxInboxBytes},
+		{"large-end", node.MaxInboxLimit, node.MaxInboxBytes},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			es := make([]node.Entry, tc.count)
@@ -171,9 +174,21 @@ func BenchmarkInboxPageSizing(b *testing.B) {
 					Room: "r", RoomLabel: "local", From: "reviewer@01234567", Here: true,
 					Text: "Change <a> & check the result.\nRun tests before merging."}
 			}
+			switch tc.name {
+			case "mixed":
+				for i := range es {
+					es[i].Text = strings.Repeat(es[i].Text, 1+(i*17)%13)
+				}
+			case "large-middle":
+				es[90].Text = strings.Repeat("x", 16384)
+			case "large-end":
+				es[180].Text = strings.Repeat("x", 16384)
+			}
+			probes := 0
 			b.ReportAllocs()
 			for b.Loop() {
 				n, _ := node.FitPage(len(es), tc.budget, func(n int) int {
+					probes++
 					// InboxOpts.page reserves More digits for the full backlog.
 					return ToolInboxSize(entriesOf(es[:n]), 0, len(es), nil, "r")
 				})
@@ -181,6 +196,7 @@ func BenchmarkInboxPageSizing(b *testing.B) {
 					b.Fatal("first message did not fit")
 				}
 			}
+			b.ReportMetric(float64(probes)/float64(b.N), "probes/op")
 		})
 	}
 }

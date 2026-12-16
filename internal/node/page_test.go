@@ -629,3 +629,42 @@ func TestFitPageStopsAtTheLastAvailableEntry(t *testing.T) {
 		}
 	}
 }
+
+func TestFitPageChecksEstimatesAgainstMeasuredSizes(t *testing.T) {
+	// Similar-sized messages have a predictable boundary. Both sides
+	// still need a real measurement, even if the estimate fits exactly.
+	const count = 200
+	// A negative spike models gradually growing messages instead.
+	for _, spike := range []int{-1, 0, 1, 90, 152, 153, 154, 199} {
+		size := func(n int) int {
+			bytes := 200 + 200*n
+			if spike < 0 {
+				bytes += n * n / 3
+			} else if spike > 0 && n >= spike {
+				bytes += 16384
+			}
+			return bytes
+		}
+		for _, budget := range []int{size(128), 30800, 30999, 31000, size(count) - 1} {
+			want := 0
+			for want < count && size(want+1) <= budget {
+				want++
+			}
+			var seen [count + 1]bool
+			probes := 0
+			got, _ := FitPage(count, budget, func(n int) int {
+				probes++
+				seen[n] = true
+				return size(n)
+			})
+			if got != want || !seen[want] || !seen[want+1] {
+				t.Fatalf("spike at %d, budget %d: got %d, want verified boundary %d", spike, budget, got, want)
+			}
+			// Nine doubling probes through 200, at most two estimates,
+			// and up to seven halvings for the last 72 entries.
+			if probes > 18 || (spike == 0 && probes > 11) {
+				t.Fatalf("spike at %d, budget %d: %d probes", spike, budget, probes)
+			}
+		}
+	}
+}

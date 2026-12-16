@@ -108,16 +108,18 @@ func (o InboxOpts) ceiling() int {
 // and need, the size of the result listing the first alone; the caller
 // refuses the read or cuts that entry (InboxOpts.page). It measures a
 // handful of sizes, none much larger than max.
-func FitPage(count, max int, size func(n int) int) (n, need int) {
+func FitPage(count, budget int, size func(n int) int) (n, need int) {
 	if count <= 0 {
 		return 0, 0
 	}
-	// Double until a prefix no longer fits, then halve the interval.
+	// Double until a prefix no longer fits.
 	lo, hi := 0, 1
+	var small, large int
 	for {
-		if s := size(hi); s > max {
+		large = size(hi)
+		if large > budget {
 			if hi == 1 {
-				return 0, s
+				return 0, large
 			}
 			break
 		}
@@ -126,14 +128,24 @@ func FitPage(count, max int, size func(n int) int) (n, need int) {
 		if hi == count {
 			return count, 0
 		}
+		small = large
 		lo, hi = hi, hi+min(hi, count-hi)
 	}
-	for hi-lo > 1 {
-		mid := lo + (hi-lo)/2
-		if size(mid) <= max {
-			lo = mid
+	// For similar-sized messages, interpolate once to find the likely
+	// last fit and again to check its neighbor. Bisect if the bytes more
+	// than doubled, or after two probes, so uneven pages stay logarithmic.
+	// Estimates only choose what to measure. They never prove a fit.
+	for probe := 0; hi-lo > 1; probe++ {
+		step := (hi - lo) / 2
+		if probe < 2 && large-small <= small {
+			estimate := int(int64(budget-small) * int64(hi-lo) / int64(large-small))
+			step = min(hi-lo-1, max(1, estimate))
+		}
+		mid := lo + step
+		if s := size(mid); s <= budget {
+			lo, small = mid, s
 		} else {
-			hi = mid
+			hi, large = mid, s
 		}
 	}
 	return lo, 0
