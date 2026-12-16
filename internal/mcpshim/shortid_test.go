@@ -73,3 +73,97 @@ func TestAnInboxReplyNamesTheMessageItAnswersByShortIDAndFirstWords(t *testing.T
 		t.Fatalf("reply by short id: %s", out)
 	}
 }
+
+// Each page must stand on its own, including a continuation that starts
+// with more answers to a question on the previous page.
+func TestSiblingRepliesShareOnePreviewPerMCPPage(t *testing.T) {
+	c := startDaemon(t)
+	w := connect(t, c, "reader")
+	reader := agentID(t, w)
+	lead := newWriter(t, c, "lead")
+	const question = "Which release should receive the scheduler fix?"
+	parent := lead.send(localapi.SendReq{Text: question, To: []string{reader}})
+	for _, answer := range []string{"First", "Second", "Third", "Fourth"} {
+		lead.send(localapi.SendReq{Text: answer, ReplyTo: parent, To: []string{reader}})
+	}
+	read := func(args map[string]any, replies int) inboxOut {
+		t.Helper()
+		_, raw := readPage(t, w, args)
+		var out inboxOut
+		if err := json.Unmarshal([]byte(raw), &out); err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, m := range out.Messages {
+			if m.Parent == "" {
+				continue
+			}
+			if m.Parent != parent || (n == 0 && m.Re != question) || (n > 0 && m.Re != "") {
+				t.Fatalf("reply %d: parent %q, preview %q", n, m.Parent, m.Re)
+			}
+			n++
+		}
+		if n != replies || out.Notice == "" {
+			t.Fatalf("want %d replies and peer notice, got %s", replies, raw)
+		}
+		return out
+	}
+	first := read(map[string]any{"limit": 3, "seen": ""}, 2)
+	again := read(map[string]any{"limit": 3, "seen": "", "max_bytes": 1100}, 2)
+	if again.Seen == "" || again.Seen == first.Seen || again.More != first.More {
+		t.Fatal("repeat page lost its token or changed boundaries")
+	}
+	second := read(map[string]any{"seen": again.Seen}, 2)
+	last, _ := readHeld(t, w, second.Seen)
+	if first.More != 2 || second.Confirmed != 3 || last.Confirmed != 2 || len(last.Messages) != 0 {
+		t.Fatal("unexpected page boundaries or confirmation counts")
+	}
+	read(map[string]any{"thread": parent}, 4)
+	recent := read(map[string]any{"recent": 5, "max_bytes": 4096}, 4)
+
+	// Check backward paging directly. A second pass by the shim must
+	// not hide a daemon that measures or returns duplicate previews.
+	full, err := jsonOut(recent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, budget := range []int{len(full), len(full) - 1} {
+		var view inboxOut
+		req := localapi.ViewReq{Agent: reader, Limit: 5, MaxBytes: budget}
+		if err := c.Call(t.Context(), "view_page", req, &view); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := jsonOut(view)
+		if err != nil || len(raw) > budget || strings.Count(raw, `"re":`) != 1 {
+			t.Fatalf("budget %d: %s (%v)", budget, raw, err)
+		}
+		if budget == len(full) && raw != full {
+			t.Fatal("exact budget should fit the whole compact page")
+		}
+		if budget < len(full) && (len(view.Messages) != 4 || view.Note == "" || view.Messages[0].Re != question) {
+			t.Fatalf("expected four replies and a continuation: %s", raw)
+		}
+	}
+}
+
+func TestPreviewCompactionMatchesRoomParentAndText(t *testing.T) {
+	out := inboxOut{Notice: localapi.ToolNotice, Messages: []localapi.ToolEntry{
+		{Room: "a", Parent: "one", Re: "same"},
+		{Room: "b", Parent: "one", Re: "same"},
+		{Room: "a", Parent: "two", Re: "same"},
+		{Room: "a", Parent: "one", Re: "different"},
+		{Room: "a", Parent: "one", Re: "same"},
+	}}
+	before, err := jsonOut(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out.CompactPreviews()
+	after, err := pageJSON(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(before)-len(after) != len(`,"re":"same"`) || strings.Count(after, `"re":"same"`) != 3 || !strings.Contains(after, `"re":"different"`) {
+		t.Fatalf("only the last preview should be redundant: %s", after)
+	}
+}

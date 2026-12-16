@@ -238,15 +238,18 @@ query and sorts the combined list by label.
 and may show carries `parent_line`: the first words of the parent's text
 (its first line with words, at most 8 words and 60 characters, `...`
 when cut). Replies to the same parent share one preview within a read.
-Each new read checks the parent again. The tools show it as `re`,
-the CLI as a `re:` line under the header; both escape it. A parent
+Each new read checks the parent again. MCP shows the escaped preview
+as `re` once per room, parent and distinct preview on each page. Every reply keeps its
+`parent` ID. The CLI shows an escaped `re:` line under each header. A parent
 withdrawn, expired, missing or not readable here has none, and so has a
 parent that was ever replaced: which text the reply answered is not
 known, and words written after an answer must not read as what it agreed
 to (D62).
 It lets an agent with several questions open match each answer to its
-question without reading the thread. It counts in the inbox page's byte
-budget like every other field.
+question without reading the thread. For unread mail the daemon budgets for all
+copies so older MCP servers still fit. The MCP server removes duplicates
+after page selection. For budgeted history and thread views, the daemon
+renders the result itself and measures it with duplicates removed.
 
 **Branch view under an unheld message.** The replies to a message name it,
 so the branch under a message this machine does not hold, or holds only as

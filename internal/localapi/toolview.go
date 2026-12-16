@@ -320,6 +320,26 @@ func ToolView(es []Entry, local string) ToolInbox {
 	return out
 }
 
+// CompactPreviews keeps the first copy of each parent preview on a
+// freshly rendered MCP page. Repeating it on a budgeted view is harmless
+// and lets the shim handle older daemons that still send every copy.
+func (out *ToolInbox) CompactPreviews() {
+	type preview struct{ room, parent, text string }
+	shown := make(map[preview]bool)
+	for i := range out.Messages {
+		m := &out.Messages[i]
+		if m.Re == "" || m.Parent == "" {
+			continue
+		}
+		key := preview{m.Room, m.Parent, m.Re}
+		if shown[key] {
+			m.Re = ""
+		} else {
+			shown[key] = true
+		}
+	}
+}
+
 // ToolConfirmedRoom is the confirmed count ToolInboxSize leaves room
 // for: a page is at most node.MaxInboxBytes, so it holds fewer messages.
 const ToolConfirmedRoom = node.MaxInboxBytes

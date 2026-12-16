@@ -23,6 +23,7 @@ func viewPage(s *node.Surface) func(context.Context, ViewReq) (ToolInbox, error)
 	return func(ctx context.Context, r ViewReq) (ToolInbox, error) {
 		render := func(es []node.Entry, partial bool) ToolInbox {
 			out := ToolView(entriesOf(es), s.LocalRoom())
+			out.CompactPreviews()
 			if partial {
 				// Removing this field costs less than one message adds,
 				// keeping the page size monotone for FitPage.

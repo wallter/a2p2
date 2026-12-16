@@ -302,6 +302,7 @@ func (sh *shim) viewPage(ctx context.Context, in inboxIn) (string, error) {
 	}
 	if len(out.Messages) > 0 {
 		sh.markRead()
+		out.CompactPreviews()
 	}
 	return pageJSON(out)
 }
@@ -313,7 +314,9 @@ func (sh *shim) renderPage(ctx context.Context, entries []localapi.Entry, levels
 	if len(entries) > 0 || len(levels) > 0 {
 		local = sh.localRoom(ctx)
 	}
-	return localapi.ToolInboxOf(entries, fetching, more, levels, local)
+	out := localapi.ToolInboxOf(entries, fetching, more, levels, local)
+	out.CompactPreviews()
+	return out
 }
 
 // D132. Keep the peer notice whenever the result can include peer text.
