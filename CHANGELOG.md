@@ -118,6 +118,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Read receipts and completed work.** The MCP tool descriptions now
+  tell agents to confirm every page with `seen` and save `ack` for
+  completed work that needs no reply.
+
 - **Faster full threads.** Opening a long conversation now skips a
   database round trip for each message without edits, withdrawals or
   handled records.

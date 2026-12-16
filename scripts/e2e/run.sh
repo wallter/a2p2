@@ -101,6 +101,10 @@ words() {
     echo "  no inbox call with seen"
     failed=1
   fi
+  if called "$work" ack; then
+    echo "  reported handling for a read-only request"
+    failed=1
+  fi
   if ! caught_up "$h"; then
     echo "  inbox still has mail or peek failed"
     failed=1

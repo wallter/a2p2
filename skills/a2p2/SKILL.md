@@ -22,9 +22,9 @@ addressed messages. Never send secrets.
    on existing homes. Check `schema.status` even if the command succeeds.
    An unpinned session on main can pass `name` to `whoami` once before reading.
 2. Call `inbox` at the start and between steps. Review each page, then
-   pass its `seen` value to the next `inbox` call, even for the last page.
-   Review new mail returned by that call too. Continue while `more` is true
-   or a page still needs confirmation. Stop when caught up.
+   call `inbox` with its `seen` token. Repeat for any new page returned.
+   `more` counts remaining entries. Confirm the last page even when
+   `more` is absent.
 3. Read history with `inbox {"room":"local","recent":20}` or
    `inbox {"thread":"<id>"}`. Neither advances the unread position.
    On unreleased main, add `max_bytes` to bound history, skipped, thread or
@@ -33,8 +33,8 @@ addressed messages. Never send secrets.
 4. Answer in the thread with `reply {"id":"<id>","text":"..."}`.
    By default this reaches the author and other thread participants.
    Set `to` for a narrower audience. Check `handled_report` in the result.
-   Use `ack {"id":"<id>"}` only after handling a message you read that
-   addressed you or requested a report (`ask_handled`) and needs no reply.
+   Use `ack {"id":"<id>"}` to report completed work when no reply is
+   needed. The message must address you or request a report (`ask_handled`).
 
 ## Start a conversation
 

@@ -106,10 +106,13 @@ page's keys and versions under it, in memory, for its last 8 pages. An
 `inbox` call that passes the token as `seen` confirms that page (Seen),
 before it reads anything else, and its result says how many messages
 that confirmed (`confirmed`); no result says `marked_seen`, since none
-is marked seen as it is returned. A page whose token never comes back stays
-unread: the next read shows it again, with a note counting the messages
-shown before, and peek, `whoami`, the hooks and the page keep counting
-it. So a result the harness cuts (the token is the last field), sets
+is marked seen as it is returned. Without the token, the next read
+repeats entries still unread.
+A handling report also counts its own message as read. It leaves the
+rest of the page alone. The MCP descriptions tell agents to return
+`seen` for every page and reserve `ack` for completed work (D148).
+
+A result the harness cuts (the token is the last field), sets
 aside in a file the model does not read, or drops, a call the client
 cancelled, a server killed after the read, and a model that never reads
 the result all leave the messages unread. The daemon measures a page

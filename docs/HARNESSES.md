@@ -13,6 +13,7 @@ The latest run of each harness. "e2e" is `scripts/e2e/run.sh` (or
 
 | Harness | Version | Date | Model | Result |
 |---|---|---|---|---|
+| Claude Code | 2.1.348 | 2026-12-15 | haiku | Linux, D148 descriptions. 6 of 6, then 5 of 6 with the extra `ack` check. The first turn of the continuation test missed `seen`. |
 | Claude Code | 2.1.348 | 2026-12-15 | haiku | Linux, cf992ff. 6 of 6 alone. In the combined run, 4 of 6 plus a successful direct message to Codex. See the confirmation results below. |
 | Codex CLI | 0.178.0 | 2026-12-15 | `gpt-6.2-sol` | Linux, cf992ff. 6 of 6 alone and 6 of 6 in the combined run, including resume. |
 | Antigravity CLI | 1.5.31 | 2026-12-15 | `gemini-4-neon-low` | Linux, cf992ff. 5 of 5 with the workspace server named `a2p2_test`. Continued sessions untested. |
@@ -39,12 +40,20 @@ checks both words in the answer, an `inbox` request with a `seen` token
 and an empty mailbox with `inbox --peek`. A continued session must check
 again and answer without repeating either word.
 
-**Confirmation results on December 15.** The combined run passed 16 of
+**Confirmation results on December 15.** The combined run on cf992ff passed 16 of
 18 checks. Haiku reported both words and the inbox was empty, but the
 test server logged no `inbox` call with a valid `seen` argument in either
 D76a or the first turn of D76b. The runner skipped the second turn in
 that case. Haiku passed both checks in a separate run. An empty inbox
 alone cannot show how the model cleared it.
+
+In a separate read-only trial with the same build, the recorded calls
+included two `ack` requests and no `seen`. D148 clarifies the descriptions
+of both tools. The runner now fails the read-only code word check on an
+`ack` call even if the agent also passes `seen`. In the second run with
+the new descriptions, Haiku missed a confirmation without calling `ack`.
+The runner could not verify an empty inbox and skipped the resume step.
+These few runs do not establish a change in reliability.
 
 The local-model script checks that the harness exits 0, lists its peers,
 calls `inbox`, replies, reports the message handled and sends a new

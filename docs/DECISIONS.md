@@ -161,6 +161,7 @@ archive.
 | D145 | Sample the daemon’s open files only for doctor | 2026-12-15 | current | [here](#d145) |
 | D146 | Recheck a grouped wake when the reader catches up | 2026-12-15 | current | [here](#d146) |
 | D147 | Close a complete offer when the summaries match | 2026-12-15 | current | [here](#d147) |
+| D148 | Distinguish reading a page from reporting work done | 2026-12-15 | current | [here](#d148) |
 
 ## Entries in full
 
@@ -2820,3 +2821,17 @@ pages, refused records or log entries. A stored offer must answer immediately. A
 against an older summary cannot confirm the current one. Revisit if the
 summary stops covering the state needed for copy reports. Older servers
 can still return digests and older requesters already accept `same`.
+
+<a id="d148"></a>
+## D148. Distinguish reading a page from reporting work done (2026-12-15)
+
+In a read-only trial Claude Haiku called `ack` for both messages and never
+returned the page token. The inbox was empty after two requests to
+report the messages handled. The old description said to mark a message handled
+after reading it.
+
+Keep the D76 confirmation rules. Tell the reader to call `inbox` with
+each page’s `seen` token, including the last. Describe `ack` as a report
+of completed work when no reply is needed. The hosted test checks both
+the token and the absence of `ack` in this scenario. Arguments, results
+and stored records stay the same.
