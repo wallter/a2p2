@@ -302,12 +302,16 @@ The sender labels are chosen by the sending agent, so they are bounded
 twice. Every machine refuses a record whose agent label is not 1 to 64
 characters of letters, digits, `.`, `_` and `-`, starting with a letter or
 digit (`core.ValidLabel`), and an agent id is the label, `@` and the first
-eight characters of the machine key. The hook then drops every character
+eight characters of the machine key, or the full key for a shared prefix.
+The hook then drops every character
 outside letters, digits and `._@-`, drops a label left empty, names at
 most five senders and adds `+N more` for the rest
-(`TestNoticeSanitisesLabels`). A label can still be any word that fits
-(it may read like an instruction); the notice says the mail comes from
-other agents or people, not from the user.
+(`TestNoticeSanitisesLabels`). When the local person appears after the
+first five senders, the hook reserves the fifth slot for them. Only
+`(this machine's person)` indicates the local user’s label. The daemon
+identifies local senders by machine key. When all senders are local
+agents, the notice states their origin once. A sender name alone does not
+give a message authority.
 
 | Harness and event | Output |
 |---|---|

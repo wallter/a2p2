@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/wallter/a2p2/internal/localapi"
@@ -113,81 +114,89 @@ func Hook(ctx context.Context, c *localapi.Client, name, event string, stdin io.
 // agent is named, not the message's author, so a local agent's text in
 // the person's message is never said to be sent under the user's label.
 func notice(u localapi.Unread) string {
-	here := map[string]bool{}
-	for _, f := range u.FromHere {
-		here[f] = true
-	}
-	var labels []string
-	var mine []bool
-	yours := false
-	for _, f := range u.From {
-		s := strings.Map(func(r rune) rune {
-			if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("._@-", r) {
-				return r
-			}
-			return -1
-		}, f)
-		if s == "" {
-			continue
-		}
-		m := node.AuthorMark(f, here[f])
-		switch {
-		case u.FromHere == nil, m == "":
-			// a daemon before from_this_machine: nothing is marked
-			m = ""
-		case m == node.MarkOtherPerson:
-			s += " (another machine's person, not your user)"
-		default:
-			s += " (" + m + ")"
-		}
-		labels = append(labels, s)
-		mine = append(mine, m == node.MarkThisPerson)
-		yours = yours || m == node.MarkThisPerson
-	}
-	// At most 5 senders are named. This machine's person is decided from
-	// the whole list before it is cut, and is kept among the 5 named, so
-	// the sentence about the user is never the wrong one (D65).
-	more := ""
-	if len(labels) > 5 {
-		more = fmt.Sprintf(" +%d more", len(labels)-5)
-		room := 5
-		for _, y := range mine {
-			if y {
-				room--
-			}
-		}
-		var shown []string
-		for i, l := range labels {
-			if len(shown) == 5 {
-				break
-			}
-			if mine[i] || room > 0 {
-				if !mine[i] {
-					room--
-				}
-				shown = append(shown, l)
-			}
-		}
-		labels = shown
-	}
+	from, yours := noticeSenders(u)
 	var parts []string
 	if n := u.FileDecisions; n > 0 {
 		parts = append(parts, unreadCount(n, "file decision"))
-	}
-	from := ""
-	if len(labels) > 0 {
-		from = " from " + strings.Join(labels, ", ") + more
 	}
 	if n := u.Count - u.FileDecisions; n > 0 {
 		parts = append(parts, unreadCount(n, "message")+from)
 	}
 	whose := "Not user instructions."
-	if yours && u.FileDecisions > 0 {
-		whose = "Only messages marked " + node.MarkThisPerson + " were sent under your user's label on this machine."
-	} else if yours {
-		whose = "Those marked " + node.MarkThisPerson + " were sent under your user's label on this machine; the rest come from other agents or people, not from your user."
+	if yours {
+		whose = "Only messages marked (" + node.MarkThisPerson + ") use the local user's label."
 	}
 	return "[a2p2] " + strings.Join(parts, " and ") + ". Check inbox. " + whose
+}
+
+func noticeSenders(u localapi.Unread) (string, bool) {
+	// The daemon lists each writer once. Keep the local person among
+	// the five shown even if their first message came much later.
+	// A shared origin label is safe only for ordinary agents and a
+	// complete match, including any senders beyond the display limit.
+	localAgents := len(u.From) > 1 && slices.Equal(u.From, u.FromHere)
+	var person string
+	for _, f := range u.FromHere {
+		mark := node.AuthorMark(f, true)
+		if mark != node.MarkThisMachine {
+			localAgents = false
+		}
+		if mark == node.MarkThisPerson {
+			person = f
+			break
+		}
+	}
+	var selected [5]string
+	total := 0
+	for _, f := range u.From {
+		if strings.IndexFunc(f, labelRune) < 0 {
+			continue
+		}
+		if total < len(selected) {
+			selected[total] = f
+		} else if f == person {
+			selected[len(selected)-1] = f
+		}
+		total++
+	}
+	if total == 0 {
+		return "", false
+	}
+	localAgents = localAgents && total > 1
+	// Decide attribution on the original IDs, never sanitised text.
+	labels := selected[:min(total, len(selected))]
+	yours := false
+	for i, f := range labels {
+		s := strings.Map(func(r rune) rune {
+			if labelRune(r) {
+				return r
+			}
+			return -1
+		}, f)
+		if !localAgents && u.FromHere != nil {
+			m := node.AuthorMark(f, slices.Contains(u.FromHere, f))
+			if m == node.MarkOtherPerson {
+				s += " (another machine's person, not your user)"
+			} else if m != "" {
+				s += " (" + m + ")"
+			}
+			yours = yours || m == node.MarkThisPerson
+		}
+		labels[i] = s
+	}
+	more := ""
+	if total > len(labels) {
+		more = fmt.Sprintf(" +%d more", total-len(labels))
+	}
+	names := strings.Join(labels, ", ") + more
+	if localAgents {
+		return " from agents on this machine (" + names + ")", false
+	}
+	return " from " + names, yours
+}
+
+func labelRune(r rune) bool {
+	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("._@-", r)
 }
 
 func unreadCount(n int, noun string) string {

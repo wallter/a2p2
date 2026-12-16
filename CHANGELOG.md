@@ -118,6 +118,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Shorter reminders for busy rooms.** Unread hooks format only the five
+  senders they display. A group of local agents shares one origin label.
+  When the local person sends mail, the hook keeps their name visible
+  and explains the label in one short sentence.
+
 - **MCP thread reads now reject `room`.** Use `inbox {"thread":"<id>"}`.
   Earlier versions ignored the room when reading the thread but used it
   for subscription changes. Set a room’s `level` with `room` and `peek: true`

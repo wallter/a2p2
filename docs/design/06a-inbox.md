@@ -4,8 +4,14 @@ The inbox is the model's walk from each agent's cursors [R7]: winning text,
 `expired`, withdraw and replace notices, `late`, and what it waits for. Only
 Seen moves a cursor, confirming exactly the keys and versions a full inbox
 read listed (its receipts, below); the hook prints a count and sender labels, never
-message text ([harness notes](../HARNESSES.md#what-the-hook-prints)). Claude Code,
-Codex and Antigravity get the MCP server and a hook; OpenCode and Hermes
+message text ([harness notes](../HARNESSES.md#what-the-hook-prints)). The hook counts
+nonempty sender labels and formats at most five. It keeps this machine’s
+person in the list even when their first message comes later. Attribution
+uses the original writer IDs before display sanitisation. Multiple
+local agents share a single origin label only when both sender lists
+match and every writer is an ordinary agent.
+
+Claude Code, Codex and Antigravity get the MCP server and a hook; OpenCode and Hermes
 Agent get the MCP server only, and Pi, which has no MCP, a skill that
 points its model at the CLI ([harness notes](../HARNESSES.md)). Install
 records any entry named `a2p2` it replaces in `$A2P2_HOME/installs/`, and

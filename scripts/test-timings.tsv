@@ -235,9 +235,11 @@ github.com/wallter/a2p2/internal/harness	TestFileAdapterUninstallLeavesTheWholeH
 github.com/wallter/a2p2/internal/harness	TestHermesEditNeverTurnsAValidFileIntoAnInvalidOne	0.02
 github.com/wallter/a2p2/internal/harness	TestHermesInstallEditsOnlyItsEntryInConfigYAML	0.01
 github.com/wallter/a2p2/internal/harness	TestHookCmdShellSafe	0.54
+github.com/wallter/a2p2/internal/harness	TestHookFormatsOnlyDisplayedSenders	0.00
 github.com/wallter/a2p2/internal/harness	TestHookOutputNeverContainsMessageTextWhateverItSays	0.19
 github.com/wallter/a2p2/internal/harness	TestHookOutputs	0.17
 github.com/wallter/a2p2/internal/harness	TestHookSendsItsSessionNameSoSessionsSharingADirectoryAreTold	0.08
+github.com/wallter/a2p2/internal/harness	TestHookSharesOriginOnlyForLocalAgents	0.00
 github.com/wallter/a2p2/internal/harness	TestHookStdinAbandonedOnCancel	0.07
 github.com/wallter/a2p2/internal/harness	TestHookStdinNotWaitingForEOF	0.09
 github.com/wallter/a2p2/internal/harness	TestInstallAcceptsABinaryOnlyItsUserCanChange	0.00
