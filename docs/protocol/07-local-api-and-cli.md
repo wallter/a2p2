@@ -51,7 +51,7 @@ the code is `node.ErrorCodes`):
 | `not_shown` | no | a handled report before the agent was shown the text, or before it was shown the newest replacement held (or while a newer replacement's text is not here yet); reading it first makes the call succeed |
 | `already_done` | no | done before (a request already decided, an invite already used) |
 | `not_registered` | yes | the agent is not registered here; registering again (the MCP shim does) makes it succeed |
-| `too_large` | no | the message is too long or names too many addressees; or the oldest unread entry, or the `levels` of the same call, does not fit the inbox's `max_bytes` (the sentence names the `max_bytes` to ask with, or a call of its own for the level) |
+| `too_large` | no | the message body, recipient list, header or stream links exceed a limit, or the oldest unread entry, or the `levels` of the same call, does not fit the inbox's `max_bytes` (the sentence names the `max_bytes` to ask with, or a call of its own for the level) |
 | `networking_off` | no | refused while networking is off or outbound only; only the person can change it |
 | `not_caught_up` | no | signing needs the person's explicit `not_caught_up_ok` |
 | `terms_changed` | no | an approval of a send with files without the terms shown or with terms that are no longer the request's; nothing is sent, show the request again |

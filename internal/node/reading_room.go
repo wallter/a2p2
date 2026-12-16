@@ -406,32 +406,33 @@ func (v *roomView) descends(a, b *rec) bool {
 	return b.f.Seq <= reach[b.f.Epoch]
 }
 
-// ownHeads are this machine's own records in the room that no other own
-// record held follows: what a new stream links to [R2].
-func (v *roomView) ownHeads(self string) ([]core.Link, error) {
-	var cands []*rec
-	for _, s := range v.streams {
-		if s.Author != self || s.Contig == 0 {
+// ownHeads returns the author's held records that no later record
+// follows [R2]. Only a stream's tip can qualify. Any path back to that
+// tip must end with a direct link to it from another stream's first
+// record. Placement requires every such link to be held [R4, P7].
+func (v *roomView) ownHeads(author string) ([]core.Link, error) {
+	covered := make(map[string]bool)
+	for k, first := range v.first {
+		if k.author != author {
 			continue
 		}
-		r, err := v.at(streamKey{s.Author, s.Epoch}, s.Contig, 1)
+		for _, link := range first.f.Links {
+			// A recovered tail can extend past the linked position.
+			if link.Seq == v.contig[streamKey{author, link.Epoch}] {
+				covered[link.Epoch] = true
+			}
+		}
+	}
+	var out []core.Link
+	for _, s := range v.streams {
+		if s.Author != author || s.Contig == 0 || covered[s.Epoch] {
+			continue
+		}
+		r, err := v.at(streamKey{author, s.Epoch}, s.Contig, 1)
 		if err != nil {
 			return nil, err
 		}
-		cands = append(cands, r)
-	}
-	var out []core.Link
-	for _, a := range cands {
-		top := true
-		for _, b := range cands {
-			if v.descends(b, a) {
-				top = false
-				break
-			}
-		}
-		if top {
-			out = append(out, core.Link{Epoch: a.f.Epoch, Seq: a.f.Seq, ID: a.id})
-		}
+		out = append(out, core.Link{Epoch: s.Epoch, Seq: s.Contig, ID: r.id})
 	}
 	slices.SortFunc(out, func(a, b core.Link) int { return strings.Compare(a.ID, b.ID) })
 	return out, nil

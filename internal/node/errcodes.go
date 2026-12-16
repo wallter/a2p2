@@ -23,7 +23,7 @@ const (
 	// ErrorNotRegistered: the agent is not registered here; registering
 	// again (the MCP shim does so by itself) makes the call succeed.
 	ErrorNotRegistered = "not_registered"
-	// ErrorTooLarge: the message is too long or names too many addressees.
+	// ErrorTooLarge: the body, header, stream links or recipient list exceed a limit.
 	ErrorTooLarge = "too_large"
 	// ErrorNetworkingOff: refused because networking is off or outbound
 	// only here; only this machine's person can change that.

@@ -25,7 +25,7 @@ What remains partly resolved, as REQUIREMENTS section 6 limits:
 | Removed machine's posts relayed by a stale member, marked; offers before a removal is known | "Removal is not instant" |
 | Restored admin pulls from a stale peer and reuses a position | "An admin machine restored from backup must catch up…" |
 | A sole admin's fork never settles | "While a room has had only one admin, that key is the room" |
-| Too many heads | Planned addition to section 6 |
+| Repeated restores leave too many branches | [Section 6](../REQUIREMENTS.md#6-limits-in-plain-words) gives the write and admission limits. The delivery model has no link limit. |
 | A machine restored to a copy in which the peer asking it is not yet a member refuses that peer until it has caught up by its own pulls; if it knows no current member, it cannot | It joins again with a token (`TestARestoredServerPagesTheLogFromAMemberThenServesANewPeer`). See section 6 |
 | Two records signed by one author at one position look equal in summaries, so machines can hold different branches unnoticed and a copy report for that author can be wrong | Only a faulty or dishonest author machine can do it, since a restore starts a new stream (`TestKnownGapForkedStreamsLookEqualAndGiveAWrongCopyReport`) |
 | A removed machine is not told; its pulls are refused with an answer that says nothing | It sees refusals from every member; `poll` on its invite says `removed` (PROTOCOL 5.3) |

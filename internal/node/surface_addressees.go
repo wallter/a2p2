@@ -130,7 +130,7 @@ func (s *Surface) addressees(ctx context.Context, room string, to []string) ([]c
 
 // tooManyTo refuses a send that names more agents than a message may.
 func tooManyTo() error {
-	return userErr("a message names at most %d agents; use everyone to reach the whole room", core.MaxTo)
+	return userErr("a message names at most %d agents. Split the intended recipients into smaller groups", core.MaxTo)
 }
 
 // agentNamed is the one agent with this label that room knows: registered

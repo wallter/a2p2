@@ -107,8 +107,8 @@ func (r *Record) VerifySignature(keys Keys) error {
 
 // NewRecord encodes f once, signs it with key and returns the record as a
 // receiver would parse it. It never drops addressees or links to fit: a
-// first record over 100 links or 8,192 header bytes is refused with
-// CodeTooManyHeads, any other header over 4,096 bytes with CodeTooLarge
+// first record over 100 links or 12,288 header bytes is refused with
+// CodeTooManyHeads, any other header over 4,608 bytes with CodeTooLarge
 // ("header size"), and a count over its limit with CodeBadField naming the
 // field.
 func NewRecord(key *PrivateKey, f RecordFields) (*Record, error) {

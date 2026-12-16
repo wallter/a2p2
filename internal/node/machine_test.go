@@ -19,7 +19,7 @@ const mRoom = "r_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 // rig is one machine over a store in a temporary directory, with a clock
 // the test moves and counter randomness.
 type rig struct {
-	t    *testing.T
+	t    testing.TB
 	path string
 	key  *core.PrivateKey
 	st   *store.Store
@@ -28,7 +28,7 @@ type rig struct {
 	n    byte
 }
 
-func newRig(t *testing.T) *rig {
+func newRig(t testing.TB) *rig {
 	seed := sha256.Sum256([]byte("machine test"))
 	r := &rig{t: t, path: filepath.Join(t.TempDir(), "a2p2.db"), key: derive(seed[:]),
 		now: time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)}

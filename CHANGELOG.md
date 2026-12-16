@@ -461,6 +461,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **First write after a restart.** The daemon finds the ends of the
+  machine’s history in one pass over stream links. If repeated restores
+  leave too many branches, the error explains the limit. Size errors
+  no longer suggest sending a private message to the whole room.
+
 - **MCP inbox typos.** A malformed file hash or a message prefix shorter
   than 12 hex characters now leaves the previous page and subscription
   untouched. Correct the value and retry with the same `seen` token.

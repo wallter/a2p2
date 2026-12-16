@@ -47,7 +47,7 @@ func TestANameWithoutItsMachineReachesTheOneAgentThatHasIt(t *testing.T) {
 	for i := range core.MaxTo + 1 {
 		many = append(many, fmt.Sprintf("a%d@%s", i, p.Far.ID))
 	}
-	if _, err := p.Here.S.Send(ctx, node.SendInput{Agent: me, Room: p.Room, Text: "hi", To: many}); err == nil || !strings.Contains(err.Error(), "at most 32 agents") {
+	if _, err := p.Here.S.Send(ctx, node.SendInput{Agent: me, Room: p.Room, Text: "hi", To: many}); err == nil || !strings.Contains(err.Error(), "at most 32 agents") || strings.Contains(err.Error(), "everyone") {
 		t.Fatalf("more names than a message takes: %v", err)
 	}
 	if s, err := p.Here.S.Send(ctx, node.SendInput{Agent: me, Room: p.Room, Text: "hi", To: slices.Repeat([]string{far}, 40)}); err != nil || len(s.To) != 1 {

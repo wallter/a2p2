@@ -10,8 +10,9 @@ are `message`, `handled`, `withdraw` and `replace` (delivery FINDINGS,
   hold every link by room, author, epoch, sequence and id [R4]. The receiver
   refuses a second record at a held position as a fork. It repairs text
   for a held header only when the machine still wants and may read it.
-- Every start writes a new stream whose first record links every head of
-  the author's history held [R2]; there is no cap on links.
+- After a restart, the first write in each room starts a stream linking
+  every head of the author’s history held here [R2]. The delivery model
+  has no link limit. The writer enforces the limits below.
 - The writer sets a replacement's version to one above the winning version
   it knows (the model's `World.amend`). Only an agent shown the text can
   report handling [R7]. Receivers do not check these writer rules. They
@@ -47,9 +48,19 @@ records when that is the only reason to drop them [M13]. **Not modelled.**
 The store keeps these records hidden and does not serve them. They return
 if the machine re-enters `Admitted`. The delivery model drops them [RM1].
 
-**Not modelled: too many heads.** Repeated restores without catching up can
-leave more heads than a first record's header can hold. The machine refuses
-to write and says why. The person re-adds it under a new key.
+**Finding heads.** A head is a record that no other held record by the
+same author follows. Only the last held record of a stream can qualify.
+A later stream can reach that last record only through a direct link to
+it, since every intervening stream must already be held [R4]. Scan the
+author’s first records once, then load only the tips no link covers.
+A link to an earlier position leaves a later recovered tip in the result.
+Sort the heads by record ID for both new streams and membership grants.
+
+**Limits outside the model.** Repeated restores without catching up can
+leave several heads. A first record can link at most 100 and its whole
+header must fit 12,288 bytes. A grant can name at most 16 per author.
+The writer refuses an oversized record or grant and keeps every branch.
+See [Requirements section 6](../REQUIREMENTS.md#6-limits-in-plain-words).
 
 **Identity, signatures and sizes (wire version 3, D75).** A machine's
 identity is a pair of keys, ML-DSA-87 (post-quantum, lattice) and ECDSA

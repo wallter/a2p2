@@ -304,6 +304,13 @@ there is no server.
   messages again, a message already read may be reported as expired, and what
   the machine wrote before the restore can reach others late. Nothing new it
   writes is mistaken for something old.
+- **Repeated restores can block writes and invitations.** If a machine
+  writes before catching up after each restore, its history in a room can
+  split into branches. Ordinary restarts do not add branches. The first
+  write after a restart must link all known ends of that machine’s history
+  in the room. It can link at most 100, fewer if the header fills up.
+  An admin cannot sign an admission with more than 16 ends for any one
+  machine. Let the restored machine catch up before writing again.
 - **Clocks matter a little.** Where two machines' clocks differ, a message
   can expire on one earlier than on the other, by up to the difference.
 - **"Without earlier history" is drawn where the adding machine stood.** A
