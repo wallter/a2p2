@@ -62,6 +62,10 @@ func TestTheBuiltShimNegotiatesEachSupportedMCPRevision(t *testing.T) {
 			cancel()
 			t.Fatalf("open with %s: %v", v, err)
 		}
+		// The SDK exposes server/discover and initialize through the same result.
+		if cs.InitializeResult().Instructions != Instructions {
+			t.Errorf("asked for %s: server instructions differ", v)
+		}
 		got := cs.InitializeResult().ProtocolVersion
 		tools, err := cs.ListTools(ctx, nil)
 		if err != nil || len(tools.Tools) != 7 {

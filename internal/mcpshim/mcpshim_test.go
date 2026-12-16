@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -789,5 +790,69 @@ func TestPeersMarksALocalAgentListeningWhileItsInboxWaitIsOpen(t *testing.T) {
 			t.Fatalf("never listening: %+v", p)
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// Hints nested inside a schema or metadata are ordinary user-defined keys.
+func TestToolListOmitsOnlyDefaultHints(t *testing.T) {
+	const input = `{
+		"_meta":{"readOnlyHint":false},"nextCursor":"more",
+		"tools":[
+			{"name":"a","inputSchema":{"idempotentHint":false},"annotations":{
+				"title":"A","openWorldHint":false,"destructiveHint":false,
+				"readOnlyHint":true,"idempotentHint":false}},
+			{"name":"b","inputSchema":{},"annotations":{"readOnlyHint":false,"idempotentHint":true}},
+			{"name":"c","inputSchema":{}},
+			{"name":"d","inputSchema":{},"annotations":{}},
+			null
+		]}`
+	var list mcp.ListToolsResult
+	if err := json.Unmarshal([]byte(input), &list); err != nil {
+		t.Fatal(err)
+	}
+	before, err := json.Marshal(&list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := json.Marshal(compactTools(&list))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Compare decoded objects so field ordering is irrelevant.
+	var expected, actual map[string]any
+	if err := json.Unmarshal(before, &expected); err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range expected["tools"].([]any) {
+		tool, _ := raw.(map[string]any)
+		hints, _ := tool["annotations"].(map[string]any)
+		for _, key := range []string{"readOnlyHint", "idempotentHint"} {
+			if hints[key] == false {
+				delete(hints, key)
+			}
+		}
+	}
+	if err := json.Unmarshal(got, &actual); err != nil || !reflect.DeepEqual(actual, expected) {
+		t.Fatalf("unexpected tool list %s (%v)", got, err)
+	}
+	if after, err := json.Marshal(&list); err != nil || !bytes.Equal(before, after) {
+		t.Fatal("listing changed the SDK result")
+	}
+}
+
+func BenchmarkToolListWire(b *testing.B) {
+	data, err := os.ReadFile("testdata/tools.json")
+	if err != nil {
+		b.Fatal(err)
+	}
+	var list mcp.ListToolsResult
+	if err := json.Unmarshal(data, &list.Tools); err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := json.Marshal(compactTools(&list)); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
