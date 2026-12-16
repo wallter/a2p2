@@ -7,8 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/store"
 )
 
 // TestInboxLevelFlagSetsAndReads: `inbox --level X` sets the acting
@@ -227,5 +229,89 @@ func TestInboxLevelsRejectsConflictingFlagsBeforeRegistration(t *testing.T) {
 				t.Fatalf("with %v: %v", args, err)
 			}
 		})
+	}
+}
+
+// Requirements: D9
+func TestPipedEditsRequireCompleteNonblankText(t *testing.T) {
+	d := newDaemonForCLI(t)
+	send := func(atTerminal bool, input string, args ...string) (string, error) {
+		t.Helper()
+		in, err := os.CreateTemp(t.TempDir(), "stdin")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer in.Close()
+		if _, err := in.WriteString(input); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := in.Seek(0, 0); err != nil {
+			t.Fatal(err)
+		}
+		old := os.Stdin
+		os.Stdin = in
+		defer func() { os.Stdin = old }()
+		out, _, err := d.run(t, atTerminal, "", "send", append([]string{"--as", "writer"}, args...)...)
+		return strings.TrimSpace(out), err
+	}
+	id, err := send(false, "original\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(want string) {
+		t.Helper()
+		es, err := d.s.History(t.Context(), "", "local", "", 10)
+		if err != nil || len(es) != 1 || es[0].Text != want {
+			t.Fatalf("want %q, got %+v, %v", want, es, err)
+		}
+	}
+	edit := []string{"--replaces", id}
+	for _, tc := range []struct {
+		terminal bool
+		input    string
+		args     []string
+		want     string
+	}{
+		{true, "", append(edit, "", ""), "no replacement text"},
+		{false, "", append(edit, "--file", "report.txt", ""), "a file goes with"},
+		{true, "", edit, "no replacement text"},
+		{false, "", edit, "no replacement text"},
+		{false, "", append(edit, "-"), "no replacement text"},
+		{false, "\n", append(edit, ""), "no replacement text"},
+		{false, " \r\n\t", append(edit, "-"), "no replacement text"},
+		{false, strings.Repeat("\n", core.MaxBodyBytes+1) + "tail", edit, "exceeds"},
+		{false, "prefix" + strings.Repeat("\n", core.MaxBodyBytes) + "tail", nil, "exceeds"},
+		{false, "edit\xff", edit, "UTF-8"},
+		{false, "", []string{"invalid\xff"}, "UTF-8"},
+		{false, "", []string{"--choice", "\xff", "choose"}, "UTF-8"},
+	} {
+		if _, err := send(tc.terminal, tc.input, tc.args...); exitCode(err) != 2 || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("args %q want %q, got %v", tc.args, tc.want, err)
+		}
+	}
+	check("original")
+	// The raw size limit includes the trailing line feeds.
+	if _, err := send(false, "é"+strings.Repeat("\n", core.MaxBodyBytes-2), append(edit, "-")...); err != nil {
+		t.Fatal(err)
+	}
+	check("é")
+	if _, err := send(false, "piped edit", append(edit, "")...); err != nil {
+		t.Fatal(err)
+	}
+	check("piped edit")
+	for _, atTerminal := range []bool{false, true} {
+		if atTerminal {
+			id, err = send(true, "", "another")
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := send(atTerminal, "", "--replaces", id, ""); err != nil {
+			t.Fatal(err)
+		}
+		tr, err := d.s.Trace(t.Context(), id)
+		if err != nil || tr.Reason != store.ReasonWithdrawn {
+			t.Fatalf("explicit withdrawal: %s, %v", tr.Reason, err)
+		}
 	}
 }

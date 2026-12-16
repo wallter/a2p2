@@ -62,6 +62,7 @@ github.com/wallter/a2p2/cmd/a2p2	TestNewLabelsFirstEmptyInboxSaysEarlierMessages
 github.com/wallter/a2p2/cmd/a2p2	TestOtherPrintSitesEscapeWhatAnotherMachineWrote	0.00
 github.com/wallter/a2p2/cmd/a2p2	TestPersonFlagActsAsThePersonAndTheDaemonLogRecordsIt	0.12
 github.com/wallter/a2p2/cmd/a2p2	TestPersonFlagInAnAgentShellIsLoggedEvenAtATerminal	0.14
+github.com/wallter/a2p2/cmd/a2p2	TestPipedEditsRequireCompleteNonblankText	0.16
 github.com/wallter/a2p2/cmd/a2p2	TestPrintAlertIndentsEveryLineOfAQuestion	0.00
 github.com/wallter/a2p2/cmd/a2p2	TestPrintEntryEscapesWhatAnotherMachineWrote	0.00
 github.com/wallter/a2p2/cmd/a2p2	TestReplyIsNotACommandButTheErrorPointsAtSendReplyTo	0.00

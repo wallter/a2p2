@@ -277,6 +277,14 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
   or a copy report from a new machine. Timeout returns the last complete
   result. The final poll starts 100 ms before the deadline, so a report
   that arrives later can require another read.
+- `send` reads stdin for a lone `-`, or for omitted or empty text when
+  stdin is redirected. The CLI accepts up to 16,384 bytes on stdin,
+  including trailing line feeds, which it strips. Text and choices must
+  be valid UTF-8 and fit the encoded body limit.
+  Use `a2p2 send --replaces ID ""` without piped data to withdraw.
+  A single whitespace argument also withdraws. Omitted text at a terminal
+  and empty or whitespace-only input from a pipe cannot request withdrawal
+  on their own. Nonblank piped text with `""` still edits the message.
 - For a text send that a script may retry, put `--client-ref KEY` before
   the text on the first attempt. For example,
   `a2p2 send --client-ref build-42-ready --as builder --json "Build 42 passed"`.

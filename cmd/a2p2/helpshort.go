@@ -62,7 +62,7 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   Find machine IDs with a2p2 room list ROOM.
                                   Named recipients can already report completion with ack.
                                   Use --ask-handled only for room-wide posts.
-                                  Empty text with --replaces ID withdraws your message.
+                                  Use --replaces ID "" to withdraw. Blank stdin never withdraws.
                                   --choice TEXT (repeatable) offers answers: a question.
                                   --client-ref KEY lets a script retry the same text send within 30 days.
   a2p2 send --file PATH [--file PATH]... [flags] TEXT

@@ -126,6 +126,12 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Breaking change for scripts that withdraw messages.** Use
+  `a2p2 send --replaces ID ""` without piped data. An empty pipe or
+  omitted text alone no longer withdraws a message. The CLI rejects
+  invalid UTF-8 and stdin over 16,384 bytes before posting, even if
+  the input limit falls on a newline.
+
 - **Fewer prompts during a steady conversation.** On daemons with
   `group_wake`, `wait --watch` now groups messages arriving several seconds
   apart while earlier mail stays unread. The first wake is still immediate.

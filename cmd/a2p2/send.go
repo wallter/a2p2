@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/localapi"
@@ -21,7 +22,7 @@ func send(c *cmd, args []string) error {
 	roomName := c.fs.String("room", "", "room label or id (default: local)")
 	replyTo := c.fs.String("reply-to", "", "message id this replies to")
 	askHandled := c.fs.Bool("ask-handled", false, "request handling reports for a room-wide post only")
-	replaces := c.fs.String("replaces", "", "id of your own message: new text, or withdraw it with empty text")
+	replaces := c.fs.String("replaces", "", `edit your message. To withdraw, pass an explicit empty argument ""`)
 	var clientRef string
 	c.fs.Func("client-ref", "reuse this `KEY` to retry the same text send within 30 days (1 to 128 printable ASCII bytes, no files)", func(key string) error {
 		if key == "" || clientRef != "" {
@@ -63,18 +64,38 @@ func send(c *cmd, args []string) error {
 		files[i] = abs
 	}
 	text := strings.Join(c.fs.Args(), " ")
+	// Only a blank argument can request withdrawal. Keep reading piped
+	// text with an empty argument so an existing edit cannot turn into
+	// a withdrawal when a script supplies both.
+	explicitBlank := c.fs.NArg() == 1 && strings.TrimSpace(text) == ""
 	if text == "-" || (text == "" && !terminal()) {
 		b, err := io.ReadAll(io.LimitReader(os.Stdin, core.MaxBodyBytes+1))
 		if err != nil {
 			return err
 		}
+		// Check before trimming. A newline at the cutoff can hide an
+		// unread suffix and make a partial message look complete.
+		if len(b) > core.MaxBodyBytes {
+			return usagef("input exceeds %d bytes. Shorten it or split it into several messages", core.MaxBodyBytes)
+		}
+		explicitBlank = explicitBlank && len(b) == 0
 		text = strings.TrimRight(string(b), "\n")
 	}
-	if text == "" && *replaces == "" {
+	// JSON encoding would silently replace invalid bytes before the
+	// daemon could check them.
+	if !utf8.ValidString(text) || slices.ContainsFunc(choices, func(s string) bool { return !utf8.ValidString(s) }) {
+		return flagError("message text and choices must be valid UTF-8")
+	}
+	if strings.TrimSpace(text) == "" {
 		if len(files) > 0 {
 			return usagef("a file goes with a message's text: a2p2 send --file PATH \"what it is\"")
 		}
-		return usagef("a2p2 send [flags] TEXT (or text on stdin): the message needs text; --to AGENT names who it is for and --reply-to ID answers a message")
+		if *replaces == "" {
+			return usagef("a2p2 send [flags] TEXT (or text on stdin): the message needs text; --to AGENT names who it is for and --reply-to ID answers a message")
+		}
+		if !explicitBlank {
+			return flagError(`no replacement text. To withdraw, use a2p2 send --replaces ID "" without piped input`)
+		}
 	}
 	me, err := c.who("send", true)
 	if err != nil {

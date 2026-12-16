@@ -28,6 +28,15 @@ whether to keep an uninstall record. For Pi, it checks
 the binary path and the generated skill against one file snapshot. A
 template mismatch alone says nothing about the age of the file.
 
+**Piped edits.** An upstream command can exit without writing any text.
+The CLI requires a single explicit blank argument for withdrawal. With
+an empty argument and redirected stdin, preserve the existing rule that
+nonempty input supplies the text. Reject whitespace-only input. Check the
+raw input limit before trimming trailing line feeds, since a newline at
+the cutoff can hide a suffix. Validate text and choices before JSON
+encoding can replace invalid UTF-8. The daemon still enforces the size
+of the encoded body.
+
 **Send flags.** Before reading stdin or contacting the daemon, the CLI
 rejects incompatible flags for edits, attachments and recipients. A reply
 defaults to the parent author. For a directed send or reply, remove
