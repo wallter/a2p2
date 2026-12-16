@@ -229,9 +229,17 @@ can still address it, so check the sender of each message.
 
 For a small context window, start with `inbox {"max_bytes":4096}`.
 If the oldest message needs more space, retry with the size in the
-error. After each review, call `inbox` with that page’s `seen` token.
-Continue until the response has no messages. Ask the lead for missing
-context with `send` because workers cannot open room history.
+error. If a message has `text_cut`, even the largest page could only
+show part of it. Workers cannot open threads. Ask the lead for a shorter
+brief with `send`, including the message ID. For example,
+
+```json
+{"text":"Message 82ef207a620c was cut. Please resend the acceptance criteria."}
+```
+
+After reviewing a page, pass its `seen` token to `inbox`. Continue until
+the response has no messages. Confirming a page records the read. It
+does not report that the task is done.
 
 ## Installed configuration
 

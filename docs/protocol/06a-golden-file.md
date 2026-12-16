@@ -24,7 +24,9 @@ of these seven, under 1,000 bytes: `send` (`text`, `reply_to`), to the lead
 and nobody else, and `inbox` (`wait_seconds`, `seen`, `max_bytes`). Both act
 in the local room only. D149 applies the regular unread page budget and
 harness cap. Empty pages omit the suggestion to use `recent` because
-workers have no history view. The worker reads at level `addressed`, so messages from
+workers have no history view. For a cut message, `text_cut` gives the
+omitted byte count and suggests asking the lead via `send`. Workers
+cannot request a thread. The worker reads at level `addressed`, so messages from
 other senders can also arrive. The startup instructions name the lead.
 The worker confirms each reviewed page with `seen`, including the last.
 Results have the same shape as the regular tools.

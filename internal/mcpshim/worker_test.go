@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -84,7 +85,7 @@ func TestAWorkerReachesOnlyItsLead(t *testing.T) {
 			t.Errorf("send took %v", args)
 		}
 	}
-	for _, args := range []map[string]any{{"fetch": strings.Repeat("a", 96)}, {"room": "team"}, {"recent": 5}} {
+	for _, args := range []map[string]any{{"fetch": strings.Repeat("a", 96)}, {"room": "team"}, {"recent": 5}, {"thread": "abcdef123456"}} {
 		res, err := w.CallTool(t.Context(), &mcp.CallToolParams{Name: "inbox", Arguments: args})
 		if err == nil && !res.IsError {
 			t.Errorf("inbox took %v", args)
@@ -164,5 +165,46 @@ func TestWorkerCanRetryOversizedMailAndReachTheNextPage(t *testing.T) {
 	}
 	if got := ok(t, w, "inbox", map[string]any{"seen": next.Seen}); got != `{"confirmed":1,"messages":[]}` {
 		t.Fatalf("last page: %s", got)
+	}
+}
+
+func TestWorkerCanAskItsLeadAboutCutMail(t *testing.T) {
+	c := startDaemon(t)
+	lead := connect(t, c, "lead")
+	agentID(t, lead)
+	other := newWriter(t, c, "other")
+	w := connectStarted(t, c, "worker", "lead")
+	ok(t, w, "inbox", nil)
+	text := hiddenText(5000)
+	big := other.send(localapi.SendReq{To: []string{"worker"}, Text: text})
+	p, _ := readPage(t, w, map[string]any{"max_bytes": node.MaxInboxBytes, "seen": ""})
+	if len(p.Messages) != 1 || p.Messages[0].ID != big || p.Seen == "" {
+		t.Fatal("missing cut page or token")
+	}
+	hint := p.Messages[0].TextCut
+	full, _ := json.Marshal(node.EscapeDisplayText(text))
+	shown, _ := json.Marshal(p.Messages[0].Text)
+	if !strings.HasPrefix(hint, strconv.Itoa(len(full)-len(shown))+" rendered bytes") || !strings.Contains(hint, "send") ||
+		!strings.Contains(hint, "lead") || strings.Contains(hint, "thread") {
+		t.Fatalf("worker recovery hint: %q", hint)
+	}
+	// The sender need not be the lead. Ask without replying to the sender.
+	question := "Message " + big + " was cut. Can you clarify the task?"
+	ok(t, w, "send", map[string]any{"text": question})
+	var u localapi.Unread
+	if err := c.Call(t.Context(), "unread", localapi.UnreadReq{Agent: other.id}, &u); err != nil || u.Count != 0 {
+		t.Fatalf("unexpected mail for original sender: %d, %v", u.Count, err)
+	}
+	mail, _ := readHeld(t, lead, "")
+	if len(mail.Messages) != 1 || mail.Messages[0].Text != question {
+		t.Fatalf("lead got %d messages, expected only the question", len(mail.Messages))
+	}
+	ok(t, lead, "send", map[string]any{"text": "Run the tests.", "to": []string{"worker"}})
+	next, _ := readHeld(t, w, p.Seen)
+	if next.Confirmed != 1 || len(next.Messages) != 1 || next.Messages[0].Text != "Run the tests." || next.Seen == "" {
+		t.Fatal("worker did not confirm the cut page and receive the clarification")
+	}
+	if done, _ := readHeld(t, w, next.Seen); done.Confirmed != 1 || len(done.Messages) != 0 {
+		t.Fatal("clarification repeated or unconfirmed")
 	}
 }

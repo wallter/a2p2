@@ -1534,6 +1534,7 @@ containers through kills, pauses and network splits (see
 |---|---|---|
 | A worker passes a file, a room, another agent or another tool to its server | Nothing is taken; the lead gets nothing of it | `TestAWorkerReachesOnlyItsLead` |
 | A worker starts with a full or partial readiness reply | Reuse both IDs together. Fetch brief status if either ID is missing. Refuse a lead on another machine before registration. | `TestWorkerReusesOnlyCompleteReadinessIDs` |
+| A worker receives a message larger than its maximum page | Keep the omitted byte count. Suggest asking the lead via `send`. A different original sender gets no copy of the question. The next read confirms the cut page and delivers the lead’s clarification. | `TestWorkerCanAskItsLeadAboutCutMail` |
 | A worker receives a message that expands beyond the default page size (D149) | Accept a larger `max_bytes` on retry. Deliver the full message, then the next page. Confirm both pages. Omit history hints and reject invalid budgets before setting the level. | `TestWorkerCanRetryOversizedMailAndReachTheNextPage`, `TestWorkerRegistersOnceBeforeReading`, `TestAWorkersToolsAreSmall` |
 | A worker asks while others talk in the room | Register once. Deliver the lead’s reply and an addressed peer note with their authors. Skip unrelated talk. Confirm both messages on the last page. | `TestWorkerRegistersOnceBeforeReading`, `TestAWorkerAndItsLeadTalk` |
 | The lead is the person, or on another machine | Refused before anything is served | `TestTheLeadIsAnAgentOnThisMachine` |

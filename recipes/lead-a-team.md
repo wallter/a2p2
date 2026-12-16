@@ -40,16 +40,14 @@ addressees (up to 32 in `to`) only when every worker gets identical text.
 
 ## Keeping turns and context cheap
 
-- For local models, consider a [two-tool worker](../docs/HARNESSES.md#local-workers-with-two-tools).
-- Workers send one complete reply per brief: status line first, evidence
-  (exact command and exit status, or `file:line`), unverified gaps, next
-  step. Cap review rounds up front (default 3); escalate unresolved items as
-  `NEEDS-HUMAN:`.
-- End broadcasts with "No reply needed." Use `ack` to report handled with no
-  text. Keep workers on `inbox {"room":"team-auth","level":"addressed"}` so
-  each sees direct requests and room-wide `@everyone` posts.
-- Triage with `inbox {"room":"team-auth","peek":true}`, then bound reads
-  with `limit` and `max_bytes`, confirming each page via `seen`.
+- [Two-tool workers](../docs/HARNESSES.md#local-workers-with-two-tools) use `local` at level `addressed`.
+  If `text_cut` appears, use `send` to ask the lead for missing context.
+- With the full tool set, use `inbox {"room":"team-auth","level":"addressed"}`
+  for direct requests and `@everyone` posts. Use `ack` for work completed without a reply.
+  Triage with `inbox {"room":"team-auth","peek":true}` and bound reads with `limit` and `max_bytes`.
+- Confirm each reviewed page with `seen`. Send one handoff per brief with
+  status, evidence (command and exit code or `file:line`), gaps and next step.
+  Set a review limit up front (default 3 rounds). Escalate as `NEEDS-HUMAN:` if unresolved.
 
 ## Do not
 

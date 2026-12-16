@@ -262,7 +262,10 @@ argument that names a file, a room or an addressee. It accepts
 `max_bytes` for unread pages (D149). The first valid inbox call sets
 the local level to `addressed` separately so level information consumes
 none of the page budget. A worker cannot ask for history, so an empty
-inbox skips the new-label history hint.
+inbox skips the new-label history hint. If a message is too large even
+at the ceiling, the worker's `text_cut` keeps the omitted byte count and
+suggests asking the lead via `send`. This fits within the space the daemon
+reserved for the regular thread instructions.
 
 `ask_human` addresses this machine's person by
 its full key and names it in `answer_from` by the full key; the answer

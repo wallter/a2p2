@@ -524,6 +524,11 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 		note = levelsNotNote
 	}
 	out := sh.renderPage(ctx, res.Entries, levels, len(res.Waiting), res.More)
+	// A cut entry comes alone. Workers cannot open threads. Keep their
+	// recovery hint shorter than the one the daemon budgeted for.
+	if in.worker != nil && len(res.Entries) == 1 && len(out.Messages) == 1 && res.Entries[0].TextCut > 0 {
+		out.Messages[0].TextCut = fmt.Sprintf("%d rendered bytes omitted. Use send to ask your lead for missing context.", res.Entries[0].TextCut)
+	}
 	out.Waited = in.WaitSeconds > 0 && len(res.Entries) == 0
 	out.Confirmed = receipt.Confirmed
 	var page []localapi.SeenEntry

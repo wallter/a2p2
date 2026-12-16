@@ -15,6 +15,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/mcpshim"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/store"
 )
 
 type tool struct {
@@ -93,7 +94,7 @@ type guide struct {
 	commands map[string][]string
 }
 
-const allowed = "local everyone human id parent from created kind local_agents more agents_seen_writing claude codex agy opencode hermes pi yes ok recent answer_from from_this_machine person handled_report daemon_features listening files_pending path state"
+const allowed = "local everyone human id parent from created kind local_agents more agents_seen_writing claude codex agy opencode hermes pi yes ok recent answer_from from_this_machine person handled_report daemon_features listening files_pending path state text_cut"
 
 func command(fields []string) string {
 	if len(fields) > 1 && (fields[0] == "net" || fields[0] == "room") {
@@ -200,7 +201,7 @@ func (g guide) check(code string) error {
 		}
 		return nil
 	}
-	if bare.MatchString(code) && !g.words[code] {
+	if bare.MatchString(code) && !g.words[code] && !store.ValidLevel(code) {
 		return fmt.Errorf("unknown word %q", code)
 	}
 	// CLI examples use simple commands. Do not interpret quoted message
