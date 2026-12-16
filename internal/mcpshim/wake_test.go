@@ -63,6 +63,7 @@ func TestWhoamiSaysHowToWaitForMailPerHarness(t *testing.T) {
 // presence says nothing about another label, or the adapter's reach.
 func TestWhoamiReflectsOnlyThisAgentsOpenWait(t *testing.T) {
 	c := startDaemon(t)
+	createRoom(t, c, "team")
 	a := connectAs(t, c, "codex", "reader")
 	b := connectAs(t, c, "claude", "other")
 	id := agentID(t, a)
@@ -95,8 +96,12 @@ func TestWhoamiReflectsOnlyThisAgentsOpenWait(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if !strings.Contains(who.Wake, "filtered") || !strings.Contains(who.Wake, "--from") || !strings.Contains(who.Note, "Call MCP inbox now") || strings.Contains(who.Wake, "a2p2 wait") || len(who.Rooms) != 1 || who.Rooms[0].Unread != 1 || who.Rooms[0].Wait != "filtered" {
+	if !strings.Contains(who.Wake, "filtered") || !strings.Contains(who.Wake, "--from") || !strings.Contains(who.Note, "Call MCP inbox now") || strings.Contains(who.Wake, "a2p2 wait") || strings.Contains(who.Wake, "--room") || len(who.Rooms) != 2 || who.Rooms[0].Unread != 1 || who.Rooms[0].Wait != "filtered" {
 		t.Fatalf("during wait: %+v", who)
+	}
+	ok(t, b, "send", map[string]any{"room": "team", "text": "private team mail", "to": []string{id}})
+	if mixed := ok(t, a, "whoami", nil); !strings.Contains(mixed, "--room") || !strings.Contains(mixed, "--first") || strings.Contains(mixed, "private team mail") {
+		t.Fatalf("mixed scopes: %s", mixed)
 	}
 	if other := ok(t, b, "whoami", nil); strings.Contains(other, `"wait":`) || strings.Contains(other, "\"listening\"") || !strings.Contains(other, "a2p2 wait --as other") {
 		t.Fatalf("other agent: %s", other)
@@ -179,4 +184,31 @@ func TestWhoamiPromptsForPreviouslyReportedUnreadMail(t *testing.T) {
 		t.Fatal(raw)
 	}
 	check(false)
+}
+
+func TestWakeHintChecksRoomOnlyWithEvidenceOfAnotherWait(t *testing.T) {
+	quiet := node.IdentityRoom{Wait: "unfiltered"}
+	pending := node.IdentityRoom{Unread: 1}
+	filtered := node.IdentityRoom{Unread: 1, Wait: "filtered"}
+	for _, tc := range []struct {
+		name          string
+		rooms         []node.IdentityRoom
+		room, filters bool
+	}{
+		{"plain wait or older daemon", []node.IdentityRoom{pending}, false, false},
+		{"other room", []node.IdentityRoom{pending, quiet}, true, false},
+		{"quiet elsewhere", []node.IdentityRoom{quiet, {}}, false, false},
+		{"both", []node.IdentityRoom{filtered, pending}, true, true},
+		{"both reversed", []node.IdentityRoom{pending, filtered}, true, true},
+		{"covered", []node.IdentityRoom{{Wait: "unfiltered", Unread: 1}}, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, h := range []string{"codex", "claude", "agy"} {
+				hint := wakeHint(h, "reader@12345678", node.AgentIdentity{Listening: true, Rooms: tc.rooms})
+				if strings.Contains(hint, "--room") != tc.room || strings.Contains(hint, "--from") != tc.filters || strings.Contains(hint, "--first") != tc.filters || !strings.Contains(hint, "Avoid duplicate waits") || len(hint) > 120 {
+					t.Errorf("%s: %q", h, hint)
+				}
+			}
+		})
+	}
 }

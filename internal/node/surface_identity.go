@@ -29,6 +29,17 @@ type IdentityRoom struct {
 	Wait   string `json:"wait,omitempty"`
 }
 
+// HasMarkedWait distinguishes room-specific evidence from listening alone.
+// Ordinary inbox waits and older daemons can omit all room scopes.
+func (a AgentIdentity) HasMarkedWait() bool {
+	for _, r := range a.Rooms {
+		if r.Wait == waitFiltered || r.Wait == waitUnfiltered {
+			return true
+		}
+	}
+	return false
+}
+
 // UnreadWithFilteredWait flags a possible mismatch, without inferring
 // which messages matched or whether an adapter delivered a prompt.
 func (r IdentityRoom) UnreadWithFilteredWait() bool {

@@ -41,6 +41,13 @@ func TestStatusAgentShowsWaitAndUnreadWithoutActingAsTheAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.mailBob(t, "alice", "private message")
+	sender, err := d.s.Register(t.Context(), "test", "carol", "/w/carol")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.s.Send(t.Context(), node.SendInput{Agent: sender.ID, Room: "team", Text: "private message", To: []string{a.ID}}); err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	done := make(chan struct{})
@@ -50,14 +57,16 @@ func TestStatusAgentShowsWaitAndUnreadWithoutActingAsTheAgent(t *testing.T) {
 	}()
 	d.untilListening(t, "bob")
 	out, _, err := d.run(t, false, "", "status", "--agent", "bob")
-	if err != nil || !strings.Contains(out, a.ID) || !strings.Contains(out, "local") || !strings.Contains(out, "1 unread") || !strings.Contains(out, "filtered (check --from and --first)") || !strings.Contains(out, "team") || strings.Contains(out, "private message") || strings.Contains(out, "important") {
+	if err != nil || !strings.Contains(out, a.ID) || !strings.Contains(out, "local") || !strings.Contains(out, "1 unread") || !strings.Contains(out, "filtered (check --from and --first)") ||
+		!strings.Contains(out, "team") || !strings.Contains(out, "1 unread  no open a2p2 wait (check --room)") || strings.Contains(out, "private message") || strings.Contains(out, "important") {
 		t.Fatalf("status: %q, %v", out, err)
 	}
 	active, _, err := d.run(t, false, "", "status", "--json", "--agent=bob")
 	var open node.AgentIdentity
 	if err != nil || json.Unmarshal([]byte(active), &open) != nil || !open.Listening ||
 		len(open.Rooms) != 2 || open.Rooms[0].Wait != "filtered" || open.Rooms[0].Unread != 1 ||
-		strings.Contains(active, "--first") || strings.Contains(active, "important") || strings.Contains(active, "private message") {
+		open.Rooms[1].Unread != 1 || open.Rooms[1].Wait != "" ||
+		strings.Contains(active, "--room") || strings.Contains(active, "--first") || strings.Contains(active, "important") || strings.Contains(active, "private message") {
 		t.Fatalf("active json: %q, %v", active, err)
 	}
 	cancel()
@@ -85,6 +94,27 @@ func TestStatusAgentShowsWaitAndUnreadWithoutActingAsTheAgent(t *testing.T) {
 		if agent.Label == "missing" {
 			t.Fatal("lookup created an agent")
 		}
+	}
+}
+
+func TestStatusAgentDoesNotInferRoomFromPlainInboxWait(t *testing.T) {
+	d := newDaemonForCLI(t)
+	a, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.mailBob(t, "alice", "local mail")
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = d.s.Inbox(ctx, a.ID, "team", node.InboxOpts{Wait: time.Minute})
+	}()
+	defer func() { cancel(); <-done }()
+	d.untilListening(t, "bob")
+	out, _, err := d.run(t, false, "", "status", "--agent", "bob")
+	if err != nil || !strings.Contains(out, "1 unread") || !strings.Contains(out, "An inbox wait is open") || strings.Contains(out, "--room") {
+		t.Fatalf("plain wait: %q, %v", out, err)
 	}
 }
 

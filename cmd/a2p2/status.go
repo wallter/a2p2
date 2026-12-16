@@ -143,6 +143,7 @@ func agentStatus(c *cmd, label string, out io.Writer) error {
 	}
 	w := bufio.NewWriter(out)
 	fmt.Fprintf(w, "agent    %s\n", node.EscapeDisplay(view.Agent))
+	scoped := view.HasMarkedWait()
 	for _, r := range view.Rooms {
 		wait := "no open a2p2 wait"
 		if r.Wait != "" {
@@ -150,6 +151,8 @@ func agentStatus(c *cmd, label string, out io.Writer) error {
 		}
 		if r.UnreadWithFilteredWait() {
 			wait += " (check --from and --first)"
+		} else if scoped && r.Unread > 0 && r.Wait == "" {
+			wait += " (check --room)"
 		}
 		fmt.Fprintf(w, "  %-20s level %-9s %d unread  %s\n", node.EscapeDisplay(r.Label), r.Level, r.Unread, wait)
 	}

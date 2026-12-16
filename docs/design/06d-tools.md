@@ -154,7 +154,10 @@ the inbox now and confirm after review. A previous wait may already
 have reported that mail. When the same room has unread mail and only
 filtered marked waits, both `status --agent` text and the `whoami` wake
 hint for Claude Code, Codex and Antigravity suggest checking `--from`
-and `--first`. Neither can tell whether a message reached a session.
+and `--first`. They suggest checking `--room` when a room with unread
+mail has no marked wait and another room has one. The listening flag
+alone cannot establish room coverage. Both hints can apply at once.
+Neither can tell whether a message reached a session.
 
 **Earlier messages (D109).** A new label starts with room history already
 behind its cursor. When its inbox is empty, the daemon checks the original

@@ -21,12 +21,21 @@ func wakeHint(harness, id string, st node.AgentIdentity) string {
 	// A wait can belong to a different session with the same mailbox.
 	// Even an unfiltered wait may not wake this session.
 	if st.Listening && (harness == "claude" || harness == "agy" || harness == "codex") {
-		for _, room := range st.Rooms {
-			if room.UnreadWithFilteredWait() {
-				return "A filtered wait may miss unread mail. Check --from and --first. Avoid duplicate waits across sessions."
-			}
+		var outside, filtered bool
+		for _, r := range st.Rooms {
+			outside = outside || r.Unread > 0 && r.Wait == ""
+			filtered = filtered || r.UnreadWithFilteredWait()
 		}
-		return "An open wait may be filtered or belong to another session. Avoid duplicate waits. Check inbox between steps."
+		if outside && st.HasMarkedWait() {
+			if filtered {
+				return "Unread mail spans unwatched and filtered rooms. Check --room, --from and --first. Avoid duplicate waits."
+			}
+			return "No open wait shown for a room with unread mail. Check --room. Avoid duplicate waits."
+		}
+		if filtered {
+			return "A filtered wait may miss unread mail. Check --from and --first. Avoid duplicate waits across sessions."
+		}
+		return "The wait may be filtered or belong to another session. Avoid duplicate waits. Check inbox between steps."
 	}
 	label, _, _ := strings.Cut(id, "@")
 	cmd := "a2p2 wait --as " + label
