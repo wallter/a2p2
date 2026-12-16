@@ -67,7 +67,9 @@ func (g *graph) resolve(in bitset, top bool) (*pstate, *State) {
 			delete(forks, ek)
 		}
 	}
+	savedForks := g.forks
 	g.forks = forks
+	defer func() { g.forks = savedForks }()
 
 	// Step 2. Removals. A removal counts if its author was an admin in what
 	// it had seen; removals are never cancelled by later knowledge. Removing
@@ -100,9 +102,22 @@ func (g *graph) resolve(in bitset, top bool) (*pstate, *State) {
 	// that key, unless some such vote had seen it take effect: the fork and
 	// that vote remove the key (rule 12), and, as in rule 9, what no
 	// remover had seen take effect does not stand.
+	//
+	// A removal of a forked key whose author's own admin role rests on
+	// admin grants that key signed alone from the fork on (restsOnFork)
+	// counts only within its branch: it is not a vote with the fork
+	// evidence, nor with votes resting on another branch, so it has no
+	// effect here. The branches cannot be told apart from the set, and the
+	// key that signed both could make admins alone on either.
+	branchBound := map[int]bool{}
 	againstForker := map[string][]int{}
 	for _, i := range removes {
-		if forkQ[g.tek[i]] > 0 {
+		if q := forkQ[g.tek[i]]; q > 0 {
+			if g.restsOnFork(i, q) {
+				branchBound[i] = true
+				why[i] = ReasonForkBranch
+				continue
+			}
 			againstForker[g.tek[i]] = append(againstForker[g.tek[i]], i)
 		}
 	}
@@ -121,6 +136,9 @@ func (g *graph) resolve(in bitset, top bool) (*pstate, *State) {
 	groups := map[string][]int{}
 	var groupOrder []string
 	for _, i := range removes {
+		if branchBound[i] {
+			continue
+		}
 		if forkedOut(i) {
 			why[i] = ReasonFork
 			continue

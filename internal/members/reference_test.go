@@ -273,11 +273,22 @@ func (rs *refResolver) resolve(ids []string) *State {
 	// that key, unless some such vote had seen it take effect: the fork and
 	// that vote remove the key (rule 12), and, as in rule 9, what no
 	// remover had seen take effect does not stand.
+	//
+	// A removal of a forked key by an author whose admin role, in what it
+	// had seen, rests on admin grants that key signed alone from the fork
+	// on (without them and everything that had seen them it is not an
+	// admin) has no effect.
+	branchBound := map[string]bool{}
 	againstForker := map[string][]string{}
 	for _, id := range order[1:] {
 		if e := rs.e[id]; authed[id] && e.Kind == kRemove {
 			ek := e.Target + "\x00" + prefix[id].removedBy[e.Target]
-			if forkFrom(ek) > 0 {
+			if q := forkFrom(ek); q > 0 {
+				if rs.restsOnFork(id, ek, q, thr, authed) {
+					branchBound[id] = true
+					st.Effects[id] = Effect{Reason: ReasonForkBranch}
+					continue
+				}
 				againstForker[ek] = append(againstForker[ek], id)
 			}
 		}
@@ -299,7 +310,7 @@ func (rs *refResolver) resolve(ids []string) *State {
 	var groupOrder []string
 	for _, id := range order[1:] {
 		e := rs.e[id]
-		if !authed[id] || e.Kind != kRemove {
+		if !authed[id] || e.Kind != kRemove || branchBound[id] {
 			continue
 		}
 		if forkedOut(id) {
@@ -519,6 +530,29 @@ func (rs *refResolver) resolve(ids []string) *State {
 
 // seesEvent reports whether entry id had seen enough of a removal's votes
 // to complete it.
+// restsOnFork reports whether the author of removal id is an admin in
+// what it had seen only through admin grants its target signed alone at or
+// after position q in period ek, and everything that had seen them.
+func (rs *refResolver) restsOnFork(id, ek string, q int64, thr map[string]int, authed map[string]bool) bool {
+	e := rs.e[id]
+	dropped := func(x string) bool {
+		y := rs.e[x]
+		return y.Author == e.Target && y.Seq >= q && y.Kind == kAdmin && authed[x] && thr[x] == 1 && y.Author+"\x00"+rs.resolve(sortedKeys(rs.anc[x])).removedBy[y.Author] == ek
+	}
+	var keep []string
+	for x := range rs.anc[id] {
+		out := dropped(x)
+		for a := range rs.anc[x] {
+			out = out || dropped(a)
+		}
+		if !out {
+			keep = append(keep, x)
+		}
+	}
+	sort.Strings(keep)
+	return !rs.resolve(keep).admins[e.Author]
+}
+
 func (rs *refResolver) seesEvent(id string, ev *refRemovalEvent, thr map[string]int) bool {
 	var seen []string
 	for _, v := range ev.votes {

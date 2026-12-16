@@ -65,6 +65,7 @@ type graph struct {
 	adds, promos [][]int // authed entries
 	removes      []int   // authed removals
 	forks        map[string]map[int64][]forkEntry
+	bound        map[[2]int64]bool // restsOnFork, by removal and fork position
 }
 
 // forkEntry is one entry at a position where its author signed more than
@@ -91,7 +92,7 @@ type removalEvent struct {
 }
 
 func newGraph(r ruleSet, valid map[string]entry) *graph {
-	g := &graph{rules: r, valid: valid}
+	g := &graph{rules: r, valid: valid, bound: map[[2]int64]bool{}}
 	ids := sortedKeys(valid)
 	n := len(ids)
 	// A first numbering in any causal order, to count ancestors.
@@ -312,4 +313,38 @@ func (g *graph) forkSeen(ek string, pick func(int) bool) bool {
 		}
 	}
 	return false
+}
+
+// restsOnFork reports whether the author of removal i was an admin in
+// its past only through admin grants its target signed alone (as the only
+// admin) at or after position q, in the period the removal ends: without
+// those grants and everything that had seen them, the author would not be
+// an admin there. Only such a grant lets one key make admins on a branch
+// of its own; a role that also needed another admin's grant is not bound.
+func (g *graph) restsOnFork(i int, q int64) bool {
+	key := [2]int64{int64(i), q}
+	if b, ok := g.bound[key]; ok {
+		return b
+	}
+	t, k := g.target[i], g.tek[i]
+	drop := newBitset(len(g.e))
+	rest := newBitset(len(g.e))
+	for y := range i {
+		if !g.anc[i].has(y) {
+			continue
+		}
+		out := g.author[y] == t && g.aek[y] == k && g.e[y].Seq >= q && g.e[y].Kind == kAdmin && g.authed[y] && g.thr[y] == 1
+		for w := 0; !out && w < len(drop); w++ {
+			out = g.anc[y][w]&drop[w] != 0
+		}
+		if out {
+			drop.set(y)
+		} else {
+			rest.set(y)
+		}
+	}
+	p, _ := g.resolve(rest, false)
+	b := !p.admins.has(g.author[i])
+	g.bound[key] = b
+	return b
 }

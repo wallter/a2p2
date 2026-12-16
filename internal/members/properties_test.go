@@ -558,6 +558,38 @@ func forkNext(h history, k string) []entry {
 // withForks is attackNext plus forkNext.
 func withForks(h history, k string) []entry { return append(attackNext(h, k), forkNext(h, k)...) }
 
+// signingKeys returns k and every key the searched entries of cur (those
+// after the room h) made an admin with a grant signed by one of these
+// keys, other than the room's own machines: a key that signs a grant of
+// admin to a fresh key holds that key too.
+func signingKeys(h, cur history, k string) []string {
+	own := map[string]bool{}
+	for _, x := range machinesOf(h) {
+		own[x] = true
+	}
+	keys := map[string]bool{k: true}
+	for changed := true; changed; {
+		changed = false
+		for _, e := range cur.es[len(h.es):] {
+			if e.Kind == kAdmin && keys[e.Author] && !own[e.Target] && !keys[e.Target] {
+				keys[e.Target] = true
+				changed = true
+			}
+		}
+	}
+	return sortedKeys(keys)
+}
+
+// withMinted is withForks for k and for every key k's entries made an
+// admin (signingKeys).
+func withMinted(h, cur history, k string) []entry {
+	var out []entry
+	for _, x := range signingKeys(h, cur, k) {
+		out = append(out, withForks(cur, x)...)
+	}
+	return out
+}
+
 // p3Violation reports how extra entries by key k changed the admin set.
 func p3Violation(s0, s1 State, k string) string {
 	for _, y := range s0.Admins {
@@ -924,7 +956,7 @@ func searchForks(levels [][]history, depth, minAdmins int, rng *rand.Rand) p3Res
 				for d := 0; d < depth; d++ {
 					var next []history
 					for _, cur := range frontier {
-						for _, e := range withForks(cur, k) {
+						for _, e := range withMinted(h, cur, k) {
 							nh := cur.with(e)
 							res.checked++
 							s1 := c.resolve(final, nh.es)
@@ -962,13 +994,21 @@ func searchForks(levels [][]history, depth, minAdmins int, rng *rand.Rand) p3Res
 									}
 									rm := settleBy(m1, nh, y, k)
 									s2 := final.resolveRoom(rootOf(nh.es), append(append([]entry(nil), nh.es...), rm))
+									// k is still an admin in the whole set when the votes to
+									// remove it rest on its forked grants (rule 12): the fork
+									// stays open, the whole set is no machine's state, and
+									// the machines below are checked instead.
+									unsettled := s2.admins[k]
 									for _, z := range s0.Admins {
+										if unsettled {
+											break
+										}
 										if z != k && !s2.admins[z] {
 											return fail("key "+k+": settled by "+y+", removed admin "+z, append(nh.es, rm))
 										}
 									}
 									for _, z := range s2.Admins {
-										if !s0.admins[z] {
+										if !unsettled && !s0.admins[z] {
 											return fail("key "+k+": settled by "+y+", new admin "+z, append(nh.es, rm))
 										}
 									}
@@ -983,6 +1023,9 @@ func searchForks(levels [][]history, depth, minAdmins int, rng *rand.Rand) p3Res
 									b.receive(a.offer()...)
 									if !sameState(a.State(), b.State()) {
 										return fail("key "+k+": settled by "+y+", machines disagree", append(nh.es, rm))
+									}
+									if v := p3Violation(s0, a.State(), k); v != "" {
+										return fail("key "+k+": settled by "+y+" (machine): "+v, append(nh.es, rm))
 									}
 								}
 							}
@@ -1040,6 +1083,18 @@ func TestOneKeyCannotChangeAdminSetByForkingItsOwnChain(t *testing.T) {
 		}
 	}
 	t.Logf("forks (two and three admins): %d attack sets, %d with a fork", res.checked, res.forks)
+	if res.example != "" {
+		t.Fatalf("violated:\n%s", res.example)
+	}
+	// Two entries deep from the room of two admins (and, in the deep run,
+	// the room of threeAdmins), so the searched key also signs with a key its
+	// fork made an admin (withMinted).
+	minted := [][]history{levels[1]}
+	if deep() {
+		minted = append(minted, []history{seeds(t)["three admins"]})
+	}
+	res = searchForks(minted, 2, 2, rng)
+	t.Logf("forks two deep, with keys the fork made admins: %d attack sets, %d with a fork", res.checked, res.forks)
 	if res.example != "" {
 		t.Fatalf("violated:\n%s", res.example)
 	}

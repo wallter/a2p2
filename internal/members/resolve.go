@@ -39,6 +39,7 @@ const (
 	ReasonNeedsSecond     = "changing the admin set needs a matching entry from another admin"
 	ReasonAfterCut        = "its author was removed as an admin, and no remover had seen this grant"
 	ReasonFork            = "its author signed two different entries at one position, and no removal has settled which one stands"
+	ReasonForkBranch      = "its author's admin role rests on entries its target signed at or after a position where the target signed two different entries"
 	ReasonAuthorVoid      = "its author's own admin role had no effect"
 	ReasonRemovalWins     = "a removal of the same machine that it had not seen takes precedence"
 	ReasonSelfVote        = "a machine's vote on its own removal does not count"

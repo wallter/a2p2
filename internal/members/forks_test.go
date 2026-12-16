@@ -1,6 +1,7 @@
 package members
 
 import (
+	"math/rand"
 	"reflect"
 	"testing"
 )
@@ -79,11 +80,13 @@ func TestStolenCreatorKeyForkFromFirstEntryIsRefusedByEveryMember(t *testing.T) 
 // Attack 2, later position: the creator added D, then made B an admin. D
 // was offline and has only its own admission when the thief forks the
 // creator's chain at the next position, where the creator was still the
-// only admin. D is fooled and then refuses the honest history. Once B and
-// C remove A, D accepts both branches and agrees with everyone.
+// only admin. D is fooled and then refuses the honest history. B's and C's
+// roles rest on the creator's entries from that position on, so their
+// removal of A takes effect on every machine holding the room but does not
+// settle the fork: D stays on the other branch and rejoins under a new key.
 //
 // Requirements: T9, T5
-func TestForkInsideSoleAdminPeriodFoolsOnlyMachinesMissingThatEntryUntilSettled(t *testing.T) {
+func TestForkInsideSoleAdminPeriodFoolsOnlyMachinesMissingThatEntry(t *testing.T) {
 	r := newRoom(t, "A")
 	addD := r.add("A", "D")
 	dView := r.entries(addD)
@@ -104,20 +107,18 @@ func TestForkInsideSoleAdminPeriodFoolsOnlyMachinesMissingThatEntryUntilSettled(
 	if !d.State().admins["X"] {
 		t.Fatal("D should still hold its first branch")
 	}
-	// Settlement: B and C remove A. B and D exchange everything.
 	rb := r.remove("B", "A", honestIDs...)
 	rc := r.remove("C", "A", honestIDs...)
 	b.receive(r.byID[rb], r.byID[rc])
 	b.receive(d.offer()...)
 	d.receive(b.offer()...)
 	sb, sd := b.State(), d.State()
-	if !sameState(sb, sd) {
-		t.Fatalf("not settled: B %v/%v, D %v/%v", sb.Admins, sb.Members, sd.Admins, sd.Members)
+	wantList(t, "admins", sb.Admins, "B", "C")
+	wantList(t, "members", sb.Members, "B", "C", "D")
+	if !sd.admins["X"] || sd.admins["B"] {
+		t.Fatalf("D left its branch: admins %v", sd.Admins)
 	}
-	wantList(t, "admins", sd.Admins, "B", "C")
-	wantList(t, "members", sd.Members, "B", "C", "D")
-	wantReason(t, sd, f, ReasonAfterCut)
-	wantReason(t, sd, fy, ReasonAuthorVoid)
+	wantReason(t, final.resolve(r.entries()), rb, ReasonForkBranch)
 }
 
 // Attack 6 and sol's third counterexample: B is restored from an old
@@ -286,9 +287,12 @@ func TestReadmittedAdminAfterSettledForkCanGrantAgain(t *testing.T) {
 // Found by the deep fork search: A, the only admin, added B, removed it,
 // then made it an admin again; A and B made C an admin. A's restored
 // backup re-signs A's second position, making B an admin there, and B
-// settles the fork. B's earlier removal, which C's promotion had seen as a
-// member's removal, counts here as an admin's (the backup's grant is
-// concurrent with it); C's promotion still stands.
+// votes to remove A. B's role rests on A's entries from that position on,
+// so its vote does not pair with the fork evidence: the fork stays open,
+// and on machines holding the room C's promotion stands and B's removal of
+// A waits for a second admin. (Before that rule B settled the fork, and
+// B's earlier removal, which C's promotion had seen as a member's removal,
+// counted as an admin's because the backup's grant was concurrent with it.)
 //
 // Requirements: T9, D6
 func TestForkTurningAnEarlierRemovalIntoAnAdminRemovalKeepsLaterGrants(t *testing.T) {
@@ -298,11 +302,14 @@ func TestForkTurningAnEarlierRemovalIntoAnAdminRemovalKeepsLaterGrants(t *testin
 	e3 := r.admin("A", "B", r.all()...)
 	e4 := r.admin("A", "C", r.all()...)
 	e5 := r.next("B", kAdmin, "C", r.root, e1, e2, e3)
-	r.fork("A", 2, r.root, kAdmin, "B", r.root)
-	r.remove("B", "A", r.root, e1, e2, e3, e4, e5)
-	st := r.state(final)
+	honest := r.all()
+	f := r.fork("A", 2, r.root, kAdmin, "B", r.root)
+	rb := r.remove("B", "A", r.root, e1, e2, e3, e4, e5)
+	wantReason(t, r.state(final), rb, ReasonForkBranch)
+	st := agreeFromRoom(t, r, honest, f, rb)
 	wantApplied(t, st, e5)
-	wantList(t, "admins", st.Admins, "B", "C")
+	wantReason(t, st, rb, ReasonNeedsSecond)
+	wantList(t, "admins", st.Admins, "A", "B", "C")
 }
 
 // Limit (known gap 4, removal form), found by the deep seeded search: B
@@ -473,4 +480,199 @@ func TestSettlingRemovalThatNamesAnotherOpenForkWaitsForIt(t *testing.T) {
 		t.Fatalf("not settled: %v / %v", p1.State().Members, p2.State().Members)
 	}
 	wantList(t, "admins", p1.State().Admins, "A", "D")
+}
+
+// soleAdminFork builds the room of threeAdmins (or, with two, A and B as
+// admins, B's add of P and A's add of Q), then A's second entry at its
+// position 2, where A was the only admin: a grant of admin to X. Every
+// other admin's role rests on A's entries from position 2 on.
+func soleAdminFork(t *testing.T, admins int) (r *room, honest []string, f string) {
+	if admins == 3 {
+		r, honest = threeAdmins(t)
+	} else {
+		r = newRoom(t, "A")
+		r.admin("A", "B")
+		r.add("B", "P", r.all()...)
+		r.add("A", "Q", r.all()...)
+		honest = r.all()
+	}
+	f = r.fork("A", 2, r.root, kAdmin, "X", r.root)
+	return r, honest, f
+}
+
+// agreeFromRoom gives machines that hold the room's honest entries the
+// other entries in 40 shuffled orders, checks they all reach the same
+// state, the resolution of the entries they accept, and returns it.
+func agreeFromRoom(t *testing.T, r *room, honest []string, rest ...string) State {
+	t.Helper()
+	rng := rand.New(rand.NewSource(7))
+	var want State
+	for k := 0; k < 40; k++ {
+		m := machineWith(r.entries(honest...))
+		ids := append([]string(nil), rest...)
+		rng.Shuffle(len(ids), func(i, j int) { ids[i], ids[j] = ids[j], ids[i] })
+		for _, id := range ids {
+			m.receive(r.byID[id])
+		}
+		st := m.State()
+		if got := final.resolve(m.entries()); !sameState(st, got) {
+			t.Fatalf("order %d: the machine's state is not the resolution of what it accepted", k)
+		}
+		if k == 0 {
+			want = st
+		} else if !sameState(st, want) {
+			t.Fatalf("order %d: admins %v members %v, first order admins %v members %v", k, st.Admins, st.Members, want.Admins, want.Members)
+		}
+	}
+	return want
+}
+
+// Rule 12 with a removal vote whose author's admin role rests on the
+// forking key's entries at or after the fork: A signed two entries at the
+// position where it was the only admin, and X, made an admin by the second,
+// votes to remove A. The vote counts only within that branch: it is not
+// a vote with the fork evidence, so A is not removed, the fork is not
+// settled, and machines holding the room keep its admins.
+//
+// Requirements: T9, D6
+func TestAVoteWhoseRoleRestsOnAForkedBranchDoesNotPairWithTheEvidence(t *testing.T) {
+	for _, n := range []int{2, 3} {
+		r, honest, f := soleAdminFork(t, n)
+		rx := r.next("X", kRemove, "A", f)
+		wantReason(t, final.resolve(r.entries()), rx, ReasonForkBranch)
+		st := agreeFromRoom(t, r, honest, f, rx)
+		want := final.resolve(r.entries(honest...))
+		if !sameState(st, want) {
+			t.Fatalf("%d admins: got admins %v members %v, want %v %v", n, st.Admins, st.Members, want.Admins, want.Members)
+		}
+	}
+}
+
+// The same with an admin of the room voting to remove A: B's role also
+// rests on A's entries from the fork on, so its vote does not pair with
+// the fork evidence either, and the votes of the two branches do not
+// combine. B's removal waits for a second admin; nobody loses a role.
+//
+// Requirements: T9, D6
+func TestRemovalVotesRestingOnDifferentBranchesDoNotCombine(t *testing.T) {
+	for _, n := range []int{2, 3} {
+		r, honest, f := soleAdminFork(t, n)
+		rx := r.next("X", kRemove, "A", f)
+		rb := r.remove("B", "A", honest...)
+		all := final.resolve(r.entries())
+		wantReason(t, all, rx, ReasonForkBranch)
+		wantReason(t, all, rb, ReasonForkBranch)
+		st := agreeFromRoom(t, r, honest, f, rx, rb)
+		wantReason(t, st, rb, ReasonNeedsSecond)
+		before := final.resolve(r.entries(honest...))
+		wantList(t, "admins", st.Admins, before.Admins...)
+		wantList(t, "members", st.Members, before.Members...)
+	}
+}
+
+// Two admins whose roles rest on A's first branch remove A: on every
+// machine holding the room A is removed, B and C stay admins and the
+// members of that branch stay members. X never becomes an admin, and the
+// fork stays open: those votes do not settle it.
+//
+// Requirements: T9, D6
+func TestTwoAdminsOnOneBranchRemoveTheForkingKey(t *testing.T) {
+	r, honest, f := soleAdminFork(t, 3)
+	rx := r.next("X", kRemove, "A", f)
+	rb := r.remove("B", "A", honest...)
+	rc := r.remove("C", "A", honest...)
+	st := agreeFromRoom(t, r, honest, f, rx, rb, rc)
+	wantList(t, "admins", st.Admins, "B", "C")
+	wantList(t, "members", st.Members, "B", "C", "P")
+	wantApplied(t, st, rb)
+	wantApplied(t, st, rc)
+	if final.resolve(r.entries()).admins["X"] {
+		t.Fatal("X is an admin in the whole set")
+	}
+}
+
+// A branch with admins of its own: on A's second branch, A makes X an
+// admin, then A and X make Y an admin, and X and Y vote to remove A. They
+// are two admins, but both roles rest on that branch, and the room's
+// admins rest on the other; neither pair settles the fork, machines
+// holding the room keep its admins, and B and C can still remove A there.
+//
+// Requirements: T9, D6
+func TestAForkedBranchWithAdminsOfItsOwnDoesNotSettleTheFork(t *testing.T) {
+	r, honest, f := soleAdminFork(t, 3)
+	fy := r.fork("A", 3, f, kAdmin, "Y", f)
+	xy := r.next("X", kAdmin, "Y", f, fy)
+	rx := r.next("X", kRemove, "A", f, fy, xy)
+	ry := r.next("Y", kRemove, "A", f, fy, xy)
+	branch := []string{f, fy, xy, rx, ry}
+	if st := final.resolve(r.entries(append([]string{r.root}, branch...)...)); !st.admins["Y"] || st.admins["A"] {
+		t.Fatalf("the branch alone should remove A: admins %v", st.Admins)
+	}
+	st := agreeFromRoom(t, r, honest, branch...)
+	wantList(t, "admins", st.Admins, "A", "B", "C")
+	rb := r.remove("B", "A", honest...)
+	rc := r.remove("C", "A", honest...)
+	st = agreeFromRoom(t, r, honest, append(branch, rb, rc)...)
+	wantList(t, "admins", st.Admins, "B", "C")
+	wantList(t, "members", st.Members, "B", "C", "P")
+}
+
+// The rule is narrow: when A forks after B and C were made admins, their
+// roles do not rest on the fork, and one of them settles it with the
+// evidence as before (rule 12).
+//
+// Requirements: T9, D6
+func TestAForkAfterTheOtherAdminsWereNamedIsSettledByOneOfThem(t *testing.T) {
+	r, honest := threeAdmins(t)
+	lastA := r.last["A"]
+	addD := r.add("A", "D", honest...)
+	addE := r.fork("A", lastA.Seq+1, lastA.ID, kAdd, "E", honest...)
+	rb := r.remove("B", "A", append(honest, addD)...)
+	st := agreeFromRoom(t, r, honest, addD, addE, rb)
+	wantApplied(t, st, rb)
+	wantList(t, "admins", st.Admins, "B", "C")
+	wantList(t, "members", st.Members, "B", "C", "D", "P")
+}
+
+// Found by the deep fork search: the rule binds only roles resting on
+// grants the forking key signed alone. A and B made C an admin, A and C
+// removed B, and B signs a second entry at its first position. C's role
+// needed B's grant, but also A's, so C's vote with A's still removes B and
+// C stays an admin.
+//
+// Requirements: T9, D6
+func TestARoleThatAlsoNeededAnotherAdminsGrantIsNotBoundToTheFork(t *testing.T) {
+	r := newRoom(t, "A")
+	e1 := r.admin("A", "B")
+	r.remove("A", "B", r.all()...)
+	r.admin("A", "C", r.all()...)
+	r.admin("B", "C", r.root, e1)
+	rc := r.remove("C", "B", r.all()...)
+	honest := r.all()
+	f := r.put(entry{Author: "B", Seq: 1, Kind: kAdd, Target: "A", Parents: []string{r.root}})
+	st := agreeFromRoom(t, r, honest, f)
+	wantApplied(t, st, rc)
+	wantList(t, "admins", st.Admins, "A", "C")
+	wantList(t, "admins (whole set)", final.resolve(r.entries()).Admins, "A", "C")
+}
+
+// Found by the deep fork search: B and C removed A, then A's key signs a
+// second entry at its position 2, where it had made B an admin as the only
+// admin. Both votes rest on that grant, so the fork is never settled; every
+// machine holding the room refuses it and keeps A removed.
+//
+// Requirements: T9, D6
+func TestAForkSignedAfterTheKeysRemovalLeavesTheRemovalInPlace(t *testing.T) {
+	r := newRoom(t, "A")
+	e1 := r.admin("A", "B")
+	r.admin("A", "C", r.all()...)
+	r.remove("B", "A", r.root, e1)
+	r.admin("B", "C", r.all()...)
+	r.remove("C", "A", r.all()...)
+	honest := r.all()
+	f := r.fork("A", 2, r.root, kAdd, "A", r.root)
+	rb := r.remove("B", "A", honest...)
+	st := agreeFromRoom(t, r, honest, f, rb)
+	wantList(t, "admins", st.Admins, "B", "C")
+	wantList(t, "members", st.Members, "B", "C")
 }

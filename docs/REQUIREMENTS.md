@@ -269,10 +269,13 @@ there is no server.
   key, so one other admin can remove it, and the machine rejoins under a new
   key. Of the changes it made on the two sides of the conflict, those the
   removing admin had seen stand and the others do not. A room whose only
-  admin does this cannot be settled.
+  admin does this cannot be settled, nor can one whose other admins it
+  named alone after the point the backup was taken: two of them still
+  remove it, and with two admins it stays one.
 - **While a room has had only one admin, that key is the room.** A thief
   holding it can show a different history to a machine that never received
-  the real one. Machines that did receive the real one refuse the other.
+  the real one. Machines that did receive the real one refuse the other, for
+  good; a machine that took the other one first rejoins under a new key.
 - **What a removed machine wrote and nobody fetched is lost**, including a
   withdrawal of one of its own messages.
 - **A removed machine's later messages can still appear, marked.** If a

@@ -27,7 +27,17 @@ index allows both branches of a fork.
   own removal; one other admin's vote completes it; evidence alone removes
   nobody (`TestForkInTwoAdminRoomIsSettledByTheOtherAdminAlone`,
   `TestForkSettledByOneRemoverKeepsTheBranchItHadSeen`). A sole admin's
-  fork never settles. A machine settles a fork once a removal of its key
+  fork never settles. A removal vote whose author's admin role rests on
+  admin grants the forking key signed alone at or after the fork counts
+  only within its branch: not with the evidence, not with votes on
+  another branch, and it decides nothing about what stands
+  (`TestAVoteWhoseRoleRestsOnAForkedBranchDoesNotPairWithTheEvidence`,
+  `TestRemovalVotesRestingOnDifferentBranchesDoNotCombine`,
+  `TestAForkedBranchWithAdminsOfItsOwnDoesNotSettleTheFork`). So a fork
+  made where the key was the only admin, before the other admins' roles
+  existed, never settles; machines holding the room keep its branch, and
+  two admins there still remove the key
+  (`TestTwoAdminsOnOneBranchRemoveTheForkingKey`). A machine settles a fork once a removal of its key
   took effect that neither branch had seen complete, by the resolver's own
   quorum (the fork counting as the key's vote): a re-admission and
   re-promotion arriving with the removal do not keep it open, a fork that

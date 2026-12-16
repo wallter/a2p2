@@ -113,6 +113,27 @@ project's working notes, not in this repository).
     Removals the forking key signed from the fork position on, which no
     remover had seen take effect, have no effect. The forking machine
     rejoins under a new key.
+    A removal vote whose author's admin role rests on admin grants the
+    forking key signed alone (as the only admin) at or after the fork
+    position counts only within its branch: without those grants and
+    everything that had seen them, its author would not be an admin in
+    what it had seen. Such a vote does not pair with the evidence, is not
+    counted with other votes, and decides nothing about what stands; it
+    has no effect (`ReasonForkBranch`). The branches of such a fork cannot
+    be told apart from the set, and the key that signed both could make
+    admins alone on either. A role that also needed another admin's grant
+    is not bound (`TestARoleThatAlsoNeededAnotherAdminsGrantIsNotBoundToTheFork`),
+    and a fork after the other admins were named is settled as before
+    (`TestAForkAfterTheOtherAdminsWereNamedIsSettledByOneOfThem`). So a
+    fork at a position where the key was the only admin, made before the
+    other admins' roles existed, never settles: machines holding the room
+    keep its branch, and two admins there still remove the key, since the
+    fork is not in what they accepted
+    (`TestAVoteWhoseRoleRestsOnAForkedBranchDoesNotPairWithTheEvidence`,
+    `TestRemovalVotesRestingOnDifferentBranchesDoNotCombine`,
+    `TestTwoAdminsOnOneBranchRemoveTheForkingKey`,
+    `TestAForkedBranchWithAdminsOfItsOwnDoesNotSettleTheFork`,
+    `TestAForkSignedAfterTheKeysRemovalLeavesTheRemovalInPlace`).
 13. `State.Admitted` lists every machine that has ever had an effective
     admission in the set: the creator and every target of an add or admin
     grant that took effect, even if later undone. Every member is in it.
@@ -168,6 +189,9 @@ iteration; the benchmark now extends one machine, so it is indicative.
 A full resolve is still quadratic in the log (every entry's past is
 resolved); `State()` pays it on each call, and `Receive` pays it only when
 an accepted or refused removal or promotion may settle an open fork.
+A removal vote against a key with fork evidence also resolves its
+author's past once more without that key's grants from the fork on
+(rule 12), cached per vote and fork position.
 
 ## What holds
 
@@ -178,11 +202,14 @@ Deep run (`A2P2_MODEL_DEEP=1`), passed in 33.0 minutes with the reference and re
 | Honest histories, up to 5 entries after create | 109,198 | P1, P2, P4, P5, P6, P7, Admitted |
 | One-key attacks on those, depth 2 | 46,002,156 | P3 |
 | Larger rooms, depth 2 | 36,334 | P3 |
-| One-key attacks with forks: every room 1 deep, rooms up to 2 entries 2 deep | 2,249,595 (1,584,972 with a fork) | P1, P3, settlement |
+| One-key attacks with forks: every room 1 deep, rooms up to 2 entries 2 deep, also signing with keys the searched key made admins | 2,257,350 (1,590,045 with a fork) | P1, P3, settlement |
+| The same from the rooms of two and three admins, 2 deep | 35,789 (33,089 with a fork) | P1, P3, settlement |
 | The same from four seeded rooms of four and five admins, 1 deep | 2,802 (2,190 with a fork) | P1, P3, settlement |
-| Seven seeded rooms (71,461 histories): 1 deep from every continuation, 2 deep from the seed | 12,468,259 attack sets | P1 to P7, Admitted on the histories |
+| Seven seeded rooms (71,461 histories): 1 deep from every continuation, 2 deep from the seed | 12,365,383 attack sets | P1 to P7, Admitted on the histories |
 
-Covered before being stopped, with the same rules: fork attacks two deep
+The fork rows and the seeded row are from the deep run after rule 12's
+branch rule (2026-12-16); the other rows did not change. Covered before
+being stopped, with the rules before that change: fork attacks two deep
 from rooms up to 3 entries after create (3,759,132 sets, 2,980,614 with a
 fork, passed), and seeded attacks two deep from the first continuation step
 in five of the seven seeds (5,557,035 sets, passed). Before rule 12 the
@@ -196,15 +223,23 @@ P1 same set, same state. P2 a removal sticks. P3 one key cannot change the
 admin set once there are three admins. P4 losing one admin of three is
 survivable. P5 nothing is promoted without entries. P6 every entry without
 effect has a reason, and no panic. P7 a fully informed change alters only its
-target. P3 with forks: a key that also re-signs positions it has used cannot
-change the admin set on a machine holding the room, nor after another
-admin settles the fork, and every such set resolves the same in any order.
+target. P3 with forks: a key that also re-signs positions it has used, and
+signs with keys its own grants made admins (`withMinted`), cannot change
+the admin set on a machine holding the room, nor after another admin
+votes to remove it, and every such set resolves the same in any order.
 P3 excludes changes still waiting for a second signature
 (gaps 3 and 4), and an unsettled fork, which counts as the forking key's
 signed vote. The package's ordinary run takes about 19 s under the race
 detector.
 
 ## What the search rejected
+
+- **Counting a removal vote whose author's role rests on one branch of a
+  fork,** with the evidence or with votes on another branch. The branches
+  cannot be told apart from the set, and the key that signed both can make
+  admins alone on either. Counting such votes per branch was rejected too:
+  a branch can hold two such admins. Found once the fork search also
+  signed with keys the forking key had made admins (rule 12).
 
 - **A threshold of one signature while a room has two admins.** Smallest
   case: A makes D an admin; D makes C an admin; A's key, signing as if it had
@@ -237,10 +272,13 @@ detector.
    alone, holding both branches, removes B, and machines that saw different
    branches agree (`TestForkInTwoAdminRoomIsSettledByTheOtherAdminAlone`).
 2. **A fork inside a period when the creator was the only admin fools
-   machines that missed the honest entry at that position**, until another
-   admin removes the forking key (one is enough under rule 12)
-   (`TestForkInsideSoleAdminPeriodFoolsOnlyMachinesMissingThatEntryUntilSettled`).
+   machines that missed the honest entry at that position**
+   (`TestForkInsideSoleAdminPeriodFoolsOnlyMachinesMissingThatEntry`).
    Every machine that already holds the honest entry refuses the fork.
+   Where the other admins' roles rest on the creator's grants from that
+   position on, no removal settles it (rule 12): a fooled machine stays on
+   its branch and rejoins under a new key, and in a room of two admins the
+   second cannot remove the creator's key (as for a lost admin of two).
    Rule 12 does not help a room whose only admin forks: no other admin can
    vote, so the fork never settles. With one admin nobody else can change
    membership anyway.
@@ -277,6 +315,9 @@ detector.
 - A restored admin must catch up before signing. If it signs first, one
   other admin removes it, and it rejoins under a new key. Entries the
   remover had not seen on the restored machine's other branch are lost.
+  If the backup is from before the other admins were named by it alone,
+  their votes do not settle the conflict: two of them still remove it on
+  every machine holding the room, and with two admins it stays an admin.
 
 ## What `docs/REQUIREMENTS.md` should change
 
@@ -301,7 +342,7 @@ has the two-admin weaknesses above.
 
 | Requirement | Tests |
 |---|---|
-| T9 | `TestOneKeyCannotChangeAdminSetOnceThereAreThreeAdmins`, `TestOneKeyCannotChangeAdminSetInLargerRooms`, `TestIdleStolenKeyBackdatingCannotChangeAdminSet`, `TestNoRankAnyTwoAdminsRemoveTheThirdNoneAlone`, `TestCreatorKeyIsRemovableByTwoOtherAdmins`, `TestMutualRemovalWithTwoThreeAndFourAdmins`, `TestOwnVoteOnOwnRemovalDoesNotCount`, `TestSeededRoomsKeepEveryProperty`, `TestOneKeyCannotChangeAdminSetByForkingItsOwnChain`, `TestForkEvidenceNeedsTwoEntriesByOneKeyAtOnePosition`, the fork tests |
+| T9 | `TestOneKeyCannotChangeAdminSetOnceThereAreThreeAdmins`, `TestOneKeyCannotChangeAdminSetInLargerRooms`, `TestIdleStolenKeyBackdatingCannotChangeAdminSet`, `TestNoRankAnyTwoAdminsRemoveTheThirdNoneAlone`, `TestCreatorKeyIsRemovableByTwoOtherAdmins`, `TestMutualRemovalWithTwoThreeAndFourAdmins`, `TestOwnVoteOnOwnRemovalDoesNotCount`, `TestSeededRoomsKeepEveryProperty`, `TestOneKeyCannotChangeAdminSetByForkingItsOwnChain`, `TestForkEvidenceNeedsTwoEntriesByOneKeyAtOnePosition`, `TestAVoteWhoseRoleRestsOnAForkedBranchDoesNotPairWithTheEvidence`, `TestRemovalVotesRestingOnDifferentBranchesDoNotCombine`, `TestTwoAdminsOnOneBranchRemoveTheForkingKey`, `TestAForkedBranchWithAdminsOfItsOwnDoesNotSettleTheFork`, the fork tests |
 | T5 | `TestRemovedAdminsConcurrentRemovalOfCompromisedMachineStands`, `TestConcurrentAddAndRemoveOfSameMachineRemovalWins`, `TestCascadeFromVoidAdminVoidsItsGrantsKeepsItsRemovals`, `TestRemovedAdminKeepsSigningGrantsVoidRemovalsCountOncePerTarget`, `TestLateVoteOnCompletedRemovalDoesNotUndoReadmission` |
 | T10 | `TestAllAdminsLostFreezesMembershipNobodyPromoted`, `TestLossOfAnyOneAdminIsSurvivable`, `TestLostAdminOfThreeIsReplacedByTheOtherTwo`, `TestLostAdminOfTwoLeavesMembersManageableAdminSetFixed` |
 | A4 | `TestResolveGivesEveryEntryAReasonOnArbitraryInput`, `TestDaemonMachineRefusesEntriesWithoutASignedID`, `TestSignedIngressChecksRoomPinAndSignature`, `TestOnlyVerifiedEntriesReachTheMachine`, `TestSequenceNumbersKeepSixtyFourBits`, `TestHeldEntriesAndBranchesAreBounded`, `TestPrevIsCheckedAgainstRefusedEntries` |
