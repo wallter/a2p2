@@ -99,7 +99,9 @@ registration time and the absence of confirmed reads in one query. An
 empty read leaves no record, so the hint remains available for ten minutes
 after registration or until the first confirmation in any room.
 
-The hint counts up to 50 earlier messages per room. The CLI points to
+The hint counts up to 50 earlier messages per room. It uses history's
+visibility and version rules without building previews or recording
+that the agent saw the messages. The CLI points to
 `a2p2 history` and the MCP tool suggests `inbox(recent: 20)`. A read that
 sets a level or has no space for the hint omits it. The local API returns
 the count as `earlier`. For an all-room read, `earlier_rooms` names up to

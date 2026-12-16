@@ -265,3 +265,92 @@ func TestASearchOfEveryRoomMarksShownOnlyWhatItReturns(t *testing.T) {
 		t.Fatalf("shown: newer %v, older %v", shown(local, newer), shown(team.ID, older))
 	}
 }
+
+func TestSearchAndEarlierUseTheSameVisibleHistory(t *testing.T) {
+	e := newSurf(t)
+	now := time.Now().Truncate(time.Millisecond)
+	e.now = func() time.Time { return now }
+	e.restart()
+	ctx := t.Context()
+	alice := e.agent("alice")
+	team, err := e.s.CreateRoom(ctx, "team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, room := range []string{e.s.LocalRoom(), team.ID} {
+		root := e.send(SendInput{Agent: alice, Room: room, Text: "obsolete"})
+		e.send(SendInput{Agent: alice, Room: room, Replaces: root.ID, Text: "current"})
+		gone := e.send(SendInput{Agent: alice, Room: room, Text: "obsolete"})
+		e.send(SendInput{Agent: alice, Room: room, Replaces: gone.ID})
+		for i := range 5 {
+			e.send(SendInput{Agent: alice, Room: room, ReplyTo: root.ID, Text: fmt.Sprintf("current %d", i)})
+		}
+	}
+	now = now.Add(time.Minute)
+	bob := e.agent("bob")
+	for room, want := range map[string]int{"": 12, "team": 6, team.ID: 6, "local": 6} {
+		v, err := e.s.Inbox(ctx, bob, room, InboxOpts{})
+		if err != nil || len(v.Entries) != 0 || v.Earlier != want {
+			t.Fatalf("room %q: %d unread, %d earlier, want %d earlier: %v", room, len(v.Entries), v.Earlier, want, err)
+		}
+	}
+	if old, err := e.s.Search(ctx, "", "", "obsolete", "", 1); err != nil || len(old) != 0 {
+		t.Fatalf("obsolete matches: %v, %v", ids(old), err)
+	}
+	var all []Entry
+	for _, room := range []string{"local", "team"} {
+		es, err := e.s.History(ctx, "", room, "", MaxHistory)
+		if err != nil || len(es) != 6 {
+			t.Fatalf("history of %s: %d, %v", room, len(es), err)
+		}
+		all = append(all, es...)
+	}
+	sortEntries(all)
+	for n := 1; n <= len(all); n++ {
+		got, err := e.s.Search(ctx, "", "", "CURRENT", "", n)
+		want := all[len(all)-n:]
+		if err != nil || !slices.Equal(ids(got), ids(want)) {
+			t.Fatalf("limit %d: %v, want %v, %v", n, ids(got), ids(want), err)
+		}
+		for i, x := range got {
+			if x.RoomLabel != want[i].RoomLabel || x.ParentLine != want[i].ParentLine || x.Version != want[i].Version {
+				t.Fatalf("limit %d: mismatch for %s", n, x.ID)
+			}
+		}
+	}
+}
+
+func BenchmarkHistoryAcrossRooms(b *testing.B) {
+	e := newSurf(b)
+	ctx := b.Context()
+	alice := e.agent("alice")
+	for i := range 16 {
+		r, err := e.s.CreateRoom(ctx, fmt.Sprintf("room%d", i))
+		if err != nil {
+			b.Fatal(err)
+		}
+		for range 8 {
+			e.send(SendInput{Agent: alice, Room: r.ID, Text: "progress report"})
+		}
+	}
+	bob := e.agent("bob")
+	for _, query := range []string{"report", "absent"} {
+		b.Run(query, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				es, err := e.s.Search(ctx, "", "", query, "", 5)
+				if err != nil || query == "report" && len(es) != 5 || query == "absent" && len(es) != 0 {
+					b.Fatalf("search: %d, %v", len(es), err)
+				}
+			}
+		})
+	}
+	b.Run("earlier", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if got, _ := e.s.earlierMessages(ctx, bob, ""); got != 128 {
+				b.Fatalf("earlier: %d", got)
+			}
+		}
+	})
+}

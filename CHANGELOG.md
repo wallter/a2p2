@@ -118,6 +118,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Faster searches across rooms.** Search keeps one page of matches
+  between rooms and formats the final results together. New agents get
+  the count of earlier messages without loading every parent preview.
+
 - **MCP startup.** The server encodes the tool list in one pass and
   sends 138 bytes of instructions instead of 187. The seven tool
   definitions stay the same. Both server modes reuse the startup

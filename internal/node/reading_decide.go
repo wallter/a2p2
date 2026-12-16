@@ -312,18 +312,28 @@ func (v *roomView) voided(g *agentState, visit func(inboxItem) error) error {
 // when there is nothing to show: its text is not here, or (as for Inbox) a
 // newer replacement's text is on its way.
 func (v *roomView) threadEntry(h *rec) (*Entry, error) {
+	item, err := v.threadItem(h)
+	if err != nil || item.h == nil {
+		return nil, err
+	}
+	return v.render(item)
+}
+
+// threadItem chooses the visible version before a history scan decides
+// whether it needs a display entry, including parent and file details.
+func (v *roomView) threadItem(h *rec) (inboxItem, error) {
 	switch h.reason {
 	case store.ReasonExpired:
-		return v.render(inboxItem{h: h, kind: EntryExpired, key: expiredMark + h.id})
+		return inboxItem{h: h, kind: EntryExpired, key: expiredMark + h.id}, nil
 	case store.ReasonLive:
 		text, ver, wait, err := v.currentText(h)
 		if err != nil || wait != nil {
-			return nil, err
+			return inboxItem{}, err
 		}
 		if ver.reason != store.ReasonLive { // its newest text expired
-			return v.render(inboxItem{h: h, kind: EntryExpired, key: expiredMark + h.id})
+			return inboxItem{h: h, kind: EntryExpired, key: expiredMark + h.id}, nil
 		}
-		return v.render(inboxItem{h: h, kind: EntryMessage, key: h.id, text: text, ver: ver})
+		return inboxItem{h: h, kind: EntryMessage, key: h.id, text: text, ver: ver}, nil
 	}
-	return nil, nil
+	return inboxItem{}, nil
 }

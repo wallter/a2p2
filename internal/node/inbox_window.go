@@ -48,12 +48,7 @@ func (w *inboxWindow) add(es []Entry, e Entry) []Entry {
 	if w == nil {
 		return append(es, e)
 	}
-	// Even a filtered or off-page addressee can make a machine ID
-	// ambiguous. Include the same keys as entryNodes on the full listing.
-	w.nodes[e.FromNode] = true
-	for _, a := range e.To {
-		w.nodes[a.Node] = true
-	}
+	e.addNodes(w.nodes)
 	if p := w.page; p != nil {
 		if p.forPerson(e) {
 			p.questions = append(p.questions, e)

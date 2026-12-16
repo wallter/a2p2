@@ -148,6 +148,15 @@ func (s *Surface) marked(ctx context.Context, es []Entry) ([]Entry, error) {
 	return s.markWith(x, es), nil
 }
 
+// Even an off-page correspondent can make a displayed short ID ambiguous.
+// Keep those keys when an inbox or history scan discards entries.
+func (e *Entry) addNodes(nodes map[string]bool) {
+	nodes[e.FromNode] = true
+	for _, a := range e.To {
+		nodes[a.Node] = true
+	}
+}
+
 // entryNodes collects all author and addressee keys without flattening
 // a multi-room inbox into a second copy of every entry.
 func entryNodes(groups ...[]Entry) []string {

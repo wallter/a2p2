@@ -109,8 +109,12 @@ history filtered to the messages whose shown text holds TEXT, a
 case-insensitive substring of the newest version's text: the newest limit
 of them, newest last as history prints. Without `--room` every room is
 read, and `--before`, which names one room's message, is then refused
-without `--room`. Nothing is marked seen, and an empty answer names what
-was searched. The read is what a read shows: what the acting agent's level
+without `--room`. Search compares the current text before loading file
+details or a parent preview. After each room it keeps the newest page
+across the rooms read so far, in the same order as history. It retains
+correspondent IDs from each room's page to detect ambiguous short IDs.
+Only the final page gets display labels and shown-text receipts.
+Nothing is marked seen, and an empty answer names what was searched. The read is what a read shows: what the acting agent's level
 keeps out is kept out of the answer as it is of history.
 
 **Short message ids.** A message id is 64 hex characters. The text of

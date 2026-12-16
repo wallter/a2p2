@@ -4,9 +4,9 @@ package node
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
@@ -87,63 +87,30 @@ func (s *Surface) History(ctx context.Context, agent, room, before string, limit
 // In every room when room is empty, and then before pages one room only,
 // which is asked with --room. Nothing is marked seen.
 func (s *Surface) Search(ctx context.Context, agent, room, match, before string, limit int) ([]Entry, error) {
+	return s.history(ctx, agent, room, limit, histRead{before: before, match: match, all: room == "", mark: true})
+}
+
+// histRead selects a page and whether to mark it shown. Only unscoped
+// search spans rooms. History without a room reads the local room.
+// ViewPage defers marking until its byte budget selects the final entries.
+type histRead struct {
+	before string
+	match  string
+	all    bool
+	mark   bool
+}
+
+func (s *Surface) history(ctx context.Context, agent, room string, limit int, r histRead) ([]Entry, error) {
 	limit, err := historyLimit(limit)
 	if err != nil {
 		return nil, err
 	}
-	if room != "" {
-		return s.history(ctx, agent, room, limit, histRead{before: before, match: match, mark: true})
-	}
-	if before != "" {
+	if !r.all {
+		if room, err = s.ResolveRoom(ctx, room); err != nil {
+			return nil, err
+		}
+	} else if r.before != "" {
 		return nil, userErr("--before names a message of one room: give --room with it")
-	}
-	rs, err := s.readRooms(ctx, "")
-	if err != nil {
-		return nil, err
-	}
-	var out []Entry
-	for _, r := range rs {
-		es, err := s.history(ctx, agent, r.ID, limit, histRead{match: match})
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, es...)
-	}
-	sortEntries(out)
-	if len(out) > limit {
-		out = out[len(out)-limit:]
-	}
-	// Only what this page shows is marked shown: an entry of another
-	// room that the limit left out must not let the agent fetch its files.
-	if agent != "" {
-		label, err := s.label(agent)
-		if err != nil {
-			return nil, err
-		}
-		if err := s.showed(ctx, label, out, false); err != nil {
-			return nil, err
-		}
-	}
-	return out, nil
-}
-
-// histRead says which part of a room's history is read: before a message
-// (before, an id) or up to a time (upTo, inclusive), only entries whose text
-// holds match (a case-insensitive substring; "" keeps all), and with mark,
-// what is returned is marked shown to the agent.
-type histRead struct {
-	before string
-	upTo   time.Time
-	match  string
-	mark   bool
-}
-
-// history is the read behind History and Search, as r says.
-func (s *Surface) history(ctx context.Context, agent, room string, limit int, r histRead) ([]Entry, error) {
-	before, match, mark := r.before, r.match, r.mark
-	id, err := s.ResolveRoom(ctx, room)
-	if err != nil {
-		return nil, err
 	}
 	label := ""
 	if agent != "" {
@@ -151,20 +118,74 @@ func (s *Surface) history(ctx context.Context, agent, room string, limit int, r 
 			return nil, err
 		}
 	}
-	if limit, err = historyLimit(limit); err != nil {
+	if err := s.resolveIDs(ctx, &r.before); err != nil {
 		return nil, err
 	}
-	if err := s.resolveIDs(ctx, &before); err != nil {
+	rs, err := s.readRooms(ctx, room)
+	if err != nil {
 		return nil, err
 	}
-	want := strings.ToLower(match)
+	want := strings.ToLower(r.match)
+	nodes := map[string]bool{}
 	var out []Entry
-	err = s.m.view(ctx, id, func(v *roomView) error {
+	for _, room := range rs {
+		es, err := s.roomHistory(ctx, label, room.ID, r.before, want, limit)
+		if err != nil {
+			return nil, err
+		}
+		for i := range es {
+			es[i].addNodes(nodes)
+		}
+		// A later room can only displace entries from the newest page.
+		out = newestHistory(out, es, limit)
+	}
+	if err := s.labelEntries(ctx, slices.Collect(maps.Keys(nodes)), out); err != nil {
+		return nil, err
+	}
+	if err := s.markShortShared(ctx, out); err != nil {
+		return nil, err
+	}
+	// Only mark the final page. A match in another room that the limit
+	// left out must not let the agent fetch its files.
+	if label != "" && r.mark {
+		if err := s.showed(ctx, label, out, false); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// newestHistory merges two oldest-first pages from the newest end.
+// Equal timestamps still follow author, sequence and record ID.
+func newestHistory(a, b []Entry, limit int) []Entry {
+	if len(a) == 0 {
+		return b[max(0, len(b)-limit):]
+	}
+	if len(b) == 0 {
+		return a[max(0, len(a)-limit):]
+	}
+	out := make([]Entry, min(limit, len(a)+len(b)))
+	for i := len(out) - 1; i >= 0; i-- {
+		if len(b) == 0 || len(a) != 0 && entryBefore(b[len(b)-1], a[len(a)-1]) {
+			out[i], a = a[len(a)-1], a[:len(a)-1]
+		} else {
+			out[i], b = b[len(b)-1], b[:len(b)-1]
+		}
+	}
+	return out
+}
+
+// roomHistory uses an already resolved room and agent. Label the page
+// only after selecting which rooms contributed to it.
+func (s *Surface) roomHistory(ctx context.Context, label, id, before, want string, limit int) ([]Entry, error) {
+	var out []Entry
+	err := s.m.view(ctx, id, func(v *roomView) error {
 		var g *agentState
 		if label != "" {
 			if err := v.requireAgent(label); err != nil {
 				return s.notRegistered(label, err)
 			}
+			var err error
 			if g, err = v.agent(label); err != nil {
 				return err
 			}
@@ -176,55 +197,65 @@ func (s *Surface) history(ctx context.Context, agent, room string, limit int, r 
 				return err
 			}
 			at = store.PlaceOf(h.Record)
-		} else if !r.upTo.IsZero() {
-			// places are compared by time first, in milliseconds: one
-			// millisecond on holds everything of upTo's
-			at = store.Place{Created: r.upTo.Truncate(time.Millisecond).Add(time.Millisecond)}
 		}
-		for len(out) < limit {
-			hs, err := v.rd.MessagesBefore(id, at, limit)
+		_, err := v.walkHistory(at, limit, want, func(item inboxItem) error {
+			e, err := v.render(item)
 			if err != nil {
 				return err
 			}
-			for _, h := range hs {
-				at = store.PlaceOf(h.Record)
-				x := v.keep(h)
-				if v.hidden(x.author) {
-					continue
-				}
-				e, err := v.threadEntry(x)
-				if err != nil {
+			if g != nil {
+				if e.Skipped, err = v.skippedFor(g, label, item.h); err != nil {
 					return err
 				}
-				if e == nil || e.Kind != EntryMessage || len(out) == limit {
-					continue
-				}
-				if want != "" && !strings.Contains(strings.ToLower(e.Text), want) {
-					continue
-				}
-				if g != nil {
-					if e.Skipped, err = v.skippedFor(g, label, x); err != nil {
-						return err
-					}
-				}
-				out = append(out, *e)
 			}
-			if len(hs) < limit {
-				break
-			}
-		}
-		return nil
+			out = append(out, *e)
+			return nil
+		})
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	slices.Reverse(out)
-	if label != "" && mark {
-		if err := s.showed(ctx, label, out, false); err != nil {
-			return nil, err
+	return out, nil
+}
+
+// walkHistory visits visible messages newest first. A nil visit counts
+// the same messages without rendering them for the new-label hint.
+func (v *roomView) walkHistory(at store.Place, limit int, want string, visit func(inboxItem) error) (int, error) {
+	n := 0
+	for {
+		hs, err := v.rd.MessagesBefore(v.room, at, limit)
+		if err != nil {
+			return 0, err
+		}
+		for _, h := range hs {
+			at = store.PlaceOf(h.Record)
+			x := v.keep(h)
+			if v.hidden(x.author) {
+				continue
+			}
+			item, err := v.threadItem(x)
+			if err != nil {
+				return 0, err
+			}
+			if item.kind != EntryMessage || want != "" && !strings.Contains(strings.ToLower(item.text.f.Text), want) {
+				continue
+			}
+			if visit != nil {
+				if err := visit(item); err != nil {
+					return 0, err
+				}
+			}
+			n++
+			if n == limit {
+				return n, nil
+			}
+		}
+		if len(hs) < limit {
+			return n, nil
 		}
 	}
-	return s.withLabels(ctx, out, nil)
 }
 
 // historyLimit checks a page size: 0 is DefaultHistory, and at most

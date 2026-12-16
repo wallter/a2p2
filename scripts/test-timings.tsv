@@ -1056,6 +1056,7 @@ github.com/wallter/a2p2/internal/node	TestRoomsThatReadAlikeAreShownWithTheirIDs
 github.com/wallter/a2p2/internal/node	TestSchedulerBacksOffASleepingPeerAndStartsAgainWhenItAnswers	0.21
 github.com/wallter/a2p2/internal/node	TestSchedulerRotatesTheSecondAnchorThroughEveryMemberPastAFailure	0.79
 github.com/wallter/a2p2/internal/node	TestSchedulerStartsWithShortPullsOfEveryRoomFromTwoMembers	0.34
+github.com/wallter/a2p2/internal/node	TestSearchAndEarlierUseTheSameVisibleHistory	0.60
 github.com/wallter/a2p2/internal/node	TestSecondingRequestsDoNotFillTheSendWithFilesBudget	0.52
 github.com/wallter/a2p2/internal/node	TestSeenAcrossRoomsConfirmsTheOthersWhenOneRoomIsSetAside	0.19
 github.com/wallter/a2p2/internal/node	TestSeenAndTheFilesSettingOfARoomSetAsideAreRefused	0.14

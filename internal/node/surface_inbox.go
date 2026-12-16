@@ -67,7 +67,11 @@ func (s *Surface) earlierMessages(ctx context.Context, agent, room string) (int,
 	}
 	if room != "" {
 		// A read scoped to a room: the caller knows the room.
-		return s.earlierIn(ctx, room, first), nil
+		id, err := s.ResolveRoom(ctx, room)
+		if err != nil {
+			return 0, nil
+		}
+		return s.earlierIn(ctx, id, first), nil
 	}
 	rs, err := s.rooms(ctx)
 	if err != nil {
@@ -103,11 +107,18 @@ func (s *Surface) earlierMessages(ctx context.Context, agent, room string) (int,
 // first, read from first back, so messages written since cannot crowd them
 // out.
 func (s *Surface) earlierIn(ctx context.Context, room string, first time.Time) int {
-	es, err := s.history(ctx, "", room, MaxEarlier, histRead{upTo: first})
+	// MessagesBefore uses a strict boundary at millisecond precision.
+	at := store.Place{Created: first.Truncate(time.Millisecond).Add(time.Millisecond)}
+	var n int
+	err := s.m.view(ctx, room, func(v *roomView) error {
+		var err error
+		n, err = v.walkHistory(at, MaxEarlier, "", nil)
+		return err
+	})
 	if err != nil {
 		return 0
 	}
-	return len(es)
+	return n
 }
 
 // NewHereNote is the sentence for an empty inbox of a new label with
