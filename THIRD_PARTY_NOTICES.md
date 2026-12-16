@@ -47,7 +47,7 @@ SOFTWARE.
 
 ~~~~~~~~
 
-## github.com/google/jsonschema-go v0.4.3
+## github.com/google/jsonschema-go v0.4.4
 
 Licence: MIT
 
@@ -134,7 +134,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ~~~~~~~~
 
-## github.com/modelcontextprotocol/go-sdk v1.9.0
+## github.com/modelcontextprotocol/go-sdk v1.9.1
 
 Licence: Apache-2.0 AND MIT
 
@@ -360,7 +360,7 @@ the full license text.
 
 ~~~~~~~~
 
-## github.com/ncruces/go-strftime v1.2.0
+## github.com/ncruces/go-strftime v1.2.1
 
 Licence: MIT
 
@@ -622,7 +622,7 @@ shall terminate as of the date such litigation is filed.
 
 ~~~~~~~~
 
-## golang.org/x/sys v0.50.0
+## golang.org/x/sys v0.51.0
 
 Licence: BSD-3-Clause
 
@@ -752,7 +752,7 @@ shall terminate as of the date such litigation is filed.
 
 ~~~~~~~~
 
-## modernc.org/libc v1.80.1
+## modernc.org/libc v1.83.2
 
 Licence: BSD-3-Clause
 
@@ -1137,7 +1137,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ~~~~~~~~
 
-## modernc.org/memory v1.13.1
+## modernc.org/memory v1.13.2
 
 Licence: BSD-3-Clause
 
