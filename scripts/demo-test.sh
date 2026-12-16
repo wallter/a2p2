@@ -1,6 +1,6 @@
 #!/bin/sh
 # Test scripts/demo.sh: two runs at the same time, one plain and one with
-# --file. A mixed pair sends files both ways. Each run has its own free
+# --file and --history. A mixed pair sends files both ways. Each run has its own free
 # loopback port and its own throwaway homes.
 # Checks the exit status, the lines that show each step worked, that the
 # output holds neither this host's name nor this user's home path, and that
@@ -55,14 +55,14 @@ trap 'interrupt 143' TERM
 set --
 [ "$previous" = "$current" ] || set -- --file
 A2P2_BIN=$previous A2P2_BIN_B=$current A2P2_DEMO_PORT_A=$port_a scripts/demo.sh "$@" > "$work/plain.out" 2>&1 & p1=$!
-A2P2_BIN=$current A2P2_BIN_B=$previous A2P2_DEMO_PORT_A=$port_b scripts/demo.sh --file > "$work/file.out" 2>&1 & p2=$!
+A2P2_BIN=$current A2P2_BIN_B=$previous A2P2_DEMO_PORT_A=$port_b scripts/demo.sh --file --history > "$work/file.out" 2>&1 & p2=$!
 wait "$p1"; rc1=$?; p1=
 wait "$p2"; rc2=$?; p2=
 
 fail=0
 bad() { echo "FAIL: $*"; fail=1; }
 [ "$rc1" = 0 ] || bad "demo.sh exited $rc1"
-[ "$rc2" = 0 ] || bad "demo.sh --file exited $rc2"
+[ "$rc2" = 0 ] || bad "demo.sh --file --history exited $rc2"
 
 expect() { # expect FILE REGEX WHAT
   grep -Eq "$2" "$work/$1.out" || bad "$1: missing: $3"
@@ -81,6 +81,8 @@ for f in plain file; do
   expect $f '^    by reviewer@[0-9a-f]+ at ' "handled report traced"
   expect $f 'Both daemons are stopped and both folders are removed; nothing is left running' "clean stop"
 done
+expect plain 'By default, beta sees the new question without the earlier note' "default history"
+expect file 'With --history, beta can read the earlier note' "shared history"
 expect file 'The bytes fetched on beta are equal to the file sent from alpha' "file bytes equal"
 if [ "$previous" = "$current" ]; then
   grep -q 'bytes fetched' "$work/plain.out" && bad "plain run fetched a file"

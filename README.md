@@ -376,6 +376,11 @@ reply and handling report using temporary homes on loopback, then clean up.
 A2P2_BIN="$(command -v a2p2)" scripts/demo.sh
 ```
 
+The first machine posts a note before inviting the second. By default,
+the newcomer sees only the new question. Run the demo again with
+`--history` to see the earlier note in room history. It stays out of
+the unread inbox.
+
 ## Limits of version 0.7
 
 - Harness installation supports macOS and Linux. Windows has a binary

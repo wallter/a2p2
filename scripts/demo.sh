@@ -4,13 +4,14 @@ set -u
 
 usage() {
   cat <<'EOF'
-Usage: scripts/demo.sh [--pause] [--keep] [--file] [--help]
+Usage: scripts/demo.sh [--pause] [--keep] [--history] [--file] [--help]
 
 Two a2p2 machines, "alpha" and "beta", on this computer. Alpha creates a
 room and invites beta. Beta joins, the fingerprints are compared and alpha
 confirms. An agent on alpha asks for a handled report; an agent on beta
 reads the message, replies and acks; alpha traces it.
 
+  --history let beta read the note alpha posted before the invite
   --file    also send a small generated file from alpha and fetch it on beta
   --pause   wait for Enter between steps (for a recording)
   --keep    leave both folders and the daemons; print how to stop and remove
@@ -28,12 +29,13 @@ helper, scripts/demo_pty.py, types "yes" on a pseudo-terminal).
 EOF
 }
 
-pause=0 keep=0 withfile=0
+pause=0 keep=0 withfile=0 access=without
 for a in "$@"; do
   case $a in
     --pause) pause=1 ;;
     --keep) keep=1 ;;
     --file) withfile=1 ;;
+    --history) access=with ;;
     -h|--help) usage; exit 0 ;;
     *) echo "demo: unknown argument: $a" >&2; usage >&2; exit 2 ;;
   esac
@@ -211,7 +213,16 @@ echo "alpha listens on 127.0.0.1:$PORT. beta only connects out."
 
 step "3. Alpha creates a room and an invite"
 do_ alpha 4 room create design-review
-do_ alpha 6 invite design-review --member
+note="The staging database is ready."
+check_unread() {
+  case "$OUT" in *"$note"*) die "earlier history arrived as unread mail" ;; esac
+}
+do_ alpha 3 send --as planner --room design-review "$note"
+if [ "$access" = with ]; then
+  do_ alpha 6 invite design-review --member --history
+else
+  do_ alpha 6 invite design-review --member
+fi
 INVITE=$(printf '%s\n' "$OUT" | sed -n 's/^\(a2p2:[^ ]*\)$/\1/p' | head -n 1)
 [ -n "$INVITE" ] || die "no invite in the output"
 
@@ -227,6 +238,7 @@ while [ "$n" -gt 0 ] && ! grep -q 'Waiting for approval' "$HB/join.out" 2>/dev/n
 done
 [ "$n" -gt 0 ] || { emit "$(cat "$HB/join.out")"; die "join did not reach the approval wait"; }
 emit "$(cat "$HB/join.out")"
+grep -Eq "Invite to room .* $access earlier history" "$HB/join.out" || die "join preview did not show the history choice"
 
 step "5. Compare the fingerprint, then alpha confirms"
 show beta "status --json    (only the node field is shown)"
@@ -243,6 +255,7 @@ else
   die "the fingerprints differ: alpha shows $SEEN, beta has $NODE"
 fi
 do_pty alpha 12 confirm "$QID"
+printf '%s\n' "$OUT" | grep -Eq "If approved: add machine .* $access earlier history" || die "confirmation did not show the history choice"
 n=60
 while [ "$n" -gt 0 ] && ! grep -q '^joined room' "$HB/join.out" 2>/dev/null; do
   n=$((n - 1)); sleep 0.5
@@ -265,16 +278,36 @@ emit "$OUT" 8
 step "6. Each agent chooses to follow every message in the room"
 do_ alpha 3 inbox --level all --room design-review --as planner
 do_ beta 3 inbox --level all --room design-review --as reviewer
+check_unread
 
 step "7. The planner on alpha asks for a handled report"
 do_ alpha 3 send --as planner --room design-review --ask-handled "Is the migration finished?"
 MID=$(printf '%s\n' "$OUT" | grep -Eo '^[0-9a-f]{12}$' | head -n 1)
 [ -n "$MID" ] || die "no message id"
 
-step "8. The reviewer on beta reads, replies and acks"
+step "8. The reviewer on beta reads, checks history, replies and acks"
 show beta "inbox --as reviewer --room design-review --wait 5    (repeated until the message arrives)"
-poll beta 'migration' 20 inbox --as reviewer --room design-review --wait 5 || { emit "$OUT"; die "beta never received the message"; }
+poll beta 'migration|staging database' 20 inbox --as reviewer --room design-review --wait 5 || { emit "$OUT"; die "beta never received the message"; }
+check_unread
 emit "$OUT"
+# Check history after a later post from the same writer has arrived.
+# An empty result must never count as proof that earlier text was left out.
+show beta "history --as reviewer --room design-review"
+pattern=migration
+if [ "$access" = with ]; then pattern="staging database"; fi
+poll beta "$pattern" 40 history --as reviewer --room design-review || { emit "$OUT"; die "missing expected room history"; }
+emit "$OUT"
+printf '%s\n' "$OUT" | grep -Fq 'Is the migration finished?' || die "history lacks the post sent after beta joined"
+if printf '%s\n' "$OUT" | grep -Fq "$note"; then
+  [ "$access" = with ] || die "beta received earlier text without --history"
+  echo "  With --history, beta can read the earlier note."
+else
+  [ "$access" = without ] || die "beta cannot read the earlier note"
+  echo "  By default, beta sees the new question without the earlier note."
+fi
+# Shared history can finish syncing after the question. Check once more.
+do_ beta 3 inbox --as reviewer --room design-review
+check_unread
 do_ beta 3 send --as reviewer --room design-review --reply-to "$MID" "Yes, it is finished."
 do_ beta 3 ack --as reviewer "$MID"
 

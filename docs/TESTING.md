@@ -126,6 +126,12 @@ sent from each build. With v0.7.0 the demo confirms the file request on
 the sending machine. Without a previous build, both sides use the
 candidate and only one room sends a file.
 
+Both rooms start with a note. The first invite uses the default and the
+second uses `--history`. Check the choice in the join preview and the
+admin's confirmation. After a new question arrives, the joiner reads
+room history. The question must appear in both runs and the earlier
+note only in the second. The earlier note should never arrive as new mail.
+
 Each machine gets a fresh home. This exercises the wire protocol and CLI
 workflow. Use the [offline test](#optional-checks) to check database
 compatibility separately.
@@ -331,6 +337,7 @@ Rows marked "model" include tests of the rules in `internal/members` or
 | A status that answers while `inbox_wait` stays down; the daemon is rebuilt over the same store while the CLI is blocked | A peek wait exits 2 at its retry cap; the original `wait` reports the mail | `TestAStatusThatAnswersWhileInboxWaitStaysDownEndsAPeekWaitAtItsRetryCap`, `TestARestartWithAFreshSurfaceWhileTheCommandIsBlockedStillReportsTheMail` |
 | A write to stdout fails after a good answer; commits arrive out of order (A on message 1, B on 1 and 2, then A); a thread wait finds the daemon gone at its feature probe | No commit, exit non-zero, the next wait reports the message; neither message is reported again; exit 2 | `TestAFailedWriteToStdoutCommitsNothingSoTheNextWaitStillReportsTheMessage`, `TestCommitsOutOfOrderNeitherLoseNorRepeatMail`, `TestAThreadWaitWhoseFeatureProbeFindsTheDaemonGoneExitsTwo` |
 | A long peek thread wait while `status` stalls; a registration attempt that is accepted and never answered; the committed and pending sets together pass their id total | Exit 2 at the retry cap; the next attempt registers within the wait; the oldest sets go first | `TestAPeekThreadWaitWithAStalledStatusEndsAtTheRetryCapWithExitTwo`, `TestARegistrationAttemptThatStallsIsRetriedWithinTheWait`, `TestTheTotalOfRetainedIdsIsBoundedAndTheOldestSetsGoFirst` |
+| CLI pairing with and without earlier history | Both sides see the history choice. The joiner reads a new question in both rooms and can read the earlier note only with `--history`. | `make demo-test` |
 | Two builds sharing rooms over loopback | Each invites the other in a separate room. Both deliver a reply, a handled report and identical file bytes. Each daemon reports its expected build. | `make demo-test A2P2_TEST_PREVIOUS=/path/to/previous` |
 | Inspect the home with a candidate binary | Report current, migration required, too old or too new. Refuse unknown files. Read committed migrations in the log and leave a stopped home unchanged. | `TestInspectSchemaNeverMigratesOrCreatesALog`, `TestInspectSchemaRefusesUnknownDatabase`, `TestInspectAndOpenRefuseDatabaseSymlink`, `TestSchemaCheckReadsMigrationPastOldHeader`, `TestVersionExplainsSchemaRangeOffline`, `TestVersionReportsSchemaWithAndWithoutDaemonVersion`, `make offline-test` |
 | Retry a text send across a daemon upgrade while an MCP page is open | The candidate CLI recovers the first ID. Confirming the earlier page yields one copy | `make offline-test A2P2_TEST_PREVIOUS=/path/to/previous` |
