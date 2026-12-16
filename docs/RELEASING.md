@@ -177,10 +177,15 @@ has two files for the code inside the binaries (D84):
 (the BSD, MIT and Apache-2.0 licences ask for it with a binary), and
 `sbom.spdx.json`, an SPDX 2.3 SBOM of the built linux/amd64 binary from
 `go version -m`. Neither is in `SHA256SUMS`, which lists the binaries only.
-The notices file is committed and written by `scripts/licences.sh --write`;
-`make licences`, in `make check` and in the build job, fails when it is stale
-or a dependency's licence is not on the allowed list, so after a dependency
-change run `scripts/licences.sh --write` and commit the file. From version 0.3.0,
+After changing dependencies, run `scripts/licences.sh --write` and
+commit the updated notices. The script scans each of the six targets
+once and reads the licence files from the module directories Go used.
+A failed scan, a missing or unrecognized licence, or a dependency
+outside the allow-list leaves the existing file untouched.
+`make licences` checks the same inventory and fails on stale notices
+in both `make check` and the release build.
+
+From version 0.3.0,
 the release workflow also makes a GitHub artifact attestation (SLSA build
 provenance) for the binaries, the notices and the SBOM before it publishes. It is signed through the
 public Sigstore instance, so each release adds a public log entry that

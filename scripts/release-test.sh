@@ -392,6 +392,57 @@ for m in $(scripts/licences.sh --list | awk '{print $1}'); do grep -q "^## $m " 
 ok "THIRD_PARTY_NOTICES.md has a section for every module" $?
 grep -q 'Apache-2.0 AND MIT' THIRD_PARTY_NOTICES.md; ok "the SDK's Apache-2.0 and MIT licences are both noted" $?
 
+# One compiled-module inventory per run. The last target alone includes
+# a second module. Neither module's local directory belongs in --list.
+fixture="$work/module cache"
+mkdir -p "$fixture/common" "$fixture/extra" "$work/listgo"
+for mod in common extra; do
+  echo 'Permission is hereby granted, free of charge, to any person' > "$fixture/$mod/LICENSE"
+done
+echo 'extra terms' > "$fixture/extra/NOTICE extra"
+cat > "$work/listgo/go" <<'STUBLIST'
+#!/bin/sh
+case "$1 $2" in
+  "mod edit") cat "$CACHE/go.mod" ;;
+  "list -deps")
+    echo "$GOOS/$GOARCH" >> "$CACHE/targets"
+    printf 'example.test/common\tv1.0.0\t%s/common\n' "$CACHE"
+    if [ "$GOOS/$GOARCH" = windows/arm64 ]; then
+      printf 'example.test/extra\tv1.0.0\t%s/extra\n' "$CACHE"
+    fi ;;
+  *) exit 1 ;;
+esac
+STUBLIST
+chmod +x "$work/listgo/go"
+fixture_licences() {
+  CACHE="$fixture" NOTICES="$work/fixture.md" PATH="$work/listgo:$PATH" scripts/licences.sh "$@"
+}
+echo 'module example.test/project' > "$fixture/go.mod"
+fixture_licences --write > "$work/out" 2>&1 &&
+  [ "$(grep -c '^## example.test/' "$work/fixture.md")" -eq 2 ] &&
+  grep -qx 'File NOTICE extra:' "$work/fixture.md" &&
+  grep -qx 'extra terms' "$work/fixture.md"
+ok "notices include target-specific modules and filenames with spaces" $?
+: > "$fixture/targets"
+fixture_licences > "$work/out" 2>&1 && [ "$(wc -l < "$fixture/targets")" -eq 6 ] &&
+  [ "$(sort -u "$fixture/targets" | wc -l)" -eq 6 ]
+ok "one dependency scan per release target" $?
+cp "$work/fixture.md" "$work/before.md"
+echo 'require example.test/extra v1.0.0' >> "$fixture/go.mod"
+rc=0; fixture_licences --write > "$work/out" 2>&1 || rc=$?
+[ "$rc" -ne 0 ] && grep -q 'not on the allow-list' "$work/out" && cmp -s "$work/before.md" "$work/fixture.md"
+ok "refuse an unlisted direct dependency before replacing notices" $?
+echo 'module example.test/project' > "$fixture/go.mod"
+for reason in UNKNOWN NONE; do
+  if [ "$reason" = NONE ]; then rm "$fixture/extra/LICENSE"; else echo unknown > "$fixture/extra/LICENSE"; fi
+  fixture_licences --list > "$work/out" && ! grep -Fq "$fixture" "$work/out" &&
+    grep -qx "example.test/extra v1.0.0 $reason" "$work/out"
+  ok "list reports $reason without local paths" $?
+  rc=0; fixture_licences --write > "$work/out" 2>&1 || rc=$?
+  [ "$rc" -ne 0 ] && grep -q "$reason" "$work/out" && cmp -s "$work/before.md" "$work/fixture.md"
+  ok "refuse $reason before replacing notices" $?
+done
+
 # --- sbom.sh --------------------------------------------------------------
 CGO_ENABLED=0 go build -trimpath -o "$work/a2p2bin" ./cmd/a2p2; ok "a binary builds for the SBOM test" $?
 # Reuse the native build on hosts in the release matrix.
