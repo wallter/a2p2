@@ -39,8 +39,7 @@ func viewPage(s *node.Surface) func(context.Context, ViewReq) (ToolInbox, error)
 			Skipped: r.Skipped, Limit: r.Limit, MaxBytes: r.MaxBytes,
 			MinEntryBytes: toolEntryFloor,
 			Size: func(es []node.Entry, partial bool) int {
-				text, _ := ToolJSON(render(es, partial))
-				return len(text)
+				return toolPageSize(render(es, partial))
 			},
 		})
 		if err != nil {

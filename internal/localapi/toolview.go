@@ -1,9 +1,9 @@
 package localapi
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"time"
@@ -116,11 +116,31 @@ func QuietText(ms []QuietMachine) string {
 // forge structure in the result. '<', '>' and '&' arrive as written: no
 // reader treats a result as markup.
 func ToolJSON(v any) (string, error) {
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	err := enc.Encode(v)
+	var b strings.Builder
+	err := encodeToolJSON(&b, v)
 	return strings.TrimSuffix(b.String(), "\n"), err
+}
+
+func encodeToolJSON(w io.Writer, v any) error {
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	return enc.Encode(v)
+}
+
+type byteCount int
+
+func (n *byteCount) Write(p []byte) (int, error) {
+	*n += byteCount(len(p))
+	return len(p), nil
+}
+
+// Measure the same encoding as ToolJSON without copying it into a string.
+func toolPageSize(out ToolInbox) int {
+	var n byteCount
+	if err := encodeToolJSON(&n, out); err != nil {
+		return node.MaxInboxBytes + 1
+	}
+	return int(n) - 1 // Encoder.Encode appends a newline.
 }
 
 // Clip is s cut to n runes, with "..." when it was cut.
@@ -284,7 +304,7 @@ func ToolLevels(ls []RoomLevel, local string) ([]ToolLevel, int) {
 // ToolView renders entries; local is the local room's id ("" if unknown).
 // It changes nothing of es.
 func ToolView(es []Entry, local string) ToolInbox {
-	out := ToolInbox{Notice: ToolNotice, Messages: []ToolEntry{}}
+	out := ToolInbox{Notice: ToolNotice, Messages: make([]ToolEntry, 0, len(es))}
 	seen := map[string]bool{}
 	for _, e := range es {
 		id := func(s string) string {
@@ -366,6 +386,5 @@ func ToolInboxSize(page []Entry, waiting, more int, levels []RoomLevel, local st
 	if len(page) > 0 {
 		out.Seen = strings.Repeat("0", ToolSeenLen)
 	}
-	s, _ := ToolJSON(out)
-	return len(s)
+	return toolPageSize(out)
 }

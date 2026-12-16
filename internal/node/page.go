@@ -109,28 +109,27 @@ func (o InboxOpts) ceiling() int {
 // refuses the read or cuts that entry (InboxOpts.page). It measures a
 // handful of sizes, none much larger than max.
 func FitPage(count, max int, size func(n int) int) (n, need int) {
-	if count == 0 {
+	if count <= 0 {
 		return 0, 0
 	}
 	// Double until a prefix no longer fits, then halve the interval.
 	lo, hi := 0, 1
-	first := -1
-	for hi <= count {
-		s := size(hi)
-		if hi == 1 {
-			first = s
-		}
-		if s > max {
+	for {
+		if s := size(hi); s > max {
+			if hi == 1 {
+				return 0, s
+			}
 			break
 		}
-		lo, hi = hi, hi*2
+		// Try the whole remainder when doubling would overshoot.
+		// If it fits, no intermediate prefixes need measuring.
+		if hi == count {
+			return count, 0
+		}
+		lo, hi = hi, hi+min(hi, count-hi)
 	}
-	if lo == 0 {
-		return 0, first
-	}
-	hi = min(hi, count+1)
 	for hi-lo > 1 {
-		mid := (lo + hi) / 2
+		mid := lo + (hi-lo)/2
 		if size(mid) <= max {
 			lo = mid
 		} else {

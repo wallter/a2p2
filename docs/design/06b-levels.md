@@ -71,7 +71,13 @@ whole result the model reads, envelope and `levels` included:
 `Surface.Inbox` takes the caller's measure (the local API passes
 `localapi.ToolInboxSize`, the shim's own rendering of that result) and
 finds the longest prefix that fits (`node.FitPage`, in
-`InboxOpts.page`). Receipts are written for that page only, so Seen can
+`InboxOpts.page`). The search doubles the number of entries up to the
+available count. A full page that fits ends the search immediately.
+Otherwise the search halves the interval between the last fit and the
+first oversized page. The local API counts bytes from the same JSON
+encoder used for rendering, excluding its trailing newline.
+
+Receipts are written for that page only, so Seen can
 confirm nothing else; the rest stays unread, is counted in `more`, and
 the next read offers it again, in the same order. A read that also sets
 a level measures the page as the inbox will be at that level

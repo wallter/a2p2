@@ -151,3 +151,63 @@ func TestThreadEntryFloorNeverExceedsRenderedBytes(t *testing.T) {
 		}
 	}
 }
+
+// Exercise all prefix probes used to choose an unread page. Include
+// conversion and JSON encoding, excluding the database and transport.
+func BenchmarkInboxPageSizing(b *testing.B) {
+	for _, tc := range []struct {
+		name          string
+		count, budget int
+	}{
+		{"one", 1, node.DefaultInboxBytes},
+		{"default", node.DefaultInboxLimit, node.DefaultInboxBytes},
+		{"tight", node.MaxInboxLimit, 4096},
+		{"large", node.MaxInboxLimit, node.MaxInboxBytes},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			es := make([]node.Entry, tc.count)
+			for i := range es {
+				es[i] = node.Entry{ID: strings.Repeat("b", 64), Kind: node.EntryMessage,
+					Room: "r", RoomLabel: "local", From: "reviewer@01234567", Here: true,
+					Text: "Change <a> & check the result.\nRun tests before merging."}
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				n, _ := node.FitPage(len(es), tc.budget, func(n int) int {
+					// InboxOpts.page reserves More digits for the full backlog.
+					return ToolInboxSize(entriesOf(es[:n]), 0, len(es), nil, "r")
+				})
+				if n == 0 {
+					b.Fatal("first message did not fit")
+				}
+			}
+		})
+	}
+}
+
+func TestToolPageSizeMatchesRenderedJSON(t *testing.T) {
+	entries := []Entry{
+		{Room: "a", RoomLabel: "one", Text: "<a> & \"quoted\"\r\n🙂\t", Parent: "q", ParentLine: "one"},
+		{Room: "a", RoomLabel: "one", Text: "another", Parent: "q", ParentLine: "one"},
+		{Room: "b", RoomLabel: "two", Text: "\u202e\u2028\u2029", TextCut: 42, Choices: []string{"x", "y"}},
+	}
+	for n := 0; n <= len(entries); n++ {
+		out := ToolInboxOf(entries[:n], 1, len(entries)-n, []RoomLevel{{Room: "a", RoomLabel: "one", Level: "all"}}, "a")
+		out.Confirmed, out.Waited = ToolConfirmedRoom, n == 0
+		if n > 0 {
+			out.Seen = strings.Repeat("0", ToolSeenLen)
+		}
+		size := ToolInboxSize(entries[:n], 1, len(entries)-n, []RoomLevel{{Room: "a", RoomLabel: "one", Level: "all"}}, "a")
+		for _, compact := range []bool{false, true} {
+			if compact {
+				out.CompactPreviews()
+				out.Note = "next page"
+				size = toolPageSize(out)
+			}
+			rendered, err := ToolJSON(out)
+			if err != nil || size != len(rendered) || strings.HasSuffix(rendered, "\n") {
+				t.Fatalf("entries %d compact %v: measured %d, rendered %d: %v", n, compact, size, len(rendered), err)
+			}
+		}
+	}
+}

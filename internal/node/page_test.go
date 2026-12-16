@@ -602,3 +602,30 @@ func TestOversizedPageMeasuresTheFullBodyOnce(t *testing.T) {
 		}
 	}
 }
+
+func TestFitPageStopsAtTheLastAvailableEntry(t *testing.T) {
+	size := func(n int) int { return 100 + n*n }
+	for count := 0; count <= MaxInboxLimit; count++ {
+		for limit := 0; limit <= count; limit++ {
+			last := 0
+			seen := make(map[int]bool)
+			n, need := FitPage(count, size(limit), func(n int) int {
+				if n < 1 || n > count || seen[n] {
+					t.Fatalf("count %d limit %d: invalid or repeated probe %d", count, limit, n)
+				}
+				if limit == count && n != min(count, max(1, last*2)) {
+					t.Fatalf("count %d: unnecessary probe %d after %d", count, n, last)
+				}
+				seen[n], last = true, n
+				return size(n)
+			})
+			wantNeed := 0
+			if count > 0 && limit == 0 {
+				wantNeed = size(1)
+			}
+			if n != limit || need != wantNeed {
+				t.Fatalf("count %d limit %d: got %d, need %d", count, limit, n, need)
+			}
+		}
+	}
+}
