@@ -53,7 +53,11 @@ class Element {
     return child;
   }
   appendChild(k) { this.append(k); return k; }
-  replaceChildren(...kids) { this.children = []; this.append(...kids); }
+  replaceChildren(...kids) {
+    for (const child of this.children) child.parentNode = null;
+    this.children = [];
+    this.append(...kids);
+  }
   _changed() {}
   remove() { if (this.parentNode) this.parentNode.children = this.parentNode.children.filter((c) => c !== this); this.parentNode = null; }
   replaceWith(n) {
@@ -561,6 +565,29 @@ async function markdownScenario(out) {
   page.cardWritten = { link: link(card).textContent, tags: tags(card), cls: card.querySelectorAll("div.txt")[0].className, text: card.querySelectorAll("div.txt")[0].textContent };
 }
 
+// A thread reload can replace the file buttons. Keep the choice the
+// reader made while waiting, even when the attachment order changes.
+function checkFileFocus() {
+  const previous = document.activeElement;
+  const box = document.createElement("div");
+  const files = ["first", "second"].map(name => ({ name, sha384: name, state: "here", size: 10 }));
+  try {
+    box.append(ctx.filesOf({ id: "message", files }));
+    document.activeElement = box.querySelectorAll("button")[1];
+    const key = ctx.focusedFile(box);
+    box.replaceChildren(ctx.filesOf({ id: "message", files: [...files].reverse() }));
+    const buttons = box.querySelectorAll("button");
+    for (const button of buttons) button.focus = () => { document.activeElement = button; };
+    ctx.restoreFileFocus(box, key);
+    if (document.activeElement !== buttons[0]) throw new Error("lost focus on reordered attachment");
+    document.activeElement = buttons[1];
+    ctx.restoreFileFocus(box, key);
+    if (document.activeElement !== buttons[1]) throw new Error("stole focus from a different attachment");
+  } finally {
+    document.activeElement = previous;
+  }
+}
+
 // Hold the response while the same attachment appears in another view.
 // The daemon can share a transfer, but each browser response would save a copy.
 async function checkConcurrentDownloads() {
@@ -589,18 +616,19 @@ async function checkConcurrentDownloads() {
     host.append(other);
     const busy = [row, other].every(view => {
       const [current, sibling] = view.querySelectorAll("button");
-      return current.disabled && !sibling.disabled;
+      return !current.disabled && current.getAttribute("aria-disabled") === "true" &&
+        sibling.getAttribute("aria-disabled") === "false";
     });
     release();
     await Promise.all([first, second]);
     if (requests !== 1) throw new Error("duplicate file requests: " + requests);
     if (!busy) throw new Error("wrong attachment disabled during download");
     for (const view of [row, other]) {
-      if (view.querySelector("button").disabled || !view.textContent.includes("waiting for a copy"))
+      if (view.querySelector("button").getAttribute("aria-disabled") !== "false" || !view.textContent.includes("waiting for a copy"))
         throw new Error("attachment did not recover after pending response");
     }
     await ctx.download(message, file, () => {});
-    if (requests !== 2 || row.querySelector("button").disabled || !row.textContent.includes("connection lost"))
+    if (requests !== 2 || row.querySelector("button").getAttribute("aria-disabled") !== "false" || !row.textContent.includes("connection lost"))
       throw new Error("attachment did not recover after a failed retry");
     await ctx.download(message, file, () => {});
     if (requests !== 3 || other.textContent.includes("connection lost")) throw new Error("retry after failure was ignored");
@@ -614,7 +642,7 @@ async function checkConcurrentDownloads() {
       return r;
     };
     await ctx.download(message, file, ctx.refresh);
-    if (!inPage("signedOut") || lateUpdates || row.querySelector("button").disabled ||
+    if (!inPage("signedOut") || lateUpdates || row.querySelector("button").getAttribute("aria-disabled") !== "false" ||
         inPage("fileNotes.has('message/one')")) throw new Error("late file response after sign-out");
   } finally {
     inPage("signedOut = " + JSON.stringify(priorSignOut) + "; fileNotes.delete('message/one')");
@@ -650,6 +678,7 @@ async function checkConcurrentDownloads() {
       const action = row.querySelector("button");
       if ((action ? action.textContent : "") !== label) throw new Error("wrong file action for " + state);
       if (!action) continue;
+      if (action.getAttribute("aria-label") !== label + " " + file.name) throw new Error("missing filename for " + state);
       const original = ctx.download;
       let calls = 0;
       try {
@@ -663,6 +692,7 @@ async function checkConcurrentDownloads() {
         ctx.download = original;
       }
     }
+    checkFileFocus();
     await checkConcurrentDownloads();
     out.roomIds = $("rooms").children.map((li) => li.firstChild.dataset.room);
     out.rooms = $("rooms").children.map((li) => li.textContent);

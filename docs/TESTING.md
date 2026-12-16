@@ -178,9 +178,11 @@ check followed a page that never rendered in 0.2.2
 
 - **File actions.** A local copy offers Download. Pending and partial
   files offer Retry. Missing and unavailable copies offer Fetch.
-  Each button calls the download handler once for the selected file.
+  Each button names the file and calls the download handler once.
+  Reorder two files during a redraw. Restore focus on the same file
+  without taking it from a different button.
   Unknown states have no action. Hold the response and request the same
-  file twice. Expect one request, disabled controls across views and an
+  file twice. Expect one request, focusable but disabled controls and an
   enabled sibling file. Retry after a pending response and a network error.
   A successful response that finishes after sign-out leaves the page closed.
 - **First refresh.** Within 15 seconds the script must show the app without

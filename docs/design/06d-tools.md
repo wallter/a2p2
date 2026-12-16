@@ -222,7 +222,11 @@ Closing it, leaving the room or signing out discards late responses.
 An ongoing download can finish without reopening the thread. Within one
 tab, the message ID and file digest identify a pending download. The
 stream, thread and question cards disable that file’s action until the
-request finishes, including across redraws. Other files remain available.
+request finishes, including across redraws. Each button’s accessible
+name includes the filename. Pending buttons remain focusable and reject
+repeat requests. When the stream or thread replaces a row, it restores
+focus by message ID and file digest if the action still exists. Other
+files remain available.
 Signing out discards a late file response. The console reports when
 it hands a download to the browser. Only the browser knows whether
 the user saved it.

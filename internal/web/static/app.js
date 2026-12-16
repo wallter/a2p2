@@ -1068,7 +1068,9 @@ function syncFileRow(row) {
   const key = row.dataset.file;
   const busy = pendingFiles.has(key);
   const action = row.querySelector("button");
-  if (action) action.disabled = busy;
+  // Native disabled drops keyboard focus. The pendingFiles guard in
+  // download rejects repeated activation from every view.
+  if (action) action.setAttribute("aria-disabled", String(busy));
   row.querySelector(".file-note").textContent = busy ? "Getting the file…" : fileNotes.get(key) || "";
 }
 // One attachment can appear in the stream, a question and a thread.
@@ -1078,17 +1080,38 @@ function syncFileViews(key) {
     if (row.dataset.file === key) syncFileRow(row);
   }
 }
+// Capture immediately before a synchronous redraw, so a user who moved
+// to another control while the request ran keeps their new focus.
+function focusedFile(box) {
+  const active = document.activeElement;
+  return active && box.contains(active) && active.parentNode?.dataset?.file;
+}
+function restoreFileFocus(box, key) {
+  if (!key || box.contains(document.activeElement)) return;
+  for (const row of box.querySelectorAll("li.file-row")) {
+    if (row.dataset.file === key) {
+      row.querySelector("button")?.focus({ preventScroll: true });
+      return;
+    }
+  }
+}
 function filesOf(m, redraw) {
   if (!(m.files || []).length && !m.files_pending && !m.files_note) return null;
   const box = el("ul", "files");
   box.setAttribute("aria-label", "Files");
   for (const f of m.files || []) {
     const key = m.id + "/" + f.sha384;
-    const li = el("li", "file-row", el("span", "fname", escapeDisplay(f.name)), " ",
+    const name = escapeDisplay(f.name);
+    const li = el("li", "file-row", el("span", "fname", name), " ",
       el("span", "sub", sizeText(f.size) + ", " + (FILE_STATES[f.state] || f.state)));
-    if (f.state === "here") li.append(" ", btn("Download", "link", () => download(m, f, redraw), "Save " + escapeDisplay(f.name) + " to this computer"));
-    else if (f.state === "partial" || f.state === "coming") li.append(" ", btn("Retry", "link", () => download(m, f, redraw), "Check for " + escapeDisplay(f.name) + " and save it if available"));
-    else if (f.state === "not_fetched" || f.state === "unavailable") li.append(" ", btn("Fetch", "link", () => download(m, f, redraw), "Ask the room's members for this file"));
+    function addAction(label, title) {
+      const action = btn(label, "link", () => download(m, f, redraw), title);
+      action.setAttribute("aria-label", label + " " + name);
+      li.append(" ", action);
+    }
+    if (f.state === "here") addAction("Download", "Save to this computer");
+    else if (f.state === "partial" || f.state === "coming") addAction("Retry", "Check again and save if available");
+    else if (f.state === "not_fetched" || f.state === "unavailable") addAction("Fetch", "Ask the room's members for this file");
     li.dataset.file = key;
     const note = el("div", "sub file-note");
     note.setAttribute("role", "status");
@@ -1210,11 +1233,12 @@ function renderStream(force) {
   const sc = $("stream");
   const atBottom = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 40;
   const box = $("msgs");
+  const focus = focusedFile(box);
   const rows = [], drawn = new Map();
   for (const [i, m] of list.entries()) {
     const k = m.key + "@" + m.version;
     const b = S.bodies.get(k) || messageBody(m, m.text, "body", "stream");
-    if (b.signature !== signatures[i] || b.human !== S.st.human || (force && m.files?.length)) {
+    if (b.signature !== signatures[i] || b.human !== S.st.human) {
       b.row = messageRow(m, b);
       b.signature = signatures[i];
       b.human = S.st.human;
@@ -1236,6 +1260,7 @@ function renderStream(force) {
   for (const [i, row] of rows.entries()) {
     if (box.children[i] !== row) box.insertBefore(row, box.children[i] || null);
   }
+  restoreFileFocus(box, focus);
   $("older").hidden = !S.more || !S.msgs.length;
   $("empty").hidden = !S.room || list.length > 0 || notes.length > 0 || all().length > 0;
   $("install-tip").hidden = (S.st.agents || []).some((a) => a.label !== "human");
@@ -1388,7 +1413,11 @@ function loadDialog(title, path, render, failure, fallback) {
     if (!current()) return;
     try {
       const data = await api(path, undefined, current);
-      if (current()) $("tracebody").replaceChildren(heading, ...render(data, reload));
+      if (current()) {
+        const box = $("tracebody"), focus = focusedFile(box);
+        box.replaceChildren(heading, ...render(data, reload));
+        restoreFileFocus(box, focus);
+      }
     } catch (e) {
       if (!current()) return;
       if (fallback && e.status >= 400 && e.status < 500) return fallback();

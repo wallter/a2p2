@@ -315,6 +315,7 @@ dialog td, dialog th { text-align: left; border-bottom: 1px solid var(--line); p
 .terms .path, .files .fname { font-family: var(--mono); overflow-wrap: anywhere; }
 .files { list-style: none; margin: .3rem 0 0; padding: 0; }
 .files li { padding: .15rem 0; }
+.files button.link[aria-disabled="true"] { background: transparent; cursor: progress; color: var(--muted); text-decoration: none; }
 #panels { display: flex; flex-wrap: wrap; gap: .3rem; margin-block: 1rem; }
 #panels button { display: inline-flex; align-items: center; gap: .42rem; flex-direction: row-reverse; border: 0; background: var(--bg); padding: .45rem .75rem; }
 #panels [aria-pressed=true] { background: var(--fg); color: var(--panel); }
