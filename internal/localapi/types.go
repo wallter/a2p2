@@ -655,6 +655,7 @@ type (
 		From            string    `json:"from"`
 		FromThisMachine bool      `json:"from_this_machine"`
 		IDShared        bool      `json:"id_shared,omitempty"`
+		ConflictingIDs  []string  `json:"conflicting_ids,omitempty"`
 		Copies          []Copy    `json:"copies"`
 		Handled         []Handled `json:"handled"`
 		// Files are the files of the winning version, with what this

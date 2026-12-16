@@ -1332,6 +1332,10 @@ function openTrace(id) {
       ...(t.to?.length ? [el("h2", "", "Recipients"), el("ul", "trace-list", ...t.to.map(traceRecipient))] : []),
       ...(t.files?.length ? [el("h2", "", "Files"), el("ul", "trace-list", ...t.files.map(traceFile))] : []),
       el("h2", "", "Copy reports"),
+      ...(t.conflicting_ids?.length ? [
+        el("p", "warnline", "The same key signed different records at the same position. Copy reports cannot tell which record a machine holds."),
+        el("details", "trace-list", el("summary", "", "Refused record IDs kept here"), ...t.conflicting_ids.map(id => el("code", "", escapeDisplay(id)))),
+      ] : []),
       ...(t.copies?.length ? [el("p", "sub", "These are the machines that reported holding the author's messages up to this one, as this machine observed."), ct]
         : [el("div", "sub", "No copy reports yet.")]),
       el("h2", "", "Handled"), (t.handled || []).length ? ht : el("div", "sub", "No handling reports yet."),

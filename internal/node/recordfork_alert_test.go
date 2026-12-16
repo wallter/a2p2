@@ -90,6 +90,11 @@ func TestRecordStreamForkRaisesAlertForADay(t *testing.T) {
 	if as := forkAlerts(t, e.s); len(as) != 0 {
 		t.Fatalf("alert after 24 hours: %+v", as)
 	}
+	// Evidence in the room listing does not make a hidden author's
+	// record visible to message trace.
+	if trace, err := e.s.Trace(ctx, b1.ID()); err == nil || len(trace.ConflictingIDs) > 0 {
+		t.Fatalf("hidden author trace %+v: %v", trace, err)
+	}
 	rs, err := e.s.RoomList(ctx, "team")
 	if err != nil || len(rs) != 1 || len(rs[0].Conflicts) != 2 || rs[0].MoreConflicts {
 		t.Fatalf("after alert expiry: %+v %v", rs, err)

@@ -1464,4 +1464,5 @@ github.com/wallter/a2p2/internal/web	TestThePageTraceMarksTheAuthorAndTheHandler
 github.com/wallter/a2p2/internal/web	TestThePagesStateRequestKeepsNoReceiptOfWhatItReturns	0.16
 github.com/wallter/a2p2/internal/web	TestThePeerOfAPageConnectionIsFoundByItsFullFourTuple	0.00
 github.com/wallter/a2p2/internal/web	TestTheUILinkCarriesAOneTimeCodeThatWorksOnce	0.10
+github.com/wallter/a2p2/internal/web	TestTraceDialogShowsOnlyConflictsAtTheMessagePosition	0.57
 github.com/wallter/a2p2/internal/web	TestTradingALinkCodeNeedsThePagesExactOrigin	0.07

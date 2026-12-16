@@ -137,6 +137,12 @@ func printTrace(w io.Writer, t localapi.TraceResp) {
 	for _, r := range t.To {
 		fmt.Fprintf(w, "to       %s%s  %s\n", node.EscapeDisplay(r.Agent), marks(r.Agent, r.FromThisMachine, r.IDShared), recipientWords(r))
 	}
+	if len(t.ConflictingIDs) > 0 {
+		fmt.Fprintln(w, "conflict  The same key signed different records at the same position. Copy reports cannot tell which record a machine holds.")
+		for _, id := range t.ConflictingIDs {
+			fmt.Fprintf(w, "  refused %s\n", node.EscapeDisplay(id))
+		}
+	}
 	if len(t.Copies) == 0 {
 		fmt.Fprintln(w, "copy reports: none yet")
 	} else {

@@ -273,7 +273,16 @@ One indexed query checks registrations and both read keys (message
 and expiry notice) for the local labels in the signed recipient list.
 The trace folds in local handling reports from the same room snapshot.
 An agent of another machine gets no read state, even when its label
-matches a local recipient, since none crosses machines. It shows no refusal and no fork evidence.
+matches a local recipient, since none crosses machines.
+
+Trace checks the original message’s position in the same snapshot as
+the message. When the store has conflicting records for that room,
+author, epoch and sequence, trace lists up to three refused IDs in sorted
+order. A copy report confirms a stream position. It cannot distinguish
+records at that position. The warning remains after the room alert
+expires. A conflict at a different position, including a replacement’s
+position, stays out of the message trace.
+
 The reasons a log entry has no effect (every `members.Resolve` reason,
 including a fork refused) and the entries waiting for a second admin show
 in `room list` and the page. A record refused on receipt (does not

@@ -138,8 +138,19 @@ async function exercise(browser, width, height) {
     assert.ok(await report.evaluate(el => el.scrollWidth <= el.clientWidth), "trace overflow");
     await report.getByRole("button", { name: "Close" }).click();
     assert.ok(json("inbox", "--as", "observer").entries.some(m => m.id === received.id));
+    // Exercise the longest conflict list at both viewport widths.
+    // The signed records behind this field are covered by the Go page test.
+    const conflicts = ["a", "b", "c"].map(c => c.repeat(64));
+    await page.route("**/api/trace?*", async route => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...await response.json(), conflicting_ids: conflicts } });
+    }, { times: 1 });
     await trace.click();
     await report.getByText("Read confirmed", { exact: true }).waitFor();
+    await report.getByText(/Copy reports cannot tell/).waitFor();
+    await report.getByText("Refused record IDs kept here", { exact: true }).click();
+    for (const id of conflicts) await report.getByText(id, { exact: true }).waitFor();
+    assert.ok(await report.evaluate(el => el.scrollWidth <= el.clientWidth), "conflicting IDs overflow");
     await report.getByRole("button", { name: "Close" }).click();
 
     await message.press("Enter");

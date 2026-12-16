@@ -10,6 +10,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- **Check ambiguous copy reports.** When a machine signs different records
+  at the same stream position, `a2p2 trace ID` and the console now show
+  the conflicting IDs and explain why the report cannot tell you which
+  record another machine holds.
+
 - **Resume a thread from the CLI.** `a2p2 inbox --thread ID --after ID`
   shows only later entries and leaves mail unread. A positive `--wait`
   still prints the full thread. Immediate thread reads now reject

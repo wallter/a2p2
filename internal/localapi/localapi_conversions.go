@@ -142,7 +142,7 @@ func AlertOf(a node.Alert) Alert {
 // TraceOf renders a trace.
 func TraceOf(t node.TraceView) TraceResp {
 	out := TraceResp{ID: t.ID, Room: t.Room, Saved: t.Saved, Reason: t.Reason, Copies: []Copy{}, Handled: []Handled{},
-		From: t.From, FromThisMachine: t.Here, IDShared: t.IDShared}
+		From: t.From, FromThisMachine: t.Here, IDShared: t.IDShared, ConflictingIDs: t.ConflictingIDs}
 	for _, c := range t.Copies {
 		out.Copies = append(out.Copies, Copy{Node: c.Node, At: Time(c.At), Member: c.Member, IDShared: c.IDShared})
 	}

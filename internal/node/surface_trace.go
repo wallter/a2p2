@@ -27,8 +27,11 @@ type TraceView struct {
 	FromNode string
 	Here     bool
 	IDShared bool
-	Copies   []CopyView
-	Handled  []HandledView
+	// ConflictingIDs are refused records at this message's exact position.
+	// Copy reports cannot distinguish these records from the held one.
+	ConflictingIDs []string
+	Copies         []CopyView
+	Handled        []HandledView
 	// To are the message's addressees, as signed. Nothing about another
 	// machine's agent is known here beyond the address.
 	To []RecipientView
@@ -105,6 +108,13 @@ func (s *Surface) Trace(ctx context.Context, id string) (TraceView, error) {
 			return userErr("%s is not a message", id)
 		}
 		t.Reason, author, epoch, seq, label = x.reason, x.author, x.f.Epoch, x.f.Seq, x.f.Agent
+		forks, err := v.rd.Forks(room, author, epoch, seq)
+		if err != nil {
+			return err
+		}
+		for _, fork := range forks {
+			t.ConflictingIDs = append(t.ConflictingIDs, fork.ID)
+		}
 		// A live original can have a missing or expired edit. Match the
 		// inbox without overriding withdrawal or history restrictions.
 		if x.reason == store.ReasonLive {

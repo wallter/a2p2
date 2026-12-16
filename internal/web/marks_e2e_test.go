@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 	"github.com/wallter/a2p2/internal/surfacetest"
@@ -230,7 +231,6 @@ func TestThePageMarksWhoChangedAMessageOnThisMachine(t *testing.T) {
 }
 
 func TestTraceDialogShowsFileObservations(t *testing.T) {
-	bin := needNode(t)
 	e, alice := setupFiles(t)
 	q := e.sendFile(t, alice, "notes.txt", "sample")
 	msg := e.approve(t, q)
@@ -238,7 +238,64 @@ func TestTraceDialogShowsFileObservations(t *testing.T) {
 	if err := e.st.NoteFileObs(e.ctx, q.Room, msg, shaOf("sample"), peer, store.AnswerNotYet, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(bin, "testdata/page_harness.js", "static/index.html", "static/app.js", e.srv.URL, "c="+e.ss.Code(), q.Room)
+	checkTraceDialog(t, e, q.Room, msg, "notes.txt", shaOf("sample"), peer, "not yet")
+}
+
+// Requirements: A4
+func TestTraceDialogShowsOnlyConflictsAtTheMessagePosition(t *testing.T) {
+	e := setup(t)
+	room, err := e.s.CreateRoom(e.ctx, "team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := derive(append([]byte{e.seed}, make([]byte, 31)...))
+	keys := core.KeySet{}
+	keys.Add(key.Public())
+	// The 24-hour room alert has already expired.
+	now := time.Now().Add(-node.RecordForkAlertFor - time.Hour).UTC().Truncate(time.Millisecond)
+	put := func(epoch, prev, text string, want store.Outcome) string {
+		t.Helper()
+		f := core.RecordFields{Room: room.ID, Epoch: epoch, Seq: 1,
+			Kind: core.KindMessage, Agent: "writer", Created: now, Text: text}
+		if prev != "" {
+			f.Seq, f.Prev = 2, prev
+		}
+		r, err := core.NewRecord(key, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v, err := r.Verified(keys.Lookup)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := e.st.PutRecord(e.ctx, v, store.PutOpts{Now: now, MayRead: true}); err != nil || got != want {
+			t.Fatalf("put %s: %s, want %s: %v", text, got, want, err)
+		}
+		return r.ID()
+	}
+	const epoch = "00000000000000e1"
+	held := put(epoch, "", "held", store.OutcomeStored)
+	next := put(epoch, held, "next", store.OutcomeStored)
+	other := put("00000000000000e2", "", "other", store.OutcomeStored)
+	var ids []string
+	for _, text := range []string{"second", "third", "fourth"} {
+		ids = append(ids, put(epoch, "", text, store.OutcomeFork))
+	}
+	put(epoch, "", "beyond the evidence limit", store.OutcomeFork)
+	slices.Sort(ids)
+	for id, want := range map[string][]string{held: ids, next: nil, other: nil} {
+		trace, err := e.s.Trace(e.ctx, id)
+		if err != nil || !trace.Saved || !slices.Equal(trace.ConflictingIDs, want) {
+			t.Fatalf("trace %s conflicts %v, want %v: %v", id, trace.ConflictingIDs, want, err)
+		}
+	}
+	checkTraceDialog(t, e, room.ID, held, "Copy reports cannot tell", "Refused record IDs", ids[0], ids[1], ids[2])
+}
+
+func checkTraceDialog(t *testing.T, e *env, room, msg string, parts ...string) {
+	t.Helper()
+	bin := needNode(t)
+	cmd := exec.Command(bin, "testdata/page_harness.js", "static/index.html", "static/app.js", e.srv.URL, "c="+e.ss.Code(), room)
 	cmd.Env = append(os.Environ(), "TRACE_IDS="+msg)
 	out, err := cmd.Output()
 	if err != nil {
@@ -251,7 +308,7 @@ func TestTraceDialogShowsFileObservations(t *testing.T) {
 	if err := json.Unmarshal(out, &got); err != nil || len(got.Errors) != 0 || len(got.Traces) != 1 {
 		t.Fatalf("trace: %v, errors %v", err, got.Errors)
 	}
-	for _, part := range []string{"notes.txt", shaOf("sample"), peer, "not yet"} {
+	for _, part := range parts {
 		if !strings.Contains(got.Traces[0].Text, part) {
 			t.Errorf("missing %s in %s", part, got.Traces[0].Text)
 		}

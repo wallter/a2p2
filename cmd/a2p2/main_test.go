@@ -97,6 +97,13 @@ func TestTraceSaysWhatACopyReportIsInPlainWords(t *testing.T) {
 		strings.Contains(got, "same position") {
 		t.Fatalf("trace: %q", got)
 	}
+	out.Reset()
+	printTrace(&out, localapi.TraceResp{ID: "m1", ConflictingIDs: []string{"record-a", "record-b"}})
+	for _, want := range []string{"same position", "Copy reports cannot tell", "refused record-a", "refused record-b"} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("missing %q in trace %q", want, out.String())
+		}
+	}
 }
 
 func TestCLIErrorsSayWhatToDoWithoutRuleCodes(t *testing.T) {
