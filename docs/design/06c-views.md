@@ -36,7 +36,10 @@ History, search, threads and branches use indexed lookups. They load
 membership and the room generation in the same snapshot as the entries.
 This preserves the visibility check and lets `Showed` reject receipts
 after a leave and rejoin. Counting earlier messages and locating a
-skipped-page anchor also skip stream heads. With level `all` and no saved
+skipped-page anchor also skip stream heads. The count for a new label
+reads only message positions until a reference could change the visible
+text. It then resumes the history walk in the same snapshot. Both paths
+check author visibility and expiry. With level `all` and no saved
 skips, the skipped page returns before loading streams. Reading a subscription level
 checks registration and the level in one transaction. Changing a level
 still walks streams to identify skipped messages.

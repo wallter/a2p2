@@ -96,11 +96,48 @@ func PlaceOf(r *core.Record) Place {
 }
 
 const (
-	historySelect = messageSelect + `WHERE room = ? AND kind = 'message' AND reason = ? `
+	historyWhere  = `WHERE room = ? AND kind = 'message' AND reason = ? `
+	historySelect = messageSelect + historyWhere
 	historyOrder  = `ORDER BY created DESC, author DESC, seq DESC, id DESC LIMIT ?`
 	historyStart  = historySelect + historyOrder
 	historyBefore = historySelect + `AND (created, author, seq, id) < (?, ?, ?, ?) ` + historyOrder
 )
+
+const earlierPlaces = `SELECT created, author, seq, id,
+	EXISTS (SELECT 1 FROM records AS t WHERE t.room = records.room AND t.ref = records.id)
+	FROM records ` + historyWhere + `AND created < ? ` + historyOrder
+
+// EarlierPlaces visits live message positions before a registration boundary,
+// newest first. A false visit stops the scan. On a full page or before
+// the first referenced message, resume is true. Continue with ReadHistory
+// at the last visited place, or Place{Created: before} if none was visited.
+func (rd *Reader) EarlierPlaces(room string, before time.Time, limit int, visit func(Place) bool) (resume bool, err error) {
+	if limit <= 0 {
+		return false, nil
+	}
+	rows, err := rd.tx.Query(earlierPlaces, room, ReasonLive, ms(before), limit)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	var p Place
+	var created int64
+	var referenced bool
+	for rows.Next() {
+		if err := rows.Scan(&created, &p.Author, &p.Seq, &p.ID, &referenced); err != nil {
+			return false, err
+		}
+		if referenced {
+			return true, nil
+		}
+		p.Created = fromMS(created)
+		if !visit(p) {
+			return false, nil
+		}
+		limit--
+	}
+	return limit == 0, rows.Err()
+}
 
 // ReadHistory visits up to limit messages with text, newest first,
 // strictly before p (zero starts at the newest). As in ReadThread,

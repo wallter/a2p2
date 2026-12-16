@@ -70,6 +70,7 @@ func TestPerRecordLookupsSeekOnTheirKeyNotOnTheWholeRoom(t *testing.T) {
 		{"by ref", localSelect + whereByRef, []step{{"records", "ref"}}},
 		{"branch start", branchStart, []step{{"records", "parent"}, {"records", "id"}}},
 		{"branch after", branchAfter, []step{{"records", "parent"}, {"records", "id"}}},
+		{"earlier positions", earlierPlaces, []step{{"records", "kind"}, {"t", "ref"}}},
 		{"history start", historyStart, []step{{"records", "kind"}, {"t", "ref"}}},
 		{"history before", historyBefore, []step{{"records", "kind"}, {"t", "ref"}}},
 		{"full thread", fullThread, []step{{"records", "thread"}, {"t", "ref"}, {"records", "id"}, {"t", "ref"}}},

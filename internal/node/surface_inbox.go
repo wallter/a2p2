@@ -112,8 +112,25 @@ func (s *Surface) earlierIn(ctx context.Context, room string, first time.Time) i
 	at := store.Place{Created: first.Truncate(time.Millisecond).Add(time.Millisecond)}
 	var n int
 	err := s.m.viewWith(ctx, room, (*roomView).loadMembers, func(v *roomView) error {
-		var err error
-		n, err = v.walkHistory(at, MaxEarlier, "", nil)
+		// Plain messages need no body to count. Keep the last position
+		// even for hidden authors so a continuation never repeats it.
+		resume, err := v.rd.EarlierPlaces(room, at.Created, MaxEarlier, func(p store.Place) bool {
+			// History excludes expired originals even if edited later.
+			if store.TextExpired(p.Created, v.now) {
+				v.expiry.clockOnly = true
+				return false
+			}
+			at = p
+			if !v.hidden(p.Author) {
+				n++
+			}
+			return true
+		})
+		if err != nil || !resume || n == MaxEarlier {
+			return err
+		}
+		more, err := v.walkHistory(at, MaxEarlier-n, "", nil)
+		n += more
 		return err
 	})
 	if err != nil {

@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/wallter/a2p2/internal/store"
 )
 
 // F4: Earlier is set only for an empty inbox of a label registered within
@@ -134,5 +136,45 @@ func TestEarlierRoomsNameWhereTheEarlierMessagesAre(t *testing.T) {
 	}
 	if v.Earlier != 4 || len(v.EarlierRooms) != 0 {
 		t.Fatalf("scoped read: %+v %v", v, err)
+	}
+}
+
+func TestEarlierCountResumesAtEditsAndHonorsExpiry(t *testing.T) {
+	e := newSurf(t)
+	now := time.Now().Truncate(time.Millisecond)
+	e.now = func() time.Time { return now }
+	e.restart()
+	agent := e.agent("writer")
+	send := func(text string) Sent { return e.send(SendInput{Agent: agent, Text: text}) }
+	first := now
+	room := e.s.LocalRoom()
+	check := func(want int, walk bool) {
+		t.Helper()
+		kept := 0
+		keepHook = func() { kept++ }
+		defer func() { keepHook = nil }()
+		got := e.s.earlierIn(t.Context(), room, first)
+		if got != want || (kept > 0) != walk {
+			t.Fatalf("earlier = %d, decoded %d records, want %d and history walk %v", got, kept, want, walk)
+		}
+	}
+	send("oldest")
+	edited := send("draft")
+	newest := send("newest")
+	check(3, false)
+	now = now.Add(time.Millisecond)
+	send("after registration")
+	e.send(SendInput{Agent: agent, Replaces: edited.ID, Text: "revised"})
+	check(3, true)
+	// No plain prefix remains. Resume at the registration boundary.
+	e.send(SendInput{Agent: agent, Replaces: newest.ID, Text: "updated"})
+	check(3, true)
+	// The newest original expires at this instant. No older edits matter.
+	first = now
+	send("last plain message")
+	now = first.Add(store.Retention)
+	check(0, false)
+	if !e.s.m.pruneDue.Load() {
+		t.Fatal("expired history did not request pruning")
 	}
 }

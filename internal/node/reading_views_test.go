@@ -57,8 +57,8 @@ func TestIndexedViewsSkipUnrelatedStreams(t *testing.T) {
 	check("search", 1, es, err)
 	es, err = e.s.Thread(ctx, reader, msg.ID, "")
 	check("thread", 2, es, err)
-	if got := e.s.earlierIn(ctx, e.s.LocalRoom(), time.Now().Add(time.Minute)); got != 9 || kept != 9 {
-		t.Errorf("earlier count %d decoded %d records, want nine each", got, kept)
+	if got := e.s.earlierIn(ctx, e.s.LocalRoom(), time.Now().Add(time.Minute)); got != 9 || kept != 0 {
+		t.Errorf("earlier count %d decoded %d records, want nine messages and no decodes", got, kept)
 	}
 	kept = 0
 	if _, err := e.s.m.Level(ctx, e.s.LocalRoom(), "unregistered"); err != ErrUnknownAgent {
