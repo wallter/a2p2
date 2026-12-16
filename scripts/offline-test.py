@@ -12,6 +12,9 @@ import tempfile
 import time
 
 
+WAKE = "[a2p2] Check inbox. Confirm reviewed pages. Resume quietly.\n"
+
+
 def expect_schema_refusal(env):
     result = subprocess.run(["./a2p2", "version", "--check-schema"], env=env,
                             capture_output=True, text=True, timeout=12)
@@ -89,17 +92,22 @@ def session():
         if start("./a2p2") != node:
             raise RuntimeError("machine changed across restart")
 
-    def listening(wait):
+    def listening(wait, wakes=0):
         # Synchronize with a real open wait, including after reconnect.
-        deadline = time.monotonic() + 5
+        # Allow a five-second watcher retry under strace.
+        deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
             if wait.poll() is not None:
                 raise RuntimeError("wait exited before delivery")
-            status = json.loads(cli("status", "--agent", "reviewer", "--json"))
-            if status.get("listening"):
-                return
+            prompts = Path("prompts").read_text() if wakes else ""
+            if not (WAKE * wakes).startswith(prompts):
+                raise RuntimeError(f"unexpected watcher output (expected {wakes} prompts)")
+            if prompts == WAKE * wakes:
+                status = json.loads(cli("status", "--agent", "reviewer", "--listening", "--json"))
+                if status.get("listening"):
+                    return
             time.sleep(0.05)
-        raise RuntimeError("wait never opened")
+        raise RuntimeError(f"timed out waiting for an open wait and {wakes} prompts")
 
     def request(method, params, number=None):
         msg = {"jsonrpc": "2.0", "method": method, "params": params}
@@ -173,15 +181,52 @@ def session():
                     listening(wait)
                     restart()
                     listening(wait)
-                    cli("send", "--as", "author", "after reconnect")
+                    posted = json.loads(cli("send", "--as", "author", "--json", "after reconnect"))
                     prompt, _ = wait.communicate(timeout=5)
-                    if wait.returncode or prompt != "[a2p2] Check inbox. Confirm reviewed pages. Resume quietly.\n":
+                    if wait.returncode or prompt != WAKE:
                         raise RuntimeError("expected one fixed wake after reconnect")
                 finally:
                     if wait.poll() is None:
                         wait.kill()
+
+            # A distinct filter owns a separate mark for the same unread mail.
+            # Wait for the adapter AND the next open wait before stopping the
+            # daemon. The adapter alone cannot tell us the mark was committed.
+            Path("prompts").touch()
+            adapter = Path("accept")
+            adapter.write_text("""#!/bin/sh
+printf '%s\\n' "$1" >> prompts
+""")
+            adapter.chmod(0o700)
+            with subprocess.Popen([
+                "./a2p2", "wait", "--as", "reviewer", "--room", "local",
+                "--first", "after", "--watch", "--notify-to", "./accept",
+            ]) as watcher:
+                try:
+                    listening(watcher, 1)
+                    restart()
+                    listening(watcher, 1)
+                    # An open wait can still be grouping a duplicate. Leave
+                    # the message untouched through the first two-second window.
+                    time.sleep(2.25)
+                    listening(watcher, 1)
+                    # Editing would make even a consumed message unread again.
+                    original = json.loads(cli("inbox", "--as", "reviewer", "--peek", "--json"))
+                    if [m["id"] for m in original["entries"]] != [posted["id"]]:
+                        raise RuntimeError("original mail missing or repeated before edit")
+                    cli("send", "--as", "author", "--replaces", posted["id"], "after edit")
+                    listening(watcher, 2)
+                finally:
+                    watcher.terminate()
+                    try:
+                        watcher.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        watcher.kill()
+                        raise
+            if watcher.returncode or Path("prompts").read_text() != WAKE * 2:
+                raise RuntimeError("expected one wake for the original and one for the edit")
             page = tool(6, "inbox", room="local")
-            if [m["text"] for m in page["messages"]] != ["after reconnect"]:
+            if [m["text"] for m in page["messages"]] != ["after edit"]:
                 raise RuntimeError("wait consumed or repeated mail")
             if tool(7, "inbox", room="local", seen=page["seen"]).get("messages"):
                 raise RuntimeError("final confirmation failed")
@@ -243,7 +288,7 @@ def check(work):
         raise RuntimeError("offline-test needs GNU timeout and strace")
     try:
         subprocess.run([
-            os.path.abspath(timeout), "-k", "5", "45", os.path.abspath(trace), "-f", "-qq", "-o", "calls",
+            os.path.abspath(timeout), "-k", "5", "60", os.path.abspath(trace), "-f", "-qq", "-o", "calls",
             "-e", "trace=connect,sendto,sendmsg,sendmmsg",
             sys.executable, "-I", Path(__file__).resolve(), "--session",
         ], check=True, cwd=work, env=env)
@@ -273,6 +318,7 @@ def check(work):
     print("offline-test: newer schema refused unchanged by daemon and CLI.")
     print("offline-test: CLI recovered the original send across restart. MCP received one copy.")
     print("offline-test: MCP confirmed mail across a daemon change. CLI wait reconnected. "
+          "Watcher stayed quiet across restart and signalled the edit. "
           "No IP connection or send observed. Executables unchanged.")
 
 

@@ -294,7 +294,7 @@ Rows marked "model" include tests of the rules in `internal/members` or
 | A reader reports an edited message handled during wake grouping | The watcher checks again when the report commits and signals only fresh mail. A stale version or a duplicate report leaves the watcher asleep. | `TestGroupedWaitRechecksAfterHandlingEdit`, `TestOnlyNewHandlingOfReportedVersionInterruptsGrouping` |
 | A reader confirms an earlier page during wake grouping (D146) | A matching confirmation can release a fresh message within the original wait. A combined read that already returned a page keeps the pause. Other filters, versions and agents stay asleep. | `TestGroupRechecksWhenPriorPageIsConfirmed`, `TestGroupKeepsPauseWhenSeenNextReturnsMoreMail`, `TestGroupedConfirmationsMatchAgentFilterAndVersion`, `TestGroupedWaitRechecksUntilOverlapClears`, `TestCanceledGroupingRemovesConfirmationListener` |
 | A watcher receives a burst (D127, D137, D143) | Rearm immediately on current daemons. Skip the two-second pause for disjoint reports. Short calls can time out without a token. Older daemons keep the pause. Double to four then eight seconds only on quick follow-ups with previously reported matches. Reset on a drained batch, slow wait, failure or timeout. Rearm immediately on timeout. Back off five seconds on failure, stop after five consecutive failures, and interrupt either pause on cancellation. Check wrapper arguments, hangup while listening and termination during adapter delivery. The idle watcher exits 0. Interrupting a running adapter exits 2 and leaves mail available. | `TestWatchCanceledBeforeAdapterStartsExitsCleanly`, `TestSignalGroupsOnlyWhilePriorMailRemains`, `TestWatchRearmsWithinGroupingWindow`, `TestGroupWindowAcrossInboxTurns`, `TestWatchMailGroupsOnlySustainedUnreadBursts`, `TestWatchMailRearmsAndBoundsRetries`, `TestWatchMailCancellationInterruptsPauses`, `scripts/watch-test.sh` |
-| Daemon restarts after a successful wake while the batch remains unread | Restore the mark without a second prompt. Deliver new mail, edits and legacy signals. Stop on an unconfirmed replacement mark. | `TestSignalBatchTracksAllMatchingVersions`, `TestWatcherRemembersOnlyConfirmedBatches`, `scripts/watch-test.sh` |
+| Daemon restarts after a successful wake while the batch remains unread | Restore the mark without a second prompt. Deliver new mail, edits and legacy signals. Stop on an unconfirmed replacement mark. | `TestSignalBatchTracksAllMatchingVersions`, `TestWatcherRemembersOnlyConfirmedBatches`, `scripts/watch-test.sh`, `make offline-test` |
 | Immediate MCP confirmation with filters, older daemon or lost reply | One call on a current daemon, filtered fallback on an older one, next page stays unread on retry | `TestImmediateConfirmationReturnsNextPageInOneCall`, `TestNextPageFallbackAndRetry` |
 | Empty MCP inbox, filtered inbox, history, final confirmation and timeout | Skip the cold status lookup and omit the peer notice on a quiet result. Keep counts, wait flags and the notice for messages, levels and earlier-mail notes. | `TestQuietInboxSkipsStatusAndKeepsConfirmation`, `TestMCPInboxOfANewLabelSaysEarlierMessagesExist`, `TestAWorkerAndItsLeadTalk` |
 | Fixed prompt with a filtered wait | Match the original author and edited text. Omit content, share marks with ordinary waits, accept older previews and reject incomplete reports. Compare both paths with 256 messages. | `TestSignalWaitMatchesOriginalSenderAndCurrentText`, `TestSignalWaitOmitsContentAndSharesPreviewMark`, `TestSignalWaitRequiresAgreementAndToken`, `TestSignalWaitWakesOnEditWithoutPreview`, `BenchmarkUnreadThread` |
@@ -1286,7 +1286,11 @@ containers through kills, pauses and network splits (see
   The retry must return the original ID with `already` set. The same
   MCP process confirms its earlier page and receives one copy alongside
   a fresh post. A second restart tests an open CLI wait, which must
-  reconnect and signal once without consuming the message. The test fails on an IPv4 or IPv6
+  reconnect and signal once without consuming the message. A filtered
+  watcher then signals for that unread message. A third restart must
+  leave the watcher quiet through the grouping window. Editing the
+  message must trigger one more signal. MCP must still receive the
+  edited text and confirm it. The test fails on an IPv4 or IPv6
   connection attempt or send, or a change to the executable's SHA-256.
   It covers that session only. Run it where tracing child processes is allowed.
   The test prints the SHA-256 of each executable it ran. These optional
@@ -1294,7 +1298,8 @@ containers through kills, pauses and network splits (see
   copies in temporary homes. You can combine all three.
   - `make offline-test A2P2_TEST_CANDIDATE=bin/a2p2` tests the specified
     build without invoking Go. Use a candidate from current main that
-    supports schema checks, combined paging and `--client-ref`. Compare its printed
+    supports schema checks, combined paging, `--client-ref`, `--listening`
+    and watcher replay suppression. Compare its printed
     digest with the file you plan to install.
   - `make offline-test A2P2_TEST_PREVIOUS=/path/to/previous` starts the
     original daemon and MCP server with a compatible build, then switches
