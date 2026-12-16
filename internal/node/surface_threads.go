@@ -105,8 +105,14 @@ func (s *Surface) history(ctx context.Context, agent, room string, limit int, r 
 	if err != nil {
 		return nil, err
 	}
+	var rs []store.LogRoom
 	if !r.all {
-		if room, err = s.ResolveRoom(ctx, room); err != nil {
+		// An empty selector would ask rooms for every room. Only
+		// unscoped search spans rooms. Plain history defaults to local.
+		if room == "" {
+			room = LocalLabel
+		}
+		if rs, err = s.rooms(ctx, room); err != nil {
 			return nil, err
 		}
 	} else if r.before != "" {
@@ -121,9 +127,11 @@ func (s *Surface) history(ctx context.Context, agent, room string, limit int, r 
 	if err := s.resolveIDs(ctx, &r.before); err != nil {
 		return nil, err
 	}
-	rs, err := s.readRooms(ctx, room)
-	if err != nil {
-		return nil, err
+	if r.all {
+		// A search without hits never needs display labels.
+		if rs, err = s.readRooms(ctx, ""); err != nil {
+			return nil, err
+		}
 	}
 	want := strings.ToLower(r.match)
 	nodes := map[string]bool{}
@@ -139,7 +147,16 @@ func (s *Surface) history(ctx context.Context, agent, room string, limit int, r 
 		// A later room can only displace entries from the newest page.
 		out = newestHistory(out, es, limit)
 	}
-	if err := s.labelEntries(ctx, slices.Collect(maps.Keys(nodes)), out); err != nil {
+	if len(out) == 0 {
+		return out, nil
+	}
+	var labels map[string]string
+	if r.all {
+		labels = s.shownLabels(rs)
+	} else {
+		labels = map[string]string{rs[0].ID: rs[0].Label}
+	}
+	if err := s.labelEntriesWith(ctx, labels, slices.Collect(maps.Keys(nodes)), out); err != nil {
 		return nil, err
 	}
 	if err := s.markShortShared(ctx, out); err != nil {
@@ -175,8 +192,7 @@ func newestHistory(a, b []Entry, limit int) []Entry {
 	return out
 }
 
-// roomHistory uses an already resolved room and agent. Label the page
-// only after selecting which rooms contributed to it.
+// roomHistory uses an already resolved room and agent.
 func (s *Surface) roomHistory(ctx context.Context, label, id, before, want string, limit int) ([]Entry, error) {
 	var out []Entry
 	err := s.m.view(ctx, id, func(v *roomView) error {

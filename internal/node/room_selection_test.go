@@ -9,7 +9,7 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// The level, unread and skipped views must all select the same room,
+// The mailbox and history views must all select the same room,
 // even when two stored labels match and the caller passes a display tag.
 func TestRoomSelectionAcrossMailboxViews(t *testing.T) {
 	e := newSurf(t)
@@ -47,6 +47,43 @@ func TestRoomSelectionAcrossMailboxViews(t *testing.T) {
 	}
 	for _, id := range []string{first.ID, second.ID} {
 		e.send(SendInput{Agent: writer, Room: id, Text: "review", To: []string{reader}})
+	}
+	if _, err := e.s.History(ctx, reader, "ops", "", 1); !isUser(err) {
+		t.Fatalf("ambiguous history: %v", err)
+	}
+	if _, err := e.s.Search(ctx, reader, "ops", "review", "", 1); !isUser(err) {
+		t.Fatalf("ambiguous search: %v", err)
+	}
+	if es, err := e.s.History(ctx, reader, "", "", 5); err != nil || len(es) != 0 {
+		t.Fatalf("empty local history: %+v %v", es, err)
+	}
+	if es, err := e.s.Search(ctx, reader, tag(first.ID), "review", "", 5); err != nil || len(es) != 1 || es[0].Room != first.ID || es[0].RoomLabel != tag(first.ID) {
+		t.Fatalf("tagged search: %+v %v", es, err)
+	}
+	e.send(SendInput{Agent: writer, Text: "review local"})
+	for _, name := range []string{"", LocalLabel, e.s.local, first.ID, tag(first.ID)} {
+		wantID, wantLabel := e.s.local, LocalLabel
+		if name == first.ID || name == tag(first.ID) {
+			wantID, wantLabel = first.ID, tag(first.ID)
+		}
+		es, err := e.s.History(ctx, reader, name, "", 5)
+		if err != nil || len(es) != 1 || es[0].Room != wantID || es[0].RoomLabel != wantLabel {
+			t.Fatalf("history %q: %+v %v", name, es, err)
+		}
+	}
+	es, err := e.s.Search(ctx, reader, "", "review", "", 5)
+	if err != nil || len(es) != 3 {
+		t.Fatalf("all rooms: %+v %v", es, err)
+	}
+	want := map[string]string{e.s.local: LocalLabel, first.ID: tag(first.ID), second.ID: tag(second.ID)}
+	for _, entry := range es {
+		if entry.RoomLabel != want[entry.Room] {
+			t.Fatalf("search label: %+v", entry)
+		}
+		delete(want, entry.Room)
+	}
+	if len(want) != 0 {
+		t.Fatalf("missing rooms: %v", want)
 	}
 	for _, name := range []string{second.ID, tag(second.ID)} {
 		u, err := e.s.Unread(ctx, reader, name, true)
@@ -212,5 +249,37 @@ func TestSkippedPagesUseOriginalPositionAcrossEdits(t *testing.T) {
 			}
 		}
 		before = page[0].ID
+	}
+}
+
+func BenchmarkHistoryRoomSelection(b *testing.B) {
+	e := newSurf(b)
+	ctx := b.Context()
+	writer := e.agent("writer")
+	e.send(SendInput{Agent: writer, Text: "progress"})
+	for i := range 32 {
+		r, err := e.s.CreateRoom(ctx, fmt.Sprintf("project-%d", i))
+		if err != nil {
+			b.Fatal(err)
+		}
+		if i == 7 {
+			e.send(SendInput{Agent: writer, Room: r.ID, Text: "progress"})
+		}
+	}
+	for _, tc := range []struct {
+		name, room string
+		count      int
+	}{
+		{"local", "", 1}, {"named", "project-7", 1}, {"empty", "project-6", 0},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				es, err := e.s.History(ctx, "", tc.room, "", 5)
+				if err != nil || len(es) != tc.count {
+					b.Fatal(es, err)
+				}
+			}
+		})
 	}
 }

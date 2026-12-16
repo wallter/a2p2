@@ -53,7 +53,12 @@ func (s *Surface) labelEntries(ctx context.Context, nodes []string, lists ...[]E
 	if err != nil {
 		return err
 	}
-	labels := s.shownLabels(rs)
+	return s.labelEntriesWith(ctx, s.shownLabels(rs), nodes, lists...)
+}
+
+// Keep room labels from the selection snapshot while checking the latest
+// memberships and all correspondents for ambiguous machine IDs.
+func (s *Surface) labelEntriesWith(ctx context.Context, labels map[string]string, nodes []string, lists ...[]Entry) error {
 	x, err := s.ids(ctx, nodes)
 	if err != nil {
 		return err
