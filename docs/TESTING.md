@@ -1392,10 +1392,12 @@ containers through kills, pauses and network splits (see
   missing-text plans. `TestMissingBetweenPagesByDateThenIDWithinTheWindow`
   checks the cursor when dates tie. Missing-text searches skip expired
   history but may visit every live or missing record in the date range.
-  Run `go test ./internal/node -run '^$' -bench '^BenchmarkWait(Rearm|Changed)$' -benchmem`
+  Run `go test ./internal/node -run '^$' -bench '^BenchmarkWait(Rearm|Changed|Fingerprint)$' -benchmem`
   to measure report tracking after the inbox scan. The quiet case checks
   1,024 messages. The changed cases edit the first of 1,024 or 16,384
-  messages and include preparing the next mark.
+  messages and include preparing the next mark. Fingerprint isolates
+  the batch ID calculation for 1, 16, 1,024 and 16,384 matches. Check
+  that allocations stay constant as the batch grows.
   Run `go test ./internal/node -run '^$' -bench '^BenchmarkWaitMark(Fanout|Pressure)$' -benchmem`
   to measure the cache in isolation. Fanout measures a single report at
   14, 100 and 1,400 watchers. Pressure times eviction from a full cache

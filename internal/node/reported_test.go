@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"crypto/sha512"
 	"fmt"
 	"math/rand/v2"
 	"reflect"
@@ -352,15 +353,33 @@ func TestAPreparedReportNeverEvictsTheMarkItWasPreparedAgainstAndTheCapHoldsAtOn
 	}
 }
 
-// BenchmarkWaitRearm measures mark lookup once the database
-// has returned a backlog that the watcher already reported.
-func BenchmarkWaitRearm(b *testing.B) {
-	var s Surface
-	es := make([]waitItem, 1024)
+func waitBacklog(size int) []waitItem {
+	es := make([]waitItem, size)
 	for i := range es {
 		id := fmt.Sprintf("%064x", i)
 		es[i] = testWaitItem(id, id)
 	}
+	return es
+}
+
+// Signal waits fingerprint every delivered batch, even below the mark cap.
+func BenchmarkWaitFingerprint(b *testing.B) {
+	for _, size := range []int{1, 16, 1024, 16384} {
+		b.Run(fmt.Sprint(size), func(b *testing.B) {
+			es := waitBacklog(size)
+			b.ReportAllocs()
+			for b.Loop() {
+				fingerprint(es)
+			}
+		})
+	}
+}
+
+// BenchmarkWaitRearm measures mark lookup once the database
+// has returned a backlog that the watcher already reported.
+func BenchmarkWaitRearm(b *testing.B) {
+	var s Surface
+	es := waitBacklog(1024)
 	token := s.prepare("bob", "wait", es, s.reported.current("wait").freshOf(es), true)
 	s.reported.m = map[string]*reportedSet{"wait": s.reported.pending[token].set}
 	b.ReportAllocs()
@@ -378,11 +397,7 @@ func BenchmarkWaitChanged(b *testing.B) {
 	for _, size := range []int{1024, 16384} {
 		b.Run(fmt.Sprint(size), func(b *testing.B) {
 			var s Surface
-			es := make([]waitItem, size)
-			for i := range es {
-				id := fmt.Sprintf("%064x", i)
-				es[i] = testWaitItem(id, id)
-			}
+			es := waitBacklog(size)
 			token := s.prepare("bob", "wait", es, s.reported.current("wait").freshOf(es), true)
 			s.reported.m = map[string]*reportedSet{"wait": s.reported.pending[token].set}
 			delete(s.reported.pending, token)
@@ -445,6 +460,18 @@ func TestWaitReportMatchesFullList(t *testing.T) {
 		s.reported.m["wait"] = next
 		if repeat := s.reported.current("wait").freshOf(counted); repeat.count != 0 {
 			t.Fatalf("step %d: repeated %d messages, complete=%v visible=%v next=%v", step, repeat.count, complete, visible, next.order)
+		}
+	}
+}
+
+// A watcher can outlive the daemon. Its last batch must still match
+// after an upgrade, including the separators and the order of edits.
+func TestWaitFingerprintEncoding(t *testing.T) {
+	entries := []waitItem{testWaitItem("one", "original"), testWaitItem("two", "edited")}
+	for n, encoded := range []string{"", "one\x00original\x01", "one\x00original\x01two\x00edited\x01"} {
+		sum := sha512.Sum384([]byte(encoded))
+		if got, want := fingerprint(entries[:n]), fmt.Sprintf("%x", sum[:16]); got != want {
+			t.Fatalf("batch of %d: got %s, want %s", n, got, want)
 		}
 	}
 }

@@ -28,6 +28,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/wallter/a2p2/internal/core"
 )
 
 const (
@@ -154,12 +156,16 @@ func reportedID(e *waitItem) reportedKV { return reportedKV{e.position.record, e
 // which is deterministic, so no second list is built or sorted.
 func fingerprint(es []waitItem) string {
 	h := sha512.New384()
+	// Reuse one buffer for the whole scan. Converting each string to
+	// []byte for Write allocates twice per message on a large backlog.
+	buf := make([]byte, 0, 2*core.IDHexLen+2)
 	for i := range es {
 		e := &es[i]
-		h.Write([]byte(e.position.record))
-		h.Write([]byte{0})
-		h.Write([]byte(e.version))
-		h.Write([]byte{1})
+		buf = append(buf[:0], e.position.record...)
+		buf = append(buf, 0)
+		buf = append(buf, e.version...)
+		buf = append(buf, 1)
+		h.Write(buf)
 	}
 	return hex.EncodeToString(h.Sum(nil)[:16]) // 128-bit batch identifier, never a commit token
 }
