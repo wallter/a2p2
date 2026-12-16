@@ -192,6 +192,14 @@ A command names such a room by its label only when the
 label is one plain word that names it alone; else by its id, since
 another machine chose the label.
 
+**Local API replies.** When the JSON encoder writes a complete line,
+the daemon sets `Content-Length` from its byte count, including the
+newline. The client reads into one allocation of that size. A short
+body fails before decoding. Older daemons can send a chunked response,
+so the client reads up to one byte beyond the 64 MiB limit to detect
+overflow. A partial response never counts as a successful read. The MCP
+shim skips re-registration and retry when the reply exceeds the limit.
+
 **CLI replies.** Text formatters share a writer that remembers the first
 stdout error and stops writing. The CLI writes ordinary inbox JSON
 directly from the daemon response. A long wait that combines the first

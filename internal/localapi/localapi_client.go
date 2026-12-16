@@ -157,9 +157,35 @@ func (c *Client) CallRaw(ctx context.Context, name string, req, resp any) ([]byt
 		return nil, &Error{Msg: ae.Error, User: res.StatusCode == http.StatusBadRequest, Code: ae.Code, Retryable: ae.Retryable,
 			Unknown: res.StatusCode == http.StatusNotFound}
 	}
-	raw, err := io.ReadAll(io.LimitReader(res.Body, 64<<20))
+	raw, err := readReply(res.Body, res.ContentLength, 64<<20)
 	if err != nil || resp == nil {
 		return raw, err
 	}
 	return raw, json.Unmarshal(raw, resp)
+}
+
+// readReply allocates once for an HTTP body of known length. Older
+// daemons can stream a chunked reply. In either case an oversized
+// response must fail even when the caller only wants the raw bytes.
+func readReply(body io.Reader, size, limit int64) ([]byte, error) {
+	if size >= 0 && size <= limit {
+		raw := make([]byte, size)
+		if _, err := io.ReadFull(body, raw); err != nil {
+			if err == io.EOF {
+				err = io.ErrUnexpectedEOF
+			}
+			return nil, err
+		}
+		return raw, nil
+	}
+	if size < 0 {
+		raw, err := io.ReadAll(io.LimitReader(body, limit+1))
+		if err != nil {
+			return nil, err
+		}
+		if int64(len(raw)) <= limit {
+			return raw, nil
+		}
+	}
+	return nil, &Error{Code: node.ErrorTooLarge, Msg: fmt.Sprintf("local API response exceeds %d bytes", limit)}
 }

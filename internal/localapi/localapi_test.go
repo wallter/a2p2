@@ -91,24 +91,30 @@ func newPairSeeds(t testing.TB, seedA, seedB []byte) (*machine, *machine) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		dir, err := os.MkdirTemp(sockTemp(), "a2p2")
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { os.RemoveAll(dir) })
-		l, err := net.Listen("unix", filepath.Join(dir, "s"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		srv := &http.Server{Handler: Handler(m.s, Info{Version: "t"})}
-		go srv.Serve(l)
-		t.Cleanup(func() { srv.Close() })
-		m.c = NewClient(filepath.Join(dir, "s"))
+		m.c = serveLocalAPI(t, Handler(m.s, Info{Version: "t"}))
 		m.human = m.s.HumanID()
 	}
 	start(a, 1, b)
 	start(b, 2, a)
 	return a, b
+}
+
+func serveLocalAPI(t testing.TB, h http.Handler) *Client {
+	t.Helper()
+	dir, err := os.MkdirTemp(sockTemp(), "a2p2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	sock := filepath.Join(dir, "s")
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: h}
+	go srv.Serve(l)
+	t.Cleanup(func() { srv.Close() })
+	return NewClient(sock)
 }
 
 func call[T any](t *testing.T, c *Client, name string, req any) T {

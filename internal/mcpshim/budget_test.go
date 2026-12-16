@@ -941,3 +941,16 @@ func TestPeekBudgetFitsEveryPrefixExactly(t *testing.T) {
 		previous = text
 	}
 }
+
+func TestMCPDoesNotRetryAnOversizedLocalReply(t *testing.T) {
+	sh := newShim(startDaemon(t), "test", "reader", "/work/reader")
+	calls := 0
+	err := sh.call(t.Context(), func(string) error {
+		calls++
+		return &localapi.Error{Code: node.ErrorTooLarge, Msg: "local API response too large"}
+	})
+	refusal := refusalOf(err)
+	if calls != 1 || refusal.Code != node.ErrorTooLarge || refusal.Retryable {
+		t.Fatalf("got %d calls, refusal %+v", calls, refusal)
+	}
+}

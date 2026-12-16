@@ -377,7 +377,9 @@ func (sh *shim) call(ctx context.Context, fn func(agent string) error) error {
 		}
 	}
 	var ue *localapi.Error
-	if errors.As(err, &ue) && ue.User && ue.Code != node.ErrorNotRegistered {
+	// Registering again cannot shrink a response that exceeded the local
+	// client's limit, even though the daemon accepted the request.
+	if errors.As(err, &ue) && (ue.Code == node.ErrorTooLarge || ue.User && ue.Code != node.ErrorNotRegistered) {
 		return err
 	}
 	if id, rerr := sh.agent(ctx, true); rerr == nil {

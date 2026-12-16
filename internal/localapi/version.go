@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 
@@ -85,12 +84,9 @@ func (c *Client) DaemonVersion(ctx context.Context) (VersionResp, error) {
 		return VersionResp{}, errors.New(res.Status)
 	}
 	const maxReply = 1 << 20
-	body, err := io.ReadAll(io.LimitReader(res.Body, maxReply+1))
+	body, err := readReply(res.Body, res.ContentLength, maxReply)
 	if err != nil {
 		return VersionResp{}, err
-	}
-	if len(body) > maxReply {
-		return VersionResp{}, errors.New("daemon version reply too large")
 	}
 	var v VersionResp
 	if err := json.Unmarshal(body, &v); err != nil {

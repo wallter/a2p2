@@ -5,10 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"net"
 	"net/http"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -28,19 +25,7 @@ import (
 func TestADaemonOfAPI2RefusesAProgramOfAnotherVersionButStillStops(t *testing.T) {
 	a, _ := newPair(t)
 	stops := make(chan struct{}, 4)
-	dir, err := os.MkdirTemp(sockTemp(), "a2p2")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
-	l, err := net.Listen("unix", filepath.Join(dir, "s"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv := &http.Server{Handler: Handler(a.s, Info{Version: "t", Stop: func() { stops <- struct{}{} }})}
-	go srv.Serve(l)
-	t.Cleanup(func() { srv.Close() })
-	c := NewClient(filepath.Join(dir, "s"))
+	c := serveLocalAPI(t, Handler(a.s, Info{Version: "t", Stop: func() { stops <- struct{}{} }}))
 	stopped := func(how string) {
 		t.Helper()
 		select {
@@ -106,7 +91,7 @@ func (v versionReply) RoundTrip(r *http.Request) (*http.Response, error) {
 	if r.Method != http.MethodGet || r.URL.Path != "/version" {
 		return nil, errors.New("unexpected version probe")
 	}
-	return &http.Response{StatusCode: v.code, Status: http.StatusText(v.code), Body: io.NopCloser(strings.NewReader(v.body))}, nil
+	return &http.Response{StatusCode: v.code, ContentLength: int64(len(v.body)), Status: http.StatusText(v.code), Body: io.NopCloser(strings.NewReader(v.body))}, nil
 }
 
 func TestDaemonVersionRequiresOneUsableReply(t *testing.T) {

@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"reflect"
+	"strconv"
 	"sync"
 	"time"
 
@@ -165,10 +166,35 @@ func scrub(err error) string {
 // '>' and '&' are not escaped, since no reader treats it as markup.
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	enc := json.NewEncoder(w)
+	reply := &replyWriter{w: w, code: code}
+	enc := json.NewEncoder(reply)
 	enc.SetEscapeHTML(false)
-	_ = enc.Encode(v)
+	if err := enc.Encode(v); err != nil && reply.code != 0 {
+		// Marshaling failed before any bytes were written.
+		if code == http.StatusOK {
+			code = http.StatusInternalServerError
+		}
+		w.WriteHeader(code)
+	}
+}
+
+// The encoder normally writes the entire line at once. Tell the client
+// its size before sending it, without buffering another copy here. If a
+// future encoder splits the line, let net/http frame the response.
+type replyWriter struct {
+	w    http.ResponseWriter
+	code int
+}
+
+func (r *replyWriter) Write(p []byte) (int, error) {
+	if r.code != 0 {
+		if len(p) > 0 && p[len(p)-1] == '\n' {
+			r.w.Header().Set("Content-Length", strconv.Itoa(len(p)))
+		}
+		r.w.WriteHeader(r.code)
+		r.code = 0
+	}
+	return r.w.Write(p)
 }
 
 func userErr(msg string) error { return &node.UserError{Msg: msg} }

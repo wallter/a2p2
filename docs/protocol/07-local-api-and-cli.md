@@ -77,6 +77,11 @@ escaped. CLI `--json` prints the response unchanged: strings as stored,
 escaped by JSON's rules only. Otherwise the CLI prints the sentence, with
 what other machines wrote escaped (10.8).
 
+Clients accept replies with or without `Content-Length`. The Go client
+limits successful versioned replies to 64 MiB and the unversioned
+`/version` reply to 1 MiB. A longer body fails with `too_large` even if
+the prefix within the limit is valid JSON.
+
 On Windows every call carries the header `A2P2-Local-Key` with the
 contents of `local.key` in the home (48 hex characters, new at each
 daemon start, removed at stop). A call without it, or with another value,
