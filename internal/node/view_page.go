@@ -61,7 +61,7 @@ func (s *Surface) ViewPage(ctx context.Context, agent string, o ViewOpts) ([]Ent
 	case o.After != "":
 		return nil, false, userErr("after requires a thread")
 	case o.Skipped:
-		es, err = s.skipped(ctx, label, o.Room, o.Before, o.Limit)
+		es, err = s.skipped(ctx, label, o)
 	default:
 		es, err = s.history(ctx, agent, o.Room, o.Limit, histRead{before: o.Before, window: o.window()})
 	}

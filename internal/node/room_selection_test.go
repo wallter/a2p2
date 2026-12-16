@@ -2,7 +2,9 @@ package node
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -117,7 +119,7 @@ func TestSkippedRoomPagesMatchSortedUnion(t *testing.T) {
 	}
 	reader, writer := e.agent("reader"), e.agent("writer")
 	e.level(reader, "", store.LevelNone)
-	// Each busy room crosses the two-page buffer twice.
+	// Each busy room contributes more than three pages.
 	for i := range 39 {
 		e.send(SendInput{Agent: writer, Room: rooms[i%len(rooms)], Text: fmt.Sprint(i)})
 	}
@@ -207,7 +209,7 @@ func BenchmarkSkippedPage(b *testing.B) {
 		b.Run(name, func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
-				es, err := e.s.skipped(b.Context(), "reader", LocalLabel, before, 10)
+				es, err := e.s.skipped(b.Context(), "reader", ViewOpts{Room: LocalLabel, Before: before, Limit: 10})
 				if err != nil || len(es) != 10 {
 					b.Fatal(len(es), err)
 				}
@@ -281,5 +283,85 @@ func BenchmarkHistoryRoomSelection(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+func BenchmarkSkippedAtDefaultLevel(b *testing.B) {
+	e := newSurf(b)
+	reader, writer := e.agent("reader"), e.agent("writer")
+	for i := range 256 {
+		e.send(SendInput{Agent: writer, Text: fmt.Sprint(i)})
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		es, err := e.s.Skipped(b.Context(), reader, LocalLabel, "", 10)
+		if err != nil || len(es) != 0 {
+			b.Fatal(len(es), err)
+		}
+	}
+}
+
+func TestSkippedAtDefaultLevelAvoidsStreamWalk(t *testing.T) {
+	e := newSurf(t)
+	reader, writer := e.agent("reader"), e.agent("writer")
+	for i := range 32 {
+		e.send(SendInput{Agent: writer, Text: fmt.Sprint(i)})
+	}
+	kept := 0
+	keepHook = func() { kept++ }
+	defer func() { keepHook = nil }()
+	es, err := e.s.Skipped(t.Context(), reader, LocalLabel, "", 10)
+	if err != nil || len(es) != 0 || kept > 1 {
+		t.Fatalf("got %d entries, read %d records, err=%v", len(es), kept, err)
+	}
+}
+
+func TestSkippedBudgetAcrossRoomsAfterLevelChange(t *testing.T) {
+	e := newSurf(t)
+	ctx := t.Context()
+	team, err := e.s.CreateRoom(ctx, "team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader, writer := e.agent("reader"), e.agent("writer")
+	e.level(reader, "", store.LevelNone)
+	var sent []string
+	for i := range 24 {
+		room := []string{LocalLabel, team.ID}[i%2]
+		req := SendInput{Room: room, Agent: writer, Text: fmt.Sprintf("%d %s", i, strings.Repeat("x", 900)), To: []string{reader}}
+		if i > 1 {
+			req.ReplyTo = sent[i%2]
+		}
+		sent = append(sent, e.send(req).ID)
+	}
+	e.level(reader, "", store.LevelAll)
+	e.restart()
+	latest, err := e.s.Skipped(ctx, reader, "", "", 1)
+	if err != nil || len(latest) != 1 || latest[0].ID != sent[23] {
+		t.Fatal(ids(latest), err)
+	}
+	if _, err := e.s.Ack(ctx, reader, sent[23], ""); err != nil {
+		t.Fatal(err)
+	}
+	e.send(SendInput{Agent: writer, Replaces: sent[22]})
+	o := historyBudget(10)
+	o.Skipped = true
+	var got []string
+	for len(got) < 22 {
+		page, more, err := e.s.ViewPage(ctx, reader, o)
+		if err != nil || len(page) == 0 {
+			t.Fatal(ids(page), err)
+		}
+		full := o
+		full.MinEntryBytes = nil
+		want, partial, err := e.s.ViewPage(ctx, reader, full)
+		if err != nil || more != partial || !reflect.DeepEqual(page, want) {
+			t.Fatalf("before %q got %v more=%v, full %v more=%v err=%v", o.Before, ids(page), more, ids(want), partial, err)
+		}
+		got = append(ids(page), got...)
+		o.Before = page[0].ID
+	}
+	if !slices.Equal(got, sent[:22]) {
+		t.Fatalf("skipped %v want %v", got, sent[:22])
 	}
 }

@@ -84,7 +84,7 @@ func (s *Surface) Skipped(ctx context.Context, agent, room, before string, limit
 	if err != nil {
 		return nil, err
 	}
-	es, err := s.skipped(ctx, label, room, before, limit)
+	es, err := s.skipped(ctx, label, ViewOpts{Room: room, Before: before, Limit: limit})
 	if err != nil {
 		return nil, err
 	}
@@ -94,12 +94,13 @@ func (s *Surface) Skipped(ctx context.Context, agent, room, before string, limit
 	return es, nil
 }
 
-func (s *Surface) skipped(ctx context.Context, label, room, before string, limit int) ([]Entry, error) {
-	var err error
-	if limit, err = historyLimit(limit); err != nil {
+func (s *Surface) skipped(ctx context.Context, label string, o ViewOpts) ([]Entry, error) {
+	before := o.Before
+	limit, err := historyLimit(o.Limit)
+	if err != nil {
 		return nil, err
 	}
-	rs, err := s.rooms(ctx, room)
+	rs, err := s.rooms(ctx, o.Room)
 	if err != nil {
 		return nil, err
 	}
@@ -128,7 +129,7 @@ func (s *Surface) skipped(ctx context.Context, label, room, before string, limit
 	}
 	var out []Entry
 	for _, r := range rs {
-		es, err := s.m.skippedPage(ctx, r.ID, label, at, limit)
+		es, err := s.m.skippedPage(ctx, r.ID, label, at, limit, o.window())
 		if err != nil {
 			return nil, s.notRegistered(label, err)
 		}
