@@ -138,6 +138,31 @@ func TestStatusAgentDoesNotInferRoomFromPlainInboxWait(t *testing.T) {
 	}
 }
 
+func TestStatusAgentExplainsQuietWaitAtNone(t *testing.T) {
+	d := newDaemonForCLI(t)
+	a, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.s.Levels(t.Context(), a.ID, "local", "none"); err != nil {
+		t.Fatal(err)
+	}
+	d.mailBob(t, "alice", "private message")
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = d.s.Inbox(ctx, a.ID, "", node.InboxOpts{Mark: true, Wait: time.Minute})
+	}()
+	defer func() { cancel(); <-done }()
+	d.untilListening(t, "bob")
+	out, _, err := d.run(t, false, "", "status", "--agent", "bob")
+	if err != nil || strings.Count(out, "unfiltered (new messages go to skipped)") != 1 ||
+		strings.Contains(out, "private message") || strings.Contains(out, "check --") {
+		t.Fatalf("wait at none: %q, %v", out, err)
+	}
+}
+
 func TestStatusAgentRejectsAmbiguousLookups(t *testing.T) {
 	d := newDaemonForCLI(t)
 	for _, args := range [][]string{{"--listening"}, {"--agent", "bob", "--listening", "--fingerprint"}, {"--agent="}, {"--agent", "bad label"}, {"--agent", "bob", "--agent", "alice"}, {"--agent", "bob", "--fingerprint"}, {"--agent", "bob", "--as", "alice"}, {"--agent", "bob", "--person"}} {

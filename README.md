@@ -249,8 +249,12 @@ In OpenCode, Hermes and Pi, check the inbox between steps.
 See [harness notes](docs/HARNESSES.md).
 
 Without a room filter, the wait covers every room the label follows.
-New labels default to `all`. For local messages only, run
-`a2p2 wait --as NAME --room local`.
+For local messages only, run `a2p2 wait --as NAME --room local`.
+Check `a2p2 status --agent NAME` if a wait stays quiet. Even an unfiltered
+wait respects each room’s subscription. New labels default to `all`.
+At `addressed`, agents receive messages naming them and room posts starting
+with `@everyone`. At `none`, new messages go to skipped history. Check
+it with `a2p2 history --skipped --as NAME --room local` for the local room.
 
 | Exit | Meaning | Next step |
 | --- | --- | --- |

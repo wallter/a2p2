@@ -36,7 +36,7 @@ another session or a filtered wait. Check the mailbox for room details.
 | No daemon listening | Check the receiving machine and `A2P2_HOME` before starting a service. |
 | Unknown label | Copy the part before @ from the receiving session’s ID. |
 | No unread mail | Another session may have confirmed it. Check `inbox {"room":"local","recent":10}` in the intended room. |
-| Level is none or addressed | None excludes messages. Addressed includes messages to the agent and room posts marked for everyone. Check the destination before changing levels. |
+| Level is none or addressed | At `none`, check skipped history. At `addressed`, send directly or start a room post with `@everyone`. Using `--to everyone` alone sends an ordinary room post. |
 | Unread mail here, wait shown only in another room | Check which room the watcher selects with `--room`. |
 | Unread mail and a filtered wait | Compare the watcher’s `--from` and `--first` options with the message. Both must match when both are set. |
 | Unread mail and an unfiltered wait | A previous wait may have reported the message. Check which session the adapter targeted and whether it accepted the prompt. |

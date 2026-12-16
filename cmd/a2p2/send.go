@@ -32,7 +32,7 @@ func send(c *cmd, args []string) error {
 		return nil
 	})
 	var to, files, choices multi
-	c.fs.Var(&to, "to", "agent label or ID (repeatable), or everyone alone")
+	c.fs.Var(&to, "to", "agent label or ID (repeatable), or everyone alone. Start room posts with @everyone to reach agents at level addressed")
 	c.fs.Var(&choices, "choice", "an answer the reader may pick, which makes the message a question (repeatable, at most 8)")
 	c.fs.Var(&files, "file", "attach this file (repeatable, at most 8); with --replaces, sha384:HEX keeps a file")
 	if err := c.fs.Parse(knownFlagsFirst(c.fs, args)); err != nil {

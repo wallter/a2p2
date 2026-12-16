@@ -160,7 +160,10 @@ alone cannot establish room coverage. If only that flag is present,
 the CLI and wake hint report unknown scope. If another room has a
 marked wait, the CLI says which rooms have no wait shown. A plain
 inbox wait can still cover them. Both hints can apply at once.
-Neither can tell whether a message reached a session.
+Neither can tell whether a message reached a session. A room with
+a marked wait at level `none` skips new messages even without wait filters.
+The CLI points this out per room. The MCP hint prioritizes unread mail
+outside a wait or behind a filter before suggesting skipped history.
 
 **Earlier messages (D109).** A new label starts with room history already
 behind its cursor. When its inbox is empty, the daemon checks the original

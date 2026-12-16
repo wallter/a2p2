@@ -159,6 +159,8 @@ func agentStatus(c *cmd, label string, out io.Writer) error {
 		}
 		if r.UnreadWithFilteredWait() {
 			wait += " (check --from and --first)"
+		} else if r.WaitAtNone() {
+			wait += " (new messages go to skipped)"
 		} else if scoped && r.Unread > 0 && r.Wait == "" {
 			wait += " (check --room)"
 		}

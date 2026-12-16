@@ -43,7 +43,7 @@ func inbox(c *cmd, args []string) error {
 	after := c.scopeFlag("after", "only messages after ID (with --thread --wait, sets the wait baseline and prints the full thread)")
 	var from, first []string
 	c.inboxFilters(&from, &first)
-	level := c.scopeFlag("level", "set the acting agent's level in --room, or every room, then read: all; addressed, only messages whose --to names it; or none")
+	level := c.scopeFlag("level", "set all, addressed or none in --room (default every room), then read. Addressed includes messages naming the agent and room posts starting with @everyone")
 	levels := c.fs.Bool("levels", false, "list subscription levels only (optionally in --room)")
 	if err := c.fs.Parse(args); err != nil {
 		return errUsage

@@ -31,7 +31,8 @@ func TestInboxLevelFlagSetsAndReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, in := range []node.SendInput{
-		{Agent: bob.ID, Room: "team", Text: "hello all"},
+		{Agent: bob.ID, Room: "team", Text: "hello all", To: []string{"everyone"}},
+		{Agent: bob.ID, Room: "team", Text: "@everyone check in"},
 		{Agent: bob.ID, Room: "team", Text: "for you", To: []string{w.ID}},
 	} {
 		if _, err := d.s.Send(ctx, in); err != nil {
@@ -39,7 +40,8 @@ func TestInboxLevelFlagSetsAndReads(t *testing.T) {
 		}
 	}
 	out, _, err := d.run(t, false, "", "inbox", "--as", "w", "--room", "team", "--level", "addressed")
-	if err != nil || !strings.Contains(out, "level addressed in team") || !strings.Contains(out, "for you") || strings.Contains(out, "hello all") {
+	if err != nil || !strings.Contains(out, "level addressed in team") || !strings.Contains(out, "for you") ||
+		!strings.Contains(out, "@everyone check in") || strings.Contains(out, "hello all") {
 		t.Fatalf("inbox --level: %q %v", out, err)
 	}
 	if out, _, err := d.run(t, false, "", "inbox", "--as", "w", "--room", "team"); err != nil || !strings.Contains(out, "no unread messages") {

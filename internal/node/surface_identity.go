@@ -33,11 +33,21 @@ type IdentityRoom struct {
 // Ordinary inbox waits and older daemons can omit all room scopes.
 func (a AgentIdentity) HasMarkedWait() bool {
 	for _, r := range a.Rooms {
-		if r.Wait == waitFiltered || r.Wait == waitUnfiltered {
+		if r.hasMarkedWait() {
 			return true
 		}
 	}
 	return false
+}
+
+func (r IdentityRoom) hasMarkedWait() bool {
+	return r.Wait == waitFiltered || r.Wait == waitUnfiltered
+}
+
+// WaitAtNone distinguishes a subscription that skips new messages
+// from an absent watcher. Already listed mail can still be unread.
+func (r IdentityRoom) WaitAtNone() bool {
+	return r.Level == store.LevelNone && r.hasMarkedWait()
 }
 
 // UnreadWithFilteredWait flags a possible mismatch, without inferring

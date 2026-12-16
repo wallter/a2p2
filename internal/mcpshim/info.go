@@ -24,10 +24,11 @@ func wakeHint(harness, id string, st node.AgentIdentity) string {
 		if !st.HasMarkedWait() {
 			return "Wait scope unknown. Another session may own it. Avoid duplicate waits. Check inbox between steps."
 		}
-		var outside, filtered bool
+		var outside, filtered, muted bool
 		for _, r := range st.Rooms {
 			outside = outside || r.Unread > 0 && r.Wait == ""
 			filtered = filtered || r.UnreadWithFilteredWait()
+			muted = muted || r.WaitAtNone()
 		}
 		if outside {
 			if filtered {
@@ -38,7 +39,10 @@ func wakeHint(harness, id string, st node.AgentIdentity) string {
 		if filtered {
 			return "A filtered wait may miss unread mail. Check --from and --first. Avoid duplicate waits across sessions."
 		}
-		return "The wait may be filtered or belong to another session. Avoid duplicate waits. Check inbox between steps."
+		if muted {
+			return "Level none skips new mail. Check unread, then skipped. Avoid duplicate waits. Check inbox between steps."
+		}
+		return "Another session may own the wait. Avoid duplicate waits. Check inbox between steps."
 	}
 	label, _, _ := strings.Cut(id, "@")
 	cmd := "a2p2 wait --as " + label

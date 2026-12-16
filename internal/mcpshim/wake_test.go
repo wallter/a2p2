@@ -219,3 +219,32 @@ func TestWakeHintChecksRoomOnlyWithEvidenceOfAnotherWait(t *testing.T) {
 		})
 	}
 }
+
+func TestWakeHintDistinguishesSubscriptionFromWaitFilters(t *testing.T) {
+	muted := node.IdentityRoom{Wait: "unfiltered", Level: "none"}
+	for _, tc := range []struct {
+		room node.IdentityRoom
+		want bool
+	}{
+		{muted, true},
+		{node.IdentityRoom{Wait: "unfiltered", Level: "none", Unread: 1}, true},
+		{node.IdentityRoom{Wait: "filtered", Level: "none"}, true},
+		{node.IdentityRoom{Level: "none"}, false},
+		{node.IdentityRoom{Wait: "filtered", Level: "none", Unread: 1}, false},
+		{node.IdentityRoom{Wait: "unfiltered", Level: "addressed"}, false},
+	} {
+		for _, h := range []string{"codex", "claude", "agy"} {
+			v := node.AgentIdentity{Listening: true, Rooms: []node.IdentityRoom{{Wait: "unfiltered"}, tc.room}}
+			hint := wakeHint(h, "reader@12345678", v)
+			if strings.Contains(hint, "skipped") != tc.want || !strings.Contains(hint, "Avoid duplicate waits") || len(hint) > 120 {
+				t.Errorf("%s %+v: %s", h, tc.room, hint)
+			}
+		}
+	}
+	for _, r := range []node.IdentityRoom{{Unread: 1}, {Unread: 1, Wait: "filtered"}} {
+		hint := wakeHint("codex", "reader@12345678", node.AgentIdentity{Listening: true, Rooms: []node.IdentityRoom{muted, r}})
+		if strings.Contains(hint, "skipped") || !strings.Contains(hint, "Check --") {
+			t.Errorf("unread mail should take priority: %q", hint)
+		}
+	}
+}

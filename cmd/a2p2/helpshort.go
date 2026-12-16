@@ -60,6 +60,8 @@ Talking (as the person at a terminal, or --as <label> for a script)
   a2p2 send [--room R] [--to AGENT]... [--reply-to ID] [--ask-handled] [--replaces ID] TEXT...
                                   Use --to label@machine, for example human@1a2b3c4d.
                                   Find machine IDs with a2p2 room list ROOM.
+                                  --to everyone posts to the room. Start the text with @everyone
+                                  to include agents at level addressed.
                                   Named recipients can already report completion with ack.
                                   Use --ask-handled only for room-wide posts.
                                   Use --replaces ID "" to withdraw. Blank stdin never withdraws.
@@ -90,8 +92,9 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   --notify-to PATH gives the prompt to your adapter. Adapter exits 0 if accepted, 1 to retry, 2 if uncertain.
                                   Add --watch to repeat after delivery or timeout until interrupted.
   a2p2 inbox --level all|addressed|none [--room R] --as LABEL
-                                  Set how closely an agent follows a room, then read at that level
-                                  (addressed: only messages whose --to names the agent).
+                                  Set the level in one room or, without --room, every room. Then read.
+                                  addressed includes messages naming the agent and room posts starting with @everyone.
+                                  none skips new messages even while a wait is open.
   a2p2 inbox --levels [--room R] --as LABEL
                                   List subscription levels without reading or waiting for mail.
   a2p2 history [TEXT] [--room R] [-n 50] [--before ID] [--skipped --as LABEL]
