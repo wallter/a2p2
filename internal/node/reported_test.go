@@ -891,3 +891,49 @@ func TestOnlyNewHandlingOfReportedVersionInterruptsGrouping(t *testing.T) {
 		t.Fatalf("duplicate ack: %+v %v, signals %d", h, err, len(ch))
 	}
 }
+
+// A quiet watcher needs only the inbox wake. Restore the confirmation
+// listener before scanning the arrival, even if the reader is faster
+// than the watcher can enter its grouping pause.
+func TestGroupedWaitDropsIdleListenerAndRearmsBeforeScan(t *testing.T) {
+	e := newSurf(t)
+	a, b := e.agent("alice"), e.agent("bob")
+	e.send(SendInput{Agent: a, To: []string{b}, Text: "first"})
+	o := InboxOpts{Mark: true, SignalOnly: true}
+	e.lookCommit(b, o)
+	page := e.inbox(b)
+
+	e.s.waiting = func() {
+		e.s.waiting = nil
+		if len(e.s.reported.groups) != 0 {
+			t.Error("idle wait still subscribed to confirmations")
+		}
+		e.send(SendInput{Agent: a, To: []string{b}, Text: "second"})
+		e.s.scanned = func(int, time.Time) {
+			e.s.scanned = nil
+			e.confirmPage(b, page)
+		}
+	}
+	o.Wait, o.Group = 2*time.Second, 8*time.Second
+	v := e.lookCommit(b, o)
+	if v.Unread != 1 || v.Overlap || v.Mark == "" || len(e.s.reported.groups) != 0 {
+		t.Fatalf("after idle wait: %+v", v)
+	}
+}
+
+func TestGroupedPollLeavesOverlapForNextWait(t *testing.T) {
+	e := newSurf(t)
+	a, b := e.agent("alice"), e.agent("bob")
+	e.send(SendInput{Agent: a, To: []string{b}, Text: "first"})
+	o := InboxOpts{Mark: true, SignalOnly: true}
+	e.lookCommit(b, o)
+	e.send(SendInput{Agent: a, To: []string{b}, Text: "second"})
+	o.Group = time.Second
+	if v := e.look(b, o); v.Mark != "" || v.Unread != 0 {
+		t.Fatalf("zero wait bypassed grouping: %+v", v)
+	}
+	o.Group = 0
+	if v := e.lookCommit(b, o); v.Unread != 1 || !v.Overlap {
+		t.Fatalf("expected one fresh arrival after grouping: %+v", v)
+	}
+}

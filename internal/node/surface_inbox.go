@@ -218,13 +218,21 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 	start := time.Now()
 	deadline := start.Add(wait)
 	groupUntil := start.Add(min(wait, o.Group))
+	group := o.SignalOnly && o.Group > 0
+	watchGroup := group && wait > 0
 	var confirmed <-chan struct{}
-	if o.SignalOnly && o.Group > 0 && wait > 0 {
-		var stop func()
-		confirmed, stop = s.reported.watchConfirmations(label, mk)
-		defer stop()
+	var stop func()
+	if watchGroup {
+		defer func() {
+			if stop != nil {
+				stop()
+			}
+		}()
 	}
 	for {
+		if watchGroup && stop == nil && time.Now().Before(groupUntil) {
+			confirmed, stop = s.reported.watchConfirmations(label, mk)
+		}
 		var x *inboxWaiter
 		var before int64
 		if wait > 0 {
@@ -302,7 +310,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 					// A complete, disjoint look can wake a reader immediately.
 					// Otherwise look again on confirmation or at the end of
 					// the original window, before preparing any mark.
-					if o.SignalOnly && o.Group > 0 && !report.disjoint(len(w.counted), len(v.Waiting) == 0) &&
+					if group && !report.disjoint(len(w.counted), len(v.Waiting) == 0) &&
 						(o.Group >= wait || time.Now().Before(groupUntil)) {
 						select {
 						case <-ctx.Done():
@@ -346,6 +354,12 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 				err = s.threadView(ctx, agent, label, watch, &v, preloaded)
 			}
 			return v, err
+		}
+		// Idle waits need only the inbox wake. Re-arm before the next
+		// scan if a confirmation could still shorten the pause.
+		if stop != nil {
+			stop()
+			stop, confirmed = nil, nil
 		}
 		s.m.wakes.setLevels(x, v.levels)
 		if s.waiting != nil {

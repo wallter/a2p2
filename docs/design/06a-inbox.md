@@ -246,7 +246,9 @@ When fresh mail arrives, a complete scan with no versions from the
 previous report can return at once. Otherwise the daemon unregisters
 the inbox waiter and groups arrivals until the window ends. A separate
 listener registered before the scan can interrupt this pause (D146).
-It coalesces confirmations of versions in this agent’s committed report
+The listener stays active through grouped rechecks. An idle wait drops
+it and subscribes again before the next scan only if the window is still
+open. It coalesces confirmations of versions in this agent’s committed report
 for these filters. A new handling report also counts the message as
 read. After the write commits, the surface signals the same listener
 with the original ID and the live text version checked during the write.

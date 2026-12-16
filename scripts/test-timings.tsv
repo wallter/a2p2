@@ -888,6 +888,8 @@ github.com/wallter/a2p2/internal/node	TestFileTransfersAreLimitedPerPeerAndInAll
 github.com/wallter/a2p2/internal/node	TestFileTransfersShareOneCapAcrossBothDirections	0.00
 github.com/wallter/a2p2/internal/node	TestFitPageTakesTheLongestPrefixThatFitsAndNeverSkipsTheFirst	0.01
 github.com/wallter/a2p2/internal/node	TestForkInTwoAdminRoomIsSettledByTheOtherAdminsRemoval	0.55
+github.com/wallter/a2p2/internal/node	TestGroupedPollLeavesOverlapForNextWait	0.12
+github.com/wallter/a2p2/internal/node	TestGroupedWaitDropsIdleListenerAndRearmsBeforeScan	0.13
 github.com/wallter/a2p2/internal/node	TestHandledOnlyByAnAddresseeAfterItWasShownTheText	0.16
 github.com/wallter/a2p2/internal/node	TestHistoryPagesInTheOrderWrittenAndABoundaryWithdrawnSinceStillWorks	0.19
 github.com/wallter/a2p2/internal/node	TestHostileAdminFloodingSecondRequestsCannotBlockItsRemoval	1.50
