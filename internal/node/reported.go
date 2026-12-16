@@ -178,12 +178,12 @@ func (r *reportedMarks) current(key string) *reportedSet {
 	return r.m[key]
 }
 
-// A wait reports a count and a single preview. Keep only the index of
-// that message, so a quiet wait need not retain the backlog.
+// The room walk selects the preview. A report only needs the number
+// of new versions and the mark they were compared against.
 type waitReport struct {
-	prior         *reportedSet
-	count, newest int
-	fp            string
+	prior *reportedSet
+	count int
+	fp    string
 }
 
 // disjoint requires a complete comparison. A restart, a fetching stream
@@ -211,22 +211,12 @@ func (cur *reportedSet) lookup(id reportedKV, i int) (int, bool) {
 	return pos, ok
 }
 
-func (cur *reportedSet) freshOf(counted []waitItem) waitReport {
-	r := waitReport{prior: cur}
-	if cur != nil && cur.fp != "" {
-		if cur.fp == r.batch(counted) {
-			return r
-		}
-	}
-	if cur == nil {
-		r.count, r.newest = len(counted), len(counted)-1
-		return r
-	}
-	for i := range counted {
-		if _, ok := cur.lookup(reportedID(&counted[i]), i); !ok {
-			r.count++
-			r.newest = i
-		}
+// report reuses the walk's count. Only an overflow fingerprint can
+// identify candidates already reported but evicted from the index.
+func (cur *reportedSet) report(counted []waitItem, candidates int) waitReport {
+	r := waitReport{prior: cur, count: candidates}
+	if cur != nil && cur.fp != "" && cur.fp == r.batch(counted) {
+		r.count = 0
 	}
 	return r
 }
@@ -242,10 +232,10 @@ func (r waitReport) nextSet(counted []waitItem, complete bool) *reportedSet {
 		n = r.count + len(cur.order)
 	}
 	order := make([]reportedKV, 0, min(n, MaxReportedKeys))
-	for i := r.newest; i >= 0 && len(order) < min(r.count, MaxReportedKeys); i-- {
+	for i := len(counted) - 1; i >= 0 && len(order) < min(r.count, MaxReportedKeys); i-- {
 		id := reportedID(&counted[i])
-		if cur != nil {
-			if _, known := cur.keys[id]; known {
+		if cur != nil && r.count < len(counted) {
+			if _, known := cur.lookup(id, i); known {
 				continue
 			}
 		}

@@ -19,9 +19,9 @@ type inboxWindow struct {
 
 	// A marked wait returns only the newest fresh message. Keep the
 	// immutable prior set for both preview selection and the commit.
-	prior        *reportedSet
-	counted      []waitItem
-	hasCandidate bool
+	prior      *reportedSet
+	counted    []waitItem
+	candidates int
 }
 
 // A console window keeps all questions and replies separate from the
@@ -106,7 +106,9 @@ func (w *inboxWindow) track(item waitItem) bool {
 		}
 	}
 	w.counted = append(w.counted, item)
-	w.hasCandidate = w.hasCandidate || !known
+	if !known {
+		w.candidates++
+	}
 	return !known
 }
 
@@ -135,7 +137,7 @@ func (w *inboxWindow) report() waitReport {
 	// add already checked each version against this immutable mark.
 	// With no candidate there is nothing to order or commit. Keep the
 	// prior pointer so a concurrent eviction still invalidates the wait.
-	if !w.hasCandidate {
+	if w.candidates == 0 {
 		return waitReport{prior: w.prior}
 	}
 	// A candidate can still be a repeat when the prior set overflowed.
@@ -145,7 +147,7 @@ func (w *inboxWindow) report() waitReport {
 	sort.Slice(w.counted, func(i, j int) bool {
 		return w.counted[i].position.before(w.counted[j].position)
 	})
-	return w.prior.freshOf(w.counted)
+	return w.prior.report(w.counted, w.candidates)
 }
 
 func (w *inboxWindow) order(es []Entry) {

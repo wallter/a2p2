@@ -20,6 +20,19 @@ func testWaitItem(key, version string) waitItem {
 	return waitItem{entryPosition{record: key}, version}
 }
 
+// Mark tests supply items in final inbox order, without a room walk.
+func (cur *reportedSet) freshOf(items []waitItem) waitReport {
+	count := len(items)
+	if cur != nil {
+		for i := range items {
+			if _, known := cur.lookup(reportedID(&items[i]), i); known {
+				count--
+			}
+		}
+	}
+	return cur.report(items, count)
+}
+
 // lookCommit is a marked look followed by its commit, as the CLI does after printing.
 func (e *surfEnv) lookCommit(agent string, o InboxOpts) InboxView {
 	e.t.Helper()
@@ -429,23 +442,35 @@ func TestWaitReportMatchesFullList(t *testing.T) {
 	for step := range 500 {
 		var counted []waitItem
 		var visible, fresh []reportedKV
-		newest := -1
 		for _, i := range rng.Perm(20)[:1+rng.IntN(20)] {
 			e := testWaitItem(fmt.Sprint(i), fmt.Sprint(rng.IntN(2)))
+			e.position.seq = int64(len(counted) + 1)
 			id := reportedID(&e)
 			if !slices.Contains(prior, id) {
-				newest = len(counted)
 				fresh = append(fresh, id)
 			}
 			counted = append(counted, e)
 			visible = append(visible, id)
 		}
-		r := s.reported.current("wait").freshOf(counted)
-		if r.count != len(fresh) || r.count > 0 && r.newest != newest {
-			t.Fatalf("step %d: got %d at %d, want %d at %d", step, r.count, r.newest, len(fresh), newest)
+		w := newInboxWindow(inboxFilter{mark: true}, 1)
+		w.prior = s.reported.current("wait")
+		var preview []Entry
+		for _, i := range rng.Perm(len(counted)) {
+			e := counted[i]
+			preview = w.add(preview, Entry{Kind: EntryMessage, Record: e.position.record, Key: e.position.record, Seq: e.position.seq, Version: e.version})
+		}
+		r := w.report()
+		if r.count != len(fresh) {
+			t.Fatalf("step %d: got %d, want %d", step, r.count, len(fresh))
 		}
 		if r.count == 0 {
+			if len(preview) != 0 {
+				t.Fatalf("step %d: preview for known mail", step)
+			}
 			continue
+		}
+		if len(preview) != 1 || (reportedKV{preview[0].Key, preview[0].Version}) != fresh[len(fresh)-1] || !slices.Equal(w.counted, counted) {
+			t.Fatalf("step %d: wrong preview or inbox order", step)
 		}
 		complete := rng.IntN(2) == 0
 		if complete {
@@ -484,8 +509,15 @@ func TestWaitDoesNotRepeatUnchangedPartialBacklog(t *testing.T) {
 	t.Cleanup(func() { MaxReportedKeys = old })
 	var s Surface
 	a, b, c := testWaitItem("a", ""), testWaitItem("b", ""), testWaitItem("c", "")
+	scan := func(es []waitItem) waitReport {
+		w := inboxWindow{prior: s.reported.current("wait")}
+		for i := len(es) - 1; i >= 0; i-- {
+			w.track(es[i])
+		}
+		return w.report()
+	}
 	commit := func(es []waitItem, complete bool) string {
-		r := s.reported.current("wait").freshOf(es)
+		r := scan(es)
 		batch := r.batch(es)
 		s.reported.m = map[string]*reportedSet{"wait": r.nextSet(es, complete)}
 		return batch
@@ -497,15 +529,18 @@ func TestWaitDoesNotRepeatUnchangedPartialBacklog(t *testing.T) {
 		t.Fatal("partial replay changed the batch")
 	}
 	restored := []waitItem{a, b, c}
-	expanded := s.reported.current("wait").freshOf(restored)
+	expanded := scan(restored)
 	if expanded.count == 0 || expanded.batch(restored) == partial {
 		t.Fatal("restored stream did not change the batch")
 	}
-	if r := s.reported.current("wait").freshOf([]waitItem{a, c}); r.count != 0 {
+	if r := scan([]waitItem{a, c}); r.count != 0 {
 		t.Fatalf("unchanged partial scan reported %d messages again", r.count)
 	}
 	c.version = "edited"
-	if r := s.reported.current("wait").freshOf([]waitItem{a, c}); r.count == 0 || r.newest != 1 {
+	// The edit breaks the fingerprint match. Both the evicted a and the
+	// new version of c are fresh against the retained index.
+	edited := []waitItem{a, c}
+	if r := scan(edited); r.count != 2 || r.nextSet(edited, true).order[1] != reportedID(&c) {
 		t.Fatal("missed the edit")
 	}
 }

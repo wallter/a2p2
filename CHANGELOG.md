@@ -118,6 +118,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Less work for busy watchers.** When mail arrives, `a2p2 wait` reuses
+  the count of new messages from the inbox scan. It no longer checks
+  every message a second time to compute that count.
+
 - **Faster room checks.** Levels, unread counts and skipped history reuse
   one list of room names. Local checks skip that lookup. When paging
   through skipped mail, the daemon keeps one page between rooms and

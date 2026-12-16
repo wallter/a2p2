@@ -294,6 +294,11 @@ each matching message’s inbox position and version. The record ID in
 the position doubles as the message key. An edit keeps that ID and
 changes the version. The scanner checks the ID and version at the same
 offset in the previous batch first, then consults the index on a miss.
+It counts new versions during that walk. Sorting changes their positions
+but preserves the count, so the report can reuse it. When building the
+next mark, the daemon walks back from the end until it has enough new
+versions. If all versions are new it skips the previous index entirely
+during this step.
 
 After a reader catches up, one remaining match need not
 reserve space for the previous backlog. The first known match suggests

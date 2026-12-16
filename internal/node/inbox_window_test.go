@@ -259,7 +259,7 @@ func TestQuietMarkedWindowKeepsPriorWithoutSorting(t *testing.T) {
 	a := Entry{Kind: EntryMessage, Key: "a", Record: "a", Seq: 1}
 	b := Entry{Kind: EntryMessage, Key: "b", Record: "b", Seq: 2}
 	items := []waitItem{testWaitItem(a.Key, ""), testWaitItem(b.Key, "")}
-	prior := waitReport{count: 2, newest: 1}.nextSet(items, true)
+	prior := waitReport{count: 2}.nextSet(items, true)
 	w := newInboxWindow(inboxFilter{mark: true}, 1)
 	w.prior = prior
 	preview := w.add(nil, b)
@@ -304,7 +304,7 @@ func BenchmarkMarkedDrain(b *testing.B) {
 		items[i] = waitItem{entryPosition{seq: int64(i), record: key}, key}
 	}
 	n := len(items) - 1
-	prior := waitReport{count: n, newest: n - 1}.nextSet(items[:n], true)
+	prior := waitReport{count: n}.nextSet(items[:n], true)
 	fresh := slices.Clone(items[:n])
 	for i := range fresh {
 		fresh[i].version = "edited"
@@ -351,7 +351,7 @@ func TestMarkedDrainKeepsEarlierMatchesAndEdits(t *testing.T) {
 		items[i] = testWaitItem(id, id)
 	}
 	last := len(items) - 1
-	prior := waitReport{count: len(items), newest: last}.nextSet(items, true)
+	prior := waitReport{count: len(items)}.nextSet(items, true)
 	w := inboxWindow{prior: prior}
 	if w.track(items[last]) || cap(w.counted) >= len(items) {
 		t.Fatalf("one known match reserved %d items", cap(w.counted))
@@ -363,10 +363,14 @@ func TestMarkedDrainKeepsEarlierMatchesAndEdits(t *testing.T) {
 		}
 	}
 	report := w.report()
-	if report.count != 1 || report.newest != 3 || !slices.Equal(w.counted, items) || report.batch(w.counted) != fingerprint(items) {
-		t.Fatalf("reordered scan reported %d matches, newest %d", report.count, report.newest)
+	if report.count != 1 || !slices.Equal(w.counted, items) || report.batch(w.counted) != fingerprint(items) {
+		t.Fatalf("reordered scan reported %d matches", report.count)
 	}
-	if again := report.nextSet(w.counted, true).freshOf(items[4:]); again.count != 0 {
+	next := report.nextSet(w.counted, true)
+	if next.order[last] != reportedID(&items[3]) {
+		t.Fatal("the edit must be the newest addition to the mark")
+	}
+	if again := next.freshOf(items[4:]); again.count != 0 {
 		t.Fatalf("draining the batch repeated %d matches", again.count)
 	}
 }
