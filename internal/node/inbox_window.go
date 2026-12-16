@@ -100,12 +100,12 @@ func (w *inboxWindow) track(item waitItem) bool {
 			w.priorOffset = pos
 		}
 		// Readers often drain the oldest mail first. Reserve the remaining
-		// suffix plus one arrival. For an overflow or a different scan order,
-		// fall back to the prior size. A few entirely new arrivals give
-		// no reason to reserve another large batch.
+		// suffix plus one arrival, even after overflow. If the first match
+		// is unknown after overflow, it may be an evicted ID. Reserve the
+		// prior size then, or when a different scan order fills the slice.
 		if n == cap(w.counted) && (known || prior.fp != "" || n >= DefaultInboxLimit) {
 			size := len(prior.order) + 1
-			if n == 0 && prior.fp == "" {
+			if n == 0 && known {
 				size -= pos
 			}
 			w.counted = slices.Grow(w.counted, max(0, size-n))

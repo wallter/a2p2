@@ -332,7 +332,9 @@ during this step.
 
 After a reader catches up, one remaining match need not
 reserve space for the previous backlog. The first known match suggests
-how much of the previous batch remains. This estimate affects allocation
+how much of the previous batch remains, even if the mark overflowed.
+An unknown first match after overflow might be an evicted ID, so the
+scanner reserves the prior size. This estimate affects allocation
 only. Matches from other rooms and earlier positions still count.
 If every matching version is already in the mark, the scan skips sorting
 and keeps the mark for the stability check. Otherwise, the signed record

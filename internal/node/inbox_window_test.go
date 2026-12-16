@@ -295,6 +295,34 @@ func TestOverflowMarkRecognizesReorderedBacklog(t *testing.T) {
 	}
 }
 
+func TestMarkedDrainAfterOverflow(t *testing.T) {
+	items := waitBacklog(MaxReportedKeys + 1)
+	prior := waitReport{count: len(items)}.nextSet(items, true)
+	w := inboxWindow{prior: prior}
+	last := len(items) - 1
+	if w.track(items[last]) {
+		t.Fatal("retained message counted as new")
+	}
+	if cap(w.counted) >= len(prior.order) {
+		t.Fatalf("one retained match reserved %d items", cap(w.counted))
+	}
+	// The evicted message might still appear later in the walk.
+	for _, item := range items[:last] {
+		w.track(item)
+	}
+	if r := w.report(); r.count != 0 || r.fp != prior.fp {
+		t.Fatal("reordered overflow triggered a duplicate wake")
+	}
+
+	w = inboxWindow{prior: prior}
+	if !w.track(items[0]) {
+		t.Fatal("evicted message missing from candidates")
+	}
+	if cap(w.counted) < len(items) {
+		t.Fatalf("evicted first match reserved only %d items", cap(w.counted))
+	}
+}
+
 // BenchmarkMarkedDrain includes a quiet suffix, new mail after catch-up,
 // and a full backlog in both scan orders. Measure just the signal path.
 func BenchmarkMarkedDrain(b *testing.B) {
@@ -305,6 +333,7 @@ func BenchmarkMarkedDrain(b *testing.B) {
 	}
 	n := len(items) - 1
 	prior := waitReport{count: n}.nextSet(items[:n], true)
+	overflow := waitReport{count: len(items)}.nextSet(items, true)
 	fresh := slices.Clone(items[:n])
 	for i := range fresh {
 		fresh[i].version = "edited"
@@ -313,22 +342,26 @@ func BenchmarkMarkedDrain(b *testing.B) {
 	slices.Reverse(reverse)
 	for _, tc := range []struct {
 		name  string
+		mark  *reportedSet
 		scan  []waitItem
 		fresh int
 	}{
-		{"last", items[n-1 : n], 0},
-		{"fresh", items[n:], 1},
-		{"tail", items[n-8:], 1},
-		{"half", items[n/2 : n], 0},
-		{"all-edited", fresh, n},
-		{"all", items[:n], 0},
-		{"reverse", reverse, 0},
-		{"plus-one", items, 1},
+		{"last", prior, items[n-1 : n], 0},
+		{"fresh", prior, items[n:], 1},
+		{"tail", prior, items[n-8:], 1},
+		{"half", prior, items[n/2 : n], 0},
+		{"all-edited", prior, fresh, n},
+		{"all", prior, items[:n], 0},
+		{"reverse", prior, reverse, 0},
+		{"plus-one", prior, items, 1},
+		{"overflow-last", overflow, items[n:], 0},
+		{"overflow-tail", overflow, items[n-8:], 0},
+		{"overflow-all", overflow, items, 0},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
-				w := inboxWindow{prior: prior}
+				w := inboxWindow{prior: tc.mark}
 				for _, item := range tc.scan {
 					w.track(item)
 				}
