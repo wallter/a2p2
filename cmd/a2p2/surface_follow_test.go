@@ -177,6 +177,22 @@ func TestTraceNamesRecipientsKnownHereAndReadForLocalOnes(t *testing.T) {
 	if !strings.Contains(tr, "to       bob@"+node+" [this machine]  recipient known here: yes; read") {
 		t.Errorf("after bob read it:\n%s", tr)
 	}
+	if _, _, err := d.run(t, false, "", "send", "--as", "alice", "--replaces", id, "updated"); err != nil {
+		t.Fatal(err)
+	}
+	checkEdit := func(state string) {
+		t.Helper()
+		tr, _, err := d.run(t, false, "", "trace", id)
+		want := "to       bob@" + node + " [this machine]  recipient known here: yes; latest edit " + state
+		if err != nil || !strings.Contains(tr, want) || strings.Count(tr, "latest edit") != 1 {
+			t.Fatalf("want %q: %s, %v", want, tr, err)
+		}
+	}
+	checkEdit("unconfirmed")
+	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob"); err != nil {
+		t.Fatal(err)
+	}
+	checkEdit("confirmed")
 }
 
 func TestTraceWordsForARecipientOnAnotherMachineGiveNoReadState(t *testing.T) {

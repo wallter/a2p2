@@ -27,8 +27,8 @@ func TestTraceReportsCurrentTextAfterAnEditExpires(t *testing.T) {
 		t.Fatalf("expected an expired edit, got %+v", es)
 	}
 	trace, err := e.s.Trace(t.Context(), msg.ID)
-	if err != nil || !trace.Saved || trace.Reason != store.ReasonExpired {
-		t.Fatalf("trace of expired edit: saved %v, reason %q, err %v", trace.Saved, trace.Reason, err)
+	if err != nil || !trace.Saved || trace.Reason != store.ReasonExpired || len(trace.To) != 1 || trace.To[0].EditRead != nil {
+		t.Fatalf("trace of expired edit: %+v, err %v", trace, err)
 	}
 }
 
@@ -255,5 +255,31 @@ func BenchmarkTraceRecipients(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+// A first read of an edited message uses the original key. Later
+// replacement notices have their own keys. Only the winning version counts.
+func TestTraceFollowsEditReceipts(t *testing.T) {
+	e := newSurf(t)
+	author, reader := e.agent("author"), e.agent("reader")
+	msg := e.send(SendInput{Agent: author, To: []string{reader}, Text: "one"})
+	check := func(read, edit bool) {
+		t.Helper()
+		tr, err := e.s.Trace(t.Context(), msg.ID)
+		if err != nil || len(tr.To) != 1 || tr.To[0].Read != read || tr.To[0].EditRead == nil || *tr.To[0].EditRead != edit {
+			t.Fatalf("want read %t edit %t, got %+v, %v", read, edit, tr.To, err)
+		}
+	}
+	e.send(SendInput{Agent: author, Replaces: msg.ID, Text: "two"})
+	check(false, false)
+	e.read(reader)
+	check(true, true)
+	for _, text := range []string{"three", "four"} {
+		e.send(SendInput{Agent: author, Replaces: msg.ID, Text: text})
+		page := e.inbox(reader)
+		check(true, false)
+		e.confirmPage(reader, page)
+		check(true, true)
 	}
 }

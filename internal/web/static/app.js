@@ -1410,6 +1410,8 @@ function traceRecipient(r) {
   // Remote machines do not share read state. A copy is not a receipt.
   const state = !r.this_machine ? "Read status stays on the other machine"
     : r.known_here === false ? "No agent registered with this name"
+    : r.edit_read === true ? "Latest edit confirmed"
+    : r.edit_read === false && r.read === true ? "Latest edit unconfirmed"
     : r.read === true ? "Read confirmed" : "No read confirmation yet";
   const marks = authorMarks({ from: r.agent, from_this_machine: r.this_machine, id_shared: r.id_shared });
   return el("li", "", el("div", "trace-line", el("bdi", "", escapeDisplay(r.agent)),

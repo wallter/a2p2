@@ -330,6 +330,9 @@ of this machine only, whether its label is registered here and whether the
 daemon has its Seen (or handled report): "recipient known here: yes; read".
 One indexed query checks registrations and both read keys (message
 and expiry notice) for the local labels in the signed recipient list.
+For a live edit it also checks the exact winning version under either
+the original message key (first read) or the replacement key (notice).
+A previous read or a handling report alone cannot confirm this edit.
 The trace folds in local handling reports from the same room snapshot.
 An agent of another machine gets no read state, even when its label
 matches a local recipient, since none crosses machines.

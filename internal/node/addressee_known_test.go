@@ -71,4 +71,19 @@ func TestTraceSeparatesLocalAndRemoteRecipientsWithTheSameLabel(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(true, true)
+	p.Far.Send(t, node.SendInput{Agent: p.Far.S.HumanID(), Room: p.Room, Replaces: msg, Text: "Updated request"})
+	p.Deliver(t)
+	tr, err := p.Here.S.Trace(ctx, msg)
+	if err != nil || len(tr.To) != 4 {
+		t.Fatalf("after edit: %+v, %v", tr, err)
+	}
+	for _, r := range tr.To {
+		if r.Here && r.Known {
+			if r.EditRead == nil || *r.EditRead || !r.Read {
+				t.Fatalf("earlier evidence confirmed a later edit: %+v", r)
+			}
+		} else if r.EditRead != nil {
+			t.Fatalf("unexpected edit receipt for %s", r.Agent)
+		}
+	}
 }

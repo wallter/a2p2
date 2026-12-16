@@ -423,7 +423,7 @@ func TestRecipientReadsSeeksRegistrationsAndReadKeys(t *testing.T) {
 	for _, n := range []int{1, core.MaxTo} {
 		plan := strings.Join(queryPlan(t, s, recipientReadsSQL(n)), "; ")
 		t.Log(plan)
-		if !strings.Contains(plan, "(agent=?)") || !strings.Contains(plan, "(agent=? AND room=? AND key=?)") {
+		if !strings.Contains(plan, "(agent=?)") || strings.Count(plan, "(agent=? AND room=? AND key=?)") != 2 {
 			t.Fatalf("%d recipients: missing point lookup: %s", n, plan)
 		}
 	}

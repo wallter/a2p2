@@ -51,6 +51,7 @@ type RecipientView struct {
 	IDShared bool
 	Known    bool
 	Read     bool
+	EditRead *bool // only for a registered local recipient and a live edit
 }
 
 // CopyView is a machine that showed this one it holds the author's stream
@@ -123,6 +124,7 @@ func (s *Surface) Trace(ctx context.Context, id string) (TraceView, error) {
 		}
 		// A live original can have a missing or expired edit. Match the
 		// inbox without overriding withdrawal or history restrictions.
+		var edit string
 		if x.reason == store.ReasonLive {
 			_, ver, wait, err := v.currentText(x)
 			if err != nil {
@@ -131,6 +133,8 @@ func (s *Surface) Trace(ctx context.Context, id string) (TraceView, error) {
 			t.Reason = ver.reason
 			if wait != nil {
 				t.Reason = store.ReasonMissing
+			} else if ver.reason == store.ReasonLive && ver.id != id {
+				edit = ver.id
 			}
 		}
 		var local []string
@@ -139,7 +143,7 @@ func (s *Surface) Trace(ctx context.Context, id string) (TraceView, error) {
 				local = append(local, a.Agent)
 			}
 		}
-		reads, err := v.rd.RecipientReads(room, id, expiredMark+id, local)
+		reads, err := v.rd.RecipientReads(room, id, expiredMark+id, edit, local)
 		if err != nil {
 			return err
 		}
@@ -156,15 +160,21 @@ func (s *Surface) Trace(ctx context.Context, id string) (TraceView, error) {
 				t.Handled = append(t.Handled, HandledView{Agent: h.f.Agent, Node: h.author, At: h.f.Created})
 				handlers = append(handlers, h.author)
 				// A local handling report also confirms a registered recipient.
-				if _, known := reads[h.f.Agent]; known && h.author == v.self {
-					reads[h.f.Agent] = true
+				if r, known := reads[h.f.Agent]; known && h.author == v.self {
+					r.Read = true
+					reads[h.f.Agent] = r
 				}
 			}
 		}
 		for _, a := range x.f.To {
 			rv := RecipientView{Agent: a.Agent, Node: a.Node, Here: a.Node == v.self}
 			if rv.Here {
-				rv.Read, rv.Known = reads[a.Agent]
+				if r, known := reads[a.Agent]; known {
+					rv.Read, rv.Known = r.Read || r.EditRead, true
+					if edit != "" {
+						rv.EditRead = &r.EditRead
+					}
+				}
 			}
 			t.To = append(t.To, rv)
 		}

@@ -436,6 +436,16 @@ async function exercise(browser, width, height) {
     assert.ok(await report.evaluate(el => el.scrollWidth <= el.clientWidth), "conflicting IDs overflow");
     await report.getByRole("button", { name: "Close" }).click();
 
+    send("--replaces", received.id, "Test attachment updated");
+    await stream.getByText("Test attachment updated", { exact: true }).waitFor();
+    await trace.click();
+    await report.getByText("Latest edit unconfirmed", { exact: true }).waitFor();
+    await report.getByRole("button", { name: "Close" }).click();
+    json("inbox", "--as", "observer");
+    await trace.click();
+    await report.getByText("Latest edit confirmed", { exact: true }).waitFor();
+    await report.getByRole("button", { name: "Close" }).click();
+
     await message.press("Enter");
     await stream.getByText(draft, { exact: true }).waitFor();
     assert.equal(inbox().filter(m => m.text === draft).length, 1);

@@ -679,6 +679,8 @@ type (
 		IDShared        bool   `json:"id_shared,omitempty"`
 		Known           *bool  `json:"known_here,omitempty"`
 		Read            *bool  `json:"read,omitempty"`
+		// EditRead requires an exact receipt for a live edit at a registered local label.
+		EditRead *bool `json:"edit_read,omitempty"`
 	}
 	TraceFile struct {
 		SHA384  string   `json:"sha384"`

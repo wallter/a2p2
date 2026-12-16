@@ -124,6 +124,10 @@ func recipientWords(r localapi.Recipient) string {
 	switch {
 	case !*r.Known:
 		return "recipient known here: no (no agent of that name has registered on this machine)"
+	case r.EditRead != nil && *r.EditRead:
+		return "recipient known here: yes; latest edit confirmed"
+	case r.EditRead != nil && r.Read != nil && *r.Read:
+		return "recipient known here: yes; latest edit unconfirmed"
 	case r.Read != nil && *r.Read:
 		return "recipient known here: yes; read"
 	}

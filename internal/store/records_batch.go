@@ -38,15 +38,22 @@ func plainUnreadSQL(n int) string {
 		AND NOT EXISTS (SELECT 1 FROM records WHERE room=? AND ref=c.id)`
 }
 
+// RecipientRead separates message-level evidence from a receipt for the
+// current edit. A first read uses the message key. A later replacement
+// notice uses the replacement key. Both name the version shown.
+type RecipientRead struct {
+	Read, EditRead bool
+}
+
 // RecipientReads returns a key for each registered local addressee.
-// A true value means the message or its expiry notice was confirmed.
+// Pass an empty edit when there is no live replacement to check.
 // The caller supplies at most one message's worth of local labels.
-func (rd *Reader) RecipientReads(room, msg, expiredKey string, agents []string) (map[string]bool, error) {
+func (rd *Reader) RecipientReads(room, msg, expiredKey, edit string, agents []string) (map[string]RecipientRead, error) {
 	if len(agents) == 0 {
 		return nil, nil
 	}
-	args := make([]any, 0, 3+len(agents))
-	args = append(args, room, msg, expiredKey)
+	args := make([]any, 0, 8+len(agents))
+	args = append(args, room, msg, expiredKey, edit, room, msg, edit, edit)
 	for _, agent := range agents {
 		args = append(args, agent)
 	}
@@ -55,11 +62,11 @@ func (rd *Reader) RecipientReads(room, msg, expiredKey string, agents []string) 
 		return nil, err
 	}
 	defer rows.Close()
-	reads := make(map[string]bool, len(agents))
+	reads := make(map[string]RecipientRead, len(agents))
 	for rows.Next() {
 		var agent string
-		var confirmed bool
-		if err := rows.Scan(&agent, &confirmed); err != nil {
+		var confirmed RecipientRead
+		if err := rows.Scan(&agent, &confirmed.Read, &confirmed.EditRead); err != nil {
 			return nil, err
 		}
 		reads[agent] = confirmed
@@ -70,5 +77,7 @@ func (rd *Reader) RecipientReads(room, msg, expiredKey string, agents []string) 
 func recipientReadsSQL(n int) string {
 	return `SELECT r.agent, EXISTS (
 		SELECT 1 FROM reads WHERE agent=r.agent AND room=? AND key IN (?,?)
-	) FROM registrations r WHERE r.agent IN (?` + strings.Repeat(",?", n-1) + ")"
+	), CASE WHEN ?='' THEN 0 ELSE EXISTS (
+		SELECT 1 FROM reads WHERE agent=r.agent AND room=? AND key IN (?,?) AND version=?
+	) END FROM registrations r WHERE r.agent IN (?` + strings.Repeat(",?", n-1) + ")"
 }

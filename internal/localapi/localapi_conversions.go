@@ -176,7 +176,7 @@ func TraceOf(t node.TraceView) TraceResp {
 		rc := Recipient{Agent: r.Agent, FromThisMachine: r.Here, IDShared: r.IDShared}
 		if r.Here {
 			known, read := r.Known, r.Read
-			rc.Known, rc.Read = &known, &read
+			rc.Known, rc.Read, rc.EditRead = &known, &read, r.EditRead
 		}
 		out.To = append(out.To, rc)
 	}

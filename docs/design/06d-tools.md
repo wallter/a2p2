@@ -254,7 +254,8 @@ the user saved it.
 
 The console’s Trace dialog shows each named recipient. For local agents
 it distinguishes an unregistered label, no confirmation yet and a
-confirmed read. A copy report from another machine says nothing about
+confirmed read. For a live edit it shows whether the recipient confirmed
+that version, even if an earlier version was read. A copy report from another machine says nothing about
 whether an agent there read the message. File details show the SHA-384
 digest and the last observed answers from other machines, when available.
 
