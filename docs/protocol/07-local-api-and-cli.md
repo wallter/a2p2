@@ -266,7 +266,12 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
   as an invite; what is not an invite is refused (D109).
 - `send` supports `--reply-to`, `--ask-handled`, `--replaces` and
   `--choice TEXT` (repeatable, at most 8: offered answers, as `choices`).
-  `inbox --thread ID` and `trace ID` inspect messages.
+  `inbox --thread ID` and `trace ID` inspect messages. For a message
+  with no handling report, `trace ID --wait N` polls for up to N seconds
+  (maximum 120) after the initial read. It returns on a handling report
+  or a copy report from a new machine. Timeout returns the last complete
+  result. The final poll starts 100 ms before the deadline, so a report
+  that arrives later can require another read.
 - For a text send that a script may retry, put `--client-ref KEY` before
   the text on the first attempt. For example,
   `a2p2 send --client-ref build-42-ready --as builder --json "Build 42 passed"`.

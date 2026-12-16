@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -13,9 +14,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
-
-// traceWatchEvery is how often trace --wait asks again; tests shorten it.
-var traceWatchEvery = time.Second
 
 func traceCmd(c *cmd, args []string) error {
 	wait := c.fs.Int("wait", 0, "wait up to this many seconds (at most 120) for a new copy report or handled report")
@@ -28,42 +26,15 @@ func traceCmd(c *cmd, args []string) error {
 	return trace(c, c.fs.Arg(0), time.Duration(*wait)*time.Second)
 }
 
-// trace prints a message's trace. With wait it asks again every
-// traceWatchEvery until a copy report or a handled report is new, the
-// message is handled, or wait is over (each ask is cut off then too); it
-// prints the latest answer it got.
+// trace prints the latest successful answer, including on a quiet timeout.
 func trace(c *cmd, id string, wait time.Duration) error {
 	cl, err := c.client()
 	if err != nil {
 		return err
 	}
-	var t localapi.TraceResp
-	raw, err := cl.CallRaw(c.ctx, "trace", localapi.IDReq{ID: id}, &t)
+	raw, t, err := readTrace(c.ctx, cl, id, wait)
 	if err != nil {
 		return err
-	}
-	if wait > 0 && len(t.Handled) == 0 {
-		base := t
-		id = t.ID // the full id: a prefix could name another message later
-		ctx, cancel := context.WithTimeout(c.ctx, wait)
-		defer cancel()
-	poll:
-		for !traceChanged(base, t) {
-			select {
-			case <-ctx.Done():
-				break poll
-			case <-time.After(traceWatchEvery):
-			}
-			var next localapi.TraceResp
-			nraw, err := cl.CallRaw(ctx, "trace", localapi.IDReq{ID: id}, &next)
-			if err != nil {
-				if ctx.Err() != nil && c.ctx.Err() == nil {
-					break poll // the wait is over; print the last answer
-				}
-				return err
-			}
-			t, raw = next, nraw
-		}
 	}
 	if *c.json {
 		_, err := os.Stdout.Write(raw)
@@ -73,16 +44,55 @@ func trace(c *cmd, id string, wait time.Duration) error {
 	return nil
 }
 
-// traceChanged says whether now has news over base: the message is handled,
-// or a machine or an agent reports that was not in base (a machine that
-// stopped reporting is not news).
-func traceChanged(base, now localapi.TraceResp) bool {
+// readTrace pins the full ID and initial reporters. A prefix could become
+// ambiguous, and losing a reporter does not make its return news.
+func readTrace(parent context.Context, cl rawClient, id string, wait time.Duration) ([]byte, localapi.TraceResp, error) {
+	var t localapi.TraceResp
+	raw, err := cl.CallRaw(parent, "trace", localapi.IDReq{ID: id}, &t)
+	if err != nil || wait <= 0 || len(t.Handled) > 0 {
+		return raw, t, err
+	}
+	ctx, cancel := context.WithTimeout(parent, wait)
+	defer cancel()
+	deadline, _ := ctx.Deadline()
+	req := localapi.IDReq{ID: t.ID}
+	known := make(map[string]bool, len(t.Copies))
+	for _, cp := range t.Copies {
+		known[cp.Node] = true
+	}
+	for {
+		// Leave the last call time to answer even for --wait 1. Once
+		// inside that margin, wait out the deadline without polling.
+		var poll <-chan time.Time
+		if left := time.Until(deadline) - 100*time.Millisecond; left > 0 {
+			poll = time.After(min(time.Second, left))
+		}
+		select {
+		case <-ctx.Done():
+			if err := parent.Err(); err != nil {
+				return nil, localapi.TraceResp{}, err
+			}
+			return raw, t, nil
+		case <-poll:
+		}
+		var next localapi.TraceResp
+		data, err := cl.CallRaw(ctx, "trace", req, &next)
+		if err != nil {
+			if ctx.Err() == context.DeadlineExceeded && parent.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
+				return raw, t, nil
+			}
+			return nil, localapi.TraceResp{}, err
+		}
+		raw, t = data, next
+		if traceChanged(known, t) {
+			return raw, t, nil
+		}
+	}
+}
+
+func traceChanged(known map[string]bool, now localapi.TraceResp) bool {
 	if len(now.Handled) > 0 {
 		return true
-	}
-	known := make(map[string]bool, len(base.Copies))
-	for _, cp := range base.Copies {
-		known[cp.Node] = true
 	}
 	for _, cp := range now.Copies {
 		if !known[cp.Node] {

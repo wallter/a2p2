@@ -166,6 +166,14 @@ func TestTraceFollowsAttachmentsAddedAndRemovedByEdits(t *testing.T) {
 	if r := a.ask(room, msg, writeSource(t, "report.txt", "done")); r.State != RequestSent || r.Message != msg {
 		t.Fatalf("attach: %+v", r)
 	}
+	// A trace with attachments must still read the peer's copy report.
+	b := ns[1]
+	b.pullAll(room, a)
+	a.pullAll(room, b)
+	tr, err := s.Trace(ctx, msg)
+	if err != nil || len(tr.Copies) != 1 || tr.Copies[0].Node != b.id {
+		t.Fatalf("copy report with attachment: %+v, %v", tr.Copies, err)
+	}
 	check(msg, store.ReasonLive, "report.txt")
 	if _, err := a.m.Replace(ctx, room, "alice", msg, "report removed"); err != nil {
 		t.Fatal(err)

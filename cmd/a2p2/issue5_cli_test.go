@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"regexp"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
@@ -61,9 +63,6 @@ var idRE = regexp.MustCompile(`[0-9a-f]{8,}`)
 // trace --wait returns as soon as a handled report arrives, and prints the
 // trace without it when the time is out.
 func TestTraceWaitReturnsWhenTheMessageIsHandledAndOtherwiseWhenTimeIsUp(t *testing.T) {
-	old := traceWatchEvery
-	traceWatchEvery = 20 * time.Millisecond
-	t.Cleanup(func() { traceWatchEvery = old })
 	d := newDaemonForCLI(t)
 	if _, _, err := d.run(t, true, "", "room", "create", "r"); err != nil {
 		t.Fatal(err)
@@ -92,16 +91,18 @@ func TestTraceWaitReturnsWhenTheMessageIsHandledAndOtherwiseWhenTimeIsUp(t *test
 	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob"); err != nil { // bob reads it first
 		t.Fatal(err)
 	}
+	ack := make(chan error, 1)
 	go func() {
-		time.Sleep(300 * time.Millisecond)
+		time.Sleep(100 * time.Millisecond)
 		var ar localapi.AckResp
-		if err := d.cl.Call(context.Background(), "ack", localapi.AckReq{Agent: "bob@" + shortNode, ID: id}, &ar); err != nil {
-			t.Error(err)
-		}
+		ack <- d.cl.Call(t.Context(), "ack", localapi.AckReq{Agent: "bob@" + shortNode, ID: id}, &ar)
 	}()
 	start = time.Now()
-	out, _, err = d.run(t, false, "", "trace", id, "--wait", "20")
-	if err != nil || !strings.Contains(out, "handled reports") || time.Since(start) > 10*time.Second {
+	out, _, err = d.run(t, false, "", "trace", id, "--wait", "1")
+	if err := <-ack; err != nil {
+		t.Fatal(err)
+	}
+	if err != nil || !strings.Contains(out, "handled reports") || time.Since(start) > 3*time.Second {
 		t.Fatalf("trace --wait for a handled report: %q %v after %s", out, err, time.Since(start))
 	}
 }
@@ -110,7 +111,7 @@ func TestTraceWaitReturnsWhenTheMessageIsHandledAndOtherwiseWhenTimeIsUp(t *test
 // the number of reports stays the same; one fewer is not.
 func TestTraceWaitCountsANewReportingMachineAsNewsAndAMissingOneAsNot(t *testing.T) {
 	cp := func(n string) localapi.Copy { return localapi.Copy{Node: n} }
-	base := localapi.TraceResp{Copies: []localapi.Copy{cp("a")}}
+	base := map[string]bool{"a": true}
 	for _, c := range []struct {
 		now  localapi.TraceResp
 		want bool
@@ -124,5 +125,82 @@ func TestTraceWaitCountsANewReportingMachineAsNewsAndAMissingOneAsNot(t *testing
 		if got := traceChanged(base, c.now); got != c.want {
 			t.Errorf("%+v: changed %v, want %v", c.now, got, c.want)
 		}
+	}
+}
+
+type traceCall func(context.Context, string, *localapi.TraceResp) ([]byte, error)
+
+func (call traceCall) CallRaw(ctx context.Context, name string, req, resp any) ([]byte, error) {
+	if name != "trace" {
+		panic(name)
+	}
+	return call(ctx, req.(localapi.IDReq).ID, resp.(*localapi.TraceResp))
+}
+
+// Check the production clock with a late copy, a stalled final call and
+// a cancelled caller. The text and JSON paths must use the same answer.
+func TestTraceWaitKeepsLastCompleteSnapshot(t *testing.T) {
+	refused := errors.New("trace refused")
+	for _, tc := range []struct {
+		name    string
+		elapsed time.Duration
+		wantErr error
+	}{
+		{"copy", 1900 * time.Millisecond, nil},
+		{"stall", 2 * time.Second, nil},
+		{"cancel", 1900 * time.Millisecond, context.Canceled},
+		{"quiet", 2 * time.Second, nil},
+		{"refused", 2 * time.Second, refused},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				start := time.Now()
+				calls := 0
+				client := traceCall(func(ctx context.Context, id string, out *localapi.TraceResp) ([]byte, error) {
+					calls++
+					if calls == 1 && id != "prefix" || calls > 1 && id != "full" {
+						t.Fatalf("call %d: id %q", calls, id)
+					}
+					out.ID = "full"
+					out.Copies = []localapi.Copy{{Node: "first"}}
+					if calls == 2 {
+						out.ConflictingIDs = []string{"other"}
+					}
+					if calls == 3 {
+						switch tc.name {
+						case "copy":
+							out.Copies[0].Node = "new"
+						case "cancel":
+							cancel()
+							return nil, ctx.Err()
+						case "refused":
+							<-ctx.Done()
+							return nil, refused
+						case "stall":
+							<-ctx.Done()
+							return nil, ctx.Err()
+						}
+					}
+					return json.Marshal(out)
+				})
+				raw, got, err := readTrace(ctx, client, "prefix", 2*time.Second)
+				if err != tc.wantErr || calls != 3 || time.Since(start) != tc.elapsed {
+					t.Fatalf("calls %d after %s: %v", calls, time.Since(start), err)
+				}
+				if err != nil {
+					if raw != nil || got.ID != "" {
+						t.Fatalf("error returned stale data: %s, %+v", raw, got)
+					}
+					return
+				}
+				encoded, _ := json.Marshal(got)
+				if !bytes.Equal(raw, encoded) || len(got.Copies) != 1 || (got.Copies[0].Node == "new") != (tc.name == "copy") ||
+					(len(got.ConflictingIDs) == 1) != (tc.name == "stall") {
+					t.Fatalf("inconsistent trace %s, %+v", raw, got)
+				}
+			})
+		})
 	}
 }

@@ -155,9 +155,14 @@ machine's person confirmed in the last 10 minutes, by this machine's
 clock, and that it has not heard from yet says "joined TIME, not heard
 from yet", and its transport lines say nothing of failing (D109). Only
 that local confirmation counts: a signed entry's time or a promotion
-never does. `a2p2 trace ID --wait N` asks again every second, for at most
-N seconds (up to 120), and returns at the first copy report from a new machine or the first handled
-report, or when the message is handled.
+never does. `a2p2 trace ID --wait N` returns immediately for a handled
+message. Otherwise it waits up to N seconds (maximum 120) after the
+initial read for a handling report or a copy report from a machine
+absent from that read. It pins the full message ID and checks once per
+second, starting the last check 100 ms before the deadline so even a
+one-second wait can see a change. A quiet timeout or a final call still
+pending at the deadline returns the last complete result. A report that
+arrives after the last check may appear only on the next invocation.
 
 Trace and Thread open immediately with a loading status and a Close
 button. Only the latest request for that open dialog can update it.

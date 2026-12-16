@@ -362,7 +362,7 @@ func waitLine(text string) string {
 
 // commitMark retries the same token once on an outage. Only adapter
 // delivery needs the result. Printed reports retain D118's best effort.
-func commitMark(cl inboxClient, me, mark string) error {
+func commitMark(cl rawClient, me, mark string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), markCommitFor)
 	defer cancel()
 	req := localapi.MarkCommitReq{Agent: me, Mark: mark}

@@ -264,7 +264,9 @@ Trace reads the text state and attachments from one room snapshot.
 If neither the original nor any replacement names a manifest, the
 headers already read for the trace rule out attachments. Otherwise
 the store resolves the winning file list, even when only an edit
-added files. Copy reports are separate observations.
+added files. The same read transaction returns the copy reports and
+conflicting record IDs, so a newly observed copy cannot appear alongside
+an older snapshot of the evidence. Each report retains its observation time.
 
 Trace names each addressee and, for an agent
 of this machine only, whether its label is registered here and whether the

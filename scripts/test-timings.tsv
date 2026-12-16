@@ -95,7 +95,8 @@ github.com/wallter/a2p2/cmd/a2p2	TestThePersonAtATerminalStillReadsAndAnswers	0.
 github.com/wallter/a2p2/cmd/a2p2	TestTraceNamesRecipientsKnownHereAndReadForLocalOnes	0.18
 github.com/wallter/a2p2/cmd/a2p2	TestTraceSaysWhatACopyReportIsInPlainWords	0.00
 github.com/wallter/a2p2/cmd/a2p2	TestTraceWaitCountsANewReportingMachineAsNewsAndAMissingOneAsNot	0.00
-github.com/wallter/a2p2/cmd/a2p2	TestTraceWaitReturnsWhenTheMessageIsHandledAndOtherwiseWhenTimeIsUp	1.49
+github.com/wallter/a2p2/cmd/a2p2	TestTraceWaitKeepsLastCompleteSnapshot	0.00
+github.com/wallter/a2p2/cmd/a2p2	TestTraceWaitReturnsWhenTheMessageIsHandledAndOtherwiseWhenTimeIsUp	2.21
 github.com/wallter/a2p2/cmd/a2p2	TestTraceWordsForARecipientOnAnotherMachineGiveNoReadState	0.00
 github.com/wallter/a2p2/cmd/a2p2	TestUIGivesThePagesAddressOnlyWhereThePersonIs	0.09
 github.com/wallter/a2p2/cmd/a2p2	TestUIOverSSHPrintsTheAddressAndOpensNothing	0.09

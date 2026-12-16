@@ -477,6 +477,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **Short trace waits.** `a2p2 trace ID --wait 1` now checks again before
+  the deadline. It could previously miss a handling report that arrived
+  during the wait. Copy reports and conflicting IDs now come from one
+  database snapshot.
+
 - **First write after a restart.** The daemon finds the ends of the
   machine’s history in one pass over stream links. If repeated restores
   leave too many branches, the error explains the limit. Size errors

@@ -44,13 +44,13 @@ func inboxWait(sec int) (time.Duration, error) {
 // reply. Even a call without a wait can stall.
 const waitMargin = 5 * time.Second
 
-type inboxClient interface {
+type rawClient interface {
 	CallRaw(context.Context, string, any, any) ([]byte, error)
 }
 
 // Registration starts the daemon if needed. During the wait we only
 // reconnect. A long wait sets the level in one call that is never retried.
-func readInbox(ctx context.Context, cl inboxClient, q localapi.InboxReq, wait time.Duration) ([]byte, localapi.InboxResp, error) {
+func readInbox(ctx context.Context, cl rawClient, q localapi.InboxReq, wait time.Duration) ([]byte, localapi.InboxResp, error) {
 	return readInboxRide(ctx, cl, q, wait, waitRide{})
 }
 
@@ -65,7 +65,7 @@ type waitRide struct {
 }
 
 // readInboxRide is readInbox with ride.
-func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wait time.Duration, ride waitRide) ([]byte, localapi.InboxResp, error) {
+func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait time.Duration, ride waitRide) ([]byte, localapi.InboxResp, error) {
 	need := q.Filtered()
 	// D135: registration can answer the initial feature check. Never
 	// carry that answer across an outage, even within one watch.
@@ -249,7 +249,7 @@ func readInboxRide(ctx context.Context, cl inboxClient, q localapi.InboxReq, wai
 	return buf.Bytes(), res, err
 }
 
-func inboxPage(ctx context.Context, cl inboxClient, q localapi.InboxReq, turn time.Duration, limit time.Time) ([]byte, localapi.InboxResp, error) {
+func inboxPage(ctx context.Context, cl rawClient, q localapi.InboxReq, turn time.Duration, limit time.Time) ([]byte, localapi.InboxResp, error) {
 	q.WaitMS = turn.Milliseconds()
 	timeout := time.Duration(q.WaitMS)*time.Millisecond + waitMargin
 	if end := time.Now().Add(timeout); end.Before(limit) {
@@ -292,7 +292,7 @@ func supportsQuery(features []string, q localapi.InboxReq) bool {
 }
 
 // requireQueryFeatures checks the connected daemon within the wait deadline.
-func requireQueryFeatures(ctx context.Context, cl inboxClient, q localapi.InboxReq, deadline time.Time) error {
+func requireQueryFeatures(ctx context.Context, cl rawClient, q localapi.InboxReq, deadline time.Time) error {
 	call, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	var st localapi.BriefStatus

@@ -93,8 +93,8 @@ func (s *Surface) Trace(ctx context.Context, id string) (TraceView, error) {
 		return TraceView{}, err
 	}
 	t := TraceView{ID: id, Room: room, Saved: true}
-	var author, epoch, label string
-	var seq int64
+	var author, label string
+	var cs []store.Copy
 	var handlers []string
 	err = s.m.view(ctx, room, func(v *roomView) error {
 		x, err := v.get(id)
@@ -107,7 +107,8 @@ func (s *Surface) Trace(ctx context.Context, id string) (TraceView, error) {
 		if x.f.Kind != core.KindMessage {
 			return userErr("%s is not a message", id)
 		}
-		t.Reason, author, epoch, seq, label = x.reason, x.author, x.f.Epoch, x.f.Seq, x.f.Agent
+		t.Reason, author, label = x.reason, x.author, x.f.Agent
+		epoch, seq := x.f.Epoch, x.f.Seq
 		forks, err := v.rd.Forks(room, author, epoch, seq)
 		if err != nil {
 			return err
@@ -164,14 +165,14 @@ func (s *Surface) Trace(ctx context.Context, id string) (TraceView, error) {
 		}
 		if hasFiles {
 			t.Files, err = v.traceFiles(id)
-			return err
+			if err != nil {
+				return err
+			}
 		}
-		return nil
+		// Compare copy reports and any conflicting IDs in one snapshot.
+		cs, err = v.rd.Copies(room, author, epoch, seq)
+		return err
 	})
-	if err != nil {
-		return TraceView{}, err
-	}
-	cs, err := s.m.st.Copies(ctx, room, author, epoch, seq)
 	if err != nil {
 		return TraceView{}, err
 	}
