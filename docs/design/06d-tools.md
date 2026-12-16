@@ -318,6 +318,10 @@ for the old room. Before a change or download the console checks the
 session run alone. The daemon rechecks the selected page and pending
 lists when confirming receipts.
 
+For a new machine, the approval button names the role from the request
+action (`Approve member` or `Approve admin`). The card keeps the full
+terms, including the fingerprint and history choice, beside the decision.
+
 The page's "Needs you" section lists requests, alerts and, under "Questions", the messages that ask this machine's person:
 addressed to them (or room-wide with choices) and either carrying choices
 or not a reply — a message asks when it has choices or no parent

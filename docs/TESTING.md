@@ -201,14 +201,21 @@ requires it.
 ### Console in Chrome
 
 `make browser-test` builds a2p2 and runs [the browser test](../scripts/browser-test.cjs).
-It needs Node, the optional `playwright-core` package and Google Chrome.
+It needs Node, the optional `playwright-core` package, Google Chrome and Python 3 with pseudo-terminal support.
 For example, with Playwright Core installed outside the checkout, run
 
 ```sh
 NODE_PATH=/path/to/node_modules make browser-test
 ```
 
-The test uses a temporary home under /tmp and a fresh browser context
+Two temporary daemons pair over loopback at each screen size. The CLI
+creates the invite and accepts it at a pseudo-terminal. Chrome checks
+the joining machine’s full fingerprint, role and history choice on the
+approval card. It approves a member without earlier history on desktop
+and an admin with earlier history on mobile. A message from the new
+machine must appear in the room.
+
+The remaining checks use a temporary home under /tmp and a fresh browser context
 at each size. It opens the console in dark mode at 1440 × 900 and
 390 × 844, checks rendered Markdown, sends with the button and Enter,
 answers a question that arrived during a draft, and approves a synthetic
@@ -948,6 +955,7 @@ Rows marked "model" include tests of the rules in `internal/members` or
 | A message replaced on its author's machine: the person's message by a local agent, a local agent's message by the person, a remote agent's message by itself; one reader had read it (a replaced notice), one had not | From the stored records to `Unread`, the hook's notice, MCP `peek`, the CLI's entry head, the page's marks and a question alert: the senders named are the writers of the text shown, so a local agent's text in the person's message is never said to be sent under the user's label and the person's text in an agent's message is; first lines and `peek` lines carry the author, `changed_by` (with `changed_by_person`) and `edited`; a `human` editor is marked; a local agent's replacement of the person's own message is not offered to the person as a question | `TestUnreadNamesTheWriterOfAReplacementAndMarksIt`, `TestTheHookNamesTheWriterOfAReplacement`, `TestPeekCarriesTheEditorAndEditedOfAReplacement`, `TestTheCLIMarksWhoChangedAMessageOnThisMachine`, `TestThePageMarksWhoChangedAMessageOnThisMachine`, `TestAQuestionAlertNamesTheEditorWithItsMark`, `TestALocalAgentsReplacementOfThePersonsMessageIsNotAQuestion` |
 | A send with files by this machine's agent to an agent of another machine and to this machine's person, while another known machine shares this machine's short id | From the stored request to the approval card's text: the asking agent and the person are written with the full key, each followed by its mark (`this machine`, `this machine's person`) outside the isolated id; the other machine's agent keeps its short id and no mark; the request's agent and addressee fields carry the same ids | `TestTheSendWithFilesCardWritesSharedIDsInFullAndMarksEachAgent` |
 | A message replaced between the read and a handled report, or a reply that names the version shown; a replacement whose header arrives without its text, then its text; an expired message with a live replacement | Refused as `not_shown` until a read shows the newest text; while the text is missing, refused too; after the repair and a read, both go through. A withdrawn message, an expired one never replaced, or an expired one the agent only listed or read in its thread, is reported as before | `TestAHandledReportOrReplyToAVersionReplacedSinceTheReadIsRefused`, `TestAHandledReportOrReplyAfterTheNewTextIsShownGoesThrough`, `TestAHandledReportOrReplyWaitsForAReplacementWhoseTextIsMissingUntilItIsRepairedAndShown`, `TestAHandledReportOfAnExpiredMessageNeedsItsLiveReplacementShown`, model `TestAHandledReportOfAnExpiredMessageWithALiveReplacementNeedsItShownOnlyAfterAConfirmedRead`, `TestImplementationAgreesWithTheDeliveryModelOnRandomSchedules` |
+| Pairing through the console | The approval button names the invited role. The card shows the full fingerprint and history choice. After approval the new machine can post in the room. | [`make browser-test`](#console-in-chrome) |
 | A message outside loaded history changes while its preview is open | Mark read on the old preview leaves the replacement unread. | [`make browser-test`](#console-in-chrome) |
 | Messages arrive with Reply focused | The button stays in view and the last message stays unread until the reader jumps to it. | [`make browser-test`](#console-in-chrome) |
 | A question arrives while a person types on a phone-sized screen | The draft stays in view through polling. The selected answer reaches the right thread. Enter sends the draft once. A CLI wait returns the next question with the page closed. | [`make browser-test`](#console-in-chrome) |

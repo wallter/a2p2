@@ -524,6 +524,17 @@ async function setRoomFiles(rid, mode, ask) {
 }
 
 // ---- needs you ----
+// Use the daemon's action, never a name or phrase in the displayed terms.
+function approvalLabel(r) {
+  if (r.kind === "send_files") return "Approve send with files";
+  switch (r.action) {
+    case "admit": return "Approve member";
+    case "admit_admin": return "Approve admin";
+    case "remove": return "Approve removal";
+    default: return "Approve request";
+  }
+}
+
 function requestCard(r, row) {
   // These are the exact terms compared by the daemon when the person decides.
   // The daemon escaped every remote string in the text; escaping it again
@@ -600,9 +611,8 @@ function renderNeeds() {
         btn("Decline request", "", () => decide(r, false, row)));
     } else {
       const remove = r.action === "remove";
-      const label = remove ? "Approve removal" : r.kind === "send_files" ? "Approve send with files" : "Approve request";
       row.append(
-        btn(label, remove ? "danger" : "pri", () => decide(r, true, row)),
+        btn(approvalLabel(r), remove ? "danger" : "pri", () => decide(r, true, row)),
         btn("Decline request", "", () => decide(r, false, row))
       );
     }

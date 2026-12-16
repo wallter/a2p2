@@ -1,9 +1,9 @@
-// Optional A3 check. All messages and decisions belong to this temporary
-// daemon. Drive the human console through real browser controls only.
+// Optional A3 and T3 checks. All messages and decisions belong to temporary
+// daemons. Drive the human console through real browser controls only.
 const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
 const { execFile, execFileSync } = require("node:child_process");
-const { mkdtempSync, rmSync, writeFileSync } = require("node:fs");
+const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = require("node:fs");
 const { resolve, join } = require("node:path");
 const { promisify } = require("node:util");
 const { setTimeout: delay } = require("node:timers/promises");
@@ -11,14 +11,113 @@ const { chromium } = require("playwright-core");
 
 const binary = resolve(__dirname, "../bin/a2p2");
 
-async function exercise(browser, width, height) {
-  const page = await browser.newPage({ viewport: { width, height }, colorScheme: "dark" });
+function machine(name) {
   const home = mkdtempSync("/tmp/a2p2-browser-");
   const env = { HOME: home, A2P2_HOME: join(home, "state"), PATH: "/usr/bin:/bin" };
+  try {
+    mkdirSync(env.A2P2_HOME, { mode: 0o700 });
+    writeFileSync(join(env.A2P2_HOME, "config.json"), JSON.stringify({ name, ui: "127.0.0.1:0" }));
+  } catch (error) {
+    rmSync(home, { recursive: true, force: true });
+    throw error;
+  }
   const cli = (...args) => execFileSync(binary, args, {
     cwd: home, env, encoding: "utf8", timeout: 15000, stdio: ["ignore", "pipe", "pipe"],
   }).trim();
   const json = (...args) => JSON.parse(cli(...args, "--json"));
+  function close() {
+    try {
+      cli("stop");
+    } catch {
+      console.error("browser-test: could not stop the temporary daemon");
+      process.exitCode = 1;
+    }
+    rmSync(home, { recursive: true, force: true });
+  }
+  return { home, env, cli, json, close };
+}
+
+async function openConsole(page, cli) {
+  const address = cli("ui", "--print", "--person");
+  // Never include the one-time address in a test failure.
+  await page.goto(address).catch(() => { throw new Error("Could not open the test console"); });
+}
+
+// Reserve a loopback address until the test is ready to start its listener.
+async function loopbackAddress() {
+  const server = require("node:net").createServer();
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const address = "127.0.0.1:" + server.address().port;
+  await new Promise(resolve => server.close(resolve));
+  return address;
+}
+
+// The CLI handles the invite and join. Only Chrome approves admission.
+async function pairing(browser, width, height, role, history) {
+  const page = await browser.newPage({ viewport: { width, height }, colorScheme: "dark" });
+  page.setDefaultTimeout(15000);
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const controller = new AbortController();
+  const terminal = (host, ...args) => promisify(execFile)("python3",
+    ["-I", join(__dirname, "demo_pty.py"), "yes", binary, ...args],
+    { cwd: host.home, env: host.env, timeout: 30000, signal: controller.signal });
+  let admin, joiner;
+  try {
+    admin = machine("alpha");
+    joiner = machine("beta");
+    await terminal(admin, "net", "on", await loopbackAddress());
+    await terminal(joiner, "net", "on", "--outbound-only");
+    const id = joiner.json("status").node;
+    assert.match(id, /^[0-9a-f]{64}$/);
+    admin.cli("room", "create", "design-review");
+    const invitation = admin.cli("invite", "design-review", "--" + role, ...(history ? ["--history"] : []));
+    const token = invitation.match(/^a2p2:\S+$/m)?.[0];
+    assert.ok(token, "no invite generated");
+    await openConsole(page, admin.cli);
+    // A child-process error includes its command line. Keep the invite out
+    // of diagnostics, including when the console check fails first.
+    const joining = terminal(joiner, "join", token).then(
+      ({ stdout }) => stdout.includes("joined room") && stdout.includes(" as " + role + "."), () => false);
+    const card = page.locator("#requests .qcard").filter({ hasText: "design-review" });
+    await card.waitFor();
+    const terms = await card.locator(".txt").innerText();
+    assert.ok(terms.includes("add machine " + id.match(/.{4}/g).join(" ")), "wrong joiner fingerprint");
+    const membership = role === "admin" ? "an admin" : "a member";
+    assert.ok(terms.includes("as " + membership + ", " + (history ? "with" : "without") + " earlier history"));
+    assert.ok(await card.evaluate(c => c.scrollWidth <= c.clientWidth), "approval card scrolls horizontally");
+    assert.ok(await card.getByRole("button", { name: "Decline request" }).isVisible());
+    await card.getByRole("button", { name: "Approve " + role, exact: true }).click();
+    await card.waitFor({ state: "detached" });
+    assert.ok(await joining, "join did not complete with the invited role");
+    joiner.cli("send", "--as", "reviewer", "--room", "design-review", "Joined from the second machine.");
+    const nav = page.getByRole("button", { name: "Rooms and agents" });
+    if (await nav.isVisible()) await nav.click();
+    await page.getByRole("navigation").getByRole("button", { name: /design-review/ }).click();
+    await page.getByRole("region", { name: "Room history" }).getByText("Joined from the second machine.").waitFor();
+    assert.deepEqual(errors, []);
+    console.log("browser-test: approved " + role + " at " + width + "x" + height + ", history=" + history);
+  } finally {
+    controller.abort();
+    try {
+      await page.close();
+    } finally {
+      try {
+        joiner?.close();
+      } finally {
+        admin?.close();
+      }
+    }
+  }
+}
+
+async function exercise(browser, width, height) {
+  const page = await browser.newPage({ viewport: { width, height }, colorScheme: "dark" });
+  const host = machine("console");
+  const { home, env, cli, json } = host;
   const send = (...args) => json("send", "--as", "reviewer", ...args);
   const inbox = (label = "reviewer") => json("inbox", "--as", label, "--peek").entries;
   page.setDefaultTimeout(12000);
@@ -26,9 +125,7 @@ async function exercise(browser, width, height) {
   page.on("pageerror", error => errors.push(error.message));
   try {
     send("The **review** is ready.");
-    const address = cli("ui", "--print", "--person");
-    // Never include the one-time address in a test failure.
-    await page.goto(address).catch(() => { throw new Error("Could not open the test console"); });
+    await openConsole(page, cli);
     const stream = page.getByRole("region", { name: "Room history" });
     await stream.locator("strong").filter({ hasText: "review" }).waitFor();
     const message = page.getByRole("textbox", { name: "Message", exact: true });
@@ -248,13 +345,7 @@ async function exercise(browser, width, height) {
     try {
       await page.close();
     } finally {
-      try {
-        cli("stop");
-      } catch {
-        console.error("browser-test: could not stop the temporary daemon");
-        process.exitCode = 1;
-      }
-      rmSync(home, { recursive: true, force: true });
+      host.close();
     }
   }
 }
@@ -263,6 +354,8 @@ async function main() {
   const browser = await chromium.launch({ channel: "chrome", chromiumSandbox: true });
   try {
     console.log("browser-test: Chrome " + browser.version());
+    await pairing(browser, 1440, 900, "member", false);
+    await pairing(browser, 390, 844, "admin", true);
     await exercise(browser, 1440, 900);
     await exercise(browser, 390, 844);
   } finally {
