@@ -194,8 +194,9 @@ default.
 - `inbox --wait S` accepts 0 to 604800 seconds (7 days). Each socket
   call waits at most 120 seconds. For a longer wait with `--level`, the
   first call sets the level with zero wait. Later calls omit it. Both
-  text and `--json` include the levels set by the first call. An
-  `inbox --wait` that ends without a message says `no unread messages
+  text and `--json` include the levels set by the first call. The JSON
+  result preserves additional fields on those levels and on the final
+  page. An `inbox --wait` that ends without a message says `no unread messages
   (waited N s)`, and exits with status 3 (D117).
 - `inbox --after ID`, `--from LABEL` and `--first WORD` narrow a read or
   a wait as the request's `after`, `from` and `first` do; `--from` and

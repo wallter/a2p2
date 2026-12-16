@@ -105,7 +105,9 @@ func inbox(c *cmd, args []string) error {
 	}
 	// With --level the daemon sets the level before it reads, as the
 	// MCP inbox does, so the page is the one the new level shows.
-	raw, res, err := readInboxRide(c.ctx, cl, localapi.InboxReq{Agent: me, Room: *roomName, Limit: *limit, Level: *level, After: *after, From: from, First: first}, waitFor, waitRide{Any: *peek, Features: registration.Features})
+	q := localapi.InboxReq{Agent: me, Room: *roomName, Limit: *limit, Level: *level, After: *after, From: from, First: first}
+	ride := waitRide{Any: *peek, Features: registration.Features, TextOnly: !*c.json}
+	raw, res, err := readInboxRide(c.ctx, cl, q, waitFor, ride)
 	if err != nil {
 		return err
 	}

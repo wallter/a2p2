@@ -202,8 +202,10 @@ shim skips re-registration and retry when the reply exceeds the limit.
 
 **CLI replies.** Text formatters share a writer that remembers the first
 stdout error and stops writing. The CLI writes ordinary inbox JSON
-directly from the daemon response. A long wait that combines the first
-level change with a later page encodes that combined result. Text output
+directly from the daemon response. When a level change precedes a later inbox
+page, `--json` keeps only the first reply's `levels` and takes every other
+field from the final page. Raw JSON values preserve fields added by
+newer daemons and the precision of large numbers. Text output
 reuses the response buffer after decoding. A thread wait builds its own one-line
 JSON report using the same escaping as the local API. The CLI confirms
 the keys and versions of an unread page only after the full write

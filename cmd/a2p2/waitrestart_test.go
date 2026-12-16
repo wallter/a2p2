@@ -128,6 +128,43 @@ func TestLongInboxWaitReportsTheLevelOnce(t *testing.T) {
 	}
 }
 
+// A newer daemon can add fields without changing the API version (D111).
+// Requirements: U2, A1
+func TestLongInboxWaitPreservesNewDaemonFields(t *testing.T) {
+	const levels = `[{"room":"r","level":"addressed","future":true}]`
+	const entries = `[{"text":"<build> & test","future":{"seq":9007199254740993}}]`
+	d := inboxSteps(t, func(x inboxStep) bool {
+		switch x.n {
+		case 1:
+			io.WriteString(x.w, `{"levels":`+levels+`,"stale":true,"entries":[]}`)
+		case 2:
+			io.WriteString(x.w, `{"entries":`+entries+`,"future":null,"levels":[]}`)
+		default:
+			t.Errorf("unexpected call %d", x.n)
+			x.w.WriteHeader(http.StatusBadRequest)
+		}
+		return true
+	})
+	out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--level", "addressed", "--wait", "3600", "--peek", "--json")
+	var page map[string]json.RawMessage
+	if decode := json.Unmarshal([]byte(out), &page); err != nil || decode != nil ||
+		string(page["levels"]) != levels || string(page["entries"]) != entries ||
+		string(page["future"]) != "null" || len(page) != 3 {
+		t.Fatalf("merged page %q: err=%v decode=%v", out, err, decode)
+	}
+}
+
+func TestEmptyLevelChangeKeepsAnExplicitEmptyList(t *testing.T) {
+	change := inboxLevelChange{Levels: json.RawMessage("[]")}
+	raw, err := change.merge([]byte(`{"entries":[]}`))
+	if err != nil || !bytes.Contains(raw, []byte(`"levels":[]`)) {
+		t.Fatalf("empty levels: %q %v", raw, err)
+	}
+	if _, err := change.merge([]byte("null")); err == nil {
+		t.Fatal("accepted null as an inbox page")
+	}
+}
+
 // Requirements: U2
 func TestLongInboxWaitNeverReplaysALostLevelChange(t *testing.T) {
 	shortTurns(t, time.Millisecond, time.Millisecond, time.Second)

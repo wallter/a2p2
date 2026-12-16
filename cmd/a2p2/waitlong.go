@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -59,6 +60,7 @@ func readInbox(ctx context.Context, cl rawClient, q localapi.InboxReq, wait time
 // as well: until the deadline, not waitRetryFor (a2p2 wait).
 type waitRide struct {
 	Any, Forever bool
+	TextOnly     bool      // caller uses the raw buffer only as scratch space
 	GroupUntil   time.Time // absolute across retries and short waits
 	Features     []string  // from this registration only, nil for older daemons
 }
@@ -133,6 +135,7 @@ func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait 
 	}
 	limit := end // shortened during an outage
 	var levels []localapi.RoomLevel
+	var change *inboxLevelChange
 	var last error
 	polled := false
 	if need && !ride.Forever && !baseline {
@@ -210,6 +213,12 @@ func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait 
 			}
 			if q.Level != "" {
 				levels, q.Level = page.Levels, ""
+				if !ride.TextOnly && levels != nil {
+					change = new(inboxLevelChange)
+					if err := json.Unmarshal(body, change); err != nil {
+						return nil, res, err
+					}
+				}
 			}
 			limit = end
 			continue
@@ -240,13 +249,35 @@ func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait 
 		}
 		return nil, res, last
 	}
-	if len(levels) == 0 {
+	if levels == nil {
 		return raw, res, nil
 	}
 	res.Levels = levels
-	var buf bytes.Buffer
-	err := newJSONEncoder(&buf).Encode(res)
-	return buf.Bytes(), res, err
+	if ride.TextOnly {
+		return raw[:0], res, nil
+	}
+	merged, err := change.merge(raw)
+	return merged, res, err
+}
+
+// Keep only the first reply's levels. Everything else describes an old poll.
+type inboxLevelChange struct {
+	Levels json.RawMessage `json:"levels"`
+}
+
+// Re-encoding InboxResp would drop fields added by a newer daemon.
+func (change inboxLevelChange) merge(raw []byte) ([]byte, error) {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return nil, err
+	}
+	if fields == nil {
+		return nil, errors.New("null inbox page after level change")
+	}
+	fields["levels"] = change.Levels
+	buf := bytes.NewBuffer(raw[:0])
+	err := newJSONEncoder(buf).Encode(fields)
+	return buf.Bytes(), err
 }
 
 func inboxPage(ctx context.Context, cl rawClient, q localapi.InboxReq, turn time.Duration, limit time.Time) ([]byte, localapi.InboxResp, error) {
