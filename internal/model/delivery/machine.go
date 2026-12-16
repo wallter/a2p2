@@ -72,11 +72,23 @@ type known struct {
 	From MachineID // the peer whose report set it
 }
 
+type reportTime struct {
+	At   Time
+	Tick int // the world's operation count, for checking reports exactly
+}
+
 type observation struct {
-	At      Time
-	Tick    int // the world's operation count, for checking reports exactly
+	reportTime
+	earlier map[MachineID]reportTime // retained authors of a partial update
 	Have    Summary
 	Authors map[MachineID]bool // whose records the peer said it takes
+}
+
+func (o observation) when(author MachineID) reportTime {
+	if t, ok := o.earlier[author]; ok {
+		return t
+	}
+	return o.reportTime
 }
 
 // agentState is one agent's reading state on its machine. It is durable and
@@ -548,7 +560,47 @@ func (m *Machine) accept(w *World, it wire) (stored, fork bool) {
 // the hints one peer can set for streams that hold nothing
 // (store.MaxHintedStreams); honest machines here never reach that bound.
 func (m *Machine) observe(peer MachineID, s Summary, authors map[MachineID]bool, now Time, tick int) {
-	m.st.obs[peer] = observation{At: now, Tick: tick, Have: s, Authors: authors}
+	m.st.obs[peer] = observation{reportTime: reportTime{now, tick}, Have: s, Authors: authors}
+	m.notePositions(peer, s, authors, now, false)
+}
+
+// observePart replaces just the authors named by a detail request. An
+// author with no streams explicitly reported an empty history. Omitted
+// authors keep their previous reports, including the original dates.
+func (m *Machine) observePart(peer MachineID, s Summary, authors map[MachineID]bool, now Time, tick int) {
+	old := m.st.obs[peer]
+	o := observation{
+		reportTime: reportTime{now, tick}, earlier: map[MachineID]reportTime{},
+		Have: Summary{}, Authors: map[MachineID]bool{},
+	}
+	for a := range old.Authors {
+		if !authors[a] {
+			o.earlier[a] = old.when(a)
+			o.Authors[a] = true
+		}
+	}
+	for a := range authors {
+		o.Authors[a] = true
+	}
+	for sid, h := range old.Have {
+		if !authors[sid.Author] {
+			if old.Authors == nil {
+				o.earlier[sid.Author] = old.when(sid.Author)
+				o.Authors[sid.Author] = true
+			}
+			o.Have[sid] = h
+		}
+	}
+	for sid, h := range s {
+		if authors[sid.Author] {
+			o.Have[sid] = h
+		}
+	}
+	m.st.obs[peer] = o
+	m.notePositions(peer, s, authors, now, true)
+}
+
+func (m *Machine) notePositions(peer MachineID, s Summary, authors map[MachineID]bool, now Time, partial bool) {
 	takes := func(a MachineID) bool { return authors == nil || authors[a] }
 	for sid, h := range s {
 		if !takes(sid.Author) {
@@ -566,6 +618,9 @@ func (m *Machine) observe(peer MachineID, s Summary, authors map[MachineID]bool,
 		}
 	}
 	for sid, k := range m.st.known {
+		if partial && !takes(sid.Author) {
+			continue
+		}
 		if _, ok := s[sid]; k.From == peer && (!ok || !takes(sid.Author)) {
 			if o, ok := m.otherKnown(sid, peer); ok {
 				m.st.known[sid] = o
@@ -589,8 +644,9 @@ func (m *Machine) otherKnown(sid StreamID, peer MachineID) (known, bool) {
 		if !ok || h.Contig <= 0 {
 			continue
 		}
-		if h.Contig > best.Seq || h.Contig == best.Seq && (o.At > best.At || o.At == best.At && q < best.From) {
-			best = known{Seq: h.Contig, At: o.At, From: q}
+		at := o.when(sid.Author).At
+		if h.Contig > best.Seq || h.Contig == best.Seq && (at > best.At || at == best.At && q < best.From) {
+			best = known{Seq: h.Contig, At: at, From: q}
 		}
 	}
 	return best, best.Seq > 0

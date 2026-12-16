@@ -562,9 +562,10 @@ func (w *World) amend(id MachineID, agent string, ref RecordID, k Kind, body, ma
 
 // PullOpt injects faults into one pull.
 type PullOpt struct {
-	Limit     int  // at most this many records in the response, and in the offer (0: no limit)
-	LostReply bool // the server answered; the answer never arrived
-	Offer     bool // the request carries what the puller thinks the server lacks
+	Limit         int                // at most this many records in the response, and in the offer (0: no limit)
+	LostReply     bool               // the server answered; the answer never arrived
+	Offer         bool               // the request carries what the puller thinks the server lacks
+	DetailAuthors map[MachineID]bool // interrupted request: only these authors sent detail (nil: full summary)
 }
 
 // PullResult says what one pull did.
@@ -617,9 +618,15 @@ func (w *World) Release(h int) (PullResult, error) {
 }
 
 func (m *Machine) takes() map[MachineID]bool {
+	return m.takesAmong(nil)
+}
+
+func (m *Machine) takesAmong(authors map[MachineID]bool) map[MachineID]bool {
 	t := map[MachineID]bool{}
 	for k := range m.st.view.ever {
-		t[k] = true
+		if authors == nil || authors[k] {
+			t[k] = true
+		}
 	}
 	return t
 }
@@ -660,8 +667,13 @@ func (w *World) request(puller, server MachineID, opt PullOpt) (*exchange, error
 		}
 	}
 	x.req = p.summary()
-	s.observe(p.ID, x.req, p.takes(), w.Now, w.Tick)
-	x.items = w.page(s, p.ID, x.req, p.takes())
+	takes := p.takesAmong(opt.DetailAuthors)
+	if opt.DetailAuthors != nil {
+		s.observePart(p.ID, x.req, takes, w.Now, w.Tick)
+	} else {
+		s.observe(p.ID, x.req, takes, w.Now, w.Tick)
+	}
+	x.items = w.page(s, p.ID, x.req, takes)
 	if opt.Limit > 0 && len(x.items) > opt.Limit {
 		x.items = x.items[:opt.Limit]
 	}

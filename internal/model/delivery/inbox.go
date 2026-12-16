@@ -557,7 +557,7 @@ func (w *World) Status(id MachineID, rid RecordID) Status {
 	sort.Slice(peers, func(i, j int) bool { return peers[i] < peers[j] })
 	for _, o := range peers {
 		if ob := m.st.obs[o]; o != m.ID && ob.Have.HoldsBody(p) {
-			st.Copies = append(st.Copies, Report{Machine: o, At: ob.At, Member: w.members[o]})
+			st.Copies = append(st.Copies, Report{Machine: o, At: ob.when(p.Stream.Author).At, Member: w.members[o]})
 		}
 	}
 	seen := map[Addr]bool{}

@@ -8,8 +8,6 @@ package node
 import (
 	"context"
 	"fmt"
-	"slices"
-	"strings"
 	"testing"
 
 	"github.com/wallter/a2p2/internal/model/delivery"
@@ -209,16 +207,10 @@ func TestRealExchangeRepairsOutOfOrderOfferAfterRestore(t *testing.T) {
 	}
 }
 
-// [D7, N1] Harness gap (seed 16 at the deep size): M pulled from Q and
-// lost the response, so Q, as server, has M's detail only for the authors
-// that differed then (4.3); the model's Q observed M's whole summary.
-// Q's offer with a limit of one then carries its own expired #1 (the only
-// author it has detail of), the model's O's expired #2 (first by key), and
-// M's inbox shows a different expired notice. Neither offer is wrong: each
-// is built on what that side observed. The comparison needs the model to
-// keep per-author detail observations to agree; until then this skips,
-// and the deep run at seed 16 is not in the seed table below.
-func TestRealExchangeOfferOnAPartialObservationMayCarryOtherRecordsThanTheModels(t *testing.T) {
+// [D7, N1] Seed 16. M loses the reply to its request for Q's detail.
+// Q later learns O's records. With one slot Q must offer its own expired
+// record, because M never told Q which records of O it holds.
+func TestRealExchangeLostReplyOnlyReportsRequestedAuthors(t *testing.T) {
 	ops := []op{
 		{kind: opSend, machine: "Q", agent: "quinn"},
 		{kind: opAdmit, machine: "O"},
@@ -230,10 +222,8 @@ func TestRealExchangeOfferOnAPartialObservationMayCarryOtherRecordsThanTheModels
 		{kind: opPull, machine: "O", server: "P", n: pullOffer | pullLimit1},
 		{kind: opPull, machine: "Q", server: "M", n: pullOffer | pullLimit1 | pullLost},
 	}
-	if msg := replayPull(t, ops); strings.Contains(msg, "inbox M/alice differs") {
-		t.Skip("HARNESS GAP: an offer built on a partial observation is compared with one built on a whole summary")
-	} else if msg != "" {
-		t.Fatalf("the scenario fails otherwise:\n%s", msg)
+	if msg := replayPull(t, ops); msg != "" {
+		t.Fatal(msg)
 	}
 }
 
@@ -248,14 +238,10 @@ func TestRealExchangeAgreesWithTheDeliveryModelAtSeedsThatOnceDisagreed(t *testi
 	}
 	runs, steps := randomPullSize()
 	seeds := []uint64{1, 2, 4, 5, 6, 7, 8, 10, 11, 13, 15, 16, 17, 24}
-	switch {
-	case raceDetector && !deepModel():
+	if raceDetector && !deepModel() {
 		// A run costs about 3 s with the race detector (time budget):
 		// seed 1 once failed at this size, 6 and 8 at the deep size.
 		seeds = []uint64{1, 6, 8}
-	case deepModel():
-		// At the deep size seed 16 meets the harness gap above.
-		seeds = slices.DeleteFunc(seeds, func(s uint64) bool { return s == 16 })
 	}
 	for _, seed := range seeds {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) { runRandomPulls(t, seed, runs, steps) })

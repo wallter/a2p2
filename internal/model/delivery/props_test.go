@@ -614,8 +614,9 @@ func (h *harness) check() {
 			for rid, x := range m.st.recs {
 				// A response's summary is taken after the server stored the
 				// offer, so it may describe the end of the operation itself.
-				if ob.Have.HoldsBody(x.rec.Pos()) && !h.history[peer][rid][ob.Tick-1] && !h.history[peer][rid][ob.Tick] {
-					h.fail("Q7: %s says %s held %s at tick %d; it did not", id, peer, rid, ob.Tick)
+				tick := ob.when(x.rec.Pos().Stream.Author).Tick
+				if ob.Have.HoldsBody(x.rec.Pos()) && !h.history[peer][rid][tick-1] && !h.history[peer][rid][tick] {
+					h.fail("Q7: %s says %s held %s at tick %d; it did not", id, peer, rid, tick)
 				}
 			}
 		}

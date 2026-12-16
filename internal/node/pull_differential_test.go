@@ -24,9 +24,9 @@ package node
 //     summary); with a limit of one, a real round pages on while a page was
 //     cut and a model pull does not, so the model takes more pulls. Both
 //     stop at the same state, and the copy reports' dates are the same.
-//   - A lost response loses the response of the round's last request: the
-//     server has then seen the requester's whole summary, as the model's
-//     server has. If the requester had applied the round's first response
+//   - A lost response drops the first reply to a detail request. Only
+//     its author list goes into the model, which derives the records
+//     independently. If the requester had applied the first response
 //     (its log entries), the model's requester learns those changes too,
 //     before its one pull, as the real one did before asking for the page.
 //     The model's pull offers only if the real requests before the lost
@@ -165,9 +165,10 @@ type pxState struct {
 	lostAfter map[[2]delivery.MachineID]bool
 	// gapsUnknown: machines that served a request from a server that knew
 	// of its own removal; see knownGaps.
-	gapsUnknown map[delivery.MachineID]bool
-	c           *pxCounts
-	offers      int // records offered by the requests up to a lost response
+	gapsUnknown   map[delivery.MachineID]bool
+	c             *pxCounts
+	detailAuthors map[delivery.MachineID]bool
+	offers        int // records offered by the requests up to a lost response
 	// pageSubset: the last pull's page was lost after offers over several
 	// requests; see pullRest.
 	pageSubset bool
@@ -541,11 +542,10 @@ func (p *pxState) pull(h *harness, o op) {
 		}
 		p.net.lose = nil
 		offers = 0
+		p.detailAuthors = nil
 		if opt.LostReply {
 			// The response that carries the page is lost: the first to a
-			// continuing request. The server has then had the detail of
-			// every author that differs and built its page, as the model's
-			// server has; the requester has applied the opening's log
+			// continuing request. The requester has applied the opening's log
 			// entries and digests, no page. With nothing differing nothing
 			// is lost (the exchange is then compared as a whole).
 			lost := false
@@ -554,6 +554,14 @@ func (p *pxState) pull(h *harness, o op) {
 					offers += len(q.Offer)
 				}
 				if !lost && q.Detail != nil {
+					p.detailAuthors = make(map[delivery.MachineID]bool, len(q.Detail))
+					for author := range q.Detail {
+						id, ok := h.nodes[author]
+						if !ok {
+							h.fail("unknown detail author %s", author)
+						}
+						p.detailAuthors[id] = true
+					}
 					lost = true
 				}
 				return lost
@@ -764,6 +772,7 @@ func (p *pxState) pullRest(h *harness, pm, sm delivery.MachineID, kp2 int, opt d
 		// The model's one request offers what the real requests up to the
 		// lost one offered, counted on the wire.
 		mopt := opt
+		mopt.DetailAuthors = p.detailAuthors
 		if p.offers == 0 {
 			// The real requests up to the lost one offered nothing: an
 			// offer built on an empty observation waits for the peer's
@@ -789,7 +798,8 @@ func (p *pxState) pullRest(h *harness, pm, sm delivery.MachineID, kp2 int, opt d
 		}
 		*textTo, *textFrom = r.TextTo, r.TextFrom
 		p.c.modelPulls++
-		p.lostAfter[[2]delivery.MachineID{sm, pm}] = true
+		// The server's partial observation is comparable. Preserve
+		// any older exclusion until a complete exchange refreshes it.
 		p.c.lost++
 		return
 	case err != nil:
@@ -855,12 +865,10 @@ func (p *pxState) sameCopies(h *harness, n delivery.MachineID, x written, model 
 	// the whole summary. Only those reports are left out.
 	unknown := func(peer delivery.MachineID) bool {
 		if p.lostAfter[[2]delivery.MachineID{n, peer}] {
-			// As requester, it applied the responses before a lost one,
-			// which the model's lost pull does not; as server, it learned
-			// only the detail of the authors that differed, and learns the
-			// rest at a closing same (4.3), where the model's server
-			// observes the whole summary each pull. None of its reports
-			// of that peer compare until such a same.
+			// The requester can apply an opening before a lost page.
+			// In an exchange without a closing same, the server can
+			// also have less detail than a full model pull. Wait for
+			// a complete exchange before comparing that pair again.
 			return true
 		}
 		if !p.partial[[2]delivery.MachineID{n, peer}] {

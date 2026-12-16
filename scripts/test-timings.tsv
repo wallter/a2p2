@@ -533,6 +533,7 @@ github.com/wallter/a2p2/internal/model/delivery	TestNoneLevelShowsNothingUntilTh
 github.com/wallter/a2p2/internal/model/delivery	TestOfferLimitedToOneIsBuiltEachPullOnTheLastSummary	0.00
 github.com/wallter/a2p2/internal/model/delivery	TestOffersDoNotStarveOtherStreamsUnderAPageLimit	0.00
 github.com/wallter/a2p2/internal/model/delivery	TestOnlyAnAgentShownTheTextMayReportHandled	0.00
+github.com/wallter/a2p2/internal/model/delivery	TestPartialRequestRetainsOtherAuthorsAndTheirReportDates	0.00
 github.com/wallter/a2p2/internal/model/delivery	TestRaisingTheLevelKeepsWhatWasSkippedOutOfTheInboxAndReadableApart	0.00
 github.com/wallter/a2p2/internal/model/delivery	TestRandomLevelChangesNeitherLoseNorRepeatAMessage	0.19
 github.com/wallter/a2p2/internal/model/delivery	TestRandomSchedulesKeepTheDeliveryProperties	1.55
@@ -1017,9 +1018,9 @@ github.com/wallter/a2p2/internal/node	TestRealExchangeAgreesWithTheDeliveryModel
 github.com/wallter/a2p2/internal/node	TestRealExchangeAgreesWithTheDeliveryModelOnTheBranchUnderAnUnheldParent	1.58
 github.com/wallter/a2p2/internal/node	TestRealExchangeAgreesWithTheDeliveryModelOnTheReducedSeedScenarios	10.92
 github.com/wallter/a2p2/internal/node	TestRealExchangeLateAgentRegisteredBeforeItsFrontierArrivesReadsItsBrief	1.76
+github.com/wallter/a2p2/internal/node	TestRealExchangeLostReplyOnlyReportsRequestedAuthors	1.92
 github.com/wallter/a2p2/internal/node	TestRealExchangeNewcomerWhoseFrontierHeadIsWithheldDecidesOnceItArrives	0.88
 github.com/wallter/a2p2/internal/node	TestRealExchangeOfferCutByALimitOfOneMayOfferTheServerWhatItHolds	0.85
-github.com/wallter/a2p2/internal/node	TestRealExchangeOfferOnAPartialObservationMayCarryOtherRecordsThanTheModels	1.25
 github.com/wallter/a2p2/internal/node	TestRealExchangeRepairsOutOfOrderOfferAfterRestore	5.13
 github.com/wallter/a2p2/internal/node	TestReceiptsOfAReadAreKeptOnlyForTheGenerationItSaw	0.09
 github.com/wallter/a2p2/internal/node	TestReceiveAloneNeverUnlocksSigning	0.27

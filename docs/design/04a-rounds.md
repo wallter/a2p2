@@ -62,9 +62,12 @@ next trigger. `seen` tells the server the requester already examined that
 hash and nothing changed. This keeps machines idle when a difference
 persists, as when one was admitted without history and holds headers
 where the other holds text. Copy reports come from `same` and from detail.
-Compared with the model, they reach the server later or only in part if
-the difference persists. The differential test counts the reports it
-leaves uncompared for this reason.
+When a detail reply is lost, the differential test gives the model
+the author IDs in the interrupted request. The model computes the
+stream positions and missing text from its own records. The server
+keeps earlier reports for other authors, with their original dates.
+The test still counts reports it cannot compare, for example when
+the requester applied an opening reply before losing the page.
 
 **First contact.** Two machines often join through the same admin and
 already have identical signed membership logs. The scheduler asks for

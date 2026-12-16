@@ -8,7 +8,12 @@
 3. A pull sends the puller's summary (per stream: extent, positions without
    text, texts wanted) and the authors it takes. The server sends wanted
    text, then later records, predecessors first, stopping a stream at
-   anything it withholds.
+   anything it withholds. To model a lost reply to a detail request,
+   `PullOpt.DetailAuthors` limits the authors in the request. The server
+   updates its observation of those authors only. A named author with no
+   streams reports an empty history. An omitted author keeps its previous
+   history and report date, if any. Seed 16 exercises this distinction
+   when the next offer has space for only one expired record.
 4. A machine stores only the next position of a stream, with matching
    predecessor and links.
 5. Copies are learned only from summaries, as dated reports. The highest
