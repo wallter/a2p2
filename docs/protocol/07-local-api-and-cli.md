@@ -158,7 +158,8 @@ change or download.
 
 **Optional next page (D133).** Supply `seen.next` as an immediate inbox
 request with the same `agent` and optional `room`, `limit`, `max_bytes`,
-`ceiling`, `from` and `first`. The daemon confirms first, then reads.
+`ceiling`, `compact_previews`, `from` and `first`. The daemon confirms
+first, then reads.
 The combined response is `{"results":[],"confirmed"?:N,"next":InboxResp}`.
 Only successful confirmations count. Zero is omitted. Even an empty
 page has a `next` object. If absent, use the ordinary per-key results

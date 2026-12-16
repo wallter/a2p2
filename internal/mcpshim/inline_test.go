@@ -179,16 +179,7 @@ func TestUnderClaudeCodeNoNoteTakesAResultOverTheCapNearTheFloor(t *testing.T) {
 			}
 			for i := 0; i < 20 && len(got) < len(sent); i++ {
 				for _, args := range []map[string]any{nil, {"max_bytes": c.cap + 1}, {"max_bytes": 40000}} {
-					s, isErr := call(t, a, "inbox", args)
-					if isErr {
-						// Read above the cap, less its note: an entry that
-						// needs the whole cap is refused naming it, as at
-						// the ceiling (D72), and comes at it.
-						if !strings.Contains(s, fmt.Sprintf("max_bytes %d", c.cap)) || args == nil {
-							t.Fatalf("%v: %s", args, s)
-						}
-						s = ok(t, a, "inbox", map[string]any{"max_bytes": c.cap})
-					}
+					s := ok(t, a, "inbox", args)
 					var p capped
 					if err := json.Unmarshal([]byte(s), &p); err != nil {
 						t.Fatal(err)
@@ -221,9 +212,8 @@ func hiddenText(n int) string { return strings.Repeat("\u200b", n) }
 
 // [U4, D74] An entry that fits the ceiling but not the cap is never stuck.
 // With the limit unset (cap 24,000), 3,000 zero width spaces render to
-// about 27 KB: the default read is refused naming the cap, a read above
-// the cap is refused naming it too, and a read at the cap returns it alone
-// with its text cut and text_cut, marked seen. With the limit at 8,000
+// about 27 KB. The default read is refused naming the cap. Asking above
+// the cap returns the cut entry directly. With the limit at 8,000
 // (cap 7,000), a 5 KB text of control characters, quotes and backslashes
 // renders to over 18 KB, and the default read, at the cap, returns it cut.
 func TestUnderClaudeCodeAnEntryThatFitsTheCeilingButNotTheCapComesCutAtTheCap(t *testing.T) {
@@ -232,16 +222,14 @@ func TestUnderClaudeCodeAnEntryThatFitsTheCeilingButNotTheCapComesCutAtTheCap(t 
 	a := claudeSession(t, cl, "alice", "")
 	big := bob.send(localapi.SendReq{Text: hiddenText(3000)})
 	bob.send(localapi.SendReq{Text: "after it"})
-	for _, args := range []map[string]any{nil, {"max_bytes": 40000}} {
-		ref := refusal(t, a, "inbox", args)
-		if ref.Code != node.ErrorTooLarge || !strings.Contains(ref.Error, "max_bytes 24000 to read it with its text cut") {
-			t.Fatalf("%v: refusal %+v", args, ref)
-		}
-		if n := unread(t, a); n != 2 {
-			t.Fatalf("%d unread after a refusal, want 2", n)
-		}
+	ref := refusal(t, a, "inbox", nil)
+	if ref.Code != node.ErrorTooLarge || !strings.Contains(ref.Error, "max_bytes 24000 to read it with its text cut") {
+		t.Fatalf("default: refusal %+v", ref)
 	}
-	p, s := readCapped(t, a, map[string]any{"max_bytes": 24000})
+	if n := unread(t, a); n != 2 {
+		t.Fatalf("%d unread after a refusal, want 2", n)
+	}
+	p, s := readCapped(t, a, map[string]any{"max_bytes": 40000})
 	if len(s) > 24000 || len(p.Messages) != 1 || p.Messages[0].ID != big || p.Messages[0].TextCut == "" || p.Messages[0].Text == "" ||
 		p.Seen == "" || p.More != 1 || p.Note != "" {
 		t.Fatalf("at the cap: %d bytes: %+v", len(s), p)
@@ -530,5 +518,22 @@ func TestUnderClaudeCodeAnEntryArrivingDuringALevelReadsWaitComesWhole(t *testin
 	lv := parseLevels(t, ok(t, a, "inbox", map[string]any{"peek": true, "level": "addressed"}))
 	if len(lv.Levels) == 0 || lv.Levels[0].Level != "addressed" {
 		t.Fatalf("levels %+v", lv.Levels)
+	}
+}
+
+func TestCapNoteNeverDisplacesAWholeMessage(t *testing.T) {
+	c := startDaemon(t)
+	a := claudeSession(t, c, "alice", "8000")
+	bob := newWriter(t, c, "bob")
+	const cap = 7000
+	text := strings.Repeat("x", 6610)
+	id := bob.send(localapi.SendReq{Text: text})
+	p, raw := readCapped(t, a, map[string]any{"max_bytes": cap + 1, "seen": ""})
+	if len(raw) > cap || len(raw)+noteBytes(capNote(cap)) <= cap || p.Note != "" ||
+		len(p.Messages) != 1 || p.Messages[0].ID != id || p.Messages[0].Text != text || p.Seen == "" {
+		t.Fatalf("expected the whole message with no room for the note, got %d bytes, note %q", len(raw), p.Note)
+	}
+	if last, raw := readHeld(t, a, p.Seen); last.Confirmed != 1 || len(last.Messages) != 0 {
+		t.Fatal(raw)
 	}
 }

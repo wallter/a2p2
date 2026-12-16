@@ -85,9 +85,9 @@ archive.
 | D69 | The team launcher keeps its state from other users and its options from manifest values | 2026-11-25 | superseded by D112 | [archive](DECISIONS-ARCHIVE.md#d69) |
 | D70 | The reader sets a byte budget on the inbox, and the daemon pages by it | 2026-11-26 | partly superseded by D119 | [here](#d70) |
 | D71 | What a key that is not a member leaves behind, and what a member makes this machine dial | 2026-11-27 | current | [archive](DECISIONS-ARCHIVE.md#d71) |
-| D72 | The inbox's byte sizes follow measured tokens: 18,000 by default, 32,000 at most | 2026-11-27 | current | [archive](DECISIONS-ARCHIVE.md#d72) |
+| D72 | The inbox's byte sizes follow measured tokens: 18,000 by default, 32,000 at most | 2026-11-27 | partly superseded by D152 | [archive](DECISIONS-ARCHIVE.md#d72) |
 | D73 | A message addressed to an agent before it registers is unread when it does | 2026-11-27 | current | [archive](DECISIONS-ARCHIVE.md#d73) |
-| D74 | Under Claude Code the inbox is capped at the harness's token limit, read as bytes | 2026-11-27 | partly superseded by D119 | [here](#d74) |
+| D74 | Under Claude Code the inbox is capped at the harness's token limit, read as bytes | 2026-11-27 | partly superseded by D119 and D152 | [here](#d74) |
 | D75 | Wire version 3: composite post-quantum signatures, a hybrid key exchange and SHA-384 | 2026-12-07 | current | [here](#d75) |
 | D76 | An inbox page is confirmed when the model passes its seen token back | 2026-12-07 | current | [here](#d76) |
 | D77 | Agents record when they were last active; the hook sends its session's name | 2026-12-07 | current | [archive](DECISIONS-ARCHIVE.md#d77) |
@@ -165,6 +165,7 @@ archive.
 | D149 | Let workers retry an oversized inbox page | 2026-12-15 | current | [here](#d149) |
 | D150 | Retry offers after a peer loses earlier records | 2026-12-15 | current | [here](#d150) |
 | D151 | Count shared parent previews once for readers that support it | 2026-12-16 | current | [here](#d151) |
+| D152 | Give unread messages the full requested budget up to the cap | 2026-12-16 | current | [here](#d152) |
 
 ## Entries in full
 
@@ -2894,3 +2895,16 @@ including the next page requested with a confirmation. Older daemons
 ignore the field and return a shorter page. Only sizing changes. Keep
 the original entries and receipts, and start a fresh set of previews
 for every page.
+
+<a id="d152"></a>
+## D152. Give unread messages the full requested budget up to the cap (2026-12-16)
+
+D72 and D74 reserved space for a note when the requested `max_bytes`
+exceeded the cap. Asking for 40,000 bytes could therefore fail with a
+request to try 32,000, even when 32,000 would deliver the whole message.
+
+For unread mail, treat any value above the cap exactly like the cap
+when choosing the page. Include the note only if it fits alongside the
+messages and confirmation token. An entry too large for the cap still
+carries `text_cut`. Smaller requests still get the retry advice when
+the first entry cannot fit. The daemon and local API stay unchanged.

@@ -366,7 +366,7 @@ func (sh *shim) setLevel(ctx context.Context, room, level string) ([]localapi.Ro
 
 // ceilingNote is what a read says when its max_bytes was above the
 // ceiling, which earlier builds allowed up to 40,000 (D72): the read is
-// done at the ceiling, less the note's own bytes, rather than refused.
+// done at the ceiling and the note is included if it fits (D152).
 var ceilingNote = fmt.Sprintf("max_bytes above %d was read as %d, the most one result holds.", node.MaxInboxBytes, node.MaxInboxBytes)
 
 // Claude Code saves an MCP result above its token limit to a file, which
@@ -466,26 +466,27 @@ func noteBytes(note string) int {
 // already over the harness cap uses the absolute ceiling for its note.
 func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 	capped := sh.inline
-	ceil, ceilNote := node.MaxInboxBytes, ceilingNote
+	ceil := node.MaxInboxBytes
 	if capped > 0 {
-		ceil, ceilNote = capped, capNote(capped)
+		ceil = capped
 	}
+	// Give mail the full budget. Reserving space for the optional note
+	// can force a retry at the very ceiling the reader already requested.
 	bound := min(in.MaxBytes, ceil)
 	if in.MaxBytes == 0 {
 		bound = min(node.DefaultInboxBytes, ceil)
 	}
-	budget, note := bound, ""
+	var note string
 	switch {
-	case capped > 0 && sh.floored:
-		// inlineCap already raised the ceiling to MinInboxBytes.
+	case sh.floored:
 		note = floorNote
+	case in.MaxBytes > ceil && capped > 0:
+		note = capNote(capped)
 	case in.MaxBytes > ceil:
-		// The note is not measured by the daemon, so its bytes come out
-		// of the budget, never below the floor.
-		budget, note = max(ceil-noteBytes(ceilNote), node.MinInboxBytes), ceilNote
+		note = ceilingNote
 	}
 	q := localapi.InboxReq{Room: in.Room, Limit: in.Limit, WaitMS: int64(in.WaitSeconds) * 1000,
-		MaxBytes: budget, Level: in.Level, Ceiling: capped, CompactPreviews: true, From: in.From, First: in.First}
+		MaxBytes: bound, Level: in.Level, Ceiling: capped, CompactPreviews: true, From: in.From, First: in.First}
 	var receipt localapi.SeenResp
 	known := true
 	if in.Seen != "" {

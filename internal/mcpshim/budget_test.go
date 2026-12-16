@@ -794,12 +794,8 @@ func TestAMessageLargerThanAnyBudgetComesCutToFitAndSaysSo(t *testing.T) {
 	t.Logf("whole: %d bytes shown; result %d bytes", len(b), len(s))
 }
 
-// [U4, D72] A request above the ceiling (40,000 was allowed by earlier
-// builds, and a model passes it on its own) is not refused: it is read at
-// the ceiling, the result stays within 32,000 bytes with its note saying
-// so, and what it returned is marked seen while the rest stays unread. A
-// message larger than any budget asked for that way is refused naming the
-// ceiling, then comes cut at it, and nothing is marked seen in between.
+// An oversized request uses the same budget as the ceiling. Its note
+// must never displace mail or force a second request for a cut entry.
 func TestARequestAboveTheCeilingIsReadAtTheCeilingAndSaysSo(t *testing.T) {
 	c := startDaemon(t)
 	bob := newWriter(t, c, "bob")
@@ -832,16 +828,15 @@ func TestARequestAboveTheCeilingIsReadAtTheCeilingAndSaysSo(t *testing.T) {
 	}
 
 	big := bob.send(localapi.SendReq{Text: strings.Repeat("\x7f", 16000)})
-	ref := refusal(t, a, "inbox", map[string]any{"max_bytes": 40000})
-	if ref.Code != node.ErrorTooLarge || !strings.Contains(ref.Error, fmt.Sprintf("max_bytes %d to read it with its text cut", node.MaxInboxBytes)) {
-		t.Fatalf("refusal %+v", ref)
-	}
-	if n := unread(t, a); n != 1 {
-		t.Fatalf("%d unread after the refusal, want 1", n)
-	}
-	q, s := readPage(t, a, map[string]any{"max_bytes": node.MaxInboxBytes})
+	q, s := readPage(t, a, map[string]any{"max_bytes": 40000})
 	if len(q.Messages) != 1 || q.Messages[0].ID != big || q.Messages[0].TextCut == "" || q.Seen == "" || strings.Contains(s, `"note"`) {
-		t.Fatalf("at the ceiling: %s", s)
+		t.Fatalf("above the ceiling: %d bytes, %d messages", len(s), len(q.Messages))
+	}
+	if n := parseLevels(t, ok(t, a, "inbox", map[string]any{"peek": true, "seen": ""})).Unread; n != 1 {
+		t.Fatalf("%d unread before confirmation, want 1", n)
+	}
+	if last, raw := readHeld(t, a, q.Seen); last.Confirmed != 1 || len(last.Messages) != 0 {
+		t.Fatal(raw)
 	}
 }
 

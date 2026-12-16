@@ -69,12 +69,12 @@ oldest first, at most `limit` (50; at most 200) and, when the reader gives
 a byte budget, only those whose result fits it: the MCP inbox tool always
 gives one (`max_bytes`, 512 to 32,000, 18,000 when absent or 0; D72), the
 CLI and other local API callers none unless they ask. The tool reads a
-larger `max_bytes` as 32,000 and its result's `note` says so; the local
-API refuses one. The budget counts the
-whole result the model reads, envelope and `levels` included:
-`Surface.Inbox` takes the caller's measure (the local API passes
-`localapi.ToolInboxSize`, the shim's own rendering of that result) and
-finds the longest prefix that fits. For unread mail the local API
+larger `max_bytes` as 32,000. It adds a note if space remains after
+sizing the page (D152). The local API refuses a larger request.
+The budget counts the whole result the model reads, including the
+envelope and `levels`. The local API measures the result with the
+shim's rendering rules, including preview compaction (D151).
+`Surface.Inbox` finds the longest prefix that fits. The local API
 measures the first complete page with one message. Each additional
 message adds one array element, as does each room on its first appearance.
 The JSON encoder writes a newline after each added element, the same
@@ -104,12 +104,11 @@ the longest prefix that fit. It needs no table of character boundaries.
 Every other field of an entry, at its largest, renders under the
 ceiling (27,527 bytes measured), so that cut always fits and no entry holds the
 queue. So no result exceeds 32,000 bytes. The budget never counts tokens and knows nothing of how full
-a model's context is; the recipes tell an agent short of context to ask
-for less. A harness may still set a result aside or cut it after the
-daemon has recorded the page as seen: the sizes make that rarer (D72),
-not impossible. The delivery model needs no change: a page is a listing
-of the first entries, which the differential tests compare as such
-(`opPage`, cut by `InboxOpts.page`).
+a model's context is. The recipes tell an agent short of context to ask
+for less. A harness can still set a result aside or cut it. Messages stay
+unread until the reader returns the page token (D76). The differential
+tests compare the page with the same prefix of the delivery model's
+listing (`opPage`, cut by `InboxOpts.page`).
 
 **A cap for the harness (D74).** Under Claude Code (the server started
 with `--harness claude`, as `a2p2 install claude` writes it) the MCP
@@ -118,8 +117,8 @@ server caps every unread page at `min(25000, MAX_MCP_OUTPUT_TOKENS) -
 its token limit, and no inbox result was measured at more tokens than
 bytes. The variable is read low: every reading a lenient parser could
 make counts, and the least wins. The cap takes the ceiling's place: the
-default is at most the cap, a larger `max_bytes` is read as the cap less
-its note (never under 512), and the server passes the cap to the daemon
+default is at most the cap, a larger `max_bytes` is read as the cap,
+and the server passes the cap to the daemon
 as the inbox call's `ceiling`, so an oldest entry that fits no smaller
 budget comes cut at the cap. An entry whose fields alone pass the cap
 comes alone with no text, over the cap but within 32,000: it is the only
