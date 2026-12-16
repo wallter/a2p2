@@ -1,8 +1,7 @@
-// Package mcpshim is the stdio MCP server a harness launches. Every tool
-// call is one request to the daemon (PROTOCOL section 6: reply also
-// reports handling), and the only state it keeps is the inbox pages it
-// returned and the model has not confirmed yet (pending, D76). No tool
-// reaches a request for a person (P3).
+// Package mcpshim serves MCP over stdio for one harness session. The daemon
+// owns the mailbox. The shim remembers the session identity, unconfirmed
+// pages (D76) and the last history hint. No tool reaches a request for
+// a person (P3).
 //
 // This file holds the server itself — Run, the shim, tool
 // descriptions, shared result helpers and the agent's calls to the daemon;
@@ -83,6 +82,7 @@ type shim struct {
 	renamed      bool
 	readMessages bool
 	activeInbox  int
+	lastEarlier  string // last new-label history hint that fit a reply, under mu
 	// The local room's id and this machine's key, once whoami or status gave them;
 	// selfMu lets one call fetch them while others wait.
 	selfMu      sync.Mutex

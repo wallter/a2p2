@@ -171,7 +171,10 @@ after registration or until the first confirmation in any room.
 The hint counts up to 50 earlier messages per room. It uses history's
 visibility and version rules without building previews or recording
 that the agent saw the messages. The CLI points to
-`a2p2 history` and the MCP tool suggests `inbox(recent: 20)`. A read that
+`a2p2 history` and the MCP tool suggests a call such as
+`inbox {"room":"local","recent":20}`. The MCP session remembers the last
+hint that fit a reply. It omits identical hints on later checks. Changing
+the suggested room, count or agent brings the hint back. A read that
 sets a level or has no space for the hint omits it. The local API returns
 the count as `earlier`. For an all-room read, `earlier_rooms` names up to
 three rooms with the most earlier messages, largest count first.

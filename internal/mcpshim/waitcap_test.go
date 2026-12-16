@@ -3,7 +3,9 @@ package mcpshim
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -114,8 +116,55 @@ func TestMCPInboxOfANewLabelSaysEarlierMessagesExist(t *testing.T) {
 	b := connect(t, c, "bob")
 	agentID(t, b)
 	out := ok(t, b, "inbox", nil)
-	// The note is a JSON string: its quotes are written escaped.
-	if !strings.Contains(out, notice) || !strings.Contains(out, `bob is new here; 1 earlier message is in inbox (recent: 20, room: \"local\").`) {
-		t.Fatalf("bob's first inbox: %s", out)
+	var page inboxOut
+	if err := json.Unmarshal([]byte(out), &page); err != nil || page.Notice != notice {
+		t.Fatalf("first result: %s, %v", out, err)
 	}
+	args, found := strings.CutPrefix(page.Note, "bob is new here; 1 earlier message is in inbox ")
+	var query map[string]any
+	if !found || json.Unmarshal([]byte(strings.TrimSuffix(args, ".")), &query) != nil ||
+		len(query) != 2 || query["room"] != "local" || query["recent"] != float64(20) {
+		t.Fatalf("missing history example: %s", out)
+	}
+	if next := ok(t, b, "inbox", nil); next != `{"messages":[]}` {
+		t.Fatalf("repeated tip: %s", next)
+	}
+	if history := ok(t, b, "inbox", query); !strings.Contains(history, "before bob") {
+		t.Fatalf("suggested call: %s", history)
+	}
+	if fresh := ok(t, connect(t, c, "bob"), "inbox", nil); fresh != out {
+		t.Fatalf("new session lost the tip: %s", fresh)
+	}
+}
+
+// A budget can hide a tip. Keep it available until a reply includes it.
+func TestEarlierTipRespectsBudgetAndChanges(t *testing.T) {
+	var count atomic.Int32
+	count.Store(2)
+	c := fakeDaemon(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]int32{"earlier": count.Load()})
+	}))
+	sh := newShim(c, "test", "reader", "/work")
+	sh.id = "reader@12345678"
+	read := func(room string, budget int, wantTip bool) {
+		t.Helper()
+		raw, err := sh.inbox(t.Context(), inboxIn{Room: room, MaxBytes: budget})
+		var page inboxOut
+		if err != nil || len(raw) > budget || json.Unmarshal([]byte(raw), &page) != nil ||
+			(page.Note != "") != wantTip || (page.Notice != "") != wantTip {
+			t.Fatalf("budget %d, want tip %v: %s %v", budget, wantTip, raw, err)
+		}
+	}
+	long := strings.Repeat("r", 512)
+	read(long, 512, false)
+	read(long, 2048, true)
+	read(long, 2048, false)
+	read("local", 512, true)
+	read("local", 512, false)
+	read("team", 512, true)
+	count.Store(1)
+	read("team", 512, true)
+	read("team", 512, false)
+	sh.id = "reviewer@12345678"
+	read("team", 512, true)
 }

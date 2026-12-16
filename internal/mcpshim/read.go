@@ -559,22 +559,35 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 	if note == "" && !known {
 		note = unknownSeenNote
 	}
-	if in.worker == nil && note == "" && res.Earlier > 0 && len(res.Entries) == 0 {
+	earlier := in.worker == nil && note == "" && res.Earlier > 0 && len(res.Entries) == 0
+	if earlier {
 		// A label new here finds no mail from before it registered.
 		label, _, _ := strings.Cut(q.Agent, "@")
-		n, room := res.Earlier, roomArg(in.Room)
+		n, room := res.Earlier, in.Room
 		// With every room, the note names a room that holds them, as
 		// the inbox tool's room argument takes it (D109).
 		if len(res.EarlierRooms) > 0 {
-			n, room = res.EarlierRooms[0].Count, ", room: "+strconv.Quote(res.EarlierRooms[0].Select)
+			n, room = res.EarlierRooms[0].Count, res.EarlierRooms[0].Select
 		}
-		note = node.NewHereNote(label, n, "inbox (recent: 20"+room+")")
+		history := "inbox (recent: 20, with room)" // older daemon without room suggestions
+		if room != "" {
+			args, err := jsonOut(inboxIn{Room: room, Recent: 20})
+			if err != nil {
+				return "", err
+			}
+			history = "inbox " + args
+		}
+		note = node.NewHereNote(label, n, history)
 	}
 	// Usually a single encoding fits. If a reminder costs too much,
 	// drop only the note and reconsider whether a peer notice is needed.
 	out.Note = note
 	s, err := pageJSON(out)
 	if err != nil || len(s) <= bound {
+		if err == nil && earlier && sh.repeatEarlier(note) {
+			out.Note = ""
+			return pageJSON(out)
+		}
 		return s, err
 	}
 	if note != "" {
@@ -816,10 +829,14 @@ func (sh *shim) confirm(ctx context.Context, tok string, next *localapi.InboxReq
 	return res, true, nil
 }
 
-// roomArg names the room of a scoped inbox in the new-label note.
-func roomArg(room string) string {
-	if room == "" {
-		return ", with room"
+// Remember one hint per session, only after it fits. Comparing the rendered
+// note includes the agent, room and count without keeping a list of rooms.
+func (sh *shim) repeatEarlier(note string) bool {
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	if sh.lastEarlier == note {
+		return true
 	}
-	return ", room: " + strconv.Quote(room)
+	sh.lastEarlier = note
+	return false
 }
