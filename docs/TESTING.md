@@ -700,6 +700,7 @@ Rows marked "model" include tests of the rules in `internal/members` or
 | A short message id (12 hex characters, as text shows it) where an id is taken | Resolves to the one message it starts, in either case, for reply_to, replaces, ack, thread and after, history's and skipped's before, trace and a fetch's message; a full id still works; 11 characters is refused; through the tools, reply and ack take the id inbox showed | `TestAShortIDPrefixResolvesWhereverAMessageIDIsTaken`, `TestAnInboxReplyNamesTheMessageItAnswersByShortIDAndFirstWords`, `TestASendWithFilesWaitsForThePersonAndFetchReturnsAPathNotBytes` |
 | Two held messages whose ids start alike, or an unheld parent whose short id a held message has | A prefix both start with is refused, naming neither; a longer one resolves; both entries, their peek first lines and the unheld id are marked `ids_full`, and the CLI and the tools write those ids in full (the short length lowered in the test) | `TestAnAmbiguousIDPrefixIsRefusedWithoutNamingTheMessages`, `TestCLIInboxShowsShortIDsAndTheStartOfTheMessageAReplyAnswers` |
 | An MCP server or CLI of local API 2 and a daemon of another API version (0.6.0 has API 1), in either direction | Every tool and call is refused with `version_mismatch` and one sentence naming both builds and saying to run `a2p2 stop`; a daemon still takes the stop of any version; an unknown `/v2` call is not a mismatch (D91) | `TestShimRefusesOlderDaemon`, `TestADaemonOfAPI2RefusesAProgramOfAnotherVersionButStillStops` |
+| Daemon restarts between the first commit and a truncated reply | Hold the reply until the new daemon is ready. The same MCP call recovers the first ID in two attempts. The recipient sees one message. | `TestMCPRecoversWhenDaemonRestartsAfterCommitBeforeReply` |
 | A client loses both send responses and reconnects | Recover the original ID with the same key. Reject changed requests and keys on file sends. Replaying an older edit leaves the newer text intact. | `TestMCPClientRefRecoversAcrossSessions`, `TestMCPReplayingAnEditDoesNotUndoANewerEdit` |
 | The daemon commits an MCP write but the answer is truncated | Deliver a direct message once, recover the same reply, question, edit or withdrawal ID and preserve separate intentional sends. A file send creates at most one post or approval request. Unresolved outcomes refuse automatic retry. | `TestMCPDroppedSendResponseDoesNotPostTwice`, `TestMCPRepliesQuestionsAndEditsRecoverTheOriginalWrite` |
 | A script loses stdout after a text send and repeats `send --client-ref KEY` | Same ID in JSON and plain output, one history entry, changed text refused. Replayed edits keep the original message ID. Invalid or repeated keys and file sends with a key fail before posting | `TestCLISendClientRefRecoversLostOutput`, `TestCLISendClientRefReplaysEditWithOriginalMessageID`, `TestCLISendRejectsInvalidClientRefs` |
@@ -1394,8 +1395,9 @@ containers through kills, pauses and network splits (see
   `strace` installed. By default it builds from source. It traces the CLI,
   daemon and MCP server in an empty home. The candidate CLI sends a
   message with `--client-ref` and retries it after a daemon restart.
-  The retry must return the original ID with `already` set. The same
-  MCP process confirms its earlier page and receives one copy alongside
+  Fresh candidate MCP sessions also repeat the send before and after
+  the restart. Every retry must return the original ID with `already` set.
+  The original MCP reader confirms its earlier page and receives one copy alongside
   a fresh post. A second restart tests an open CLI wait, which must
   reconnect and signal once without consuming the message. A filtered
   watcher then signals for that unread message. A third restart must
@@ -1416,7 +1418,8 @@ containers through kills, pauses and network splits (see
   copies in temporary homes. You can combine all three.
   - `make offline-test A2P2_TEST_CANDIDATE=bin/a2p2` tests the specified
     build without invoking Go. Use a candidate from current main that
-    supports schema checks, combined paging, `--client-ref`, `--listening`
+    supports schema checks, combined paging, CLI `--client-ref`, MCP
+    `client_ref`, `--listening`
     and watcher replay suppression. Compare its printed
     digest with the file you plan to install.
   - `make offline-test A2P2_TEST_PREVIOUS=/path/to/previous` starts the

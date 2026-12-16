@@ -1,8 +1,9 @@
 """Linux smoke test for I6. Trace a fresh local session and every child it starts."""
 
 import base64
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 import hashlib
+from itertools import count
 import json
 import os
 from pathlib import Path
@@ -58,6 +59,57 @@ def refused_upgrade():
         subprocess.run(["./old", "stop"], env=env, timeout=12, check=sys.exc_info()[0] is None)
 
 
+@contextmanager
+def mcp(binary, label):
+    """One stdio session with its own request IDs and registered agent."""
+    def request(method, params, number=None):
+        msg = {"jsonrpc": "2.0", "method": method, "params": params}
+        if number is not None:
+            msg["id"] = number
+        server.stdin.write(json.dumps(msg) + "\n")
+        server.stdin.flush()
+        if number is None:
+            return
+        for line in server.stdout:
+            response = json.loads(line)
+            if response.get("id") == number:
+                if "error" in response:
+                    raise RuntimeError(response["error"])
+                return response["result"]
+        raise RuntimeError("MCP stopped before replying")
+
+    ids = count(2)
+
+    def tool(name, **args):
+        result = request("tools/call", {"name": name, "arguments": args}, next(ids))
+        if result.get("isError"):
+            raise RuntimeError(result)
+        return json.loads(result["content"][0]["text"])
+
+    with subprocess.Popen(
+        [binary, "mcp", "--harness", "codex", "--name", label],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+    ) as server:
+        try:
+            request("initialize", {
+                "protocolVersion": "2025-06-18", "capabilities": {},
+                "clientInfo": {"name": "offline-test", "version": "1"},
+            }, 1)
+            request("notifications/initialized", {})
+            tool("whoami")
+            yield tool
+        finally:
+            with suppress(BrokenPipeError):
+                server.stdin.close()
+            try:
+                server.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                raise
+    if server.returncode:
+        raise RuntimeError(f"MCP exited with code {server.returncode}")
+
+
 def session():
     if (Path(os.environ["A2P2_HOME"]).resolve() != Path.cwd() / "state"
             or not Path.cwd().name.startswith("a2p2-offline-")):
@@ -110,29 +162,7 @@ def session():
             time.sleep(0.05)
         raise RuntimeError(f"timed out waiting for an open wait and {wakes} prompts")
 
-    def request(method, params, number=None):
-        msg = {"jsonrpc": "2.0", "method": method, "params": params}
-        if number is not None:
-            msg["id"] = number
-        server.stdin.write(json.dumps(msg) + "\n")
-        server.stdin.flush()
-        if number is None:
-            return
-        for line in server.stdout:
-            response = json.loads(line)
-            if response.get("id") == number:
-                if "error" in response:
-                    raise RuntimeError(response["error"])
-                return response["result"]
-        raise RuntimeError("MCP stopped before replying")
-
-    def tool(number, name, **args):
-        result = request("tools/call", {"name": name, "arguments": args}, number)
-        if result.get("isError"):
-            raise RuntimeError(result)
-        return json.loads(result["content"][0]["text"])
-
-    def attachment():
+    def attachment(tool):
         # The receiver must get the stored copy even after the sender's
         # original disappears and the daemon loses its in-memory state.
         source = Path("build log.txt")
@@ -142,13 +172,13 @@ def session():
         cli("send", "--as", "author", "--room", "local", "--file", str(source), "build log")
         source.unlink()
         restart()
-        page = tool(10, "inbox", room="local")
+        page = tool("inbox", room="local")
         message, = page["messages"]
         file, = message["files"]
         if (message["text"] != "build log" or file["name"] != source.name
                 or file["sha384"] != digest or file["size"] != len(body)):
             raise RuntimeError("unexpected attachment metadata after restart")
-        saved = tool(11, "inbox", fetch=file["sha384"], seen=page["seen"])
+        saved = tool("inbox", fetch=file["sha384"], seen=page["seen"])
         if saved["state"] != "here" or saved["size"] != len(body):
             raise RuntimeError("attachment unavailable after restart")
         copy = Path(saved["path"]).resolve()
@@ -170,18 +200,9 @@ def session():
         node = start(first)
         if "network off" not in " ".join(cli("net", "check", binary=first).split()):
             raise RuntimeError("expected networking off by default")
-        with subprocess.Popen(
-            [first, "mcp", "--harness", "codex", "--name", "reviewer"],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
-        ) as server:
-            request("initialize", {
-                "protocolVersion": "2025-06-18", "capabilities": {},
-                "clientInfo": {"name": "offline-test", "version": "1"},
-            }, 1)
-            request("notifications/initialized", {})
-            tool(2, "whoami")
+        with mcp(first, "reviewer") as tool:
             cli("send", "--as", "author", "offline smoke", binary=first)
-            page = tool(3, "inbox", room="local")
+            page = tool("inbox", room="local")
             if [m["text"] for m in page["messages"]] != ["offline smoke"]:
                 raise RuntimeError("unexpected local page")
             # Use the candidate CLI on both sides of the restart. The previous
@@ -190,20 +211,30 @@ def session():
             posted = json.loads(cli(*send))
             if not posted.get("id") or posted.get("already"):
                 raise RuntimeError("first keyed send did not create a message")
-            # Keep the original MCP process and its unconfirmed page alive.
+            # A fresh sender must recover the CLI post on either daemon.
+            # Keep the original reader and its unconfirmed page alive.
+            def recover(phase):
+                with mcp("./a2p2", "author") as author:
+                    recovered = author("send", client_ref="build-42", text="build ready")
+                if (recovered.get("already") is not True
+                        or recovered.get("id") not in (posted["id"], posted["id"][:12])):
+                    raise RuntimeError(f"MCP failed to recover the CLI send {phase} restart")
+
+            recover("before")
             restart(first)
+            recover("after")
             replay = json.loads(cli(*send))
             if replay.get("id") != posted["id"] or replay.get("already") is not True:
                 raise RuntimeError("retry did not recover the original send across restart")
             cli("send", "--as", "author", "after upgrade")
-            page = tool(4, "inbox", room="local", seen=page["seen"])
+            page = tool("inbox", room="local", seen=page["seen"])
             if sorted(m["text"] for m in page["messages"]) != ["after upgrade", "build ready"]:
                 raise RuntimeError("upgrade repeated or skipped mail")
             # MCP normally shows the first 12 hex digits, CLI JSON the full ID.
             received = next(m["id"] for m in page["messages"] if m["text"] == "build ready")
             if received not in (posted["id"], posted["id"][:12]):
                 raise RuntimeError("MCP received a different message for the retried send")
-            if tool(5, "inbox", room="local", seen=page["seen"]).get("messages"):
+            if tool("inbox", room="local", seen=page["seen"]).get("messages"):
                 raise RuntimeError("reviewed page repeated")
 
             with subprocess.Popen(
@@ -251,10 +282,10 @@ printf '%s\\n' "$1" >> prompts
                         raise RuntimeError("missing or repeated mail before edit")
                     cli("send", "--as", "author", "--replaces", posted["id"], "after edit")
                     listening(watcher, 2)
-                    page = tool(6, "inbox", room="local")
+                    page = tool("inbox", room="local")
                     if sorted(m["text"] for m in page["messages"]) != ["after edit", "unrelated update"]:
                         raise RuntimeError("wait consumed or repeated mail")
-                    if tool(7, "inbox", room="local", seen=page["seen"]).get("messages"):
+                    if tool("inbox", room="local", seen=page["seen"]).get("messages"):
                         raise RuntimeError("reviewed edit or unrelated mail repeated")
                     # The second grouping window can grow to four seconds.
                     # A wake from confirmation must not count as the next post.
@@ -271,15 +302,12 @@ printf '%s\\n' "$1" >> prompts
                         raise
             if watcher.returncode or Path("prompts").read_text() != WAKE * 3:
                 raise RuntimeError("expected one wake each for the original, edit and next post")
-            page = tool(8, "inbox", room="local")
+            page = tool("inbox", room="local")
             if [m["text"] for m in page["messages"]] != ["after confirmation"]:
                 raise RuntimeError("unexpected mail after confirmation")
-            if tool(9, "inbox", room="local", seen=page["seen"]).get("messages"):
+            if tool("inbox", room="local", seen=page["seen"]).get("messages"):
                 raise RuntimeError("final confirmation failed")
-            attachment()
-            server.stdin.close()
-        if server.returncode:
-            raise RuntimeError("MCP exited with code %d" % server.returncode)
+            attachment(tool)
     finally:
         subprocess.run(["./a2p2", "stop"], check=sys.exc_info()[0] is None)
 
@@ -363,7 +391,7 @@ def check(work):
     if (work / "old").is_file():
         print("offline-test: incompatible database refused unchanged, original mail recovered.")
     print("offline-test: newer schema refused unchanged by daemon and CLI.")
-    print("offline-test: CLI recovered the original send across restart. MCP received one copy.")
+    print("offline-test: CLI and MCP recovered the same send across restart. Reader received one copy.")
     print("offline-test: MCP fetched and confirmed a local attachment after restart.")
     print("offline-test: MCP confirmed mail across a daemon change. CLI wait reconnected. "
           "Watcher ignored unrelated mail and signalled the edit and next post. "

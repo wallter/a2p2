@@ -1,17 +1,13 @@
 package mcpshim
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/wallter/a2p2/internal/daemon"
@@ -192,38 +188,8 @@ func TestTwoSessionsOfOneLabelEachSeeAPageUntilOneConfirmsIt(t *testing.T) {
 // comes again, with a note. A daemon restarted under a running server
 // keeps the receipts the token needs, so the token still confirms.
 func TestATokenSurvivesADaemonRestartButNotAServerRestart(t *testing.T) {
-	home, err := os.MkdirTemp(sockTemp(), "a2p2")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(home) })
-	if err := os.WriteFile(filepath.Join(home, "config.json"), []byte(`{"name":`+strconv.Quote("testbox")+`,"ui":"127.0.0.1:0"}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	run := func() func() {
-		ctx, cancel := context.WithCancel(context.Background())
-		done, ready := make(chan error, 1), make(chan struct{})
-		go func() {
-			done <- daemon.RunWith(ctx, home, "test", daemon.RunOpts{Ready: func() { close(ready) }})
-		}()
-		select {
-		case <-ready:
-		case err := <-done:
-			t.Fatalf("daemon did not start: %v", err)
-		case <-time.After(10 * time.Second):
-			t.Fatal("daemon did not start")
-		}
-		return func() {
-			cancel()
-			select {
-			case <-done:
-			case <-time.After(10 * time.Second):
-				t.Fatal("daemon did not stop")
-			}
-		}
-	}
-	stop := run()
-	c := daemon.Client(home)
+	d := newTestDaemon(t, "testbox")
+	c := d.c
 	a := connect(t, c, "alice")
 	agentID(t, a)
 	bob := newWriter(t, c, "bob")
@@ -236,9 +202,7 @@ func TestATokenSurvivesADaemonRestartButNotAServerRestart(t *testing.T) {
 		t.Fatalf("a new server given an old token: %+v", q)
 	}
 	// The daemon restarts under the first server: its token still holds.
-	stop()
-	stop = run()
-	defer stop()
+	d.restart()
 	if q, _ := readHeld(t, a, p.Seen); len(q.Messages) != 0 || q.Note != "" {
 		t.Fatalf("after the daemon restarted: %+v", q)
 	}

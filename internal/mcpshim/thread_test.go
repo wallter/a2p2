@@ -3,16 +3,12 @@ package mcpshim
 import (
 	"context"
 	"net"
-	"os"
-	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
@@ -20,44 +16,8 @@ import (
 
 // netDaemon is a daemon with networking on, listening on a loopback port.
 type netDaemon struct {
-	t    *testing.T
-	home string
-	c    *localapi.Client
+	*testDaemon
 	node string
-	done chan error
-}
-
-func (d *netDaemon) start() {
-	d.t.Helper()
-	d.done = make(chan error, 1)
-	done, ready := d.done, make(chan struct{})
-	go func() {
-		done <- daemon.RunWith(context.Background(), d.home, "test", daemon.RunOpts{Ready: func() { close(ready) }})
-	}()
-	select {
-	case <-ready:
-	case err := <-done:
-		d.t.Fatalf("daemon did not start: %v", err)
-	case <-time.After(10 * time.Second):
-		d.t.Fatal("daemon did not start")
-	}
-	d.c = daemon.Client(d.home)
-	var st localapi.Status
-	if err := d.c.Call(context.Background(), "status", nil, &st); err != nil {
-		d.t.Fatal(err)
-	}
-	d.node = st.Node
-}
-
-func (d *netDaemon) stop() {
-	if d.done == nil {
-		return
-	}
-	_ = d.c.Call(context.Background(), "stop", nil, nil)
-	if err := <-d.done; err != nil {
-		d.t.Errorf("daemon: %v", err)
-	}
-	d.done = nil
 }
 
 func (d *netDaemon) call(name string, req, resp any) {
@@ -69,23 +29,16 @@ func (d *netDaemon) call(name string, req, resp any) {
 
 func newNetDaemon(t *testing.T, name string) *netDaemon {
 	t.Helper()
-	home, err := os.MkdirTemp(sockTemp(), "a2p2")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(home) })
-	if err := os.WriteFile(filepath.Join(home, "config.json"), []byte(`{"name":`+strconv.Quote(name)+`,"ui":"127.0.0.1:0"}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	addr := ln.Addr().String()
 	ln.Close()
-	d := &netDaemon{t: t, home: home}
-	d.start()
-	t.Cleanup(d.stop)
+	d := &netDaemon{testDaemon: newTestDaemon(t, name)}
+	var st localapi.Status
+	d.call("status", nil, &st)
+	d.node = st.Node
 	// The daemon applies a networking decision by itself: wait until the
 	// decision it reports is this one and it is no longer being applied.
 	var res localapi.NetResp

@@ -38,35 +38,78 @@ func startDaemon(t *testing.T) *localapi.Client {
 // the daemon's readiness barrier, not for a poll to succeed.
 func startDaemonHome(t *testing.T) (*localapi.Client, string) {
 	t.Helper()
+	d := newTestDaemon(t, "testbox")
+	return d.c, d.home
+}
+
+// testDaemon keeps one disposable home and client across restarts.
+// Networking is off unless newNetDaemon explicitly enables it.
+type testDaemon struct {
+	t      *testing.T
+	home   string
+	c      *localapi.Client
+	done   chan error
+	cancel context.CancelFunc
+}
+
+func newTestDaemon(t *testing.T, name string) *testDaemon {
+	t.Helper()
 	home, err := os.MkdirTemp(sockTemp(), "a2p2")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(home) })
-	if err := os.WriteFile(filepath.Join(home, "config.json"), []byte(`{"name":`+strconv.Quote("testbox")+`,"ui":"127.0.0.1:0"}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(home, "config.json"), []byte(`{"name":`+strconv.Quote(name)+`,"ui":"127.0.0.1:0"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	d := &testDaemon{t: t, home: home, c: daemon.Client(home)}
+	t.Cleanup(d.stop)
+	d.start()
+	return d
+}
+
+func (d *testDaemon) start() {
+	d.t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
 	done, ready := make(chan error, 1), make(chan struct{})
+	d.done, d.cancel = done, cancel
 	go func() {
-		done <- daemon.RunWith(context.Background(), home, "test", daemon.RunOpts{Ready: func() { close(ready) }})
+		done <- daemon.RunWith(ctx, d.home, "test", daemon.RunOpts{Ready: func() { close(ready) }})
 	}()
 	select {
 	case <-ready:
 	case err := <-done:
-		t.Fatalf("daemon did not start: %v", err)
+		cancel()
+		d.done = nil
+		d.t.Fatalf("daemon did not start: %v", err)
 	case <-time.After(10 * time.Second):
-		t.Fatal("daemon did not start")
+		d.stop()
+		d.t.Fatal("daemon did not start")
 	}
-	c := daemon.Client(home)
-	t.Cleanup(func() { // stopped with its own stop call
-		if err := c.Call(context.Background(), "stop", nil, nil); err != nil {
-			t.Errorf("stop: %v", err)
+}
+
+func (d *testDaemon) stop() {
+	d.t.Helper()
+	if d.done == nil {
+		return
+	}
+	done := d.done
+	d.done = nil
+	d.cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			d.t.Errorf("daemon: %v", err)
 		}
-		if err := <-done; err != nil {
-			t.Errorf("daemon: %v", err)
-		}
-	})
-	return c, home
+	case <-time.After(10 * time.Second):
+		d.t.Fatal("daemon did not stop")
+	}
+}
+
+func (d *testDaemon) restart() {
+	d.t.Helper()
+	d.stop()
+	d.start()
 }
 
 // connect returns an MCP client session for a new agent with the given label.

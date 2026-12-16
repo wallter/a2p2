@@ -487,7 +487,9 @@ func proxy(t *testing.T, real string, req func(path string, body []byte) []byte,
 	if err != nil {
 		t.Fatal(err)
 	}
-	up := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+	// A fault can restart the daemon while the proxy holds its reply.
+	// Dial the next request on the new socket, never a retired connection.
+	up := &http.Client{Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "unix", real)
 	}}}
 	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

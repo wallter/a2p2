@@ -1,6 +1,7 @@
 package mcpshim
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
@@ -196,5 +198,70 @@ func TestMCPReplayingAnEditDoesNotUndoANewerEdit(t *testing.T) {
 	var replay sent
 	if err := json.Unmarshal([]byte(raw), &replay); err != nil || !replay.Already || replay.ID != id || replay.Withdrew != id || strings.Contains(replay.Note, noteWithdrew) {
 		t.Fatalf("recovered withdrawal: %s", raw)
+	}
+}
+
+// Hold the first successful reply at the socket boundary until the
+// replacement daemon is ready. No sleep or timing race picks the fault.
+func TestMCPRecoversWhenDaemonRestartsAfterCommitBeforeReply(t *testing.T) {
+	d := newTestDaemon(t, "testbox")
+	reader := connect(t, d.c, "reader")
+	to := agentID(t, reader)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	committed := make(chan string, 1)
+	resume := make(chan struct{})
+	var sends atomic.Int32
+	p := proxy(t, daemon.SockPath(d.home), func(_ string, b []byte) []byte { return b }, func(path string, status int, b []byte) (int, []byte) {
+		if path == "/v2/send" && sends.Add(1) == 1 && status == 200 {
+			committed <- string(b)
+			select {
+			case <-resume:
+			case <-ctx.Done():
+			}
+			return status, []byte(`{"id":`)
+		}
+		return status, b
+	})
+	sh := newShim(p, "test", "writer", "/work/writer")
+	type result struct {
+		raw string
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		defer close(done)
+		raw, err := sh.send(ctx, sendIn{Text: "ready", To: []string{to}, ClientRef: "build-44"})
+		done <- result{raw, err}
+	}()
+	t.Cleanup(func() {
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Error("sender did not stop")
+		}
+	})
+	var id string
+	select {
+	case raw := <-committed:
+		id = node.ShortID(idOf(t, raw))
+	case early := <-done:
+		t.Fatalf("send finished before restart: %+v", early)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	d.restart()
+	close(resume)
+	select {
+	case got := <-done:
+		var replay sent
+		if got.err != nil || json.Unmarshal([]byte(got.raw), &replay) != nil || !replay.Already || replay.ID != id || sends.Load() != 2 {
+			t.Fatalf("recovery: %+v, want %s in two attempts, got %d", got, id, sends.Load())
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if page := parseEntries(t, ok(t, reader, "inbox", nil)); len(page) != 1 || page[0].ID != id {
+		t.Fatalf("expected only %s after restart: %+v", id, page)
 	}
 }
