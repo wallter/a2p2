@@ -425,6 +425,7 @@ func TestFromWithAMachineUsesTheRulesOfTo(t *testing.T) {
 		t.Fatal("an unknown machine is refused")
 	}
 	onlyEntry(t, e.look(bob, InboxOpts{From: []string{"alice@" + e.s.m.ID[:12]}}).Entries, m.ID)
+	onlyEntry(t, e.look(bob, InboxOpts{From: []string{"other", "alice@" + e.s.m.ID[:12]}}).Entries, m.ID)
 }
 
 func TestAnAgentListeningWithoutAnyReportIsOnTheBoardWithStateUnknown(t *testing.T) {

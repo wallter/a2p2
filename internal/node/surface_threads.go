@@ -97,7 +97,7 @@ func (s *Surface) Search(ctx context.Context, agent, room, match, before string,
 	if before != "" {
 		return nil, userErr("--before names a message of one room: give --room with it")
 	}
-	rs, err := s.rooms(ctx)
+	rs, err := s.readRooms(ctx, "")
 	if err != nil {
 		return nil, err
 	}

@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -267,9 +266,29 @@ func (s *Surface) Leave(ctx context.Context, room string) error {
 	return s.r.Leave(ctx, id)
 }
 
+// readRooms selects an already resolved room or all held rooms, local
+// first. Scans that only need IDs can skip computing display labels.
+func (s *Surface) readRooms(ctx context.Context, room string) ([]store.LogRoom, error) {
+	if room != "" {
+		return []store.LogRoom{{ID: room}}, nil
+	}
+	rs, err := s.m.st.LogRooms(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i, r := range rs {
+		if r.ID == s.local {
+			copy(rs[1:i+1], rs[:i])
+			rs[0] = r
+			break
+		}
+	}
+	return rs, nil
+}
+
 // rooms is every room held, local first.
 func (s *Surface) rooms(ctx context.Context) ([]store.LogRoom, error) {
-	rs, err := s.m.st.LogRooms(ctx)
+	rs, err := s.readRooms(ctx, "")
 	if err != nil {
 		return nil, err
 	}
@@ -277,6 +296,5 @@ func (s *Surface) rooms(ctx context.Context) ([]store.LogRoom, error) {
 	for i := range rs {
 		rs[i].Label = shown[rs[i].ID]
 	}
-	sort.SliceStable(rs, func(i, j int) bool { return rs[i].ID == s.local && rs[j].ID != s.local })
 	return rs, nil
 }

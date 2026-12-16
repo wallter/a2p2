@@ -990,6 +990,7 @@ github.com/wallter/a2p2/internal/node	TestOnTheAuthorsMachineOnlyTheSendingAgent
 github.com/wallter/a2p2/internal/node	TestOneAgentsLevelsInTwoRoomsAreIndependent	0.21
 github.com/wallter/a2p2/internal/node	TestOneAuthorsUnansweredWantsDoNotStopThisMachinesOwnSendsWithFiles	0.74
 github.com/wallter/a2p2/internal/node	TestOneEntryRequestsFromStrangersAreAdmittedAtMostFourASecond	0.78
+github.com/wallter/a2p2/internal/node	TestOnlyWaitingReadsRegisterBeforeScanning	0.12
 github.com/wallter/a2p2/internal/node	TestPeekForOneRoomTakesItsFirstLinesBeforeTheCap	0.28
 github.com/wallter/a2p2/internal/node	TestPeersAreAskedForWhenAnAddressIsMissingOrHourlyAndListedOnlyWhenAsked	0.27
 github.com/wallter/a2p2/internal/node	TestPendingApprovalTextOfALegacyLocalRoomDoesNotChangeWhenAnotherRoomArrives	0.24

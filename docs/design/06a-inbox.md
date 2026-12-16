@@ -374,9 +374,14 @@ the wake hint then cautions against duplicate waits. A wait can cover
 only some messages. It can also end while the daemon counts unread mail.
 This signal says nothing about whether an adapter can wake this session.
 
-**Waiting and looking again.** An inbox with a wait registers before it
-looks, so a write committed after the look always ends the wait. A
-message or handled report this machine writes wakes only the waiters it
+**Waiting and looking again.** Immediate reads skip wake registration.
+A waiting inbox registers before its first scan and each rescan, so a
+write during a scan can wake it. Each scan collects the reading levels
+in one map across rooms. It computes display labels only for views that
+need them. A sender filter looks up room membership only when a name
+includes a machine ID.
+
+A message or handled report this machine writes wakes only the waiters it
 can show something to: a message wakes the agents it is relevant to whose
 level lets it in (an addressee, or anyone at level `all`, or anyone at
 `addressed` for a post marked for everyone); a handled report wakes its

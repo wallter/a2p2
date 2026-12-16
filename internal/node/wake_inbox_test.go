@@ -779,3 +779,48 @@ func TestThreadWakeSelectsTheRootAndTheInboxIndependently(t *testing.T) {
 		t.Fatal("global wake did not release all registrations")
 	}
 }
+
+// An immediate read cannot use a wake. A waiting read must register before
+// its first scan even when it finds mail and returns on that scan.
+func TestOnlyWaitingReadsRegisterBeforeScanning(t *testing.T) {
+	e := newSurf(t)
+	sender, reader := e.agent("sender"), e.agent("reader")
+	root := e.send(SendInput{Agent: sender, Text: "hello", To: []string{reader}})
+	for _, o := range []InboxOpts{{}, {Thread: root.ID}, {Mark: true}, {Wait: time.Minute}} {
+		scanned := false
+		e.s.scanned = func(_ int, _ time.Time) {
+			scanned = true
+			if registered := e.s.m.wakes.findWaiter("reader", nil, false) != nil; registered != (o.Wait > 0) {
+				t.Errorf("wait %v, thread %q, mark %t: registered %t", o.Wait, o.Thread, o.Mark, registered)
+			}
+		}
+		if _, err := e.s.Inbox(t.Context(), reader, "", o); err != nil {
+			t.Fatal(err)
+		}
+		if !scanned || e.s.m.wakes.findWaiter("reader", nil, false) != nil {
+			t.Fatal("expected a scan with no registration left after return")
+		}
+	}
+}
+
+func BenchmarkImmediateInbox(b *testing.B) {
+	for _, rooms := range []int{1, 16} {
+		b.Run(fmt.Sprint(rooms), func(b *testing.B) {
+			e := newSurf(b)
+			sender, reader := e.agent("sender"), e.agent("reader")
+			for i := 1; i < rooms; i++ {
+				if _, err := e.s.CreateRoom(b.Context(), fmt.Sprintf("room%d", i)); err != nil {
+					b.Fatal(err)
+				}
+			}
+			e.send(SendInput{Agent: sender, Text: "hello", To: []string{reader}})
+			b.ReportAllocs()
+			for b.Loop() {
+				v, err := e.s.Inbox(b.Context(), reader, "", InboxOpts{})
+				if err != nil || len(v.Entries) != 1 || len(v.levels) != rooms {
+					b.Fatalf("got %d entries and %d levels: %v", len(v.Entries), len(v.levels), err)
+				}
+			}
+		})
+	}
+}

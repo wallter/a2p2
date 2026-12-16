@@ -123,7 +123,7 @@ func (s *Surface) requestViews(ctx context.Context, qs []store.Request) ([]Reque
 // new question is never buried; the page confirms one only after it is
 // answered or dismissed.
 func (s *Surface) Questions(ctx context.Context) ([]Entry, error) {
-	rs, err := s.rooms(ctx)
+	rs, err := s.readRooms(ctx, "")
 	if err != nil {
 		return nil, err
 	}

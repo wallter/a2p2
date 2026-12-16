@@ -12,14 +12,15 @@ import (
 // Inbox shows agent what it has not confirmed in room, in each author's
 // order, and what the walk waits for. It marks nothing [R7].
 func (m *Machine) Inbox(ctx context.Context, room, agent string) (InboxView, error) {
-	return m.inboxAt(ctx, room, agent, "", nil, false)
+	return m.inboxAt(ctx, room, agent, "", nil, false, make(map[string]string))
 }
 
 // inboxAt is Inbox as it will be once agent's level in room is level, by
 // SetLevel's rule, with nothing written: a read that also sets a level
 // checks its budget against it before the level is set (D70). "" is the
-// level as it is.
-func (m *Machine) inboxAt(ctx context.Context, room, agent, level string, w *inboxWindow, withRequests bool) (InboxView, error) {
+// level as it is. All rooms in a scan share one map of the levels read,
+// so the waiter can install the whole set after the last room.
+func (m *Machine) inboxAt(ctx context.Context, room, agent, level string, w *inboxWindow, withRequests bool, levels map[string]string) (InboxView, error) {
 	var out InboxView
 	err := m.view(ctx, room, func(v *roomView) error {
 		if err := v.requireAgent(agent); err != nil {
@@ -51,7 +52,8 @@ func (m *Machine) inboxAt(ctx context.Context, room, agent, level string, w *inb
 			err = v.requestEntries(agent, func(e Entry) { es = w.add(es, e) })
 			es = w.trim(es)
 		}
-		out = InboxView{Entries: es, Waiting: ws, expiry: v.expiry, levels: map[string]string{room: g.level}}
+		levels[room] = g.level
+		out = InboxView{Entries: es, Waiting: ws, expiry: v.expiry, levels: levels}
 		return err
 	})
 	return out, err

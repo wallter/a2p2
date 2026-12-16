@@ -214,12 +214,16 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		defer stop()
 	}
 	for {
-		// Registered before the look, so that a change committed after it
-		// wakes this call (roomWakes.waitInbox).
-		x := s.m.wakes.waitInbox(label, room, watch)
-		// Sample before the first read so concurrent commits invalidate
-		// the walk even when the writer does not signal this waiter.
-		before := s.m.st.InboxVersion(label)
+		var x *inboxWaiter
+		var before int64
+		if wait > 0 {
+			// Register before reading so a concurrent commit wakes us.
+			// Only ordinary waits can reuse the scan on a fallback tick.
+			x = s.m.wakes.waitInbox(label, room, watch)
+			if watch == nil {
+				before = s.m.st.InboxVersion(label)
+			}
+		}
 		var w *inboxWindow
 		if watch == nil {
 			w = newInboxWindow(f, limit)
@@ -277,7 +281,9 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 			}
 		}
 		if err != nil || ends || v.ThreadNew || wait == 0 {
-			s.m.wakes.doneInbox(x)
+			if x != nil {
+				s.m.wakes.doneInbox(x)
+			}
 			if err == nil && mk != "" {
 				// D118: a count, optional preview and commit token. The
 				// CLI commits after printing or adapter acceptance.
@@ -386,24 +392,16 @@ func (s *Surface) inbox(ctx context.Context, label, room, level string, w *inbox
 // rawInbox returns the sorted entries before adding room labels and
 // disambiguating machine IDs for each view.
 func (s *Surface) rawInbox(ctx context.Context, label, room, level string, w *inboxWindow) (InboxView, error) {
-	var ids []string
-	if room != "" {
-		ids = []string{room}
-	} else {
-		rs, err := s.rooms(ctx)
-		if err != nil {
-			return InboxView{}, err
-		}
-		for _, r := range rs {
-			ids = append(ids, r.ID)
-		}
+	rs, err := s.readRooms(ctx, room)
+	if err != nil {
+		return InboxView{}, err
 	}
 	if s.scanned != nil {
-		defer s.scanned(len(ids), time.Now())
+		defer s.scanned(len(rs), time.Now())
 	}
-	var out InboxView
-	for _, id := range ids {
-		v, err := s.m.inboxAt(ctx, id, label, level, w, true)
+	out := InboxView{levels: make(map[string]string, len(rs))}
+	for _, r := range rs {
+		v, err := s.m.inboxAt(ctx, r.ID, label, level, w, true, out.levels)
 		if errors.Is(err, ErrUnknownAgent) {
 			return InboxView{}, codedErr(ErrorNotRegistered, "agent %s is not registered; call register first", s.agentID(label, s.m.ID))
 		}
@@ -413,10 +411,6 @@ func (s *Surface) rawInbox(ctx context.Context, label, room, level string, w *in
 		out.Entries = w.merge(out.Entries, v.Entries)
 		out.Waiting = append(out.Waiting, v.Waiting...)
 		out.expiry.merge(v.expiry)
-		if out.levels == nil {
-			out.levels = map[string]string{}
-		}
-		maps.Copy(out.levels, v.levels)
 	}
 	sortEntries(out.Entries)
 	return out, nil

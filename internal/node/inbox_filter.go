@@ -102,26 +102,28 @@ func (s *Surface) filter(ctx context.Context, o InboxOpts, room string) (inboxFi
 		return inboxFilter{}, err
 	}
 	f := inboxFilter{first: normalFirst(o.First)}
-	if len(o.From) > 0 {
-		members, err := s.machinesOf(room)
-		if err != nil {
-			return f, err
+	var members []string
+	for _, n := range o.From {
+		l, m, ok := strings.Cut(n, "@")
+		if !ok {
+			f.from = append(f.from, fromSel{label: l})
+			continue
 		}
-		for _, n := range o.From {
-			l, m, ok := strings.Cut(n, "@")
-			if !ok {
-				f.from = append(f.from, fromSel{label: l})
-				continue
+		if members == nil {
+			var err error
+			members, err = s.machinesOf(ctx, room)
+			if err != nil {
+				return f, err
 			}
-			got := machinesWithPrefix(members, m)
-			switch {
-			case len(got) > 1:
-				return f, ambiguousMachine(n, len(got))
-			case len(got) == 0:
-				return f, userErr("%q names no machine of your rooms; write label@ID with one of its machines", n)
-			}
-			f.from = append(f.from, fromSel{label: l, node: got[0]})
 		}
+		got := machinesWithPrefix(members, m)
+		switch {
+		case len(got) > 1:
+			return f, ambiguousMachine(n, len(got))
+		case len(got) == 0:
+			return f, userErr("%q names no machine of your rooms; write label@ID with one of its machines", n)
+		}
+		f.from = append(f.from, fromSel{label: l, node: got[0]})
 	}
 	if o.After == "" {
 		return f, nil
@@ -136,22 +138,14 @@ func (s *Surface) filter(ctx context.Context, o InboxOpts, room string) (inboxFi
 }
 
 // machinesOf is the members of room, or of every room when it is "".
-func (s *Surface) machinesOf(room string) ([]string, error) {
-	var ids []string
-	if room != "" {
-		ids = []string{room}
-	} else {
-		rs, err := s.rooms(context.Background())
-		if err != nil {
-			return nil, err
-		}
-		for _, r := range rs {
-			ids = append(ids, r.ID)
-		}
+func (s *Surface) machinesOf(ctx context.Context, room string) ([]string, error) {
+	rs, err := s.readRooms(ctx, room)
+	if err != nil {
+		return nil, err
 	}
 	var out []string
-	for _, id := range ids {
-		st, err := s.r.State(id)
+	for _, r := range rs {
+		st, err := s.r.State(r.ID)
 		if err != nil {
 			continue
 		}
