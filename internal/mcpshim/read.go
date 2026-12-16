@@ -460,6 +460,16 @@ func noteBytes(note string) int {
 	return len(s) - len(e)
 }
 
+// The daemon sizes cut pages with localapi.ToolCut. Keep both hints
+// within that allowance even when a shared prefix requires the full ID.
+// Changing the daemon's allowance would break older shims' byte budgets.
+func cutHint(id string, omitted int, worker bool) string {
+	if worker {
+		return fmt.Sprintf("%d rendered bytes omitted. Use send to ask your lead for missing context.", omitted)
+	}
+	return fmt.Sprintf(`%d rendered bytes omitted. Read the uncapped thread with inbox {"thread":%q} or a2p2 inbox --thread %s`, omitted, id, id)
+}
+
 // read is inbox reading unread messages. The daemon returns, oldest
 // first, what fits the budget with the levels the call sets, keeping a
 // receipt of exactly that, and the shim holds the page until the model
@@ -533,10 +543,9 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 		note = levelsNotNote
 	}
 	out := sh.renderPage(ctx, res.Entries, levels, len(res.Waiting), res.More)
-	// A cut entry comes alone. Workers cannot open threads. Keep their
-	// recovery hint shorter than the one the daemon budgeted for.
-	if in.worker != nil && len(res.Entries) == 1 && len(out.Messages) == 1 && res.Entries[0].TextCut > 0 {
-		out.Messages[0].TextCut = fmt.Sprintf("%d rendered bytes omitted. Use send to ask your lead for missing context.", res.Entries[0].TextCut)
+	if len(res.Entries) == 1 && len(out.Messages) == 1 && res.Entries[0].TextCut > 0 {
+		m := &out.Messages[0]
+		m.TextCut = cutHint(m.ID, res.Entries[0].TextCut, in.worker != nil)
 	}
 	out.Waited = in.WaitSeconds > 0 && len(res.Entries) == 0
 	out.Confirmed = receipt.Confirmed

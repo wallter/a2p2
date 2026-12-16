@@ -19,6 +19,7 @@ import (
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
@@ -752,10 +753,23 @@ func TestEntriesWithEveryMarkFitMaxBytesToTheByte(t *testing.T) {
 	}
 }
 
+func TestCutHintsFitDaemonAllowance(t *testing.T) {
+	for _, n := range []int{node.ShortIDLen, core.IDHexLen} {
+		id := strings.Repeat("a", n)
+		allowance, _ := json.Marshal(localapi.ToolCut(id, 1))
+		for _, worker := range []bool{false, true} {
+			hint, _ := json.Marshal(cutHint(id, 1, worker))
+			if len(hint) > len(allowance) {
+				t.Fatalf("cut hint %s needs %d bytes, allowed %d", hint, len(hint), len(allowance))
+			}
+		}
+	}
+}
+
 // [U4, D70] A message larger than any budget, 16,372 DEL characters, each
 // written \u{7f} (about 115 KB shown), is refused below the ceiling, and
 // at it comes alone, its text cut between escapes to fit, saying it is
-// cut, by how much, and how a person reads the rest; it is marked seen,
+// cut, by how much, and how agents and people can read the rest,
 // and the result is within the ceiling, 32,000 bytes.
 func TestAMessageLargerThanAnyBudgetComesCutToFitAndSaysSo(t *testing.T) {
 	c := startDaemon(t)
@@ -769,7 +783,7 @@ func TestAMessageLargerThanAnyBudgetComesCutToFitAndSaysSo(t *testing.T) {
 	if ref.Code != node.ErrorTooLarge || !strings.Contains(ref.Error, "more than any max_bytes holds") || !strings.Contains(ref.Error, fmt.Sprintf("max_bytes %d to read it with its text cut", node.MaxInboxBytes)) {
 		t.Fatalf("refusal %+v", ref)
 	}
-	s := ok(t, a, "inbox", map[string]any{"max_bytes": node.MaxInboxBytes})
+	s := ok(t, a, "inbox", map[string]any{"max_bytes": node.MaxInboxBytes, "seen": ""})
 	var r localapi.ToolInbox
 	if err := json.Unmarshal([]byte(s), &r); err != nil {
 		t.Fatal(err)
@@ -785,11 +799,25 @@ func TestAMessageLargerThanAnyBudgetComesCutToFitAndSaysSo(t *testing.T) {
 	b, _ := json.Marshal(shown)
 	cb, _ := json.Marshal(m.Text)
 	left := len(b) - len(cb)
-	if !strings.Contains(m.TextCut, fmt.Sprintf("%d bytes", left)) || !strings.Contains(m.TextCut, "a2p2 inbox --thread "+id) || !strings.Contains(m.TextCut, "only the start") {
+	if !strings.HasPrefix(m.TextCut, fmt.Sprintf("%d rendered bytes omitted", left)) || !strings.Contains(m.TextCut, "a2p2 inbox --thread "+id) {
 		t.Fatalf("text_cut %q, want %d bytes left out", m.TextCut, left)
 	}
-	if n := unread(t, a); n != 1 {
-		t.Fatalf("%d unread, want 1", n)
+	// Run the suggested call before explicitly confirming the cut page.
+	_, tail, found := strings.Cut(m.TextCut, "inbox ")
+	args, _, _ := strings.Cut(tail, " or ")
+	var in map[string]any
+	if !found || json.Unmarshal([]byte(args), &in) != nil || len(in) != 1 || in["thread"] != id {
+		t.Fatalf("missing thread request in %q", m.TextCut)
+	}
+	thread := parse(t, ok(t, a, "inbox", in))
+	if len(thread.Messages) != 1 || thread.Messages[0].ID != id || thread.Messages[0].Text != shown {
+		t.Fatal("thread request did not recover the full message")
+	}
+	if n := unread(t, a); n != 2 {
+		t.Fatalf("%d unread before confirmation, want 2", n)
+	}
+	if n := parseLevels(t, ok(t, a, "inbox", map[string]any{"peek": true, "seen": r.Seen})).Unread; n != 1 {
+		t.Fatalf("%d unread after confirmation, want 1", n)
 	}
 	t.Logf("whole: %d bytes shown; result %d bytes", len(b), len(s))
 }
@@ -829,7 +857,7 @@ func TestARequestAboveTheCeilingIsReadAtTheCeilingAndSaysSo(t *testing.T) {
 
 	big := bob.send(localapi.SendReq{Text: strings.Repeat("\x7f", 16000)})
 	q, s := readPage(t, a, map[string]any{"max_bytes": 40000})
-	if len(q.Messages) != 1 || q.Messages[0].ID != big || q.Messages[0].TextCut == "" || q.Seen == "" || strings.Contains(s, `"note"`) {
+	if len(q.Messages) != 1 || q.Messages[0].ID != big || q.Messages[0].TextCut == "" || q.Seen == "" || !strings.Contains(s, note) {
 		t.Fatalf("above the ceiling: %d bytes, %d messages", len(s), len(q.Messages))
 	}
 	if n := parseLevels(t, ok(t, a, "inbox", map[string]any{"peek": true, "seen": ""})).Unread; n != 1 {

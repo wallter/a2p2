@@ -231,7 +231,7 @@ func TestUnderClaudeCodeAnEntryThatFitsTheCeilingButNotTheCapComesCutAtTheCap(t 
 	}
 	p, s := readCapped(t, a, map[string]any{"max_bytes": 40000})
 	if len(s) > 24000 || len(p.Messages) != 1 || p.Messages[0].ID != big || p.Messages[0].TextCut == "" || p.Messages[0].Text == "" ||
-		p.Seen == "" || p.More != 1 || p.Note != "" {
+		p.Seen == "" || p.More != 1 || p.Note != capNote(24000) {
 		t.Fatalf("at the cap: %d bytes: %+v", len(s), p)
 	}
 	if n := unread(t, a); n != 1 {
@@ -341,8 +341,8 @@ func TestUnderClaudeCodeAnEntryWhoseFieldsPassTheCapIsStillDeliveredAlone(t *tes
 	}
 }
 
-// [U4, D74] At a limit below the floor every entry is wider than the cap:
-// each comes alone without its text, saying so, and none is skipped.
+// [U4, D74] At the 512-byte floor the short recovery hint fits even when
+// the daemon cannot include text. No over-limit warning is needed.
 func TestUnderClaudeCodeBelowTheFloorEveryEntryIsStillDelivered(t *testing.T) {
 	cl := startDaemon(t)
 	bob := newWriter(t, cl, "bob")
@@ -353,7 +353,8 @@ func TestUnderClaudeCodeBelowTheFloorEveryEntryIsStillDelivered(t *testing.T) {
 	}
 	for i, id := range sent {
 		p, s := readCapped(t, a, nil)
-		if len(p.Messages) != 1 || p.Messages[0].ID != id || p.Messages[0].TextCut == "" || p.Note != overNote || p.Seen == "" || p.More != len(sent)-i-1 {
+		if len(p.Messages) != 1 || p.Messages[0].ID != id || p.Messages[0].TextCut == "" ||
+			len(s) > node.MinInboxBytes || p.Note != "" || p.Seen == "" || p.More != len(sent)-i-1 {
 			t.Fatalf("entry %d: %s", i, s)
 		}
 	}
