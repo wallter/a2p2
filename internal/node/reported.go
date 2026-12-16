@@ -260,8 +260,12 @@ func (r waitReport) nextSet(counted []waitItem, complete bool) *reportedSet {
 		// previously reported messages disappeared from a complete scan.
 		if complete && len(counted)-r.count < len(cur.order) {
 			still = make([]bool, len(cur.order))
+			offset := 0
 			for i := range counted {
-				if pos, ok := cur.find(reportedID(&counted[i])); ok {
+				if pos, ok := cur.lookup(reportedID(&counted[i]), i+offset); ok {
+					if i == 0 {
+						offset = pos
+					}
 					still[pos] = true
 				}
 			}

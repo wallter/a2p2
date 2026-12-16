@@ -19,9 +19,10 @@ type inboxWindow struct {
 
 	// A marked wait returns only the newest fresh message. Keep the
 	// immutable prior set for both preview selection and the commit.
-	prior      *reportedSet
-	counted    []waitItem
-	candidates int
+	prior       *reportedSet
+	priorOffset int
+	counted     []waitItem
+	candidates  int
 }
 
 // A console window keeps all questions and replies separate from the
@@ -92,7 +93,12 @@ func (w *inboxWindow) track(item waitItem) bool {
 	if prior := w.prior; prior != nil {
 		var pos int
 		n := len(w.counted)
-		pos, known = prior.lookup(reportedID(&item), n)
+		pos, known = prior.lookup(reportedID(&item), n+w.priorOffset)
+		// A reader often drains a prefix. Align subsequent guesses with
+		// the first match. lookup still checks both ID and version.
+		if n == 0 && known {
+			w.priorOffset = pos
+		}
 		// Readers often drain the oldest mail first. Reserve the remaining
 		// suffix plus one arrival. For an overflow or a different scan order,
 		// fall back to the prior size. A few entirely new arrivals give

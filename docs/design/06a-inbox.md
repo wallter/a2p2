@@ -298,9 +298,13 @@ silently. The batch ID cannot commit a report or mark a message seen.
 The daemon filters message headers while walking each room. It keeps
 each matching message’s inbox position and version. The record ID in
 the position doubles as the message key. An edit keeps that ID and
-changes the version. The scanner checks the ID and version at the same
-offset in the previous batch first, then consults the index on a miss.
-It counts new versions during that walk. Sorting changes their positions
+changes the version. If the first item was previously reported, its
+position in the old batch sets the offset for the rest of the scan.
+A reader can clear the oldest messages without forcing an index lookup
+for every remaining message. Both the scan and the rebuild
+of a partially read batch verify each predicted ID and version and fall
+back to the index on a miss.
+The scanner counts new versions during that walk. Sorting changes their positions
 but preserves the count, so the report can reuse it. When building the
 next mark, the daemon walks back from the end until it has enough new
 versions. If all versions are new it skips the previous index entirely

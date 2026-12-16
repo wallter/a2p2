@@ -374,3 +374,69 @@ func TestMarkedDrainKeepsEarlierMatchesAndEdits(t *testing.T) {
 		t.Fatalf("draining the batch repeated %d matches", again.count)
 	}
 }
+
+func TestMarkedDrainChecksVersionsAcrossGaps(t *testing.T) {
+	// Exercise both the small list and the indexed mark. Message 4 is
+	// already read and message 5 has changed since the previous report.
+	for _, size := range []int{8, 128} {
+		items := waitBacklog(size)
+		prior := waitReport{count: size}.nextSet(items, true)
+		w := inboxWindow{prior: prior}
+		items[5].version = "edited"
+		for i := 2; i < size; i++ {
+			if i != 4 && w.track(items[i]) != (i == 5) {
+				t.Fatalf("size %d: unexpected freshness at %d", size, i)
+			}
+		}
+		r := w.report()
+		next := r.nextSet(w.counted, true)
+		want := slices.Concat(prior.order[2:4], prior.order[6:], []reportedKV{reportedID(&items[5])})
+		if r.count != 1 || !slices.Equal(next.order, want) {
+			t.Fatalf("size %d: wrong retained versions after draining and editing", size)
+		}
+	}
+}
+
+func TestMarkedDrainWithLeadingEditAndLateArrival(t *testing.T) {
+	items := waitBacklog(32)
+	prior := waitReport{count: len(items)}.nextSet(items, true)
+	items[8].version = "edited"
+	// The last old item first puts the next guess beyond the mark.
+	// Starting with the edit instead gives no initial offset.
+	for _, start := range []int{31, 8} {
+		w := inboxWindow{prior: prior}
+		w.track(items[start])
+		for i := 8; i < len(items); i++ {
+			if i != start {
+				w.track(items[i])
+			}
+		}
+		w.track(testWaitItem("later", "new"))
+		r := w.report()
+		next := r.nextSet(w.counted, true)
+		want := slices.Concat(prior.order[9:], []reportedKV{reportedID(&items[8]), {"later", "new"}})
+		if r.count != 2 || !slices.Equal(next.order, want) {
+			t.Fatalf("first index %d: lost an edit or a new arrival", start)
+		}
+	}
+}
+
+// A reader has confirmed the older half and one new message arrives.
+// Include rebuilding the committed set, which must forget drained IDs.
+func BenchmarkMarkedDrainCommit(b *testing.B) {
+	items := waitBacklog(MaxReportedKeys + 1)
+	n := len(items) - 1
+	prior := waitReport{count: n}.nextSet(items[:n], true)
+	remaining := items[n/2:]
+	b.ReportAllocs()
+	for b.Loop() {
+		w := inboxWindow{prior: prior}
+		for _, item := range remaining {
+			w.track(item)
+		}
+		r := w.report()
+		if r.count != 1 || len(r.nextSet(w.counted, true).order) != len(remaining) {
+			b.Fatal("wrong mark after draining half the inbox")
+		}
+	}
+}
