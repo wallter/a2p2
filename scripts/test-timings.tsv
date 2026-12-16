@@ -305,6 +305,7 @@ github.com/wallter/a2p2/internal/localapi	TestEscapeDisplayWritesControlsAndBidi
 github.com/wallter/a2p2/internal/localapi	TestEveryLocalCallRoundTripsAndRefusesAUserError	0.33
 github.com/wallter/a2p2/internal/localapi	TestEveryRefusalCarriesAStableCodeAndWhetherRetryingCanHelp	0.18
 github.com/wallter/a2p2/internal/localapi	TestHookWithSessionNameFindsItsOwnAgentWhenTwoSessionsShareADirectory	0.15
+github.com/wallter/a2p2/internal/localapi	TestIncompleteSendOptionsCannotBecomeNewPosts	0.14
 github.com/wallter/a2p2/internal/localapi	TestResponsesWriteAngleBracketsAndAmpersandsAsWritten	0.14
 github.com/wallter/a2p2/internal/localapi	TestRoomFilesSetsTheSettingAndStatusShowsTheBudgets	0.14
 github.com/wallter/a2p2/internal/localapi	TestSendClientRefThroughTheLocalAPI	0.16

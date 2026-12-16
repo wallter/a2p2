@@ -40,14 +40,14 @@ type (
 		Thread bool `json:"thread,omitempty"`
 		// ReplyVersion: the version of reply_to's text the caller showed
 		// (an entry's version). The reply is refused if the message has
-		// newer text since. Older daemons ignore it.
+		// newer text since. Requires ReplyTo and no Files. Older daemons ignore it.
 		ReplyVersion string `json:"reply_version,omitempty"`
 		// Files (1 to 8): absolute paths, or "sha384:<hex>" for a file of
 		// the version replaced, kept by listing it again. With files
 		// nothing is written: a request waits for this machine's person
 		// and the answer is a SendFilesResp (PROTOCOL 10.6). With
 		// replaces, no files means the replacement has none.
-		Files []string `json:"files,omitempty"`
+		Files []string `json:"files,omitzero"`
 		// ClientRef (1 to 128 printable ASCII bytes) is the program's key
 		// for this send, kept 30 days (D90): repeated with the same request
 		// it returns the first send with already and writes nothing; with

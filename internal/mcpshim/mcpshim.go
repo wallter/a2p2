@@ -259,6 +259,7 @@ func CheckSelectors(tool string, raw json.RawMessage) error {
 		Replaces *string         `json:"replaces"`
 		ReplyTo  *string         `json:"reply_to"`
 		To       json.RawMessage `json:"to"`
+		Files    json.RawMessage `json:"files"`
 	}
 	if err := json.Unmarshal(raw, &args); err != nil {
 		return inputError("invalid tool arguments")
@@ -274,6 +275,9 @@ func CheckSelectors(tool string, raw json.RawMessage) error {
 		if field.value != nil && strings.TrimSpace(*field.value) == "" {
 			return inputError(field.name + " cannot be blank")
 		}
+	}
+	if _, err := localapi.ParseFilePaths(args.Files); err != nil {
+		return inputError(err.Error())
 	}
 	if _, err := localapi.ParseRecipients(args.To); err != nil {
 		return inputError(err.Error())

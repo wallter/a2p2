@@ -129,13 +129,16 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - `status --agent` now reports output failures in both text and JSON.
   A refused write after a successful lookup could previously report
   that the daemon was offline.
-- **Breaking change for local API callers.** On `send`, omit `to` to use
-  the default audience. An explicit `null`, empty list or blank recipient
-  now fails before the daemon writes a message or requests file approval.
-- **Breaking change for MCP callers.** Omit unused room, reply, edit and
-  inbox selectors. Blank strings now fail before a read or write. Omit
-  `to` to use the default audience. An empty list or `null` now fails
-  instead of posting to the room or replying to thread participants.
+- **Breaking change for local API and MCP callers.** Omit unused fields.
+  For the default audience, omit `to`. For text only, omit `files`.
+  Both lists reject `null`, `[]` and blank entries. On edits, omitting
+  `files` still removes the original attachments.
+- **Local API** rejects empty or null room, reply, edit, version and
+  retry key fields on `send`. Both `thread: true` and `reply_version`
+  require `reply_to`. File sends reject `reply_version` because file
+  approval cannot enforce that check.
+- **MCP** rejects blank room, reply, edit and inbox selectors before
+  posting, confirming a page or changing a subscription.
 - **Breaking change for scripts with empty variables.** The CLI now
   rejects blank room, message, thread, author, first word, cursor and level flags on
   messaging commands. An empty `--room` could change subscriptions in

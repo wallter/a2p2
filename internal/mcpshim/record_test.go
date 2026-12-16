@@ -631,6 +631,13 @@ func TestBlankDestinationsCannotPostOrReply(t *testing.T) {
 	rec.mu.Lock()
 	rec.calls = nil
 	rec.mu.Unlock()
+	// The SDK rejects non-string selectors and non-array files before
+	// the handler, so these failures do not have our refusal envelope.
+	for field, value := range map[string]any{"room": nil, "reply_to": nil, "replaces": nil, "files": "path"} {
+		if _, bad := call(t, a, "send", map[string]any{"text": "hello", field: value}); !bad {
+			t.Errorf("accepted invalid %s", field)
+		}
+	}
 	for _, tc := range []struct {
 		tool  string
 		args  map[string]any
@@ -641,6 +648,9 @@ func TestBlankDestinationsCannotPostOrReply(t *testing.T) {
 		{"send", map[string]any{"replaces": " ", "text": "hello"}, "replaces"},
 		{"send", map[string]any{"to": []string{}, "text": "hello"}, "to"},
 		{"send", map[string]any{"to": nil, "text": "hello"}, "to"},
+		{"send", map[string]any{"files": nil, "text": "hello"}, "files"},
+		{"send", map[string]any{"files": []string{" "}, "text": "hello"}, "files"},
+		{"send", map[string]any{"files": []string{}, "text": "hello"}, "files"},
 		{"send", map[string]any{"to": []string{"alice", " "}, "text": "hello"}, "to"},
 		{"reply", map[string]any{"id": "123456789abc", "to": nil, "text": "hello"}, "to"},
 		{"reply", map[string]any{"id": "123456789abc", "to": []string{""}, "text": "hello"}, "to"},

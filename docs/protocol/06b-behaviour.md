@@ -16,8 +16,8 @@ Tool behaviour:
 in `room`, `reply_to`, `replaces`, `thread`, `after`, `before`, `level` or
 `fetch` return `invalid_request` before any daemon call, including a
 `seen` confirmation. On `send` and `reply`, a supplied `to` must contain
-at least one recipient. Blank entries, `[]` and `null` fail. To withdraw, supply
-the message ID in `replaces` and set `text` to `""`.
+at least one recipient. Blank entries, `[]` and `null` fail. The same rule
+applies to `files` on `send`. To withdraw, supply the message ID in `replaces` and set `text` to `""`.
 
 **Filtered unread mail (D122).** On an unread read or wait, `from`
 takes sender labels or `label@machine` IDs. `first` takes case-sensitive

@@ -34,9 +34,11 @@ changes subscriptions or posts. An explicit empty or null recipient
 list must never select the default audience. Keep empty message text
 available for a deliberate withdrawal.
 
-The local API and MCP share the recipient check. On a Go send, a nil
-slice omits `to`. The typed client refuses a non-nil empty slice before
-connecting, including when an older daemon would broadcast. The daemon
+The local API and MCP check recipient and attachment lists together.
+An explicit null or empty file list cannot fall through to a text-only
+send. On edits, omitting the list still removes previous attachments.
+In Go, a nil slice omits `to` or `files`. The typed client refuses a
+non-nil empty slice before connecting to any daemon. The daemon
 checks raw requests before posting or staging files. The example checker
 runs the MCP selector checks after validating the schema.
 
@@ -47,7 +49,15 @@ reply or edit into a new post. Only an omitted flag takes its default.
 When moving flags ahead of positional text, leave a final flag with
 a missing argument at the end for the parser to diagnose.
 
-**Local API edits.** Decode `text` separately on the receiving side so
+**Local API sends.** Keep the supplied room, parent, edit ID, version and
+retry key distinct from omitted fields. An empty edit ID could otherwise
+publish a new message, and an empty retry key could create duplicates.
+A key can contain spaces, so validate it without trimming (D90).
+Reject reply options without a parent. File approval records the parent
+ID without the requested version, so refuse versioned file replies
+before staging files.
+
+Decode `text` separately on the receiving side so
 a missing field or JSON null cannot silently withdraw a message. The
 Go client always sends the string, including an explicit empty value.
 

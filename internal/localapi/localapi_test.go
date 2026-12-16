@@ -516,3 +516,70 @@ func TestSendRejectsAnEmptyAudience(t *testing.T) {
 		t.Fatalf("default reply audience: %v", reply.To)
 	}
 }
+
+// Requirements: D3, D9, D10
+func TestIncompleteSendOptionsCannotBecomeNewPosts(t *testing.T) {
+	a := newFilesMachine(t)
+	parent := call[SendResp](t, a.c, "send", SendReq{Agent: a.alice, Text: "original"})
+	for _, name := range []string{"room", "reply_to", "replaces", "reply_version", "client_ref"} {
+		for _, value := range []any{nil, "", " \t", 123} {
+			req := map[string]any{"agent": a.bob, "text": "unintended", name: value}
+			if name == "reply_version" {
+				req["reply_to"] = parent.ID
+			}
+			err := a.c.Call(t.Context(), "send", req, nil)
+			if err == nil || RefusalOf(err).Code != node.ErrorInvalid || !strings.Contains(err.Error(), name) {
+				t.Errorf("%s=%#v: %v", name, value, err)
+			}
+		}
+	}
+	for _, files := range []any{nil, "file.txt", []string{}, []string{""}, []string{" "}, []any{nil}} {
+		err := a.c.Call(t.Context(), "send", map[string]any{"agent": a.alice, "text": "lost attachment", "replaces": parent.ID, "files": files}, nil)
+		if err == nil || RefusalOf(err).Code != node.ErrorInvalid || !strings.Contains(err.Error(), "files") {
+			t.Errorf("files=%#v: %v", files, err)
+		}
+	}
+	for _, req := range []map[string]any{
+		{"agent": a.bob, "text": "no parent", "thread": true},
+		{"agent": a.bob, "text": "no parent", "reply_version": parent.ID},
+	} {
+		if err := a.c.Call(t.Context(), "send", req, nil); err == nil || RefusalOf(err).Code != node.ErrorInvalid || !strings.Contains(err.Error(), "reply_to") {
+			t.Errorf("missing parent: %v", err)
+		}
+	}
+	team := call[SendResp](t, a.c, "send", SendReq{Agent: a.alice, Room: "team", Text: "file question"})
+	fileReply := SendReq{Agent: a.bob, Text: "file answer", ReplyTo: team.ID, ReplyVersion: team.ID, Files: []string{writeFile(t, "file.txt", "test")}}
+	if err := a.c.Call(t.Context(), "send", map[string]any{"agent": a.bob, "text": "file answer", "files": fileReply.Files, "reply_to": team.ID, "reply_version": team.ID}, nil); err == nil || RefusalOf(err).Code != node.ErrorInvalid || !strings.Contains(err.Error(), "reply_version") {
+		t.Errorf("file reply: %v", err)
+	}
+	if qs := call[RequestsResp](t, a.c, "requests", Empty{}); len(qs.Requests) != 0 {
+		t.Errorf("unexpected file approvals: %d", len(qs.Requests))
+	}
+	h := call[Entries](t, a.c, "history", HistoryReq{})
+	if len(h.Entries) != 1 || h.Entries[0].ID != parent.ID {
+		t.Errorf("expected only the original post, got %d messages", len(h.Entries))
+	} else if h.Entries[0].Text != "original" {
+		t.Error("invalid attachment list replaced the original")
+	}
+	if teamHistory := call[Entries](t, a.c, "history", HistoryReq{Room: "team"}); len(teamHistory.Entries) != 1 || teamHistory.Entries[0].ID != team.ID {
+		t.Error("file reply appeared in team history")
+	}
+	offline := NewClient(filepath.Join(t.TempDir(), "absent"))
+	for _, req := range []SendReq{
+		fileReply, {Files: []string{}}, {Files: []string{" "}}, {To: []string{" "}},
+		{Thread: true}, {ReplyVersion: parent.ID}, {ReplyTo: " ", Thread: true},
+		{Replaces: " "}, {Room: " "}, {ReplyTo: parent.ID, ReplyVersion: " "},
+	} {
+		for _, arg := range []any{req, &req} {
+			if err := offline.Call(t.Context(), "send", arg, nil); err == nil || RefusalOf(err).Code != node.ErrorInvalid {
+				t.Errorf("expected offline refusal for %+v: %v", arg, err)
+			}
+		}
+	}
+	// A space is a valid printable ASCII retry key. Omission remains distinct.
+	retry := SendReq{Agent: a.bob, Text: "valid", ClientRef: " "}
+	first := call[SendResp](t, a.c, "send", retry)
+	if second := call[SendResp](t, a.c, "send", retry); !second.Already || first.ID != second.ID {
+		t.Fatalf("retry changed: %+v", second)
+	}
+}

@@ -150,11 +150,28 @@ func (s *Surface) sendRoom(ctx context.Context, room, replaces, replyTo string) 
 	return out, err
 }
 
+// CheckReplyOptions keeps incomplete replies from becoming new posts.
+// A staged file request cannot preserve the version of the parent shown.
+func CheckReplyOptions(parent, version string, thread, withFiles bool) error {
+	switch {
+	case thread && parent == "":
+		return userErr("thread requires reply_to")
+	case version != "" && parent == "":
+		return userErr("reply_version requires reply_to")
+	case version != "" && withFiles:
+		return userErr("a send with files cannot check reply_version")
+	}
+	return nil
+}
+
 // Send posts, replies, replaces or withdraws. With reply_to or replaces and
 // no room, the room is the one holding that message.
 func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 	label, err := s.label(in.Agent)
 	if err != nil {
+		return Sent{}, err
+	}
+	if err := CheckReplyOptions(in.ReplyTo, in.ReplyVersion, in.Thread, false); err != nil {
 		return Sent{}, err
 	}
 	if err := checkClientRef(in.ClientRef); err != nil {
