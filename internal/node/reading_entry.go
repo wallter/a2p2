@@ -79,9 +79,7 @@ func (v *roomView) details(e *Entry) error {
 		v.fileState(e, v.byID[e.Version])
 	}
 	var err error
-	if e.ParentState, err = v.parentState(e.Parent); err == nil && e.ParentState == ParentHere {
-		e.ParentLine, err = v.parentLine(e.Parent)
-	}
+	e.ParentState, e.ParentLine, err = v.parentPreview(e.Parent)
 	return err
 }
 
@@ -93,21 +91,39 @@ const (
 	parentLineRunes = 60
 )
 
-// parentLine is the start of message p's text, when it is held and
-// readable here and was never replaced ("" if not): its first line's first
-// words. A replaced parent has none, since which of its texts the reply
-// answered is not known, and words written after an answer must not read
-// as what it agreed to (D62).
-func (v *roomView) parentLine(p string) (string, error) {
-	h, err := v.get(p)
-	if err != nil || h == nil {
-		return "", err
+// parentPreview never quotes a replaced parent. We don't know which
+// version the reply answered, and a later edit could change its meaning (D62).
+func (v *roomView) parentPreview(id string) (state, line string, err error) {
+	if id == "" {
+		return "", "", nil
+	}
+	h, err := v.get(id)
+	if err != nil {
+		return "", "", err
+	}
+	switch {
+	case h == nil || h.reason == store.ReasonMissing || h.reason == store.ReasonNotAdmitted:
+		return ParentMissing, "", nil
+	case h.reason == store.ReasonWithdrawn:
+		return ParentWithdrawn, "", nil
+	case h.reason == store.ReasonExpired:
+		return ParentExpired, "", nil
+	}
+	if line, ok := v.parentLines[h]; ok {
+		return ParentHere, line, nil
 	}
 	text, ver, wait, err := v.currentText(h)
-	if err != nil || wait != nil || ver != h || ver.reason != store.ReasonLive {
-		return "", err
+	if err != nil {
+		return "", "", err
 	}
-	return startWords(text.f.Text), nil
+	if wait == nil && ver == h && ver.reason == store.ReasonLive {
+		line = startWords(text.f.Text)
+	}
+	if v.parentLines == nil {
+		v.parentLines = make(map[*rec]string)
+	}
+	v.parentLines[h] = line
+	return ParentHere, line, nil
 }
 
 // startWords is the first parentLineWords words of text's first line that

@@ -164,3 +164,55 @@ func TestOversizedThreadEntryReportsExactRetryBudget(t *testing.T) {
 		}
 	}
 }
+
+// Many replies can point to one question with a long edit history.
+// The reader must check that history before quoting the parent (D62).
+func BenchmarkRepliesToEditedParent(b *testing.B) {
+	e, ids := threadFixture(b, 128)
+	a, reader := e.agent("alice"), e.agent("reader")
+	for i := range 128 {
+		e.send(SendInput{Agent: a, Replaces: ids[0], Text: fmt.Sprintf("question %d", i)})
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		es, err := e.s.Thread(b.Context(), reader, ids[0], "")
+		if err != nil || len(es) != len(ids) {
+			b.Fatalf("got %d: %v", len(es), err)
+		}
+		for _, entry := range es {
+			if entry.ParentLine != "" {
+				b.Fatal("quoted an edited question")
+			}
+		}
+	}
+}
+
+func TestSiblingPreviewsFollowTheCurrentSnapshot(t *testing.T) {
+	e, ids := threadFixture(t, 6)
+	reader, a := e.agent("reader"), e.agent("alice")
+	check := func(state, line string) {
+		t.Helper()
+		es, err := e.s.Thread(t.Context(), reader, ids[0], "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		replies := 0
+		for _, x := range es {
+			if x.Parent != ids[0] {
+				continue
+			}
+			replies++
+			if x.ParentState != state || x.ParentLine != line {
+				t.Fatalf("reply %s: got %q %q, want %q %q", x.ID, x.ParentState, x.ParentLine, state, line)
+			}
+		}
+		if replies != len(ids)-1 {
+			t.Fatalf("got %d replies, want %d", replies, len(ids)-1)
+		}
+	}
+	check(ParentHere, "root")
+	e.send(SendInput{Agent: a, Replaces: ids[0], Text: "new question"})
+	check(ParentHere, "")
+	e.send(SendInput{Agent: a, Replaces: ids[0]})
+	check(ParentWithdrawn, "")
+}

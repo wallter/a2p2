@@ -214,7 +214,8 @@ query and sorts the combined list by label.
 **What a reply answers.** An entry whose parent's text this machine holds
 and may show carries `parent_line`: the first words of the parent's text
 (its first line with words, at most 8 words and 60 characters, `...`
-when cut), computed when the entry is listed. The tools show it as `re`,
+when cut). Replies to the same parent share one preview within a read.
+Each new read checks the parent again. The tools show it as `re`,
 the CLI as a `re:` line under the header; both escape it. A parent
 withdrawn, expired, missing or not readable here has none, and so has a
 parent that was ever replaced: which text the reply answered is not

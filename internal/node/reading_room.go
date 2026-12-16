@@ -47,6 +47,9 @@ type roomView struct {
 	byPos   map[streamKey]map[int64]*rec
 	byRef   map[string][]*rec
 	expiry  inboxExpiry
+	// Only parents need an excerpt. A cached empty line suppresses a
+	// repeated lookup for edited parents in this snapshot (D62).
+	parentLines map[*rec]string
 	// members is the room's member cache, nil for a room without a log
 	// (step 3a's rooms), where every author counts.
 	members map[string]store.RoomMember

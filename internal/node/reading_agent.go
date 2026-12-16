@@ -1,7 +1,7 @@
 package node
 
 // One agent's reading state: its cursors and heads, its confirmations,
-// and the texts and parents a view renders.
+// and the text versions a view renders.
 
 import (
 	"slices"
@@ -210,23 +210,4 @@ func (v *roomView) currentText(h *rec) (text *rec, ver *rec, wait *rec, err erro
 		text, ver = best, best
 	}
 	return text, ver, wait, nil
-}
-
-func (v *roomView) parentState(p string) (string, error) {
-	if p == "" {
-		return "", nil
-	}
-	h, err := v.get(p)
-	if err != nil {
-		return "", err
-	}
-	switch {
-	case h == nil || h.reason == store.ReasonMissing || h.reason == store.ReasonNotAdmitted:
-		return ParentMissing, nil
-	case h.reason == store.ReasonWithdrawn:
-		return ParentWithdrawn, nil
-	case h.reason == store.ReasonExpired:
-		return ParentExpired, nil
-	}
-	return ParentHere, nil
 }
