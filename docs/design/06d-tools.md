@@ -167,7 +167,9 @@ with an exact local label. Both mailbox checks connect directly to the
 existing socket. Starting a daemon here would hide a stopped service
 and could create a new home on the wrong machine. Full counts can take
 longer than a lightweight probe, so they keep the caller’s deadline.
-The activity tracker sees no acting agent.
+The activity tracker sees no acting agent. Only lookup errors can
+indicate an absent daemon. A failed write of the resulting JSON or text
+reports the output error directly.
 The daemon looks up the registered mailbox and returns the same view
 as for the agent itself, including its resolved ID. An older daemon
 may reject the call. The CLI never falls back to registering the label.

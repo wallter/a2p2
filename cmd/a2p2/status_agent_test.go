@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -204,5 +205,25 @@ func TestAgentStatusNeverStartsADaemon(t *testing.T) {
 	check()
 	if files, err := os.ReadDir(home); err != nil || len(files) != 0 {
 		t.Fatalf("home changed: %v %v", files, err)
+	}
+}
+
+// A refused output stream can return the same errno as a stopped daemon.
+type refusedStatusOutput struct{}
+
+func (refusedStatusOutput) Write([]byte) (int, error) { return 0, syscall.ECONNREFUSED }
+
+func TestAgentStatusPreservesOutputErrors(t *testing.T) {
+	d := newDaemonForCLI(t)
+	if _, err := d.s.Register(t.Context(), "test", "bob", "/w/bob"); err != nil {
+		t.Fatal(err)
+	}
+	for _, asJSON := range []bool{false, true} {
+		c := newCmd(t.Context(), "status")
+		c.cl = d.cl
+		*c.json = asJSON
+		if err := agentStatus(c, "bob", refusedStatusOutput{}); !errors.Is(err, syscall.ECONNREFUSED) {
+			t.Errorf("json=%t: wanted output error, got %v", asJSON, err)
+		}
 	}
 }

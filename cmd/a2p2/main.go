@@ -235,10 +235,6 @@ func (c *cmd) call(name string, req, resp any, human func()) error {
 	if err != nil {
 		return err
 	}
-	return c.callWith(cl, name, req, resp, human)
-}
-
-func (c *cmd) callWith(cl *localapi.Client, name string, req, resp any, human func()) error {
 	raw, err := cl.CallRaw(c.ctx, name, req, resp)
 	if err != nil {
 		return err

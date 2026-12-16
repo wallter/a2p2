@@ -126,6 +126,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- `status --agent` now reports output failures in both text and JSON.
+  A refused write after a successful lookup could previously report
+  that the daemon was offline.
 - **Breaking change for local API callers.** On `send`, omit `to` to use
   the default audience. An explicit `null`, empty list or blank recipient
   now fails before the daemon writes a message or requests file approval.

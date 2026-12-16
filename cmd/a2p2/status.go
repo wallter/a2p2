@@ -3,9 +3,11 @@ package main
 // a2p2 status: this machine's rooms, agents, peers and network; --fingerprint prints its full node id alone.
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"slices"
 	"time"
@@ -40,7 +42,7 @@ func statusCmd(c *cmd, args []string) error {
 		if *listening {
 			return agentListening(c, label)
 		}
-		return agentStatus(c, label)
+		return agentStatus(c, label, os.Stdout)
 	}
 	if *listening {
 		return flagError("--listening requires --agent LABEL")
@@ -125,31 +127,40 @@ func missingMailbox(label string) error {
 }
 
 // agentStatus observes the mailbox without registering as the agent.
-func agentStatus(c *cmd, label string) error {
+func agentStatus(c *cmd, label string, out io.Writer) error {
 	cl, err := c.runningClient()
 	if err != nil {
 		return err
 	}
 	var view node.AgentIdentity
-	err = c.callWith(cl, "identity", localapi.IdentityReq{Label: label}, &view, func() {
-		fmt.Printf("agent    %s\n", node.EscapeDisplay(view.Agent))
-		for _, r := range view.Rooms {
-			wait := "no open a2p2 wait"
-			if r.Wait != "" {
-				wait = "a2p2 wait " + r.Wait
-			}
-			if r.UnreadWithFilteredWait() {
-				wait += " (check --from and --first)"
-			}
-			fmt.Printf("  %-20s level %-9s %d unread  %s\n", node.EscapeDisplay(r.Label), r.Level, r.Unread, wait)
-		}
-		if view.Listening {
-			fmt.Println("An inbox wait is open. It may belong to another session.")
-		}
-	})
-	if err == nil {
-		return nil
+	raw, err := cl.CallRaw(c.ctx, "identity", localapi.IdentityReq{Label: label}, &view)
+	if err != nil {
+		return agentStatusError(label, err)
 	}
+	if *c.json {
+		_, err := out.Write(raw)
+		return err
+	}
+	w := bufio.NewWriter(out)
+	fmt.Fprintf(w, "agent    %s\n", node.EscapeDisplay(view.Agent))
+	for _, r := range view.Rooms {
+		wait := "no open a2p2 wait"
+		if r.Wait != "" {
+			wait = "a2p2 wait " + r.Wait
+		}
+		if r.UnreadWithFilteredWait() {
+			wait += " (check --from and --first)"
+		}
+		fmt.Fprintf(w, "  %-20s level %-9s %d unread  %s\n", node.EscapeDisplay(r.Label), r.Level, r.Unread, wait)
+	}
+	if view.Listening {
+		fmt.Fprintln(w, "An inbox wait is open. It may belong to another session.")
+	}
+	return w.Flush()
+}
+
+// Only errors from the identity call describe the state of the daemon.
+func agentStatusError(label string, err error) error {
 	var e *localapi.Error
 	if !errors.As(err, &e) {
 		return probeError(err)

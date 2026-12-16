@@ -340,7 +340,8 @@ default.
   both schema modes is a usage error (exit 2).
 - `status --agent LABEL [--json]` makes one `identity` call by label
   to the running daemon. It never creates a home or starts a daemon.
-  A missing daemon exits 1 with no stdout.
+  A missing daemon exits 1 with no stdout. If writing the result fails,
+  the command reports the output error and exits 1.
   It reports the resolved agent ID, room levels, unread counts and open
   waits. JSON returns the identity response. An unknown label returns
   `not_registered`. A daemon without label lookup returns a version

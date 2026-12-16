@@ -8,6 +8,7 @@ github.com/wallter/a2p2/cmd/a2p2	TestAckWithANoteSaysAckTakesNoneAndPointsToSend
 github.com/wallter/a2p2/cmd/a2p2	TestAgentShellGetsTheAgentsIdentityNotThePersons	0.58
 github.com/wallter/a2p2/cmd/a2p2	TestAgentShellNoticeNamesTheLabelActuallyUsedAndOnlyWithoutAs	0.15
 github.com/wallter/a2p2/cmd/a2p2	TestAgentShellUsesItsA2P2NameAndSaysWhichIdentity	0.13
+github.com/wallter/a2p2/cmd/a2p2	TestAgentStatusPreservesOutputErrors	0.08
 github.com/wallter/a2p2/cmd/a2p2	TestAlertsPointAtTheCommandForRequestsAndQuestions	0.00
 github.com/wallter/a2p2/cmd/a2p2	TestAnOutboundOnlyMachineCannotInviteAndIsToldToUseTheHubThroughTheCLI	0.08
 github.com/wallter/a2p2/cmd/a2p2	TestAnUnknownFlagIsAnsweredInOneLineNamingIt	0.00
