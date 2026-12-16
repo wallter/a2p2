@@ -503,7 +503,19 @@ func TestHookOutputs(t *testing.T) {
 	if got := run("claude", "UserPromptSubmit", `{"cwd":"/work/proj","stop_hook_active":true}`); got == "" {
 		t.Errorf("guard must only apply to Stop")
 	}
-	for _, bad := range []string{"", "{{{", "[]", "null", `{"cwd":"/unknown"}`} {
+	// Unknown metadata and unrelated field types must not redirect or
+	// suppress a reminder. Only the first agy workspace overrides cwd.
+	for _, tc := range []struct{ name, event, input string }{
+		{"codex", "UserPromptSubmit", `{"metadata":{"cwd":"/nope"},"cwd":"/work/proj","CWD":"/nope","prompt":42}`},
+		{"codex", "Stop", `{"cwd":"/work/proj","STOP_HOOK_ACTIVE":true,"continuationActive":true}`},
+		{"agy", "Stop", `{"cwd":"/work/proj","workspacePaths":[null,"/nope"],"stop_hook_active":true}`},
+		{"agy", "PreInvocation", `{"workspacePaths":["/work/proj","/nope"],"cwd":false}`},
+	} {
+		if got := run(tc.name, tc.event, tc.input); !strings.Contains(got, "2 unread messages") {
+			t.Errorf("%s %s: %q", tc.name, tc.input, got)
+		}
+	}
+	for _, bad := range []string{"", "{{{", "[]", "null", `{"CWD":"/work/proj"}`, `{"cwd":"/unknown"}`} {
 		if got := run("codex", "UserPromptSubmit", bad); got != "" {
 			t.Errorf("stdin %q printed %q", bad, got)
 		}
@@ -511,6 +523,9 @@ func TestHookOutputs(t *testing.T) {
 	t.Setenv("CLAUDE_PROJECT_DIR", "/work/proj")
 	if got := run("claude", "UserPromptSubmit", `{"cwd":"/unknown"}`); got == "" {
 		t.Errorf("CLAUDE_PROJECT_DIR should win over stdin cwd")
+	}
+	if run("claude", "UserPromptSubmit", "null") != "" || run("claude", "UserPromptSubmit", "{}") == "" {
+		t.Error("Claude project directory fallback requires an input object")
 	}
 	// Daemon down: silent.
 	dead := localapi.NewClient("/tmp/a2p2-does-not-exist.sock")

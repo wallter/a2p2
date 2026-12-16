@@ -17,6 +17,16 @@ import (
 // Filters decide when to wake, never which rooms an agent may read.
 const WakePrompt = "[a2p2] Check inbox. Confirm reviewed pages. Resume quietly."
 
+// Skip unrelated harness metadata. Match keys exactly as the original
+// map lookup did. A wrong type in one field leaves the others usable.
+type hookInput struct {
+	Cwd        any `json:"cwd,case:strict"`
+	Prompt     any `json:"prompt,case:strict"`
+	Workspaces any `json:"workspacePaths,case:strict"`
+	StopActive any `json:"stop_hook_active,case:strict"`
+	Continuing any `json:"continuationActive,case:strict"`
+}
+
 // Hook implements `a2p2 hook`: read the harness's hook JSON from stdin, ask
 // the daemon for the unread summary, and print what that harness expects.
 // It must never fail a turn: on any error it prints nothing and returns nil.
@@ -27,56 +37,41 @@ func Hook(ctx context.Context, c *localapi.Client, name, event string, stdin io.
 	}
 	// Decode one JSON value and stop: the harness may keep the pipe open.
 	// Abandon the read if ctx ends first.
-	type result struct {
-		in  map[string]any
-		err error
-	}
-	ch := make(chan result, 1)
+	var in *hookInput
+	done := make(chan error, 1)
 	go func() {
-		var r result
-		r.err = json.NewDecoder(io.LimitReader(stdin, 1<<20)).Decode(&r.in)
-		ch <- r
+		done <- json.NewDecoder(io.LimitReader(stdin, 1<<20)).Decode(&in)
 	}()
-	var in map[string]any
 	select {
-	case r := <-ch:
-		if r.err != nil || r.in == nil {
+	case err := <-done:
+		if err != nil || in == nil {
 			return nil
 		}
-		in = r.in
 	case <-ctx.Done():
 		return nil
 	}
-	str := func(k string) string { s, _ := in[k].(string); return s }
-	var cwd string
+
+	cwd, _ := in.Cwd.(string)
+	active, _ := in.StopActive.(bool)
 	switch name {
 	case "claude":
-		if cwd = os.Getenv("CLAUDE_PROJECT_DIR"); cwd == "" {
-			cwd = str("cwd")
+		if dir := os.Getenv("CLAUDE_PROJECT_DIR"); dir != "" {
+			cwd = dir
 		}
 	case "agy":
-		if ws, _ := in["workspacePaths"].([]any); len(ws) > 0 {
-			cwd, _ = ws[0].(string)
+		active, _ = in.Continuing.(bool)
+		if ws, _ := in.Workspaces.([]any); len(ws) > 0 {
+			if dir, _ := ws[0].(string); dir != "" {
+				cwd = dir
+			}
 		}
-		if cwd == "" {
-			cwd = str("cwd")
-		}
-	default:
-		cwd = str("cwd")
 	}
-	guard := "stop_hook_active"
-	if name == "agy" {
-		guard = "continuationActive"
-	}
-	if active, _ := in[guard].(bool); active && event == "Stop" {
-		return nil
-	}
-	if cwd == "" {
+	if cwd == "" || active && event == "Stop" {
 		return nil
 	}
 	// Only an exact watcher prompt already asks for the inbox. A regular
 	// user prompt or a later Stop can still surface unread mail.
-	if event == "UserPromptSubmit" && strings.TrimSpace(str("prompt")) == WakePrompt {
+	if prompt, _ := in.Prompt.(string); event == "UserPromptSubmit" && strings.TrimSpace(prompt) == WakePrompt {
 		return nil
 	}
 	var u localapi.Unread
