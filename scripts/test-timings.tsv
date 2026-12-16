@@ -387,6 +387,7 @@ github.com/wallter/a2p2/internal/mcpshim	TestTheSendNoteDoesNotSayOtherMachinesF
 github.com/wallter/a2p2/internal/mcpshim	TestThreadReadAfterAMessageReturnsOnlyWhatFollows	0.32
 github.com/wallter/a2p2/internal/mcpshim	TestThreadRoomConflictPreservesPageAndLevel	0.15
 github.com/wallter/a2p2/internal/mcpshim	TestToolAnnotationsSayWhatEachToolChanges	0.10
+github.com/wallter/a2p2/internal/mcpshim	TestToolBlockPreservesProtocolProse	0.00
 github.com/wallter/a2p2/internal/mcpshim	TestToolDefinitionsFitTheTokenBudget	0.00
 github.com/wallter/a2p2/internal/mcpshim	TestToolErrors	0.12
 github.com/wallter/a2p2/internal/mcpshim	TestToolErrorsAreOneObjectWithACodeAndRetryable	0.20

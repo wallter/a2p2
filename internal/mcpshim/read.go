@@ -27,16 +27,16 @@ type inboxIn struct {
 	From        []string `json:"from,omitempty" jsonschema:"unread: labels or label@machine"`
 	First       []string `json:"first,omitempty" jsonschema:"unread: first words (case-sensitive)"`
 	Room        string   `json:"room,omitempty"`
-	WaitSeconds int      `json:"wait_seconds,omitempty" jsonschema:"wait if empty/fetching"`
+	WaitSeconds int      `json:"wait_seconds,omitempty"`
 	Limit       int      `json:"limit,omitempty"`
-	Thread      string   `json:"thread,omitempty" jsonschema:"message id (omit room)"`
-	After       string   `json:"after,omitempty" jsonschema:"last id on thread page"`
-	Before      string   `json:"before,omitempty" jsonschema:"first id from recent/skipped"`
-	Recent      int      `json:"recent,omitempty" jsonschema:"1-50 history messages"`
+	Thread      string   `json:"thread,omitempty" jsonschema:"message ID, omit room. Page with after=last ID"`
+	After       string   `json:"after,omitempty"`
+	Before      string   `json:"before,omitempty" jsonschema:"oldest ID from recent/skipped"`
+	Recent      int      `json:"recent,omitempty" jsonschema:"1-50 messages"`
 	Level       string   `json:"level,omitempty" jsonschema:"all|addressed|none (all rooms unless room set)"`
 	Peek        bool     `json:"peek,omitempty" jsonschema:"counts + first lines"`
 	Skipped     bool     `json:"skipped,omitempty" jsonschema:"filtered by level"`
-	Fetch       string   `json:"fetch,omitempty" jsonschema:"file sha384 to fetch"`
+	Fetch       string   `json:"fetch,omitempty" jsonschema:"file SHA384"`
 	MaxBytes    int      `json:"max_bytes,omitempty" jsonschema:"512-32000, unread default 18000. Omit with fetch or view + seen/level"`
 	Seen        string   `json:"seen,omitempty"`
 }

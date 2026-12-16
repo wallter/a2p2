@@ -24,7 +24,7 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-var update = flag.Bool("update", false, "rewrite testdata/tools.json")
+var update = flag.Bool("update", false, "refresh testdata/tools.json and the protocol JSON block")
 
 // startDaemon runs a real daemon in a temporary home (networking off) and
 // returns a client for its socket. The socket path stays short.
@@ -201,19 +201,39 @@ func agentID(t *testing.T, cs *mcp.ClientSession) string {
 	return w["agent"].(string)
 }
 
-// protocolTools is the JSON block of docs/PROTOCOL.md section 6, which
-// lives on its page docs/protocol/06a-golden-file.md.
-func protocolTools(t *testing.T) []byte {
-	t.Helper()
-	doc, err := os.ReadFile(filepath.Join("..", "..", "docs", "protocol", "06a-golden-file.md"))
-	if err != nil {
-		t.Fatal(err)
+const toolProtocol = "../../docs/protocol/06a-golden-file.md"
+
+// Only replace a single fenced JSON array. Refuse to overwrite prose if
+// someone moves a fence or adds a second example.
+func withToolBlock(doc, tools []byte) ([]byte, error) {
+	fence := []byte("\n```json\n")
+	prefix, rest, ok := bytes.Cut(doc, fence)
+	end := []byte("\n```")
+	body, suffix, closed := bytes.Cut(rest, end)
+	if !ok || !closed || bytes.Count(doc, fence) != 1 ||
+		len(suffix) > 0 && suffix[0] != '\n' || !bytes.HasPrefix(body, []byte("[")) || !json.Valid(body) {
+		return nil, fmt.Errorf("expected one fenced JSON array in %s", toolProtocol)
 	}
-	s := string(doc)
-	i := strings.Index(s, "## 6. MCP tools")
-	j := strings.Index(s[i:], "```json\n") + i + len("```json\n")
-	k := strings.Index(s[j:], "```") + j
-	return []byte(s[j:k])
+	return slices.Concat(prefix, fence, tools, end, suffix), nil
+}
+
+func TestToolBlockPreservesProtocolProse(t *testing.T) {
+	const before = "Example []\n```json\n"
+	const after = "\n```\nEnd.\n"
+	for _, tail := range []string{after, "\n```\n", "\n```"} {
+		got, err := withToolBlock([]byte(before+"[]"+tail), []byte("[1]"))
+		if err != nil || string(got) != before+"[1]"+tail {
+			t.Fatalf("updated page = %q, err = %v", got, err)
+		}
+	}
+	for _, doc := range []string{
+		"no tools", before + "[]", before + "{}" + after, before + "[]\nprose" + after,
+		before + "[]\n```text", strings.Repeat(before+"[]"+after, 2),
+	} {
+		if _, err := withToolBlock([]byte(doc), []byte("[1]")); err == nil {
+			t.Errorf("accepted %q", doc)
+		}
+	}
 }
 
 // rawTransport records the results a client reads, as the server wrote
@@ -283,20 +303,39 @@ func TestToolsGolden(t *testing.T) {
 	if strings.Join(names, " ") != "ack ask_human inbox peers reply send whoami" {
 		t.Fatalf("tools = %v", names)
 	}
-	got, _ := json.MarshalIndent(tools, "", "  ")
-	got = append(got, '\n')
+	got, err := json.MarshalIndent(tools, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := os.ReadFile(toolProtocol)
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated, err := withToolBlock(doc, got)
+	if err != nil {
+		t.Fatal(err)
+	}
 	path := filepath.Join("testdata", "tools.json")
 	if *update {
-		if err := os.WriteFile(path, got, 0o644); err != nil {
+		if !bytes.Equal(doc, updated) {
+			if err := os.WriteFile(toolProtocol, updated, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(path, append(got, '\n'), 0o644); err != nil {
 			t.Fatal(err)
 		}
+		return
 	}
 	golden, err := os.ReadFile(path)
-	if err != nil || !bytes.Equal(golden, got) {
-		t.Fatalf("tool list differs from %s (run with -update)", path)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !bytes.Equal(golden, protocolTools(t)) {
-		t.Fatal("testdata/tools.json differs from the definitions in docs/protocol/06a-golden-file.md")
+	if !bytes.Equal(golden, append(got, '\n')) {
+		t.Errorf("live tool list differs from %s (run TestToolsGolden with -update)", path)
+	}
+	if !bytes.Equal(doc, updated) {
+		t.Errorf("live tool list differs from %s (run TestToolsGolden with -update)", toolProtocol)
 	}
 }
 
@@ -334,7 +373,7 @@ func TestServerInstructions(t *testing.T) {
 			t.Errorf("instructions lack %q: %q", want, got)
 		}
 	}
-	doc, err := os.ReadFile(filepath.Join("..", "..", "docs", "protocol", "06a-golden-file.md"))
+	doc, err := os.ReadFile(toolProtocol)
 	if err != nil {
 		t.Fatal(err)
 	}
