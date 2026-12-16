@@ -1326,10 +1326,12 @@ containers through kills, pauses and network splits (see
   fuzzes the record parser. Use `FuzzParseEntry` for log entries and
   `FuzzDecodeToken` for invite tokens.
 - `make e2e HARNESS=claude` uses a logged-in Claude Code CLI and spends model
-  tokens. The end-to-end runner also accepts `codex`, `agy` or `all`. Its
-  last recorded results predate the delivery rewrite; the
-  [harness notes](HARNESSES.md) record a single-run check of the tools on
-  the current code with each harness.
+  tokens. The end-to-end runner also accepts `codex`, `agy` or `all`. The
+  [harness notes](HARNESSES.md) list the versions and runs.
+- After `make build`, run `scripts/e2e/local-test.sh` without a model.
+  A stand-in for Pi reads and replies through the real CLI. The runner
+  must fail only the handling check until the stand-in also calls `ack`.
+  Run `make e2e-local` with local models for real harness results.
 
 ## Test gaps
 

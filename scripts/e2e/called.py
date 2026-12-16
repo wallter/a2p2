@@ -2,7 +2,7 @@
 
 MCP harnesses: DIR/mcp.log holds the JSON-RPC frames the harness sent to
 a2p2 mcp (see logged in local.sh). Pi: DIR/pi.jsonl is pi --mode json
-output, and TOOL "status" means a bash call that ran a2p2 status.
+output. Look for the requested CLI command in the bash tool calls.
 """
 import json
 import os

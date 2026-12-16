@@ -17,6 +17,9 @@ The latest run of each harness. "e2e" is `scripts/e2e/run.sh` (or
 | Claude Code | 2.1.337 | 2026-12-07 | haiku | seen token and continued session pass in 2 of 2 runs; the outbound check failed in both because the model took the nonce for a room name (a prompt flaw) |
 | Codex CLI | 0.171.0 | 2026-12-08 | gpt-6.2-sol | e2e 6 of 6 on the 0.7.0 release candidate, run twice. The model passes `max_bytes` on every inbox call, so one `recent` read per run is refused and retried. The first run showed the new-label hint misleading it after it had confirmed its mail; fixed before the release (a label that has confirmed a message gets no hint) |
 | Antigravity CLI | 1.5.18 | 2026-11-27 | `gemini-4-neon-medium` | e2e 4 of 4 (macOS). Not run since |
+| OpenCode | 2.5.1 | 2026-12-15 | `qwen4:35b-a3b` | Linux, cf992ff, 7 of 7 checks in 7 s |
+| Hermes Agent | 0.19.0 | 2026-12-15 | `qwen4:35b-a3b` | Linux, cf992ff, 7 of 7 checks in 5 s with toolset `a2p2` |
+| Pi | 1.7.0 | 2026-12-15 | `qwen4:35b-a3b` | Linux, cf992ff, 6 of 6 checks in 2 s with the generated CLI skill |
 | OpenCode | 2.5.1 | 2026-12-12 | `qwen3.6:35b-a3b`, `qwen4:35b-a3b` (Ollama) | `local.sh` 6 of 6 on Linux (0.7.0) with qwen3.6 (1 run) and 12 of 12 with qwen4 (2 runs), with the 1.x config `local.sh` writes, unchanged; see [OpenCode 2.5.1](#opencode-251-github-release-linux-x64) |
 | OpenCode | 1.19.6 | 2026-11-27 | `qwen3.6:35b-a3b` (Ollama) | `local.sh` 6 of 6 on Linux (0.4.0) |
 | OpenCode | 1.18.30 | 2026-11-27 | `qwen3.6:32k` (Ollama) | `local.sh` 6 of 6 on macOS (build v0.3.0-14, before 0.4.0) |
@@ -30,7 +33,15 @@ The e2e checks are: the model sends and the message is stored; the agent
 registers as `<harness>-<directory>`; the model reads the checker's code
 word with `inbox`; the hook, run by hand, prints an unread notice for the
 mailbox. The local-model script also checks that the harness exits 0, lists
-its peers, replies, reports the message handled and sends a new one.
+its peers, calls `inbox`, replies, reports the message handled and sends a
+new message to the second agent.
+
+**Reading older results.** Before December 15, the local runner searched
+the whole trace for the recipient's name. Simply addressing the message
+could pass the handling check. Treat earlier local totals as inconclusive
+for that step. The December 15 runs used the revised runner with one case
+per harness. It checks the agent ID in `trace --json` under `handled`
+and checks for an inbox call separately.
 
 ## Findings
 
@@ -649,12 +660,16 @@ Since 2026-11-25 Pi's skill writes the label out in every command (`--as
 "pi-$(basename "$PWD")"`) instead of a `ME` variable, and sends text only
 on standard input through a heredoc with a quoted end word (`send ...
 --reply-to ID - <<'A2P2_TEXT_END_1a2b3c4d'`, with eight random hex digits
-chosen at install and kept on a reinstall). The runs above used the older
+chosen at install and kept on a reinstall). The November 24 and 25 runs used the older
 form, which put the text in double quotes, where bash runs `$(...)` and
 backticks. A test runs the new commands in bash with hostile text, the
 end word without its digits among it, and a fake binary that records its
-arguments and standard input; no model has run the new skill yet. `a2p2
-send` drops newlines at the end of text it reads on standard input.
+arguments and standard input. The December 15 Pi run used the generated
+skill. In separate temporary homes, a fresh install and a refresh of the
+v0.7.0 skill both passed. `doctor` flagged the older text, accepted the
+refresh, and a second install left the file unchanged. The refresh used a
+new a2p2 home for the new build and kept the Pi skill path unchanged.
+`a2p2 send` drops newlines at the end of text it reads on standard input.
 `a2p2 doctor` checks the installed skill against the current template.
 Even a wording change can fail this check. Review local edits before
 running `a2p2 install pi` to refresh the file. For all five MCP integrations,
