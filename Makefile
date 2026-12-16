@@ -85,6 +85,7 @@ public-check:     ## scan every commit's patch, paths and message in origin/main
 pipeline-test: export MAKE := $(MAKE)
 pipeline-test:    ## gate budgets, chaos verdicts and network benchmark counts without Docker
 	scripts/gate-test.sh
+	scripts/gotest-test.sh
 	python3 scripts/chaos/test_chaos.py
 	python3 scripts/bench-net/test_bench_net.py
 

@@ -57,12 +57,17 @@ TIMEOUT=30m
 race=-race; [ "${RACE:-1}" != 0 ] || race=
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/a2p2test.XXXXXX") || exit 2
-cleanup() { rm -rf "$work"; }
+staged=""
+cleanup() {
+  rm -rf "$work"
+  if [ -n "$staged" ]; then rm -rf -- "$staged"; fi
+}
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
 mod=$($GO list -m)
 all=$($GO list $PKGS) || exit 2
+if [ -z "$all" ]; then echo "gotest: no packages matched $PKGS" >&2; exit 2; fi
 [ -f "$TIMINGS" ] || : > "$work/empty.tsv"
 [ -f "$TIMINGS" ] || TIMINGS=$work/empty.tsv
 
@@ -90,9 +95,10 @@ times() {
     END { if (pkg != "") for (i = 1; i <= n; i++) printf "%s\t%s\t%s\n", pkg, tn[i], td[i] }'
 }
 
-pids=(); names=(); logs=()
-start_job() { # name log command...
-  local name=$1 log=$2; shift 2
+pids=(); names=(); logs=(); manifests=(); packages=()
+start_job() { # name log expected-test-list package command...
+  local name=$1 log=$2
+  manifests+=("$3"); packages+=("$4"); shift 4
   ( "$@" > "$log" 2>&1; rc=$?; date +%s > "$log.end"; exit $rc ) &
   pids+=($!); names+=("$name"); logs+=("$log")
 }
@@ -107,7 +113,7 @@ note() { echo "gotest: $*"; }
 # Every other package in one go test, as before, started first so that it
 # runs while the slow packages compile.
 if [ -n "${rest// /}" ]; then
-  start_job "other packages" "$work/rest.log" $GO test $race -count=1 -timeout "$TIMEOUT" -p 4 -v $rest
+  start_job "other packages" "$work/rest.log" "" "" $GO test $race -count=1 -timeout "$TIMEOUT" -p 4 -v $rest
 fi
 
 # Compile the sharded packages at the same time, then list each one's
@@ -183,18 +189,16 @@ for i in $order; do
     sleep 0.2
   done
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/a2p2s.XXXXXX")
-  start_job "${q_name[$i]}" "${q_log[$i]}" \
+  start_job "${q_name[$i]}" "${q_log[$i]}" "${q_nf[$i]}" "${q_pkg[$i]}" \
     env TMPDIR="$tmp" sh -c 'cd "$1" && "$2" -test.paniconexit0 -test.count=1 -test.timeout="$3" -test.v -test.run "$4"; rc=$?; rm -rf "$5"; exit $rc' \
     sh "${q_rel[$i]}" "${q_bin[$i]}" "$TIMEOUT" "${q_re[$i]}" "$tmp"
   running+=("${pids[$((${#pids[@]} - 1))]}")
-  eval "names_of_$((${#pids[@]} - 1))=\${q_nf[\$i]}"
-  eval "pkg_of_$((${#pids[@]} - 1))=\${q_pkg[\$i]}"
 done
 
 for i in "${!pids[@]}"; do
   if wait "${pids[$i]}"; then rc=0; else rc=$?; fi
   log=${logs[$i]}; name=${names[$i]}
-  eval "nf=\${names_of_$i:-}"; eval "pk=\${pkg_of_$i:-}"
+  nf=${manifests[$i]}; pk=${packages[$i]}
   if [ "$rc" = 0 ] && [ -n "$nf" ]; then
     # A shard that passed reported each of its tests exactly once.
     got=$(times "$pk" < "$log" | cut -f2 | sort)
@@ -210,17 +214,24 @@ for i in "${!pids[@]}"; do
   fi
 done
 
-if [ -n "${TIMINGS_OUT:-}" ]; then
-  {
-    echo "# package<TAB>test<TAB>seconds under -race, written by make test-timings; scripts/gotest.sh shards by it"
-    for i in "${!pids[@]}"; do
-      eval "pk=\${pkg_of_$i:-}"
-      times "$pk" < "${logs[$i]}"
-    done | sort -t"$(printf '\t')" -k1,1 -k2,2
-  } > "$TIMINGS_OUT"
-  note "times written to $TIMINGS_OUT"
-fi
 if [ "$fail" != 0 ]; then
   echo "gotest: FAIL"; exit 1
+fi
+
+# Keep the last good schedule until all jobs and the complete export pass.
+# Stage beside the destination so the rename stays on one filesystem.
+write_timings() {
+  echo "# package<TAB>test<TAB>seconds under -race, written by make test-timings; scripts/gotest.sh shards by it" || return 1
+  for i in "${!pids[@]}"; do
+    times "${packages[$i]}" < "${logs[$i]}" || return 1
+  done | sort -t"$(printf '\t')" -k1,1 -k2,2
+}
+
+if [ -n "${TIMINGS_OUT:-}" ]; then
+  if [ -d "$TIMINGS_OUT" ] || ! staged=$(mktemp -d "$TIMINGS_OUT.XXXXXX") ||
+     ! write_timings > "$staged/times" || ! mv -f -- "$staged/times" "$TIMINGS_OUT"; then
+    note "FAIL writing timings to $TIMINGS_OUT"; exit 1
+  fi
+  note "times written to $TIMINGS_OUT"
 fi
 echo "gotest: ok"

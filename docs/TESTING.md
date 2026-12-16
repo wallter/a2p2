@@ -48,6 +48,7 @@ formatting, `go vet`, Windows builds and vetting, cryptographic imports,
 dependency licences and the allow-list, the requirement register, recipes,
 docs, the page script, installer, release scripts, demo and race tests.
 The `pipeline-test` step checks [time budgets](../scripts/gate-test.sh),
+[test timing updates](../scripts/gotest-test.sh),
 [chaos hub verdicts](../scripts/chaos/test_chaos.py) and
 [network benchmark counts](../scripts/bench-net/test_bench_net.py)
 with synthetic inputs, without Docker.
@@ -56,6 +57,11 @@ with synthetic inputs, without Docker.
 race detector even when the shell exports `PKGS` or `RACE=0`. Use
 `make test PKGS=./internal/web` for a single package with race detection
 or `make quick` for a run without it.
+
+Run `make test-timings` after adding slow tests to rebalance the shards.
+It replaces `scripts/test-timings.tsv` only after the tests pass and
+the complete timing file is ready. If a test or the export fails, the
+command exits with an error and keeps the previous file.
 
 The runner prints one line per step as it ends,
 with its time, then the full log of every step that failed, and exits
