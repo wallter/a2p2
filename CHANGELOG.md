@@ -126,6 +126,7 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- Building from source now requires Go 1.27.5 or later.
 - `status --agent` now reports output failures in both text and JSON.
   A refused write after a successful lookup could previously report
   that the daemon was offline.

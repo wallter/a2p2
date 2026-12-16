@@ -132,7 +132,7 @@ See [what install writes](SECURITY.md#what-a2p2-install-approves-and-writes)
 and the [harness notes](docs/HARNESSES.md).
 
 <details>
-<summary>Build from source with Make and Go 1.27.4 or later</summary>
+<summary>Build from source with Make and Go 1.27.5 or later</summary>
 
 ```sh
 git clone https://github.com/wallter/a2p2 && cd a2p2 && make build
