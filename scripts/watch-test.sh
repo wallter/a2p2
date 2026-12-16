@@ -65,7 +65,9 @@ await_listening() {
 }
 await_listening
 # Check scope once. Subsequent readiness checks need no inbox counts.
-a2p2 status --agent reader > "$scratch/status"
+read -r reader_id _ < "$scratch/status"
+[[ "$reader_id" == reader@* ]]
+a2p2 status --agent "$reader_id" > "$scratch/status"
 grep -q 'a2p2 wait filtered' "$scratch/status"
 stop_watcher() {
   local code=0 expected=${2:-0}

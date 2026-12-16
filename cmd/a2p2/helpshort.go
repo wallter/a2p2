@@ -148,7 +148,7 @@ Requests and decisions
                                   what was allowed and what it was used for; end it; mark it as read
 
 This machine
-  a2p2 status [--agent LABEL [--listening] | --fingerprint]
+  a2p2 status [--agent AGENT [--listening] | --fingerprint]
                                   list rooms, agent IDs and network settings;
                                   --agent shows unread counts, levels and waits without starting a daemon
                                   --listening checks only for an open wait

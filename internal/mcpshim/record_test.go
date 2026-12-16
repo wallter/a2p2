@@ -176,6 +176,61 @@ func TestWhoamiAndInboxSkipMachineStatus(t *testing.T) {
 	}
 }
 
+// Registration IDs stay short even if a later identity lookup needs
+// the whole machine key. The session must follow the current display.
+func TestWhoamiTracksTheDisplayedMailboxID(t *testing.T) {
+	_, home := startDaemonHome(t)
+	var shared, legacy atomic.Bool
+	pc := proxy(t, daemon.SockPath(home), func(_ string, b []byte) []byte { return b },
+		func(path string, status int, b []byte) (int, []byte) {
+			if legacy.Load() {
+				switch path {
+				case "/v2/identity":
+					return 404, []byte(`{"code":"invalid_request","error":"unknown route"}`)
+				case "/v2/status":
+					var st localapi.Status
+					if err := json.Unmarshal(b, &st); err != nil {
+						t.Error(err)
+					}
+					st.IDShared = true
+					for i := range st.Agents {
+						st.Agents[i].Listening = true
+					}
+					b, _ = json.Marshal(st)
+				}
+			}
+			if path == "/v2/identity" && shared.Load() {
+				var v localapi.IdentityResp
+				if err := json.Unmarshal(b, &v); err != nil {
+					t.Error(err)
+				}
+				v.IDShared = true
+				v.Agent = "reader@" + v.Node
+				b, _ = json.Marshal(v)
+			}
+			return status, b
+		})
+	reader := connectAs(t, pc, "codex", "reader")
+	shortID := agentID(t, reader)
+	shared.Store(true)
+	var v struct{ Agent, Machine, Wake string }
+	raw := ok(t, reader, "whoami", nil)
+	if err := json.Unmarshal([]byte(raw), &v); err != nil || !core.ValidNode(v.Machine) ||
+		v.Agent != "reader@"+v.Machine || !strings.HasPrefix(v.Agent, shortID) || strings.Contains(v.Wake, "--as reader@") {
+		t.Fatalf("shared prefix: %s", raw)
+	}
+	legacy.Store(true)
+	raw = ok(t, reader, "whoami", nil)
+	if !strings.Contains(raw, `"agent":"`+v.Agent+`"`) || !strings.Contains(raw, `"listening":true`) {
+		t.Fatalf("older daemon: %s", raw)
+	}
+	legacy.Store(false)
+	shared.Store(false)
+	if got := agentID(t, reader); got != shortID {
+		t.Fatalf("after collision cleared: got %q, want %q", got, shortID)
+	}
+}
+
 func TestWhoamiFallsBackOnlyForAnUnknownIdentityRoute(t *testing.T) {
 	c, home := startDaemonHome(t)
 	for range 2 {

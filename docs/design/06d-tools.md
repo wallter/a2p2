@@ -215,8 +215,11 @@ the same request with the same client reference to recover its ID.
 The CLI writes the UI address before opening the browser. A failed
 write stops before the browser launch.
 
-**Mailbox inspection (D125).** `status --agent LABEL` calls `identity`
-with an exact local label. Both mailbox checks connect directly to the
+**Mailbox inspection (D125).** `status --agent AGENT` calls `identity`
+with an exact local label. When given an ID, both checks look up the
+label and compare the entire returned ID before writing any output.
+MCP `whoami` uses the current display ID from `identity`. A shared
+machine prefix can require a full key after registration. Both mailbox checks connect directly to the
 existing socket. Starting a daemon here would hide a stopped service
 and could create a new home on the wrong machine. Full counts can take
 longer than a lightweight probe, so they keep the caller’s deadline.

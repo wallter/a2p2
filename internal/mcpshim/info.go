@@ -132,6 +132,11 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// A shared machine prefix can change the display ID mid-session.
+	// Keep the registration ID for calls into the daemon.
+	if st.Agent != "" {
+		id = st.Agent
+	}
 	sh.selfMu.Lock()
 	sh.local, sh.node = st.Local, st.Node
 	sh.selfMu.Unlock()
@@ -199,7 +204,8 @@ func (sh *shim) identity(ctx context.Context, id string) (localapi.IdentityResp,
 		unread[c.Room] = c.Count
 	}
 	view.Version = st.Version
-	view.AgentIdentity = node.AgentIdentity{Node: st.Node, Name: st.Name, Human: st.Human, Local: st.Local, IDShared: st.IDShared}
+	// Full status lists registrations by their stored short IDs.
+	view.AgentIdentity = node.AgentIdentity{Agent: localID(id, st), Node: st.Node, Name: st.Name, Human: st.Human, Local: st.Local, IDShared: st.IDShared}
 	shown := shownLabels(st)
 	for _, r := range st.Rooms {
 		l := level[r.ID]
@@ -325,7 +331,7 @@ func sharedOf(st localapi.Status) map[string]bool {
 // localID is a local agent's id as entries show it: with this machine's
 // full key when another machine shares its short id.
 func localID(id string, st localapi.Status) string {
-	if l, _, ok := strings.Cut(id, "@"); ok && st.IDShared {
+	if l, _, ok := strings.Cut(id, "@"); ok && st.IDShared && core.ValidNode(st.Node) {
 		return l + "@" + st.Node
 	}
 	return id

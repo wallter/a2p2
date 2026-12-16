@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -18,34 +19,62 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
+// The read-only API takes a label. A pasted ID also constrains the reply
+// to the machine shown by whoami, including the full key on collisions.
+type mailboxTarget struct {
+	label string
+	id    string
+}
+
+func (m *mailboxTarget) set(value string) error {
+	label, machine, qualified := strings.Cut(value, "@")
+	if m.label != "" || !core.ValidLabel(label) {
+		return errors.New("give one local agent label or ID")
+	}
+	if qualified {
+		short := len(machine) == 8 && strings.Trim(machine, "0123456789abcdef") == ""
+		if !short && !core.ValidNode(machine) {
+			return errors.New("copy the exact agent ID from whoami")
+		}
+		m.id = value
+	}
+	m.label = label
+	return nil
+}
+
+func (m mailboxTarget) checkID(id string) error {
+	if id == "" {
+		return errors.New("the daemon reported an agent without an ID")
+	}
+	if m.id != "" && m.id != id {
+		return &localapi.Error{User: true, Code: node.ErrorNotRegistered,
+			Msg: "agent ID does not match the displayed ID on this machine. Check the exact ID with whoami in the receiving session"}
+	}
+	return nil
+}
+
 // statusCmd is a2p2 status; --fingerprint prints this machine's full node
 // id alone, in groups of four as confirm shows a joiner's, so a person can
 // send it to the other admin.
 func statusCmd(c *cmd, args []string) error {
-	var label string
-	c.fs.Func("agent", "show one registered `LABEL`'s unread counts, levels and waits without starting a daemon", func(value string) error {
-		if label != "" || !core.ValidLabel(value) {
-			return errors.New("give one exact local agent label, such as reviewer")
-		}
-		label = value
-		return nil
-	})
+	var target mailboxTarget
+	c.fs.Func("agent", "inspect `AGENT` by local label or exact ID without starting a daemon", target.set)
 	listening := c.fs.Bool("listening", false, "with --agent, check only for an open inbox wait")
 	fp := c.fs.Bool("fingerprint", false, "print only this machine's full fingerprint, to send to the other admin")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil || c.fs.NArg() > 0 {
-		return usagef("a2p2 status takes no arguments. Use [--agent LABEL [--listening] | --fingerprint] [--json]")
+		return usagef("a2p2 status takes no arguments. Use [--agent AGENT [--listening] | --fingerprint] [--json]")
 	}
-	if label != "" {
+	if target.label != "" {
 		if *fp || *c.as != "" || *c.person {
 			return flagError("--agent cannot be combined with --fingerprint, --as or --person")
 		}
 		if *listening {
-			return agentListening(c, label)
+			return agentListening(c, target)
 		}
-		return agentStatus(c, label, os.Stdout)
+		return agentStatus(c, target, os.Stdout)
 	}
 	if *listening {
-		return flagError("--listening requires --agent LABEL")
+		return flagError("--listening requires --agent AGENT")
 	}
 	if !*fp {
 		return status(c)
@@ -67,11 +96,13 @@ func statusCmd(c *cmd, args []string) error {
 
 // agentListening is a snapshot of the running daemon (D136). A normal
 // client connection would start a daemon and change what we observe.
-func agentListening(c *cmd, label string) error {
+func agentListening(c *cmd, target mailboxTarget) error {
+	label := target.label
 	// Older API 2 daemons ignore local_agent. Decode only the fields
 	// needed to select one registration, even with a full status reply.
 	var st struct {
 		Node          string   `json:"node"`
+		IDShared      bool     `json:"id_shared"`
 		Features      []string `json:"features"`
 		AgentsOmitted int      `json:"agents_omitted"`
 		Agents        []struct {
@@ -99,8 +130,12 @@ func agentListening(c *cmd, label string) error {
 		if a.Label != label {
 			continue
 		}
-		if a.ID == "" {
-			return errors.New("the daemon reported an agent without an ID")
+		// Older full status lists stored short IDs even on a collision.
+		if st.IDShared && core.ValidNode(st.Node) && a.ID == core.AgentID(label, st.Node) {
+			a.ID = label + "@" + st.Node
+		}
+		if err := target.checkID(a.ID); err != nil {
+			return err
 		}
 		if *c.json {
 			return writeJSON(os.Stdout, struct {
@@ -127,7 +162,8 @@ func missingMailbox(label string) error {
 }
 
 // agentStatus observes the mailbox without registering as the agent.
-func agentStatus(c *cmd, label string, out io.Writer) error {
+func agentStatus(c *cmd, target mailboxTarget, out io.Writer) error {
+	label := target.label
 	cl, err := c.runningClient()
 	if err != nil {
 		return err
@@ -136,6 +172,9 @@ func agentStatus(c *cmd, label string, out io.Writer) error {
 	raw, err := cl.CallRaw(c.ctx, "identity", localapi.IdentityReq{Label: label}, &view)
 	if err != nil {
 		return agentStatusError(label, err)
+	}
+	if err := target.checkID(view.Agent); err != nil {
+		return err
 	}
 	if *c.json {
 		_, err := out.Write(raw)

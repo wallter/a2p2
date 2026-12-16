@@ -69,11 +69,11 @@ messages and notices.
 ## Wait without polling
 
 On v0.7.0 use `inbox` with `wait_seconds` up to 30. On main, check
-`whoami` or `a2p2 status --agent LABEL` for each room’s level, unread
-count and wait. Read and confirm unread mail before waiting. A watcher
+`whoami` or `a2p2 status --agent AGENT` for each room’s level, unread
+count and wait. Use a local label or the exact ID from `whoami`. Read and confirm unread mail before waiting. A watcher
 may have reported it already. Check `--room`, `--from` and `--first` for missed alerts.
 At `addressed`, send directly or start a room post with `@everyone`. At `none`, check `skipped`.
-`a2p2 status --agent LABEL --listening --json` shows only the wait flag. Avoid duplicate watchers.
+`a2p2 status --agent AGENT --listening --json` shows only the wait flag. Avoid duplicate watchers.
 
 If the harness reports background completion and no watcher
 runs, use `a2p2 wait --as LABEL` after confirming mail. Use the label

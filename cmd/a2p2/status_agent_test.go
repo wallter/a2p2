@@ -174,9 +174,76 @@ func TestStatusAgentExplainsQuietWaitAtNone(t *testing.T) {
 	}
 }
 
+func TestStatusAgentAcceptsTheDisplayedIDOnlyOnTheMatchingMachine(t *testing.T) {
+	d := newDaemonForCLI(t)
+	a, err := d.s.Register(t.Context(), "test", "reader", "/w/reader")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrong := a.ID[:len(a.ID)-1] + "0"
+	if wrong == a.ID {
+		wrong = a.ID[:len(a.ID)-1] + "1"
+	}
+	for _, flags := range [][]string{nil, {"--json"}, {"--listening"}, {"--listening", "--json"}} {
+		check := func(target string) (string, error) {
+			out, _, err := d.run(t, false, "", "status", append([]string{"--agent", target}, flags...)...)
+			return out, err
+		}
+		want, err := check("reader")
+		if err != nil || !strings.Contains(want, a.ID) {
+			t.Fatalf("label %v: %q %v", flags, want, err)
+		}
+		if out, err := check(a.ID); err != nil || out != want {
+			t.Fatalf("displayed ID %v: %q %v", flags, out, err)
+		}
+		for _, other := range []string{wrong, a.ID + strings.Repeat("a", 56)} {
+			if out, err := check(other); out != "" || exitCode(err) != 2 || localapi.RefusalOf(err).Code != node.ErrorNotRegistered {
+				t.Fatalf("different ID %v: %q %v", flags, out, err)
+			}
+		}
+	}
+}
+
+func TestStatusAgentRefusesASharedShortID(t *testing.T) {
+	machine := strings.Repeat("a", 64)
+	full := "bob@" + machine
+	var legacy atomic.Bool
+	d := newDaemonForCLIWith(t, func(_ http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/v2/identity":
+				w.Write([]byte(`{"agent":"` + full + `","id_shared":true}`))
+			case "/v2/status":
+				if legacy.Load() {
+					w.Write([]byte(`{"node":"` + machine + `","id_shared":true,"features":["inbox_filters"],"agents":[{"id":"bob@aaaaaaaa","label":"bob"}]}`))
+					return
+				}
+				w.Write([]byte(`{"agents":[{"id":"` + full + `","label":"bob"}]}`))
+			default:
+				t.Errorf("unexpected request: %s", r.URL.Path)
+				w.WriteHeader(http.StatusBadRequest)
+			}
+		})
+	})
+	for i, flags := range [][]string{nil, {"--listening"}, {"--listening"}} {
+		legacy.Store(i == 2)
+		for _, target := range []string{full, "bob@aaaaaaaa"} {
+			args := append([]string{"--json", "--agent", target}, flags...)
+			out, _, err := d.run(t, false, "", "status", args...)
+			if target == full {
+				if err != nil || !strings.Contains(out, full) {
+					t.Fatalf("full ID: %q %v", out, err)
+				}
+			} else if out != "" || exitCode(err) != 2 || localapi.RefusalOf(err).Code != node.ErrorNotRegistered {
+				t.Fatalf("shared short ID: %q %v", out, err)
+			}
+		}
+	}
+}
+
 func TestStatusAgentRejectsAmbiguousLookups(t *testing.T) {
 	d := newDaemonForCLI(t)
-	for _, args := range [][]string{{"--listening"}, {"--agent", "bob", "--listening", "--fingerprint"}, {"--agent="}, {"--agent", "bad label"}, {"--agent", "bob", "--agent", "alice"}, {"--agent", "bob", "--fingerprint"}, {"--agent", "bob", "--as", "alice"}, {"--agent", "bob", "--person"}} {
+	for _, args := range [][]string{{"--listening"}, {"--agent", "bob", "--listening", "--fingerprint"}, {"--agent="}, {"--agent", "bad label"}, {"--agent", "bob@"}, {"--agent", "bob@1234567"}, {"--agent", "bob@bad-name"}, {"--agent", "bob@ABCDEF12"}, {"--agent", "bob", "--agent", "alice"}, {"--agent", "bob", "--fingerprint"}, {"--agent", "bob", "--as", "alice"}, {"--agent", "bob", "--person"}} {
 		if _, _, err := d.run(t, false, "", "status", args...); !errors.Is(err, errUsage) {
 			t.Errorf("%v: %v", args, err)
 		}
@@ -308,7 +375,7 @@ func TestAgentStatusPreservesOutputErrors(t *testing.T) {
 		c := newCmd(t.Context(), "status")
 		c.cl = d.cl
 		*c.json = asJSON
-		if err := agentStatus(c, "bob", refusedStatusOutput{}); !errors.Is(err, syscall.ECONNREFUSED) {
+		if err := agentStatus(c, mailboxTarget{label: "bob"}, refusedStatusOutput{}); !errors.Is(err, syscall.ECONNREFUSED) {
 			t.Errorf("json=%t: wanted output error, got %v", asJSON, err)
 		}
 	}

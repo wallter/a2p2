@@ -19,7 +19,7 @@ var helpHeads = map[string]string{
 	"ack":       "a2p2 ack ID\n  Report a message you read as handled. It takes no note: to say something, a2p2 send --reply-to ID TEXT.",
 	"trace":     "a2p2 trace ID [--wait SECONDS]\n  Show which machines hold a copy of a message and who handled it.",
 	"fetch":     "a2p2 fetch SHA384 [flags]\n  Copy a verified file of a message you were shown to a folder under the a2p2 home and print its path; it is never opened. Default wait is 30 seconds. --wait 0 allows one second for a download.",
-	"status":    "a2p2 status [--agent LABEL [--listening] | --fingerprint]\n  List rooms, agent IDs and network settings. Use --agent to inspect a mailbox without starting a daemon. Add --listening to check only for an open wait.",
+	"status":    "a2p2 status [--agent AGENT [--listening] | --fingerprint]\n  List rooms, agent IDs and network settings. Use --agent with a local label or the exact ID from whoami. This leaves a stopped daemon alone. Add --listening to check only for an open wait.",
 	"version":   "a2p2 version [--daemon] [--schema | --check-schema] [--json]\n  Show the CLI version. Compare a running daemon with --daemon or check the home with --schema. Use --check-schema before installation. It accepts a missing database and fails for unsupported schemas. No mode starts a daemon or migrates data.",
 	"doctor":    "a2p2 doctor\n  Check the daemon and each harness connection, and say what to fix.",
 	"join":      "a2p2 join [TOKEN] [--no-wait]\n  Preview an invite, approve it here, then wait for the admin. Asks to turn networking on if it is off.",
@@ -57,7 +57,7 @@ func helpHead(name string) string {
 // mcpToolCommands answer a command named like an MCP tool with the CLI's
 // way to do the same.
 var mcpToolCommands = map[string]string{
-	"whoami":    "a2p2 status --agent LABEL shows a registered mailbox. Run a2p2 status to list agent IDs",
+	"whoami":    "a2p2 status --agent AGENT checks a local label or exact agent ID. Run a2p2 status to list agent IDs",
 	"peers":     "a2p2 status lists agent IDs and a2p2 room list ROOM the members of a room",
 	"ask_human": "to ask the person, run a2p2 send --to human@MACHINE [--choice TEXT]... TEXT (MACHINE from a2p2 status)",
 	"reply":     "to reply to a message, run a2p2 send --reply-to ID TEXT",

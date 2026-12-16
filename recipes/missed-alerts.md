@@ -2,18 +2,17 @@
 
 Check the mailbox first. Duplicate watchers can repeat or lose alerts.
 
-In the receiving session, call `whoami`. Check the machine, room and
-agent ID against the sender’s destination. Two sessions of one harness
-in the same directory can share a mailbox.
-
-On main, check `reviewer@12ab34cd` on the receiving machine with
+Call `whoami` in the receiving session. Check the machine, room and
+agent ID against the sender’s destination. On main, paste that ID into
+the status command on the receiving machine.
 
 ```sh
-a2p2 status --agent reviewer
+a2p2 status --agent reviewer@12ab34cd
 ```
 
-This preserves unread mail and activity time. Plain `a2p2 status` can
-start a stopped daemon. On v0.7.0 use `whoami`.
+A local label such as reviewer also works. Keep the suffix to check
+the machine. The lookup preserves unread mail and activity time.
+Plain `a2p2 status` can start a stopped daemon. On v0.7.0 use `whoami`.
 
 Compare builds with `a2p2 version --daemon` using the watcher’s executable
 and `A2P2_HOME`. A running watcher can still use the previous build.
@@ -23,7 +22,7 @@ and `A2P2_HOME`. A running watcher can still use the previous build.
 This also works with older daemons that report listening in status.
 
 ```sh
-a2p2 status --agent reviewer --listening --json
+a2p2 status --agent reviewer@12ab34cd --listening --json
 ```
 
 Read `listening`. Both values exit 0. A true result can belong to
@@ -34,7 +33,7 @@ another session or a filtered wait. Check the mailbox for room details.
 | What you see | What to check |
 |---|---|
 | No daemon listening | Check the receiving machine and `A2P2_HOME` before starting a service. |
-| Unknown label | Copy the part before @ from the receiving session’s ID. |
+| Unknown label or ID mismatch | Check the machine and `A2P2_HOME`. Copy the current ID from `whoami`, including the full key if shown. |
 | Message edited | Run `a2p2 trace ID` on the receiving machine. On main, **latest edit confirmed** means a named local recipient confirmed that version. |
 | No unread mail | Another session may have confirmed it. Check `inbox {"room":"local","recent":10}` in the intended room. |
 | Level is none or addressed | At `none`, check skipped history. At `addressed`, send directly or start a room post with `@everyone`. Using `--to everyone` alone sends an ordinary room post. |

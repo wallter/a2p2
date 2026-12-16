@@ -67,6 +67,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   room’s line. Codex now gets the continuous watcher command in `whoami`.
   Add `--json` to `status` for scripts. The lookup leaves the mailbox untouched.
   Use `--listening` with `--agent` to skip counting messages.
+  Both forms accept the exact agent ID from `whoami`. A mismatched ID
+  stops the lookup before printing mailbox details.
   Both forms now exit 1 when the daemon is stopped. Run plain
   `a2p2 status` if you want to start it.
 

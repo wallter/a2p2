@@ -394,7 +394,8 @@ may wake a different session using the same label.
 The flag can disappear during delivery and between waits.
 
 To [diagnose a missed alert](../recipes/missed-alerts.md) on main, run
-`a2p2 status --agent reviewer` with the watcher’s label. Add `--json`
+`a2p2 status --agent reviewer` with the watcher’s label. You can also
+paste the exact agent ID from `whoami` to check the machine suffix. Add `--json`
 for scripts. Check the room’s subscription level and unread count
 alongside its open wait. A filtered wait can stay open while unrelated
 mail is unread. This lookup leaves messages unread and preserves the

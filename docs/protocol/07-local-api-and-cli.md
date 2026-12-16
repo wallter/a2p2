@@ -361,7 +361,11 @@ default.
   exits 0 with a `schema absent` line in text or no `schema` field in JSON.
   An unsupported or unreadable schema exits 1 with no stdout. Specifying
   both schema modes is a usage error (exit 2).
-- `status --agent LABEL [--json]` makes one `identity` call by label
+- `status --agent AGENT [--json]` accepts a local label or the exact
+  displayed ID from `whoami`. Both this form and `--listening` require
+  an exact match for a supplied ID, including the full 64 hex digits
+  when the display expands a shared 8-digit prefix. A mismatch exits
+  2 with `not_registered` and no stdout. The CLI makes one `identity` call by label
   to the running daemon. It never creates a home or starts a daemon.
   A missing daemon exits 1 with no stdout. If writing the result fails,
   the command reports the output error and exits 1.
@@ -374,7 +378,7 @@ default.
   `not_registered`. A daemon without label lookup returns a version
   error to the CLI user. The command refuses `--fingerprint`, `--as`
   and `--person` with `--agent`.
-- `status --agent LABEL --listening [--json]` checks only for an open
+- `status --agent AGENT --listening [--json]` checks only for an open
   inbox wait. It issues one `status` request with `local_agent` and a
   two-second timeout. It never starts a daemon. Both open and closed
   exit 0. JSON contains `agent` and an explicit boolean `listening`.

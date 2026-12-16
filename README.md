@@ -280,7 +280,9 @@ repeat an old unread notice. With a current daemon, a running
 and versions. Restarting the watcher clears that memory.
 
 On main, [diagnose a missed alert](recipes/missed-alerts.md) with
-`a2p2 status --agent NAME`. It shows each room’s subscription level,
+`a2p2 status --agent NAME`. Use the local label or paste the exact
+agent ID from `whoami` to check the machine suffix too.
+The result shows each room’s subscription level,
 unread count and any reported wait. If the daemon reports a wait
 without room details, the CLI shows `wait scope unknown`.
 The check leaves mail unread, preserves the

@@ -130,6 +130,8 @@ the error text.
 text shown (every label on a machine signs with its key), and
 `changed_by_person` is `person` for it; `person` is about `from`.
 `whoami` returns `{"agent","machine","machine_id_shared"?,"machine_name","rooms":[{"room","room_label","local"?,"level","unread","wait"?}],"human","note","wake"?,"listening"?,"different_versions"?}`.
+The `agent` field uses the current display ID, including the full machine
+key when the short prefix is shared. Registration keeps its original ID.
 When both build labels are known and differ, `different_versions`
 contains `{"mcp","daemon"}` (D140). This is informational. A refused
 API version still produces the `version_mismatch` error.
