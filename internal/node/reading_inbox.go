@@ -132,7 +132,9 @@ func (m *Machine) Seen(ctx context.Context, room, agent string, reads []store.Re
 				return store.SeenPlan{}, err
 			}
 			if h != nil {
-				v.addHead(g.heads, h)
+				if _, err := v.addHead(g.heads, h); err != nil {
+					return store.SeenPlan{}, err
+				}
 				touched[h.author] = true
 			}
 		}

@@ -108,29 +108,26 @@ func (v *roomView) decide(g *agentState, agent string, h *rec) (inboxItem, *rec,
 	return i, nil, nil
 }
 
-// late reports whether r fails to follow some record of its author the
-// agent already confirmed or was shown in this listing.
-func (v *roomView) late(heads map[string][]string, r *rec) bool {
-	for _, id := range heads[r.author] {
-		if h, _ := v.get(id); h != nil && !v.descends(r, h) {
-			return true
-		}
-	}
-	return false
-}
-
-// addHead records that r was shown: it replaces the heads it follows.
-func (v *roomView) addHead(heads map[string][]string, r *rec) {
+// addHead replaces the heads r follows and reports whether r is late:
+// it failed to follow a confirmed record or one earlier in this listing.
+// An older record cannot displace a head that already follows it.
+func (v *roomView) addHead(heads map[string][]string, r *rec) (bool, error) {
 	var keep []string
 	for _, id := range heads[r.author] {
-		h, _ := v.get(id)
-		if h != nil && !v.descends(r, h) && !v.descends(h, r) {
-			keep = append(keep, id)
-		} else if h != nil && v.descends(h, r) {
-			return // already behind a shown record
+		h, err := v.get(id)
+		if err != nil {
+			return false, err
 		}
+		if h == nil || v.descends(r, h) {
+			continue
+		}
+		if h.id == r.id || v.descends(h, r) {
+			return true, nil
+		}
+		keep = append(keep, id)
 	}
 	heads[r.author] = append(keep, r.id)
+	return len(keep) != 0, nil
 }
 
 func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry, []Wait, error) {
@@ -157,8 +154,10 @@ func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry
 			return err
 		}
 		if i.kind != EntryVoided {
-			e.Late = v.late(heads, i.h)
-			v.addHead(heads, i.h)
+			e.Late, err = v.addHead(heads, i.h)
+			if err != nil {
+				return err
+			}
 		}
 		entries = w.add(entries, e)
 		return nil

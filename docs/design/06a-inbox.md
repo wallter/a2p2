@@ -29,6 +29,11 @@ room's last messages through `history`. None of these three marks anything
 seen. A reply goes to its
 parent's author unless the sender names addressees (D10).
 
+The inbox checks each message against its author's previous heads once
+to mark late arrivals and update the heads for the next message. Confirming
+an older message preserves any head that already follows it. If reading
+a head fails, the listing or confirmation returns the error.
+
 **Reading ahead.** The inbox walks each stream in batches of 32 records.
 If text is missing, the walk stops there. It can still read the stream
 head separately. A fully readable backlog is scanned through the end

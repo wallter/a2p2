@@ -107,6 +107,9 @@ func (r *Rooms) access(rd *store.Reader, room string, perm members.Permission, f
 		}
 		return v, nil
 	}
+	// The store asks once per stream in this transaction. Each author's
+	// starting positions come from the same set of admission heads.
+	starts := make(map[string]map[string]int64)
 	return store.Access{
 		Readable: func(author string, f core.RecordFields, id string) (store.TextAccess, error) {
 			if author == r.m.ID {
@@ -119,11 +122,23 @@ func (r *Rooms) access(rd *store.Reader, room string, perm members.Permission, f
 			return textAccess(x, perm, author, f, id)
 		},
 		Frontier: func(s store.Stream) (int64, error) {
-			x, err := view()
-			if err != nil {
-				return 0, err
+			heads := from[s.Author]
+			if len(heads) == 0 {
+				return 0, nil
 			}
-			return frontier(x, from, s)
+			positions, ok := starts[s.Author]
+			if !ok {
+				x, err := view()
+				if err != nil {
+					return 0, err
+				}
+				positions, err = frontier(x, s.Author, heads)
+				if err != nil {
+					return 0, err
+				}
+				starts[s.Author] = positions
+			}
+			return positions[s.Epoch], nil
 		},
 	}
 }
@@ -170,48 +185,17 @@ func textAccess(v *roomView, perm members.Permission, author string, f core.Reco
 	return store.TextReadable, nil
 }
 
-// frontier is where an agent of this machine starts reading stream s: the
-// last position at or before a head of its reading frontier, or 0 (no
-// seeding) when there is none for the author or not every head of the
-// author is held yet: a cursor seeded from some of them could not be
-// seeded again when the rest arrive (reading holds the streams back until
-// then, roomView.unseeded).
-func frontier(v *roomView, from map[string][]string, s store.Stream) (int64, error) {
-	var n int64
-	for _, head := range from[s.Author] {
-		h, err := v.get(head)
-		if err != nil {
-			return 0, err
+// frontier returns the starting positions for one author. Never seed
+// from a partial set of heads: those cursors could not be seeded again
+// after the missing heads arrive (see roomView.unseeded).
+func frontier(v *roomView, author string, heads []string) (map[string]int64, error) {
+	positions := make(map[string]int64)
+	for _, id := range heads {
+		h, err := v.get(id)
+		if err != nil || h == nil || h.author != author {
+			return nil, err
 		}
-		if h == nil || h.author != s.Author {
-			return 0, nil
-		}
-		if p := reach(v, h)[s.Epoch]; p > n {
-			n = p
-		}
+		v.includeHistory(positions, h)
 	}
-	return n, nil
-}
-
-// reach is, per epoch of h's author, the last position at or before h:
-// h's own stream up to h, and the streams its first record links to,
-// transitively (as descends, but including h).
-func reach(v *roomView, h *rec) map[string]int64 {
-	out := map[string]int64{h.f.Epoch: h.f.Seq}
-	todo := []string{h.f.Epoch}
-	for len(todo) > 0 {
-		s := todo[len(todo)-1]
-		todo = todo[:len(todo)-1]
-		first := v.first[streamKey{h.author, s}]
-		if first == nil || out[s] < 1 {
-			continue
-		}
-		for _, l := range first.f.Links {
-			if l.Seq > out[l.Epoch] {
-				out[l.Epoch] = l.Seq
-				todo = append(todo, l.Epoch)
-			}
-		}
-	}
-	return out
+	return positions, nil
 }

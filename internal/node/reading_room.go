@@ -384,26 +384,49 @@ func (v *roomView) descends(a, b *rec) bool {
 	if a.author != b.author || a.id == b.id {
 		return false
 	}
-	reach := map[string]int64{a.f.Epoch: a.f.Seq - 1}
-	todo := []string{a.f.Epoch}
-	for len(todo) > 0 {
-		s := todo[len(todo)-1]
-		todo = todo[:len(todo)-1]
-		if reach[s] < 1 && s != a.f.Epoch { // a itself follows its own links
-			continue
+	if a.f.Epoch == b.f.Epoch {
+		return b.f.Seq < a.f.Seq
+	}
+	first := v.first[a.stream()]
+	if first == nil || len(first.f.Links) == 0 {
+		return false
+	}
+	// Consecutive streams usually link the preceding head directly.
+	// A shorter link cannot rule out another path through a branch.
+	for _, link := range first.f.Links {
+		if link.Epoch == b.f.Epoch && link.Seq >= b.f.Seq {
+			return true
 		}
-		first := v.first[streamKey{a.author, s}]
+	}
+	positions := make(map[string]int64)
+	v.includeHistory(positions, a)
+	return b.f.Seq <= positions[b.f.Epoch]
+}
+
+// includeHistory extends one author's positions with h and everything
+// it follows. All positions in a stream share the same first record,
+// so reaching a later position only raises the bound for that stream.
+func (v *roomView) includeHistory(positions map[string]int64, h *rec) {
+	if positions[h.f.Epoch] > 0 {
+		positions[h.f.Epoch] = max(positions[h.f.Epoch], h.f.Seq)
+		return
+	}
+	positions[h.f.Epoch] = h.f.Seq
+	todo := []string{h.f.Epoch}
+	for len(todo) > 0 {
+		epoch := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		first := v.first[streamKey{h.author, epoch}]
 		if first == nil {
 			continue
 		}
-		for _, l := range first.f.Links {
-			if l.Seq > reach[l.Epoch] {
-				reach[l.Epoch] = l.Seq
-				todo = append(todo, l.Epoch)
+		for _, link := range first.f.Links {
+			if positions[link.Epoch] == 0 {
+				todo = append(todo, link.Epoch)
 			}
+			positions[link.Epoch] = max(positions[link.Epoch], link.Seq)
 		}
 	}
-	return b.f.Seq <= reach[b.f.Epoch]
 }
 
 // ownHeads returns the author's held records that no later record

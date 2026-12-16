@@ -894,6 +894,7 @@ github.com/wallter/a2p2/internal/node	TestFileTransfersAreLimitedPerPeerAndInAll
 github.com/wallter/a2p2/internal/node	TestFileTransfersShareOneCapAcrossBothDirections	0.00
 github.com/wallter/a2p2/internal/node	TestFitPageTakesTheLongestPrefixThatFitsAndNeverSkipsTheFirst	0.01
 github.com/wallter/a2p2/internal/node	TestForkInTwoAdminRoomIsSettledByTheOtherAdminsRemoval	0.55
+github.com/wallter/a2p2/internal/node	TestFrontierCombinesPathsOnlyForCompleteAuthors	0.17
 github.com/wallter/a2p2/internal/node	TestGroupedPollLeavesOverlapForNextWait	0.12
 github.com/wallter/a2p2/internal/node	TestGroupedWaitDropsIdleListenerAndRearmsBeforeScan	0.13
 github.com/wallter/a2p2/internal/node	TestHandledOnlyByAnAddresseeAfterItWasShownTheText	0.16
@@ -969,6 +970,7 @@ github.com/wallter/a2p2/internal/node	TestKeepingAFileFailsIfTheReplacedVersionC
 github.com/wallter/a2p2/internal/node	TestKnownGapForkedStreamsLookEqualAndGiveAWrongCopyReport	0.29
 github.com/wallter/a2p2/internal/node	TestKnownPositionsAreNotedOnlyForAdmittedAuthors	0.16
 github.com/wallter/a2p2/internal/node	TestLabelKeyCountsEveryUnicodeSpaceAsASpace	0.03
+github.com/wallter/a2p2/internal/node	TestLateAcrossBranchesAndOutOfOrderConfirmations	0.19
 github.com/wallter/a2p2/internal/node	TestLeaveThenALateResponseIsNotApplied	0.17
 github.com/wallter/a2p2/internal/node	TestLeavingARoomDoesNotHoldTheRoomsLockWhileItsFilesAreDeleted	0.31
 github.com/wallter/a2p2/internal/node	TestLegacyRoomLabelledLocalIsShownWithItsIdEverywhere	0.31

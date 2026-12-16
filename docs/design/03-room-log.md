@@ -84,6 +84,12 @@ index allows both branches of a fork.
   **Not modelled:** a frontier id that cannot be resolved fails closed (no
   history), and `members.Resolve` exposes these grants for each member.
 
+Each transaction computes starting positions once per author. If any
+admission head for that author is missing, none of their streams gets a
+starting position yet. All records in a stream share the first record's
+links, so the walk follows those links once and keeps the highest position
+reached in each stream.
+
 `a2p2 room list` and the page show members, admins, changes waiting for a
 second admin [M4], entries without effect with reasons, fork evidence and
 the section 6 limits for the admin count; an unsettled fork is an alert.

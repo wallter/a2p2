@@ -121,6 +121,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Faster inbox reads after repeated restarts.** The inbox checks message
+  order while updating read positions. Joining a room now traces each
+  author's history once per transaction.
+
 - **Less work for busy watchers.** When mail arrives, `a2p2 wait` reuses
   the count of new messages from the inbox scan. It no longer checks
   every message a second time to compute that count.
