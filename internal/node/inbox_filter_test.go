@@ -145,6 +145,11 @@ func TestThreadWaitEndsOnAReplyAddressedToAnotherAgent(t *testing.T) {
 	root := e.send(SendInput{Agent: bob, Text: "start"})
 	a, _ := e.armOpts(bob, InboxOpts{Thread: root.ID})
 	a.still(t)
+	other := e.send(SendInput{Agent: alice, Text: "other", To: []string{carol}})
+	e.send(SendInput{Agent: alice, Text: "unrelated reply", ReplyTo: other.ID, To: []string{carol}})
+	if a.woken() {
+		t.Fatal("traffic in another thread woke the watch")
+	}
 	e.send(SendInput{Agent: alice, Text: "reply", ReplyTo: root.ID, To: []string{carol}})
 	r := <-a.ch
 	if r.err != nil || !r.v.ThreadNew || len(r.v.Entries) != 0 {

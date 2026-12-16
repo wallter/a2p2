@@ -41,18 +41,22 @@ type roomWakes struct {
 }
 
 // Each room groups waits by agent. A thread watch reads the whole thread
-// regardless of addressee, so it registers under a separate key.
+// regardless of addressee, so it also registers under the root ID.
 type inboxGroups map[string]*inboxSlot
 
 // A waiter belongs to one or two rooms. Each slot tracks its position
 // in one group so cancellation takes constant time even for shared labels.
 type inboxSlot struct {
 	*inboxWaiter
-	room       string
-	prev, next *inboxSlot
+	room, group string
+	prev, next  *inboxSlot
 }
 
-const threadGroup = "\x00thread"
+// Only the first registration covers ordinary mail in the requested rooms.
+func (s *inboxSlot) primary() bool { return s == &s.slots[0] }
+
+// Agent labels cannot contain NUL.
+func threadGroup(root string) string { return "\x00" + root }
 
 // inboxWaiter is one Inbox call between its look and the next. Its
 // channel is closed by any touch of a room it waits in, except a record
@@ -64,7 +68,6 @@ type inboxWaiter struct {
 	// levels is the agent's reading level in each room as the look read
 	// it. Until then any relevant message wakes it.
 	levels map[string]string
-	group  string // agent or threadGroup
 	closed bool
 }
 
@@ -147,30 +150,29 @@ func (w *roomWakes) touchWrite(room, self string, f core.RecordFields) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.bump(room)
+	if f.Kind == core.KindMessage && f.Thread != "" {
+		w.wakeInbox(room, threadGroup(f.Thread), nil)
+	}
 	switch {
 	case f.Kind == core.KindMessage && len(f.To) > 0:
-		w.wakeInbox(room, threadGroup, nil)
 		for _, a := range f.To {
 			if a.Node == self && a.Agent != f.Agent {
-				w.wakeInbox(room, a.Agent, func(x *inboxWaiter) bool { return x.levels[room] != store.LevelNone })
+				w.wakeInbox(room, a.Agent, func(x *inboxSlot) bool { return x.primary() && x.levels[room] != store.LevelNone })
 			}
 		}
 	case f.Kind == core.KindHandled:
-		w.wakeInbox(room, threadGroup, nil)
-		w.wakeInbox(room, f.Agent, nil)
+		w.wakeInbox(room, f.Agent, (*inboxSlot).primary)
 	case f.Kind == core.KindMessage:
-		w.wakeInbox(room, "", func(x *inboxWaiter) bool {
-			if x.group == threadGroup {
-				return true
-			}
-			if x.agent == f.Agent {
+		everyone := core.MarkedForEveryone(f.Text)
+		w.wakeInbox(room, "", func(x *inboxSlot) bool {
+			if !x.primary() || x.agent == f.Agent {
 				return false
 			}
 			switch x.levels[room] {
 			case store.LevelNone:
 				return false
 			case store.LevelAddressed:
-				return core.MarkedForEveryone(f.Text)
+				return everyone
 			}
 			return true // all, or still reading the level
 		})
@@ -184,21 +186,17 @@ func (w *roomWakes) touchInbox(room, agent string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.wakeInbox(room, agent, nil)
-	if agent != "" {
-		w.wakeInbox(room, threadGroup, func(x *inboxWaiter) bool { return x.agent == agent })
-	}
 }
 
 // wakeInbox selects one group (empty means all) in room and everyRoom.
 // A room-set change reaches all rooms. The caller holds mu. Closing a
 // waiter deletes it from every group it belongs to, even during iteration.
-func (w *roomWakes) wakeInbox(room, group string, match func(*inboxWaiter) bool) {
+func (w *roomWakes) wakeInbox(room, group string, match func(*inboxSlot) bool) {
 	wake := func(head *inboxSlot) {
 		for slot := head; slot != nil; {
 			next := slot.next // close unlinks this slot from all its rooms
-			x := slot.inboxWaiter
-			if match == nil || match(x) {
-				w.close(x)
+			if match == nil || match(slot) {
+				w.close(slot.inboxWaiter)
 			}
 			slot = next
 		}
@@ -242,9 +240,9 @@ func (w *roomWakes) removeInbox(x *inboxWaiter) {
 		if slot.prev != nil {
 			slot.prev.next = slot.next
 		} else if slot.next != nil {
-			groups[x.group] = slot.next
+			groups[slot.group] = slot.next
 		} else {
-			delete(groups, x.group)
+			delete(groups, slot.group)
 			if len(groups) == 0 {
 				delete(w.inbox, slot.room)
 			}
@@ -264,12 +262,18 @@ func (w *roomWakes) waitInbox(agent, room string, watch *threadWatch) *inboxWait
 	if room == "" {
 		room = everyRoom
 	}
-	x := &inboxWaiter{agent: agent, group: agent, ch: make(chan struct{})}
-	x.slots = []inboxSlot{{inboxWaiter: x, room: room}}
-	if watch != nil {
-		x.group = threadGroup
-		if room != everyRoom && room != watch.room {
-			x.slots = append(x.slots, inboxSlot{inboxWaiter: x, room: watch.room})
+	x := &inboxWaiter{agent: agent, ch: make(chan struct{})}
+	mail := inboxSlot{inboxWaiter: x, room: room, group: agent}
+	if watch == nil {
+		x.slots = []inboxSlot{mail}
+	} else {
+		reply := inboxSlot{inboxWaiter: x, room: watch.room, group: threadGroup(watch.thread)}
+		if room == everyRoom || room == watch.room {
+			x.slots = []inboxSlot{mail, reply}
+		} else {
+			// Keep level and receipt changes in the watched room visible.
+			changes := inboxSlot{inboxWaiter: x, room: watch.room, group: agent}
+			x.slots = []inboxSlot{mail, reply, changes}
 		}
 	}
 	w.mu.Lock()
@@ -284,11 +288,11 @@ func (w *roomWakes) waitInbox(agent, room string, watch *threadWatch) *inboxWait
 			groups = make(inboxGroups)
 			w.inbox[slot.room] = groups
 		}
-		slot.next = groups[x.group]
+		slot.next = groups[slot.group]
 		if slot.next != nil {
 			slot.next.prev = slot
 		}
-		groups[x.group] = slot
+		groups[slot.group] = slot
 	}
 	return x
 }

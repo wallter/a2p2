@@ -162,8 +162,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   capacity, even when their streams overlap.
 
 - **Faster direct messages in busy local rooms.** The daemon looks up
-  waiting inboxes by recipient. It also checks thread watches, which
-  can show replies addressed to someone else.
+  waiting inboxes by recipient and watched replies by thread root.
+  An unrelated direct message no longer wakes every thread watch.
 
 - **Shared reachability checks.** Machines now start with different
   peers when checking who can reach them. This spreads requests across

@@ -202,8 +202,7 @@ never move it. The wait is decided by a bounded look (an indexed query with the 
 it, over a few columns of at most 64 records newer than the baseline,
 skipping authors the thread view hides); a candidate whose text is missing
 does not end it, and the options travel on their own route, `inbox_wait`.
-The look at the thread's record headers is and the answer carries the thread view of that same call, which is
-what is printed. The CLI checks the daemon's `inbox_filters` feature before
+The CLI prints the thread view returned by that same call. The CLI checks the daemon's `inbox_filters` feature before
 it sends any of this, and again after an outage, so that an older daemon is
 never read as "no filter". A `--wait` that ran
 out with nothing that matched exits with status 3; a read without `--wait`
@@ -383,12 +382,14 @@ level lets it in (an addressee, or anyone at level `all`, or anyone at
 `addressed` for a post marked for everyone); a handled report wakes its
 writer, the only inbox it changes.
 
-Each room groups waiting calls by agent, with a separate group for
-thread watches. A local direct message looks up the local recipients
-and the thread group in that room and in the group for all rooms.
-A thread can show replies addressed to someone else, even on another
-machine. A watch that spans two rooms registers in both under the same
-lock. A wake or cancellation removes both registrations together.
+Each room indexes waits by agent. A thread watch also registers under
+its root ID in the thread's room. A local reply wakes watches of that
+root even when the inbox is muted or the reply is addressed to another
+machine. Branch watches check ancestry when they look again. Ordinary
+mail still wakes the agent through its inbox registration. If the watch
+and inbox cover different rooms, the watch also listens for level and
+receipt changes in the thread's room. A wake or cancellation removes all
+registrations together under one lock.
 
 A waiter whose look has not yet told
 it its levels is woken by any message relevant to it. A level set wakes
