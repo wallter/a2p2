@@ -509,10 +509,51 @@ func TestFetchRetriesShareOneDeadline(t *testing.T) {
 						t.Fatalf("caller cancelled the background download: %v", err)
 					}
 				}
-				if _, err := b.f.fetchUntil(t.Context(), o, start); err != errFetchRetryExpired || link.gets.Load() != tc.gets {
-					t.Fatalf("expired retry: err=%v requests=%d", err, link.gets.Load())
+				expired := fetchWait{deadline: start, pending: r}
+				if got, err := b.f.fetch(t.Context(), o, &expired); err != nil || got.State != r.State || link.gets.Load() != tc.gets {
+					t.Fatalf("expired retry: state=%s err=%v requests=%d", got.State, err, link.gets.Load())
 				}
 			})
 		})
 	}
+}
+
+// A request without a room still needs to hear about the upload if it
+// finishes after the last check but before the caller starts waiting.
+func TestFetchObservesUploadBetweenCheckAndWait(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, b, _, room, sha := outboundAuthor(t)
+		uploads := 0
+		hook(t, "files:pending", func() error {
+			uploads++
+			a.pullAll(room, b)
+			return nil
+		})
+		r, err := b.f.fetchWaiting(t.Context(), FetchOpts{Agent: "agent-b", SHA384: sha, Wait: time.Second})
+		if err != nil || r.State != FetchHere || uploads != 1 {
+			t.Fatalf("fetch after %d uploads: %+v %v", uploads, r, err)
+		}
+		if data, err := os.ReadFile(r.Path); err != nil || core.SHA384Hex(data) != sha {
+			t.Fatalf("wrong copy after upload: %v", err)
+		}
+	})
+}
+
+// Queuing a want wakes the author's pull. It must not make the waiting
+// reader immediately ask a relay that just said it has no copy.
+func TestFetchIgnoresItsOwnWant(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		_, b, c, room, sha := outboundAuthor(t)
+		c.pullAll(room, b)
+		b.mustPull(room, c.pnode, PullOpts{Offer: true})
+		link := &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*FileReply, error) {
+			return &FileReply{Status: 404}, nil
+		}}
+		b.f.t = link
+		time.AfterFunc(250*time.Millisecond, func() { b.m.wakes.touch("other") })
+		r, err := b.f.fetchWaiting(t.Context(), FetchOpts{Agent: "agent-b", Room: room, SHA384: sha, Wait: time.Second})
+		if err != nil || r.State != FetchComing || link.gets.Load() != 1 {
+			t.Fatalf("state=%s err=%v requests=%d", r.State, err, link.gets.Load())
+		}
+	})
 }

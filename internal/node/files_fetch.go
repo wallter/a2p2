@@ -714,19 +714,23 @@ func notShownFile(agent string) error {
 	return &UserError{Code: ErrorNotShown, Msg: "no message shown to " + agent + " lists that file: read it first; a withdrawn or expired message lists none"}
 }
 
-// errFetchRetryExpired means a retry ran out of time looking up the
-// message. The caller still has the last pending result.
-var errFetchRetryExpired = errors.New("file fetch retry deadline reached")
+// fetchWait belongs to a single waiting caller. The background transfer
+// has its own lifetime and never holds this state.
+type fetchWait struct {
+	deadline time.Time
+	pending  FetchResult
+	wake     <-chan struct{}
+}
 
 // Fetch is an agent's request for the bytes of one file: of a message whose
 // winning version the agent was shown and lists the file [F4, F5]. The
 // bytes are verified, then copied under files/<room>/ for the agent; they
 // are never opened (PROTOCOL 10.6, 10.8).
 func (f *Files) Fetch(ctx context.Context, o FetchOpts) (FetchResult, error) {
-	return f.fetchUntil(ctx, o, time.Time{})
+	return f.fetch(ctx, o, nil)
 }
 
-func (f *Files) fetchUntil(ctx context.Context, o FetchOpts, deadline time.Time) (FetchResult, error) {
+func (f *Files) fetch(ctx context.Context, o FetchOpts, wait *fetchWait) (FetchResult, error) {
 	if !core.ValidSHA384(o.SHA384) || o.Message != "" && !validRecordID(o.Message) || o.Room != "" && !core.ValidRoom(o.Room) {
 		return FetchResult{}, &UserError{Code: ErrorInvalid, Msg: "fetch needs a sha384 of 96 lowercase hex, and a valid message and room if given"}
 	}
@@ -771,7 +775,7 @@ func (f *Files) fetchUntil(ctx context.Context, o FetchOpts, deadline time.Time)
 			} else if !ok {
 				continue
 			}
-			return f.fetchOne(ctx, o, room, msg, c, deadline)
+			return f.fetchOne(ctx, o, room, msg, c, wait)
 		}
 	}
 	if gone == nil && o.Message != "" {
@@ -857,7 +861,7 @@ func (f *Files) shownAny(ctx context.Context, agent, room string, c fileCheck) b
 	return ok
 }
 
-func (f *Files) fetchOne(ctx context.Context, o FetchOpts, room, msg string, c fileCheck, deadline time.Time) (FetchResult, error) {
+func (f *Files) fetchOne(ctx context.Context, o FetchOpts, room, msg string, c fileCheck, wait *fetchWait) (FetchResult, error) {
 	res := FetchResult{Room: room, Message: msg, Name: c.ref.Name, Size: c.ref.Size}
 	if c.how == "" && c.held {
 		if err := f.m.st.UseHeld(ctx, room, o.SHA384, msg); err != nil {
@@ -873,10 +877,12 @@ func (f *Files) fetchOne(ctx context.Context, o FetchOpts, room, msg string, c f
 		}
 		// The first request always asks, even at zero wait. A retry
 		// can run out of time during room and message resolution.
-		if deadline.IsZero() {
-			deadline = time.Now().Add(min(max(o.Wait, time.Second), core.MaxFetchWaitMS*time.Millisecond))
-		} else if !time.Now().Before(deadline) {
-			return res, errFetchRetryExpired
+		deadline := time.Now().Add(min(max(o.Wait, time.Second), core.MaxFetchWaitMS*time.Millisecond))
+		if wait != nil && wait.pending.State != "" {
+			deadline = wait.deadline
+			if !time.Now().Before(deadline) {
+				return wait.pending, nil
+			}
 		}
 		p, err := f.pull(room, msg, o.SHA384, c.mf.Author)
 		if err != nil {
@@ -891,6 +897,12 @@ func (f *Files) fetchOne(ctx context.Context, o FetchOpts, room, msg string, c f
 				return res, p.err
 			}
 			from = p.from
+		}
+		// The download may have woken the room to request an upload.
+		// Subscribe after that write but before checking for the bytes,
+		// using the resolved room even when the caller omitted it.
+		if ended && wait != nil {
+			wait.wake = f.m.wakes.wait(room)
 		}
 		_ = hookAt("files:downloaded") // tests: the room left during the download [F1 of the fifth review]
 		if c, err = f.check(ctx, room, msg, o.SHA384, ""); err != nil {

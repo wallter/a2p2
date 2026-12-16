@@ -44,8 +44,12 @@ against; formats are in
    leaves a want for the author, though the fetch that asked has returned
    (`TestAnAuthorThatOnlyDialsOutIsAskedThoughTheFetchReturnedBeforeTheOthersAnswered`).
    The first download attempt gets at least a second, even for a zero
-   wait. While a copy is pending, the daemon checks on room changes or
-   every two seconds. Polling and retries share the original deadline.
+   wait. After requesting an upload, the reader subscribes to changes
+   in the resolved room before it checks for the bytes again. This
+   avoids a retry triggered by its own request and catches a concurrent
+   upload even when the agent supplied only a hash. While a copy is
+   pending, the daemon checks on room changes or every two seconds.
+   Polling and retries share the original deadline.
    When the wait runs out the daemon returns the last state. An active
    download can still finish in the background.
 
