@@ -73,10 +73,11 @@ func (s *Surface) earlierMessages(ctx context.Context, agent, room string) (int,
 		}
 		return s.earlierIn(ctx, id, first), nil
 	}
-	rs, err := s.rooms(ctx)
+	rs, err := s.readRooms(ctx, "")
 	if err != nil {
 		return 0, nil
 	}
+	shown := s.shownLabels(rs)
 	type held struct {
 		label, id string
 		n         int
@@ -85,7 +86,7 @@ func (s *Surface) earlierMessages(ctx context.Context, agent, room string) (int,
 	n := 0
 	for _, r := range rs {
 		if c := s.earlierIn(ctx, r.ID, first); c > 0 {
-			counts = append(counts, held{r.Label, r.ID, c})
+			counts = append(counts, held{shown[r.ID], r.ID, c})
 			n += c
 		}
 	}
@@ -94,7 +95,7 @@ func (s *Surface) earlierMessages(ctx context.Context, agent, room string) (int,
 	for _, c := range counts[:min(len(counts), maxEarlierRooms)] {
 		sel := c.id
 		if plainRoomLabel(c.label) {
-			if got, err := s.ResolveRoom(ctx, c.label); err == nil && got == c.id {
+			if got, err := s.resolveRoomIn(c.label, rs, shown); err == nil && got == c.id {
 				sel = c.label
 			}
 		}

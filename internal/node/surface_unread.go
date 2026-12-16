@@ -54,7 +54,7 @@ func (s *Surface) Unread(ctx context.Context, agent, room string, lines bool) (U
 	if err != nil {
 		return UnreadView{}, err
 	}
-	rs, err := s.levelRooms(ctx, room)
+	rs, err := s.rooms(ctx, room)
 	if err != nil {
 		return UnreadView{}, err
 	}

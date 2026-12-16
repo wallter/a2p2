@@ -18,6 +18,18 @@ classify the message. Machines that do not know levels show such a post to
 everyone, as before. Replies count as addressed when they name the agent,
 which the reply tool does for the parent's author and the thread's posters.
 
+Room selection for levels, unread counts and skipped messages uses the
+same room list for matching and display. The local room has a fixed ID
+and label, so a local-only read skips the list. For other names, the
+daemon keeps stored labels until it has checked for ambiguous matches.
+A new agent’s suggested history commands also use one room list.
+
+Skipped messages arrive oldest first from each room. The surface cuts
+each list at the exclusive `before` boundary, then merges the newest
+eligible entries with the page retained from earlier rooms. Only the
+final page gets shown-text receipts. Each room still builds its own
+skipped list.
+
 The CLI checks `inbox --levels` before registration. It lists subscriptions
 for one room or all rooms. Combining it with a level change, thread,
 message filter, positive wait or positive limit is a usage error.

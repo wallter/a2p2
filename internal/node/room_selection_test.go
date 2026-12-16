@@ -1,0 +1,150 @@
+package node
+
+import (
+	"fmt"
+	"slices"
+	"testing"
+
+	"github.com/wallter/a2p2/internal/store"
+)
+
+// The level, unread and skipped views must all select the same room,
+// even when two stored labels match and the caller passes a display tag.
+func TestRoomSelectionAcrossMailboxViews(t *testing.T) {
+	e := newSurf(t)
+	ctx := t.Context()
+	first, err := e.s.CreateRoom(ctx, "ops")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := e.s.CreateRoom(ctx, "ops")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader, writer := e.agent("reader"), e.agent("writer")
+	if _, err := e.s.Levels(ctx, reader, "ops", store.LevelNone); !isUser(err) {
+		t.Fatalf("ambiguous room: %v", err)
+	}
+	all := e.level(reader, "", "")
+	if len(all) != 3 || all[0].Label != LocalLabel {
+		t.Fatal(all)
+	}
+	for _, room := range all {
+		if room.Level != store.LevelAll {
+			t.Fatalf("ambiguous selection changed %v", room)
+		}
+	}
+	for _, name := range []string{LocalLabel, e.s.local} {
+		if ls := e.level(reader, name, ""); !slices.Equal(ls, all[:1]) {
+			t.Fatalf("local room %q: %v", name, ls)
+		}
+	}
+	tag := func(id string) string { return "ops#" + roomTag(id) }
+	selected := e.level(reader, tag(first.ID), store.LevelNone)
+	if len(selected) != 1 || selected[0].Room != first.ID || selected[0].Label != tag(first.ID) {
+		t.Fatal(selected)
+	}
+	for _, id := range []string{first.ID, second.ID} {
+		e.send(SendInput{Agent: writer, Room: id, Text: "review", To: []string{reader}})
+	}
+	for _, name := range []string{second.ID, tag(second.ID)} {
+		u, err := e.s.Unread(ctx, reader, name, true)
+		if err != nil || len(u.Rooms) != 1 || u.Rooms[0].Label != tag(second.ID) || u.Rooms[0].Room != second.ID || u.Count != 1 {
+			t.Fatalf("unread %q: %+v %v", name, u, err)
+		}
+	}
+	for _, name := range []string{first.ID, tag(first.ID)} {
+		es, err := e.s.Skipped(ctx, reader, name, "", 1)
+		if err != nil || len(es) != 1 || es[0].Room != first.ID || es[0].RoomLabel != tag(first.ID) {
+			t.Fatalf("skipped %q: %+v %v", name, es, err)
+		}
+	}
+}
+
+// Each room supplies an oldest-first list. Compare paging across rooms
+// with sorting the full union, including a boundary in another room.
+func TestSkippedRoomPagesMatchSortedUnion(t *testing.T) {
+	e := newSurf(t)
+	ctx := t.Context()
+	rooms := []string{e.s.local}
+	for range 2 {
+		r, err := e.s.CreateRoom(ctx, "ops")
+		if err != nil {
+			t.Fatal(err)
+		}
+		rooms = append(rooms, r.ID)
+	}
+	if _, err := e.s.CreateRoom(ctx, "quiet"); err != nil {
+		t.Fatal(err)
+	}
+	reader, writer := e.agent("reader"), e.agent("writer")
+	e.level(reader, "", store.LevelNone)
+	for i := range 21 {
+		e.send(SendInput{Agent: writer, Room: rooms[i%len(rooms)], Text: fmt.Sprint(i)})
+	}
+	var all []Entry
+	for _, room := range rooms {
+		es, err := e.s.m.Skipped(ctx, room, "reader")
+		if err != nil || len(es) != 7 {
+			t.Fatalf("room %s: %d skipped, %v", room, len(es), err)
+		}
+		all = append(all, es...)
+	}
+	sortEntries(all)
+	var before string
+	for end := len(all); end > 0; {
+		start := max(0, end-4)
+		page, err := e.s.Skipped(ctx, reader, "", before, 4)
+		if err != nil || !slices.Equal(ids(page), ids(all[start:end])) {
+			t.Fatalf("before %q: %v, want %v, %v", before, ids(page), ids(all[start:end]), err)
+		}
+		for _, entry := range page {
+			want := LocalLabel
+			if entry.Room != e.s.local {
+				want = "ops#" + roomTag(entry.Room)
+			}
+			if !entry.Skipped || entry.RoomLabel != want {
+				t.Fatalf("entry %s: skipped=%v label=%q, want %q", entry.ID, entry.Skipped, entry.RoomLabel, want)
+			}
+		}
+		before, end = page[0].ID, start
+	}
+	if page, err := e.s.Skipped(ctx, reader, "", before, 4); err != nil || len(page) != 0 {
+		t.Fatalf("before oldest %q: %v, want empty page, %v", before, ids(page), err)
+	}
+}
+
+func BenchmarkNamedRoomRead(b *testing.B) {
+	e := newSurf(b)
+	ctx := b.Context()
+	for i := range 16 {
+		if _, err := e.s.CreateRoom(ctx, fmt.Sprintf("room-%d", i)); err != nil {
+			b.Fatal(err)
+		}
+	}
+	reader := e.agent("reader")
+	b.Run("levels", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if rs, err := e.s.Levels(ctx, reader, "room-7", ""); err != nil || len(rs) != 1 {
+				b.Fatal(rs, err)
+			}
+		}
+	})
+	b.Run("local", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if u, err := e.s.Unread(ctx, reader, LocalLabel, false); err != nil || u.Count != 0 {
+				b.Fatal(u, err)
+			}
+		}
+	})
+	b.Run("unread", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if u, err := e.s.Unread(ctx, reader, "room-7", false); err != nil || u.Count != 0 {
+				b.Fatal(u, err)
+			}
+		}
+	})
+}

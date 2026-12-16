@@ -44,7 +44,7 @@ func (s *Surface) Identity(ctx context.Context, agent string) (AgentIdentity, er
 	if err != nil {
 		return AgentIdentity{}, err
 	}
-	rs, err := s.rooms(ctx)
+	rs, err := s.rooms(ctx, "")
 	if err != nil {
 		return AgentIdentity{}, err
 	}

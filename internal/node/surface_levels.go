@@ -8,6 +8,8 @@ package node
 import (
 	"context"
 	"errors"
+	"slices"
+	"sort"
 
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -17,24 +19,6 @@ type RoomLevel struct {
 	Room  string
 	Label string
 	Level string
-}
-
-// levelRooms resolves room ("" is every room held, local first).
-func (s *Surface) levelRooms(ctx context.Context, room string) ([]store.LogRoom, error) {
-	rs, err := s.rooms(ctx)
-	if err != nil || room == "" {
-		return rs, err
-	}
-	id, err := s.ResolveRoom(ctx, room)
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range rs {
-		if r.ID == id {
-			return []store.LogRoom{r}, nil
-		}
-	}
-	return nil, codedErr(ErrorNotFound, "no room %q here", room)
 }
 
 // checkSetLevel refuses a level that is not one, or a level for the
@@ -70,15 +54,11 @@ func (s *Surface) Levels(ctx context.Context, agent, room, level string) ([]Room
 			return nil, err
 		}
 	}
-	rs, err := s.levelRooms(ctx, room)
+	rs, err := s.rooms(ctx, room)
 	if err != nil {
 		return nil, err
 	}
-	shown, err := s.roomLabels(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := []RoomLevel{}
+	out := make([]RoomLevel, 0, len(rs))
 	for _, r := range rs {
 		if level != "" {
 			if err := s.m.SetLevel(ctx, r.ID, label, level); err != nil {
@@ -89,7 +69,7 @@ func (s *Surface) Levels(ctx context.Context, agent, room, level string) ([]Room
 		if err != nil {
 			return nil, s.notRegistered(label, err)
 		}
-		out = append(out, RoomLevel{Room: r.ID, Label: shown[r.ID], Level: l})
+		out = append(out, RoomLevel{Room: r.ID, Label: r.Label, Level: l})
 	}
 	return out, nil
 }
@@ -121,7 +101,7 @@ func (s *Surface) skipped(ctx context.Context, label, room, before string, limit
 	if limit, err = historyLimit(limit); err != nil {
 		return nil, err
 	}
-	rs, err := s.levelRooms(ctx, room)
+	rs, err := s.rooms(ctx, room)
 	if err != nil {
 		return nil, err
 	}
@@ -153,18 +133,31 @@ func (s *Surface) skipped(ctx context.Context, label, room, before string, limit
 		if err != nil {
 			return nil, s.notRegistered(label, err)
 		}
-		for _, e := range es {
-			if at == nil || entryBefore(e, *at) {
-				e.Skipped = true
-				out = append(out, e)
-			}
+		// Machine.Skipped is oldest first. Keep only the newest eligible
+		// page per room and release the full list before the next room.
+		if at != nil {
+			es = es[:sort.Search(len(es), func(i int) bool { return !entryBefore(es[i], *at) })]
+		}
+		if len(es) == 0 {
+			continue
+		}
+		es = es[max(0, len(es)-limit):]
+		for i := range es {
+			es[i].Skipped = true
+			es[i].RoomLabel = r.Label
+		}
+		if len(out) == 0 {
+			out = slices.Clone(es)
+		} else {
+			out = newestHistory(out, es, limit)
 		}
 	}
-	sortEntries(out)
-	if len(out) > limit {
-		out = out[len(out)-limit:]
+	// The room labels already came from the selection snapshot.
+	out, err = s.marked(ctx, out)
+	if err == nil {
+		err = s.markShortShared(ctx, out)
 	}
-	return s.withLabels(ctx, out, nil)
+	return out, err
 }
 
 // AgentLevels lists every level that is not the default, with agent ids,

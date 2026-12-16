@@ -29,12 +29,23 @@ func (s *Surface) ResolveRoom(ctx context.Context, name string) (string, error) 
 	if err != nil {
 		return "", err
 	}
+	return s.resolveRoomIn(name, rooms, nil)
+}
+
+// resolveRoomIn matches against stored labels and the display names
+// derived from the same room list. An exact ID needs no display names.
+func (s *Surface) resolveRoomIn(name string, rooms []store.LogRoom, shown map[string]string) (string, error) {
+	if name == LocalLabel {
+		return s.local, nil
+	}
 	for _, r := range rooms {
 		if r.ID == name {
 			return r.ID, nil
 		}
 	}
-	shown := s.shownLabels(rooms)
+	if shown == nil {
+		shown = s.shownLabels(rooms)
+	}
 	var ids []string
 	for _, r := range rooms {
 		if r.ID == s.local {
@@ -286,13 +297,32 @@ func (s *Surface) readRooms(ctx context.Context, room string) ([]store.LogRoom, 
 	return rs, nil
 }
 
-// rooms is every room held, local first.
-func (s *Surface) rooms(ctx context.Context) ([]store.LogRoom, error) {
+// rooms returns one room or all rooms (local first). Only ID and the
+// display Label are guaranteed. Resolve names before replacing stored labels.
+func (s *Surface) rooms(ctx context.Context, name string) ([]store.LogRoom, error) {
+	// The local room has a fixed ID and reserved display name. The
+	// subsequent read still checks membership and registration.
+	if name == LocalLabel || name == s.local {
+		return []store.LogRoom{{ID: s.local, Label: LocalLabel}}, nil
+	}
 	rs, err := s.readRooms(ctx, "")
 	if err != nil {
 		return nil, err
 	}
 	shown := s.shownLabels(rs)
+	if name != "" {
+		id, err := s.resolveRoomIn(name, rs, shown)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rs {
+			if r.ID == id {
+				r.Label = shown[id]
+				return []store.LogRoom{r}, nil
+			}
+		}
+		return nil, codedErr(ErrorNotFound, "no room %q here", name)
+	}
 	for i := range rs {
 		rs[i].Label = shown[rs[i].ID]
 	}

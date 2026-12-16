@@ -1060,6 +1060,7 @@ github.com/wallter/a2p2/internal/node	TestRestartReplaysTheLogToTheSameStateAndD
 github.com/wallter/a2p2/internal/node	TestRestoredPeerGetsTheWholeOfferedSuffixOnceInOrder	2.58
 github.com/wallter/a2p2/internal/node	TestResumedPinnedJoinFromANonMemberCannotWriteAfterJoiningAnotherWay	0.94
 github.com/wallter/a2p2/internal/node	TestRightToLeftLettersAreLettersOfRightToLeftScripts	0.00
+github.com/wallter/a2p2/internal/node	TestRoomSelectionAcrossMailboxViews	0.16
 github.com/wallter/a2p2/internal/node	TestRoomsSharingAPeerShareItsBudget	41.04
 github.com/wallter/a2p2/internal/node	TestRoomsStartingTogetherKeepFewerRequestsInFlightThanTheListenerAllows	39.34
 github.com/wallter/a2p2/internal/node	TestRoomsThatReadAlikeAreShownWithTheirIDs	0.06
@@ -1086,6 +1087,7 @@ github.com/wallter/a2p2/internal/node	TestSharedShortIDsAreFoundOnlyForDifferent
 github.com/wallter/a2p2/internal/node	TestSharesRoomDoesNotWaitForTheRoomsLock	0.15
 github.com/wallter/a2p2/internal/node	TestSkippedHistoryPagesThroughEverythingALevelKeptOut	9.17
 github.com/wallter/a2p2/internal/node	TestSkippedListsAHeaderWhoseTextNeverArrivedAsExpired	0.09
+github.com/wallter/a2p2/internal/node	TestSkippedRoomPagesMatchSortedUnion	0.62
 github.com/wallter/a2p2/internal/node	TestSourceGroupKeysIPv4ByAddressAndIPv6BySlash64	0.00
 github.com/wallter/a2p2/internal/node	TestSparseHistorySearchFollowsEditsAcrossBatches	1.61
 github.com/wallter/a2p2/internal/node	TestStagingAnswersTheSameWhetherTwoFilesAreEqualOrNotWhenRequestsAreFull	1.44
