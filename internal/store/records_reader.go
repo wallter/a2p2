@@ -113,24 +113,57 @@ func (rd *Reader) ReadStream(room, author, epoch string, from int64, n int) ([]R
 	if err != nil {
 		return nil, err
 	}
+	out := make([]ReadRecord, 0, min(n, 32))
+	err = rd.readRows(rows, false, func(r ReadRecord, _ bool) {
+		out = append(out, r)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Both arms seek by key. The extra column saves a separate ByRef query
+// for each message without edits, withdrawals or handled records.
+const threadSelect = `SELECT hdr, octet_length(sig), body, reason, effect,
+	EXISTS (SELECT 1 FROM records AS t WHERE t.room = records.room AND t.ref = records.id)
+	FROM records `
+const fullThread = threadSelect + whereByThread + " UNION ALL " + threadSelect + whereThreadRoot
+
+// ReadThread visits the root and its messages in unspecified order.
+// referenced reports any ref in this room, regardless of effect.
+func (rd *Reader) ReadThread(room, root string, visit func(r ReadRecord, referenced bool)) error {
+	rows, err := rd.tx.Query(fullThread, room, root, room, root, root)
+	if err != nil {
+		return err
+	}
+	return rd.readRows(rows, true, visit)
+}
+
+func (rd *Reader) readRows(rows *sql.Rows, withRefs bool, visit func(ReadRecord, bool)) error {
 	defer rows.Close()
 	var header, body sql.RawBytes
 	var sigLen int
 	var r ReadRecord
+	var referenced bool
 	var decoder core.StoredRecordDecoder
-	out := make([]ReadRecord, 0, min(n, 32))
+	dest := []any{&header, &sigLen, &body, &r.Reason, &r.Effect, &referenced}
+	if !withRefs {
+		dest = dest[:5]
+	}
 	for rows.Next() {
-		if err := rows.Scan(&header, &sigLen, &body, &r.Reason, &r.Effect); err != nil {
-			return nil, err
+		if err := rows.Scan(dest...); err != nil {
+			return err
 		}
+		var err error
 		r.Fields, r.ID, r.Author, err = decoder.Decode(header, sigLen, body)
 		if err != nil {
-			return nil, fmt.Errorf("stored record does not parse: %w", err)
+			return fmt.Errorf("stored record does not parse: %w", err)
 		}
-		out = append(out, r)
 		rd.read++
+		visit(r, referenced)
 	}
-	return out, rows.Err()
+	return rows.Err()
 }
 
 // ByRef returns the records whose ref is id (handled, withdraw, replace),
@@ -144,20 +177,6 @@ func (rd *Reader) ByRef(room, id string) ([]Held, error) {
 func (rd *Reader) ByParent(room, id string) ([]Held, error) {
 	ps, err := rd.queryPositioned(whereByParent, room, id)
 	return byPosition(ps), err
-}
-
-// ByThread returns the messages that name root as their thread, and root,
-// whatever their effect.
-func (rd *Reader) ByThread(room, root string) ([]Held, error) {
-	ps, err := rd.queryPositioned(whereByThread, room, root)
-	if err != nil {
-		return nil, err
-	}
-	r, err := rd.queryPositioned(whereThreadRoot, room, root, root)
-	if err != nil {
-		return nil, err
-	}
-	return byPosition(append(ps, r...)), nil
 }
 
 // Streams returns every stream of room, held or only known, with its first

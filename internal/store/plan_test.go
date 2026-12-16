@@ -71,6 +71,7 @@ func TestPerRecordLookupsSeekOnTheirKeyNotOnTheWholeRoom(t *testing.T) {
 		{"by thread", pos + whereByThread, []step{{"records", "thread"}}},
 		{"branch start", branchStart, []step{{"records", "parent"}, {"records", "id"}}},
 		{"branch after", branchAfter, []step{{"records", "parent"}, {"records", "id"}}},
+		{"full thread", fullThread, []step{{"records", "thread"}, {"t", "ref"}, {"records", "id"}, {"t", "ref"}}},
 		{"thread start", threadStart, []step{{"records", "thread"}, {"records", "id"}}},
 		{"thread after", threadAfter, []step{{"records", "thread"}, {"records", "id"}}},
 		{"thread writers", threadWriters, []step{{"records", "thread"}, {"records", "id"}}},

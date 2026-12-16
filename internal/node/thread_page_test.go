@@ -56,6 +56,14 @@ func BenchmarkLongThread(b *testing.B) {
 			}
 		})
 	}
+	b.Run("full", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if es, err := e.s.Thread(ctx, reader, ids[0], ""); err != nil || len(es) != len(ids) {
+				b.Fatalf("got %d: %v", len(es), err)
+			}
+		}
+	})
 	b.Run("recipients", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {

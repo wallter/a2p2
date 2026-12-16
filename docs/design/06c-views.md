@@ -28,6 +28,12 @@ MCP for an immediate `inbox --thread ID --after ID` read. The message
 selects the room. With a positive wait, `--after` instead sets the
 baseline for detecting new mail and the command prints the full thread.
 
+For a full thread, one query reads the root and replies and checks
+whether anything in the room refers to each message. The reader leaves
+signatures in SQLite and fetches reference records only for messages
+that have them. It caches the messages before resolving parent previews,
+then sorts the visible entries once.
+
 For a continuation or a byte-limited page,
 the reader checks the anchor and its successors in one snapshot. The
 anchor must still be visible in this thread. SQLite orders message keys

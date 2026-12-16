@@ -1027,3 +1027,23 @@ func TestRecentConflictsBoundedWithinRoom(t *testing.T) {
 		t.Fatalf("another room: %+v %v %v", other, more, err)
 	}
 }
+
+func TestReadStreamDropsPartialBatchOnDecodeError(t *testing.T) {
+	s, _ := openTest(t)
+	k := testKey("batch")
+	first := mk(t, k, core.RecordFields{Text: "first"})
+	second := mk(t, k, core.RecordFields{Seq: 2, Prev: first.ID(), Text: "second"})
+	for _, r := range []*core.VerifiedRecord{first, second} {
+		wantOutcome(t, put(t, s, r, t0), OutcomeStored)
+	}
+	execTest(t, s, "UPDATE records SET hdr = x'00' WHERE room = ? AND id = ?", testRoom, second.ID())
+	if err := s.View(t.Context(), func(rd *Reader) error {
+		got, err := rd.ReadStream(testRoom, nodeOf(k), first.Fields().Epoch, 1, 2)
+		if err == nil || got != nil || rd.RecordsRead() != 1 {
+			t.Errorf("read %d rows, returned %d, error %v", rd.RecordsRead(), len(got), err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}

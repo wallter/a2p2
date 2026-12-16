@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -230,4 +231,38 @@ func TestLookupsByRefParentAndThreadStayInTheirRoom(t *testing.T) {
 			t.Errorf("other room's %s changed: %v, was %v", r.ID(), got, before[r.ID()])
 		}
 	}
+}
+
+// Adapt ReadThread to the ordered wire comparisons by fetching
+// each returned ID independently and checking the local decoder and ref flag.
+func (rd *Reader) ByThread(room, root string) ([]Held, error) {
+	var rows []ReadRecord
+	refs := make(map[string]bool)
+	err := rd.ReadThread(room, root, func(r ReadRecord, referenced bool) {
+		rows = append(rows, r)
+		refs[r.ID] = referenced
+	})
+	if err != nil {
+		return nil, err
+	}
+	var ps []positioned
+	for _, r := range rows {
+		h, ok, err := rd.Record(room, r.ID)
+		if err != nil {
+			return nil, err
+		}
+		if !ok || h.Record.Author() != r.Author || !reflect.DeepEqual(h.Record.Fields(), r.Fields) ||
+			h.Reason != r.Reason || h.Effect != r.Effect {
+			return nil, fmt.Errorf("thread record %s differs from wire", r.ID)
+		}
+		var n int
+		if err := rd.tx.QueryRow("SELECT count(*) FROM records WHERE room = ? AND ref = ?", room, r.ID).Scan(&n); err != nil {
+			return nil, err
+		}
+		if refs[r.ID] != (n > 0) {
+			return nil, fmt.Errorf("thread record %s: referenced=%t with %d references", r.ID, refs[r.ID], n)
+		}
+		ps = append(ps, positioned{r.Author, r.Fields.Epoch, r.Fields.Seq, h})
+	}
+	return byPosition(ps), nil
 }

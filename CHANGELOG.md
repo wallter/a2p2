@@ -118,6 +118,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Faster full threads.** Opening a long conversation now skips a
+  database round trip for each message without edits, withdrawals or
+  handled records.
+
 - **Catch conflicting inbox options.** `inbox --levels` now returns
   exit 2 if you also request a thread, a positive wait or a positive
   message limit. Earlier versions silently ignored those options.

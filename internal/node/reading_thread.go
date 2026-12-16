@@ -25,12 +25,19 @@ func (m *Machine) Thread(ctx context.Context, room, root string) ([]Entry, error
 		if err != nil || r != nil && r.f.Kind != core.KindMessage {
 			return err
 		}
-		hs, err := v.rd.ByThread(room, root)
+		// Cache the whole snapshot before resolving parent previews.
+		var messages []*rec
+		err = v.rd.ReadThread(room, root, func(h store.ReadRecord, referenced bool) {
+			x := v.cache(h, nil)
+			if !referenced {
+				v.byRef[x.id] = nil
+			}
+			messages = append(messages, x)
+		})
 		if err != nil {
 			return err
 		}
-		for _, h := range hs {
-			x := v.keep(h)
+		for _, x := range messages {
 			if v.hidden(x.author) || !inThread(x, root) {
 				continue
 			}
