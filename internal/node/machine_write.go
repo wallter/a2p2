@@ -26,6 +26,14 @@ func (existing) Error() string { return "already reported" }
 // that version is the one reads show now, so a page that drew older text
 // cannot report it handled on a newer read's receipt.
 func (m *Machine) Handled(ctx context.Context, room, agent, ref, version string) (Sent, error) {
+	s, _, err := m.handled(ctx, room, agent, ref, version)
+	return s, err
+}
+
+// Only a new report can clear unread mail. Return the version checked
+// in the write transaction so a later edit cannot wake the wrong group.
+func (m *Machine) handled(ctx context.Context, room, agent, ref, version string) (Sent, string, error) {
+	var handledVersion string
 	s, err := m.write(ctx, room, agent, func(v *roomView, f *core.RecordFields) error {
 		f.Kind, f.Ref = core.KindHandled, ref
 		t, err := v.get(ref)
@@ -62,20 +70,17 @@ func (m *Machine) Handled(ctx context.Context, room, agent, ref, version string)
 		if !saw {
 			return ErrAckNotShown
 		}
-		if version != "" {
-			if err := namedCurrent(v, agent, t, version, ErrAckTextChanged, ErrAckTextPending); err != nil {
-				return err
-			}
-		}
-		// The version shown must be the one reads show now (currentVersion):
-		// a replacement since the read is read before it is reported.
-		return shownCurrent(v, agent, t, ErrAckTextChanged, ErrAckTextPending)
+		handledVersion, err = shownCurrent(v, agent, t, version, ErrAckTextChanged, ErrAckTextPending)
+		return err
 	})
 	var ex existing
 	if errors.As(err, &ex) {
-		return Sent{ID: ex.r.id, Room: room, Created: ex.r.f.Created, Already: true}, nil
+		return Sent{ID: ex.r.id, Room: room, Created: ex.r.f.Created, Already: true}, "", nil
 	}
-	return s, err
+	if err != nil {
+		return s, "", err
+	}
+	return s, handledVersion, nil
 }
 
 // write builds and stores one record of this machine inside one store

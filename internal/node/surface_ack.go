@@ -25,7 +25,11 @@ func (s *Surface) Ack(ctx context.Context, agent, id, version string) (Sent, err
 		var h Sent
 		// A second report by the same agent is a success that names the
 		// first (reply reports handling, and agents then call ack too).
-		if h, err = s.m.Handled(ctx, room, label, id, version); err == nil {
+		var handledVersion string
+		if h, handledVersion, err = s.m.handled(ctx, room, label, id, version); err == nil {
+			if handledVersion != "" {
+				s.reported.confirmed(label, []SeenResult{{Key: id, Version: handledVersion, Confirmed: true}})
+			}
 			return h, nil
 		}
 	}

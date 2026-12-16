@@ -420,6 +420,8 @@ If the reader has cleared the earlier messages when the next one arrives,
 the harness wakes right away. Otherwise the watcher gives the reader two
 seconds from the last handoff to catch up. Confirming the earlier
 messages during that pause lets the watcher check again right away.
+On main, a new handling report for a message in the previous notification
+also triggers a check. Keep using `seen` to confirm reading.
 If the confirmation call already returns another page, the pause
 continues so the reader has time to review it. Sustained bursts extend the window to four seconds
 and then eight. Older daemons keep the pause even after the reader catches

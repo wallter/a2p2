@@ -151,7 +151,8 @@ func sendDecide(d Draft, to *[]core.Addressee, replied *string) func(v *roomView
 // is not checked, as before: nothing it was shown can be stale.
 func replyShown(v *roomView, d Draft, p *rec) error {
 	if d.ReplyVersion != "" {
-		return namedCurrent(v, d.Agent, p, d.ReplyVersion, ErrReplyTextChanged, ErrReplyTextPending)
+		_, err := checkedVersion(v, d.Agent, p, d.ReplyVersion, ErrReplyTextChanged, ErrReplyTextPending)
+		return err
 	}
 	if !store.CanHandle(p.f, p.author, v.self, d.Agent) {
 		return nil
@@ -160,7 +161,8 @@ func replyShown(v *roomView, d Draft, p *rec) error {
 	if err != nil || !saw {
 		return err
 	}
-	return shownCurrent(v, d.Agent, p, ErrReplyTextChanged, ErrReplyTextPending)
+	_, err = shownCurrent(v, d.Agent, p, "", ErrReplyTextChanged, ErrReplyTextPending)
+	return err
 }
 
 // Replace gives new text for one of this machine's own messages (any agent

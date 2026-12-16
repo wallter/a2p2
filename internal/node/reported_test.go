@@ -788,3 +788,70 @@ func TestCanceledGroupingRemovesConfirmationListener(t *testing.T) {
 		t.Fatalf("canceled group: %+v %v", v, err)
 	}
 }
+
+// Ack can clear the last overlapping message before the watcher begins
+// its pause. The CLI and MCP need not supply the current version.
+func TestGroupedWaitRechecksAfterHandlingEdit(t *testing.T) {
+	e := newSurf(t)
+	a, b := e.agent("alice"), e.agent("bob")
+	first := e.send(SendInput{Agent: a, To: []string{b}, Text: "draft"})
+	e.send(SendInput{Agent: a, Replaces: first.ID, Text: "ready now"})
+	o := InboxOpts{Mark: true, SignalOnly: true, First: []string{"ready"}}
+	e.lookCommit(b, o)
+	page := e.inbox(b)
+	if len(page) != 1 || page[0].Version == first.ID {
+		t.Fatalf("expected edit: %+v", page)
+	}
+	next := e.send(SendInput{Agent: a, To: []string{b}, Text: "ready later"})
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	scans := 0
+	e.s.scanned = func(int, time.Time) {
+		scans++
+		if scans == 1 {
+			if _, err := e.s.Ack(ctx, b, first.ID, ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	o.Group, o.Wait = 8*time.Second, 10*time.Second
+	v, err := e.s.Inbox(ctx, b, "", o)
+	if err != nil || v.Unread != 1 || v.Overlap || v.Mark == "" || scans != 2 {
+		t.Fatalf("after handling: scans=%d view=%+v err=%v", scans, v, err)
+	}
+	if entries := e.inbox(b); len(entries) != 1 || entries[0].ID != next.ID {
+		t.Fatalf("remaining mail: %+v", entries)
+	}
+}
+
+func TestOnlyNewHandlingOfReportedVersionInterruptsGrouping(t *testing.T) {
+	e := newSurf(t)
+	a, b := e.agent("alice"), e.agent("bob")
+	m := e.send(SendInput{Agent: a, To: []string{b}, Text: "ready"})
+	o := InboxOpts{Mark: true, SignalOnly: true}
+	e.lookCommit(b, o)
+	filter, err := e.s.filter(t.Context(), o, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := reportedKey("bob", "", filter)
+	ch, stop := e.s.reported.watchConfirmations("bob", key)
+	defer stop()
+	e.inbox(b)
+	e.send(SendInput{Agent: a, Replaces: m.ID, Text: "updated"})
+	if _, err := e.s.Ack(t.Context(), b, m.ID, m.ID); err == nil || len(ch) != 0 {
+		t.Fatalf("stale ack: %v, signals %d", err, len(ch))
+	}
+	page := e.inbox(b)
+	if len(page) != 1 || page[0].Version == m.ID {
+		t.Fatalf("expected updated message: %+v", page)
+	}
+	e.lookCommit(b, o)
+	if h, err := e.s.Ack(t.Context(), b, m.ID, page[0].Version); err != nil || h.Already || len(ch) != 1 {
+		t.Fatalf("first ack: %+v %v, signals %d", h, err, len(ch))
+	}
+	<-ch
+	if h, err := e.s.Ack(t.Context(), b, m.ID, ""); err != nil || !h.Already || len(ch) != 0 {
+		t.Fatalf("duplicate ack: %+v %v, signals %d", h, err, len(ch))
+	}
+}

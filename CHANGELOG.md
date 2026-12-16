@@ -417,6 +417,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **Wake sooner after handling mail.** When `ack` or a reply marks the
+  last message from an earlier notification handled, a watcher can now
+  signal fresh mail without waiting out the rest of the grouping delay.
+
 - Both installers now keep your current binary if the downloaded program
   reports a different version from the tag you selected.
 

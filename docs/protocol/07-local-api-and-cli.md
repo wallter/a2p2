@@ -222,7 +222,8 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
   with a retained, untruncated report shows no overlap. Otherwise it
   checks again at the end of the window. Confirming a version from
   that report can trigger an earlier comparison unless the same call
-  returns another unread page (D146). If `wait_ms` expires first or
+  returns another unread page (D146). A new handling report for a live
+  version in that set can also trigger a comparison. If `wait_ms` expires first or
   at the same time, the deferred wait returns zero without a mark.
   Waiting marks nothing seen
   and counts as listening. A daemon that stops or restarts meanwhile is

@@ -248,8 +248,12 @@ previous report can return at once. Otherwise the daemon unregisters
 the inbox waiter and groups arrivals until the window ends. A separate
 listener registered before the scan can interrupt this pause (D146).
 It coalesces confirmations of versions in this agent’s committed report
-for these filters. The watcher then checks the inbox again before
-preparing a mark. A combined confirmation and read that returns more
+for these filters. A new handling report also counts the message as
+read. After the write commits, the surface signals the same listener
+with the original ID and the live text version checked during the write.
+This includes reports from replies. Refused or repeated reports and
+messages without live text do not signal. The watcher checks the inbox
+again before preparing a mark. A combined confirmation and read that returns more
 mail leaves the pause in place, even if that page has different filters.
 No recheck extends the deadline. Missing or truncated prior sets
 and streams still fetching keep the pause. Older daemons use a CLI pause.

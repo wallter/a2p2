@@ -179,40 +179,35 @@ func sawText(v *roomView, agent string, t *rec) (bool, error) {
 	return v.rd.ShownText(agent, v.room, t.id)
 }
 
-// namedCurrent fails unless version, the version of message t a caller
-// says it showed, is the one currentVersion names: changed when it is an
-// older one, pending when newer text is on its way.
-func namedCurrent(v *roomView, agent string, t *rec, version string, changed, pending error) error {
+// checkedVersion returns the live version, refusing pending text and any
+// mismatch with a version the caller named.
+func checkedVersion(v *roomView, agent string, t *rec, version string, changed, pending error) (string, error) {
 	ver, wait, err := currentVersion(v, agent, t)
 	switch {
 	case err != nil:
-		return err
+		return "", err
 	case wait:
-		return pending
-	case ver != "" && ver != version:
-		return changed
+		return "", pending
+	case ver != "" && version != "" && version != ver:
+		return "", changed
 	}
-	return nil
+	return ver, nil
 }
 
-// shownCurrent fails unless a read showed agent the version of message t
-// that currentVersion names: changed when it showed an older one, pending
-// when newer text is on its way.
-func shownCurrent(v *roomView, agent string, t *rec, changed, pending error) error {
-	ver, wait, err := currentVersion(v, agent, t)
-	switch {
-	case err != nil:
-		return err
-	case wait:
-		return pending
-	case ver == "":
-		return nil
+// shownCurrent also requires a read that showed the agent this version.
+func shownCurrent(v *roomView, agent string, t *rec, version string, changed, pending error) (string, error) {
+	ver, err := checkedVersion(v, agent, t, version, changed, pending)
+	if err != nil || ver == "" {
+		return "", err
 	}
 	ok, err := v.rd.ShownVersion(agent, v.room, t.id, ver)
-	if err == nil && !ok {
-		err = changed
+	if err != nil {
+		return "", err
 	}
-	return err
+	if !ok {
+		return "", changed
+	}
+	return ver, nil
 }
 
 // confirmedText says whether agent confirmed a version of message msg's
