@@ -70,8 +70,8 @@ messages and notices.
 
 On v0.7.0 use `inbox` with `wait_seconds` up to 30. On main, check
 `whoami` or `a2p2 status --agent LABEL` for each room’s level, unread
-count and wait. Unread mail with a filtered wait? Read it now and
-check `--from` and `--first`. For just the open wait flag, read
+count and wait. Read and confirm unread mail before waiting. A watcher
+may have reported it already. Check `--room`, `--from` and `--first` for missed alerts. For just the open wait flag, read
 `listening` in `a2p2 status --agent LABEL --listening --json`.
 Another session may own the wait. Duplicate watchers can repeat or lose alerts.
 

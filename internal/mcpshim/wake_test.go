@@ -74,6 +74,7 @@ func TestWhoamiReflectsOnlyThisAgentsOpenWait(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- c.Call(ctx, q.InboxRoute(), q, nil) }()
 	var who struct {
+		Note      string `json:"note"`
 		Listening bool   `json:"listening"`
 		Wake      string `json:"wake"`
 		Rooms     []struct {
@@ -94,7 +95,7 @@ func TestWhoamiReflectsOnlyThisAgentsOpenWait(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if !strings.Contains(who.Wake, "filtered") || !strings.Contains(who.Wake, "Call inbox now") || strings.Contains(who.Wake, "a2p2 wait") || len(who.Rooms) != 1 || who.Rooms[0].Unread != 1 || who.Rooms[0].Wait != "filtered" {
+	if !strings.Contains(who.Wake, "filtered") || !strings.Contains(who.Wake, "--from") || !strings.Contains(who.Note, "Call MCP inbox now") || strings.Contains(who.Wake, "a2p2 wait") || len(who.Rooms) != 1 || who.Rooms[0].Unread != 1 || who.Rooms[0].Wait != "filtered" {
 		t.Fatalf("during wait: %+v", who)
 	}
 	if other := ok(t, b, "whoami", nil); strings.Contains(other, `"wait":`) || strings.Contains(other, "\"listening\"") || !strings.Contains(other, "a2p2 wait --as other") {
@@ -109,7 +110,7 @@ func TestWhoamiReflectsOnlyThisAgentsOpenWait(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("matching mail did not release the wait")
 	}
-	if after := ok(t, a, "whoami", nil); strings.Contains(after, `"wait":`) || strings.Contains(after, "\"listening\"") || !strings.Contains(after, "a2p2 wait --as reader") {
+	if after := ok(t, a, "whoami", nil); strings.Contains(after, `"wait":`) || strings.Contains(after, "\"listening\"") || !strings.Contains(after, "a2p2 wait --as reader") || !strings.Contains(after, "Call MCP inbox now") {
 		t.Fatalf("after wait: %s", after)
 	}
 }
@@ -125,9 +126,57 @@ func TestWakeHintChecksUnreadAndFiltersInTheSameRoom(t *testing.T) {
 			view := st
 			view.Rooms = st.Rooms[:n]
 			hint := wakeHint(harness, "reader@12345678", view)
-			if strings.Contains(hint, "Call inbox now") || !strings.Contains(hint, "Avoid duplicate waits") || strings.Contains(hint, "a2p2 wait") {
+			if strings.Contains(hint, "--from") || !strings.Contains(hint, "Avoid duplicate waits") || strings.Contains(hint, "a2p2 wait") {
 				t.Fatalf("%s with %d rooms: %q", harness, n, hint)
 			}
 		}
 	}
+}
+
+// A successful notification consumes the wake, not the unread mail.
+func TestWhoamiPromptsForPreviouslyReportedUnreadMail(t *testing.T) {
+	c := startDaemon(t)
+	createRoom(t, c, "team")
+	a := connectAs(t, c, "", "reader")
+	id := agentID(t, a)
+	b := connectAs(t, c, "claude", "writer")
+	ok(t, b, "send", map[string]any{"room": "team", "text": "pending", "to": []string{id}})
+	q := localapi.InboxReq{Agent: id, Room: "team", WaitMS: 50, WaitMark: true, SignalOnly: true}
+	signal := func() localapi.MarkResp {
+		t.Helper()
+		var r localapi.MarkResp
+		if err := c.Call(t.Context(), q.InboxRoute(), q, &r); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	first := signal()
+	if first.Unread != 1 || first.Mark == "" {
+		t.Fatalf("first signal: %+v", first)
+	}
+	req := localapi.MarkCommitReq{Agent: id, Mark: first.Mark}
+	var reply localapi.MarkCommitResp
+	if err := c.Call(t.Context(), "inbox_mark_commit", req, &reply); err != nil || reply.Unconfirmed {
+		t.Fatalf("commit: %+v, %v", reply, err)
+	}
+	if again := signal(); again.Unread != 0 {
+		t.Fatalf("duplicate signal: %+v", again)
+	}
+	check := func(pending bool) {
+		t.Helper()
+		raw := ok(t, a, "whoami", nil)
+		if strings.Contains(raw, "Call MCP inbox now. Return seen after review.") != pending || strings.Contains(raw, "Use MCP inbox.") == pending {
+			t.Fatalf("pending=%v: %s", pending, raw)
+		}
+	}
+	check(true)
+	page, raw := readHeld(t, a, "")
+	if len(page.Messages) != 1 || page.Seen == "" {
+		t.Fatal(raw)
+	}
+	check(true)
+	if next, raw := readHeld(t, a, page.Seen); next.Confirmed != 1 {
+		t.Fatal(raw)
+	}
+	check(false)
 }

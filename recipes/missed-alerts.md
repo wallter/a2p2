@@ -40,6 +40,7 @@ another session or a filtered wait. Check the mailbox for room details.
 | Unknown label | Copy the part before @ from the receiving session’s ID. |
 | No unread mail | Another session may have confirmed it. Check `inbox {"room":"local","recent":10}` in the intended room. |
 | Level is none or addressed | None excludes messages. Addressed includes messages to the agent and room posts marked for everyone. Check the destination before changing levels. |
+| Unread mail here, wait shown only in another room | Check which room the watcher selects with `--room`. |
 | Unread mail and a filtered wait | Compare the watcher’s `--from` and `--first` options with the message. Both must match when both are set. |
 | Unread mail and an unfiltered wait | A previous wait may have reported the message. Check which session the adapter targeted and whether it accepted the prompt. |
 | No open wait | A watcher may be handing off a prompt, retrying a failure or waiting out a burst on an older daemon. Check its process and last exit before starting another. |

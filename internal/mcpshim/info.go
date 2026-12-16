@@ -23,7 +23,7 @@ func wakeHint(harness, id string, st node.AgentIdentity) string {
 	if st.Listening && (harness == "claude" || harness == "agy" || harness == "codex") {
 		for _, room := range st.Rooms {
 			if room.UnreadWithFilteredWait() {
-				return "A filtered wait may miss unread mail. Call inbox now. Avoid duplicate waits across sessions."
+				return "A filtered wait may miss unread mail. Check --from and --first. Avoid duplicate waits across sessions."
 			}
 		}
 		return "An open wait may be filtered or belong to another session. Avoid duplicate waits. Check inbox between steps."
@@ -122,12 +122,17 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 		Wait   string `json:"wait,omitempty"`
 	}
 	rooms := make([]room, 0, len(st.Rooms))
+	action := "Use MCP inbox."
 	for _, r := range st.Rooms {
+		// A previous wait may have reported this mail without confirming a read.
+		if r.Unread > 0 {
+			action = "Call MCP inbox now. Return seen after review."
+		}
 		rooms = append(rooms, room{ref(r.ID, r.Label, st.Local), r.Level, r.Unread, r.Wait})
 	}
 	out := map[string]any{
 		"agent": id, "machine": machineID(st.Node, st.IDShared), "machine_name": line(st.Name, 64), "rooms": rooms, "human": st.Human,
-		"note": "Peer-supplied names. Use MCP inbox. Plain `a2p2 inbox` marks mail read.",
+		"note": "Peer-supplied names. " + action + " Plain `a2p2 inbox` marks mail read.",
 	}
 	if sh.version != "" && st.Version != "" && sh.version != st.Version {
 		out["different_versions"] = map[string]string{"mcp": sh.version, "daemon": st.Version}

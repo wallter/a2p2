@@ -149,11 +149,12 @@ for an unfiltered wait in either scope before checking filtered waits.
 A plain inbox wait affects only `listening`. Ending a wait removes its
 own count, including on cancellation. The board keeps no filter values.
 
-When a room has unread mail and only filtered marked waits, the text
-view of `status --agent` suggests checking `--from` and `--first` on that
-row. The Claude Code, Codex and Antigravity wake hint in `whoami` advises
-reading the inbox now. Both use the same snapshot. Neither can tell
-whether a particular message matched or reached a session.
+If any room has unread mail, the `whoami` note tells the agent to read
+the inbox now and confirm after review. A previous wait may already
+have reported that mail. When the same room has unread mail and only
+filtered marked waits, both `status --agent` text and the `whoami` wake
+hint for Claude Code, Codex and Antigravity suggest checking `--from`
+and `--first`. Neither can tell whether a message reached a session.
 
 **Earlier messages (D109).** A new label starts with room history already
 behind its cursor. When its inbox is empty, the daemon checks the original
