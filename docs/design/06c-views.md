@@ -131,6 +131,11 @@ Only the final page gets display labels and shown-text receipts.
 Nothing is marked seen, and an empty answer names what was searched.
 Search follows the same reading rules as history.
 
+**Inbox argument checks.** MCP shares the daemon’s checks for short
+hex prefixes and file hashes. It runs them before confirming a page or
+changing a subscription. The daemon still resolves valid prefixes and
+checks non-hex keys such as request IDs against its current records.
+
 **Short message ids.** A message id is 64 hex characters. The text of
 the CLI and of the MCP tools shows its first 12 (`node.ShortID`): an
 entry's id, `parent` and `thread`, `a2p2 send`'s output, the `send`,

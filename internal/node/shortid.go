@@ -56,6 +56,16 @@ func cutNotice(key string) (mark, id string) {
 	return "", key
 }
 
+// CheckMessagePrefix rejects short hex prefixes without a lookup.
+// Non-hex keys, including request IDs, still need the daemon's exact lookup.
+func CheckMessagePrefix(key string) error {
+	_, id := cutNotice(key)
+	if len(id) < shortLen && isLowerHex(strings.ToLower(id)) {
+		return userErr("message id %s is too short: give at least %d of its hex characters, as inbox shows them", id, shortLen)
+	}
+	return nil
+}
+
 // resolveID is message id id in full: a prefix of MinIDPrefix to 63 hex
 // characters (either case, and after a notice's mark, which it keeps) becomes the one
 // message of the rooms held here, whose author is not hidden, that it
@@ -65,6 +75,9 @@ func cutNotice(key string) (mark, id string) {
 // is refused without naming them; one shorter than MinIDPrefix is
 // refused.
 func (s *Surface) resolveID(ctx context.Context, id string) (string, error) {
+	if err := CheckMessagePrefix(id); err != nil {
+		return "", err
+	}
 	keep, id := cutNotice(id)
 	low := strings.ToLower(id)
 	if !isLowerHex(low) || len(low) >= fullIDLen {
@@ -72,9 +85,6 @@ func (s *Surface) resolveID(ctx context.Context, id string) (string, error) {
 			return keep + low, nil
 		}
 		return keep + id, nil
-	}
-	if len(low) < shortLen {
-		return "", userErr("message id %s is too short: give at least %d of its hex characters, as inbox shows them", id, shortLen)
 	}
 	var found string
 	var ambiguous bool

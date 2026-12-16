@@ -152,6 +152,18 @@ func cannotAttachErr(err error, files []string) error {
 // page download serves; a start removes one a crash left behind.
 func (s *Surface) SnapshotFile() (*os.File, error) { return s.m.st.SnapshotFile() }
 
+// CheckFetchSHA384 lets clients catch a copied message ID before
+// committing an inbox receipt. Only the daemon looks up the file.
+func CheckFetchSHA384(sha string) error {
+	if core.ValidSHA384(sha) {
+		return nil
+	}
+	if len(sha) >= ShortIDLen && len(sha) <= core.IDHexLen && isLowerHex(strings.ToLower(sha)) {
+		return userErr("fetch takes the sha384 on the file's line in inbox, not the message id")
+	}
+	return userErr("sha384 is 96 lowercase hex: the file's sha384 as inbox shows it")
+}
+
 // Fetch is an agent's fetch of one file (PROTOCOL 10.6): verified bytes
 // copied under files/<room>/ for it, never opened. room and msg may be
 // empty; wait is at most two minutes.
@@ -171,14 +183,8 @@ func (s *Surface) Fetch(ctx context.Context, agent, room, sha, msg string, wait 
 	if wait < 0 || wait > time.Duration(core.MaxFetchWaitMS)*time.Millisecond {
 		return FetchResult{}, userErr("wait is 0 to 120 seconds")
 	}
-	if !core.ValidSHA384(sha) {
-		// Hex of a message id's shape, full (core.IDHexLen) or the
-		// short form inbox shows, in either case: the fetch takes the
-		// sha384 on the file's line, not the message's id.
-		if isLowerHex(strings.ToLower(sha)) && len(sha) >= ShortIDLen && len(sha) <= core.IDHexLen {
-			return FetchResult{}, userErr("fetch takes the sha384 on the file's line in inbox, not the message id")
-		}
-		return FetchResult{}, userErr("sha384 is 96 lowercase hex: the file's sha384 as inbox shows it")
+	if err := CheckFetchSHA384(sha); err != nil {
+		return FetchResult{}, err
 	}
 	if err := s.resolveIDs(ctx, &msg); err != nil {
 		return FetchResult{}, err

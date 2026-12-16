@@ -440,6 +440,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **MCP inbox typos.** A malformed file hash or a message prefix shorter
+  than 12 hex characters now leaves the previous page and subscription
+  untouched. Correct the value and retry with the same `seen` token.
+
 - **MCP inbox retries.** Repeat reminders now fit the requested or default
   byte budget. Reusing a confirmation token no longer tells you that
   mail you already confirmed is unread.

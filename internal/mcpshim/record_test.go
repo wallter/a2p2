@@ -551,3 +551,50 @@ func TestInboxReportsConfirmationBeforeARefusedRead(t *testing.T) {
 		readHeld(t, reader, next.Seen)
 	}
 }
+
+// A malformed selector is an argument error, before any receipt, level
+// change or lookup. A well-formed ID that is absent still needs the daemon.
+func TestMalformedInboxSelectorsPreservePageAndLevel(t *testing.T) {
+	direct, home := startDaemonHome(t)
+	c, rec := record(t, daemon.SockPath(home))
+	reader := connect(t, c, "reader")
+	agentID(t, reader)
+	writer := newWriter(t, direct, "writer")
+	id := writer.send(localapi.SendReq{Text: "review this"})
+	page, _ := readHeld(t, reader, "")
+	if page.Seen == "" {
+		t.Fatal("missing receipt")
+	}
+	rec.mu.Lock()
+	rec.calls = nil
+	rec.mu.Unlock()
+	for _, tc := range []struct {
+		args map[string]any
+		hint string
+	}{
+		{map[string]any{"fetch": id}, "message id"},
+		{map[string]any{"fetch": strings.Repeat("a", 95)}, "96 lowercase hex"},
+		{map[string]any{"thread": "abc", "level": "none"}, "too short"},
+		{map[string]any{"thread": id, "after": "A12"}, "too short"},
+		{map[string]any{"recent": 1, "before": "x:123"}, "too short"},
+		{map[string]any{"skipped": true, "before": "v:abc"}, "too short"},
+	} {
+		tc.args["seen"] = page.Seen
+		r := refusal(t, reader, "inbox", tc.args)
+		if r.Code != "invalid_request" || r.Retryable || !strings.Contains(r.Error, tc.hint) || strings.Contains(r.Error, "confirmed") {
+			t.Errorf("%v: %+v", tc.args, r)
+		}
+	}
+	rec.mu.Lock()
+	if len(rec.calls) != 0 {
+		t.Errorf("invalid input reached daemon: %v", rec.calls)
+	}
+	rec.mu.Unlock()
+	rooms := parseLevels(t, ok(t, reader, "whoami", nil)).Rooms
+	if len(rooms) != 1 || rooms[0].Level != "all" || rooms[0].Unread != 1 {
+		t.Errorf("mailbox changed: %+v", rooms)
+	}
+	if next, _ := readHeld(t, reader, page.Seen); next.Confirmed != 1 {
+		t.Fatal("invalid selector consumed the receipt")
+	}
+}

@@ -23,7 +23,13 @@ to review the whole inbox.
 
 The shim rejects empty lists, invalid lengths and combinations with
 `peek`, `thread`, `recent`, `skipped` or `fetch` before confirming `seen`.
-As for any read, `seen` confirms the previous page independently of the
+
+**Inbox receipts.** A malformed `fetch` hash or a hex prefix shorter than
+12 characters in `thread`, `after` or `before` leaves the token and
+subscription unchanged. Use the file’s 96 lowercase hex `sha384` for
+`fetch`. It can be combined with `room`, `wait_seconds` and `seen`.
+
+After argument checks, `seen` confirms the previous page independently of the
 new request. The daemon resolves names and checks room membership after
 that confirmation. The shim can request both in one local call (D133).
 If the read fails, the confirmation may already have succeeded.

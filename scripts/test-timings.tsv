@@ -346,6 +346,7 @@ github.com/wallter/a2p2/internal/mcpshim	TestInboxWaitIsCappedSaysWhenItEndedEmp
 github.com/wallter/a2p2/internal/mcpshim	TestInboxWaitReturnsWhenMailArrives	0.48
 github.com/wallter/a2p2/internal/mcpshim	TestLimitAndMaxBytesTogetherWhicheverBindsFirst	0.75
 github.com/wallter/a2p2/internal/mcpshim	TestMCPInboxOfANewLabelSaysEarlierMessagesExist	0.19
+github.com/wallter/a2p2/internal/mcpshim	TestMalformedInboxSelectorsPreservePageAndLevel	0.16
 github.com/wallter/a2p2/internal/mcpshim	TestMaxBytesIsCheckedAndCountsTheLevelsOfTheSameCall	0.86
 github.com/wallter/a2p2/internal/mcpshim	TestMessagesOnThisMachineAreMarkedAndAskHumanNamesTheExactAnswerID	0.27
 github.com/wallter/a2p2/internal/mcpshim	TestMoreCountsEveryEntryTheReadLeavesUnread	0.59

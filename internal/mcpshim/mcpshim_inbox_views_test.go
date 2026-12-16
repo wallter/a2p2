@@ -32,7 +32,7 @@ func TestInboxRefusesConflictingViewsAndIgnoredOptions(t *testing.T) {
 		"peek with wait":        {map[string]any{"peek": true, "wait_seconds": 5}, "limit and wait_seconds"},
 		"recent with limit":     {map[string]any{"recent": 3, "limit": 1}, "limit and wait_seconds"},
 		"skipped with wait":     {map[string]any{"skipped": true, "wait_seconds": 5}, "limit and wait_seconds"},
-		"fetch with limit":      {map[string]any{"fetch": strings.Repeat("a", 64), "limit": 1}, "fetch goes alone"},
+		"fetch with limit":      {map[string]any{"fetch": strings.Repeat("a", 64), "limit": 1}, "fetch accepts only room, wait_seconds and seen"},
 		"seen with capped view": {map[string]any{"seen": p.Seen, "recent": 1, "max_bytes": 1000}, "separate call"},
 		"seen, peek and thread": {map[string]any{"seen": p.Seen, "peek": true, "thread": "0123456789ab"}, "separate views"},
 	} {

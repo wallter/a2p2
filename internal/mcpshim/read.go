@@ -156,9 +156,6 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 	if in.Seen != "" && !seenToken.MatchString(in.Seen) {
 		return "", inputError("seen is the seen of an earlier inbox result, as it was given")
 	}
-	if in.Fetch != "" && (in.Thread != "" || in.Recent > 0 || in.Skipped || in.Peek || in.Level != "") {
-		return "", inputError("fetch goes alone, or with room and wait_seconds")
-	}
 	// One view per call: peek, thread and recent or skipped each answer
 	// alone, and the others used to be dropped without a word.
 	history := in.Recent > 0 || in.Skipped
@@ -183,8 +180,22 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 	if viewOnly && (in.Limit > 0 || in.WaitSeconds > 0) {
 		return "", inputError("limit and wait_seconds go with reading unread messages only: peek, thread, recent and skipped answer at once (recent is their count)")
 	}
-	if in.Fetch != "" && in.Limit > 0 {
-		return "", inputError("fetch goes alone, or with room and wait_seconds")
+	// Catch copy errors before confirming a page or changing a level.
+	// Existence and ambiguity still depend on the daemon's current view.
+	if in.Fetch != "" {
+		if viewOnly || in.Level != "" || in.Limit > 0 {
+			return "", inputError("fetch accepts only room, wait_seconds and seen")
+		}
+		if err := node.CheckFetchSHA384(in.Fetch); err != nil {
+			return "", inputError(err.Error())
+		}
+	}
+	for _, id := range []string{in.Thread, in.After, in.Before} {
+		if id != "" {
+			if err := node.CheckMessagePrefix(id); err != nil {
+				return "", inputError(err.Error())
+			}
+		}
 	}
 	if in.MaxBytes > 0 && viewOnly {
 		if in.Seen != "" || in.Level != "" {
