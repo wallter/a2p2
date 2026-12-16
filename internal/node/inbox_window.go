@@ -150,9 +150,11 @@ func (w *inboxWindow) report() waitReport {
 	// Compare that fingerprint in inbox order, independent of scan order.
 	// A marked scan lists each message once. The final tie-breaker is
 	// its unique record ID, so equal positions need no stable ordering.
-	sort.Slice(w.counted, func(i, j int) bool {
-		return w.counted[i].position.before(w.counted[j].position)
-	})
+	if len(w.counted) > 1 {
+		sort.Slice(w.counted, func(i, j int) bool {
+			return w.counted[i].position.before(w.counted[j].position)
+		})
+	}
 	return w.prior.report(w.counted, w.candidates)
 }
 

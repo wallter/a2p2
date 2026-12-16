@@ -402,26 +402,44 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 // inbox selects candidates before paying for parent previews and files.
 // A nil window leaves filtering to the caller, which needs the full set.
 func (s *Surface) inbox(ctx context.Context, label, room, level string, w *inboxWindow) (InboxView, error) {
-	out, err := s.rawInbox(ctx, label, room, level, w)
-	if err != nil {
-		return InboxView{}, err
-	}
-	if w == nil {
-		out.Entries, err = s.listed(ctx, out.Entries, nil)
-	} else {
-		out.More = w.more
-		err = s.labelEntries(ctx, slices.Collect(maps.Keys(w.nodes)), out.Entries, w.questions())
-	}
-	return out, err
-}
-
-// rawInbox returns the sorted entries before adding room labels and
-// disambiguating machine IDs for each view.
-func (s *Surface) rawInbox(ctx context.Context, label, room, level string, w *inboxWindow) (InboxView, error) {
 	rs, err := s.readRooms(ctx, room)
 	if err != nil {
 		return InboxView{}, err
 	}
+	out, err := s.rawInbox(ctx, label, rs, level, w)
+	if err != nil {
+		return InboxView{}, err
+	}
+	if w != nil {
+		out.More = w.more
+	}
+	questions := w.questions()
+	if len(out.Entries) == 0 && len(questions) == 0 {
+		return out, nil
+	}
+	var nodes []string
+	if w == nil {
+		nodes = entryNodes(out.Entries)
+	} else {
+		nodes = slices.Collect(maps.Keys(w.nodes))
+	}
+	// All-room reads already have the complete label snapshot. A scoped
+	// read has only an ID, and only the local label is fixed.
+	var labels map[string]string
+	switch room {
+	case "":
+		labels = s.shownLabels(rs)
+	case s.local:
+		labels = map[string]string{room: LocalLabel}
+	default:
+		return out, s.labelEntries(ctx, nodes, out.Entries, questions)
+	}
+	return out, s.labelEntriesWith(ctx, labels, nodes, out.Entries, questions)
+}
+
+// rawInbox returns the sorted entries before adding room labels and
+// disambiguating machine IDs for each view.
+func (s *Surface) rawInbox(ctx context.Context, label string, rs []store.LogRoom, level string, w *inboxWindow) (InboxView, error) {
 	if s.scanned != nil {
 		defer s.scanned(len(rs), time.Now())
 	}

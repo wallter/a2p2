@@ -172,6 +172,9 @@ func (m *Machine) Branch(ctx context.Context, room, under string) ([]Entry, erro
 // entries of one time at one position in two streams (after a restore).
 // Every field compared is signed. ReadHistory visits these places in reverse.
 func sortEntries(es []Entry) {
+	if len(es) < 2 {
+		return
+	}
 	sort.SliceStable(es, func(i, j int) bool { return entryBefore(es[i], es[j]) })
 }
 

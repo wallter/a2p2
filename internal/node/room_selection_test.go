@@ -87,6 +87,28 @@ func TestRoomSelectionAcrossMailboxViews(t *testing.T) {
 	if len(want) != 0 {
 		t.Fatalf("missing rooms: %v", want)
 	}
+	for _, name := range []string{"", LocalLabel, e.s.local, second.ID, tag(second.ID)} {
+		want := map[string]string{e.s.local: LocalLabel, second.ID: tag(second.ID)}
+		switch name {
+		case LocalLabel, e.s.local:
+			delete(want, second.ID)
+		case second.ID, tag(second.ID):
+			delete(want, e.s.local)
+		}
+		v, err := e.s.Inbox(ctx, reader, name, InboxOpts{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range v.Entries {
+			if label, ok := want[entry.Room]; !ok || label != entry.RoomLabel {
+				t.Fatalf("inbox %q: unexpected room %q label %q", name, entry.Room, entry.RoomLabel)
+			}
+			delete(want, entry.Room)
+		}
+		if len(want) != 0 {
+			t.Fatalf("inbox %q missing rooms: %v", name, want)
+		}
+	}
 	for _, name := range []string{second.ID, tag(second.ID)} {
 		u, err := e.s.Unread(ctx, reader, name, true)
 		if err != nil || len(u.Rooms) != 1 || u.Rooms[0].Label != tag(second.ID) || u.Rooms[0].Room != second.ID || u.Count != 1 {
@@ -188,6 +210,25 @@ func BenchmarkNamedRoomRead(b *testing.B) {
 			}
 		}
 	})
+}
+
+func BenchmarkLocalInboxWithOtherRooms(b *testing.B) {
+	e := newSurf(b)
+	ctx := b.Context()
+	for i := range 15 {
+		if _, err := e.s.CreateRoom(ctx, fmt.Sprintf("room-%d", i)); err != nil {
+			b.Fatal(err)
+		}
+	}
+	reader := e.agent("reader")
+	e.send(SendInput{Agent: e.agent("writer"), Text: "ready", To: []string{reader}})
+	b.ReportAllocs()
+	for b.Loop() {
+		v, err := e.s.Inbox(ctx, reader, LocalLabel, InboxOpts{})
+		if err != nil || len(v.Entries) != 1 || v.Entries[0].RoomLabel != LocalLabel {
+			b.Fatalf("local inbox: %v, %v", v.Entries, err)
+		}
+	}
 }
 
 func BenchmarkSkippedPage(b *testing.B) {
