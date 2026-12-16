@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -26,8 +27,16 @@ func wholeDaemon(t *testing.T) *daemonForCLI {
 		t.Fatal(err)
 	}
 	addr := ln.Addr().String()
-	ln.Close()
-	return wholeDaemonListening(t, addr, func(string) (net.Listener, error) { return net.Listen("tcp", addr) })
+	// Keep the advertised port reserved across startup. Otherwise even
+	// this daemon's own UI can take it before the first net on.
+	t.Cleanup(func() { ln.Close() })
+	var claimed atomic.Bool
+	return wholeDaemonListening(t, addr, func(string) (net.Listener, error) {
+		if !claimed.Swap(true) {
+			return ln, nil
+		}
+		return net.Listen("tcp", addr) // a later off/on reopens the port
+	})
 }
 
 // wholeDaemonListening is wholeDaemon advertising addr and listening with
