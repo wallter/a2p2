@@ -453,7 +453,9 @@ level lets it in (an addressee, or anyone at level `all`, or anyone at
 `addressed` for a post marked for everyone); a handled report wakes its
 writer, the only inbox it changes.
 
-Each room indexes waits by agent. A thread watch also registers under
+Each room indexes waits by agent. An inbox wait stores its main
+registration inline. Only thread watches need more registrations.
+A thread watch also registers under
 its root ID in the thread's room. A local reply wakes watches of that
 root even when the inbox is muted or the reply is addressed to another
 machine. Branch watches check ancestry when they look again. Ordinary

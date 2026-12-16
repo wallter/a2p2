@@ -49,7 +49,7 @@ func (w *roomWakes) findWaiter(label string, prev *inboxWaiter, ready bool) *inb
 	for _, groups := range w.inbox {
 		for slot := groups[label]; slot != nil; slot = slot.next {
 			x := slot.inboxWaiter
-			if x.agent == label && x != prev && (!ready || x.levels != nil) {
+			if x.mail.group == label && x != prev && (!ready || x.levels != nil) {
 				return x
 			}
 		}
@@ -820,6 +820,32 @@ func BenchmarkImmediateInbox(b *testing.B) {
 				if err != nil || len(v.Entries) != 1 || len(v.levels) != rooms {
 					b.Fatalf("got %d entries and %d levels: %v", len(v.Entries), len(v.levels), err)
 				}
+			}
+		})
+	}
+}
+
+// Keep the room indexes populated to isolate the cost of adding and
+// removing one wait alongside other readers.
+func BenchmarkInboxRegistration(b *testing.B) {
+	for _, tc := range []struct {
+		name  string
+		watch *threadWatch
+	}{
+		{"mail", nil},
+		{"thread", &threadWatch{room: "mail", thread: "root"}},
+		{"other-room", &threadWatch{room: "other", thread: "root"}},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			var w roomWakes
+			other := w.waitInbox("other", "mail", tc.watch)
+			b.ReportAllocs()
+			for b.Loop() {
+				w.doneInbox(w.waitInbox("reader", "mail", tc.watch))
+			}
+			w.doneInbox(other)
+			if len(w.inbox) != 0 {
+				b.Fatal("registration leaked")
 			}
 		})
 	}
