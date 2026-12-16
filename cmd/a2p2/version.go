@@ -80,7 +80,7 @@ func versionCmd(c *cmd, args []string, w io.Writer) error {
 		case err != nil:
 			return fmt.Errorf("cannot read home schema: %w", err)
 		case *check && (info.Version < info.Oldest || info.Version > info.Latest):
-			return fmt.Errorf("home schema %d is outside this build's range of %d to %d. Keep using a compatible build with this home", info.Version, info.Oldest, info.Latest)
+			return fmt.Errorf("home schema %d is outside this build's range of %d to %d. Keep using a compatible build with this home. For a separate trial install, set both A2P2_HOME and A2P2_INSTALL_DIR to new directories", info.Version, info.Oldest, info.Latest)
 		default:
 			report.Schema = &info
 		}
@@ -100,6 +100,9 @@ func versionCmd(c *cmd, args []string, w io.Writer) error {
 	}
 	if r := report.Schema; r != nil {
 		fmt.Fprintf(&out, "schema %d (%s, this build supports %d to %d)\n", r.Version, strings.ReplaceAll(r.Status, "_", " "), r.Oldest, r.Latest)
+		if r.Status == "migration_required" {
+			fmt.Fprintln(&out, "Starting the new daemon will migrate the database. Stop the old daemon and back up the entire a2p2 home first.")
+		}
 	}
 	if *check && report.Schema == nil {
 		fmt.Fprintln(&out, "schema absent (no database to migrate)")

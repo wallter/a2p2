@@ -205,7 +205,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 - Installers check the verified candidate before replacing a working
   binary. With a build that supports `version --check-schema`, they stop
-  if the existing schema is unreadable or unsupported. Older releases
+  if the existing schema is unreadable or unsupported. When the next
+  daemon start will migrate the database, the check prints a reminder
+  to stop the old daemon and back up the entire home first. Older releases
   that ignore the flag still install with a warning.
 
 - Startup and schema inspection require an existing `a2p2.db` to be a

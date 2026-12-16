@@ -659,12 +659,13 @@ PROBE
     case "$probe" in
       refuse) echo 'echo "incompatible schema" >&2; exit 1' >> "$candidate" ;;
       empty) echo 'exit 0' >> "$candidate" ;;
-      success) echo 'echo "a2p2 candidate"; echo "schema 25 (current)"' >> "$candidate" ;;
+      success) echo 'echo "a2p2 candidate"; echo "schema 24 (migration required)"; echo "back up the entire a2p2 home"' >> "$candidate" ;;
     esac
     printf '%s  a2p2_linux_amd64\n' "$(sum "$candidate")" > "$tree/latest/download/SHA256SUMS"
     run "$sh_" "$dir" "file://$tree" -
     if [ "$probe" = success ]; then
       check "version probe accepted" "$rc"
+      grep -q "back up the entire a2p2 home" "$work/out"; check "migration guidance preserved" $?
       cmp "$candidate" "$dir/a2p2"; check "candidate installed" $?
       ! grep -q "did not check" "$work/out"; check "no legacy note" $?
     else

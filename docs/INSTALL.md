@@ -133,7 +133,9 @@ staging copy before replacing the installed binary. When you set
 also report the exact tag selected for download. With a supporting
 build, a missing database or a supported schema passes. If the candidate
 cannot run, read the schema or support it, the previous binary stays in
-place. No daemon starts and no migration runs. The installer checks only
+place. If the schema needs a supported migration, the installer prints
+a backup reminder and continues. It does not make a backup. No daemon
+starts and no migration runs during the check. The installer checks only
 the home selected by `A2P2_HOME` or its default. A legacy release such
 as v0.7.0 ignores the flag. The installer warns and continues without a
 schema check. Verify compatibility yourself before using a legacy release.

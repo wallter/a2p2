@@ -280,12 +280,16 @@ func TestVersionExplainsSchemaRangeOffline(t *testing.T) {
 		if err != nil || !strings.Contains(out, fmt.Sprintf("schema %d (%s,", tc.v, tc.status)) {
 			t.Fatalf("version %d: %q %v", tc.v, out, err)
 		}
+		if strings.Contains(out, "back up the entire a2p2 home") != (tc.status == "migration required") {
+			t.Fatalf("unexpected backup guidance for %s: %q", tc.status, out)
+		}
 		checked, err := versionOutput(t, home, "--check-schema")
 		if tc.v >= r.Oldest && tc.v <= r.Latest {
 			if err != nil || checked != out {
 				t.Fatalf("candidate: %q %v", checked, err)
 			}
-		} else if checked != "" || exitCode(err) != 1 || !strings.Contains(err.Error(), "outside this build") {
+		} else if checked != "" || exitCode(err) != 1 || !strings.Contains(err.Error(), "outside this build") ||
+			!strings.Contains(err.Error(), "A2P2_HOME and A2P2_INSTALL_DIR") {
 			t.Fatalf("unsupported schema: %q %v", checked, err)
 		}
 		if got, err := os.ReadFile(path); err != nil || !bytes.Equal(data, got) {
