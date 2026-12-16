@@ -55,12 +55,12 @@ async function loopbackAddress() {
   return address;
 }
 
-async function holdNext(page, pattern) {
+async function holdNext(page, pattern, resume = route => route.continue()) {
   let release;
   const paused = new Promise(resolve => { release = resolve; });
   await page.route(pattern, async route => {
     await paused;
-    await route.continue();
+    await resume(route);
   }, { times: 1 });
   return { pending: page.waitForRequest(pattern), release };
 }
@@ -237,8 +237,37 @@ async function exercise(browser, width, height) {
     await stream.getByText("Quiet follow-up", { exact: true }).waitFor();
     const replies = json("inbox", "--as", "reviewer", "--room", "quiet", "--peek").entries.filter(m => m.kind === "message");
     assert.deepEqual(replies.map(m => m.parent), [remote.id, remote.id]);
-    await selectRoom(/local/i, "Local update during reply");
+    // The daemon commits but Chrome never receives the response. Even with
+    // an empty editor in a background room, the person can check the send.
+    const lost = await holdNext(page, "**/api/send", async route => {
+      await route.fetch();
+      await route.abort();
+    });
+    await message.fill("Did this arrive?");
+    await message.press("Enter");
+    await lost.pending;
+    try {
+      await message.fill("");
+      await selectRoom(/local/i, "Local update during reply");
+    } finally { lost.release(); }
     await message.fill(draft);
+    if (await nav.isVisible()) await nav.click();
+    const uncertain = rooms.getByRole("button", { name: /quiet.*Check send/i });
+    await uncertain.waitFor();
+    assert.equal(await page.locator("#failed-send").textContent(), "");
+    await uncertain.click();
+    await stream.getByText("Did this arrive?", { exact: true }).waitFor();
+    const failure = page.locator("#failed-send");
+    await failure.getByText("Review original message").click();
+    const original = failure.getByRole("textbox", { name: "Original message" });
+    assert.equal(await original.inputValue(), "Did this arrive?");
+    assert.equal(await original.isEditable(), false);
+    assert.equal(await message.inputValue(), "");
+    await failure.getByRole("button", { name: "Dismiss" }).click();
+    assert.ok(await message.evaluate(el => el === document.activeElement));
+    assert.equal(json("inbox", "--as", "reviewer", "--room", "quiet", "--peek").entries.filter(m => m.text === "Did this arrive?").length, 1);
+    await selectRoom(/local/i, "Local update during reply");
+    assert.equal(await message.inputValue(), draft);
 
     // The filename triggers file review. Its contents are synthetic.
     inbox("observer"); // Register a separate recipient before the send.

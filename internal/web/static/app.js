@@ -351,7 +351,7 @@ function renderSide() {
   const ul = $("rooms");
   const choices = rooms().map((r) => [r.id, roomParts(r.id), S.counts[r.id] || 0,
     (r.members || []).length, !!r.may_be_removed]);
-  const sig = JSON.stringify([S.room, choices, [...drafts.keys()]]);
+  const sig = JSON.stringify([S.room, choices, [...drafts.keys()], [...failedSends.keys()]]);
   if (sig !== S.sigs.rooms) {
     S.sigs.rooms = sig;
     const focused = ul.contains(document.activeElement) ? document.activeElement.dataset.room : null;
@@ -362,7 +362,8 @@ function renderSide() {
       if (id === S.room) b.setAttribute("aria-current", "true");
       b.append(icon(roomIcon(id)), el("span", "l", iso(label[0]), label[1], el("span", "sub" + (removed ? " warn" : ""),
         removed ? REMOVED : count === 1 ? "this machine only" : count + " machines")));
-      if (drafts.has(id)) b.append(el("span", "draft-tag", "Draft"));
+      if (failedSends.has(id)) b.append(el("span", "draft-tag", "Check send"));
+      else if (drafts.has(id)) b.append(el("span", "draft-tag", "Draft"));
       if (unread) {
         const badge = el("span", "badge", unread);
         badge.setAttribute("aria-label", unread + " unread");
@@ -1413,22 +1414,48 @@ const loadHistory = (rid, extra, limit) => api("/api/history?room=" + encodeURIC
 // for the daemon to check, without holding a copy of the original text.
 const drafts = new Map();
 const sending = new Set(); // At most one pending submission per room.
+// Keep only the latest unconfirmed attempt per room, independently of the
+// editable draft. A lost response can mean the message already arrived.
+const failedSends = new Map();
+function renderFailedSend() {
+  const panel = $("failed-send"), failed = failedSends.get(S.room);
+  panel.replaceChildren();
+  if (!failed) return;
+  const original = el("textarea");
+  original.readOnly = true;
+  original.value = failed.text;
+  original.setAttribute("aria-label", "Original message");
+  const target = failed.to || failed.reply?.from || "everyone";
+  panel.append(el("div", "", "Send unconfirmed. ", failed.error, " ",
+    btn("Dismiss", "link", () => {
+      failedSends.delete(S.room);
+      renderFailedSend();
+      renderSide();
+      $("text").focus();
+    })), el("details", "", el("summary", "", "Review original message"),
+      el("div", "sub", "To ", iso(escapeDisplay(target)),
+        failed.reply ? " · Reply to message " + fp(failed.reply.id) : ""),
+      el("div", "sub", "Check room history before resending."), original));
+}
+function replyTarget(m) {
+  return m && {
+    id: m.id, version: m.version,
+    from: m.from_node ? m.from.split("@")[0] + "@" + m.from_node : m.from
+  };
+}
 function switchTo(id) {
   if ($("trace").open) $("trace").close();
   const ta = $("text");
   if (S.room && ta.value && room()) {
-    const reply = S.reply && {
-      id: S.reply.id, version: S.reply.version,
-      from: S.reply.from_node ? S.reply.from.split("@")[0] + "@" + S.reply.from_node : S.reply.from
-    };
-    drafts.set(S.room, {text: ta.value, to: S.toChosen, reply});
+    drafts.set(S.room, {text: ta.value, to: S.toChosen, reply: replyTarget(S.reply)});
   }
   const draft = drafts.get(id);
   drafts.delete(id);
   ta.value = draft ? draft.text : "";
-  $("err").textContent = draft?.error || "";
+  $("err").textContent = "";
   toggleSearch(false);
   S.gen++; S.room = id; S.shown = null; S.msgs = []; S.older = []; S.notes = []; S.more = true; S.reply = null; S.toSig = "";
+  renderFailedSend();
   S.sigs.s = "";
   $("msgs").replaceChildren();
   $("replying").hidden = true;
@@ -1516,7 +1543,9 @@ async function refresh(force) {
     const listed = (m) => S.questions.some((q) => q.id === m.id) || S.replies.some((q) => q.id === m.id);
     S.retries = S.retries.filter((r) => r.busy || request <= r.after || !listed(r.m));
     $("app").hidden = false; $("authfail").hidden = true;
-    for (const id of drafts.keys()) if (!rooms().some(r => r.id === id)) drafts.delete(id);
+    for (const saved of [drafts, failedSends]) {
+      for (const id of saved.keys()) if (!rooms().some(r => r.id === id)) saved.delete(id);
+    }
     if (!room()) switchTo((rooms().find((r) => r.id === S.st.local) || rooms()[0] || {}).id || null);
     const gen = S.gen, rid = S.room;
     renderPermissions();
@@ -1657,15 +1686,22 @@ async function submit() {
   if (to) body.to = [to];
   // reply_version: the text the stream drew; the daemon refuses if it changed since
   if (S.reply) { body.reply_to = S.reply.id; body.reply_version = S.reply.version || ""; }
+  $("err").textContent = "";
+  $("send-status").textContent = "";
   sending.add(dest);
   updateCompose();
   try {
     await api("/api/send", body);
   } catch (e) {
-    if (S.room === dest) $("err").textContent = e.message;
-    else {
-      const saved = drafts.get(dest);
-      if (saved) saved.error = e.message;
+    if (rooms().some(r => r.id === dest)) {
+      $("send-status").className = "sr";
+      $("send-status").replaceChildren("Send unconfirmed in ", ...roomNode(dest), ". ", e.message);
+      failedSends.set(dest, {text: draft, to, reply: replyTarget(reply), error: e.message});
+      if (S.room === dest) renderFailedSend();
+      renderSide();
+    } else {
+      $("send-status").className = "warn";
+      $("send-status").textContent = "Send unconfirmed. The room is no longer available.";
     }
     return;
   } finally {
@@ -1677,6 +1713,12 @@ async function submit() {
     // the send was pending is the next message.
     const unchanged = (value, recipient, parent) => value === draft && recipient === to &&
       parent?.id === reply?.id && parent?.version === reply?.version;
+    const failed = failedSends.get(dest);
+    if (failed && unchanged(failed.text, failed.to, failed.reply)) {
+      failedSends.delete(dest);
+      if (S.room === dest) renderFailedSend();
+      renderSide();
+    }
     if (S.room !== dest) {
       const saved = drafts.get(dest);
       if (saved && unchanged(saved.text, saved.to, saved.reply)) drafts.delete(dest);

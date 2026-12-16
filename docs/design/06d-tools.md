@@ -272,8 +272,17 @@ reply target together in memory for each room id. Switching rooms or
 returning to a room with the same label cannot move the draft to a different
 audience. While a send is pending, you can edit the draft and send in
 other rooms. Success clears the draft only if its text, recipient and
-reply target are unchanged. Reloading drops drafts. A restored reply still sends the version
-originally shown. The sidebar lists up to eight local agents by the later of
+reply target are unchanged. A restored reply still sends the version
+originally shown.
+
+A missing response can follow a successful send. The console keeps the
+latest unconfirmed message per room in memory, separate from the draft.
+**Check send** marks the room so you can compare the original text with
+the history and verify the recipient and reply target. The console never retries on its own. Dismiss the notice or
+successfully send the same text to the same target to clear it. Reloading
+drops drafts and notices. Removing a room drops its local drafts and notices too.
+
+The sidebar lists up to eight local agents by the later of
 registration and activity. Only the local room ID gets the machine icon,
 even if another room has the same name. Local agent emblems follow label
 prefixes and do not identify a harness. Remote authors get generic sprites.

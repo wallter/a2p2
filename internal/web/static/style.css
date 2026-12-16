@@ -259,6 +259,10 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-
 #to-note { max-width: 52rem; }
 #send-help { flex: none; }
 #replying { background: var(--mine); padding: .5rem .75rem; border-radius: .6rem; color: var(--accent); font-size: .85rem; margin-bottom: .4rem; }
+#failed-send:not(:empty) { margin-bottom: .5rem; font-size: .875rem; overflow-wrap: anywhere; }
+#failed-send > div { color: var(--bad); }
+#failed-send summary { color: var(--accent); }
+#failed-send textarea { width: 100%; max-height: 12vh; resize: vertical; }
 #err, .question-error { color: var(--bad); }
 #err:not(:empty) { margin-top: .45rem; }
 

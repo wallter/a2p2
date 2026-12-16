@@ -722,8 +722,7 @@ async function markdownScenario(out) {
         $("text").value = "";
         sel.value = "";
         sel.dispatch("change");
-        // A reply was sent and the refresh after it has not come: the next
-        // message goes to the room, so the note and the button must say so.
+        // A follow-up keeps its parent until it too is sent.
         if (inPage("all().some((m) => m.id)")) {
           // Hold a send through a room switch. A refusal belongs to the
           // original room. A successful send must leave an edited draft intact.
@@ -732,24 +731,31 @@ async function markdownScenario(out) {
             const originalApi = api, originalRefresh = refresh;
             try {
               refresh = async () => {};
-              for (const fail of [true, false]) {
+              for (const mode of ["clear", "edit", "unchanged", "different", "success"]) {
+                const fail = mode !== "success" && mode !== "different";
                 let finish;
                 api = () => new Promise((resolve, reject) => {
                   finish = () => fail ? reject(new Error("parent changed")) : resolve();
                 });
                 S.shown = original;
                 setReply(parent);
-                $("text").value = "reply";
+                $("text").value = mode === "different" ? "unrelated" : "reply";
                 const pending = submit();
-                if (!fail) $("text").value = "follow-up";
+                const next = mode === "clear" ? "" : mode === "unchanged" ? "reply" : "follow-up";
+                $("text").value = next;
                 switchTo(${JSON.stringify(other)});
                 finish();
                 await pending;
-                if ($("err").textContent) return "send error leaked across rooms";
+                if ($("err").textContent || $("failed-send").textContent) return "send error leaked across rooms";
                 switchTo(original);
-                if (fail && $("err").textContent !== "parent changed") return "lost refusal";
-                if (S.reply?.id !== parent.id || S.reply.version !== parent.version ||
-                    $("text").value !== (fail ? "reply" : "follow-up")) return "changed parked reply";
+                switchTo(${JSON.stringify(other)});
+                switchTo(original);
+                if (mode !== "success" && !$("failed-send").textContent.includes("parent changed")) return "lost refusal";
+                if (fail && $("failed-send").querySelector("textarea").value !== "reply") return "lost original text";
+                if (fail && !$("failed-send").textContent.includes(fp(parent.id))) return "lost reply target";
+                if (mode === "success" && $("failed-send").textContent) return "retry left stale failure";
+                if ($("text").value !== next || (next && (S.reply?.id !== parent.id ||
+                    S.reply.version !== parent.version))) return "changed parked reply";
               }
             } finally {
               api = originalApi;
@@ -787,7 +793,7 @@ async function markdownScenario(out) {
       await idle("the send");
       out.scenario.author = author;
       out.scenario.posts = posts.slice();
-      out.scenario.sendErr = $("err").textContent;
+      out.scenario.sendErr = $("failed-send").textContent || $("err").textContent;
       // A recipient lost some other way: the page must refuse, not send room-wide.
       posts.length = 0;
       sel.value = "";
