@@ -218,7 +218,16 @@ func (h *harness) start(s *sim, out map[string]string) {
 
 func (h *harness) close() {
 	for _, s := range h.sims {
-		s.st.Close()
+		if err := s.st.Close(); err != nil {
+			h.t.Errorf("close simulation database: %v", err)
+			continue
+		}
+		// Each clone owns its databases. Waiting for TempDir cleanup
+		// retains thousands of discarded copies during a deep sweep.
+		// Backups live separately and may still be used by another clone.
+		if err := os.Remove(s.path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			h.t.Errorf("remove simulation database: %v", err)
+		}
 	}
 }
 
