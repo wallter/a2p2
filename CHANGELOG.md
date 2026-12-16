@@ -440,6 +440,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **MCP inbox retries.** Repeat reminders now fit the requested or default
+  byte budget. Reusing a confirmation token no longer tells you that
+  mail you already confirmed is unread.
+
 - **Catch up after a restore.** A peer restored from backup can be
   missing a message it previously reported saving. The sender can now
   supply that message and retry later messages in the same exchange.

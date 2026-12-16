@@ -70,7 +70,7 @@ func TestAnInboxPageTheModelNeverReceivedIsShownAgain(t *testing.T) {
 		t.Fatalf("after a page never confirmed, peek counts %d, want 2", n)
 	}
 	again, _ := readHeld(t, a, "")
-	if !slices.Equal(ids(again), sent) || again.Seen == "" || again.Seen == first.Seen || again.Note != "2 of these came before and were not confirmed: pass seen to confirm." {
+	if !slices.Equal(ids(again), sent) || again.Seen == "" || again.Seen == first.Seen || again.Note != "2 shown before. Return seen after review." {
 		t.Fatalf("second read: %+v", again)
 	}
 	// Either token confirms what it stood for.
@@ -269,7 +269,7 @@ func TestTheNinthUnconfirmedPageForgetsTheFirstToken(t *testing.T) {
 	sh := &shim{}
 	seen := map[string]bool{}
 	for range 10000 {
-		tok := sh.hold(nil)
+		tok, _ := sh.hold(nil)
 		if seen[tok] || !seenToken.MatchString(tok) {
 			t.Fatalf("token %q given twice or malformed", tok)
 		}
@@ -297,5 +297,70 @@ func TestARefusedCallKeepsItsSeenToken(t *testing.T) {
 	}
 	if q, _ := readHeld(t, a, p.Seen); len(q.Messages) != 0 || q.Note != "" {
 		t.Fatalf("the token after refused calls: %+v", q)
+	}
+}
+
+// The daemon budgets the page before MCP adds its own reminder. A retry
+// must still fit the caller's budget and keep the token at the end.
+func TestRepeatedPageNotesRespectMaxBytes(t *testing.T) {
+	c := startDaemon(t)
+	a := connect(t, c, "alice")
+	agentID(t, a)
+	bob := newWriter(t, c, "bob")
+	bob.send(localapi.SendReq{Text: "reviewed"})
+	used, _ := readHeld(t, a, "")
+	if p, _ := readHeld(t, a, used.Seen); p.Confirmed != 1 {
+		t.Fatal("expected a consumed token")
+	}
+	id := bob.send(localapi.SendReq{Text: strings.Repeat("task ", 120)})
+	first, _ := readHeld(t, a, "")
+	for _, token := range []string{"", used.Seen} {
+		read := func(budget int) (heldPage, int) {
+			t.Helper()
+			raw := ok(t, a, "inbox", map[string]any{"seen": token, "max_bytes": budget})
+			var p heldPage
+			if err := json.Unmarshal([]byte(raw), &p); err != nil || !slices.Equal(ids(p), []string{id}) || p.Seen == "" || p.Confirmed != 0 {
+				t.Fatalf("retry at %d: %v, %s", budget, err, raw)
+			}
+			return p, len(raw)
+		}
+		full, size := read(0)
+		if exact, n := read(size); full.Note == "" || n != size || exact.Note != full.Note {
+			t.Fatalf("expected the complete note at %d bytes, got %q in %d", size, exact.Note, n)
+		}
+		if tight, n := read(size - 1); n >= size || tight.Note != "" {
+			t.Errorf("max_bytes %d returned %d bytes with note %q", size-1, n, tight.Note)
+		}
+	}
+	if p, _ := readHeld(t, a, first.Seen); p.Confirmed != 1 || len(p.Messages) != 0 {
+		t.Fatalf("original page no longer confirmable: %+v", p)
+	}
+}
+
+func TestConcurrentOffersCountEachVersionOnce(t *testing.T) {
+	sh := &shim{}
+	page := []localapi.SeenEntry{{Key: "one", Version: "v1"}, {Key: "two", Version: "v1"}}
+	counts := make(chan int, maxPending)
+	for range maxPending {
+		go func() {
+			_, n := sh.hold(page)
+			counts <- n
+		}()
+	}
+	first := 0
+	for range maxPending {
+		switch n := <-counts; n {
+		case 0:
+			first++
+		case len(page):
+		default:
+			t.Fatalf("repeat count %d", n)
+		}
+	}
+	if first != 1 {
+		t.Fatalf("%d first offers of the same page", first)
+	}
+	if _, n := sh.hold([]localapi.SeenEntry{page[0], {Key: "two", Version: "v2"}}); n != 1 {
+		t.Fatalf("one unchanged entry and one edit counted as %d repeats", n)
 	}
 }

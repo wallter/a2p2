@@ -64,6 +64,13 @@ in its byte budget. The shim omits it only when no messages, rooms,
 levels or notes are shown. A note about earlier mail can name a room.
 Counts, timeout flags and confirmation semantics stay the same.
 
+**Repeat reminders (D76).** The shim counts matching keys and versions
+and holds the new page under one lock. It indexes only the incoming page
+and counts each entry once across the previous eight offers. A reminder
+must fit the requested or default byte budget after the messages and
+token. An unknown token says nothing about whether another call already
+confirmed that page.
+
 **Session startup (D121).** The stdio launcher builds either the regular
 server or the two-tool worker server. It reuses the machine and local
 room IDs from the daemon readiness check. If either ID is missing,

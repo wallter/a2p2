@@ -332,6 +332,7 @@ github.com/wallter/a2p2/internal/mcpshim	TestAnMCPServerRefusesThePersonsHarness
 github.com/wallter/a2p2/internal/mcpshim	TestAnOldestMessageTooLargeForTheBudgetIsRefusedWithTheSizeItNeeds	0.43
 github.com/wallter/a2p2/internal/mcpshim	TestAnotherHarnessKeepsTodaysSizesWhateverTheClaudeCodeLimit	3.31
 github.com/wallter/a2p2/internal/mcpshim	TestAskHumanArrivesForTheHumanAndTheAnswerIsAReply	0.19
+github.com/wallter/a2p2/internal/mcpshim	TestConcurrentOffersCountEachVersionOnce	0.00
 github.com/wallter/a2p2/internal/mcpshim	TestEntriesWithEveryMarkFitMaxBytesToTheByte	0.53
 github.com/wallter/a2p2/internal/mcpshim	TestEveryToolMakesOnlyAgentCalls	0.46
 github.com/wallter/a2p2/internal/mcpshim	TestEveryToolResultIsAJSONObject	0.35
@@ -352,6 +353,7 @@ github.com/wallter/a2p2/internal/mcpshim	TestPeekCarriesTheEditorAndEditedOfARep
 github.com/wallter/a2p2/internal/mcpshim	TestPeersAndWhoami	0.19
 github.com/wallter/a2p2/internal/mcpshim	TestPeersMarksAMachineNameAnotherMachineAlsoUses	0.00
 github.com/wallter/a2p2/internal/mcpshim	TestPeersShowsEachLocalAgentsLastActive	0.12
+github.com/wallter/a2p2/internal/mcpshim	TestRepeatedPageNotesRespectMaxBytes	0.21
 github.com/wallter/a2p2/internal/mcpshim	TestReplyReachesEveryoneWhoPostedInTheThreadAcrossMachines	5.94
 github.com/wallter/a2p2/internal/mcpshim	TestReplySaysWhatItDidAndCanNameRecipients	0.31
 github.com/wallter/a2p2/internal/mcpshim	TestSendInboxReplyAckThroughTheDaemon	0.43

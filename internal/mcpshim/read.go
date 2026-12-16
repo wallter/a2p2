@@ -270,7 +270,7 @@ func (sh *shim) view(ctx context.Context, in inboxIn, confirmed int) (string, er
 	}
 	out := sh.renderPage(ctx, es.Entries, levels, 0, 0)
 	out.Confirmed = confirmed
-	return pageJSON(out, "")
+	return pageJSON(out)
 }
 
 func (sh *shim) viewPage(ctx context.Context, in inboxIn) (string, error) {
@@ -292,7 +292,7 @@ func (sh *shim) viewPage(ctx context.Context, in inboxIn) (string, error) {
 	if len(out.Messages) > 0 {
 		sh.markRead()
 	}
-	return pageJSON(out, "")
+	return pageJSON(out)
 }
 
 // Only entries and levels need the local room ID. Avoid a status call
@@ -307,8 +307,8 @@ func (sh *shim) renderPage(ctx context.Context, entries []localapi.Entry, levels
 
 // D132. Keep the peer notice whenever the result can include peer text.
 // Strip it only at the MCP boundary, after the daemon has sized the page.
-func pageJSON(out inboxOut, pendingNote string) (string, error) {
-	if len(out.Messages) == 0 && len(out.Rooms) == 0 && len(out.Levels) == 0 && out.Note == "" && pendingNote == "" {
+func pageJSON(out inboxOut) (string, error) {
+	if len(out.Messages) == 0 && len(out.Rooms) == 0 && len(out.Levels) == 0 && out.Note == "" {
 		out.Notice = ""
 	}
 	return jsonOut(out)
@@ -405,8 +405,8 @@ func capNote(cap int) string {
 }
 
 const (
-	unknownSeenNote = "The seen passed is not one this server gave (it may have restarted): what it stood for is still unread and comes again."
-	againNote       = "%d of these came before and were not confirmed: pass seen to confirm."
+	unknownSeenNote = "No page confirmed. This session has no pending page for that seen token."
+	againNote       = "%d shown before. Return seen after review."
 	floorNote       = "MAX_MCP_OUTPUT_TOKENS is below one page: read at 512 bytes, the least."
 	overNote        = "This result is larger than this harness shows inline: one entry's fields besides its text pass it, so it came alone without its text. If it was saved to a file, read the file."
 	levelsNotNote   = "The level was set; the rooms set are not listed, to fit."
@@ -431,22 +431,24 @@ func noteBytes(note string) int {
 // budget (D74).
 //
 // The budget sent is never under MinInboxBytes. A note of the shim's own
-// is added only when the result with it still fits its bound (the cap or
-// ceiling, or the ceiling for a result already over the cap): the bound
-// matters more than the explanation.
+// must fit the caller's budget, including the default. Only a page
+// already over the harness cap uses the absolute ceiling for its note.
 func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 	capped := sh.inline
 	ceil, ceilNote := node.MaxInboxBytes, ceilingNote
 	if capped > 0 {
 		ceil, ceilNote = capped, capNote(capped)
 	}
-	budget, note := in.MaxBytes, ""
+	bound := min(in.MaxBytes, ceil)
+	if in.MaxBytes == 0 {
+		bound = min(node.DefaultInboxBytes, ceil)
+	}
+	budget, note := bound, ""
 	switch {
 	case capped > 0 && sh.floored:
-		budget, note = node.MinInboxBytes, floorNote
-	case budget == 0:
-		budget = min(node.DefaultInboxBytes, ceil)
-	case budget > ceil:
+		// inlineCap already raised the ceiling to MinInboxBytes.
+		note = floorNote
+	case in.MaxBytes > ceil:
 		// The note is not measured by the daemon, so its bytes come out
 		// of the budget, never below the floor.
 		budget, note = max(ceil-noteBytes(ceilNote), node.MinInboxBytes), ceilNote
@@ -502,13 +504,9 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 		// harness cuts, sets aside or drops is not confirmed, and its
 		// messages come again. The daemon measured this page with a
 		// token, so the token never takes it over its budget.
-		again := sh.offeredBefore(page)
-		out.Seen = sh.hold(page)
-		switch {
-		case note != "":
-		case !known:
-			note = unknownSeenNote
-		case again > 0:
+		var again int
+		out.Seen, again = sh.hold(page)
+		if known && note == "" && again > 0 {
 			note = fmt.Sprintf(againNote, again)
 		}
 	}
@@ -526,22 +524,24 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 		}
 		note = node.NewHereNote(label, n, "inbox (recent: 20"+room+")")
 	}
-	// Measure with the notice when a note might name a room.
-	s, err := pageJSON(out, note)
-	if err != nil {
-		return "", err
-	}
-	bound := ceil
-	if capped > 0 && len(s) > capped {
-		// Only an entry whose fields alone pass the cap takes the result
-		// over it (node.InboxOpts.Ceiling); say so if it fits.
-		bound, note = node.MaxInboxBytes, overNote
-	}
-	if note == "" || len(s)+noteBytes(note) > bound {
-		return s, nil
-	}
+	// Usually a single encoding fits. If a reminder costs too much,
+	// drop only the note and reconsider whether a peer notice is needed.
 	out.Note = note
-	return jsonOut(out)
+	s, err := pageJSON(out)
+	if err != nil || len(s) <= bound {
+		return s, err
+	}
+	if note != "" {
+		out.Note = ""
+		s, err = pageJSON(out)
+	}
+	// Only an entry whose fields alone exceed the harness cap can
+	// still be over it. Explain when the absolute ceiling allows.
+	if err == nil && capped > 0 && len(s) > capped && len(s)+noteBytes(overNote) <= node.MaxInboxBytes {
+		out.Note = overNote
+		return pageJSON(out)
+	}
+	return s, err
 }
 
 // peek is inbox with peek: unread counts per room and up to ten first
@@ -679,8 +679,9 @@ const maxPending = 8
 var seenToken = regexp.MustCompile(`^[0-9a-f]{10}$`)
 
 // hold remembers page, the keys and versions an inbox result listed, and
-// returns the token that confirms it (localapi.ToolSeenLen characters).
-func (sh *shim) hold(page []localapi.SeenEntry) string {
+// returns its token and repeat count. Count before insertion and eviction
+// under one lock so concurrent reads agree on which page came first.
+func (sh *shim) hold(page []localapi.SeenEntry) (string, int) {
 	sh.pendMu.Lock()
 	defer sh.pendMu.Unlock()
 	if sh.pending == nil {
@@ -693,30 +694,36 @@ func (sh *shim) hold(page []localapi.SeenEntry) string {
 	// process share a token (it wraps only after 2^40 pages).
 	sh.tokens++
 	tok := fmt.Sprintf("%0*x", localapi.ToolSeenLen, sh.tokens&(1<<(4*localapi.ToolSeenLen)-1))
+	again := sh.offeredBefore(page)
 	sh.pending[tok] = page
 	sh.order = append(sh.order, tok)
 	for len(sh.order) > maxPending {
 		delete(sh.pending, sh.order[0])
 		sh.order = sh.order[1:]
 	}
-	return tok
+	return tok, again
 }
 
-// offeredBefore counts the entries of page, key and version, that an
-// earlier result of this session listed and the model has not confirmed.
+// Index just this page, even when the session holds eight large pages.
+// Count each entry once across all prior offers. Caller holds pendMu.
 func (sh *shim) offeredBefore(page []localapi.SeenEntry) int {
-	sh.pendMu.Lock()
-	defer sh.pendMu.Unlock()
-	held := map[localapi.SeenEntry]bool{}
-	for _, p := range sh.pending {
-		for _, e := range p {
-			held[e] = true
-		}
+	if len(sh.pending) == 0 || len(page) == 0 {
+		return 0
+	}
+	remaining := make(map[localapi.SeenEntry]int, len(page))
+	for _, e := range page {
+		remaining[e]++
 	}
 	n := 0
-	for _, e := range page {
-		if held[e] {
-			n++
+	for _, p := range sh.pending {
+		for _, e := range p {
+			if count := remaining[e]; count > 0 {
+				n += count
+				delete(remaining, e)
+				if len(remaining) == 0 {
+					return n
+				}
+			}
 		}
 	}
 	return n
