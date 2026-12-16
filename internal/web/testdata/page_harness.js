@@ -766,7 +766,10 @@ async function markdownScenario(out) {
           $("text").value = "next message";
           await idle("the reply whose refresh stalls");
           out.scenario.nextText = $("text").value;
-          $("text").value = "";
+          if (!inPage("S.reply")) errors.push("follow-up lost its reply target");
+          $("compose").dispatch("submit");
+          await idle("the unchanged follow-up");
+          if ($("text").value || inPage("S.reply")) errors.push("sent follow-up still in composer");
           out.scenario.afterReplyNote = Object.assign({ to: sel.options[0].textContent }, toState());
           inPage("refresh = globalThis.realRefresh");
           posts.length = 0;

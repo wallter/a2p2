@@ -203,6 +203,43 @@ async function exercise(browser, width, height) {
     assert.equal(mail[1].parent, question.id);
     assert.ok(mail.every(m => m.from_this_machine && m.from.startsWith("human@")));
 
+    // Hold a reply across two room switches. The next draft still belongs
+    // to the same thread, even if Enter was pressed before the first POST finished.
+    async function selectRoom(name, marker) {
+      if (await nav.isVisible()) await nav.click();
+      await rooms.getByRole("button", { name }).click();
+      await stream.getByText(marker, { exact: true }).waitFor();
+    }
+    await selectRoom(/quiet/i, "Quiet room update");
+    await stream.locator(".msg").filter({ hasText: "Quiet room update" }).getByRole("button", { name: "Reply" }).click();
+    await message.fill("First quiet reply");
+    const post = await holdNext(page, "**/api/send");
+    await message.press("Enter");
+    await post.pending;
+    try {
+      await message.fill("Quiet follow-up");
+      await message.press("Enter");
+      await selectRoom(/local/i, "Start the second pass.");
+      assert.equal(await message.inputValue(), draft);
+      await message.fill("Local update during reply");
+      await message.press("Enter");
+      await stream.getByText("Local update during reply", { exact: true }).waitFor();
+      await selectRoom(/quiet/i, "Quiet room update");
+      const submit = page.locator("#compose button[type=submit]");
+      assert.equal(await submit.getAttribute("aria-busy"), "true");
+      assert.ok(await submit.isDisabled());
+    } finally { post.release(); }
+    await stream.getByText("First quiet reply", { exact: true }).waitFor();
+    await page.locator('#compose button[type=submit][aria-busy="false"]:enabled').waitFor();
+    assert.equal(await message.inputValue(), "Quiet follow-up");
+    assert.ok(await page.getByRole("button", { name: "Cancel reply" }).isVisible());
+    await message.press("Enter");
+    await stream.getByText("Quiet follow-up", { exact: true }).waitFor();
+    const replies = json("inbox", "--as", "reviewer", "--room", "quiet", "--peek").entries.filter(m => m.kind === "message");
+    assert.deepEqual(replies.map(m => m.parent), [remote.id, remote.id]);
+    await selectRoom(/local/i, "Local update during reply");
+    await message.fill(draft);
+
     // The filename triggers file review. Its contents are synthetic.
     inbox("observer"); // Register a separate recipient before the send.
     const sample = "SAMPLE=blue\n";

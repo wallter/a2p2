@@ -1207,7 +1207,9 @@ function updateCompose() {
   const r = room(), ready = !!r && S.shown === S.room;
   $("text").placeholder = r ? "Message " + roomLabel(r.id) : "Select a room";
   const b = $("compose").querySelector("button[type=submit]");
-  b.disabled = !ready;
+  const pending = sending.has(S.room);
+  b.disabled = !ready || pending;
+  b.setAttribute("aria-busy", String(pending));
 }
 // renderToNote says beside the message box who is told by what is being
 // composed, and matches the Send button's label to it: everyone in the room,
@@ -1410,6 +1412,7 @@ const loadHistory = (rid, extra, limit) => api("/api/history?room=" + encodeURIC
 // page only, keyed by full room id. For replies keep the original version
 // for the daemon to check, without holding a copy of the original text.
 const drafts = new Map();
+const sending = new Set(); // At most one pending submission per room.
 function switchTo(id) {
   if ($("trace").open) $("trace").close();
   const ta = $("text");
@@ -1640,11 +1643,10 @@ $("older").addEventListener("click", async () => {
 });
 $("traceclose").addEventListener("click", () => $("trace").close());
 
-let sending = false; // a send is in flight: a second submit before it ends does nothing
 async function submit() {
   const ta = $("text"), draft = ta.value, text = draft.trim();
   // Send to the room whose history is on screen, and only if it is the selected one.
-  if (sending || !text || !S.room || S.shown !== S.room) return;
+  if (sending.has(S.room) || !text || !S.room || S.shown !== S.room) return;
   const dest = S.shown, to = $("to").value, reply = S.reply;
   const body = { room: dest, text };
   // Never send room-wide a message the person addressed to someone.
@@ -1655,7 +1657,8 @@ async function submit() {
   if (to) body.to = [to];
   // reply_version: the text the stream drew; the daemon refuses if it changed since
   if (S.reply) { body.reply_to = S.reply.id; body.reply_version = S.reply.version || ""; }
-  sending = true;
+  sending.add(dest);
+  updateCompose();
   try {
     await api("/api/send", body);
   } catch (e) {
@@ -1665,19 +1668,23 @@ async function submit() {
       if (saved) saved.error = e.message;
     }
     return;
-  } finally { sending = false; }
+  } finally {
+    sending.delete(dest);
+    if (S.room === dest) updateCompose();
+  }
   try {
     // Clear the box only if it still holds what was sent: text typed while
     // the send was pending is the next message.
-    const sameReply = other => other?.id === reply?.id && other?.version === reply?.version;
+    const unchanged = (value, recipient, parent) => value === draft && recipient === to &&
+      parent?.id === reply?.id && parent?.version === reply?.version;
     if (S.room !== dest) {
       const saved = drafts.get(dest);
-      if (saved && sameReply(saved.reply) && saved.text === draft && saved.to === to) drafts.delete(dest);
+      if (saved && unchanged(saved.text, saved.to, saved.reply)) drafts.delete(dest);
       refresh(true);
       return;
     }
-    if (sameReply(S.reply)) {
-      if (ta.value === draft && S.toChosen === to) ta.value = "";
+    if (unchanged(ta.value, S.toChosen, S.reply)) {
+      ta.value = "";
       S.reply = null;
       $("replying").hidden = true;
       renderHead();

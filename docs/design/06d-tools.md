@@ -270,7 +270,9 @@ character but letters, digits and `._@-`).
 **Room workspace.** The page keeps a typed draft, its recipient and any
 reply target together in memory for each room id. Switching rooms or
 returning to a room with the same label cannot move the draft to a different
-audience. Reloading drops drafts. A restored reply still sends the version
+audience. While a send is pending, you can edit the draft and send in
+other rooms. Success clears the draft only if its text, recipient and
+reply target are unchanged. Reloading drops drafts. A restored reply still sends the version
 originally shown. The sidebar lists up to eight local agents by the later of
 registration and activity. Only the local room ID gets the machine icon,
 even if another room has the same name. Local agent emblems follow label
