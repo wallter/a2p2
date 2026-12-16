@@ -273,7 +273,9 @@ and versions. Restarting the watcher clears that memory.
 
 On main, [diagnose a missed alert](recipes/missed-alerts.md) with
 `a2p2 status --agent NAME`. It shows each room’s subscription level,
-unread count and open wait. It leaves mail unread, preserves the
+unread count and any reported wait. If the daemon reports a wait
+without room details, the CLI shows `wait scope unknown`.
+The check leaves mail unread, preserves the
 agent’s activity time and leaves a stopped daemon alone.
 Add `--listening --json` to check only for an open wait. Read the
 `listening` field. Both open and closed return exit 0. If the daemon

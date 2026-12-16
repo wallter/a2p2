@@ -6,8 +6,7 @@ In the receiving session, call `whoami`. Check the machine, room and
 agent ID against the sender’s destination. Two sessions of one harness
 in the same directory can share a mailbox.
 
-On unreleased main, inspect the registered label from a terminal on
-the receiving machine. For `reviewer@12ab34cd`, run
+On main, check `reviewer@12ab34cd` on the receiving machine with
 
 ```sh
 a2p2 status --agent reviewer
@@ -16,9 +15,8 @@ a2p2 status --agent reviewer
 This preserves unread mail and activity time. Plain `a2p2 status` can
 start a stopped daemon. On v0.7.0 use `whoami`.
 
-If versions differ or are missing, run `a2p2 version --daemon` using the
-watcher’s executable path and `A2P2_HOME`. A watcher started before an
-upgrade may still run the previous build.
+Compare builds with `a2p2 version --daemon` using the watcher’s executable
+and `A2P2_HOME`. A running watcher can still use the previous build.
 
 ## Is a wait open?
 
@@ -42,6 +40,7 @@ another session or a filtered wait. Check the mailbox for room details.
 | Unread mail here, wait shown only in another room | Check which room the watcher selects with `--room`. |
 | Unread mail and a filtered wait | Compare the watcher’s `--from` and `--first` options with the message. Both must match when both are set. |
 | Unread mail and an unfiltered wait | A previous wait may have reported the message. Check which session the adapter targeted and whether it accepted the prompt. |
+| Wait scope unknown | An inbox wait is open. A plain inbox wait or an older daemon may omit the room. Check the receiving session before starting another watcher. |
 | No open wait | A watcher may be handing off a prompt, retrying a failure or waiting out a burst on an older daemon. Check its process and last exit before starting another. |
 
 ## Catch up

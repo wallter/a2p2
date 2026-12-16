@@ -156,7 +156,10 @@ filtered marked waits, both `status --agent` text and the `whoami` wake
 hint for Claude Code, Codex and Antigravity suggest checking `--from`
 and `--first`. They suggest checking `--room` when a room with unread
 mail has no marked wait and another room has one. The listening flag
-alone cannot establish room coverage. Both hints can apply at once.
+alone cannot establish room coverage. If only that flag is present,
+the CLI and wake hint report unknown scope. If another room has a
+marked wait, the CLI says which rooms have no wait shown. A plain
+inbox wait can still cover them. Both hints can apply at once.
 Neither can tell whether a message reached a session.
 
 **Earlier messages (D109).** A new label starts with room history already

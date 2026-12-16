@@ -149,8 +149,13 @@ func agentStatus(c *cmd, label string, out io.Writer) error {
 	scoped := view.HasMarkedWait()
 	for _, r := range view.Rooms {
 		wait := "no open a2p2 wait"
-		if r.Wait != "" {
+		switch {
+		case r.Wait != "":
 			wait = "a2p2 wait " + r.Wait
+		case scoped:
+			wait = "no a2p2 wait shown"
+		case view.Listening:
+			wait = "wait scope unknown"
 		}
 		if r.UnreadWithFilteredWait() {
 			wait += " (check --from and --first)"

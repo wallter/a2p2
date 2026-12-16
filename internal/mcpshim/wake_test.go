@@ -191,20 +191,27 @@ func TestWakeHintChecksRoomOnlyWithEvidenceOfAnotherWait(t *testing.T) {
 	pending := node.IdentityRoom{Unread: 1}
 	filtered := node.IdentityRoom{Unread: 1, Wait: "filtered"}
 	for _, tc := range []struct {
-		name          string
-		rooms         []node.IdentityRoom
-		room, filters bool
+		name                   string
+		rooms                  []node.IdentityRoom
+		room, filters, unknown bool
 	}{
-		{"plain wait or older daemon", []node.IdentityRoom{pending}, false, false},
-		{"other room", []node.IdentityRoom{pending, quiet}, true, false},
-		{"quiet elsewhere", []node.IdentityRoom{quiet, {}}, false, false},
-		{"both", []node.IdentityRoom{filtered, pending}, true, true},
-		{"both reversed", []node.IdentityRoom{pending, filtered}, true, true},
-		{"covered", []node.IdentityRoom{{Wait: "unfiltered", Unread: 1}}, false, false},
+		{"plain wait or older daemon", []node.IdentityRoom{pending}, false, false, true},
+		{"other room", []node.IdentityRoom{pending, quiet}, true, false, false},
+		{"quiet filtered", []node.IdentityRoom{{Wait: "filtered"}}, false, false, false},
+		{"quiet elsewhere", []node.IdentityRoom{quiet, {}}, false, false, false},
+		{"both", []node.IdentityRoom{filtered, pending}, true, true, false},
+		{"both reversed", []node.IdentityRoom{pending, filtered}, true, true, false},
+		{"covered", []node.IdentityRoom{{Wait: "unfiltered", Unread: 1}}, false, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, h := range []string{"codex", "claude", "agy"} {
 				hint := wakeHint(h, "reader@12345678", node.AgentIdentity{Listening: true, Rooms: tc.rooms})
+				if !tc.room && !tc.filters && !strings.Contains(hint, "Check inbox between steps") {
+					t.Errorf("%s: missing inbox guidance %q", h, hint)
+				}
+				if strings.Contains(hint, "scope unknown") != tc.unknown {
+					t.Errorf("%s: unexpected scope hint %q", h, hint)
+				}
 				if strings.Contains(hint, "--room") != tc.room || strings.Contains(hint, "--from") != tc.filters || strings.Contains(hint, "--first") != tc.filters || !strings.Contains(hint, "Avoid duplicate waits") || len(hint) > 120 {
 					t.Errorf("%s: %q", h, hint)
 				}

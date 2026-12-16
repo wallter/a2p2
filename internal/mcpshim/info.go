@@ -21,14 +21,17 @@ func wakeHint(harness, id string, st node.AgentIdentity) string {
 	// A wait can belong to a different session with the same mailbox.
 	// Even an unfiltered wait may not wake this session.
 	if st.Listening && (harness == "claude" || harness == "agy" || harness == "codex") {
+		if !st.HasMarkedWait() {
+			return "Wait scope unknown. Another session may own it. Avoid duplicate waits. Check inbox between steps."
+		}
 		var outside, filtered bool
 		for _, r := range st.Rooms {
 			outside = outside || r.Unread > 0 && r.Wait == ""
 			filtered = filtered || r.UnreadWithFilteredWait()
 		}
-		if outside && st.HasMarkedWait() {
+		if outside {
 			if filtered {
-				return "Unread mail spans unwatched and filtered rooms. Check --room, --from and --first. Avoid duplicate waits."
+				return "Some unread mail may fall outside the wait. Check --room, --from and --first. Avoid duplicate waits."
 			}
 			return "No open wait shown for a room with unread mail. Check --room. Avoid duplicate waits."
 		}

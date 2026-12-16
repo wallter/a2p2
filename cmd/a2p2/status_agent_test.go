@@ -58,7 +58,7 @@ func TestStatusAgentShowsWaitAndUnreadWithoutActingAsTheAgent(t *testing.T) {
 	d.untilListening(t, "bob")
 	out, _, err := d.run(t, false, "", "status", "--agent", "bob")
 	if err != nil || !strings.Contains(out, a.ID) || !strings.Contains(out, "local") || !strings.Contains(out, "1 unread") || !strings.Contains(out, "filtered (check --from and --first)") ||
-		!strings.Contains(out, "team") || !strings.Contains(out, "1 unread  no open a2p2 wait (check --room)") || strings.Contains(out, "private message") || strings.Contains(out, "important") {
+		!strings.Contains(out, "team") || !strings.Contains(out, "1 unread  no a2p2 wait shown (check --room)") || strings.Contains(out, "private message") || strings.Contains(out, "important") {
 		t.Fatalf("status: %q, %v", out, err)
 	}
 	active, _, err := d.run(t, false, "", "status", "--json", "--agent=bob")
@@ -119,6 +119,10 @@ func TestStatusAgentDoesNotInferRoomFromPlainInboxWait(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.mailBob(t, "alice", "local mail")
+	closed, _, err := d.run(t, false, "", "status", "--agent", "bob")
+	if err != nil || strings.Count(closed, "no open a2p2 wait") != 2 || strings.Contains(closed, "wait scope unknown") {
+		t.Fatalf("closed: %q, %v", closed, err)
+	}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() {
@@ -128,7 +132,8 @@ func TestStatusAgentDoesNotInferRoomFromPlainInboxWait(t *testing.T) {
 	defer func() { cancel(); <-done }()
 	d.untilListening(t, "bob")
 	out, _, err := d.run(t, false, "", "status", "--agent", "bob")
-	if err != nil || !strings.Contains(out, "1 unread") || !strings.Contains(out, "An inbox wait is open") || strings.Contains(out, "--room") {
+	if err != nil || !strings.Contains(out, "1 unread") || !strings.Contains(out, "An inbox wait is open") ||
+		strings.Count(out, "wait scope unknown") != 2 || strings.Contains(out, "no open") || strings.Contains(out, "--room") {
 		t.Fatalf("plain wait: %q, %v", out, err)
 	}
 }
