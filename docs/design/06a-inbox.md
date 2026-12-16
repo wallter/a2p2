@@ -376,6 +376,19 @@ and the order of the full inbox stay the same. Authors and addressees across the
 backlog count toward machine ID disambiguation. The hook itself prints
 no message text.
 
+**Machine IDs (D65).** Identity, unread summaries, status and message
+views compare keys against the memberships published by `Rooms`.
+The display code copies references to the immutable member lists under
+one lock, then compares keys after releasing it. A prefix needs only its
+first full key until a different key shares it. Repeated appearances of
+one member across rooms do not make its ID ambiguous.
+
+Only callers that need room metadata query the room list. Identity
+filters its list against the same membership snapshot it uses to format
+keys. A newly published room can affect the displayed IDs even before
+the next room listing. Former correspondents still count when their
+keys appear in the result.
+
 When the daemon reports an open wait for the caller,
 `whoami` includes `listening: true`. For Claude Code, Codex and Antigravity,
 the wake hint then cautions against duplicate waits. A wait can cover

@@ -876,6 +876,7 @@ github.com/wallter/a2p2/internal/node	TestDialBackNeverDialsLoopbackOrSpecialAdd
 github.com/wallter/a2p2/internal/node	TestDialBackReachesOnlyTheAskersOwnKeyAndReportsTheSourceSeen	0.49
 github.com/wallter/a2p2/internal/node	TestDialBackRequestsAreStrictAndNameNoHosts	0.00
 github.com/wallter/a2p2/internal/node	TestDialBackServesAtMostFourRequestsAtOnce	0.20
+github.com/wallter/a2p2/internal/node	TestDisplayIDsFollowPublishedMembership	0.18
 github.com/wallter/a2p2/internal/node	TestDuplicateLogEntriesAreNotProgress	0.18
 github.com/wallter/a2p2/internal/node	TestEntriesOfOneBatchAreRaisedInArrivalOrder	1.03
 github.com/wallter/a2p2/internal/node	TestEscapeCasesShowHonestTextAsWrittenAndEveryEscapeApart	0.00

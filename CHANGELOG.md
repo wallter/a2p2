@@ -118,6 +118,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Faster machine ID lookups.** The daemon uses current room memberships
+  to decide when to show full machine IDs. This saves a database query
+  on paths such as unread reminders and local agent lookups.
+
 - **Shorter reminders for busy rooms.** Unread hooks format only the five
   senders they display. A group of local agents shares one origin label.
   When the local person sends mail, the hook keeps their name visible

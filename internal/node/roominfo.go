@@ -292,18 +292,13 @@ func (report roomReport) forkIDs(r *Rooms) idForms {
 // Compare both the members being displayed and the latest published
 // membership. A join or leave can occur after the room list was read.
 func (report roomReport) machineIDs(r *Rooms, keys []string) idForms {
-	keys = append(keys, r.m.ID)
-	r.smu.Lock()
-	for _, st := range r.states {
-		keys = append(keys, st.Members...)
-	}
-	r.smu.Unlock()
 	for _, room := range report.rooms {
 		for _, m := range room.Members {
 			keys = append(keys, m.Node)
 		}
 	}
-	return idForms{shared: sharedShort(keys)}
+	ids, _ := r.displayIDs(nil, keys)
+	return ids
 }
 
 // Alerts lists what waits for a person: requests to confirm, and forks not

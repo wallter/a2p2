@@ -48,10 +48,7 @@ func (s *Surface) Identity(ctx context.Context, agent string) (AgentIdentity, er
 	if err != nil {
 		return AgentIdentity{}, err
 	}
-	ids, rs, err := s.idsIn(rs, nil)
-	if err != nil {
-		return AgentIdentity{}, err
-	}
+	ids, rs := s.r.displayIDs(rs, nil)
 	// Inbox checks registration in each room. Even the local room
 	// can be set aside, leaving no inbox to perform that check.
 	if len(rs) == 0 {

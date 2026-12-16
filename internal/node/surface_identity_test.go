@@ -189,11 +189,11 @@ func TestAMachineSharingThisMachinesShortIDIsShownInFull(t *testing.T) {
 
 func TestSharedShortIDsAreFoundOnlyForDifferentKeys(t *testing.T) {
 	a, b, c := "1a2b3c4d"+strings.Repeat("0", 56), "1a2b3c4d"+strings.Repeat("f", 56), "9f9f9f9f"+strings.Repeat("0", 56)
-	got := sharedShort([]string{a, a, c, b, ""})
+	got := sharedShort(a, []string{a, c}, []string{b, ""})
 	if !got[a] || !got[b] || got[c] || len(got) != 2 {
 		t.Fatalf("shared = %v", got)
 	}
-	if got := sharedShort([]string{a, a, c}); got != nil {
+	if got := sharedShort(a, []string{a, c}); got != nil {
 		t.Fatalf("one key twice is not shared: %v", got)
 	}
 }

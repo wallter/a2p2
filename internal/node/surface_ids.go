@@ -15,7 +15,6 @@ package node
 
 import (
 	"context"
-	"errors"
 	"strings"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -40,64 +39,71 @@ func (x idForms) node(n string) string {
 // agent is the agent id of label on machine n as shown.
 func (x idForms) agent(label, n string) string { return label + "@" + x.node(n) }
 
-// sharedShort returns the keys among keys whose short id another,
-// different key among them has.
-func sharedShort(keys []string) map[string]bool {
-	by := map[string]map[string]bool{}
-	for _, k := range keys {
-		if k == "" {
-			continue
-		}
-		s := short(k)
-		if by[s] == nil {
-			by[s] = map[string]bool{}
-		}
-		by[s][k] = true
+// sharedShort keeps one full key per prefix. Only a second distinct
+// key needs an entry in the result, along with the original key.
+func sharedShort(self string, extra []string, rooms ...[]string) map[string]bool {
+	// The largest room is a lower bound on distinct members. Summing
+	// all rooms or counting repeated correspondents can overallocate.
+	size := 0
+	for _, members := range rooms {
+		size = max(size, len(members))
 	}
-	var out map[string]bool
-	for _, ks := range by {
-		if len(ks) < 2 {
-			continue
-		}
-		if out == nil {
-			out = map[string]bool{}
-		}
-		for k := range ks {
-			out[k] = true
+	first := make(map[string]string, size)
+	first[short(self)] = self
+	var shared map[string]bool
+	add := func(keys []string) {
+		for _, k := range keys {
+			if k == "" {
+				continue
+			}
+			prefix := short(k)
+			other := first[prefix]
+			if other == "" {
+				first[prefix] = k
+			} else if other != k {
+				if shared == nil {
+					shared = make(map[string]bool)
+				}
+				shared[other], shared[k] = true, true
+			}
 		}
 	}
-	return out
+	add(extra)
+	for _, members := range rooms {
+		add(members)
+	}
+	return shared
 }
 
-// ids is how machine ids are written now: this machine, every member of
-// every room held, and extra (authors and addressees about to be shown,
-// who may have left a room) are compared.
+// ids compares this machine, the current members and extra correspondents
+// such as former writers. Displaying keys needs no room labels or SQL.
 func (s *Surface) ids(ctx context.Context, extra []string) (idForms, error) {
-	rs, err := s.m.st.LogRooms(ctx)
-	if err != nil {
+	if err := ctx.Err(); err != nil {
 		return idForms{}, err
 	}
-	x, _, err := s.idsIn(rs, extra)
-	return x, err
+	x, _ := s.r.displayIDs(nil, extra)
+	return x, nil
 }
 
-// idsIn returns the rooms whose members contributed to the ID forms.
-// It filters the caller's private room list in place.
-func (s *Surface) idsIn(rs []store.LogRoom, extra []string) (idForms, []store.LogRoom, error) {
-	held := rs[:0]
-	keys := append([]string{s.m.ID}, extra...)
-	for _, r := range rs {
-		st, err := s.r.State(r.ID)
-		if errors.Is(err, ErrNoRoom) {
-			continue // set aside, or left meanwhile
+// displayIDs takes one snapshot of published memberships. Filter the
+// caller's private room list in place for Identity. Even a room published
+// after that list was read can make a short machine ID ambiguous.
+func (r *Rooms) displayIDs(rooms []store.LogRoom, extra []string) (idForms, []store.LogRoom) {
+	r.smu.Lock()
+	held := rooms[:0]
+	for _, room := range rooms {
+		if _, ok := r.states[room.ID]; ok {
+			held = append(held, room)
 		}
-		if err != nil {
-			return idForms{}, nil, err
-		}
-		held = append(held, r)
-		keys = append(keys, st.Members...)
 	}
-	return idForms{shared: sharedShort(keys)}, held, nil
+	// State publishes immutable member slices. Copy only their headers
+	// under the lock and compare the keys after releasing it.
+	groups := make([][]string, 0, len(r.states))
+	for _, st := range r.states {
+		groups = append(groups, st.Members)
+	}
+	r.smu.Unlock()
+	return idForms{shared: sharedShort(r.m.ID, extra, groups...)}, held
 }
 
 // fromLabel is the agent label of an entry's author.

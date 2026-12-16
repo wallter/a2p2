@@ -1,0 +1,59 @@
+package node
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/wallter/a2p2/internal/members"
+	"github.com/wallter/a2p2/internal/store"
+)
+
+// A room published since the caller listed rooms can make a short ID
+// ambiguous, even when the display only lists the local room.
+func TestDisplayIDsFollowPublishedMembership(t *testing.T) {
+	other, self, s, room, _ := twinRoom(t)
+	ctx := t.Context()
+	list := []store.LogRoom{{ID: s.local}}
+	x, held := s.r.displayIDs(list, nil)
+	if len(held) != 1 || held[0].ID != s.local || !x.shared[self.id] || !x.shared[other.id] {
+		t.Fatalf("older list: %v, shared %v", held, x.shared)
+	}
+	// A former writer can share the prefix of both current members.
+	third := short(self.id) + strings.Repeat("0", len(self.id)-8)
+	extra := []string{third, "keep"}
+	all, err := s.ids(ctx, extra[:1])
+	if err != nil || len(all.shared) != 3 || !all.shared[third] || extra[1] != "keep" {
+		t.Fatalf("former writer: %v, %v, input %v", all.shared, err, extra)
+	}
+	if err := s.Leave(ctx, room); err != nil {
+		t.Fatal(err)
+	}
+	if now, err := s.SharedIDs(ctx); err != nil || now != nil || !x.shared[other.id] {
+		t.Fatalf("after leave: %v, %v, previous result %v", now, err, x.shared)
+	}
+	list = append(list, store.LogRoom{ID: room})
+	after, held := s.r.displayIDs(list, []string{other.id})
+	if len(held) != 1 || held[0].ID != s.local || !after.shared[self.id] || !after.shared[other.id] {
+		t.Fatalf("former correspondent: %v, shared %v", held, after.shared)
+	}
+}
+
+func BenchmarkDisplayIDs(b *testing.B) {
+	for _, n := range []int{1, 32, 256} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			e := newSurf(b)
+			st := &members.State{Members: []string{e.s.m.ID}}
+			for i := 1; i < n; i++ {
+				st.Members = append(st.Members, fmt.Sprintf("%08x%056x", i, i))
+			}
+			e.s.r.setState(e.s.local, st)
+			b.ReportAllocs()
+			for b.Loop() {
+				if got, err := e.s.SharedIDs(b.Context()); err != nil || got != nil {
+					b.Fatalf("unexpected shared IDs: %v, %v", got, err)
+				}
+			}
+		})
+	}
+}

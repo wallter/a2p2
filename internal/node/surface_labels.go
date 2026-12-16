@@ -39,8 +39,8 @@ func (s *Surface) listed(ctx context.Context, es []Entry, err error) ([]Entry, e
 	return es, s.labelEntries(ctx, entryNodes(es), es)
 }
 
-// labelEntries marks all returned lists in place using one snapshot of
-// room labels and ambiguous IDs. nodes includes off-page correspondents.
+// labelEntries marks all lists in place. Read labels once and check
+// the latest published memberships, including off-page correspondents.
 func (s *Surface) labelEntries(ctx context.Context, nodes []string, lists ...[]Entry) error {
 	var size int
 	for _, es := range lists {
@@ -54,7 +54,7 @@ func (s *Surface) labelEntries(ctx context.Context, nodes []string, lists ...[]E
 		return err
 	}
 	labels := s.shownLabels(rs)
-	x, _, err := s.idsIn(rs, nodes)
+	x, err := s.ids(ctx, nodes)
 	if err != nil {
 		return err
 	}
