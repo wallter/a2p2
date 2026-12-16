@@ -5,6 +5,7 @@ package node
 
 import (
 	"context"
+	"errors"
 
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -92,18 +93,7 @@ func (m *Machine) Seen(ctx context.Context, room, agent string, reads []store.Re
 		if err != nil {
 			return store.SeenPlan{}, err
 		}
-		// Retain only requested items. Their versions must still match
-		// both the receipt and the current inbox in this transaction.
-		byKey := make(map[string]inboxItem, len(reads))
-		for _, r := range reads {
-			byKey[r.Key] = inboxItem{}
-		}
-		_, _, err = v.walk(g, agent, func(i inboxItem) error {
-			if _, want := byKey[i.key]; want {
-				byKey[i.key] = i
-			}
-			return nil
-		})
+		byKey, err := v.confirmationItems(g, agent, reads)
 		if err != nil {
 			return store.SeenPlan{}, err
 		}
@@ -157,6 +147,38 @@ func (m *Machine) Seen(ctx context.Context, room, agent string, reads []store.Re
 		m.pruneDue.Store(true)
 	}
 	return results, err
+}
+
+var errItemsFound = errors.New("all requested inbox items found")
+
+// confirmationItems checks only keys with a matching receipt. A key can
+// occur more than once in the request, with different versions. The caller
+// still checks each read separately and walks the cursors after confirming.
+func (v *roomView) confirmationItems(g *agentState, agent string, reads []store.Read) (map[string]inboxItem, error) {
+	byKey := make(map[string]inboxItem, min(len(reads), len(g.receipts)))
+	for _, r := range reads {
+		if listed, ok := g.receipts[r.Key]; ok && listed == r.Version {
+			byKey[r.Key] = inboxItem{}
+		}
+	}
+	left := len(byKey)
+	if left == 0 {
+		return nil, nil
+	}
+	_, _, err := v.walk(g, agent, func(item inboxItem) error {
+		if prior, want := byKey[item.key]; want && prior.h == nil {
+			byKey[item.key] = item
+			left--
+			if left == 0 {
+				return errItemsFound
+			}
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, errItemsFound) {
+		return nil, err
+	}
+	return byKey, nil
 }
 
 // Showed records what a read returned to agent in room, in one

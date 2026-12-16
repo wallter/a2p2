@@ -391,9 +391,14 @@ Sender and status filters and `a2p2 wait` still match messages only.
 To confirm a page, the surface first finds rooms for all record keys in
 a single snapshot. The existing room and record ID index answers this
 lookup without loading message bodies. File request IDs use their own
-lookup. Within each room's transaction, the walk keeps only the requested
-keys and checks their versions against the receipts. A second walk
-stops each stream at its first unconfirmed item before saving the cursors.
+lookup. In each room’s transaction, the reader selects the distinct
+requested keys with matching receipts. It walks the current inbox until
+it finds them all or exhausts the visible entries. With no matching
+receipts it skips that walk. Each request still gets its own result in
+input order, including duplicates and stale versions. The cursor walk
+always runs and stops each stream at its first unconfirmed item.
+Errors from either walk abort the transaction. A read error beyond
+both walks can surface later when a listing reaches that record.
 
 Hook summaries use the same walk and writer attribution. They collect
 distinct writers in order across all unread entries, even after the ten

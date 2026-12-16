@@ -73,3 +73,41 @@ func TestSeenAcrossRoomsKeepsRequestOrderAndChecksVersions(t *testing.T) {
 	}
 	onlyEntry(t, e.read(b), local.ID)
 }
+
+func TestSeenStopsAfterRequestedReceipts(t *testing.T) {
+	e := newSurf(t)
+	a, b := e.agent("alice"), e.agent("bob")
+	for i := range 4 * walkBatch {
+		e.send(SendInput{Agent: a, Text: fmt.Sprint(i), To: []string{b}})
+	}
+	page := e.look(b, InboxOpts{Limit: 2}).Entries
+	if len(page) != 2 {
+		t.Fatal(len(page))
+	}
+	first := store.Read{Key: page[0].Key, Version: page[0].Version}
+	second := store.Read{Key: page[1].Key, Version: page[1].Version}
+	wrong := store.Read{Key: first.Key, Version: second.Version}
+	reads := []store.Read{wrong, first, first, second, wrong}
+	defer func() { keepHook = nil }()
+	for _, retry := range []bool{false, true} {
+		kept := 0
+		keepHook = func() { kept++ }
+		res, err := e.s.Seen(t.Context(), b, reads)
+		keepHook = nil
+		if err != nil || len(res) != len(reads) {
+			t.Fatalf("retry %v: %v %v", retry, res, err)
+		}
+		for i, r := range res {
+			want := !retry && reads[i] != wrong
+			if r.Confirmed != want || !want && r.Reason != SeenNotShown {
+				t.Fatalf("retry %v: result %d: %+v", retry, i, r)
+			}
+		}
+		if kept > walkBatch+2 {
+			t.Errorf("retry %v decoded %d records for two keys", retry, kept)
+		}
+	}
+	if next := e.look(b, InboxOpts{Limit: 1}).Entries; len(next) != 1 || next[0].Text != "2" {
+		t.Fatalf("next page: %v", ids(next))
+	}
+}
