@@ -167,6 +167,14 @@ there are is read.
 
 The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
 
+On `wait`, `inbox`, `send`, `history`, `search` and `fetch`, an explicit
+`--room` needs a nonblank value. The same applies to `inbox --thread`,
+`--after` and `--level`, `send --reply-to` and `--replaces`,
+`history --before`, `fetch --message` and each `--from` and `--first`
+on `inbox` and `wait`. A blank or missing value exits 2 before
+registration, even if the flag occurs again. Omit the flag to use its
+default.
+
 - `inbox --wait S` accepts 0 to 604800 seconds (7 days). Each socket
   call waits at most 120 seconds. For a longer wait with `--level`, the
   first call sets the level with zero wait. Later calls omit it. Both

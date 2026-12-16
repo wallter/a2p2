@@ -132,6 +132,24 @@ func (c *cmd) helpName() string {
 	return c.fs.Name()
 }
 
+// scopeFlag distinguishes an omitted selector from an empty shell variable.
+// Falling back to the default can read every room or turn a reply into a post.
+func (c *cmd) scopeFlag(name, usage string) *string {
+	var value string
+	c.selector(name, usage, func(s string) { value = s })
+	return &value
+}
+
+func (c *cmd) selector(name, usage string, set func(string)) {
+	c.fs.Func(name, usage, func(s string) error {
+		if strings.TrimSpace(s) == "" {
+			return errors.New("value cannot be blank")
+		}
+		set(s)
+		return nil
+	})
+}
+
 func newCmd(ctx context.Context, name string) *cmd {
 	c := &cmd{ctx: ctx, fs: flag.NewFlagSet(name, flag.ContinueOnError), home: daemon.Home()}
 	c.fs.SetOutput(&c.flags)
@@ -482,10 +500,13 @@ func reorder(fs *flag.FlagSet, args []string, known bool) []string {
 		if b, ok := f.Value.(interface{ IsBoolFlag() bool }); ok && b.IsBoolFlag() {
 			continue
 		}
-		if i+1 < len(args) {
-			i++
-			flags = append(flags, args[i])
+		if i+1 == len(args) {
+			// Let Parse report the missing value. Our separator below
+			// would otherwise supply a literal "--" as its argument.
+			return flags
 		}
+		i++
+		flags = append(flags, args[i])
 	}
 	return append(append(flags, "--"), pos...)
 }

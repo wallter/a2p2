@@ -25,17 +25,25 @@ func historyCommand(room string) string {
 	return "a2p2 history --room " + node.EscapeDisplay(room)
 }
 
+func (c *cmd) inboxFilters(from, first *[]string) {
+	c.selector("from", "only messages from this author, LABEL or LABEL@MACHINE (repeatable: any of them)", func(s string) {
+		*from = append(*from, s)
+	})
+	c.selector("first", "only messages whose first word is WORD, a trailing colon optional, case-sensitive: DONE (repeatable: any of them)", func(s string) {
+		*first = append(*first, s)
+	})
+}
+
 func inbox(c *cmd, args []string) error {
-	roomName := c.fs.String("room", "", "only this room")
+	roomName := c.scopeFlag("room", "only this room")
 	wait := c.fs.Int("wait", 0, "wait up to this many seconds (at most 604800, 7 days) for a message")
 	limit := c.fs.Int("limit", 0, "at most this many entries")
 	peek := c.fs.Bool("peek", false, "do not mark the entries as seen")
-	thread := c.fs.String("thread", "", "show this message's thread (or the replies under it); marks nothing")
-	after := c.fs.String("after", "", "only messages after ID (with --thread --wait, sets the wait baseline and prints the full thread)")
-	var from, first multi
-	c.fs.Var(&from, "from", "only messages from this author, LABEL or LABEL@MACHINE (repeatable: any of them)")
-	c.fs.Var(&first, "first", "only messages whose first word is WORD, a trailing colon optional, case-sensitive: DONE (repeatable: any of them)")
-	level := c.fs.String("level", "", "set the acting agent's level in --room, or every room, then read: all; addressed, only messages whose --to names it; or none")
+	thread := c.scopeFlag("thread", "show this message's thread (or the replies under it); marks nothing")
+	after := c.scopeFlag("after", "only messages after ID (with --thread --wait, sets the wait baseline and prints the full thread)")
+	var from, first []string
+	c.inboxFilters(&from, &first)
+	level := c.scopeFlag("level", "set the acting agent's level in --room, or every room, then read: all; addressed, only messages whose --to names it; or none")
 	levels := c.fs.Bool("levels", false, "list subscription levels only (optionally in --room)")
 	if err := c.fs.Parse(args); err != nil {
 		return errUsage

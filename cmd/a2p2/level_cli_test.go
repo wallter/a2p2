@@ -315,3 +315,35 @@ func TestPipedEditsRequireCompleteNonblankText(t *testing.T) {
 		}
 	}
 }
+
+// Requirements: U2, D9
+func TestBlankScopeFlagsFailBeforeRegistration(t *testing.T) {
+	t.Setenv("A2P2_HOME", t.TempDir())
+	old := connectDaemon
+	t.Cleanup(func() { connectDaemon = old })
+	connectDaemon = func(context.Context, string) (*localapi.Client, error) {
+		t.Error("contacted daemon with a blank selector")
+		return nil, errUsage
+	}
+	for _, args := range [][]string{
+		{"wait", "--room", "", "--wait", "1", "--notify"},
+		{"inbox", "--room", "", "--level", "none"},
+		{"inbox", "--thread", ""}, {"inbox", "--after", ""}, {"inbox", "--level", ""},
+		{"send", "--room", "", "hello"}, {"send", "--reply-to", "", "hello"},
+		{"send", "--replaces", "", "hello"}, {"send", "--room=", "hello"},
+		{"history", "--room", ""}, {"history", "--before", ""},
+		{"search", "--room", "", "needle"},
+		{"fetch", "--room", "", "hash"}, {"fetch", "--message", "", "hash"},
+		{"inbox", "--room", "   "}, {"wait", "--room", "team", "--room", "", "--wait", "1"},
+		{"inbox", "--room", "", "--room", "team"},
+		{"wait", "--from", "alice", "--from", " "}, {"wait", "--first", ""},
+		{"inbox", "--first", "READY", "--first="}, {"inbox", "--from", ""},
+	} {
+		t.Run(strings.Join(args, "_"), func(t *testing.T) {
+			err := run(t.Context(), args[0], append([]string{"--as", "reader"}, args[1:]...))
+			if exitCode(err) != 2 || !strings.Contains(err.Error(), strings.Trim(args[1], "-=")) || !strings.Contains(err.Error(), "blank") {
+				t.Fatalf("with %q: %v", args, err)
+			}
+		})
+	}
+}

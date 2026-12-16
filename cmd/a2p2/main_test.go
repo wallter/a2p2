@@ -253,6 +253,19 @@ func TestFlagsAfterPositionalArgumentsAreParsed(t *testing.T) {
 	}
 }
 
+func TestTrailingFlagCannotConsumeTheSeparator(t *testing.T) {
+	for _, reorderArgs := range []func(*flag.FlagSet, []string) []string{permute, knownFlagsFirst} {
+		for _, args := range [][]string{{"--room"}, {"text", "--room"}} {
+			fs := flag.NewFlagSet("test", flag.ContinueOnError)
+			fs.SetOutput(io.Discard)
+			fs.String("room", "", "")
+			if err := fs.Parse(reorderArgs(fs, args)); err == nil || !strings.Contains(err.Error(), "needs an argument") {
+				t.Fatalf("with %q: %v", args, err)
+			}
+		}
+	}
+}
+
 // F14: stdout holds the address alone, as before; stderr says that it
 // works once and for a short time.
 func TestUIPrintOnlyPrintsTheAddressAndOpensNothing(t *testing.T) {

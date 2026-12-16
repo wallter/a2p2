@@ -13,6 +13,7 @@ github.com/wallter/a2p2/cmd/a2p2	TestAnOutboundOnlyMachineCannotInviteAndIsToldT
 github.com/wallter/a2p2/cmd/a2p2	TestAnUnknownFlagIsAnsweredInOneLineNamingIt	0.00
 github.com/wallter/a2p2/cmd/a2p2	TestApprovalTextShowsARightToLeftLabelOnItsOwnLine	0.00
 github.com/wallter/a2p2/cmd/a2p2	TestAskHandledWithAnAddresseeExplainsWhy	0.00
+github.com/wallter/a2p2/cmd/a2p2	TestBlankScopeFlagsFailBeforeRegistration	0.00
 github.com/wallter/a2p2/cmd/a2p2	TestCLIErrorsSayWhatToDoWithoutRuleCodes	0.00
 github.com/wallter/a2p2/cmd/a2p2	TestCLIInboxShowsShortIDsAndTheStartOfTheMessageAReplyAnswers	0.00
 github.com/wallter/a2p2/cmd/a2p2	TestCLIRefusesAnEmptyAs	0.09
@@ -100,6 +101,7 @@ github.com/wallter/a2p2/cmd/a2p2	TestTraceWaitCountsANewReportingMachineAsNewsAn
 github.com/wallter/a2p2/cmd/a2p2	TestTraceWaitKeepsLastCompleteSnapshot	0.00
 github.com/wallter/a2p2/cmd/a2p2	TestTraceWaitReturnsWhenTheMessageIsHandledAndOtherwiseWhenTimeIsUp	2.21
 github.com/wallter/a2p2/cmd/a2p2	TestTraceWordsForARecipientOnAnotherMachineGiveNoReadState	0.00
+github.com/wallter/a2p2/cmd/a2p2	TestTrailingFlagCannotConsumeTheSeparator	0.00
 github.com/wallter/a2p2/cmd/a2p2	TestUIGivesThePagesAddressOnlyWhereThePersonIs	0.09
 github.com/wallter/a2p2/cmd/a2p2	TestUIOverSSHPrintsTheAddressAndOpensNothing	0.09
 github.com/wallter/a2p2/cmd/a2p2	TestUIPrintIsAFlagOfUIOnly	0.00

@@ -126,6 +126,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Breaking change for scripts with empty variables.** The CLI now
+  rejects blank room, message, thread, author, first word, cursor and level flags on
+  messaging commands. An empty `--room` could change subscriptions in
+  every room. An empty `--reply-to` or `--replaces` could start a new
+  post. Omit an optional flag only when you intend its default.
 - **Breaking change for scripts that withdraw messages.** Use
   `a2p2 send --replaces ID ""` without piped data. An empty pipe or
   omitted text alone no longer withdraws a message. Local API callers

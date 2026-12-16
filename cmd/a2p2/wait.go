@@ -47,11 +47,10 @@ func waitCmd(c *cmd, args []string) error {
 		adapter = path
 		return nil
 	})
-	roomName := c.fs.String("room", "", "only this room")
+	roomName := c.scopeFlag("room", "only this room")
 	wait := c.fs.Int("wait", waitDefault, "wait up to this many seconds (at most 604800, 7 days)")
-	var from, first multi
-	c.fs.Var(&from, "from", "only messages from this author, LABEL or LABEL@MACHINE (repeatable: any of them)")
-	c.fs.Var(&first, "first", "only messages whose first word is WORD, a trailing colon optional, case-sensitive: DONE (repeatable: any of them)")
+	var from, first []string
+	c.inboxFilters(&from, &first)
 	if err := c.fs.Parse(args); err != nil {
 		return errUsage
 	}

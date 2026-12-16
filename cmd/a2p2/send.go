@@ -19,10 +19,10 @@ import (
 )
 
 func send(c *cmd, args []string) error {
-	roomName := c.fs.String("room", "", "room label or id (default: local)")
-	replyTo := c.fs.String("reply-to", "", "message id this replies to")
+	roomName := c.scopeFlag("room", "room label or id (default: local)")
+	replyTo := c.scopeFlag("reply-to", "message id this replies to")
 	askHandled := c.fs.Bool("ask-handled", false, "request handling reports for a room-wide post only")
-	replaces := c.fs.String("replaces", "", `edit your message. To withdraw, pass an explicit empty argument ""`)
+	replaces := c.scopeFlag("replaces", `edit your message. To withdraw, pass an explicit empty argument ""`)
 	var clientRef string
 	c.fs.Func("client-ref", "reuse this `KEY` to retry the same text send within 30 days (1 to 128 printable ASCII bytes, no files)", func(key string) error {
 		if key == "" || clientRef != "" {

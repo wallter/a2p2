@@ -28,6 +28,13 @@ whether to keep an uninstall record. For Pi, it checks
 the binary path and the generated skill against one file snapshot. A
 template mismatch alone says nothing about the age of the file.
 
+**CLI scope.** Reject a blank selector while parsing flags. Otherwise
+a missing shell variable can turn a thread view into an inbox read that
+marks mail seen, change one room's subscription in every room, or turn a
+reply or edit into a new post. Only an omitted flag takes its default.
+When moving flags ahead of positional text, leave a final flag with
+a missing argument at the end for the parser to diagnose.
+
 **Local API edits.** Decode `text` separately on the receiving side so
 a missing field or JSON null cannot silently withdraw a message. The
 Go client always sends the string, including an explicit empty value.

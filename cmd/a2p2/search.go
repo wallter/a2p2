@@ -13,7 +13,7 @@ import (
 // substring: the newest limit of them, newest last as history prints. It
 // reads what this machine may read and marks nothing seen.
 func search(c *cmd, args []string) error {
-	roomName := c.fs.String("room", "", "room label or id (default: every room)")
+	roomName := c.scopeFlag("room", "room label or id (default: every room)")
 	n := c.fs.Int("n", 50, "how many messages")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil {
 		return errUsage
