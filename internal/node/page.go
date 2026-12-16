@@ -186,19 +186,22 @@ func (o InboxOpts) page(v InboxView, limit int, levelSet bool) (InboxView, error
 			case o.MaxBytes < ceil:
 				return InboxView{}, codedErr(ErrorTooLarge, "the oldest unread entry takes %d bytes, more than any max_bytes holds; this page stays unread. Call inbox again with max_bytes %d to read it with its text cut to fit%s", need, ceil, set)
 			}
-			e, ok := cutToFit(es[0], func(e Entry) int { return measure([]Entry{e}) }, o.MaxBytes)
+			size := func(e Entry) int { return measure([]Entry{e}) }
+			e, ok := cutToFit(es[0], size, need, o.MaxBytes)
 			if !ok {
-				bare := measure([]Entry{entryWithText(es[0], "")})
+				e.Text = ""
+				bare := size(e)
 				if len(v.LevelsSet) > 0 && !levelSet {
 					// Without the list of rooms set, the entry fits
 					// (TestAnEntryAtItsLargestBesidesItsTextFitsTheCeiling).
 					return InboxView{}, codedErr(ErrorTooLarge, "the list of the %d rooms whose level this call sets and the oldest unread entry take %d bytes before its text, over max_bytes %d; the level is unchanged. Set the level in a call of its own (inbox with level and peek), then read", len(v.LevelsSet), bare, o.MaxBytes)
 				}
-				if c, ok := withoutText(es[0], func(e Entry) int { return measure([]Entry{e}) }); ok && ceil < MaxInboxBytes {
+				e.TextCut = max(need-bare, 1)
+				if ceil < MaxInboxBytes && size(e) <= MaxInboxBytes {
 					// Its fields alone pass the ceiling: it comes alone,
 					// with no text, over the ceiling but within
 					// MaxInboxBytes, rather than block every later entry.
-					v.Entries, v.More = []Entry{c}, held-1
+					v.Entries, v.More = []Entry{e}, held-1
 					return v, nil
 				}
 				return InboxView{}, codedErr(ErrorTooLarge, "the oldest unread entry takes %d bytes before its text, more than any max_bytes holds; this page stays unread%s", bare, set)
@@ -212,57 +215,48 @@ func (o InboxOpts) page(v InboxView, limit int, levelSet bool) (InboxView, error
 	return v, nil
 }
 
-// withoutText is e with no text, TextCut saying what was left out, when
-// that fits MaxInboxBytes.
-func withoutText(e Entry, size func(Entry) int) (Entry, bool) {
-	full := size(e)
-	c := entryWithText(e, "")
-	c.TextCut = max(full-size(c), 1)
-	return c, size(c) <= MaxInboxBytes
-}
-
-func entryWithText(e Entry, text string) Entry {
-	e.Text = text
-	return e
-}
-
 // cutToFit is e with the longest start of its text, cut between
 // characters, for which size stays within budget, and TextCut the bytes of
 // the rendered text left out (size measures them: Text is escaped and
 // quoted by the renderer, so no cut falls inside an escape). ok is false
 // when not even an empty text fits.
-func cutToFit(e Entry, size func(Entry) int, budget int) (Entry, bool) {
-	full := size(e)
-	// The ends of the text's characters: a cut is at one of them.
-	ends := []int{0}
-	for i := 0; i < len(e.Text); {
-		_, w := utf8.DecodeRuneInString(e.Text[i:])
-		i += w
-		ends = append(ends, i)
-	}
-	// TextCut is measured as full, more than it will be, so that its
-	// digits never grow the result once the real count replaces it.
-	fits := func(k int) bool {
+func cutToFit(e Entry, size func(Entry) int, full, budget int) (Entry, bool) {
+	// FitPage already measured the full entry. Use that upper bound
+	// for the digit count until we know how much text actually fits.
+	fits := func(end int) bool {
 		c := e
-		c.Text, c.TextCut = e.Text[:ends[k]], full
+		c.Text, c.TextCut = e.Text[:end], full
 		return size(c) <= budget
 	}
 	if !fits(0) {
 		return e, false
 	}
-	lo, hi := 0, len(ends)-1 // fits(lo); the whole text does not fit
-	for hi-lo > 1 {
-		mid := (lo + hi) / 2
+	// Search in runes, keeping only the byte offset of the longest
+	// fitting prefix. Each probe walks half the remaining interval,
+	// so all probes together decode at most one message's worth.
+	end := 0
+	remaining := utf8.RuneCountInString(e.Text)
+	singleByte := remaining == len(e.Text)
+	for remaining > 1 {
+		step := remaining / 2
+		mid := end + step
+		if !singleByte {
+			mid = end
+			for range step {
+				_, width := utf8.DecodeRuneInString(e.Text[mid:])
+				mid += width
+			}
+		}
 		if fits(mid) {
-			lo = mid
+			end = mid
+			remaining -= step
 		} else {
-			hi = mid
+			remaining = step
 		}
 	}
-	c := e
-	c.Text = e.Text[:ends[lo]]
-	c.TextCut = max(full-size(c), 1)
-	return c, true
+	e.Text = e.Text[:end]
+	e.TextCut = max(full-size(e), 1)
+	return e, true
 }
 
 // check refuses a budget out of bounds, or one without a size.

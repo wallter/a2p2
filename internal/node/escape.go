@@ -288,7 +288,7 @@ func blankChoice(r rune) bool { return r != ' ' && unicode.Is(unicode.Zs, r) || 
 // DisplayHidden reports whether EscapeDisplay changes s. A caller about
 // to act on a remote string that must read as it is shown refuses it
 // then. For a choice, use ChoiceHidden.
-func DisplayHidden(s string) bool { return needsEscape(s) && EscapeDisplay(s) != s }
+func DisplayHidden(s string) bool { return EscapeDisplay(s) != s }
 
 // Isolate marks s, a remote string already escaped, as one piece of a
 // sentence a person approves: it is set between U+2068 (first strong
@@ -349,7 +349,7 @@ const (
 )
 
 func escapeText(text string, lines bool) string {
-	if !needsEscape(text) {
+	if !needsEscape(text, lines) {
 		return text
 	}
 	var b strings.Builder
@@ -446,13 +446,24 @@ func textClass(r rune) int {
 	return c
 }
 
-func needsEscape(s string) bool {
-	for i := 0; i < len(s); {
-		r, n := utf8.DecodeRuneInString(s[i:])
-		if r == utf8.RuneError && n == 1 || Hidden(r) || r == '\\' && literalEscape(s[i+n:]) {
+// Plain message bodies can contain tabs and newlines. Keep CR on the
+// full path, which folds CRLF and escapes a standalone carriage return.
+// A decoding error also takes that path to distinguish malformed bytes
+// from a literal replacement character.
+func needsEscape(s string, lines bool) bool {
+	for i, r := range s {
+		if r >= ' ' && r <= '~' {
+			if r == '\\' && literalEscape(s[i+1:]) {
+				return true
+			}
+			continue
+		}
+		if lines && (r == '\n' || r == '\t') {
+			continue
+		}
+		if r == utf8.RuneError || Hidden(r) {
 			return true
 		}
-		i += n
 	}
 	return false
 }

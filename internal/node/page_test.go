@@ -532,3 +532,73 @@ func TestACeilingOutOfRangeIsRefusedAndAnErrorEchoesAShortInput(t *testing.T) {
 		t.Fatalf("a room of %d bytes echoed: %v", len(long), err)
 	}
 }
+
+// Measure the page search and display escaping without database or
+// transport work. "metadata" forces the no-text fallback at the cap.
+func BenchmarkOversizedInboxPage(b *testing.B) {
+	for _, tc := range []struct {
+		name, text string
+		extra      int
+	}{
+		{"ascii", strings.Repeat("x", 16384), 0},
+		{"lines", strings.Repeat("output\t1\n", 1800), 0},
+		{"mixed", strings.Repeat("a界🙂", 2048), 0},
+		{"escaped", strings.Repeat("\x7f", 16384), 0},
+		{"metadata", strings.Repeat("x", 16384), 5000},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			v := InboxView{Entries: []Entry{{Text: tc.text}}}
+			o := InboxOpts{MaxBytes: 4096, Ceiling: 4096, Size: func(v InboxView) int {
+				n := pageSize(v)
+				if len(v.Entries) != 0 {
+					text := v.Entries[0].Text
+					n += tc.extra + len(EscapeDisplayText(text)) - len(text)
+				}
+				return n
+			}}
+			b.ReportAllocs()
+			for b.Loop() {
+				got, err := o.page(v, 1, false)
+				if err != nil || len(got.Entries) != 1 || got.Entries[0].TextCut == 0 {
+					b.Fatalf("expected a cut page: %v", err)
+				}
+			}
+		})
+	}
+}
+
+func TestOversizedPageMeasuresTheFullBodyOnce(t *testing.T) {
+	for _, text := range []string{strings.Repeat("x", 1024), strings.Repeat("é界🙂a", 103)} {
+		// Start with metadata alone filling the cap, then cover every
+		// budget up to one byte short of the complete entry.
+		const overhead = MinInboxBytes
+		digits := len(fmt.Sprint(overhead + len(text)))
+		for budget := overhead; budget < overhead+len(text); budget++ {
+			full := 0
+			o := InboxOpts{MaxBytes: budget, Ceiling: budget, Size: func(v InboxView) int {
+				if len(v.Entries) == 0 {
+					return 0
+				}
+				if v.Entries[0].Text == text {
+					full++
+				}
+				n := overhead + len(v.Entries[0].Text)
+				if cut := v.Entries[0].TextCut; cut > 0 {
+					n += len(fmt.Sprint(cut))
+				}
+				return n
+			}}
+			v, err := o.page(InboxView{Entries: []Entry{{Text: text}}}, 1, false)
+			if err != nil || len(v.Entries) != 1 || full != 1 {
+				t.Fatalf("budget %d: %d full measurements, error %v", budget, full, err)
+			}
+			end := max(0, budget-overhead-digits)
+			for !utf8.RuneStart(text[end]) {
+				end--
+			}
+			if e := v.Entries[0]; e.Text != text[:end] || e.TextCut != len(text)-end {
+				t.Fatalf("budget %d: prefix %d, omitted %d, want %d and %d", budget, len(e.Text), e.TextCut, end, len(text)-end)
+			}
+		}
+	}
+}

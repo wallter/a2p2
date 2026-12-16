@@ -172,3 +172,24 @@ func TestAChoiceIsShownExactlyAsItIsSentOrRefused(t *testing.T) {
 		}
 	}
 }
+
+func TestPlainTextShortcutFollowsDisplayRules(t *testing.T) {
+	for r := rune(0); r < 128; r++ {
+		s := "before" + string(r) + "after"
+		if (EscapeDisplay(s) != s) != Hidden(r) {
+			t.Errorf("single line changed unexpectedly for %U", r)
+		}
+		if (EscapeDisplayText(s) != s) != (Hidden(r) && r != '\n' && r != '\t') {
+			t.Errorf("message changed unexpectedly for %U", r)
+		}
+	}
+	if s := "first\nsecond\t\ufffd"; EscapeDisplayText(s) != s {
+		t.Error("literal replacement character changed")
+	}
+	for _, tail := range []string{"\r", "\r\n", "\xFF", "\u202e", `\u{0}`, `\x{ff}`} {
+		s := "first\nsecond\t" + tail
+		if EscapeDisplayText(s) == s {
+			t.Errorf("missed escape or CRLF after ordinary lines: %q", s)
+		}
+	}
+}

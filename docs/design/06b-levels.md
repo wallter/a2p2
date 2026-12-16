@@ -82,6 +82,9 @@ needs, and nothing is shown, marked or set; an entry larger than any
 budget (a text of characters written as escapes shows up to about seven
 times its 16 KiB) is returned alone at the ceiling with its text cut
 between characters to fit, and `text_cut` saying how much was left out.
+The search reuses the measured size of the full entry. It halves the
+remaining character range at each step and tracks the byte offset of
+the longest prefix that fit. It needs no table of character boundaries.
 Every other field of an entry, at its largest, renders under the
 ceiling (27,527 bytes measured), so that cut always fits and no entry holds the
 queue. So no result exceeds 32,000 bytes. The budget never counts tokens and knows nothing of how full
