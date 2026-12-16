@@ -301,40 +301,45 @@ func ToolLevels(ls []RoomLevel, local string) ([]ToolLevel, int) {
 	return out, 0
 }
 
+func toolEntry(e Entry) ToolEntry {
+	id := func(s string) string {
+		if e.IDsFull {
+			return s
+		}
+		return node.ShortID(s)
+	}
+	x := ToolEntry{ID: id(e.ID), Kind: e.Kind, Edited: e.Edited, Room: ToolLine(e.RoomLabel, 0), From: ToolLine(e.From, 0), ChangedBy: ToolLine(e.ChangedBy, 0),
+		ChangedByPerson: ToolChangedByPerson(e.ChangedBy, e.FromThisMachine),
+		FromThisMachine: e.FromThisMachine, Person: ToolPerson(e.From, e.FromThisMachine), IDShared: e.IDShared, AuthorRemoved: e.AuthorRemoved,
+		To: ToolLines(e.To), AskHandled: e.AskHandled, Skipped: e.Skipped, Parent: id(e.Parent), Thread: id(e.Thread), Re: ToolLine(e.ParentLine, 0), Late: e.Late, Created: e.Created,
+		Text: node.EscapeDisplayText(e.Text), TextCut: ToolCut(id(e.ID), e.TextCut), Choices: ToolLines(e.Choices),
+		Files: slices.Clone(e.Files), FilesPending: e.FilesPending, FilesNote: e.FilesNote, Request: e.Request, State: e.State, Reason: ToolLine(e.Reason, 0)}
+	for i := range x.Files {
+		x.Files[i].Name = ToolLine(x.Files[i].Name, 128)
+	}
+	if x.Kind == "message" {
+		x.Kind = ""
+	}
+	if x.Thread == x.Parent {
+		x.Thread = ""
+	}
+	if e.ParentState != "here" {
+		x.ParentState = e.ParentState
+	}
+	return x
+}
+
 // ToolView renders entries; local is the local room's id ("" if unknown).
 // It changes nothing of es.
 func ToolView(es []Entry, local string) ToolInbox {
 	out := ToolInbox{Notice: ToolNotice, Messages: make([]ToolEntry, 0, len(es))}
 	seen := map[string]bool{}
 	for _, e := range es {
-		id := func(s string) string {
-			if e.IDsFull {
-				return s
-			}
-			return node.ShortID(s)
-		}
-		x := ToolEntry{ID: id(e.ID), Kind: e.Kind, Edited: e.Edited, Room: ToolLine(e.RoomLabel, 0), From: ToolLine(e.From, 0), ChangedBy: ToolLine(e.ChangedBy, 0),
-			ChangedByPerson: ToolChangedByPerson(e.ChangedBy, e.FromThisMachine),
-			FromThisMachine: e.FromThisMachine, Person: ToolPerson(e.From, e.FromThisMachine), IDShared: e.IDShared, AuthorRemoved: e.AuthorRemoved,
-			To: ToolLines(e.To), AskHandled: e.AskHandled, Skipped: e.Skipped, Parent: id(e.Parent), Thread: id(e.Thread), Re: ToolLine(e.ParentLine, 0), Late: e.Late, Created: e.Created,
-			Text: node.EscapeDisplayText(e.Text), TextCut: ToolCut(id(e.ID), e.TextCut), Choices: ToolLines(e.Choices),
-			Files: slices.Clone(e.Files), FilesPending: e.FilesPending, FilesNote: e.FilesNote, Request: e.Request, State: e.State, Reason: ToolLine(e.Reason, 0)}
-		for i := range x.Files {
-			x.Files[i].Name = ToolLine(x.Files[i].Name, 128)
-		}
-		if x.Kind == "message" {
-			x.Kind = ""
-		}
-		if x.Thread == x.Parent {
-			x.Thread = ""
-		}
-		if e.ParentState != "here" {
-			x.ParentState = e.ParentState
-		}
+		x := toolEntry(e)
 		out.Messages = append(out.Messages, x)
 		if !seen[e.Room] {
 			seen[e.Room] = true
-			out.Rooms = append(out.Rooms, ToolRoom{Room: e.Room, Label: x.Room, Local: e.Room != "" && e.Room == local})
+			out.Rooms = append(out.Rooms, toolRoom(e.Room, x.Room, local))
 		}
 	}
 	return out
@@ -387,4 +392,52 @@ func ToolInboxSize(page []Entry, waiting, more int, levels []RoomLevel, local st
 		out.Seen = strings.Repeat("0", ToolSeenLen)
 	}
 	return toolPageSize(out)
+}
+
+func toolRoom(id, label, local string) ToolRoom {
+	return ToolRoom{Room: id, Label: label, Local: id != "" && id == local}
+}
+
+func inboxSize(v node.InboxView, local string) int {
+	return ToolInboxSize(entriesOf(v.Entries), node.Streams(v.Waiting), v.More, roomLevelsOf(v.LevelsSet), local)
+}
+
+// fitInbox sizes the first complete page, then only the elements appended
+// to its messages and rooms arrays. Both arrays already have an element,
+// so each encoder newline costs exactly the comma it stands in for.
+func fitInbox(v node.InboxView, budget int, local string) (int, int) {
+	es := v.Entries
+	if len(es) == 0 {
+		return 0, 0
+	}
+	v.Entries = es[:1]
+	first := inboxSize(v, local)
+	if first > budget {
+		return 0, first
+	}
+	if len(es) == 1 {
+		return 1, 0
+	}
+	size := byteCount(first)
+	enc := json.NewEncoder(&size)
+	enc.SetEscapeHTML(false) // match encodeToolJSON
+	seen := map[string]bool{es[0].Room: true}
+	// Keep one address for Encode across the scan. As with toolPageSize,
+	// an encoding failure puts the candidate outside the budget.
+	var x ToolEntry
+	for i := 1; i < len(es); i++ {
+		e := es[i]
+		x = toolEntry(EntryOf(e))
+		if !seen[e.Room] {
+			seen[e.Room] = true
+			room := toolRoom(e.Room, x.Room, local)
+			if err := enc.Encode(&room); err != nil || int(size) > budget {
+				return i, 0
+			}
+		}
+		if err := enc.Encode(&x); err != nil || int(size) > budget {
+			return i, 0
+		}
+	}
+	return len(es), 0
 }

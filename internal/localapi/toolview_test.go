@@ -152,7 +152,7 @@ func TestThreadEntryFloorNeverExceedsRenderedBytes(t *testing.T) {
 	}
 }
 
-// Exercise all prefix probes used to choose an unread page. Include
+// Measure how the daemon chooses an unread page. Include
 // conversion and JSON encoding, excluding the database and transport.
 func BenchmarkInboxPageSizing(b *testing.B) {
 	for _, tc := range []struct {
@@ -184,19 +184,14 @@ func BenchmarkInboxPageSizing(b *testing.B) {
 			case "large-end":
 				es[180].Text = strings.Repeat("x", 16384)
 			}
-			probes := 0
+			v := node.InboxView{Entries: es, More: len(es)}
 			b.ReportAllocs()
 			for b.Loop() {
-				n, _ := node.FitPage(len(es), tc.budget, func(n int) int {
-					probes++
-					// InboxOpts.page reserves More digits for the full backlog.
-					return ToolInboxSize(entriesOf(es[:n]), 0, len(es), nil, "r")
-				})
+				n, _ := fitInbox(v, tc.budget, "r")
 				if n == 0 {
 					b.Fatal("first message did not fit")
 				}
 			}
-			b.ReportMetric(float64(probes)/float64(b.N), "probes/op")
 		})
 	}
 }
@@ -223,6 +218,45 @@ func TestToolPageSizeMatchesRenderedJSON(t *testing.T) {
 			rendered, err := ToolJSON(out)
 			if err != nil || size != len(rendered) || strings.HasSuffix(rendered, "\n") {
 				t.Fatalf("entries %d compact %v: measured %d, rendered %d: %v", n, compact, size, len(rendered), err)
+			}
+		}
+	}
+}
+
+func TestFitInboxMatchesEveryPrefix(t *testing.T) {
+	v := node.InboxView{More: 1000, Waiting: []node.Wait{{Room: "first"}, {Room: "first"}, {Room: "second"}}}
+	if n, need := fitInbox(v, 512, "first"); n != 0 || need != 0 {
+		t.Fatal(n, need)
+	}
+	for i := 0; i < 35; i++ {
+		id := strings.Repeat("a", i%12+1)
+		v.LevelsSet = append(v.LevelsSet, node.RoomLevel{Room: id, Label: id, Level: "all"})
+		e := node.Entry{
+			ID: strings.Repeat("b", 64), IDsFull: i%2 == 0, Room: id, RoomLabel: id + "<x>&\u202e",
+			From: "reviewer@01234567", Parent: "p", ParentLine: "preview",
+			Text: strings.Repeat("x🙂\n\t\u2028\"<&", i), Choices: []string{"one", "two"},
+		}
+		if i%3 == 0 {
+			e.Files = []node.EntryFile{{Name: "notes<&.txt", Size: 55}}
+		}
+		v.Entries = append(v.Entries, e)
+	}
+	for _, v := range []node.InboxView{v, {Entries: v.Entries}} {
+		for _, local := range []string{"", "a", "aaa"} {
+			for n := 1; n <= len(v.Entries); n++ {
+				size := ToolInboxSize(entriesOf(v.Entries[:n]), node.Streams(v.Waiting), v.More, roomLevelsOf(v.LevelsSet), local)
+				for _, budget := range []int{size - 1, size, size + 1} {
+					want, need := n, 0
+					if budget < size {
+						want--
+						if want == 0 {
+							need = size
+						}
+					}
+					if got, required := fitInbox(v, budget, local); got != want || required != need {
+						t.Fatalf("local %q budget %d: got (%d,%d), want (%d,%d)", local, budget, got, required, want, need)
+					}
+				}
 			}
 		}
 	}

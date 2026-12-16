@@ -50,6 +50,9 @@ type InboxOpts struct {
 	// The surface knows no result's shape: the local API gives the MCP
 	// tool's (localapi.ToolInboxSize). Required with MaxBytes.
 	Size func(v InboxView) int
+	// Fit optionally measures a growing prefix without rendering earlier
+	// entries again. Same result as FitPage using Size, with More fixed.
+	Fit func(v InboxView, budget int) (n, need int)
 	// Ceiling, when not 0 (MinInboxBytes to MaxInboxBytes, at least
 	// MaxBytes): the most any read of this caller holds, in place of
 	// MaxInboxBytes, set by a reader whose harness shows less inline
@@ -189,7 +192,14 @@ func (o InboxOpts) page(v InboxView, limit int, levelSet bool) (InboxView, error
 			}
 			return InboxView{}, codedErr(ErrorTooLarge, "this result takes %d bytes before any message, over max_bytes %d; this page stays unread. Call inbox again with max_bytes %d%s", empty, o.MaxBytes, min(empty+NeedSlack, ceil), set)
 		}
-		n, need := FitPage(len(es), o.MaxBytes, func(n int) int { return measure(es[:n]) })
+		var n, need int
+		if o.Fit != nil {
+			w := v
+			w.Entries, w.More = es, held
+			n, need = o.Fit(w, o.MaxBytes)
+		} else {
+			n, need = FitPage(len(es), o.MaxBytes, func(n int) int { return measure(es[:n]) })
+		}
 		if n == 0 && len(es) > 0 {
 			switch {
 			case need <= ceil:

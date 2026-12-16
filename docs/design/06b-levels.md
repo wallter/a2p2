@@ -70,14 +70,18 @@ API refuses one. The budget counts the
 whole result the model reads, envelope and `levels` included:
 `Surface.Inbox` takes the caller's measure (the local API passes
 `localapi.ToolInboxSize`, the shim's own rendering of that result) and
-finds the longest prefix that fits (`node.FitPage`, in
-`InboxOpts.page`). The search doubles the number of entries up to the
-available count. A full page that fits ends the search immediately.
-Otherwise the search uses the measured byte counts of the last fit and
-first oversized page to estimate which prefix to try next. It measures
-each candidate. It halves the interval when the byte count more than
-doubled or after two attempts. The local API counts bytes from the same JSON
-encoder used for rendering, excluding its trailing newline.
+finds the longest prefix that fits. For unread mail the local API
+measures the first complete page with one message. Each additional
+message adds one array element, as does each room on its first appearance.
+The JSON encoder writes a newline after each added element, the same
+byte count as the comma it needs in the array. The first element that
+would exceed the budget ends the scan. The total backlog count stays
+fixed during sizing so the reserved space for `more` cannot shrink.
+
+Callers that only provide a whole-page measure use `node.FitPage`.
+It doubles the prefix until it finds an oversized page or reaches the
+end. It tries up to two estimates between measured sizes and bisects
+the remaining interval. Each candidate is measured before acceptance.
 
 Receipts are written for that page only, so Seen can
 confirm nothing else; the rest stays unread, is counted in `more`, and

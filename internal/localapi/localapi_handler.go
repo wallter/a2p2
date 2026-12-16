@@ -123,8 +123,11 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			After: r.After, From: r.From, First: r.First, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: r.WaitMark}
 		if r.MaxBytes != 0 {
 			local := s.LocalRoom()
+			o.Fit = func(v node.InboxView, budget int) (int, int) {
+				return fitInbox(v, budget, local)
+			}
 			o.Size = func(v node.InboxView) int {
-				return ToolInboxSize(entriesOf(v.Entries), node.Streams(v.Waiting), v.More, roomLevelsOf(v.LevelsSet), local)
+				return inboxSize(v, local)
 			}
 		}
 		return o
