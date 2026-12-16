@@ -348,7 +348,11 @@ waiting local inbox in **2.74–3.44 ms at the median** across three runs.
 Each run sent 2,000 messages in sequence. This measures local delivery,
 excluding network transfers, attachments and time spent running a model.
 
-[Results, file fetch timings and reproduction steps](docs/PERFORMANCE.md) ·
+In a separate [two-hour test with 1,400 local inboxes](docs/PERFORMANCE.md#two-hours-with-1400-local-inboxes),
+development build `a229fcd` delivered all 72,000 messages. Time from send
+to wake was 2.72 ms at the median and 6.45 ms at the 99th percentile.
+
+[Results, file fetch timings and v0.7.0 benchmark instructions](docs/PERFORMANCE.md) ·
 [Network benchmark](scripts/bench-net.sh)
 
 ## Moving parts
