@@ -407,7 +407,7 @@ func BenchmarkWaitRearm(b *testing.B) {
 // reported backlog changes. Editing the oldest message exercises the case
 // where the newest message in the inbox is not the newest fresh message.
 func BenchmarkWaitChanged(b *testing.B) {
-	for _, size := range []int{1024, 16384} {
+	for _, size := range []int{1, 4, maxUnindexedVersions, maxUnindexedVersions + 1, 1024, 16384} {
 		b.Run(fmt.Sprint(size), func(b *testing.B) {
 			var s Surface
 			es := waitBacklog(size)
@@ -432,9 +432,18 @@ func BenchmarkWaitChanged(b *testing.B) {
 // Compare with a full list before truncating. Shuffle delivery order,
 // change versions and alternate complete and interrupted scans.
 func TestWaitReportMatchesFullList(t *testing.T) {
-	old := MaxReportedKeys
-	MaxReportedKeys = 7
-	t.Cleanup(func() { MaxReportedKeys = old })
+	// Exercise list-only marks, and transitions to and from indexed marks.
+	for _, limit := range []int{7, 16} {
+		t.Run(fmt.Sprint(limit), func(t *testing.T) {
+			old := MaxReportedKeys
+			MaxReportedKeys = limit
+			t.Cleanup(func() { MaxReportedKeys = old })
+			checkWaitReportAgainstList(t)
+		})
+	}
+}
+
+func checkWaitReportAgainstList(t *testing.T) {
 	var s Surface
 	s.reported.m = map[string]*reportedSet{}
 	rng := rand.New(rand.NewPCG(1, 2))
@@ -761,7 +770,20 @@ func TestGroupKeepsPauseWhenSeenNextReturnsMoreMail(t *testing.T) {
 }
 
 func TestGroupedConfirmationsMatchAgentFilterAndVersion(t *testing.T) {
-	r := reportedMarks{m: map[string]*reportedSet{"one": {keys: map[reportedKV]int{{"first", "v1"}: 0}}, "two": {keys: map[reportedKV]int{{"second", "v2"}: 0}}}}
+	for _, size := range []int{1, maxUnindexedVersions + 1} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			items := waitBacklog(size)
+			items[size-1] = testWaitItem("first", "v1")
+			checkGroupedConfirmations(t, waitReport{count: size}.nextSet(items, true))
+		})
+	}
+}
+
+func checkGroupedConfirmations(t *testing.T, prior *reportedSet) {
+	r := reportedMarks{m: map[string]*reportedSet{
+		"one": prior,
+		"two": {order: []reportedKV{{"second", "v2"}}},
+	}}
 	first, stop := r.watchConfirmations("bob", "one")
 	another, stopAnother := r.watchConfirmations("bob", "one")
 	other, stopOther := r.watchConfirmations("bob", "two")

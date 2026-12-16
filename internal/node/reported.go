@@ -33,6 +33,9 @@ import (
 )
 
 const (
+	// Up to this many versions, scan the existing order instead of building a map.
+	maxUnindexedVersions = 8
+
 	// MaxReportedMarks is the most wait keys kept; the oldest advanced goes first.
 	MaxReportedMarks = 2048
 	// MaxPendingMarks is the most looks kept to be committed; the oldest goes first.
@@ -95,7 +98,7 @@ func (r *reportedMarks) confirmed(label string, results []SeenResult) {
 			continue
 		}
 		for _, res := range results {
-			if _, ok := prior.keys[reportedKV{res.Key, res.Version}]; !ok || !res.Confirmed {
+			if _, ok := prior.find(reportedKV{res.Key, res.Version}); !ok || !res.Confirmed {
 				continue
 			}
 			select {
@@ -110,7 +113,7 @@ func (r *reportedMarks) confirmed(label string, results []SeenResult) {
 // reportedSet is immutable once stored.
 type reportedSet struct {
 	label, token string             // identify a retry after a lost commit reply
-	keys         map[reportedKV]int // position in order
+	keys         map[reportedKV]int // position in order for larger sets
 	order        []reportedKV       // oldest first
 	fp           string             // fingerprint of the whole matching set when the proposed set overflowed
 	at           uint64
@@ -207,6 +210,16 @@ func (cur *reportedSet) lookup(id reportedKV, i int) (int, bool) {
 	if i < len(cur.order) && cur.order[i] == id {
 		return i, true
 	}
+	return cur.find(id)
+}
+
+// Small batches already fit in a short scan of the commit order.
+// Keep the index for larger sets so a shifted backlog stays linear.
+func (cur *reportedSet) find(id reportedKV) (int, bool) {
+	if cur.keys == nil {
+		pos := slices.Index(cur.order, id)
+		return pos, pos >= 0
+	}
 	pos, ok := cur.keys[id]
 	return pos, ok
 }
@@ -248,7 +261,7 @@ func (r waitReport) nextSet(counted []waitItem, complete bool) *reportedSet {
 		if complete && len(counted)-r.count < len(cur.order) {
 			still = make([]bool, len(cur.order))
 			for i := range counted {
-				if pos, ok := cur.keys[reportedID(&counted[i])]; ok {
+				if pos, ok := cur.find(reportedID(&counted[i])); ok {
 					still[pos] = true
 				}
 			}
@@ -260,9 +273,12 @@ func (r waitReport) nextSet(counted []waitItem, complete bool) *reportedSet {
 		}
 	}
 	slices.Reverse(order)
-	keys := make(map[reportedKV]int, len(order))
-	for i, id := range order {
-		keys[id] = i
+	var keys map[reportedKV]int
+	if len(order) > maxUnindexedVersions {
+		keys = make(map[reportedKV]int, len(order))
+		for i, id := range order {
+			keys[id] = i
+		}
 	}
 	// An interrupted scan can overflow by retaining old ids even if
 	// the visible mail alone fits. Remember that exact view too, or a
