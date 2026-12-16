@@ -4,7 +4,7 @@ package main
 
 import (
 	"fmt"
-	"os"
+	"io"
 
 	"github.com/wallter/a2p2/internal/localapi"
 )
@@ -37,19 +37,24 @@ func history(c *cmd, args []string) error {
 	if err != nil {
 		return err
 	}
-	as := actingAgent(me)
 	req := localapi.HistoryReq{Agent: me, Room: *roomName, Limit: *n, Before: *before, Skipped: *skipped, Match: word}
+	return showHistory(c, req, word != "")
+}
+
+// Search and history share the same API and output, including empty results.
+func showHistory(c *cmd, req localapi.HistoryReq, searching bool) error {
+	as := actingAgent(req.Agent)
 	var res localapi.Entries
-	return c.call("history", req, &res, func() {
+	return c.call("history", req, &res, func(out io.Writer) {
 		if len(res.Entries) == 0 {
-			if word != "" {
-				fmt.Printf("No message holds %q.\n", word)
+			if searching {
+				fmt.Fprintf(out, "No message holds %q.\n", req.Match)
 				return
 			}
-			fmt.Println("No messages in this part of the room history.")
+			fmt.Fprintln(out, "No messages in this part of the room history.")
 		}
 		for _, e := range res.Entries {
-			printEntry(os.Stdout, e, as)
+			printEntry(out, e, as)
 		}
 	})
 }

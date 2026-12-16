@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -39,11 +40,11 @@ func allowCmd(c *cmd, args []string) error {
 		return usagef("a2p2 allow is the person's own at a terminal; it takes no --person and no --as")
 	case sub == "list" && len(rest) == 1:
 		var r localapi.PermissionsResp
-		return c.call("allow/list", localapi.Empty{}, &r, func() {
+		return c.call("allow/list", localapi.Empty{}, &r, func(out io.Writer) {
 			if len(r.Permissions) == 0 {
-				fmt.Println("No permissions given.")
+				fmt.Fprintln(out, "No permissions given.")
 			}
-			printPermissions(r.Permissions)
+			printPermissions(out, r.Permissions)
 		})
 	case (sub == "stop" || sub == "dismiss") && len(rest) <= 2:
 		if err := personAtTerminal("allow " + sub); err != nil {
@@ -122,16 +123,16 @@ func allowSetup(c *cmd, req localapi.AllowReq) error {
 	}
 	req.Expires, req.Text = o.Expires, o.Text
 	var p localapi.Permission
-	return c.call("allow/setup", req, &p, func() {
-		fmt.Printf("Given: %s (%s).\na2p2 allow list shows what it was used for; a2p2 allow stop ends it.\n", p.Title, p.ID)
+	return c.call("allow/setup", req, &p, func(out io.Writer) {
+		fmt.Fprintf(out, "Given: %s (%s).\na2p2 allow list shows what it was used for; a2p2 allow stop ends it.\n", p.Title, p.ID)
 	})
 }
 
 func allowStop(c *cmd, id string) error {
 	var r localapi.PermissionsResp
-	return c.call("allow/stop", localapi.AllowStopReq{ID: id}, &r, func() {
-		printPermissions(r.Permissions)
-		fmt.Println("Stopped. What was set up under it stays: a computer that was let in is a member until a2p2 room remove ROOM MACHINE,\n" +
+	return c.call("allow/stop", localapi.AllowStopReq{ID: id}, &r, func(out io.Writer) {
+		printPermissions(out, r.Permissions)
+		fmt.Fprintln(out, "Stopped. What was set up under it stays: a computer that was let in is a member until a2p2 room remove ROOM MACHINE,\n"+
 			"and networking that is on stays on until a2p2 net off. Networking it turned on without being used is off again.")
 	})
 }
@@ -146,12 +147,16 @@ func allowDismiss(c *cmd, id string) error {
 	if err := cl.Call(c.ctx, "allow/list", localapi.Empty{}, &r); err != nil {
 		return err
 	}
+	var out replyOutput
 	n := 0
 	for _, p := range r.Permissions {
 		if !p.New || id != "" && p.ID != id {
 			continue
 		}
-		printPermissions([]localapi.Permission{p})
+		printPermissions(&out, []localapi.Permission{p})
+		if out.err != nil {
+			return out.err
+		}
 		if err := cl.Call(c.ctx, "allow/dismiss", localapi.AllowDismissReq{ID: p.ID, Rev: p.Rev}, &localapi.Empty{}); err != nil {
 			return err
 		}
@@ -160,16 +165,16 @@ func allowDismiss(c *cmd, id string) error {
 	if n == 0 {
 		return errors.New("nothing to dismiss; a2p2 allow list shows every permission")
 	}
-	fmt.Println("Dismissed. Anything that happens under an open permission is shown again.")
-	return nil
+	fmt.Fprintln(&out, "Dismissed. Anything that happens under an open permission is shown again.")
+	return out.err
 }
 
 // printPermissions shows records; the daemon escaped the names in them.
-func printPermissions(ps []localapi.Permission) {
+func printPermissions(out io.Writer, ps []localapi.Permission) {
 	for _, p := range ps {
-		fmt.Printf("%s  %s\n", p.ID, p.Title)
+		fmt.Fprintf(out, "%s  %s\n", p.ID, p.Title)
 		for _, l := range p.Lines {
-			fmt.Println("  " + l)
+			fmt.Fprintln(out, "  "+l)
 		}
 	}
 }
@@ -240,8 +245,8 @@ const plainShell = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ01234567
 // false when there is none, and nothing was done.
 func allowedInvite(c *cmd, room string) (ok bool, err error) {
 	var inv localapi.InviteResp
-	err = c.call("allow/invite", localapi.AllowInviteReq{By: c.agentName(), Room: room}, &inv, func() {
-		fmt.Println(inv.Token)
+	err = c.call("allow/invite", localapi.AllowInviteReq{By: c.agentName(), Room: room}, &inv, func(out io.Writer) {
+		fmt.Fprintln(out, inv.Token)
 		fmt.Fprintf(os.Stderr, "\nMade under a permission of the person here: for an ordinary member, without earlier messages. One use, expires %s.\n"+
 			"It is approved without asking anybody. Send it privately, and give it to a2p2 join on the other computer on standard input.\n",
 			clock(inv.Expires))

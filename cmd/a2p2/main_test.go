@@ -544,3 +544,19 @@ func TestTerminalRefusalsNameTheCommandThePersonRuns(t *testing.T) {
 		t.Fatalf("join: %v", err)
 	}
 }
+
+func TestFailedOutputDoesNotClaimToShowAReportOrOpenThePage(t *testing.T) {
+	if err := printReport(refusedStatusOutput{}, "done"); exitCode(err) != 1 {
+		t.Fatalf("install report: %v", err)
+	}
+	for _, printOnly := range []bool{true, false} {
+		var note bytes.Buffer
+		err := showUI(refusedStatusOutput{}, &note, "http://localhost/", printOnly, false, func(string) error {
+			t.Fatal("browser started after the address failed to print")
+			return nil
+		})
+		if exitCode(err) != 1 || note.Len() != 0 {
+			t.Fatalf("printOnly=%t: note %q, error %v", printOnly, note.String(), err)
+		}
+	}
+}

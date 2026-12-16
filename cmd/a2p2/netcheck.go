@@ -81,7 +81,7 @@ func netCheck(c *cmd, args []string) error {
 		return usagef("a2p2 net check [HOST:PORT | --invite [TOKEN]]")
 	}
 	var nc node.NetCheck
-	return c.call("net/check", nil, &nc, func() { printNetCheck(nc) })
+	return c.call("net/check", nil, &nc, func(out io.Writer) { printNetCheck(out, nc) })
 }
 
 // addrCheck tries each address as a throwaway key.
@@ -100,14 +100,15 @@ func addrCheck(c *cmd, addrs []string, want func(string) error, invite bool) (ad
 	if *c.json {
 		return out, writeJSON(os.Stdout, out) // < > & as they are, as every --json
 	}
+	var reply replyOutput
 	for _, r := range out.Addrs {
-		fmt.Println(addrLine(r))
+		fmt.Fprintln(&reply, addrLine(r))
 		if r.Node != "" {
-			fmt.Println("    key", node.EscapeDisplay(node.Fingerprint(r.Node)))
+			fmt.Fprintln(&reply, "    key", node.EscapeDisplay(node.Fingerprint(r.Node)))
 		}
 	}
-	fmt.Println(out.Advice) // its address is escaped (addrAdvice)
-	return out, nil
+	fmt.Fprintln(&reply, out.Advice) // its address is escaped (addrAdvice)
+	return out, reply.err
 }
 
 // addrLine is one address tried, in words. A member's address comes from
@@ -191,46 +192,46 @@ func inAgo(s int64) string {
 // what members say they saw, their dial-back errors and the router's
 // answers. Every string that is not this function's own words is escaped
 // as one line (node.EscapeDisplay); --json gives the data as it is.
-func printNetCheck(nc node.NetCheck) {
+func printNetCheck(out io.Writer, nc node.NetCheck) {
 	esc := node.EscapeDisplay
 	switch {
 	case nc.State == node.NetworkOn && nc.Listening:
-		fmt.Printf("network    on, listening on %s\n", addressText(nc.Listen))
+		fmt.Fprintf(out, "network    on, listening on %s\n", addressText(nc.Listen))
 	case nc.State == node.NetworkOn:
-		fmt.Printf("network    on, but not listening: %s\n", esc(nc.Fault))
+		fmt.Fprintf(out, "network    on, but not listening: %s\n", esc(nc.Fault))
 	case nc.State == node.NetworkOutbound:
-		fmt.Println("network    outbound only, listening on nothing; invite and approve joins from an admin that listens")
+		fmt.Fprintln(out, "network    outbound only, listening on nothing; invite and approve joins from an admin that listens")
 	default:
-		fmt.Println("network    off: nothing was tried")
+		fmt.Fprintln(out, "network    off: nothing was tried")
 	}
 	if nc.IPv4Only {
-		fmt.Println("           IPv4 only: this decision was recorded before a2p2 listened on IPv6; run a2p2 net on " +
+		fmt.Fprintln(out, "           IPv4 only: this decision was recorded before a2p2 listened on IPv6; run a2p2 net on "+
 			"again to add it")
 	}
 	if len(nc.Advertised) > 0 {
-		fmt.Println("advertised", escapeAll(nc.Advertised, ", "))
+		fmt.Fprintln(out, "advertised", escapeAll(nc.Advertised, ", "))
 	}
 	if nc.State != node.NetworkOff {
-		fmt.Println("members")
+		fmt.Fprintln(out, "members")
 		if len(nc.Members) == 0 {
-			fmt.Println("  none: no other machine is in this machine's rooms")
+			fmt.Fprintln(out, "  none: no other machine is in this machine's rooms")
 		}
 		for _, m := range nc.Members {
 			who := short(m.Node)
 			if m.Name != "" {
 				who = esc(m.Name) + " (" + who + ")"
 			}
-			fmt.Printf("  %s / %s\n", esc(m.RoomLabel), who)
+			fmt.Fprintf(out, "  %s / %s\n", esc(m.RoomLabel), who)
 			switch {
 			case len(m.Addrs) == 0 && m.ConnectsIn != nil:
-				fmt.Println("    connects in (last " + inAgo(m.ConnectsIn.AgoS) + ")")
+				fmt.Fprintln(out, "    connects in (last "+inAgo(m.ConnectsIn.AgoS)+")")
 			case len(m.Addrs) == 0:
-				fmt.Println("    no address known: it has not said where it listens (it may connect out only)")
+				fmt.Fprintln(out, "    no address known: it has not said where it listens (it may connect out only)")
 			case m.ConnectsIn != nil:
-				fmt.Println("    also connects in (last " + inAgo(m.ConnectsIn.AgoS) + ")")
+				fmt.Fprintln(out, "    also connects in (last "+inAgo(m.ConnectsIn.AgoS)+")")
 			}
 			for _, a := range m.Addrs {
-				fmt.Println("  " + addrLine(a))
+				fmt.Fprintln(out, "  "+addrLine(a))
 			}
 		}
 	}
@@ -244,27 +245,27 @@ func printNetCheck(nc node.NetCheck) {
 	if nc.Reach.Why != "" {
 		line += " (" + esc(nc.Reach.Why) + ")"
 	}
-	fmt.Println(line)
+	fmt.Fprintln(out, line)
 	if len(nc.Reach.NotTried) > 0 {
-		fmt.Println("not tried by members:", escapeAll(nc.Reach.NotTried, ", "), "("+node.NotTriedText+")")
+		fmt.Fprintln(out, "not tried by members:", escapeAll(nc.Reach.NotTried, ", "), "("+node.NotTriedText+")")
 	}
 	for _, n := range nc.Reach.NotChecked {
 		if len(nc.Reach.ConnectedIn) > 0 {
 			n = "dial-back " + n // the connection in answers the question; the dial-back did not run
 		}
-		fmt.Println(esc(n))
+		fmt.Fprintln(out, esc(n))
 	}
 	for _, a := range nc.NotAdvertised {
-		fmt.Println("not advertised:", esc(a))
+		fmt.Fprintln(out, "not advertised:", esc(a))
 	}
 	if len(nc.Reach.Saw) > 0 {
-		fmt.Println("members see this machine as", escapeAll(nc.Reach.Saw, ", "), "(what they say; shown, never advertised)")
+		fmt.Fprintln(out, "members see this machine as", escapeAll(nc.Reach.Saw, ", "), "(what they say; shown, never advertised)")
 	}
 	if nc.Forward != "" {
-		fmt.Println("if the router forwards the port by hand, config.json needs:", esc(nc.Forward))
+		fmt.Fprintln(out, "if the router forwards the port by hand, config.json needs:", esc(nc.Forward))
 	}
 	// The advice is one sentence that can quote room labels, addresses and
 	// members' errors: escaped as one line, so no line break in them
 	// starts a line of its own.
-	fmt.Println(esc(nc.Advice))
+	fmt.Fprintln(out, esc(nc.Advice))
 }

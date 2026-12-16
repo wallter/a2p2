@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -474,8 +475,10 @@ func TestCLISendClientRefRecoversLostOutput(t *testing.T) {
 	d := newDaemonForCLI(t)
 	args := []string{"--as", "builder", "--to", "reviewer", "--client-ref", "build-42"}
 	d.brokenOut = true
-	if _, _, err := d.run(t, false, "", "send", append(args, "--json", "ready")...); err == nil {
-		t.Fatal("write to closed stdout succeeded")
+	for _, tail := range [][]string{{"ready"}, {"--json", "ready"}} {
+		if _, _, err := d.run(t, false, "", "send", slices.Concat(args, tail)...); exitCode(err) != 1 {
+			t.Fatalf("send %v to closed stdout: %v", tail, err)
+		}
 	}
 	d.brokenOut = false
 	out, stderr, err := d.run(t, false, "", "send", append(args, "--json", "ready")...)
@@ -528,6 +531,29 @@ func TestCLISendRejectsInvalidClientRefs(t *testing.T) {
 	for _, key := range []string{strings.Repeat("a", node.MaxClientRef+1), "line\nbreak"} {
 		if _, _, err := d.run(t, true, "", "send", "--client-ref", key, "ready"); err == nil || !strings.Contains(err.Error(), "client_ref") {
 			t.Errorf("invalid key %q: %v", key, err)
+		}
+	}
+}
+
+func TestCLIReportsLostReplyOutput(t *testing.T) {
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	id := d.mailBob(t, "alice", "test output")
+	d.brokenOut = true
+	for _, cmd := range [][]string{
+		{"status"}, {"trace", id}, {"room", "list"}, {"confirm"},
+		{"history", "--as", "bob"}, {"search", "--as", "bob", "test"},
+		{"inbox", "--as", "bob", "--levels"}, {"inbox", "--as", "bob", "--thread", id},
+	} {
+		for _, jsonMode := range []bool{false, true} {
+			args := cmd[1:]
+			if jsonMode {
+				args = append([]string{"--json"}, args...)
+			}
+			var write *os.PathError
+			if _, _, err := d.run(t, false, "", cmd[0], args...); exitCode(err) != 1 || !errors.As(err, &write) || write.Op != "write" {
+				t.Errorf("%v json=%t: %v, want broken pipe", cmd, jsonMode, err)
+			}
 		}
 	}
 }

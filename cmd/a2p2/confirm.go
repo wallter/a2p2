@@ -23,7 +23,7 @@ func confirm(c *cmd, args []string) error {
 	id := c.fs.Arg(0)
 	if id == "" && terminal() && !*c.json {
 		// One request waits and a person is here: ask about it right away.
-		if err := c.call("requests", localapi.Empty{}, &qs, func() {}); err != nil {
+		if err := c.call("requests", localapi.Empty{}, &qs, nil); err != nil {
 			return err
 		}
 		if len(qs.Requests) == 1 {
@@ -31,16 +31,16 @@ func confirm(c *cmd, args []string) error {
 		}
 	}
 	if id == "" {
-		return c.call("requests", localapi.Empty{}, &qs, func() {
+		return c.call("requests", localapi.Empty{}, &qs, func(out io.Writer) {
 			if len(qs.Requests) == 0 {
-				fmt.Println("No pending requests.")
+				fmt.Fprintln(out, "No pending requests.")
 			}
 			for _, q := range qs.Requests {
-				printTerms(os.Stdout, q)
-				fmt.Println()
+				printTerms(out, q)
+				fmt.Fprintln(out)
 			}
 			if len(qs.Requests) > 0 {
-				fmt.Println("Run a2p2 confirm ID to approve, or a2p2 confirm ID --decline to decline.")
+				fmt.Fprintln(out, "Run a2p2 confirm ID to approve, or a2p2 confirm ID --decline to decline.")
 			}
 		})
 	}
@@ -91,19 +91,16 @@ func confirm(c *cmd, args []string) error {
 	if err != nil {
 		return err
 	}
-	if *c.json {
-		_, err := os.Stdout.Write(raw)
-		return err
-	}
-	fmt.Printf("%s %s", r.ID, r.State)
-	if r.Effect != "" {
-		fmt.Printf(" (%s)", r.Effect)
-	}
-	if r.Reason != "" {
-		fmt.Printf(": %s", node.EscapeDisplay(r.Reason))
-	}
-	fmt.Println()
-	return nil
+	return c.writeReply(raw, func(out io.Writer) {
+		fmt.Fprintf(out, "%s %s", r.ID, r.State)
+		if r.Effect != "" {
+			fmt.Fprintf(out, " (%s)", r.Effect)
+		}
+		if r.Reason != "" {
+			fmt.Fprintf(out, ": %s", node.EscapeDisplay(r.Reason))
+		}
+		fmt.Fprintln(out)
+	})
 }
 
 // decide sends a decision. If an approval answers not_caught_up (this

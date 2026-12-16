@@ -105,8 +105,8 @@ func send(c *cmd, args []string) error {
 		Replaces: *replaces, Files: files, Choices: choices, ClientRef: clientRef}
 	if len(files) > 0 {
 		var w localapi.SendFilesResp
-		return c.call("send", req, &w, func() {
-			printSendFiles(os.Stdout, w)
+		return c.call("send", req, &w, func(out io.Writer) {
+			printSendFiles(out, w)
 			if w.State == node.RequestSent {
 				amended(*replaces, text)
 			}
@@ -124,14 +124,14 @@ func send(c *cmd, args []string) error {
 		})
 	}
 	var m localapi.SendResp
-	return c.call("send", req, &m, func() {
+	return c.call("send", req, &m, func(out io.Writer) {
 		// The id the message keeps and readers see: for --replaces the
 		// original's, not the replacing record's; for a new message, its own.
 		id := m.Message
 		if id == "" {
 			id = m.ID
 		}
-		fmt.Println(node.ShortID(id))
+		fmt.Fprintln(out, node.ShortID(id))
 		if m.Already {
 			// A replay has the original id but no audience details.
 			fmt.Fprintln(os.Stderr, "already sent")

@@ -192,6 +192,13 @@ A command names such a room by its label only when the
 label is one plain word that names it alone; else by its id, since
 another machine chose the label.
 
+**CLI replies.** Text formatters share a writer that remembers the first
+stdout error and stops writing. JSON replies pass through unchanged.
+A failed write can follow a committed action. For a keyed send, retry
+the same request with the same client reference to recover its ID.
+The CLI writes the UI address before opening the browser. A failed
+write stops before the browser launch.
+
 **Mailbox inspection (D125).** `status --agent LABEL` calls `identity`
 with an exact local label. Both mailbox checks connect directly to the
 existing socket. Starting a daemon here would hide a stopped service

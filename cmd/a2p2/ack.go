@@ -4,6 +4,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
@@ -25,7 +26,7 @@ func ack(c *cmd, args []string) error {
 		return err
 	}
 	var r localapi.AckResp
-	return c.call("ack", localapi.AckReq{Agent: me, ID: c.fs.Arg(0)}, &r, func() { fmt.Println(ackText(r)) })
+	return c.call("ack", localapi.AckReq{Agent: me, ID: c.fs.Arg(0)}, &r, func(out io.Writer) { fmt.Fprintln(out, ackText(r)) })
 }
 
 // ackText is what a2p2 ack prints: a repeated ack names the first report

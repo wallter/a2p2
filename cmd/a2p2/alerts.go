@@ -5,7 +5,6 @@ package main
 import (
 	"fmt"
 	"io"
-	"os"
 	"strings"
 
 	"github.com/wallter/a2p2/internal/localapi"
@@ -25,12 +24,12 @@ func alerts(c *cmd, args []string) error {
 		return err
 	}
 	var res localapi.AlertsResp
-	return c.call("alerts", localapi.WaitReq{WaitMS: waitMS}, &res, func() {
+	return c.call("alerts", localapi.WaitReq{WaitMS: waitMS}, &res, func(out io.Writer) {
 		if len(res.Alerts) == 0 {
-			fmt.Println("No alerts.")
+			fmt.Fprintln(out, "No alerts.")
 		}
 		for _, a := range res.Alerts {
-			printAlert(os.Stdout, a)
+			printAlert(out, a)
 		}
 	})
 }

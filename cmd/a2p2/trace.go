@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
@@ -36,12 +35,7 @@ func trace(c *cmd, id string, wait time.Duration) error {
 	if err != nil {
 		return err
 	}
-	if *c.json {
-		_, err := os.Stdout.Write(raw)
-		return err
-	}
-	printTrace(os.Stdout, t)
-	return nil
+	return c.writeReply(raw, func(out io.Writer) { printTrace(out, t) })
 }
 
 // readTrace pins the full ID and initial reporters. A prefix could become

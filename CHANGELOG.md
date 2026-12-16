@@ -127,6 +127,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 ### Changed
 
 - Building from source now requires Go 1.27.5 or later.
+- `allow dismiss` leaves a permission notice pending if printing it fails.
+  Text replies from `send`, `trace`, `history`, `search` and other CLI
+  commands now report write errors. If a send loses its reply, retry
+  with the same `--client-ref` and arguments to recover the message ID.
 - `status --agent` now reports output failures in both text and JSON.
   A refused write after a successful lookup could previously report
   that the daemon was offline.

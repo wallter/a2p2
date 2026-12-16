@@ -22,12 +22,13 @@ func installArgs(fs *flag.FlagSet, name string, args []string) (string, harness.
 }
 
 // printReport prints an install or uninstall report as whole lines.
-func printReport(w io.Writer, report string) {
+func printReport(w io.Writer, report string) error {
 	if report == "" {
-		return
+		return nil
 	}
 	if !strings.HasSuffix(report, "\n") {
 		report += "\n"
 	}
-	fmt.Fprint(w, report)
+	_, err := fmt.Fprint(w, report)
+	return err
 }

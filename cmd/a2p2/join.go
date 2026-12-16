@@ -5,6 +5,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"time"
 
@@ -158,12 +159,7 @@ func waitJoin(c *cmd, noWait bool, accept func(waitMS int64, o *localapi.AcceptR
 			return err
 		}
 		if o.State != "accepted" || noWait || joinNow().After(deadline) {
-			if *c.json {
-				_, err := os.Stdout.Write(raw)
-				return err
-			}
-			fmt.Println(text(o))
-			return nil
+			return c.writeReply(raw, func(out io.Writer) { fmt.Fprintln(out, text(o)) })
 		}
 	}
 }

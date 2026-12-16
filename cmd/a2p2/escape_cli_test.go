@@ -260,17 +260,11 @@ func TestConfirmSendsTheTextItShowedAndDecidesNothingWhenItChanged(t *testing.T)
 // name, which other machines chose, and its advice names rooms by label;
 // all are printed escaped.
 func TestNetCheckEscapesRoomLabelsAndMachineNames(t *testing.T) {
-	old := os.Stdout
-	r, w, _ := os.Pipe()
-	os.Stdout = w
-	done := make(chan string)
-	go func() { b, _ := io.ReadAll(r); done <- string(b) }()
-	printNetCheck(node.NetCheck{State: node.NetworkOutbound, Members: []node.MemberCheck{{Room: "r_1",
+	var out bytes.Buffer
+	printNetCheck(&out, node.NetCheck{State: node.NetworkOutbound, Members: []node.MemberCheck{{Room: "r_1",
 		RoomLabel: "ops\x1b[2K", Node: "0123456789abcdef", Name: "box\x1b]0;x\x07"}},
 		Advice: "No member was reached, none in ops\x1b[2K."})
-	w.Close()
-	os.Stdout = old
-	got := <-done
+	got := out.String()
 	holdsRaw(t, "net check", got)
 	for _, want := range []string{`ops\u{1b}[2K / box\u{1b}]0;x\u{7} (01234567)`, `none in ops\u{1b}[2K.`} {
 		if !strings.Contains(got, want) {
@@ -325,7 +319,9 @@ func TestNetCheckEscapesMemberAddressesDetailsAndEveryRemoteString(t *testing.T)
 			Why: "no member answered the dial-back: " + hostile},
 		NotAdvertised: []string{"c\x1b:1"}, Forward: "\"advertise\": [\"d\x1b:1\"]",
 		Advice: "No member could be reached, none in ops\nforged advice."}
-	got := stdoutOf(t, func() { printNetCheck(nc) })
+	var rendered bytes.Buffer
+	printNetCheck(&rendered, nc)
+	got := rendered.String()
 	holdsRaw(t, "net check", got)
 	noForgedLine(t, "net check", got)
 	esc := node.EscapeDisplay(hostile)

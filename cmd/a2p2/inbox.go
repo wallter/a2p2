@@ -85,17 +85,17 @@ func inbox(c *cmd, args []string) error {
 	}
 	if *levels {
 		var ls localapi.LevelResp
-		return c.call("level", localapi.LevelReq{Agent: me, Room: *roomName}, &ls, func() {
+		return c.call("level", localapi.LevelReq{Agent: me, Room: *roomName}, &ls, func(out io.Writer) {
 			for _, l := range ls.Levels {
-				fmt.Printf("%s\t%s\n", node.EscapeDisplay(l.RoomLabel), l.Level)
+				fmt.Fprintf(out, "%s\t%s\n", node.EscapeDisplay(l.RoomLabel), l.Level)
 			}
 		})
 	}
 	if threadView {
 		var th localapi.Entries
-		return c.call("thread", localapi.ThreadReq{Agent: me, ID: *thread, After: *after}, &th, func() {
+		return c.call("thread", localapi.ThreadReq{Agent: me, ID: *thread, After: *after}, &th, func(out io.Writer) {
 			for _, e := range th.Entries {
-				printEntry(os.Stdout, e, as)
+				printEntry(out, e, as)
 			}
 		})
 	}

@@ -5,6 +5,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/wallter/a2p2/internal/localapi"
@@ -41,63 +42,63 @@ func roomWith(c *cmd, args []string, invite bool) error {
 			req.Room = rest[1]
 		}
 		var res localapi.RoomsResp
-		return c.call("room/list", req, &res, func() {
+		return c.call("room/list", req, &res, func(out io.Writer) {
 			for i, r := range res.Rooms {
 				if i > 0 {
-					fmt.Println()
+					fmt.Fprintln(out)
 				}
-				fmt.Printf("Room %s  %s\n", node.EscapeDisplay(r.Label), r.ID)
+				fmt.Fprintf(out, "Room %s  %s\n", node.EscapeDisplay(r.Label), r.ID)
 				if r.MayBeRemoved {
-					fmt.Println("  " + node.MaybeRemovedText)
+					fmt.Fprintln(out, "  "+node.MaybeRemovedText)
 				}
 				for _, m := range r.Members {
 					role := "member"
 					if m.Admin {
 						role = "admin"
 					}
-					fmt.Printf("  %s %-16s %s\n", short(m.Node), node.EscapeDisplay(m.Name), role)
+					fmt.Fprintf(out, "  %s %-16s %s\n", short(m.Node), node.EscapeDisplay(m.Name), role)
 				}
 				for _, p := range r.Pending {
-					fmt.Printf("  waiting for a second admin: %s %s by %s\n", node.EscapeDisplay(p.Kind), short(p.Target), short(p.Author))
+					fmt.Fprintf(out, "  waiting for a second admin: %s %s by %s\n", node.EscapeDisplay(p.Kind), short(p.Target), short(p.Author))
 				}
 				for _, n := range r.NoEffect {
-					fmt.Printf("  no effect: entry %s: %s\n", short(n.Entry), node.EscapeDisplay(n.Reason))
+					fmt.Fprintf(out, "  no effect: entry %s: %s\n", short(n.Entry), node.EscapeDisplay(n.Reason))
 				}
 				for _, f := range r.Forks {
 					state := "settled"
 					if f.Open {
 						state = "unresolved"
 					}
-					fmt.Printf("  conflicting membership entries from %s at position %d (%s)\n", short(f.Author), f.Seq, state)
+					fmt.Fprintf(out, "  conflicting membership entries from %s at position %d (%s)\n", short(f.Author), f.Seq, state)
 				}
 				for _, f := range r.Conflicts {
-					fmt.Printf("  record conflict from %s at %s/%d\n    refused %s\n", f.Author, f.Epoch, f.Seq, f.Refused)
+					fmt.Fprintf(out, "  record conflict from %s at %s/%d\n    refused %s\n", f.Author, f.Epoch, f.Seq, f.Refused)
 					if f.Held != "" {
-						fmt.Printf("    held    %s\n", f.Held)
+						fmt.Fprintf(out, "    held    %s\n", f.Held)
 					} else {
-						fmt.Println("    no record held at this position")
+						fmt.Fprintln(out, "    no record held at this position")
 					}
 				}
 				if r.MoreConflicts {
-					fmt.Printf("  Showing the %d most recent record conflicts.\n", len(r.Conflicts))
+					fmt.Fprintf(out, "  Showing the %d most recent record conflicts.\n", len(r.Conflicts))
 				}
 				// The limits of a shared room are for whoever asks about it by
 				// name; a room of this machine alone has none worth showing.
 				if req.Room != "" && len(r.Members) > 1 {
 					for _, l := range r.Limits {
-						fmt.Printf("  limit: %s\n", l)
+						fmt.Fprintf(out, "  limit: %s\n", l)
 					}
 				}
 			}
 		})
 	case rest[0] == "create" && len(rest) == 2:
 		var r localapi.Room
-		return c.call("room/create", localapi.RoomReq{Room: rest[1]}, &r, func() {
+		return c.call("room/create", localapi.RoomReq{Room: rest[1]}, &r, func(out io.Writer) {
 			if r.Note != "" {
-				fmt.Printf("created \"%s\" (%s).\nNote: %s.\n", node.EscapeDisplay(r.Label), r.ID, r.Note)
+				fmt.Fprintf(out, "created \"%s\" (%s).\nNote: %s.\n", node.EscapeDisplay(r.Label), r.ID, r.Note)
 				return
 			}
-			fmt.Printf("created \"%s\" (%s). Invite a machine with: a2p2 invite %s\n", node.EscapeDisplay(r.Label), r.ID, node.EscapeDisplay(r.Label))
+			fmt.Fprintf(out, "created \"%s\" (%s). Invite a machine with: a2p2 invite %s\n", node.EscapeDisplay(r.Label), r.ID, node.EscapeDisplay(r.Label))
 		})
 	case rest[0] == "invite" && len(rest) == 2:
 		if *member && *admin {
@@ -120,11 +121,11 @@ func roomWith(c *cmd, args []string, invite bool) error {
 			return err
 		}
 		var inv localapi.InviteResp
-		return c.call("room/invite", req, &inv, func() {
+		return c.call("room/invite", req, &inv, func(out io.Writer) {
 			if inv.Made {
 				fmt.Fprintf(os.Stderr, "No room had this name, so it was made: \"%s\" (%s).\n", node.EscapeDisplay(rest[1]), inv.Room)
 			}
-			fmt.Println(inv.Token)
+			fmt.Fprintln(out, inv.Token)
 			role := "It makes a member (--admin makes an admin)."
 			if *admin {
 				role = adminNote
@@ -135,13 +136,13 @@ func roomWith(c *cmd, args []string, invite bool) error {
 		})
 	case (rest[0] == "admin" || rest[0] == "remove") && len(rest) == 3:
 		var r localapi.ChangeResp
-		return c.call("room/"+rest[0], localapi.MemberReq{Room: rest[1], Node: rest[2]}, &r, func() {
-			fmt.Println("Request awaiting a decision on this machine")
+		return c.call("room/"+rest[0], localapi.MemberReq{Room: rest[1], Node: rest[2]}, &r, func(out io.Writer) {
+			fmt.Fprintln(out, "Request awaiting a decision on this machine")
 			if rest[0] == "admin" {
 				fmt.Fprintln(os.Stderr, adminNote)
 			}
-			printTerms(os.Stdout, r.Terms)
-			fmt.Printf("Decide it with: a2p2 confirm %s\n", r.Request)
+			printTerms(out, r.Terms)
+			fmt.Fprintf(out, "Decide it with: a2p2 confirm %s\n", r.Request)
 		})
 	case rest[0] == "files" && (len(rest) == 2 || len(rest) == 3):
 		req := localapi.RoomFilesReq{Room: rest[1]}
@@ -166,12 +167,12 @@ func roomWith(c *cmd, args []string, invite bool) error {
 			}
 		}
 		var r localapi.RoomFiles
-		return c.call("room/files", req, &r, func() {
+		return c.call("room/files", req, &r, func(out io.Writer) {
 			sends := filesSendWord
 			if r.Ask {
 				sends = filesAskWord
 			}
-			fmt.Printf("files %s: %s of %s held for this room\n%s: %s\n", r.Mode, sizeText(r.Held), sizeText(r.Budget), sends, filesModeWords[sends])
+			fmt.Fprintf(out, "files %s: %s of %s held for this room\n%s: %s\n", r.Mode, sizeText(r.Held), sizeText(r.Budget), sends, filesModeWords[sends])
 		})
 	case rest[0] == "leave" && len(rest) == 2:
 		return leave(c, rest[1])

@@ -191,38 +191,38 @@ func agentStatusError(label string, err error) error {
 
 func status(c *cmd) error {
 	var st localapi.Status
-	return c.call("status", localapi.StatusReq{}, &st, func() {
-		fmt.Printf("machine  %s (%s)  a2p2 %s  pid %d\n", node.EscapeDisplay(st.Name), machineShown(st.Node, st.IDShared), st.Version, st.PID)
+	return c.call("status", localapi.StatusReq{}, &st, func(out io.Writer) {
+		fmt.Fprintf(out, "machine  %s (%s)  a2p2 %s  pid %d\n", node.EscapeDisplay(st.Name), machineShown(st.Node, st.IDShared), st.Version, st.PID)
 		if _, line := daemonVersionNote(st.Version, version); line != "" {
-			fmt.Println("         " + line)
+			fmt.Fprintln(out, "         "+line)
 		}
-		printNetwork(os.Stdout, st)
+		printNetwork(out, st)
 		if st.Waiting > 0 {
-			fmt.Printf("requests %d pending. Run a2p2 confirm to review.\n", st.Waiting)
+			fmt.Fprintf(out, "requests %d pending. Run a2p2 confirm to review.\n", st.Waiting)
 		}
 		if len(st.Permissions) > 0 {
-			fmt.Println("allowed  while you were away (a2p2 allow dismiss marks it as read, a2p2 allow stop ends it)")
-			printPermissions(st.Permissions)
+			fmt.Fprintln(out, "allowed  while you were away (a2p2 allow dismiss marks it as read, a2p2 allow stop ends it)")
+			printPermissions(out, st.Permissions)
 		}
-		fmt.Printf("files    %s held of %s on this machine\n", sizeText(st.Files.Held), sizeText(st.Files.Budget))
+		fmt.Fprintf(out, "files    %s held of %s on this machine\n", sizeText(st.Files.Held), sizeText(st.Files.Budget))
 		if st.Files.Unknown > 0 {
-			fmt.Printf("         %d unknown files (%s) under blobs/ in the state directory, left alone: a2p2 did not write them\n", st.Files.Unknown, sizeText(st.Files.UnknownBytes))
+			fmt.Fprintf(out, "         %d unknown files (%s) under blobs/ in the state directory, left alone: a2p2 did not write them\n", st.Files.Unknown, sizeText(st.Files.UnknownBytes))
 		}
 		if st.UIFault != "" {
-			fmt.Println("ui       off: " + node.EscapeDisplay(st.UIFault))
+			fmt.Fprintln(out, "ui       off: "+node.EscapeDisplay(st.UIFault))
 		} else {
-			fmt.Println("ui       run a2p2 ui to open the local page")
+			fmt.Fprintln(out, "ui       run a2p2 ui to open the local page")
 		}
 		if u := st.Unattended; u != nil {
-			fmt.Println("person   " + personUseText(*u))
+			fmt.Fprintln(out, "person   "+personUseText(*u))
 		}
 		for _, w := range homeWarnings(c.home) {
-			fmt.Println("WARNING  " + node.EscapeDisplay(w))
+			fmt.Fprintln(out, "WARNING  "+node.EscapeDisplay(w))
 		}
 		for _, w := range daemon.ConfigWarnings(c.home) {
-			fmt.Println("WARNING  " + node.EscapeDisplay(w))
+			fmt.Fprintln(out, "WARNING  "+node.EscapeDisplay(w))
 		}
-		fmt.Println("rooms")
+		fmt.Fprintln(out, "rooms")
 		// Labels come from the rooms' creators, perhaps on other
 		// machines: escaped, and compared as shown.
 		labels := make(map[string]int, len(st.Rooms))
@@ -238,22 +238,22 @@ func status(c *cmd) error {
 			if r.Files != nil {
 				files = fmt.Sprintf("  files: %s, %s held", r.Files.Mode, sizeText(r.Files.Held))
 			}
-			fmt.Printf("  %-20s machines: %d%s\n", name, len(r.Members), files)
+			fmt.Fprintf(out, "  %-20s machines: %d%s\n", name, len(r.Members), files)
 			if r.MayBeRemoved {
-				fmt.Println("    " + node.MaybeRemovedText)
+				fmt.Fprintln(out, "    "+node.MaybeRemovedText)
 			}
 			if r.RecordForks > 0 {
-				fmt.Println("    " + node.RecordForkText(r.RecordForks))
+				fmt.Fprintln(out, "    "+node.RecordForkText(r.RecordForks))
 			}
 		}
 		for _, q := range st.Quarantined {
-			fmt.Printf("  %-20s %s\n", node.EscapeDisplay(q.Label)+" ("+q.ID+")", node.QuarantineText)
-			fmt.Println("    why: " + node.EscapeDisplay(q.Reason))
-			fmt.Println("    fix: " + node.QuarantineFix(q.ID, q.ID == st.Local))
+			fmt.Fprintf(out, "  %-20s %s\n", node.EscapeDisplay(q.Label)+" ("+q.ID+")", node.QuarantineText)
+			fmt.Fprintln(out, "    why: "+node.EscapeDisplay(q.Reason))
+			fmt.Fprintln(out, "    fix: "+node.QuarantineFix(q.ID, q.ID == st.Local))
 		}
-		fmt.Println("agents on this machine")
+		fmt.Fprintln(out, "agents on this machine")
 		if len(st.Agents) == 0 {
-			fmt.Println("  none registered")
+			fmt.Fprintln(out, "  none registered")
 		}
 		now := time.Now()
 		allRecent, old := node.RecentAgents(st.Agents, now, len(st.Agents))
@@ -272,21 +272,21 @@ func status(c *cmd) error {
 			if a.Listening {
 				when += ", listening"
 			}
-			fmt.Printf("  %-32s %-8s %s\n", a.ID, a.Harness, when)
+			fmt.Fprintf(out, "  %-32s %-8s %s\n", a.ID, a.Harness, when)
 		}
 		if omitted := len(st.Agents) - len(agents); omitted > 0 {
 			days := int(node.AgentRecentFor / (24 * time.Hour))
 			switch {
 			case len(allRecent) <= maxStatusAgents:
-				fmt.Printf("  and %d not seen for %d days (a2p2 status --json lists them)\n", omitted, days)
+				fmt.Fprintf(out, "  and %d not seen for %d days (a2p2 status --json lists them)\n", omitted, days)
 			case old > 0:
-				fmt.Printf("  and %d more (%d not seen for %d days; a2p2 status --json lists all)\n", omitted, old, days)
+				fmt.Fprintf(out, "  and %d more (%d not seen for %d days; a2p2 status --json lists all)\n", omitted, old, days)
 			default:
-				fmt.Printf("  and %d more (a2p2 status --json lists all)\n", omitted)
+				fmt.Fprintf(out, "  and %d more (a2p2 status --json lists all)\n", omitted)
 			}
 		}
 		if len(st.Peers) > 0 {
-			fmt.Println("other machines")
+			fmt.Fprintln(out, "other machines")
 			for _, p := range st.Peers {
 				heard := "not heard from in this run"
 				if p.LastHeard != "" {
@@ -308,9 +308,9 @@ func status(c *cmd) error {
 					// they are to do, beside the machine.
 					heard = "waits for your a2p2 confirm"
 				}
-				fmt.Printf("  %-16s %s  %s  %s\n", node.EscapeDisplay(p.Name), machineShown(p.Node, p.IDShared), escapeAll(p.Addrs, ","), heard)
+				fmt.Fprintf(out, "  %-16s %s  %s  %s\n", node.EscapeDisplay(p.Name), machineShown(p.Node, p.IDShared), escapeAll(p.Addrs, ","), heard)
 				if h := heldText(p.Held); h != "" {
-					fmt.Println("    " + h)
+					fmt.Fprintln(out, "    "+h)
 				}
 			}
 		}

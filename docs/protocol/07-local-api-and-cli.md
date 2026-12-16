@@ -407,6 +407,13 @@ harness instead (DESIGN 7). An empty `--as` is refused. `status --json`
 leaves out `ui`; `ui --print` gives it, at a terminal outside an agent's
 shell or with `--person` (then logged as `unattended` `ui`).
 
+A stdout error returned while printing a daemon reply to `send`, `trace`,
+`history`, `search` or `status` exits 1 in text and JSON modes. An action
+may already have taken effect. Retry a keyed send with its original
+`--client-ref` and arguments. The CLI writes each permission record
+before `allow dismiss` dismisses it. If that write fails, the current
+record and any later ones remain pending.
+
 For each top-level command listed in `a2p2 help all`, `COMMAND -h` and
 `COMMAND --help` print its synopsis and flags to stderr and exit 0.
 This includes `hook`, which leaves stdout available for harness events.

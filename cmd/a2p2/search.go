@@ -2,12 +2,7 @@ package main
 
 // a2p2 search: the messages whose text holds a word, in one room or every room; nothing is marked seen.
 
-import (
-	"fmt"
-	"os"
-
-	"github.com/wallter/a2p2/internal/localapi"
-)
+import "github.com/wallter/a2p2/internal/localapi"
 
 // search finds the messages whose text holds TEXT, a case-insensitive
 // substring: the newest limit of them, newest last as history prints. It
@@ -28,17 +23,7 @@ func search(c *cmd, args []string) error {
 	if err != nil {
 		return err
 	}
-	as := actingAgent(me)
 	word := c.fs.Arg(0)
 	req := localapi.HistoryReq{Agent: me, Room: *roomName, Limit: *n, Match: word}
-	var res localapi.Entries
-	return c.call("history", req, &res, func() {
-		if len(res.Entries) == 0 {
-			fmt.Printf("No message holds %q.\n", word)
-			return
-		}
-		for _, e := range res.Entries {
-			printEntry(os.Stdout, e, as)
-		}
-	})
+	return showHistory(c, req, true)
 }

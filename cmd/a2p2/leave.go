@@ -57,8 +57,8 @@ func leave(c *cmd, room string) error {
 	if !askYes("Leave it? Type yes: ") {
 		return errors.New("nothing changed")
 	}
-	return c.call("room/leave", localapi.RoomReq{Room: target}, &localapi.Empty{}, func() {
-		fmt.Println("left; its data is deleted here. Other members list this machine until an admin removes it.")
+	return c.call("room/leave", localapi.RoomReq{Room: target}, &localapi.Empty{}, func(out io.Writer) {
+		fmt.Fprintln(out, "left; its data is deleted here. Other members list this machine until an admin removes it.")
 	})
 }
 

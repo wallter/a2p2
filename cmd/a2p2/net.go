@@ -160,8 +160,12 @@ func netApplied(c *cmd, cl *localapi.Client, res localapi.NetResp) error {
 	if *c.json {
 		return status(c)
 	}
-	printNetwork(os.Stdout, st) // the decision's result, not the whole status
-	return notApplied(st.Network)
+	var out replyOutput
+	printNetwork(&out, st) // the decision's result, not the whole status
+	if err := notApplied(st.Network); err != nil {
+		return err
+	}
+	return out.err
 }
 
 // notApplied is the error of a decision the daemon could not carry out,

@@ -97,6 +97,11 @@ func TestAllowSetupShowsWhatItAllowsAndStopSaysWhatStays(t *testing.T) {
 	if out, _, err := d.run(t, false, "", "status"); err != nil || !strings.Contains(out, "ended") {
 		t.Fatalf("status: %q %v", out, err)
 	}
+	d.brokenOut = true
+	if _, _, err := d.run(t, true, "", "allow", "dismiss"); exitCode(err) != 1 {
+		t.Errorf("dismiss with failed output: %v", err)
+	}
+	d.brokenOut = false
 	if out, _, err := d.run(t, true, "", "allow", "dismiss"); err != nil || !strings.Contains(out, "a person stopped it") {
 		t.Fatalf("dismiss: %q %v", out, err)
 	}

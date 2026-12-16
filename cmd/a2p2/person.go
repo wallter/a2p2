@@ -221,7 +221,9 @@ func (c *cmd) registerActor(command string, writes, withFeatures bool) (localapi
 // says how to reach the page. When open fails, the address is printed
 // already and the error says so.
 func showUI(w, note io.Writer, url string, printOnly, remote bool, open func(string) error) error {
-	fmt.Fprintln(w, url)
+	if _, err := fmt.Fprintln(w, url); err != nil {
+		return err
+	}
 	fmt.Fprintln(note, "This address opens the page once, within 30 seconds. Run a2p2 ui again for a new one.")
 	if remote {
 		port := "PORT"

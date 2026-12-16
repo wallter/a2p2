@@ -10,6 +10,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -30,7 +31,10 @@ var version = "dev" // set by -ldflags at release
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Print(shortUsage)
+		if _, err := fmt.Print(shortUsage); err != nil {
+			fmt.Fprintln(os.Stderr, "a2p2:", errorText(err))
+			os.Exit(1)
+		}
 		return
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -229,8 +233,9 @@ func probeError(err error) error {
 }
 
 // call makes one local API call; with --json it prints the response as
-// received, otherwise human runs.
-func (c *cmd) call(name string, req, resp any, human func()) error {
+// received. Otherwise human, if provided, writes to the supplied writer.
+// Both paths return stdout errors.
+func (c *cmd) call(name string, req, resp any, human func(io.Writer)) error {
 	cl, err := c.client()
 	if err != nil {
 		return err
@@ -239,14 +244,36 @@ func (c *cmd) call(name string, req, resp any, human func()) error {
 	if err != nil {
 		return err
 	}
+	return c.writeReply(raw, human)
+}
+
+// Keep stdout in order with stderr diagnostics (notably send IDs and
+// invite tokens). Formatters can write several lines. A failed write
+// stops further output and reaches the command's exit status.
+type replyOutput struct {
+	err error
+}
+
+func (out *replyOutput) Write(p []byte) (int, error) {
+	if out.err != nil {
+		return 0, out.err
+	}
+	n, err := os.Stdout.Write(p)
+	out.err = err
+	return n, err
+}
+
+func (c *cmd) writeReply(raw []byte, human func(io.Writer)) error {
 	if *c.json {
 		_, err := os.Stdout.Write(raw)
 		return err
 	}
-	if human != nil {
-		human()
+	if human == nil {
+		return nil
 	}
-	return nil
+	var out replyOutput
+	human(&out)
+	return out.err
 }
 
 func run(ctx context.Context, name string, args []string) (err error) {
@@ -266,8 +293,8 @@ func run(ctx context.Context, name string, args []string) (err error) {
 	}()
 	switch name {
 	case "help", "-h", "--help":
-		fmt.Print(helpFor(args))
-		return nil
+		_, err := fmt.Print(helpFor(args))
+		return err
 	case "version", "--version":
 		return versionCmd(c, args, os.Stdout)
 
@@ -291,8 +318,8 @@ func run(ctx context.Context, name string, args []string) (err error) {
 			// A daemon restarting its networking does not answer status
 			// but still holds the home's lock and takes a stop.
 			if _, err := os.Stat(c.home); err != nil || daemon.WaitStopped(c.home, 0) {
-				fmt.Println("not running")
-				return nil
+				_, err := fmt.Println("not running")
+				return err
 			}
 		}
 		if err := stopDaemon(c, cl); err != nil {
@@ -379,7 +406,9 @@ func run(ctx context.Context, name string, args []string) (err error) {
 			fn = harness.Uninstall
 		}
 		report, err := fn(target, o)
-		printReport(os.Stdout, report)
+		if writeErr := printReport(os.Stdout, report); err == nil {
+			return writeErr
+		}
 		return err
 
 	case "doctor":

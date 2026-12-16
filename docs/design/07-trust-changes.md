@@ -71,7 +71,9 @@ the store runs inside the transaction that acts:
   person's `a2p2 allow stop`, `net off`, `room remove` or `room leave`.
   Networking it turned on goes back to off if it ended unused.
 - Its record is shown in `status`, the alerts and the page until a person
-  dismisses the state they saw.
+  dismisses the state they saw. The CLI writes each record before
+  dismissing that revision. A failed write leaves that record and
+  later records pending.
 
 Nothing of it is on the wire: the entry is signed as for a person.
 

@@ -3,6 +3,7 @@ package main
 // a2p2 doctor: the daemon, its state directory and each harness connection, checked, with what to fix.
 
 import (
+	"bufio"
 	"fmt"
 	"io"
 	"os"
@@ -144,6 +145,7 @@ func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 			return err
 		}
 	} else {
+		out := bufio.NewWriter(w)
 		for _, ch := range checks {
 			mark := "ok  "
 			switch {
@@ -152,13 +154,16 @@ func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 			case strings.HasPrefix(ch.Info, "warning: "):
 				mark = "warn"
 			}
-			fmt.Fprintf(w, "%s  %-28s %s\n", mark, ch.Name, ch.Info)
+			fmt.Fprintf(out, "%s  %-28s %s\n", mark, ch.Name, ch.Info)
 			if ch.Fix != "" {
-				fmt.Fprintf(w, "      fix: %s\n", ch.Fix)
+				fmt.Fprintf(out, "      fix: %s\n", ch.Fix)
 			}
 		}
 		if !harness.AnyConnected(hs) {
-			fmt.Fprintln(w, noHarnessHint())
+			fmt.Fprintln(out, noHarnessHint())
+		}
+		if err := out.Flush(); err != nil {
+			return err
 		}
 	}
 	if bad > 0 {

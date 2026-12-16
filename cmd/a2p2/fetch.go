@@ -34,7 +34,7 @@ func fetch(c *cmd, args []string) error {
 	}
 	req := localapi.FetchReq{Agent: me, Room: *roomName, SHA384: c.fs.Arg(0), Message: *msg, WaitMS: waitMS}
 	var r localapi.FetchResp
-	err = c.call("fetch", req, &r, func() { printFetch(os.Stdout, os.Stderr, r) })
+	err = c.call("fetch", req, &r, func(out io.Writer) { printFetch(out, os.Stderr, r) })
 	// The daemon's refusal names the agent it spoke to; here the agent is
 	// named with --as, so the CLI adds that way (scoped to fetch: the code
 	// is shared with ack, where --as does not fetch).
