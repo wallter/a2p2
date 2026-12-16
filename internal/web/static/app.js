@@ -1202,6 +1202,23 @@ function messageBody(m, text, cls, view) {
 function rowSignature({text, ...entry}) {
   return JSON.stringify(entry);
 }
+function actionTabStop(bar, target) {
+  if (target.parentNode !== bar) return;
+  for (const button of bar.children) button.tabIndex = button === target ? 0 : -1;
+}
+function actionKey(e) {
+  if (e.target.parentNode !== e.currentTarget || e.isComposing) return;
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+  const bar = e.currentTarget, buttons = Array.from(bar.children);
+  // Wide screens put Reply at the right edge. Follow the visible order.
+  if (getComputedStyle(bar).flexDirection === "row-reverse") buttons.reverse();
+  const step = e.key === "ArrowLeft" ? -1 : 1;
+  const next = (buttons.indexOf(e.target) + step + buttons.length) % buttons.length;
+  e.preventDefault();
+  buttons[e.key === "Home" ? 0 : e.key === "End" ? buttons.length - 1 : next].focus();
+}
+
 function messageRow(m, b) {
   const actions = el("span", "actions");
   for (const [label, name, run] of [
@@ -1214,6 +1231,12 @@ function messageRow(m, b) {
     actions.append(action);
   }
   actions.append(b.link);
+  actions.setAttribute("role", "toolbar");
+  actions.setAttribute("aria-label", "Message from " + escapeDisplay(m.from) + " at " + fmt(m.created) + ", " + fp(m.id));
+  actions.setAttribute("aria-describedby", "action-help");
+  actionTabStop(actions, actions.firstChild);
+  actions.addEventListener("focusin", e => actionTabStop(actions, e.target));
+  actions.addEventListener("keydown", actionKey);
   const mine = m.from === S.st.human && m.from_this_machine;
   const row = el("div", "msg" + (mine ? " mine" : ""), avatar(m.from, mine ? "self" : m.from_this_machine ? "local" : "remote"),
     el("div", "content", entryMeta(m), b.body, filesOf(m)), actions);
@@ -1725,6 +1748,7 @@ $("unread").addEventListener("click", () => {
   showDialog(el("h2", "", m.kind === "message" ? "Unread message" : "Unread notice"), content, status);
   $("dialog-actions").insertBefore(mark, $("traceclose"));
 });
+$("skip-history").addEventListener("click", () => $("text").focus());
 $("older").addEventListener("click", async () => {
   const first = all().find((m) => m.id);
   if (!first || S.shown !== S.room) return;

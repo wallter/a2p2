@@ -565,6 +565,53 @@ async function markdownScenario(out) {
   page.cardWritten = { link: link(card).textContent, tags: tags(card), cls: card.querySelectorAll("div.txt")[0].className, text: card.querySelectorAll("div.txt")[0].textContent };
 }
 
+function checkMessageActions() {
+  const editor = $("text"), focus = editor.focus;
+  let skipped = false;
+  try {
+    editor.focus = () => { skipped = true; };
+    $("skip-history").dispatch("click");
+    if (!skipped) throw new Error("history skip missed editor");
+  } finally {
+    editor.focus = focus;
+  }
+  const previous = ctx.getComputedStyle;
+  const m = { key: "sample", id: "12345678", from: "reviewer", created: 0 };
+  const bar = ctx.messageRow(m, ctx.messageBody(m, "hello", "body", "stream")).querySelector(".actions");
+  if (bar.attrs.role !== "toolbar" || !bar.attrs["aria-label"].includes(m.from)) throw new Error("unnamed message actions");
+  if (bar.attrs["aria-describedby"] !== $("action-help").id) throw new Error("missing toolbar help");
+  const buttons = bar.children;
+  let target = buttons[0];
+  for (const b of buttons) b.focus = () => { target = b; bar.dispatch("focusin", { target }); };
+  function check(index) {
+    if (target !== buttons[index] || buttons.some(b => b.tabIndex !== (b === target ? 0 : -1))) throw new Error("wrong action " + index);
+  }
+  function press(key, index, ctrlKey = false) {
+    let handled = false;
+    bar.dispatch("keydown", { currentTarget: bar, target, key, ctrlKey, preventDefault() { handled = true; } });
+    if (handled === ctrlKey) throw new Error("unexpected key handling " + key);
+    check(index);
+  }
+  try {
+    ctx.getComputedStyle = () => ({ flexDirection: "row" });
+    bar.dispatch("focusin", { target: buttons[0].firstChild });
+    check(0);
+    press("ArrowLeft", 3);
+    press("ArrowRight", 0);
+    press("End", 3);
+    press("Home", 0);
+    press("End", 0, true);
+    ctx.getComputedStyle = () => ({ flexDirection: "row-reverse" });
+    press("ArrowRight", 3);
+    press("ArrowLeft", 0);
+    press("ArrowLeft", 1);
+    press("Home", 3);
+    press("End", 0);
+  } finally {
+    ctx.getComputedStyle = previous;
+  }
+}
+
 // A thread reload can replace the file buttons. Keep the choice the
 // reader made while waiting, even when the attachment order changes.
 function checkFileFocus() {
@@ -692,6 +739,7 @@ async function checkConcurrentDownloads() {
         ctx.download = original;
       }
     }
+    checkMessageActions();
     checkFileFocus();
     await checkConcurrentDownloads();
     out.roomIds = $("rooms").children.map((li) => li.firstChild.dataset.room);

@@ -182,6 +182,8 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-
 #search { display: flex; align-items: center; gap: .25rem; padding: .55rem 1rem; border-bottom: 1px solid var(--line); }
 #query { flex: 1; }
 #matches { font-size: .8rem; color: var(--muted); padding-inline: .4rem; }
+#skip-history { position: absolute; z-index: 2; align-self: center; margin-top: .5rem; }
+#skip-history:not(:focus) { clip-path: inset(50%); pointer-events: none; }
 #stream { flex: 1; overflow-y: auto; overscroll-behavior: contain; }
 #msgs, #compose, #empty, #older { width: min(100% - clamp(2rem, 5vw, 5rem), 54rem); margin-inline: auto; }
 #msgs { padding-block: .5rem; }
