@@ -218,8 +218,9 @@ arrives after the last check may appear only on the next invocation.
 
 Keyboard users can skip the history to reach the message editor. Each
 message toolbar takes one Tab stop and remembers the last focused action
-while mounted. Left and Right wrap in visual order. Home and End move
-to the leftmost and rightmost actions.
+for that message version. When a mark or file changes, focus follows
+the selected action through the redraw. Left and Right wrap in visual order.
+Home and End move to the leftmost and rightmost actions.
 
 Trace and Thread open immediately with a loading status and a Close
 button. Only the latest request for that open dialog can update it.

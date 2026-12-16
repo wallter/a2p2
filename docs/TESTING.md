@@ -178,7 +178,9 @@ check followed a page that never rendered in 0.2.2
 
 - **Message actions.** Check one Tab stop per toolbar, sender labels,
   arrow wrapping, Home and End in both visual orders, and Ctrl+End
-  passing through. In a browser, Tab back to the last selected action
+  passing through. Change a message mark while Trace has focus, then
+  while editing a draft. Focus stays on Trace and in the editor respectively.
+  In a browser, Tab back to the last selected action
   and activate Skip to message editor before the history.
 - **File actions.** A local copy offers Download. Pending and partial
   files offer Retry. Missing and unavailable copies offer Fetch.

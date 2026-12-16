@@ -535,6 +535,7 @@ async function markdownScenario(out) {
   page.writtenKept = { tags: tags(body(again)), link: link(again).textContent };
   link(again).dispatch("click");
   page.formatted = { tags: tags(body(again)), link: link(again).textContent };
+  checkActionRedraw(again);
   const q = $("questions").children[0];
   page.question = { tags: tags(q), text: q.querySelectorAll("div.txt")[0].textContent, link: link(q) ? link(q).textContent : "" };
   const r = $("requests").children[0];
@@ -563,6 +564,34 @@ async function markdownScenario(out) {
   page.cardAfterStreamToggle = { link: link(card).textContent, tags: tags(card), cls: card.querySelectorAll("div.txt")[0].className };
   link(card).dispatch("click");
   page.cardWritten = { link: link(card).textContent, tags: tags(card), cls: card.querySelectorAll("div.txt")[0].className, text: card.querySelectorAll("div.txt")[0].textContent };
+}
+
+function checkActionRedraw(row) {
+  const previous = document.activeElement, focus = Element.prototype.focus;
+  const bar = row.querySelector(".actions"), target = bar.children[2];
+  const entry = inPage("all()").find(m => m.key === row.dataset.key);
+  const late = entry.late;
+  try {
+    Element.prototype.focus = function () { document.activeElement = this; };
+    target.focus();
+    bar.dispatch("focusin", { target });
+    entry.late = !late;
+    ctx.renderStream(true);
+    const replacement = $("msgs").children.find(r => r.dataset.key === row.dataset.key);
+    const trace = replacement.querySelector(".actions").children[2];
+    if (trace === target || trace !== document.activeElement || trace.tabIndex !== 0) throw new Error("lost Trace on metadata redraw");
+    document.activeElement = $("text");
+    entry.late = late;
+    ctx.renderStream(true);
+    if (document.activeElement !== $("text")) throw new Error("redraw took focus from editor");
+    const current = $("msgs").children.find(r => r.dataset.key === row.dataset.key).querySelector(".actions");
+    if (current.children[2].tabIndex !== 0) throw new Error("redraw forgot Trace while editing");
+    current.dispatch("focusin", { target: current.firstChild });
+  } finally {
+    entry.late = late;
+    Element.prototype.focus = focus;
+    document.activeElement = previous;
+  }
 }
 
 function checkMessageActions() {

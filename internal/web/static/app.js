@@ -1202,10 +1202,6 @@ function messageBody(m, text, cls, view) {
 function rowSignature({text, ...entry}) {
   return JSON.stringify(entry);
 }
-function actionTabStop(bar, target) {
-  if (target.parentNode !== bar) return;
-  for (const button of bar.children) button.tabIndex = button === target ? 0 : -1;
-}
 function actionKey(e) {
   if (e.target.parentNode !== e.currentTarget || e.isComposing) return;
   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -1227,15 +1223,24 @@ function messageRow(m, b) {
     ["Trace", "trace", () => openTrace(m.id)],
   ]) {
     const action = btn(label, "link", run, label);
+    action.name = name;
     action.append(icon(name));
     actions.append(action);
   }
+  b.link.name = "format";
   actions.append(b.link);
   actions.setAttribute("role", "toolbar");
   actions.setAttribute("aria-label", "Message from " + escapeDisplay(m.from) + " at " + fmt(m.created) + ", " + fp(m.id));
   actions.setAttribute("aria-describedby", "action-help");
-  actionTabStop(actions, actions.firstChild);
-  actions.addEventListener("focusin", e => actionTabStop(actions, e.target));
+  // Keep the choice with the cached message version, even when a
+  // changed mark or attachment requires new buttons.
+  function selectAction(target) {
+    if (target.parentNode !== actions) return;
+    b.action = target;
+    for (const button of actions.children) button.tabIndex = button === target ? 0 : -1;
+  }
+  selectAction(Array.from(actions.children).find(button => button.name === b.action?.name) || actions.firstChild);
+  actions.addEventListener("focusin", e => selectAction(e.target));
   actions.addEventListener("keydown", actionKey);
   const mine = m.from === S.st.human && m.from_this_machine;
   const row = el("div", "msg" + (mine ? " mine" : ""), avatar(m.from, mine ? "self" : m.from_this_machine ? "local" : "remote"),
@@ -1257,10 +1262,13 @@ function renderStream(force) {
   const atBottom = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 40;
   const box = $("msgs");
   const focus = focusedFile(box);
+  const active = document.activeElement;
+  let focusedMessage;
   const rows = [], drawn = new Map();
   for (const [i, m] of list.entries()) {
     const k = m.key + "@" + m.version;
     const b = S.bodies.get(k) || messageBody(m, m.text, "body", "stream");
+    if (active && b.action === active) focusedMessage = b;
     if (b.signature !== signatures[i] || b.human !== S.st.human) {
       b.row = messageRow(m, b);
       b.signature = signatures[i];
@@ -1284,6 +1292,9 @@ function renderStream(force) {
     if (box.children[i] !== row) box.insertBefore(row, box.children[i] || null);
   }
   restoreFileFocus(box, focus);
+  if (focusedMessage && !box.contains(document.activeElement)) {
+    focusedMessage.action.focus({ preventScroll: true });
+  }
   $("older").hidden = !S.more || !S.msgs.length;
   $("empty").hidden = !S.room || list.length > 0 || notes.length > 0 || all().length > 0;
   $("install-tip").hidden = (S.st.agents || []).some((a) => a.label !== "human");
