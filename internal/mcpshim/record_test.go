@@ -481,3 +481,40 @@ func TestWorkerReusesOnlyCompleteReadinessIDs(t *testing.T) {
 		})
 	}
 }
+
+func TestOversizedNextPageKeepsPreviousConfirmation(t *testing.T) {
+	c := startDaemon(t)
+	reader := connect(t, c, "reader")
+	agentID(t, reader)
+	writer := newWriter(t, c, "writer")
+	writer.send(localapi.SendReq{Text: "first"})
+	writer.send(localapi.SendReq{Text: "second"})
+	first, _ := readHeld(t, reader, "")
+	if len(first.Messages) != 2 || first.Seen == "" {
+		t.Fatal(first)
+	}
+	large := writer.send(localapi.SendReq{Text: strings.Repeat("x", 2000)})
+	tail := writer.send(localapi.SendReq{Text: "last"})
+	args := map[string]any{"seen": first.Seen, "max_bytes": 512}
+	ref := refusal(t, reader, "inbox", args)
+	if ref.Code != "too_large" || !strings.Contains(ref.Error, "2 confirmed from the previous page") ||
+		!strings.Contains(ref.Error, "this page stays unread") || !strings.Contains(ref.Error, "max_bytes") {
+		t.Fatalf("ambiguous refusal: %+v", ref)
+	}
+	if n := unread(t, reader); n != 2 {
+		t.Fatalf("after refusal: %d unread, want 2", n)
+	}
+	// Replaying the same receipt cannot confirm the two unseen messages.
+	ref = refusal(t, reader, "inbox", args)
+	if ref.Code != "too_large" || strings.Contains(ref.Error, "confirmed from the previous page") {
+		t.Fatalf("repeated confirmation: %+v", ref)
+	}
+	next, _ := readHeld(t, reader, first.Seen)
+	if next.Confirmed != 0 || next.Seen == "" || !slices.Equal(ids(next), []string{large, tail}) {
+		t.Fatal("retry skipped mail or counted an old confirmation")
+	}
+	last, _ := readHeld(t, reader, next.Seen)
+	if last.Confirmed != 2 || len(last.Messages) != 0 {
+		t.Fatal(last)
+	}
+}

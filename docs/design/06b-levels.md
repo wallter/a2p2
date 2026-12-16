@@ -108,6 +108,13 @@ before it reads anything else, and its result says how many messages
 that confirmed (`confirmed`); no result says `marked_seen`, since none
 is marked seen as it is returned. Without the token, the next read
 repeats entries still unread.
+
+If the next page exceeds its byte budget, the previous confirmation
+still stands. On a combined request the daemon reports how many entries
+it just confirmed, when positive. The size error refers to the unread
+page. Retrying the original token cannot confirm unseen entries or
+count the same confirmation twice.
+
 A handling report also counts its own message as read. It leaves the
 rest of the page alone. The MCP descriptions tell agents to return
 `seen` for every page and reserve `ack` for completed work (D148).

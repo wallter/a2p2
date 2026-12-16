@@ -244,7 +244,7 @@ func TestAnOldestMessageTooLargeForTheBudgetIsRefusedWithTheSizeItNeeds(t *testi
 	big := bob.send(localapi.SendReq{Text: strings.Repeat("abcdefgh ", 1000)}) // 9,000 bytes
 	small := bob.send(localapi.SendReq{Text: "after the big one"})
 	ref := refusal(t, a, "inbox", map[string]any{"max_bytes": 2000})
-	if ref.Code != node.ErrorTooLarge || ref.Retryable || !strings.Contains(ref.Error, "nothing was marked seen") {
+	if ref.Code != node.ErrorTooLarge || ref.Retryable || !strings.Contains(ref.Error, "this page stays unread") {
 		t.Fatalf("refusal %+v", ref)
 	}
 	f := strings.Fields(ref.Error[strings.LastIndex(ref.Error, "max_bytes "):])
@@ -544,7 +544,7 @@ func TestTheBudgetCoversTheLevelsOfTheSameCallAndARefusedReadSetsNothing(t *test
 	a := connect(t, c, "alice")
 	agentID(t, a)
 	ref := refusal(t, a, "inbox", map[string]any{"level": "none", "max_bytes": node.MinInboxBytes})
-	if ref.Code != node.ErrorTooLarge || !strings.Contains(ref.Error, "25 rooms") || !strings.Contains(ref.Error, "a call of its own") || !strings.Contains(ref.Error, "nothing was changed") {
+	if ref.Code != node.ErrorTooLarge || !strings.Contains(ref.Error, "25 rooms") || !strings.Contains(ref.Error, "a call of its own") || !strings.Contains(ref.Error, "the level is unchanged") {
 		t.Fatalf("refusal %+v", ref)
 	}
 	lv := parseLevels(t, ok(t, a, "whoami", nil))

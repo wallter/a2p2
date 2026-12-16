@@ -721,7 +721,7 @@ func (sh *shim) confirm(ctx context.Context, tok string, next *localapi.InboxReq
 		return sh.c.Call(ctx, "seen", localapi.SeenReq{Agent: agent, Entries: page, Next: next}, &res)
 	})
 	if err != nil {
-		slog.Warn("inbox confirmation call failed", "err", err)
+		slog.Warn("inbox receipt request failed", "code", localapi.RefusalOf(err).Code)
 		return localapi.SeenResp{}, true, err
 	}
 	sh.pendMu.Lock()

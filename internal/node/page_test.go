@@ -144,7 +144,7 @@ func TestAReadThatSetsALevelAndIsRefusedForItsBudgetChangesNothing(t *testing.T)
 		return ls[0].Level
 	}
 	_, err := e.s.Inbox(ctx, alice, "", InboxOpts{Level: store.LevelAddressed, MaxBytes: 1000, Size: pageSize})
-	if msg := refusedFor(t, err); !strings.Contains(msg, "nothing was marked seen") || strings.Contains(msg, "level was set") {
+	if msg := refusedFor(t, err); !strings.Contains(msg, "this page stays unread") || strings.Contains(msg, "level was set") {
 		t.Fatalf("refusal %q", msg)
 	}
 	if l := levelOf(); l != store.LevelAll {
@@ -374,7 +374,7 @@ func TestLevelsThatLeaveNoRoomForTheFirstEntrySayToSetTheLevelAlone(t *testing.T
 		return n
 	}
 	_, err := e.s.Inbox(ctx, alice, "", InboxOpts{Level: store.LevelAddressed, MaxBytes: MaxInboxBytes, Size: size})
-	if msg := refusedFor(t, err); !strings.Contains(msg, "a call of its own") || !strings.Contains(msg, "nothing was changed") {
+	if msg := refusedFor(t, err); !strings.Contains(msg, "a call of its own") || !strings.Contains(msg, "the level is unchanged") {
 		t.Fatalf("refusal %q", msg)
 	}
 	if ls, err := e.s.Levels(ctx, alice, "", ""); err != nil || ls[0].Level != store.LevelAll {

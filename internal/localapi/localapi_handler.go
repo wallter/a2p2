@@ -5,6 +5,7 @@ package localapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -196,16 +197,22 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		out := SeenResp{Results: []SeenResult{}}
 		if q := r.Next; q != nil {
 			res, page, err := s.SeenNext(ctx, r.Agent, reads, q.Room, inboxOpts(*q))
-			if err != nil {
-				return SeenResp{}, err
-			}
-			v := respOf(page)
-			out.Next = &v
 			for _, x := range res {
 				if x.Confirmed {
 					out.Confirmed++
 				}
 			}
+			if err != nil {
+				// The next page can exceed its budget after Seen committed.
+				var refusal *node.UserError
+				if out.Confirmed > 0 && errors.As(err, &refusal) && refusal.Code == node.ErrorTooLarge {
+					return SeenResp{}, &node.UserError{Code: refusal.Code,
+						Msg: fmt.Sprintf("%d confirmed from the previous page. %s", out.Confirmed, refusal.Msg)}
+				}
+				return SeenResp{}, err
+			}
+			v := respOf(page)
+			out.Next = &v
 			return out, nil
 		}
 		res, err := s.Seen(ctx, r.Agent, reads)

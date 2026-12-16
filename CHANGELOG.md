@@ -428,6 +428,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **Inbox page confirmations.** If the next page is too large, the
+  daemon now tells you how many messages it just confirmed from the
+  previous page. Retry with the suggested `max_bytes` to read the
+  waiting messages.
+
 - **Large messages in worker inboxes.** A worker can now retry with the
   `max_bytes` value in the error and reach later messages. Empty inboxes
   no longer suggest a history view that workers cannot open.

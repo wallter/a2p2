@@ -174,17 +174,17 @@ func (o InboxOpts) page(v InboxView, limit int, levelSet bool) (InboxView, error
 		}
 		if empty := measure(nil); empty > o.MaxBytes {
 			if len(v.LevelsSet) > 0 && !levelSet {
-				return InboxView{}, codedErr(ErrorTooLarge, "the list of the %d rooms whose level this call sets takes the result to %d bytes before any message, over max_bytes %d; nothing was changed: set the level in a call of its own (inbox with level and peek), then read", len(v.LevelsSet), empty, o.MaxBytes)
+				return InboxView{}, codedErr(ErrorTooLarge, "the list of the %d rooms whose level this call sets takes the result to %d bytes before any message, over max_bytes %d; the level is unchanged. Set the level in a call of its own (inbox with level and peek), then read", len(v.LevelsSet), empty, o.MaxBytes)
 			}
-			return InboxView{}, codedErr(ErrorTooLarge, "this result takes %d bytes before any message, over max_bytes %d; nothing was marked seen: call inbox again with max_bytes %d%s", empty, o.MaxBytes, min(empty+NeedSlack, ceil), set)
+			return InboxView{}, codedErr(ErrorTooLarge, "this result takes %d bytes before any message, over max_bytes %d; this page stays unread. Call inbox again with max_bytes %d%s", empty, o.MaxBytes, min(empty+NeedSlack, ceil), set)
 		}
 		n, need := FitPage(len(es), o.MaxBytes, func(n int) int { return measure(es[:n]) })
 		if n == 0 && len(es) > 0 {
 			switch {
 			case need <= ceil:
-				return InboxView{}, codedErr(ErrorTooLarge, "the oldest unread entry needs max_bytes of at least %d to be read (this call gave %d); nothing was marked seen: call inbox again with max_bytes %d%s", need, o.MaxBytes, min(need+NeedSlack, ceil), set)
+				return InboxView{}, codedErr(ErrorTooLarge, "the oldest unread entry needs max_bytes of at least %d to be read (this call gave %d); this page stays unread. Call inbox again with max_bytes %d%s", need, o.MaxBytes, min(need+NeedSlack, ceil), set)
 			case o.MaxBytes < ceil:
-				return InboxView{}, codedErr(ErrorTooLarge, "the oldest unread entry takes %d bytes, more than any max_bytes holds; nothing was marked seen: call inbox again with max_bytes %d to read it with its text cut to fit%s", need, ceil, set)
+				return InboxView{}, codedErr(ErrorTooLarge, "the oldest unread entry takes %d bytes, more than any max_bytes holds; this page stays unread. Call inbox again with max_bytes %d to read it with its text cut to fit%s", need, ceil, set)
 			}
 			e, ok := cutToFit(es[0], func(e Entry) int { return measure([]Entry{e}) }, o.MaxBytes)
 			if !ok {
@@ -192,7 +192,7 @@ func (o InboxOpts) page(v InboxView, limit int, levelSet bool) (InboxView, error
 				if len(v.LevelsSet) > 0 && !levelSet {
 					// Without the list of rooms set, the entry fits
 					// (TestAnEntryAtItsLargestBesidesItsTextFitsTheCeiling).
-					return InboxView{}, codedErr(ErrorTooLarge, "the list of the %d rooms whose level this call sets and the oldest unread entry take %d bytes before its text, over max_bytes %d; nothing was changed: set the level in a call of its own (inbox with level and peek), then read", len(v.LevelsSet), bare, o.MaxBytes)
+					return InboxView{}, codedErr(ErrorTooLarge, "the list of the %d rooms whose level this call sets and the oldest unread entry take %d bytes before its text, over max_bytes %d; the level is unchanged. Set the level in a call of its own (inbox with level and peek), then read", len(v.LevelsSet), bare, o.MaxBytes)
 				}
 				if c, ok := withoutText(es[0], func(e Entry) int { return measure([]Entry{e}) }); ok && ceil < MaxInboxBytes {
 					// Its fields alone pass the ceiling: it comes alone,
@@ -201,7 +201,7 @@ func (o InboxOpts) page(v InboxView, limit int, levelSet bool) (InboxView, error
 					v.Entries, v.More = []Entry{c}, held-1
 					return v, nil
 				}
-				return InboxView{}, codedErr(ErrorTooLarge, "the oldest unread entry takes %d bytes before its text, more than any max_bytes holds; nothing was marked seen%s", bare, set)
+				return InboxView{}, codedErr(ErrorTooLarge, "the oldest unread entry takes %d bytes before its text, more than any max_bytes holds; this page stays unread%s", bare, set)
 			}
 			es, n = []Entry{e}, 1
 		}
