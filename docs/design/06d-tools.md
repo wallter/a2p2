@@ -238,7 +238,11 @@ the selected action through the redraw. Left and Right wrap in visual order.
 Home and End move to the leftmost and rightmost actions.
 
 Trace and Thread open immediately with a loading status and a Close
-button. Only the latest request for that open dialog can update it.
+button. Refresh checks for new replies, receipts or file observations
+on demand. The footer shows when the last request succeeded. A failed
+refresh labels the previous result and leaves it available for retry.
+A pending refresh keeps keyboard focus and ignores repeated activation.
+Only the latest request for that open dialog can update it.
 Closing it, leaving the room or signing out discards late responses.
 An ongoing download can finish without reopening the thread. Within one
 tab, the message ID and file digest identify a pending download. The

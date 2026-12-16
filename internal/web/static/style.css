@@ -300,7 +300,10 @@ dialog { background: var(--panel); color: var(--fg); border: 1px solid var(--lin
 dialog::backdrop { background: rgb(10 15 12 / .52); }
 dialog h2 { margin-bottom: .65rem; }
 dialog * + h2, #dialog-actions { margin-top: 1rem; }
-#dialog-actions { display: flex; gap: .5rem; }
+#dialog-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+#dialog-actions .sub { margin-left: auto; overflow-wrap: anywhere; }
+#dialog-actions .refresh-error { flex-basis: 100%; color: var(--warn); }
+#dialog-actions [aria-disabled="true"] { background: var(--panel); color: var(--muted); cursor: progress; }
 dialog header { z-index: 2; display: flex; justify-content: space-between; align-items: center; position: sticky; top: -1.4rem; background: var(--panel); padding: .6rem 0; border-bottom: 1px solid var(--line); }
 dialog header h2 { margin: 0; }
 dialog table { border-collapse: collapse; width: 100%; font-size: .9rem; }

@@ -400,6 +400,13 @@ async function exercise(browser, width, height) {
     assert.ok(await thread.isVisible(), "late trace replaced the thread");
     assert.ok(await thread.getByRole("button", { name: "Close" }).evaluate(b => b === document.activeElement));
 
+    const threadRefresh = thread.getByRole("button", { name: "Refresh" });
+    const threadResponse = page.waitForResponse("**/api/thread?*");
+    await threadRefresh.click();
+    assert.ok((await threadResponse).ok());
+    await thread.getByRole("status").filter({ hasText: /^Updated / }).waitFor();
+    assert.ok(await threadRefresh.evaluate(b => b === document.activeElement));
+
     // An in-flight download can finish after the reader closes the thread.
     // Its progress callback must not reopen the dialog.
     const fileRequest = await holdNext(page, "**/api/file?*");
@@ -414,9 +421,22 @@ async function exercise(browser, width, height) {
     await stream.getByText("Download sent to the browser.", { exact: true }).waitFor();
     assert.equal(await thread.isVisible(), false, "download reopened a closed thread");
 
+    await page.route("**/api/trace?*", route => route.fulfill({ status: 503 }), { times: 1 });
     await trace.click();
+    const failedTrace = page.getByRole("dialog", { name: "Could not open message trace" });
+    await failedTrace.getByRole("alert").waitFor();
+    await failedTrace.getByRole("button", { name: "Refresh" }).click();
     await report.getByText("No read confirmation yet", { exact: true }).waitFor();
     await report.getByText("File details", { exact: true }).click();
+    await report.getByText(received.files[0].sha384, { exact: true }).waitFor();
+    const update = report.getByRole("button", { name: "Refresh" });
+    const updateStatus = report.getByRole("status");
+    await page.route("**/api/trace?*", route => route.fulfill({ status: 503 }), { times: 1 });
+    await update.click();
+    await updateStatus.filter({ hasText: "Showing previous result" }).waitFor();
+    await report.getByText(received.files[0].sha384, { exact: true }).waitFor();
+    await update.press("Enter");
+    await updateStatus.filter({ hasText: /^Updated / }).waitFor();
     await report.getByText(received.files[0].sha384, { exact: true }).waitFor();
     assert.ok(await report.evaluate(el => el.scrollWidth <= el.clientWidth), "trace overflow");
     await report.getByRole("button", { name: "Close" }).click();
@@ -440,10 +460,25 @@ async function exercise(browser, width, height) {
     await stream.getByText("Test attachment updated", { exact: true }).waitFor();
     await trace.click();
     await report.getByText("Latest edit unconfirmed", { exact: true }).waitFor();
-    await report.getByRole("button", { name: "Close" }).click();
     json("inbox", "--as", "observer");
-    await trace.click();
+    let refreshCount = 0;
+    const countTrace = req => { if (new URL(req.url()).pathname === "/api/trace") refreshCount++; };
+    page.on("request", countTrace);
+    const refreshRequest = await holdNext(page, "**/api/trace?*");
+    await update.click();
+    try {
+      await refreshRequest.pending;
+      assert.ok(await update.isDisabled(), "duplicate refresh allowed");
+      await update.press("Enter");
+      await updateStatus.filter({ hasText: "Refreshing" }).waitFor();
+      assert.ok(await report.getByText("Latest edit unconfirmed", { exact: true }).isVisible());
+    } finally {
+      refreshRequest.release();
+    }
     await report.getByText("Latest edit confirmed", { exact: true }).waitFor();
+    page.off("request", countTrace);
+    assert.equal(refreshCount, 1, "duplicate refresh request");
+    assert.ok(await update.evaluate(b => b === document.activeElement), "refresh lost focus");
     await report.getByRole("button", { name: "Close" }).click();
 
     await message.press("Enter");

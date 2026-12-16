@@ -1405,6 +1405,7 @@ function showDialog(...kids) {
   $("tracebody").replaceChildren(...kids);
   if ($("dialog-actions").children.length > 1) $("dialog-actions").replaceChildren($("traceclose"));
   if (!$("trace").open) $("trace").showModal();
+  else $("traceclose").focus();
 }
 function traceRecipient(r) {
   // Remote machines do not share read state. A copy is not a receipt.
@@ -1418,8 +1419,13 @@ function traceRecipient(r) {
     ...marks.map(k => el("span", "mark", k))), el("span", "sub", state));
 }
 
+function traceDetails(key, cls, ...kids) {
+  const details = el("details", cls, ...kids);
+  details.dataset.part = key;
+  return details;
+}
 function traceFile(f) {
-  const details = el("details", "", el("summary", "", "File details"),
+  const details = traceDetails(f.sha384, "", el("summary", "", "File details"),
     el("div", "sub", "SHA-384"), el("code", "", escapeDisplay(f.sha384)));
   for (const h of f.holders || []) {
     details.append(el("div", "sub", escapeDisplay(h.node), " · ", escapeDisplay(h.answer.replaceAll("_", " ")), " · ", fmt(h.at)));
@@ -1433,26 +1439,57 @@ function traceFile(f) {
 // or replace another one. Keep Close mounted and focused while loading.
 function loadDialog(title, path, render, failure, fallback) {
   const heading = el("h2", "", title);
-  const status = el("p", "sub", "Loading…");
+  const status = el("span", "sub");
   status.setAttribute("role", "status");
-  showDialog(heading, status);
-  let revision = 0;
+  const box = $("tracebody");
+  let revision = 0, loaded = false;
+  const update = btn("Refresh", "", () => {
+    if (update.getAttribute("aria-disabled") !== "true") reload();
+  });
+  showDialog(heading);
+  $("dialog-actions").append(update, status);
   async function reload() {
     const request = ++revision;
-    const current = () => $("trace").open && $("tracebody").firstChild === heading && request === revision;
+    const current = () => $("trace").open && box.firstChild === heading && request === revision;
     if (!current()) return;
+    if (!loaded && heading.textContent !== title) {
+      heading.textContent = title;
+      box.replaceChildren(heading);
+    }
+    update.setAttribute("aria-disabled", "true");
+    status.className = "sub";
+    status.textContent = loaded ? "Refreshing…" : "Loading…";
     try {
       const data = await api(path, undefined, current);
-      if (current()) {
-        const box = $("tracebody"), focus = focusedFile(box);
-        box.replaceChildren(heading, ...render(data, reload));
-        restoreFileFocus(box, focus);
+      if (!current()) return;
+      const focus = focusedFile(box);
+      // Match expanded file details by digest, independent of file order.
+      const open = new Set();
+      for (const d of box.querySelectorAll("details")) {
+        if (d.open && d.dataset.part) open.add(d.dataset.part);
       }
+      box.replaceChildren(heading, ...render(data, reload));
+      for (const d of box.querySelectorAll("details")) {
+        if (open.has(d.dataset.part)) d.open = true;
+      }
+      restoreFileFocus(box, focus);
+      loaded = true;
+      status.textContent = "Updated " + new Date().toLocaleTimeString();
     } catch (e) {
       if (!current()) return;
-      if (fallback && e.status >= 400 && e.status < 500) return fallback();
-      heading.textContent = failure;
-      $("tracebody").replaceChildren(heading, el("p", "", e.message));
+      if (!loaded && fallback && e.status >= 400 && e.status < 500) return fallback();
+      if (loaded) {
+        status.className = "sub refresh-error";
+        status.textContent = "Showing previous result · " + e.message;
+      } else {
+        heading.textContent = failure;
+        const error = el("p", "warnline", e.message);
+        error.setAttribute("role", "alert");
+        box.replaceChildren(heading, error);
+        status.textContent = "";
+      }
+    } finally {
+      if (current()) update.removeAttribute("aria-disabled");
     }
   }
   return reload();
@@ -1481,7 +1518,7 @@ function openTrace(id) {
       el("h2", "", "Copy reports"),
       ...(t.conflicting_ids?.length ? [
         el("p", "warnline", "The same key signed different records at the same position. Copy reports cannot tell which record a machine holds."),
-        el("details", "trace-list", el("summary", "", "Refused record IDs kept here"), ...t.conflicting_ids.map(id => el("code", "", escapeDisplay(id)))),
+        traceDetails("conflicts", "trace-list", el("summary", "", "Refused record IDs kept here"), ...t.conflicting_ids.map(id => el("code", "", escapeDisplay(id)))),
       ] : []),
       ...(t.copies?.length ? [el("p", "sub", "These are the machines that reported holding the author's messages up to this one, as this machine observed."), ct]
         : [el("div", "sub", "No copy reports yet.")]),
