@@ -283,8 +283,12 @@ handoff and commit (D129). On an exact repeat it commits the new token
 silently. The batch ID cannot commit a report or mark a message seen.
 
 The daemon filters message headers while walking each room. It keeps
-the key, version and inbox position of each match for counting and
-ordering. After a reader catches up, one remaining match need not
+each matching message’s inbox position and version. The record ID in
+the position doubles as the message key. An edit keeps that ID and
+changes the version. The scanner checks the ID and version at the same
+offset in the previous batch first, then consults the index on a miss.
+
+After a reader catches up, one remaining match need not
 reserve space for the previous backlog. The first known match suggests
 how much of the previous batch remains. This estimate affects allocation
 only. Matches from other rooms and earlier positions still count.

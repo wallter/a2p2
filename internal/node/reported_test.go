@@ -15,6 +15,10 @@ import (
 
 // D118: the mark of a2p2 wait.
 
+func testWaitItem(key, version string) waitItem {
+	return waitItem{entryPosition{record: key}, version}
+}
+
 // lookCommit is a marked look followed by its commit, as the CLI does after printing.
 func (e *surfEnv) lookCommit(agent string, o InboxOpts) InboxView {
 	e.t.Helper()
@@ -196,7 +200,7 @@ func TestABacklogPastTheBoundStaysQuietWithoutConfirmationAndNewMailWakesIt(t *t
 
 func TestAnIncompleteLookKeepsWhatWasReportedAndACompleteOneForgetsWhatIsNoLongerUnread(t *testing.T) {
 	e := newSurf(t)
-	a, b, c := waitItem{Key: "a", Version: "1"}, waitItem{Key: "b", Version: "1"}, waitItem{Key: "c", Version: "1"}
+	a, b, c := testWaitItem("a", "1"), testWaitItem("b", "1"), testWaitItem("c", "1")
 	commit := func(counted []waitItem, complete bool) {
 		report := e.s.reported.current("k").freshOf(counted)
 		tok := e.s.prepare("l", "k", counted, report, complete)
@@ -223,7 +227,7 @@ func TestTheStoredSetHoldsOnlyTheBoundedNewestSuffix(t *testing.T) {
 	t.Cleanup(func() { MaxReportedKeys = old })
 	var es []waitItem
 	for i := 0; i < 10; i++ {
-		es = append(es, waitItem{Key: strings.Repeat("k", i+1), Version: "v"})
+		es = append(es, testWaitItem(strings.Repeat("k", i+1), "v"))
 	}
 	tok := e.s.prepare("l", "k", es, e.s.reported.current("k").freshOf(es), true)
 	e.s.reported.mu.Lock()
@@ -263,7 +267,7 @@ func TestAStaleTokenDoesNotOverwriteAKeyEvictedAndRecreated(t *testing.T) {
 	e := newSurf(t)
 	bob := e.agent("bob")
 	label, _ := e.s.label(bob)
-	a, b := waitItem{Key: "a", Version: "1"}, waitItem{Key: "b", Version: "1"}
+	a, b := testWaitItem("a", "1"), testWaitItem("b", "1")
 	stale := e.s.prepare(label, "k", []waitItem{a}, e.s.reported.current("k").freshOf([]waitItem{a}), true) // made while k is absent
 	for i := 0; i < MaxReportedMarks+1; i++ {
 		commitPrepared(e, bob, "other"+strings.Repeat("x", i%7)+string(rune('A'+i%26))+time.Duration(i).String(), []waitItem{a})
@@ -279,7 +283,7 @@ func TestACommitAfterManyOthersKeepsItsOwnMark(t *testing.T) {
 	e := newSurf(t)
 	bob := e.agent("bob")
 	label, _ := e.s.label(bob)
-	a := waitItem{Key: "a", Version: "1"}
+	a := testWaitItem("a", "1")
 	tok := e.s.prepare(label, "k", []waitItem{a}, e.s.reported.current("k").freshOf([]waitItem{a}), true)
 	for i := 0; i < MaxReportedMarks+5; i++ {
 		commitPrepared(e, bob, "o"+time.Duration(i).String(), []waitItem{a})
@@ -297,7 +301,7 @@ func TestTheTotalOfRetainedIdsIsBoundedAndTheOldestSetsGoFirst(t *testing.T) {
 	MaxReportedTotal = 7
 	t.Cleanup(func() { MaxReportedTotal = old })
 	three := func(p string) []waitItem {
-		return []waitItem{{Key: p + "1", Version: "v"}, {Key: p + "2", Version: "v"}, {Key: p + "3", Version: "v"}}
+		return []waitItem{testWaitItem(p+"1", "v"), testWaitItem(p+"2", "v"), testWaitItem(p+"3", "v")}
 	}
 	for _, k := range []string{"k1", "k2", "k3", "k4"} {
 		commitPrepared(e, bob, k, three(k))
@@ -320,13 +324,13 @@ func TestAPreparedReportNeverEvictsTheMarkItWasPreparedAgainstAndTheCapHoldsAtOn
 	MaxReportedTotal = 9
 	t.Cleanup(func() { MaxReportedTotal = old })
 	three := func(p string) []waitItem {
-		return []waitItem{{Key: p + "1", Version: "v"}, {Key: p + "2", Version: "v"}, {Key: p + "3", Version: "v"}}
+		return []waitItem{testWaitItem(p+"1", "v"), testWaitItem(p+"2", "v"), testWaitItem(p+"3", "v")}
 	}
 	for _, k := range []string{"k1", "k2", "k3"} {
 		commitPrepared(e, bob, k, three(k))
 	}
 	// A new message for the oldest mark: its pending look would pass the cap.
-	more := append(three("k1"), waitItem{Key: "new", Version: "v"})
+	more := append(three("k1"), testWaitItem("new", "v"))
 	report := e.s.reported.current("k1").freshOf(more)
 	tok := e.s.prepare(label, "k1", more, report, true)
 	e.s.reported.mu.Lock()
@@ -355,7 +359,7 @@ func BenchmarkWaitRearm(b *testing.B) {
 	es := make([]waitItem, 1024)
 	for i := range es {
 		id := fmt.Sprintf("%064x", i)
-		es[i] = waitItem{Key: id, Version: id}
+		es[i] = testWaitItem(id, id)
 	}
 	token := s.prepare("bob", "wait", es, s.reported.current("wait").freshOf(es), true)
 	s.reported.m = map[string]*reportedSet{"wait": s.reported.pending[token].set}
@@ -377,12 +381,12 @@ func BenchmarkWaitChanged(b *testing.B) {
 			es := make([]waitItem, size)
 			for i := range es {
 				id := fmt.Sprintf("%064x", i)
-				es[i] = waitItem{Key: id, Version: id}
+				es[i] = testWaitItem(id, id)
 			}
 			token := s.prepare("bob", "wait", es, s.reported.current("wait").freshOf(es), true)
 			s.reported.m = map[string]*reportedSet{"wait": s.reported.pending[token].set}
 			delete(s.reported.pending, token)
-			es[0].Version = "edited"
+			es[0].version = "edited"
 			b.ReportAllocs()
 			for b.Loop() {
 				fresh := s.reported.current("wait").freshOf(es)
@@ -412,7 +416,7 @@ func TestWaitReportMatchesFullList(t *testing.T) {
 		var visible, fresh []reportedKV
 		newest := -1
 		for _, i := range rng.Perm(20)[:1+rng.IntN(20)] {
-			e := waitItem{Key: fmt.Sprint(i), Version: fmt.Sprint(rng.IntN(2))}
+			e := testWaitItem(fmt.Sprint(i), fmt.Sprint(rng.IntN(2)))
 			id := reportedID(&e)
 			if !slices.Contains(prior, id) {
 				newest = len(counted)
@@ -452,7 +456,7 @@ func TestWaitDoesNotRepeatUnchangedPartialBacklog(t *testing.T) {
 	MaxReportedKeys = 2
 	t.Cleanup(func() { MaxReportedKeys = old })
 	var s Surface
-	a, b, c := waitItem{Key: "a"}, waitItem{Key: "b"}, waitItem{Key: "c"}
+	a, b, c := testWaitItem("a", ""), testWaitItem("b", ""), testWaitItem("c", "")
 	commit := func(es []waitItem, complete bool) string {
 		r := s.reported.current("wait").freshOf(es)
 		batch := r.batch(es)
@@ -473,7 +477,7 @@ func TestWaitDoesNotRepeatUnchangedPartialBacklog(t *testing.T) {
 	if r := s.reported.current("wait").freshOf([]waitItem{a, c}); r.count != 0 {
 		t.Fatalf("unchanged partial scan reported %d messages again", r.count)
 	}
-	c.Version = "edited"
+	c.version = "edited"
 	if r := s.reported.current("wait").freshOf([]waitItem{a, c}); r.count == 0 || r.newest != 1 {
 		t.Fatal("missed the edit")
 	}
@@ -527,8 +531,13 @@ func TestMarkedWaitMatchesFullInboxAcrossRoomsAndEdits(t *testing.T) {
 			t.Fatal(err)
 		}
 		var want []Entry
+		var batch []waitItem
 		for _, x := range full.Entries {
-			if f.match(x) && (step == 0 || x.ID == reply.ID) {
+			if !f.match(x) {
+				continue
+			}
+			batch = append(batch, testWaitItem(x.Key, x.Version))
+			if step == 0 || x.ID == reply.ID {
 				want = append(want, x)
 			}
 		}
@@ -541,7 +550,7 @@ func TestMarkedWaitMatchesFullInboxAcrossRoomsAndEdits(t *testing.T) {
 		}
 		signal := opts
 		signal.SignalOnly = true
-		if got := e.look(b, signal); got.Unread != len(want) || got.Newest != nil || got.Entries != nil || got.Mark == "" {
+		if got := e.look(b, signal); got.Unread != len(want) || got.Newest != nil || got.Entries != nil || got.Mark == "" || got.Batch != fingerprint(batch) {
 			t.Fatalf("step %d: signal %+v", step, got)
 		}
 		v := e.lookCommit(b, opts)

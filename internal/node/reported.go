@@ -141,13 +141,14 @@ func reportedKey(label, room string, f inboxFilter) string {
 }
 
 // waitItem retains the fields needed for report ordering and deduplication.
-// In particular it keeps no text, parent previews, choices or files.
+// Only messages match a marked wait, so the position's record ID is
+// also the key. An edit changes the version but keeps that position.
 type waitItem struct {
-	Key, Version string
-	position     entryPosition
+	position entryPosition
+	version  string
 }
 
-func reportedID(e *waitItem) reportedKV { return reportedKV{e.Key, e.Version} }
+func reportedID(e *waitItem) reportedKV { return reportedKV{e.position.record, e.version} }
 
 // fingerprint is a hash of the ids of es in the order the inbox lists them,
 // which is deterministic, so no second list is built or sorted.
@@ -155,9 +156,9 @@ func fingerprint(es []waitItem) string {
 	h := sha512.New384()
 	for i := range es {
 		e := &es[i]
-		h.Write([]byte(e.Key))
+		h.Write([]byte(e.position.record))
 		h.Write([]byte{0})
-		h.Write([]byte(e.Version))
+		h.Write([]byte(e.version))
 		h.Write([]byte{1})
 	}
 	return hex.EncodeToString(h.Sum(nil)[:16]) // 128-bit batch identifier, never a commit token
@@ -194,6 +195,16 @@ func (r *waitReport) batch(counted []waitItem) string {
 	return r.fp
 }
 
+// A rearmed wait often sees the same messages in order. Fall back to
+// the index when edits, arrivals or the scan order shift a position.
+func (cur *reportedSet) lookup(id reportedKV, i int) (int, bool) {
+	if i < len(cur.order) && cur.order[i] == id {
+		return i, true
+	}
+	pos, ok := cur.keys[id]
+	return pos, ok
+}
+
 func (cur *reportedSet) freshOf(counted []waitItem) waitReport {
 	r := waitReport{prior: cur}
 	if cur != nil && cur.fp != "" {
@@ -206,13 +217,7 @@ func (cur *reportedSet) freshOf(counted []waitItem) waitReport {
 		return r
 	}
 	for i := range counted {
-		// A re-armed watcher usually sees the same messages in the
-		// same order. Edits, deliveries and clock skew can shift them.
-		id := reportedID(&counted[i])
-		if i < len(cur.order) && cur.order[i] == id {
-			continue
-		}
-		if _, ok := cur.keys[id]; !ok {
+		if _, ok := cur.lookup(reportedID(&counted[i]), i); !ok {
 			r.count++
 			r.newest = i
 		}

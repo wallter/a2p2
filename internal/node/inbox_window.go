@@ -68,7 +68,7 @@ func (w *inboxWindow) add(es []Entry, e Entry) []Entry {
 		return es
 	}
 	if w.filter.mark {
-		if !w.track(waitItem{e.Key, e.Version, e.position()}) {
+		if !w.track(waitItem{e.position(), e.Version}) {
 			return es
 		}
 		return keepNewest(es, e)
@@ -96,12 +96,12 @@ func (w *inboxWindow) track(item waitItem) bool {
 	var known bool
 	if prior := w.prior; prior != nil {
 		var pos int
-		pos, known = prior.keys[reportedID(&item)]
+		n := len(w.counted)
+		pos, known = prior.lookup(reportedID(&item), n)
 		// Readers often drain the oldest mail first. Reserve the remaining
 		// suffix plus one arrival. For an overflow or a different scan order,
 		// fall back to the prior size. A few entirely new arrivals give
 		// no reason to reserve another large batch.
-		n := len(w.counted)
 		if n == cap(w.counted) && (known || prior.fp != "" || n >= DefaultInboxLimit) {
 			size := len(prior.order) + 1
 			if n == 0 && prior.fp == "" {

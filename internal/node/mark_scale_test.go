@@ -18,7 +18,7 @@ func TestBroadcastReportsSurvive1400Watchers(t *testing.T) {
 			const count = 1400
 			type watcher struct{ agent, key, token string }
 			all := make([]watcher, count)
-			items := []waitItem{{Key: "broadcast", Version: "original"}}
+			items := []waitItem{testWaitItem("broadcast", "original")}
 			rejected, repeated := 0, 0
 			commit := func(w watcher) {
 				ok, err := s.CommitMark(w.agent, w.token)
@@ -74,7 +74,7 @@ func BenchmarkWaitMarkFanout(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
 				j := i % n
-				items := []waitItem{{Key: "broadcast", Version: strconv.Itoa(i / n)}}
+				items := []waitItem{testWaitItem("broadcast", strconv.Itoa(i/n))}
 				r := s.reported.current(keys[j]).freshOf(items)
 				token := s.prepare(labels[j], keys[j], items, r, true)
 				if ok, err := s.CommitMark(agents[j], token); err != nil || !ok {
@@ -107,7 +107,7 @@ func TestWaitMarkIDCountTracksReplacementStaleCommitsAndEviction(t *testing.T) {
 	prepare := func(key string, n int) string {
 		items := make([]waitItem, n)
 		for i := range items {
-			items[i] = waitItem{Key: strconv.Itoa(i), Version: "1"}
+			items[i] = testWaitItem(strconv.Itoa(i), "1")
 		}
 		return s.prepare("bob", key, items, s.reported.current(key).freshOf(items), true)
 	}
@@ -200,7 +200,7 @@ func TestBulkEvictionPreservesBaseAndOrdersPendingWithCommitted(t *testing.T) {
 	prepare := func(key string, n int) string {
 		items := make([]waitItem, n)
 		for i := range items {
-			items[i] = waitItem{Key: strconv.Itoa(i), Version: "1"}
+			items[i] = testWaitItem(strconv.Itoa(i), "1")
 		}
 		return s.prepare("bob", key, items, s.reported.current(key).freshOf(items), true)
 	}

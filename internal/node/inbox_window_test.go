@@ -227,7 +227,7 @@ func BenchmarkMarkedWindow(b *testing.B) {
 		es := make([]Entry, n)
 		for i := range es {
 			key := fmt.Sprint(i)
-			es[i] = Entry{Kind: EntryMessage, Key: key, Seq: int64(i)}
+			es[i] = Entry{Kind: EntryMessage, Key: key, Record: key, Seq: int64(i)}
 		}
 		w := newInboxWindow(inboxFilter{mark: true}, 1)
 		var preview []Entry
@@ -256,9 +256,9 @@ func BenchmarkMarkedWindow(b *testing.B) {
 }
 
 func TestQuietMarkedWindowKeepsPriorWithoutSorting(t *testing.T) {
-	a := Entry{Kind: EntryMessage, Key: "a", Seq: 1}
-	b := Entry{Kind: EntryMessage, Key: "b", Seq: 2}
-	items := []waitItem{{Key: a.Key}, {Key: b.Key}}
+	a := Entry{Kind: EntryMessage, Key: "a", Record: "a", Seq: 1}
+	b := Entry{Kind: EntryMessage, Key: "b", Record: "b", Seq: 2}
+	items := []waitItem{testWaitItem(a.Key, ""), testWaitItem(b.Key, "")}
 	prior := waitReport{count: 2, newest: 1}.nextSet(items, true)
 	w := newInboxWindow(inboxFilter{mark: true}, 1)
 	w.prior = prior
@@ -268,7 +268,7 @@ func TestQuietMarkedWindowKeepsPriorWithoutSorting(t *testing.T) {
 	if len(preview) != 0 || r.count != 0 || r.prior != prior {
 		t.Fatalf("quiet scan lost its mark or reported known mail: %+v", r)
 	}
-	if len(w.counted) != 2 || w.counted[0].Key != b.Key {
+	if len(w.counted) != 2 || w.counted[0].position.record != b.Key {
 		t.Fatal("quiet scan should leave matches in walk order")
 	}
 }
@@ -278,8 +278,8 @@ func TestOverflowMarkRecognizesReorderedBacklog(t *testing.T) {
 	MaxReportedKeys = 1
 	t.Cleanup(func() { MaxReportedKeys = old })
 
-	a := Entry{Kind: EntryMessage, Key: "a", Seq: 1}
-	b := Entry{Kind: EntryMessage, Key: "b", Seq: 2}
+	a := Entry{Kind: EntryMessage, Key: "a", Record: "a", Seq: 1}
+	b := Entry{Kind: EntryMessage, Key: "b", Record: "b", Seq: 2}
 	first := newInboxWindow(inboxFilter{mark: true}, 1)
 	first.add(first.add(nil, a), b)
 	prior := first.report().nextSet(first.counted, true)
@@ -301,13 +301,13 @@ func BenchmarkMarkedDrain(b *testing.B) {
 	items := make([]waitItem, MaxReportedKeys+1)
 	for i := range items {
 		key := fmt.Sprintf("%064x", i)
-		items[i] = waitItem{Key: key, Version: key, position: entryPosition{seq: int64(i)}}
+		items[i] = waitItem{entryPosition{seq: int64(i), record: key}, key}
 	}
 	n := len(items) - 1
 	prior := waitReport{count: n, newest: n - 1}.nextSet(items[:n], true)
 	fresh := slices.Clone(items[:n])
 	for i := range fresh {
-		fresh[i].Version = "edited"
+		fresh[i].version = "edited"
 	}
 	reverse := slices.Clone(items[:n])
 	slices.Reverse(reverse)
@@ -348,7 +348,7 @@ func TestMarkedDrainKeepsEarlierMatchesAndEdits(t *testing.T) {
 		id := fmt.Sprintf("%03d", i)
 		// Same timestamp, author and sequence after a restore. Only the
 		// signed record ID breaks the tie.
-		items[i] = waitItem{Key: id, Version: id, position: entryPosition{record: id}}
+		items[i] = testWaitItem(id, id)
 	}
 	last := len(items) - 1
 	prior := waitReport{count: len(items), newest: last}.nextSet(items, true)
@@ -356,7 +356,7 @@ func TestMarkedDrainKeepsEarlierMatchesAndEdits(t *testing.T) {
 	if w.track(items[last]) || cap(w.counted) >= len(items) {
 		t.Fatalf("one known match reserved %d items", cap(w.counted))
 	}
-	items[3].Version = "changed"
+	items[3].version = "changed"
 	for i := last - 1; i >= 0; i-- {
 		if w.track(items[i]) != (i == 3) {
 			t.Fatalf("wrong candidate at %d", i)

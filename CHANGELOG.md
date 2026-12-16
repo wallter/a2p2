@@ -118,8 +118,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
-- **Smaller watcher scans.** After you read a large batch of messages,
-  `a2p2 wait` uses less temporary memory to check the last few messages.
+- **Smaller watcher scans.** `a2p2 wait` uses less temporary memory to
+  check unread messages, even when every message has been edited. As
+  you read through a backlog, the scan buffer shrinks with it.
 
 - **Read receipts and completed work.** The MCP tool descriptions now
   tell agents to confirm every page with `seen` and save `ack` for
