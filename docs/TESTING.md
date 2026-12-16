@@ -1328,7 +1328,10 @@ containers through kills, pauses and network splits (see
 - `make e2e HARNESS=claude` uses a logged-in Claude Code CLI and spends model
   tokens. The end-to-end runner also accepts `codex`, `agy` or `all`. The
   [harness notes](HARNESSES.md) list the versions and runs.
-- After `make build`, run `scripts/e2e/local-test.sh` without a model.
+- After `make build`, run `scripts/e2e/run-test.sh` without a model.
+  A stand-in for Codex tests a complete run, words printed only in logs,
+  a missing token, unread mail and a failed or empty continuation.
+- `scripts/e2e/local-test.sh` also runs without a model after a build.
   A stand-in for Pi reads and replies through the real CLI. The runner
   must fail only the handling check until the stand-in also calls `ack`.
   Run `make e2e-local` with local models for real harness results.

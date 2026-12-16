@@ -13,6 +13,9 @@ The latest run of each harness. "e2e" is `scripts/e2e/run.sh` (or
 
 | Harness | Version | Date | Model | Result |
 |---|---|---|---|---|
+| Claude Code | 2.1.348 | 2026-12-15 | haiku | Linux, cf992ff. 6 of 6 alone. In the combined run, 4 of 6 plus a successful direct message to Codex. See the confirmation results below. |
+| Codex CLI | 0.178.0 | 2026-12-15 | `gpt-6.2-sol` | Linux, cf992ff. 6 of 6 alone and 6 of 6 in the combined run, including resume. |
+| Antigravity CLI | 1.5.31 | 2026-12-15 | `gemini-4-neon-low` | Linux, cf992ff. 5 of 5 with the workspace server named `a2p2_test`. Continued sessions untested. |
 | Claude Code | 2.1.339 | 2026-12-08 | sonnet | e2e 6 of 6 on the 0.7.0 release candidate (local API v2, inbox `confirmed`): outbound, registration, inbound, seen token returned (D76a), continued session (D76b), hook notice; claude to codex across harnesses passes |
 | Claude Code | 2.1.337 | 2026-12-07 | haiku | seen token and continued session pass in 2 of 2 runs; the outbound check failed in both because the model took the nonce for a room name (a prompt flaw) |
 | Codex CLI | 0.171.0 | 2026-12-08 | gpt-6.2-sol | e2e 6 of 6 on the 0.7.0 release candidate, run twice. The model passes `max_bytes` on every inbox call, so one `recent` read per run is refused and retried. The first run showed the new-label hint misleading it after it had confirmed its mail; fixed before the release (a label that has confirmed a message gets no hint) |
@@ -29,12 +32,23 @@ The latest run of each harness. "e2e" is `scripts/e2e/run.sh` (or
 | Hermes Agent | 0.19.0 | 2026-11-27 | `qwen3.6:35b-a3b` | `local.sh` 6 of 6 on Linux (0.4.0; the toolset is `a2p2` in 0.19.0, `mcp-a2p2` in 0.15.2) |
 | Pi | 1.7.0 | 2026-11-27 | `qwen3.6:35b-a3b` | `local.sh` 5 of 5 on Linux, through the skill and the CLI |
 
-The e2e checks are: the model sends and the message is stored; the agent
-registers as `<harness>-<directory>`; the model reads the checker's code
-word with `inbox`; the hook, run by hand, prints an unread notice for the
-mailbox. The local-model script also checks that the harness exits 0, lists
-its peers, calls `inbox`, replies, reports the message handled and sends a
-new message to the second agent.
+The hosted runner checks calls to the test MCP server, the stored
+message and its sender, project registration, the code word in the final
+answer and an unread notice from a manually invoked hook. For D76 it
+checks both words in the answer, an `inbox` request with a `seen` token
+and an empty mailbox with `inbox --peek`. A continued session must check
+again and answer without repeating either word.
+
+**Confirmation results on December 15.** The combined run passed 16 of
+18 checks. Haiku reported both words and the inbox was empty, but the
+test server logged no `inbox` call with a valid `seen` argument in either
+D76a or the first turn of D76b. The runner skipped the second turn in
+that case. Haiku passed both checks in a separate run. An empty inbox
+alone cannot show how the model cleared it.
+
+The local-model script checks that the harness exits 0, lists its peers,
+calls `inbox`, replies, reports the message handled and sends a new
+message to the second agent.
 
 **Reading older results.** Before December 15, the local runner searched
 the whole trace for the recipient's name. Simply addressing the message
@@ -76,7 +90,11 @@ What these runs established, and still holds:
   example `--settings '{"permissions":{"allow":["mcp(a2p2/*)"]}}'`. It
   writes its own copy of the tool schemas under
   `~/.gemini/antigravity-cli/mcp/a2p2/`; a2p2 does not ask for that. A
-  workspace `.agents/mcp_config.json` is honoured.
+  workspace `.agents/mcp_config.json` is honoured. With 1.5.31 on Linux,
+  the global server named `a2p2` took precedence over a workspace server
+  of the same name in a test run. A message reached the temporary home,
+  but the test server received no calls. The runner now names the workspace
+  server `a2p2_test` and checks its requests.
 - **`agy` as a reviewer (`scripts/ask.sh`).** A refused permission ends the
   whole run with no answer and exit status 0, so a prompt that asks for
   something forbidden gets nothing. `--mode plan` reads files but would not
@@ -138,8 +156,7 @@ What these runs established, and still holds:
 - Whether Codex hooks fire under `codex exec` without interactive trust.
 - What a harness does when the person interrupts a tool call that is
   waiting (`inbox` with `wait_seconds`).
-- The cross-harness case of `scripts/e2e/run.sh` since the rewrite, and
-  any harness on Linux.
+- Cross-harness directions other than Claude Code to Codex in the December 15 run.
 - What changed for agents in 0.3.0, beyond the 2026-11-27 runs: how each
   harness shows a cut page, and how models treat the new marks in tool
   results (D65). That a model follows `more` and calls `inbox` again was
@@ -153,9 +170,10 @@ What these runs established, and still holds:
 
 ## Per-run configuration
 
-These leave the harness's own configuration untouched. `$BIN` is the
-absolute path of the a2p2 binary and `$HOME_DIR` a throwaway `A2P2_HOME`.
-`scripts/e2e/run.sh` uses these forms.
+The runner uses a temporary project and `A2P2_HOME` (`$HOME_DIR`).
+`$BIN` below is the test binary wrapped by `scripts/e2e/logged.sh`
+to record incoming MCP requests in that temporary directory. The runner
+removes it on exit. Harnesses can still save session history.
 
 Claude Code:
 
@@ -167,26 +185,26 @@ claude -p "$PROMPT" \
   </dev/null
 ```
 
-Codex CLI:
+Codex CLI writes its final answer to a temporary file (`$ANSWER`):
 
 ```sh
-codex exec --skip-git-repo-check -s read-only \
+codex exec --ignore-user-config --skip-git-repo-check -s read-only \
   -c "mcp_servers.a2p2.command=\"$BIN\"" \
   -c 'mcp_servers.a2p2.args=["mcp","--harness","codex"]' \
   -c "mcp_servers.a2p2.env={A2P2_HOME=\"$HOME_DIR\"}" \
   -c 'mcp_servers.a2p2.default_tools_approval_mode="approve"' \
-  "$PROMPT" </dev/null
+  -o "$ANSWER" "$PROMPT" </dev/null
 ```
 
 Antigravity CLI, with a workspace file `.agents/mcp_config.json` in the
 project directory:
 
 ```json
-{"mcpServers":{"a2p2":{"command":"$BIN","args":["mcp","--harness","agy"],"env":{"A2P2_HOME":"$HOME_DIR"}}}}
+{"mcpServers":{"a2p2_test":{"command":"$BIN","args":["mcp","--harness","agy"],"env":{"A2P2_HOME":"$HOME_DIR"}}}}
 ```
 
 ```sh
-agy --settings '{"permissions":{"allow":["mcp(a2p2/*)"]}}' --print-timeout 180s -p="$PROMPT" </dev/null
+agy --settings '{"permissions":{"allow":["mcp(a2p2_test/*)"]}}' --print-timeout 180s -p="For a2p2 use only the a2p2_test MCP server. $PROMPT" </dev/null
 ```
 
 The 2026-11-24 session used the same forms, adding `--name <label>` to the
