@@ -311,7 +311,9 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
   exits 0 with a `schema absent` line in text or no `schema` field in JSON.
   An unsupported or unreadable schema exits 1 with no stdout. Specifying
   both schema modes is a usage error (exit 2).
-- `status --agent LABEL [--json]` makes one `identity` call by label.
+- `status --agent LABEL [--json]` makes one `identity` call by label
+  to the running daemon. It never creates a home or starts a daemon.
+  A missing daemon exits 1 with no stdout.
   It reports the resolved agent ID, room levels, unread counts and open
   waits. JSON returns the identity response. An unknown label returns
   `not_registered`. A daemon without label lookup returns a version

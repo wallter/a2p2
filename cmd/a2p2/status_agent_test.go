@@ -21,13 +21,17 @@ import (
 // D125. Observe an existing mailbox through the same read as whoami.
 // Neither a human check nor a script should register or touch the agent.
 func TestStatusAgentShowsWaitAndUnreadWithoutActingAsTheAgent(t *testing.T) {
-	var calls atomic.Int32
+	var identities, statuses atomic.Int32
 	d := newDaemonForCLIWith(t, func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path != "/v2/identity" {
+			switch r.URL.Path {
+			case "/v2/identity":
+				identities.Add(1)
+			case "/v2/status":
+				statuses.Add(1)
+			default:
 				t.Errorf("unexpected call %s", r.URL.Path)
 			}
-			calls.Add(1)
 			next.ServeHTTP(w, r)
 		})
 	})
@@ -59,11 +63,18 @@ func TestStatusAgentShowsWaitAndUnreadWithoutActingAsTheAgent(t *testing.T) {
 	<-done
 	raw, _, err := d.run(t, false, "", "status", "--json", "--agent=bob")
 	var got node.AgentIdentity
-	if err != nil || json.Unmarshal([]byte(raw), &got) != nil || got.Listening || len(got.Rooms) != 2 || got.Rooms[0].Unread != 1 || got.Rooms[0].Wait != "" || got.Rooms[0].Level != "all" || strings.Contains(raw, "private message") || !strings.Contains(raw, a.ID) || calls.Load() != 3 {
-		t.Fatalf("json: %q, calls %d, %v", raw, calls.Load(), err)
+	if err != nil || json.Unmarshal([]byte(raw), &got) != nil || got.Listening || len(got.Rooms) != 2 || got.Rooms[0].Unread != 1 || got.Rooms[0].Wait != "" || got.Rooms[0].Level != "all" || strings.Contains(raw, "private message") || !strings.Contains(raw, a.ID) || identities.Load() != 3 {
+		t.Fatalf("json: %q, calls %d, %v", raw, identities.Load(), err)
 	}
-	if _, _, err := d.run(t, false, "", "status", "--agent", "missing"); localapi.RefusalOf(err).Code != node.ErrorNotRegistered {
-		t.Fatalf("unknown label: %v", err)
+	for _, args := range [][]string{{"--agent", "missing"}, {"--agent", "missing", "--listening"}} {
+		out, _, err := d.run(t, false, "", "status", args...)
+		if err == nil || localapi.RefusalOf(err).Code != node.ErrorNotRegistered || out != "" ||
+			!strings.Contains(err.Error(), "whoami") || strings.Contains(err.Error(), "call register") {
+			t.Fatalf("unknown label %v: %q, %v", args, out, err)
+		}
+	}
+	if identities.Load() != 4 || statuses.Load() != 1 {
+		t.Fatalf("expected one call per lookup, got %d identity and %d status", identities.Load(), statuses.Load())
 	}
 	agents, err := d.s.Agents(t.Context())
 	if err != nil {
@@ -156,7 +167,7 @@ func TestListeningCheckSelectsOnlyTheRequestedAgent(t *testing.T) {
 	}
 }
 
-func TestListeningCheckNeverStartsADaemon(t *testing.T) {
+func TestAgentStatusNeverStartsADaemon(t *testing.T) {
 	old := connectDaemon
 	t.Cleanup(func() { connectDaemon = old })
 	connectDaemon = func(context.Context, string) (*localapi.Client, error) {
@@ -173,22 +184,24 @@ func TestListeningCheckNeverStartsADaemon(t *testing.T) {
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	home := filepath.Join(dir, "absent")
-	c := newCmd(t.Context(), "status")
-	c.home = home
-	if err := statusCmd(c, []string{"--agent", "reader", "--listening"}); err == nil || !strings.Contains(err.Error(), "did not start") {
-		t.Fatalf("missing home: %v", err)
+	d := &daemonForCLI{home: home}
+	check := func() {
+		t.Helper()
+		for _, flags := range [][]string{nil, {"--listening"}, {"--json"}, {"--listening", "--json"}} {
+			out, _, err := d.run(t, false, "", "status", append([]string{"--agent", "reader"}, flags...)...)
+			if out != "" || exitCode(err) != 1 || !strings.Contains(err.Error(), "did not start") {
+				t.Fatalf("flags %v: %q, %v", flags, out, err)
+			}
+		}
 	}
+	check()
 	if _, err := os.Stat(home); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("home changed: %v", err)
 	}
 	if err := daemon.PrepareHome(home); err != nil {
 		t.Fatal(err)
 	}
-	c = newCmd(t.Context(), "status")
-	c.home = home
-	if err := statusCmd(c, []string{"--agent", "reader", "--listening"}); err == nil || !strings.Contains(err.Error(), "did not start") {
-		t.Fatalf("stopped daemon: %v", err)
-	}
+	check()
 	if files, err := os.ReadDir(home); err != nil || len(files) != 0 {
 		t.Fatalf("home changed: %v %v", files, err)
 	}

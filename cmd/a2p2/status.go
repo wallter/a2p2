@@ -21,14 +21,14 @@ import (
 // send it to the other admin.
 func statusCmd(c *cmd, args []string) error {
 	var label string
-	c.fs.Func("agent", "show one registered `LABEL`'s unread counts, levels and waits", func(value string) error {
+	c.fs.Func("agent", "show one registered `LABEL`'s unread counts, levels and waits without starting a daemon", func(value string) error {
 		if label != "" || !core.ValidLabel(value) {
 			return errors.New("give one exact local agent label, such as reviewer")
 		}
 		label = value
 		return nil
 	})
-	listening := c.fs.Bool("listening", false, "with --agent, check only for an open inbox wait without starting a daemon")
+	listening := c.fs.Bool("listening", false, "with --agent, check only for an open inbox wait")
 	fp := c.fs.Bool("fingerprint", false, "print only this machine's full fingerprint, to send to the other admin")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil || c.fs.NArg() > 0 {
 		return usagef("a2p2 status takes no arguments. Use [--agent LABEL [--listening] | --fingerprint] [--json]")
@@ -116,13 +116,22 @@ func agentListening(c *cmd, label string) error {
 	if st.AgentsOmitted > 0 {
 		return &localapi.Error{User: true, Code: node.ErrorVersion, Msg: "the running daemon returned an incomplete agent list"}
 	}
-	return &localapi.Error{User: true, Code: node.ErrorNotRegistered, Msg: fmt.Sprintf("agent %s is not registered on this machine", label)}
+	return missingMailbox(label)
+}
+
+func missingMailbox(label string) error {
+	return &localapi.Error{User: true, Code: node.ErrorNotRegistered,
+		Msg: fmt.Sprintf("agent %s is not registered on this machine. Check the label and machine with whoami in the receiving session", label)}
 }
 
 // agentStatus observes the mailbox without registering as the agent.
 func agentStatus(c *cmd, label string) error {
+	cl, err := c.runningClient()
+	if err != nil {
+		return err
+	}
 	var view node.AgentIdentity
-	err := c.call("identity", localapi.IdentityReq{Label: label}, &view, func() {
+	err = c.callWith(cl, "identity", localapi.IdentityReq{Label: label}, &view, func() {
 		fmt.Printf("agent    %s\n", node.EscapeDisplay(view.Agent))
 		for _, r := range view.Rooms {
 			wait := "no open a2p2 wait"
@@ -138,10 +147,19 @@ func agentStatus(c *cmd, label string) error {
 			fmt.Println("An inbox wait is open. It may belong to another session.")
 		}
 	})
+	if err == nil {
+		return nil
+	}
+	var e *localapi.Error
+	if !errors.As(err, &e) {
+		return probeError(err)
+	}
+	if e.Code == node.ErrorNotRegistered {
+		return missingMailbox(label)
+	}
 	// Earlier v2 daemons either lack identity or ignore Label and
 	// reject the empty agent ID. Preserve any other refusal.
-	var e *localapi.Error
-	if errors.As(err, &e) && (e.Unknown || (e.Code == node.ErrorInvalid && e.Msg == `"" is not an agent on this machine`)) {
+	if e.Unknown || (e.Code == node.ErrorInvalid && e.Msg == `"" is not an agent on this machine`) {
 		return &localapi.Error{User: true, Code: node.ErrorVersion, Msg: "status --agent needs a daemon that supports identity by label. Try --listening to check for an open wait, or a2p2 version --daemon to compare builds."}
 	}
 	return err

@@ -272,11 +272,12 @@ repeat an old unread notice. With a current daemon, a running
 and versions. Restarting the watcher clears that memory.
 
 On main, [diagnose a missed alert](recipes/missed-alerts.md) with
-`a2p2 status --agent NAME`. It shows
-each room’s subscription level, unread count and open wait without
-reading messages or changing the agent’s activity time.
-Add `--listening --json` to check only for an open wait without starting
-a daemon. Both open and closed return exit 0. Read the `listening` field.
+`a2p2 status --agent NAME`. It shows each room’s subscription level,
+unread count and open wait. It leaves mail unread, preserves the
+agent’s activity time and leaves a stopped daemon alone.
+Add `--listening --json` to check only for an open wait. Read the
+`listening` field. Both open and closed return exit 0. If the daemon
+is stopped, either command exits 1.
 
 On main, keep a harness listening with one command. Give it a trusted
 [adapter](docs/HARNESSES.md#one-signal-per-wait) that queues a fixed

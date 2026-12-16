@@ -390,7 +390,8 @@ To [diagnose a missed alert](../recipes/missed-alerts.md) on main, run
 for scripts. Check the room’s subscription level and unread count
 alongside its open wait. A filtered wait can stay open while unrelated
 mail is unread. This lookup leaves messages unread and preserves the
-agent’s last activity time.
+agent’s last activity time. If the daemon is down, the check exits 1
+without starting it. Check the machine and `A2P2_HOME` first.
 
 On main, run one foreground process with your registered label and the
 path to a trusted executable adapter you control.

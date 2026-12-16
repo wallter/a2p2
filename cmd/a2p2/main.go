@@ -179,15 +179,24 @@ func (c *cmd) client() (*localapi.Client, error) {
 	return cl, err
 }
 
-// probeDaemon checks a running process without starting it or creating a
-// home. Avoid even a preliminary status call on this diagnostic path.
+// runningClient selects the existing socket without creating a home,
+// starting a daemon or making a preliminary status request.
+func (c *cmd) runningClient() (*localapi.Client, error) {
+	if c.cl != nil {
+		return c.cl, nil
+	}
+	if err := daemon.CheckHome(c.home); err != nil {
+		return nil, probeError(err)
+	}
+	return daemon.Client(c.home), nil
+}
+
+// Only lightweight probes share the two-second deadline. Counting mail
+// across rooms can take longer.
 func (c *cmd) probeDaemon(probe func(context.Context, *localapi.Client) error) error {
-	cl := c.cl
-	if cl == nil {
-		if err := daemon.CheckHome(c.home); err != nil {
-			return probeError(err)
-		}
-		cl = daemon.Client(c.home)
+	cl, err := c.runningClient()
+	if err != nil {
+		return err
 	}
 	ctx, cancel := context.WithTimeout(c.ctx, 2*time.Second)
 	defer cancel()
@@ -208,6 +217,10 @@ func (c *cmd) call(name string, req, resp any, human func()) error {
 	if err != nil {
 		return err
 	}
+	return c.callWith(cl, name, req, resp, human)
+}
+
+func (c *cmd) callWith(cl *localapi.Client, name string, req, resp any, human func()) error {
 	raw, err := cl.CallRaw(c.ctx, name, req, resp)
 	if err != nil {
 		return err

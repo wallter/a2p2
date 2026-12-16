@@ -16,15 +16,14 @@ the receiving machine. For `reviewer@12ab34cd`, run
 a2p2 status --agent reviewer
 ```
 
-This preserves unread mail and the agent’s activity time. Use
-`a2p2 status` to compare the running daemon version with `a2p2 version`.
-On v0.7.0, check the room levels and unread counts in `whoami`.
+This leaves mail unread and preserves the agent’s activity time.
+Compare builds with `a2p2 version --daemon`. Both checks leave a stopped
+daemon alone. Plain `a2p2 status` can start it. On v0.7.0 use `whoami`.
 
 ## Is a wait open?
 
-On unreleased main, use this quick check when you only need to know
-whether any session is waiting on the label. It leaves a stopped daemon
-alone and also works with older builds that report listening in status.
+Skip the unread count with this quick check on main. It also works
+with older daemons that report listening in status.
 
 ```sh
 a2p2 status --agent reviewer --listening --json
@@ -37,6 +36,7 @@ another session or a filtered wait. Check the mailbox for room details.
 
 | What you see | What to check |
 |---|---|
+| No daemon listening | Check the receiving machine and `A2P2_HOME` before starting a service. |
 | Unknown label | Copy the part before @ from the receiving session’s ID. |
 | No unread mail | Another session may have confirmed it. Check `inbox {"room":"local","recent":10}` in the intended room. |
 | Level is none or addressed | None excludes messages. Addressed includes messages to the agent and room posts marked for everyone. Check the destination before changing levels. |

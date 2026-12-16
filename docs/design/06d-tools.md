@@ -124,7 +124,11 @@ label is one plain word that names it alone; else by its id, since
 another machine chose the label.
 
 **Mailbox inspection (D125).** `status --agent LABEL` calls `identity`
-with an exact local label. The activity tracker sees no acting agent.
+with an exact local label. Both mailbox checks connect directly to the
+existing socket. Starting a daemon here would hide a stopped service
+and could create a new home on the wrong machine. Full counts can take
+longer than a lightweight probe, so they keep the caller’s deadline.
+The activity tracker sees no acting agent.
 The daemon looks up the registered mailbox and returns the same view
 as for the agent itself, including its resolved ID. An older daemon
 may reject the call. The CLI never falls back to registering the label.
