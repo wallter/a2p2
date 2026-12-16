@@ -28,11 +28,7 @@ func (m *Machine) Thread(ctx context.Context, room, root string) ([]Entry, error
 		// Cache the whole snapshot before resolving parent previews.
 		var messages []*rec
 		err = v.rd.ReadThread(room, root, func(h store.ReadRecord, referenced bool) {
-			x := v.cache(h, nil)
-			if !referenced {
-				v.byRef[x.id] = nil
-			}
-			messages = append(messages, x)
+			messages = append(messages, v.cacheMessage(h, referenced))
 		})
 		if err != nil {
 			return err
@@ -159,7 +155,7 @@ func (m *Machine) Branch(ctx context.Context, room, under string) ([]Entry, erro
 // in the order written (their position) and the order is the same on every
 // read and every machine; then by id, which only orders one author's
 // entries of one time at one position in two streams (after a restore).
-// Every field compared is signed. It is store.MessagesBefore's order.
+// Every field compared is signed. ReadHistory visits these places in reverse.
 func sortEntries(es []Entry) {
 	sort.SliceStable(es, func(i, j int) bool { return entryBefore(es[i], es[j]) })
 }

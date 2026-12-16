@@ -1077,6 +1077,7 @@ github.com/wallter/a2p2/internal/node	TestSharesRoomDoesNotWaitForTheRoomsLock	0
 github.com/wallter/a2p2/internal/node	TestSkippedHistoryPagesThroughEverythingALevelKeptOut	9.17
 github.com/wallter/a2p2/internal/node	TestSkippedListsAHeaderWhoseTextNeverArrivedAsExpired	0.09
 github.com/wallter/a2p2/internal/node	TestSourceGroupKeysIPv4ByAddressAndIPv6BySlash64	0.00
+github.com/wallter/a2p2/internal/node	TestSparseHistorySearchFollowsEditsAcrossBatches	1.61
 github.com/wallter/a2p2/internal/node	TestStagingAnswersTheSameWhetherTwoFilesAreEqualOrNotWhenRequestsAreFull	1.44
 github.com/wallter/a2p2/internal/node	TestStatusAndNetCheckShowTheSameConnectedInState	0.07
 github.com/wallter/a2p2/internal/node	TestStatusListsARoomSetAside	0.10
@@ -1381,6 +1382,7 @@ github.com/wallter/a2p2/internal/store	TestTheLatestDecisionIsTheOneCommittedLas
 github.com/wallter/a2p2/internal/store	TestTheMisplacedPathIsSQLitesReadingOfThePathUnescaped	0.00
 github.com/wallter/a2p2/internal/store	TestTheNewestRecordsAreReadBySeekingOnTheRowid	0.05
 github.com/wallter/a2p2/internal/store	TestThePathShownIsTheOpenedFilesNotTheNameAskedFor	0.07
+github.com/wallter/a2p2/internal/store	TestThreadKeysPreserveBothOrdersAcrossStreams	0.29
 github.com/wallter/a2p2/internal/store	TestTwoPeersHandingHintsBackAndForthKeepABoundedNumberOfStreams	0.26
 github.com/wallter/a2p2/internal/store	TestTwoSilentMembersCannotPassAHintBetweenThem	0.06
 github.com/wallter/a2p2/internal/store	TestUnknownFilesAreCountedWithTheirTotalSize	0.05

@@ -95,17 +95,28 @@ func PlaceOf(r *core.Record) Place {
 	return Place{Created: f.Created, Author: r.Author(), Seq: f.Seq, ID: r.ID()}
 }
 
-// MessagesBefore returns up to limit message records of room whose text is
-// here, newest first, strictly before place p; a zero p means from the
-// newest.
-func (rd *Reader) MessagesBefore(room string, p Place, limit int) ([]Held, error) {
+const (
+	historySelect = messageSelect + `WHERE room = ? AND kind = 'message' AND reason = ? `
+	historyOrder  = `ORDER BY created DESC, author DESC, seq DESC, id DESC LIMIT ?`
+	historyStart  = historySelect + historyOrder
+	historyBefore = historySelect + `AND (created, author, seq, id) < (?, ?, ?, ?) ` + historyOrder
+)
+
+// ReadHistory visits up to limit messages with text, newest first,
+// strictly before p (zero starts at the newest). As in ReadThread,
+// referenced includes every ref in this room, regardless of effect.
+func (rd *Reader) ReadHistory(room string, p Place, limit int, visit func(ReadRecord, bool)) error {
+	var rows *sql.Rows
+	var err error
 	if p.Created.IsZero() {
-		return rd.query(`WHERE room = ? AND kind = 'message' AND reason = ?
-			ORDER BY created DESC, author DESC, seq DESC, id DESC LIMIT ?`, room, ReasonLive, limit)
+		rows, err = rd.tx.Query(historyStart, room, ReasonLive, limit)
+	} else {
+		rows, err = rd.tx.Query(historyBefore, room, ReasonLive, ms(p.Created), p.Author, p.Seq, p.ID, limit)
 	}
-	return rd.query(`WHERE room = ? AND kind = 'message' AND reason = ? AND (created, author, seq, id) < (?, ?, ?, ?)
-		ORDER BY created DESC, author DESC, seq DESC, id DESC LIMIT ?`, room, ReasonLive,
-		ms(p.Created), p.Author, p.Seq, p.ID, limit)
+	if err != nil {
+		return err
+	}
+	return rd.readRows(rows, true, visit)
 }
 
 // MissingRecord is a record whose text has been missing here since before

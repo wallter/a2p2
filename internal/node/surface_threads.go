@@ -223,23 +223,36 @@ func (s *Surface) roomHistory(ctx context.Context, label, id, before, want strin
 // walkHistory visits visible messages newest first. A nil visit counts
 // the same messages without rendering them for the new-label hint.
 func (v *roomView) walkHistory(at store.Place, limit int, want string, visit func(inboxItem) error) (int, error) {
-	n := 0
-	for {
-		hs, err := v.rd.MessagesBefore(v.room, at, limit)
+	type candidate struct {
+		h          *rec
+		referenced bool
+	}
+	var page []candidate
+	matches := func(text string) bool { return want == "" || strings.Contains(strings.ToLower(text), want) }
+	n, batch := 0, limit
+	for n < limit {
+		scanned := 0
+		page = page[:0]
+		err := v.rd.ReadHistory(v.room, at, batch, func(h store.ReadRecord, referenced bool) {
+			scanned++
+			at = store.Place{Created: h.Fields.Created, Author: h.Author, Seq: h.Fields.Seq, ID: h.ID}
+			// Without a reference, no edit can turn a miss into a hit.
+			// Advance past it without keeping the record in the room view.
+			if v.hidden(h.Author) || !referenced && !matches(h.Fields.Text) {
+				return
+			}
+			page = append(page, candidate{v.cacheMessage(h, referenced), referenced})
+		})
 		if err != nil {
 			return 0, err
 		}
-		for _, h := range hs {
-			at = store.PlaceOf(h.Record)
-			x := v.keep(h)
-			if v.hidden(x.author) {
-				continue
-			}
-			item, err := v.threadItem(x)
+		// Close the batch cursor before querying edits and parent previews.
+		for _, c := range page {
+			item, err := v.threadItem(c.h)
 			if err != nil {
 				return 0, err
 			}
-			if item.kind != EntryMessage || want != "" && !strings.Contains(strings.ToLower(item.text.f.Text), want) {
+			if item.kind != EntryMessage || c.referenced && !matches(item.text.f.Text) {
 				continue
 			}
 			if visit != nil {
@@ -252,10 +265,14 @@ func (v *roomView) walkHistory(at store.Place, limit int, want string, visit fun
 				return n, nil
 			}
 		}
-		if len(hs) < limit {
-			return n, nil
+		if scanned < batch {
+			break
 		}
+		// Keep the first read small for a recent hit. A sparse search
+		// with limit one should not need one query per older message.
+		batch = max(batch, walkBatch)
 	}
+	return n, nil
 }
 
 // historyLimit checks a page size: 0 is DefaultHistory, and at most

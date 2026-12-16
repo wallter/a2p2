@@ -107,7 +107,7 @@ func (s *Surface) earlierMessages(ctx context.Context, agent, room string) (int,
 // first, read from first back, so messages written since cannot crowd them
 // out.
 func (s *Surface) earlierIn(ctx context.Context, room string, first time.Time) int {
-	// MessagesBefore uses a strict boundary at millisecond precision.
+	// ReadHistory uses a strict boundary at millisecond precision.
 	at := store.Place{Created: first.Truncate(time.Millisecond).Add(time.Millisecond)}
 	var n int
 	err := s.m.view(ctx, room, func(v *roomView) error {

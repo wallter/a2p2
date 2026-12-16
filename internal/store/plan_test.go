@@ -71,6 +71,8 @@ func TestPerRecordLookupsSeekOnTheirKeyNotOnTheWholeRoom(t *testing.T) {
 		{"by thread", pos + whereByThread, []step{{"records", "thread"}}},
 		{"branch start", branchStart, []step{{"records", "parent"}, {"records", "id"}}},
 		{"branch after", branchAfter, []step{{"records", "parent"}, {"records", "id"}}},
+		{"history start", historyStart, []step{{"records", "kind"}, {"t", "ref"}}},
+		{"history before", historyBefore, []step{{"records", "kind"}, {"t", "ref"}}},
 		{"full thread", fullThread, []step{{"records", "thread"}, {"t", "ref"}, {"records", "id"}, {"t", "ref"}}},
 		{"thread start", threadStart, []step{{"records", "thread"}, {"records", "id"}}},
 		{"thread after", threadAfter, []step{{"records", "thread"}, {"records", "id"}}},
@@ -273,6 +275,30 @@ func TestThreadKeysPreserveBothOrdersAcrossStreams(t *testing.T) {
 		}
 		if rd.RecordsRead() != before {
 			t.Error("decoded whole records in a key-only lookup")
+		}
+		// History walks the same signed places in reverse. Check a
+		// bounded page before every boundary, including identical times.
+		p = Place{}
+		for end := len(ordered); end >= 0; end-- {
+			var page []ReadRecord
+			err := rd.ReadHistory(testRoom, p, 3, func(r ReadRecord, referenced bool) {
+				if referenced {
+					t.Errorf("unexpected reference to %s", r.ID)
+				}
+				page = append(page, r)
+			})
+			if err != nil || len(page) != min(end, 3) {
+				t.Fatalf("before %d: %d records: %v", end, len(page), err)
+			}
+			for i, r := range page {
+				h := ordered[end-1-i]
+				if r.ID != h.Record.ID() || r.Author != h.Record.Author() || !reflect.DeepEqual(r.Fields, h.Record.Fields()) {
+					t.Fatalf("before %d: record %d differs from full decode", end, i)
+				}
+			}
+			if end > 0 {
+				p = PlaceOf(ordered[end-1].Record)
+			}
 		}
 		return nil
 	})

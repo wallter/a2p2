@@ -240,6 +240,15 @@ func (v *roomView) keep(h store.Held) *rec {
 	return v.cache(store.ReadRecord{ID: h.Record.ID(), Author: h.Record.Author(), Fields: h.Record.Fields(), Reason: h.Reason, Effect: h.Effect}, h.Record)
 }
 
+// A thread or history query can rule out references in this snapshot.
+func (v *roomView) cacheMessage(h store.ReadRecord, referenced bool) *rec {
+	x := v.cache(h, nil)
+	if !referenced {
+		v.byRef[x.id] = nil
+	}
+	return x
+}
+
 func (v *roomView) cache(h store.ReadRecord, wire *core.Record) *rec {
 	if keepHook != nil {
 		keepHook()

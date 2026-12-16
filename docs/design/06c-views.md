@@ -104,6 +104,14 @@ boundary (`before`) is a place, so paging neither repeats nor drops a
 message written in the same millisecond as the boundary. The store keeps
 an index in that order (`records_reading`).
 
+History starts with the requested page size. If it needs older rows,
+it reads at least 32 at a time so a one-result search can cross a long
+gap. Each row includes an indexed check for references in the same
+room. When none exist, no edit could change the text, so a nonmatching
+message can leave the scan without entering the room cache. For a
+referenced message the reader checks the current version first. The
+cursor advances for every scanned row, including hidden messages.
+
 **Search (D109).** `a2p2 search TEXT` and `a2p2 history TEXT` read
 history filtered to the messages whose shown text holds TEXT, a
 case-insensitive substring of the newest version's text: the newest limit
@@ -114,8 +122,8 @@ details or a parent preview. After each room it keeps the newest page
 across the rooms read so far, in the same order as history. It retains
 correspondent IDs from each room's page to detect ambiguous short IDs.
 Only the final page gets display labels and shown-text receipts.
-Nothing is marked seen, and an empty answer names what was searched. The read is what a read shows: what the acting agent's level
-keeps out is kept out of the answer as it is of history.
+Nothing is marked seen, and an empty answer names what was searched.
+Search follows the same reading rules as history.
 
 **Short message ids.** A message id is 64 hex characters. The text of
 the CLI and of the MCP tools shows its first 12 (`node.ShortID`): an

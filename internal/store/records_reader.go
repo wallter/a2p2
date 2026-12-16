@@ -123,12 +123,12 @@ func (rd *Reader) ReadStream(room, author, epoch string, from int64, n int) ([]R
 	return out, nil
 }
 
-// Both arms seek by key. The extra column saves a separate ByRef query
+// Threads and history use the extra column to avoid a separate ByRef query
 // for each message without edits, withdrawals or handled records.
-const threadSelect = `SELECT hdr, octet_length(sig), body, reason, effect,
+const messageSelect = `SELECT hdr, octet_length(sig), body, reason, effect,
 	EXISTS (SELECT 1 FROM records AS t WHERE t.room = records.room AND t.ref = records.id)
 	FROM records `
-const fullThread = threadSelect + whereByThread + " UNION ALL " + threadSelect + whereThreadRoot
+const fullThread = messageSelect + whereByThread + " UNION ALL " + messageSelect + whereThreadRoot
 
 // ReadThread visits the root and its messages in unspecified order.
 // referenced reports any ref in this room, regardless of effect.

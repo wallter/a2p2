@@ -354,3 +354,59 @@ func BenchmarkHistoryAcrossRooms(b *testing.B) {
 		}
 	})
 }
+
+// A small result limit must not turn a long search into one read per
+// message. A replacement may be the only match or remove an older match.
+func TestSparseHistorySearchFollowsEditsAcrossBatches(t *testing.T) {
+	e := newSurf(t)
+	now := time.Now().Truncate(time.Millisecond)
+	e.now = func() time.Time { return now }
+	e.restart()
+	alice := e.agent("alice")
+	old := e.send(SendInput{Agent: alice, Text: "original"})
+	e.send(SendInput{Agent: alice, Replaces: old.ID, Text: "Needle"})
+	for range 3 * walkBatch {
+		e.send(SendInput{Agent: alice, Text: "unrelated"})
+	}
+	recent := e.send(SendInput{Agent: alice, Text: "needle"})
+	e.send(SendInput{Agent: alice, Replaces: recent.ID, Text: "retracted"})
+	ctx := t.Context()
+	es, err := e.s.Search(ctx, "", "local", "NEEDLE", "", 1)
+	if err != nil || len(es) != 1 || es[0].ID != old.ID || es[0].Text != "Needle" || !es[0].Edited {
+		t.Fatalf("search: %v, %v", es, err)
+	}
+	if err := e.s.m.view(ctx, e.s.LocalRoom(), func(v *roomView) error {
+		before := len(v.byID)
+		n, err := v.walkHistory(store.Place{}, 1, "absent", nil)
+		if err != nil || n != 0 {
+			t.Fatalf("empty search: %d, %v", n, err)
+		}
+		if kept := len(v.byID) - before; kept > 4 {
+			t.Fatalf("kept %d records for two edited messages", kept)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func BenchmarkSparseHistorySearch(b *testing.B) {
+	e := newSurf(b)
+	alice := e.agent("alice")
+	e.send(SendInput{Agent: alice, Text: "oldest"})
+	for range 511 {
+		e.send(SendInput{Agent: alice, Text: "unrelated"})
+	}
+	e.send(SendInput{Agent: alice, Text: "latest"})
+	for _, query := range []string{"latest", "oldest", "absent"} {
+		b.Run(query, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				es, err := e.s.Search(b.Context(), "", "local", query, "", 1)
+				if err != nil || query == "absent" && len(es) != 0 || query != "absent" && (len(es) != 1 || es[0].Text != query) {
+					b.Fatalf("search: %v, %v", es, err)
+				}
+			}
+		})
+	}
+}

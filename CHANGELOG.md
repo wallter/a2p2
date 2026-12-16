@@ -118,8 +118,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
-- **Faster searches across rooms.** Search keeps one page of matches
-  between rooms and formats the final results together. New agents get
+- **Faster history searches.** Even a search for one result reads older
+  messages in batches when the first message misses. Search keeps one
+  page between rooms and formats the final results together. New agents get
   the count of earlier messages without loading every parent preview.
 
 - **MCP startup.** The server encodes the tool list in one pass and
