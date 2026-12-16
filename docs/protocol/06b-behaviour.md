@@ -12,6 +12,13 @@ Tool behaviour:
 | `peers` | With `local_agent` (D128), only `local_agents` with zero or one exact label match including `last_seen`, regardless of age. Otherwise `status` naming the caller (so the call counts as its activity, D77): per room its `machines` and `agents_seen_writing` (`agent`, `last_seen`; in the local room filtered to the last 7 days and at most 25 with `agents_seen_writing_omitted` counting the rest; shared rooms keep every writer up to 64 per D96); a machine with no name here is named by its short id; `local_agents` (those active or seen in the last 7 days, the most recent first, at most 25; `local_agents_omitted` counts every other, D96) lists each local agent with its `harness` and `last_active` (RFC 3339, omitted when none was recorded, D77) |
 | `ask_human` | `send` to `human` with `choices` |
 
+**Scope.** Omit optional fields to use their defaults. Blank strings
+in `room`, `reply_to`, `replaces`, `thread`, `after`, `before`, `level` or
+`fetch` return `invalid_request` before any daemon call, including a
+`seen` confirmation. On `send` and `reply`, a supplied `to` must contain
+at least one recipient. Blank entries, `[]` and `null` fail. To withdraw, supply
+the message ID in `replaces` and set `text` to `""`.
+
 **Filtered unread mail (D122).** On an unread read or wait, `from`
 takes sender labels or `label@machine` IDs. `first` takes case-sensitive
 first words. A trailing colon is optional. Supply one or both as arrays

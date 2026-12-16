@@ -28,6 +28,12 @@ whether to keep an uninstall record. For Pi, it checks
 the binary path and the generated skill against one file snapshot. A
 template mismatch alone says nothing about the age of the file.
 
+**MCP scope.** The SDK gives omitted and empty strings the same Go
+value. Check the supplied selectors before the handler confirms a page,
+changes subscriptions or posts. An explicit empty or null recipient
+list must never select the default audience. Keep empty message text
+available for a deliberate withdrawal.
+
 **CLI scope.** Reject a blank selector while parsing flags. Otherwise
 a missing shell variable can turn a thread view into an inbox read that
 marks mail seen, change one room's subscription in every room, or turn a

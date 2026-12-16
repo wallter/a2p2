@@ -340,6 +340,7 @@ github.com/wallter/a2p2/internal/mcpshim	TestAnMCPServerRefusesThePersonsHarness
 github.com/wallter/a2p2/internal/mcpshim	TestAnOldestMessageTooLargeForTheBudgetIsRefusedWithTheSizeItNeeds	0.43
 github.com/wallter/a2p2/internal/mcpshim	TestAnotherHarnessKeepsTodaysSizesWhateverTheClaudeCodeLimit	3.31
 github.com/wallter/a2p2/internal/mcpshim	TestAskHumanArrivesForTheHumanAndTheAnswerIsAReply	0.19
+github.com/wallter/a2p2/internal/mcpshim	TestBlankDestinationsCannotPostOrReply	0.12
 github.com/wallter/a2p2/internal/mcpshim	TestConcurrentOffersCountEachVersionOnce	0.00
 github.com/wallter/a2p2/internal/mcpshim	TestEntriesWithEveryMarkFitMaxBytesToTheByte	0.53
 github.com/wallter/a2p2/internal/mcpshim	TestEveryToolMakesOnlyAgentCalls	0.46

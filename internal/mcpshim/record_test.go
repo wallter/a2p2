@@ -587,6 +587,13 @@ func TestMalformedInboxSelectorsPreservePageAndLevel(t *testing.T) {
 		args map[string]any
 		hint string
 	}{
+		{map[string]any{"room": "", "level": "none"}, "room"},
+		{map[string]any{"room": "  ", "level": "none"}, "room"},
+		{map[string]any{"thread": ""}, "thread"},
+		{map[string]any{"fetch": ""}, "fetch"},
+		{map[string]any{"level": ""}, "level"},
+		{map[string]any{"thread": id, "after": ""}, "after"},
+		{map[string]any{"recent": 1, "before": ""}, "before"},
 		{map[string]any{"fetch": id}, "message id"},
 		{map[string]any{"fetch": strings.Repeat("a", 95)}, "96 lowercase hex"},
 		{map[string]any{"thread": "abc", "level": "none"}, "too short"},
@@ -611,5 +618,46 @@ func TestMalformedInboxSelectorsPreservePageAndLevel(t *testing.T) {
 	}
 	if next, _ := readHeld(t, reader, page.Seen); next.Confirmed != 1 {
 		t.Fatal("invalid selector consumed the receipt")
+	}
+}
+
+// Requirements: D9
+func TestBlankDestinationsCannotPostOrReply(t *testing.T) {
+	_, home := startDaemonHome(t)
+	c, rec := record(t, daemon.SockPath(home))
+	a := connect(t, c, "alice")
+	agentID(t, a)
+	w := connectStarted(t, c, "worker", "alice")
+	rec.mu.Lock()
+	rec.calls = nil
+	rec.mu.Unlock()
+	for _, tc := range []struct {
+		tool  string
+		args  map[string]any
+		field string
+	}{
+		{"send", map[string]any{"room": "", "text": "hello"}, "room"},
+		{"send", map[string]any{"reply_to": "", "text": "hello"}, "reply_to"},
+		{"send", map[string]any{"replaces": " ", "text": "hello"}, "replaces"},
+		{"send", map[string]any{"to": []string{}, "text": "hello"}, "to"},
+		{"send", map[string]any{"to": nil, "text": "hello"}, "to"},
+		{"send", map[string]any{"to": []string{"alice", " "}, "text": "hello"}, "to"},
+		{"reply", map[string]any{"id": "123456789abc", "to": nil, "text": "hello"}, "to"},
+		{"reply", map[string]any{"id": "123456789abc", "to": []string{""}, "text": "hello"}, "to"},
+		{"reply", map[string]any{"id": "123456789abc", "to": []string{}, "text": "hello"}, "to"},
+		{"ask_human", map[string]any{"room": "", "question": "ready?"}, "room"},
+	} {
+		r := refusal(t, a, tc.tool, tc.args)
+		if r.Code != "invalid_request" || r.Retryable || !strings.Contains(r.Error, tc.field) {
+			t.Errorf("%s %v: %+v", tc.tool, tc.args, r)
+		}
+	}
+	if r := refusal(t, w, "send", map[string]any{"reply_to": "", "text": "hello"}); r.Code != "invalid_request" {
+		t.Error(r)
+	}
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if len(rec.calls) != 0 {
+		t.Errorf("invalid input reached daemon: %v", rec.calls)
 	}
 }

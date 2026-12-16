@@ -12,10 +12,12 @@ package mcpshim
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"os"
+	"strings"
 	"sync"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -217,8 +219,12 @@ func compactTools(list *mcp.ListToolsResult) toolList {
 }
 
 func add[In any](s *mcp.Server, name, desc string, ann *mcp.ToolAnnotations, h func(context.Context, In) (string, error)) {
-	mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc, Annotations: ann}, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
-		text, err := h(ctx, in)
+	mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc, Annotations: ann}, func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
+		var text string
+		err := checkSelectors(name, req.Params.Arguments)
+		if err == nil {
+			text, err = h(ctx, in)
+		}
 		if err != nil {
 			r := refusalOf(err)
 			// the code only: a refusal's words may name a file
@@ -228,6 +234,58 @@ func add[In any](s *mcp.Server, name, desc string, ann *mcp.ToolAnnotations, h f
 		}
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}, nil, nil
 	})
+}
+
+// The SDK validates types but decodes an omitted string and "" alike.
+// Check presence before a receipt, level change or send. Keep the published
+// schemas unchanged and skip message bodies when decoding the selectors.
+func checkSelectors(tool string, raw json.RawMessage) error {
+	switch tool {
+	case "send", "reply", "ask_human", "inbox":
+	default:
+		return nil
+	}
+	if len(raw) == 0 || string(raw) == "{}" {
+		return nil
+	}
+	var args struct {
+		Room     *string         `json:"room"`
+		Thread   *string         `json:"thread"`
+		After    *string         `json:"after"`
+		Before   *string         `json:"before"`
+		Level    *string         `json:"level"`
+		Fetch    *string         `json:"fetch"`
+		Replaces *string         `json:"replaces"`
+		ReplyTo  *string         `json:"reply_to"`
+		To       json.RawMessage `json:"to"`
+	}
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return inputError("invalid tool arguments")
+	}
+	for _, field := range []struct {
+		name  string
+		value *string
+	}{
+		{"room", args.Room}, {"thread", args.Thread}, {"after", args.After},
+		{"before", args.Before}, {"level", args.Level}, {"fetch", args.Fetch},
+		{"reply_to", args.ReplyTo}, {"replaces", args.Replaces},
+	} {
+		if field.value != nil && strings.TrimSpace(*field.value) == "" {
+			return inputError(field.name + " cannot be blank")
+		}
+	}
+	if args.To != nil {
+		var to []string
+		if err := json.Unmarshal(args.To, &to); err != nil || len(to) == 0 {
+			return inputError("to needs at least one recipient")
+		}
+		for _, recipient := range to {
+			if strings.TrimSpace(recipient) == "" {
+				return inputError("to cannot include a blank recipient")
+			}
+		}
+	}
+	return nil
 }
 
 // refusalOf is a tool error: one JSON object with the sentence, its code

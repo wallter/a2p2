@@ -126,6 +126,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Breaking change for MCP callers.** Omit unused room, reply, edit and
+  inbox selectors. Blank strings now fail before a read or write. Omit
+  `to` to use the default audience. An empty list or `null` now fails
+  instead of posting to the room or replying to thread participants.
 - **Breaking change for scripts with empty variables.** The CLI now
   rejects blank room, message, thread, author, first word, cursor and level flags on
   messaging commands. An empty `--room` could change subscriptions in
