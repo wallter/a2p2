@@ -51,7 +51,7 @@ func TestToolErrorsAreOneObjectWithACodeAndRetryable(t *testing.T) {
 			t.Errorf("%s %v: %+v, want %s retryable %v", x.tool, x.args, r, x.code, x.retry)
 		}
 	}
-	dead := NewServer(localapi.NewClient("/nonexistent.sock"), "h", "l", "", "v")
+	dead := newShim(localapi.NewClient("/nonexistent.sock"), "h", "l", "").server("v")
 	ct, st := mcp.NewInMemoryTransports()
 	go dead.Run(context.Background(), st)
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "c", Version: "1"}, nil).Connect(context.Background(), ct, nil)

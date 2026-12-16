@@ -64,14 +64,20 @@ in its byte budget. The shim omits it only when no messages, rooms,
 levels or notes are shown. A note about earlier mail can name a room.
 Counts, timeout flags and confirmation semantics stay the same.
 
-**Session startup (D121).** After registration, `whoami` makes one
-`identity` call. The daemon resolves duplicate room names before excluding
+**Session startup (D121).** The stdio launcher builds either the regular
+server or the two-tool worker server. It validates the lead before
+registering a worker. Both modes register before serving so peers and
+hooks can find the mailbox. The first tool call reuses the registered ID
+or retries registration if startup failed.
+
+After registration, `whoami` makes one `identity` call. The daemon resolves duplicate room names before excluding
 rooms set aside. It walks each remaining inbox once for both the reading
 level and count. Different rooms can reflect different instants. The
 shim keeps the machine key and local room ID so the next inbox can
 identify local messages without requesting machine status. An older
 v2 daemon that lacks the route still serves the three original calls.
-Other errors reach the caller.
+If the daemon reports `not_registered`, the shim registers again and
+retries identity once. Other errors reach the caller.
 
 On each `whoami`, compare the running MCP version with the daemon
 version in that identity response, or in the fallback status (D140).

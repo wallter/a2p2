@@ -164,7 +164,7 @@ func TestEveryToolMakesOnlyAgentCalls(t *testing.T) {
 func TestWhoamiAndInboxSkipMachineStatus(t *testing.T) {
 	_, home := startDaemonHome(t)
 	c, rec := record(t, daemon.SockPath(home))
-	a := connect(t, c, "reader")
+	a := connectStarted(t, c, "reader", "")
 	ok(t, a, "whoami", nil)
 	ok(t, a, "whoami", nil)
 	ok(t, a, "inbox", nil)
@@ -384,5 +384,49 @@ func TestWhoamiReportsOnlyKnownVersionDifferences(t *testing.T) {
 		} else if strings.Contains(body, `"different_versions"`) {
 			t.Fatalf("unnecessary field on call %d: %s", i+1, body)
 		}
+	}
+}
+
+func TestWorkerRegistersOnceBeforeReading(t *testing.T) {
+	_, home := startDaemonHome(t)
+	c, rec := record(t, daemon.SockPath(home))
+	w := connectStarted(t, c, "worker", "lead")
+	ok(t, w, "inbox", nil)
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if !slices.Equal(rec.calls, []string{"status", "register", "level", "inbox"}) {
+		t.Fatalf("worker startup: %v", rec.calls)
+	}
+}
+
+func TestStartupRegistrationRecovery(t *testing.T) {
+	_, home := startDaemonHome(t)
+	for _, route := range []string{"register", "identity"} {
+		t.Run(route, func(t *testing.T) {
+			var registrations, identities atomic.Int32
+			c := proxy(t, daemon.SockPath(home), func(_ string, body []byte) []byte { return body },
+				func(path string, status int, body []byte) (int, []byte) {
+					switch path {
+					case "/v2/register":
+						if registrations.Add(1) == 1 && route == "register" {
+							return 500, []byte(`{"error":"temporarily unavailable","code":"unavailable"}`)
+						}
+					case "/v2/identity":
+						if identities.Add(1) == 1 && route == "identity" {
+							return 400, []byte(`{"error":"forgotten","code":"not_registered"}`)
+						}
+					}
+					return status, body
+				})
+			a := connectStarted(t, c, "reader", "")
+			if registrations.Load() != 1 {
+				t.Fatal("expected registration before first tool call")
+			}
+			ok(t, a, "whoami", nil)
+			ok(t, a, "whoami", nil)
+			if registrations.Load() != 2 {
+				t.Fatalf("got %d registrations, want one startup and one retry", registrations.Load())
+			}
+		})
 	}
 }

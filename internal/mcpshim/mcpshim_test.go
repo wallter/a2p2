@@ -72,16 +72,29 @@ func startDaemonHome(t *testing.T) (*localapi.Client, string) {
 // connect returns an MCP client session for a new agent with the given label.
 func connect(t *testing.T, c *localapi.Client, label string) *mcp.ClientSession {
 	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
-	ct, st := mcp.NewInMemoryTransports()
-	srv := NewServer(c, "test", label, "/work/"+label, "v0")
-	go srv.Run(ctx, st)
-	cl := mcp.NewClient(&mcp.Implementation{Name: "c", Version: "1"}, nil)
-	cs, err := cl.Connect(ctx, ct, nil)
+	return serveTest(t, newShim(c, "test", label, "/work/"+label).server("v0"))
+}
+
+// connectStarted uses the same early registration as the stdio launcher.
+func connectStarted(t *testing.T, c *localapi.Client, label, lead string) *mcp.ClientSession {
+	t.Helper()
+	sh := newShim(c, "test", label, "/work/"+label)
+	srv, err := sh.start(t.Context(), lead, "v0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { cs.Close(); cancel() })
+	return serveTest(t, srv)
+}
+
+func serveTest(t *testing.T, srv *mcp.Server) *mcp.ClientSession {
+	t.Helper()
+	ct, st := mcp.NewInMemoryTransports()
+	go srv.Run(t.Context(), st)
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "c", Version: "1"}, nil).Connect(t.Context(), ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cs.Close() })
 	return cs
 }
 
@@ -237,7 +250,7 @@ func toolsOnTheWire(t *testing.T, c *localapi.Client, harness string) []map[stri
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	ct, st := mcp.NewInMemoryTransports()
-	go NewServer(c, harness, "a", "/work/a", "v0").Run(ctx, st)
+	go newShim(c, harness, "a", "/work/a").server("v0").Run(ctx, st)
 	rt := &rawTransport{Transport: ct}
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "c", Version: "1"}, nil).Connect(ctx, rt, nil)
 	if err != nil {
@@ -450,7 +463,7 @@ func TestToolErrors(t *testing.T) {
 		t.Fatal("unknown addressee accepted")
 	}
 	// daemon gone: tool error, no crash
-	dead := NewServer(localapi.NewClient("/nonexistent.sock"), "h", "l", "", "v")
+	dead := newShim(localapi.NewClient("/nonexistent.sock"), "h", "l", "").server("v")
 	ct, st := mcp.NewInMemoryTransports()
 	go dead.Run(context.Background(), st)
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "c", Version: "1"}, nil).Connect(context.Background(), ct, nil)

@@ -95,6 +95,15 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 		return "", err
 	}
 	st, err := sh.identity(ctx, id)
+	var missing *localapi.Error
+	if errors.As(err, &missing) && missing.Code == node.ErrorNotRegistered {
+		// A restored daemon may have lost the startup registration.
+		id, err = sh.agent(ctx, true)
+		if err != nil {
+			return "", err
+		}
+		st, err = sh.identity(ctx, id)
+	}
 	if err != nil {
 		return "", err
 	}

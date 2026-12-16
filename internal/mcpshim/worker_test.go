@@ -1,7 +1,6 @@
 package mcpshim
 
 import (
-	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -17,31 +16,13 @@ import (
 // other agents take about 4,000.
 const workerToolBytes = 1000
 
-func connectWorker(t *testing.T, c *localapi.Client, label, lead string) *mcp.ClientSession {
-	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
-	sh := newShim(c, "test", label, "/work/"+label)
-	id, err := sh.leadID(ctx, lead)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ct, st := mcp.NewInMemoryTransports()
-	go newWorkerServer(sh, id, "v0").Run(ctx, st)
-	cs, err := mcp.NewClient(&mcp.Implementation{Name: "c", Version: "1"}, nil).Connect(ctx, ct, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { cs.Close(); cancel() })
-	return cs
-}
-
 // A worker asks, its lead answers, and what others say to each other in the
 // room does not reach the worker.
 func TestAWorkerAndItsLeadTalk(t *testing.T) {
 	c := startDaemon(t)
 	lead, other := connect(t, c, "lead"), connect(t, c, "other")
 	ok(t, lead, "whoami", nil)
-	w := connectWorker(t, c, "worker", "lead")
+	w := connectStarted(t, c, "worker", "lead")
 	if s := ok(t, w, "inbox", nil); s != `{"messages":[]}` {
 		t.Fatalf("worker first read: %s", s)
 	}
@@ -63,8 +44,21 @@ func TestAWorkerAndItsLeadTalk(t *testing.T) {
 		t.Fatalf("the question did not reach the lead alone: %s", in)
 	}
 	ok(t, lead, "reply", map[string]any{"id": id, "text": "Call it box."})
-	if in := ok(t, w, "inbox", nil); !strings.Contains(in, "Call it box.") || strings.Contains(in, "lunch?") {
+	ok(t, other, "send", map[string]any{"text": "Here is a note.", "to": []string{"worker"}})
+	in = ok(t, w, "inbox", map[string]any{"seen": ""})
+	var page localapi.ToolInbox
+	if err := json.Unmarshal([]byte(in), &page); err != nil || page.Seen == "" || len(page.Messages) != 2 {
 		t.Fatalf("the worker read %s", in)
+	}
+	senders := map[string]string{}
+	for _, m := range page.Messages {
+		senders[m.Text] = m.From
+	}
+	if !strings.HasPrefix(senders["Call it box."], "lead@") || !strings.HasPrefix(senders["Here is a note."], "other@") {
+		t.Fatalf("wrong authors: %s", in)
+	}
+	if next := ok(t, w, "inbox", map[string]any{"seen": page.Seen}); next != `{"confirmed":2,"messages":[]}` {
+		t.Fatalf("after final confirmation: %s", next)
 	}
 }
 
@@ -75,7 +69,7 @@ func TestAWorkerReachesOnlyItsLead(t *testing.T) {
 	lead, other := connect(t, c, "lead"), connect(t, c, "other")
 	ok(t, lead, "whoami", nil)
 	ok(t, other, "whoami", nil)
-	w := connectWorker(t, c, "worker", "lead")
+	w := connectStarted(t, c, "worker", "lead")
 	secret := filepath.Join(t.TempDir(), "x")
 	if err := os.WriteFile(secret, []byte("s"), 0o600); err != nil {
 		t.Fatal(err)
@@ -107,7 +101,7 @@ func TestAWorkerReachesOnlyItsLead(t *testing.T) {
 
 func TestAWorkersToolsAreSmall(t *testing.T) {
 	c := startDaemon(t)
-	w := connectWorker(t, c, "worker", "lead")
+	w := connectStarted(t, c, "worker", "lead")
 	res, err := w.ListTools(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)

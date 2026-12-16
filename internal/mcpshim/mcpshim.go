@@ -4,7 +4,7 @@
 // returned and the model has not confirmed yet (pending, D76). No tool
 // reaches a request for a person (P3).
 //
-// This file holds the server itself — Run, NewServer, the shim, tool
+// This file holds the server itself — Run, the shim, tool
 // descriptions, shared result helpers and the agent's calls to the daemon;
 // the tools live in info.go (whoami, peers), read.go (inbox, peek, fetch,
 // confirm), write.go (send, reply, ask_human, ack) and worker.go (--lead).
@@ -29,24 +29,35 @@ import (
 // stdout belongs to the protocol; everything else goes to stderr via slog.
 // With lead set it serves a worker of that agent (worker.go).
 func Run(ctx context.Context, c *localapi.Client, harness, label, cwd, lead, version string) error {
-	if err := personHarness(harness); err != nil {
+	sh := newShim(c, harness, label, cwd)
+	s, err := sh.start(ctx, lead, version)
+	if err != nil {
 		return err
 	}
-	s := NewServer(c, harness, label, cwd, version)
-	if lead != "" {
-		sh := newShim(c, harness, label, cwd)
+	return s.Run(ctx, &mcp.StdioTransport{})
+}
+
+// start validates the launch before registering. A worker with its lead's
+// label would otherwise register against the wrong mailbox.
+func (sh *shim) start(ctx context.Context, lead, version string) (*mcp.Server, error) {
+	if err := personHarness(sh.harness); err != nil {
+		return nil, err
+	}
+	var s *mcp.Server
+	if lead == "" {
+		s = sh.server(version)
+	} else {
 		id, err := sh.leadID(ctx, lead)
 		if err != nil {
-			return err // before it registers: the label may be the lead's
+			return nil, err
 		}
 		s = newWorkerServer(sh, id, version)
 	}
-	// Register before serving, not at the first tool call: the agent should
-	// be visible to peers and the page, and its hook able to find its
-	// mailbox, as soon as the harness starts. Best effort; tool calls
-	// register again.
-	_ = c.Call(ctx, "register", localapi.RegisterReq{Harness: harness, Label: label, Cwd: cwd}, nil)
-	return s.Run(ctx, &mcp.StdioTransport{})
+	// Make the mailbox visible to peers and hooks before the first tool
+	// call. Keep the ID on success. A failed registration leaves it empty
+	// so the first tool call can try again.
+	_, _ = sh.agent(ctx, false)
+	return s, nil
 }
 
 type shim struct {
@@ -135,9 +146,8 @@ func newShim(c *localapi.Client, harness, label, cwd string) *shim {
 	return sh
 }
 
-// NewServer builds the MCP server with its seven tools.
-func NewServer(c *localapi.Client, harness, label, cwd, version string) *mcp.Server {
-	sh := newShim(c, harness, label, cwd)
+// server builds the regular seven-tool server.
+func (sh *shim) server(version string) *mcp.Server {
 	sh.version = version
 	s := mcp.NewServer(&mcp.Implementation{Name: "a2p2", Version: version}, &mcp.ServerOptions{Instructions: Instructions})
 	add(s, "whoami", descWhoami, readOnly, sh.whoami)
@@ -232,7 +242,7 @@ func refusalOf(err error) localapi.Refusal {
 }
 
 // Annotations (MCP tool hints), chosen per tool: whoami and peers only
-// read. inbox marks what it shows seen, so it writes. send is destructive
+// read. inbox can confirm a reviewed page, so it writes. send is destructive
 // because replaces rewrites or withdraws an earlier message; reply,
 // ask_human and ack only add records. A repeated ack has no further
 // effect, so it is idempotent; read-only tools are trivially so.

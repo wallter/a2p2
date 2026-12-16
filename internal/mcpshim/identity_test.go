@@ -166,7 +166,7 @@ func connectAs(t *testing.T, c *localapi.Client, harness, label string) *mcp.Cli
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	ct, st := mcp.NewInMemoryTransports()
-	go NewServer(c, harness, label, "/work/"+label, "v0").Run(ctx, st)
+	go newShim(c, harness, label, "/work/"+label).server("v0").Run(ctx, st)
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "c", Version: "1"}, nil).Connect(ctx, ct, nil)
 	if err != nil {
 		t.Fatal(err)

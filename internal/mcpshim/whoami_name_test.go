@@ -19,7 +19,7 @@ func connectUnpinned(t *testing.T, c *localapi.Client, harness, cwd string) *mcp
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	ct, st := mcp.NewInMemoryTransports()
-	srv := NewServer(c, harness, "", cwd, "v0")
+	srv := newShim(c, harness, "", cwd).server("v0")
 	go srv.Run(ctx, st)
 	cl := mcp.NewClient(&mcp.Implementation{Name: "c", Version: "1"}, nil)
 	cs, err := cl.Connect(ctx, ct, nil)
