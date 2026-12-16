@@ -48,6 +48,9 @@ known and every remote author is still admitted, the stream walk is
 empty. The reader still checks registration, the subscription and any
 applicable file decisions. A hidden author can require a voided notice
 even after the agent has read the message.
+The store prepares the cursor and file decision queries once after
+migration. Each check runs the applicable queries in its read
+transaction and reuses only the SQL statements.
 
 Only a listing that needs late markers or a confirmation needs the
 agent’s read heads. A plain read at level `all` with no saved skips

@@ -301,7 +301,7 @@ const caughtUp = `SELECT NOT EXISTS (
 // waits. File decisions are independent and still need their own lookup.
 func (rd *Reader) CaughtUp(agent, room, self string) (bool, error) {
 	var ok bool
-	err := rd.tx.QueryRow(caughtUp, agent, room, self).Scan(&ok)
+	err := rd.tx.Stmt(stateOf(rd.tx).s.caughtUp).QueryRow(agent, room, self).Scan(&ok)
 	return ok, err
 }
 

@@ -745,7 +745,7 @@ Rows marked "model" include tests of the rules in `internal/members` or
 | Several local agents send mail | State the origin once. Keep individual marks for mixed senders, including a remote writer past the display limit. | `TestHookSharesOriginOnlyForLocalAgents` |
 | A thousand writers, with the local person last | Format only the five displayed names, include the local person and count omitted senders after sanitisation. Compare allocations with six writers. | `TestHookFormatsOnlyDisplayedSenders`, `BenchmarkHookNotice` |
 | A hook reports both file decisions and messages | Only messages are attributed to writers | `TestHookSeparatesFileDecisionsFromWriters` |
-| An agent waits for a file decision | Identity, hook and preview count the decision only for the sender until confirmed. Filtered reads skip it. | `TestFileDecisionsCountUntilTheSenderConfirms` |
+| An agent waits for a file decision | Identity, hook and preview count the decision only for the sender until confirmed. Filtered reads skip it. | `TestFileDecisionsCountUntilTheSenderConfirms`, `BenchmarkPendingRequest` |
 | More automatic file sends than the person’s page holds | Dismissing the newest brings the next older send into view | `TestSentAloneFillsThePageAfterDismissal` |
 | `more` with send decisions waiting, after a seen that failed, and with a message arriving between a refusal and its retry | Counts decision entries; counts what was returned but not marked seen; the size the refusal names still holds the page | `TestMoreCountsEveryEntryTheReadLeavesUnread` |
 | Messages whose text expires between pages | The next pages show them as expired, confirmed in turn; `more` counts down; none lost or repeated | `TestMessagesThatExpireBetweenPagesComeAsExpiredInTheNextPages` |

@@ -45,6 +45,9 @@ var migrations = []string{
 // Store wraps the database. Safe for concurrent use.
 type Store struct {
 	db *sql.DB
+	// Prepare the two inbox checks once per store. Tx.Stmt runs them
+	// against the current snapshot. No result survives a transaction.
+	caughtUp, sendDecisions *sql.Stmt
 	// changes counts write transactions, raised inside each one just
 	// before its commit. With one connection, a read that starts after
 	// changes was read sees every write counted by then (see Changes).
@@ -142,6 +145,13 @@ func Open(path string) (*Store, error) {
 	if err := s.migrate(); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrate %s: %w", path, err)
+	}
+	if s.caughtUp, err = db.Prepare(caughtUp); err == nil {
+		s.sendDecisions, err = db.Prepare(sendDecisions)
+	}
+	if err != nil {
+		db.Close()
+		return nil, fmt.Errorf("prepare inbox queries: %w", err)
 	}
 	return s, nil
 }

@@ -300,3 +300,20 @@ func BenchmarkOnePending(b *testing.B) {
 		}
 	}
 }
+
+// A pending file request must not count as a decision for its sender.
+func BenchmarkPendingRequest(b *testing.B) {
+	e := newSurf(b)
+	reader := e.agent("reader")
+	q := store.Request{Room: e.s.LocalRoom(), Created: time.Now(), Kind: store.RequestSendFiles, ID: "a", Draft: `{"agent":"reader","text":"review"}`}
+	if err := e.st.CreateRequest(b.Context(), q); err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		who, err := e.s.Identity(b.Context(), reader)
+		if err != nil || who.Rooms[0].Unread != 0 {
+			b.Fatal(who, err)
+		}
+	}
+}

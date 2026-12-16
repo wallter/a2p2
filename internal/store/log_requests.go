@@ -142,12 +142,16 @@ const unseenSends = `SELECT q.id, q.room, q.state, q.decided_at, q.entries, q.re
 		FROM requests q WHERE q.kind=? AND NOT EXISTS
 		(SELECT 1 FROM shown s WHERE s.agent=? AND s.room=q.room AND s.key=? || q.id)`
 
+const sendDecisions = unseenSends + `
+		AND q.room=? AND q.state<>? AND q.allowed_by=''
+		ORDER BY q.created_at, q.rowid`
+
 // UnconfirmedSends visits decisions for the agent in room, oldest first.
 // Automatic sends were reported immediately.
+// The rows stay open during visit. Do not call UnconfirmedSends
+// recursively on the same transaction.
 func (rd *Reader) UnconfirmedSends(room, agent string, visit func(Request, SendDraft)) error {
-	rows, err := rd.tx.Query(unseenSends+`
-		AND q.room=? AND q.state<>? AND q.allowed_by=''
-		ORDER BY q.created_at, q.rowid`, RequestSendFiles, agent, requestMarkPrefix, room, RequestPending)
+	rows, err := rd.tx.Stmt(stateOf(rd.tx).s.sendDecisions).Query(RequestSendFiles, agent, requestMarkPrefix, room, RequestPending)
 	if err != nil {
 		return err
 	}

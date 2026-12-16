@@ -205,6 +205,7 @@ func TestFileDecisionsCountUntilTheSenderConfirms(t *testing.T) {
 			t.Errorf("preview %s, want %d %s", text, want, state)
 		}
 	}
+	check(0, "") // Before the first request in this room.
 	for _, approve := range []bool{false, true} {
 		var req struct {
 			Request string `json:"request"`
