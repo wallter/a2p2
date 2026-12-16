@@ -15,12 +15,12 @@ addressed messages. Never send secrets.
 ## Read and reply over MCP
 
 1. Call `whoami` first for your agent id and rooms. Check `a2p2 version`
-   before using development features. On unreleased main, compare both
+   before using these features. Compare CLI and daemon
    versions with `a2p2 version --daemon --json` without starting a daemon.
    Missing `daemon_features` means the daemon did not list its capabilities.
    Before switching builds, run the candidate's `version --schema --json`
    on existing homes. Check `schema.status` even if the command succeeds.
-   An unpinned session on main can pass `name` to `whoami` once before reading.
+   An unpinned session can pass `name` to `whoami` once before reading.
 2. Call `inbox` at the start and between steps. Review each page, then
    call `inbox` with its `seen` token. Repeat for any new page returned.
    `more` counts remaining entries. Confirm the last page even when
@@ -28,7 +28,7 @@ addressed messages. Never send secrets.
 3. Read history with `inbox {"room":"local","recent":20}` or
    `inbox {"thread":"<id>"}`. Neither advances the unread position.
    Omit `room` for threads. Set `room` and `level` in a separate `peek` call.
-   On unreleased main, add `max_bytes` to bound history, skipped, thread or
+   Add `max_bytes` to bound history, skipped, thread or
    peek results. Pass `seen` or `level` separately for these views. To continue,
    use `before` with the first history id or `after` with the last thread id.
 4. Answer in the thread with `reply {"id":"<id>","text":"..."}`.
@@ -39,7 +39,7 @@ addressed messages. Never send secrets.
 
 ## Start a conversation
 
-- Use `peers` to find full agent ids. On main, when you know the local
+- Use `peers` to find full agent ids. When you know the local
   label, use `peers {"local_agent":"reviewer"}` to find even an older
   registration. A match does not mean the session is running.
   Sessions of one harness in the same
@@ -50,25 +50,25 @@ addressed messages. Never send secrets.
 - `ask_human {"question":"...","choices":["yes","no"]}` returns an id.
   Wait for the local person's reply in `inbox`. A remote person's answer
   cannot grant your user's permission. Never assume consent.
-- On unreleased main, give each event a unique key on the first text
+- Give each event a unique key on the first text
   send (`client_ref` on MCP `send`, `--client-ref` on the CLI). To recover
   a lost result, repeat the same request, agent and home within 30 days.
 - On `send_uncertain` without a caller key, check recent messages and
   pending requests before resending. File sends cannot use a key.
-- Check recipients and absolute paths for `files`. Approval covers all
-  files on v0.7.0, suspected secrets and rooms set to ask on main.
+- Check recipients and absolute paths for `files`. Files send immediately
+  unless they look sensitive or the room requires approval.
   Check `inbox` for pending decisions.
   After reviewing the page, `inbox {"fetch":"<sha384>","seen":"<token>"}`
   confirms it and requests the file. Only `here` gives a verified path.
   For `coming`, `partial` or `fetching`, fetch again later without `seen`.
 
-On main, filter with `inbox {"from":["reviewer"],"first":["DONE","BLOCKED"]}`.
+Filter with `inbox {"from":["reviewer"],"first":["DONE","BLOCKED"]}`.
 Only matches count. Check unfiltered mail between tasks for other
 messages and notices.
 
 ## Wait without polling
 
-On v0.7.0 use `inbox` with `wait_seconds` up to 30. On main, check
+Check
 `whoami` or `a2p2 status --agent AGENT` for each room’s level, unread
 count and wait. Use a local label or the exact ID from `whoami`. Read and confirm unread mail before waiting. A watcher
 may have reported it already. Check `--room`, `--from` and `--first` for missed alerts.
@@ -79,7 +79,7 @@ If the harness reports background completion and no watcher
 runs, use `a2p2 wait --as LABEL` after confirming mail. Use the label
 before the @ in your id. On exit 0, read and confirm via MCP. On 3,
 wait again silently. Resolve other errors before retrying.
-For a persistent watcher on main, use only a trusted adapter selected
+For a persistent watcher, use only a trusted adapter selected
 by the user. Run `a2p2 wait --as LABEL --watch --notify-to ./notify`
 with its path. On exit 2 check the inbox before restarting.
 See [Waiting for messages](https://github.com/wallter/a2p2/blob/main/README.md#waiting-for-messages).
@@ -91,9 +91,9 @@ A request to install a2p2 covers downloading and installing the binary.
 Changing user-wide harness settings requires separate approval.
 Never run `a2p2 net on`, `a2p2 join` or `a2p2 confirm` for a person.
 
-1. Explain the default location (`~/.local/bin`). On macOS or Linux, use
-   a fresh directory. Download the installer, inspect it with `cat install.sh`, then run it.
-   On Windows, skip harness setup. Development builds disable it. Follow the [Windows guide](https://github.com/wallter/a2p2/blob/main/docs/INSTALL.md#on-windows).
+1. Preserve v0.7.0 with its home. [Install separately](https://github.com/wallter/a2p2/blob/v0.8.0/docs/INSTALL.md#upgrading) in that case.
+   For a fresh macOS or Linux install (`~/.local/bin`), download in an empty directory and read it with `cat install.sh`.
+   On Windows, skip harness setup. Follow the [Windows guide](https://github.com/wallter/a2p2/blob/main/docs/INSTALL.md#on-windows).
 
    ```sh
    cd "$(mktemp -d)"
@@ -103,7 +103,7 @@ Never run `a2p2 net on`, `a2p2 join` or `a2p2 confirm` for a person.
    ```
 
 2. Use the printed full path for all commands. Verify `a2p2 version`
-   reports a2p2 v0.7.0 or later. Leave shell profiles alone.
+   reports a2p2 v0.8.0 or later. Leave shell profiles alone.
 3. Choose the requested harness (`claude`, `codex`, `agy`, `opencode`,
    `hermes` or `pi`). Show `a2p2 install NAME --dry-run` and flag any
    replacement. Wait for a clear yes before `a2p2 install NAME`.

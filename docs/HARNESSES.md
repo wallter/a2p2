@@ -13,6 +13,10 @@ The latest run of each harness. "e2e" is `scripts/e2e/run.sh` (or
 
 | Harness | Version | Date | Model | Result |
 |---|---|---|---|---|
+| Claude Code | 2.1.348 | 2026-12-16 | sonnet | Linux, 9719d12. 5 of 6: outbound, registration, inbound, D76a and hook passed; D76b inbox was empty on turn 1 and turn 2 with a fresh inbox call, but final prose named the two previously reported words while saying nothing was new. |
+| OpenCode | 2.5.1 | 2026-12-16 | `qwen4:35b-a3b` | Linux, 9719d12 (Basalt v0.8.0), 7 of 7 checks in 8 s |
+| Hermes Agent | 0.19.0 | 2026-12-16 | `qwen4:35b-a3b` | Linux, 9719d12 (Basalt v0.8.0), 7 of 7 checks in 5 s with toolset `a2p2` |
+| Pi | 1.7.0 | 2026-12-16 | `qwen4:35b-a3b` | Linux, 9719d12 (Basalt v0.8.0), 6 of 6 checks in 2 s; fresh install, reinstall, v0.7.0 skill upgrade (`.a2p2.bak`), doctor and uninstall all passed |
 | Claude Code | 2.1.348 | 2026-12-15 | haiku | Linux, D148 descriptions. 6 of 6, then 5 of 6 with the extra `ack` check. The first turn of the continuation test missed `seen`. |
 | Claude Code | 2.1.348 | 2026-12-15 | haiku | Linux, cf992ff. 6 of 6 alone. In the combined run, 4 of 6 plus a successful direct message to Codex. See the confirmation results below. |
 | Codex CLI | 0.178.0 | 2026-12-15 | `gpt-6.2-sol` | Linux, cf992ff. 6 of 6 alone and 6 of 6 in the combined run, including resume. |

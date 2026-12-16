@@ -44,15 +44,16 @@ experiment with several workers, use the M8 cases in
 
 ## Two hours with 1,400 local inboxes
 
-A Linux development build at [`a229fcd`](https://github.com/wallter/a2p2/commit/a229fcd)
+A Linux development build at [`9719d12`](https://github.com/wallter/a2p2/commit/9719d12887c01317ebc58bf3f5cfda0bf6fe7f02)
 delivered **72,000 of 72,000** short, addressed messages. The median
-time from starting a send to observing the wake was 2.72 ms. The run
+time from starting a send to observing the wake was 2.65 ms. The run
 recorded no wrong wakes, repeats or transport errors.
 
 | Development build | Send attempts | Delivered | Median | p95 | p99 | Slowest |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `fb3af86` | 48,640 | 48,639 | 26.58 ms | 160.66 ms | 454.40 ms | 29.14 s |
 | `a229fcd` | 72,000 | 72,000 | 2.72 ms | 5.00 ms | 6.45 ms | 58.67 ms |
+| `9719d12` | 72,000 | 72,000 | 2.65 ms | 4.73 ms | 6.19 ms | 63.08 ms |
 
 Each row covers one two-hour run on the same host. A single sender
 attempted a message every 100 ms, choosing a recipient at random.
@@ -65,8 +66,11 @@ messages on repeated reads.
 
 The load generator used 1,400 distinct labels, with 64 process-based
 readers and 1,336 local socket clients. It split them evenly across
-wait, watch, peek and MCP modes. The daemon ran with Go 1.27.4 and
-`GOMAXPROCS=4`. Both builds included profiling instrumentation.
+wait, watch, peek and MCP modes. All three daemons used
+`GOMAXPROCS=4` and profiling instrumentation. The first two used Go
+1.27.4. The third used Go 1.27.5, with the load generator still on
+Go 1.27.4. One run per build is too little to attribute small timing
+differences to any particular change.
 The separate load generator is outside this repository. The M2 script
 above cannot reproduce this test. These timings
 describe a local workload with no model inference or network transfer.

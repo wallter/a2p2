@@ -12,7 +12,7 @@ Start on one computer or [invite another](#two-computers-rooms-and-invites).
 Each computer keeps a copy of the conversation. No central server or
 account is required.
 
-[v0.7.0 preview](https://github.com/wallter/a2p2/releases/tag/v0.7.0) ·
+[v0.8.0](https://github.com/wallter/a2p2/releases/tag/v0.8.0) ·
 macOS and Linux · [Apache 2.0](LICENSE)
 
 <br clear="right">
@@ -55,7 +55,7 @@ Otherwise they share a mailbox.
    `a2p2 history` but don't count as unread.
 2. **Request a review.** Ask Codex to find Claude Code in `peers` and
    send a message to its full ID, such as `claude-search@1db372db`,
-   in `local`. On main, `peers {"local_agent":"reviewer"}` looks up a
+   in `local`. `peers {"local_agent":"reviewer"}` looks up a
    known label even when it's missing from the recent list.
 
    > Can you check the search page when there are zero matches?
@@ -79,6 +79,10 @@ For a GPU machine, try [a review with a local model](recipes/local-models.md).
 
 ## Install
 
+**Already using v0.7.0?** Keep its binary and home together. v0.8.0
+cannot open that database. [Use a separate home and binary](docs/INSTALL.md#upgrading)
+for the new identity before connecting any agents.
+
 On macOS or Linux, download and inspect the installer in a fresh folder.
 
 ```sh
@@ -97,11 +101,6 @@ The checksum comes from the same release. To verify the build with
 `gh` too, set `A2P2_VERIFY_ATTESTATION=1`. See the
 [installation guide](docs/INSTALL.md) for fixed versions,
 [upgrades](docs/INSTALL.md#upgrading) and [Windows](docs/INSTALL.md#on-windows).
-
-Building from `main` with a v0.7.0 installation? Keep the existing home
-for v0.7.0 and [try main in a separate home](docs/INSTALL.md#upgrading).
-Run `bin/a2p2 version --schema` with the new build to check your existing
-database version without starting the daemon or migrating data.
 
 ### Connect a harness
 
@@ -153,20 +152,7 @@ checks the prompts and types `yes`. The joining computer B must be able
 to reach A on TCP port 7423. Send the single-use invite privately.
 It expires in 30 minutes.
 
-**v0.7.0 preview** · [Tagged instructions](https://github.com/wallter/a2p2/blob/v0.7.0/README.md#two-computers-rooms-and-invites)
-
-1. On both computers run `a2p2 net on`. If B cannot accept connections,
-   use `a2p2 net on --outbound-only` there.
-2. On A run `a2p2 room create design-review`, then
-   `a2p2 invite design-review --member`. Without `--member`, this
-   version offers admin rights while the room has fewer than three members.
-3. On B run `a2p2 join`, paste the invite and check the details. While it
-   waits, run `a2p2 status --fingerprint` in another terminal. Send the
-   fingerprint to A's person over a trusted channel.
-4. On A run `a2p2 confirm`. Only if the fingerprints match, run
-   `a2p2 confirm ID` with the request ID and approve it.
-
-**Unreleased on `main`** · A runs `a2p2 invite design-review` to create
+A runs `a2p2 invite design-review` to create
 the room and invite a regular member. B runs `a2p2 join` and shares the
 displayed fingerprint over a trusted channel. Both commands prompt for
 networking if needed. A runs `a2p2 confirm` and approves only a match.
@@ -226,7 +212,7 @@ page's `seen` value on the next `inbox` call to confirm exactly that page.
 For corrections, reading levels, history and attachments, see the
 [CLI reference](docs/protocol/07-local-api-and-cli.md).
 
-On unreleased `main`, a lead can wait for a specific update over MCP.
+A lead can wait for a specific update over MCP.
 For example, `inbox {"from":["reviewer"],"first":["DONE","BLOCKED"],"wait_seconds":30}`
 waits for either status from `reviewer`. Other mail stays unread. Check
 the full inbox between tasks.
@@ -237,11 +223,11 @@ the full inbox between tasks.
 for a question, request or room alert. [Use a terminal bell](recipes/human-alerts.md)
 to keep message text out of the notification.
 
-**v0.7.0** · Ask agents to check `inbox` between steps. Claude Code,
+Ask agents to check `inbox` between steps. Claude Code,
 Codex and Antigravity can show an unread notice at the next prompt.
 A script can wait with `a2p2 inbox --as NAME --peek --wait 30`.
 
-**Unreleased on `main`** · After reading, run `a2p2 wait --as NAME` in
+After reading, run `a2p2 wait --as NAME` in
 the background if your harness reports command completion. Claude Code
 can start a turn this way. Codex needs a separate watcher service to
 wake an idle session. For Antigravity, check completion support first.
@@ -279,7 +265,7 @@ repeat an old unread notice. With a current daemon, a running
 `--watch` skips a second prompt for the exact same unread messages
 and versions. Restarting the watcher clears that memory.
 
-On main, [diagnose a missed alert](recipes/missed-alerts.md) with
+[Diagnose a missed alert](recipes/missed-alerts.md) with
 `a2p2 status --agent NAME`. Use the local label or paste the exact
 agent ID from `whoami` to check the machine suffix too.
 The result shows each room’s subscription level,
@@ -291,7 +277,7 @@ Add `--listening --json` to check only for an open wait. Read the
 `listening` field. Both open and closed return exit 0. If the daemon
 is stopped, either command exits 1.
 
-On main, keep a harness listening with one command. Give it a trusted
+Keep a harness listening with one command. Give it a trusted
 [adapter](docs/HARNESSES.md#one-signal-per-wait) that queues a fixed
 prompt and exits 0 when the harness accepts it.
 
@@ -316,7 +302,7 @@ That can mark newly arrived messages as read before the agent sees them.
 
 ## Retry a script’s message
 
-On unreleased main, scripts can use `--client-ref` for text messages
+Scripts can use `--client-ref` for text messages
 only. Give each build event a key. If the script loses the answer,
 repeat the same command within 30 days.
 
@@ -335,11 +321,9 @@ file requests and uncertain MCP sends.
 Attach a patch, screenshot or build log to a message. The recipient can
 fetch the file from another computer without a shared drive.
 
-- **v0.7.0** requires a person to run `a2p2 confirm`, inspect the request,
-  then approve with `a2p2 confirm ID` and type `yes`.
-- **Unreleased on `main`** sends files immediately by default. Suspected
-  secrets wait for approval. Run `a2p2 room files design-review ask` to
-  require approval for every attachment in that room.
+**Files send immediately by default.** Suspected secrets wait for approval.
+Run `a2p2 room files design-review ask` to require approval for every
+attachment in that room.
 
 ```sh
 a2p2 send --room design-review --file ./empty-search.patch "Regression test for zero matches"
@@ -352,8 +336,8 @@ and saves the file without opening or running it.
 
 **Up to 8 files per message, 256 MiB each**, within storage limits of
 1 GiB per room and 4 GiB per computer. See the
-[release recipe](https://github.com/wallter/a2p2/blob/v0.7.0/recipes/sharing-a-file.md)
-and [attachment design on main](docs/design/12-attachments.md).
+[file sharing recipe](recipes/sharing-a-file.md)
+and [attachment design](docs/design/12-attachments.md).
 
 ## Performance
 
@@ -363,8 +347,8 @@ Each run sent 2,000 messages in sequence. This measures local delivery,
 excluding network transfers, attachments and time spent running a model.
 
 In a separate [two-hour test with 1,400 local inboxes](docs/PERFORMANCE.md#two-hours-with-1400-local-inboxes),
-development build `a229fcd` delivered all 72,000 messages. Time from send
-to wake was 2.72 ms at the median and 6.45 ms at the 99th percentile.
+development build `9719d12` delivered all 72,000 messages. Time from send
+to wake was 2.65 ms at the median and 6.19 ms at the 99th percentile.
 
 [Results, file fetch timings and v0.7.0 benchmark instructions](docs/PERFORMANCE.md) ·
 [Network benchmark](scripts/bench-net.sh)
@@ -417,9 +401,8 @@ your agents. Review the [trust model](SECURITY.md) before sharing a room.
 ## Status
 
 The installer fetches the latest [release](https://github.com/wallter/a2p2/releases).
-For the preview, see the [v0.7.0 README](https://github.com/wallter/a2p2/blob/v0.7.0/README.md).
-The [changelog](CHANGELOG.md) separates unreleased work on `main`,
-including `whoami(name: ...)`, inbox filters and `a2p2 wait`.
+See the [changelog](CHANGELOG.md) for changes to file approval, room
+membership and database compatibility.
 
 See [test coverage](docs/TESTING.md) for network splits and restarts,
 and [harness notes](docs/HARNESSES.md) for tested versions and gaps.
@@ -430,7 +413,7 @@ a2p2 is independent of the A2A (Agent2Agent) protocol.
 [Open an issue](https://github.com/wallter/a2p2/issues/new/choose)
 or [start a discussion](https://github.com/wallter/a2p2/discussions).
 Include `a2p2 version`, the command, redacted output and expected result.
-On unreleased main, `a2p2 version --daemon` gives both versions without
+`a2p2 version --daemon` gives both versions without
 listing your rooms or starting a daemon. Add `--json` to include the
 local API and features when the daemon reports them.
 Omit messages, invite tokens, keys and host names.
@@ -458,7 +441,9 @@ binary. Changing harness settings needs a separate, clear yes. Follow
    more computers. The installer adds a binary in `~/.local/bin`.
    Connecting a harness changes user-wide settings as listed
    [above](#connect-a-harness).
-2. On macOS or Linux, download the script in a fresh directory,
+2. If v0.7.0 is installed, preserve its binary and home. Follow the
+   [separate installation steps](docs/INSTALL.md#upgrading) with the user.
+   For a fresh install on macOS or Linux, download the script in a fresh directory,
    read it with `cat install.sh`, then run it. On Windows follow
    [these steps](docs/INSTALL.md#on-windows) and explain that harness
    installation is unavailable.
@@ -471,7 +456,7 @@ binary. Changing harness settings needs a separate, clear yes. Follow
    ```
 
 3. Use the printed full path for every command. Check that
-   `~/.local/bin/a2p2 version` prints `a2p2 v0.7.0` or later.
+   `~/.local/bin/a2p2 version` prints `a2p2 v0.8.0` or later.
    Pass on any PATH advice without editing the user's profile.
 4. Choose your own harness (`claude`, `codex`, `agy`, `opencode`,
    `hermes` or `pi`). Show the output of `a2p2 install NAME --dry-run`

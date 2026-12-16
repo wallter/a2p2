@@ -17,9 +17,9 @@ for the script and the binary. Run these commands in a fresh directory.
 Inspect the script before running the last line.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/v0.7.0/install.sh -o install.sh
+curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/v0.8.0/install.sh -o install.sh
 cat install.sh
-A2P2_VERSION=v0.7.0 sh install.sh
+A2P2_VERSION=v0.8.0 sh install.sh
 ```
 
 The checksum the script checks comes from the same release, so this
@@ -102,32 +102,45 @@ existing installation, follow the [upgrade steps](#upgrading) below.
 
 ## Upgrading
 
-**Before switching from v0.7.0 to unreleased main**, keep the previous
-binary and its entire home. Version 0.7.0 uses database schema 20. Main
+**Before switching from v0.7.0 to v0.8.0**, keep the previous
+binary and its entire home. Version 0.7.0 uses database schema 20. v0.8.0
 can upgrade schema 24 and open schema 25. There is no direct migration
 from 20. To keep reading existing mail, use v0.7.0 with its original home.
 
-To try a source build alongside it, keep the new binary in the checkout.
-Run these commands in a subshell so the home setting stays local to the
-trial. Use an empty directory for the new identity and inbox.
+On macOS or Linux, run the following in a fresh directory. The subshell
+keeps both paths local to the trial. It uses a new identity and inbox.
+Ask an admin for a fresh invitation to each shared room. Compare the
+new fingerprint over a trusted channel before the admin confirms.
+Download and inspect the installer first.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/v0.8.0/install.sh -o install.sh
+cat install.sh
+```
+
+After reviewing the script, install in separate directories.
 
 ```sh
 (
-  export A2P2_HOME="$HOME/.a2p2-trial"
+  export A2P2_HOME="$HOME/.a2p2-080"
+  export A2P2_INSTALL_DIR="$HOME/.local/a2p2-080"
   mkdir -m 700 "$A2P2_HOME" || exit 1
-  bin/a2p2 status
-  bin/a2p2 stop
+  A2P2_VERSION=v0.8.0 sh install.sh || exit 1
+  "$A2P2_INSTALL_DIR/a2p2" version
 )
 ```
 
-If using an installer for a trial, also set `A2P2_INSTALL_DIR` to a separate
-directory. Changing `A2P2_HOME` alone still replaces the usual binary.
+Use the new executable with its matching home for each trial command.
+
+```sh
+A2P2_HOME="$HOME/.a2p2-080" "$HOME/.local/a2p2-080/a2p2" version --check-schema
+```
 
 All machines of a room run the same a2p2 version; update them together.
 Check the [changelog](../CHANGELOG.md) for the release you are moving to:
 it says anything else the release needs beyond the steps here.
 
-The installers on main run `version --check-schema` on the verified
+The installers run `version --check-schema` on the verified
 staging copy before replacing the installed binary. When you set
 `A2P2_VERSION` to a tag or request attestation, the staged binary must
 also report the exact tag selected for download. With a supporting
@@ -140,7 +153,7 @@ the home selected by `A2P2_HOME` or its default. A legacy release such
 as v0.7.0 ignores the flag. The installer warns and continues without a
 schema check. Verify compatibility yourself before using a legacy release.
 
-To see the schema number even when it is unsupported, run the candidate from unreleased main
+To see the schema number even when it is unsupported, run the candidate binary
 against the home you plan to use. Repeat on each member machine.
 
 ```sh
@@ -166,7 +179,7 @@ refuse a symlink there so the database and its log stay together.
 
 On Linux you can rehearse a compatible upgrade from a source checkout
 before switching binaries. Use trusted builds and a candidate from
-current main. This [offline test](TESTING.md#optional-checks) runs copies
+v0.8.0. This [offline test](TESTING.md#optional-checks) runs copies
 in temporary homes and prints the SHA-256 of each binary. It checks
 that an MCP session stays open and a retried text send reaches the
 reader once. It leaves your running daemon alone.
@@ -175,15 +188,15 @@ reader once. It leaves your running daemon alone.
 make offline-test A2P2_TEST_PREVIOUS="$(command -v a2p2)" A2P2_TEST_CANDIDATE=bin/a2p2
 ```
 
-On unreleased main, use `a2p2 version --daemon` before an upgrade to
+Use `a2p2 version --daemon` before an upgrade to
 compare the CLI with the running daemon. It leaves a stopped daemon
 alone. Add `--json` for scripts. A successful check returns both version
 strings and `same_version`. A mismatch alone does not tell you which
 development build is newer. If a service manager runs the daemon, check
 which binary it starts and use it to stop and start the service.
 
-An open harness may still run an older MCP process. On unreleased main,
-ask it to call `whoami`. If `different_versions` appears, compare its
+An open harness may still run an older MCP process.
+Ask it to call `whoami`. If `different_versions` appears, compare its
 `mcp` and `daemon` values with the CLI version. If the daemon and CLI
 match, check which executable the harness launches and reconnect its
 a2p2 server. Older builds can omit this field even when versions differ.
@@ -193,7 +206,7 @@ For example, `seen_next` means the running daemon can confirm and
 read the next page in one call. Older daemons may omit both fields.
 In that case support is unknown. This check covers only the local daemon.
 
-On main, a command that needs a daemon waits up to 30 seconds while
+A command that needs a daemon waits up to 30 seconds while
 the socket reports that the daemon is starting. If the wait expires,
 check `daemon.log` in the a2p2 home before retrying. A caller with a
 shorter timeout can stop waiting sooner.
@@ -228,8 +241,7 @@ Run `systemctl --user daemon-reload` and `systemctl --user enable --now a2p2`.
 For startup at boot before login, a person runs `loginctl enable-linger "$USER"`.
 
 If a CLI command already started the daemon, the service waits until
-it exits. Run `a2p2 stop` to hand over to the service. On unreleased
-main, exit 4 means the database schema is too old and exit 5 means it
+it exits. Run `a2p2 stop` to hand over to the service. Exit 4 means the database schema is too old and exit 5 means it
 is too new. The service above
 leaves it stopped so you can [check upgrade options](#upgrading).
 
