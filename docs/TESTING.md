@@ -238,7 +238,9 @@ machine must appear in the room.
 
 The remaining checks use a temporary home under /tmp and a fresh browser context
 at each size. It opens the console in dark mode at 1440 × 900 and
-390 × 844, checks rendered Markdown, sends with the button and Enter,
+390 × 844. A long agent ID must remain visible below the editor and in
+the button’s accessible name while the controls stay on one row.
+The test checks rendered Markdown, sends with the button and Enter,
 answers a question that arrived during a draft, and approves a synthetic
 attachment. The receiving agents check the reply parent and file digest.
 With Reply focused, a burst must leave the button in view. A CLI inbox

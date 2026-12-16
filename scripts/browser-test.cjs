@@ -153,15 +153,36 @@ async function exercise(browser, width, height) {
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   try {
+    const recipient = "r".repeat(56);
+    cli("inbox", "--as", recipient, "--peek");
     send("The **review** is ready.");
     await openConsole(page, cli);
     const stream = page.getByRole("region", { name: "Room history" });
     await stream.locator("strong").filter({ hasText: "review" }).waitFor();
     const message = page.getByRole("textbox", { name: "Message", exact: true });
+    // A long address stays readable below the editor without pushing
+    // the action onto a second row or making the button several lines tall.
+    const to = page.getByRole("combobox", { name: "To", exact: true });
+    const option = to.locator("option").filter({ hasText: recipient });
+    const address = await option.textContent();
+    await to.selectOption({ label: address });
+    const direct = page.getByRole("button", { name: "Send to " + address, exact: true });
+    const [selectBox, buttonBox] = await Promise.all([to.boundingBox(), direct.boundingBox()]);
+    assert.ok(selectBox && buttonBox && selectBox.y < buttonBox.y + buttonBox.height &&
+      buttonBox.y < selectBox.y + selectBox.height, "long recipient pushed send off its row");
+    const shown = page.locator("#to-note bdi");
+    assert.equal(await shown.textContent(), address);
+    assert.ok(await shown.isVisible());
+    assert.ok(await shown.evaluate(el => {
+      const box = el.closest("form").getBoundingClientRect();
+      return Array.from(el.getClientRects()).every(r =>
+        r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom);
+    }), "recipient is clipped");
+    await to.selectOption({ value: "" });
     await message.fill("Start the second pass.");
     const [check] = await Promise.all([
       page.waitForResponse(r => new URL(r.url()).pathname === "/api/state" && new URL(r.url()).searchParams.get("check") === "1"),
-      page.getByRole("button", { name: "Send to everyone", exact: true }).click(),
+      page.getByRole("button", { name: "Post to room", exact: true }).click(),
     ]);
     assert.deepEqual(Object.keys(await check.json()), ["run"]);
     await stream.getByText("Start the second pass.", { exact: true }).waitFor();
@@ -349,7 +370,7 @@ async function exercise(browser, width, height) {
     const download = await saved;
     assert.equal(await download.failure(), null);
     await download.delete();
-    await stream.getByText(/Saved by the browser as a download/).waitFor();
+    await stream.getByText("Download sent to the browser.", { exact: true }).waitFor();
     assert.equal(await thread.isVisible(), false, "download reopened a closed thread");
 
     await trace.click();

@@ -19,6 +19,7 @@ import (
 type toNote struct {
 	Note   string `json:"note"`
 	Button string `json:"button"`
+	Label  string `json:"label"`
 	To     string `json:"to"`
 	Room   string `json:"room,omitempty"`
 }
@@ -190,24 +191,24 @@ func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 
 	// The line below the message box and the Send button say who is told,
 	// and follow the choice, the room and the reply.
-	const everyoneRest = ". Agents that read only what names them are told if it begins with @everyone."
-	team0 := "Goes to everyone in team (" + ids[0] + ")" + everyoneRest
-	if sc.EveryoneNote.Note != team0 || sc.EveryoneNote.Button != "Send to everyone" {
-		t.Errorf("with nobody chosen: note %q, button %q; want %q and %q", sc.EveryoneNote.Note, sc.EveryoneNote.Button, team0, "Send to everyone")
+	const everyoneRest = ". Start with @everyone to include agents set to Addressed."
+	team0 := "Posting in team (" + ids[0] + ")" + everyoneRest
+	if sc.EveryoneNote.Note != team0 || sc.EveryoneNote.Button != "Post to room" || sc.EveryoneNote.Label != "" {
+		t.Errorf("room post: %+v, want note %q and Post to room with no label override", sc.EveryoneNote, team0)
 	}
 	if sc.ReplyNote.To != "" ||
-		sc.ReplyNote.Note != "Only "+alice+" is told by the reply. Others in the room can read it, but are not told." ||
-		sc.ReplyNote.Button != "Send to "+alice {
+		sc.ReplyNote.Note != "Addressed to "+alice+". Everyone in the room can read this." ||
+		sc.ReplyNote.Button != "Reply" || sc.ReplyNote.Label != "Reply to "+alice {
 		t.Errorf("while a reply is written: %+v; want the author of the message answered, whom the daemon tells for a reply without addressees", sc.ReplyNote)
 	}
-	if sc.AgentNote.Note != "Only "+alice+" is told. Others in the room can read it, but are not told." ||
-		sc.AgentNote.Button != "Send to "+alice {
+	if sc.AgentNote.Note != "Addressed to "+alice+". Everyone in the room can read this." ||
+		sc.AgentNote.Button != "Send" || sc.AgentNote.Label != "Send to "+alice {
 		t.Errorf("with one agent chosen: %+v", sc.AgentNote)
 	}
-	if sc.EveryoneAgainNote.Note != team0 || sc.EveryoneAgainNote.Button != "Send to everyone" {
+	if sc.EveryoneAgainNote.Note != team0 || sc.EveryoneAgainNote.Button != "Post to room" || sc.EveryoneAgainNote.Label != "" {
 		t.Errorf("after going back to everyone: %+v", sc.EveryoneAgainNote)
 	}
-	if sc.NextText != "next message" || sc.AfterReplyNote.To != "Everyone" || sc.AfterReplyNote.Note != team0 || sc.AfterReplyNote.Button != "Send to everyone" {
+	if sc.NextText != "next message" || sc.AfterReplyNote.To != "Whole room" || sc.AfterReplyNote.Note != team0 || sc.AfterReplyNote.Button != "Post to room" || sc.AfterReplyNote.Label != "" {
 		t.Errorf("after a reply whose refresh stalls: %+v; the next message goes to the room", sc.AfterReplyNote)
 	}
 	if sc.SearchResult != "1 of 1" || !sc.SearchClosed {
@@ -217,7 +218,7 @@ func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 		t.Errorf("draft in other room %v, restored %+v, want original recipient %q", sc.OtherDraft, sc.Restored, sc.Author)
 	}
 	if sc.RoomChange.Room != ids[1] || sc.RoomChange.To != "" ||
-		sc.RoomChange.Note != "Goes to everyone in team ("+ids[1]+")"+everyoneRest || sc.RoomChange.Button != "Send to everyone" {
+		sc.RoomChange.Note != "Posting in team ("+ids[1]+")"+everyoneRest || sc.RoomChange.Button != "Post to room" || sc.RoomChange.Label != "" {
 		t.Errorf("after changing the room: %+v; the choice must not carry over and the line must name the new room", sc.RoomChange)
 	}
 }

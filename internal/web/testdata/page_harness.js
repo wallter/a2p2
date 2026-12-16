@@ -791,7 +791,10 @@ async function checkConcurrentDownloads() {
     const author = out.toOptions.find((v) => v !== "");
     // What the line below the message box and the Send button say, for the
     // tests of who is told (page_script_test.go).
-    const toState = () => ({ note: $("to-note").textContent, button: $("compose").querySelector("button[type=submit]").textContent });
+    const toState = () => {
+      const action = $("compose").querySelector("button[type=submit]");
+      return { note: $("to-note").textContent, button: action.textContent, label: action.getAttribute("aria-label") };
+    };
     if (author) {
       // Nobody chosen: everyone in the room is told.
       out.scenario.everyoneNote = toState();

@@ -198,18 +198,17 @@ character, a line break, a blank other than U+0020, a space at either
 end or next to another) is not sent: the person types the reply instead.
 An emoji sequence in a choice is shown and sent as it is.
 
-A line below the message box says who is told by what is being composed:
-"Goes to everyone in <room>. Agents that read only what names them are told
-if it begins with @everyone.", or, when the "To" select names one agent,
-"Only <agent> is told. Others in the room can read it, but are not told.";
-while a reply is written, "Only <author> is told by the reply. ...", because
-the page sends the reply without addressees and the daemon tells the author
-of the message it answers (D10) — with an agent chosen during a reply, the
-reply names that agent, as the submit handler sends it. The Send button is
-labelled to match, the line is drawn again whenever the choice or the room
-changes and on every state load, and a chosen agent does not carry over to
-another room. The room label and the agent id in the line are escaped and
-isolated as elsewhere on the page.
+The editor names the destination below the message box. For a room post,
+it explains how to include agents on the addressed level with `@everyone`.
+For a single recipient, it shows the agent ID and reminds the sender that
+everyone in the room can read the message. The selector and message box
+both refer to this description. Room labels and agent IDs are escaped
+and isolated as elsewhere on the page.
+
+A reply defaults to the original author (D10). An explicit choice overrides
+that default. The button reads “Post to room”, “Send” or “Reply”. For a
+single recipient, its accessible name also includes the displayed agent ID.
+Changing rooms restores the destination of that room’s own draft.
 
 | Change | Entries | Confirmed on |
 |---|---|---|

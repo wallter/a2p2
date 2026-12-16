@@ -1310,28 +1310,22 @@ function updateCompose() {
   b.disabled = !ready || pending;
   b.setAttribute("aria-busy", String(pending));
 }
-// renderToNote says beside the message box who is told by what is being
-// composed, and matches the Send button's label to it: everyone in the room,
-// or the one agent the "To" select names. A reply the page sends with no one
-// chosen names no addressee, and the daemon tells the author of the message
-// it answers (machine.Send, D10), as the select's "<name> (reply)" entry
-// shows; with an agent chosen, the reply names that agent, as the submit
-// handler sends it. Called wherever the select is redrawn and when its
-// choice changes.
+// An explicit choice overrides the reply author, just as it does on
+// submit. Keep the address in the note and the button's accessible name
+// so a long machine ID never forces the action onto a separate row.
 function renderToNote() {
-  const to = $("to").value, b = $("compose").querySelector("button[type=submit]"), note = $("to-note");
+  const sel = $("to"), b = $("compose").querySelector("button[type=submit]"), note = $("to-note");
+  const recipient = sel.value ? sel.options[sel.selectedIndex].textContent : S.reply && escapeDisplay(S.reply.from);
   note.replaceChildren();
-  const told = S.reply ? " is told by the reply." : " is told.";
-  if (S.reply && !to) {
-    note.append("Only ", iso(escapeDisplay(S.reply.from)), told, " Others in the room can read it, but are not told.");
-    b.textContent = "Send to " + escapeDisplay(S.reply.from);
-  } else if (to) {
-    const label = $("to").options[$("to").selectedIndex].textContent;
-    note.append("Only ", iso(label), told, " Others in the room can read it, but are not told.");
-    b.textContent = "Send to " + label;
+  if (recipient) {
+    const action = S.reply ? "Reply" : "Send";
+    note.append("Addressed to ", iso(recipient), ". Everyone in the room can read this.");
+    b.textContent = action;
+    b.setAttribute("aria-label", action + " to " + recipient);
   } else {
-    note.append("Goes to everyone in ", ...roomNode(S.room), ". Agents that read only what names them are told if it begins with @everyone.");
-    b.textContent = "Send to everyone";
+    note.append("Posting in ", ...roomNode(S.room), ". Start with ", el("code", "", "@everyone"), " to include agents set to Addressed.");
+    b.textContent = "Post to room";
+    b.removeAttribute("aria-label");
   }
   b.append(icon("send"));
 }
@@ -1384,7 +1378,7 @@ function renderHead() {
   if (sig !== S.toSig) {
     S.toSig = sig;
     const sel = $("to");
-    sel.replaceChildren(el("option", "", S.reply ? escapeDisplay(S.reply.from) + " (reply)" : "Everyone"));
+    sel.replaceChildren(el("option", "", S.reply ? escapeDisplay(S.reply.from) + " (reply)" : "Whole room"));
     sel.firstChild.value = "";
     for (const [address, name] of senders) {
       const o = el("option", "", escapeDisplay(name));
