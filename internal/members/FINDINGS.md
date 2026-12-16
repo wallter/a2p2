@@ -190,8 +190,12 @@ A full resolve is still quadratic in the log (every entry's past is
 resolved); `State()` pays it on each call, and `Receive` pays it only when
 an accepted or refused removal or promotion may settle an open fork.
 A removal vote against a key with fork evidence also resolves its
-author's past once more without that key's grants from the fork on
-(rule 12), cached per vote and fork position.
+author's past once more without that key's grants as the only admin from
+the fork on (rule 12), cached per vote and fork position, and only when
+such a grant is in that past: other votes cost a scan of the key's own
+entries (`TestRemovalVotesWithoutALoneGrantResolveNoPastAgain`;
+`BenchmarkResolveForkedChainWith300Votes`, 87 ms before that check and
+61 ms after, on this machine).
 
 ## What holds
 

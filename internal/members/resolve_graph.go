@@ -25,6 +25,7 @@ type bitset []uint64
 func newBitset(n int) bitset    { return make(bitset, (n+63)>>6) }
 func (b bitset) has(i int) bool { return b[i>>6]>>(uint(i)&63)&1 != 0 }
 func (b bitset) set(i int)      { b[i>>6] |= 1 << (uint(i) & 63) }
+func (b bitset) clear(i int)    { b[i>>6] &^= 1 << (uint(i) & 63) }
 func (b bitset) union(c bitset) {
 	for i := range c {
 		b[i] |= c[i]
@@ -66,6 +67,7 @@ type graph struct {
 	removes      []int   // authed removals
 	forks        map[string]map[int64][]forkEntry
 	bound        map[[2]int64]bool // restsOnFork, by removal and fork position
+	nested       int               // resolves restsOnFork ran, for the cost test
 }
 
 // forkEntry is one entry at a position where its author signed more than
@@ -326,23 +328,34 @@ func (g *graph) restsOnFork(i int, q int64) bool {
 	if b, ok := g.bound[key]; ok {
 		return b
 	}
+	// The grants in question are few: the target's own entries in i's past.
+	// Without one, nothing is dropped and the author's role stands.
 	t, k := g.target[i], g.tek[i]
-	drop := newBitset(len(g.e))
-	rest := newBitset(len(g.e))
-	for y := range i {
-		if !g.anc[i].has(y) {
-			continue
-		}
-		out := g.author[y] == t && g.aek[y] == k && g.e[y].Seq >= q && g.e[y].Kind == kAdmin && g.authed[y] && g.thr[y] == 1
-		for w := 0; !out && w < len(drop); w++ {
-			out = g.anc[y][w]&drop[w] != 0
-		}
-		if out {
-			drop.set(y)
-		} else {
-			rest.set(y)
+	var lone []int // ascending, as byAuthor is
+	for _, x := range g.byAuthor[t] {
+		if x < i && g.anc[i].has(x) && g.aek[x] == k && g.e[x].Seq >= q && g.e[x].Kind == kAdmin && g.authed[x] && g.thr[x] == 1 {
+			lone = append(lone, x)
 		}
 	}
+	if len(lone) == 0 {
+		g.bound[key] = false
+		return false
+	}
+	// Drop the lone grants and everything that had seen one. Entries are
+	// numbered in causal order, so none before the first grant had.
+	rest := append(bitset(nil), g.anc[i]...)
+	for y := lone[0]; y < i; y++ {
+		if !rest.has(y) {
+			continue
+		}
+		for _, x := range lone {
+			if y == x || g.anc[y].has(x) {
+				rest.clear(y)
+				break
+			}
+		}
+	}
+	g.nested++
 	p, _ := g.resolve(rest, false)
 	b := !p.admins.has(g.author[i])
 	g.bound[key] = b

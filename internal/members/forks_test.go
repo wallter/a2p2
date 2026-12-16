@@ -527,6 +527,23 @@ func agreeFromRoom(t *testing.T, r *room, honest []string, rest ...string) State
 	return want
 }
 
+// wantStillRefused checks that a machine holding the room's honest
+// entries, having received the others, still refuses the competing entry
+// f as a fork: the votes took effect or wait, but nothing settled it.
+func wantStillRefused(t *testing.T, r *room, honest []string, f string, rest ...string) {
+	t.Helper()
+	m := machineWith(r.entries(honest...))
+	for _, id := range append([]string{f}, rest...) {
+		m.receive(r.byID[id])
+	}
+	if _, ok := m.refused[f]; !ok || holds(m, f) {
+		t.Fatalf("entry %s was accepted: the fork was settled", f)
+	}
+	if len(m.open) == 0 {
+		t.Fatal("no open fork")
+	}
+}
+
 // Rule 12 with a removal vote whose author's admin role rests on the
 // forking key's entries at or after the fork: A signed two entries at the
 // position where it was the only admin, and X, made an admin by the second,
@@ -567,6 +584,7 @@ func TestRemovalVotesRestingOnDifferentBranchesDoNotCombine(t *testing.T) {
 		before := final.resolve(r.entries(honest...))
 		wantList(t, "admins", st.Admins, before.Admins...)
 		wantList(t, "members", st.Members, before.Members...)
+		wantStillRefused(t, r, honest, f, rx, rb)
 	}
 }
 
@@ -586,6 +604,7 @@ func TestTwoAdminsOnOneBranchRemoveTheForkingKey(t *testing.T) {
 	wantList(t, "members", st.Members, "B", "C", "P")
 	wantApplied(t, st, rb)
 	wantApplied(t, st, rc)
+	wantStillRefused(t, r, honest, f, rx, rb, rc)
 	if final.resolve(r.entries()).admins["X"] {
 		t.Fatal("X is an admin in the whole set")
 	}

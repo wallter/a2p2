@@ -24,7 +24,10 @@ index allows both branches of a fork.
   a later add brings it back [M8]. The `members` table is a cache of it.
 - **Fork evidence is a vote [M12].** Two entries one key signed at one
   position, one at least while it was an admin, count as its vote for its
-  own removal; one other admin's vote completes it; evidence alone removes
+  own removal; one other admin's vote completes it, except where that
+  admin's role came from the key's grants as the only admin at or after
+  the forked position (then that vote does not settle the fork, and in a
+  room of two admins the key stays an admin); evidence alone removes
   nobody (`TestForkInTwoAdminRoomIsSettledByTheOtherAdminAlone`,
   `TestForkSettledByOneRemoverKeepsTheBranchItHadSeen`). A sole admin's
   fork never settles. A removal vote whose author's admin role rests on
