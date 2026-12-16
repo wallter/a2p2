@@ -518,3 +518,36 @@ func TestOversizedNextPageKeepsPreviousConfirmation(t *testing.T) {
 		t.Fatal(last)
 	}
 }
+
+// A valid token commits even if a later room lookup fails. Check the
+// combined call, a separate unread call and a non-unread view.
+func TestInboxReportsConfirmationBeforeARefusedRead(t *testing.T) {
+	c := startDaemon(t)
+	reader := connect(t, c, "reader")
+	agentID(t, reader)
+	writer := newWriter(t, c, "writer")
+	for _, args := range []map[string]any{
+		{"room": "missing"},
+		{"room": "missing", "wait_seconds": 1},
+		{"room": "missing", "recent": 1},
+	} {
+		writer.send(localapi.SendReq{Text: "reviewed"})
+		p, _ := readHeld(t, reader, "")
+		if len(p.Messages) != 1 || p.Seen == "" {
+			t.Fatal(p)
+		}
+		writer.send(localapi.SendReq{Text: "still unread"})
+		args["seen"] = p.Seen
+		first := refusal(t, reader, "inbox", args)
+		again := refusal(t, reader, "inbox", args)
+		const prefix = "1 confirmed from the previous page. "
+		if first.Error != prefix+again.Error || first.Code != again.Code || first.Retryable != again.Retryable || !strings.Contains(again.Error, "missing") {
+			t.Errorf("args %v: first %+v, replay %+v", args, first, again)
+		}
+		next, _ := readHeld(t, reader, "")
+		if len(next.Messages) != 1 || next.Messages[0].Text != "still unread" {
+			t.Fatal(next)
+		}
+		readHeld(t, reader, next.Seen)
+	}
+}

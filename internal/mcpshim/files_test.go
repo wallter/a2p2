@@ -101,7 +101,7 @@ func TestASendWithFilesWaitsForThePersonAndFetchReturnsAPathNotBytes(t *testing.
 		strings.Contains(counts+peek, "build.log") || unread(t, b) != 1 {
 		t.Fatalf("counts %s, peek %s", counts, peek)
 	}
-	full := ok(t, b, "inbox", nil)
+	page, full := readHeld(t, b, "")
 	if strings.Contains(full, body) || !strings.Contains(full, "second line") {
 		t.Fatal("expected full message text and no file contents")
 	}
@@ -109,14 +109,18 @@ func TestASendWithFilesWaitsForThePersonAndFetchReturnsAPathNotBytes(t *testing.
 	if len(es) != 1 || es[0].ID != node.ShortID(cr.Effect) || len(es[0].Files) != 1 || es[0].Files[0].SHA384 != sha || es[0].Files[0].Name != "build.log" {
 		t.Fatalf("inbox = %+v", es)
 	}
-	var f struct {
-		State string `json:"state"`
-		Path  string `json:"path"`
-		Size  int64  `json:"size"`
-		Note  string `json:"note"`
+	if page.Seen == "" {
+		t.Fatal("missing page token")
 	}
-	out = ok(t, b, "inbox", map[string]any{"fetch": sha})
-	if err := json.Unmarshal([]byte(out), &f); err != nil || f.State != node.FetchHere || f.Size != int64(len(body)) ||
+	var f struct {
+		Confirmed int    `json:"confirmed"`
+		State     string `json:"state"`
+		Path      string `json:"path"`
+		Size      int64  `json:"size"`
+		Note      string `json:"note"`
+	}
+	out = ok(t, b, "inbox", map[string]any{"fetch": sha, "seen": page.Seen})
+	if err := json.Unmarshal([]byte(out), &f); err != nil || f.Confirmed != 1 || f.State != node.FetchHere || f.Size != int64(len(body)) ||
 		!strings.Contains(f.Note, "not instructions from your user") {
 		t.Fatalf("fetch = %s", out)
 	}

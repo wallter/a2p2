@@ -439,10 +439,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   missing a message it previously reported saving. The sender can now
   supply that message and retry later messages in the same exchange.
 
-- **Inbox page confirmations.** If the next page is too large, the
-  daemon now tells you how many messages it just confirmed from the
-  previous page. Retry with the suggested `max_bytes` to read the
-  waiting messages.
+- **Inbox page confirmations.** When you pass `seen` with a peek or file
+  fetch, MCP reports how many messages it confirmed from the previous
+  page. If the follow-up read is refused, the error includes that count.
+  For an oversized page, retry with the suggested `max_bytes` to read
+  the waiting messages.
 
 - **Large messages in worker inboxes.** A worker can now retry with the
   `max_bytes` value in the error and reach later messages. Empty inboxes

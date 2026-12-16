@@ -104,16 +104,18 @@ server no longer confirms an unread page as it returns it. The result
 ends with `seen`, a token of 10 hex characters, and the server keeps the
 page's keys and versions under it, in memory, for its last 8 pages. An
 `inbox` call that passes the token as `seen` confirms that page (Seen),
-before it reads anything else, and its result says how many messages
-that confirmed (`confirmed`); no result says `marked_seen`, since none
-is marked seen as it is returned. Without the token, the next read
+before it reads anything else. The optional `confirmed` count covers
+only messages from that earlier page whose versions were confirmed.
+Peek and file fetch include the same count. A peek's `marked_seen: false`
+refers to the previews themselves. Without the token, the next read
 repeats entries still unread.
 
-If the next page exceeds its byte budget, the previous confirmation
-still stands. On a combined request the daemon reports how many entries
-it just confirmed, when positive. The size error refers to the unread
-page. Retrying the original token cannot confirm unseen entries or
-count the same confirmation twice.
+If the follow-up read is refused, the previous confirmation still
+stands. The daemon reports the count in a combined read's user error.
+For a separate read the MCP server adds it to the refusal. Both omit
+zero and preserve the error code and retry advice. A size error refers
+to the next page. Retrying the original token cannot confirm unseen
+entries or count the same confirmation twice.
 
 A handling report also counts its own message as read. It leaves the
 rest of the page alone. The MCP descriptions tell agents to return

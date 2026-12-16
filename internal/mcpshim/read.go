@@ -79,6 +79,7 @@ func waitCap(harness string, getenv func(string) string) int {
 // first lines, nothing marked seen (U4).
 type peekOut struct {
 	Notice       string     `json:"notice"`
+	Confirmed    int        `json:"confirmed,omitempty"`
 	MarkedSeen   bool       `json:"marked_seen"`
 	Unread       int        `json:"unread"`
 	Rooms        []peekRoom `json:"rooms"`
@@ -216,8 +217,25 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 		}
 		confirmed = receipt.Confirmed
 	}
+	text, err := sh.view(ctx, in, confirmed)
+	return text, afterConfirmation(confirmed, err)
+}
+
+// A separate daemon call can refuse the requested view after seen succeeded.
+// Keep its code and retry advice, and leave failed confirmations untouched.
+func afterConfirmation(n int, err error) error {
+	var refusal *localapi.Error
+	if n <= 0 || !errors.As(err, &refusal) || !refusal.User {
+		return err
+	}
+	out := *refusal
+	out.Msg = localapi.AfterConfirmation(n, out.Msg)
+	return &out
+}
+
+func (sh *shim) view(ctx context.Context, in inboxIn, confirmed int) (string, error) {
 	if in.Fetch != "" {
-		return sh.fetch(ctx, in.Room, in.Fetch, in.WaitSeconds)
+		return sh.fetch(ctx, in.Room, in.Fetch, in.WaitSeconds, confirmed)
 	}
 	// A read sets its level in the daemon's inbox call, which checks the
 	// budget first (D70); the other views set it first.
@@ -229,7 +247,7 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 		}
 	}
 	if in.Peek {
-		return sh.peek(ctx, in.Room, levels, in.MaxBytes)
+		return sh.peek(ctx, in.Room, levels, in.MaxBytes, confirmed)
 	}
 	var es localapi.Entries
 	err := sh.call(ctx, func(a string) error {
@@ -456,10 +474,10 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 		})
 		var e *localapi.Error
 		if q.Filtered() && errors.As(err, &e) && e.Unknown {
-			return "", &localapi.Error{User: true, Code: node.ErrorInvalid, Msg: "the daemon is older. Restart it to filter unread mail"}
+			err = &localapi.Error{User: true, Code: node.ErrorInvalid, Msg: "the daemon is older. Restart it to filter unread mail"}
 		}
 		if err != nil {
-			return "", err
+			return "", afterConfirmation(receipt.Confirmed, err)
 		}
 	}
 	levels := res.Levels
@@ -525,7 +543,7 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 
 // peek is inbox with peek: unread counts per room and up to ten first
 // lines, in room or every room. It marks nothing (U4).
-func (sh *shim) peek(ctx context.Context, room string, levels []localapi.RoomLevel, budget int) (string, error) {
+func (sh *shim) peek(ctx context.Context, room string, levels []localapi.RoomLevel, budget, confirmed int) (string, error) {
 	var u localapi.Unread
 	err := sh.call(ctx, func(a string) error {
 		return sh.c.Call(ctx, "unread", localapi.UnreadReq{Agent: a, Room: room, Lines: true}, &u)
@@ -535,7 +553,7 @@ func (sh *shim) peek(ctx context.Context, room string, levels []localapi.RoomLev
 	}
 	// The daemon resolves room and counts only it, before taking first
 	// lines, so a quiet room's lines are not crowded out by another's.
-	out := peekOut{Notice: notice, Rooms: []peekRoom{}}
+	out := peekOut{Notice: notice, Confirmed: confirmed, Rooms: []peekRoom{}}
 	local := sh.localRoom(ctx)
 	out.Levels, out.LevelsUnlisted = localapi.ToolLevels(levels, local)
 	labels := map[string]string{}
@@ -599,7 +617,7 @@ func peekLines(first []localapi.FirstLine, labels map[string]string) []peekLine 
 
 // fetch is inbox with fetch: the state of one file and, when it is here,
 // the path of a verified copy. It never returns the file's bytes.
-func (sh *shim) fetch(ctx context.Context, room, sha string, wait int) (string, error) {
+func (sh *shim) fetch(ctx context.Context, room, sha string, wait, confirmed int) (string, error) {
 	var r localapi.FetchResp
 	err := sh.call(ctx, func(agent string) error {
 		return sh.c.Call(ctx, "fetch", localapi.FetchReq{Agent: agent, Room: room, SHA384: sha, WaitMS: int64(wait) * 1000}, &r)
@@ -616,19 +634,20 @@ func (sh *shim) fetch(ctx context.Context, room, sha string, wait int) (string, 
 		Answer  string `json:"answer"`
 	}
 	type out struct {
-		State   string   `json:"state"`
-		Path    string   `json:"path,omitempty"`
-		Name    string   `json:"name,omitempty"`
-		Message string   `json:"message,omitempty"`
-		Size    int64    `json:"size"`
-		Have    int64    `json:"have,omitempty"`
-		From    string   `json:"from,omitempty"`
-		Reason  string   `json:"reason,omitempty"`
-		Holders []holder `json:"holders,omitempty"`
-		Note    string   `json:"note,omitempty"`
+		Confirmed int      `json:"confirmed,omitempty"`
+		State     string   `json:"state"`
+		Path      string   `json:"path,omitempty"`
+		Name      string   `json:"name,omitempty"`
+		Message   string   `json:"message,omitempty"`
+		Size      int64    `json:"size"`
+		Have      int64    `json:"have,omitempty"`
+		From      string   `json:"from,omitempty"`
+		Reason    string   `json:"reason,omitempty"`
+		Holders   []holder `json:"holders,omitempty"`
+		Note      string   `json:"note,omitempty"`
 	}
 	// Older daemons omit collision flags. Keep full keys in that case.
-	o := out{State: r.State, Path: r.Path, Name: line(r.Name, 0), Message: r.Message, Size: r.Size, Have: r.Have,
+	o := out{Confirmed: confirmed, State: r.State, Path: r.Path, Name: line(r.Name, 0), Message: r.Message, Size: r.Size, Have: r.Have,
 		From: machineID(r.From, r.FromShared == nil || *r.FromShared), Reason: r.Reason}
 	for i, h := range r.Holders {
 		if i >= maxListed {

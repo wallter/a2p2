@@ -17,6 +17,15 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
+// AfterConfirmation distinguishes a committed receipt from a refusal
+// reading what follows it, for both combined and separate daemon calls.
+func AfterConfirmation(n int, msg string) string {
+	if n <= 0 {
+		return msg
+	}
+	return fmt.Sprintf("%d confirmed from the previous page. %s", n, msg)
+}
+
 // Handler serves the local API over s.
 func Handler(s *node.Surface, info Info) http.Handler {
 	mux := &route{http.NewServeMux(), s.MarkActive}
@@ -203,11 +212,12 @@ func Handler(s *node.Surface, info Info) http.Handler {
 				}
 			}
 			if err != nil {
-				// The next page can exceed its budget after Seen committed.
+				// Seen already committed, even if the next room or page was refused.
 				var refusal *node.UserError
-				if out.Confirmed > 0 && errors.As(err, &refusal) && refusal.Code == node.ErrorTooLarge {
-					return SeenResp{}, &node.UserError{Code: refusal.Code,
-						Msg: fmt.Sprintf("%d confirmed from the previous page. %s", out.Confirmed, refusal.Msg)}
+				if out.Confirmed > 0 && errors.As(err, &refusal) {
+					failure := *refusal
+					failure.Msg = AfterConfirmation(out.Confirmed, failure.Msg)
+					return SeenResp{}, &failure
 				}
 				return SeenResp{}, err
 			}

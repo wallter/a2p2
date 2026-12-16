@@ -109,7 +109,13 @@ func TestAConfirmedPageIsNotShownTwice(t *testing.T) {
 	// A seen passed with peek confirms too, and peek counts what is left.
 	bob.send(localapi.SendReq{Text: "three"})
 	s, _ := readHeld(t, a, "")
-	ok(t, a, "inbox", map[string]any{"peek": true, "seen": s.Seen})
+	for _, want := range []int{1, 0} {
+		raw := ok(t, a, "inbox", map[string]any{"peek": true, "seen": s.Seen})
+		var peek peekOut
+		if err := json.Unmarshal([]byte(raw), &peek); err != nil || peek.Confirmed != want || peek.MarkedSeen || want == 0 && strings.Contains(raw, `"confirmed":`) {
+			t.Fatalf("want %d previous confirmations and no new marks, got %s", want, raw)
+		}
+	}
 	if n := parseLevels(t, ok(t, a, "inbox", map[string]any{"peek": true, "seen": ""})).Unread; n != 0 {
 		t.Fatalf("after a peek passed the seen, %d unread", n)
 	}

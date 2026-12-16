@@ -339,6 +339,7 @@ github.com/wallter/a2p2/internal/mcpshim	TestHumanIsAnAddressee	0.15
 github.com/wallter/a2p2/internal/mcpshim	TestInboxEntriesAreCompact	0.20
 github.com/wallter/a2p2/internal/mcpshim	TestInboxForgedHeadersStayInert	0.18
 github.com/wallter/a2p2/internal/mcpshim	TestInboxRecentShowsTheRoomsLastMessagesAndMarksNothing	0.26
+github.com/wallter/a2p2/internal/mcpshim	TestInboxReportsConfirmationBeforeARefusedRead	0.31
 github.com/wallter/a2p2/internal/mcpshim	TestInboxWaitCapIsPerHarness	0.00
 github.com/wallter/a2p2/internal/mcpshim	TestInboxWaitIsCappedSaysWhenItEndedEmptyAndACancelledWaitMarksNothing	1.83
 github.com/wallter/a2p2/internal/mcpshim	TestInboxWaitReturnsWhenMailArrives	0.48

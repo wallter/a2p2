@@ -153,8 +153,8 @@ The combined response is `{"results":[],"confirmed"?:N,"next":InboxResp}`.
 Only successful confirmations count. Zero is omitted. Even an empty
 page has a `next` object. If absent, use the ordinary per-key results
 and issue the read separately, preserving filters. A failed read does
-not undo confirmations. When `seen.next` returns `too_large`, the error
-text includes the number of entries just confirmed if positive. The
+not undo confirmations. When `seen.next` returns a user error after
+confirmation, the error text includes the number just confirmed if positive. The
 error code and response fields stay the same. Retry only the original
 keys and versions.
 After a lost reply, an already confirmed version does not count again.
