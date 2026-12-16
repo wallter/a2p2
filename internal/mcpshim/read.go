@@ -29,9 +29,9 @@ type inboxIn struct {
 	Room        string   `json:"room,omitempty"`
 	WaitSeconds int      `json:"wait_seconds,omitempty" jsonschema:"wait if empty/fetching"`
 	Limit       int      `json:"limit,omitempty"`
-	Thread      string   `json:"thread,omitempty" jsonschema:"message id for thread or replies"`
-	After       string   `json:"after,omitempty" jsonschema:"thread cursor id"`
-	Before      string   `json:"before,omitempty" jsonschema:"recent/skipped cursor id"`
+	Thread      string   `json:"thread,omitempty" jsonschema:"message id (omit room)"`
+	After       string   `json:"after,omitempty" jsonschema:"last id on thread page"`
+	Before      string   `json:"before,omitempty" jsonschema:"first id from recent/skipped"`
 	Recent      int      `json:"recent,omitempty" jsonschema:"1-50 history messages"`
 	Level       string   `json:"level,omitempty" jsonschema:"all|addressed|none (all rooms unless room set)"`
 	Peek        bool     `json:"peek,omitempty" jsonschema:"counts + first lines"`
@@ -164,6 +164,9 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 	history := in.Recent > 0 || in.Skipped
 	if n := btoi(in.Peek) + btoi(in.Thread != "") + btoi(history); n > 1 {
 		return "", inputError("peek, thread and recent or skipped are separate views: ask for one in a call (recent with skipped is one view)")
+	}
+	if in.Thread != "" && in.Room != "" {
+		return "", inputError("the thread ID selects the room. Read with thread alone. Set room and level together in a separate peek call, since level alone affects all rooms")
 	}
 	viewOnly := in.Peek || in.Thread != "" || history
 	if in.From != nil || in.First != nil {

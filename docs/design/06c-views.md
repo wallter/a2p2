@@ -1,5 +1,11 @@
 ## 6. Reading and surfaces (continued)
 
+**Room selection.** A thread ID already identifies its room. Rejecting
+a second room selector in MCP prevents one call from reading a thread
+in one room and changing the subscription in another. The daemon also
+checks bounded views for older clients. A CLI thread wait can still
+scope the independent unread check to a room.
+
 **Optional view budgets (D119).** For a bounded history, skipped or
 thread read, the daemon resolves labels and short ids before measuring
 the compact MCP response. It uses the same page search as unread mail.

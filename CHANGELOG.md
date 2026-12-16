@@ -118,6 +118,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **MCP thread reads now reject `room`.** Use `inbox {"thread":"<id>"}`.
+  Earlier versions ignored the room when reading the thread but used it
+  for subscription changes. Set a room’s `level` with `room` and `peek: true`
+  in a separate call.
+
 - **Faster history searches.** Even a search for one result reads older
   messages in batches when the first message misses. Search keeps one
   page between rooms and formats the final results together. New agents get

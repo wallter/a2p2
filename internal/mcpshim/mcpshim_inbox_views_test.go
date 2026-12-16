@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
 )
 
 // [D76] inbox answers one view per call; options a view would ignore are
@@ -76,3 +77,34 @@ func TestInboxValidViewCombinationsStillWork(t *testing.T) {
 }
 
 func localapiSend(text string) localapi.SendReq { return localapi.SendReq{Text: text} }
+
+// A thread ID determines its room. Refuse a second selector before
+// consuming a token or applying a level to the supplied room.
+func TestThreadRoomConflictPreservesPageAndLevel(t *testing.T) {
+	c := startDaemon(t)
+	reader := connect(t, c, "reader")
+	agentID(t, reader)
+	writer := newWriter(t, c, "writer")
+	id := writer.send(localapiSend("review this"))
+	page, _ := readHeld(t, reader, "")
+	if page.Seen == "" {
+		t.Fatal("missing page token")
+	}
+	for _, args := range []map[string]any{
+		{"thread": id, "room": "missing", "seen": page.Seen},
+		{"thread": id, "room": "missing", "max_bytes": 1200},
+		{"thread": id, "room": "local", "level": "none", "seen": page.Seen},
+	} {
+		r := refusal(t, reader, "inbox", args)
+		if r.Code != node.ErrorInvalid || r.Retryable || !strings.Contains(r.Error, "room") || !strings.Contains(r.Error, "thread") {
+			t.Errorf("expected room and thread conflict, got %+v", r)
+		}
+	}
+	rooms := parseLevels(t, ok(t, reader, "whoami", nil)).Rooms
+	if len(rooms) != 1 || rooms[0].Level != "all" || rooms[0].Unread != 1 {
+		t.Fatalf("refusal changed the inbox: %+v", rooms)
+	}
+	if next, _ := readHeld(t, reader, page.Seen); next.Confirmed != 1 {
+		t.Fatal("the refusal consumed the previous token")
+	}
+}

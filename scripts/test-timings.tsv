@@ -369,6 +369,7 @@ github.com/wallter/a2p2/internal/mcpshim	TestTheReplyToolToTextReplacedSinceTheR
 github.com/wallter/a2p2/internal/mcpshim	TestTheSeenTokenEndsTheResult	0.14
 github.com/wallter/a2p2/internal/mcpshim	TestTheSendNoteDoesNotSayOtherMachinesFetchItInAOneMachineRoom	0.00
 github.com/wallter/a2p2/internal/mcpshim	TestThreadReadAfterAMessageReturnsOnlyWhatFollows	0.32
+github.com/wallter/a2p2/internal/mcpshim	TestThreadRoomConflictPreservesPageAndLevel	0.15
 github.com/wallter/a2p2/internal/mcpshim	TestToolAnnotationsSayWhatEachToolChanges	0.10
 github.com/wallter/a2p2/internal/mcpshim	TestToolDefinitionsFitTheTokenBudget	0.00
 github.com/wallter/a2p2/internal/mcpshim	TestToolErrors	0.12
@@ -1123,6 +1124,7 @@ github.com/wallter/a2p2/internal/node	TestTheThreeNotMemberRefusalsAreTheSameByt
 github.com/wallter/a2p2/internal/node	TestThreadAndBranchFollowOnlyValidRepliesAndWaitLikeInbox	0.15
 github.com/wallter/a2p2/internal/node	TestThreadAndBranchViewsMarkNothing	0.14
 github.com/wallter/a2p2/internal/node	TestThreadBranchAndHistoryMarkAMessageReplacedAfterItsReply	0.15
+github.com/wallter/a2p2/internal/node	TestThreadPageRejectsRoomBeforeDisplayingText	0.09
 github.com/wallter/a2p2/internal/node	TestThreadWaitEndsOnAReplyAddressedToAnotherAgent	0.18
 github.com/wallter/a2p2/internal/node	TestThreadWakeSelectsTheRootAndTheInboxIndependently	0.01
 github.com/wallter/a2p2/internal/node	TestTidyDropsWhatTheExchangeKeptOfAPeerRemovedHere	0.32

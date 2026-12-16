@@ -29,6 +29,12 @@ that confirmation. The shim can request both in one local call (D133).
 If the read fails, the confirmation may already have succeeded.
 A daemon without `inbox_wait` returns an error.
 
+The thread ID selects the room. With or without a byte budget, MCP
+rejects `thread` with `room` before it confirms `seen` or changes a level.
+To change one room’s subscription, send `room` and `level` together
+in a separate `peek` call. Omitting `room` from a level change affects
+all joined rooms.
+
 **Optional view budgets (D119).** With `recent`, `skipped`, `thread` or
 `peek`, zero or absent `max_bytes` leaves the result uncapped. A positive
 budget must be at least 512 and is limited to 32,000 or the lower

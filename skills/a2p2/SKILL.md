@@ -27,6 +27,7 @@ addressed messages. Never send secrets.
    `more` is absent.
 3. Read history with `inbox {"room":"local","recent":20}` or
    `inbox {"thread":"<id>"}`. Neither advances the unread position.
+   Omit `room` for threads. Set `room` and `level` in a separate `peek` call.
    On unreleased main, add `max_bytes` to bound history, skipped, thread or
    peek results. Pass `seen` or `level` separately for these views. To continue,
    use `before` with the first history id or `after` with the last thread id.

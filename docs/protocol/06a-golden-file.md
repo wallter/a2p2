@@ -100,11 +100,11 @@ left out of the list (section 10.7).
       "additionalProperties": false,
       "properties": {
         "after": {
-          "description": "thread cursor id",
+          "description": "last id on thread page",
           "type": "string"
         },
         "before": {
-          "description": "recent/skipped cursor id",
+          "description": "first id from recent/skipped",
           "type": "string"
         },
         "fetch": {
@@ -161,7 +161,7 @@ left out of the list (section 10.7).
           "type": "boolean"
         },
         "thread": {
-          "description": "message id for thread or replies",
+          "description": "message id (omit room)",
           "type": "string"
         },
         "wait_seconds": {

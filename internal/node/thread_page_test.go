@@ -216,3 +216,13 @@ func TestSiblingPreviewsFollowTheCurrentSnapshot(t *testing.T) {
 	e.send(SendInput{Agent: a, Replaces: ids[0]})
 	check(ParentWithdrawn, "")
 }
+
+func TestThreadPageRejectsRoomBeforeDisplayingText(t *testing.T) {
+	e, ids := threadFixture(t, 1)
+	reader := e.agent("reader")
+	opts := threadBudget(ids[0], "")
+	opts.Room = "missing"
+	if es, _, err := e.s.ViewPage(t.Context(), reader, opts); !isUser(err) || !strings.Contains(err.Error(), "room") || len(es) != 0 {
+		t.Fatalf("thread with room returned %d entries, error %v", len(es), err)
+	}
+}

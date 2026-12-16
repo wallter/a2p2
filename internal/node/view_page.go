@@ -29,8 +29,8 @@ func (s *Surface) ViewPage(ctx context.Context, agent string, o ViewOpts) ([]Ent
 	forward := o.Thread != ""
 	switch {
 	case forward:
-		if o.Before != "" || o.Skipped || o.Limit != 0 {
-			return nil, false, userErr("thread takes after, not history options")
+		if o.Room != "" || o.Before != "" || o.Skipped || o.Limit != 0 {
+			return nil, false, userErr("thread accepts after. Omit room, before, skipped and limit")
 		}
 		es, err = s.threadAfter(ctx, o)
 	case o.After != "":
