@@ -133,3 +133,68 @@ func TestMCPFailedDialIsNotAnUncertainSend(t *testing.T) {
 		t.Fatalf("want original dial failure, got %v", err)
 	}
 }
+
+// A tool caller can lose the entire result, including the shim's internal
+// retry. Restart the client and shim before asking for the same send.
+func TestMCPClientRefRecoversAcrossSessions(t *testing.T) {
+	c, home := startDaemonHome(t)
+	var sends atomic.Int32
+	p := proxy(t, daemon.SockPath(home), func(_ string, b []byte) []byte { return b }, func(path string, status int, b []byte) (int, []byte) {
+		if path == "/v2/send" && status == 200 {
+			sends.Add(1)
+			return status, []byte(`{"id":`)
+		}
+		return status, b
+	})
+	reader := connect(t, c, "reader")
+	args := map[string]any{"text": "build passed", "to": []string{agentID(t, reader)}, "client_ref": "build-43"}
+	first := connect(t, p, "builder")
+	if raw, failed := call(t, first, "send", args); !failed || !strings.Contains(raw, "send_uncertain") || !strings.Contains(raw, "client_ref") || strings.Contains(raw, "build-43") || sends.Load() != 2 {
+		t.Fatalf("after losing both replies: %s (%d attempts)", raw, sends.Load())
+	}
+	first.Close()
+	next := connect(t, c, "builder")
+	raw := ok(t, next, "send", args)
+	page := parseEntries(t, ok(t, reader, "inbox", nil))
+	if len(page) != 1 || idOf(t, raw) != page[0].ID || !strings.Contains(raw, `"already":true`) || strings.Contains(raw, `"to":`) {
+		t.Fatalf("replay: %s (%d messages)", raw, len(page))
+	}
+	args["text"] = "different result"
+	if raw, failed := call(t, next, "send", args); !failed || !strings.Contains(raw, "client_ref") {
+		t.Fatalf("changed request: %s", raw)
+	}
+	for _, bad := range []any{"", "  ", nil, "line\nbreak", strings.Repeat("k", 129)} {
+		args["client_ref"] = bad
+		if raw, failed := call(t, next, "send", args); !failed || !strings.Contains(raw, "client_ref") {
+			t.Fatalf("invalid key %#v: %s", bad, raw)
+		}
+	}
+	args["client_ref"], args["files"] = "new-event", []string{"unused"}
+	if raw, failed := call(t, next, "send", args); !failed || !strings.Contains(raw, "client_ref") {
+		t.Fatalf("keyed file send reached staging: %s", raw)
+	}
+}
+
+func TestMCPReplayingAnEditDoesNotUndoANewerEdit(t *testing.T) {
+	c := startDaemon(t)
+	author, reader := connect(t, c, "author"), connect(t, c, "reader")
+	id := idOf(t, ok(t, author, "send", map[string]any{"text": "initial", "to": []string{agentID(t, reader)}}))
+	edit := map[string]any{"text": "first edit", "replaces": id, "client_ref": "edit-1"}
+	ok(t, author, "send", edit)
+	ok(t, author, "send", map[string]any{"text": "latest", "replaces": id, "client_ref": "edit-2"})
+	raw := ok(t, author, "send", edit)
+	var result sent
+	if err := json.Unmarshal([]byte(raw), &result); err != nil || !result.Already || result.ID != id || result.Replaced != id || strings.Contains(result.Note, noteReplaced) {
+		t.Fatalf("recovered edit: %s", raw)
+	}
+	if page := parseEntries(t, ok(t, reader, "inbox", nil)); len(page) != 1 || page[0].Text != "latest" {
+		t.Fatalf("unexpected inbox: %+v", page)
+	}
+	withdraw := map[string]any{"text": "", "replaces": id, "client_ref": "withdraw"}
+	ok(t, author, "send", withdraw)
+	raw = ok(t, author, "send", withdraw)
+	var replay sent
+	if err := json.Unmarshal([]byte(raw), &replay); err != nil || !replay.Already || replay.ID != id || replay.Withdrew != id || strings.Contains(replay.Note, noteWithdrew) {
+		t.Fatalf("recovered withdrawal: %s", raw)
+	}
+}

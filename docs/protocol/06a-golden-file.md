@@ -46,7 +46,7 @@ left out of the list (section 10.7).
       "destructiveHint": false,
       "idempotentHint": true
     },
-    "description": "Report work done without a reply. Only if addressed to you or room-wide with ask_handled.",
+    "description": "Report completion without replying. Direct or ask_handled only.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -198,7 +198,7 @@ left out of the list (section 10.7).
     "annotations": {
       "destructiveHint": false
     },
-    "description": "Thread reply. Set 'to' as in send or omit for author and posters (max 32 total). Marks handled if allowed.",
+    "description": "Reply to author and posters (max 32) or set 'to' as in send. Marks handled if allowed.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -238,6 +238,10 @@ left out of the list (section 10.7).
           "description": "request acks, room-wide only",
           "type": "boolean"
         },
+        "client_ref": {
+          "description": "No files. Unique key per send, reused on retry within 30 days.",
+          "type": "string"
+        },
         "files": {
           "description": "Absolute paths. Replacements drop files unless relisted as sha384:hex.",
           "items": {
@@ -264,7 +268,7 @@ left out of the list (section 10.7).
           "type": "string"
         },
         "to": {
-          "description": "Names, name@1a2b3c4d if ambiguous, human or [\"everyone\"]. Default room or parent author.",
+          "description": "Names, name@1a2b3c4d, human or [\"everyone\"]. Default room or parent author.",
           "items": {
             "type": "string"
           },
@@ -286,12 +290,12 @@ left out of the list (section 10.7).
       "idempotentHint": true,
       "readOnlyHint": true
     },
-    "description": "Call first for id, machine and rooms (level, unread). Optional name before reading.",
+    "description": "Call first for ID, machine, rooms, levels and unread counts.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
         "name": {
-          "description": "label to adopt once (if unpinned)",
+          "description": "adopt once before reading if unpinned",
           "type": "string"
         }
       },

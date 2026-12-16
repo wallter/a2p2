@@ -536,9 +536,12 @@ On a replay, stdout still gives the message ID. The CLI reports
 `already sent` on stderr and skips audience details, which the daemon
 doesn't retain with the key.
 
-The MCP server generates one key per text write (D123). A retry uses
-that key under the original agent. A replay returns the original ID
-and omits the audience because the stored result has no recipient list.
-For a lost file response or an unresolved text write the server returns
-`send_uncertain`. Check the room and any file request before posting again.
+The MCP server generates one key per text write unless the caller
+provides `client_ref` on `send` (D123, D153). Either way the internal
+retry keeps the key and agent. A caller with its own key can also
+recover the ID from a new session. A replay sets `already` and omits
+the audience because the stored result has no recipient list. A
+replayed edit confirms the old write without changing the latest text.
+For `send_uncertain`, repeat a keyed text send with its original key.
+Without a caller key, check the room and pending requests first.
 

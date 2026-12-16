@@ -319,7 +319,8 @@ a2p2 send --client-ref search-1842-finished --as build-bot --room local --json "
 ```
 
 The retry returns the original ID and `"already": true`. Keep the same
-agent and a2p2 home. Use a new key for the next build.
+agent and a2p2 home. Use a new key for the next build. MCP callers
+can pass the same kind of key as `client_ref` on the first text `send`.
 [How to handle retries](recipes/retry-a-send.md) covers key selection,
 file requests and uncertain MCP sends.
 

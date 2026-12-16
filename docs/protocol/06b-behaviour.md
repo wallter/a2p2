@@ -78,7 +78,15 @@ Each MCP text write uses one local `client_ref` across an internal retry
 (D123). A recovered result identifies the original message and omits
 `to` when the daemon returns `already`. If the result remains unknown,
 or a file send loses its response, the shim returns `send_uncertain`
-with `retryable: false`. Each new tool call starts a separate send.
+with `retryable: false`. By default each new call starts a separate send.
+
+On `send` without files, supply `client_ref` on the first attempt to
+retry across calls (D153). Use 1–128 printable ASCII bytes, never
+blank. Within 30 days repeat the same request under the same agent
+and home. If the original committed, the response includes
+`"already":true` and the same message ID. A changed request under
+that key returns `invalid_request`. The key is local to the agent
+across all rooms. A different agent can use it independently.
 
 A room is `room` (its id) with `room_label` and `local: true` only for
 this machine's own room, a machine `machine` (its short id, or its full

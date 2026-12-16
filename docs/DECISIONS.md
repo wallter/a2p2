@@ -136,7 +136,7 @@ archive.
 | D120 | Commit watcher reports after adapter acceptance | 2026-12-14 | current | [here](#d120) |
 | D121 | One local read for MCP identity and room counts | 2026-12-14 | current | [here](#d121) |
 | D122 | Filter unread MCP mail by sender and first word | 2026-12-15 | current | [here](#d122) |
-| D123 | Retry MCP sends under one local key per invocation | 2026-12-15 | current | [here](#d123) |
+| D123 | Retry MCP sends under one local key per invocation | 2026-12-15 | partly superseded by D153 | [here](#d123) |
 | D124 | Show the scope of open watcher waits per room | 2026-12-15 | current | [here](#d124) |
 | D125 | Inspect a registered mailbox from the CLI | 2026-12-15 | current | [here](#d125) |
 | D126 | Exercise the human console in Chrome | 2026-12-15 | current | [here](#d126) |
@@ -166,6 +166,7 @@ archive.
 | D150 | Retry offers after a peer loses earlier records | 2026-12-15 | current | [here](#d150) |
 | D151 | Count shared parent previews once for readers that support it | 2026-12-16 | current | [here](#d151) |
 | D152 | Give unread messages the full requested budget up to the cap | 2026-12-16 | current | [here](#d152) |
+| D153 | Let an MCP caller retry a text send across sessions | 2026-12-16 | current | [here](#d153) |
 
 ## Entries in full
 
@@ -2908,3 +2909,18 @@ when choosing the page. Include the note only if it fits alongside the
 messages and confirmation token. An entry too large for the cap still
 carries `text_cut`. Smaller requests still get the retry advice when
 the first entry cannot fit. The daemon and local API stay unchanged.
+
+<a id="d153"></a>
+## D153. Let an MCP caller retry a text send across sessions (2026-12-16)
+
+D123 recovers a lost daemon reply while the MCP server is running.
+If the harness loses the tool result or restarts, it also loses the
+random key. A second call could post twice.
+
+Partly supersede D123. Accept an optional `client_ref` on MCP `send`
+for text. Use D90's existing per-agent key, request digest and 30-day
+retention. Report `already` on a replay. Keep a fresh random key for
+each invocation without one so identical messages can be intentional.
+Never derive keys from message text. Keep files out until a key can
+also recover the pending approval request. Revisit the other writing
+tools if their callers need cross-session retries.

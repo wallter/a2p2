@@ -19,27 +19,32 @@ import (
 
 type sendIn struct {
 	Text       string   `json:"text"`
+	ClientRef  string   `json:"client_ref,omitempty" jsonschema:"No files. Unique key per send, reused on retry within 30 days."`
 	Room       string   `json:"room,omitempty" jsonschema:"label/ID, default local"`
-	To         []string `json:"to,omitempty" jsonschema:"Names, name@1a2b3c4d if ambiguous, human or [\"everyone\"]. Default room or parent author."`
+	To         []string `json:"to,omitempty" jsonschema:"Names, name@1a2b3c4d, human or [\"everyone\"]. Default room or parent author."`
 	ReplyTo    string   `json:"reply_to,omitempty" jsonschema:"parent ID sets room"`
 	AskHandled bool     `json:"ask_handled,omitempty" jsonschema:"request acks, room-wide only"`
 	Replaces   string   `json:"replaces,omitempty" jsonschema:"Your message ID. Withdraw with text=\"\"."`
 	Files      []string `json:"files,omitempty" jsonschema:"Absolute paths. Replacements drop files unless relisted as sha384:hex."`
 }
 
-// post scopes a retry key to one tool invocation. API v2 has supported
+// post supplies a per-call key unless the caller provided one. API v2 has supported
 // client_ref for text from the start (D90, D91). File sends have no
 // such key, so a lost answer must never trigger another file send.
 func post[T localapi.SendResp | localapi.SendFilesResp](ctx context.Context, sh *shim, req localapi.SendReq) (T, error) {
-	if len(req.Files) == 0 {
+	callerKey := req.ClientRef != ""
+	if len(req.Files) == 0 && !callerKey {
 		req.ClientRef = rand.Text()
 	}
 	var result T
+	if callerKey && len(req.Files) != 0 {
+		return result, inputError("client_ref cannot be combined with files")
+	}
 	var uncertain bool
 	err := sh.call(ctx, func(agent string) error {
 		if uncertain && agent != req.Agent {
 			// Keys are scoped to the agent. A different label would post again.
-			return uncertainSend()
+			return uncertainSend(callerKey)
 		}
 		if err := ctx.Err(); err != nil {
 			return err
@@ -61,24 +66,28 @@ func post[T localapi.SendResp | localapi.SendFilesResp](ctx context.Context, sh 
 		}
 		uncertain = true
 		if len(req.Files) != 0 {
-			return uncertainSend()
+			return uncertainSend(callerKey)
 		}
 		return err
 	})
 	if err != nil && uncertain {
-		return result, uncertainSend()
+		return result, uncertainSend(callerKey)
 	}
 	return result, err
 }
 
-func uncertainSend() error {
-	return &localapi.Error{User: true, Code: node.ErrorSendUncertain,
-		Msg: "The send may have succeeded. Check recent messages and any pending file request before sending again."}
+func uncertainSend(callerKey bool) error {
+	msg := "The send may have succeeded. Check recent messages and any pending file request before sending again."
+	if callerKey {
+		msg = "The send may have succeeded. Retry the identical send with the same client_ref, agent and a2p2 home within 30 days of the first attempt."
+	}
+	return &localapi.Error{User: true, Code: node.ErrorSendUncertain, Msg: msg}
 }
 
 // sent is the result of send, reply and ask_human.
 type sent struct {
-	ID string `json:"id"`
+	ID      string `json:"id"`
+	Already bool   `json:"already,omitempty"`
 	roomRef
 	To            []string `json:"to,omitempty"`
 	Replaced      string   `json:"replaced,omitempty"`
@@ -100,8 +109,8 @@ const (
 func sentOf(m localapi.SendResp, local string) sent {
 	if m.Already {
 		// A replay identifies the original record but omits its audience.
-		return sent{ID: m.ID, roomRef: ref(m.Room, m.RoomLabel, local),
-			Note: "The daemon confirmed the original send after a lost response."}
+		return sent{ID: m.ID, Already: true, roomRef: ref(m.Room, m.RoomLabel, local),
+			Note: "Original send confirmed. No duplicate posted."}
 	}
 	to, note := m.To, noteForTo
 	if len(to) == 0 {
@@ -170,7 +179,7 @@ func (sh *shim) send(ctx context.Context, in sendIn) (string, error) {
 	if strings.TrimSpace(in.Text) == "" && in.Replaces == "" {
 		return "", inputError("text must not be empty")
 	}
-	req := localapi.SendReq{Text: in.Text, Room: in.Room, To: in.To, ReplyTo: in.ReplyTo,
+	req := localapi.SendReq{Text: in.Text, Room: in.Room, To: in.To, ReplyTo: in.ReplyTo, ClientRef: in.ClientRef,
 		AskHandled: in.AskHandled, Replaces: in.Replaces}
 	if len(in.Files) > 0 {
 		return sh.sendFiles(ctx, req, in.Files)
@@ -198,9 +207,15 @@ func (sh *shim) send(ctx context.Context, in sendIn) (string, error) {
 	}
 	switch { // the id as the caller gave it, which told it apart
 	case in.Replaces != "" && strings.TrimSpace(in.Text) == "":
-		out.Withdrew, out.To, out.Note = in.Replaces, nil, noteWithdrew
+		out.Withdrew, out.To = in.Replaces, nil
+		if !m.Already {
+			out.Note = noteWithdrew
+		}
 	case in.Replaces != "":
-		out.Replaced, out.To, out.Note = in.Replaces, nil, noteReplaced+" "+noteNoFiles
+		out.Replaced, out.To = in.Replaces, nil
+		if !m.Already {
+			out.Note = noteReplaced + " " + noteNoFiles
+		}
 	}
 	return jsonOut(out)
 }

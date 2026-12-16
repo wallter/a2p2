@@ -10,6 +10,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- **Recover a text send after restarting an MCP session.** Pass
+  `client_ref` on the first `send`. Retry with the same arguments,
+  agent and home within 30 days to recover the message ID. See
+  [the retry recipe](recipes/retry-a-send.md).
+
 - **Check ambiguous copy reports.** When a machine signs different records
   at the same stream position, `a2p2 trace ID` and the console now show
   the conflicting IDs and explain why the report cannot tell you which

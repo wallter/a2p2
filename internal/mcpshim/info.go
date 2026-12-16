@@ -66,7 +66,7 @@ func wakeHint(harness, id string, st node.AgentIdentity) string {
 }
 
 type whoamiIn struct {
-	Name string `json:"name,omitempty" jsonschema:"label to adopt once (if unpinned)"`
+	Name string `json:"name,omitempty" jsonschema:"adopt once before reading if unpinned"`
 }
 
 // rename adopts name as this session's label via whoami(name) (D115).
