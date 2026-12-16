@@ -47,8 +47,17 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		}
 		return out, err
 	})
-	handle(mux, "send", func(ctx context.Context, r SendReq) (any, error) {
-		in := node.SendInput{Agent: r.Agent, Room: r.Room, Text: r.Text, To: r.To, ReplyTo: r.ReplyTo,
+	// Shadow SendReq.Text only when decoding. A missing or null field
+	// must not become the empty string that withdraws a message.
+	type incomingSend struct {
+		SendReq
+		Text *string `json:"text"`
+	}
+	handle(mux, "send", func(ctx context.Context, r incomingSend) (any, error) {
+		if r.Text == nil {
+			return nil, userErr(`send requires a text string. To withdraw a message, include its id in replaces and set text to ""`)
+		}
+		in := node.SendInput{Agent: r.Agent, Room: r.Room, Text: *r.Text, To: r.To, ReplyTo: r.ReplyTo,
 			AskHandled: r.AskHandled, Replaces: r.Replaces, Choices: r.Choices, Thread: r.Thread, ReplyVersion: r.ReplyVersion,
 			ClientRef: r.ClientRef}
 		if len(r.Files) > 0 {

@@ -128,7 +128,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 - **Breaking change for scripts that withdraw messages.** Use
   `a2p2 send --replaces ID ""` without piped data. An empty pipe or
-  omitted text alone no longer withdraws a message. The CLI rejects
+  omitted text alone no longer withdraws a message. Local API callers
+  must include a `text` string on every send. Use `"text": ""` with
+  `replaces` to withdraw. The CLI rejects
   invalid UTF-8 and stdin over 16,384 bytes before posting, even if
   the input limit falls on a newline.
 

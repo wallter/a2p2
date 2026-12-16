@@ -311,6 +311,7 @@ github.com/wallter/a2p2/internal/localapi	TestStatusJSONListsTheRoomsSetAside	0.
 github.com/wallter/a2p2/internal/localapi	TestTheRequestEscapesBidiCharactersInThePathAndNamesTheReplacedMessage	0.22
 github.com/wallter/a2p2/internal/localapi	TestTwoMachinesSharingAShortIDAreMarkedThroughTheLocalAPI	0.28
 github.com/wallter/a2p2/internal/localapi	TestTwoRegistrationsInsideTheWindowLeaveLastActiveAndRegisterReturnsTheStoredValue	0.13
+github.com/wallter/a2p2/internal/localapi	TestWithdrawalRequiresExplicitText	0.02
 github.com/wallter/a2p2/internal/mcpshim	TestABacklogLargerThanTheBudgetIsReadInPagesWithNothingLostOrRepeated	18.20
 github.com/wallter/a2p2/internal/mcpshim	TestACancelledInboxCallLeavesItsPageUnreadOnEachRevision	2.65
 github.com/wallter/a2p2/internal/mcpshim	TestAConfirmedPageIsNotShownTwice	0.23

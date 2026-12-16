@@ -448,3 +448,29 @@ func TestRecordConflictFieldsInRoomJSON(t *testing.T) {
 		t.Fatalf("empty: %s %v", data, err)
 	}
 }
+
+// Requirements: D9
+func TestWithdrawalRequiresExplicitText(t *testing.T) {
+	a, _ := newPair(t)
+	bot := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "bot"}).ID
+	id := call[SendResp](t, a.c, "send", SendReq{Agent: bot, Text: "keep me"}).ID
+	req := map[string]any{"agent": bot, "replaces": id}
+	for _, field := range []string{"omitted", "null"} {
+		if field == "null" {
+			req["text"] = nil
+		}
+		err := a.c.Call(t.Context(), "send", req, nil)
+		if err == nil || RefusalOf(err).Code != node.ErrorInvalid {
+			t.Errorf("%s text: %v", field, err)
+		}
+	}
+	tr, err := a.s.Trace(t.Context(), id)
+	if err != nil || tr.Reason != store.ReasonLive {
+		t.Fatalf("after incomplete edits: %s, %v", tr.Reason, err)
+	}
+	call[SendResp](t, a.c, "send", SendReq{Agent: bot, Replaces: id, Text: ""})
+	tr, err = a.s.Trace(t.Context(), id)
+	if err != nil || tr.Reason != store.ReasonWithdrawn {
+		t.Fatalf("after explicit withdrawal: %s, %v", tr.Reason, err)
+	}
+}

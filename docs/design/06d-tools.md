@@ -28,6 +28,10 @@ whether to keep an uninstall record. For Pi, it checks
 the binary path and the generated skill against one file snapshot. A
 template mismatch alone says nothing about the age of the file.
 
+**Local API edits.** Decode `text` separately on the receiving side so
+a missing field or JSON null cannot silently withdraw a message. The
+Go client always sends the string, including an explicit empty value.
+
 **Piped edits.** An upstream command can exit without writing any text.
 The CLI requires a single explicit blank argument for withdrawal. With
 an empty argument and redirected stdin, preserve the existing rule that
