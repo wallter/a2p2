@@ -34,6 +34,13 @@ to mark late arrivals and update the heads for the next message. Confirming
 an older message preserves any head that already follows it. If reading
 a head fails, the listing or confirmation returns the error.
 
+**When the reader has caught up.** In the same transaction as the read,
+the inbox checks the reader's cursors, stream gaps and author visibility.
+If no stream can yield an entry or a wait, the inbox reads the subscription
+without loading the member list, room generation or stream heads. It still
+checks file decisions independently. A subscription change always loads
+the original positions.
+
 **Reading ahead.** The inbox walks each stream in batches of 32 records.
 If text is missing, the walk stops there. It can still read the stream
 head separately. A fully readable backlog is scanned through the end

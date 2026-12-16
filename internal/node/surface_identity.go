@@ -111,8 +111,8 @@ func (b *AgentBoard) waitSnapshot(label string, rooms []IdentityRoom) bool {
 // summarizeInbox counts the same entries as a full listing. A hook
 // also collects headers, while identity needs only the count and level.
 func (m *Machine) summarizeInbox(ctx context.Context, room, agent string, visit func(Entry)) (count int, level string, err error) {
-	err = m.viewWith(ctx, room, (*roomView).loadMembers, func(v *roomView) error {
-		g, err := v.inboxAgent(agent, "")
+	err = m.readView(ctx, room, func(v *roomView) error {
+		g, err := v.inboxAgent(agent, "", (*roomView).loadMembers)
 		if err != nil {
 			return err
 		}

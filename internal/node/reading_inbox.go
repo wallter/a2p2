@@ -17,9 +17,10 @@ func (m *Machine) Inbox(ctx context.Context, room, agent string) (InboxView, err
 }
 
 // inboxAgent prepares a read-only walk. If all streams are exhausted,
-// leave the stream list empty and load only the subscription. A level
-// change needs the original positions to compute what would be skipped.
-func (v *roomView) inboxAgent(agent, level string) (*agentState, error) {
+// CaughtUp already checked author visibility. Skip the member list,
+// generation and stream heads. A level change still needs the original
+// positions to compute what would be skipped.
+func (v *roomView) inboxAgent(agent, level string, load func(*roomView) error) (*agentState, error) {
 	if err := v.requireAgent(agent); err != nil {
 		return nil, err
 	}
@@ -32,6 +33,9 @@ func (v *roomView) inboxAgent(agent, level string) (*agentState, error) {
 			current, err := v.rd.Level(agent, v.room)
 			return &agentState{level: current}, err
 		}
+	}
+	if err := load(v); err != nil {
+		return nil, err
 	}
 	if err := v.loadStreams(); err != nil {
 		return nil, err
@@ -46,8 +50,8 @@ func (v *roomView) inboxAgent(agent, level string) (*agentState, error) {
 // so the waiter can install the whole set after the last room.
 func (m *Machine) inboxAt(ctx context.Context, room, agent, level string, w *inboxWindow, withRequests bool, levels map[string]string) (InboxView, error) {
 	var out InboxView
-	err := m.viewWith(ctx, room, (*roomView).loadForEntries, func(v *roomView) error {
-		g, err := v.inboxAgent(agent, level)
+	err := m.readView(ctx, room, func(v *roomView) error {
+		g, err := v.inboxAgent(agent, level, (*roomView).loadForEntries)
 		if err != nil {
 			return err
 		}

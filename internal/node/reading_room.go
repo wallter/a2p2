@@ -142,6 +142,16 @@ func (m *Machine) view(ctx context.Context, room string, fn func(*roomView) erro
 }
 
 func (m *Machine) viewWith(ctx context.Context, room string, load, fn func(*roomView) error) error {
+	return m.readView(ctx, room, func(v *roomView) error {
+		if err := load(v); err != nil {
+			return err
+		}
+		return fn(v)
+	})
+}
+
+// readView lets the inbox check cursors before loading room metadata.
+func (m *Machine) readView(ctx context.Context, room string, fn func(*roomView) error) error {
 	now := m.now()
 	return m.st.View(ctx, func(rd *store.Reader) error {
 		v := m.newView(rd, room, now)
@@ -150,9 +160,6 @@ func (m *Machine) viewWith(ctx context.Context, room string, load, fn func(*room
 				m.pruneDue.Store(true)
 			}
 		}()
-		if err := load(v); err != nil {
-			return err
-		}
 		return fn(v)
 	})
 }

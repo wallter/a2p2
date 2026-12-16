@@ -233,6 +233,35 @@ func TestCaughtUpInboxSkipsStreamHeadsUntilAnEdit(t *testing.T) {
 	}
 }
 
+// Only an exhausted, unchanged subscription can skip room metadata.
+func TestInboxDefersMetadataUntilNeeded(t *testing.T) {
+	e := newSurf(t)
+	const label = "reader"
+	reader, writer := e.agent(label), e.agent("writer")
+	check := func(level string, want bool) {
+		t.Helper()
+		loaded := false
+		err := e.s.m.readView(t.Context(), e.s.LocalRoom(), func(v *roomView) error {
+			_, err := v.inboxAgent(label, level, func(v *roomView) error {
+				loaded = true
+				return v.loadForEntries()
+			})
+			return err
+		})
+		if err != nil || loaded != want {
+			t.Fatalf("level %q: loaded metadata = %v, want %v, err = %v", level, loaded, want, err)
+		}
+	}
+	check("", false)
+	check(store.LevelAddressed, true)
+	e.send(SendInput{Agent: writer, Text: "ready"})
+	check("", true)
+	if got := e.read(reader); len(got) != 1 {
+		t.Fatal(got)
+	}
+	check("", false)
+}
+
 func TestCaughtUpInboxStillReportsGap(t *testing.T) {
 	e := newSurf(t)
 	ctx, room := t.Context(), e.s.LocalRoom()
@@ -252,6 +281,44 @@ func TestCaughtUpInboxStillReportsGap(t *testing.T) {
 		v.Waiting[0].Have != 1 || v.Waiting[0].Known != 2 {
 		t.Fatalf("expected a gap after the confirmed position: %+v, %v", v, err)
 	}
+}
+
+// Measure a session start, a hook and a watcher rearming across quiet rooms.
+func BenchmarkIdleRooms(b *testing.B) {
+	e := newSurf(b)
+	reader := e.agent("reader")
+	for i := 1; i < 16; i++ {
+		if _, err := e.s.CreateRoom(b.Context(), fmt.Sprintf("idle%d", i)); err != nil {
+			b.Fatal(err)
+		}
+	}
+	b.Run("identity", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			v, err := e.s.Identity(b.Context(), reader)
+			if err != nil || len(v.Rooms) != 16 {
+				b.Fatal(v, err)
+			}
+		}
+	})
+	b.Run("unread", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			v, err := e.s.Unread(b.Context(), reader, "", true)
+			if err != nil || v.Count != 0 {
+				b.Fatal(v, err)
+			}
+		}
+	})
+	b.Run("wait", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			v, err := e.s.Inbox(b.Context(), reader, "", InboxOpts{Mark: true, SignalOnly: true})
+			if err != nil || v.Unread != 0 {
+				b.Fatal(v, err)
+			}
+		}
+	})
 }
 
 func BenchmarkCaughtUpInbox(b *testing.B) {
