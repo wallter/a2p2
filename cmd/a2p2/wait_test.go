@@ -133,6 +133,29 @@ func TestWaitJSONNamesTheNewestAndCutsTheFirstLine(t *testing.T) {
 	}
 }
 
+func TestWaitJSONTimeoutCountsOnlyUnreportedMail(t *testing.T) {
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	const text = "<build> & still unread"
+	d.mailBob(t, "alice", text)
+	wait := func() (string, string, error) {
+		return d.run(t, false, "", "wait", "--as", "bob", "--wait", "1", "--json")
+	}
+	out, _, err := wait()
+	var report waitReport
+	if err != nil || json.Unmarshal([]byte(out), &report) != nil || report.Unread != 1 ||
+		report.Newest == nil || report.Newest.FirstLine != text || !strings.Contains(out, text) {
+		t.Fatalf("first report: %q %v", out, err)
+	}
+	out, stderr, err := wait()
+	if exitCode(err) != 3 || out != `{"unread":0,"newest":null}`+"\n" || stderr != "" {
+		t.Fatalf("timeout: %q stderr %q %v", out, stderr, err)
+	}
+	if out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek"); err != nil || !strings.Contains(out, text) {
+		t.Fatalf("expected mail to remain unread: %q %v", out, err)
+	}
+}
+
 func TestRearmedWaitDoesNotFireOnTheSameMailButFiresOnNewer(t *testing.T) {
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
@@ -190,7 +213,8 @@ func TestWaitExitsThreeWhenTheTimeRunsOutAndRefusesBadUsage(t *testing.T) {
 func TestWaitMarksNothingSeen(t *testing.T) {
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
-	d.mailBob(t, "alice", "still unread")
+	const text = "<build> & still unread"
+	d.mailBob(t, "alice", text)
 	if _, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5"); err != nil {
 		t.Fatal(err)
 	}
@@ -720,11 +744,11 @@ func TestAFailedWriteToStdoutCommitsNothingSoTheNextWaitStillReportsTheMessage(t
 	registerBob(t, d)
 	d.mailBob(t, "alice", "not printed")
 	d.brokenOut = true
-	if _, _, err := d.run(t, false, "", "wait", "--as", "bob", "--notify", "--wait", "5"); err == nil {
-		t.Fatal("a failed notification write exited 0")
-	}
-	if _, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5"); err == nil {
-		t.Fatal("a failed write exited 0")
+	for _, flags := range [][]string{{"--notify"}, {"--json"}, nil} {
+		args := append([]string{"--as", "bob", "--wait", "5"}, flags...)
+		if _, _, err := d.run(t, false, "", "wait", args...); exitCode(err) != 1 {
+			t.Fatalf("failed write with %v: want exit 1, got %v", flags, err)
+		}
 	}
 	d.brokenOut = false
 	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5")
@@ -793,9 +817,11 @@ func TestAnEmptyWaitWithBrokenStdoutExitsOneNotThree(t *testing.T) {
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	d.brokenOut = true
-	_, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "1")
-	if err == nil || exitCode(err) != 1 {
-		t.Fatalf("exit %d: %v", exitCode(err), err)
+	for _, flags := range [][]string{nil, {"--json"}} {
+		args := append([]string{"--as", "bob", "--wait", "1"}, flags...)
+		if _, _, err := d.run(t, false, "", "wait", args...); exitCode(err) != 1 {
+			t.Fatalf("failed timeout write with %v: want exit 1, got %v", flags, err)
+		}
 	}
 }
 

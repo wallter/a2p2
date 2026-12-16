@@ -218,7 +218,9 @@ default.
   request's `wait_mark`), printing one line `N unread for LABEL (newest ID
   from AUTHOR: "FIRST 60 CHARACTERS"); read them with ...` or, with `--json`,
   `{"unread":N,"newest":{"id","from","first_line"}}`; with status 3 and one
-  line when `S` (default 43200, 1 to 604800) ran out. With `--notify` it prints
+  line when `S` (default 43200, 1 to 604800) ran out. On timeout,
+  `--json` prints `{"unread":0,"newest":null}`. The count excludes mail
+  already reported by the same wait. With `--notify` it prints
   only `[a2p2] Check inbox. Confirm reviewed pages. Resume quietly.`
   on mail and nothing on timeout. With `--notify-to PATH` (D120), the CLI
   gives that prompt directly to the named executable as one argument.

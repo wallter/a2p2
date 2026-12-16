@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -230,7 +229,12 @@ func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, notify bool, d
 		if notify || delivery.path != "" {
 			return errWaitRanOut
 		}
-		if _, err := fmt.Printf("no new unread messages for %s (waited %d s)\n", node.EscapeDisplay(label), int(asked.Seconds())); err != nil {
+		if *c.json {
+			err = newJSONEncoder(os.Stdout).Encode(waitReport{})
+		} else {
+			_, err = fmt.Printf("no new unread messages for %s (waited %d s)\n", node.EscapeDisplay(label), int(asked.Seconds()))
+		}
+		if err != nil {
 			return err
 		}
 		return errWaitRanOut
@@ -252,14 +256,12 @@ func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, notify bool, d
 	// a command that died first leaves the mail to be reported again, never
 	// swallowed (D118).
 	if *c.json {
-		out, err := json.Marshal(struct {
-			Unread int        `json:"unread"`
-			Newest waitNewest `json:"newest"`
-		}{n, waitNewest{newest.ID, node.EscapeDisplay(newest.From), newest.FromThisMachine, newest.Edited, newest.ChangedBy, line}})
-		if err != nil {
-			return err
-		}
-		if _, err = os.Stdout.Write(append(out, '\n')); err == nil {
+		report := waitReport{Unread: n, Newest: &waitNewest{
+			ID: newest.ID, From: node.EscapeDisplay(newest.From), FromThisMachine: newest.FromThisMachine,
+			Edited: newest.Edited, ChangedBy: newest.ChangedBy, FirstLine: line,
+		}}
+		err := newJSONEncoder(os.Stdout).Encode(report)
+		if err == nil {
 			commitMark(cl, me, res.Mark)
 		}
 		return err
@@ -335,6 +337,12 @@ func deliverWake(parent context.Context, path string, timeout time.Duration) err
 		return fmt.Errorf("wake adapter failed: %w", err)
 	}
 	return nil
+}
+
+// Unread counts newly reported versions only. On timeout Newest is null.
+type waitReport struct {
+	Unread int         `json:"unread"`
+	Newest *waitNewest `json:"newest"`
 }
 
 // waitNewest is the newest message of a wait's --json: the full id, and the

@@ -257,7 +257,9 @@ committed mark it used while enforcing the shared limit. The wait marks
 nothing seen and counts as listening. The CLI (`readInboxRide`) reconnects
 to a daemon that stops or restarts, for the whole wait, and `inbox --peek
 --wait` shares that code (for up to two minutes away); `wait` prints one
-line, exit 0, or exit 3 when the time ran out. The README's "Waiting for
+line, exit 0, or exit 3 when the time ran out. Both outcomes use the
+same JSON fields with `--json`. An expired wait has zero new reports
+and a null newest message. The README's "Waiting for
 messages" is the one statement of the rule.
 
 For `--notify` and `--notify-to`, the CLI requests a signal without a

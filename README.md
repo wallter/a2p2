@@ -263,6 +263,10 @@ it with `a2p2 history --skipped --as NAME --room local` for the local room.
 | 3 | Timeout | Wait again |
 | 2 | Configuration, daemon or delivery issue | Check the error. If a wake may have been queued, check the session and inbox before restarting. |
 
+For scripts, `wait --json` prints one JSON object on exit 0 or 3.
+On timeout it prints `{"unread":0,"newest":null}`. Previously reported
+mail can still be unread.
+
 A wait tracks message IDs and versions for the same agent, room and
 filters. An edit or a late delivery can wake it even if a newer message
 was already reported. Waiting leaves mail unread and reconnects after

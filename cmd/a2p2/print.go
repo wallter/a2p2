@@ -227,11 +227,15 @@ func sizeText(n int64) string {
 	return fmt.Sprintf("%.1f %s (%d bytes)", v, units[u], n)
 }
 
-// writeJSON prints v as indented JSON with text as written: '<', '>' and
-// '&' are not escaped, as in the local API's own responses.
-func writeJSON(w io.Writer, v any) error {
+// Match the local API's spelling of <, > and & in both CLI JSON formats.
+func newJSONEncoder(w io.Writer) *json.Encoder {
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
+	return enc
+}
+
+func writeJSON(w io.Writer, v any) error {
+	enc := newJSONEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(v)
 }
