@@ -269,8 +269,10 @@ default.
   the window, even for `--wait 1`. A follow-up that reports overlap for
   the same agent doubles the window up to eight seconds if it commits
   less than eight seconds after the window ends (two seconds without
-  `group_wake`). Otherwise the next window starts at two seconds. A timeout, error,
-  replay or delivery without overlap resets the schedule.
+  `group_wake`). Otherwise the next window starts at two seconds.
+  With `group_wake`, short timeouts count toward the same eight seconds.
+  Without it, a timeout resets the schedule. An error, replay or delivery
+  without overlap always resets the schedule.
   It retries status 1 after five seconds and exits 1 on the fifth
   consecutive failure. Status 2 stops the loop immediately. Interrupting
   an idle wait or pause stops it with exit 0. Interrupting a running

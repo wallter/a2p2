@@ -181,11 +181,11 @@ func TestWatchMailGroupsOnlySustainedUnreadBursts(t *testing.T) {
 			{22, false, 0, nil}, // reader caught up or older daemon
 			{24, true, 2, nil},  // a slower wait resets the pause too
 			{28, true, 0, nil},
-			{32, false, 0, errWaitRanOut},
-			{32, true, 0, nil}, // restart after timeout
-			{34, true, 0, errors.New("adapter failed")},
-			{39, true, 0, nil},
-			{41, false, 0, &localapi.Error{Code: node.ErrorNotFound, Msg: "stop"}},
+			{32, false, 1, errWaitRanOut},
+			{33, true, 0, nil}, // legacy CLI pause resets after a one-second timeout
+			{35, true, 0, errors.New("adapter failed")},
+			{40, true, 0, nil},
+			{42, false, 0, &localapi.Error{Code: node.ErrorNotFound, Msg: "stop"}},
 		}
 		var d wakeDelivery
 		start := time.Now()
@@ -329,10 +329,12 @@ func TestGroupWindowAcrossInboxTurns(t *testing.T) {
 func TestWatchGroupsPacedUnreadMail(t *testing.T) {
 	for _, tc := range []struct {
 		group bool
+		short bool
 		want  []int
 	}{
-		{false, []int{0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60}},
-		{true, []int{0, 5, 10, 18, 26, 34, 42, 50, 58, 66}},
+		{false, false, []int{0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60}},
+		{true, true, []int{0, 5, 10, 18, 26, 34, 42, 50, 58, 66}},
+		{true, false, []int{0, 5, 10, 18, 26, 34, 42, 50, 58, 66}},
 	} {
 		synctest.Test(t, func(t *testing.T) {
 			d := wakeDelivery{groupWake: tc.group}
@@ -344,7 +346,15 @@ func TestWatchGroupsPacedUnreadMail(t *testing.T) {
 				if next > 60 {
 					return stop
 				}
-				time.Sleep(time.Until(start.Add(time.Duration(next) * time.Second)))
+				arrival := start.Add(time.Duration(next) * time.Second)
+				if tc.short {
+					deadline := d.idleStart().Add(time.Second)
+					if !arrival.Before(deadline) {
+						time.Sleep(time.Until(deadline))
+						return errWaitRanOut
+					}
+				}
+				time.Sleep(time.Until(arrival))
 				time.Sleep(time.Until(d.groupUntil))
 				at := int(time.Since(start) / time.Second)
 				wakes = append(wakes, at)
@@ -354,10 +364,49 @@ func TestWatchGroupsPacedUnreadMail(t *testing.T) {
 				return nil
 			})
 			if err != stop || !slices.Equal(wakes, tc.want) {
-				t.Fatalf("group=%v wake times %v, want %v: %v", tc.group, wakes, tc.want, err)
+				t.Fatalf("group=%v short=%v wake times %v, want %v: %v", tc.group, tc.short, wakes, tc.want, err)
 			}
 		})
 	}
+}
+
+// Requirements: A1
+// Short timeouts must not restart the idle clock or extend the window.
+func TestWatchCountsIdleAcrossShortTimeouts(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := wakeDelivery{groupWake: true}
+		start := time.Now()
+		stop := &localapi.Error{Code: node.ErrorNotFound, Msg: "stop"}
+		calls := 0
+		err := d.watchMail(t.Context(), func() error {
+			calls++
+			switch {
+			case calls == 1:
+				return nil
+			case calls == 2:
+				time.Sleep(time.Until(d.groupUntil))
+				d.overlap = true
+				return nil
+			case calls <= 10:
+				time.Sleep(time.Until(d.idleStart().Add(time.Second)))
+				return errWaitRanOut
+			case calls == 11:
+				if elapsed := time.Since(start); elapsed != 14*time.Second {
+					t.Fatalf("idle after %s, want 14s", elapsed)
+				}
+				d.overlap = true
+				return nil
+			default:
+				if left := time.Until(d.groupUntil); left != 2*time.Second {
+					t.Fatalf("after eight idle seconds got %s", left)
+				}
+				return stop
+			}
+		})
+		if err != stop || calls != 12 {
+			t.Fatalf("calls %d: %v", calls, err)
+		}
+	})
 }
 
 type threadDeadlineCall func(context.Context, localapi.InboxReq, *localapi.InboxResp) ([]byte, error)

@@ -98,8 +98,12 @@ func (d *wakeDelivery) watchMail(ctx context.Context, once func() error) error {
 	failures := 0
 	for ctx.Err() == nil {
 		d.overlap = false
-		// Exclude the previous grouping window from the burst test.
-		started := d.idleStart()
+		// Measure idle time from the last window's end, even when
+		// several short waits expired before the next delivery.
+		started := d.groupUntil
+		if started.IsZero() {
+			started = time.Now()
+		}
 		err := once()
 		var delay time.Duration
 		switch exitCode(err) {
@@ -124,8 +128,12 @@ func (d *wakeDelivery) watchMail(ctx context.Context, once func() error) error {
 			d.groupUntil = time.Time{}
 			delay = pause
 		case exitWaitRanOut:
-			d.groupUntil = time.Time{}
-			pause = 0
+			// An expired window adds no delay to the next wait. Keep
+			// its timestamp only while this could still be a burst.
+			if !d.groupWake || d.groupUntil.IsZero() || time.Since(d.groupUntil) >= longest {
+				d.groupUntil = time.Time{}
+				pause = 0
+			}
 			failures = 0
 			continue
 		case 1:

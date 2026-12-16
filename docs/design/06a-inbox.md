@@ -284,7 +284,9 @@ The daemon reports overlap when visible matches outnumber fresh ones.
 If the next handoff through commit reports overlap, double the window
 up to eight seconds (D137). Reset to two seconds after a replay, a
 delivery without overlap, or a gap of at least eight seconds beyond
-the window. For older daemons that require a CLI sleep, reset after
+the window. Short timeouts rearm immediately and count toward the same
+eight seconds. An expired window adds no delay to the next wait.
+For older daemons that require a CLI sleep, reset on timeout or after
 two seconds beyond the window. A launch failure or nonzero adapter
 exit other than 2 retries from the inbox after five seconds. A timeout
 or signal during handoff (D142) or adapter exit 2 (D144) leaves

@@ -2687,6 +2687,9 @@ seconds triggered a prompt per message. On a daemon that can end a
 window early (D143), allow up to eight seconds of idle time after the
 window before resetting. Keep the two-second cutoff on older daemons
 because their CLI sleep can delay a reader who already caught up.
+On grouping daemons, measure that idle time across short wait timeouts.
+With `--wait 1`, resetting on every timeout meant 13 messages five
+seconds apart triggered 13 wakes instead of the usual 10.
 Revisit if harnesses can report that a turn is already queued.
 
 <a id="d138"></a>
