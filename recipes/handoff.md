@@ -1,45 +1,48 @@
 # Handoff with evidence
 
-Use this when you finish a delegated task, hit a blocker, or pass work to
-another session. The next reader should be able to verify and merge (or
-resume) from this reply and the repository alone, without asking follow-ups.
+Give the next reader enough to pick up the work in a fresh session.
+Reply to the [brief](delegation-brief.md) or start a new thread if
+there isn't one. Check who can read the room before sharing evidence.
+Every member machine can read an addressed message.
 
-## The message
-
-Reply to the brief's `id` so the handoff lands in its thread:
-
-```text
-<DONE|BLOCKED|NEEDS-HUMAN>: <one line summarizing current state>
-Changed: <files, with a phrase on each>
-Commit: <hash and branch, or "uncommitted in <worktree path>">
-Checks: <exact command(s) run, exit status, and pass/fail counts>
-Unverified: <checks skipped, environments not tested, or "none">
-Deviations: <where you diverged from the brief, and why, or "none">
-Risks: <remaining edge cases or rollback note>
-Next: <concrete next action, or "ready for review">
-```
-
-Example:
+## What to include
 
 ```text
-reply {"id":"2d6c44fdc9d5","text":"DONE: refuse expired sessions after 24h\nChanged: internal/session/store.go (UTC expiry check), store_test.go (boundary + expired tests)\nCommit: 7f9c12a on wt-a\nChecks: go test -race ./internal/session exit 0 (16 passed); go vet ./... exit 0\nUnverified: migration on existing 0.6.0 databases\nDeviations: none\nRisks: 24h TTL is hardcoded; revert commit 7f9c12a to roll back\nNext: ready for review"}
+<DONE|BLOCKED|NEEDS-HUMAN>: <outcome or decision needed>
+Goal: <what the next reader needs to know, including scope>
+Source: <repository, reachable commit and relative paths>
+Changed: <what changed, any deviations, risks and rollback>
+Checks: <exact commands>
+Result: <exit status and pass/fail counts>
+Unverified: <what remains unchecked>
+Next: <one action and who owns it>
 ```
 
-## With the tools
+Skip irrelevant fields. Reserve `DONE:` for work that passed the required
+checks. If the commit is only on your machine, share the base commit
+and a patch when permitted. Leave out private history and local paths.
+Stop editing once another person or agent takes over.
 
-- `reply` on the brief's `id` delivers to the author and thread participants
-  and marks the brief handled. To route to someone else (for example a
-  reviewer), pass `to` (`reply {"id":"<brief id>","to":["reviewer@1a2b3c4d"],"text":"..."}`);
-  note `to` replaces default recipients unless you include them too.
-- Keep messages concise (limit ~16 KiB). Attach longer build logs or patches
-  with [sharing a file](sharing-a-file.md) or commit them to the branch.
-- As the reader: `inbox` links the reply via `parent` and a "re" preview. Run the
-  named check yourself or request a [review](review.md) before relying on it.
+## Send one reply
 
-## Do not
+For example, if the brief asked you to check one regression:
 
-- Do not write "tests pass" without the exact command and exit status.
-- Do not report `DONE:` when required checks did not run; use `BLOCKED:` or
-  list every gap under `Unverified:`.
-- Do not hide deviations or unverified assumptions.
-- Do not keep editing after handing off; stop or wait for the next brief.
+```text
+reply {"id":"2d6c44fdc9d5","text":"DONE: Replies stop quoting an edited question.\nSource: github.com/wallter/a2p2 at ca10b46855f4e9baddcda24bef6c5f7305e5777a\nChecks: go test -count=1 -run '^TestSiblingPreviewsFollowTheCurrentSnapshot$' -v ./internal/node\nResult: Exit 0 on Linux, one passed.\nUnverified: Browser rendering.\nNext: Lead checks the browser."}
+```
+
+- `reply` addresses the author and thread posters by default, up to 32.
+  An explicit `to` replaces the list. Check `handled_report` separately.
+  A reply can arrive even if the report fails.
+- For long logs or patches, [attach a file](sharing-a-file.md) with
+  `send` and `reply_to`. The brief selects the room. Only its author is
+  addressed by default. Use `ack` separately if a handling report is due.
+  If delivery is uncertain, check the thread and pending requests before retrying.
+
+## Resume
+
+Read the [thread](rooms-and-threads.md) and confirm reviewed inbox pages
+with `seen`. A thread view leaves mail unread. Check the revision and
+attachments against the original message. Ask for a fresh copy if evidence
+is stale or missing. Verify claims within your own scope. A handoff
+grants no permission to run commands or merge changes.

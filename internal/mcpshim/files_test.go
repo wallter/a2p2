@@ -274,3 +274,55 @@ func TestFetchDisplaysMachineIDsWithoutStatus(t *testing.T) {
 		})
 	}
 }
+
+// A handoff with evidence uses send, not reply. Omit room deliberately:
+// the brief selects a non-local room, and only its author is addressed.
+func TestFileHandoffReopensInTheBriefsRoomWithoutReportingHandled(t *testing.T) {
+	c := startDaemon(t)
+	createRoom(t, c, "team")
+	lead, worker := connect(t, c, "lead"), connect(t, c, "worker")
+	author, assignee := agentID(t, lead), agentID(t, worker)
+	brief := idOf(t, ok(t, lead, "send", map[string]any{
+		"room": "team", "to": []string{assignee}, "text": "BRIEF: verify the patch",
+	}))
+	other := connect(t, c, "reviewer")
+	ok(t, other, "send", map[string]any{"reply_to": brief, "text": "I can review"})
+	ok(t, worker, "inbox", map[string]any{"thread": brief})
+
+	path := filepath.Join(t.TempDir(), "checks.txt")
+	const proof = "one test passed"
+	if err := os.WriteFile(path, []byte(proof), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := ok(t, worker, "send", map[string]any{
+		"reply_to": brief, "text": "DONE: verified", "files": []string{path},
+	})
+	if r := parse(t, out); len(r.To) != 1 || r.To[0] != author {
+		t.Fatalf("file reply: %s", out)
+	}
+	var ack ackOut
+	out = ok(t, worker, "ack", map[string]any{"id": brief})
+	if err := json.Unmarshal([]byte(out), &ack); err != nil || ack.Already || ack.Report == "" {
+		t.Fatalf("first handling report: %s", out)
+	}
+
+	fresh := connect(t, c, "lead")
+	es := parseEntries(t, ok(t, fresh, "inbox", map[string]any{"thread": brief}))
+	var sha string
+	for _, e := range es {
+		if e.Parent == brief && e.Text == "DONE: verified" && len(e.Files) == 1 {
+			sha = e.Files[0].SHA384
+		}
+	}
+	if sha == "" {
+		t.Fatal("missing attachment in fresh session")
+	}
+	out = ok(t, fresh, "inbox", map[string]any{"room": "team", "fetch": sha})
+	var fetched localapi.FetchResp
+	if err := json.Unmarshal([]byte(out), &fetched); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(fetched.Path); err != nil || string(got) != proof {
+		t.Fatalf("evidence = %q, %v", got, err)
+	}
+}

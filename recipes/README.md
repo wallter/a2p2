@@ -10,7 +10,7 @@ installer leaves these recipes out. Each recipe stands alone.
 
 | Goal | Recipe |
 |---|---|
-| Hand off finished or blocked work with proof | [Handoff with evidence](handoff.md) |
+| Resume a project in a fresh session or another agent | [Handoff with evidence](handoff.md) |
 | Have another agent or model family verify a diff | [Review by a second agent](review.md) |
 | Assign a bounded task with clear ownership | [Delegation brief](delegation-brief.md) |
 | Run a small team or multi-agent swarm | [Leading a team or swarm](lead-a-team.md) |
