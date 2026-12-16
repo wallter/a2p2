@@ -142,13 +142,13 @@ def session():
         cli("send", "--as", "author", "--room", "local", "--file", str(source), "build log")
         source.unlink()
         restart()
-        page = tool(8, "inbox", room="local")
+        page = tool(10, "inbox", room="local")
         message, = page["messages"]
         file, = message["files"]
         if (message["text"] != "build log" or file["name"] != source.name
                 or file["sha384"] != digest or file["size"] != len(body)):
             raise RuntimeError("unexpected attachment metadata after restart")
-        saved = tool(9, "inbox", fetch=file["sha384"], seen=page["seen"])
+        saved = tool(11, "inbox", fetch=file["sha384"], seen=page["seen"])
         if saved["state"] != "here" or saved["size"] != len(body):
             raise RuntimeError("attachment unavailable after restart")
         copy = Path(saved["path"]).resolve()
@@ -239,16 +239,29 @@ printf '%s\\n' "$1" >> prompts
                     listening(watcher, 1)
                     restart()
                     listening(watcher, 1)
-                    # An open wait can still be grouping a duplicate. Leave
-                    # the message untouched through the first two-second window.
-                    time.sleep(2.25)
+                    # A restored watcher must retain its filter. Unrelated mail
+                    # stays unread without triggering a prompt, even after
+                    # the first two-second grouping window closes.
+                    other = json.loads(cli("send", "--as", "author", "--json", "unrelated update"))
+                    time.sleep(3)
                     listening(watcher, 1)
                     # Editing would make even a consumed message unread again.
                     original = json.loads(cli("inbox", "--as", "reviewer", "--peek", "--json"))
-                    if [m["id"] for m in original["entries"]] != [posted["id"]]:
-                        raise RuntimeError("original mail missing or repeated before edit")
+                    if [m["id"] for m in original["entries"]] != [posted["id"], other["id"]]:
+                        raise RuntimeError("missing or repeated mail before edit")
                     cli("send", "--as", "author", "--replaces", posted["id"], "after edit")
                     listening(watcher, 2)
+                    page = tool(6, "inbox", room="local")
+                    if sorted(m["text"] for m in page["messages"]) != ["after edit", "unrelated update"]:
+                        raise RuntimeError("wait consumed or repeated mail")
+                    if tool(7, "inbox", room="local", seen=page["seen"]).get("messages"):
+                        raise RuntimeError("reviewed edit or unrelated mail repeated")
+                    # The second grouping window can grow to four seconds.
+                    # A wake from confirmation must not count as the next post.
+                    time.sleep(5)
+                    listening(watcher, 2)
+                    cli("send", "--as", "author", "after confirmation")
+                    listening(watcher, 3)
                 finally:
                     watcher.terminate()
                     try:
@@ -256,12 +269,12 @@ printf '%s\\n' "$1" >> prompts
                     except subprocess.TimeoutExpired:
                         watcher.kill()
                         raise
-            if watcher.returncode or Path("prompts").read_text() != WAKE * 2:
-                raise RuntimeError("expected one wake for the original and one for the edit")
-            page = tool(6, "inbox", room="local")
-            if [m["text"] for m in page["messages"]] != ["after edit"]:
-                raise RuntimeError("wait consumed or repeated mail")
-            if tool(7, "inbox", room="local", seen=page["seen"]).get("messages"):
+            if watcher.returncode or Path("prompts").read_text() != WAKE * 3:
+                raise RuntimeError("expected one wake each for the original, edit and next post")
+            page = tool(8, "inbox", room="local")
+            if [m["text"] for m in page["messages"]] != ["after confirmation"]:
+                raise RuntimeError("unexpected mail after confirmation")
+            if tool(9, "inbox", room="local", seen=page["seen"]).get("messages"):
                 raise RuntimeError("final confirmation failed")
             attachment()
             server.stdin.close()
@@ -353,7 +366,7 @@ def check(work):
     print("offline-test: CLI recovered the original send across restart. MCP received one copy.")
     print("offline-test: MCP fetched and confirmed a local attachment after restart.")
     print("offline-test: MCP confirmed mail across a daemon change. CLI wait reconnected. "
-          "Watcher stayed quiet across restart and signalled the edit. "
+          "Watcher ignored unrelated mail and signalled the edit and next post. "
           "No IP connection or send observed. Executables unchanged.")
 
 

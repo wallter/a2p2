@@ -1394,9 +1394,11 @@ containers through kills, pauses and network splits (see
   a fresh post. A second restart tests an open CLI wait, which must
   reconnect and signal once without consuming the message. A filtered
   watcher then signals for that unread message. A third restart must
-  leave the watcher quiet through the grouping window. Editing the
-  message must trigger one more signal. MCP must still receive the
-  edited text and confirm it. Finally the CLI attaches a file. The test
+  leave the watcher quiet through the grouping window, even when a
+  post outside its filter arrives. Editing the matching message must
+  trigger one more signal. MCP reads and confirms both messages while
+  the watcher stays open. The next matching post must wake the watcher
+  again and appear once in MCP. Finally the CLI attaches a file. The test
   deletes the source and restarts the daemon. MCP checks the file metadata
   and confirms the page while fetching the file. The test compares the
   saved copy with the original, checks both results for the text and its
