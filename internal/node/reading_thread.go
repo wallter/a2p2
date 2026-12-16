@@ -19,36 +19,40 @@ import (
 // whose text is not here, and messages whose newest text is still on its
 // way (Inbox waits for it) are left out. It marks nothing.
 func (m *Machine) Thread(ctx context.Context, room, root string) ([]Entry, error) {
+	return m.readThread(ctx, room, root, wholeThread, "", ViewOpts{})
+}
+
+type threadScope uint8
+
+const (
+	wholeThread threadScope = iota
+	belowMessage
+	selectByRoot
+)
+
+func (v *roomView) fullThread(root string) ([]Entry, error) {
 	var out []Entry
-	err := m.view(ctx, room, func(v *roomView) error {
-		r, err := v.get(root)
-		if err != nil || r != nil && r.f.Kind != core.KindMessage {
-			return err
-		}
-		// Cache the whole snapshot before resolving parent previews.
-		var messages []*rec
-		err = v.rd.ReadThread(room, root, func(h store.ReadRecord, referenced bool) {
-			messages = append(messages, v.cacheMessage(h, referenced))
-		})
-		if err != nil {
-			return err
-		}
-		for _, x := range messages {
-			if v.hidden(x.author) || !inThread(x, root) {
-				continue
-			}
-			e, err := v.threadEntry(x)
-			if err != nil {
-				return err
-			}
-			if e != nil {
-				out = append(out, *e)
-			}
-		}
-		return nil
+	// Cache the whole snapshot before resolving parent previews.
+	var messages []*rec
+	err := v.rd.ReadThread(v.room, root, func(h store.ReadRecord, referenced bool) {
+		messages = append(messages, v.cacheMessage(h, referenced))
 	})
-	sortEntries(out)
-	return out, err
+	if err != nil {
+		return nil, err
+	}
+	for _, x := range messages {
+		if v.hidden(x.author) || !inThread(x, root) {
+			continue
+		}
+		e, err := v.threadEntry(x)
+		if err != nil {
+			return nil, err
+		}
+		if e != nil {
+			out = append(out, *e)
+		}
+	}
+	return out, nil
 }
 
 // Apply the same membership rule to the anchor and the displayed rows.
@@ -58,21 +62,38 @@ func inThread(h *rec, root string) bool {
 		(h.id == root || h.f.Thread == root && h.effect != store.EffectBadReference)
 }
 
-// threadPage reads the visible suffix of a thread or branch. Check the anchor
+// readThread reads the visible suffix of a thread or branch. Check the anchor
 // against the same snapshot as its successors: a withdrawn message or one
 // whose current text is unavailable is not a valid continuation.
-func (m *Machine) threadPage(ctx context.Context, room, root, after string, branch bool, opts ViewOpts) ([]Entry, error) {
+func (m *Machine) readThread(ctx context.Context, room, root string, scope threadScope, after string, opts ViewOpts) ([]Entry, error) {
 	var out []Entry
+	var needsSort bool
 	err := m.view(ctx, room, func(v *roomView) error {
 		r, err := v.get(root)
 		if err != nil {
 			return err
+		}
+		// The surface requires a held ID. Machine.Thread and Branch
+		// also support missing roots. A hidden root still determines
+		// the scope, but only get's visible result may be rendered.
+		branch := scope == belowMessage
+		if scope == selectByRoot {
+			held := v.byID[root]
+			if held == nil {
+				return ErrNotHeld
+			}
+			branch = held.f.Thread != ""
 		}
 		if r != nil && r.f.Kind != core.KindMessage {
 			if after != "" {
 				return threadAnchorError(after)
 			}
 			return nil
+		}
+		if !branch && after == "" && opts.MinEntryBytes == nil {
+			needsSort = true
+			out, err = v.fullThread(root)
+			return err
 		}
 		var start store.Place
 		if after != "" {
@@ -83,11 +104,11 @@ func (m *Machine) threadPage(ctx context.Context, room, root, after string, bran
 			if a == nil || a.f.Kind != core.KindMessage || (!branch && !inThread(a, root)) {
 				return threadAnchorError(after)
 			}
-			entry, err := v.threadEntry(a)
+			item, err := v.threadItem(a)
 			if err != nil {
 				return err
 			}
-			if entry == nil {
+			if item.h == nil {
 				return threadAnchorError(after)
 			}
 			start = store.Place{Created: a.f.Created, Author: a.author, Seq: a.f.Seq, ID: a.id}
@@ -129,6 +150,9 @@ func (m *Machine) threadPage(ctx context.Context, room, root, after string, bran
 		}
 		return err
 	})
+	if needsSort {
+		sortEntries(out)
+	}
 	return out, err
 }
 
@@ -138,7 +162,7 @@ func (m *Machine) threadPage(ctx context.Context, room, root, after string, bran
 // missing (D10). A reply below a reply this machine does not hold is not
 // reached, and appears only in Thread (gap G3). It marks nothing.
 func (m *Machine) Branch(ctx context.Context, room, under string) ([]Entry, error) {
-	return m.threadPage(ctx, room, under, "", true, ViewOpts{})
+	return m.readThread(ctx, room, under, belowMessage, "", ViewOpts{})
 }
 
 // sortEntries orders a view for a reader (the model's sortEntries): by

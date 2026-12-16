@@ -46,26 +46,7 @@ func (s *Surface) threadAfter(ctx context.Context, opts ViewOpts) ([]Entry, erro
 	if err != nil {
 		return nil, err
 	}
-	var thread string
-	err = s.m.st.View(ctx, func(rd *store.Reader) error {
-		h, ok, err := rd.Record(room, id)
-		if err == nil && !ok {
-			err = ErrNotHeld // pruned since roomOf found it
-		}
-		if err == nil {
-			thread = h.Record.Fields().Thread
-		}
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	var es []Entry
-	if thread == "" && after == "" && opts.MinEntryBytes == nil {
-		es, err = s.m.Thread(ctx, room, id)
-	} else {
-		es, err = s.m.threadPage(ctx, room, id, after, thread != "", opts)
-	}
+	es, err := s.m.readThread(ctx, room, id, selectByRoot, after, opts)
 	return s.withLabels(ctx, es, err)
 }
 

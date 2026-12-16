@@ -230,3 +230,30 @@ func TestThreadPageRejectsRoomBeforeDisplayingText(t *testing.T) {
 		t.Fatalf("thread with room returned %d entries, error %v", len(es), err)
 	}
 }
+
+// The last reply has a parent distinct from the root. A continuation
+// needs the anchor's visible version, but never its parent preview.
+func TestThreadContinuationSkipsAnchorParent(t *testing.T) {
+	e, ids := threadFixture(t, 2)
+	last := e.send(SendInput{Agent: e.agent("carol"), ReplyTo: ids[1], Text: "last"})
+	reader := e.agent("reader")
+	kept := 0
+	keepHook = func() { kept++ }
+	defer func() { keepHook = nil }()
+	es, err := e.s.Thread(t.Context(), reader, ids[0], last.ID)
+	if err != nil || len(es) != 0 || kept > 2 {
+		t.Fatalf("got %d messages, decoded %d records, err=%v", len(es), kept, err)
+	}
+}
+
+func BenchmarkThreadContinuation(b *testing.B) {
+	e, ids := threadFixture(b, 2)
+	last := e.send(SendInput{Agent: e.agent("carol"), ReplyTo: ids[1], Text: "last"})
+	reader := e.agent("reader")
+	b.ReportAllocs()
+	for b.Loop() {
+		if es, err := e.s.Thread(b.Context(), reader, ids[0], last.ID); err != nil || len(es) != 0 {
+			b.Fatal(len(es), err)
+		}
+	}
+}

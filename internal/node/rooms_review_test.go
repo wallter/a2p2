@@ -339,12 +339,57 @@ func shrinkAdmitted(t *testing.T) (a *lnode, room, msg string) {
 	if res, err := a.m.Seen(context.Background(), room, "alice", []store.Read{{Key: es[0].Key, Version: es[0].Version}}); err != nil || !res[0].Confirmed {
 		t.Fatalf("seen: %+v %v", res, err)
 	}
+	removeConcurrentMember(t, a, b, c, room)
+	return a, room, msg
+}
+
+func removeConcurrentMember(t *testing.T, a, b, c *lnode, room string) {
+	t.Helper()
 	a.change(room, Change{Kind: core.EntryRemove, Target: c.id})
 	b.change(room, Change{Kind: core.EntryAdd, Target: c.id, Name: "sea"})
 	b.change(room, Change{Kind: core.EntryRemove, Target: c.id})
 	a.pull(room, b)
 	wantNodes(t, "admitted", a.state(room).Admitted, a.id, b.id)
-	return a, room, msg
+}
+
+func TestSurfaceThreadKeepsHiddenReplyDistinctFromMissing(t *testing.T) {
+	ctx := t.Context()
+	a, b, room := twoAdmins(t)
+	a.register("alice")
+	c := newLNode(t, "c", a.clock)
+	a.change(room, Change{Kind: core.EntryAdd, Target: c.id, Name: "sea", History: true})
+	root := a.send(room, "alice", "question")
+	c.pin(room, a)
+	c.pull(room, a)
+	c.register("carol")
+	for _, r := range a.records(room) {
+		c.take(r)
+	}
+	c.tick()
+	reply, err := c.m.Send(ctx, Draft{Room: room, Agent: "carol", Text: "answer", ReplyTo: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range c.records(room) {
+		if r.ID() == reply.ID {
+			a.take(r)
+		}
+	}
+	s, err := OpenSurface(ctx, a.m, a.r, SurfaceOpts{Name: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	me := "alice@" + short(a.id)
+	if got, err := s.Thread(ctx, me, reply.ID, ""); err != nil || len(got) != 1 || got[0].ID != reply.ID {
+		t.Fatalf("before removal: %v %v", ids(got), err)
+	}
+	removeConcurrentMember(t, a, b, c, room)
+	if got, err := s.Thread(ctx, me, reply.ID, ""); err != nil || len(got) != 0 {
+		t.Fatalf("hidden reply: %v %v", ids(got), err)
+	}
+	if got, err := s.Thread(ctx, me, root, ""); err != nil || len(got) != 1 || got[0].ID != root {
+		t.Fatalf("visible root: %v %v", ids(got), err)
+	}
 }
 
 // A reader that confirmed text whose author left Admitted gets one

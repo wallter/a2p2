@@ -45,6 +45,11 @@ MCP for an immediate `inbox --thread ID --after ID` read. The message
 selects the room. With a positive wait, `--after` instead sets the
 baseline for detecting new mail and the command prints the full thread.
 
+The surface checks the starting message in the same snapshot it reads
+for display. A reply selects its branch. A message without a thread ID
+selects the full thread. A hidden author's record can determine which
+query to run but cannot supply text for display.
+
 For a full thread, one query reads the root and replies and checks
 whether anything in the room refers to each message. The reader leaves
 signatures in SQLite and fetches reference records only for messages
@@ -53,7 +58,8 @@ then sorts the visible entries once.
 
 For a continuation or a byte-limited page,
 the reader checks the anchor and its successors in one snapshot. The
-anchor must still be visible in this thread. SQLite orders message keys
+anchor must still be visible in this thread. Checking its current version
+does not require loading its parent preview or file details. SQLite orders message keys
 by the same fields as the full read, starting after the anchor. The
 reader decodes candidates until even a lower bound on the result exceeds
 the budget. When the first message alone is too large, one more visible
