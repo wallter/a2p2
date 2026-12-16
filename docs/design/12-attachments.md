@@ -43,6 +43,10 @@ against; formats are in
    no member served the file and its author only dials out, the download
    leaves a want for the author, though the fetch that asked has returned
    (`TestAnAuthorThatOnlyDialsOutIsAskedThoughTheFetchReturnedBeforeTheOthersAnswered`).
+   A relay can also report that it does not have the bytes yet. For that
+   reason `coming` promises no particular sender or delivery time. The CLI
+   and MCP share advice for fetches that return without a path. Only
+   `fetching` says a background download is active.
    With networking off a fetch dials nobody: it leaves a want, which is
    acted on when networking is on again. At
    most 64 run or wait their turn (`TestDownloadsWaitingAreBounded`). One file moves from a machine at a time, so

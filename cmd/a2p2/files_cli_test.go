@@ -355,8 +355,8 @@ func TestSearchFindsTheWordInEveryRoomAndHistoryDoesTheSame(t *testing.T) {
 }
 
 // [D109] fetch waits up to 30 seconds by default for bytes still coming;
-// --wait 0 asks and returns at once.
-func TestFetchWaitsByDefaultAndZeroReturnsAtOnce(t *testing.T) {
+// --wait 0 requests no repeat checks.
+func TestFetchRequestsDefaultAndZeroWait(t *testing.T) {
 	var (
 		mu    sync.Mutex
 		waits []int64

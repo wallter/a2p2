@@ -677,13 +677,10 @@ func (sh *shim) fetch(ctx context.Context, room, sha string, wait, confirmed int
 		}
 		o.Holders = append(o.Holders, holder{machineID(h.Node, h.IDShared == nil || *h.IDShared), h.At, h.Answer})
 	}
-	switch r.State {
-	case node.FetchHere:
+	if r.State == node.FetchHere {
 		o.Note = noteFetched
-	case node.FetchFetching:
-		o.Note = noteFetching
-	case node.FetchComing:
-		o.Note = noteComing
+	} else {
+		o.Note = r.Advice()
 	}
 	return jsonOut(o)
 }

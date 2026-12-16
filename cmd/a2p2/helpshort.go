@@ -70,7 +70,7 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   a person's confirm. With --replaces, list kept files as sha384:HEX.
   a2p2 fetch SHA384 [--room R] [--message ID] [--wait SECONDS]
                                   copy a verified file of a message you were shown; never opened.
-                                  Waits up to 30 seconds for bytes still coming; --wait 0 returns at once.
+                                  Default wait is 30 seconds. --wait 0 allows one second for a download.
   a2p2 inbox [--room R] [--wait SECONDS] [--limit N] [--peek]
                                   Read unread messages. Use --peek to leave them unread.
                                   An empty wait exits 3. Without --wait, finding nothing exits 0.

@@ -93,7 +93,7 @@ type guide struct {
 	commands map[string][]string
 }
 
-const allowed = "local everyone human id parent from created kind local_agents more agents_seen_writing claude codex agy opencode hermes pi yes ok recent answer_from from_this_machine person handled_report daemon_features listening"
+const allowed = "local everyone human id parent from created kind local_agents more agents_seen_writing claude codex agy opencode hermes pi yes ok recent answer_from from_this_machine person handled_report daemon_features listening files_pending path state"
 
 func command(fields []string) string {
 	if len(fields) > 1 && (fields[0] == "net" || fields[0] == "room") {
@@ -120,6 +120,10 @@ func parse(schema, help []byte) (guide, error) {
 	}
 	for _, code := range node.ErrorCodes {
 		g.words[code] = true
+	}
+	for _, state := range []string{node.FetchHere, node.FetchPartial, node.FetchComing, node.FetchFetching,
+		node.FetchUnavailable, node.FetchGone, node.FetchTooLarge} {
+		g.words[state] = true
 	}
 	for _, w := range strings.Fields(allowed) {
 		g.words[w] = true

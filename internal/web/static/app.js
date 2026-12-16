@@ -1050,13 +1050,15 @@ function entryMeta(m) {
 }
 // ---- files on a message ----
 const FILE_STATES = {
-  here: "on this machine", not_fetched: "not fetched yet", partial: "downloading",
-  coming: "asked of its author", unavailable: "unavailable: no member served it",
+  here: "on this machine", not_fetched: "not fetched yet", partial: "partially received",
+  coming: "waiting for a copy", unavailable: "no copy available",
 };
 const FETCH_STATES = {
-  partial: "still downloading; try again shortly", coming: "asked of its author, who sends it when it next connects",
-  fetching: "downloading; try again shortly", unavailable: "unavailable: no member served it",
-  gone: "gone", too_large: "too large for this machine's file budget", changed: "this machine's copy changed; it is not served",
+  partial: "only part of the file is here. Try again later.", coming: "waiting for a copy. Try again later.",
+  fetching: "download in progress. Try again later.", unavailable: "no copy available. Check with the sender.",
+  gone: "file no longer listed. Check the latest message.",
+  too_large: "file exceeds a room or machine storage budget.",
+  changed: "this machine's copy changed.",
 };
 // fileNotes: what the last download of a file answered, keyed message and
 // sha384, so a redraw keeps it.
@@ -1071,6 +1073,7 @@ function filesOf(m, redraw) {
     const li = el("li", "", el("span", "fname", escapeDisplay(f.name)), " ",
       el("span", "sub", sizeText(f.size) + ", " + (FILE_STATES[f.state] || f.state)));
     if (f.state === "here") li.append(" ", btn("Download", "link", () => download(m, f, redraw), "Save " + escapeDisplay(f.name) + " to this computer"));
+    else if (f.state === "partial" || f.state === "coming") li.append(" ", btn("Retry", "link", () => download(m, f, redraw), "Check for " + escapeDisplay(f.name) + " and save it if available"));
     else if (f.state === "not_fetched" || f.state === "unavailable") li.append(" ", btn("Fetch", "link", () => download(m, f, redraw), "Ask the room's members for this file"));
     if (fileNotes.has(key)) li.append(el("div", "sub", fileNotes.get(key)));
     box.append(li);

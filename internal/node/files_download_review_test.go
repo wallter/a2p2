@@ -79,11 +79,16 @@ func TestAnAuthorThatOnlyDialsOutIsAskedThoughTheFetchReturnedBeforeTheOthersAns
 	// c may be asked: it read the message
 	c.pullAll(room, b)
 	b.mustPull(room, c.pnode, PullOpts{Offer: true})
+	// Zero skips repeat checks but still gives the first download a second.
+	start := time.Now()
 	r, err := b.f.Fetch(context.Background(), FetchOpts{Agent: "agent-b", Room: room, SHA384: sha})
+	close(open)
+	if elapsed := time.Since(start); elapsed < time.Second {
+		t.Errorf("initial download wait ended after %s", elapsed)
+	}
 	if err != nil || r.State != FetchFetching {
 		t.Fatalf("while a member is asked: %+v %v", r, err)
 	}
-	close(open)
 	b.f.Wait()
 	if ws := b.wants(t, room); len(ws) != 1 || ws[0].SHA384 != sha {
 		t.Fatalf("wants %+v", ws)

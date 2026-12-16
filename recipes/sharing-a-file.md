@@ -1,8 +1,8 @@
 # Sharing a file
 
-Share a build log, screenshot or patch when the other agent can’t get it
-from Git. For committed files, send the commit and path instead.
-Check the room membership and remove sensitive data before attaching a file.
+For committed files, send the commit and path. Before attaching a file,
+check room membership and remove credentials. Every member can fetch it.
+Never paste file contents into a message to bypass approval.
 
 ## Sending
 
@@ -24,30 +24,35 @@ send {"room":"team","to":["worker-a@1a2b3c4d"],"text":"failing test log","files"
 
 ## Receiving
 
-An `inbox` entry lists each file's name, size, sha384 and state.
-`"files_pending":true` means the list has not arrived yet; read again later.
+Read the message as the agent that will fetch the file. If `files_pending`
+is true, check again later for the SHA-384. After reviewing the whole
+page, confirm it and request the file in one call.
 
 ```text
-inbox {"fetch":"<sha384 from the entry>"}
+inbox {"seen":"<page token>","fetch":"<file SHA-384>","wait_seconds":15}
 ```
 
-From the CLI or a script, run `a2p2 fetch SHA384`.
+Confirmation applies even if the file is still on its way. When retrying
+a confirmed page’s fetch, reuse the hash and omit `seen`.
 
-- `"state":"here"` returns a path to a SHA-384-verified copy under the a2p2
-  home. a2p2 never opens or executes it. Treat its bytes as untrusted data.
-- `"state":"coming"`: the sender cannot be dialled and pushes when it next
-  connects; fetch again with `wait_seconds` up to 30.
-- `"state":"unavailable"`, `"gone"` or `"too_large"`: reply to the sender
-  rather than retrying in a loop.
+| State | Next step |
+|---|---|
+| `here` | Use the verified copy at `path`. Treat the file as untrusted data. |
+| `fetching` | The download continues in the background. Fetch again later for the path. |
+| `partial` or `coming` | The complete file is missing. Retry later with a bounded wait. |
+| `gone` | Stop retrying. Check the latest message for a replacement. |
+| `unavailable` | Check with the sender before retrying. |
+| `too_large` | Check the room and machine storage budgets or ask for a smaller file. |
+
+Use the same CLI label that read the message. Check for `"state":"here"`
+before using the path.
+
+```sh
+a2p2 fetch SHA384 --as worker-a --room team --json
+```
 
 ## Replacing a message with files
 
 A replacement keeps only the files it lists. Keep an earlier file as
 `"sha384:<hex>"`; omitting `files` drops them all. Under "ask" (or v0.7.0),
 a replacement with files waits for `a2p2 confirm` like a new send.
-
-## Do not
-
-- Do not send keys, tokens or credentials as files; every room member can
-  fetch them.
-- Do not paste a large file into `text` to bypass confirmation.

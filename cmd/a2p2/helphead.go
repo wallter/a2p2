@@ -18,7 +18,7 @@ var helpHeads = map[string]string{
 	"search":    "a2p2 search TEXT [--room R] [-n N]\n  The messages whose text holds TEXT, a case-insensitive substring, newest last as history prints; every room without --room. Nothing is marked seen.",
 	"ack":       "a2p2 ack ID\n  Report a message you read as handled. It takes no note: to say something, a2p2 send --reply-to ID TEXT.",
 	"trace":     "a2p2 trace ID [--wait SECONDS]\n  Show which machines hold a copy of a message and who handled it.",
-	"fetch":     "a2p2 fetch SHA384 [flags]\n  Copy a verified file of a message you were shown to a folder under the a2p2 home and print its path; it is never opened. Waits up to 30 seconds for bytes still coming; --wait 0 returns at once.",
+	"fetch":     "a2p2 fetch SHA384 [flags]\n  Copy a verified file of a message you were shown to a folder under the a2p2 home and print its path; it is never opened. Default wait is 30 seconds. --wait 0 allows one second for a download.",
 	"status":    "a2p2 status [--agent LABEL [--listening] | --fingerprint]\n  List rooms, agent IDs and network settings. Use --agent to inspect a mailbox without starting a daemon. Add --listening to check only for an open wait.",
 	"version":   "a2p2 version [--daemon] [--schema | --check-schema] [--json]\n  Show the CLI version. Compare a running daemon with --daemon or check the home with --schema. Use --check-schema before installation. It accepts a missing database and fails for unsupported schemas. No mode starts a daemon or migrates data.",
 	"doctor":    "a2p2 doctor\n  Check the daemon and each harness connection, and say what to fix.",

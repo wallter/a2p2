@@ -571,6 +571,29 @@ async function markdownScenario(out) {
       vm.runInContext(fs.readFileSync(file, "utf8"), ctx, { filename: src });
     }
     await idle("the first refresh");
+    // A pending download can outlast the request. The reader must be
+    // able to check again even if the message still shows the old state.
+    for (const [state, label] of Object.entries({ here: "Download", partial: "Retry", coming: "Retry",
+      not_fetched: "Fetch", unavailable: "Fetch", unknown: "" })) {
+      const file = { state, sha384: "sha", name: "build.log", size: 10 };
+      const message = { id: "msg", files: [file] };
+      const row = ctx.filesOf(message);
+      const action = row.querySelector("button");
+      if ((action ? action.textContent : "") !== label) throw new Error("wrong file action for " + state);
+      if (!action) continue;
+      const original = ctx.download;
+      let calls = 0;
+      try {
+        ctx.download = (m, f) => {
+          if (m !== message || f !== file) throw new Error("wrong attachment for " + state);
+          calls++;
+        };
+        action.dispatch("click");
+        if (calls !== 1) throw new Error("expected one download request for " + state);
+      } finally {
+        ctx.download = original;
+      }
+    }
     out.connectionHidden = $("connection").hidden;
     out.connection = $("connection").hidden ? "" : $("connection").textContent;
     out.appHidden = $("app").hidden;

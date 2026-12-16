@@ -48,6 +48,7 @@ func TestExamplesAgainstToolSchemasAndHelp(t *testing.T) {
 	}
 	for _, code := range []string{
 		"send_uncertain", "not_registered", "daemon_features", "listening",
+		"here", "partial", "coming", "fetching", "gone", "files_pending", "path", "state",
 		`send {"text":"a2p2 made-up --flag", "to": ["label@machine"]}`,
 		`send {"text":"hi"}`, `send {"replaces":"123456789abc","text":""}`,
 		`inbox {"wait_seconds": 30, "peek": false}`, `inbox {}`, `seen`,
@@ -61,6 +62,7 @@ func TestExamplesAgainstToolSchemasAndHelp(t *testing.T) {
 	}
 	for code, want := range map[string]string{
 		"send_uncertian":                                  "unknown word",
+		"fetchign":                                        "unknown word",
 		"listenting":                                      "unknown word",
 		"daemon_featuers":                                 "unknown word",
 		`send {"room":"local", "typo":42}`:                "unknown argument",

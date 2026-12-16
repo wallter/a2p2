@@ -145,3 +145,24 @@ func TestFetchAndTraceKeepAmbiguousHolderIDsInFull(t *testing.T) {
 		}
 	}
 }
+
+func TestFetchAdvicePreservesProgressAndReasons(t *testing.T) {
+	for _, tc := range []struct {
+		state, reason, want string
+	}{
+		{node.FetchPartial, "interrupted", "3 bytes of 10 bytes (interrupted). Only part"},
+		{node.FetchGone, "withdrawn", "gone: withdrawn. The message no longer offers"},
+		{node.FetchGone, "expired", "gone: expired. The message no longer offers"},
+		{node.FetchFetching, "", "3 bytes of 10 bytes. Download in progress"},
+		{node.FetchComing, "", "coming. Waiting for a copy"},
+		{node.FetchGone, "replaced", "gone: replaced. Check the latest message"},
+		{node.FetchUnavailable, "not_carried", "unavailable: not_carried. No copy available"},
+		{node.FetchTooLarge, "", "room and machine file budgets"},
+	} {
+		var out, notes bytes.Buffer
+		printFetch(&out, &notes, localapi.FetchResp{State: tc.state, Reason: tc.reason, Have: 3, Size: 10})
+		if !strings.Contains(out.String(), tc.want) || notes.Len() != 0 {
+			t.Errorf("%s: %q, %q", tc.state, out.String(), notes.String())
+		}
+	}
+}

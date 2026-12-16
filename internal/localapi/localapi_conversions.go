@@ -34,6 +34,29 @@ func FetchOf(r node.FetchResult) FetchResp {
 	return out
 }
 
+// Advice tells CLI and MCP readers what to do when a fetch has no path.
+// Coming can mean a relay is still waiting, even with no request to the author.
+func (r FetchResp) Advice() string {
+	switch r.State {
+	case node.FetchFetching:
+		return "Download in progress. Fetch again later for the path."
+	case node.FetchPartial:
+		return "Only part of the file is here. Fetch again later."
+	case node.FetchComing:
+		return "Waiting for a copy. Fetch again later."
+	case node.FetchUnavailable:
+		return "No copy available now. Check with the sender."
+	case node.FetchGone:
+		if r.Reason == "withdrawn" || r.Reason == "expired" {
+			return "The message no longer offers this file. Stop retrying."
+		}
+		return "Check the latest message before fetching again."
+	case node.FetchTooLarge:
+		return "Check the room and machine file budgets."
+	}
+	return ""
+}
+
 // RoomFilesOf renders a room's files setting.
 func RoomFilesOf(v node.RoomFilesView) RoomFiles {
 	return RoomFiles{Mode: v.Mode, Held: v.Held, Budget: v.Budget, Ask: v.Ask}

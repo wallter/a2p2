@@ -16,11 +16,11 @@ import (
 // fetch copies one verified file of a message the acting agent was shown
 // under the daemon's home and prints its path. Nothing is opened. It waits
 // up to 30 seconds for bytes still coming, unless --wait says otherwise;
-// --wait 0 asks and returns at once.
+// --wait 0 skips repeat checks after the initial download attempt.
 func fetch(c *cmd, args []string) error {
 	roomName := c.scopeFlag("room", "room label or id holding the message")
 	msg := c.scopeFlag("message", "id of the message that lists the file")
-	wait := c.fs.Int("wait", 30, "wait up to this many seconds (at most 120) for the bytes; 0 returns at once")
+	wait := c.fs.Int("wait", 30, "wait up to this many seconds (at most 120) for the bytes; 0 allows one second for a download")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil || c.fs.NArg() != 1 {
 		return usagef("a2p2 fetch SHA384 [--room R] [--message ID] [--wait SECONDS]: SHA384 is the file hash its message lists, one at a time")
 	}
@@ -63,17 +63,16 @@ func printFetch(out, notes io.Writer, r localapi.FetchResp) {
 		return
 	}
 	line := node.EscapeDisplay(r.State)
-	switch {
-	case r.Reason != "":
-		line += ": " + node.EscapeDisplay(r.Reason) // can quote a member's answer
-	case r.State == node.FetchPartial:
+	if r.State == node.FetchPartial || r.State == node.FetchFetching {
 		line += fmt.Sprintf(": %s of %s", sizeText(r.Have), sizeText(r.Size))
-	case r.State == node.FetchFetching:
-		line += fmt.Sprintf(": %s of %s; the download goes on, fetch again for the file", sizeText(r.Have), sizeText(r.Size))
-	case r.State == node.FetchComing:
-		line += ": asked of its author, who sends it when it next connects; fetch again later"
-	case r.State == node.FetchTooLarge:
-		line += ": over the room's or this machine's file budget"
+		if r.Reason != "" {
+			line += " (" + node.EscapeDisplay(r.Reason) + ")"
+		}
+	} else if r.Reason != "" {
+		line += ": " + node.EscapeDisplay(r.Reason)
+	}
+	if advice := r.Advice(); advice != "" {
+		line += ". " + advice
 	}
 	fmt.Fprintln(out, line)
 	for _, h := range r.Holders {

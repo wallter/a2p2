@@ -330,3 +330,37 @@ func TestFileHandoffReopensInTheBriefsRoomWithoutReportingHandled(t *testing.T) 
 		t.Fatalf("evidence = %q, %v", got, err)
 	}
 }
+
+// A pending transfer can involve a relay. The client cannot promise
+// delivery from the author or infer that every incomplete copy is active.
+func TestFetchAdviceForMissingCopies(t *testing.T) {
+	for state, want := range map[string]string{
+		node.FetchComing:      "Waiting for a copy",
+		node.FetchPartial:     "Only part",
+		node.FetchFetching:    "Download in progress",
+		node.FetchGone:        "latest message",
+		node.FetchUnavailable: "sender",
+		node.FetchTooLarge:    "budgets",
+		"future":              "",
+	} {
+		t.Run(state, func(t *testing.T) {
+			c := fakeDaemon(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/v2/register":
+					_ = json.NewEncoder(w).Encode(map[string]string{"id": "alice@12345678"})
+				case "/v2/fetch":
+					_ = json.NewEncoder(w).Encode(localapi.FetchResp{State: state, Reason: "detail"})
+				default:
+					t.Errorf("unexpected call %s", r.URL.Path)
+					http.NotFound(w, r)
+				}
+			}))
+			got := ok(t, connect(t, c, "alice"), "inbox", map[string]any{"fetch": strings.Repeat("a", 96)})
+			var out struct{ State, Reason, Note string }
+			if err := json.Unmarshal([]byte(got), &out); err != nil || out.State != state || out.Reason != "detail" ||
+				!strings.Contains(out.Note, want) || (want == "" && out.Note != "") {
+				t.Fatalf("fetch: %s %v", got, err)
+			}
+		})
+	}
+}

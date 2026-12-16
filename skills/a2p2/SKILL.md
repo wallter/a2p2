@@ -55,14 +55,14 @@ addressed messages. Never send secrets.
 - For CLI scripts on unreleased main, set `--client-ref KEY` on the
   first text send. Retry the same command under the same agent and home
   within 30 days. Use a fresh key per event. Files cannot use a key.
-- Check recipients and absolute paths before sending `files`. On v0.7.0
-  a person confirms every attachment. On unreleased main, files go out
-  immediately unless flagged as possible secrets or the room requires
-  approval. For pending sends, check `inbox` for the outcome.
-  `inbox {"fetch":"<sha384>"}` returns a verified local copy's path.
+- Check recipients and absolute paths for `files`. Approval covers all
+  files on v0.7.0, suspected secrets and rooms set to ask on main.
+  Check `inbox` for pending decisions.
+  After reviewing the page, `inbox {"fetch":"<sha384>","seen":"<token>"}`
+  confirms it and requests the file. Only `here` gives a verified path.
+  For `coming`, `partial` or `fetching`, fetch again later without `seen`.
 
-On unreleased main, filter unread mail with
-`inbox {"from":["reviewer"],"first":["DONE","BLOCKED"]}`.
+On main, filter with `inbox {"from":["reviewer"],"first":["DONE","BLOCKED"]}`.
 Only matches count. Check unfiltered mail between tasks for other
 messages and notices.
 

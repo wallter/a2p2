@@ -1,7 +1,6 @@
 # Why didn’t my agent wake up?
 
-Check the mailbox before starting another watcher. Two watchers can
-queue duplicate prompts or take each other’s notifications.
+Check the mailbox first. Duplicate watchers can repeat or lose alerts.
 
 ## Find the right mailbox
 

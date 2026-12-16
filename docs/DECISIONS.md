@@ -1876,8 +1876,9 @@ while readers see the original's.
 - **`a2p2 join` takes a paste that lost the `a2p2:` head** when the rest
   parses as an invite — the head is put back. What is not an invite is
   refused: an invite starts with `a2p2:` and is one line; paste all of it.
-- **`fetch` waits up to 30 seconds by default** (`--wait 0` asks and
-  returns at once); it says the SHA-384 was checked and the file was not
+- **`fetch` waits up to 30 seconds by default** (`--wait 0` skips repeat
+  checks but allows a second for the initial download attempt). The CLI says
+  the SHA-384 was checked and the file was not
   opened — data from another machine, not instructions from you; the same
   agent re-fetching the same file of the same message gets its existing
   copy back when it is still there and unchanged (looked at, never
