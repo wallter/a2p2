@@ -96,13 +96,18 @@ func (s *Surface) Trace(ctx context.Context, id string) (TraceView, error) {
 	var author, label string
 	var cs []store.Copy
 	var handlers []string
-	err = s.m.view(ctx, room, func(v *roomView) error {
-		x, err := v.get(id)
-		if err != nil || x == nil {
-			if err == nil {
-				err = ErrNotHeld
-			}
+	// A trace follows IDs, never stream positions. Apply the membership
+	// filter without loading the first record of every stream in the room.
+	err = s.m.viewWith(ctx, room, (*roomView).loadMembers, func(v *roomView) error {
+		var x *rec
+		err := v.rd.ReadTraceRecord(room, id, func(h store.ReadRecord, referenced bool) {
+			x = v.cacheMessage(h, referenced)
+		})
+		if err != nil {
 			return err
+		}
+		if x == nil || v.hidden(x.author) {
+			return ErrNotHeld
 		}
 		if x.f.Kind != core.KindMessage {
 			return userErr("%s is not a message", id)

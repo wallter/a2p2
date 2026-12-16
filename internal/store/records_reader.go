@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sort"
 
 	"github.com/wallter/a2p2/internal/core"
 )
@@ -102,18 +103,26 @@ type ReadRecord struct {
 	ID, Author, Reason, Effect string
 }
 
+const localSelect = `SELECT hdr, octet_length(sig), body, reason, effect FROM records `
+
 // ReadStream reads a bounded run like RecordsFromN, leaving signatures
 // in SQLite. The decoder owns all fields before Rows.Next reuses the bytes.
 func (rd *Reader) ReadStream(room, author, epoch string, from int64, n int) ([]ReadRecord, error) {
 	if n <= 0 {
 		return nil, nil
 	}
-	rows, err := rd.tx.Query(`SELECT hdr, octet_length(sig), body, reason, effect FROM records `+streamRange,
-		room, author, epoch, from, n)
+	return rd.readLocal(min(n, 32), streamRange, room, author, epoch, from, n)
+}
+
+func (rd *Reader) readLocal(capacity int, where string, args ...any) ([]ReadRecord, error) {
+	rows, err := rd.tx.Query(localSelect+where, args...)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]ReadRecord, 0, min(n, 32))
+	var out []ReadRecord
+	if capacity > 0 {
+		out = make([]ReadRecord, 0, capacity)
+	}
 	err = rd.readRows(rows, false, func(r ReadRecord, _ bool) {
 		out = append(out, r)
 	})
@@ -123,17 +132,29 @@ func (rd *Reader) ReadStream(room, author, epoch string, from int64, n int) ([]R
 	return out, nil
 }
 
-// Threads and history use the extra column to avoid a separate ByRef query
+// Threads, history and trace use the extra column to skip a ReadRefs query
 // for each message without edits, withdrawals or handled records.
 const messageSelect = `SELECT hdr, octet_length(sig), body, reason, effect,
 	EXISTS (SELECT 1 FROM records AS t WHERE t.room = records.room AND t.ref = records.id)
 	FROM records `
 const fullThread = messageSelect + whereByThread + " UNION ALL " + messageSelect + whereThreadRoot
 
+const traceRecord = messageSelect + `WHERE room = ? AND id = ?`
+
+// ReadTraceRecord visits at most one record. Include non-messages so
+// the caller can distinguish an invalid target from a missing one.
+func (rd *Reader) ReadTraceRecord(room, id string, visit func(ReadRecord, bool)) error {
+	return rd.readMessages(visit, traceRecord, room, id)
+}
+
 // ReadThread visits the root and its messages in unspecified order.
 // referenced reports any ref in this room, regardless of effect.
 func (rd *Reader) ReadThread(room, root string, visit func(r ReadRecord, referenced bool)) error {
-	rows, err := rd.tx.Query(fullThread, room, root, room, root, root)
+	return rd.readMessages(visit, fullThread, room, root, room, root, root)
+}
+
+func (rd *Reader) readMessages(visit func(ReadRecord, bool), query string, args ...any) error {
+	rows, err := rd.tx.Query(query, args...)
 	if err != nil {
 		return err
 	}
@@ -142,6 +163,11 @@ func (rd *Reader) ReadThread(room, root string, visit func(r ReadRecord, referen
 
 func (rd *Reader) readRows(rows *sql.Rows, withRefs bool, visit func(ReadRecord, bool)) error {
 	defer rows.Close()
+	// Most messages have no references. Skip the scan buffers and
+	// decoder when the indexed lookup is empty.
+	if !rows.Next() {
+		return rows.Err()
+	}
 	var header, body sql.RawBytes
 	var sigLen int
 	var r ReadRecord
@@ -151,7 +177,7 @@ func (rd *Reader) readRows(rows *sql.Rows, withRefs bool, visit func(ReadRecord,
 	if !withRefs {
 		dest = dest[:5]
 	}
-	for rows.Next() {
+	for {
 		if err := rows.Scan(dest...); err != nil {
 			return err
 		}
@@ -162,21 +188,37 @@ func (rd *Reader) readRows(rows *sql.Rows, withRefs bool, visit func(ReadRecord,
 		}
 		rd.read++
 		visit(r, referenced)
+		if !rows.Next() {
+			return rows.Err()
+		}
 	}
-	return rows.Err()
 }
 
-// ByRef returns the records whose ref is id (handled, withdraw, replace),
-// whatever their effect, ordered by position.
-func (rd *Reader) ByRef(room, id string) ([]Held, error) {
-	ps, err := rd.queryPositioned(whereByRef, room, id)
-	return byPosition(ps), err
+// ReadRefs returns handled reports, withdrawals and edits in stream
+// position order, regardless of effect. Sort decoded positions in Go
+// so SQLite can seek by reference without sorting the record bodies.
+func (rd *Reader) ReadRefs(room, id string) ([]ReadRecord, error) {
+	rs, err := rd.readLocal(0, whereByRef, room, id)
+	if err != nil {
+		return nil, err
+	}
+	if len(rs) > 1 {
+		sortPositions(rs)
+	}
+	return rs, nil
 }
 
-// ByParent returns the messages whose parent is id, whatever their effect.
-func (rd *Reader) ByParent(room, id string) ([]Held, error) {
-	ps, err := rd.queryPositioned(whereByParent, room, id)
-	return byPosition(ps), err
+func sortPositions(rs []ReadRecord) {
+	sort.Slice(rs, func(i, j int) bool {
+		a, b := &rs[i], &rs[j]
+		if a.Author != b.Author {
+			return a.Author < b.Author
+		}
+		if a.Fields.Epoch != b.Fields.Epoch {
+			return a.Fields.Epoch < b.Fields.Epoch
+		}
+		return a.Fields.Seq < b.Fields.Seq
+	})
 }
 
 // Streams returns every stream of room, held or only known, with its first

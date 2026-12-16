@@ -8,7 +8,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"sort"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -123,7 +122,6 @@ const (
 	whereDependantsByParent = `WHERE room = ? AND parent = ? AND effect = ? AND ref != ?`
 	sqlWithdrawsOf          = `SELECT count(*) FROM records WHERE room = ? AND ref = ? AND author = ? AND +kind = 'withdraw'`
 	whereByRef              = `WHERE room = ? AND ref = ?`
-	whereByParent           = `WHERE room = ? AND parent = ? AND +kind = 'message'`
 	whereByThread           = `WHERE room = ? AND thread = ? AND +kind = 'message'`
 	whereThreadRoot         = `WHERE room = ? AND id = ? AND +kind = 'message' AND thread != ?`
 	// A withdraw drops the text of its message and of the author's
@@ -134,59 +132,6 @@ const (
 	sqlWithdrawReplaces = `UPDATE records SET body = NULL, reason = ? WHERE room = ? AND ref = ? AND author = ? AND +kind = 'replace'
 		AND NOT EXISTS (SELECT 1 FROM records t WHERE t.room = ? AND t.id = ? AND t.kind != 'message') ` + returningNoted
 )
-
-// positioned is a record with its stored position (author, epoch, seq),
-// unique in a room: the key ByRef, ByParent and ByThread sort by, read from
-// the same columns SQLite's ORDER BY author, epoch, seq used.
-type positioned struct {
-	author, epoch string
-	seq           int64
-	h             Held
-}
-
-const positionedCols = `author, epoch, seq, ` + heldCols
-
-func (rd *Reader) queryPositioned(where string, args ...any) ([]positioned, error) {
-	rows, err := rd.tx.Query(`SELECT `+positionedCols+` FROM records `+where, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []positioned
-	for rows.Next() {
-		var p positioned
-		if p.h, err = scanHeld(rows, &p.author, &p.epoch, &p.seq); err != nil {
-			return nil, err
-		}
-		out = append(out, p)
-		rd.read++
-	}
-	return out, rows.Err()
-}
-
-// byPosition sorts ps as ORDER BY author, epoch, seq does (BINARY collation
-// compares text bytewise, as Go compares strings) and returns the records,
-// nil when there are none, as Reader.query returns.
-func byPosition(ps []positioned) []Held {
-	if len(ps) == 0 {
-		return nil
-	}
-	sort.Slice(ps, func(i, j int) bool {
-		a, b := ps[i], ps[j]
-		if a.author != b.author {
-			return a.author < b.author
-		}
-		if a.epoch != b.epoch {
-			return a.epoch < b.epoch
-		}
-		return a.seq < b.seq
-	})
-	out := make([]Held, len(ps))
-	for i, p := range ps {
-		out[i] = p.h
-	}
-	return out
-}
 
 // resolveDependants re-resolves the records that were waiting for id,
 // whatever its kind: a reference to a record of the wrong kind or author

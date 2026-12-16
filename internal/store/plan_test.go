@@ -58,7 +58,7 @@ type step struct{ table, key string }
 func TestPerRecordLookupsSeekOnTheirKeyNotOnTheWholeRoom(t *testing.T) {
 	s, _ := openTest(t)
 	sel := `SELECT ` + heldCols + ` FROM records `
-	pos := `SELECT ` + positionedCols + ` FROM records `
+
 	for _, c := range []struct {
 		name, q string
 		steps   []step
@@ -66,9 +66,8 @@ func TestPerRecordLookupsSeekOnTheirKeyNotOnTheWholeRoom(t *testing.T) {
 		{"dependants by ref", sel + whereDependantsByRef, []step{{"records", "ref"}}},
 		{"dependants by parent", sel + whereDependantsByParent, []step{{"records", "parent"}}},
 		{"withdraws of a message", sqlWithdrawsOf, []step{{"records", "ref"}}},
-		{"by ref", pos + whereByRef, []step{{"records", "ref"}}},
-		{"by parent", pos + whereByParent, []step{{"records", "parent"}}},
-		{"by thread", pos + whereByThread, []step{{"records", "thread"}}},
+		{"trace record", traceRecord, []step{{"records", "id"}, {"t", "ref"}}},
+		{"by ref", localSelect + whereByRef, []step{{"records", "ref"}}},
 		{"branch start", branchStart, []step{{"records", "parent"}, {"records", "id"}}},
 		{"branch after", branchAfter, []step{{"records", "parent"}, {"records", "id"}}},
 		{"history start", historyStart, []step{{"records", "kind"}, {"t", "ref"}}},
@@ -77,7 +76,6 @@ func TestPerRecordLookupsSeekOnTheirKeyNotOnTheWholeRoom(t *testing.T) {
 		{"thread start", threadStart, []step{{"records", "thread"}, {"records", "id"}}},
 		{"thread after", threadAfter, []step{{"records", "thread"}, {"records", "id"}}},
 		{"thread writers", threadWriters, []step{{"records", "thread"}, {"records", "id"}}},
-		{"thread root", pos + whereThreadRoot, []step{{"records", "id"}}},
 		{"withdraw a message", sqlWithdrawMessage, []step{{"records", "id"}}},
 		{"withdraw its replacements", sqlWithdrawReplaces, []step{{"records", "ref"}, {"t", "id"}}},
 	} {

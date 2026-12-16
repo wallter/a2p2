@@ -138,6 +138,10 @@ func (m *Machine) newView(rd *store.Reader, room string, now time.Time) *roomVie
 
 // view runs fn over room in one read-only transaction.
 func (m *Machine) view(ctx context.Context, room string, fn func(*roomView) error) error {
+	return m.viewWith(ctx, room, (*roomView).load, fn)
+}
+
+func (m *Machine) viewWith(ctx context.Context, room string, load, fn func(*roomView) error) error {
 	now := m.now()
 	return m.st.View(ctx, func(rd *store.Reader) error {
 		v := m.newView(rd, room, now)
@@ -146,7 +150,7 @@ func (m *Machine) view(ctx context.Context, room string, fn func(*roomView) erro
 				m.pruneDue.Store(true)
 			}
 		}()
-		if err := v.load(); err != nil {
+		if err := load(v); err != nil {
 			return err
 		}
 		return fn(v)
@@ -168,8 +172,8 @@ func requireRegistered(rd *store.Reader, agent string) error {
 	return err
 }
 
-// A prefix lookup needs the same author visibility as a full room
-// view, but it never walks streams.
+// Prefix and trace lookups need the same author visibility as a full room
+// view, but they never walk streams.
 func (v *roomView) loadMembers() error {
 	ms, err := v.rd.RoomMembers(v.room)
 	if err != nil {
@@ -240,7 +244,7 @@ func (v *roomView) keep(h store.Held) *rec {
 	return v.cache(store.ReadRecord{ID: h.Record.ID(), Author: h.Record.Author(), Fields: h.Record.Fields(), Reason: h.Reason, Effect: h.Effect}, h.Record)
 }
 
-// A thread or history query can rule out references in this snapshot.
+// A thread, trace or history query can rule out references in this snapshot.
 func (v *roomView) cacheMessage(h store.ReadRecord, referenced bool) *rec {
 	x := v.cache(h, nil)
 	if !referenced {
@@ -348,13 +352,13 @@ func (v *roomView) refs(id string) ([]*rec, error) {
 	if rs, ok := v.byRef[id]; ok {
 		return rs, nil
 	}
-	hs, err := v.rd.ByRef(v.room, id)
+	hs, err := v.rd.ReadRefs(v.room, id)
 	if err != nil {
 		return nil, err
 	}
 	rs := make([]*rec, 0, len(hs))
 	for _, h := range hs {
-		if r := v.keep(h); !v.hidden(r.author) {
+		if r := v.cache(h, nil); !v.hidden(r.author) {
 			rs = append(rs, r)
 		}
 	}

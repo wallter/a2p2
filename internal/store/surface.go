@@ -106,17 +106,10 @@ const (
 // strictly before p (zero starts at the newest). As in ReadThread,
 // referenced includes every ref in this room, regardless of effect.
 func (rd *Reader) ReadHistory(room string, p Place, limit int, visit func(ReadRecord, bool)) error {
-	var rows *sql.Rows
-	var err error
 	if p.Created.IsZero() {
-		rows, err = rd.tx.Query(historyStart, room, ReasonLive, limit)
-	} else {
-		rows, err = rd.tx.Query(historyBefore, room, ReasonLive, ms(p.Created), p.Author, p.Seq, p.ID, limit)
+		return rd.readMessages(visit, historyStart, room, ReasonLive, limit)
 	}
-	if err != nil {
-		return err
-	}
-	return rd.readRows(rows, true, visit)
+	return rd.readMessages(visit, historyBefore, room, ReasonLive, ms(p.Created), p.Author, p.Seq, p.ID, limit)
 }
 
 // MissingRecord is a record whose text has been missing here since before

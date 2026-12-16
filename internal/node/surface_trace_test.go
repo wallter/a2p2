@@ -112,6 +112,68 @@ func TestTraceKeepsOriginalExpiryWithANewerEdit(t *testing.T) {
 	}
 }
 
+func TestTraceKeepsHiddenAuthorsOutByFullID(t *testing.T) {
+	a, _, id := shrinkAdmitted(t)
+	s, err := OpenSurface(t.Context(), a.m, a.r, SurfaceOpts{Name: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tr, err := s.Trace(t.Context(), id); err != ErrNotHeld || tr.Saved {
+		t.Fatalf("hidden trace: %+v, %v", tr, err)
+	}
+}
+
+func TestTraceDecodesOnlyTargetAndReferences(t *testing.T) {
+	e := newSurf(t)
+	agent := e.agent("alice")
+	e.send(SendInput{Agent: agent, Text: "unrelated stream head"})
+	msg := e.send(SendInput{Agent: agent, Text: "first"})
+	check := func(want int) {
+		t.Helper()
+		kept := 0
+		keepHook = func() { kept++ }
+		defer func() { keepHook = nil }()
+		tr, err := e.s.Trace(t.Context(), msg.ID)
+		if err != nil || tr.Reason != store.ReasonLive || kept != want {
+			t.Fatalf("trace decoded %d records, want %d: %+v, %v", kept, want, tr, err)
+		}
+	}
+	check(1)
+	e.send(SendInput{Agent: agent, Replaces: msg.ID, Text: "second"})
+	check(2)
+}
+
+// Keep the target fixed while 128 other author epochs share its room.
+// All records are signed and stored before the timed lookups.
+func BenchmarkTraceManyStreams(b *testing.B) {
+	e := newSurf(b)
+	m := e.send(SendInput{Agent: e.agent("alice"), Text: "original"})
+	now := time.Now()
+	for n := 1; n <= 128; n++ {
+		r, err := core.NewRecord(e.key, core.RecordFields{
+			Room: e.s.LocalRoom(), Epoch: fmt.Sprintf("%016x", n), Seq: 1,
+			Kind: core.KindMessage, Agent: "alice", Created: now, Text: "another stream",
+		})
+		if err != nil {
+			b.Fatal(err)
+		}
+		vr, err := r.Verified(testKeys)
+		if err != nil {
+			b.Fatal(err)
+		}
+		if out, err := e.st.PutRecord(b.Context(), vr, store.PutOpts{Now: now, MayRead: true}); err != nil || out != store.OutcomeStored {
+			b.Fatalf("put %s %v", out, err)
+		}
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		tr, err := e.s.Trace(b.Context(), m.ID)
+		if err != nil || tr.Reason != store.ReasonLive {
+			b.Fatalf("trace %+v %v", tr, err)
+		}
+	}
+}
+
 func BenchmarkTraceText(b *testing.B) {
 	for _, tc := range []struct {
 		name  string

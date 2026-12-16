@@ -25,8 +25,9 @@ Only the final slice reaches
 `Showed`. A missing `view_page` route gives a version hint. Retrying
 through the old route could record more messages than the caller sees.
 
-**Reading stored records.** Inbox and level scans load a run of headers
-and bodies with the length of each stored signature. The decoder runs
+**Reading stored records.** Inbox and level scans, along with lookups of
+edits, withdrawals and handled reports, load headers and bodies with
+the length of each stored signature. The decoder runs
 the same S3 through S9 and V1 checks as a full reload. Signature
 verification still happens on receipt. A peer page needs the original
 bytes, so a full read fills them in even for a cached position.
@@ -283,6 +284,10 @@ edit selection as the inbox. A missing edit means the reader is waiting
 for a copy. If the winning edit expired, the original cannot stand in
 for it. A later edit cannot extend the original’s retention period.
 Trace reads the text state and attachments from one room snapshot.
+It loads membership for the same visibility check as the inbox, then
+looks up the target by ID without reading unrelated stream heads.
+The target lookup checks the reference index to skip a second query
+when there are no edits, withdrawals or handled reports.
 If neither the original nor any replacement names a manifest, the
 headers already read for the trace rule out attachments. Otherwise
 the store resolves the winning file list, even when only an edit

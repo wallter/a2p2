@@ -130,3 +130,49 @@ func TestPeerPageAfterLocalWalkKeepsOriginalBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestPeerPageAfterLocalEditLookupKeepsOriginalBytes(t *testing.T) {
+	r := newRig(t)
+	peer := preregPeer()
+	const epoch = "00000000000000f1"
+	first := r.chain(peer, "", 1, 1, func(int64) core.RecordFields { return core.RecordFields{} })
+	edit := r.put(peer, core.RecordFields{Epoch: epoch, Seq: 2, Prev: first, Kind: core.KindReplace,
+		Agent: "lead", Ref: first, Version: 1, Text: "edited"})
+	k := streamKey{edit.Author(), epoch}
+	if err := r.m.view(t.Context(), mRoom, func(v *roomView) error {
+		full, err := v.at(k, 2, 1)
+		if err != nil {
+			return err
+		}
+		refs, err := v.refs(first)
+		if err != nil {
+			return err
+		}
+		if len(refs) != 1 || refs[0] != full || full.wire == nil {
+			t.Fatal("local lookup discarded cached peer bytes")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	err := r.m.view(t.Context(), mRoom, func(v *roomView) error {
+		refs, err := v.refs(first)
+		if err != nil {
+			return err
+		}
+		if len(refs) != 1 || refs[0].wire != nil || refs[0].id != edit.ID() || refs[0].f.Text != "edited" {
+			t.Fatal("local reference lookup needs only the edit fields")
+		}
+		full, err := v.at(k, 2, 1)
+		if err != nil {
+			return err
+		}
+		if full != refs[0] || full.wire == nil || !bytes.Equal(full.wire.Wire(), edit.Wire()) {
+			t.Fatal("peer read did not recover the original signed edit")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

@@ -12,6 +12,7 @@ import (
 // The statements the split lookups replaced (D56), which these tests take
 // as the definition of the right result.
 const (
+	whereByParent = `WHERE room = ? AND parent = ? AND +kind = 'message'`
 	oldDependants = `WHERE room = ? AND effect = ? AND (ref = ? OR parent = ?)`
 	oldByThread   = `WHERE room = ? AND kind = 'message' AND (id = ? OR thread = ?) ORDER BY author, epoch, seq`
 )
@@ -233,6 +234,25 @@ func TestLookupsByRefParentAndThreadStayInTheirRoom(t *testing.T) {
 	}
 }
 
+// Compare the local fields with full stored records without reordering
+// ReadRefs, whose order is checked independently against SQLite.
+func (rd *Reader) ByRef(room, id string) ([]Held, error) {
+	rows, err := rd.ReadRefs(room, id)
+	if err != nil {
+		return nil, err
+	}
+	return rd.checkLocal(room, rows, nil)
+}
+
+func (rd *Reader) ByParent(room, id string) ([]Held, error) {
+	rows, err := rd.readLocal(0, whereByParent, room, id)
+	if err != nil {
+		return nil, err
+	}
+	sortPositions(rows)
+	return rd.checkLocal(room, rows, nil)
+}
+
 // Adapt ReadThread to the ordered wire comparisons by fetching
 // each returned ID independently and checking the local decoder and ref flag.
 func (rd *Reader) ByThread(room, root string) ([]Held, error) {
@@ -245,7 +265,12 @@ func (rd *Reader) ByThread(room, root string) ([]Held, error) {
 	if err != nil {
 		return nil, err
 	}
-	var ps []positioned
+	sortPositions(rows)
+	return rd.checkLocal(room, rows, refs)
+}
+
+func (rd *Reader) checkLocal(room string, rows []ReadRecord, refs map[string]bool) ([]Held, error) {
+	var out []Held
 	for _, r := range rows {
 		h, ok, err := rd.Record(room, r.ID)
 		if err != nil {
@@ -253,7 +278,11 @@ func (rd *Reader) ByThread(room, root string) ([]Held, error) {
 		}
 		if !ok || h.Record.Author() != r.Author || !reflect.DeepEqual(h.Record.Fields(), r.Fields) ||
 			h.Reason != r.Reason || h.Effect != r.Effect {
-			return nil, fmt.Errorf("thread record %s differs from wire", r.ID)
+			return nil, fmt.Errorf("local record %s differs from wire", r.ID)
+		}
+		out = append(out, h)
+		if refs == nil {
+			continue
 		}
 		var n int
 		if err := rd.tx.QueryRow("SELECT count(*) FROM records WHERE room = ? AND ref = ?", room, r.ID).Scan(&n); err != nil {
@@ -262,7 +291,6 @@ func (rd *Reader) ByThread(room, root string) ([]Held, error) {
 		if refs[r.ID] != (n > 0) {
 			return nil, fmt.Errorf("thread record %s: referenced=%t with %d references", r.ID, refs[r.ID], n)
 		}
-		ps = append(ps, positioned{r.Author, r.Fields.Epoch, r.Fields.Seq, h})
 	}
-	return byPosition(ps), nil
+	return out, nil
 }
