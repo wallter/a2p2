@@ -221,7 +221,7 @@ func compactTools(list *mcp.ListToolsResult) toolList {
 func add[In any](s *mcp.Server, name, desc string, ann *mcp.ToolAnnotations, h func(context.Context, In) (string, error)) {
 	mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc, Annotations: ann}, func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
 		var text string
-		err := CheckSelectors(name, req.Params.Arguments)
+		err := checkSelectors(name, req.Params.Arguments)
 		if err == nil {
 			text, err = h(ctx, in)
 		}
@@ -236,11 +236,38 @@ func add[In any](s *mcp.Server, name, desc string, ann *mcp.ToolAnnotations, h f
 	})
 }
 
-// CheckSelectors checks tool calls and examples after schema validation.
+// CheckExample checks a schema-valid documentation example without a daemon.
+func CheckExample(tool string, raw json.RawMessage) error {
+	if err := checkSelectors(tool, raw); err != nil || tool != "inbox" {
+		return err
+	}
+	var in inboxIn
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return err
+	}
+	// Stand in for values copied from earlier results. Keep the fields
+	// present so incompatible combinations still fail.
+	for _, id := range []*string{&in.Thread, &in.After, &in.Before} {
+		switch *id {
+		case "<id>", "<root id>", "<brief id>", "<request id>", "<first id>", "<last id>":
+			*id = "123456789abc"
+		}
+	}
+	if in.Seen == "<token>" || in.Seen == "<page token>" {
+		in.Seen = "123456789a"
+	}
+	if in.Fetch == "<sha384>" || in.Fetch == "<file SHA-384>" {
+		in.Fetch = strings.Repeat("a", 96)
+	}
+	_, err := in.prepare(minWaitCap)
+	return err
+}
+
+// checkSelectors checks tool calls and examples after schema validation.
 // The SDK validates types but decodes an omitted string and "" alike.
 // Check presence before a receipt, level change or send. Keep the published
 // schemas unchanged and skip message bodies when decoding the selectors.
-func CheckSelectors(tool string, raw json.RawMessage) error {
+func checkSelectors(tool string, raw json.RawMessage) error {
 	switch tool {
 	case "send", "reply", "ask_human", "inbox":
 	default:

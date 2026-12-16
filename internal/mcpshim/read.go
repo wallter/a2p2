@@ -110,71 +110,62 @@ type peekLine struct {
 	Line            string `json:"line"`
 }
 
-func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
-	sh.mu.Lock()
-	sh.activeInbox++
-	sh.mu.Unlock()
-	defer func() {
-		sh.mu.Lock()
-		sh.activeInbox--
-		sh.mu.Unlock()
-	}()
+// prepare applies harness caps and checks arguments before any daemon call.
+// It reports whether the request selects a view instead of unread mail.
+func (in *inboxIn) prepare(maxWait int) (bool, error) {
 	// A wait over the harness's cap is taken as the cap, said nowhere:
 	// the answer says how long it waited, so the call is not a refusal
 	// (D107). Negative waits are still refused. recent over its cap is
 	// taken as the cap the same way.
 	if in.WaitSeconds < 0 {
-		return "", inputError(fmt.Sprintf("wait_seconds must be between 0 and %d", sh.maxWait))
-	}
-	if in.WaitSeconds > sh.maxWait {
-		in.WaitSeconds = sh.maxWait
+		return false, inputError(fmt.Sprintf("wait_seconds must be between 0 and %d", maxWait))
 	}
 	if in.Limit < 0 {
-		return "", inputError("limit must not be negative")
+		return false, inputError("limit must not be negative")
 	}
 	if in.Recent < 0 {
-		return "", inputError("recent must be between 0 and 50")
+		return false, inputError("recent must be between 0 and 50")
 	}
 	if in.Recent > maxRecent {
 		in.Recent = maxRecent
 	}
 	if in.After != "" && in.Thread == "" {
-		return "", inputError("after goes with thread: the id of the last message you read in that thread")
+		return false, inputError("after goes with thread: the id of the last message you read in that thread")
 	}
 	if in.Before != "" && in.Recent == 0 && !in.Skipped {
-		return "", inputError("before goes with recent or skipped: the id of the oldest message you read there")
+		return false, inputError("before goes with recent or skipped: the id of the oldest message you read there")
 	}
 	if in.Level != "" && in.Level != store.LevelAll && in.Level != store.LevelAddressed && in.Level != store.LevelNone {
-		return "", inputError("level is all, addressed or none")
+		return false, inputError("level is all, addressed or none")
 	}
 	if in.MaxBytes != 0 && in.Fetch != "" {
-		return "", inputError("omit max_bytes with fetch")
+		return false, inputError("omit max_bytes with fetch")
 	}
 	if in.MaxBytes != 0 && in.MaxBytes < node.MinInboxBytes {
-		return "", inputError(fmt.Sprintf("omit max_bytes or set it to 0 or at least %d", node.MinInboxBytes))
+		return false, inputError(fmt.Sprintf("omit max_bytes or set it to 0 or at least %d", node.MinInboxBytes))
 	}
 	if in.Seen != "" && !seenToken.MatchString(in.Seen) {
-		return "", inputError("seen is the seen of an earlier inbox result, as it was given")
+		return false, inputError("seen is the seen of an earlier inbox result, as it was given")
 	}
 	// One view per call: peek, thread and recent or skipped each answer
 	// alone, and the others used to be dropped without a word.
 	history := in.Recent > 0 || in.Skipped
 	if n := btoi(in.Peek) + btoi(in.Thread != "") + btoi(history); n > 1 {
-		return "", inputError("peek, thread and recent or skipped are separate views: ask for one in a call (recent with skipped is one view)")
+		return false, inputError("peek, thread and recent or skipped are separate views: ask for one in a call (recent with skipped is one view)")
 	}
 	if in.Thread != "" && in.Room != "" {
-		return "", inputError("the thread ID selects the room. Read with thread alone. Set room and level together in a separate peek call, since level alone affects all rooms")
+		return false, inputError("the thread ID selects the room. Read with thread alone. Set room and level together in a separate peek call, since level alone affects all rooms")
 	}
 	viewOnly := in.Peek || in.Thread != "" || history
 	if in.From != nil || in.First != nil {
 		if viewOnly || in.Fetch != "" {
-			return "", inputError("from and first filter unread messages only")
+			return false, inputError("from and first filter unread messages only")
 		}
 		if in.From != nil && len(in.From) == 0 || in.First != nil && len(in.First) == 0 {
-			return "", inputError("omit empty from or first lists")
+			return false, inputError("omit empty from or first lists")
 		}
 		if err := node.CheckInboxFilters(in.From, in.First); err != nil {
-			return "", inputError(err.Error())
+			return false, inputError(err.Error())
 		}
 	}
 	if viewOnly && (in.Limit > 0 || in.WaitSeconds > 0) {
@@ -186,38 +177,56 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 		}
 		switch {
 		case in.Thread != "" && in.WaitSeconds > 0:
-			return "", inputError("omit " + omit + " with thread. To wait in the CLI, use a2p2 inbox --as LABEL --thread ID --wait SECONDS")
+			return false, inputError("omit " + omit + " with thread. To wait in the CLI, use a2p2 inbox --as LABEL --thread ID --wait SECONDS")
 		case in.Thread != "":
-			return "", inputError("omit limit with thread. Use after with the last message ID to continue")
+			return false, inputError("omit limit with thread. Use after with the last message ID to continue")
 		case in.Peek:
-			return "", inputError("omit " + omit + " with peek. It returns counts and first lines immediately")
+			return false, inputError("omit " + omit + " with peek. It returns counts and first lines immediately")
 		case in.Limit > 0:
-			return "", inputError("omit " + omit + " for history. Set recent to the number of messages (1-50)")
+			return false, inputError("omit " + omit + " for history. Set recent to the number of messages (1-50)")
 		default:
-			return "", inputError("omit wait_seconds for history. Recent and skipped messages return immediately")
+			return false, inputError("omit wait_seconds for history. Recent and skipped messages return immediately")
 		}
 	}
 	// Catch copy errors before confirming a page or changing a level.
 	// Existence and ambiguity still depend on the daemon's current view.
 	if in.Fetch != "" {
 		if viewOnly || in.Level != "" || in.Limit > 0 {
-			return "", inputError("fetch accepts only room, wait_seconds and seen")
+			return false, inputError("fetch accepts only room, wait_seconds and seen")
 		}
 		if err := node.CheckFetchSHA384(in.Fetch); err != nil {
-			return "", inputError(err.Error())
+			return false, inputError(err.Error())
 		}
 	}
 	for _, id := range []string{in.Thread, in.After, in.Before} {
 		if id != "" {
 			if err := node.CheckMessagePrefix(id); err != nil {
-				return "", inputError(err.Error())
+				return false, inputError(err.Error())
 			}
 		}
 	}
+	if in.MaxBytes > 0 && viewOnly && (in.Seen != "" || in.Level != "") {
+		return false, inputError("with max_bytes on a view, pass seen or level in a separate call")
+	}
+	// A zero harness cap must not hide a wait on a view that refuses it.
+	in.WaitSeconds = min(in.WaitSeconds, maxWait)
+	return viewOnly, nil
+}
+
+func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
+	sh.mu.Lock()
+	sh.activeInbox++
+	sh.mu.Unlock()
+	defer func() {
+		sh.mu.Lock()
+		sh.activeInbox--
+		sh.mu.Unlock()
+	}()
+	viewOnly, err := in.prepare(sh.maxWait)
+	if err != nil {
+		return "", err
+	}
 	if in.MaxBytes > 0 && viewOnly {
-		if in.Seen != "" || in.Level != "" {
-			return "", inputError("with max_bytes on a view, pass seen or level in a separate call")
-		}
 		in.MaxBytes = min(in.MaxBytes, node.MaxInboxBytes)
 		if sh.inline > 0 {
 			in.MaxBytes = min(in.MaxBytes, sh.inline)

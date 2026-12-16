@@ -85,7 +85,7 @@ func (t tool) check(args string) error {
 			return fmt.Errorf("missing %q", k)
 		}
 	}
-	return mcpshim.CheckSelectors(t.Name, []byte(args))
+	return mcpshim.CheckExample(t.Name, []byte(args))
 }
 
 type guide struct {

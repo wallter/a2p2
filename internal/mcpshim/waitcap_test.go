@@ -34,6 +34,17 @@ func TestInboxWaitCapIsPerHarness(t *testing.T) {
 	}
 }
 
+func TestZeroWaitCapStillChecksRequestedWait(t *testing.T) {
+	in := inboxIn{Peek: true, WaitSeconds: 30}
+	if _, err := in.prepare(0); err == nil || !strings.Contains(err.Error(), "omit wait_seconds") {
+		t.Fatalf("peek with wait: %v", err)
+	}
+	in = inboxIn{WaitSeconds: 30}
+	if _, err := in.prepare(0); err != nil || in.WaitSeconds != 0 {
+		t.Fatalf("unread wait = %d, err = %v", in.WaitSeconds, err)
+	}
+}
+
 func TestInboxToolDescriptionStatesTheHarnessCapAndNegativeWaitsAreRefused(t *testing.T) {
 	t.Setenv(envClaudeToolTimeout, "")
 	c := startDaemon(t)
