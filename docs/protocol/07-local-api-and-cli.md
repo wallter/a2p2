@@ -204,6 +204,8 @@ default.
   unread mail that passes the filters, prints the thread view, and, when
   other unread mail is waiting, one line with how many and a hint to run
   `a2p2 inbox`; `--json` adds `other_unread` and `thread_new`.
+  If the deadline cuts off a thread wait, the CLI prints the last complete
+  snapshot, even when only the initial baseline arrived.
   **Exit status** of `inbox`: 0 when it read, or found nothing without
   `--wait`; 3 only when `--wait` was given and ran out with nothing that
   matched (the output is printed first); 2 for a usage error or a refused

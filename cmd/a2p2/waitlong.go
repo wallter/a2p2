@@ -85,6 +85,8 @@ func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait 
 	// unfiltered mail, so the feature is checked before the first call and
 	// again after every outage, which an upgrade can be the cause of (D91).
 	end := time.Now().Add(wait)
+	var raw []byte
+	var res localapi.InboxResp
 	baseline := q.Thread != "" && q.OtherAfter == ""
 	if baseline {
 		// The baseline "new" is measured from is taken by a call that does
@@ -95,8 +97,6 @@ func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait 
 		// run anything. A baseline call whose answer is lost may have run, and a
 		// reply may have come since: a second call would take it as the
 		// baseline and hide it, so the wait says it was interrupted instead.
-		var body []byte
-		var page localapi.InboxResp
 		var err error
 		// Without Forever, an outage here ends at waitRetryFor, as later ones do.
 		probeEnd := end
@@ -116,25 +116,26 @@ func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait 
 			err = probe()
 		}
 		if err == nil {
-			body, page, err = inboxPage(ctx, cl, q, 0, minTime(end, time.Now().Add(waitMargin)))
+			// The baseline is already a complete snapshot. Keep it if
+			// the deadline cuts off the next call, just like later pages.
+			raw, res, err = inboxPage(ctx, cl, q, 0, minTime(end, time.Now().Add(waitMargin)))
 			if err != nil && ride.Any && unreachable(err) {
 				err = &localapi.Error{Msg: "interrupted while starting the thread wait, so the baseline is unknown: run the command again", Code: node.ErrorUnavailable, Retryable: true}
 			}
 		}
 		recheck = false
-		if err != nil || page.ThreadNew || page.OtherNew {
-			return body, page, err
+		if err != nil || res.ThreadNew || res.OtherNew {
+			return raw, res, err
 		}
 		if q.After == "" && q.ThreadAfter == "" {
-			q.ThreadAfter = page.ThreadHead
+			q.ThreadAfter = res.ThreadHead
 		}
-		q.OtherAfter = page.OtherHead
+		q.OtherAfter = res.OtherHead
 	}
 	limit := end // shortened during an outage
 	var levels []localapi.RoomLevel
-	var raw []byte
-	var res localapi.InboxResp
 	var last error
+	polled := false
 	if need && !ride.Forever && !baseline {
 		// Bound the first call even if registration answered the probe.
 		// A successful thread baseline has already cleared this limit.
@@ -172,8 +173,9 @@ func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait 
 			switch {
 			case q.Level != "" && (wait > node.MaxWait || ride.Any):
 				turn = 0
-			case turn == left && (raw == nil || last != nil):
-				// Leave time for one empty answer before the final call.
+			case turn == left && (!polled || last != nil):
+				// Leave time for one refresh before the final call.
+				// A thread baseline predates the wait and may be stale.
 				turn -= min(waitMargin, left/2)
 			case turn < time.Millisecond:
 				// The API takes whole milliseconds. Keep the last answer.
@@ -202,6 +204,7 @@ func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait 
 			break
 		}
 		if err == nil {
+			polled = true
 			raw, res, last = body, page, nil
 			if ended(q, res) {
 				break

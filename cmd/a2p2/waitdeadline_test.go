@@ -359,3 +359,70 @@ func TestWatchGroupsPacedUnreadMail(t *testing.T) {
 		})
 	}
 }
+
+type threadDeadlineCall func(context.Context, localapi.InboxReq, *localapi.InboxResp) ([]byte, error)
+
+func (f threadDeadlineCall) CallRaw(ctx context.Context, _ string, req, resp any) ([]byte, error) {
+	return f(ctx, req.(localapi.InboxReq), resp.(*localapi.InboxResp))
+}
+
+// Requirements: A1
+func TestThreadWaitKeepsBaselineAtDeadline(t *testing.T) {
+	for _, scenario := range []string{"slow baseline", "stalled follow-up", "idle", "outage"} {
+		t.Run(scenario, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				const wait = time.Second
+				start := time.Now()
+				calls := 0
+				away := errors.New("disconnected")
+				call := threadDeadlineCall(func(ctx context.Context, q localapi.InboxReq, page *localapi.InboxResp) ([]byte, error) {
+					calls++
+					if calls == 1 {
+						if q.WaitMS != 0 {
+							t.Fatal("expected immediate baseline")
+						}
+						if scenario == "slow baseline" {
+							time.Sleep(wait)
+						}
+					} else {
+						if q.ThreadAfter != "root" || q.OtherAfter != "mail" {
+							t.Fatalf("lost baseline: %+v", q)
+						}
+						if scenario == "outage" {
+							time.Sleep(wait)
+							return nil, away
+						}
+						if scenario == "stalled follow-up" {
+							<-ctx.Done()
+							return nil, ctx.Err()
+						}
+						time.Sleep(time.Duration(q.WaitMS) * time.Millisecond)
+					}
+					page.ThreadHead, page.OtherHead = "root", "mail"
+					page.ThreadEntries = []localapi.Entry{{ID: "root"}}
+					page.More = calls
+					return []byte("snapshot"), nil
+				})
+				q := localapi.InboxReq{Thread: "root"}
+				ride := waitRide{Any: true, Features: []string{localapi.FeatureInboxFilters}}
+				raw, page, err := readInboxRide(t.Context(), call, q, wait, ride)
+				wantCalls, wantMore := 2, 1
+				switch scenario {
+				case "slow baseline":
+					wantCalls = 1
+				case "idle":
+					wantCalls, wantMore = 3, 3
+				case "outage":
+					if !errors.Is(err, away) || calls != 2 {
+						t.Fatalf("outage after baseline: calls=%d err=%v", calls, err)
+					}
+					return
+				}
+				if err != nil || string(raw) != "snapshot" || len(page.ThreadEntries) != 1 || page.ThreadEntries[0].ID != "root" ||
+					page.More != wantMore || calls != wantCalls || time.Since(start) != wait {
+					t.Fatalf("calls=%d elapsed=%s raw=%q thread=%v more=%d err=%v", calls, time.Since(start), raw, page.ThreadEntries, page.More, err)
+				}
+			})
+		})
+	}
+}
