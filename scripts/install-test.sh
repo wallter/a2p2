@@ -142,8 +142,8 @@ sum() {
 # the pinned release print different text, so a run shows which it fetched.
 rel=$work/rel
 mkdir -p "$rel/latest/download" "$rel/download/v0.2.1"
-printf '#!/bin/sh\necho "a2p2 fake-latest"\n' > "$work/b-latest"
-printf '#!/bin/sh\necho "a2p2 fake-v0.2.1"\n' > "$work/b-pinned"
+printf '#!/bin/sh\necho "a2p2 v0.3.0"\n' > "$work/b-latest"
+printf '#!/bin/sh\necho "a2p2 v0.2.1"\necho "schema absent"\n' > "$work/b-pinned"
 h_latest=$(sum "$work/b-latest")
 h_pinned=$(sum "$work/b-pinned")
 cp "$work/b-latest" "$rel/latest/download/a2p2_linux_amd64"
@@ -231,7 +231,7 @@ runall() {
   fresh; mkdir "$dir"
   run "$sh_" "$dir" - -
   check "exit 0" "$rc"
-  [ -x "$dir/a2p2" ] && "$dir/a2p2" version | grep -q fake-latest; check "installed the latest fixture" $?
+  [ -x "$dir/a2p2" ] && "$dir/a2p2" version | grep -Fxq 'a2p2 v0.3.0'; check "installed the latest fixture" $?
   grep -q "checksum ok" "$work/out"; check "says checksum ok" $?
   grep -q "did not check the home schema" "$work/out"; check "reports missing schema check for older releases" $?
   grep -Fq "$dir/a2p2 doctor" "$work/out"; check "prints installed path for doctor" $?
@@ -245,12 +245,22 @@ runall() {
   export A2P2_VERSION=v0.2.1
   run "$sh_" "$dir" - -
   check "exit 0" "$rc"
-  "$dir/a2p2" version | grep -q fake-v0.2.1; check "installed the pinned fixture" $?
+  "$dir/a2p2" version | grep -Fxq 'a2p2 v0.2.1'; check "installed the pinned fixture" $?
   run "$sh_" "$dir" - - --dry-run
   grep -q "file://$rel/download/v0.2.1/a2p2_linux_amd64" "$work/out"; check "dry run names the pinned URL" $?
   unset A2P2_VERSION
   run "$sh_" "$dir" - - --dry-run
   grep -q "file://$rel/latest/download/a2p2_linux_amd64" "$work/out"; check "dry run names the latest URL" $?
+
+  cur="wrong version at pinned URL"
+  # The v0.3.1 fixture has matching checksums but reports v0.3.0.
+  fresh; mkdir "$dir"
+  printf 'previous\n' > "$dir/a2p2"
+  export A2P2_VERSION=v0.3.1
+  run "$sh_" "$dir" - -
+  unset A2P2_VERSION
+  [ "$rc" -ne 0 ] && grep -Fq "expected a2p2 v0.3.1" "$work/out"; check "reports version mismatch" $?
+  [ "$(cat "$dir/a2p2")" = previous ]; check "kept previous binary" $?
 
   cur="bad version"
   fresh
@@ -625,7 +635,7 @@ eve $(ls -ldn "$dir" | awk '{print $4}')"
   grep -Fq "$dir/a2p2 stop" "$work/out"; check "upgrade mentions the old daemon" $?
   grep -Fq "$dir/a2p2 doctor" "$work/out"; check "upgrade points to the new binary" $?
   check "exit 0" "$rc"
-  "$dir/a2p2" version | grep -q fake-latest; check "new file in place" $?
+  "$dir/a2p2" version | grep -Fxq 'a2p2 v0.3.0'; check "new file in place" $?
   [ "$(ls -A "$dir")" = a2p2 ]; check "no temp file left" $?
   printf '#!/bin/sh\necho old\n' > "$dir/a2p2"
   rm -rf "$work/bad"; cp -R "$rel" "$work/bad"

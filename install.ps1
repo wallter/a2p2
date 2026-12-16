@@ -230,6 +230,9 @@ function Main {
     if ($LASTEXITCODE -ne 0 -or $report.Count -eq 0 -or $report[0] -notmatch '^a2p2 .+') {
       throw "the staged version check failed; nothing was installed"
     }
+    if ($ver -and $report[0] -cne "a2p2 $ver") {
+      throw "expected a2p2 $ver, got $($report[0]); nothing was installed"
+    }
     foreach ($line in $report) { Write-Host $line }
     if (-not ($report -match '^schema ')) {
       Write-Host 'note: this release did not check the home schema. Check compatibility before starting it.'

@@ -80,7 +80,7 @@ jobs:
         run: git ls-files --eol | grep -v 'w/lf\|w/-text\|w/none' || echo "every text file is LF in the working tree"
       - name: Build the local installer fixture
         shell: pwsh
-        run: go build -o "$env:RUNNER_TEMP/a2p2.exe" ./cmd/a2p2
+        run: go build -ldflags "-X main.version=v9.9.9-rc.1" -o "$env:RUNNER_TEMP/a2p2.exe" ./cmd/a2p2
       - name: Offline installer on Windows PowerShell
         shell: powershell
         run: ./scripts/install-test.ps1 -Binary "$env:RUNNER_TEMP/a2p2.exe"

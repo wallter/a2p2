@@ -105,16 +105,32 @@ existing installation, follow the [upgrade steps](#upgrading) below.
 **Before switching from v0.7.0 to unreleased main**, keep the previous
 binary and its entire home. Version 0.7.0 uses database schema 20. Main
 can upgrade schema 24 and open schema 25. There is no direct migration
-from 20. To try main on the same machine, use a separate, empty
-`A2P2_HOME`. It creates a new identity with an empty inbox. To keep
-reading existing mail, use v0.7.0 with its original home.
+from 20. To keep reading existing mail, use v0.7.0 with its original home.
+
+To try a source build alongside it, keep the new binary in the checkout.
+Run these commands in a subshell so the home setting stays local to the
+trial. Use an empty directory for the new identity and inbox.
+
+```sh
+(
+  export A2P2_HOME="$HOME/.a2p2-trial"
+  mkdir -m 700 "$A2P2_HOME" || exit 1
+  bin/a2p2 status
+  bin/a2p2 stop
+)
+```
+
+If using an installer for a trial, also set `A2P2_INSTALL_DIR` to a separate
+directory. Changing `A2P2_HOME` alone still replaces the usual binary.
 
 All machines of a room run the same a2p2 version; update them together.
 Check the [changelog](../CHANGELOG.md) for the release you are moving to:
 it says anything else the release needs beyond the steps here.
 
 The installers on main run `version --check-schema` on the verified
-staging copy before replacing the installed binary. With a supporting
+staging copy before replacing the installed binary. When you set
+`A2P2_VERSION` to a tag or request attestation, the staged binary must
+also report the exact tag selected for download. With a supporting
 build, a missing database or a supported schema passes. If the candidate
 cannot run, read the schema or support it, the previous binary stays in
 place. No daemon starts and no migration runs. The installer checks only

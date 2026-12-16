@@ -484,6 +484,12 @@ main() {
     "a2p2 "?*) ;;
     *) die "the staged binary did not report an a2p2 version; nothing was installed" ;;
   esac
+  # The optional schema result follows the version on its own line.
+  reported=${report%%'
+'*}
+  if [ "$version" != latest ] && [ "$reported" != "a2p2 $version" ]; then
+    die "expected a2p2 $version, got $reported; nothing was installed"
+  fi
   printf '%s\n' "$report"
   case "$report" in
     *'

@@ -70,6 +70,10 @@ try {
   Remove-Item -LiteralPath $target
   Set-Content -LiteralPath $target -Encoding ASCII -Value 'previous'
   $before = (Get-FileHash -LiteralPath $target).Hash
+  $env:A2P2_VERSION = 'v99.88.77'
+  Assert-Refused 'expected a2p2 v99\.88\.77'
+  $env:A2P2_VERSION = $null
+  if ((Get-FileHash -LiteralPath $target).Hash -ne $before) { throw 'wrong version replaced previous file' }
   $badHash = $true
   Assert-Refused 'checksum mismatch'
   $badHash = $false
@@ -85,6 +89,14 @@ try {
   & $installer
   Assert-Installed
   Write-Host 'PASS upgrade after failed attempts'
+  # Local builds can report a non-tag such as dev. CI supplies a tag.
+  if ((& $fixture version) -cmatch '^a2p2 (v[0-9]+\.[0-9]+\.[0-9]+[A-Za-z0-9._-]*)$') {
+    $env:A2P2_VERSION = $Matches[1]
+    & $installer
+    Assert-Installed
+    $env:A2P2_VERSION = $null
+    Write-Host 'PASS matching pinned version'
+  }
 
   Remove-Item -LiteralPath $target
   New-Item -ItemType Directory -Path $target | Out-Null

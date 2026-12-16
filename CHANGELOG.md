@@ -413,6 +413,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- Both installers now keep your current binary if the downloaded program
+  reports a different version from the tag you selected.
+
 - Release notes now install the version they describe, including release
   candidates. Generating and checking long notes no longer stops early
   when the summary or preview fits in a few lines.
