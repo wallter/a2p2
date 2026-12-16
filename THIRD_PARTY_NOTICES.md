@@ -752,7 +752,7 @@ shall terminate as of the date such litigation is filed.
 
 ~~~~~~~~
 
-## modernc.org/libc v1.83.2
+## modernc.org/libc v1.80.1
 
 Licence: BSD-3-Clause
 

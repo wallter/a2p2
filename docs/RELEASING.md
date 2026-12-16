@@ -177,6 +177,9 @@ has two files for the code inside the binaries (D84):
 (the BSD, MIT and Apache-2.0 licences ask for it with a binary), and
 `sbom.spdx.json`, an SPDX 2.3 SBOM of the built linux/amd64 binary from
 `go version -m`. Neither is in `SHA256SUMS`, which lists the binaries only.
+
+Keep `modernc.org/libc` at the [exact version SQLite requires](https://pkg.go.dev/modernc.org/sqlite#hdr-Fragile_modernc_org_libc_dependency).
+Check the selected SQLite module’s `go.mod` before changing either version.
 After changing dependencies, run `scripts/licences.sh --write` and
 commit the updated notices. The script scans each of the six targets
 once and reads the licence files from the module directories Go used.

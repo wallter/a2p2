@@ -10,6 +10,7 @@
 #   - go.mod requires a direct dependency that is not on the allow-list of
 #     direct dependencies below (adding one means a DECISIONS.md entry and a
 #     line here);
+#   - the build selects a different modernc.org/libc than SQLite requires;
 #   - a module compiled into any release binary (the union of `go list -deps
 #     ./cmd/a2p2` over the six release targets, CGO off) has a licence that
 #     is not one of the allowed SPDX types, or has no licence file;
@@ -154,7 +155,13 @@ for m in $direct; do
 	fi
 done
 
+sqlite=
+libc=
 while IFS="$tab" read -r path ver spdx dir; do
+	case "$path" in
+		modernc.org/sqlite) sqlite=$dir ;;
+		modernc.org/libc) libc=$ver ;;
+	esac
 	if [ "$spdx" = NONE ] || [ "$spdx" = UNKNOWN ] || ! types_ok "$spdx"; then
 		echo "licences: $path $ver has licence '$spdx', which is not allowed (scripts/licences.sh)" >&2
 		status=1
@@ -163,6 +170,20 @@ while IFS="$tab" read -r path ver spdx dir; do
 	fi
 done < "$work/inventory"
 
+# SQLite documents an exact libc dependency. Go can select a higher
+# version even when the module graph is tidy and the build passes.
+if [ -n "$sqlite" ]; then
+	want=$(awk '
+		$1 == "require" && $2 == "modernc.org/libc" { print $3 }
+		$1 == "require" && $2 == "(" { inblock = 1; next }
+		$1 == ")" { inblock = 0; next }
+		inblock && $1 == "modernc.org/libc" { print $2 }
+	' "$sqlite/go.mod")
+	if [ -z "$want" ] || [ "$libc" != "$want" ]; then
+		echo "licences: modernc.org/sqlite requires modernc.org/libc ${want:-unknown}, build selected ${libc:-none}. Check the SQLite go.mod before updating libc." >&2
+		status=1
+	fi
+fi
 [ "$status" -eq 0 ] || exit "$status"
 generate > "$work/notices"
 if [ "${1:-}" = --write ]; then

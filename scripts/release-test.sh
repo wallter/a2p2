@@ -400,15 +400,16 @@ for mod in common extra; do
   echo 'Permission is hereby granted, free of charge, to any person' > "$fixture/$mod/LICENSE"
 done
 echo 'extra terms' > "$fixture/extra/NOTICE extra"
+echo 'require modernc.org/libc v1.0.0' > "$fixture/common/go.mod"
 cat > "$work/listgo/go" <<'STUBLIST'
 #!/bin/sh
 case "$1 $2" in
   "mod edit") cat "$CACHE/go.mod" ;;
   "list -deps")
     echo "$GOOS/$GOARCH" >> "$CACHE/targets"
-    printf 'example.test/common\tv1.0.0\t%s/common\n' "$CACHE"
+    printf 'modernc.org/sqlite\tv1.0.0\t%s/common\n' "$CACHE"
     if [ "$GOOS/$GOARCH" = windows/arm64 ]; then
-      printf 'example.test/extra\tv1.0.0\t%s/extra\n' "$CACHE"
+      printf 'modernc.org/libc\tv1.0.0\t%s/extra\n' "$CACHE"
     fi ;;
   *) exit 1 ;;
 esac
@@ -419,7 +420,7 @@ fixture_licences() {
 }
 echo 'module example.test/project' > "$fixture/go.mod"
 fixture_licences --write > "$work/out" 2>&1 &&
-  [ "$(grep -c '^## example.test/' "$work/fixture.md")" -eq 2 ] &&
+  [ "$(grep -c '^## modernc.org/' "$work/fixture.md")" -eq 2 ] &&
   grep -qx 'File NOTICE extra:' "$work/fixture.md" &&
   grep -qx 'extra terms' "$work/fixture.md"
 ok "notices include target-specific modules and filenames with spaces" $?
@@ -428,6 +429,14 @@ fixture_licences > "$work/out" 2>&1 && [ "$(wc -l < "$fixture/targets")" -eq 6 ]
   [ "$(sort -u "$fixture/targets" | wc -l)" -eq 6 ]
 ok "one dependency scan per release target" $?
 cp "$work/fixture.md" "$work/before.md"
+printf 'exclude (\n modernc.org/libc v0.8.0\n)\nrequire (\n modernc.org/libc v0.9.0\n)\n' > "$fixture/common/go.mod"
+for mode in "" --write; do
+  rc=0; fixture_licences ${mode:+"$mode"} > "$work/out" 2>&1 || rc=$?
+  [ "$rc" -ne 0 ] && grep -q 'requires modernc.org/libc v0.9.0, build selected v1.0.0' "$work/out" &&
+    cmp -s "$work/before.md" "$work/fixture.md"
+  ok "${mode:-check} refuses an incompatible SQLite and libc pair before writing notices" $?
+done
+echo 'require modernc.org/libc v1.0.0' > "$fixture/common/go.mod"
 echo 'require example.test/extra v1.0.0' >> "$fixture/go.mod"
 rc=0; fixture_licences --write > "$work/out" 2>&1 || rc=$?
 [ "$rc" -ne 0 ] && grep -q 'not on the allow-list' "$work/out" && cmp -s "$work/before.md" "$work/fixture.md"
@@ -436,7 +445,7 @@ echo 'module example.test/project' > "$fixture/go.mod"
 for reason in UNKNOWN NONE; do
   if [ "$reason" = NONE ]; then rm "$fixture/extra/LICENSE"; else echo unknown > "$fixture/extra/LICENSE"; fi
   fixture_licences --list > "$work/out" && ! grep -Fq "$fixture" "$work/out" &&
-    grep -qx "example.test/extra v1.0.0 $reason" "$work/out"
+    grep -qx "modernc.org/libc v1.0.0 $reason" "$work/out"
   ok "list reports $reason without local paths" $?
   rc=0; fixture_licences --write > "$work/out" 2>&1 || rc=$?
   [ "$rc" -ne 0 ] && grep -q "$reason" "$work/out" && cmp -s "$work/before.md" "$work/fixture.md"
