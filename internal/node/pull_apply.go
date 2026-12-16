@@ -81,39 +81,24 @@ func refusalCodeOr(err error, def string) string {
 
 // ---- observations ----
 
-// observation builds the rows recording what a peer reported: for each
-// author it takes, its digest and detail. asked are the authors whose
-// digests it was asked for; one of them without a digest holds nothing. A
-// detail is known when the peer sent it (and it matches the digest), when
-// the digest equals this machine's own (so the summaries are equal), or
-// when the digest is the one stored before with its detail; otherwise it
-// is unknown until sent (PROTOCOL 4.3, item 4).
-func observation(takes, asked []string, digests map[string]string, detail map[string][]store.StreamDetail,
-	own summary, old map[string]store.Observation) []store.Observation {
-	var out []store.Observation
-	for _, a := range takes {
-		o := store.Observation{Author: a}
-		d, held := digests[a]
-		sent, hasSent := detail[a]
+// openingRows records every author in a full opening response. A missing
+// digest means the peer holds nothing. Reuse detail only for an exact
+// digest match, otherwise leave it unknown until the detail exchange.
+func openingRows(resp *PullResponse, own summary, old map[string]store.Observation) []store.Observation {
+	rows := make([]store.Observation, len(resp.Authors))
+	for i, a := range resp.Authors {
+		d := resp.Digests[a]
+		rows[i] = store.Observation{Author: a, Digest: d}
 		switch {
-		case !held && !slices.Contains(asked, a):
-			// It takes the author, but its digest was not asked for.
-		case !held && len(sent) == 0:
-			o.Detail = []store.StreamDetail{}
-		case !held:
-			// A detail without a digest: not believed.
-		case hasSent && len(sent) > 0 && digestOf(sent) == d:
-			o.Digest, o.Detail = d, sent
+		case d == "":
+			rows[i].Detail = []store.StreamDetail{}
 		case own.digests[a] == d:
-			o.Digest, o.Detail = d, own.detail[a]
-		case old[a].Digest == d && old[a].Detail != nil:
-			o.Digest, o.Detail = d, old[a].Detail
-		default:
-			o.Digest = d
+			rows[i].Detail = own.detail[a]
+		case old[a].Digest == d:
+			rows[i].Detail = old[a].Detail
 		}
-		out = append(out, o)
 	}
-	return out
+	return rows
 }
 
 // detailRows are the rows a sent detail says: per author, what it holds
@@ -239,11 +224,18 @@ func checkResponse(resp *PullResponse, q *PullRequest) error {
 			return bad("same with more than the log heads")
 		case resp.Same:
 			return checkSize(resp, bad)
-		case len(resp.Authors) < 1 || len(resp.Authors) > MaxPullAuthors || !uniqueNodes(resp.Authors):
+		case len(resp.Authors) < 1 || len(resp.Authors) > MaxPullAuthors:
 			return bad("authors")
 		}
+		authors := make(map[string]bool, len(resp.Authors))
+		for _, a := range resp.Authors {
+			if !core.ValidNode(a) || authors[a] {
+				return bad("authors")
+			}
+			authors[a] = true
+		}
 		for a, d := range resp.Digests {
-			if !slices.Contains(resp.Authors, a) || len(d) != core.HashHexLen || !isLowerHex(d) {
+			if !authors[a] || len(d) != core.HashHexLen || !isLowerHex(d) {
 				return bad("digests")
 			}
 		}
@@ -352,7 +344,7 @@ func (x *Exchange) apply(ctx context.Context, room, peer string, gen int64, p pr
 				var old []store.Observation
 				if old, err = tx.Reader().Observed(room, peer); err == nil {
 					om, _ := observedMap(old)
-					rows := observation(resp.Authors, resp.Authors, resp.Digests, nil, p.own, om)
+					rows := openingRows(resp, p.own, om)
 					err = observe(tx, room, peer, st, rows, plog, p.at, true)
 				}
 			default:

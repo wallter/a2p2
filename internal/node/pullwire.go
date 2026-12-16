@@ -180,13 +180,16 @@ func joinInts(xs []int64) string {
 	return strings.Join(parts, ",")
 }
 
-// differ lists, sorted, every author in takes whose digest in a and b
-// differs (one holding nothing of it has none).
-func differ(takes []string, a, b map[string]string) []string {
+// differingAuthors returns the shared authors whose digests differ.
+// checkResponse has ruled out duplicates. Only the local summary is
+// sorted, so search it and accept peer authors in any order.
+func differingAuthors(own summary, resp *PullResponse) []string {
 	var out []string
-	for _, k := range takes {
-		if a[k] != b[k] {
-			out = append(out, k)
+	for _, a := range resp.Authors {
+		if own.digests[a] != resp.Digests[a] {
+			if _, ok := slices.BinarySearch(own.authors, a); ok {
+				out = append(out, a)
+			}
 		}
 	}
 	slices.Sort(out)
@@ -243,17 +246,6 @@ func validEpoch(e string) bool {
 		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
 			return false
 		}
-	}
-	return true
-}
-
-func uniqueNodes(xs []string) bool {
-	seen := map[string]bool{}
-	for _, x := range xs {
-		if !core.ValidNode(x) || seen[x] {
-			return false
-		}
-		seen[x] = true
 	}
 	return true
 }

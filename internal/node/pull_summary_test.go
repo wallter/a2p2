@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/store"
 )
 
 // exchangeLog captures every request and response on net.
@@ -377,5 +378,84 @@ func TestStoredOfferKeepsDigestsUnlessComplete(t *testing.T) {
 				t.Fatal("missing log entry was not sent")
 			}
 		})
+	}
+}
+
+// BenchmarkPullOpening measures the requester’s checks and observation
+// rows before storage. Half the authors have no records.
+func BenchmarkPullOpening(b *testing.B) {
+	for _, size := range []int{4, 64, MaxPullAuthors} {
+		b.Run(fmt.Sprint(size), func(b *testing.B) {
+			q := &PullRequest{Sum: sumOf(nil)}
+			resp := &PullResponse{V: PullVersion, Log: PullLog{Heads: []string{fmt.Sprintf("%064x", 1)}}, Digests: map[string]string{}}
+			for i := range size {
+				id := fmt.Sprintf("%064x", i)
+				resp.Authors = append(resp.Authors, id)
+				if i%2 == 0 {
+					resp.Digests[id] = fmt.Sprintf("%096x", i)
+				}
+			}
+			resp.Sum = sumOf(resp.Digests)
+			own := summary{authors: slices.Clone(resp.Authors)}
+			slices.Reverse(resp.Authors)
+			b.ReportAllocs()
+			for b.Loop() {
+				if err := checkResponse(resp, q); err != nil {
+					b.Fatal(err)
+				}
+				rows := openingRows(resp, own, nil)
+				if len(rows) != size || len(differingAuthors(own, resp)) != size/2 {
+					b.Fatal("unexpected author count")
+				}
+			}
+		})
+	}
+}
+
+// A peer can list authors in any order. Its missing digest means it
+// holds nothing, even if the requester holds records by that author.
+func TestPullOpeningUsesOnlySharedAuthorsWithDifferentDigests(t *testing.T) {
+	id := func(i int) string { return fmt.Sprintf("%064x", i) }
+	local := []store.StreamDetail{{E: "local", C: 1}}
+	prior := []store.StreamDetail{{E: "prior", C: 2}}
+	d := digestOf(local)
+	own := summary{
+		authors: []string{id(1), id(2), id(3), id(4)},
+		digests: map[string]string{id(1): d, id(2): d, id(3): d},
+		detail:  map[string][]store.StreamDetail{id(1): local, id(2): local, id(3): local},
+	}
+	q := &PullRequest{Sum: own.sum()}
+	resp := &PullResponse{
+		V: PullVersion, Log: PullLog{Heads: []string{id(1)}},
+		Authors: []string{id(5), id(4), id(3), id(2)},
+		Digests: map[string]string{id(5): digestOf(prior), id(4): d, id(3): d},
+	}
+	resp.Sum = sumOf(resp.Digests)
+	if err := checkResponse(resp, q); err != nil {
+		t.Fatal(err)
+	}
+	if got := differingAuthors(own, resp); !slices.Equal(got, []string{id(2), id(4)}) {
+		t.Fatalf("differing authors: %v", got)
+	}
+	old := map[string]store.Observation{
+		id(5): {Digest: digestOf(prior), Detail: prior},
+		id(4): {Digest: digestOf(prior), Detail: prior},
+	}
+	rows := openingRows(resp, own, old)
+	if len(rows) != 4 || digestOf(rows[0].Detail) != digestOf(prior) || digestOf(rows[2].Detail) != d {
+		t.Fatalf("expected prior detail for 5 and local detail for 3: %+v", rows)
+	}
+	if rows[3].Author != id(2) || rows[3].Detail == nil || len(rows[3].Detail) != 0 || rows[1].Detail != nil {
+		t.Fatalf("expected known empty detail for 2 and unknown detail for 4: %+v", rows)
+	}
+	resp.Authors[3] = id(3)
+	if checkResponse(resp, q) == nil {
+		t.Fatal("accepted a duplicate author")
+	}
+	resp.Authors[3] = id(2)
+	resp.Digests[id(1)] = d
+	resp.Sum = sumOf(resp.Digests)
+	if checkResponse(resp, q) == nil {
+		t.Fatal("accepted a digest for an unlisted author")
 	}
 }

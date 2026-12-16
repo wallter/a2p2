@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
-	"slices"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
@@ -254,17 +253,11 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 			return false, err
 		}
 	}
-	var takes []string
-	for _, au := range own.authors {
-		if slices.Contains(open.Authors, au) {
-			takes = append(takes, au)
-		}
-	}
 	tooLarge := func(n int) {
 		st.TooLarge += n
 		clean = false
 	}
-	from, before := x.resumed(room, peer, differ(takes, own.digests, open.Digests))
+	from, before := x.resumed(room, peer, differingAuthors(own, open))
 	queue, big := chunks(own, p.base, from)
 	q2, b2 := chunks(own, p.base, before)
 	queue, big = append(queue, q2...), append(big, b2...)

@@ -413,6 +413,7 @@ Rows marked "model" include tests of the rules in `internal/members` or
 | Oversized request | 413 before the body is read | `TestOverTLSAnOversizedBodyGets413BeforeItIsRead`, `TestJoinRouteRefusesOversizeBodies` |
 | An oversized request from a peer over its rate | 413 `too_large`, not 429: the declared size is checked before the rate limit, spending no token of it (PROTOCOL 4.4 step 2) | `TestOverTLSAnOversizedRequestOverItsRateGets413` |
 | Malformed request | 400 for invalid or non-strict JSON | `TestOverTLSMalformedOrNonStrictJSONGets400`, `TestPullRequestsAreCheckedAtEveryLevel` |
+| Peer lists authors in reverse order and omits some digests | Request detail for shared authors with different digests in sorted order. Distinguish empty from unknown detail. Reject duplicate authors and digests for unlisted authors. | `TestPullOpeningUsesOnlySharedAuthorsWithDifferentDigests` |
 | Response that does not fit its request | Refused before anything is applied | `TestAResponseThatDoesNotFitItsRequestIsRefusedBeforeAnythingIsApplied` |
 | One peer sends 40 sequential requests before the first token refills | Request 41 and a further request on a fresh connection both receive 429 with `Retry-After` | `TestOverTLSTheRateLimitGives429WithRetryAfter` |
 | Peer that answers every wait at once | It is backed off | `TestAPeerThatAnswersEveryWaitAtOnceIsBackedOff` |
@@ -1393,6 +1394,10 @@ containers through kills, pauses and network splits (see
   missing-text plans. `TestMissingBetweenPagesByDateThenIDWithinTheWindow`
   checks the cursor when dates tie. Missing-text searches skip expired
   history but may visit every live or missing record in the date range.
+  Run `go test ./internal/node -run '^$' -bench '^BenchmarkPullOpening$' -benchmem`
+  to measure opening response checks, observation rows and selection of
+  differing authors for 4, 64 and 1,024 authors. Half have records.
+  This excludes storage, transport and subsequent detail requests.
   Run `go test ./internal/node -run '^$' -bench '^BenchmarkWait(Rearm|Changed|Fingerprint)$' -benchmem`
   to measure report tracking after the inbox scan. The quiet case checks
   1,024 messages. The changed cases edit the first of 1,024 or 16,384
