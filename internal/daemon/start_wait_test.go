@@ -144,16 +144,22 @@ func TestConnectDoesNotSpawnWhileTheDaemonIsStarting(t *testing.T) {
 	old := startDaemon
 	defer func() { startDaemon = old }()
 	startDaemon = func(string) (<-chan error, error) { t.Fatal("second daemon started"); return nil, nil }
-	if err := ping(ctx, Client(home)); !transitioning(err) {
+	if err := ping(ctx, Client(home), nil); !transitioning(err) {
 		t.Fatalf("expected startup response: %v", err)
 	}
 	short, stop := context.WithTimeout(ctx, 100*time.Millisecond)
 	defer stop()
-	if _, err := Connect(short, home); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("short caller: %v", err)
+	ready := localapi.BriefStatus{Node: "previous"}
+	if _, err := ConnectWithStatus(short, home, &ready); !errors.Is(err, context.DeadlineExceeded) || ready.Node != "" {
+		t.Fatalf("short caller: %v, ready %+v", err, ready)
 	}
 	close(release)
-	if _, err := Connect(ctx, home); err != nil {
+	c, err := ConnectWithStatus(ctx, home, &ready)
+	if err != nil {
 		t.Fatal(err)
+	}
+	st, err := c.BriefStatus(ctx)
+	if err != nil || ready.Local == "" || ready.Node == "" || ready.Local != st.Local || ready.Node != st.Node {
+		t.Fatalf("readiness IDs %+v, current %+v, err %v", ready, st, err)
 	}
 }

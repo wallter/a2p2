@@ -121,8 +121,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - **MCP startup.** The server encodes the tool list in one pass and
   sends 138 bytes of instructions instead of 187. The seven tool
   definitions stay the same. Both server modes reuse the startup
-  registration. Workers build only their two tools and get explicit
-  instructions to confirm the last page.
+  registration. Workers reuse the daemon readiness check to identify
+  their lead, build only their two tools and get explicit instructions
+  to confirm the last page.
 
 - **Smaller watcher scans.** `a2p2 wait` uses less temporary memory to
   check unread messages, even when every message has been edited. As

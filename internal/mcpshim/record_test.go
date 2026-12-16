@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
 )
@@ -426,6 +427,49 @@ func TestStartupRegistrationRecovery(t *testing.T) {
 			ok(t, a, "whoami", nil)
 			if registrations.Load() != 2 {
 				t.Fatalf("got %d registrations, want one startup and one retry", registrations.Load())
+			}
+		})
+	}
+}
+
+func TestWorkerReusesOnlyCompleteReadinessIDs(t *testing.T) {
+	direct, home := startDaemonHome(t)
+	ready, err := direct.BriefStatus(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Run("wrong machine", func(t *testing.T) {
+		c, rec := record(t, daemon.SockPath(home))
+		sh := newShim(c, "test", "worker", "/work")
+		if _, err := sh.start(t.Context(), ready, "lead@elsewhere", "v0"); err == nil {
+			t.Fatal("accepted a lead on another machine")
+		}
+		rec.mu.Lock()
+		defer rec.mu.Unlock()
+		if len(rec.calls) != 0 {
+			t.Fatalf("unexpected calls before refusal: %v", rec.calls)
+		}
+	})
+	for _, tc := range []struct {
+		name   string
+		status localapi.BriefStatus
+		want   []string
+	}{
+		{"complete", ready, []string{"register"}},
+		{"missing node", localapi.BriefStatus{Local: ready.Local}, []string{"status", "register"}},
+		{"missing room", localapi.BriefStatus{Node: ready.Node}, []string{"status", "register"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, rec := record(t, daemon.SockPath(home))
+			sh := newShim(c, "test", "worker", "/work")
+			lead := "lead@" + core.ShortNode(ready.Node)
+			if _, err := sh.start(t.Context(), tc.status, lead, "v0"); err != nil {
+				t.Fatal(err)
+			}
+			rec.mu.Lock()
+			defer rec.mu.Unlock()
+			if !slices.Equal(rec.calls, tc.want) {
+				t.Fatalf("startup calls %v, want %v", rec.calls, tc.want)
 			}
 		})
 	}

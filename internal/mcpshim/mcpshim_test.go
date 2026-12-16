@@ -79,7 +79,7 @@ func connect(t *testing.T, c *localapi.Client, label string) *mcp.ClientSession 
 func connectStarted(t *testing.T, c *localapi.Client, label, lead string) *mcp.ClientSession {
 	t.Helper()
 	sh := newShim(c, "test", label, "/work/"+label)
-	srv, err := sh.start(t.Context(), lead, "v0")
+	srv, err := sh.start(t.Context(), localapi.BriefStatus{}, lead, "v0")
 	if err != nil {
 		t.Fatal(err)
 	}

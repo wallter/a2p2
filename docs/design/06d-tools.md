@@ -65,8 +65,10 @@ levels or notes are shown. A note about earlier mail can name a room.
 Counts, timeout flags and confirmation semantics stay the same.
 
 **Session startup (D121).** The stdio launcher builds either the regular
-server or the two-tool worker server. It validates the lead before
-registering a worker. Both modes register before serving so peers and
+server or the two-tool worker server. It reuses the machine and local
+room IDs from the daemon readiness check. If either ID is missing,
+the first operation that needs them requests both. The shim still
+validates the lead before registering a worker. Both modes register before serving so peers and
 hooks can find the mailbox. The first tool call reuses the registered ID
 or retries registration if startup failed.
 

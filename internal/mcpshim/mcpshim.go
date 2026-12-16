@@ -28,9 +28,9 @@ import (
 // Run serves MCP on stdin/stdout until the harness closes the stream.
 // stdout belongs to the protocol; everything else goes to stderr via slog.
 // With lead set it serves a worker of that agent (worker.go).
-func Run(ctx context.Context, c *localapi.Client, harness, label, cwd, lead, version string) error {
+func Run(ctx context.Context, c *localapi.Client, ready localapi.BriefStatus, harness, label, cwd, lead, version string) error {
 	sh := newShim(c, harness, label, cwd)
-	s, err := sh.start(ctx, lead, version)
+	s, err := sh.start(ctx, ready, lead, version)
 	if err != nil {
 		return err
 	}
@@ -39,9 +39,14 @@ func Run(ctx context.Context, c *localapi.Client, harness, label, cwd, lead, ver
 
 // start validates the launch before registering. A worker with its lead's
 // label would otherwise register against the wrong mailbox.
-func (sh *shim) start(ctx context.Context, lead, version string) (*mcp.Server, error) {
+func (sh *shim) start(ctx context.Context, ready localapi.BriefStatus, lead, version string) (*mcp.Server, error) {
 	if err := personHarness(sh.harness); err != nil {
 		return nil, err
+	}
+	// Only these two IDs are stable across daemon restarts. A partial
+	// or older reply leaves self to fetch both together on first use.
+	if ready.Local != "" && ready.Node != "" {
+		sh.local, sh.node = ready.Local, ready.Node
 	}
 	var s *mcp.Server
 	if lead == "" {

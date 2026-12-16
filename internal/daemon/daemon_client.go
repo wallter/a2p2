@@ -5,6 +5,7 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -34,11 +35,24 @@ const (
 // Connect waits for a daemon already starting or for a waiting service
 // (D100). Only fall back to launching a child if neither answers.
 func Connect(ctx context.Context, home string) (*localapi.Client, error) {
+	return ConnectWithStatus(ctx, home, nil)
+}
+
+// ConnectWithStatus optionally returns the successful readiness reply.
+// A missing or unparseable snapshot is not a reason to start another daemon.
+func ConnectWithStatus(ctx context.Context, home string, ready *localapi.BriefStatus) (*localapi.Client, error) {
+	if ready != nil {
+		*ready = localapi.BriefStatus{}
+	}
 	if err := PrepareHome(home); err != nil {
 		return nil, err
 	}
 	c := Client(home)
-	if err := ensureReady(ctx, home, func(ctx context.Context) error { return ping(ctx, c) }); err != nil {
+	if err := ensureReady(ctx, home, func(ctx context.Context) error { return ping(ctx, c, ready) }); err != nil {
+		// Cancellation can win just after a successful retry.
+		if ready != nil {
+			*ready = localapi.BriefStatus{}
+		}
 		return nil, err
 	}
 	return c, nil
@@ -192,16 +206,23 @@ func WaitStopped(home string, d time.Duration) bool {
 // SockPath is the local API socket of home.
 func SockPath(home string) string { return sockPath(home) }
 
-func ping(ctx context.Context, c *localapi.Client) error {
+func ping(ctx context.Context, c *localapi.Client, ready *localapi.BriefStatus) error {
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
-	return c.Call(ctx, "status", localapi.StatusReq{Brief: true}, nil)
+	raw, err := c.CallRaw(ctx, "status", localapi.StatusReq{Brief: true}, nil)
+	if err == nil && ready != nil {
+		var st localapi.BriefStatus
+		if json.Unmarshal(raw, &st) == nil {
+			*ready = st
+		}
+	}
+	return err
 }
 
 // Running reports whether a daemon is serving home, without starting one.
 func Running(ctx context.Context, home string) (*localapi.Client, bool) {
 	c := Client(home)
-	return c, CheckHome(home) == nil && ping(ctx, c) == nil
+	return c, CheckHome(home) == nil && ping(ctx, c, nil) == nil
 }
 
 // startupScrub decides what the startup scrub's error means: a log still

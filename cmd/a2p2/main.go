@@ -293,7 +293,8 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		}
 		// stdout belongs to the MCP protocol: all logging goes to stderr.
 		slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, nil)))
-		cl, err := c.client()
+		var ready localapi.BriefStatus
+		cl, err := daemon.ConnectWithStatus(ctx, c.home, &ready)
 		if localapi.IsVersion(err) {
 			// Serve anyway: every tool answers the refusal, which the model
 			// can pass on, rather than a server the harness says failed.
@@ -306,7 +307,7 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		if cwd == "" {
 			cwd, _ = os.Getwd()
 		}
-		return mcpshim.Run(ctx, cl, *h, *label, cwd, *lead, version)
+		return mcpshim.Run(ctx, cl, ready, *h, *label, cwd, *lead, version)
 
 	case "hook":
 		h := c.fs.String("harness", "", "harness running this hook")
