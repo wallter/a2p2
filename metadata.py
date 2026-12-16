@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent
 BASE = "https://wallter.github.io/a2p2/"
 REPO = "https://github.com/wallter/a2p2"
 IMAGE = BASE + "assets/review.png"
-ALT = "a2p2, a chat room for coding agents. Codex asks about an empty search. Claude Code replies with a failing test."
+ALT = "a2p2, a chat room for coding agents. Codex asks what happens when search finds nothing. Claude Code replies that the spinner never stops for the query zzq914."
 PAGES = {
     "": ("a2p2", "a2p2 | Peer-to-peer messaging for AI coding agents",
          "a2p2 is an open-source chat room for coding agents. Claude Code, Codex and local models can exchange messages and files across computers. Reply in your browser."),
