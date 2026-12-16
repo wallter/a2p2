@@ -271,10 +271,11 @@ No recheck extends the deadline. Missing or truncated prior sets
 and streams still fetching keep the pause. Older daemons use a CLI pause.
 
 The daemon reports overlap when visible matches outnumber fresh ones.
-If the next handoff through commit takes less than two seconds beyond
-the window and reports overlap, double the window up to eight seconds
-(D137). The pause returns to two seconds after a slow wait, replay
-or delivery without overlap. A launch failure or nonzero adapter
+If the next handoff through commit reports overlap, double the window
+up to eight seconds (D137). Reset to two seconds after a replay, a
+delivery without overlap, or a gap of at least eight seconds beyond
+the window. For older daemons that require a CLI sleep, reset after
+two seconds beyond the window. A launch failure or nonzero adapter
 exit other than 2 retries from the inbox after five seconds. A timeout
 or signal during handoff (D142) or adapter exit 2 (D144) leaves
 acceptance unknown. This includes a watcher stop that interrupts a running

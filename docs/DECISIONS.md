@@ -2680,6 +2680,12 @@ inbox again or exposing message content to the adapter.
 Double the pause after consecutive quick deliveries with that overlap,
 up to eight seconds. Keep the first wake immediate and the normal pause
 for readers who keep up. A missing field preserves D127's timing.
+
+With a two-second cutoff after the window, mail arriving every five
+seconds triggered a prompt per message. On a daemon that can end a
+window early (D143), allow up to eight seconds of idle time after the
+window before resetting. Keep the two-second cutoff on older daemons
+because their CLI sleep can delay a reader who already caught up.
 Revisit if harnesses can report that a turn is already queued.
 
 <a id="d138"></a>

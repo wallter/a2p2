@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -264,14 +265,26 @@ func TestWatchRearmsWithinGroupingWindow(t *testing.T) {
 				time.Sleep(want)
 				d.overlap = true
 				return nil
-			default:
+			case 5:
 				if left := time.Until(d.groupUntil); left != 8*time.Second {
 					t.Fatalf("counted grouping time as idle: %s", left)
+				}
+				return nil // disjoint delivery interrupts the longest window
+			case 6:
+				if left := time.Until(d.groupUntil); left != 2*time.Second {
+					t.Fatalf("caught-up reader kept a long window: %s", left)
+				}
+				time.Sleep(time.Until(d.groupUntil) + 8*time.Second)
+				d.overlap = true
+				return nil
+			default:
+				if left := time.Until(d.groupUntil); left != 2*time.Second {
+					t.Fatalf("idle gap did not reset grouping: %s", left)
 				}
 				return stop
 			}
 		})
-		if err != stop || calls != 5 {
+		if err != stop || calls != 7 {
 			t.Fatalf("calls %d: %v", calls, err)
 		}
 	})
@@ -305,6 +318,43 @@ func TestGroupWindowAcrossInboxTurns(t *testing.T) {
 			_, _, err := readInboxRide(t.Context(), probe, localapi.InboxReq{WaitMark: true, SignalOnly: true}, 5*time.Second, ride)
 			if err != nil || modern && calls != 5 || !modern && calls != 1 {
 				t.Fatalf("modern %t: %d calls: %v", modern, calls, err)
+			}
+		})
+	}
+}
+
+// Requirements: A1
+// One message every five seconds. The reader leaves the whole burst
+// unread, so each handoff after the first overlaps its predecessor.
+func TestWatchGroupsPacedUnreadMail(t *testing.T) {
+	for _, tc := range []struct {
+		group bool
+		want  []int
+	}{
+		{false, []int{0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60}},
+		{true, []int{0, 5, 10, 18, 26, 34, 42, 50, 58, 66}},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			d := wakeDelivery{groupWake: tc.group}
+			start := time.Now()
+			stop := &localapi.Error{Code: node.ErrorNotFound, Msg: "stop"}
+			var wakes []int
+			next := 0
+			err := d.watchMail(t.Context(), func() error {
+				if next > 60 {
+					return stop
+				}
+				time.Sleep(time.Until(start.Add(time.Duration(next) * time.Second)))
+				time.Sleep(time.Until(d.groupUntil))
+				at := int(time.Since(start) / time.Second)
+				wakes = append(wakes, at)
+				d.overlap = next > 0
+				// This report includes every arrival through the handoff.
+				next = (at/5 + 1) * 5
+				return nil
+			})
+			if err != stop || !slices.Equal(wakes, tc.want) {
+				t.Fatalf("group=%v wake times %v, want %v: %v", tc.group, wakes, tc.want, err)
 			}
 		})
 	}

@@ -94,7 +94,7 @@ func waitCmd(c *cmd, args []string) error {
 // watchMail repeats the same filtered wait. Retry a failed handoff with
 // a fresh look so that mail read in the meantime drops out of the batch.
 func (d *wakeDelivery) watchMail(ctx context.Context, once func() error) error {
-	const normal = 2 * time.Second
+	const normal, longest = 2 * time.Second, 8 * time.Second
 	var pause time.Duration
 	failures := 0
 	for ctx.Err() == nil {
@@ -106,10 +106,15 @@ func (d *wakeDelivery) watchMail(ctx context.Context, once func() error) error {
 		switch exitCode(err) {
 		case 0:
 			failures = 0
-			// Grow the pause only when rearming finds more mail quickly
-			// and the previous reports are still unread (D137).
-			if d.overlap && time.Since(started) < normal {
-				pause = min(8*time.Second, max(normal, 2*pause))
+			// A grouping daemon can release a reader that catches up
+			// early. Count paced arrivals as a burst there, but keep
+			// the shorter cutoff for unconditional CLI sleeps (D137).
+			idleLimit := normal
+			if d.groupWake {
+				idleLimit = longest
+			}
+			if d.overlap && time.Since(started) < idleLimit {
+				pause = min(longest, max(normal, 2*pause))
 			} else {
 				pause = normal
 			}

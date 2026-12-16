@@ -246,9 +246,10 @@ The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
   two-second grouping window. On daemons with `group_wake` it waits
   immediately, recomputing the remaining window on every call. Otherwise
   the CLI sleeps for that window. The idle budget starts at the end of
-  the window, even for `--wait 1`. If a follow-up through commit takes
-  less than two additional seconds and reports overlap for the same
-  agent, the window doubles up to eight seconds. A timeout, error,
+  the window, even for `--wait 1`. A follow-up that reports overlap for
+  the same agent doubles the window up to eight seconds if it commits
+  less than eight seconds after the window ends (two seconds without
+  `group_wake`). Otherwise the next window starts at two seconds. A timeout, error,
   replay or delivery without overlap resets the schedule.
   It retries status 1 after five seconds and exits 1 on the fifth
   consecutive failure. Status 2 stops the loop immediately. Interrupting

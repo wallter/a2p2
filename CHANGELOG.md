@@ -121,6 +121,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Fewer prompts during a steady conversation.** On daemons with
+  `group_wake`, `wait --watch` now groups messages arriving several seconds
+  apart while earlier mail stays unread. The first wake is still immediate.
+
 - **Smaller empty MCP previews.** An empty `peek` skips the machine lookup
   and the peer notice when there are no room names or levels to show.
 
