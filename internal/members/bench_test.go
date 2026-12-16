@@ -81,6 +81,21 @@ func TestRemovalVotesWithoutALoneGrantResolveNoPastAgain(t *testing.T) {
 		t.Fatal("B should be removed")
 	}
 
+	// A grant A signed as the only admin before the fork position is not
+	// one of them: B's vote costs no extra resolve and settles the fork.
+	r := newRoom(t, "A")
+	r.admin("A", "B")
+	lastA := r.last["A"]
+	addD := r.add("A", "D", r.all()...)
+	r.fork("A", lastA.Seq+1, lastA.ID, kAdd, "E", lastA.ID)
+	rb := r.remove("B", "A", r.root, lastA.ID, addD)
+	g = newGraph(final, validate(r.entries(), map[string]Effect{}, "", final.idOf))
+	g.top()
+	if g.nested != 0 {
+		t.Fatalf("%d extra resolves for a grant before the fork, want 0", g.nested)
+	}
+	wantApplied(t, final.resolve(r.entries()), rb)
+
 	r, honest, f := soleAdminFork(t, 3)
 	r.next("X", kRemove, "A", f)
 	r.remove("B", "A", honest...)

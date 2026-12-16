@@ -333,7 +333,10 @@ func (g *graph) restsOnFork(i int, q int64) bool {
 	t, k := g.target[i], g.tek[i]
 	var lone []int // ascending, as byAuthor is
 	for _, x := range g.byAuthor[t] {
-		if x < i && g.anc[i].has(x) && g.aek[x] == k && g.e[x].Seq >= q && g.e[x].Kind == kAdmin && g.authed[x] && g.thr[x] == 1 {
+		if x >= i {
+			break
+		}
+		if g.anc[i].has(x) && g.aek[x] == k && g.e[x].Seq >= q && g.e[x].Kind == kAdmin && g.authed[x] && g.thr[x] == 1 {
 			lone = append(lone, x)
 		}
 	}
