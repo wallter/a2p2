@@ -132,7 +132,7 @@ func agentStatus(c *cmd, label string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	var view node.AgentIdentity
+	var view localapi.IdentityResp
 	raw, err := cl.CallRaw(c.ctx, "identity", localapi.IdentityReq{Label: label}, &view)
 	if err != nil {
 		return agentStatusError(label, err)
@@ -143,6 +143,9 @@ func agentStatus(c *cmd, label string, out io.Writer) error {
 	}
 	w := bufio.NewWriter(out)
 	fmt.Fprintf(w, "agent    %s\n", node.EscapeDisplay(view.Agent))
+	if view.Version != "" && view.Version != version {
+		fmt.Fprintf(w, "builds   daemon %s, CLI %s\n", node.EscapeDisplay(view.Version), node.EscapeDisplay(version))
+	}
 	scoped := view.HasMarkedWait()
 	for _, r := range view.Rooms {
 		wait := "no open a2p2 wait"

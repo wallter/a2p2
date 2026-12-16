@@ -97,6 +97,21 @@ func TestStatusAgentShowsWaitAndUnreadWithoutActingAsTheAgent(t *testing.T) {
 	}
 }
 
+func TestStatusAgentNamesDifferentBuilds(t *testing.T) {
+	for _, build := range []string{"", version, "other-build"} {
+		d := newDaemonForCLIInfo(t, nil, localapi.Info{Version: build})
+		if _, err := d.s.Register(t.Context(), "test", "bob", "/w/bob"); err != nil {
+			t.Fatal(err)
+		}
+		out, _, err := d.run(t, false, "", "status", "--agent", "bob")
+		want := build != "" && build != version
+		if err != nil || strings.Contains(out, "builds   ") != want ||
+			want && !strings.Contains(out, "daemon "+build+", CLI "+version) {
+			t.Errorf("daemon %q: %q, %v", build, out, err)
+		}
+	}
+}
+
 func TestStatusAgentDoesNotInferRoomFromPlainInboxWait(t *testing.T) {
 	d := newDaemonForCLI(t)
 	a, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")

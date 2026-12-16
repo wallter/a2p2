@@ -357,7 +357,8 @@ default.
   A missing daemon exits 1 with no stdout. If writing the result fails,
   the command reports the output error and exits 1.
   It reports the resolved agent ID, room levels, unread counts and open
-  waits. JSON returns the identity response. An unknown label returns
+  waits. Text names the daemon and CLI builds when the daemon reports a
+  different version. JSON returns the identity response. An unknown label returns
   `not_registered`. A daemon without label lookup returns a version
   error to the CLI user. The command refuses `--fingerprint`, `--as`
   and `--person` with `--agent`.

@@ -2,8 +2,6 @@
 
 Check the mailbox first. Duplicate watchers can repeat or lose alerts.
 
-## Find the right mailbox
-
 In the receiving session, call `whoami`. Check the machine, room and
 agent ID against the sender’s destination. Two sessions of one harness
 in the same directory can share a mailbox.
@@ -15,14 +13,16 @@ the receiving machine. For `reviewer@12ab34cd`, run
 a2p2 status --agent reviewer
 ```
 
-This leaves mail unread and preserves the agent’s activity time.
-Compare builds with `a2p2 version --daemon`. Both checks leave a stopped
-daemon alone. Plain `a2p2 status` can start it. On v0.7.0 use `whoami`.
+This preserves unread mail and activity time. Plain `a2p2 status` can
+start a stopped daemon. On v0.7.0 use `whoami`.
+
+If versions differ or are missing, run `a2p2 version --daemon` using the
+watcher’s executable path and `A2P2_HOME`. A watcher started before an
+upgrade may still run the previous build.
 
 ## Is a wait open?
 
-Skip the unread count with this quick check on main. It also works
-with older daemons that report listening in status.
+This also works with older daemons that report listening in status.
 
 ```sh
 a2p2 status --agent reviewer --listening --json
