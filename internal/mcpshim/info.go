@@ -20,7 +20,8 @@ import (
 func wakeHint(harness, id string, st node.AgentIdentity) string {
 	// A wait can belong to a different session with the same mailbox.
 	// Even an unfiltered wait may not wake this session.
-	if st.Listening && (harness == "claude" || harness == "agy" || harness == "codex") {
+	canWait := harness == "claude" || harness == "agy" || harness == "codex"
+	if canWait && st.Listening {
 		if !st.HasMarkedWait() {
 			return "Wait scope unknown. Another session may own it. Avoid duplicate waits. Check inbox between steps."
 		}
@@ -43,6 +44,9 @@ func wakeHint(harness, id string, st node.AgentIdentity) string {
 			return "Level none skips new mail. Check unread, then skipped. Avoid duplicate waits. Check inbox between steps."
 		}
 		return "Another session may own the wait. Avoid duplicate waits. Check inbox between steps."
+	}
+	if canWait && st.AllRoomsAtNone() {
+		return `All rooms skip new messages (level none). Review any unread items first. For skipped messages use inbox {"skipped":true}.`
 	}
 	label, _, _ := strings.Cut(id, "@")
 	cmd := "a2p2 wait --as " + label

@@ -165,7 +165,11 @@ marked wait, the CLI says which rooms have no wait shown. A plain
 inbox wait can still cover them. Both hints can apply at once.
 Neither can tell whether a message reached a session. A room with
 a marked wait at level `none` skips new messages even without wait filters.
-The CLI points this out per room. The MCP hint prioritizes unread mail
+The CLI explains level `none` even before a wait starts. With no open
+wait and every room at `none`, the MCP hint for Claude Code, Codex and
+Antigravity points to skipped history instead of suggesting a watcher.
+A room at `addressed` still accepts direct messages. With an open wait,
+the MCP hint prioritizes unread mail
 outside a wait or behind a filter before suggesting skipped history.
 
 **Earlier messages (D109).** A new label starts with room history already

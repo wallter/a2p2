@@ -159,10 +159,10 @@ func agentStatus(c *cmd, label string, out io.Writer) error {
 		}
 		if r.UnreadWithFilteredWait() {
 			wait += " (check --from and --first)"
-		} else if r.WaitAtNone() {
-			wait += " (new messages go to skipped)"
 		} else if scoped && r.Unread > 0 && r.Wait == "" {
 			wait += " (check --room)"
+		} else if r.SkipsNewMessages() {
+			wait += " (new messages go to skipped)"
 		}
 		fmt.Fprintf(w, "  %-20s level %-9s %d unread  %s\n", node.EscapeDisplay(r.Label), r.Level, r.Unread, wait)
 	}

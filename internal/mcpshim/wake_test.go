@@ -248,3 +248,39 @@ func TestWakeHintDistinguishesSubscriptionFromWaitFilters(t *testing.T) {
 		}
 	}
 }
+
+func TestWhoamiPointsToSkippedBeforeStartingAWaitAtNone(t *testing.T) {
+	c := startDaemon(t)
+	createRoom(t, c, "team")
+	a := connectAs(t, c, "codex", "reader")
+	b := connectAs(t, c, "claude", "writer")
+	id := agentID(t, a)
+	ok(t, a, "inbox", map[string]any{"level": "none", "peek": true})
+	sent := idOf(t, ok(t, b, "send", map[string]any{"text": "for later", "to": []string{id}}))
+	raw := ok(t, a, "whoami", nil)
+	if strings.Contains(raw, "a2p2 wait") || !strings.Contains(raw, "skipped") || strings.Contains(raw, "for later") {
+		t.Fatalf("all rooms at none: %s", raw)
+	}
+	if ids := entryIDs(t, ok(t, a, "inbox", map[string]any{"skipped": true})); len(ids) != 1 || ids[0] != sent {
+		t.Fatalf("skipped: %v, want %s", ids, sent)
+	}
+	ok(t, a, "inbox", map[string]any{"room": "team", "level": "addressed", "peek": true})
+	if raw := ok(t, a, "whoami", nil); !strings.Contains(raw, "a2p2 wait --as reader") {
+		t.Fatalf("one room accepts addressed messages: %s", raw)
+	}
+}
+
+func TestWakeHintRequiresKnownLevelsBeforeOmittingWait(t *testing.T) {
+	muted := node.IdentityRoom{Level: "none"}
+	for _, h := range []string{"codex", "agy", "claude"} {
+		for _, rooms := range [][]node.IdentityRoom{nil, {muted, {}}, {{Level: "all"}, muted}} {
+			if hint := wakeHint(h, "reader@12345678", node.AgentIdentity{Rooms: rooms}); !strings.Contains(hint, "a2p2 wait") {
+				t.Errorf("%s %+v: %q", h, rooms, hint)
+			}
+		}
+		v := node.AgentIdentity{Rooms: []node.IdentityRoom{muted, {Level: "none", Unread: 1}}}
+		if hint := wakeHint(h, "reader@12345678", v); !strings.Contains(hint, `{"skipped":true}`) || !strings.Contains(hint, "unread") || strings.Contains(hint, "a2p2 wait") {
+			t.Errorf("%s: %q", h, hint)
+		}
+	}
+}

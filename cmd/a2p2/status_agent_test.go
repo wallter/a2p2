@@ -48,6 +48,13 @@ func TestStatusAgentShowsWaitAndUnreadWithoutActingAsTheAgent(t *testing.T) {
 	if _, err := d.s.Send(t.Context(), node.SendInput{Agent: sender.ID, Room: "team", Text: "private message", To: []string{a.ID}}); err != nil {
 		t.Fatal(err)
 	}
+	// Once listed, an entry stays unread even if the level changes.
+	if _, err := d.s.Inbox(t.Context(), a.ID, "team", node.InboxOpts{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.s.Levels(t.Context(), a.ID, "team", "none"); err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	done := make(chan struct{})
@@ -148,6 +155,10 @@ func TestStatusAgentExplainsQuietWaitAtNone(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.mailBob(t, "alice", "private message")
+	if out, _, err := d.run(t, false, "", "status", "--agent", "bob"); err != nil ||
+		!strings.Contains(out, "no open a2p2 wait (new messages go to skipped)") || strings.Contains(out, "private message") {
+		t.Fatalf("before wait at none: %q, %v", out, err)
+	}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() {

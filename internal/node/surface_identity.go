@@ -44,10 +44,25 @@ func (r IdentityRoom) hasMarkedWait() bool {
 	return r.Wait == waitFiltered || r.Wait == waitUnfiltered
 }
 
-// WaitAtNone distinguishes a subscription that skips new messages
-// from an absent watcher. Already listed mail can still be unread.
+// SkipsNewMessages depends on the subscription, even before a wait
+// starts. Already listed mail can still be unread.
+func (r IdentityRoom) SkipsNewMessages() bool {
+	return r.Level == store.LevelNone
+}
+
+// AllRoomsAtNone requires positive evidence for every room.
+func (a AgentIdentity) AllRoomsAtNone() bool {
+	for _, r := range a.Rooms {
+		if !r.SkipsNewMessages() {
+			return false
+		}
+	}
+	return len(a.Rooms) > 0
+}
+
+// WaitAtNone reports a marked wait in a room that skips new mail.
 func (r IdentityRoom) WaitAtNone() bool {
-	return r.Level == store.LevelNone && r.hasMarkedWait()
+	return r.hasMarkedWait() && r.SkipsNewMessages()
 }
 
 // UnreadWithFilteredWait flags a possible mismatch, without inferring
