@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/wallter/a2p2/internal/mcpshim"
 	"github.com/wallter/a2p2/internal/node"
 )
 
@@ -83,7 +84,7 @@ func (t tool) check(args string) error {
 			return fmt.Errorf("missing %q", k)
 		}
 	}
-	return nil
+	return mcpshim.CheckSelectors(t.Name, []byte(args))
 }
 
 type guide struct {

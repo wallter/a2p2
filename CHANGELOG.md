@@ -126,6 +126,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Breaking change for local API callers.** On `send`, omit `to` to use
+  the default audience. An explicit `null`, empty list or blank recipient
+  now fails before the daemon writes a message or requests file approval.
 - **Breaking change for MCP callers.** Omit unused room, reply, edit and
   inbox selectors. Blank strings now fail before a read or write. Omit
   `to` to use the default audience. An empty list or `null` now fails

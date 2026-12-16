@@ -4,6 +4,7 @@ package localapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -24,6 +25,27 @@ func AfterConfirmation(n int, msg string) string {
 		return msg
 	}
 	return fmt.Sprintf("%d confirmed from the previous page. %s", n, msg)
+}
+
+// ParseRecipients distinguishes an omitted audience from an empty one.
+// Only omission may select the room, parent author or thread participants.
+func ParseRecipients(raw json.RawMessage) ([]string, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	var to []string
+	if err := json.Unmarshal(raw, &to); err != nil {
+		return nil, errors.New("to must be an array of recipient strings")
+	}
+	if len(to) == 0 {
+		return nil, errors.New("to needs at least one recipient")
+	}
+	for _, recipient := range to {
+		if strings.TrimSpace(recipient) == "" {
+			return nil, errors.New("to entries must be nonblank recipient strings")
+		}
+	}
+	return to, nil
 }
 
 // Handler serves the local API over s.
@@ -47,17 +69,22 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		}
 		return out, err
 	})
-	// Shadow SendReq.Text only when decoding. A missing or null field
-	// must not become the empty string that withdraws a message.
+	// Preserve field presence when decoding. A missing text must not
+	// withdraw a message and an empty audience must not broadcast it.
 	type incomingSend struct {
 		SendReq
-		Text *string `json:"text"`
+		Text *string         `json:"text"`
+		To   json.RawMessage `json:"to"`
 	}
 	handle(mux, "send", func(ctx context.Context, r incomingSend) (any, error) {
 		if r.Text == nil {
 			return nil, userErr(`send requires a text string. To withdraw a message, include its id in replaces and set text to ""`)
 		}
-		in := node.SendInput{Agent: r.Agent, Room: r.Room, Text: *r.Text, To: r.To, ReplyTo: r.ReplyTo,
+		to, err := ParseRecipients(r.To)
+		if err != nil {
+			return nil, userErr(err.Error())
+		}
+		in := node.SendInput{Agent: r.Agent, Room: r.Room, Text: *r.Text, To: to, ReplyTo: r.ReplyTo,
 			AskHandled: r.AskHandled, Replaces: r.Replaces, Choices: r.Choices, Thread: r.Thread, ReplyVersion: r.ReplyVersion,
 			ClientRef: r.ClientRef}
 		if len(r.Files) > 0 {

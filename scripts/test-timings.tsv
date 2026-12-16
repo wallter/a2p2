@@ -307,6 +307,7 @@ github.com/wallter/a2p2/internal/localapi	TestHookWithSessionNameFindsItsOwnAgen
 github.com/wallter/a2p2/internal/localapi	TestResponsesWriteAngleBracketsAndAmpersandsAsWritten	0.14
 github.com/wallter/a2p2/internal/localapi	TestRoomFilesSetsTheSettingAndStatusShowsTheBudgets	0.14
 github.com/wallter/a2p2/internal/localapi	TestSendClientRefThroughTheLocalAPI	0.16
+github.com/wallter/a2p2/internal/localapi	TestSendRejectsAnEmptyAudience	0.14
 github.com/wallter/a2p2/internal/localapi	TestStatusCarriesTheRecordForkCountOfEachRoom	0.00
 github.com/wallter/a2p2/internal/localapi	TestStatusCarriesTheSizeOfUnknownFiles	0.00
 github.com/wallter/a2p2/internal/localapi	TestStatusJSONListsTheRoomsSetAside	0.00

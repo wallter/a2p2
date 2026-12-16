@@ -474,3 +474,45 @@ func TestWithdrawalRequiresExplicitText(t *testing.T) {
 		t.Fatalf("after explicit withdrawal: %s, %v", tr.Reason, err)
 	}
 }
+
+// An explicit empty audience cannot default to the room or a reply's author.
+// Requirements: D10
+func TestSendRejectsAnEmptyAudience(t *testing.T) {
+	offline := NewClient(filepath.Join(t.TempDir(), "absent"))
+	empty := SendReq{Agent: "bot", Text: "bad", To: []string{}}
+	for _, req := range []any{empty, &empty} {
+		if err := offline.Call(t.Context(), "send", req, nil); err == nil || RefusalOf(err).Code != node.ErrorInvalid {
+			t.Fatalf("expected client refusal before connecting: %v", err)
+		}
+	}
+	a := newFilesMachine(t)
+	bot, other := a.alice, a.bob
+	parent := call[SendResp](t, a.c, "send", SendReq{Agent: other, Text: "question"})
+	for _, req := range []any{
+		map[string]any{"agent": bot, "text": "bad", "to": nil},
+		map[string]any{"agent": bot, "text": "bad", "to": "alice"},
+		map[string]any{"agent": bot, "text": "bad", "to": []int{1}},
+		map[string]any{"agent": bot, "text": "bad", "to": []any{nil}},
+		map[string]any{"agent": bot, "text": "bad", "to": []string{}},
+		map[string]any{"agent": bot, "text": "bad", "to": []string{other, " "}},
+		map[string]any{"agent": bot, "text": "bad", "to": []string{}, "reply_to": parent.ID, "thread": true},
+		SendReq{Agent: bot, Text: "bad", To: []string{}},
+		map[string]any{"agent": bot, "room": "team", "text": "bad", "to": []string{}, "files": []string{writeFile(t, "test.txt", "test")}},
+	} {
+		err := a.c.Call(t.Context(), "send", req, nil)
+		if err == nil || RefusalOf(err).Code != node.ErrorInvalid || !strings.HasPrefix(err.Error(), "to ") {
+			t.Errorf("send %+v: %v", req, err)
+		}
+	}
+	if qs := call[RequestsResp](t, a.c, "requests", Empty{}); len(qs.Requests) != 0 {
+		t.Errorf("empty audience staged %d requests", len(qs.Requests))
+	}
+	h := call[Entries](t, a.c, "history", HistoryReq{})
+	if len(h.Entries) != 1 || h.Entries[0].ID != parent.ID {
+		t.Errorf("unexpected history after refusals: %d messages", len(h.Entries))
+	}
+	reply := call[SendResp](t, a.c, "send", SendReq{Agent: bot, Text: "answer", ReplyTo: parent.ID})
+	if len(reply.To) != 1 || reply.To[0] != other {
+		t.Fatalf("default reply audience: %v", reply.To)
+	}
+}

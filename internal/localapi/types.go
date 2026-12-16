@@ -26,10 +26,11 @@ type (
 		Features []string `json:"features,omitzero"`
 	}
 	SendReq struct {
-		Agent      string   `json:"agent"`
-		Room       string   `json:"room,omitempty"`
-		Text       string   `json:"text"`
-		To         []string `json:"to,omitempty"`
+		Agent string `json:"agent"`
+		Room  string `json:"room,omitempty"`
+		Text  string `json:"text"`
+		// Only nil selects the default audience. Preserve explicit empty lists.
+		To         []string `json:"to,omitzero"`
 		ReplyTo    string   `json:"reply_to,omitempty"`
 		AskHandled bool     `json:"ask_handled,omitempty"`
 		Replaces   string   `json:"replaces,omitempty"`

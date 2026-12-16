@@ -106,6 +106,17 @@ func (c *Client) Call(ctx context.Context, name string, req, resp any) error {
 // CallRaw is Call that also returns the response body as received, for
 // --json, which prints it unchanged.
 func (c *Client) CallRaw(ctx context.Context, name string, req, resp any) ([]byte, error) {
+	// Older daemons treat an empty list as the default audience. Refuse
+	// it here as well, before encoding or contacting any version.
+	if name == "send" {
+		r, ok := req.(SendReq)
+		if ptr, isPtr := req.(*SendReq); isPtr && ptr != nil {
+			r, ok = *ptr, true
+		}
+		if ok && r.To != nil && len(r.To) == 0 {
+			return nil, &Error{User: true, Code: node.ErrorInvalid, Msg: "to needs at least one recipient"}
+		}
+	}
 	var body bytes.Buffer
 	if req != nil {
 		if err := json.NewEncoder(&body).Encode(req); err != nil {

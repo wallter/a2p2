@@ -34,6 +34,12 @@ changes subscriptions or posts. An explicit empty or null recipient
 list must never select the default audience. Keep empty message text
 available for a deliberate withdrawal.
 
+The local API and MCP share the recipient check. On a Go send, a nil
+slice omits `to`. The typed client refuses a non-nil empty slice before
+connecting, including when an older daemon would broadcast. The daemon
+checks raw requests before posting or staging files. The example checker
+runs the MCP selector checks after validating the schema.
+
 **CLI scope.** Reject a blank selector while parsing flags. Otherwise
 a missing shell variable can turn a thread view into an inbox read that
 marks mail seen, change one room's subscription in every room, or turn a
