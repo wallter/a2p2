@@ -219,7 +219,13 @@ arrives after the last check may appear only on the next invocation.
 Trace and Thread open immediately with a loading status and a Close
 button. Only the latest request for that open dialog can update it.
 Closing it, leaving the room or signing out discards late responses.
-An ongoing download can finish without reopening the thread.
+An ongoing download can finish without reopening the thread. Within one
+tab, the message ID and file digest identify a pending download. The
+stream, thread and question cards disable that file’s action until the
+request finishes, including across redraws. Other files remain available.
+Signing out discards a late file response. The console reports when
+it hands a download to the browser. Only the browser knows whether
+the user saved it.
 
 The console’s Trace dialog shows each named recipient. For local agents
 it distinguishes an unregistered label, no confirmation yet and a

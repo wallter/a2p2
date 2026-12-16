@@ -1063,19 +1063,37 @@ const FETCH_STATES = {
 // fileNotes: what the last download of a file answered, keyed message and
 // sha384, so a redraw keeps it.
 const fileNotes = new Map();
-// redraw draws the view the files are in again (the stream by default).
+const pendingFiles = new Set();
+function syncFileRow(row) {
+  const key = row.dataset.file;
+  const busy = pendingFiles.has(key);
+  const action = row.querySelector("button");
+  if (action) action.disabled = busy;
+  row.querySelector(".file-note").textContent = busy ? "Getting the file…" : fileNotes.get(key) || "";
+}
+// One attachment can appear in the stream, a question and a thread.
+// Update visible rows in place without reloading a thread to show progress.
+function syncFileViews(key) {
+  for (const row of document.body.querySelectorAll("li.file-row")) {
+    if (row.dataset.file === key) syncFileRow(row);
+  }
+}
 function filesOf(m, redraw) {
   if (!(m.files || []).length && !m.files_pending && !m.files_note) return null;
   const box = el("ul", "files");
   box.setAttribute("aria-label", "Files");
   for (const f of m.files || []) {
     const key = m.id + "/" + f.sha384;
-    const li = el("li", "", el("span", "fname", escapeDisplay(f.name)), " ",
+    const li = el("li", "file-row", el("span", "fname", escapeDisplay(f.name)), " ",
       el("span", "sub", sizeText(f.size) + ", " + (FILE_STATES[f.state] || f.state)));
     if (f.state === "here") li.append(" ", btn("Download", "link", () => download(m, f, redraw), "Save " + escapeDisplay(f.name) + " to this computer"));
     else if (f.state === "partial" || f.state === "coming") li.append(" ", btn("Retry", "link", () => download(m, f, redraw), "Check for " + escapeDisplay(f.name) + " and save it if available"));
     else if (f.state === "not_fetched" || f.state === "unavailable") li.append(" ", btn("Fetch", "link", () => download(m, f, redraw), "Ask the room's members for this file"));
-    if (fileNotes.has(key)) li.append(el("div", "sub", fileNotes.get(key)));
+    li.dataset.file = key;
+    const note = el("div", "sub file-note");
+    note.setAttribute("role", "status");
+    li.append(note);
+    syncFileRow(li);
     box.append(li);
   }
   if (m.files_pending) box.append(el("li", "sub", "The list of files is on its way."));
@@ -1086,11 +1104,12 @@ function filesOf(m, redraw) {
 // with a plain link, so it fetches the bytes with the token and saves them
 // through a blob URL and the download attribute; nothing is opened.
 async function download(m, f, redraw) {
-  const again = redraw || (() => renderStream(true));
   const key = m.id + "/" + f.sha384;
-  fileNotes.set(key, "Getting the file...");
-  again();
+  if (pendingFiles.has(key)) return;
+  pendingFiles.add(key);
+  fileNotes.delete(key);
   try {
+    syncFileViews(key);
     const q = "room=" + encodeURIComponent(m.room) + "&msg=" + encodeURIComponent(m.id) + "&sha=" + encodeURIComponent(f.sha384);
     await checkRun(true);
     const r = await fetch("/api/file?" + q, { headers: { Authorization: "Bearer " + token } });
@@ -1104,7 +1123,9 @@ async function download(m, f, redraw) {
       fileNotes.set(key, state ? "Not saved: " + (FETCH_STATES[state] || state) + (j.reason ? " (" + j.reason + ")" : "")
         : "Not saved: " + ((j && j.error) || "request failed (" + r.status + ")"));
     } else {
-      const url = URL.createObjectURL(await r.blob());
+      const blob = await r.blob();
+      if (signedOut) return;
+      const url = URL.createObjectURL(blob);
       const a = el("a");
       a.href = url;
       a.download = escapeDisplay(f.name).replace(/["'\/\\:*?<>|]/g, "_").replace(/^[. ]+|[. ]+$/g, "") || "file";
@@ -1113,10 +1134,15 @@ async function download(m, f, redraw) {
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60000);
-      fileNotes.set(key, "Saved by the browser as a download.");
+      fileNotes.set(key, "Download sent to the browser.");
     }
   } catch (e) { fileNotes.set(key, "Not saved: " + e.message); }
-  again();
+  finally {
+    pendingFiles.delete(key);
+    syncFileViews(key);
+  }
+  if (signedOut) return;
+  if (redraw) redraw();
   refresh(true);
 }
 

@@ -561,6 +561,69 @@ async function markdownScenario(out) {
   page.cardWritten = { link: link(card).textContent, tags: tags(card), cls: card.querySelectorAll("div.txt")[0].className, text: card.querySelectorAll("div.txt")[0].textContent };
 }
 
+// Hold the response while the same attachment appears in another view.
+// The daemon can share a transfer, but each browser response would save a copy.
+async function checkConcurrentDownloads() {
+  const file = { state: "here", sha384: "one", name: "build.log", size: 10 };
+  const message = { room: "room", id: "message", files: [file, { ...file, sha384: "two" }] };
+  const original = { checkRun: ctx.checkRun, fetch: ctx.fetch, refresh: ctx.refresh };
+  const priorSignOut = inPage("signedOut");
+  const host = document.createElement("div");
+  document.body.append(host);
+  let requests = 0, release;
+  const gate = new Promise(resolve => { release = resolve; });
+  try {
+    ctx.checkRun = async () => {};
+    ctx.refresh = () => {};
+    ctx.fetch = async () => {
+      requests++;
+      if (requests === 2) throw new Error("connection lost");
+      await gate;
+      return new Response('{"state":"coming"}', { status: 409, headers: { "A2P2-Run": inPage("run") } });
+    };
+    const row = ctx.filesOf(message);
+    host.append(row);
+    const first = ctx.download(message, file, () => {});
+    const second = ctx.download(message, file, () => {});
+    const other = ctx.filesOf(message);
+    host.append(other);
+    const busy = [row, other].every(view => {
+      const [current, sibling] = view.querySelectorAll("button");
+      return current.disabled && !sibling.disabled;
+    });
+    release();
+    await Promise.all([first, second]);
+    if (requests !== 1) throw new Error("duplicate file requests: " + requests);
+    if (!busy) throw new Error("wrong attachment disabled during download");
+    for (const view of [row, other]) {
+      if (view.querySelector("button").disabled || !view.textContent.includes("waiting for a copy"))
+        throw new Error("attachment did not recover after pending response");
+    }
+    await ctx.download(message, file, () => {});
+    if (requests !== 2 || row.querySelector("button").disabled || !row.textContent.includes("connection lost"))
+      throw new Error("attachment did not recover after a failed retry");
+    await ctx.download(message, file, () => {});
+    if (requests !== 3 || other.textContent.includes("connection lost")) throw new Error("retry after failure was ignored");
+    // A sign-out elsewhere in the tab can occur while a successful
+    // response is still streaming. Do not hand off the file or redraw.
+    let lateUpdates = 0;
+    ctx.refresh = () => lateUpdates++;
+    ctx.fetch = async () => {
+      const r = new Response("data", { headers: { "Content-Type": "application/octet-stream", "A2P2-Run": inPage("run") } });
+      r.blob = async () => { inPage("signedOut = 'signed out'"); return new Blob(["data"]); };
+      return r;
+    };
+    await ctx.download(message, file, ctx.refresh);
+    if (!inPage("signedOut") || lateUpdates || row.querySelector("button").disabled ||
+        inPage("fileNotes.has('message/one')")) throw new Error("late file response after sign-out");
+  } finally {
+    inPage("signedOut = " + JSON.stringify(priorSignOut) + "; fileNotes.delete('message/one')");
+    release();
+    host.remove();
+    Object.assign(ctx, original);
+  }
+}
+
 (async () => {
   const out = { errors, scenario: {} };
   try {
@@ -571,6 +634,12 @@ async function markdownScenario(out) {
       vm.runInContext(fs.readFileSync(file, "utf8"), ctx, { filename: src });
     }
     await idle("the first refresh");
+    out.connectionHidden = $("connection").hidden;
+    out.connection = $("connection").hidden ? "" : $("connection").textContent;
+    out.appHidden = $("app").hidden;
+    out.authfailHidden = $("authfail").hidden;
+    out.authwhy = $("authwhy").textContent;
+    if (out.appHidden && !out.authfailHidden) throw new Error("signed out: " + out.authwhy);
     // A pending download can outlast the request. The reader must be
     // able to check again even if the message still shows the old state.
     for (const [state, label] of Object.entries({ here: "Download", partial: "Retry", coming: "Retry",
@@ -594,12 +663,7 @@ async function markdownScenario(out) {
         ctx.download = original;
       }
     }
-    out.connectionHidden = $("connection").hidden;
-    out.connection = $("connection").hidden ? "" : $("connection").textContent;
-    out.appHidden = $("app").hidden;
-    out.authfailHidden = $("authfail").hidden;
-    out.authwhy = $("authwhy").textContent;
-    if (out.appHidden && !out.authfailHidden) throw new Error("signed out: " + out.authwhy);
+    await checkConcurrentDownloads();
     out.roomIds = $("rooms").children.map((li) => li.firstChild.dataset.room);
     out.rooms = $("rooms").children.map((li) => li.textContent);
     out.node = $("node").textContent;

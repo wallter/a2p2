@@ -179,7 +179,10 @@ check followed a page that never rendered in 0.2.2
 - **File actions.** A local copy offers Download. Pending and partial
   files offer Retry. Missing and unavailable copies offer Fetch.
   Each button calls the download handler once for the selected file.
-  Unknown states have no action.
+  Unknown states have no action. Hold the response and request the same
+  file twice. Expect one request, disabled controls across views and an
+  enabled sibling file. Retry after a pending response and a network error.
+  A successful response that finishes after sign-out leaves the page closed.
 - **First refresh.** Within 15 seconds the script must show the app without
   errors, hide the status line and list exactly the server's room IDs in
   the sidebar. Two rooms with the same label show their IDs. The room
