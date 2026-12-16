@@ -123,7 +123,11 @@ func (s *Surface) filter(ctx context.Context, o InboxOpts, room string) (inboxFi
 		case len(got) == 0:
 			return f, userErr("%q names no machine of your rooms; write label@ID with one of its machines", n)
 		}
-		f.from = append(f.from, fromSel{label: l, node: got[0]})
+		// A bare label covers every machine. Resolve the prefix first so
+		// a redundant selector still reports mistakes and ambiguities.
+		if !slices.Contains(o.From, l) {
+			f.from = append(f.from, fromSel{label: l, node: got[0]})
+		}
 	}
 	if o.After == "" {
 		return f, nil

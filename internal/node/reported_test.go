@@ -1024,3 +1024,29 @@ func TestGroupedPollLeavesOverlapForNextWait(t *testing.T) {
 		t.Fatalf("expected one fresh arrival after grouping: %+v", v)
 	}
 }
+
+func TestWaitSharesReportsWhenSenderLabelAlreadyCoversMachine(t *testing.T) {
+	e := newSurf(t)
+	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
+	e.send(SendInput{Agent: alice, Text: "ready: one", To: []string{bob}})
+	e.send(SendInput{Agent: carol, Text: "ready: two", To: []string{bob}})
+	check := func(want int, signal bool, from ...string) {
+		t.Helper()
+		v := e.lookCommit(bob, InboxOpts{Mark: true, SignalOnly: signal, From: from, First: []string{"ready"}})
+		if v.Unread != want {
+			t.Errorf("from %v: got %d new, want %d", from, v.Unread, want)
+		}
+	}
+	check(2, true, alice, "alice", carol)
+	check(0, false, carol, "alice")
+	check(0, true, "alice", carol, alice)
+	// A machine-specific wait remains distinct even if the label
+	// currently has just one sender. Other machines may join later.
+	check(2, true, alice, carol)
+	e.send(SendInput{Agent: alice, Text: "ready: three", To: []string{bob}})
+	check(1, false, "alice", carol)
+	check(0, true, "alice", alice, carol)
+	if _, err := e.s.Inbox(t.Context(), bob, "", InboxOpts{Mark: true, From: []string{"alice", "alice@bad-machine"}}); err == nil || !strings.Contains(err.Error(), "names no machine") {
+		t.Fatalf("expected unknown machine error, got %v", err)
+	}
+}

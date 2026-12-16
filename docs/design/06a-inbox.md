@@ -234,6 +234,11 @@ the first wait afterwards may report old unread mail once. Eviction can
 also repeat a report. The daemon keeps up to 2,048 committed marks and
 2,048 pending reports. They share a limit of 65,536 IDs, with at most
 2,048 per set. Large backlogs can exhaust the shared limit first.
+Sender filters match any listed sender. A wait for `alice` already covers
+`alice@machine`, so adding that address shares the same report history.
+The daemon still checks every machine prefix before dropping redundant
+selectors. A wait for the address alone keeps its own history.
+
 Small reports use a linear scan. Larger reports from a complete scan
 index each message ID once and check its version in the ordered list.
 An incomplete scan can retain several versions of one message, so its

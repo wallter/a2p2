@@ -178,6 +178,12 @@ func TestAMachineSharingThisMachinesShortIDIsShownInFull(t *testing.T) {
 	if sv.Human != "human@"+victim.id || !sv.Shared[victim.id] || !sv.Shared[twin] || sv.Shared[other.id] {
 		t.Fatalf("status human %q shared %v", sv.Human, sv.Shared)
 	}
+	// A bare label covers every machine, but an ambiguous address
+	// alongside it must still be rejected before starting a wait.
+	if _, err := s.Inbox(ctx, b.ID, room, InboxOpts{Mark: true, From: []string{"claude-x", "claude-x@" + short(victim.id)}}); err == nil ||
+		!strings.Contains(err.Error(), "share that short id") {
+		t.Fatalf("a shared short id alongside a bare sender: %v", err)
+	}
 	if _, err := s.Send(ctx, SendInput{Agent: agent, Room: room, Text: "x", To: []string{"claude-x@" + short(victim.id)}}); err == nil ||
 		!strings.Contains(err.Error(), "share that short id") {
 		t.Fatalf("a shared short id as addressee: %v", err)
