@@ -776,25 +776,27 @@ func TestHookDoesNotEchoWatcherPrompt(t *testing.T) {
 	t.Setenv("CLAUDE_PROJECT_DIR", "")
 	c, send, unread := hookEnv(t)
 	send()
-	for _, name := range []string{"codex", "claude"} {
-		for _, prompt := range []string{WakePrompt, WakePrompt + "\n", WakePrompt + "\r\n", WakePrompt + " and review this"} {
-			var out bytes.Buffer
-			in, _ := json.Marshal(map[string]string{"cwd": "/work/proj", "prompt": prompt})
-			if err := Hook(context.Background(), c, name, "UserPromptSubmit", bytes.NewReader(in), &out); err != nil {
-				t.Fatal(err)
-			}
-			if prompt == WakePrompt {
-				var stop bytes.Buffer
-				if err := Hook(context.Background(), c, name, "Stop", bytes.NewReader(in), &stop); err != nil || stop.Len() == 0 {
-					t.Fatalf("Stop reminder missing for %s: %v", name, err)
-				}
-			}
-			wantNotice := strings.HasSuffix(prompt, " and review this")
-			if (out.Len() > 0) != wantNotice {
-				t.Fatalf("%s %q: %q", name, prompt, out.String())
-			}
+	check := func(name, event, prompt string, wantNotice bool) {
+		t.Helper()
+		var out bytes.Buffer
+		in, _ := json.Marshal(map[string]string{"cwd": "/work/proj", "prompt": prompt})
+		if err := Hook(context.Background(), c, name, event, bytes.NewReader(in), &out); err != nil {
+			t.Fatal(err)
+		}
+		if (out.Len() > 0) != wantNotice {
+			t.Fatalf("%s %s %q: %q", name, event, prompt, out.String())
 		}
 	}
+	for name, spec := range specs {
+		for _, prompt := range []string{WakePrompt, WakePrompt + "\n", WakePrompt + "\r\n"} {
+			check(name, spec.first, prompt, false)
+		}
+		check(name, spec.first, WakePrompt+" and review this", true)
+		check(name, "Stop", WakePrompt, true)
+	}
+	check("agy", "UserPromptSubmit", WakePrompt, false)
+	check("claude", "PreInvocation", WakePrompt, true)
+	check("codex", "", WakePrompt, true)
 	if unread() != 1 {
 		t.Fatal("hook consumed the message")
 	}

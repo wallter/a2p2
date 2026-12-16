@@ -418,6 +418,12 @@ gets exactly one argument, the same fixed prompt for all rooms and filters.
 [a2p2] Check inbox. Confirm reviewed pages. Resume quietly.
 ```
 
+When the configured turn-start event supplies this exact `prompt` after
+trimming whitespace, the hook skips the unread query. This also applies
+to adapters that send `UserPromptSubmit` directly. Adding other text
+keeps the reminder. `Stop` still checks for unread mail. The Antigravity
+event and input shape remain unverified in a live session.
+
 On main, both notification modes ask the daemon to leave message
 content out of the wait reply. Older daemons can still send a preview
 to the CLI. The adapter always receives only the fixed prompt.

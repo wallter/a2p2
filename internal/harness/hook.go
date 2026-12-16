@@ -71,8 +71,11 @@ func Hook(ctx context.Context, c *localapi.Client, name, event string, stdin io.
 	}
 	// Only an exact watcher prompt already asks for the inbox. A regular
 	// user prompt or a later Stop can still surface unread mail.
-	if prompt, _ := in.Prompt.(string); event == "UserPromptSubmit" && strings.TrimSpace(prompt) == WakePrompt {
-		return nil
+	// Keep UserPromptSubmit for adapters that send it directly.
+	if event == "UserPromptSubmit" || (event != "" && event == specs[name].first) {
+		if prompt, _ := in.Prompt.(string); strings.TrimSpace(prompt) == WakePrompt {
+			return nil
+		}
 	}
 	var u localapi.Unread
 	if err := c.Call(ctx, "unread", localapi.UnreadReq{Harness: name, Label: os.Getenv("A2P2_NAME"), Cwd: cwd}, &u); err != nil || u.Count == 0 || u.Agent == "" {

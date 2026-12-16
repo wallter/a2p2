@@ -365,8 +365,9 @@ timeout it waits 100 ms and retries the same token once within the
 original two-second deadline. The daemon accepts a retry of the current
 committed token even if the first reply never arrived.
 Printed reports still use best-effort commits.
-The line is the same for every room and filter. It contains no report data. A prompt-submit hook receiving the
-same prompt after trimming whitespace skips the unread request. Normal prompts and Stop hooks
+The line is the same for every room and filter. It contains no report data. At the turn-start
+event configured for each harness, an exact match in the `prompt` field
+after trimming whitespace skips the unread request. Normal prompts and Stop hooks
 still check unread mail.
 
 The CLI requests the feature list at registration for `wait`, filtered
