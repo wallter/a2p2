@@ -8,7 +8,12 @@ scope the independent unread check to a room.
 
 **Optional view budgets (D119).** For a bounded history, skipped or
 thread read, the daemon resolves labels and short ids before measuring
-the compact MCP response. It uses the same page search as unread mail.
+the compact MCP response. Like unread mail, it measures one message
+and its room, then adds only new array elements. The first page includes
+a continuation hint when more messages are available. A complete page
+drops that hint. For sizing, one copy of a repeated parent preview costs
+the same whichever sibling holds it. Rendering always puts the preview
+on the first matching reply in reading order.
 History and skipped take the newest suffix, threads the earliest prefix.
 Each response stays in reading order. Only the final slice reaches
 `Showed`. A missing `view_page` route gives a version hint. Retrying

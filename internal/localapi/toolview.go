@@ -349,19 +349,24 @@ func ToolView(es []Entry, local string) ToolInbox {
 // freshly rendered MCP page. Repeating it on a budgeted view is harmless
 // and lets the shim handle older daemons that still send every copy.
 func (out *ToolInbox) CompactPreviews() {
-	type preview struct{ room, parent, text string }
-	shown := make(map[preview]bool)
+	shown := make(previews)
 	for i := range out.Messages {
-		m := &out.Messages[i]
-		if m.Re == "" || m.Parent == "" {
-			continue
-		}
-		key := preview{m.Room, m.Parent, m.Re}
-		if shown[key] {
-			m.Re = ""
-		} else {
-			shown[key] = true
-		}
+		shown.keepFirst(&out.Messages[i])
+	}
+}
+
+type preview struct{ room, parent, text string }
+type previews map[preview]bool
+
+func (shown previews) keepFirst(m *ToolEntry) {
+	if m.Re == "" || m.Parent == "" {
+		return
+	}
+	key := preview{m.Room, m.Parent, m.Re}
+	if shown[key] {
+		m.Re = ""
+	} else {
+		shown[key] = true
 	}
 }
 
@@ -385,33 +390,55 @@ func ToolInboxOf(page []Entry, waiting, more int, levels []RoomLevel, local stri
 // waited when page is empty, as either may be, and with a seen token when
 // it is not (D76).
 func ToolInboxSize(page []Entry, waiting, more int, levels []RoomLevel, local string) int {
+	return toolPageSize(budgetInbox(page, waiting, more, levels, local))
+}
+
+func budgetInbox(page []Entry, waiting, more int, levels []RoomLevel, local string) ToolInbox {
 	out := ToolInboxOf(page, waiting, more, levels, local)
 	out.Confirmed = ToolConfirmedRoom
 	out.Waited = len(page) == 0
 	if len(page) > 0 {
 		out.Seen = strings.Repeat("0", ToolSeenLen)
 	}
-	return toolPageSize(out)
+	return out
 }
 
 func toolRoom(id, label, local string) ToolRoom {
 	return ToolRoom{Room: id, Label: label, Local: id != "" && id == local}
 }
 
-func inboxSize(v node.InboxView, local string) int {
-	return ToolInboxSize(entriesOf(v.Entries), node.Streams(v.Waiting), v.More, roomLevelsOf(v.LevelsSet), local)
+func inboxForSizing(v node.InboxView, local string) ToolInbox {
+	return budgetInbox(entriesOf(v.Entries), node.Streams(v.Waiting), v.More, roomLevelsOf(v.LevelsSet), local)
 }
 
-// fitInbox sizes the first complete page, then only the elements appended
-// to its messages and rooms arrays. Both arrays already have an element,
-// so each encoder newline costs exactly the comma it stands in for.
 func fitInbox(v node.InboxView, budget int, local string) (int, int) {
 	es := v.Entries
 	if len(es) == 0 {
 		return 0, 0
 	}
 	v.Entries = es[:1]
-	first := inboxSize(v, local)
+	return fitEntries(es, budget, local, inboxForSizing(v, local), unreadPage)
+}
+
+type pageKind int
+
+const (
+	unreadPage pageKind = iota
+	threadPage
+	historyPage
+)
+
+func (kind pageKind) index(i, count int) int {
+	if kind == historyPage {
+		return count - 1 - i
+	}
+	return i
+}
+
+// The first page includes one message and its room. For each added
+// element the encoder newline costs exactly the comma it stands in for.
+func fitEntries(es []node.Entry, budget int, local string, page ToolInbox, kind pageKind) (int, int) {
+	first := toolPageSize(page)
 	if first > budget {
 		return 0, first
 	}
@@ -421,21 +448,49 @@ func fitInbox(v node.InboxView, budget int, local string) (int, int) {
 	size := byteCount(first)
 	enc := json.NewEncoder(&size)
 	enc.SetEscapeHTML(false) // match encodeToolJSON
-	seen := map[string]bool{es[0].Room: true}
-	// Keep one address for Encode across the scan. As with toolPageSize,
-	// an encoding failure puts the candidate outside the budget.
+	start := page.Rooms[0]
+	seen := map[string]string{start.Room: start.Label}
+	var shown previews
+	if kind != unreadPage {
+		shown = make(previews)
+		shown.keepFirst(&page.Messages[0])
+	}
 	var x ToolEntry
 	for i := 1; i < len(es); i++ {
-		e := es[i]
-		x = toolEntry(EntryOf(e))
-		if !seen[e.Room] {
-			seen[e.Room] = true
+		e := &es[kind.index(i, len(es))]
+		x = toolEntry(EntryOf(*e))
+		if shown != nil {
+			// History scans backward. Moving an identical preview between
+			// siblings changes its position but not its encoded length.
+			shown.keepFirst(&x)
+		}
+		if label, ok := seen[e.Room]; !ok || kind == historyPage && label != x.Room {
+			// In reverse order an older label replaces the one already counted.
+			if ok {
+				var old byteCount
+				if err := encodeToolJSON(&old, toolRoom(e.Room, label, local)); err != nil {
+					return i, 0
+				}
+				size -= old
+			}
+			seen[e.Room] = x.Room
 			room := toolRoom(e.Room, x.Room, local)
-			if err := enc.Encode(&room); err != nil || int(size) > budget {
+			if err := enc.Encode(&room); err != nil {
 				return i, 0
 			}
 		}
-		if err := enc.Encode(&x); err != nil || int(size) > budget {
+		if err := enc.Encode(&x); err != nil {
+			return i, 0
+		}
+		if int(size) > budget {
+			if i == len(es)-1 && page.Note != "" {
+				// The complete view no longer needs a continuation hint.
+				page.Note = ""
+				delta := first - toolPageSize(page)
+				if int(size)-delta <= budget {
+					return len(es), 0
+				}
+			}
 			return i, 0
 		}
 	}

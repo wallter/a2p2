@@ -28,17 +28,21 @@ func threadBudget(root, after string) ViewOpts {
 	return ViewOpts{
 		Thread: root, After: after, MaxBytes: 4096,
 		MinEntryBytes: func(e Entry) int { return 64 + len(e.Text) },
-		Size: func(es []Entry, partial bool) int {
-			size := 120
-			if partial {
-				size += 50
-			}
-			for _, e := range es {
-				size += 150 + len(e.Text)
-			}
-			return size
+		Fit: func(es []Entry, budget int) (int, int) {
+			return FitPage(len(es), budget, func(n int) int { return threadSize(es[:n], n < len(es)) })
 		},
 	}
+}
+
+func threadSize(es []Entry, partial bool) int {
+	size := 120
+	if partial {
+		size += 50
+	}
+	for _, e := range es {
+		size += 150 + len(e.Text)
+	}
+	return size
 }
 
 func BenchmarkLongThread(b *testing.B) {
@@ -123,7 +127,7 @@ func TestThreadPagesMatchFullReadsAfterEditsAndWithdrawals(t *testing.T) {
 			opts := threadBudget(ShortID(id), after)
 			got, more, err := e.s.ViewPage(t.Context(), reader, opts)
 			want := all[i:]
-			n, _ := FitPage(len(want), opts.MaxBytes, func(n int) int { return opts.Size(want[:n], n < len(want)) })
+			n, _ := FitPage(len(want), opts.MaxBytes, func(n int) int { return threadSize(want[:n], n < len(want)) })
 			if err != nil || more != (n < len(want)) || len(got) != n || n > 0 && !reflect.DeepEqual(got, want[:n]) {
 				t.Fatalf("page after %d of %d: %d entries, want %d, more=%v: %v", i, len(all), len(got), n, more, err)
 			}

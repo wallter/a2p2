@@ -19,33 +19,50 @@ type ViewReq struct {
 	MaxBytes int    `json:"max_bytes"`
 }
 
+func (kind pageKind) note() string {
+	if kind == threadPage {
+		return "For later messages set after to the last id."
+	}
+	return "For older messages set before to the first id."
+}
+
+func (kind pageKind) render(es []node.Entry, local string, partial bool) ToolInbox {
+	out := ToolView(entriesOf(es), local)
+	out.CompactPreviews()
+	if partial {
+		out.Note = kind.note()
+	}
+	return out
+}
+
+func (kind pageKind) fit(es []node.Entry, budget int, local string) (int, int) {
+	if len(es) == 0 {
+		return 0, 0
+	}
+	i := kind.index(0, len(es))
+	first := kind.render(es[i:i+1], local, len(es) > 1)
+	return fitEntries(es, budget, local, first, kind)
+}
+
 func viewPage(s *node.Surface) func(context.Context, ViewReq) (ToolInbox, error) {
 	return func(ctx context.Context, r ViewReq) (ToolInbox, error) {
-		render := func(es []node.Entry, partial bool) ToolInbox {
-			out := ToolView(entriesOf(es), s.LocalRoom())
-			out.CompactPreviews()
-			if partial {
-				// Removing this field costs less than one message adds,
-				// keeping the page size monotone for FitPage.
-				out.Note = "For older messages set before to the first id."
-				if r.Thread != "" {
-					out.Note = "For later messages set after to the last id."
-				}
-			}
-			return out
+		kind := historyPage
+		if r.Thread != "" {
+			kind = threadPage
 		}
+		local := s.LocalRoom()
 		es, partial, err := s.ViewPage(ctx, r.Agent, node.ViewOpts{
 			Room: r.Room, Thread: r.Thread, After: r.After, Before: r.Before,
 			Skipped: r.Skipped, Limit: r.Limit, MaxBytes: r.MaxBytes,
 			MinEntryBytes: toolEntryFloor,
-			Size: func(es []node.Entry, partial bool) int {
-				return toolPageSize(render(es, partial))
+			Fit: func(es []node.Entry, budget int) (int, int) {
+				return kind.fit(es, budget, local)
 			},
 		})
 		if err != nil {
 			return ToolInbox{}, err
 		}
-		return render(es, partial), nil
+		return kind.render(es, local, partial), nil
 	}
 }
 

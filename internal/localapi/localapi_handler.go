@@ -127,7 +127,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 				return fitInbox(v, budget, local)
 			}
 			o.Size = func(v node.InboxView) int {
-				return inboxSize(v, local)
+				return toolPageSize(inboxForSizing(v, local))
 			}
 		}
 		return o

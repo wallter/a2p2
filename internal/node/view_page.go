@@ -9,16 +9,18 @@ type ViewOpts struct {
 	Room, Before, Thread, After string
 	Skipped                     bool
 	Limit, MaxBytes             int
-	Size                        func(entries []Entry, partial bool) int
+	// Fit returns the count to show from the selected end, or the bytes
+	// needed for the first message when none fits.
+	Fit func(entries []Entry, budget int) (n, need int)
 	// MinEntryBytes, if set, must never exceed this entry's contribution to
-	// Size, even before labels are filled in. It lets a thread stop early.
+	// the rendered page, even before labels are filled in. It lets a thread stop early.
 	MinEntryBytes func(Entry) int
 }
 
 // ViewPage records which texts were shown only after the complete result
 // fits. These marks allow handled reports but never advance unread cursors.
 func (s *Surface) ViewPage(ctx context.Context, agent string, o ViewOpts) ([]Entry, bool, error) {
-	if o.Size == nil || o.MaxBytes < MinInboxBytes || o.MaxBytes > MaxInboxBytes {
+	if o.Fit == nil || o.MaxBytes < MinInboxBytes || o.MaxBytes > MaxInboxBytes {
 		return nil, false, userErr("view page requires a byte budget between %d and %d", MinInboxBytes, MaxInboxBytes)
 	}
 	label, err := s.label(agent)
@@ -49,9 +51,7 @@ func (s *Surface) ViewPage(ctx context.Context, agent string, o ViewOpts) ([]Ent
 		}
 		return es[len(es)-n:]
 	}
-	n, need := FitPage(len(es), o.MaxBytes, func(n int) int {
-		return o.Size(page(n), n < len(es))
-	})
+	n, need := o.Fit(es, o.MaxBytes)
 	if need > 0 {
 		return nil, false, codedErr(ErrorTooLarge, "the next whole message needs %d bytes, over the %d byte budget. Omit max_bytes to read this view without a cap", need, o.MaxBytes)
 	}
