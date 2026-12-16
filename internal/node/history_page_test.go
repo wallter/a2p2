@@ -42,8 +42,8 @@ func TestHistoryBudgetBoundsParentReads(t *testing.T) {
 	if err != nil || !more || !slices.Equal(ids(got), replies[47:]) || got[0].ParentLine != "question 47" {
 		t.Fatalf("page %v more=%v err=%v", ids(got), more, err)
 	}
-	if kept > 1+len(replies)+4 {
-		t.Fatalf("read %d records for one stream start, %d headers and at most four parents", kept, len(replies))
+	if kept > len(replies)+4 {
+		t.Fatalf("read %d records for %d headers and at most four parents", kept, len(replies))
 	}
 }
 

@@ -311,7 +311,7 @@ func TestSkippedAtDefaultLevelAvoidsStreamWalk(t *testing.T) {
 	keepHook = func() { kept++ }
 	defer func() { keepHook = nil }()
 	es, err := e.s.Skipped(t.Context(), reader, LocalLabel, "", 10)
-	if err != nil || len(es) != 0 || kept > 1 {
+	if err != nil || len(es) != 0 || kept != 0 {
 		t.Fatalf("got %d entries, read %d records, err=%v", len(es), kept, err)
 	}
 }

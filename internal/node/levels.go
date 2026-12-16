@@ -150,12 +150,12 @@ func (v *roomView) skippedFor(g *agentState, agent string, r *rec) (bool, error)
 // Level returns agent's level in room.
 func (m *Machine) Level(ctx context.Context, room, agent string) (string, error) {
 	var l string
-	err := m.view(ctx, room, func(v *roomView) error {
-		if err := v.requireAgent(agent); err != nil {
+	err := m.st.View(ctx, func(rd *store.Reader) error {
+		if err := requireRegistered(rd, agent); err != nil {
 			return err
 		}
 		var err error
-		l, err = v.rd.Level(agent, room)
+		l, err = rd.Level(agent, room)
 		return err
 	})
 	return l, err
@@ -219,7 +219,7 @@ func (m *Machine) Skipped(ctx context.Context, room, agent string) ([]Entry, err
 // for the newest visible page. A zero limit requests the full list.
 func (m *Machine) skippedPage(ctx context.Context, room, agent string, before *entryPosition, limit int, window viewWindow) ([]Entry, error) {
 	var out []Entry
-	err := m.view(ctx, room, func(v *roomView) error {
+	err := m.viewWith(ctx, room, (*roomView).loadForEntries, func(v *roomView) error {
 		if err := v.requireAgent(agent); err != nil {
 			return err
 		}
@@ -229,6 +229,9 @@ func (m *Machine) skippedPage(ctx context.Context, room, agent string, before *e
 		}
 		if g.level == store.LevelAll && len(g.skip) == 0 {
 			return nil
+		}
+		if err := v.loadStreams(); err != nil {
+			return err
 		}
 		var candidates []*rec
 		err = v.forAgent(g, agent, func(r *rec) error {

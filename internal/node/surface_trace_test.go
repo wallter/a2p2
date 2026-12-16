@@ -148,23 +148,7 @@ func TestTraceDecodesOnlyTargetAndReferences(t *testing.T) {
 func BenchmarkTraceManyStreams(b *testing.B) {
 	e := newSurf(b)
 	m := e.send(SendInput{Agent: e.agent("alice"), Text: "original"})
-	now := time.Now()
-	for n := 1; n <= 128; n++ {
-		r, err := core.NewRecord(e.key, core.RecordFields{
-			Room: e.s.LocalRoom(), Epoch: fmt.Sprintf("%016x", n), Seq: 1,
-			Kind: core.KindMessage, Agent: "alice", Created: now, Text: "another stream",
-		})
-		if err != nil {
-			b.Fatal(err)
-		}
-		vr, err := r.Verified(testKeys)
-		if err != nil {
-			b.Fatal(err)
-		}
-		if out, err := e.st.PutRecord(b.Context(), vr, store.PutOpts{Now: now, MayRead: true}); err != nil || out != store.OutcomeStored {
-			b.Fatalf("put %s %v", out, err)
-		}
-	}
+	seedOtherStreams(b, e, 128)
 	b.ReportAllocs()
 	for b.Loop() {
 		tr, err := e.s.Trace(b.Context(), m.ID)

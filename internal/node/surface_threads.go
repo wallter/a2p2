@@ -174,7 +174,7 @@ func newestHistory(a, b []Entry, limit int) []Entry {
 // roomHistory uses an already resolved room and agent.
 func (s *Surface) roomHistory(ctx context.Context, label, id string, limit int, r histRead, nodes map[string]bool) ([]Entry, error) {
 	var out []Entry
-	err := s.m.view(ctx, id, func(v *roomView) error {
+	err := s.m.viewWith(ctx, id, (*roomView).loadForEntries, func(v *roomView) error {
 		var g *agentState
 		if label != "" {
 			if err := v.requireAgent(label); err != nil {

@@ -111,7 +111,7 @@ func (s *Surface) skipped(ctx context.Context, label string, o ViewOpts) ([]Entr
 	if before != "" {
 		broom, err := s.roomOf(ctx, before)
 		if err == nil {
-			err = s.m.view(ctx, broom, func(v *roomView) error {
+			err = s.m.viewWith(ctx, broom, (*roomView).loadMembers, func(v *roomView) error {
 				h, err := placeOf(v, broom, before, "this machine's rooms")
 				if err == nil {
 					pos := v.keep(h).position()

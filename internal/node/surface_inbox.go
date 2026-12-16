@@ -111,7 +111,7 @@ func (s *Surface) earlierIn(ctx context.Context, room string, first time.Time) i
 	// ReadHistory uses a strict boundary at millisecond precision.
 	at := store.Place{Created: first.Truncate(time.Millisecond).Add(time.Millisecond)}
 	var n int
-	err := s.m.view(ctx, room, func(v *roomView) error {
+	err := s.m.viewWith(ctx, room, (*roomView).loadMembers, func(v *roomView) error {
 		var err error
 		n, err = v.walkHistory(at, MaxEarlier, "", nil)
 		return err

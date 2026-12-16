@@ -188,19 +188,30 @@ func (v *roomView) loadMembers() error {
 	return nil
 }
 
-// load reads the room's streams, ordered as the model's streams(): by
-// author, then by when each began, so that streams the history does not
-// order come out oldest first. Streams only known of (nothing held) come
-// last and hold nothing to walk.
-func (v *roomView) load() error {
+// Indexed reads need the same author visibility and room generation
+// as an inbox walk. Showed checks that generation before recording
+// receipts, even if the room was left and rejoined between calls.
+func (v *roomView) loadForEntries() error {
 	gen, err := v.rd.RoomGen(v.room)
 	if err != nil {
 		return err
 	}
 	v.gen = gen
-	if err := v.loadMembers(); err != nil {
+	return v.loadMembers()
+}
+
+func (v *roomView) load() error {
+	if err := v.loadForEntries(); err != nil {
 		return err
 	}
+	return v.loadStreams()
+}
+
+// loadStreams reads the room's streams, ordered as the model's streams(): by
+// author, then by when each began, so that streams the history does not
+// order come out oldest first. Streams only known of (nothing held) come
+// last and hold nothing to walk.
+func (v *roomView) loadStreams() error {
 	ss, err := v.rd.Streams(v.room)
 	if err != nil {
 		return err

@@ -68,7 +68,7 @@ func inThread(h *rec, root string) bool {
 func (m *Machine) readThread(ctx context.Context, room, root string, scope threadScope, after string, opts ViewOpts) ([]Entry, error) {
 	var out []Entry
 	var needsSort bool
-	err := m.view(ctx, room, func(v *roomView) error {
+	err := m.viewWith(ctx, room, (*roomView).loadForEntries, func(v *roomView) error {
 		r, err := v.get(root)
 		if err != nil {
 			return err

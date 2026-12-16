@@ -32,6 +32,15 @@ the same S3 through S9 and V1 checks as a full reload. Signature
 verification still happens on receipt. A peer page needs the original
 bytes, so a full read fills them in even for a cached position.
 
+History, search, threads and branches use indexed lookups. They load
+membership and the room generation in the same snapshot as the entries.
+This preserves the visibility check and lets `Showed` reject receipts
+after a leave and rejoin. Counting earlier messages and locating a
+skipped-page anchor also skip stream heads. With level `all` and no saved
+skips, the skipped page returns before loading streams. Reading a subscription level
+checks registration and the level in one transaction. Changing a level
+still walks streams to identify skipped messages.
+
 **Reading an inbox page.** The reader walks all unread positions for
 the count, stream waits and late markers. It filters headers and keeps
 the oldest matches in batches. A match past a room’s limit cannot make
