@@ -57,8 +57,8 @@ returns no next page field, the filtered read uses `inbox_wait`. An unknown rout
 ends the call with a restart hint. Filtering before pagination keeps
 unrelated mail out of the byte budget, receipts and confirmation token.
 
-**Quiet inbox checks (D132).** An empty read or history view needs
-the local room ID only if it lists subscription levels. The shim skips
+**Quiet inbox checks (D132).** An empty read, peek or history view
+needs the local room ID only if it lists subscription levels. The shim skips
 the status lookup otherwise. The daemon still reserves the peer notice
 in its byte budget. The shim omits it only when no messages, rooms,
 levels or notes are shown. A note about earlier mail can name a room.

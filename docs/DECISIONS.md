@@ -2605,7 +2605,9 @@ Return `{"messages":[]}` for a quiet read. Keep counts and timeout flags
 when present. Retain the peer notice on every page with messages, room
 labels, levels or notes. The daemon still budgets for the notice so an
 older shim can use the same daemon. Only look up the local room when
-there are entries or levels to label. Confirmation stays two-step (D76).
+there are entries or levels to label. The same rule applies to an empty
+`peek`, which still returns its counts and empty lists. Confirmation stays
+two-step (D76).
 
 <a id="d133"></a>
 ## D133. Return the next unread page with a confirmation (2026-12-15)

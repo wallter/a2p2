@@ -121,6 +121,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **Smaller empty MCP previews.** An empty `peek` skips the machine lookup
+  and the peer notice when there are no room names or levels to show.
+
 - **Faster inbox reads after repeated restarts.** The inbox checks message
   order while updating read positions. Joining a room now traces each
   author's history once per transaction.

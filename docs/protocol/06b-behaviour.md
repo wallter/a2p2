@@ -101,7 +101,7 @@ written, not who typed it; `ack` returns `{"handled","report","already"?}`; `inb
 returns `{"notice"?,"confirmed"?,"messages":[…],"more"?,"waited"?,"rooms"?:[{"room","room_label","local"?}],"streams_still_fetching"?,"levels"?:[{"room","room_label","local"?,"level"}],"levels_unlisted"?,"note"?,"seen"?}`
 (`seen`, last, on a page with messages: a token of 10 hex characters; the page is confirmed, `seen` with every returned `key` and `version`, only when an `inbox` call of the same server passes it back as `seen`, before that call reads anything; until then its messages stay unread and the next read shows them again, with a `note` counting those shown before if it fits. `confirmed`, omitted when 0: the messages of the page the `seen` passed stood for, confirmed by this call (one whose version changed since stays unread); there is no `marked_seen`, since no page is marked seen as it is returned. A token outside the pending set confirms nothing. A read reports this in a `note` when space permits. The page may already have been confirmed. A server holds its last 8 unconfirmed pages. A call refused for its arguments does not use its `seen`; a confirmation that fails refuses the call and keeps the token. The daemon measures every page the server asks for (always with `max_bytes`) with room for the token (D76); a daemon of another local API version is refused (D91). `more` counts what this result does not list, never the page awaiting its `seen`;
 `more`, omitted when 0: entries held at the daemon's look that this call left unread, by `limit`, by `max_bytes` or because they were not marked seen; `note`: `max_bytes` was above 32,000 and was read as 32,000, or under Claude Code above the cap and was read as the cap, or the harness's limit is below one page, or the result holds one entry whose fields pass the cap, or the level was set but the rooms are not listed, to fit (D74); repeat and token reminders must fit the requested or default byte budget; an entry may carry `text_cut`, D70),
-and with `peek` `{"notice","confirmed"?,"marked_seen":false,"unread","rooms":[{"room","room_label","local"?,"unread"}],"first_lines":[{"id","room_label","from","edited"?,"changed_by"?,"changed_by_person"?,"from_this_machine","person"?,"id_shared"?,"line"}],"first_lines_omitted"?,"levels"?}`.
+and with `peek` `{"notice"?,"confirmed"?,"marked_seen":false,"unread","rooms":[{"room","room_label","local"?,"unread"}],"first_lines":[{"id","room_label","from","edited"?,"changed_by"?,"changed_by_person"?,"from_this_machine","person"?,"id_shared"?,"line"}],"first_lines_omitted"?,"levels"?}`.
 With `peek` or `fetch`, a positive `confirmed` still refers to the earlier
 page. Preview lines themselves stay unread. When a separate follow-up
 call returns a user refusal, MCP includes the known positive count in
@@ -135,7 +135,9 @@ refused: `a2p2 mcp` never registers as the person.
 Results are compact JSON. A quiet read returns `{"messages":[]}`.
 It keeps `confirmed` after confirming an earlier page and `waited` on
 timeout. The shim omits `notice` only on empty message lists without
-room labels, levels or notes (D132). Previews keep their notice.
+room labels, levels or notes (D132). An empty `peek` keeps
+`marked_seen: false`, the zero count and both empty arrays. A peek with
+room labels, levels or first lines always includes the notice.
 An inbox message is `{"id","kind"?,"edited"?,"room_label","from","changed_by"?,"changed_by_person"?,"from_this_machine","person"?,"id_shared"?,"author_removed"?,"to"?,"parent"?,"thread"?,"parent_state"?,"re"?,"late"?,"created","text"?,"choices"?}`:
 `kind` is left out for `message`, `to` for everyone, `thread` when it equals
 `parent`, `parent_state` when `here`; `id`, `parent` and `thread` are the

@@ -219,10 +219,16 @@ func TestQuietInboxSkipsStatusAndKeepsConfirmation(t *testing.T) {
 	c, rec := record(t, daemon.SockPath(home))
 	reader := connect(t, c, "reader")
 	first := ok(t, reader, "inbox", nil)
+	const quietPeek = `{"marked_seen":false,"unread":0,"rooms":[],"first_lines":[]}`
+	for _, args := range []map[string]any{{"peek": true}, {"peek": true, "max_bytes": 512, "room": "local"}} {
+		if got := ok(t, reader, "inbox", args); got != quietPeek {
+			t.Errorf("quiet peek %v: %d bytes %s", args, len(got), got)
+		}
+	}
 	rec.mu.Lock()
 	calls := slices.Clone(rec.calls)
 	rec.mu.Unlock()
-	if first != `{"messages":[]}` || !slices.Equal(calls, []string{"register", "inbox"}) {
+	if first != `{"messages":[]}` || !slices.Equal(calls, []string{"register", "inbox", "unread", "unread"}) {
 		t.Errorf("cold poll: %d bytes %s calls %v", len(first), first, calls)
 	}
 	for _, args := range []map[string]any{{"recent": 2}, {"recent": 2, "max_bytes": 512}, {"first": []string{"READY"}}} {
@@ -256,6 +262,15 @@ func TestQuietInboxSkipsStatusAndKeepsConfirmation(t *testing.T) {
 	}
 	if s := ok(t, reader, "inbox", map[string]any{"level": "addressed"}); !strings.Contains(s, notice) || !strings.Contains(s, `"levels":`) {
 		t.Errorf("level labels need notice: %s", s)
+	}
+	if s := ok(t, reader, "inbox", map[string]any{"peek": true, "level": "all"}); !strings.Contains(s, notice) || !strings.Contains(s, `"local":true`) {
+		t.Errorf("peek with level needs room and notice: %s", s)
+	}
+	writer.send(localapi.SendReq{Text: "second review"})
+	next, _ := readHeld(t, reader, "")
+	got := ok(t, reader, "inbox", map[string]any{"peek": true, "seen": next.Seen})
+	if got != `{"confirmed":1,`+quietPeek[1:] {
+		t.Errorf("peek confirmation: %s", got)
 	}
 }
 

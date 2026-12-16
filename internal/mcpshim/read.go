@@ -78,7 +78,7 @@ func waitCap(harness string, getenv func(string) string) int {
 // peekOut is the result of inbox with peek: unread counts per room and
 // first lines, nothing marked seen (U4).
 type peekOut struct {
-	Notice       string     `json:"notice"`
+	Notice       string     `json:"notice,omitempty"`
 	Confirmed    int        `json:"confirmed,omitempty"`
 	MarkedSeen   bool       `json:"marked_seen"`
 	Unread       int        `json:"unread"`
@@ -567,8 +567,13 @@ func (sh *shim) peek(ctx context.Context, room string, levels []localapi.RoomLev
 	}
 	// The daemon resolves room and counts only it, before taking first
 	// lines, so a quiet room's lines are not crowded out by another's.
-	out := peekOut{Notice: notice, Confirmed: confirmed, Rooms: []peekRoom{}}
-	local := sh.localRoom(ctx)
+	out := peekOut{Confirmed: confirmed, Rooms: []peekRoom{}}
+	// D132. A quiet peek has no peer text or rooms to label.
+	var local string
+	if len(u.Rooms) > 0 || len(u.First) > 0 || len(levels) > 0 {
+		out.Notice = notice
+		local = sh.localRoom(ctx)
+	}
 	out.Levels, out.LevelsUnlisted = localapi.ToolLevels(levels, local)
 	labels := map[string]string{}
 	for _, c := range u.Rooms {

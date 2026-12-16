@@ -854,7 +854,7 @@ func TestPeekSharesFirstLinesAcrossRoomsBeforeTrimming(t *testing.T) {
 	a := connect(t, c, "alice")
 	agentID(t, a)
 	for i := range 12 {
-		bob.send(localapi.SendReq{Text: fmt.Sprintf("local %d %s", i, strings.Repeat("x", 64))})
+		bob.send(localapi.SendReq{Text: fmt.Sprintf("local %d %s", i, strings.Repeat("界", 64))})
 	}
 	bob.send(localapi.SendReq{Room: "team", Text: "team news"})
 	peek := func(max int) peekOut {
@@ -865,6 +865,10 @@ func TestPeekSharesFirstLinesAcrossRoomsBeforeTrimming(t *testing.T) {
 			t.Fatal(text)
 		}
 		return p
+	}
+	// Room labels still need the notice when no first line fits.
+	if rooms := peek(512); len(rooms.First) != 0 || rooms.FirstOmitted != 10 || rooms.Notice != notice {
+		t.Fatalf("rooms only: %+v", rooms)
 	}
 	full := peek(0)
 	if len(full.First) != 10 || full.FirstOmitted != 0 || full.First[1].Line != "team news" || full.First[1].Room != "team" {
