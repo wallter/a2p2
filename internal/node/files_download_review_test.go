@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"testing/iotest"
+	"testing/synctest"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -452,5 +453,66 @@ func TestAFailedWriteIsToldFromAFailedRead(t *testing.T) {
 	}
 	if _, err := io.Copy(localWriter{io.Discard}, iotest.ErrReader(errors.New("connection lost"))); err == nil || isLocal(err) {
 		t.Fatalf("a failed read: %v", err)
+	}
+}
+
+// A relay has no copy on the first check, then stalls on the retry.
+// Neither sleeping between checks nor joining a download resets the clock.
+func TestFetchRetriesShareOneDeadline(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		wait, wake time.Duration
+		state      string
+		gets       int32
+	}{
+		{"expires during poll", time.Second, 0, FetchComing, 1},
+		{"expires at poll", fetchPoll, 0, FetchComing, 1},
+		{"expires during retry", fetchPoll + 250*time.Millisecond, 0, FetchFetching, 2},
+		{"room change", time.Second, 750 * time.Millisecond, FetchFetching, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				_, b, c, room, sha := outboundAuthor(t)
+				c.pullAll(room, b)
+				b.mustPull(room, c.pnode, PullOpts{Offer: true})
+				open := make(chan struct{})
+				finished := make(chan error, 1)
+				link := &scriptLink{FileTransport: b.f.t}
+				link.answer = func(ctx context.Context, peer string) (*FileReply, error) {
+					if link.gets.Load() > 1 {
+						select {
+						case <-open:
+						case <-ctx.Done():
+						}
+						finished <- ctx.Err()
+					}
+					return &FileReply{Status: 404}, nil
+				}
+				b.f.t = link
+				if tc.wake > 0 {
+					time.AfterFunc(tc.wake, func() { b.m.wakes.touch(room) })
+				}
+				start := time.Now()
+				ctx, cancel := context.WithCancel(t.Context())
+				o := FetchOpts{Agent: "agent-b", SHA384: sha, Wait: tc.wait}
+				r, err := b.f.fetchWaiting(ctx, o)
+				elapsed := time.Since(start)
+				cancel()
+				synctest.Wait()
+				close(open)
+				b.f.Wait()
+				if err != nil || r.State != tc.state || link.gets.Load() != tc.gets || elapsed != tc.wait {
+					t.Fatalf("state=%s err=%v requests=%d elapsed=%v want=%+v", r.State, err, link.gets.Load(), elapsed, tc)
+				}
+				if tc.gets == 2 {
+					if err := <-finished; err != nil {
+						t.Fatalf("caller cancelled the background download: %v", err)
+					}
+				}
+				if _, err := b.f.fetchUntil(t.Context(), o, start); err != errFetchRetryExpired || link.gets.Load() != tc.gets {
+					t.Fatalf("expired retry: err=%v requests=%d", err, link.gets.Load())
+				}
+			})
+		})
 	}
 }

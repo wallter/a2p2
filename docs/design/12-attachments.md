@@ -43,6 +43,12 @@ against; formats are in
    no member served the file and its author only dials out, the download
    leaves a want for the author, though the fetch that asked has returned
    (`TestAnAuthorThatOnlyDialsOutIsAskedThoughTheFetchReturnedBeforeTheOthersAnswered`).
+   The first download attempt gets at least a second, even for a zero
+   wait. While a copy is pending, the daemon checks on room changes or
+   every two seconds. Polling and retries share the original deadline.
+   When the wait runs out the daemon returns the last state. An active
+   download can still finish in the background.
+
    A relay can also report that it does not have the bytes yet. For that
    reason `coming` promises no particular sender or delivery time. The CLI
    and MCP share advice for fetches that return without a path. Only

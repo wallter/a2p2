@@ -232,14 +232,19 @@ var fetchPoll = 2 * time.Second
 // only dials out (PROTOCOL 10.4) or by a member that carries them (10.5),
 // and the agent's wait covers that as it covers a download.
 func (f *Files) fetchWaiting(ctx context.Context, o FetchOpts) (FetchResult, error) {
-	deadline := time.Now().Add(o.Wait)
+	deadline := time.Now().Add(min(o.Wait, core.MaxFetchWaitMS*time.Millisecond))
+	var retryUntil time.Time
+	var pending FetchResult
 	for {
 		// Taken before the look, so bytes committed after it wake.
 		var wake <-chan struct{}
 		if o.Room != "" {
 			wake = f.m.wakes.wait(o.Room)
 		}
-		r, err := f.Fetch(ctx, o)
+		r, err := f.fetchUntil(ctx, o, retryUntil)
+		if err == errFetchRetryExpired {
+			return pending, nil
+		}
 		left := time.Until(deadline)
 		if err != nil || r.State != FetchComing && r.State != FetchPartial || left <= 0 {
 			return r, err
@@ -247,13 +252,18 @@ func (f *Files) fetchWaiting(ctx context.Context, o FetchOpts) (FetchResult, err
 		if wake == nil {
 			wake = f.m.wakes.wait(r.Room)
 		}
-		o.Wait = left
 		select {
 		case <-wake:
 		case <-time.After(min(fetchPoll, left)):
 		case <-ctx.Done():
 			return r, nil
 		}
+		// The poll or room wake consumed part of the same wait. Do not
+		// start another transfer just because the timer expired.
+		if ctx.Err() != nil || !time.Now().Before(deadline) {
+			return r, nil
+		}
+		pending, retryUntil = r, deadline
 	}
 }
 
