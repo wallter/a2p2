@@ -12,6 +12,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/model/delivery"
@@ -57,6 +58,62 @@ func sleep(m delivery.MachineID) op { return op{kind: opSleep, machine: m} }
 func wake(m delivery.MachineID) op  { return op{kind: opWake, machine: m} }
 func pullOp(m, s delivery.MachineID, flags int) op {
 	return op{kind: opPull, machine: m, server: s, n: flags}
+}
+
+// D7. The reader missed both messages and can reach only the relay
+// when it returns. A later direct pull must continue past the notices.
+func TestReaderAwayThirtyOneDaysGetsExpiredNoticesThroughRelayThenContinues(t *testing.T) {
+	author, relay, net, room := pairWithHistory(t)
+	reader := newPNode(t, net, "c", newLNode(t, "c", author.clock))
+	author.change(room, Change{Kind: core.EntryAdd, Target: reader.id, Name: "reader", History: true})
+	reader.pin(room, author.lnode)
+	reader.mustPull(room, author, PullOpts{})
+	reader.register("carol")
+
+	first := author.send(room, "alice", "old one")
+	second := author.send(room, "alice", "old two")
+	relay.mustPull(room, author, PullOpts{})
+	wantKinds(t, relay.inbox(room, "bob"), "message:old one", "message:old two")
+
+	*author.clock = author.clock.Add(31 * 24 * time.Hour)
+	if err := relay.m.Prune(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	fresh := author.send(room, "alice", "new")
+	relay.mustPull(room, author, PullOpts{})
+	reader.mustPull(room, relay, PullOpts{})
+	page := reader.inbox(room, "carol")
+	wantKinds(t, page, "expired:", "expired:", "message:new")
+	if got := ids(page); !slices.Equal(got, []string{first, second, fresh}) {
+		t.Fatalf("unexpected message IDs: %v", got)
+	}
+	checkStubs := func() {
+		t.Helper()
+		for _, id := range []string{first, second} {
+			if h, ok := reader.held(room, id); !ok || h.Reason != store.ReasonExpired || h.Record.Body() != nil {
+				t.Fatalf("expected an expired stub for %s, held=%v reason=%s", id, ok, h.Reason)
+			}
+		}
+	}
+	checkStubs()
+	var reads []store.Read
+	for _, e := range page {
+		reads = append(reads, store.Read{Key: e.Key, Version: e.Version})
+	}
+	results, err := reader.m.Seen(t.Context(), room, "carol", reads)
+	if err != nil || len(results) != len(reads) {
+		t.Fatalf("confirm: %v %v", results, err)
+	}
+	for _, result := range results {
+		if !result.Confirmed {
+			t.Fatalf("confirmation refused: %+v", result)
+		}
+	}
+	reader.restartP()
+	author.send(room, "alice", "next")
+	reader.mustPull(room, author, PullOpts{})
+	wantKinds(t, reader.inbox(room, "carol"), "message:next")
+	checkStubs()
 }
 
 // [R3, R5, D4] The author P and the reader Q are never awake together; M
