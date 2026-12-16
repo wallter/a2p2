@@ -17,10 +17,15 @@ import (
 
 // wakeHint describes the harness's wake path (D99, D118). A wait
 // reports new mail but never confirms a read.
-func wakeHint(harness, id string, listening bool) string {
+func wakeHint(harness, id string, st node.AgentIdentity) string {
 	// A wait can belong to a different session with the same mailbox.
 	// Even an unfiltered wait may not wake this session.
-	if listening && (harness == "claude" || harness == "agy" || harness == "codex") {
+	if st.Listening && (harness == "claude" || harness == "agy" || harness == "codex") {
+		for _, room := range st.Rooms {
+			if room.UnreadWithFilteredWait() {
+				return "A filtered wait may miss unread mail. Call inbox now. Avoid duplicate waits across sessions."
+			}
+		}
 		return "An open wait may be filtered or belong to another session. Avoid duplicate waits. Check inbox between steps."
 	}
 	label, _, _ := strings.Cut(id, "@")
@@ -33,7 +38,7 @@ func wakeHint(harness, id string, listening bool) string {
 		}
 		return "After reading, " + hint
 	case "codex":
-		return "Idle wake needs a watcher running `" + cmd + " --notify`. Otherwise call inbox between steps."
+		return "Check for a watcher first. Use `" + cmd + " --watch --notify-to /path/to/adapter` with an existing trusted adapter for this session. Otherwise call inbox between steps."
 	case "opencode", "hermes", "pi":
 		return "No automatic wake. Call inbox between steps."
 	}
@@ -133,7 +138,7 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 	if st.Listening {
 		out["listening"] = true
 	}
-	if how := wakeHint(sh.harness, id, st.Listening); how != "" {
+	if how := wakeHint(sh.harness, id, st.AgentIdentity); how != "" {
 		out["wake"] = how
 	}
 	return jsonOut(out)

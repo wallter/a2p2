@@ -348,9 +348,11 @@ The registration of `wait` is tried again every 5 seconds (that call only; conne
 Each call has five seconds beyond its own wait for the socket and reply.
 The overall deadline bounds calls, pauses and retries. At that deadline
 the CLI returns the last empty answer or, if the daemon is away, the
-error. Under Claude Code, `whoami` gives the
-`a2p2 wait` rule (Codex: only with a watcher service; Antigravity: if its shell reports a background exit) with the registered label in `wake`; under OpenCode, Hermes
-and Pi it says nothing wakes the agent.
+error. The `wake` hint in `whoami` uses the registered label. Claude Code
+can run a background wait. Antigravity can do so if its shell reports
+completion. Codex needs a watcher with a trusted adapter for the session.
+Its hint points to `--watch --notify-to` because `--notify` alone only
+writes the prompt. OpenCode, Hermes and Pi get a manual inbox reminder.
 
 The unread count in `whoami`, a full listing and `Seen` use the same walk
 from the agent's cursor. Only the listing builds parent previews, file

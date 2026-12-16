@@ -129,6 +129,9 @@ func agentStatus(c *cmd, label string) error {
 			if r.Wait != "" {
 				wait = "a2p2 wait " + r.Wait
 			}
+			if r.UnreadWithFilteredWait() {
+				wait += " (check --from and --first)"
+			}
 			fmt.Printf("  %-20s level %-9s %d unread  %s\n", node.EscapeDisplay(r.Label), r.Level, r.Unread, wait)
 		}
 		if view.Listening {

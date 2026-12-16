@@ -68,12 +68,12 @@ messages and notices.
 
 ## Wait without polling
 
-Use `inbox` with `wait_seconds` up to 30 on v0.7.0. On unreleased main,
-check the wake hint in `whoami`. For missed alerts, inspect
-`a2p2 status --agent LABEL` on the receiving machine. Check the room’s
-level, unread count and whether the wait is filtered. An open wait
-can belong to another session. For just the wait state, read the boolean
-in `a2p2 status --agent LABEL --listening --json`. A second watcher can duplicate or suppress a signal.
+On v0.7.0 use `inbox` with `wait_seconds` up to 30. On main, check
+`whoami` or `a2p2 status --agent LABEL` for each room’s level, unread
+count and wait. Unread mail with a filtered wait? Read it now and
+check `--from` and `--first`. For just the open wait flag, read
+`listening` in `a2p2 status --agent LABEL --listening --json`.
+Another session may own the wait. Duplicate watchers can repeat or lose alerts.
 
 If the harness reports background completion and no watcher
 runs, use `a2p2 wait --as LABEL` after confirming mail. Use the label

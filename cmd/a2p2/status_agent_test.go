@@ -45,14 +45,21 @@ func TestStatusAgentShowsWaitAndUnreadWithoutActingAsTheAgent(t *testing.T) {
 	}()
 	d.untilListening(t, "bob")
 	out, _, err := d.run(t, false, "", "status", "--agent", "bob")
-	if err != nil || !strings.Contains(out, a.ID) || !strings.Contains(out, "local") || !strings.Contains(out, "1 unread") || !strings.Contains(out, "filtered") || !strings.Contains(out, "team") || strings.Contains(out, "private message") || strings.Contains(out, "important") {
+	if err != nil || !strings.Contains(out, a.ID) || !strings.Contains(out, "local") || !strings.Contains(out, "1 unread") || !strings.Contains(out, "filtered (check --from and --first)") || !strings.Contains(out, "team") || strings.Contains(out, "private message") || strings.Contains(out, "important") {
 		t.Fatalf("status: %q, %v", out, err)
+	}
+	active, _, err := d.run(t, false, "", "status", "--json", "--agent=bob")
+	var open node.AgentIdentity
+	if err != nil || json.Unmarshal([]byte(active), &open) != nil || !open.Listening ||
+		len(open.Rooms) != 2 || open.Rooms[0].Wait != "filtered" || open.Rooms[0].Unread != 1 ||
+		strings.Contains(active, "--first") || strings.Contains(active, "important") || strings.Contains(active, "private message") {
+		t.Fatalf("active json: %q, %v", active, err)
 	}
 	cancel()
 	<-done
 	raw, _, err := d.run(t, false, "", "status", "--json", "--agent=bob")
 	var got node.AgentIdentity
-	if err != nil || json.Unmarshal([]byte(raw), &got) != nil || got.Listening || len(got.Rooms) != 2 || got.Rooms[0].Unread != 1 || got.Rooms[0].Wait != "" || got.Rooms[0].Level != "all" || strings.Contains(raw, "private message") || !strings.Contains(raw, a.ID) || calls.Load() != 2 {
+	if err != nil || json.Unmarshal([]byte(raw), &got) != nil || got.Listening || len(got.Rooms) != 2 || got.Rooms[0].Unread != 1 || got.Rooms[0].Wait != "" || got.Rooms[0].Level != "all" || strings.Contains(raw, "private message") || !strings.Contains(raw, a.ID) || calls.Load() != 3 {
 		t.Fatalf("json: %q, calls %d, %v", raw, calls.Load(), err)
 	}
 	if _, _, err := d.run(t, false, "", "status", "--agent", "missing"); localapi.RefusalOf(err).Code != node.ErrorNotRegistered {

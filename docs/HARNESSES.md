@@ -86,15 +86,13 @@ What these runs established, and still holds:
   Codex's tool bridge (codex-cli 0.177.4, Linux, 2026-12-13) runs one MCP call
   at a time: an `inbox` with `wait_seconds` 4 started first held a
   `whoami` sent 250 ms later until the inbox returned, while a2p2's own
-  stdio server answered such a `whoami` in 266 ms. To wait for messages
-  in Codex without blocking its other tools, run `a2p2 wait --as LABEL` in
-  the background and read with the `inbox` tool once it ends (D118; the
-  README's [Waiting for messages](../README.md#waiting-for-messages)): that
-  keeps Codex's other tools free, but nothing verified that its end starts
-  a turn. What wakes Codex is a separate watcher service (`codex-projects`
-  runs one under systemd) that loops `a2p2 wait --as LABEL`, acts on exit 0
-  and starts it again on exit 3; it never needs to treat exit 2 as a crash,
-  since `a2p2 wait` reconnects across daemon restarts.
+  stdio server answered such a `whoami` in 266 ms.
+  For idle wake, check for an existing watcher first. If you need
+  one, use [a continuous wait](#one-signal-per-wait) with a trusted adapter
+  that targets this session. A background command can finish without
+  starting a Codex turn. `--notify` records a report when it writes to
+  stdout, even if no session receives the prompt. `--notify-to` waits
+  for the adapter to accept it. Check the session and inbox on exit 2.
 - **Antigravity.** Headless `agy` denies MCP tools unless allowed, for
   example `--settings '{"permissions":{"allow":["mcp(a2p2/*)"]}}'`. It
   writes its own copy of the tool schemas under

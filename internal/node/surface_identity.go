@@ -29,6 +29,12 @@ type IdentityRoom struct {
 	Wait   string `json:"wait,omitempty"`
 }
 
+// UnreadWithFilteredWait flags a possible mismatch, without inferring
+// which messages matched or whether an adapter delivered a prompt.
+func (r IdentityRoom) UnreadWithFilteredWait() bool {
+	return r.Unread > 0 && r.Wait == waitFiltered
+}
+
 // IdentityByLabel inspects an exact label without registering it (D125).
 func (s *Surface) IdentityByLabel(ctx context.Context, label string) (AgentIdentity, error) {
 	if !core.ValidLabel(label) {

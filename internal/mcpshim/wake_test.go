@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
 )
 
 // Requirements: A1
@@ -41,7 +42,9 @@ func TestWhoamiSaysHowToWaitForMailPerHarness(t *testing.T) {
 				t.Errorf("%q: unconditional background wake %q", h, how)
 			}
 		case "codex":
-			if !strings.Contains(how, "watcher running `a2p2 wait --as api-work --notify`") || !strings.Contains(how, "call inbox between steps") {
+			if !strings.Contains(how, "Check for a watcher first") ||
+				!strings.Contains(how, "`a2p2 wait --as api-work --watch --notify-to /path/to/adapter`") ||
+				!strings.Contains(how, "existing trusted adapter for this session") || !strings.Contains(how, "call inbox between steps") {
 				t.Errorf("%q: wake %q", h, how)
 			}
 		case "opencode", "hermes", "pi":
@@ -91,7 +94,7 @@ func TestWhoamiReflectsOnlyThisAgentsOpenWait(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if !strings.Contains(who.Wake, "filtered") || strings.Contains(who.Wake, "a2p2 wait") || len(who.Rooms) != 1 || who.Rooms[0].Unread != 1 || who.Rooms[0].Wait != "filtered" {
+	if !strings.Contains(who.Wake, "filtered") || !strings.Contains(who.Wake, "Call inbox now") || strings.Contains(who.Wake, "a2p2 wait") || len(who.Rooms) != 1 || who.Rooms[0].Unread != 1 || who.Rooms[0].Wait != "filtered" {
 		t.Fatalf("during wait: %+v", who)
 	}
 	if other := ok(t, b, "whoami", nil); strings.Contains(other, `"wait":`) || strings.Contains(other, "\"listening\"") || !strings.Contains(other, "a2p2 wait --as other") {
@@ -108,5 +111,23 @@ func TestWhoamiReflectsOnlyThisAgentsOpenWait(t *testing.T) {
 	}
 	if after := ok(t, a, "whoami", nil); strings.Contains(after, `"wait":`) || strings.Contains(after, "\"listening\"") || !strings.Contains(after, "a2p2 wait --as reader") {
 		t.Fatalf("after wait: %s", after)
+	}
+}
+
+// A filtered wait in a quiet room does not explain unread mail in
+// another room. Older daemons may only report the listening flag.
+func TestWakeHintChecksUnreadAndFiltersInTheSameRoom(t *testing.T) {
+	st := node.AgentIdentity{Listening: true, Rooms: []node.IdentityRoom{
+		{Wait: "filtered"}, {Wait: "unfiltered", Unread: 2}, {Unread: 1},
+	}}
+	for _, harness := range []string{"codex", "claude", "agy"} {
+		for _, n := range []int{0, 1, 2, 3} {
+			view := st
+			view.Rooms = st.Rooms[:n]
+			hint := wakeHint(harness, "reader@12345678", view)
+			if strings.Contains(hint, "Call inbox now") || !strings.Contains(hint, "Avoid duplicate waits") || strings.Contains(hint, "a2p2 wait") {
+				t.Fatalf("%s with %d rooms: %q", harness, n, hint)
+			}
+		}
 	}
 }
