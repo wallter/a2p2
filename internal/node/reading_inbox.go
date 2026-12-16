@@ -17,22 +17,26 @@ func (m *Machine) Inbox(ctx context.Context, room, agent string) (InboxView, err
 }
 
 // inboxAgent prepares a read-only walk. If all streams are exhausted,
-// CaughtUp already checked author visibility. Skip the member list,
+// CaughtUpLevel already checked author visibility. Skip the member list,
 // generation and stream heads. A level change still needs the original
 // positions to compute what would be skipped.
 func (v *roomView) inboxAgent(agent, level string, load func(*roomView) error) (*agentState, error) {
-	if err := v.requireAgent(agent); err != nil {
-		return nil, err
-	}
 	if level == "" {
-		done, err := v.rd.CaughtUp(agent, v.room, v.self)
+		if err := checkAgent(agent); err != nil {
+			return nil, err
+		}
+		current, err := v.rd.CaughtUpLevel(agent, v.room, v.self)
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, ErrUnknownAgent
+		}
 		if err != nil {
 			return nil, err
 		}
-		if done {
-			current, err := v.rd.Level(agent, v.room)
-			return &agentState{level: current}, err
+		if current != "" {
+			return &agentState{level: current}, nil
 		}
+	} else if err := v.requireAgent(agent); err != nil {
+		return nil, err
 	}
 	if err := load(v); err != nil {
 		return nil, err

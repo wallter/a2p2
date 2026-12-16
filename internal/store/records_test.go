@@ -1056,33 +1056,52 @@ func TestCaughtUpRequiresEveryPositionAndVisibleAuthor(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	check := func(want bool) {
-		t.Helper()
-		var got bool
+	read := func(agent string) (string, error) {
+		var level string
 		err := s.View(t.Context(), func(rd *Reader) error {
 			var err error
-			got, err = rd.CaughtUp("alice", testRoom, "self")
+			level, err = rd.CaughtUpLevel(agent, testRoom, "self")
 			return err
 		})
-		if err != nil || got != want {
-			t.Fatalf("caught up = %v, want %v: %v", got, want, err)
+		return level, err
+	}
+	check := func(want string) {
+		t.Helper()
+		if got, err := read("alice"); err != nil || got != want {
+			t.Fatalf("caught-up level = %q, want %q: %v", got, want, err)
 		}
 	}
-	check(true)
+	if _, err := read("alice"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unregistered reader: %v", err)
+	}
+	if _, err := s.Register(t.Context(), "self", "alice", t0); err != nil {
+		t.Fatal(err)
+	}
+	check(LevelAll)
+	exec(`INSERT INTO levels(agent,room,level) VALUES('bob',?,'none'),('alice','other','none')`)
+	check(LevelAll)
+	exec(`INSERT INTO levels(agent,room,level) VALUES('alice',?,'addressed')`)
+	check(LevelAddressed)
 	exec(`INSERT INTO streams(room,author,epoch,contig) VALUES(?, 'self','e1',1)`)
-	check(false)
+	check("")
 	exec(`INSERT INTO cursors(agent,room,author,epoch,start,pos) VALUES('bob',?,'self','e1',0,1)`)
-	check(false)
+	check("")
 	exec(`INSERT INTO cursors(agent,room,author,epoch,start,pos) VALUES('alice',?,'self','e1',0,1)`)
-	check(true)
+	check(LevelAddressed)
 	exec(`UPDATE streams SET known=2 WHERE room=?`)
-	check(false)
+	check("")
 	exec(`UPDATE streams SET known=1 WHERE room=?`)
 	exec(`INSERT INTO streams(room,author,epoch,contig) VALUES(?,'remote','e1',1)`)
 	exec(`INSERT INTO cursors(agent,room,author,epoch,start,pos) VALUES('alice',?,'remote','e1',0,1)`)
-	check(false)
+	check("")
 	exec(`INSERT INTO room_members(room,node,member,admin,admitted,name) VALUES(?,'remote',0,0,1,'peer')`)
-	check(true)
+	check(LevelAddressed)
+	// Bob has a level and a cursor but no registration of his own.
+	if _, err := read("bob"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("another reader's registration admitted bob: %v", err)
+	}
+	exec(`UPDATE levels SET level='none' WHERE room=? AND agent='alice'`)
+	check(LevelNone)
 	exec(`UPDATE room_members SET admitted=0 WHERE room=?`)
-	check(false)
+	check("")
 }

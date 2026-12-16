@@ -288,21 +288,27 @@ func (rd *Reader) Registered(agent string) (bool, error) {
 // and a previously read message from a now hidden author can need a
 // voided notice. Fall back to the walk for either, including when a
 // remote author's admission cannot be established.
-const caughtUp = `SELECT NOT EXISTS (
+const caughtUp = `SELECT CASE WHEN NOT EXISTS (
  SELECT 1 FROM streams s LEFT JOIN cursors c
- ON c.agent = ? AND c.room = s.room AND c.author = s.author AND c.epoch = s.epoch
+ ON c.agent = r.agent AND c.room = s.room AND c.author = s.author AND c.epoch = s.epoch
  WHERE s.room = ? AND (
   s.contig > coalesce(c.pos, 0) OR s.known > s.contig OR
   (s.author != ? AND NOT EXISTS (
    SELECT 1 FROM room_members m WHERE m.room = s.room AND m.node = s.author AND m.admitted = 1))
- ))`
+ )) THEN coalesce((SELECT level FROM levels WHERE agent = r.agent AND room = ?), 'all')
+ ELSE '' END
+ FROM registrations r WHERE r.agent = ?`
 
-// CaughtUp reports whether a stream walk can yield neither entries nor
-// waits. File decisions are independent and still need their own lookup.
-func (rd *Reader) CaughtUp(agent, room, self string) (bool, error) {
-	var ok bool
-	err := rd.tx.Stmt(stateOf(rd.tx).s.caughtUp).QueryRow(agent, room, self).Scan(&ok)
-	return ok, err
+// CaughtUpLevel returns the subscription when the stream walk would be
+// empty, "" when a walk is needed, and ErrNotFound for an unregistered
+// agent. File decisions still need their own lookup.
+func (rd *Reader) CaughtUpLevel(agent, room, self string) (string, error) {
+	var level string
+	err := rd.tx.Stmt(stateOf(rd.tx).s.caughtUp).QueryRow(room, self, room, agent).Scan(&level)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return level, err
 }
 
 // Cursors returns agent's cursors in room.
