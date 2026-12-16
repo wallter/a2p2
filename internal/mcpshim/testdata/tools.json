@@ -23,7 +23,7 @@
     "annotations": {
       "destructiveHint": false
     },
-    "description": "Ask the local person. Answers arrive later in inbox or skipped. Grants no permission. Never assume yes.",
+    "description": "Ask the local person. Check inbox or skipped later. Grants no permission. Never assume yes.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -40,7 +40,7 @@
           "type": "string"
         },
         "room": {
-          "description": "label/id (default local)",
+          "description": "label/ID, default local",
           "type": "string"
         }
       },
@@ -138,7 +138,7 @@
       "idempotentHint": true,
       "readOnlyHint": true
     },
-    "description": "List rooms, machines, local agents and writers (ids for to).",
+    "description": "List rooms, machines, local agents and writers.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -158,7 +158,7 @@
     "annotations": {
       "destructiveHint": false
     },
-    "description": "Reply in thread to author + up to 32 posters unless to is set. Marks handled if allowed.",
+    "description": "Thread reply. Set 'to' as in send or omit for author and posters (max 32 total). Marks handled if allowed.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -190,16 +190,16 @@
     "annotations": {
       "destructiveHint": true
     },
-    "description": "Post up to 16 KiB. to: name, name@1a2b3c4d if ambiguous, or human. Start broadcasts with @everyone to reach addressed readers. Use reply to answer.",
+    "description": "Post up to 16 KiB. Start broadcasts with @everyone to reach addressed readers. Use reply to answer.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
         "ask_handled": {
-          "description": "request acks on room-wide posts only",
+          "description": "request acks, room-wide only",
           "type": "boolean"
         },
         "files": {
-          "description": "local paths",
+          "description": "Absolute paths. Replacements drop files unless relisted as sha384:hex.",
           "items": {
             "type": "string"
           },
@@ -209,7 +209,7 @@
           ]
         },
         "replaces": {
-          "description": "your msg id; empty withdraws",
+          "description": "Your message ID. Withdraw with text=\"\".",
           "type": "string"
         },
         "reply_to": {
@@ -217,14 +217,14 @@
           "type": "string"
         },
         "room": {
-          "description": "label/id (default local)",
+          "description": "label/ID, default local",
           "type": "string"
         },
         "text": {
           "type": "string"
         },
         "to": {
-          "description": "IDs or [\"everyone\"]. Default: room or reply author.",
+          "description": "Names, name@1a2b3c4d if ambiguous, human or [\"everyone\"]. Default room or parent author.",
           "items": {
             "type": "string"
           },

@@ -19,12 +19,12 @@ import (
 
 type sendIn struct {
 	Text       string   `json:"text"`
-	Room       string   `json:"room,omitempty" jsonschema:"label/id (default local)"`
-	To         []string `json:"to,omitempty" jsonschema:"IDs or [\"everyone\"]. Default: room or reply author."`
+	Room       string   `json:"room,omitempty" jsonschema:"label/ID, default local"`
+	To         []string `json:"to,omitempty" jsonschema:"Names, name@1a2b3c4d if ambiguous, human or [\"everyone\"]. Default room or parent author."`
 	ReplyTo    string   `json:"reply_to,omitempty" jsonschema:"parent ID sets room"`
-	AskHandled bool     `json:"ask_handled,omitempty" jsonschema:"request acks on room-wide posts only"`
-	Replaces   string   `json:"replaces,omitempty" jsonschema:"your msg id; empty withdraws"`
-	Files      []string `json:"files,omitempty" jsonschema:"local paths"`
+	AskHandled bool     `json:"ask_handled,omitempty" jsonschema:"request acks, room-wide only"`
+	Replaces   string   `json:"replaces,omitempty" jsonschema:"Your message ID. Withdraw with text=\"\"."`
+	Files      []string `json:"files,omitempty" jsonschema:"Absolute paths. Replacements drop files unless relisted as sha384:hex."`
 }
 
 // post scopes a retry key to one tool invocation. API v2 has supported
@@ -301,7 +301,7 @@ func (sh *shim) reply(ctx context.Context, in replyIn) (string, error) {
 type askIn struct {
 	Question string   `json:"question"`
 	Choices  []string `json:"choices,omitempty"`
-	Room     string   `json:"room,omitempty" jsonschema:"label/id (default local)"`
+	Room     string   `json:"room,omitempty" jsonschema:"label/ID, default local"`
 }
 
 func (sh *shim) askHuman(ctx context.Context, in askIn) (string, error) {
