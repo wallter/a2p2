@@ -250,16 +250,16 @@ func CheckSelectors(tool string, raw json.RawMessage) error {
 		return nil
 	}
 	var args struct {
-		Room     *string         `json:"room"`
-		Thread   *string         `json:"thread"`
-		After    *string         `json:"after"`
-		Before   *string         `json:"before"`
-		Level    *string         `json:"level"`
-		Fetch    *string         `json:"fetch"`
-		Replaces *string         `json:"replaces"`
-		ReplyTo  *string         `json:"reply_to"`
-		To       json.RawMessage `json:"to"`
-		Files    json.RawMessage `json:"files"`
+		Room     *string           `json:"room"`
+		Thread   *string           `json:"thread"`
+		After    *string           `json:"after"`
+		Before   *string           `json:"before"`
+		Level    *string           `json:"level"`
+		Fetch    *string           `json:"fetch"`
+		Replaces *string           `json:"replaces"`
+		ReplyTo  *string           `json:"reply_to"`
+		To       localapi.SendList `json:"to"`
+		Files    localapi.SendList `json:"files"`
 	}
 	if err := json.Unmarshal(raw, &args); err != nil {
 		return inputError("invalid tool arguments")
@@ -276,10 +276,10 @@ func CheckSelectors(tool string, raw json.RawMessage) error {
 			return inputError(field.name + " cannot be blank")
 		}
 	}
-	if _, err := localapi.ParseFilePaths(args.Files); err != nil {
+	if _, err := args.Files.FilePaths(); err != nil {
 		return inputError(err.Error())
 	}
-	if _, err := localapi.ParseRecipients(args.To); err != nil {
+	if _, err := args.To.Recipients(); err != nil {
 		return inputError(err.Error())
 	}
 	return nil

@@ -2,50 +2,51 @@ package localapi
 
 import (
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"strings"
 
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// A supplied null must not silently select the default. Reset the value
-// for every occurrence since decoding null into a string leaves it alone.
+// Read directly from the enclosing decoder so each selector is parsed
+// once. Leave explicit null and non-strings blank for field-specific errors.
 type sendOption struct {
 	value   string
 	present bool
 }
 
-func (o *sendOption) UnmarshalJSON(data []byte) error {
+func (o *sendOption) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	*o = sendOption{present: true}
-	// Leave non-strings blank so input can name the offending field.
-	if len(data) == 0 || data[0] != '"' {
-		return nil
+	if dec.PeekKind() != '"' {
+		return dec.SkipValue()
 	}
-	return json.Unmarshal(data, &o.value)
+	return jsonv2.UnmarshalDecode(dec, &o.value)
 }
 
 // Keep the receiving shape separate from SendReq. Clients omit zero-value
 // options, but the daemon must distinguish them from explicit JSON values.
 type incomingSend struct {
-	Agent        string          `json:"agent"`
-	Text         *string         `json:"text"`
-	To           json.RawMessage `json:"to"`
-	Room         sendOption      `json:"room"`
-	ReplyTo      sendOption      `json:"reply_to"`
-	Replaces     sendOption      `json:"replaces"`
-	ReplyVersion sendOption      `json:"reply_version"`
-	ClientRef    sendOption      `json:"client_ref"`
-	AskHandled   bool            `json:"ask_handled"`
-	Thread       bool            `json:"thread"`
-	Choices      []string        `json:"choices"`
-	Files        json.RawMessage `json:"files"`
+	Agent        string     `json:"agent"`
+	Text         *string    `json:"text"`
+	To           SendList   `json:"to"`
+	Room         sendOption `json:"room"`
+	ReplyTo      sendOption `json:"reply_to"`
+	Replaces     sendOption `json:"replaces"`
+	ReplyVersion sendOption `json:"reply_version"`
+	ClientRef    sendOption `json:"client_ref"`
+	AskHandled   bool       `json:"ask_handled"`
+	Thread       bool       `json:"thread"`
+	Choices      []string   `json:"choices"`
+	Files        SendList   `json:"files"`
 }
 
 func (r *incomingSend) input() (node.SendInput, error) {
 	if r.Text == nil {
 		return node.SendInput{}, userErr(`send requires a text string. To withdraw a message, include its id in replaces and set text to ""`)
 	}
-	to, err := ParseRecipients(r.To)
+	to, err := r.To.Recipients()
 	if err != nil {
 		return node.SendInput{}, userErr(err.Error())
 	}
@@ -92,27 +93,31 @@ func (r *SendReq) checkOptions() error {
 	return node.CheckReplyOptions(r.ReplyTo, r.ReplyVersion, r.Thread, len(r.Files) > 0)
 }
 
-// ParseRecipients distinguishes an omitted audience from an empty one.
-// Only omission may select the room, parent author or thread participants.
-func ParseRecipients(raw json.RawMessage) ([]string, error) {
-	return parseSendList(raw, "to", "recipient")
+// SendList preserves the difference between omission and an invalid list.
+// The field-specific check supplies the error message to both API and MCP.
+type SendList struct {
+	values  []string
+	present bool
 }
 
-// ParseFilePaths rejects an explicit empty file list before a send or
-// replacement can fall through to the text-only path.
-func ParseFilePaths(raw json.RawMessage) ([]string, error) {
-	return parseSendList(raw, "files", "file path")
-}
-
-func parseSendList(raw json.RawMessage, field, item string) ([]string, error) {
-	if raw == nil {
-		return nil, nil
+// UnmarshalJSON discards partial results on type errors. Callers must use
+// Recipients or FilePaths to validate the result before sending.
+func (list *SendList) UnmarshalJSON(data []byte) error {
+	*list = SendList{present: true}
+	if err := json.Unmarshal(data, &list.values); err != nil {
+		list.values = nil
 	}
-	var values []string
-	if err := json.Unmarshal(raw, &values); err != nil || values == nil {
+	return nil
+}
+
+func (list SendList) Recipients() ([]string, error) { return list.checked("to", "recipient") }
+func (list SendList) FilePaths() ([]string, error)  { return list.checked("files", "file path") }
+
+func (list SendList) checked(field, item string) ([]string, error) {
+	if list.present && list.values == nil {
 		return nil, errors.New(field + " must be an array of " + item + " strings")
 	}
-	return values, checkSendList(values, field, item)
+	return list.values, checkSendList(list.values, field, item)
 }
 
 func checkSendList(values []string, field, item string) error {

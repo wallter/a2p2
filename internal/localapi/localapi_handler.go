@@ -52,7 +52,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		if err != nil {
 			return nil, err
 		}
-		files, err := ParseFilePaths(r.Files)
+		files, err := r.Files.FilePaths()
 		if err != nil {
 			return nil, userErr(err.Error())
 		}
