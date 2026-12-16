@@ -1,6 +1,9 @@
 package node
 
-import "sort"
+import (
+	"slices"
+	"sort"
+)
 
 // A room's (limit+1)th matching entry cannot make the combined page.
 // Keep the oldest matches as we walk, counting everything left out. A
@@ -90,19 +93,26 @@ func (w *inboxWindow) add(es []Entry, e Entry) []Entry {
 // track records a match for the next mark and reports whether it is
 // a candidate for a fresh wake. Both forms of wait share this set.
 func (w *inboxWindow) track(item waitItem) bool {
-	// Re-arming usually sees the same backlog, plus one arrival.
-	// Wait for a match before allocating. The prior set is capped.
-	if w.counted == nil && w.prior != nil {
-		w.counted = make([]waitItem, 0, len(w.prior.order)+1)
-	}
-	w.counted = append(w.counted, item)
-	if w.prior != nil {
-		if _, known := w.prior.keys[reportedID(&item)]; known {
-			return false
+	var known bool
+	if prior := w.prior; prior != nil {
+		var pos int
+		pos, known = prior.keys[reportedID(&item)]
+		// Readers often drain the oldest mail first. Reserve the remaining
+		// suffix plus one arrival. For an overflow or a different scan order,
+		// fall back to the prior size. A few entirely new arrivals give
+		// no reason to reserve another large batch.
+		n := len(w.counted)
+		if n == cap(w.counted) && (known || prior.fp != "" || n >= DefaultInboxLimit) {
+			size := len(prior.order) + 1
+			if n == 0 && prior.fp == "" {
+				size -= pos
+			}
+			w.counted = slices.Grow(w.counted, max(0, size-n))
 		}
 	}
-	w.hasCandidate = true
-	return true
+	w.counted = append(w.counted, item)
+	w.hasCandidate = w.hasCandidate || !known
+	return !known
 }
 
 // keepNewest needs at most one entry, including when merging rooms.
@@ -135,7 +145,9 @@ func (w *inboxWindow) report() waitReport {
 	}
 	// A candidate can still be a repeat when the prior set overflowed.
 	// Compare that fingerprint in inbox order, independent of scan order.
-	sort.SliceStable(w.counted, func(i, j int) bool {
+	// A marked scan lists each message once. The final tie-breaker is
+	// its unique record ID, so equal positions need no stable ordering.
+	sort.Slice(w.counted, func(i, j int) bool {
 		return w.counted[i].position.before(w.counted[j].position)
 	})
 	return w.prior.freshOf(w.counted)

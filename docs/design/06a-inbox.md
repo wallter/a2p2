@@ -284,8 +284,14 @@ silently. The batch ID cannot commit a report or mark a message seen.
 
 The daemon filters message headers while walking each room. It keeps
 the key, version and inbox position of each match for counting and
-ordering. If every matching version is already in the mark, the scan
-skips sorting and keeps the mark for the stability check. Only the newest fresh candidate in each room needs parent
+ordering. After a reader catches up, one remaining match need not
+reserve space for the previous backlog. The first known match suggests
+how much of the previous batch remains. This estimate affects allocation
+only. Matches from other rooms and earlier positions still count.
+If every matching version is already in the mark, the scan skips sorting
+and keeps the mark for the stability check. Otherwise, the signed record
+ID breaks ties between distinct messages, so sorting needs no stability
+guarantee. Only the newest fresh candidate in each room needs parent
 and file details. The newest of those candidates supplies the preview.
 Machine ID disambiguation still considers every author and addressee.
 If a simultaneous commit or eviction changes the mark during the scan,

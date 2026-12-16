@@ -294,3 +294,79 @@ func TestOverflowMarkRecognizesReorderedBacklog(t *testing.T) {
 		t.Fatalf("reordered backlog did not match the prior fingerprint: %+v", r)
 	}
 }
+
+// BenchmarkMarkedDrain includes a quiet suffix, new mail after catch-up,
+// and a full backlog in both scan orders. Measure just the signal path.
+func BenchmarkMarkedDrain(b *testing.B) {
+	items := make([]waitItem, MaxReportedKeys+1)
+	for i := range items {
+		key := fmt.Sprintf("%064x", i)
+		items[i] = waitItem{Key: key, Version: key, position: entryPosition{seq: int64(i)}}
+	}
+	n := len(items) - 1
+	prior := waitReport{count: n, newest: n - 1}.nextSet(items[:n], true)
+	fresh := slices.Clone(items[:n])
+	for i := range fresh {
+		fresh[i].Version = "edited"
+	}
+	reverse := slices.Clone(items[:n])
+	slices.Reverse(reverse)
+	for _, tc := range []struct {
+		name  string
+		scan  []waitItem
+		fresh int
+	}{
+		{"last", items[n-1 : n], 0},
+		{"fresh", items[n:], 1},
+		{"tail", items[n-8:], 1},
+		{"half", items[n/2 : n], 0},
+		{"all-edited", fresh, n},
+		{"all", items[:n], 0},
+		{"reverse", reverse, 0},
+		{"plus-one", items, 1},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				w := inboxWindow{prior: prior}
+				for _, item := range tc.scan {
+					w.track(item)
+				}
+				if got := w.report().count; got != tc.fresh {
+					b.Fatal(got)
+				}
+			}
+		})
+	}
+}
+
+// A late item can be the first match visited across rooms. Its position
+// in the prior mark can size the slice but must never restrict the scan.
+func TestMarkedDrainKeepsEarlierMatchesAndEdits(t *testing.T) {
+	items := make([]waitItem, 128)
+	for i := range items {
+		id := fmt.Sprintf("%03d", i)
+		// Same timestamp, author and sequence after a restore. Only the
+		// signed record ID breaks the tie.
+		items[i] = waitItem{Key: id, Version: id, position: entryPosition{record: id}}
+	}
+	last := len(items) - 1
+	prior := waitReport{count: len(items), newest: last}.nextSet(items, true)
+	w := inboxWindow{prior: prior}
+	if w.track(items[last]) || cap(w.counted) >= len(items) {
+		t.Fatalf("one known match reserved %d items", cap(w.counted))
+	}
+	items[3].Version = "changed"
+	for i := last - 1; i >= 0; i-- {
+		if w.track(items[i]) != (i == 3) {
+			t.Fatalf("wrong candidate at %d", i)
+		}
+	}
+	report := w.report()
+	if report.count != 1 || report.newest != 3 || !slices.Equal(w.counted, items) || report.batch(w.counted) != fingerprint(items) {
+		t.Fatalf("reordered scan reported %d matches, newest %d", report.count, report.newest)
+	}
+	if again := report.nextSet(w.counted, true).freshOf(items[4:]); again.count != 0 {
+		t.Fatalf("draining the batch repeated %d matches", again.count)
+	}
+}
