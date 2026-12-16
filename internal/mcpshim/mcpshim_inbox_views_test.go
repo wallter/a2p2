@@ -21,20 +21,23 @@ func TestInboxRefusesConflictingViewsAndIgnoredOptions(t *testing.T) {
 		args map[string]any
 		want string
 	}{
-		"peek with thread":      {map[string]any{"peek": true, "thread": "0123456789ab"}, "separate views"},
-		"peek with recent":      {map[string]any{"peek": true, "recent": 3}, "separate views"},
-		"peek with skipped":     {map[string]any{"peek": true, "skipped": true}, "separate views"},
-		"thread with recent":    {map[string]any{"thread": "0123456789ab", "recent": 3}, "separate views"},
-		"thread with skipped":   {map[string]any{"thread": "0123456789ab", "skipped": true}, "separate views"},
-		"thread with limit":     {map[string]any{"thread": "0123456789ab", "limit": 1}, "limit and wait_seconds"},
-		"thread with wait":      {map[string]any{"thread": "0123456789ab", "wait_seconds": 5}, "limit and wait_seconds"},
-		"peek with limit":       {map[string]any{"peek": true, "limit": 1}, "limit and wait_seconds"},
-		"peek with wait":        {map[string]any{"peek": true, "wait_seconds": 5}, "limit and wait_seconds"},
-		"recent with limit":     {map[string]any{"recent": 3, "limit": 1}, "limit and wait_seconds"},
-		"skipped with wait":     {map[string]any{"skipped": true, "wait_seconds": 5}, "limit and wait_seconds"},
-		"fetch with limit":      {map[string]any{"fetch": strings.Repeat("a", 64), "limit": 1}, "fetch accepts only room, wait_seconds and seen"},
-		"seen with capped view": {map[string]any{"seen": p.Seen, "recent": 1, "max_bytes": 1000}, "separate call"},
-		"seen, peek and thread": {map[string]any{"seen": p.Seen, "peek": true, "thread": "0123456789ab"}, "separate views"},
+		"small budget with fetch":         {map[string]any{"fetch": strings.Repeat("a", 96), "max_bytes": 1}, "omit max_bytes with fetch"},
+		"small budget with history":       {map[string]any{"recent": 1, "max_bytes": 1}, "0 or at least 512"},
+		"peek with thread":                {map[string]any{"peek": true, "thread": "0123456789ab"}, "separate views"},
+		"peek with recent":                {map[string]any{"peek": true, "recent": 3}, "separate views"},
+		"peek with skipped":               {map[string]any{"peek": true, "skipped": true}, "separate views"},
+		"thread with recent":              {map[string]any{"thread": "0123456789ab", "recent": 3}, "separate views"},
+		"thread with skipped":             {map[string]any{"thread": "0123456789ab", "skipped": true}, "separate views"},
+		"thread with limit":               {map[string]any{"thread": "0123456789ab", "limit": 1}, "omit limit with thread"},
+		"thread with wait":                {map[string]any{"thread": "0123456789ab", "wait_seconds": 5}, "a2p2 inbox --as LABEL --thread ID --wait SECONDS"},
+		"peek with limit":                 {map[string]any{"peek": true, "limit": 1}, "omit limit with peek"},
+		"peek with wait":                  {map[string]any{"peek": true, "wait_seconds": 5}, "omit wait_seconds with peek"},
+		"recent with limit":               {map[string]any{"recent": 3, "limit": 1}, "Set recent to the number"},
+		"skipped with wait":               {map[string]any{"skipped": true, "wait_seconds": 5}, "omit wait_seconds for history"},
+		"fetch with limit":                {map[string]any{"fetch": strings.Repeat("a", 64), "limit": 1}, "fetch accepts only room, wait_seconds and seen"},
+		"seen with thread wait and limit": {map[string]any{"seen": p.Seen, "thread": "0123456789ab", "wait_seconds": 1, "limit": 1}, "omit limit and wait_seconds with thread"},
+		"seen with capped view":           {map[string]any{"seen": p.Seen, "recent": 1, "max_bytes": 1000}, "separate call"},
+		"seen, peek and thread":           {map[string]any{"seen": p.Seen, "peek": true, "thread": "0123456789ab"}, "separate views"},
 	} {
 		args := map[string]any{}
 		for k, v := range tc.args {
@@ -45,7 +48,7 @@ func TestInboxRefusesConflictingViewsAndIgnoredOptions(t *testing.T) {
 			t.Errorf("%s: err=%v %s", name, isErr, s)
 		}
 	}
-	// None of the refusals, two carrying it, used up the token.
+	// None of the refusals used up the token.
 	if q, _ := readHeld(t, a, p.Seen); q.Confirmed != 1 {
 		t.Fatalf("the token after refused calls: %+v", q)
 	}

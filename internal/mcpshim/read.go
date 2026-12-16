@@ -147,11 +147,11 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 	if in.Level != "" && in.Level != store.LevelAll && in.Level != store.LevelAddressed && in.Level != store.LevelNone {
 		return "", inputError("level is all, addressed or none")
 	}
-	if in.MaxBytes != 0 && in.MaxBytes < node.MinInboxBytes {
-		return "", inputError(fmt.Sprintf("max_bytes must be between %d and %d, or 0 (or left out) for the default, %d", node.MinInboxBytes, node.MaxInboxBytes, node.DefaultInboxBytes))
-	}
 	if in.MaxBytes != 0 && in.Fetch != "" {
 		return "", inputError("omit max_bytes with fetch")
+	}
+	if in.MaxBytes != 0 && in.MaxBytes < node.MinInboxBytes {
+		return "", inputError(fmt.Sprintf("omit max_bytes or set it to 0 or at least %d", node.MinInboxBytes))
 	}
 	if in.Seen != "" && !seenToken.MatchString(in.Seen) {
 		return "", inputError("seen is the seen of an earlier inbox result, as it was given")
@@ -178,7 +178,24 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 		}
 	}
 	if viewOnly && (in.Limit > 0 || in.WaitSeconds > 0) {
-		return "", inputError("limit and wait_seconds go with reading unread messages only: peek, thread, recent and skipped answer at once (recent is their count)")
+		omit := "limit and wait_seconds"
+		if in.Limit == 0 {
+			omit = "wait_seconds"
+		} else if in.WaitSeconds == 0 {
+			omit = "limit"
+		}
+		switch {
+		case in.Thread != "" && in.WaitSeconds > 0:
+			return "", inputError("omit " + omit + " with thread. To wait in the CLI, use a2p2 inbox --as LABEL --thread ID --wait SECONDS")
+		case in.Thread != "":
+			return "", inputError("omit limit with thread. Use after with the last message ID to continue")
+		case in.Peek:
+			return "", inputError("omit " + omit + " with peek. It returns counts and first lines immediately")
+		case in.Limit > 0:
+			return "", inputError("omit " + omit + " for history. Set recent to the number of messages (1-50)")
+		default:
+			return "", inputError("omit wait_seconds for history. Recent and skipped messages return immediately")
+		}
 	}
 	// Catch copy errors before confirming a page or changing a level.
 	// Existence and ambiguity still depend on the daemon's current view.

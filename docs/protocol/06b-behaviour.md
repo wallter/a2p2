@@ -42,6 +42,11 @@ that confirmation. The shim can request both in one local call (D133).
 If the read fails, the confirmation may already have succeeded.
 A daemon without `inbox_wait` returns an error.
 
+MCP returns thread, peek and history views immediately. Use `limit` only
+for unread messages and `wait_seconds` only for unread messages or file
+fetches. To wait for a thread reply or other new mail, use
+`a2p2 inbox --as LABEL --thread ID --wait SECONDS` in the CLI.
+
 The thread ID selects the room. With or without a byte budget, MCP
 rejects `thread` with `room` before it confirms `seen` or changes a level.
 To change one room’s subscription, send `room` and `level` together
