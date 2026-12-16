@@ -25,7 +25,7 @@ func (cur *reportedSet) freshOf(items []waitItem) waitReport {
 	count := len(items)
 	if cur != nil {
 		for i := range items {
-			if _, known := cur.lookup(reportedID(&items[i]), i); known {
+			if cur.lookup(reportedID(&items[i]), i) >= 0 {
 				count--
 			}
 		}
@@ -429,6 +429,26 @@ func BenchmarkWaitChanged(b *testing.B) {
 	}
 }
 
+func TestWaitIndexRetainsEditsOnlyWhileScanIsIncomplete(t *testing.T) {
+	items := waitBacklog(maxUnindexedVersions + 1)
+	first := waitReport{count: len(items)}.nextSet(items, true)
+	old := reportedID(&items[0])
+	items[0].version = "edited"
+	edit := reportedID(&items[0])
+	if first.keys == nil || first.find(edit) >= 0 {
+		t.Fatal("complete report missed an edit")
+	}
+	partial := first.freshOf(items[:1]).nextSet(items[:1], false)
+	if partial.versions == nil || partial.find(old) < 0 || partial.find(edit) < 0 {
+		t.Fatal("partial report lost a version")
+	}
+	items = append(items, testWaitItem("new", "original"))
+	full := partial.freshOf(items).nextSet(items, true)
+	if full.keys == nil || full.find(old) >= 0 || full.find(edit) < 0 {
+		t.Fatal("complete report should retain only the current version")
+	}
+}
+
 // Compare with a full list before truncating. Shuffle delivery order,
 // change versions and alternate complete and interrupted scans.
 func TestWaitReportMatchesFullList(t *testing.T) {
@@ -490,6 +510,16 @@ func checkWaitReportAgainstList(t *testing.T) {
 		next := r.nextSet(counted, complete)
 		if !slices.Equal(next.order, prior) || cap(next.order) != len(prior) {
 			t.Fatalf("step %d: got %v cap %d, want %v", step, next.order, cap(next.order), prior)
+		}
+		// Check the index directly. A replay in the same order can
+		// bypass it, and a partial scan can retain several versions.
+		for i, id := range prior {
+			if pos := next.find(id); pos != i {
+				t.Fatalf("step %d: %v at %d, want %d", step, id, pos, i)
+			}
+			if next.find(reportedKV{id.k, "unreported"}) >= 0 {
+				t.Fatalf("step %d: accepted an unknown edit of %s", step, id.k)
+			}
 		}
 		s.reported.m["wait"] = next
 		if repeat := s.reported.current("wait").freshOf(counted); repeat.count != 0 {

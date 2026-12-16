@@ -91,9 +91,9 @@ func (w *inboxWindow) add(es []Entry, e Entry) []Entry {
 func (w *inboxWindow) track(item waitItem) bool {
 	var known bool
 	if prior := w.prior; prior != nil {
-		var pos int
 		n := len(w.counted)
-		pos, known = prior.lookup(reportedID(&item), n+w.priorOffset)
+		pos := prior.lookup(reportedID(&item), n+w.priorOffset)
+		known = pos >= 0
 		// A reader often drains a prefix. Align subsequent guesses with
 		// the first match. lookup still checks both ID and version.
 		if n == 0 && known {

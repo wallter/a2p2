@@ -234,6 +234,11 @@ the first wait afterwards may report old unread mail once. Eviction can
 also repeat a report. The daemon keeps up to 2,048 committed marks and
 2,048 pending reports. They share a limit of 65,536 IDs, with at most
 2,048 per set. Large backlogs can exhaust the shared limit first.
+Small reports use a linear scan. Larger reports from a complete scan
+index each message ID once and check its version in the ordered list.
+An incomplete scan can retain several versions of one message, so its
+index uses both ID and version.
+
 The oldest eligible set goes first. Preparing a report protects the
 committed mark it used while enforcing the shared limit. The wait marks
 nothing seen and counts as listening. The CLI (`readInboxRide`) reconnects

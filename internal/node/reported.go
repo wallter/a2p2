@@ -98,7 +98,7 @@ func (r *reportedMarks) confirmed(label string, results []SeenResult) {
 			continue
 		}
 		for _, res := range results {
-			if _, ok := prior.find(reportedKV{res.Key, res.Version}); !ok || !res.Confirmed {
+			if !res.Confirmed || prior.find(reportedKV{res.Key, res.Version}) < 0 {
 				continue
 			}
 			select {
@@ -113,7 +113,8 @@ func (r *reportedMarks) confirmed(label string, results []SeenResult) {
 // reportedSet is immutable once stored.
 type reportedSet struct {
 	label, token string             // identify a retry after a lost commit reply
-	keys         map[reportedKV]int // position in order for larger sets
+	keys         map[string]int     // complete scan: one current version per message
+	versions     map[reportedKV]int // incomplete scan: may retain older versions too
 	order        []reportedKV       // oldest first
 	fp           string             // fingerprint of the whole matching set when the proposed set overflowed
 	at           uint64
@@ -206,22 +207,32 @@ func (r *waitReport) batch(counted []waitItem) string {
 
 // A rearmed wait often sees the same messages in order. Fall back to
 // the index when edits, arrivals or the scan order shift a position.
-func (cur *reportedSet) lookup(id reportedKV, i int) (int, bool) {
+func (cur *reportedSet) lookup(id reportedKV, i int) int {
 	if i < len(cur.order) && cur.order[i] == id {
-		return i, true
+		return i
 	}
 	return cur.find(id)
 }
 
-// Small batches already fit in a short scan of the commit order.
-// Keep the index for larger sets so a shifted backlog stays linear.
-func (cur *reportedSet) find(id reportedKV) (int, bool) {
-	if cur.keys == nil {
-		pos := slices.Index(cur.order, id)
-		return pos, pos >= 0
+// find returns the position of this exact version, or -1 if it is new.
+// Keep this fallback out of lookup so aligned scans inline the common path
+// (BenchmarkWaitRearm).
+//
+//go:noinline
+func (cur *reportedSet) find(id reportedKV) int {
+	if cur.keys != nil {
+		if pos, ok := cur.keys[id.k]; ok && cur.order[pos].v == id.v {
+			return pos
+		}
+		return -1
 	}
-	pos, ok := cur.keys[id]
-	return pos, ok
+	if cur.versions != nil {
+		if pos, ok := cur.versions[id]; ok {
+			return pos
+		}
+		return -1
+	}
+	return slices.Index(cur.order, id)
 }
 
 // report reuses the walk's count. Only an overflow fingerprint can
@@ -248,7 +259,7 @@ func (r waitReport) nextSet(counted []waitItem, complete bool) *reportedSet {
 	for i := len(counted) - 1; i >= 0 && len(order) < min(r.count, MaxReportedKeys); i-- {
 		id := reportedID(&counted[i])
 		if cur != nil && r.count < len(counted) {
-			if _, known := cur.lookup(id, i); known {
+			if cur.lookup(id, i) >= 0 {
 				continue
 			}
 		}
@@ -262,7 +273,7 @@ func (r waitReport) nextSet(counted []waitItem, complete bool) *reportedSet {
 			still = make([]bool, len(cur.order))
 			offset := 0
 			for i := range counted {
-				if pos, ok := cur.lookup(reportedID(&counted[i]), i+offset); ok {
+				if pos := cur.lookup(reportedID(&counted[i]), i+offset); pos >= 0 {
 					if i == 0 {
 						offset = pos
 					}
@@ -277,21 +288,27 @@ func (r waitReport) nextSet(counted []waitItem, complete bool) *reportedSet {
 		}
 	}
 	slices.Reverse(order)
-	var keys map[reportedKV]int
+	next := &reportedSet{order: order}
 	if len(order) > maxUnindexedVersions {
-		keys = make(map[reportedKV]int, len(order))
-		for i, id := range order {
-			keys[id] = i
+		if complete {
+			next.keys = make(map[string]int, len(order))
+			for i, id := range order {
+				next.keys[id.k] = i
+			}
+		} else {
+			next.versions = make(map[reportedKV]int, len(order))
+			for i, id := range order {
+				next.versions[id] = i
+			}
 		}
 	}
 	// An interrupted scan can overflow by retaining old ids even if
 	// the visible mail alone fits. Remember that exact view too, or a
 	// re-armed watcher could report a visible id we just evicted.
-	var fp string
 	if n > MaxReportedKeys {
-		fp = r.batch(counted)
+		next.fp = r.batch(counted)
 	}
-	return &reportedSet{keys: keys, order: order, fp: fp}
+	return next
 }
 
 // prepare keeps the proposed set until the caller commits its token.
