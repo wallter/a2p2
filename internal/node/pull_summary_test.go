@@ -459,3 +459,59 @@ func TestPullOpeningUsesOnlySharedAuthorsWithDifferentDigests(t *testing.T) {
 		t.Fatal("accepted a digest for an unlisted author")
 	}
 }
+
+// The relay lost just the second record. The next two reach it before
+// the missing predecessor, then follow that predecessor in the retry.
+func TestRestoredPeerGetsTheWholeOfferedSuffixOnceInOrder(t *testing.T) {
+	for _, capAt := range []int{0, 1, 2, 3} {
+		t.Run(fmt.Sprintf("cut_after_%d", capAt), func(t *testing.T) {
+			checkRestoredSuffix(t, capAt)
+		})
+	}
+}
+
+func checkRestoredSuffix(t *testing.T, capAt int) {
+	a, b, net, room := pairWithHistory(t)
+	a.send(room, "alice", "one")
+	b.mustPull(room, a, PullOpts{})
+	old := snapshot(t, b)
+	second := a.send(room, "alice", "two")
+	b.mustPull(room, a, PullOpts{})
+	a.mustPull(room, b, PullOpts{})
+	third := a.send(room, "alice", "three")
+	fourth := a.send(room, "alice", "four")
+	restoreFrom(t, b, old)
+	log := capture(net)
+	opts := PullOpts{Offer: true, OfferLimit: 1}
+	first := 0
+	if capAt != 0 {
+		limit := pullMaxRequests
+		defer func() { pullMaxRequests = limit }()
+		pullMaxRequests = capAt
+		cut := a.mustPull(room, b, opts)
+		if !cut.Capped {
+			t.Fatalf("expected a cut after %d requests: %+v", capAt, cut)
+		}
+		first = cut.Offered
+		pullMaxRequests = limit
+	}
+	stats := a.mustPull(room, b, opts)
+	var offered []string
+	for _, req := range log.reqs {
+		for _, wire := range req.Offer {
+			r, err := core.ParseRecord(wire)
+			if err != nil {
+				t.Fatal(err)
+			}
+			offered = append(offered, r.ID())
+		}
+	}
+	want := []string{third, fourth, second, third, fourth}
+	if capAt == 1 {
+		want = []string{third, second, third, fourth}
+	}
+	if stats.Capped || stats.Offered+first != 3 || !slices.Equal(offered, want) {
+		t.Fatalf("offers %v, stats %+v", offered, stats)
+	}
+	wantKinds(t, b.inbox(room, "bob"), "message:one", "message:two", "message:three", "message:four")
+}

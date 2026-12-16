@@ -130,17 +130,13 @@ func (x *Exchange) Pull(ctx context.Context, room, peer string, o PullOpts) (Pul
 	if err != nil {
 		return st, err
 	}
-	// sent is the records and log entries given to the peer in this
+	// run.sent is the records and log entries given to the peer in this
 	// exchange, and in the run of exchanges cut by the cap before it, so
 	// st.Offered counts only records not offered before in that run.
-	sent := x.carried(room, peer, gen)
-	defer func() {
-		if st.Capped {
-			x.carry(room, peer, gen, sent)
-		} else {
-			x.carry(room, peer, gen, nil)
-		}
-	}()
+	// A false value allows one retry after a restore. Keep the key so
+	// another attempt cannot count as fresh work for the scheduler.
+	run := x.carried(room, peer, gen)
+	defer func() { x.carry(room, peer, run, st.Capped) }()
 	if x.files != nil {
 		// what the exchange stored may end files here [F1], and the
 		// manifests of headers it brought are fetched now (PROTOCOL 10.2)
@@ -153,7 +149,7 @@ func (x *Exchange) Pull(ctx context.Context, room, peer string, o PullOpts) (Pul
 	}
 	for st.Rounds < pullRoundsPerPull {
 		st.Rounds++
-		progress, err := x.round(ctx, room, peer, gen, o, &st, sent)
+		progress, err := x.round(ctx, room, peer, gen, o, &st, &run)
 		if errors.Is(err, errPullCapped) {
 			// What was applied is kept; the next exchange goes on, its
 			// detail from where this one stopped. A cut exchange that left

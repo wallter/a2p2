@@ -22,10 +22,11 @@ import (
 // A round that stored nothing and was clean (nothing refused, skipped,
 // stalled or too large) leaves the peer's sum as seen.
 func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o PullOpts, st *PullStats,
-	sent map[string]bool) (bool, error) {
+	run *carried) (bool, error) {
 	key := [2]string{room, peer}
 	var peerLog *store.PeerLog
 	var base map[string]store.Observation // the observation the round's offer is built on
+	sent := run.sent
 	progress := false
 	clean := true
 	// What the peer was last seen to hold of each author, to tell whether
@@ -49,7 +50,7 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 		if err != nil {
 			return prepared{}, nil, err
 		}
-		p, err := x.prepare(ctx, room, peer, gen, chunk, snap, first, o, base, sent, peerLog, st.relog)
+		p, err := x.prepare(ctx, room, peer, gen, chunk, snap, first, o, base, run, peerLog, st.relog)
 		if err != nil {
 			ticket.cancel()
 			return p, nil, err
@@ -76,7 +77,7 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 			}
 		}
 		st.Requests++
-		st.Offered += len(p.req.Offer)
+		st.Offered += p.fresh
 		st.Given += len(p.req.Log.Entries)
 		var resp *PullResponse
 		tctx := context.WithValue(ctx, attemptKey{}, ticket) // further addresses pay too (PullAttempt)

@@ -174,16 +174,9 @@ func TestRealExchangeAgreesWithTheDeliveryModelOnTheReducedSeedScenarios(t *test
 	}
 }
 
-// [D6, N1] Known gap (seed 6 at the deep size): a record is offered at
-// most once in an exchange (PROTOCOL 4.3 step 3). O's observation of M
-// says M holds O's first record; M is restored to before it; O's offer
-// (a limit of one) carries the second, which M cannot place, then the
-// first, and the round after has nothing left to offer. M waits on a gap
-// until the next exchange; the model, which offers again on each pull's
-// summary, fills it at once. The comparison fails on M's waiting view, so
-// the deep run at seed 6 is not in the seed table below. The code
-// converges one exchange later, which is checked here.
-func TestRealExchangeOfferRefusedOutOfOrderAfterARestoreWaitsForTheNextExchange(t *testing.T) {
+// [D6, N1] Seed 6. O thinks M holds its first record. After a restore
+// M cannot place the second until O first supplies its predecessor.
+func TestRealExchangeRepairsOutOfOrderOfferAfterRestore(t *testing.T) {
 	ops := []op{
 		{kind: opAdmit, machine: "O", n: 1},
 		{kind: opSend, machine: "O", agent: "otto", to: "otto"},
@@ -201,25 +194,18 @@ func TestRealExchangeOfferRefusedOutOfOrderAfterARestoreWaitsForTheNextExchange(
 	}
 	o, m := h.sims["O"], h.sims["M"]
 	o.x.offerLimit, m.x.pageLimit = 1, 1
-	second := h.pair[h.msgs[1]]
-	holds := func() bool { _, ok := h.all(m)[second]; return ok }
-	if _, err := o.x.Pull(context.Background(), diffRoom, m.m.ID, PullOpts{Offer: true}); err != nil {
+	stats, err := o.x.Pull(t.Context(), diffRoom, m.m.ID, PullOpts{Offer: true})
+	if err != nil {
 		t.Fatal(err)
 	}
-	gap := !holds()
-	if _, err := o.x.Pull(context.Background(), diffRoom, m.m.ID, PullOpts{Offer: true}); err != nil {
-		t.Fatal(err)
+	if _, ok := h.all(m)[h.pair[h.msgs[1]]]; !ok {
+		t.Fatal("M lacks O's second record after the first exchange")
 	}
-	if !holds() {
-		t.Fatal("M lacks O's second record after a second exchange")
-	}
-	if !gap {
-		return // closed: the first exchange delivered both
+	if stats.Offered != 2 || stats.Capped {
+		t.Fatalf("expected two distinct offers and a bounded retry: %+v", stats)
 	}
 	if msg := replayPull(t, append(ops, op{kind: opPull, machine: "O", server: "M", n: pullOffer | pullLimit1})); msg != "" {
-		t.Skip("KNOWN GAP: a record offered and refused out of order is not offered again in the exchange; " +
-			"the model offers it again at once. Closing it: drop from the exchange's sent set an offered " +
-			"record whose author's detail in the response shows the peer still lacks it")
+		t.Fatal(msg)
 	}
 }
 
@@ -268,9 +254,8 @@ func TestRealExchangeAgreesWithTheDeliveryModelAtSeedsThatOnceDisagreed(t *testi
 		// seed 1 once failed at this size, 6 and 8 at the deep size.
 		seeds = []uint64{1, 6, 8}
 	case deepModel():
-		// At the deep size seed 6 meets the known gap and seed 16 the
-		// harness gap above.
-		seeds = slices.DeleteFunc(seeds, func(s uint64) bool { return s == 6 || s == 16 })
+		// At the deep size seed 16 meets the harness gap above.
+		seeds = slices.DeleteFunc(seeds, func(s uint64) bool { return s == 16 })
 	}
 	for _, seed := range seeds {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) { runRandomPulls(t, seed, runs, steps) })

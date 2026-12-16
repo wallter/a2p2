@@ -198,11 +198,13 @@ func (x *Exchange) paged(room, peer string, q *PullRequest, blocked map[streamKe
 	x.pages[key] = m
 }
 
+// Both checked peer detail and local summaries are ordered by epoch.
 func detailC(d []store.StreamDetail, epoch string) int64 {
-	for _, s := range d {
-		if s.E == epoch {
-			return s.C
-		}
+	i, ok := slices.BinarySearchFunc(d, epoch, func(s store.StreamDetail, e string) int {
+		return compareStr(s.E, e)
+	})
+	if ok {
+		return d[i].C
 	}
 	return 0
 }
@@ -245,30 +247,48 @@ func (x *Exchange) setResume(room, peer, author string) {
 // carried is what a run of exchanges with peer cut by the cap has sent it
 // so far (a new map when none is under way for this generation).
 type carried struct {
-	gen  int64
-	sent map[string]bool
+	gen     int64
+	sent    map[string]bool
+	pending []offeredRecord // first offers awaiting a new observation
 }
 
-func (x *Exchange) carried(room, peer string, gen int64) map[string]bool {
+// retryAfterRestore runs before the first offer of a round, including
+// after a request cap. Only a shorter stream can justify a retry. Keep
+// waiting if the peer supplied a digest but no detail for this author.
+func (run *carried) retryAfterRestore(base map[string]store.Observation) {
+	rest := run.pending[:0]
+	for _, rec := range run.pending {
+		d := base[rec.stream.author].Detail
+		if d == nil {
+			rest = append(rest, rec)
+		} else if detailC(d, rec.stream.epoch) < rec.before {
+			run.sent[rec.id] = false
+		}
+	}
+	clear(run.pending[len(rest):])
+	run.pending = rest
+}
+
+func (x *Exchange) carried(room, peer string, gen int64) carried {
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	k := [2]string{room, peer}
 	c, ok := x.carries[k]
 	delete(x.carries, k) // the exchange owns it now
 	if ok && c.gen == gen {
-		return c.sent
+		return c
 	}
-	return map[string]bool{}
+	return carried{gen: gen, sent: map[string]bool{}}
 }
 
-// carry keeps sent for the next exchange with peer (nil: the run ended).
-func (x *Exchange) carry(room, peer string, gen int64, sent map[string]bool) {
+// carry keeps the run for the next exchange with peer if it was capped.
+func (x *Exchange) carry(room, peer string, run carried, capped bool) {
 	x.mu.Lock()
 	defer x.mu.Unlock()
-	if sent == nil {
+	if !capped {
 		delete(x.carries, [2]string{room, peer})
 	} else {
-		x.carries[[2]string{room, peer}] = carried{gen: gen, sent: sent}
+		x.carries[[2]string{room, peer}] = run
 	}
 }
 

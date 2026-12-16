@@ -163,6 +163,7 @@ archive.
 | D147 | Close a complete offer when the summaries match | 2026-12-15 | current | [here](#d147) |
 | D148 | Distinguish reading a page from reporting work done | 2026-12-15 | current | [here](#d148) |
 | D149 | Let workers retry an oversized inbox page | 2026-12-15 | current | [here](#d149) |
+| D150 | Retry offers after a peer loses earlier records | 2026-12-15 | current | [here](#d150) |
 
 ## Entries in full
 
@@ -2849,3 +2850,20 @@ unread page. Keep the default, harness cap and confirmation rules. This
 also lets a small model ask for shorter pages. Keep the two tools and
 the local room scope from D105. Omit the new-label suggestion to read
 history because workers cannot use `recent`.
+
+<a id="d150"></a>
+## D150. Retry offers after a peer loses earlier records (2026-12-15)
+
+In delivery model seed 6, a restored machine had lost the first record.
+The sender offered the second, learned the first was missing and supplied
+it. The sender remembered offering the second record and skipped it for
+the rest of the exchange. An outbound-only sender could then wait for
+another trigger.
+
+Allow one retry when the receiver reports a shorter stream than the
+sender used to build the offer. Keep the record ID in the exchange’s
+sent set with a false value until retried. This keeps retries out of
+the scheduler’s count of fresh offers, even across capped exchanges.
+Keep the original stream position across a cap until the peer reports
+its detail. Rebuild from the latest observation so that predecessors go
+first and permissions are checked again. The wire format stays the same.

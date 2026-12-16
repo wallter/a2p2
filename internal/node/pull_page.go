@@ -31,7 +31,7 @@ func (it pageItem) wire() []byte {
 // then every record past the peer's position in each stream, predecessors
 // and links first, stopping a stream at anything not sent, with text only
 // where readable (the peer's permission as this machine sees it) says so.
-// Records in skip were sent already and count as held by the peer;
+// Records marked true in skip count as held by the peer;
 // streams in blocked are left out. It returns at most limit records and
 // maxBytes of wire objects, and whether it cut.
 func (x *Exchange) buildPage(v *roomView, readable func(*rec) (bool, error), want map[string][]store.StreamDetail,
@@ -39,14 +39,7 @@ func (x *Exchange) buildPage(v *roomView, readable func(*rec) (bool, error), wan
 	if err := v.ensure(); err != nil {
 		return nil, false, err
 	}
-	reqC := func(k streamKey) int64 {
-		for _, s := range want[k.author] {
-			if s.E == k.epoch {
-				return s.C
-			}
-		}
-		return 0
-	}
+	reqC := func(k streamKey) int64 { return detailC(want[k.author], k.epoch) }
 	var streams []streamKey
 	for _, s := range v.streams {
 		if k := (streamKey{s.Author, s.Epoch}); s.Contig > 0 && slices.Contains(authors, s.Author) && !blocked[k] {
@@ -128,8 +121,8 @@ func (x *Exchange) buildPage(v *roomView, readable func(*rec) (bool, error), wan
 	// peer lacks and the page does not carry is left out.
 	idx := map[streamKey]int{}
 	emitted := map[string]bool{}
-	for id := range skip {
-		emitted[id] = true
+	for id, held := range skip {
+		emitted[id] = held
 	}
 	for progress := true; progress; {
 		progress = false

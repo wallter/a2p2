@@ -148,6 +148,12 @@ log, subject to the ordinary byte, entry and request limits.
    counted `too_large`, the requester keeps the server's `sum` as `seen`
    for that peer, for this generation of the room and for at most one
    hour; either way the exchange ends until the next trigger (DESIGN 4).
+   If a peer’s detail at the end of the round shows a lower contiguous
+   position than the one used to build the offer (including a stream
+   now absent), the next round may retry records first offered beyond
+   that previous position. Each can be retried once across the exchange
+   and any continuation after a cap. The same page order and permission
+   checks apply. A refusal alone does not trigger a retry.
    Two machines whose summaries differ for a lasting reason (one was
    admitted without history and holds headers where the other holds text)
    are therefore idle against each other after one round.

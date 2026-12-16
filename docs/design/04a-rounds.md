@@ -19,6 +19,11 @@ over pinned mutual TLS. See [Protocol section 4](../protocol/04a-format.md#4-pul
   A stale offer costs bytes, never correctness, and is how an N1 machine
   passes on what it writes (`TestMachineThatOnlyOpensRequestsStillConverges`).
   An offer cut by the size limit says so, and the rest follows at once.
+  A restored peer can lack a predecessor it previously reported holding.
+  If its detail shows a lower contiguous position for that stream, the
+  next round can offer the later records again in order. Only the first
+  offer of each record counts as new work for the scheduler. The retry
+  uses the current permissions and the usual request budget (D150).
 - **Requester.** It applies the response only if the room's local
   generation is the one the request was made under (it changes on leave and
   on join), then log entries, then the page [RM1, R4], in one transaction.

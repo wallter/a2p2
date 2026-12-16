@@ -430,6 +430,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- **Catch up after a restore.** A peer restored from backup can be
+  missing a message it previously reported saving. The sender can now
+  supply that message and retry later messages in the same exchange.
+
 - **Inbox page confirmations.** If the next page is too large, the
   daemon now tells you how many messages it just confirmed from the
   previous page. Retry with the suggested `max_bytes` to read the

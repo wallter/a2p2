@@ -175,7 +175,7 @@ func benchPullHistory(t *testing.T, total, na, reps int, profDir string) {
 	}
 
 	// Server: an idle opening (same).
-	idle, err := b.x.prepare(ctx, room, a.id, gen, nil, "", false, PullOpts{}, nil, map[string]bool{}, nil, false)
+	idle, err := b.x.prepare(ctx, room, a.id, gen, nil, "", false, PullOpts{}, nil, &carried{sent: map[string]bool{}}, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ func benchPullHistory(t *testing.T, total, na, reps int, profDir string) {
 		}
 	}))
 	report("prepare idle opening", measure(reps, func() {
-		if _, err := b.x.prepare(ctx, room, a.id, gen, nil, "", false, PullOpts{}, nil, map[string]bool{}, nil, false); err != nil {
+		if _, err := b.x.prepare(ctx, room, a.id, gen, nil, "", false, PullOpts{}, nil, &carried{sent: map[string]bool{}}, nil, false); err != nil {
 			t.Fatal(err)
 		}
 	}))
@@ -195,7 +195,7 @@ func benchPullHistory(t *testing.T, total, na, reps int, profDir string) {
 
 	// Server: an opening after one new record of author 0 at a.
 	benchFill(t, a.lnode, room, []*core.VerifiedRecord{au.next(t, room, 0, *clock)})
-	open, err := b.x.prepare(ctx, room, a.id, gen, nil, "", false, PullOpts{}, nil, map[string]bool{}, nil, false)
+	open, err := b.x.prepare(ctx, room, a.id, gen, nil, "", false, PullOpts{}, nil, &carried{sent: map[string]bool{}}, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +209,7 @@ func benchPullHistory(t *testing.T, total, na, reps int, profDir string) {
 		digests = resp
 	}))
 	// Server: the detail request for that author, answered with its page.
-	det, err := b.x.prepare(ctx, room, a.id, gen, []string{au.ids[0]}, digests.Sum, false, PullOpts{}, nil, map[string]bool{}, nil, false)
+	det, err := b.x.prepare(ctx, room, a.id, gen, []string{au.ids[0]}, digests.Sum, false, PullOpts{}, nil, &carried{sent: map[string]bool{}}, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}

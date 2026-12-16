@@ -11,6 +11,15 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
+// An offer based on a stale stream position may arrive before its
+// predecessors. Keep the ID and the peer's original position until the
+// next observation of that stream.
+type offeredRecord struct {
+	stream streamKey
+	before int64
+	id     string
+}
+
 // prepared is one request and what it was built from.
 type prepared struct {
 	req      *PullRequest
@@ -21,6 +30,7 @@ type prepared struct {
 	base     int             // its size without entries and offer
 	heads    []string        // the peer's log heads it was built against (nil: not known)
 	offered  map[string]bool // authors of the records offered
+	fresh    int             // records offered for the first time in this run
 	offerCut bool
 	probe    bool // first contact: ask for heads before sending entries
 	logCut   bool
@@ -43,9 +53,10 @@ type prepared struct {
 // peers, entries, detail or offer, so the removed peer learns nothing
 // more of this machine.
 func (x *Exchange) prepare(ctx context.Context, room, peer string, gen int64, chunk []string, snap string, first bool,
-	o PullOpts, base map[string]store.Observation, sent map[string]bool, peerLog *store.PeerLog, relog bool) (prepared, error) {
+	o PullOpts, base map[string]store.Observation, run *carried, peerLog *store.PeerLog, relog bool) (prepared, error) {
 	r := x.r
 	var p prepared
+	sent := run.sent
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	rl := r.rooms[room]
@@ -100,6 +111,7 @@ func (x *Exchange) prepare(ctx context.Context, room, peer string, gen int64, ch
 		budget := maxRequestBytes - p.base - wireMargin
 		if base == nil {
 			base = p.old
+			run.retryAfterRestore(base)
 		}
 		rf := x.refusalOf(key, heads)
 		offering := o.Offer && len(base) > 0 && rf == nil
@@ -152,6 +164,13 @@ func (x *Exchange) prepare(ctx context.Context, room, peer string, gen int64, ch
 				p.offered = map[string]bool{}
 				for _, it := range items {
 					q.Offer = append(q.Offer, json.RawMessage(it.wire()))
+					if _, retry := sent[it.r.id]; !retry {
+						p.fresh++
+						k := it.r.stream()
+						if c := detailC(want[k.author], k.epoch); c > 0 && it.r.f.Seq > c {
+							run.pending = append(run.pending, offeredRecord{k, c, it.r.id})
+						}
+					}
 					sent[it.r.id] = true
 					p.offered[it.r.author] = true
 				}

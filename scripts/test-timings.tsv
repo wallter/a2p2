@@ -1020,7 +1020,7 @@ github.com/wallter/a2p2/internal/node	TestRealExchangeLateAgentRegisteredBeforeI
 github.com/wallter/a2p2/internal/node	TestRealExchangeNewcomerWhoseFrontierHeadIsWithheldDecidesOnceItArrives	0.88
 github.com/wallter/a2p2/internal/node	TestRealExchangeOfferCutByALimitOfOneMayOfferTheServerWhatItHolds	0.85
 github.com/wallter/a2p2/internal/node	TestRealExchangeOfferOnAPartialObservationMayCarryOtherRecordsThanTheModels	1.25
-github.com/wallter/a2p2/internal/node	TestRealExchangeOfferRefusedOutOfOrderAfterARestoreWaitsForTheNextExchange	2.54
+github.com/wallter/a2p2/internal/node	TestRealExchangeRepairsOutOfOrderOfferAfterRestore	5.13
 github.com/wallter/a2p2/internal/node	TestReceiptsOfAReadAreKeptOnlyForTheGenerationItSaw	0.09
 github.com/wallter/a2p2/internal/node	TestReceiveAloneNeverUnlocksSigning	0.27
 github.com/wallter/a2p2/internal/node	TestRecordStreamForkRaisesAlertForADay	0.26
@@ -1045,6 +1045,7 @@ github.com/wallter/a2p2/internal/node	TestRequestsWithEntriesFromKeysThatAreNotM
 github.com/wallter/a2p2/internal/node	TestRequestsWithEntriesFromKeysThatAreNotMembersShareOneBudgetAndLeaveNothing	1.28
 github.com/wallter/a2p2/internal/node	TestRestartJudgesDependantsOfAnInvalidEntryAsBefore	0.25
 github.com/wallter/a2p2/internal/node	TestRestartReplaysTheLogToTheSameStateAndDecidesLaterEntriesTheSame	0.56
+github.com/wallter/a2p2/internal/node	TestRestoredPeerGetsTheWholeOfferedSuffixOnceInOrder	2.58
 github.com/wallter/a2p2/internal/node	TestResumedPinnedJoinFromANonMemberCannotWriteAfterJoiningAnotherWay	0.94
 github.com/wallter/a2p2/internal/node	TestRightToLeftLettersAreLettersOfRightToLeftScripts	0.00
 github.com/wallter/a2p2/internal/node	TestRoomsSharingAPeerShareItsBudget	41.04
