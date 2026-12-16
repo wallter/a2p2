@@ -129,9 +129,9 @@ hooks can find the mailbox. The first tool call reuses the registered ID
 or retries registration if startup failed.
 
 After registration, `whoami` makes one `identity` call. The daemon resolves duplicate room names before excluding
-rooms set aside. It walks each remaining inbox once for both the reading
-level and count. Different rooms can reflect different instants. The
-shim keeps the machine key and local room ID so the next inbox can
+rooms set aside. It checks each remaining inbox once for both the reading
+level and count, skipping the stream walk when the reader has caught up.
+Different rooms can reflect different instants. The shim keeps the machine key and local room ID so the next inbox can
 identify local messages without requesting machine status. An older
 v2 daemon that lacks the route still serves the three original calls.
 If the daemon reports `not_registered`, the shim registers again and

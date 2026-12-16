@@ -16,6 +16,29 @@ func (m *Machine) Inbox(ctx context.Context, room, agent string) (InboxView, err
 	return m.inboxAt(ctx, room, agent, "", nil, false, make(map[string]string))
 }
 
+// inboxAgent prepares a read-only walk. If all streams are exhausted,
+// leave the stream list empty and load only the subscription. A level
+// change needs the original positions to compute what would be skipped.
+func (v *roomView) inboxAgent(agent, level string) (*agentState, error) {
+	if err := v.requireAgent(agent); err != nil {
+		return nil, err
+	}
+	if level == "" {
+		done, err := v.rd.CaughtUp(agent, v.room, v.self)
+		if err != nil {
+			return nil, err
+		}
+		if done {
+			current, err := v.rd.Level(agent, v.room)
+			return &agentState{level: current}, err
+		}
+	}
+	if err := v.loadStreams(); err != nil {
+		return nil, err
+	}
+	return v.loadAgent(agent, level != "")
+}
+
 // inboxAt is Inbox as it will be once agent's level in room is level, by
 // SetLevel's rule, with nothing written: a read that also sets a level
 // checks its budget against it before the level is set (D70). "" is the
@@ -23,11 +46,8 @@ func (m *Machine) Inbox(ctx context.Context, room, agent string) (InboxView, err
 // so the waiter can install the whole set after the last room.
 func (m *Machine) inboxAt(ctx context.Context, room, agent, level string, w *inboxWindow, withRequests bool, levels map[string]string) (InboxView, error) {
 	var out InboxView
-	err := m.view(ctx, room, func(v *roomView) error {
-		if err := v.requireAgent(agent); err != nil {
-			return err
-		}
-		g, err := v.agent(agent)
+	err := m.viewWith(ctx, room, (*roomView).loadForEntries, func(v *roomView) error {
+		g, err := v.inboxAgent(agent, level)
 		if err != nil {
 			return err
 		}
@@ -97,6 +117,10 @@ func (m *Machine) Seen(ctx context.Context, room, agent string, reads []store.Re
 		if err != nil {
 			return store.SeenPlan{}, err
 		}
+		heads, err := rd.ReadHeads(agent, room)
+		if err != nil {
+			return store.SeenPlan{}, err
+		}
 		before := copyCursor(g.cursor)
 		touched := map[string]bool{}
 		var p store.SeenPlan
@@ -122,7 +146,7 @@ func (m *Machine) Seen(ctx context.Context, room, agent string, reads []store.Re
 				return store.SeenPlan{}, err
 			}
 			if h != nil {
-				if _, err := v.addHead(g.heads, h); err != nil {
+				if _, err := v.addHead(heads, h); err != nil {
 					return store.SeenPlan{}, err
 				}
 				touched[h.author] = true
@@ -134,7 +158,7 @@ func (m *Machine) Seen(ctx context.Context, room, agent string, reads []store.Re
 		}
 		p.Heads = map[string][]string{}
 		for a := range touched {
-			p.Heads[a] = g.heads[a]
+			p.Heads[a] = heads[a]
 		}
 		for s, n := range pos {
 			if before[s] != n {

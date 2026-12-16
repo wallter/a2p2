@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -194,6 +195,108 @@ func TestPeekRoundsFollowUnreadRoomOrder(t *testing.T) {
 		}
 		if !slices.Equal(got, want) {
 			t.Fatalf("%v: got %v, want %v", sizes, got, want)
+		}
+	}
+}
+
+func TestCaughtUpInboxSkipsStreamHeadsUntilAnEdit(t *testing.T) {
+	e := newSurf(t)
+	reader, writer := e.agent("reader"), e.agent("alice")
+	msg := e.send(SendInput{Agent: writer, Text: "draft"})
+	seedOtherStreams(t, e, 8)
+	if got := e.read(reader); len(got) != 9 {
+		t.Fatal(len(got))
+	}
+	ctx := t.Context()
+	kept := 0
+	keepHook = func() { kept++ }
+	defer func() { keepHook = nil }()
+	who, err := e.s.Identity(ctx, reader)
+	if err != nil || len(who.Rooms) != 1 || who.Rooms[0].Unread != 0 || who.Rooms[0].Level != store.LevelAll {
+		t.Fatal(who, err)
+	}
+	u, err := e.s.Unread(ctx, reader, "", true)
+	if err != nil || u.Count != 0 || len(u.First) != 0 {
+		t.Fatal(u, err)
+	}
+	if got := e.inbox(reader); len(got) != 0 || kept != 0 {
+		t.Fatalf("caught up: %d entries, %d records decoded", len(got), kept)
+	}
+	keepHook = nil
+	e.send(SendInput{Agent: writer, Replaces: msg.ID, Text: "final"})
+	who, err = e.s.Identity(ctx, reader)
+	if err != nil || who.Rooms[0].Unread != 1 {
+		t.Fatal(who, err)
+	}
+	if got := e.read(reader); len(got) != 1 || got[0].Kind != EntryReplaced || got[0].Text != "final" {
+		t.Fatal(got)
+	}
+}
+
+func TestCaughtUpInboxStillReportsGap(t *testing.T) {
+	e := newSurf(t)
+	ctx, room := t.Context(), e.s.LocalRoom()
+	reader := e.agent("reader")
+	seedOtherStreams(t, e, 1)
+	if got := e.read(reader); len(got) != 1 {
+		t.Fatal(got)
+	}
+	_, err := e.st.Exchange(ctx, room, 0, func(tx *store.Tx) error {
+		return tx.NoteKnown(room, "peer", e.s.m.ID, map[string]int64{"0000000000000001": 2}, time.Now())
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := e.s.m.Inbox(ctx, room, "reader")
+	if err != nil || len(v.Entries) != 0 || len(v.Waiting) != 1 || v.Waiting[0].Reason != WaitGap ||
+		v.Waiting[0].Have != 1 || v.Waiting[0].Known != 2 {
+		t.Fatalf("expected a gap after the confirmed position: %+v, %v", v, err)
+	}
+}
+
+func BenchmarkCaughtUpInbox(b *testing.B) {
+	for _, streams := range []int{0, 1, 128} {
+		e := newSurf(b)
+		reader := e.agent("reader")
+		seedOtherStreams(b, e, streams)
+		for n := 0; n < streams; {
+			es := e.read(reader)
+			if len(es) == 0 {
+				b.Fatalf("confirmed %d of %d", n, streams)
+			}
+			n += len(es)
+		}
+		b.Run(fmt.Sprintf("identity-%d", streams), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				who, err := e.s.Identity(b.Context(), reader)
+				if err != nil || who.Rooms[0].Unread != 0 {
+					b.Fatal(who, err)
+				}
+			}
+		})
+		b.Run(fmt.Sprintf("inbox-%d", streams), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				v, err := e.s.m.Inbox(b.Context(), e.s.LocalRoom(), "reader")
+				if err != nil || len(v.Entries) != 0 {
+					b.Fatal(v, err)
+				}
+			}
+		})
+	}
+}
+
+// BenchmarkOnePending measures the fallback when a new message arrives.
+func BenchmarkOnePending(b *testing.B) {
+	e := newSurf(b)
+	reader := e.agent("reader")
+	e.send(SendInput{Agent: e.agent("writer"), Text: "review"})
+	b.ReportAllocs()
+	for b.Loop() {
+		who, err := e.s.Identity(b.Context(), reader)
+		if err != nil || who.Rooms[0].Unread != 1 {
+			b.Fatal(who, err)
 		}
 	}
 }

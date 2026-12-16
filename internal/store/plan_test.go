@@ -427,3 +427,13 @@ func TestRecipientReadsSeeksRegistrationsAndReadKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestCaughtUpSeeksWithinRoomAndAgent(t *testing.T) {
+	s, _ := openTest(t)
+	plan := strings.Join(queryPlan(t, s, caughtUp), "; ")
+	for _, want := range []string{"SEARCH s ", "(room=?)", "SEARCH c ", "(agent=? AND room=? AND author=? AND epoch=?)", "SEARCH m ", "(room=? AND node=?)"} {
+		if !strings.Contains(plan, want) {
+			t.Fatalf("missing %s in %s", want, plan)
+		}
+	}
+}

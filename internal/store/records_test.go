@@ -1047,3 +1047,42 @@ func TestReadStreamDropsPartialBatchOnDecodeError(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCaughtUpRequiresEveryPositionAndVisibleAuthor(t *testing.T) {
+	s, _ := openTest(t)
+	exec := func(q string) {
+		t.Helper()
+		if _, err := s.db.Exec(q, testRoom); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(want bool) {
+		t.Helper()
+		var got bool
+		err := s.View(t.Context(), func(rd *Reader) error {
+			var err error
+			got, err = rd.CaughtUp("alice", testRoom, "self")
+			return err
+		})
+		if err != nil || got != want {
+			t.Fatalf("caught up = %v, want %v: %v", got, want, err)
+		}
+	}
+	check(true)
+	exec(`INSERT INTO streams(room,author,epoch,contig) VALUES(?, 'self','e1',1)`)
+	check(false)
+	exec(`INSERT INTO cursors(agent,room,author,epoch,start,pos) VALUES('bob',?,'self','e1',0,1)`)
+	check(false)
+	exec(`INSERT INTO cursors(agent,room,author,epoch,start,pos) VALUES('alice',?,'self','e1',0,1)`)
+	check(true)
+	exec(`UPDATE streams SET known=2 WHERE room=?`)
+	check(false)
+	exec(`UPDATE streams SET known=1 WHERE room=?`)
+	exec(`INSERT INTO streams(room,author,epoch,contig) VALUES(?,'remote','e1',1)`)
+	exec(`INSERT INTO cursors(agent,room,author,epoch,start,pos) VALUES('alice',?,'remote','e1',0,1)`)
+	check(false)
+	exec(`INSERT INTO room_members(room,node,member,admin,admitted,name) VALUES(?,'remote',0,0,1,'peer')`)
+	check(true)
+	exec(`UPDATE room_members SET admitted=0 WHERE room=?`)
+	check(false)
+}

@@ -41,7 +41,20 @@ skips, the skipped page returns before loading streams. Reading a subscription l
 checks registration and the level in one transaction. Changing a level
 still walks streams to identify skipped messages.
 
-**Reading an inbox page.** The reader walks all unread positions for
+**Reading an inbox page.** For a read without a level change, the
+reader first checks each stream against the agent’s cursor in the same
+transaction. If every cursor covers its contiguous prefix, no gap is
+known and every remote author is still admitted, the stream walk is
+empty. The reader still checks registration, the subscription and any
+applicable file decisions. A hidden author can require a voided notice
+even after the agent has read the message.
+
+Only a listing that needs late markers or a confirmation needs the
+agent’s read heads. A plain read at level `all` with no saved skips
+can also omit listing receipts. Level changes and confirmations still
+load them.
+
+When a walk is needed, the reader visits all unread positions for
 the count, stream waits and late markers. It filters headers and keeps
 the oldest matches in batches. A match past a room’s limit cannot make
 the combined page. Only the remaining candidates need parent previews

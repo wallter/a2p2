@@ -1,6 +1,6 @@
 package node
 
-// One agent's reading state: its cursors and heads, its confirmations,
+// One agent's reading state: its cursors, its confirmations,
 // and the text versions a view renders.
 
 import (
@@ -12,7 +12,7 @@ import (
 
 // ---- one agent's reading state ----
 
-// agentState is one agent's cursors and heads, with its confirmations read
+// agentState is one agent's cursors, with its confirmations read
 // on demand through the store's indexes, plus those Seen is adding.
 type agentState struct {
 	rd     *store.Reader
@@ -23,7 +23,6 @@ type agentState struct {
 	// early is where the agent's time began for messages addressed to it,
 	// at or below start (store.Cursor.Early; inTime).
 	early   map[streamKey]int64
-	heads   map[string][]string
 	keys    map[string]bool // cached confirmation by key
 	byMsg   map[string][]store.Read
 	pending map[string]store.Read
@@ -44,15 +43,13 @@ func copyCursor(c map[streamKey]int64) map[streamKey]int64 {
 	return out
 }
 
-func copyHeads(h map[string][]string) map[string][]string {
-	out := make(map[string][]string, len(h))
-	for k, ids := range h {
-		out[k] = slices.Clone(ids)
-	}
-	return out
+func (v *roomView) agent(agent string) (*agentState, error) {
+	return v.loadAgent(agent, true)
 }
 
-func (v *roomView) agent(agent string) (*agentState, error) {
+// Confirmations and level changes need receipts even at level all.
+// For a plain read, receipts only override a level or a saved skip.
+func (v *roomView) loadAgent(agent string, needReceipts bool) (*agentState, error) {
 	cs, err := v.rd.Cursors(agent, v.room)
 	if err != nil {
 		return nil, err
@@ -63,17 +60,16 @@ func (v *roomView) agent(agent string) (*agentState, error) {
 		k := streamKey{c.Author, c.Epoch}
 		g.cursor[k], g.start[k], g.early[k] = c.Pos, c.Start, c.Early
 	}
-	if g.heads, err = v.rd.ReadHeads(agent, v.room); err != nil {
-		return nil, err
-	}
 	if g.level, err = v.rd.Level(agent, v.room); err != nil {
 		return nil, err
 	}
 	if g.skip, err = v.rd.Skips(agent, v.room); err != nil {
 		return nil, err
 	}
-	if g.receipts, err = v.rd.Receipts(agent, v.room); err != nil {
-		return nil, err
+	if needReceipts || g.level != store.LevelAll || len(g.skip) != 0 {
+		if g.receipts, err = v.rd.Receipts(agent, v.room); err != nil {
+			return nil, err
+		}
 	}
 	return g, nil
 }

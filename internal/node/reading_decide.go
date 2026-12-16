@@ -145,7 +145,9 @@ func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry
 		})
 		return nil, ws, err
 	}
-	heads := copyHeads(g.heads)
+	// Only visible entries need late markers. ReadHeads returns a fresh
+	// map that this listing can update without cloning it.
+	var heads map[string][]string
 	firstQuestion := len(w.questions())
 	var entries []Entry
 	_, ws, err := v.walk(g, agent, func(i inboxItem) error {
@@ -154,6 +156,12 @@ func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry
 			return err
 		}
 		if i.kind != EntryVoided {
+			if heads == nil {
+				heads, err = v.rd.ReadHeads(agent, v.room)
+				if err != nil {
+					return err
+				}
+			}
 			e.Late, err = v.addHead(heads, i.h)
 			if err != nil {
 				return err
