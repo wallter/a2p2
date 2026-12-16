@@ -1,5 +1,6 @@
 """Linux smoke test for I6. Trace a fresh local session and every child it starts."""
 
+import base64
 from contextlib import suppress
 import hashlib
 import json
@@ -131,6 +132,38 @@ def session():
             raise RuntimeError(result)
         return json.loads(result["content"][0]["text"])
 
+    def attachment():
+        # The receiver must get the stored copy even after the sender's
+        # original disappears and the daemon loses its in-memory state.
+        source = Path("build log.txt")
+        body = b"offline attachment payload\n"
+        digest = hashlib.sha384(body).hexdigest()
+        source.write_bytes(body)
+        cli("send", "--as", "author", "--room", "local", "--file", str(source), "build log")
+        source.unlink()
+        restart()
+        page = tool(8, "inbox", room="local")
+        message, = page["messages"]
+        file, = message["files"]
+        if (message["text"] != "build log" or file["name"] != source.name
+                or file["sha384"] != digest or file["size"] != len(body)):
+            raise RuntimeError("unexpected attachment metadata after restart")
+        saved = tool(9, "inbox", fetch=file["sha384"], seen=page["seen"])
+        if saved["state"] != "here" or saved["size"] != len(body):
+            raise RuntimeError("attachment unavailable after restart")
+        copy = Path(saved["path"]).resolve()
+        if copy.parent.parent != Path(os.environ["A2P2_HOME"]) / "files" or copy.read_bytes() != body:
+            raise RuntimeError("expected the original bytes in the receiver's files directory")
+        results = json.dumps([page, saved])
+        if body.decode().strip() in results or base64.b64encode(body).decode() in results:
+            raise RuntimeError("MCP included attachment contents in a tool result")
+        # Earlier MCP clients confirmed on fetch but omitted the count.
+        # Check the daemon independently before another MCP call can confirm.
+        if (first == "./a2p2" or "confirmed" in saved) and saved.get("confirmed") != 1:
+            raise RuntimeError("unexpected fetch confirmation count")
+        if json.loads(cli("inbox", "--as", "reviewer", "--peek", "--json"))["entries"]:
+            raise RuntimeError("attachment message repeated after fetch")
+
     try:
         if "schema absent" not in cli("version", "--check-schema") or Path("state").exists():
             raise RuntimeError("fresh installation check created a home or expected a database")
@@ -230,6 +263,7 @@ printf '%s\\n' "$1" >> prompts
                 raise RuntimeError("wait consumed or repeated mail")
             if tool(7, "inbox", room="local", seen=page["seen"]).get("messages"):
                 raise RuntimeError("final confirmation failed")
+            attachment()
             server.stdin.close()
         if server.returncode:
             raise RuntimeError("MCP exited with code %d" % server.returncode)
@@ -317,6 +351,7 @@ def check(work):
         print("offline-test: incompatible database refused unchanged, original mail recovered.")
     print("offline-test: newer schema refused unchanged by daemon and CLI.")
     print("offline-test: CLI recovered the original send across restart. MCP received one copy.")
+    print("offline-test: MCP fetched and confirmed a local attachment after restart.")
     print("offline-test: MCP confirmed mail across a daemon change. CLI wait reconnected. "
           "Watcher stayed quiet across restart and signalled the edit. "
           "No IP connection or send observed. Executables unchanged.")

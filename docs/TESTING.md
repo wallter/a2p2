@@ -348,6 +348,7 @@ Rows marked "model" include tests of the rules in `internal/members` or
 | Two builds sharing rooms over loopback | Each invites the other in a separate room. Both deliver a reply, a handled report and identical file bytes. Each daemon reports its expected build. | `make demo-test A2P2_TEST_PREVIOUS=/path/to/previous` |
 | Inspect the home with a candidate binary | Report current, migration required, too old or too new. Refuse unknown files. Read committed migrations in the log and leave a stopped home unchanged. | `TestInspectSchemaNeverMigratesOrCreatesALog`, `TestInspectSchemaRefusesUnknownDatabase`, `TestInspectAndOpenRefuseDatabaseSymlink`, `TestSchemaCheckReadsMigrationPastOldHeader`, `TestVersionExplainsSchemaRangeOffline`, `TestVersionReportsSchemaWithAndWithoutDaemonVersion`, `make offline-test` |
 | Retry a text send across a daemon upgrade while an MCP page is open | The candidate CLI recovers the first ID. Confirming the earlier page yields one copy | `make offline-test A2P2_TEST_PREVIOUS=/path/to/previous` |
+| Send a local attachment, delete the source and restart the daemon | MCP lists the name, size and SHA-384. Fetch confirms the page and returns a path with the original bytes. The payload stays out of both tool results. | `make offline-test` |
 | Inspect running capabilities across an upgrade | GET /version includes only the build, API prefix and features. Accept a build-only reply and compare advertised features with status after restart. | `TestVersionAdvertisesOnlyBuildAndLocalCapabilities`, `TestVersionPreservesReportedCapabilities`, `TestDaemonVersionRequiresOneUsableReply`, `make offline-test` |
 | Compare versions before an upgrade | Plain and JSON output work offline. A missing or empty home stays untouched. Compare matching and different daemon versions. Avoid suggesting a downgrade. | `TestDaemonVersionRequiresOneUsableReply`, `TestVersionNeverStartsADaemon`, `TestVersionComparesRunningDaemon`, `TestDaemonVersionNoteSaysOlderNewerOrDifferent` |
 | CLI registration before a filtered read or marked wait | No separate status probe on current daemons. Probe on older daemons and again after an outage. Refuse incomplete feature lists. | `TestRegistrationFeaturesAreOptInAndMatchStatus`, `TestWaitUsesRegistrationFeaturesUntilAnOutage`, `TestWaitIsRefusedByAnOlderDaemon`, `TestThreadRegistrationSkipsProbeAndNeverRepeatsLostBaseline` |
@@ -1356,7 +1357,12 @@ containers through kills, pauses and network splits (see
   watcher then signals for that unread message. A third restart must
   leave the watcher quiet through the grouping window. Editing the
   message must trigger one more signal. MCP must still receive the
-  edited text and confirm it. The test fails on an IPv4 or IPv6
+  edited text and confirm it. Finally the CLI attaches a file. The test
+  deletes the source and restarts the daemon. MCP checks the file metadata
+  and confirms the page while fetching the file. The test compares the
+  saved copy with the original, checks both results for the text and its
+  base64 encoding, then verifies the empty inbox with a separate CLI peek.
+  The test fails on an IPv4 or IPv6
   connection attempt or send, or a change to the executable's SHA-256.
   It covers that session only. Run it where tracing child processes is allowed.
   The test prints the SHA-256 of each executable it ran. These optional
@@ -1370,7 +1376,9 @@ containers through kills, pauses and network splits (see
   - `make offline-test A2P2_TEST_PREVIOUS=/path/to/previous` starts the
     original daemon and MCP server with a compatible build, then switches
     the daemon to the candidate. The original MCP server confirms its
-    earlier page and reads both messages.
+    earlier page, reads both messages and fetches the attachment. It must
+    support `fetch` with `seen`. Only older clients may omit the confirmation
+    count on fetch.
   - `make offline-test A2P2_TEST_OLD=/path/to/v0.7.0` also creates a separate
     home with an unsupported schema. It checks that the candidate explains
     the refusal, preserves the database, log and identity, and leaves mail
