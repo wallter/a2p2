@@ -148,7 +148,7 @@ release() {
   for f in THIRD_PARTY_NOTICES.md sbom.spdx.json; do
     printf '%s refs/tags/%s\n' "$(sum "$d/$f")" "$v" >> "$work/$1.attested"
   done
-  cp scripts/release-notes-head.md "$work/$1.notes"
+  scripts/release-notes.sh "$v" --install > "$work/$1.notes" || exit 1
 }
 mkdir "$work/ghbin"
 cat > "$work/ghbin/gh" <<'EOF'
@@ -199,7 +199,28 @@ vr() { # vr REL: run verify-release.sh against $work/REL
     "$repo/scripts/verify-release.sh" "$v" > "$work/out" 2>&1 || rc=$?
 }
 
+# A release candidate must install itself even when latest differs.
+scripts/release-notes.sh v9.9.9-rc.1 --install > "$work/rc.notes" &&
+  grep -Fq '/v9.9.9-rc.1/install.sh' "$work/rc.notes" &&
+  grep -Fq 'A2P2_VERSION=v9.9.9-rc.1 sh install.sh' "$work/rc.notes"
+ok "installer and binary are pinned to the candidate" $?
+
+release wrongnotes
+scripts/release-notes.sh v9.9.8 --install > "$work/wrongnotes.notes"
+vr wrongnotes
+[ "$rc" -ne 0 ] && grep -q 'install block' "$work/out"; ok "instructions for another release are refused" $?
+
 release honest
+# Exercise both the generator and verifier with more than a pipe buffer.
+mkdir -p "$work/history/scripts"
+cp scripts/changelog.sh scripts/release-notes.sh scripts/release-notes-head.md "$work/history/scripts/"
+{
+  printf '## [9.9.9]\n\nSummary.\n\n### Added\n'
+  awk 'BEGIN { for (i=1; i<=4096; i++) print "A change described in a long release history.", i }'
+} > "$work/history/CHANGELOG.md"
+"$work/history/scripts/release-notes.sh" "$v" > "$work/honest.notes" &&
+  grep -q 'history. 4096$' "$work/honest.notes"
+ok "long release notes keep the last change" $?
 vr honest; ok "an honest release passes" "$rc"
 [ "$(grep -c 'matches SHA256SUMS and its attestation' "$work/out")" = 6 ]; ok "all six binaries are checked" $?
 

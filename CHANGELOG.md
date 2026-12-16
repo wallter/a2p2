@@ -413,6 +413,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- Release notes now install the version they describe, including release
+  candidates. Generating and checking long notes no longer stops early
+  when the summary or preview fits in a few lines.
+
 - **Wake sooner after a reader catches up.** A watcher can now recheck
   new mail as soon as the reader confirms the previous page during a
   burst. When that confirmation also returns another page, the watcher

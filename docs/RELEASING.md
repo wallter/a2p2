@@ -32,7 +32,9 @@ line under `[Unreleased]` in the same change. At release time that section
 becomes the version's section, with the date, and the release workflow
 publishes it as the release notes (`scripts/changelog.sh <tag>` prints
 the section). The notes are the section's first paragraph (its summary),
-then the install block in `scripts/release-notes-head.md`, then the rest;
+then the install block from `scripts/release-notes-head.md`, then the rest.
+Both the installer and the binary are pinned to the tag, including for
+release candidates. Preview that block with `scripts/release-notes.sh <tag> --install`.
 `scripts/release-notes.sh <tag>` prints the whole notes, and
 `make verify-release` checks that the published notes contain that block.
 The release is titled `a2p2 <tag>`.

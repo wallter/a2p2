@@ -105,12 +105,12 @@ out=$("$dir/$asset" version) || no "$asset version failed"
 [ "$out" = "a2p2 $v" ] || no "$asset reports '$out', not 'a2p2 $v'"
 echo "verify-release: $asset version: $out"
 notes=$(gh release view ${REPO:+--repo "$REPO"} "$v" --json body --jq .body | tr -d '\r')
-head=$(cat "$(dirname "$0")/release-notes-head.md")
+head=$("$(dirname "$0")/release-notes.sh" "$v" --install)
 case "$notes" in
   *"$head"*) ;;
-  *) no "the notes of $v do not contain scripts/release-notes-head.md" ;;
+  *) no "the notes of $v do not contain the install block for $v" ;;
 esac
 echo "verify-release: the notes contain the install block"
 echo "verify-release: notes of $v (first lines):"
-printf '%s\n' "$notes" | head -20 | sed 's/^/  /'
+printf '%s\n' "$notes" | sed -n '1,20s/^/  /p'
 echo "verify-release: $v ok"

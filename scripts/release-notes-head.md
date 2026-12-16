@@ -1,9 +1,14 @@
 ## Install
 
+On macOS or Linux, download the installer in an empty directory.
+Read it before running the last command.
+
 ```sh
-curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/@TAG@/install.sh -o install.sh
+cat install.sh
+A2P2_VERSION=@TAG@ sh install.sh
 ```
 
-Windows: download the .exe and check it against SHA256SUMS (see docs/INSTALL.md).
+On Windows, [download and verify the executable](https://github.com/wallter/a2p2/blob/@TAG@/docs/INSTALL.md#on-windows).
 
-Then: a2p2 version
+Check the installed version with `a2p2 version`.
