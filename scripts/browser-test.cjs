@@ -143,6 +143,47 @@ async function pairing(browser, width, height, role, history) {
   }
 }
 
+async function findInHistory(browser, width, height) {
+  const page = await browser.newPage({ viewport: { width, height }, colorScheme: "dark" });
+  const host = machine("find");
+  try {
+    host.cli("send", "--as", "reviewer", "İstanbul **target** phrase.");
+    host.cli("send", "--as", "reviewer", "```text\n" + "prefix ".repeat(55) + "target phrase\n" + "line\n".repeat(90) + "```");
+    await openConsole(page, host.cli);
+    const pre = page.locator("pre.md-pre");
+    await pre.waitFor();
+    await page.locator("#find").click();
+    const query = page.locator("#query");
+    await query.fill("Target phrase");
+    assert.equal(await page.locator("#matches").innerText(), "2 of 2");
+    assert.ok(await pre.evaluate(box => {
+      const text = box.querySelector("code").firstChild;
+      const range = document.createRange();
+      range.setStart(text, text.data.indexOf("target"));
+      range.setEnd(text, range.startOffset + "target phrase".length);
+      const hit = range.getBoundingClientRect();
+      const bounds = box.getBoundingClientRect();
+      const stream = document.getElementById("stream").getBoundingClientRect();
+      return hit.left >= bounds.left && hit.right <= bounds.right &&
+        hit.top >= stream.top && hit.bottom <= stream.bottom;
+    }), "Find reveals the matching code on both axes");
+    await pre.evaluate(box => { box.scrollLeft = 0; });
+    host.cli("send", "--as", "reviewer", "Another target phrase.");
+    await page.getByText("Another target phrase.", { exact: true }).first().waitFor();
+    assert.equal(await page.locator("#matches").innerText(), "2 of 3");
+    assert.equal(await pre.evaluate(box => box.scrollLeft), 0, "Polling respects manual scrolling");
+    await page.keyboard.press("Shift+Enter");
+    assert.equal(await page.locator("#matches").innerText(), "1 of 3");
+    assert.equal(await query.evaluate(input => input === document.activeElement), true);
+    assert.equal(await page.evaluate(() => [...CSS.highlights.get("found")][0].toString()), "target phrase");
+    await page.keyboard.press("Escape");
+    assert.equal(await page.evaluate(() => CSS.highlights.has("found")), false);
+  } finally {
+    await page.close();
+    host.close();
+  }
+}
+
 async function exercise(browser, width, height) {
   const page = await browser.newPage({ viewport: { width, height }, colorScheme: "dark" });
   const host = machine("console");
@@ -499,6 +540,8 @@ async function main() {
   const browser = await chromium.launch({ channel: "chrome", chromiumSandbox: true });
   try {
     console.log("browser-test: Chrome " + browser.version());
+    await findInHistory(browser, 390, 844);
+    await findInHistory(browser, 1440, 900);
     await pairing(browser, 1440, 900, "member", false);
     await pairing(browser, 390, 844, "admin", true);
     await exercise(browser, 1440, 900);

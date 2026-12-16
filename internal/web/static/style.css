@@ -196,6 +196,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-
 .msg > .avatar { width: 1.85rem; height: 1.85rem; border-radius: .4rem; }
 .msg > .avatar.self { border-radius: 50%; }
 .msg + .msg { border-top: 1px solid var(--line); }
+::highlight(found) { color: #1a160f; background-color: var(--orange); }
 .msg.hit { background: var(--tint); box-shadow: 0 0 0 .45rem var(--tint); }
 .content { flex: 1; min-width: 0; }
 .meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: .1rem .48rem; font-size: .79rem; color: var(--muted); padding-right: 8.5rem; }

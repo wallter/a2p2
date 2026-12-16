@@ -327,7 +327,10 @@ messages only while the person opts in on the Agents panel. Leaving
 that panel clears previews and discards any still on the way.
 
 Find searches authors and bodies of loaded messages only, without filtering
-history or changing receipts. A focused message control pauses automatic
+history or changing receipts. Each matching message counts once. Typing or
+stepping through results reveals the first matching text where possible,
+including inside wide code blocks and tables. Refreshing the results leaves
+horizontal scrolling to the reader. A focused message control pauses automatic
 scrolling. The console pauses periodic polling in hidden tabs and refreshes
 on return. Appearance starts with the system preference.
 
