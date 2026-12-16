@@ -185,9 +185,9 @@ const win = {
   fetch: async (p, o) => {
     const path = String(p);
     if (o && o.method === "POST") calls.push({ path, body: JSON.parse(o.body || "null") });
-    if (spec && o && o.method === "POST" && path === "/api/send" && holdSend) {
-      await holdSend;
-      // The held reply is refused by the daemon (a room it does not have).
+    if (spec && o && o.method === "POST" && path === "/api/send" && (holdSend || spec.failSend)) {
+      if (holdSend) await holdSend;
+      // The reply is refused by the daemon (a room it does not have).
       if (spec.failSend) o = { ...o, body: JSON.stringify({ ...JSON.parse(o.body), room: "zzzz" }) };
     }
     if (spec && o && o.method === "POST" && path === "/api/ack") {
@@ -218,6 +218,18 @@ const win = {
     }
     // A browser sends the page's Origin with every POST; Node does not.
     if (o && o.method === "POST") o = { ...o, headers: { ...o.headers, Origin: new URL(base).origin } };
+    if (spec?.badReceipt && path === "/api/send") {
+      const r = await tracked(fetch(new URL(path, base), o));
+      const receipt = await r.json();
+      if (!r.ok) throw new Error("expected a successful send");
+      if (spec.badReceipt === "missing") delete receipt.id;
+      if (spec.badReceipt === "short") receipt.id = receipt.id.slice(0, 12);
+      if (spec.badReceipt === "invalid") receipt.id = "z".repeat(64);
+      if (spec.badReceipt === "uppercase") receipt.id = "A".repeat(64);
+      if (spec.badReceipt === "room") receipt.room = "r_" + "0".repeat(32);
+      const body = spec.badReceipt === "truncated" ? '{"id":' : JSON.stringify(receipt);
+      return new Response(body, { status: r.status, headers: { "A2P2-Run": r.headers.get("A2P2-Run") } });
+    }
     if (spec && path === "/api/seen" && spec.loseSeen && !seenLost) {
       seenLost = true;
       if (spec.loseSeen === "before") throw new Error("network down");
@@ -361,6 +373,9 @@ async function needsScenario(out) {
     n.keys.height = ta.style.height;
     await press({});
     n.keys.after = texts();
+    n.keys.draft = card(spec.keys)?.querySelector("textarea").value;
+    n.paths = calls.map(x => x.path);
+    n.outcomeAtEnd = $("outcome").textContent;
     return;
   }
   if (spec.draft) card(spec.draft).querySelector("textarea").value = "half a reply";

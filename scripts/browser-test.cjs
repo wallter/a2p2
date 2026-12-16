@@ -269,6 +269,20 @@ async function exercise(browser, width, height) {
     await selectRoom(/local/i, "Local update during reply");
     assert.equal(await message.inputValue(), draft);
 
+    // Chrome can receive HTTP 200 and lose the rest of the JSON body.
+    await page.route("**/api/send", async route => {
+      const response = await route.fetch();
+      await route.fulfill({ response, body: '{"id":' });
+    }, { times: 1 });
+    await message.fill("Incomplete receipt");
+    await message.press("Enter");
+    await failure.getByText(/missing or mismatched send receipt/i).waitFor();
+    assert.equal(await message.inputValue(), "Incomplete receipt");
+    await stream.getByText("Incomplete receipt", { exact: true }).waitFor();
+    assert.equal(inbox().filter(m => m.text === "Incomplete receipt").length, 1);
+    await failure.getByRole("button", { name: "Dismiss" }).click();
+    await message.fill(draft);
+
     // The filename triggers file review. Its contents are synthetic.
     inbox("observer"); // Register a separate recipient before the send.
     const sample = "SAMPLE=blue\n";

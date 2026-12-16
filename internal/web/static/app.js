@@ -243,6 +243,12 @@ async function api(path, body, stillCurrent) {
     if (r.status === 401) { showAuthFail(); throw new Error("unauthorized"); }
     if (!fromRun(r)) throw new Error(signedOut || "request failed (" + r.status + ")");
     if (!r.ok) throw Object.assign(new Error((j && j.error) || "request failed (" + r.status + ")"), { status: r.status });
+    // Both the composer and question cards need a complete send receipt
+    // before discarding text or reporting a question handled.
+    if (path === "/api/send" && (!j || !body?.room || j.room !== body.room ||
+        typeof j.id !== "string" || !/^[0-9a-f]{64}$/.test(j.id))) {
+      throw new Error("Missing or mismatched send receipt.");
+    }
     if (isState && (!j || j.run !== run)) {
       showAuthFail("This page belongs to an earlier run of the a2p2 daemon, or something else answers on its port.");
       throw new Error(signedOut);
@@ -825,17 +831,21 @@ async function finishQuestion(m, onScreen = questionOnScreen) {
 // answering holds the keys of the questions being answered or dismissed: a
 // second click or Enter before the first ends does nothing.
 const answering = new Set();
+// A server refusal is definitive. A network or server failure can follow a commit.
+const refused = e => e.status >= 400 && e.status < 500;
 async function sendAnswer(m, text, error) {
   if (answering.has(m.key)) return;
   answering.add(m.key);
   let sent = false;
   try {
-    if (!questionOnScreen(m)) throw new Error("the question changed; read the new version first");
+    if (!questionOnScreen(m)) return showQuestionError(m, error, "The question changed. Read the new version first.");
     await api("/api/send", { room: m.room, text, reply_to: m.id, reply_version: m.version });
     sent = true;
     await finishQuestion(m);
   } catch (e) {
-    const message = (sent ? "Reply sent. Could not mark the question handled. " : "Could not send the reply. ") + e.message;
+    const message = sent ? "Reply sent. Could not mark the question handled. " + e.message
+      : refused(e) ? "Reply refused. " + e.message
+      : "Reply unconfirmed. " + e.message + " Check room history before resending.";
     showQuestionError(m, error, message);
   } finally { answering.delete(m.key); }
 }
@@ -1426,7 +1436,7 @@ function renderFailedSend() {
   original.value = failed.text;
   original.setAttribute("aria-label", "Original message");
   const target = failed.to || failed.reply?.from || "everyone";
-  panel.append(el("div", "", "Send unconfirmed. ", failed.error, " ",
+  panel.append(el("div", "", failed.status, ". ", failed.error, " ",
     btn("Dismiss", "link", () => {
       failedSends.delete(S.room);
       renderFailedSend();
@@ -1694,9 +1704,10 @@ async function submit() {
     await api("/api/send", body);
   } catch (e) {
     if (rooms().some(r => r.id === dest)) {
+      const status = refused(e) ? "Send refused" : "Send unconfirmed";
       $("send-status").className = "sr";
-      $("send-status").replaceChildren("Send unconfirmed in ", ...roomNode(dest), ". ", e.message);
-      failedSends.set(dest, {text: draft, to, reply: replyTarget(reply), error: e.message});
+      $("send-status").replaceChildren(status, " in ", ...roomNode(dest), ". ", e.message);
+      failedSends.set(dest, {text: draft, to, reply: replyTarget(reply), status, error: e.message});
       if (S.room === dest) renderFailedSend();
       renderSide();
     } else {

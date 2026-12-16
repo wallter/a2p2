@@ -275,10 +275,16 @@ other rooms. Success clears the draft only if its text, recipient and
 reply target are unchanged. A restored reply still sends the version
 originally shown.
 
-A missing response can follow a successful send. The console keeps the
-latest unconfirmed message per room in memory, separate from the draft.
+A send can succeed even if the response is incomplete. The composer and
+question cards check for the full message ID and the destination room ID
+in the response. Without both, the composer keeps the draft and a
+question stays open without a read or handled report from the answer.
+
+The composer distinguishes a refusal from an unconfirmed send and keeps
+the latest failed attempt per room in memory, separate from the draft.
 **Check send** marks the room so you can compare the original text with
-the history and verify the recipient and reply target. The console never retries on its own. Dismiss the notice or
+the history and verify the recipient and reply target. The console never
+retries on its own. Dismiss the notice or
 successfully send the same text to the same target to clear it. Reloading
 drops drafts and notices. Removing a room drops its local drafts and notices too.
 
