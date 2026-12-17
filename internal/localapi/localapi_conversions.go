@@ -1,14 +1,10 @@
 package localapi
 
-// The *Of functions render node's values as the API's answers.
-
 import (
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// SeenEntries snapshots just the keys and versions on this unread page.
-// Only call it for an inbox read. Thread views and peeks confirm nothing.
 func (p *InboxResp) SeenEntries() []SeenEntry {
 	page := make([]SeenEntry, len(p.Entries))
 	for i := range p.Entries {
@@ -18,7 +14,6 @@ func (p *InboxResp) SeenEntries() []SeenEntry {
 	return page
 }
 
-// EntryOf renders a node entry (PROTOCOL section 7, Entry).
 func EntryOf(e node.Entry) Entry {
 	out := Entry{Key: e.Key, Version: e.Version, Edited: e.Edited, Kind: e.Kind, ID: e.ID, Room: e.Room, RoomLabel: e.RoomLabel,
 		From: e.From, FromNode: e.FromNode, ChangedBy: e.ChangedBy, FromThisMachine: e.Here, IDShared: e.IDShared, AuthorRemoved: e.AuthorRemoved, Parent: e.Parent, Thread: e.Thread,
@@ -38,15 +33,12 @@ func EntryOf(e node.Entry) Entry {
 	return out
 }
 
-// FetchOf renders a fetch's answer.
 func FetchOf(r node.FetchResult) FetchResp {
 	out := FetchResp{State: r.State, Message: r.Message, Name: r.Name, Path: r.Path, Size: r.Size,
 		Have: r.Have, From: r.From, FromShared: r.FromShared, Reason: r.Reason, Holders: r.Holders}
 	return out
 }
 
-// Advice tells CLI and MCP readers what to do when a fetch has no path.
-// Coming can mean a relay is still waiting, even with no request to the author.
 func (r FetchResp) Advice() string {
 	switch r.State {
 	case node.FetchFetching:
@@ -68,17 +60,14 @@ func (r FetchResp) Advice() string {
 	return ""
 }
 
-// RoomFilesOf renders a room's files setting.
 func RoomFilesOf(v node.RoomFilesView) RoomFiles {
 	return RoomFiles{Mode: v.Mode, Held: v.Held, Budget: v.Budget, Ask: v.Ask}
 }
 
-// SendFilesOf renders the answer to a send with files.
 func SendFilesOf(r node.FileSent) SendFilesResp {
 	return SendFilesResp{Request: r.Request, State: r.State, Message: r.Message}
 }
 
-// roomLevelsOf is ls as the API gives them; nil for none.
 func roomLevelsOf(ls []node.RoomLevel) []RoomLevel {
 	if ls == nil {
 		return nil
@@ -90,7 +79,6 @@ func roomLevelsOf(ls []node.RoomLevel) []RoomLevel {
 	return out
 }
 
-// earlierRoomsOf is rs as the API gives them; nil for none.
 func earlierRoomsOf(rs []node.EarlierRoom) []EarlierRoom {
 	if rs == nil {
 		return nil
@@ -110,7 +98,6 @@ func entriesOf(es []node.Entry) []Entry {
 	return out
 }
 
-// RoomOf renders a room as room/list shows it.
 func RoomOf(r node.RoomInfo) Room {
 	out := Room{ID: r.ID, Label: r.Label, Members: []Member{}, Admins: append([]string{}, r.Admins...), Pending: []Change{},
 		NoEffect: []NoEffect{}, Forks: []Fork{}, Limits: append([]string{}, r.Limits...), Waiting: len(r.Requests),
@@ -142,7 +129,6 @@ func roomsOf(rs []node.RoomInfo) []Room {
 	return out
 }
 
-// RequestOf renders a request for a person.
 func RequestOf(q node.RequestView) Request {
 	out := Request{ID: q.ID, Kind: q.Kind, Action: q.Action, Room: q.Room, RoomLabel: q.RoomLabel, Node: q.Machine,
 		Fingerprint: q.Fingerprint, Name: q.Name, NameFrom: q.NameFrom,
@@ -163,17 +149,14 @@ func RequestOf(q node.RequestView) Request {
 	return out
 }
 
-// NetworkOf renders a networking state.
 func NetworkOf(n node.Network) Network {
 	return Network{State: n.State, Listen: n.Listen, Request: n.Request, IPv4Only: n.IPv4Only}
 }
 
-// AlertOf renders an alert.
 func AlertOf(a node.Alert) Alert {
 	return Alert{Kind: a.Kind, ID: a.ID, Room: a.Room, Text: a.Text, Since: Time(a.Since), Node: a.Node}
 }
 
-// TraceOf renders a trace.
 func TraceOf(t node.TraceView) TraceResp {
 	out := TraceResp{ID: t.ID, Room: t.Room, Saved: t.Saved, Reason: t.Reason, Copies: []Copy{}, Handled: []Handled{},
 		From: t.From, FromThisMachine: t.Here, IDShared: t.IDShared, ConflictingIDs: t.ConflictingIDs}
@@ -198,18 +181,15 @@ func TraceOf(t node.TraceView) TraceResp {
 	return out
 }
 
-// PreviewOf renders a join preview.
 func PreviewOf(p node.Preview) PreviewResp {
 	return PreviewResp{Room: JoinRoom{ID: p.Room, Label: p.Label}, Role: p.Role,
 		History: p.History, Member: p.Member, Admin: p.Admin, Expires: Time(p.Expires), Preview: p.ID}
 }
 
-// Both status formats and GET /version share one feature list (D91, D134).
 func features() []string {
 	return []string{FeatureSendClientRef, FeatureAgentStatus, FeatureInboxFilters, FeatureWaitMark, FeatureSeenNext, FeatureGroupWake}
 }
 
-// StatusOf renders the machine at a glance.
 func StatusOf(st node.StatusView, listen []string, info Info) Status {
 	out := Status{Node: st.Node, Name: st.Name, Human: st.Human, Local: st.Local, IDShared: st.Shared[st.Node], Rooms: roomsOf(st.Rooms),
 		Agents: st.Agents, Peers: []Peer{}, Listen: listen, Version: info.Version, PID: info.PID, Features: features(),
@@ -251,8 +231,6 @@ func StatusOf(st node.StatusView, listen []string, info Info) Status {
 	return out
 }
 
-// statusNetwork is the latest decision, with what is applied when it
-// differs.
 func statusNetwork(st node.StatusView) Network {
 	n := NetworkOf(st.Network)
 	switch {

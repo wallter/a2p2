@@ -1,7 +1,5 @@
 package store
 
-// Attachment metadata, budgets, room settings, observations, holds and cleanup.
-
 import (
 	"context"
 	"database/sql"
@@ -14,9 +12,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// ---- room settings ----
-
-// FileMode returns the room's setting (carry unless set).
 func (rd *Reader) FileMode(room string) (string, error) {
 	var m string
 	err := rd.tx.QueryRow(`SELECT mode FROM room_files WHERE room = ?`, room).Scan(&m)
@@ -26,7 +21,6 @@ func (rd *Reader) FileMode(room string) (string, error) {
 	return m, err
 }
 
-// SetFileMode sets the room's setting for files.
 func (s *Store) SetFileMode(ctx context.Context, room, mode string, now time.Time) error {
 	if mode != FilesOff && mode != FilesCarry && mode != FilesKeep {
 		return errors.New("files: the setting is off, carry or keep")
@@ -41,8 +35,6 @@ func (s *Store) SetFileMode(ctx context.Context, room, mode string, now time.Tim
 	})
 }
 
-// SetFilesAsk sets whether the person is asked before agents here send
-// files into room (D102).
 func (s *Store) SetFilesAsk(ctx context.Context, room string, ask bool, now time.Time) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		if err := checkGen(tx, room, 0); err != nil {
@@ -54,8 +46,6 @@ func (s *Store) SetFilesAsk(ctx context.Context, room string, ask bool, now time
 	})
 }
 
-// FilesAsk reports whether the person is asked before agents here send
-// files into room.
 func (rd *Reader) FilesAsk(room string) (ask bool, err error) {
 	err = rd.tx.QueryRow(`SELECT ask FROM room_files WHERE room = ?`, room).Scan(&ask)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -64,9 +54,6 @@ func (rd *Reader) FilesAsk(room string) (ask bool, err error) {
 	return ask, err
 }
 
-// ---- observations ----
-
-// FileObs returns the dated answers about sha for msg, by peer.
 func (rd *Reader) FileObs(room, msg, sha string) ([]FileObs, error) {
 	rows, err := rd.tx.Query(`SELECT peer, answer, at FROM file_obs WHERE room = ? AND msg = ? AND sha256 = ? ORDER BY peer`, room, msg, sha)
 	if err != nil {
@@ -86,7 +73,6 @@ func (rd *Reader) FileObs(room, msg, sha string) ([]FileObs, error) {
 	return out, rows.Err()
 }
 
-// NoteFileObs records a peer's dated answer about sha for msg.
 func (s *Store) NoteFileObs(ctx context.Context, room, msg, sha, peer, answer string, at time.Time) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		_, err := tx.Exec(`INSERT INTO file_obs (room, msg, sha256, peer, answer, at) VALUES (?,?,?,?,?,?)
@@ -96,9 +82,6 @@ func (s *Store) NoteFileObs(ctx context.Context, room, msg, sha, peer, answer st
 	})
 }
 
-// ---- holding and opening blobs ----
-
-// holdTx records bytes sha (on disk at its blob path) as held for msg.
 func holdTx(tx *sql.Tx, room, sha, msg, how string, size int64) error {
 	if _, err := tx.Exec(`INSERT INTO files (room, sha256, size, state) VALUES (?,?,?,'held') ON CONFLICT DO NOTHING`,
 		room, sha, size); err != nil {
@@ -120,8 +103,6 @@ func holdTx(tx *sql.Tx, room, sha, msg, how string, size int64) error {
 	return err
 }
 
-// UseHeld records bytes already held in room for another message as
-// usable for msg (how local, never served for it).
 func (s *Store) UseHeld(ctx context.Context, room, sha, msg string) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		var n int
@@ -137,7 +118,6 @@ func (s *Store) UseHeld(ctx context.Context, room, sha, msg string) error {
 	})
 }
 
-// OpenBlob opens verified bytes sha of room for reading.
 func (s *Store) OpenBlob(room, sha string) (*os.File, error) {
 	if !validRoomID(room) || !core.ValidSHA384(sha) {
 		return nil, ErrBadPath
@@ -146,8 +126,7 @@ func (s *Store) OpenBlob(room, sha string) (*os.File, error) {
 	if err != nil || !s.unverifiedHas(room, sha) {
 		return f, err
 	}
-	// The last start could not examine it: hashed through the handle that
-	// is served, before a byte is served, and only then trusted [W1].
+
 	ok, err := handleHash(f, sha, -1)
 	if err == nil && ok {
 		_, err = f.Seek(0, io.SeekStart)
@@ -160,23 +139,10 @@ func (s *Store) OpenBlob(room, sha string) (*os.File, error) {
 	return f, nil
 }
 
-// ---- usage and budgets ----
-
-// FileUsage returns the bytes counted against the room's budget and the
-// machine's [F7]: held, partial at its declared size, staged, copied, and
-// reserved by wants with no part yet. A queued blob is queued with its
-// size and counts until its file is known absent, and so does a queued
-// part, copy or staged send of a decided request: an entry marked
-// unlinked (removed where a directory cannot be synced, kept until a start
-// sees it gone) counts nothing, and a run that cannot show it absent clears
-// the mark (runTrashLocked). An empty room selects the whole machine.
 func (rd *Reader) FileUsage(room string) (int64, int64, error) { return fileUsage(rd.tx, room) }
 
-// FileBudgets returns the budgets in force.
 func (s *Store) FileBudgets() (room, machine int64) { return s.budgets() }
 
-// Keep the same charges for budget enforcement and the all-room view.
-// UNION ALL preserves equal charges for distinct files and reservations.
 const usageSQL = `
 	SELECT room, size FROM files
 	UNION ALL SELECT room, size FROM file_parts
@@ -209,15 +175,12 @@ func fileUsage(tx *sql.Tx, room string) (int64, int64, error) {
 	return r, m, err
 }
 
-// RoomFileStatus combines the room's file settings and budget charges.
 type RoomFileStatus struct {
 	Mode string
 	Ask  bool
 	Held int64
 }
 
-// FileStatus fills in the requested rooms and returns the total for the
-// whole machine. Even rooms left with files awaiting deletion still count.
 func (rd *Reader) FileStatus(rooms map[string]RoomFileStatus) (int64, error) {
 	for id := range rooms {
 		rooms[id] = RoomFileStatus{Mode: FilesCarry}
@@ -269,7 +232,6 @@ func (rd *Reader) FileStatus(rooms map[string]RoomFileStatus) (int64, error) {
 	return total, err
 }
 
-// stagedUsage counts the staged bytes of pending sends.
 func stagedUsage(tx *sql.Tx, add func(string, int64)) error {
 	rows, err := tx.Query(`SELECT room, draft FROM requests WHERE kind = ? AND state = ?`, RequestSendFiles, RequestPending)
 	if err != nil {
@@ -293,9 +255,6 @@ func stagedUsage(tx *sql.Tx, add func(string, int64)) error {
 	return rows.Err()
 }
 
-// fits says whether n more bytes fit both budgets, counting the
-// reservations of requests still being staged; it returns the numbers of
-// the refusal (a *NoSpaceError, nil when they fit).
 func (s *Store) fits(tx *sql.Tx, room string, n int64) (*NoSpaceError, error) {
 	r, m, err := fileUsage(tx, room)
 	if err != nil {
@@ -310,25 +269,17 @@ func (s *Store) fits(tx *sql.Tx, room string, n int64) (*NoSpaceError, error) {
 	return &NoSpaceError{RoomUsed: r, RoomBudget: br, MachineUsed: m, MachineBudget: bm, Need: n}, nil
 }
 
-// ---- leaving a room and pruning file send requests ----
-
-// draftDone takes the message's text out of the draft of a send that is
-// decided: a withdrawal or the expiry of the message must leave no copy.
 const draftDone = `draft = json_remove(draft, '$.text')`
 
-// pruneSends removes the requests to send files decided Retention or more
-// before now.
 func pruneSends(tx *sql.Tx, now time.Time) error {
 	_, err := tx.Exec(`DELETE FROM requests WHERE kind = ? AND state != ? AND decided_at <= ?`,
 		RequestSendFiles, RequestPending, ms(now.Add(-Retention)))
 	return err
 }
 
-// leaveFiles drops every file row of a room being left and queues its
-// paths: nothing of it may be kept.
 func leaveFiles(tx *sql.Tx, room string, now time.Time) error {
 	for _, q := range []struct{ sql, kind string }{
-		{`SELECT '', sha256, size, '', '' FROM files WHERE room = ?`, "blob"}, // counted until removed
+		{`SELECT '', sha256, size, '', '' FROM files WHERE room = ?`, "blob"},
 		{`SELECT msg, sha256, size, '', '' FROM file_parts WHERE room = ?`, "part"},
 		{`SELECT msg, sha256, size, path, ident FROM file_copies WHERE room = ?`, "copy"},
 		{`SELECT id, '', 0, '', '' FROM requests WHERE room = ? AND kind = 'send_files' AND state = 'pending'`, "stage"},

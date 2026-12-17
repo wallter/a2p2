@@ -1,9 +1,5 @@
 package node
 
-// The surfaces of attachments (PROTOCOL 10.6): what the local API, the CLI
-// and the page call. Each is one call into Files or the store; the rules
-// are Files'.
-
 import (
 	"context"
 	"encoding/json"
@@ -20,11 +16,8 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// EntryRequest is the entry that tells the agent that asked for a send
-// with files what became of it (PROTOCOL 10.6).
 const EntryRequest = "request"
 
-// States of a request entry.
 const (
 	RequestSent     = "sent"
 	RequestDeclined = "declined"
@@ -32,23 +25,19 @@ const (
 
 var errNoFiles = codedErr(ErrorUnavailable, "files are not available on this daemon")
 
-// FileSent is the result of a send with files: sent immediately, or waiting
-// for the person on this machine (D102).
 type FileSent struct {
 	FileSendResult
-	Label         string           // the room's label
-	NotRegistered []core.Addressee // unregistered local addressees (when State == RequestSent)
-	Quiet         []QuietMachine   // quiet addressee machines (when State == RequestSent)
+	Label         string
+	NotRegistered []core.Addressee
+	Quiet         []QuietMachine
 }
 
-// SendFiles is Send with files: it stages them and raises a request for
-// this machine's person [F6]. A replacement takes only new text and files.
 func (s *Surface) SendFiles(ctx context.Context, in SendInput, files []string) (FileSent, error) {
 	if err := CheckReplyOptions(in.ReplyTo, in.ReplyVersion, in.Thread, true); err != nil {
 		return FileSent{}, err
 	}
 	if in.ClientRef != "" {
-		// What it writes waits for the person: no message to return (D90).
+
 		return FileSent{}, userErr("a send with files takes no client_ref")
 	}
 	if s.r.files == nil {
@@ -87,7 +76,7 @@ func (s *Surface) SendFiles(ctx context.Context, in SendInput, files []string) (
 			return FileSent{}, err
 		}
 	}
-	// Checks that read nothing on disk keep their own words.
+
 	if len(files) > core.MaxFiles {
 		return FileSent{}, codedErr(ErrorTooLarge, "at most %d files", core.MaxFiles)
 	}
@@ -96,8 +85,7 @@ func (s *Surface) SendFiles(ctx context.Context, in SendInput, files []string) (
 			return FileSent{}, userErr("a file is an absolute path, or sha384:<hex> to keep one of the version replaced")
 		}
 	}
-	// Read before asking: once the send may have gone out, nothing may
-	// turn it into an error that asks for it again.
+
 	rl, err := s.roomLabel(ctx, room)
 	if err != nil {
 		return FileSent{}, err
@@ -114,22 +102,6 @@ func (s *Surface) SendFiles(ctx context.Context, in SendInput, files []string) (
 	return out, nil
 }
 
-// A refusal of a send whose paths cannot be staged says the reason and
-// names the path as the caller gave it, escaped (D107): there is no such
-// file, no permission to read it, it is not a regular file, it is larger
-// than the limit, it is one of a2p2's own files, it is a device or system
-// path, the space for files is used up, and so on (attachReason). The
-// checks behind them are the ones that were: a path under /dev/shm is an
-// ordinary file in memory and goes like any other (D107); everything
-// else under /dev, /proc and /sys stays refused. A full queue is said
-// before any path is touched; the same bytes twice are listed once
-// (F35).
-
-// cannotAttachErr answers a refusal of staging when the send names a
-// path: the refusal's own words, which say the reason and name the path
-// as the caller gave it (D107). The reason goes to the debug log as the
-// store.FileError's op and code, or the refusal's code; never its text,
-// a path or a file name.
 func cannotAttachErr(err error, files []string) error {
 	paths := false
 	for _, p := range files {
@@ -140,7 +112,7 @@ func cannotAttachErr(err error, files []string) error {
 	var rr recordRefusal
 	switch {
 	case errors.As(err, &rr):
-		return rr.UserError // about the text or the recipients, never a path [L3]
+		return rr.UserError
 	case !paths:
 		return err
 	case errors.As(err, &fe):
@@ -151,12 +123,8 @@ func cannotAttachErr(err error, files []string) error {
 	return err
 }
 
-// SnapshotFile is a new private file under the home for the snapshot a
-// page download serves; a start removes one a crash left behind.
 func (s *Surface) SnapshotFile() (*os.File, error) { return s.m.st.SnapshotFile() }
 
-// CheckFetchSHA384 lets clients catch a copied message ID before
-// committing an inbox receipt. Only the daemon looks up the file.
 func CheckFetchSHA384(sha string) error {
 	if core.ValidSHA384(sha) {
 		return nil
@@ -167,9 +135,6 @@ func CheckFetchSHA384(sha string) error {
 	return userErr("sha384 is 96 lowercase hex: the file's sha384 as inbox shows it")
 }
 
-// Fetch is an agent's fetch of one file (PROTOCOL 10.6): verified bytes
-// copied under files/<room>/ for it, never opened. room and msg may be
-// empty; wait is at most two minutes.
 func (s *Surface) Fetch(ctx context.Context, agent, room, sha, msg string, wait time.Duration) (FetchResult, error) {
 	if s.r.files == nil {
 		return FetchResult{}, errNoFiles
@@ -199,8 +164,6 @@ func (s *Surface) Fetch(ctx context.Context, agent, room, sha, msg string, wait 
 	return res, err
 }
 
-// A successful copy stays successful if the display lookup fails. Clients
-// keep the full key unless the surface confirms a unique short ID.
 func (s *Surface) markFetchIDs(ctx context.Context, res *FetchResult) {
 	keys := []string{res.From}
 	for _, h := range res.Holders {
@@ -222,15 +185,8 @@ func (x idForms) markHolders(holders []FetchHolder) {
 	}
 }
 
-// fetchPoll is how often a fetch that waits asks again while the file is
-// coming: a carrier is asked again, and bytes committed here wake it
-// sooner.
 var fetchPoll = 2 * time.Second
 
-// fetchWaiting is Fetch, asked again while the answer is coming or partial
-// and o.Wait lasts: the bytes may arrive by an upload from an author that
-// only dials out (PROTOCOL 10.4) or by a member that carries them (10.5),
-// and the agent's wait covers that as it covers a download.
 func (f *Files) fetchWaiting(ctx context.Context, o FetchOpts) (FetchResult, error) {
 	if o.Wait <= 0 {
 		return f.Fetch(ctx, o)
@@ -242,15 +198,14 @@ func (f *Files) fetchWaiting(ctx context.Context, o FetchOpts) (FetchResult, err
 		if err != nil || r.State != FetchComing && r.State != FetchPartial || left <= 0 {
 			return r, err
 		}
-		_ = hookAt("files:pending") // tests: an upload between the check and the wait
+		_ = hookAt("files:pending")
 		select {
 		case <-wait.wake:
 		case <-time.After(min(fetchPoll, left)):
 		case <-ctx.Done():
 			return r, nil
 		}
-		// The poll or room wake consumed part of the same wait. Do not
-		// start another transfer just because the timer expired.
+
 		if ctx.Err() != nil || !time.Now().Before(wait.deadline) {
 			return r, nil
 		}
@@ -258,19 +213,15 @@ func (f *Files) fetchWaiting(ctx context.Context, o FetchOpts) (FetchResult, err
 	}
 }
 
-// RoomFilesView is a room's files setting and what its files take.
 type RoomFilesView struct {
 	Room   string
-	Mode   string // off, carry or keep
-	Held   int64  // bytes held, partial, staged, copied and reserved in the room
-	Budget int64  // the room's budget
-	// Ask: the person is asked before agents here send files into the room
-	// (D102); else only about files that look like secrets.
+	Mode   string
+	Held   int64
+	Budget int64
+
 	Ask bool
 }
 
-// RoomFiles reads room's files setting and, with mode, first sets it: a
-// person's decision, not an agent's (no agent tool reaches it).
 func (s *Surface) RoomFiles(ctx context.Context, room, mode string) (RoomFilesView, error) {
 	id, err := s.ResolveRoom(ctx, room)
 	if err != nil {
@@ -305,18 +256,15 @@ func (s *Surface) RoomFiles(ctx context.Context, room, mode string) (RoomFilesVi
 	return v, err
 }
 
-// FilesUsage is what files take on the whole machine.
 type FilesUsage struct {
 	Held   int64
 	Budget int64
-	// Unknown counts files under blobs/ whose names a2p2 does not
-	// generate: the last start left them alone.
+
 	Unknown int64
-	// UnknownBytes is their total size.
+
 	UnknownBytes int64
 }
 
-// filesStatus is the machine's file usage and each room's setting.
 func (s *Surface) filesStatus(ctx context.Context, rooms []RoomInfo) (FilesUsage, map[string]RoomFilesView, error) {
 	var u FilesUsage
 	rb, mb := s.m.st.FileBudgets()
@@ -340,17 +288,14 @@ func (s *Surface) filesStatus(ctx context.Context, rooms []RoomInfo) (FilesUsage
 	return u, per, nil
 }
 
-// TraceFile is one file of a message's winning version, as trace shows it.
 type TraceFile struct {
 	SHA384  string
 	Name    string
 	Size    int64
-	State   string // as an entry's file state
+	State   string
 	Holders []FetchHolder
 }
 
-// traceFiles lists the files of msg's winning version with what this
-// machine holds and what each member last answered.
 func (v *roomView) traceFiles(msg string) ([]TraceFile, error) {
 	rd, room := v.rd, v.room
 	mf, err := rd.MessageFiles(room, msg, v.self, v.now)
@@ -372,39 +317,26 @@ func (v *roomView) traceFiles(msg string) ([]TraceFile, error) {
 	return out, nil
 }
 
-// ---- the request a person decides ----
-
-// SendView is a send with files as its person is shown it before deciding
-// (PROTOCOL 10.6, DESIGN 12 item 8). Paths, names and lines are escaped
-// for display (EscapeDisplay).
-//
-// Agent ids are written as entries write them (D65): a short id another
-// known machine shares is written in full, and the marks beside each id
-// (AgentMark, ToMarks, ParentAuthorMark: AuthorMark's words, "" for an
-// agent of another machine) are decided from the full key.
 type SendView struct {
-	Agent            string   // agent id
-	AgentMark        string   // the asking agent is this machine's
-	To               []string // agent ids; empty with Everyone
-	ToMarks          []string // one per To
+	Agent            string
+	AgentMark        string
+	To               []string
+	ToMarks          []string
 	Everyone         bool
-	Parent           string // a reply without To goes to the parent's author
-	ParentAuthor     string // that author's agent id, when the parent is held
+	Parent           string
+	ParentAuthor     string
 	ParentAuthorMark string
-	Members          int // the room's members when the agent asked, for a post to everyone
+	Members          int
 	Replaces         string
-	Base             string // the version of Replaces the replacement replaces
-	ReplacesLine     string // the first line of the replaced message as held now
+	Base             string
+	ReplacesLine     string
 	TextLine         string
-	// Body is the whole text, each line escaped as EscapeDisplay does
-	// and joined by "\n", so that a person reads every line approved.
+
 	Body  string
 	Files []SendFileView
 	Terms string
 }
 
-// SendFileView is one file of a send: Path as resolved from the opened
-// file, or "sha384:<hex>" for a file kept from the replaced version.
 type SendFileView struct {
 	Path   string
 	Name   string
@@ -412,18 +344,15 @@ type SendFileView struct {
 	SHA384 string
 	Type   string
 	Kept   bool
-	Links  int // names the file had on disk when staged, when more than one
+	Links  int
 }
 
-// describeSend fills v for a send with files.
 func (s *Surface) describeSend(ctx context.Context, q store.Request, v *RequestView) error {
 	var d store.SendDraft
 	if err := json.Unmarshal([]byte(q.Draft), &d); err != nil {
 		return err
 	}
-	// The recipients are the ones the terms bind, as the draft holds them
-	// (for a replacement, the replaced message's addressees): no
-	// addressee is everyone, a reply sent to everyone included [L2].
+
 	if d.Secret != "" {
 		v.Warning = "this waits for you because " + Isolate(EscapeDisplay(d.Secret)) + " looks as if it held a secret, such as a key or a password"
 	} else if linked := hardLinkedFile(d); linked != "" {
@@ -432,13 +361,12 @@ func (s *Surface) describeSend(ctx context.Context, q store.Request, v *RequestV
 	sv := &SendView{Everyone: d.Everyone || len(d.To) == 0,
 		Parent: d.Parent, Replaces: d.Replaces, Base: d.Base, TextLine: EscapeDisplay(firstLineOf(d.Text)),
 		Body: EscapeDisplayLines(d.Text), Terms: q.Terms}
-	// The member count the terms were made with, not the live one: the
-	// person approves "everyone" as that set of members.
+
 	sv.Members = d.Members
-	var parent *core.Addressee // the parent's author, when it is shown
+	var parent *core.Addressee
 	_ = s.m.view(ctx, q.Room, func(rv *roomView) error {
 		if d.Replaces != "" {
-			// A replacement keeps its message's parent: show it.
+
 			h, err := rv.get(d.Replaces)
 			if err != nil || h == nil {
 				return err
@@ -459,9 +387,7 @@ func (s *Surface) describeSend(ctx context.Context, q store.Request, v *RequestV
 		}
 		return nil
 	})
-	// The ids as entries write them, marked from the full key (D65); if
-	// the memberships cannot be read, short ids, so the card is still
-	// shown.
+
 	nodes := []string{s.m.ID}
 	for _, a := range d.To {
 		nodes = append(nodes, a.Node)
@@ -496,17 +422,14 @@ func (s *Surface) describeSend(ctx context.Context, q store.Request, v *RequestV
 	return nil
 }
 
-// sendText says what approving a send with files does.
 func sendText(sv *SendView, label, room string, total int64) string {
 	files := strconv.Itoa(len(sv.Files)) + " files"
 	if len(sv.Files) == 1 {
 		files = "1 file"
 	}
-	// The label and agent ids can come from other machines: each is
-	// escaped and isolated, as in requestText.
+
 	where := "room " + Isolate(EscapeDisplay(label)) + " (" + room + ")"
-	// Each id is followed by its mark, decided from the full key, outside
-	// the isolated id, so an id can never write a mark itself (D65).
+
 	agent := func(id, mark string) string {
 		out := Isolate(EscapeDisplay(id))
 		if mark != "" {
@@ -543,9 +466,6 @@ func sendText(sv *SendView, label, room string, total int64) string {
 		agent(sv.Agent, sv.AgentMark), to, files, total) + linksNote(sv.Files)
 }
 
-// linksNote says which files had several names on disk: the path shown is
-// the one opened, and a hard link has no other name to show, so the
-// person is told the file may be another one they know (F36).
 func linksNote(fs []SendFileView) string {
 	var b strings.Builder
 	for i, f := range fs {
@@ -556,10 +476,6 @@ func linksNote(fs []SendFileView) string {
 	return b.String()
 }
 
-// ---- telling the agent that asked ----
-
-// requestEntries adds the sender's file decisions to both listings and
-// counts in the same snapshot as the room's unread messages.
 func (v *roomView) requestEntries(label string, visit func(Entry)) error {
 	return v.rd.UnconfirmedSends(v.room, label, func(q store.Request, d store.SendDraft) {
 		e := Entry{Key: q.ID, Kind: EntryRequest, ID: q.ID, Room: q.Room, From: core.AgentID(label, v.self), FromNode: v.self,
@@ -573,7 +489,6 @@ func (v *roomView) requestEntries(label string, visit func(Entry)) error {
 	})
 }
 
-// seenRequest confirms agent's request entry id: it is not listed again.
 func (s *Surface) seenRequest(ctx context.Context, label, id string) (SeenResult, error) {
 	res := SeenResult{Key: id, Reason: SeenNotShown}
 	q, err := s.m.st.GetRequest(ctx, id)

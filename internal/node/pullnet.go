@@ -1,9 +1,5 @@
 package node
 
-// Bodies of POST /p/v3/pull as the HTTP layer (internal/peer) carries
-// them: strict JSON (PROTOCOL section 0) checked here, like the join
-// exchange's, so the rules of the wire live with the exchange.
-
 import (
 	"bytes"
 	"encoding/json"
@@ -13,21 +9,12 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// The top-level fields of a request and a response (PROTOCOL 4.1,
-// 4.2): each, if present, must hold a non-zero value at every depth. All
-// but detail: section 4.3 gives detail its own form, in which an author
-// held nothing of is [] and a floor x of 0 is written (checkDetail checks
-// it), so for detail strictness is no null, no key differing from it only
-// in case, and a non-empty object.
 var (
 	pullRequestFields  = []string{"v", "room", "sum", "seen", "snap", "log", "offer", "offer_more", "addrs", "wait_ms", "peers"}
 	pullResponseFields = []string{"v", "same", "authors", "digests", "sum", "log", "page", "more", "peers", "want"}
 	pullErrorFields    = []string{"error", "detail"}
 )
 
-// shape is the keys an object of the wire knows, each with the shape of
-// its value (nil: no further shape); "*" stands for any key, "[]" for the
-// elements of an array.
 type shape map[string]shape
 
 var (
@@ -43,11 +30,6 @@ var (
 		"want":  shape{"[]": shape{"m": nil, "v": nil, "h": nil}}}
 )
 
-// exactAt checks a value decoded with UseNumber against sh: every number
-// an Integer of section 0 (no sign, fraction or exponent, at most
-// 2^53-1), no key of a known object that differs from a known one only in
-// case (encoding/json would bind it), and in a stream of detail no empty
-// nb or w (they are omitted when empty).
 func exactAt(v any, sh shape) bool {
 	switch v := v.(type) {
 	case json.Number:
@@ -107,7 +89,6 @@ func isStream(sh shape) bool {
 	return e && nb
 }
 
-// exact is exactAt over a whole body.
 func exact(body []byte, sh shape) bool {
 	d := json.NewDecoder(bytes.NewReader(body))
 	d.UseNumber()
@@ -115,8 +96,6 @@ func exact(body []byte, sh shape) bool {
 	return d.Decode(&v) == nil && exactAt(v, sh)
 }
 
-// strictPull is CheckStrictObject with detail checked as above, then
-// exact over the whole body.
 func strictPull(body []byte, known []string, sh shape) bool {
 	if core.CheckStrictObject(body, known...) != nil || !exact(body, sh) {
 		return false
@@ -139,9 +118,6 @@ func strictPull(body []byte, known []string, sh shape) bool {
 	return true
 }
 
-// DecodePullRequest is step 2 of PROTOCOL 4.4 for a body already
-// within the size limit: strict JSON, then the version and field limits.
-// Its refusal is a 400.
 func DecodePullRequest(body []byte) (*PullRequest, *PullError) {
 	var q PullRequest
 	if !strictPull(body, pullRequestFields, requestShape) || json.Unmarshal(body, &q) != nil {
@@ -153,8 +129,6 @@ func DecodePullRequest(body []byte) (*PullRequest, *PullError) {
 	return &q, nil
 }
 
-// DecodePullResponse decodes a 200 body; Exchange.Pull checks its shape
-// against its request.
 func DecodePullResponse(body []byte) (*PullResponse, error) {
 	var resp PullResponse
 	if !strictPull(body, pullResponseFields, responseShape) || json.Unmarshal(body, &resp) != nil {
@@ -165,9 +139,6 @@ func DecodePullResponse(body []byte) (*PullResponse, error) {
 
 var errNotStrictResponse = &UserError{Msg: "pull: the response is not strict json"}
 
-// DecodePullError maps a refusal's status and body (PROTOCOL 4.5) to
-// a *PullError. A code that does not fit the status, or a body that is not
-// an error body, gives the status's own code; retry is its Retry-After.
 func DecodePullError(status int, body []byte, retry time.Duration) *PullError {
 	var e PullError
 	if core.CheckStrictObject(body, pullErrorFields...) != nil || json.Unmarshal(body, &e) != nil {
@@ -176,7 +147,7 @@ func DecodePullError(status int, body []byte, retry time.Duration) *PullError {
 	want := map[int]string{400: CodeBadRequest, 403: CodeNotMember, 413: CodeTooLarge, 429: CodeRateLimited,
 		503: CodeUnavailable}[status]
 	if want == "" {
-		want = CodeUnavailable // anything else: transient as far as the requester knows
+		want = CodeUnavailable
 	}
 	if e.Code != want {
 		e.Code, e.Detail = want, ""
@@ -189,7 +160,6 @@ func DecodePullError(status int, body []byte, retry time.Duration) *PullError {
 	return out
 }
 
-// PullErrorBody is the body of a refusal: {"error":…,"detail":…}.
 func PullErrorBody(e *PullError) []byte {
 	b, _ := json.Marshal(pullErr(e.Status, e.Code, e.Detail))
 	return b

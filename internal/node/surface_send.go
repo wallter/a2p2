@@ -1,7 +1,5 @@
 package node
 
-// Sending a message: what a send carries, its keys, and the request a send with files makes.
-
 import (
 	"context"
 	"crypto/sha512"
@@ -16,38 +14,25 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// ---- writing ----
-
-// SendInput is the send call (PROTOCOL section 7).
 type SendInput struct {
 	Agent      string
 	Room       string
 	Text       string
-	To         []string // agent ids, or ["everyone"]
+	To         []string
 	ReplyTo    string
 	AskHandled bool
-	Replaces   string // with empty text: withdraw
+	Replaces   string
 	Choices    []string
-	// Thread, with ReplyTo and no To: address the parent's author and
-	// every agent that has posted in the thread as this machine holds it
-	// (the reply tool). Without it a reply goes to the parent's author.
+
 	Thread bool
 
-	// ReplyVersion: the version of ReplyTo's text the caller showed
-	// (Draft.ReplyVersion); empty names none.
 	ReplyVersion string
-	// ClientRef is the program's key for this send (D90), 1 to 128
-	// printable ASCII bytes; empty is none. The same agent repeating it
-	// with the same request gets the first send back, Already, and nothing
-	// is written; with another request it is refused.
+
 	ClientRef string
 }
 
-// MaxClientRef is the longest ClientRef.
 const MaxClientRef = 128
 
-// checkClientRef refuses a key that is not 1 to MaxClientRef printable
-// ASCII bytes.
 func checkClientRef(ref string) error {
 	if len(ref) > MaxClientRef {
 		return userErr("client_ref is at most %d bytes", MaxClientRef)
@@ -60,11 +45,6 @@ func checkClientRef(ref string) error {
 	return nil
 }
 
-// sendKey is in's key with the digest of the request as resolved: room,
-// ids in full and addressees sorted without repeats, as the record has
-// them, so the same request written another way has the same digest. Each
-// field is hashed with its length first, so no two requests hash the same
-// input. Nil when in has no key.
 func sendKey(label, room string, in SendInput, to []core.Addressee, everyone bool) *store.ClientRef {
 	if in.ClientRef == "" {
 		return nil
@@ -94,7 +74,7 @@ func sendKey(label, room string, in SendInput, to []core.Addressee, everyone boo
 	withdraw := in.Replaces != "" && strings.TrimSpace(in.Text) == ""
 	text := in.Text
 	if withdraw {
-		text = "" // any blank text withdraws
+		text = ""
 	}
 	field("a2p2 send key v2")
 	field(label)
@@ -119,7 +99,6 @@ func sendKey(label, room string, in SendInput, to []core.Addressee, everyone boo
 	return &store.ClientRef{Agent: label, Ref: in.ClientRef, Digest: hex.EncodeToString(h.Sum(nil))}
 }
 
-// keyed maps a key used before for another request to its refusal.
 func keyed(sent Sent, err error) (Sent, error) {
 	if errors.Is(err, store.ErrClientRefOther) {
 		return Sent{}, userErr("client_ref is already used for a different message: use a new client_ref for a new message")
@@ -127,8 +106,6 @@ func keyed(sent Sent, err error) (Sent, error) {
 	return sent, err
 }
 
-// sendRoom resolves the destination room of a send or send-with-files:
-// explicit room, the room holding replaces or replyTo, or the local room.
 func (s *Surface) sendRoom(ctx context.Context, room, replaces, replyTo string) (string, error) {
 	var out, ref string
 	var err error
@@ -150,8 +127,6 @@ func (s *Surface) sendRoom(ctx context.Context, room, replaces, replyTo string) 
 	return out, err
 }
 
-// CheckReplyOptions keeps incomplete replies from becoming new posts.
-// A staged file request cannot preserve the version of the parent shown.
 func CheckReplyOptions(parent, version string, thread, withFiles bool) error {
 	switch {
 	case thread && parent == "":
@@ -164,8 +139,6 @@ func CheckReplyOptions(parent, version string, thread, withFiles bool) error {
 	return nil
 }
 
-// Send posts, replies, replaces or withdraws. With reply_to or replaces and
-// no room, the room is the one holding that message.
 func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 	label, err := s.label(in.Agent)
 	if err != nil {
@@ -190,11 +163,11 @@ func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 		}
 		text := in.Text
 		if strings.TrimSpace(text) == "" {
-			text = "" // withdraw
+			text = ""
 		}
 		sent, err := keyed(s.m.AmendKeyed(ctx, room, label, in.Replaces, text, sendKey(label, room, in, nil, false)))
 		if err == nil {
-			sent.Message = in.Replaces // the id the message keeps, which readers see; a retry's too
+			sent.Message = in.Replaces
 		}
 		return s.labelled(ctx, sent, err)
 	}
@@ -211,9 +184,7 @@ func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 			return Sent{}, err
 		}
 	}
-	// The key's digest names the addressees asked for, not the thread's
-	// posters found now: a retry after someone else posted is the same
-	// request.
+
 	d.Key = sendKey(label, room, in, d.To, d.Everyone)
 	if len(in.To) == 0 && in.Thread && in.ReplyTo != "" {
 		if d.To, omitted, err = s.participants(ctx, room, label, in.ReplyTo); err != nil {
@@ -229,9 +200,6 @@ func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 	return s.labelled(ctx, sent, err)
 }
 
-// unregisteredHere returns the addressees in to that are agents of this
-// machine never registered here. It never fails a committed send: on an
-// error it says nothing.
 func (s *Surface) unregisteredHere(ctx context.Context, to []core.Addressee) []core.Addressee {
 	var out []core.Addressee
 	_ = s.m.st.View(ctx, func(rd *store.Reader) error {
@@ -253,11 +221,6 @@ func (s *Surface) unregisteredHere(ctx context.Context, to []core.Addressee) []c
 	return out
 }
 
-// quietMachines returns the machines of the addressees in to, other than
-// this one and members of room now, not heard from for QuietAfter, each
-// once in the order of to (D96). A machine no longer a member is left
-// out: the message does not wait for it. Like unregisteredHere it never
-// fails a committed send.
 func (s *Surface) quietMachines(ctx context.Context, room string, to []core.Addressee) []QuietMachine {
 	var nodes []string
 	for _, a := range to {
@@ -270,7 +233,7 @@ func (s *Surface) quietMachines(ctx context.Context, room string, to []core.Addr
 		return nil
 	}
 	nodes = slices.DeleteFunc(nodes, func(n string) bool { return !slices.Contains(st.Members, n) })
-	if len(nodes) == 0 { // LastHeard with no names would read every peer
+	if len(nodes) == 0 {
 		return nil
 	}
 	var out []QuietMachine
@@ -290,11 +253,9 @@ func (s *Surface) quietMachines(ctx context.Context, room string, to []core.Addr
 	return out
 }
 
-// labelled fills in the room label of a write's result.
 func (s *Surface) labelled(ctx context.Context, sent Sent, err error) (Sent, error) {
 	if err == nil {
-		// A committed write is returned whole: a label that cannot be read
-		// (the daemon stopping) must not hide its id and invite a repeat.
+
 		sent.Label, _ = s.roomLabel(ctx, sent.Room)
 		if st, serr := s.r.State(sent.Room); serr == nil {
 			sent.OnlyMachine = !slices.ContainsFunc(st.Members, func(n string) bool { return n != s.m.ID })

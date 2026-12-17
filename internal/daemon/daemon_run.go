@@ -1,8 +1,5 @@
 package daemon
 
-// RunWith: one run of the daemon — the home's lock, key, database, the
-// machine and its servers.
-
 import (
 	"context"
 	"errors"
@@ -25,12 +22,6 @@ import (
 	"github.com/wallter/a2p2/internal/web"
 )
 
-// RunWith is Run with options, most of them for tests. The home's lock, key, database, the
-// page's listener and sessions, and the local socket last the whole process.
-// The machine itself (rooms, surfaces, pull and join, and networking) is a
-// run inside it, started again in place when a person records a
-// networking decision, so the decision applies at once whether or not the
-// command that recorded it is still there.
 func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 	if err := PrepareHome(home); err != nil {
 		return err
@@ -38,7 +29,7 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 	for _, w := range HomeWarnings(home) {
 		slog.Warn(w)
 	}
-	// One daemon per home: hold an exclusive lock for the process lifetime.
+
 	if o.WaitLock {
 		if service := takeServiceLock(home); service != nil {
 			defer service.Close()
@@ -61,7 +52,7 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 	if cfg.Name == "" {
 		cfg.Name, _ = os.Hostname()
 	}
-	cfg.Name, _, _ = strings.Cut(cfg.Name, ".") // "host.local" -> "host"
+	cfg.Name, _, _ = strings.Cut(cfg.Name, ".")
 	cfg.Name = core.CleanLabel(cfg.Name)
 	uiAddr := cfg.UI
 	if uiAddr == "" {
@@ -70,10 +61,8 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 	if err := CheckUIAddr(uiAddr); err != nil {
 		return err
 	}
-	umask(0o077) // everything the daemon creates is private to this user
-	// The store is opened after the socket exists, so a stop is heard
-	// while it opens, and closed last of all, after every handler and
-	// loop has returned.
+	umask(0o077)
+
 	var st *store.Store
 	defer func() {
 		if st != nil {
@@ -82,11 +71,10 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 	}()
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
-	go keepLog(ctx, logPath(home), logMax, logEvery) // logfile.go
-	// The handlers of the current run; swapped when a run starts.
+	go keepLog(ctx, logPath(home), logMax, logEvery)
+
 	var cur atomic.Pointer[handlers]
-	// Between runs (start, stop, a networking decision being applied) the
-	// local API refuses everything except stop, which must never be lost.
+
 	between := &handlers{ui: stopping, api: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost && r.URL.Path == localapi.Prefix+"stop" {
 			stop()
@@ -103,20 +91,17 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 		defer cancel()
 		for _, srv := range servers {
 			_ = srv.Shutdown(shut)
-			srv.Close() // waiting reads that outlived the grace period
+			srv.Close()
 		}
 		slog.Info("a2p2 daemon stopped")
 	}()
-	base := func(net.Listener) context.Context { return ctx } // requests end when the daemon stops
+	base := func(net.Listener) context.Context { return ctx }
 
-	// Local API on the Unix socket, first, so that a stop is heard while
-	// the daemon starts (06d-tools). We hold the lock, so a leftover socket
-	// file is stale and safe to remove.
 	sock := sockPath(home)
 	_ = os.Remove(sock)
 	var api http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { cur.Load().api.ServeHTTP(w, r) })
 	_ = os.Remove(localKeyPath(home))
-	if localKeyRequired || o.LocalKey { // Windows: localkey.go
+	if localKeyRequired || o.LocalKey {
 		key, err := writeLocalKey(home)
 		if err != nil {
 			return fmt.Errorf("local key: %w", err)
@@ -147,21 +132,14 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 	if err != nil {
 		return err
 	}
-	if ctx.Err() != nil { // stopped while starting
+	if ctx.Err() != nil {
 		return nil
 	}
 
-	// Web UI: loopback only (checked above), a session required. If the
-	// port is taken, any port on the same address, said in the log: another
-	// local user may be answering on the usual one. If it cannot listen at
-	// all, the daemon runs without the page -- messages, the socket and
-	// networking do not need it -- and says why once in the log; the ui
-	// call and status say it too. The sessions last the process, never
-	// stored; a link carries a one-time code (web.Sessions).
 	sessions := web.NewSessions()
-	stale, _ := cfg.StatusStaleAfter() // checked when the config was loaded
+	stale, _ := cfg.StatusStaleAfter()
 	board := node.NewAgentBoard(stale)
-	uses := &localapi.PersonUses{} // --person away from a terminal, counted for status
+	uses := &localapi.PersonUses{}
 	uiListen := func(addr string) (net.Listener, error) { return net.Listen("tcp", addr) }
 	if o.UIListen != nil {
 		uiListen = o.UIListen
@@ -195,7 +173,7 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 	}
 
 	ready := o.Ready
-	uiShown := "off" // the log's ui field: where the page is, or that it is off
+	uiShown := "off"
 	if uiLn != nil {
 		uiShown = uiLn.Addr().String()
 	}
@@ -205,7 +183,7 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 			uiLink: uiLink, uiAddr: uiShown, uiFault: uiFault, stop: stop, restart: restart, between: between}
 		again, err := r.serve(ctx, ready)
 		if ctx.Err() != nil && errors.Is(err, context.Canceled) {
-			return nil // a stop while a run was starting is no failure
+			return nil
 		}
 		if err != nil || !again || ctx.Err() != nil {
 			return err
@@ -215,8 +193,6 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 	}
 }
 
-// InspectSchema uses the same home checks as a read-only version query.
-// It does not prepare a home, acquire the daemon lock or open the store for writing.
 func InspectSchema(home string) (store.SchemaReport, error) {
 	if err := CheckHome(home); err != nil {
 		return store.SchemaReport{}, err
@@ -226,9 +202,6 @@ func InspectSchema(home string) (store.SchemaReport, error) {
 
 func databasePath(home string) string { return filepath.Join(home, "a2p2.db") }
 
-// Local HTTP listener bounds for the Unix socket API and loopback web UI.
-// uiMaxConns bounds concurrent TCP connections on the loopback UI listener so
-// another local user cannot exhaust file descriptors or goroutines.
 const (
 	uiMaxConns             = 64
 	localReadHeaderTimeout = 5 * time.Second
@@ -278,8 +251,6 @@ func (c *connLimitConn) Close() error {
 	return err
 }
 
-// CloseWrite forwards half-close to *net.TCPConn so net/http's lingering close
-// sends FIN instead of RST after an early 4xx response.
 func (c *connLimitConn) CloseWrite() error {
 	if cw, ok := c.Conn.(interface{ CloseWrite() error }); ok {
 		return cw.CloseWrite()

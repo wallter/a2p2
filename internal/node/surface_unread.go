@@ -1,54 +1,40 @@
 package node
 
-// Unread: what an agent has not read, for the hooks, marking nothing seen.
-
 import (
 	"context"
 	"strings"
 )
 
-// UnreadView is the cheap summary for hooks (U4): counts per room and,
-// when asked, first lines. It never marks anything seen.
 type UnreadView struct {
 	Agent         string
 	Count         int
-	FileDecisions int // included in Count, with no incoming writer
-	// From: agent ids of the writers of what the entries show (Writer:
-	// the editor when another agent of the author's machine changed the
-	// message), first seen first.
+	FileDecisions int
+
 	From []string
-	// FromHere are the ids in From whose author is this machine, by the
-	// full key (Entry.Here).
+
 	FromHere []string
 	Rooms    []RoomCount
 	First    []FirstLine
 }
 
-// RoomCount is the unread count of one room.
 type RoomCount struct {
 	Room  string
 	Label string
 	Count int
 }
 
-// FirstLine is an unread message's first line, clipped. From is the
-// message's author, ChangedBy and Edited as in Entry: the line is
-// ChangedBy's text when it is set.
 type FirstLine struct {
 	ID        string
 	Room      string
 	From      string
 	ChangedBy string
 	Edited    bool
-	Here      bool // the author is this machine (Entry.Here)
-	IDShared  bool // the author's short id is another known machine's too
-	IDsFull   bool // its short id would not resolve (Entry.IDsFull)
+	Here      bool
+	IDShared  bool
+	IDsFull   bool
 	Line      string
 }
 
-// Unread summarises agent's unread entries in room, or in every room when
-// room is "", without marking any seen; lines asks for first lines too,
-// at most maxFirstLines of the rooms counted.
 func (s *Surface) Unread(ctx context.Context, agent, room string, lines bool) (UnreadView, error) {
 	label, err := s.label(agent)
 	if err != nil {
@@ -59,8 +45,7 @@ func (s *Surface) Unread(ctx context.Context, agent, room string, lines bool) (U
 		return UnreadView{}, err
 	}
 	u := UnreadView{Agent: agent}
-	// Deduplicate by full machine key before deciding which keys can
-	// be shortened. Even an addressee outside the preview can collide.
+
 	type writer struct{ label, node string }
 	var writers []writer
 	seen := map[writer]bool{}
@@ -72,8 +57,7 @@ func (s *Surface) Unread(ctx context.Context, agent, room string, lines bool) (U
 		for _, a := range e.To {
 			nodes[a.Node] = true
 		}
-		// A local file decision has no incoming writer. Count it without
-		// naming the requesting agent as a sender in the hook.
+
 		if e.Kind == EntryRequest {
 			u.FileDecisions++
 		} else {
@@ -128,10 +112,6 @@ func (s *Surface) Unread(ctx context.Context, agent, room string, lines bool) (U
 	return u, nil
 }
 
-// previewLines keeps the first ten entries in round-robin order while
-// reading one room at a time. Round zero is each room's first unread
-// entry. Ties stay in room order, so trimming the tail for max_bytes
-// preserves coverage. Storage is independent of the number of rooms.
 type previewLines struct {
 	entries []Entry
 	rounds  [maxFirstLines]int
@@ -165,8 +145,6 @@ func firstLine(e Entry) string {
 	return firstLineOf(e.Text)
 }
 
-// firstLineOf is shared by hook previews and file confirmations.
-// Stop before decoding a long remainder or retaining the whole body.
 func firstLineOf(text string) string {
 	n := 0
 	for i, r := range text {

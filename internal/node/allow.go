@@ -1,9 +1,5 @@
 package node
 
-// Setup permissions (D98): given, shown, stopped and dismissed by a
-// person. What they cover is in allow_rules.go, and what an agent does
-// under one in allow_use.go. Nothing here is sent to another machine.
-
 import (
 	"context"
 	"errors"
@@ -15,31 +11,24 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// AllowAsk is the permission a person asks for.
 type AllowAsk struct {
-	Join     bool          // on the computer that joins; otherwise for Room
-	Room     string        // a label or an id
-	Machines []string      // full node ids: who may join, or the one admin machine
-	Places   int           // how many may join; 0: as many as Machines, or 1
-	Lasts    time.Duration // 0: AllowDefault
-	Listen   string        // the address to listen on, if networking is off
+	Join     bool
+	Room     string
+	Machines []string
+	Places   int
+	Lasts    time.Duration
+	Listen   string
 }
 
-// AllowOffer is a permission as it would be given, for the person to agree
-// to: Text says it in words, with the date and time it ends.
 type AllowOffer struct {
 	Allowance store.Allowance
 	Text      string
 }
 
-// nodeID reads a node id as a person may write it: Fingerprint's groups.
 func nodeID(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), "")) }
 
-// soleAdmin reports whether this machine is the only admin of rl.
 func (r *Rooms) soleAdmin(rl *roomLog) bool { return slices.Equal(rl.st.Admins, []string{r.m.ID}) }
 
-// known reports whether any entry of rl's log names node, whatever became
-// of that entry: it is, was or was to be a member.
 func (r *Rooms) known(rl *roomLog, node string) bool {
 	for _, v := range rl.ents {
 		if v.Fields().Target == node {
@@ -49,7 +38,6 @@ func (r *Rooms) known(rl *roomLog, node string) bool {
 	return slices.Contains(rl.st.Members, node)
 }
 
-// OfferAllow says what the permission ask would allow. Nothing is stored.
 func (s *Surface) OfferAllow(ctx context.Context, ask AllowAsk) (AllowOffer, error) {
 	if ask.Lasts == 0 {
 		ask.Lasts = AllowDefault
@@ -88,7 +76,7 @@ func (s *Surface) offer(ctx context.Context, ask AllowAsk, expires time.Time) (A
 	a.NetBase = net.Request
 	switch {
 	case net.State != NetworkOff && (ask.Join || net.State == NetworkOn):
-		// Suitable as it is: the permission changes nothing of it.
+
 	case net.State != NetworkOff:
 		return AllowOffer{}, codedErr(ErrorNetworkingOff, "this computer only connects out, so no computer could reach it to join, and a "+
 			"permission never replaces a networking decision; run a2p2 net on first")
@@ -103,8 +91,6 @@ func (s *Surface) offer(ctx context.Context, ask AllowAsk, expires time.Time) (A
 	return AllowOffer{Allowance: a, Text: offerText(a, label, net)}, nil
 }
 
-// allowRoom is the room a permission may be for: held here, not the local
-// room, this machine its only admin, and none of machines ever in it.
 func (s *Surface) allowRoom(ctx context.Context, room string, machines []string) (id, label string, err error) {
 	if room == "" {
 		return "", "", userErr("name the room")
@@ -134,10 +120,6 @@ func (s *Surface) allowRoom(ctx context.Context, room string, machines []string)
 	return id, r.ShownLabel(id, rl.label), nil
 }
 
-// GiveAllow gives the permission ask until expires, if the person was
-// shown exactly what it allows now (shown, an offer's text). Like Confirm
-// it trusts the caller that a person agreed: the CLI calls it only at a
-// terminal, outside an agent's shell, and no agent tool reaches it.
 func (s *Surface) GiveAllow(ctx context.Context, ask AllowAsk, expires time.Time, shown string) (AllowanceView, error) {
 	o, err := s.offer(ctx, ask, expires)
 	if err != nil {
@@ -154,7 +136,7 @@ func (s *Surface) GiveAllow(ctx context.Context, ask AllowAsk, expires time.Time
 	case err != nil:
 		return AllowanceView{}, err
 	}
-	apply, err := s.settle(ctx) // one it replaced may have ended unused
+	apply, err := s.settle(ctx)
 	if err != nil {
 		return AllowanceView{}, err
 	}
@@ -168,9 +150,6 @@ func (s *Surface) GiveAllow(ctx context.Context, ask AllowAsk, expires time.Time
 	return s.allowanceView(ctx, a)
 }
 
-// Allowances lists every permission given, the newest first. It ends those
-// that are over, and leaves networking to SettleAllowances: reading a
-// record must not restart it.
 func (s *Surface) Allowances(ctx context.Context) ([]AllowanceView, error) {
 	if err := s.r.settleAllowances(ctx); err != nil {
 		return nil, err
@@ -190,15 +169,11 @@ func (s *Surface) Allowances(ctx context.Context) ([]AllowanceView, error) {
 	return out, nil
 }
 
-// shownAllowances are the permissions with something left for a person to
-// see: open ones, and ended ones not dismissed.
 func (s *Surface) shownAllowances(ctx context.Context) ([]AllowanceView, error) {
 	vs, err := s.Allowances(ctx)
 	return slices.DeleteFunc(vs, func(v AllowanceView) bool { return !v.Open() && !v.Shown() }), err
 }
 
-// StopAllow ends the permission id, or every open one when id is empty,
-// and returns those that ended. What was set up under them stays.
 func (s *Surface) StopAllow(ctx context.Context, id string) ([]AllowanceView, error) {
 	as, err := s.m.st.StopAllowances(ctx, id, s.m.now())
 	if err != nil {
@@ -227,8 +202,6 @@ func (s *Surface) StopAllow(ctx context.Context, id string) ([]AllowanceView, er
 	return out, nil
 }
 
-// DismissAllow records that a person saw the record of permission id at
-// rev; what happens after that shows it again.
 func (s *Surface) DismissAllow(ctx context.Context, id string, rev int64) error {
 	err := s.m.st.DismissAllowance(ctx, id, rev)
 	if errors.Is(err, store.ErrNotFound) {
@@ -237,10 +210,6 @@ func (s *Surface) DismissAllow(ctx context.Context, id string, rev int64) error 
 	return err
 }
 
-// SettleAllowances ends the permissions whose time is over, or whose clock
-// was set back, and turns networking off again where one that ended unused
-// had turned it on. The daemon calls it at start and every minute; what
-// is over refuses every act at once, whether or not this ran.
 func (s *Surface) SettleAllowances(ctx context.Context) error {
 	apply, err := s.settle(ctx)
 	if err == nil {
@@ -249,9 +218,6 @@ func (s *Surface) SettleAllowances(ctx context.Context) error {
 	return err
 }
 
-// settle is SettleAllowances with the networking it decided applied by
-// apply, which the caller calls last: the daemon then starts a new run,
-// which ends the calls of this one.
 func (s *Surface) settle(ctx context.Context) (apply func(), err error) {
 	apply = func() {}
 	off, err := s.r.SettleNetwork(ctx)
@@ -261,11 +227,6 @@ func (s *Surface) settle(ctx context.Context) (apply func(), err error) {
 	return apply, err
 }
 
-// SettleNetwork ends the permissions whose time is over and, when one that
-// turned networking on ended unused, records that networking is off, which
-// it returns (Request empty: nothing changed). The daemon calls it before
-// it applies the networking decided last, so that a start long after the
-// end opens nothing.
 func (r *Rooms) SettleNetwork(ctx context.Context) (Network, error) {
 	if err := r.settleAllowances(ctx); err != nil {
 		return Network{}, err

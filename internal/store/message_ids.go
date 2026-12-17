@@ -7,17 +7,12 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// Lowercase hex IDs with prefix p lie in [p, p+"g"). As for thread
-// heads, +kind keeps the history index from displacing the ID range.
 const messageRooms = heldRecords + " AND +r.kind = ?"
 
 const messageIDsSQL = "SELECT r.room, r.id, r.author " + messageRooms + " AND r.id >= ? AND r.id < ?"
 
-// MessageMatch carries only the fields needed for author visibility.
 type MessageMatch struct{ ID, Author string }
 
-// MessageIDs groups matches by room. Refuse a crowded prefix before
-// filtering hidden authors, as soon as any room reaches the limit.
 func (rd *Reader) MessageIDs(ctx context.Context, prefix string, limit int) (map[string][]MessageMatch, bool, error) {
 	rows, err := rd.tx.QueryContext(ctx, messageIDsSQL, string(core.KindMessage), prefix, prefix+"g")
 	if err != nil {
@@ -39,10 +34,6 @@ func (rd *Reader) MessageIDs(ctx context.Context, prefix string, limit int) (map
 	return matches, false, rows.Err()
 }
 
-// ConflictingMessageIDs returns the IDs whose proposed prefix also
-// names a different held message. The proposed ID itself may be absent
-// (for example, a reply's missing parent). Count hidden authors here
-// too, so the displayed ID stays unambiguous if they are readmitted.
 func (s *Store) ConflictingMessageIDs(ctx context.Context, prefixes map[string]string) (map[string]bool, error) {
 	if len(prefixes) == 0 {
 		return nil, nil

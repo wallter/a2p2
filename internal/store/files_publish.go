@@ -1,8 +1,5 @@
 package store
 
-// Copies for agents: a room's verified bytes written for one agent, and
-// the identity that keeps the copy from being another file's.
-
 import (
 	"context"
 	"crypto/sha512"
@@ -16,34 +13,11 @@ import (
 	"time"
 )
 
-// CopyReq names a copy of sha for msg to write for agent, named after
-// name (sanitised) under files/<room>/.
 type CopyReq struct {
 	Room, Msg, SHA384, Agent, Name string
 	Size                           int64
 }
 
-// PublishCopy writes a copy of the room's verified bytes for an agent and
-// publishes it, under fileMu, which every deletion also takes. A done copy
-// of the same file for the same agent, still on disk unchanged (the size
-// and the file identity it was published with), is handed out again: a
-// re-fetch does not write "name (2)". A copy that is written anew sends the
-// agent's earlier copies of the file to the deletion queue when it is
-// published.
-//
-//  1. One transaction asks the gate (the permission and the version
-//     shown), then hands out an unchanged earlier copy if there is one,
-//     or checks the budget, chooses a free name and records the copy as
-//     being written with its temporary name.
-//  2. The bytes are copied from the blob to the temporary name in
-//     files/<room> (opened one component at a time, never through a link),
-//     asking live before every read, synced and checked against the hash.
-//  3. One transaction asks the gate again, links the final name to the
-//     temporary file (a hard link fails on an existing name, so it never
-//     replaces a file, on every system), records the identity of the file
-//     it linked, syncs the directory and marks the copy written.
-//
-// If the gate says no: ErrCopyRefused, and nothing of the copy is left.
 func (s *Store) PublishCopy(ctx context.Context, q CopyReq, gate func() Gate, live func() bool) (FileCopy, error) {
 	if !checkIDs(q.Room, q.Msg, q.SHA384) || q.Size < 1 {
 		return FileCopy{}, ErrBadPath
@@ -105,7 +79,7 @@ func (s *Store) PublishCopy(ctx context.Context, q CopyReq, gate func() Gate, li
 	defer func() {
 		if !done {
 			if linked {
-				// not committed: the final name is the file just linked
+
 				if ts, terr := root.Lstat(tmp); terr == nil {
 					if fsI, ferr := root.Lstat(name); ferr == nil && os.SameFile(ts, fsI) {
 						_ = root.Remove(name)
@@ -124,8 +98,7 @@ func (s *Store) PublishCopy(ctx context.Context, q CopyReq, gate func() Gate, li
 		s.runTrashLocked(context.WithoutCancel(ctx), false)
 	}()
 	if reuse {
-		// The earlier copy stands: nothing was written and nothing is
-		// left to clean up (no name reserved, no temporary file made).
+
 		done = true
 		return c, nil
 	}
@@ -152,7 +125,7 @@ func (s *Store) PublishCopy(ctx context.Context, q CopyReq, gate func() Gate, li
 		if n, _ := res.RowsAffected(); n != 1 {
 			return ErrCopyRefused
 		}
-		// the agent's earlier copies of this file are not handed out again
+
 		olds, err := queryAll(tx, `SELECT path, size, ident FROM file_copies WHERE room = ? AND msg = ? AND sha256 = ? AND agent = ?
 			AND state = 'done' AND path != ?`, func(rows *sql.Rows) (trashRow, error) {
 			var t trashRow
@@ -180,8 +153,6 @@ func (s *Store) PublishCopy(ctx context.Context, q CopyReq, gate func() Gate, li
 	return c, nil
 }
 
-// writeCopy copies the room's blob to tmp in root, asking live before
-// every read of at most 64 KiB, synced and checked against size and hash.
 func (s *Store) writeCopy(root *os.Root, tmp string, q CopyReq, live func() bool) error {
 	src, err := s.OpenBlob(q.Room, q.SHA384)
 	if err != nil {
@@ -221,8 +192,6 @@ func (l *liveReader) Read(p []byte) (int, error) {
 	return l.r.Read(p)
 }
 
-// identOf is the identity of the regular file name in root, opened without
-// following a link.
 func identOf(root *os.Root, name string) (string, error) {
 	f, err := root.OpenFile(name, os.O_RDONLY|oNoFollow, 0)
 	if err != nil {
@@ -239,10 +208,6 @@ func identOf(root *os.Root, name string) (string, error) {
 	return fileIdent(f)
 }
 
-// reusableCopy is the path of a done copy of the same file for the same
-// agent, of the size q asks: still on disk under its final name, and its
-// identity the one recorded when it was published, so whatever the agent
-// did to it (replaced, rewritten, moved) is not handed out again.
 func reusableCopy(tx *sql.Tx, root *os.Root, q CopyReq) (string, bool, error) {
 	rows, err := tx.Query(`SELECT path, ident FROM file_copies WHERE room = ? AND msg = ? AND sha256 = ? AND agent = ? AND state = 'done' AND size = ?`,
 		q.Room, q.Msg, q.SHA384, q.Agent, q.Size)
@@ -262,12 +227,6 @@ func reusableCopy(tx *sql.Tx, root *os.Root, q CopyReq) (string, bool, error) {
 	return "", false, rows.Err()
 }
 
-// sameCopy reports whether name under root is still the copy that was
-// published: opened once, never through a link and never waiting (a FIFO
-// put in its place must not block, PROTOCOL 10.8), a regular file of size
-// bytes with the identity recorded then, and, since that identity holds a
-// modification time a program can set back, bytes whose SHA-384 is sha.
-// At most size+1 bytes are read, so a file still growing ends the read.
 func sameCopy(root *os.Root, name, ident string, size int64, sha string) bool {
 	f, err := root.OpenFile(name, os.O_RDONLY|oNoFollow|oNonBlock, 0)
 	if err != nil {

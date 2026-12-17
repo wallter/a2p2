@@ -1,11 +1,5 @@
 package node
 
-// What a person is shown about a room's membership (room/list and alerts,
-// PROTOCOL section 7; DESIGN section 3): members, admins, changes
-// waiting for a second admin, entries without effect with their reasons,
-// fork evidence, the stated limits that apply to the room's shape, and the
-// requests waiting for this machine's person.
-
 import (
 	"context"
 	"slices"
@@ -18,49 +12,36 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// MemberInfo is one current member.
 type MemberInfo struct {
 	Node  string
 	Name  string
 	Admin bool
 }
 
-// LogChange is one log entry as shown: what it would change and, unless it
-// took effect, why not.
 type LogChange struct {
 	Entry  string
 	Kind   string
 	Author string
 	Target string
-	State  string // accepted, held or refused here
+	State  string
 	Reason string
 }
 
-// RecordForkText says what fork evidence in a record stream means, for the
-// status of a room that holds some. A second record at a position its author
-// already holds is refused and kept; nothing is delivered from it. The alert
-// for it (recordForkAlerts) names the machine and what to do.
 func RecordForkText(n int) string {
 	return "Signed records conflict at " + positionsText(n) + " in this room. See a2p2 room list ROOM for record IDs. " +
 		"For 24 hours after each machine's latest conflict, a2p2 alerts lists the machine and what to check."
 }
 
-// ForkInfo is evidence that one key signed two entries at one position.
-// Open means it is not settled: its key is still an admin, so an alert.
 type ForkInfo struct {
 	Author  string
 	Seq     int64
-	Entries [2]string // the one accepted here first
+	Entries [2]string
 	Open    bool
 }
 
-// RoomInfo is one room as room/list shows it.
 type RoomInfo struct {
-	// MayBeRemoved: every other member has refused this machine as not a
-	// member for MaybeRemovedAfter (a display rule; nothing is left or
-	// deleted).
 	MayBeRemoved bool
-	// Note is a one-line remark for the person who just created the room.
+
 	Note     string
 	ID       string
 	Label    string
@@ -68,17 +49,16 @@ type RoomInfo struct {
 	Gen      int64
 	Members  []MemberInfo
 	Admins   []string
-	Pending  []LogChange // waiting for a matching entry from another admin [M4]
-	NoEffect []LogChange // with reasons (A4)
+	Pending  []LogChange
+	NoEffect []LogChange
 	Forks    []ForkInfo
-	// Only included when room/list names a single room.
+
 	Conflicts     []store.RecordConflict
 	MoreConflicts bool
 	Limits        []string
-	Requests      []store.Request // waiting for this machine's person
+	Requests      []store.Request
 }
 
-// Limits stated for a room's shape (REQUIREMENTS section 6).
 const (
 	LimitOneAdmin = "While a room has had only one admin, that key is the room: a thief holding it can show a " +
 		"different history to a machine that never received the real one, and a fork it signs cannot be settled."
@@ -86,41 +66,34 @@ const (
 		"lost key cannot be retired and no new admin can be named."
 )
 
-// Alert kinds (PROTOCOL section 7).
 const (
 	AlertRequest = "request"
 	AlertFork    = "fork"
-	AlertMissing = "missing" // a record's text not here a day after it was written
-	// AlertQuestion: a message for this machine's person not yet answered
-	// or dismissed (Surface.Questions).
+	AlertMissing = "missing"
+
 	AlertQuestion = "question"
-	// AlertNetwork: networking is on but this machine does not listen.
+
 	AlertNetwork = "network"
-	// AlertRemoved: every other member keeps refusing this machine.
+
 	AlertRemoved = "removed"
-	// AlertPermission: a setup permission was given, used or ended, and a
-	// person has not dismissed its record since (D98).
+
 	AlertPermission = "permission"
 )
 
-// MissingAlertAfter is how long a record's text may be missing before a
-// person is told.
 const MissingAlertAfter = 24 * time.Hour
 
 const maxMissingAlerts = 100
 
-// Alert is something a person should act on.
 type Alert struct {
 	Kind  string
-	ID    string // request ID, log entry ID or record fork ID
+	ID    string
 	Room  string
 	Text  string
-	Since time.Time // zero for a log fork, newest evidence time for a record fork
-	// Node is the peer a network alert is about; empty for others.
+	Since time.Time
+
 	Node string
 }
 
-// Info returns what a person is shown about room.
 func (r *Rooms) Info(ctx context.Context, room string) (RoomInfo, error) {
 	info, err := r.roomInfo(room)
 	if err != nil {
@@ -144,8 +117,6 @@ func (r *Rooms) roomInfo(room string) (RoomInfo, error) {
 	return r.info(rl), nil
 }
 
-// Hide expired invites without recording a decision. Keep the store’s
-// oldest-first order within a room.
 func (r *Rooms) pending(ctx context.Context, room string) ([]store.Request, error) {
 	qs, err := r.m.st.Requests(ctx, room, store.RequestPending)
 	if err != nil {
@@ -155,8 +126,6 @@ func (r *Rooms) pending(ctx context.Context, room string) ([]store.Request, erro
 	return slices.DeleteFunc(qs, func(q store.Request) bool { return !q.Deadline.IsZero() && !now.Before(q.Deadline) }), nil
 }
 
-// List returns Info for every room with a log, ordered by id. Fetch
-// pending requests once, including deadlines, for the entire list.
 func (r *Rooms) List(ctx context.Context) ([]RoomInfo, error) {
 	qs, err := r.pending(ctx, "")
 	if err != nil {
@@ -166,8 +135,6 @@ func (r *Rooms) List(ctx context.Context) ([]RoomInfo, error) {
 	return rooms, err
 }
 
-// listWithRequests filters the private request slice in place. A room
-// left since the query must not leave a card behind on the console.
 func (r *Rooms) listWithRequests(qs []store.Request) ([]RoomInfo, []store.Request, error) {
 	r.mu.Lock()
 	ids := sortedIDs(r.rooms)
@@ -245,8 +212,6 @@ func (r *Rooms) info(rl *roomLog) RoomInfo {
 	return info
 }
 
-// roomReport keeps the evidence used for alerts and position counts
-// together. Neither room/list nor peer discovery needs this extra read.
 type roomReport struct {
 	rooms []RoomInfo
 	forks map[string][]store.ForkAuthor
@@ -269,8 +234,6 @@ func (r *Rooms) reportForRooms(ctx context.Context, rooms []RoomInfo) (roomRepor
 	return roomReport{rooms: rooms, forks: forks}, err
 }
 
-// Include former authors as well as current members. An author can have
-// evidence in one room and share a prefix with a member of another.
 func (report roomReport) forkIDs(r *Rooms) idForms {
 	var keys []string
 	for _, authors := range report.forks {
@@ -289,8 +252,6 @@ func (report roomReport) forkIDs(r *Rooms) idForms {
 	return report.machineIDs(r, keys)
 }
 
-// Compare both the members being displayed and the latest published
-// membership. A join or leave can occur after the room list was read.
 func (report roomReport) machineIDs(r *Rooms, keys []string) idForms {
 	for _, room := range report.rooms {
 		for _, m := range room.Members {
@@ -301,8 +262,6 @@ func (report roomReport) machineIDs(r *Rooms, keys []string) idForms {
 	return ids
 }
 
-// Alerts lists what waits for a person: requests to confirm, and forks not
-// settled, in every room.
 func (r *Rooms) Alerts(ctx context.Context) ([]Alert, error) {
 	report, err := r.report(ctx)
 	if err != nil {
@@ -342,13 +301,8 @@ func (r *Rooms) alertsForRooms(ctx context.Context, report roomReport) ([]Alert,
 	return out, nil
 }
 
-// RecordForkAlertFor is how long after the newest fork evidence of an author
-// in a room the alert for it is shown (D87).
 const RecordForkAlertFor = 24 * time.Hour
 
-// recordForkAlerts derives, and does not store, one alert per author machine
-// and room whose record streams hold fork evidence recorded in the last
-// RecordForkAlertFor.
 func (report roomReport) recordForkAlerts(now time.Time, ids idForms) []Alert {
 	var out []Alert
 	for _, info := range report.rooms {
@@ -377,11 +331,6 @@ func positionsText(n int) string {
 	return strconv.Itoa(n) + " positions"
 }
 
-// missing lists up to maxMissingAlerts records of rooms held here whose
-// text has been missing for MissingAlertAfter and would be shown to this
-// machine's readers: not past retention by this machine's clock, readable
-// under this machine's permission (not undecided), and after where its
-// readers start. The rule is applied before the limit, page by page.
 func (r *Rooms) missing(ctx context.Context, rooms map[string]string) ([]store.MissingRecord, error) {
 	now := r.m.now()
 	var out []store.MissingRecord
@@ -411,15 +360,12 @@ func (r *Rooms) missing(ctx context.Context, rooms map[string]string) ([]store.M
 	return out, nil
 }
 
-// wantedText reports whether a reader here would wait for m's text: this
-// machine may hold it (readable, not undecided or hidden) and it is after
-// the reading frontier of the author's stream.
 func (r *Rooms) wantedText(ctx context.Context, m store.MissingRecord) (bool, error) {
 	r.mu.Lock()
 	rl, err := r.room(m.Room)
 	if err != nil {
 		r.mu.Unlock()
-		return false, nil // left meanwhile
+		return false, nil
 	}
 	perm, member := rl.st.Permissions[r.m.ID]
 	from := readFrom(perm, rl.lookup(nil))
@@ -447,7 +393,7 @@ func (r *Rooms) wantedText(ctx context.Context, m store.MissingRecord) (bool, er
 				return err
 			}
 			if head == nil || head.author != h.author || head.id == h.id || v.descends(head, h) {
-				return nil // start undecided, or at or before the start
+				return nil
 			}
 		}
 		wanted = true
@@ -456,13 +402,6 @@ func (r *Rooms) wantedText(ctx context.Context, m store.MissingRecord) (bool, er
 	return wanted, err
 }
 
-// requestText says exactly what approving q does, naming the machine by
-// its full fingerprint and room by its label and id. The label and names
-// can come from other machines, so each is escaped for one line
-// (EscapeDisplay) and isolated (Isolate): the text a person approves
-// cannot be rewritten or reordered by them.
-// members are the room's members as this machine holds them, so that a
-// seconding request names the machine as the room records it.
 func requestText(q store.Request, label string, members []MemberInfo) string {
 	if q.Kind == store.RequestNetwork {
 		return "networking " + q.Action + ": " + NetworkText(networkOf(q))
@@ -492,18 +431,14 @@ func requestText(q store.Request, label string, members []MemberInfo) string {
 	return s
 }
 
-// Who chose the name a request carries (RequestView.NameFrom).
 const (
-	// NameFromMachine: the machine asking to join chose its own name.
 	NameFromMachine = "machine"
-	// NameFromAdmin: another admin wrote the name into the entry this
-	// request seconds.
+
 	NameFromAdmin = "admin"
-	// NameFromHere: this machine's person or agent proposed the change.
+
 	NameFromHere = "here"
 )
 
-// nameFrom says who chose q's name, or "" when it has none.
 func nameFrom(q store.Request) string {
 	switch {
 	case q.Name == "" || q.Kind == store.RequestNetwork || q.Kind == store.RequestSendFiles:
@@ -516,15 +451,12 @@ func nameFrom(q store.Request) string {
 	return NameFromHere
 }
 
-// memberNames are room's members with the names this machine records
-// for them, or nil when room has no log here.
 func (r *Rooms) memberNames(room string) []MemberInfo {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.memberNamesLocked(room)
 }
 
-// memberNamesLocked is memberNames with r.mu held.
 func (r *Rooms) memberNamesLocked(room string) []MemberInfo {
 	if room == "" {
 		return nil
@@ -540,7 +472,6 @@ func (r *Rooms) memberNamesLocked(room string) []MemberInfo {
 	return out
 }
 
-// recordedName is the name the room records for node, or "".
 func recordedName(members []MemberInfo, node string) string {
 	for _, mi := range members {
 		if mi.Node == node {
@@ -550,18 +481,8 @@ func recordedName(members []MemberInfo, node string) string {
 	return ""
 }
 
-// maxSameName bounds how many other members with the target's name a
-// request's text lists by fingerprint; the rest are counted.
 const maxSameName = 3
 
-// machineNames is how requestText names the target after its fingerprint.
-// A name another admin wrote into the entry this request seconds is said
-// to be that admin's, and the name the room records is shown beside it,
-// so that the other admin cannot pass one machine off as another. Other
-// members whose name is the one shown (the entry's or the room's record,
-// whoever chose it, compared without case) are named too, up to
-// maxSameName by fingerprint and the rest counted, so the text stays short
-// in a room of any size.
 func machineNames(q store.Request, members []MemberInfo) string {
 	recRaw := recordedName(members, q.Node)
 	name, rec := EscapeDisplay(q.Name), EscapeDisplay(recRaw)
@@ -619,8 +540,6 @@ func an(role string) string {
 	return "a " + role
 }
 
-// Fingerprint is a node id grouped for reading aloud and comparing: groups
-// of four hex digits.
 func Fingerprint(node string) string {
 	var b strings.Builder
 	for i := 0; i < len(node); i += 4 {

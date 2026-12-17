@@ -1,11 +1,7 @@
 package node
 
-// Reader states of files (PROTOCOL 10.2, 10.6): what an entry says of the
-// files of the version shown. Nothing here fetches or opens a file.
-
 import "github.com/wallter/a2p2/internal/store"
 
-// EntryFile is one file of a version shown (PROTOCOL 10.6).
 type EntryFile struct {
 	SHA384 string `json:"sha384"`
 	Name   string `json:"name"`
@@ -14,23 +10,19 @@ type EntryFile struct {
 	State  string `json:"state"`
 }
 
-// States of a file in an entry.
 const (
-	FileStateHere        = "here"        // verified bytes held on this machine
-	FileStateNotFetched  = "not_fetched" // fetch it to have it
-	FileStatePartial     = "partial"     // a download in progress
-	FileStateComing      = "coming"      // asked of the author, who uploads when it next pulls
-	FileStateUnavailable = "unavailable" // no holder served it in time
+	FileStateHere        = "here"
+	FileStateNotFetched  = "not_fetched"
+	FileStatePartial     = "partial"
+	FileStateComing      = "coming"
+	FileStateUnavailable = "unavailable"
 )
 
-// Notes of an entry whose file list will not come.
 const (
 	FilesNoteInvalid     = "invalid file list"
 	FilesNoteUnavailable = "file list unavailable"
 )
 
-// fileState fills in e's files from ver, the version shown. A read that
-// fails leaves the list pending.
 func (v *roomView) fileState(e *Entry, ver *rec) {
 	if ver == nil || ver.f.Files == "" {
 		return
@@ -66,7 +58,6 @@ func (v *roomView) fileState(e *Entry, ver *rec) {
 	}
 }
 
-// itemState is what this machine holds of file sha of message msg.
 func itemState(rd *store.Reader, room, msg, sha string) string {
 	how, _ := rd.HeldFor(room, sha, msg)
 	_, part, _ := rd.FilePart(room, msg, sha)

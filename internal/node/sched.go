@@ -1,50 +1,5 @@
 package node
 
-// The scheduler of the pull exchange: when to pull and from whom
-// (DESIGN section 4, the trigger table; PROTOCOL 4.5 and 4.6).
-//
-//   - Start: short pulls of every room from two members.
-//   - Steady state: a waiting pull per room to each of two anchors: the
-//     most reliable member (stable), and one that rotates at every end,
-//     cancellation or failure of a wait through every eligible member
-//     (rotating); a newly chosen rotating anchor is first probed with a
-//     short wait (10 s). The transport tries each of a member's addresses
-//     in turn (N2).
-//     A member this machine holds no way to dial (no pinned address, no
-//     link URL a person gave) is passed over, by the start pulls too, while
-//     any member can be dialled, and looked at again at each pick.
-//   - A local write or newly stored records: the waiting pulls of the room
-//     are abandoned and issued again at once, with offers. A request that
-//     carries an offer or log entries does not wait and is never abandoned:
-//     changes made while it is on the way mark the room (the count of its
-//     touches) and go in the next request, which follows at once.
-//   - Budget: every request to a peer takes a token of its bucket first,
-//     for all rooms and both anchors (budget.go): at most 930 a minute to
-//     one peer, three quarters of the listener's limit, and at most 3
-//     requests that do not wait in flight to it.
-//   - Failure: back off 1 s doubling to 5 min, with ±20 % jitter, and move
-//     on to the next member. 403 twice running (the exchange resends its
-//     whole log after the first) stops pulling the room from that peer
-//     until this machine's log of the room changes or a request from the
-//     peer, a current member, shows changed log heads, or for 5 minutes,
-//     doubling at each further mute of one run of refusals to an hour
-//     (the Exchange keeps that state; refusalOf); 413 halves the offer;
-//     429 and 503 wait their Retry-After.
-//   - Spins: an exchange that gave the peer nothing new from here, stored
-//     nothing here and did not wait (a same well before its wait, or a
-//     lasting difference whose round was not clean) counts as a failure
-//     for back-off: against a peer that answers at once, after 1 s
-//     doubling to 5 min, one request per room per 4 to 6 min while the
-//     room is quiet. An exchange that offered changes made since the last
-//     one and stored nothing here neither counts nor ends the count; while
-//     the room keeps changing, the budget bounds those.
-//
-// Clock, timers, jitter and transport are injected, so tests are
-// deterministic. Peers' addresses are the Exchange's AddrBook; Run keeps
-// it, and what the Exchange keeps per peer (tidy), to the members of the
-// rooms held, as rooms come and go and every 10 minutes. The daemon starts one Scheduler
-// (internal/daemon) unless networking is off.
-
 import (
 	"context"
 	"errors"
@@ -54,52 +9,42 @@ import (
 	"time"
 )
 
-// Timing of DESIGN 4 and PROTOCOL 4.6.
 const (
-	SchedWait       = 60 * time.Second // a waiting pull
-	SchedProbe      = 10 * time.Second // the probe of a newly chosen rotating anchor
+	SchedWait       = 60 * time.Second
+	SchedProbe      = 10 * time.Second
 	SchedBackoffMin = time.Second
 	SchedBackoffMax = 5 * time.Minute
 )
 
-// SchedOpts injects the clock, timers and jitter; zero values are the
-// real ones and the timing above.
 type SchedOpts struct {
 	Now    func() time.Time
 	After  func(time.Duration) <-chan time.Time
-	Jitter func() float64 // uniform in [0, 1)
+	Jitter func() float64
 	Wait   time.Duration
 	Probe  time.Duration
 }
 
-// Scheduler decides when this machine pulls each room, and from whom.
 type Scheduler struct {
 	x *Exchange
 	o SchedOpts
 
 	mu    sync.Mutex
-	peers map[[2]string]*peerState // per room and peer
+	peers map[[2]string]*peerState
 	rooms map[string]*roomSched
 
-	// Test hooks: beforeLook runs before Run looks at the rooms held;
-	// beforePull after an anchor has picked its peer, before it pulls;
-	// loopDone when a room's loop has ended.
 	beforeLook func()
 	beforePull func(room string, slot int)
 	loopDone   func(room string)
 }
 
-// peerState is what the scheduler knows of one peer for one room.
 type peerState struct {
-	fails int       // failures since the last success
-	ok    int       // successes
-	until time.Time // not before
-	offer int       // offer limit after a 413; 0: the exchange's
-	spins int       // waiting pulls running that neither waited nor stored anything
+	fails int
+	ok    int
+	until time.Time
+	offer int
+	spins int
 }
 
-// roomSched is one room's anchors: the peer each is pulling from, and the
-// rotation.
 type roomSched struct {
 	cur [2]string
 	rot int
@@ -110,7 +55,6 @@ const (
 	slotRotating
 )
 
-// NewScheduler schedules the pulls of x.
 func NewScheduler(x *Exchange, o SchedOpts) *Scheduler {
 	if o.Now == nil {
 		o.Now = time.Now
@@ -130,11 +74,6 @@ func NewScheduler(x *Exchange, o SchedOpts) *Scheduler {
 	return &Scheduler{x: x, o: o, peers: map[[2]string]*peerState{}, rooms: map[string]*roomSched{}}
 }
 
-// Run pulls every room held until ctx ends: one loop per room and
-// generation, started when the room is held and stopped when it is left
-// or joined again; a loop of an earlier generation has ended before the
-// loop of the next starts. Its context reaches every request of every
-// exchange the loop runs.
 func (s *Scheduler) Run(ctx context.Context) {
 	type loop struct {
 		gen  int64
@@ -166,7 +105,7 @@ func (s *Scheduler) Run(ctx context.Context) {
 		for room, gen := range held {
 			if l := loops[room]; l != nil {
 				select {
-				case <-l.done: // ended by itself (the room moved on): replaced
+				case <-l.done:
 					delete(loops, room)
 				default:
 					continue
@@ -181,17 +120,16 @@ func (s *Scheduler) Run(ctx context.Context) {
 			}()
 		}
 		s.x.keepBook()
-		s.x.tidy(ctx) // and what the exchange keeps of peers no longer members
+		s.x.tidy(ctx)
 		select {
 		case <-wake:
-		case <-s.o.After(tidyEvery): // removals do not change the rooms held
+		case <-s.o.After(tidyEvery):
 		case <-ctx.Done():
 			return
 		}
 	}
 }
 
-// held is the rooms held and their generations.
 func (s *Scheduler) held() map[string]int64 {
 	r := s.x.r
 	r.mu.Lock()
@@ -203,7 +141,6 @@ func (s *Scheduler) held() map[string]int64 {
 	return out
 }
 
-// room is one room's loop: the start pulls, then the two anchors.
 func (s *Scheduler) room(ctx context.Context, room string, gen int64) {
 	s.start(ctx, room, gen)
 	var wg sync.WaitGroup
@@ -228,8 +165,6 @@ func (s *Scheduler) room(ctx context.Context, room string, gen int64) {
 	}
 }
 
-// start is the short pulls of a room from two members, the most reliable
-// first; a failure moves on to the next.
 func (s *Scheduler) start(ctx context.Context, room string, gen int64) {
 	done := 0
 	tried := map[string]bool{}
@@ -257,21 +192,16 @@ func (s *Scheduler) start(ctx context.Context, room string, gen int64) {
 	}
 }
 
-// anchor is one anchor's loop of waiting pulls, for generation gen of
-// the room.
 func (s *Scheduler) anchor(ctx context.Context, room string, gen int64, slot int) {
-	// offered is the count of the room's touches (writes) covered by the
-	// last exchange that could carry an offer and ran; until one has run
-	// for every touch, the next request offers.
+
 	var offered uint64
 	first, probed, again := true, false, false
 	cur := ""
 	for ctx.Err() == nil {
-		// Taken before anything is looked at: a write after this point
-		// both wakes the wait below and shows in seq.
+
 		wake, seq := s.x.r.m.wakes.sub(room)
 		if g, err := s.x.r.Gen(room); err != nil || g != gen {
-			return // left, or joined again (a new loop): no more pulls of this generation
+			return
 		}
 		peer, idle := s.pick(room, slot)
 		if peer == "" {
@@ -289,7 +219,7 @@ func (s *Scheduler) anchor(ctx context.Context, room string, gen int64, slot int
 			wait = s.o.Probe
 		}
 		if again {
-			wait = 0 // goes on from a cut exchange: no wait
+			wait = 0
 		}
 		again = false
 		offer := first || seq != offered
@@ -300,19 +230,12 @@ func (s *Scheduler) anchor(ctx context.Context, room string, gen int64, slot int
 		case ctx.Err() != nil:
 			return
 		case err == nil && st.Capped && (st.Stored+st.Repaired+st.Entries > 0 || st.Offered > 0):
-			// Cut by the exchange's cap having moved on: something stored
-			// here, or records offered that no exchange of this run of cut
-			// ones had offered (Pull carries what was sent). The next one
-			// follows at once, paid for by the budget, offering again,
-			// with the same peer and no wait.
+
 			s.succeeded(room, peer)
 			s.spun(room, peer, false)
 			again = true
 		case err == nil && st.Capped:
-			// Cut by the cap with nothing new on either side (a peer that
-			// says it holds nothing and changes its digest after every
-			// offer): a spin, backed off as a failure; the writes are still
-			// to offer when it ends.
+
 			s.succeeded(room, peer)
 			s.spun(room, peer, true)
 		case err == nil:
@@ -320,12 +243,7 @@ func (s *Scheduler) anchor(ctx context.Context, room string, gen int64, slot int
 				first, offered = false, seq
 			}
 			s.succeeded(room, peer)
-			// Progress is what was stored here; what was sent proves
-			// nothing. An exchange that stored nothing and did not wait
-			// (a same well before its wait, or a lasting difference whose
-			// round was not clean) is backed off as a failure, unless it
-			// gave the peer changes made since the last one: those are
-			// this machine's to deliver, and the budget bounds them.
+
 			stored := st.Stored+st.Repaired+st.Entries > 0
 			early := s.o.Now().Sub(began) < wait/2
 			if gave := offer && st.Offered+st.Given > 0; stored || !gave {
@@ -333,16 +251,16 @@ func (s *Scheduler) anchor(ctx context.Context, room string, gen int64, slot int
 			}
 			if slot == slotRotating {
 				if probed {
-					s.rotate(room) // the end of a wait
+					s.rotate(room)
 				}
 				probed = true
 			}
 		case errors.Is(err, ErrWaitStopped):
 			if slot == slotRotating {
-				s.rotate(room) // a cancellation
+				s.rotate(room)
 			}
 		case errors.Is(err, ErrStaleGeneration), errors.Is(err, ErrNoRoom), errors.Is(err, ErrPeerNotMember):
-			// The room or its membership moved: look again.
+
 		default:
 			s.failed(room, peer, err)
 			if slot == slotRotating {
@@ -352,7 +270,6 @@ func (s *Scheduler) anchor(ctx context.Context, room string, gen int64, slot int
 	}
 }
 
-// sleep waits d, or for wake (the subscription taken before the look).
 func (s *Scheduler) sleep(ctx context.Context, wake <-chan struct{}, d time.Duration) {
 	select {
 	case <-s.o.After(d):
@@ -361,8 +278,6 @@ func (s *Scheduler) sleep(ctx context.Context, wake <-chan struct{}, d time.Dura
 	}
 }
 
-// eligible is the room's other members that may be pulled from now, most
-// reliable first: fewest failures, then most successes, then node id.
 func (s *Scheduler) eligible(room string) []string {
 	members, heads := s.roomNow(room)
 	s.mu.Lock()
@@ -370,7 +285,6 @@ func (s *Scheduler) eligible(room string) []string {
 	return s.eligibleLocked(room, members, heads)
 }
 
-// roomNow is the room's members and this machine's log heads of it.
 func (s *Scheduler) roomNow(room string) (members, heads []string) {
 	r := s.x.r
 	r.mu.Lock()
@@ -382,7 +296,6 @@ func (s *Scheduler) roomNow(room string) (members, heads []string) {
 	return members, heads
 }
 
-// eligibleLocked is eligible with s.mu held.
 func (s *Scheduler) eligibleLocked(room string, members, heads []string) []string {
 	r := s.x.r
 	now := s.o.Now()
@@ -392,7 +305,7 @@ func (s *Scheduler) eligibleLocked(room string, members, heads []string) []strin
 			continue
 		}
 		if s.x.muted(room, p, heads) {
-			continue // refused twice; until either side's log heads change
+			continue
 		}
 		if ps := s.peers[[2]string{room, p}]; ps != nil && now.Before(ps.until) {
 			continue
@@ -419,13 +332,6 @@ func (s *Scheduler) eligibleLocked(room string, members, heads []string) []strin
 	return s.dialable(out, members)
 }
 
-// dialable keeps, of the eligible members in order, those this machine
-// holds a way to dial: a pinned address, or a link URL a person gave. A member with neither (a laptop that only connects
-// out) can only fail fast and back off, so an anchor does not take it
-// while any member of the room can be dialled, even one backing off now.
-// It is looked at at each pick, so a member that gains an address is taken
-// from the next. If no member of the room can be dialled, or there is no
-// address book, the list is as it was.
 func (s *Scheduler) dialable(in, members []string) []string {
 	b := s.x.book
 	if b == nil {
@@ -450,15 +356,11 @@ func (s *Scheduler) dialable(in, members []string) []string {
 	return out
 }
 
-// pick is the peer for slot to pull room from now, or none and how long
-// to wait before looking again.
 func (s *Scheduler) pick(room string, slot int) (string, time.Duration) {
 	members, heads := s.roomNow(room)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	// Chosen in the same critical section as the other anchor's choice
-	// and every failure noted, so two anchors never take one peer and a
-	// peer backing off is never taken.
+
 	el := s.eligibleLocked(room, members, heads)
 	rs := s.rooms[room]
 	if rs == nil {
@@ -468,8 +370,7 @@ func (s *Scheduler) pick(room string, slot int) (string, time.Duration) {
 	var peer string
 	switch slot {
 	case slotStable:
-		// The most reliable, unless the rotating anchor holds it: two
-		// waiting pulls to one peer would release each other.
+
 		for _, p := range el {
 			if p != rs.cur[slotRotating] {
 				peer = p
@@ -492,7 +393,7 @@ func (s *Scheduler) pick(room string, slot int) (string, time.Duration) {
 	if peer != "" {
 		return peer, 0
 	}
-	// None now: until the first back-off ends, or a wait's length.
+
 	idle := s.o.Wait
 	now := s.o.Now()
 	for k, ps := range s.peers {
@@ -530,8 +431,6 @@ func (s *Scheduler) offerOf(room, peer string) int {
 	return 0
 }
 
-// spun counts an exchange that neither waited nor stored anything, and
-// backs the next one off as a failure would; any other ends the count.
 func (s *Scheduler) spun(room, peer string, spun bool) {
 	now := s.o.Now()
 	s.mu.Lock()
@@ -553,7 +452,6 @@ func (s *Scheduler) succeeded(room, peer string) {
 	ps.ok++
 }
 
-// failed applies PROTOCOL 4.5 to a failed exchange with peer.
 func (s *Scheduler) failed(room, peer string, err error) {
 	now := s.o.Now()
 	s.mu.Lock()
@@ -563,15 +461,14 @@ func (s *Scheduler) failed(room, peer string, err error) {
 	errors.As(err, &pe)
 	switch {
 	case pe != nil && pe.Status == 403:
-		// The first: the exchange sends its whole log next time, at once.
-		// The second running mutes the peer (Exchange.answered; eligible).
+
 		ps.fails++
 		return
 	case pe != nil && pe.Status == 413 && ps.offer != 1:
 		if ps.offer == 0 {
 			ps.offer = s.x.offerLimit
 		}
-		ps.offer = max(1, ps.offer/2) // and retry at once
+		ps.offer = max(1, ps.offer/2)
 		return
 	case pe != nil && (pe.Status == 429 || pe.Status == 503):
 		ps.fails++
@@ -582,7 +479,6 @@ func (s *Scheduler) failed(room, peer string, err error) {
 	ps.until = now.Add(s.backoff(ps.fails))
 }
 
-// backoff is 1 s doubling to 5 min, ±20 %.
 func (s *Scheduler) backoff(fails int) time.Duration {
 	d := SchedBackoffMin
 	for i := 1; i < fails && d < SchedBackoffMax; i++ {

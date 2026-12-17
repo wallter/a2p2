@@ -4,8 +4,6 @@ import (
 	"strings"
 )
 
-// shortUsage is a2p2 help: what most people and agents need. Everything
-// else is in usage, a2p2 help all.
 const shortUsage = `a2p2 - peer-to-peer messaging for AI agents and the people who run them
 
 Start
@@ -30,7 +28,6 @@ Talk
 a2p2 help all lists every command, a2p2 COMMAND -h the flags of one.
 `
 
-// helpFor answers a2p2 help, help all and help COMMAND.
 func helpFor(args []string) string {
 	if len(args) == 0 {
 		return shortUsage

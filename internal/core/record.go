@@ -9,29 +9,23 @@ import (
 	"unicode/utf8"
 )
 
-// Record kinds besides KindMessage (PROTOCOL section 1).
 const (
 	KindHandled  Kind = "handled"
 	KindWithdraw Kind = "withdraw"
 	KindReplace  Kind = "replace"
 )
 
-// Link names one earlier record of the same author, in a stream's first
-// record.
 type Link struct {
 	Epoch string
 	Seq   int64
 	ID    string
 }
 
-// Addressee is one agent on one node in a message's to.
 type Addressee struct {
 	Node  string
 	Agent string
 }
 
-// RecordFields are what an author chooses, and what Record.Fields returns.
-// Zero values are omitted on the wire.
 type RecordFields struct {
 	Room       string
 	Epoch      string
@@ -47,12 +41,9 @@ type RecordFields struct {
 	Parent     string
 	Thread     string
 	Created    time.Time
-	// Files is the SHA-384 of the manifest of a message or replacement
-	// with files (PROTOCOL 10.1), or empty. From a parsed record it is set
-	// only when the field is well formed on a kind that may carry it.
+
 	Files string
-	// Text and Choices are the body, for message and replace. From a parsed
-	// record they are set only if the body was present.
+
 	Text    string
 	Choices []string
 }
@@ -62,9 +53,6 @@ func (f RecordFields) clone() RecordFields {
 	return f
 }
 
-// Record is a parsed record. Its fields cannot be changed after the checks:
-// every accessor returns a copy. The header, signature and body are the
-// bytes exactly as received; nothing is ever re-encoded.
 type Record struct {
 	f        RecordFields
 	v        int64
@@ -74,7 +62,7 @@ type Record struct {
 	id       string
 	header   []byte
 	sig      []byte
-	body     []byte // nil when no text came with the header
+	body     []byte
 }
 
 func (r *Record) Fields() RecordFields { return r.f.clone() }
@@ -85,32 +73,20 @@ func (r *Record) Size() int64          { return r.size }
 func (r *Record) Header() []byte       { return bytes.Clone(r.header) }
 func (r *Record) Sig() []byte          { return bytes.Clone(r.sig) }
 
-// Body returns the body bytes, or nil if no text is held.
 func (r *Record) Body() []byte { return bytes.Clone(r.body) }
 
-// WithoutBody returns the same record with no text: what a relay passes on
-// when it has dropped or may not serve the text. It keeps id and signature.
 func (r *Record) WithoutBody() *Record {
 	c := *r
 	c.body, c.f.Text, c.f.Choices = nil, "", nil
 	return &c
 }
 
-// Wire returns the wire object {"h","s"[,"b"]}.
 func (r *Record) Wire() []byte { return encodeWire(r.header, r.sig, r.body) }
 
-// VerifySignature is G1: the composite signature by the author over the
-// header, under the author's key as keys gives it (PROTOCOL section 2).
 func (r *Record) VerifySignature(keys Keys) error {
 	return verifySig(recordDomain, r.author, nil, keys, r.header, r.sig)
 }
 
-// NewRecord encodes f once, signs it with key and returns the record as a
-// receiver would parse it. It never drops addressees or links to fit: a
-// first record over 100 links or 12,288 header bytes is refused with
-// CodeTooManyHeads, any other header over 4,608 bytes with CodeTooLarge
-// ("header size"), and a count over its limit with CodeBadField naming the
-// field.
 func NewRecord(key *PrivateKey, f RecordFields) (*Record, error) {
 	if key == nil {
 		return nil, refuseWrite(CodeBadField, "key")
@@ -211,14 +187,6 @@ func NewRecord(key *PrivateKey, f RecordFields) (*Record, error) {
 	return RecordFromParts(header, sig, body)
 }
 
-// ParseRecord decodes a received wire object and runs the syntax checks of
-// PROTOCOL section 2 (S1 to S9) and V1, in that order, returning the
-// first failure as a *Refusal. It does not bound the wire object itself:
-// the caller has already bounded the request it came in (PROTOCOL
-// 4.6), and nothing larger than the section 1 limits is decoded. It does
-// not check the signature (G1, see VerifySignature), which comes after the
-// caller's room (R1) and admission (A1) checks, nor anything that needs
-// stored state.
 func ParseRecord(wire []byte) (*Record, error) {
 	h, s, b, hasB, err := wireParts(wire, true, maxFirstHeader)
 	if err != nil {
@@ -231,9 +199,6 @@ func ParseRecord(wire []byte) (*Record, error) {
 	return r, nil
 }
 
-// RecordFromParts runs the same checks (from S3) on stored or already
-// unwrapped parts: header and signature bytes and the body, nil or empty if
-// no text is held. It copies its inputs.
 func RecordFromParts(header, sig, body []byte) (*Record, error) {
 	r, err := recordFromParts(bytes.Clone(header), bytes.Clone(sig), bytes.Clone(body), false)
 	if err != nil {
@@ -254,13 +219,8 @@ func recordFromParts(h, s, b []byte, hasB bool) (*Record, *Refusal) {
 	return r, nil
 }
 
-// StoredRecordDecoder reuses header storage within one sequential read.
-// Its zero value is ready for use. Do not share it across goroutines.
 type StoredRecordDecoder struct{ header headerBuffer }
 
-// Decode runs the same S3–S9 and V1 checks as RecordFromParts
-// for a local read. Only the signature length is needed for S3. The result
-// owns its fields but has no wire representation and cannot be relayed.
 func (d *StoredRecordDecoder) Decode(header []byte, signatureLen int, body []byte) (fields RecordFields, id, author string, err error) {
 	r, refusal := d.header.decodeRecord(header, signatureLen, body, false)
 	if refusal != nil {
@@ -275,23 +235,22 @@ func (buf *headerBuffer) decodeRecord(h []byte, signatureLen int, b []byte, hasB
 		return nil, refuse("S3", "signature")
 	case len(b) > maxBody:
 		return nil, refuse("S3", "body")
-	// The header limit depends on seq, so a header between the two limits
-	// must parse with seq 1 to be allowed.
+
 	case len(h) > maxFirstHeader || (len(h) > maxHeader && !firstRecord(h)):
 		return nil, refuse("S3", "header")
 	}
-	top, err := buf.headerObject(h) // S4, S5
+	top, err := buf.headerObject(h)
 	if err != nil {
 		return nil, err
 	}
-	r, err := recordFields(top, buf.keys) // S6, S7
+	r, err := recordFields(top, buf.keys)
 	if err != nil {
 		return nil, err
 	}
-	if err := r.checkBody(b, hasB); err != nil { // S8, S9
+	if err := r.checkBody(b, hasB); err != nil {
 		return nil, err
 	}
-	if r.v != WireVersion { // V1
+	if r.v != WireVersion {
 		return nil, refuse("V1", "")
 	}
 	r.id = RecordID(h)
@@ -312,8 +271,6 @@ func firstRecord(h []byte) bool {
 	return false
 }
 
-// recordFields is S6 (types and formats) then S7 (fields per kind and seq,
-// order and uniqueness).
 func recordFields(top jvalue, has map[string]bool) (*Record, *Refusal) {
 	r := &Record{}
 	f := &r.f
@@ -370,13 +327,12 @@ func recordFields(top jvalue, has map[string]bool) (*Record, *Refusal) {
 		case "size":
 			r.size, ok = posInt(v)
 		default:
-			// Unknown top-level field: any value but null, kept in the
-			// bytes, ignored (section 1).
+
 			if !v.noNull() {
 				return nil, refuse("S6", k)
 			}
 			if k == "files" {
-				files = &top.obj[i].val // read below, once the kind is known (PROTOCOL 10.1)
+				files = &top.obj[i].val
 			}
 			continue
 		}
@@ -385,7 +341,6 @@ func recordFields(top jvalue, has map[string]bool) (*Record, *Refusal) {
 		}
 	}
 
-	// S7.
 	for _, k := range []string{"v", "room", "author", "epoch", "seq", "kind", "agent", "created", "body"} {
 		if !has[k] {
 			return nil, refuse("S7", k)
@@ -445,8 +400,7 @@ func recordFields(top jvalue, has map[string]bool) (*Record, *Refusal) {
 		at[p] = true
 	}
 	if files != nil {
-		// A files field that is not a manifest hash on a message or replace
-		// stays in the bytes and the id, and is read as no files.
+
 		if (f.Kind == KindMessage || f.Kind == KindReplace) && files.kind == jString && isHash(files.str) {
 			f.Files = files.str
 		}
@@ -454,7 +408,6 @@ func recordFields(top jvalue, has map[string]bool) (*Record, *Refusal) {
 	return r, nil
 }
 
-// object returns v's members by key if v is an object with exactly keys.
 func object(v jvalue, keys ...string) (map[string]jvalue, bool) {
 	if v.kind != jObject {
 		return nil, false
@@ -514,8 +467,6 @@ func decodeTo(v jvalue) ([]Addressee, bool) {
 	return out, true
 }
 
-// checkBody is S8 and S9. hasB says the wire object had a b key, which for a
-// message or replace must then hold a body.
 func (r *Record) checkBody(b []byte, hasB bool) *Refusal {
 	switch r.f.Kind {
 	case KindHandled, KindWithdraw:
@@ -528,7 +479,7 @@ func (r *Record) checkBody(b []byte, hasB bool) *Refusal {
 		if hasB {
 			return refuse("S9", "empty")
 		}
-		return nil // header only: no text sent, or dropped by a relay
+		return nil
 	}
 	if int64(len(b)) != r.size {
 		return refuse("S9", "size")

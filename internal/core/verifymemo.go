@@ -1,24 +1,5 @@
 package core
 
-// A memo of composite signatures that verified (D85). A record or log
-// entry often reaches a machine more than once: an offer built from a
-// stale summary carries records the peer already holds, often its own,
-// and the same record can come from two peers. Each copy was checked in
-// full, about a millisecond of ML-DSA-87 and P-384 work each time.
-//
-// It serves record and log-entry signatures only (memoDomain): those
-// verify only under keys a room's log carries (a create entry under its
-// own, from a join this machine starts), so what fills it comes from
-// rooms this machine is in or joins. Session proofs, certificate bindings, join proofs and link
-// signatures are each checked once and always in full.
-//
-// The memo remembers only successes, keyed by SHA-384 over the domain,
-// the signer's whole public key, the message and the signature, so a hit
-// means these exact bytes verified under this exact key before. Anything
-// that differs in one bit is a miss and is checked in full; a failure is
-// never remembered. It is bounded: two generations of verifyMemoSize keys,
-// the older dropped when the newer fills.
-
 // SECURITY: memoize only successful record/entry verifications keyed by SHA-384(domain, pubkey, msg, sig) so any 1-bit change misses; failures never cached.
 import (
 	"crypto/sha512"
@@ -27,8 +8,6 @@ import (
 	"sync/atomic"
 )
 
-// verifyMemoSize is the keys of one generation; two are kept (about
-// 2 × 8,192 × 48 bytes of keys).
 const verifyMemoSize = 8192
 
 type memoKey [sha512.Size384]byte
@@ -38,18 +17,12 @@ var verifyMemo struct {
 	cur, prev map[memoKey]struct{}
 }
 
-// Counts of composite verifications: checked in full, and answered by
-// the memo. Read with VerifyCounts.
 var verifyChecked, verifyRemembered atomic.Int64
 
-// VerifyCounts returns how many composite signatures this process has
-// checked in full and how many the memo answered. For tests and
-// diagnostics.
 func VerifyCounts() (checked, remembered int64) {
 	return verifyChecked.Load(), verifyRemembered.Load()
 }
 
-// memoDomain says whether signatures of domain ctx are remembered.
 func memoDomain(ctx string) bool { return ctx == recordDomain || ctx == entryDomain }
 
 func memoKeyOf(p *PublicKey, ctx string, msg, sig []byte) memoKey {
@@ -78,8 +51,7 @@ func memoHas(k memoKey) bool {
 func memoAdd(k memoKey) {
 	verifyMemo.mu.Lock()
 	defer verifyMemo.mu.Unlock()
-	// Two goroutines can check the same bytes at once: the second adds
-	// nothing, and must not start a generation.
+
 	if _, ok := verifyMemo.cur[k]; ok {
 		return
 	}

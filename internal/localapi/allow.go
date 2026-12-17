@@ -8,21 +8,13 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// Setup permissions (D98). A person gives, stops and dismisses one at a
-// terminal (allow/offer, allow/setup, allow/stop, allow/dismiss); agents
-// act under one with allow/net, allow/invite and allow/join, which refuse
-// whatever no permission covers. They are calls of their own, not fields
-// of net, room/invite and room/join: those carry a person's decision, and
-// a daemon that does not know this feature must refuse, not obey.
 type (
 	AllowReq struct {
 		Join     bool     `json:"join,omitempty"`
 		Room     string   `json:"room,omitempty"`
-		Machines []string `json:"machines,omitempty"` // full node ids
+		Machines []string `json:"machines,omitempty"`
 		Places   int      `json:"places,omitempty"`
-		// Seconds is how long it lasts (allow/offer); Expires the date and
-		// time the offer gave, and Text its text as the person was shown it
-		// (allow/setup).
+
 		Seconds int64  `json:"seconds,omitempty"`
 		Expires string `json:"expires,omitempty"`
 		Text    string `json:"text,omitempty"`
@@ -32,17 +24,15 @@ type (
 		Text    string `json:"text"`
 		Expires string `json:"expires"`
 	}
-	// Permission is one permission with the record of its use.
+
 	Permission struct {
 		ID   string `json:"id"`
-		Kind string `json:"kind"` // room or join
+		Kind string `json:"kind"`
 		Open bool   `json:"open"`
-		// Rev is the state a dismissal names; New: something in the record
-		// was not dismissed yet.
+
 		Rev int64 `json:"rev"`
 		New bool  `json:"new"`
-		// Title and Lines are the record in words, names escaped; the
-		// fields behind them are not sent, no reader of the API reads them.
+
 		Title string   `json:"title"`
 		Lines []string `json:"lines"`
 	}
@@ -50,14 +40,13 @@ type (
 		Permissions []Permission `json:"permissions"`
 	}
 	AllowStopReq struct {
-		ID string `json:"id,omitempty"` // empty: every open one
+		ID string `json:"id,omitempty"`
 	}
 	AllowDismissReq struct {
 		ID  string `json:"id"`
 		Rev int64  `json:"rev"`
 	}
-	// By is the label the caller gives for itself: recorded, proves
-	// nothing.
+
 	AllowNetReq struct {
 		By     string `json:"by,omitempty"`
 		State  string `json:"state,omitempty"`
@@ -74,7 +63,6 @@ type (
 	}
 )
 
-// PermissionOf renders a permission.
 func PermissionOf(v node.AllowanceView) Permission {
 	return Permission{ID: v.ID, Kind: v.Kind, Open: v.Open(), Rev: v.Rev, New: v.Shown(), Title: v.Title, Lines: v.Lines}
 }
@@ -93,7 +81,7 @@ func (r AllowReq) ask() node.AllowAsk {
 
 func allowRoutes(mux *route, s *node.Surface) {
 	handle(mux, "allow/offer", func(ctx context.Context, r AllowReq) (AllowOfferResp, error) {
-		// Compared in seconds: a larger number would overflow a Duration.
+
 		if r.Seconds < 0 || r.Seconds > int64(node.AllowMax/time.Second) {
 			return AllowOfferResp{}, userErr("a permission lasts at most 7 days")
 		}

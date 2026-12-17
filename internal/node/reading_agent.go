@@ -1,8 +1,5 @@
 package node
 
-// One agent's reading state: its cursors, its confirmations,
-// and the text versions a view renders.
-
 import (
 	"slices"
 
@@ -10,28 +7,21 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// ---- one agent's reading state ----
-
-// agentState is one agent's cursors, with its confirmations read
-// on demand through the store's indexes, plus those Seen is adding.
 type agentState struct {
 	rd     *store.Reader
 	agent  string
 	room   string
 	cursor map[streamKey]int64
 	start  map[streamKey]int64
-	// early is where the agent's time began for messages addressed to it,
-	// at or below start (store.Cursor.Early; inTime).
+
 	early   map[streamKey]int64
-	keys    map[string]bool // cached confirmation by key
+	keys    map[string]bool
 	byMsg   map[string][]store.Read
 	pending map[string]store.Read
-	// level is how closely the agent follows the room, and skip the
-	// messages a level change marked skipped (levels.go).
+
 	level string
 	skip  map[string]bool
-	// receipts: what full inbox listings showed the agent and it has not
-	// confirmed, key -> version (store/shown.go).
+
 	receipts map[string]string
 }
 
@@ -47,8 +37,6 @@ func (v *roomView) agent(agent string) (*agentState, error) {
 	return v.loadAgent(agent, true)
 }
 
-// Confirmations and level changes need receipts even at level all.
-// For a plain read, receipts only override a level or a saved skip.
 func (v *roomView) loadAgent(agent string, needReceipts bool) (*agentState, error) {
 	cs, err := v.rd.Cursors(agent, v.room)
 	if err != nil {
@@ -74,9 +62,6 @@ func (v *roomView) loadAgent(agent string, needReceipts bool) (*agentState, erro
 	return g, nil
 }
 
-// primeUnread fills only negative lookups for the batch just loaded.
-// decide still applies the full visibility, expiry and ordering rules,
-// and confirmed checks pending confirmations before consulting keys.
 func (v *roomView) primeUnread(g *agentState, k streamKey, start int64) error {
 	var ids []string
 	for i := range walkBatch {
@@ -103,7 +88,6 @@ func (v *roomView) primeUnread(g *agentState, k streamKey, start int64) error {
 	return nil
 }
 
-// confirmed reports whether the agent confirmed key.
 func (g *agentState) confirmed(key string) (bool, error) {
 	if _, ok := g.pending[key]; ok {
 		return true, nil
@@ -137,10 +121,6 @@ func (g *agentState) readsOf(msg string) ([]store.Read, error) {
 
 func (g *agentState) confirm(r store.Read) { g.pending[r.Key] = r }
 
-// seenVersion is the model's seenMsg[msg]: whether the agent confirmed
-// msg's text (its own entry, or a replaced notice of it), and the newest
-// held version it confirmed. Confirmations only move to newer versions,
-// since Seen accepts only what Inbox shows now.
 func (v *roomView) seenVersion(g *agentState, msg string) (bool, *rec, error) {
 	rs, err := g.readsOf(msg)
 	if err != nil {
@@ -149,7 +129,7 @@ func (v *roomView) seenVersion(g *agentState, msg string) (bool, *rec, error) {
 	saw := false
 	var best *rec
 	for _, r := range rs {
-		if r.Version == "" { // notices without text: expired, withdrawn
+		if r.Version == "" {
 			continue
 		}
 		saw = true
@@ -164,8 +144,6 @@ func (v *roomView) seenVersion(g *agentState, msg string) (bool, *rec, error) {
 	return saw, best, nil
 }
 
-// newer says whether text version a supersedes b: the higher version wins,
-// then the higher id. The message itself is version 0 [R7].
 func newer(a, b *rec) bool {
 	va, vb := int64(0), int64(0)
 	if a.f.Kind == core.KindReplace {
@@ -180,13 +158,6 @@ func newer(a, b *rec) bool {
 	return a.f.Kind == core.KindReplace && (b.f.Kind != core.KindReplace || a.id > b.id)
 }
 
-// currentText is a message's text with the newest replacement held applied.
-// wait names a replacement whose text is missing here. A replacement whose
-// text expired still counts: when it is the newest, ver is it and its
-// reason is expired, and the views show the message as expired and
-// edited, never an earlier text as current (an author could otherwise date
-// a replacement to expire minutes after it arrives and so erase the
-// edited mark). The delivery model's currentText has the same rule.
 func (v *roomView) currentText(h *rec) (text *rec, ver *rec, wait *rec, err error) {
 	text, ver = h, h
 	var best *rec

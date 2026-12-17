@@ -12,56 +12,26 @@ import (
 	"time"
 )
 
-// The page's sign-in (PROTOCOL 7). No long-lived secret is put in a URL or
-// on a command line: `a2p2 ui` gets a link with a one-time code, which a
-// browser started by xdg-open keeps in its process arguments, where other
-// users of the machine can read it. The page trades the code for a
-// session (POST /api/session, the page's exact Origin) and keeps that in
-// the tab's sessionStorage. A code works once and for CodeLife. A code
-// used a second time ends the session the first use made, since one of
-// the two uses was not the person's. A traded code is remembered for as
-// long as its session lives, apart from the untraded codes, so this holds
-// after the code's CodeLife has passed and after newer codes have pushed
-// it out of the untraded ones.
-
 const (
-	// CodeLife is how long a link's code can be traded for a session.
 	CodeLife = 30 * time.Second
-	// maxCodes and maxSessions bound what a process keeps; past them the
-	// oldest goes first. Every status call makes one code (the CLI's
-	// connect, the MCP shim and hooks call it too), so maxCodes is set far
-	// above what a busy machine makes in CodeLife, so that a code printed
-	// with --print is not pushed out before it is used. A traded code is
-	// kept with its session, so traded codes are bounded by maxSessions.
+
 	maxCodes    = 1024
 	maxSessions = 32
 )
 
-// Sessions are the page's sessions and the codes not yet traded, for one
-// daemon process: they last while it runs and are never stored, so a
-// restart signs every tab out. Each session has its own run, a random
-// value given with the session and carried by each state the session
-// reads; the page refuses a state with another (a tab left open on a port
-// that another local user took after this daemon stopped). It is not
-// derived from the token, which a listener on the port receives, and no
-// other session's holder learns it, so a user who traded a code of their
-// own, or the person's code first, cannot answer as the person's session.
 type Sessions struct {
 	mu           sync.Mutex
 	now          func() time.Time
-	codes        map[string]time.Time // untraded codes by hash: when each expires
-	codeAge      []string             // untraded code hashes, oldest first
-	traded       map[string]string    // traded code hash: the hash of the session it gave
-	sessions     map[string]session   // by session token hash
-	sessAge      []string             // session token hashes, oldest first
-	lastPeerWarn time.Time            // rate-limits foreign-UID refusal warnings
+	codes        map[string]time.Time
+	codeAge      []string
+	traded       map[string]string
+	sessions     map[string]session
+	sessAge      []string
+	lastPeerWarn time.Time
 }
 
-// session is what the server keeps of one: the hash of the code that gave
-// it (or "") and its run.
 type session struct{ code, run string }
 
-// NewSessions returns an empty set.
 func NewSessions() *Sessions {
 	return &Sessions{now: time.Now, codes: map[string]time.Time{},
 		traded: map[string]string{}, sessions: map[string]session{}}
@@ -69,7 +39,7 @@ func NewSessions() *Sessions {
 
 func random(n int) string {
 	b := make([]byte, n)
-	_, _ = rand.Read(b) // never fails (crypto/rand)
+	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
 }
 
@@ -78,10 +48,8 @@ func hashOf(s string) string {
 	return hex.EncodeToString(h[:])
 }
 
-// Link returns the page's address on addr with a new one-time code.
 func (ss *Sessions) Link(addr string) string { return "http://" + addr + "/#c=" + ss.Code() }
 
-// Code makes a new one-time code.
 func (ss *Sessions) Code() string {
 	c := random(16)
 	ss.mu.Lock()
@@ -97,7 +65,6 @@ func (ss *Sessions) Code() string {
 	return c
 }
 
-// prune forgets expired codes. ss.mu is held.
 func (ss *Sessions) prune() {
 	now := ss.now()
 	for len(ss.codeAge) > 0 {
@@ -109,13 +76,11 @@ func (ss *Sessions) prune() {
 	}
 }
 
-// Trade outcomes besides success.
 const (
-	tradeUnknown = iota + 1 // no such code, or it expired untraded
-	tradeReused             // used before: the session it gave is ended
+	tradeUnknown = iota + 1
+	tradeReused
 )
 
-// trade turns code into a new session token and its run, once.
 func (ss *Sessions) trade(code string) (tok, run string, why int) {
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
@@ -142,8 +107,6 @@ func (ss *Sessions) trade(code string) (tok, run string, why int) {
 	return tok, run, 0
 }
 
-// add keeps a session by its token hash, ending the oldest past
-// maxSessions. ss.mu is held.
 func (ss *Sessions) add(h string, s session) {
 	for len(ss.sessAge) >= maxSessions {
 		ss.end(ss.sessAge[0])
@@ -152,9 +115,6 @@ func (ss *Sessions) add(h string, s session) {
 	ss.sessAge = append(ss.sessAge, h)
 }
 
-// end forgets a session token hash and the code that gave it: once the
-// session is gone, a later use of the code has nothing to end and is
-// refused as unknown. ss.mu is held.
 func (ss *Sessions) end(h string) {
 	if s, ok := ss.sessions[h]; ok && s.code != "" {
 		delete(ss.traded, s.code)
@@ -168,15 +128,11 @@ func (ss *Sessions) end(h string) {
 	}
 }
 
-// valid reports whether tok is a session of this process. Tokens are
-// looked up by their hash, so the lookup's timing says nothing useful
-// about a token.
 func (ss *Sessions) valid(tok string) bool {
 	_, ok := ss.runOf(tok)
 	return ok
 }
 
-// runOf returns the run of the session tok, if it is one.
 func (ss *Sessions) runOf(tok string) (string, bool) {
 	if tok == "" {
 		return "", false
@@ -187,9 +143,6 @@ func (ss *Sessions) runOf(tok string) (string, bool) {
 	return s.run, ok
 }
 
-// session trades a link's code for a session. It needs the page's exact
-// Origin, as a decision does, so that no other site the browser opens can
-// trade a code it learned; the code is the secret, so no token is asked.
 func (sv *server) session(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("Origin") != "http://"+r.Host {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "a link must be opened by the page itself (its exact Origin)"})
@@ -207,11 +160,7 @@ func (sv *server) session(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	// Where the system says who is at the other end (Linux), another user
-	// is refused before the code is looked at, so the code stays good for
-	// the person's browser and the attempt ends nothing. Root is not
-	// refused: it can read the home anyway. Where the user is not known,
-	// the code alone decides (peeruid.go).
+
 	if uid, ok := peerOf(r); ok && uid != os.Getuid() && uid != 0 {
 		if sv.ss.allowPeerWarn() {
 			slog.Warn("another user of this computer tried to open the page with a link; refused", "uid", uid)

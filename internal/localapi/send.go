@@ -10,8 +10,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// Read directly from the enclosing decoder so each selector is parsed
-// once. Leave explicit null and non-strings blank for field-specific errors.
 type sendOption struct {
 	value   string
 	present bool
@@ -25,8 +23,6 @@ func (o *sendOption) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	return jsonv2.UnmarshalDecode(dec, &o.value)
 }
 
-// Keep the receiving shape separate from SendReq. Clients omit zero-value
-// options, but the daemon must distinguish them from explicit JSON values.
 type incomingSend struct {
 	Agent        string     `json:"agent"`
 	Text         *string    `json:"text"`
@@ -53,7 +49,7 @@ func (r *incomingSend) input() (node.SendInput, error) {
 	if err := r.checkSelectors(); err != nil {
 		return node.SendInput{}, userErr(err.Error())
 	}
-	// A space is printable ASCII and significant in a retry key (D90).
+
 	if r.ClientRef.present && r.ClientRef.value == "" {
 		return node.SendInput{}, userErr("client_ref must be a nonempty string")
 	}
@@ -76,8 +72,6 @@ func (r *incomingSend) checkSelectors() error {
 	return nil
 }
 
-// Omitted string options in the typed client are the zero value. Check
-// the values that will actually go on the wire, even with older daemons.
 func (r *SendReq) checkOptions() error {
 	option := func(v string) sendOption { return sendOption{value: v, present: v != ""} }
 	fields := incomingSend{Room: option(r.Room), ReplyTo: option(r.ReplyTo), Replaces: option(r.Replaces), ReplyVersion: option(r.ReplyVersion)}
@@ -93,15 +87,11 @@ func (r *SendReq) checkOptions() error {
 	return node.CheckReplyOptions(r.ReplyTo, r.ReplyVersion, r.Thread, len(r.Files) > 0)
 }
 
-// SendList preserves the difference between omission and an invalid list.
-// The field-specific check supplies the error message to both API and MCP.
 type SendList struct {
 	values  []string
 	present bool
 }
 
-// UnmarshalJSON discards partial results on type errors. Callers must use
-// Recipients or FilePaths to validate the result before sending.
 func (list *SendList) UnmarshalJSON(data []byte) error {
 	*list = SendList{present: true}
 	if err := json.Unmarshal(data, &list.values); err != nil {

@@ -2,16 +2,6 @@
 
 package store
 
-// The directories walkSource walks, on Unix: plain descriptors, each
-// entry looked at with fstatat(AT_SYMLINK_NOFOLLOW) and opened with
-// openat(O_NOFOLLOW) in the directory opened before it. os.Root is not
-// used here: it follows a link that stays inside its directory by itself,
-// after the look and before the caller can check anything, and from the
-// walk's first directory "/" every link stays inside (D63, after the
-// second review). So a link put in place of an entry after its look makes
-// the open fail and is never followed, and the handle is checked against
-// the entry looked at before a byte is read.
-
 import (
 	"errors"
 	"io/fs"
@@ -21,16 +11,13 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// walkEntry is what a look at one entry found: its type, and its device
-// and inode, which the handle opened for it must have.
 type walkEntry struct {
 	mode     fs.FileMode
 	dev, ino uint64
 }
 
-// fdDir is a directory open for the walk.
 type fdDir struct {
-	f  *os.File // owns fd
+	f  *os.File
 	fd int
 }
 
@@ -42,7 +29,6 @@ func retryEINTR(f func() error) error {
 	}
 }
 
-// openWalkRoot opens the walk's first directory, the root of the volume.
 func openWalkRoot(p string) (walkDir, error) {
 	var fd int
 	err := retryEINTR(func() (err error) {
@@ -64,7 +50,7 @@ func entryOf(st *unix.Stat_t) walkEntry {
 	case unix.S_IFLNK:
 		e.mode = fs.ModeSymlink
 	default:
-		e.mode = fs.ModeDevice // a FIFO, a socket or a device: never opened
+		e.mode = fs.ModeDevice
 	}
 	return e
 }
@@ -95,12 +81,6 @@ func (d *fdDir) readlink(name string) (string, error) {
 	return "", &os.PathError{Op: "readlink", Path: name, Err: unix.ENAMETOOLONG}
 }
 
-// openAt opens name in d without following a link at it, and keeps the
-// descriptor only if it is the entry e looked at. A link there now makes
-// the open itself fail (ELOOP; EMLINK on some systems; ENOTDIR for a
-// directory's open), so its target is never opened. O_NONBLOCK: an open
-// never waits, whatever is there now; once the handle is known to be the
-// entry looked at, reads block as usual.
 func (d *fdDir) openAt(name string, flags int, e walkEntry) (int, error) {
 	var fd int
 	err := retryEINTR(func() (err error) {

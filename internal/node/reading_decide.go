@@ -1,15 +1,10 @@
 package node
 
-// decide: what one position means to one agent — the entry, the waits,
-// the heads, and the notices of voided and expired texts.
-
 import (
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// inboxItem holds the result of the reading rules before any display
-// work. Only listings need parent previews, files and late markers.
 type inboxItem struct {
 	h, text, ver *rec
 	kind, key    string
@@ -26,10 +21,6 @@ func (i inboxItem) read() store.Read {
 	return r
 }
 
-// decide says what one position means to one agent: nothing (nil h), an item, or
-// wait (its text, or a replacement's, is missing here). These are the
-// reading rules of [R7]; a handled, withdraw or replace counts only if its
-// reference checks out.
 func (v *roomView) decide(g *agentState, agent string, h *rec) (inboxItem, *rec, error) {
 	i := inboxItem{h: h, key: h.id}
 	switch h.f.Kind {
@@ -42,7 +33,7 @@ func (v *roomView) decide(g *agentState, agent string, h *rec) (inboxItem, *rec,
 		}
 		switch h.reason {
 		case store.ReasonWithdrawn, store.ReasonNotAdmitted:
-			return inboxItem{}, nil, nil // withdrawn before shown, or before this machine's time
+			return inboxItem{}, nil, nil
 		case store.ReasonMissing:
 			return inboxItem{}, h, nil
 		case store.ReasonExpired:
@@ -52,7 +43,7 @@ func (v *roomView) decide(g *agentState, agent string, h *rec) (inboxItem, *rec,
 			if err != nil || wait != nil {
 				return inboxItem{}, wait, err
 			}
-			if ver.reason != store.ReasonLive { // its newest text expired
+			if ver.reason != store.ReasonLive {
 				i.kind, i.key = EntryExpired, expiredMark+h.id
 			} else {
 				i.kind, i.text, i.ver = EntryMessage, text, ver
@@ -86,7 +77,7 @@ func (v *roomView) decide(g *agentState, agent string, h *rec) (inboxItem, *rec,
 		if err != nil {
 			return inboxItem{}, nil, err
 		}
-		for _, o := range rs { // a newer one will be shown instead
+		for _, o := range rs {
 			if o.reason != store.ReasonWithdrawn && newer(o, h) {
 				return inboxItem{}, nil, nil
 			}
@@ -96,11 +87,11 @@ func (v *roomView) decide(g *agentState, agent string, h *rec) (inboxItem, *rec,
 			return inboxItem{}, h, nil
 		case store.ReasonLive:
 		default:
-			return inboxItem{}, nil, nil // expired: the newer text is gone too
+			return inboxItem{}, nil, nil
 		}
 		i.kind, i.text, i.ver = EntryReplaced, h, h
 	default:
-		return inboxItem{}, nil, nil // handled reports are for trace, not the inbox
+		return inboxItem{}, nil, nil
 	}
 	if seen, err := g.confirmed(i.key); err != nil || seen {
 		return inboxItem{}, nil, err
@@ -108,9 +99,6 @@ func (v *roomView) decide(g *agentState, agent string, h *rec) (inboxItem, *rec,
 	return i, nil, nil
 }
 
-// addHead replaces the heads r follows and reports whether r is late:
-// it failed to follow a confirmed record or one earlier in this listing.
-// An older record cannot displace a head that already follows it.
 func (v *roomView) addHead(heads map[string][]string, r *rec) (bool, error) {
 	var keep []string
 	for _, id := range heads[r.author] {
@@ -131,12 +119,10 @@ func (v *roomView) addHead(heads map[string][]string, r *rec) (bool, error) {
 }
 
 func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry, []Wait, error) {
-	// A fixed prompt never displays late flags, machine labels or a
-	// newest message. Keep the ordinary walk and its version decisions.
+
 	if w != nil && w.filter.signalOnly {
 		_, ws, err := v.walk(g, agent, func(i inboxItem) error {
-			// An edit changes the text and version, never the original
-			// sender or position. Marked waits cannot have an after cursor.
+
 			h := i.h
 			if i.kind == EntryMessage && w.filter.matchesMessage(h.f.Agent, h.author, i.text.f.Text) {
 				w.track(waitItem{h.position(), i.ver.id})
@@ -145,8 +131,7 @@ func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry
 		})
 		return nil, ws, err
 	}
-	// Only visible entries need late markers. ReadHeads returns a fresh
-	// map that this listing can update without cloning it.
+
 	var heads map[string][]string
 	firstQuestion := len(w.questions())
 	var entries []Entry
@@ -174,7 +159,7 @@ func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry
 		return nil, nil, err
 	}
 	entries = w.trim(entries)
-	// Resolve files and parent previews in the room that owns the entry.
+
 	for _, batch := range [][]Entry{entries, w.questions()[firstQuestion:]} {
 		for i := range batch {
 			if err := v.details(&batch[i]); err != nil {
@@ -185,9 +170,6 @@ func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry
 	return entries, ws, nil
 }
 
-// walk visits each unread item in stream order. Missing text and links
-// block their streams. A nil visitor advances only over confirmed or
-// irrelevant records, stopping each stream at its first unread item.
 func (v *roomView) walk(g *agentState, agent string, visit func(inboxItem) error) (map[streamKey]int64, []Wait, error) {
 	pos := copyCursor(g.cursor)
 	wait := map[streamKey]Wait{}
@@ -270,10 +252,6 @@ func (v *roomView) walk(g *agentState, agent string, visit func(inboxItem) error
 	return pos, ws, nil
 }
 
-// voided visits a "voided" notice for each message whose text the agent
-// confirmed and whose author is now hidden (no longer in Admitted [M13],
-// [RM1]): the text is no longer shown, and the agent is told once. The
-// stored record stays.
 func (v *roomView) voided(g *agentState, visit func(inboxItem) error) error {
 	if !v.hiddenAuthors {
 		return nil
@@ -314,9 +292,6 @@ func (v *roomView) voided(g *agentState, visit func(inboxItem) error) error {
 	return nil
 }
 
-// threadEntry is a message as the thread and branch views show it, or nil
-// when there is nothing to show: its text is not here, or (as for Inbox) a
-// newer replacement's text is on its way.
 func (v *roomView) threadEntry(h *rec) (*Entry, error) {
 	item, err := v.threadItem(h)
 	if err != nil || item.h == nil {
@@ -325,8 +300,6 @@ func (v *roomView) threadEntry(h *rec) (*Entry, error) {
 	return v.render(item)
 }
 
-// threadItem chooses the visible version before a history scan decides
-// whether it needs a display entry, including parent and file details.
 func (v *roomView) threadItem(h *rec) (inboxItem, error) {
 	switch h.reason {
 	case store.ReasonExpired:
@@ -336,7 +309,7 @@ func (v *roomView) threadItem(h *rec) (inboxItem, error) {
 		if err != nil || wait != nil {
 			return inboxItem{}, err
 		}
-		if ver.reason != store.ReasonLive { // its newest text expired
+		if ver.reason != store.ReasonLive {
 			return inboxItem{h: h, kind: EntryExpired, key: expiredMark + h.id}, nil
 		}
 		return inboxItem{h: h, kind: EntryMessage, key: h.id, text: text, ver: ver}, nil

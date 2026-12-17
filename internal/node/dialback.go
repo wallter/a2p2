@@ -1,13 +1,5 @@
 package node
 
-// The dial-back (PROTOCOL 4.7): a member asks another member to connect
-// back to addresses it says are its own, and hears which of them completed
-// a pinned handshake with its own key. Only the IP address the request
-// came from is ever dialled, on at most two of the ports asked. It is how a machine learns whether
-// others can reach it, which it cannot see from inside. The rules of who
-// may ask, for which addresses and how often live here; the dialling
-// itself (TCP and TLS) is internal/peer's, behind Handshaker.
-
 import (
 	"context"
 	"encoding/json"
@@ -21,34 +13,24 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// Limits of the dial-back (PROTOCOL 4.7). Variables so tests can tune them.
 var (
-	// MaxDialBackBody bounds a request body, before it is read.
 	MaxDialBackBody int64 = 4 << 10
-	// DialBackTimeout bounds the responder's dials and handshakes, all
-	// addresses of one request together.
+
 	DialBackTimeout = 3 * time.Second
-	// Per asking peer: a burst of 4, then one every 10 minutes.
+
 	dialBackPeerBurst = 4.0
 	dialBackPeerEvery = 10 * time.Minute
-	// For the whole responder: a burst of 16, then one every 10 seconds,
-	// and at most 4 requests being dialled at once.
+
 	dialBackAllBurst   = 16.0
 	dialBackAllEvery   = 10 * time.Second
 	dialBackConcurrent = 4
 )
 
-// DialBackRequest is the body of POST /p/v3/dialback.
 type DialBackRequest struct {
 	V     int      `json:"v"`
 	Addrs []string `json:"addrs"`
 }
 
-// DialBackResponse is its answer: the asked addresses at which the
-// asker's own key completed a handshake, in the order asked; those the
-// responder did not dial (not at the IP address the request came from, or
-// past the second port); and that IP address (shown, never advertised:
-// PROTOCOL 4.7).
 type DialBackResponse struct {
 	V        int      `json:"v"`
 	Reached  []string `json:"reached,omitempty"`
@@ -56,11 +38,8 @@ type DialBackResponse struct {
 	Saw      string   `json:"saw,omitempty"`
 }
 
-// NotTriedText is why a member did not try an address.
 const NotTriedText = "a member dials only the address the request came from, on at most two ports"
 
-// dialBackPorts is how many ports of the source address one request may
-// have dialled: the listening port and a mapped external port.
 const dialBackPorts = 2
 
 var (
@@ -70,10 +49,6 @@ var (
 	dialBackResponseShape  = shape{"v": nil, "reached": nil, "not_tried": nil, "saw": nil}
 )
 
-// DecodeDialBackRequest checks a body already within MaxDialBackBody:
-// strict JSON, version 2, 1 to MaxAddrs addresses, each a literal IP
-// address and port (no names: a peer never makes this machine look one
-// up), none repeated. Its refusal is a 400.
 func DecodeDialBackRequest(body []byte) (*DialBackRequest, *PullError) {
 	var q DialBackRequest
 	if !strictPull(body, dialBackRequestFields, dialBackRequestShape) || json.Unmarshal(body, &q) != nil {
@@ -88,7 +63,7 @@ func DecodeDialBackRequest(body []byte) (*DialBackRequest, *PullError) {
 	seen := map[netip.AddrPort]bool{}
 	for _, a := range q.Addrs {
 		ap, ok := literalAddr(a)
-		if !ok || seen[ap] { // repeats are found after normalising (::ffff:1.2.3.4 is 1.2.3.4)
+		if !ok || seen[ap] {
 			return nil, badRequest("addrs")
 		}
 		seen[ap] = true
@@ -96,10 +71,6 @@ func DecodeDialBackRequest(body []byte) (*DialBackRequest, *PullError) {
 	return &q, nil
 }
 
-// DecodeDialBackResponse decodes a 200 body and checks it against the
-// request it answers: every reached and not-tried address is one that was
-// asked, none is both, and saw is empty or an IP address literal without
-// a zone, so nothing else is ever stored or printed.
 func DecodeDialBackResponse(body []byte, asked []string) (*DialBackResponse, error) {
 	var r DialBackResponse
 	if !strictPull(body, dialBackResponseFields, dialBackResponseShape) || json.Unmarshal(body, &r) != nil ||
@@ -126,8 +97,6 @@ func DecodeDialBackResponse(body []byte, asked []string) (*DialBackResponse, err
 	return &r, nil
 }
 
-// literalAddr parses "ip:port" with a literal IP address (IPv6 in
-// brackets, no zone) and a port from 1 to 65535.
 func literalAddr(a string) (netip.AddrPort, bool) {
 	if a == "" || len(a) > MaxAddrBytes {
 		return netip.AddrPort{}, false
@@ -147,22 +116,15 @@ func literalAddr(a string) (netip.AddrPort, bool) {
 	return netip.AddrPortFrom(ip.Unmap(), uint16(p)), true
 }
 
-// Handshaker completes the pinned handshake of the dial-back: a TCP
-// connection to addr, then TLS expecting exactly key, presenting this
-// machine's own certificate, and then closing without sending anything
-// else. It reports whether key answered (internal/peer).
 type Handshaker interface {
 	Handshake(ctx context.Context, addr, key string) bool
 }
 
-// DialBackServer answers dial-back requests for one machine.
 type DialBackServer struct {
 	r   *Rooms
 	hs  Handshaker
 	now func() time.Time
-	// LoopbackForTests lets the asker's loopback source address be dialled,
-	// for tests of two machines on one computer over real TLS; the daemon
-	// never sets it, and no setting does (D71).
+
 	LoopbackForTests bool
 
 	mu   sync.Mutex
@@ -171,7 +133,6 @@ type DialBackServer struct {
 	busy int
 }
 
-// tokens is a token bucket: up to burst, one more every every.
 type tokens struct {
 	n    float64
 	last time.Time
@@ -190,8 +151,6 @@ func (t *tokens) take(now time.Time, burst float64, every time.Duration) (bool, 
 	return true, 0
 }
 
-// waitN is how long until n tokens are there, without taking them (0:
-// now). n is at most burst.
 func (t *tokens) waitN(now time.Time, n, burst float64, every time.Duration) time.Duration {
 	have := burst
 	if !t.last.IsZero() {
@@ -203,7 +162,6 @@ func (t *tokens) waitN(now time.Time, n, burst float64, every time.Duration) tim
 	return time.Duration((n - have) * float64(every))
 }
 
-// takeN takes n tokens, which waitN said are there.
 func (t *tokens) takeN(now time.Time, n, burst float64, every time.Duration) {
 	if t.last.IsZero() {
 		t.n, t.last = burst, now
@@ -213,29 +171,21 @@ func (t *tokens) takeN(now time.Time, n, burst float64, every time.Duration) {
 	t.n -= n
 }
 
-// full says whether the bucket is full again at now.
 func (t *tokens) full(now time.Time, burst float64, every time.Duration) bool {
 	return t.last.IsZero() || t.n+float64(now.Sub(t.last))/float64(every) >= burst
 }
 
-// maxDialBackPeers bounds the per-peer table; only members ever enter it.
 const maxDialBackPeers = 1024
 
-// NewDialBackServer answers for the machine whose rooms are r, dialling
-// through hs.
 func NewDialBackServer(r *Rooms, hs Handshaker) *DialBackServer {
 	return &DialBackServer{r: r, hs: hs, now: r.m.now, per: map[string]*tokens{}}
 }
 
-// SharesRoom reports whether node is, now, a member of a room this
-// machine holds (never this machine itself).
 func (r *Rooms) SharesRoom(node string) bool {
 	if node == r.m.ID {
 		return false
 	}
-	// The membership as last published (State), under its leaf lock: this
-	// runs for every handshake and request, so it does not wait for the
-	// rooms lock (F18).
+
 	r.smu.Lock()
 	defer r.smu.Unlock()
 	for _, st := range r.states {
@@ -246,8 +196,6 @@ func (r *Rooms) SharesRoom(node string) bool {
 	return false
 }
 
-// OtherMembers lists, once each, the other machines that are members
-// now of a room held here.
 func (r *Rooms) OtherMembers() []string {
 	var seen map[string]struct{}
 	r.mu.Lock()
@@ -264,10 +212,6 @@ func (r *Rooms) OtherMembers() []string {
 	return sortedIDs(seen)
 }
 
-// MayAsk is the first check of a dial-back (PROTOCOL 4.7, step 1): from
-// must be a member now of a room this machine holds. The route makes it
-// before it reads the body, so a stranger is told not_member whatever it
-// sends.
 func (s *DialBackServer) MayAsk(from string) *PullError {
 	if !core.ValidNode(from) || !s.r.SharesRoom(from) {
 		return pullErr(403, CodeNotMember, "")
@@ -275,11 +219,6 @@ func (s *DialBackServer) MayAsk(from string) *PullError {
 	return nil
 }
 
-// DialBack is the responder's side (PROTOCOL 4.7). from is the asker's
-// key as TLS proved it, source the address its connection came from.
-// The order of checks: membership, then the per-peer and global rate
-// limits and concurrency, then the addresses; only then is anything
-// dialled, every address only with from as the key expected.
 func (s *DialBackServer) DialBack(ctx context.Context, from, source string, q *DialBackRequest) (*DialBackResponse, *PullError) {
 	if perr := s.MayAsk(from); perr != nil {
 		return nil, perr
@@ -297,12 +236,7 @@ func (s *DialBackServer) DialBack(ctx context.Context, from, source string, q *D
 	var wg sync.WaitGroup
 	ports := 0
 	for i, a := range q.Addrs {
-		// Only the IP address the request came from, on at most two ports,
-		// and only as the address rule allows another machine's word
-		// (AddrRefusal: never loopback, link-local or a port below 1024
-		// other than 443, whatever the source; behind a tunnel or proxy on
-		// this machine every source is loopback): a member can make this
-		// machine connect to itself and nothing else.
+
 		ap, valid := literalAddr(a)
 		if !valid || ap.Addr() != srcIP || ports == dialBackPorts ||
 			!RemoteAddrOK(ap.String()) && !(s.LoopbackForTests && srcIP.IsLoopback() && remotePortOK(int(ap.Port()))) {
@@ -330,19 +264,16 @@ func (s *DialBackServer) DialBack(ctx context.Context, from, source string, q *D
 			n++
 		}
 	}
-	// Unless every address tried was reached, answer at the deadline: how
-	// long a refused or a silent address took is not told either.
+
 	if len(resp.Reached) < n {
 		<-ctx.Done()
 	}
 	if src.IsValid() {
-		resp.Saw = srcIP.String() // the address only: the source port of a connection out says nothing of where one listens
+		resp.Saw = srcIP.String()
 	}
 	return resp, nil
 }
 
-// enter spends a token of from and of the whole responder and takes a
-// concurrency slot, or says how long to wait.
 func (s *DialBackServer) enter(from string) *PullError {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -370,8 +301,7 @@ func (s *DialBackServer) enter(from string) *PullError {
 		t = &tokens{}
 		s.per[from] = t
 	}
-	// Check the peer's own bucket first, so that one peer over its limit
-	// spends nothing of everyone's.
+
 	probe := *t
 	if ok, wait := probe.take(now, dialBackPeerBurst, dialBackPeerEvery); !ok {
 		*t = probe

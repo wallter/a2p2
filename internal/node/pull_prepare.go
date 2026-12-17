@@ -1,7 +1,5 @@
 package node
 
-// Preparing one request (PROTOCOL 4.1): its seen, detail, log entries and the offer of records the peer lacks.
-
 import (
 	"context"
 	"encoding/json"
@@ -11,47 +9,28 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// An offer based on a stale stream position may arrive before its
-// predecessors. Keep the ID and the peer's original position until the
-// next observation of that stream.
 type offeredRecord struct {
 	stream streamKey
 	before int64
 	id     string
 }
 
-// prepared is one request and what it was built from.
 type prepared struct {
 	req      *PullRequest
 	own      summary
 	old      map[string]store.Observation
-	at       time.Time       // when it was built: the date of what its response tells
-	order    int64           // and its count among observations (Exchange.next)
-	base     int             // its size without entries and offer
-	heads    []string        // the peer's log heads it was built against (nil: not known)
-	offered  map[string]bool // authors of the records offered
-	fresh    int             // records offered for the first time in this run
+	at       time.Time
+	order    int64
+	base     int
+	heads    []string
+	offered  map[string]bool
+	fresh    int
 	offerCut bool
-	probe    bool // first contact: ask for heads before sending entries
+	probe    bool
 	logCut   bool
-	relog    bool // only reads the rest of the log of a peer removed here (prepare)
+	relog    bool
 }
 
-// prepare builds an opening request (with seen on the first request if still
-// valid) or a continuing one with detail for chunk and snap; with an offer
-// if o.Offer is set (built against base, the peer's summary as observed when
-// the round began, less what sent holds: one offer for the round, sent in
-// pages); and with the log entries not at or before peerLog (the peer's
-// heads; nil: as last observed), evidence the peer could hold unlisted at
-// most once in the exchange; or after a refusal as refused says (the
-// accepted log from the start, then nothing; never an offer); all within
-// the request limit: detail first, then entries, then the offer. With
-// relog, the peer's last answer removed it here and said its log has more
-// (round): the request goes to it although it is not a member and only
-// reads the rest of its log. It is an opening with the sum of an empty
-// summary and this machine's log heads and extra: no seen, addresses,
-// peers, entries, detail or offer, so the removed peer learns nothing
-// more of this machine.
 func (x *Exchange) prepare(ctx context.Context, room, peer string, gen int64, chunk []string, snap string, first bool,
 	o PullOpts, base map[string]store.Observation, run *carried, peerLog *store.PeerLog, relog bool) (prepared, error) {
 	r := x.r
@@ -73,7 +52,7 @@ func (x *Exchange) prepare(ctx context.Context, room, peer string, gen int64, ch
 	heads, extra := rl.logHeads()
 	p.at, p.order = r.m.now(), x.next()
 	key := [2]string{room, peer}
-	err := r.m.viewLazy(ctx, room, func(v *roomView) error { // loaded by summarize or buildPage if they need it
+	err := r.m.viewLazy(ctx, room, func(v *roomView) error {
 		own, err := r.summarize(v, st)
 		if err != nil {
 			return err
@@ -129,10 +108,9 @@ func (x *Exchange) prepare(ctx context.Context, room, peer string, gen int64, ch
 		case rf != nil && rf.full:
 			q.Log.Entries, p.logCut, _ = rl.entriesFor(nil, nil, false, budget, acceptedOnly)
 		case rf != nil:
-			// Refused even the whole log: none until something changes.
+
 		case pl == nil && o.headsFirst && first && !offering && len(extra) == 0 && len(heads) < MaxLogHeads:
-			// Equal heads cover every accepted entry only when our list
-			// is complete. Held and refused entries need their own exchange.
+
 			p.probe = true
 		case pl == nil:
 			q.Log.Entries, p.logCut, unlisted = rl.entriesFor(nil, nil, false, entryBudget, once)
@@ -183,8 +161,6 @@ func (x *Exchange) prepare(ctx context.Context, room, peer string, gen int64, ch
 	return p, err
 }
 
-// offerable says whether an offer built against detail, the peer's detail
-// as learned in a round, would carry a record not in sent.
 func (x *Exchange) offerable(ctx context.Context, room, peer string, gen int64, detail map[string][]store.StreamDetail,
 	sent map[string]bool) (bool, error) {
 	r := x.r
@@ -213,7 +189,6 @@ func (x *Exchange) offerable(ctx context.Context, room, peer string, gen int64, 
 	return found, err
 }
 
-// ownSummary is this machine's summary of room now.
 func (x *Exchange) ownSummary(ctx context.Context, room string, gen int64) (summary, error) {
 	r := x.r
 	r.mu.Lock()

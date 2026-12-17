@@ -1,17 +1,11 @@
 package members
 
-// resolve: the state a causally closed subset of the graph means —
-// membership, admin votes, removals and forks, read from each entry's
-// past.
-
 import (
 	"math/bits"
 	"sort"
 	"strings"
 )
 
-// resolve computes the state of a causally closed subset in of the graph.
-// With top it also returns the full State.
 func (g *graph) resolve(in bitset, top bool) (*pstate, *State) {
 	n := len(g.e)
 	ps := &pstate{members: newBitset(len(g.names)), admins: newBitset(len(g.names)), removedBy: map[int]string{}, applied: newBitset(n)}
@@ -38,11 +32,6 @@ func (g *graph) resolve(in bitset, top bool) (*pstate, *State) {
 		}
 	}()
 
-	// Fork evidence: two different entries by one key at one position, in
-	// one period of its membership, at least one signed while it was an
-	// admin. It counts as that admin's vote for its own removal in that
-	// period (rule 12). Whether an entry has seen it is a property of the
-	// entry's own past: does that past hold such two entries.
 	forks := map[string]map[int64][]forkEntry{}
 	for _, i := range order[1:] {
 		if !g.dup[i] {
@@ -54,7 +43,7 @@ func (g *graph) resolve(in bitset, top bool) (*pstate, *State) {
 		}
 		forks[ek][g.e[i].Seq] = append(forks[ek][g.e[i].Seq], forkEntry{i, g.forkAdmin[i]})
 	}
-	forkQ := map[string]int64{} // the first position with evidence in the whole set
+	forkQ := map[string]int64{}
 	for ek, at := range forks {
 		for q, fs := range at {
 			if len(fs) < 2 {
@@ -71,11 +60,6 @@ func (g *graph) resolve(in bitset, top bool) (*pstate, *State) {
 	g.forks = forks
 	defer func() { g.forks = savedForks }()
 
-	// Step 2. Removals. A removal counts if its author was an admin in what
-	// it had seen; removals are never cancelled by later knowledge. Removing
-	// an admin needs the threshold; so does removing a machine that was
-	// made an admin concurrently, otherwise a key that had not seen the
-	// promotion could remove the new admin alone.
 	removals := map[int][]*removalEvent{}
 	byKey := map[string]*removalEvent{}
 	addEvent := func(ev *removalEvent) {
@@ -83,9 +67,7 @@ func (g *graph) resolve(in bitset, top bool) (*pstate, *State) {
 		byKey[ev.key] = ev
 		for _, v := range ev.votes {
 			ps.applied.set(v)
-			// A removal seen in an entry's past as a plain member's may
-			// count here as an admin's, when a concurrent promotion of the
-			// target is in this set: the vote finds its event either way.
+
 			if _, ok := byKey[g.e[v].ID]; !ok {
 				byKey[g.e[v].ID] = ev
 			}
@@ -97,18 +79,7 @@ func (g *graph) resolve(in bitset, top bool) (*pstate, *State) {
 			removes = append(removes, i)
 		}
 	}
-	// A removal signed by a forked key at or after its fork, in the period
-	// of the fork, has no effect once another admin has voted to remove
-	// that key, unless some such vote had seen it take effect: the fork and
-	// that vote remove the key (rule 12), and, as in rule 9, what no
-	// remover had seen take effect does not stand.
-	//
-	// A removal of a forked key whose author's own admin role rests on
-	// admin grants that key signed alone from the fork on (restsOnFork)
-	// counts only within its branch: it is not a vote with the fork
-	// evidence, nor with votes resting on another branch, so it has no
-	// effect here. The branches cannot be told apart from the set, and the
-	// key that signed both could make admins alone on either.
+
 	branchBound := map[int]bool{}
 	againstForker := map[string][]int{}
 	for _, i := range removes {
@@ -176,15 +147,7 @@ func (g *graph) resolve(in bitset, top bool) (*pstate, *State) {
 			}
 			continue
 		}
-		// Which of the target's entries stand: those that some remover had
-		// seen take effect. So a removal, once complete, is closed: a later
-		// vote had seen the entries it voided as void, and a concurrent
-		// extra vote can only add to what stands. A grant vote still
-		// waiting for a second admin in a remover's view does not stand
-		// through that remover. An addition revived this way is one the
-		// voter could have made itself. Where the entries that stand
-		// include two at one position (a fork), neither branch from that
-		// position on stands.
+
 		atSeq := map[int64]int{}
 		forkFrom := int64(0)
 		for _, v := range vs {
@@ -210,20 +173,6 @@ func (g *graph) resolve(in bitset, top bool) (*pstate, *State) {
 		addEvent(ev)
 	}
 
-	// Step 3. Forks: two different entries by one author at one position,
-	// signed while it was an admin (a fork by a key that was not an admin
-	// signs nothing with effect, so it changes nothing). A fork belongs to
-	// the period of membership in which it was signed: forkQ, by author and
-	// period.
-
-	// Step 4. Grants (add, make admin), in causal order. A grant has effect
-	// only if its author's admin role itself had effect, some remover had
-	// seen it in every removal of its author, and its author has not forked
-	// at or before it without a removal settling the fork.
-	//
-	// A grant by a removed admin has no effect if, for some removal of that
-	// admin, no remover had seen it and it had not seen the removal. A
-	// later removal whose removers have seen it does not revive it.
 	eligible := newBitset(n)
 	for _, i := range order[1:] {
 		if !g.authed[i] || g.e[i].Kind == kRemove {
@@ -253,10 +202,6 @@ func (g *graph) resolve(in bitset, top bool) (*pstate, *State) {
 		}
 	}
 
-	// Step 5. The result. A machine is a member if some grant of it had
-	// seen every removal of it that took effect: a removal beats a
-	// concurrent add, and an add made with knowledge of the removal
-	// re-admits.
 	seesAll := func(i, t int) bool {
 		for _, ev := range removals[t] {
 			if !g.seesEvent(i, ev) {
@@ -309,7 +254,7 @@ func (g *graph) resolve(in bitset, top bool) (*pstate, *State) {
 		switch {
 		case ps.applied.has(i):
 		case !eligible.has(i):
-			// reason already recorded
+
 		case !g.seesEarlierRemovals(i, removals[t]):
 			why[i] = ReasonRemovalWins
 		case g.e[i].Kind == kAdmin && !g.grantReached(i, g.votesFor(in, kAdmin, t), eligible, removals[t]):

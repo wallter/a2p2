@@ -1,7 +1,5 @@
 package node
 
-// One round of a pull: send the request, read the answer, apply it, and decide whether to continue.
-
 import (
 	"context"
 	"encoding/json"
@@ -12,33 +10,19 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// round runs one round of an exchange and reports whether it made
-// progress: a record, text or entry stored here, or stored by the peer as
-// its response shows (its log heads moved after entries were given, or
-// its digest or detail of an author whose records were offered changed);
-// or, when it stored nothing, whether the peer's detail first learned in
-// it lets the next round offer something (4.3 step 3). Cuts only justify
-// the next request of the round; one that does not advance ends quietly.
-// A round that stored nothing and was clean (nothing refused, skipped,
-// stalled or too large) leaves the peer's sum as seen.
 func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o PullOpts, st *PullStats,
 	run *carried) (bool, error) {
 	key := [2]string{room, peer}
 	var peerLog *store.PeerLog
-	var base map[string]store.Observation // the observation the round's offer is built on
+	var base map[string]store.Observation
 	sent := run.sent
 	progress := false
 	clean := true
-	// What the peer was last seen to hold of each author, to tell whether
-	// it stored what it was given; and its detail learned in this round
-	// that differs from base.
+
 	digest, detail, baseDetail := map[string]string{}, map[string]string{}, map[string]string{}
 	learned := map[string][]store.StreamDetail{}
 	send := func(chunk []string, snap string, first bool) (prepared, *PullResponse, error) {
-		// An exchange sends at most pullMaxRequests. Every request is
-		// admitted by the peer's budget first, a slot and then a token;
-		// only then is it prepared, so the membership check is the one at
-		// dispatch and writes made while waiting go in it.
+
 		if st.Requests >= pullMaxRequests {
 			return prepared{}, nil, errPullCapped
 		}
@@ -59,8 +43,7 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 			len(p.req.Offer) == 0 && len(p.req.Log.Entries) == 0
 		if waiting {
 			p.req.WaitMS = min(o.WaitMS, MaxWaitMS)
-			// Held at the peer once it has it: the slot goes back then, at
-			// the latest.
+
 			ticket.admitAfter(pullAdmitAfter)
 		}
 		if base == nil {
@@ -80,7 +63,7 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 		st.Offered += p.fresh
 		st.Given += len(p.req.Log.Entries)
 		var resp *PullResponse
-		tctx := context.WithValue(ctx, attemptKey{}, ticket) // further addresses pay too (PullAttempt)
+		tctx := context.WithValue(ctx, attemptKey{}, ticket)
 		if waiting && o.Stop != nil {
 			resp, err = x.pullStoppable(tctx, peer, p.req, o.Stop)
 		} else {
@@ -98,10 +81,9 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 		}
 		return p, resp, nil
 	}
-	// apply applies resp and says whether something was stored, here or
-	// by the peer as resp shows.
+
 	apply := func(p prepared, resp *PullResponse) (appliedResp, bool, error) {
-		// What the peer sent, it holds: never offer it back.
+
 		for _, w := range resp.Page {
 			if rec, err := core.ParseRecord(w); err == nil {
 				sent[rec.ID()] = true
@@ -123,9 +105,7 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 			st.Entries++
 		}
 		if a.gone {
-			// Its entries removed the peer here. If more follow, they may
-			// admit it again (a batch that does is taken, Exchange.apply):
-			// the log goes on, and nothing else of the answer is taken.
+
 			if !a.entries || !resp.Log.More {
 				return a, false, ErrPeerNotMember
 			}
@@ -133,7 +113,7 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 			return a, true, nil
 		}
 		st.relog = false
-		// Only from a member: a refused answer leaves nothing behind.
+
 		x.learnPeers(room, peer, resp.Peers)
 		if x.files != nil {
 			x.files.answerWants(room, peer, resp.Want)
@@ -178,9 +158,6 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 		}
 	}
 
-	// relogged reads the rest of the log of a peer whose answer removed
-	// it here, until a page admits it again (the round is over: the next
-	// one starts afresh) or one does not (ErrPeerNotMember).
 	relogged := func() (bool, error) {
 		for st.relog {
 			p, resp, err := send(nil, "", false)
@@ -197,8 +174,7 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 	st.Closed = false
 	p, resp, err := send(nil, "", st.Rounds == 1)
 	if p.probe && isNotMember(err) {
-		// The peer may need our admission entry. answered marked the
-		// next request for a full log. Pay the normal budget for it now.
+
 		p, resp, err = send(nil, "", false)
 	}
 	if err != nil {
@@ -211,19 +187,15 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 	if st.relog {
 		return relogged()
 	}
-	// A same answer compares record summaries. It cannot tell us that
-	// the server has our membership entries. Send missing entries now.
+
 	needLog := p.probe && !sameSet(p.req.Log.Heads, resp.Log.Heads)
 	if resp.Same && !needLog {
 		same(p)
 		return progress, nil
 	}
 	open := resp
-	fresh := a.entries // the room log changed: Admitted may have
-	// The opening again while its log or offer was cut. A page can move
-	// nothing because another member delivered the same entries while it
-	// was on the way: the opening goes on until pullQuietPages running
-	// moved nothing.
+	fresh := a.entries
+
 	quiet := 0
 	for needLog || resp.Log.More || p.logCut || p.offerCut {
 		needLog = false
@@ -282,8 +254,7 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 			if st.relog {
 				return relogged()
 			}
-			// Detail the response left out is asked for again; an author
-			// whose detail alone did not fit is skipped (4.3 step 5).
+
 			if n := len(resp.Detail); n < len(active) {
 				rest := active[n:]
 				if n == 0 {
@@ -298,8 +269,7 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 			if len(active) == 0 || !resp.More && !resp.Log.More && !p.offerCut && !p.logCut {
 				break
 			}
-			// A stream newly blocked here: the peer leaves it out of the next
-			// page, so the others go on.
+
 			grew := false
 			for k := range a.blocked {
 				if !blocked[k] {
@@ -320,7 +290,7 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 		if err != nil {
 			return false, err
 		}
-		progress = ok // one more round carries the offer
+		progress = ok
 	}
 	if progress || !clean {
 		x.setSeen(key, nil)
@@ -330,11 +300,8 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 	return progress, nil
 }
 
-// pullQuietPages is how many continuations running may move nothing
-// before the request chain ends (round).
 const pullQuietPages = 2
 
-// quietAfter counts a continuation that moved nothing, or ends the count.
 func quietAfter(quiet int, moved bool) int {
 	if moved {
 		return 0

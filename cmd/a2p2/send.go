@@ -1,7 +1,5 @@
 package main
 
-// a2p2 send: a message posted, with or without files, and the lines a send prints after it.
-
 import (
 	"errors"
 	"fmt"
@@ -38,8 +36,7 @@ func send(c *cmd, args []string) error {
 	if err := c.fs.Parse(knownFlagsFirst(c.fs, args)); err != nil {
 		return errUsage
 	}
-	// Reject incompatible flags before reading stdin or starting a daemon.
-	// A reply without --to defaults to the parent author.
+
 	everyone := slices.Contains(to, node.Everyone)
 	switch {
 	case clientRef != "" && len(files) != 0:
@@ -64,25 +61,21 @@ func send(c *cmd, args []string) error {
 		files[i] = abs
 	}
 	text := strings.Join(c.fs.Args(), " ")
-	// Only a blank argument can request withdrawal. Keep reading piped
-	// text with an empty argument so an existing edit cannot turn into
-	// a withdrawal when a script supplies both.
+
 	explicitBlank := c.fs.NArg() == 1 && strings.TrimSpace(text) == ""
 	if text == "-" || (text == "" && !terminal()) {
 		b, err := io.ReadAll(io.LimitReader(os.Stdin, core.MaxBodyBytes+1))
 		if err != nil {
 			return err
 		}
-		// Check before trimming. A newline at the cutoff can hide an
-		// unread suffix and make a partial message look complete.
+
 		if len(b) > core.MaxBodyBytes {
 			return usagef("input exceeds %d bytes. Shorten it or split it into several messages", core.MaxBodyBytes)
 		}
 		explicitBlank = explicitBlank && len(b) == 0
 		text = strings.TrimRight(string(b), "\n")
 	}
-	// JSON encoding would silently replace invalid bytes before the
-	// daemon could check them.
+
 	if !utf8.ValidString(text) || slices.ContainsFunc(choices, func(s string) bool { return !utf8.ValidString(s) }) {
 		return flagError("message text and choices must be valid UTF-8")
 	}
@@ -125,23 +118,20 @@ func send(c *cmd, args []string) error {
 	}
 	var m localapi.SendResp
 	return c.call("send", req, &m, func(out io.Writer) {
-		// The id the message keeps and readers see: for --replaces the
-		// original's, not the replacing record's; for a new message, its own.
+
 		id := m.Message
 		if id == "" {
 			id = m.ID
 		}
 		fmt.Fprintln(out, node.ShortID(id))
 		if m.Already {
-			// A replay has the original id but no audience details.
+
 			fmt.Fprintln(os.Stderr, "already sent")
 			return
 		}
 		amended(*replaces, text)
 		if len(choices) > 0 && toThePerson(to) {
-			// A question: where the person answers it, in the reply's
-			// own form, naming this message by the id just printed; on
-			// stderr, so stdout stays the id alone.
+
 			fmt.Fprintln(os.Stderr, "the person answers in a2p2 ui, or in their own terminal (not an agent's shell): a2p2 send --reply-to "+node.ShortID(id)+" <choice>")
 		}
 		if bareName(to) {
@@ -156,17 +146,12 @@ func send(c *cmd, args []string) error {
 	})
 }
 
-// bareName says whether one of to is a name without its machine, which the
-// daemon completed (D108): the answer then says whom it reached.
 func bareName(to []string) bool {
 	return slices.ContainsFunc(to, func(v string) bool {
 		return !strings.Contains(v, "@") && v != node.HumanLabel && v != node.Everyone
 	})
 }
 
-// notRegisteredLine is the one sentence for the addressees on this machine
-// that have not registered (D73): the message is held for them. It names
-// up to three, then "and N more".
 func notRegisteredLine(ids []string) string {
 	if len(ids) == 0 {
 		return ""
@@ -181,11 +166,8 @@ func notRegisteredLine(ids []string) string {
 	return "held for " + who + " until each first uses a2p2 on this machine (its whoami tool, or a2p2 inbox --as LABEL), then unread for each" + heldWindow
 }
 
-// heldWindow is the limit of D73 the held line states: only the newest
-// records are looked through when a label registers.
 var heldWindow = fmt.Sprintf(" (while among this machine's newest %d messages)", store.RegisterWindow)
 
-// printSendFiles shows what became of a send with files.
 func printSendFiles(w io.Writer, r localapi.SendFilesResp) {
 	if r.State == node.RequestSent {
 		fmt.Fprintln(w, node.ShortID(r.Message))
@@ -199,9 +181,6 @@ func printSendFiles(w io.Writer, r localapi.SendFilesResp) {
 	fmt.Fprintf(w, "Review it with: a2p2 confirm %s\n", r.Request)
 }
 
-// toThePerson reports whether a send to to reaches a person: everyone in
-// the room (no --to, or everyone) or a person's id among them. Only then
-// does the person see a question to answer.
 func toThePerson(to []string) bool {
 	if len(to) == 0 {
 		return true
@@ -212,9 +191,6 @@ func toThePerson(to []string) bool {
 	})
 }
 
-// amended says on stderr what a send with --replaces did, naming the
-// message as the caller did (DESIGN 6c): text that is empty or only white
-// space withdraws it, as the daemon reads it.
 func amended(replaces, text string) {
 	switch {
 	case replaces == "":

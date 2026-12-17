@@ -1,7 +1,5 @@
 package main
 
-// a2p2 history: a room's earlier messages, read or not; nothing is marked seen. With a word, the messages whose text holds it, as a2p2 search.
-
 import (
 	"fmt"
 	"io"
@@ -31,8 +29,7 @@ func history(c *cmd, args []string) error {
 	if word != "" && *skipped {
 		return usagef("a2p2 history TEXT does not combine with --skipped: search reads what a read shows")
 	}
-	// As the acting agent: entries its level kept out are marked, and it
-	// may then report one it was shown handled.
+
 	me, err := c.who("history", false)
 	if err != nil {
 		return err
@@ -41,7 +38,6 @@ func history(c *cmd, args []string) error {
 	return showHistory(c, req, word != "")
 }
 
-// Search and history share the same API and output, including empty results.
 func showHistory(c *cmd, req localapi.HistoryReq, searching bool) error {
 	as := actingAgent(req.Agent)
 	var res localapi.Entries

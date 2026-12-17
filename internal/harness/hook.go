@@ -13,12 +13,8 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// WakePrompt is the only line a wait --notify adapter forwards.
-// Filters decide when to wake, never which rooms an agent may read.
 const WakePrompt = "[a2p2] Check inbox. Confirm reviewed pages. Resume quietly."
 
-// Skip unrelated harness metadata. Match keys exactly as the original
-// map lookup did. A wrong type in one field leaves the others usable.
 type hookInput struct {
 	Cwd        any `json:"cwd,case:strict"`
 	Prompt     any `json:"prompt,case:strict"`
@@ -27,16 +23,12 @@ type hookInput struct {
 	Continuing any `json:"continuationActive,case:strict"`
 }
 
-// Hook implements `a2p2 hook`: read the harness's hook JSON from stdin, ask
-// the daemon for the unread summary, and print what that harness expects.
-// It must never fail a turn: on any error it prints nothing and returns nil.
 func Hook(ctx context.Context, c *localapi.Client, name, event string, stdin io.Reader, stdout io.Writer) error {
 	defer func() { _ = recover() }()
 	if c == nil {
 		return nil
 	}
-	// Decode one JSON value and stop: the harness may keep the pipe open.
-	// Abandon the read if ctx ends first.
+
 	var in *hookInput
 	done := make(chan error, 1)
 	go func() {
@@ -69,9 +61,7 @@ func Hook(ctx context.Context, c *localapi.Client, name, event string, stdin io.
 	if cwd == "" || active && event == "Stop" {
 		return nil
 	}
-	// Only an exact watcher prompt already asks for the inbox. A regular
-	// user prompt or a later Stop can still surface unread mail.
-	// Keep UserPromptSubmit for adapters that send it directly.
+
 	if event == "UserPromptSubmit" || (event != "" && event == specs[name].first) {
 		if prompt, _ := in.Prompt.(string); strings.TrimSpace(prompt) == WakePrompt {
 			return nil
@@ -87,7 +77,7 @@ func Hook(ctx context.Context, c *localapi.Client, name, event string, stdin io.
 	case name == "agy" && event == "Stop":
 		out = map[string]any{"decision": "continue", "reason": notice}
 	case name == "agy":
-		// Documented shape per docs/HARNESSES.md; UNVERIFIED against a real agy.
+
 		out = map[string]any{"injectSteps": []any{map[string]any{"systemMessage": notice}}}
 	case event == "Stop":
 		out = map[string]any{"decision": "block", "reason": notice}
@@ -102,15 +92,6 @@ func Hook(ctx context.Context, c *localapi.Client, name, event string, stdin io.
 	return nil
 }
 
-// notice is one line: a count and sanitised sender labels, never message
-// text. Each sender carries the mark of where it is, decided by the
-// daemon from the full machine key (node.AuthorMark, D65), so human on
-// this machine is told apart from human on another machine. The marks are
-// in parentheses, which the sanitising takes out of every label. A
-// sender is the writer of what an unread entry shows (node.Entry.Writer):
-// when another agent of a message's machine replaced or withdrew it, that
-// agent is named, not the message's author, so a local agent's text in
-// the person's message is never said to be sent under the user's label.
 func notice(u localapi.Unread) string {
 	from, yours := noticeSenders(u)
 	var parts []string
@@ -128,10 +109,7 @@ func notice(u localapi.Unread) string {
 }
 
 func noticeSenders(u localapi.Unread) (string, bool) {
-	// The daemon lists each writer once. Keep the local person among
-	// the five shown even if their first message came much later.
-	// A shared origin label is safe only for ordinary agents and a
-	// complete match, including any senders beyond the display limit.
+
 	localAgents := len(u.From) > 1 && slices.Equal(u.From, u.FromHere)
 	var person string
 	for _, f := range u.FromHere {
@@ -161,7 +139,7 @@ func noticeSenders(u localapi.Unread) (string, bool) {
 		return "", false
 	}
 	localAgents = localAgents && total > 1
-	// Decide attribution on the original IDs, never sanitised text.
+
 	labels := selected[:min(total, len(selected))]
 	yours := false
 	for i, f := range labels {

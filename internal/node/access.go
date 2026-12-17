@@ -1,20 +1,5 @@
 package node
 
-// Membership and records ([RM1], [RM2] of internal/model/delivery and
-// DESIGN sections 2 and 3). A record is stored only if its author is
-// or was admitted (members.State.Admitted) or is this machine. Whether this
-// machine may hold a record's text is its own current history permission:
-// without history, text at or before a head of its admission frontier is
-// not held (header only, not_admitted). A head it does not hold yet makes
-// that author's later text undecided: not held, and the record waits as
-// missing, so no reader's cursor passes text that may become readable when
-// the head arrives (fail closed for reading, not for the cursor). A Closed
-// permission (no effective grant in the current period) withholds all text
-// until a usable permission exists. Its agents start reading at the
-// admitter's positions. Hiding records of authors no longer admitted, and
-// marking those no longer members, is done when reading (reading.go), from
-// the member cache, so nothing is deleted for it.
-
 import (
 	"slices"
 	"time"
@@ -24,9 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// recordPlan is ReceiveRecord's decision for rec under membership st (look
-// finds its entries): nil if rec's author was never admitted; otherwise
-// the plan to place it with, run inside the placing transaction.
 func (r *Rooms) recordPlan(st members.State, look func(string) *core.VerifiedEntry, rec *core.VerifiedRecord,
 	now time.Time) func(*store.Reader) (store.RecordPlan, error) {
 	f := rec.Fields()
@@ -36,7 +18,7 @@ func (r *Rooms) recordPlan(st members.State, look func(string) *core.VerifiedEnt
 	}
 	perm, member := st.Permissions[r.m.ID]
 	from := readFrom(perm, look)
-	var last *readFront // removed: the frontier it had (Rooms.setFrontier)
+	var last *readFront
 	if !member {
 		if fr, ok := r.frontiers()[f.Room]; ok {
 			last = &fr
@@ -48,15 +30,15 @@ func (r *Rooms) recordPlan(st members.State, look func(string) *core.VerifiedEnt
 		case author == r.m.ID:
 			return p, nil
 		case !member:
-			p.Text = store.TextHidden // not a member here: headers only
-			// A head of the frontier it had still decides what it held back.
+			p.Text = store.TextHidden
+
 			if last != nil && slices.Contains(last.From[author], id) {
 				a := r.access(rd, f.Room, last.perm, last.From)
 				p.Access = &a
 			}
 			return p, nil
 		}
-		v := r.m.newView(rd, f.Room, now) // loaded only if perm needs it (textAccess)
+		v := r.m.newView(rd, f.Room, now)
 		var err error
 		if p.Text, err = textAccess(v, perm, author, f, id); err != nil {
 			return p, err
@@ -69,10 +51,6 @@ func (r *Rooms) recordPlan(st members.State, look func(string) *core.VerifiedEnt
 	}
 }
 
-// readFrom is where this machine's agents start reading: the union per
-// author of the from heads of the grants of its current membership period,
-// whether or not they give history [R8]. History decides only whether
-// earlier text is readable (perm.From).
 func readFrom(perm members.Permission, look func(string) *core.VerifiedEntry) map[string][]string {
 	out := map[string][]string{}
 	for _, g := range perm.Grants {
@@ -91,10 +69,6 @@ func readFrom(perm members.Permission, look func(string) *core.VerifiedEntry) ma
 	return out
 }
 
-// access is what this machine's permission perm and reading frontier from
-// mean for the room's records: which text it may hold, and where its
-// agents start. The view is loaded when first used, so it sees what the
-// transaction wrote before.
 func (r *Rooms) access(rd *store.Reader, room string, perm members.Permission, from map[string][]string) store.Access {
 	var v *roomView
 	view := func() (*roomView, error) {
@@ -107,8 +81,7 @@ func (r *Rooms) access(rd *store.Reader, room string, perm members.Permission, f
 		}
 		return v, nil
 	}
-	// The store asks once per stream in this transaction. Each author's
-	// starting positions come from the same set of admission heads.
+
 	starts := make(map[string]map[string]int64)
 	return store.Access{
 		Readable: func(author string, f core.RecordFields, id string) (store.TextAccess, error) {
@@ -143,10 +116,6 @@ func (r *Rooms) access(rd *store.Reader, room string, perm members.Permission, f
 	}
 }
 
-// textAccess decides whether perm lets this machine hold the text of the
-// record (author, f, id): hidden if it is at or before a head of the
-// frontier that is held, undecided if some head of the author is not held
-// (or not the author's), readable otherwise.
 func textAccess(v *roomView, perm members.Permission, author string, f core.RecordFields, id string) (store.TextAccess, error) {
 	switch {
 	case perm.All:
@@ -154,13 +123,7 @@ func textAccess(v *roomView, perm members.Permission, author string, f core.Reco
 	case perm.Closed:
 		return store.TextHidden, nil
 	}
-	// The view may be lazy (recordPlan, summarize). Loading it gives
-	// descends the streams' first records, to follow a frontier head's
-	// stream back through its links. Defensive, and no test reaches a
-	// case that needs it: a record before a held head arrives before that
-	// head (links and prev place every ancestor first), so it is decided
-	// undecided then and decided again, with a loaded view, by access()
-	// when the head is placed; and repair acts only on missing text.
+
 	if err := v.ensure(); err != nil {
 		return store.TextHidden, err
 	}
@@ -185,9 +148,6 @@ func textAccess(v *roomView, perm members.Permission, author string, f core.Reco
 	return store.TextReadable, nil
 }
 
-// frontier returns the starting positions for one author. Never seed
-// from a partial set of heads: those cursors could not be seeded again
-// after the missing heads arrive (see roomView.unseeded).
 func frontier(v *roomView, author string, heads []string) (map[string]int64, error) {
 	positions := make(map[string]int64)
 	for _, id := range heads {

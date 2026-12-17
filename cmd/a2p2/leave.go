@@ -11,13 +11,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// leave stops carrying a room here and deletes its data on this machine,
-// which nothing undoes: joining again needs a new invite. So it is a
-// person's decision, asked at a terminal as room files and net are, and
-// it says when this machine is the room's only admin or only member. The
-// room is named to the daemon by the id the prompt showed, never by the
-// label typed, so a room that appears under that label while the prompt
-// waits is not the one left.
 func leave(c *cmd, room string) error {
 	if asAgent() {
 		return personNeeded("a2p2", "room", "leave", room)
@@ -34,7 +27,7 @@ func leave(c *cmd, room string) error {
 	if q, ok, err := setAside(st, room); err != nil {
 		return err
 	} else if ok {
-		// A room set aside does not list, and leaving is how it is mended.
+
 		target = q.ID
 		fmt.Fprintln(os.Stderr, approvalText(fmt.Sprintf("Leave room %s (%s), set aside because its log does not load here? "+
 			"Its messages and files on this machine are deleted. Joining again needs a new invite.",
@@ -62,9 +55,6 @@ func leave(c *cmd, room string) error {
 	})
 }
 
-// setAside is the room set aside that name (an id or a label) names. A
-// label that names a set-aside room and another room is refused, so the
-// person names the one meant by its id.
 func setAside(st localapi.Status, name string) (localapi.Quarantined, bool, error) {
 	qs := st.Quarantined
 	for _, q := range qs {
@@ -88,7 +78,6 @@ func setAside(st localapi.Status, name string) (localapi.Quarantined, bool, erro
 	return localapi.Quarantined{}, false, nil
 }
 
-// leaveWarning says what leaving room r costs, for machine self.
 func leaveWarning(w io.Writer, r localapi.Room, self string) {
 	fmt.Fprintln(w, approvalText(fmt.Sprintf("Leave room %s (%s)? Its messages and files on this machine are deleted. Joining again needs a new invite.",
 		node.Isolate(node.EscapeDisplay(r.Label)), node.EscapeDisplay(r.ID)), "  "))

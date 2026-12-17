@@ -1,8 +1,5 @@
 package mcpshim
 
-// Read-only identity and discovery tools: whoami (with wake hint) and peers,
-// plus machine/room naming helpers shared across results.
-
 import (
 	"context"
 	"errors"
@@ -15,11 +12,8 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// wakeHint describes the harness's wake path (D99, D118). A wait
-// reports new mail but never confirms a read.
 func wakeHint(harness, id string, st node.AgentIdentity) string {
-	// A wait can belong to a different session with the same mailbox.
-	// Even an unfiltered wait may not wake this session.
+
 	canWait := harness == "claude" || harness == "agy" || harness == "codex"
 	if canWait && st.Listening {
 		if !st.HasMarkedWait() {
@@ -69,10 +63,6 @@ type whoamiIn struct {
 	Name string `json:"name,omitempty" jsonschema:"adopt once before reading if unpinned"`
 }
 
-// rename adopts name as this session's label via whoami(name) (D115).
-// Guards: unpinned launcher, valid non-human label unchanged by CleanLabel,
-// once per session (same-name retry is idempotent), and before any messages
-// or files have been shown/fetched or while an inbox call is in flight.
 func (sh *shim) rename(ctx context.Context, name string) error {
 	name = strings.TrimSpace(name)
 	clean := core.CleanLabel(name)
@@ -89,7 +79,7 @@ func (sh *shim) rename(ctx context.Context, name string) error {
 	}
 	if sh.renamed {
 		if name == sh.label {
-			return nil // idempotent retry of the same label
+			return nil
 		}
 		return inputError("label was already set for this session")
 	}
@@ -122,7 +112,7 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 	st, err := sh.identity(ctx, id)
 	var missing *localapi.Error
 	if errors.As(err, &missing) && missing.Code == node.ErrorNotRegistered {
-		// A restored daemon may have lost the startup registration.
+
 		id, err = sh.agent(ctx, true)
 		if err != nil {
 			return "", err
@@ -132,8 +122,7 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// A shared machine prefix can change the display ID mid-session.
-	// Keep the registration ID for calls into the daemon.
+
 	if st.Agent != "" {
 		id = st.Agent
 	}
@@ -149,7 +138,7 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 	rooms := make([]room, 0, len(st.Rooms))
 	action := "Use MCP inbox."
 	for _, r := range st.Rooms {
-		// A previous wait may have reported this mail without confirming a read.
+
 		if r.Unread > 0 {
 			action = "Call MCP inbox now. Return seen after review."
 		}
@@ -182,7 +171,6 @@ func (sh *shim) identity(ctx context.Context, id string) (localapi.IdentityResp,
 		return view, err
 	}
 
-	// API v2 daemons before D121 expose the same information in three calls.
 	var st localapi.Status
 	if err := sh.c.Call(ctx, "status", nil, &st); err != nil {
 		return localapi.IdentityResp{}, err
@@ -204,7 +192,7 @@ func (sh *shim) identity(ctx context.Context, id string) (localapi.IdentityResp,
 		unread[c.Room] = c.Count
 	}
 	view.Version = st.Version
-	// Full status lists registrations by their stored short IDs.
+
 	view.AgentIdentity = node.AgentIdentity{Agent: localID(id, st), Node: st.Node, Name: st.Name, Human: st.Human, Local: st.Local, IDShared: st.IDShared}
 	shown := shownLabels(st)
 	for _, r := range st.Rooms {
@@ -223,8 +211,6 @@ func (sh *shim) identity(ctx context.Context, id string) (localapi.IdentityResp,
 	return view, nil
 }
 
-// What peers lists at most: local agents seen or active within node.AgentRecentFor,
-// newest first, and the machines and writers of each room.
 const (
 	maxLocalAgents = node.MaxPeerAgents
 	maxListed      = 64
@@ -237,8 +223,6 @@ func short(n string) string {
 	return n
 }
 
-// machineID is a machine's id as results show it: its short id, or its
-// full key when another machine known here shares the short id.
 func machineID(n string, shared bool) string {
 	if shared {
 		return n
@@ -246,13 +230,9 @@ func machineID(n string, shared bool) string {
 	return short(n)
 }
 
-// machineName is a machine's name, or its short id when it has none here
-// (a room's creator names itself nowhere in the log). A name another
-// machine also uses here (as drawn, node.LabelKey) gets "#" and the id,
-// so a member cannot pass as this machine or as another member (F44).
 func machineName(n, name string, names map[string]map[string]bool, shared bool) string {
 	if name == "" {
-		return machineID(n, shared) // its own id: another machine named so is the one marked
+		return machineID(n, shared)
 	}
 	if len(names[node.LabelKey(name)]) > 1 {
 		return line(name, 64) + "#" + machineID(n, shared)
@@ -260,9 +240,6 @@ func machineName(n, name string, names map[string]map[string]bool, shared bool) 
 	return line(name, 64)
 }
 
-// shownLabels is each room's label as entries show it (node.ShownLabels):
-// only the local room is "local", and rooms that read alike carry "#" and
-// the start of their ids.
 func shownLabels(st localapi.Status) map[string]string {
 	stored := map[string]string{}
 	for _, r := range st.Rooms {
@@ -274,11 +251,6 @@ func shownLabels(st localapi.Status) map[string]string {
 	return node.ShownLabels(st.Local, stored)
 }
 
-// machineNames is, for each name as drawn (node.LabelKey), the machines
-// status shows under it: this one, every room's members and the other
-// machines. A machine counts under its name, or under the id shown when
-// it has none, and every machine under its id too, so a name that reads
-// as another machine's id is marked as well.
 func machineNames(st localapi.Status) map[string]map[string]bool {
 	out := map[string]map[string]bool{}
 	shared := sharedOf(st)
@@ -307,7 +279,6 @@ func machineNames(st localapi.Status) map[string]map[string]bool {
 	return out
 }
 
-// sharedOf is the machine keys status marks id_shared.
 func sharedOf(st localapi.Status) map[string]bool {
 	out := map[string]bool{}
 	if st.IDShared {
@@ -328,8 +299,6 @@ func sharedOf(st localapi.Status) map[string]bool {
 	return out
 }
 
-// localID is a local agent's id as entries show it: with this machine's
-// full key when another machine shares its short id.
 func localID(id string, st localapi.Status) string {
 	if l, _, ok := strings.Cut(id, "@"); ok && st.IDShared && core.ValidNode(st.Node) {
 		return l + "@" + st.Node
@@ -344,12 +313,10 @@ type peersIn struct {
 type peerAgent struct {
 	Agent    string `json:"agent"`
 	Harness  string `json:"harness"`
-	LastSeen string `json:"last_seen,omitempty"` // exact lookups only
-	// LastActive is when a call last named this agent; empty when
-	// none was recorded. A label that registered but is not active
-	// may be dead (D77).
+	LastSeen string `json:"last_seen,omitempty"`
+
 	LastActive string `json:"last_active,omitempty"`
-	// Listening: an inbox wait is open for it now (D117).
+
 	Listening bool `json:"listening,omitempty"`
 }
 
@@ -373,16 +340,14 @@ func (sh *shim) peers(ctx context.Context, in peersIn) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// The call names the caller, so a session that only polls peers counts
-	// as active (D77).
+
 	var st localapi.Status
 	err = sh.c.Call(ctx, "status", localapi.StatusReq{Agent: id, LocalAgent: label, PeersOnly: label == ""}, &st)
 	if err != nil {
 		return "", err
 	}
 	if label != "" {
-		// Older API 2 daemons ignore local_agent and return full status.
-		// Select before applying the recent-agent cap in either case.
+
 		local := []peerAgent{}
 		for _, a := range st.Agents {
 			if a.Label == label {
@@ -430,10 +395,7 @@ func (sh *shim) peers(ctx context.Context, in peersIn) (string, error) {
 			x.Machines = append(x.Machines, machine{machineID(m.Node, m.IDShared), machineName(m.Node, m.Name, names, m.IDShared),
 				m.Admin, m.Node == st.Node, m.IDShared})
 		}
-		// In the local room, filter writers to recent (7d) and cap at
-		// maxLocalAgents to avoid listing stale short-lived workers. Shared
-		// rooms keep every writer up to maxListed (D96: for another machine's
-		// agents, this list is the only place their ids appear).
+
 		if r.ID == st.Local {
 			for _, w := range r.Agents {
 				at, err := time.Parse(time.RFC3339, w.LastSeen)
@@ -451,7 +413,7 @@ func (sh *shim) peers(ctx context.Context, in peersIn) (string, error) {
 				if i >= maxListed {
 					break
 				}
-				x.Agents = append(x.Agents, writer{line(w.Agent, 0), w.LastSeen, w.Listening}) // never cut: an id may be a full key
+				x.Agents = append(x.Agents, writer{line(w.Agent, 0), w.LastSeen, w.Listening})
 			}
 		}
 		rooms = append(rooms, x)

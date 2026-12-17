@@ -1,7 +1,5 @@
 package node
 
-// Applying a pull response: placing its records and log entries, storing its observations, and checking its shape.
-
 import (
 	"context"
 	"encoding/json"
@@ -15,28 +13,13 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// ---- placing records ----
-
-// placed counts what placing a page or an offer did; blocked are the
-// streams of records that could not be stored (refused, or behind one
-// that was).
 type placed struct {
 	stored, repaired int
 	blocked          map[streamKey]bool
-	tooManyHeads     bool            // a record was refused for the bound of heads
-	authors          map[string]bool // authors of the records stored
+	tooManyHeads     bool
+	authors          map[string]bool
 }
 
-// place checks and places each received record wire (PROTOCOL
-// section 2) inside tx under membership st, counting the refused in *refused.
-// keys are those of the log as staged in tx, so a record whose author's
-// grant arrived in the same exchange verifies.
-//
-// Each record is held to the bound of heads one author may have (PROTOCOL
-// P7b). A page carries a branch before the merge that links it, so when a
-// record is refused for the bound, the page is placed again without the
-// bound and kept only if no author is over it once all of it is placed;
-// otherwise it is placed as before, record by record.
 func (r *Rooms) place(tx *store.Tx, rl *roomLog, st members.State, look func(string) *core.VerifiedEntry,
 	keys core.Keys, wires []json.RawMessage, refused *int, now time.Time) (placed, error) {
 	sp, err := tx.Savepoint()
@@ -113,7 +96,7 @@ func (r *Rooms) placeEach(tx *store.Tx, rl *roomLog, st members.State, look func
 			p.tooManyHeads = true
 			*refused++
 			p.blocked[k] = true
-		default: // fork, future, not_next, link_missing
+		default:
 			*refused++
 			p.blocked[k] = true
 		}
@@ -128,11 +111,6 @@ func refusalCodeOr(err error, def string) string {
 	return def
 }
 
-// ---- observations ----
-
-// openingRows records every author in a full opening response. A missing
-// digest means the peer holds nothing. Reuse detail only for an exact
-// digest match, otherwise leave it unknown until the detail exchange.
 func openingRows(resp *PullResponse, own summary, old map[string]store.Observation) []store.Observation {
 	rows := make([]store.Observation, len(resp.Authors))
 	for i, a := range resp.Authors {
@@ -150,8 +128,6 @@ func openingRows(resp *PullResponse, own summary, old map[string]store.Observati
 	return rows
 }
 
-// detailRows are the rows a sent detail says: per author, what it holds
-// ([] and no digest when nothing).
 func detailRows(detail map[string][]store.StreamDetail) []store.Observation {
 	var out []store.Observation
 	for _, a := range sortedIDs(detail) {
@@ -179,7 +155,6 @@ func observedMap(obs []store.Observation) (map[string]store.Observation, *store.
 	return m, log
 }
 
-// next returns the count of a new observation.
 func (x *Exchange) next() int64 {
 	x.mu.Lock()
 	defer x.mu.Unlock()
@@ -187,16 +162,12 @@ func (x *Exchange) next() int64 {
 	return x.made
 }
 
-// later reports whether an observation counted n is later than the one
-// stored for room and peer.
 func (x *Exchange) later(room, peer string, n int64) bool {
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	return n > x.latest[[2]string{room, peer}]
 }
 
-// stored records that the observation counted n is stored. r.mu is held
-// from later to stored, so no other observation is stored between.
 func (x *Exchange) stored(room, peer string, n int64) {
 	x.mu.Lock()
 	defer x.mu.Unlock()
@@ -205,11 +176,6 @@ func (x *Exchange) stored(room, peer string, n int64) {
 	}
 }
 
-// observe writes the rows, an observation dated at, and notes the known
-// position of every stream a known detail reports for an author admitted
-// here, as the model's observe does: a hint, which the same peer's later
-// report lowers. whole replaces what was observed of
-// the peer; otherwise only the rows given (and the log) are.
 func observe(tx *store.Tx, room, peer string, st members.State, rows []store.Observation, log store.PeerLog, at time.Time,
 	whole bool) error {
 	all := append(slices.Clone(rows), store.Observation{Author: "", Log: &log})
@@ -235,12 +201,6 @@ func observe(tx *store.Tx, room, peer string, st members.State, rows []store.Obs
 	return nil
 }
 
-// checkResponse checks a response against its request before anything of
-// it is applied: its form for the request's form; to an opening, same
-// with no entries, or authors and digests whose sum is the one sent; to a
-// continuing request, the detail of the first authors asked, in order,
-// and page records only by them; the limits and the whole size
-// (PROTOCOL 4.2, 4.3 step 5).
 func checkResponse(resp *PullResponse, q *PullRequest) error {
 	bad := func(what string) error { return fmt.Errorf("pull: bad response: %s", what) }
 	if resp == nil || resp.V != PullVersion {
@@ -296,7 +256,7 @@ func checkResponse(resp *PullResponse, q *PullRequest) error {
 	if resp.Same || resp.Authors != nil || resp.Digests != nil || resp.Sum != "" {
 		return bad("detail form")
 	}
-	// The detail of the first authors asked, in order: the rest left out.
+
 	asked, got := sortedIDs(q.Detail), sortedIDs(resp.Detail)
 	if len(got) > len(asked) || !slices.Equal(got, asked[:len(got)]) {
 		return bad("detail")
@@ -323,25 +283,17 @@ func checkSize(resp *PullResponse, bad func(string) error) error {
 	return nil
 }
 
-// appliedResp is what applying one response did.
 type appliedResp struct {
 	entries          bool
 	stored, repaired int
 	blocked          map[streamKey]bool
-	refused          int  // records and entries of it refused
-	gone             bool // the peer is not a member here: its page was not taken
-	observed         bool // what the peer said it holds was stored
+	refused          int
+	gone             bool
+	observed         bool
 }
 
-// errPeerGone: the answering peer is not a member here and its answer's
-// entries do not make it one (Exchange.apply); nothing of it is stored.
 var errPeerGone = errors.New("pull: the answering peer is not a member here")
 
-// apply applies one response to the request p in one transaction: its log
-// entries, then, if the peer is still a member here, its page and what the
-// peer said it holds, dated when p was built (PROTOCOL 4.4): equal to
-// this machine's summary on same (not after a same to seen, which says
-// only that nothing changed), its digests, or the detail it sent.
 func (x *Exchange) apply(ctx context.Context, room, peer string, gen int64, p prepared, resp *PullResponse) (appliedResp, error) {
 	r := x.r
 	r.mu.Lock()
@@ -353,10 +305,7 @@ func (x *Exchange) apply(ctx context.Context, room, peer string, gen int64, p pr
 	now := r.m.now()
 	var a appliedResp
 	refused := 0
-	// T4, as Exchange.serve and Rooms.receiveJoin: a peer's log entries
-	// count only if it is a member here before them or they make it one.
-	// One removed while its answer was on the way gets nothing stored: the
-	// batch is refused and the room's state rolls back.
+
 	wasMember := slices.Contains(rl.st.Members, peer)
 	commit := func(ctx context.Context, b *store.LogBatch, st members.State, look func(string) *core.VerifiedEntry, keys core.Keys) (int64, error) {
 		if !wasMember && !slices.Contains(st.Members, peer) {
@@ -384,7 +333,7 @@ func (x *Exchange) apply(ctx context.Context, room, peer string, gen int64, p pr
 			a.observed = x.later(room, peer, p.order)
 			switch {
 			case !a.observed:
-				// A later observation is stored: this older one is not.
+
 			case resp.Same && (p.req.Seen == "" || p.req.Seen == p.req.Sum):
 				err = observe(tx, room, peer, st, p.own.rows(), plog, p.at, true)
 			case resp.Same:

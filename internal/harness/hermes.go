@@ -11,20 +11,6 @@ import (
 	"strings"
 )
 
-// Hermes Agent (seen with 0.15.2) reads mcp_servers from
-// $HERMES_HOME/config.yaml (default ~/.hermes). a2p2 has no YAML library,
-// so it edits the text: it adds, replaces or removes only the a2p2 entry
-// under a block-style top-level mcp_servers key, keeping the file's line
-// endings, comments and final newline. Any layout it cannot follow (a
-// document that is not a block mapping, flow style, tabs, several
-// documents, mixed line endings) is refused before anything is written,
-// and every computed text is checked before it is written: it parses
-// back, its a2p2 entry is the one intended, and it still holds every
-// original line outside a2p2's entry, in order.
-//
-// Hermes passes a stdio server only PATH, HOME, USER, LANG, LC_ALL, TERM,
-// SHELL, TMPDIR and XDG_* from its own environment, so an A2P2_HOME set
-// at install time is written into the entry.
 var hermesAdapter = fileAdapter{
 	cli:   "hermes",
 	path:  hermesPath,
@@ -39,8 +25,6 @@ var hermesAdapter = fileAdapter{
 	notes: []string{"no hook installed for Hermes; its tools appear as mcp_a2p2_<tool>, and it needs a model context of at least 64K tokens"},
 }
 
-// hermesDir is HERMES_HOME, or its default: ~/.hermes. An install on
-// Windows is refused (D112).
 func hermesDir(o Options) (string, error) {
 	return envOr(o, "HERMES_HOME", ".hermes")
 }
@@ -50,17 +34,16 @@ func hermesPath(o Options) (string, error) {
 	return filepath.Join(dir, "config.yaml"), err
 }
 
-// yamlDoc is config.yaml as lines without their endings.
 type yamlDoc struct {
 	lines   []string
-	eol     string // "\n" or "\r\n"
-	finalNL bool   // the last line ended with eol
-	head    int    // the mcp_servers line, -1 if none
-	headVal bool   // that line has a value ({}, null or ~) instead of starting a block
-	end     int    // first line after the mcp_servers block
-	indent  string // indentation of the block's entries ("" if none yet)
-	entry   int    // first line of the a2p2 entry, -1 if none
-	eod     int    // first line after it
+	eol     string
+	finalNL bool
+	head    int
+	headVal bool
+	end     int
+	indent  string
+	entry   int
+	eod     int
 }
 
 func indentOf(l string) string { return l[:len(l)-len(strings.TrimLeft(l, " \t"))] }
@@ -70,8 +53,6 @@ func significant(l string) bool {
 	return t != "" && !strings.HasPrefix(t, "#")
 }
 
-// keyIs reports whether a trimmed YAML line is the mapping key k, and what
-// follows the colon, without a trailing comment.
 func keyIs(t, k string) (rest string, ok bool) {
 	for _, q := range []string{k, `"` + k + `"`, `'` + k + `'`} {
 		if r, ok := strings.CutPrefix(t, q+":"); ok && (r == "" || r[0] == ' ' || r[0] == '\t') {
@@ -87,7 +68,6 @@ func keyIs(t, k string) (rest string, ok bool) {
 	return "", false
 }
 
-// isKeyLine reports whether a trimmed line starts a mapping entry "key:".
 func isKeyLine(t string) bool {
 	if t == "" || strings.ContainsRune("-[{>|!&*?%@`", rune(t[0])) {
 		return false
@@ -211,7 +191,7 @@ func parseHermes(b []byte) (*yamlDoc, error) {
 		y.eod = y.end
 	}
 	if y.entry >= 0 {
-		// Blank lines and comments after the entry belong to what follows.
+
 		for y.eod > y.entry+1 && !significant(y.lines[y.eod-1]) {
 			y.eod--
 		}
@@ -231,7 +211,7 @@ func (y *yamlDoc) text(lines []string, finalNL bool) []byte {
 }
 
 func yamlString(s string) string {
-	b, _ := json.Marshal(s) // a JSON string is a valid YAML double-quoted scalar
+	b, _ := json.Marshal(s)
 	return string(b)
 }
 
@@ -251,8 +231,6 @@ func hermesEntry(indent string, o Options) []string {
 	return e
 }
 
-// withEntry returns the lines with entry put where a2p2's entry is, or
-// first under mcp_servers (made a block, or added at the end).
 func (y *yamlDoc) withEntry(entry []string) (lines []string, finalNL bool) {
 	finalNL = y.finalNL
 	switch {
@@ -272,14 +250,11 @@ func (y *yamlDoc) withEntry(entry []string) (lines []string, finalNL bool) {
 		lines = slices.Concat(y.lines[:y.head], []string{h}, entry, y.lines[y.head+1:])
 	}
 	if y.head == len(y.lines)-1 || (y.entry >= 0 && y.eod == len(y.lines)) {
-		finalNL = true // the file now goes on past what was its last line
+		finalNL = true
 	}
 	return lines, finalNL
 }
 
-// checkHermes parses the new text back and checks that it holds an a2p2
-// entry exactly when want is not nil, equal to want, and every line of
-// keep in order.
 func checkHermes(b []byte, want []string, keep []string) error {
 	y, err := parseHermes(b)
 	if err != nil {
@@ -307,8 +282,6 @@ func checkHermes(b []byte, want []string, keep []string) error {
 	return nil
 }
 
-// outside is every line not in a2p2's entry, and not the mcp_servers line
-// when that line holds a value (it is rewritten as a block).
 func (y *yamlDoc) outside() []string {
 	var out []string
 	for i, l := range y.lines {
@@ -347,8 +320,7 @@ func hermesDel(b []byte) ([]byte, bool, error) {
 	}
 	lines := slices.Concat(y.lines[:y.entry], y.lines[y.eod:])
 	keep := y.outside()
-	// No servers left and nothing else in the block: drop the bare key, as
-	// hermes mcp remove does.
+
 	left := false
 	for _, l := range lines[y.head+1 : y.end-(y.eod-y.entry)] {
 		left = left || strings.TrimSpace(l) != ""
@@ -357,13 +329,11 @@ func hermesDel(b []byte) ([]byte, bool, error) {
 		lines = slices.Delete(lines, y.head, y.head+1)
 		keep = slices.Delete(slices.Clone(keep), y.head, y.head+1)
 	}
-	// The line before an entry that ended the file was followed by a line
-	// ending; it keeps it.
+
 	out := y.text(lines, y.finalNL || y.eod == len(y.lines))
 	return out, true, checkHermes(out, nil, keep)
 }
 
-// hermesPrior is the text of an existing a2p2 entry, lines joined by "\n".
 func hermesPrior(b []byte) (bool, string, error) {
 	y, err := parseHermes(b)
 	if err != nil || y.entry < 0 {
@@ -372,7 +342,6 @@ func hermesPrior(b []byte) (bool, string, error) {
 	return true, strings.Join(y.lines[y.entry:y.eod], "\n"), nil
 }
 
-// hermesPut puts a recorded entry back after a2p2's own was removed.
 func hermesPut(b []byte, prior string) ([]byte, error) {
 	y, err := parseHermes(b)
 	if err != nil {
@@ -386,8 +355,6 @@ func hermesPut(b []byte, prior string) ([]byte, error) {
 	return out, checkHermes(out, e, y.outside())
 }
 
-// hermesSame compares two config.yaml texts as uninstall leaves them: an
-// empty mcp_servers key and a missing final newline do not count.
 func hermesSame(a, b []byte) bool {
 	norm := func(x []byte) string {
 		y, err := parseHermes(x)
@@ -395,7 +362,7 @@ func hermesSame(a, b []byte) bool {
 			return string(x)
 		}
 		lines := y.lines
-		if y.head >= 0 && y.indent == "" { // an mcp_servers key with no servers
+		if y.head >= 0 && y.indent == "" {
 			lines = slices.Delete(slices.Clone(lines), y.head, y.head+1)
 		}
 		return strings.Join(lines, "\n")
@@ -416,8 +383,7 @@ func hermesFind(o Options) (bool, string, error) {
 	if err != nil || y.entry < 0 {
 		return false, "", err
 	}
-	// Inspect only direct fields. An env mapping can itself contain
-	// keys named command or args.
+
 	var indent, command string
 	var startsMCP bool
 	lines := y.lines[y.entry+1 : y.eod]
@@ -443,7 +409,6 @@ func hermesFind(o Options) (bool, string, error) {
 	return checkMCPCommand(o, command, startsMCP, false)
 }
 
-// Hermes writes block lists as well as the inline list install uses.
 func hermesStartsMCP(v string, rest []string) bool {
 	if v == "" {
 		for _, line := range rest {

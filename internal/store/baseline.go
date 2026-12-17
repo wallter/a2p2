@@ -1,67 +1,7 @@
 package store
 
-// baselineVersion is the schema version a2p2 makes a fresh home at (D110):
-// the schema the code uses, and nothing else. Never edit the baseline: a
-// change to the schema is a step appended to migrations, which brings a
-// home of the oldest version a2p2 opens (oldestVersion, store.go) up to
-// the version the last step ends at.
 const baselineVersion = 25
 
-// baseline is the schema of a fresh home, made in one step. The tables are
-// what the code reads and writes, and nothing else (D110): what no code
-// used any more went with the step from version 24 (dropDeadStep below).
-//
-// What the tables hold, for those who read the SQL below (the wire side is
-// PROTOCOL section 8):
-//
-//   - room_members is the member cache of the room log. It has rows for
-//     machines that were admitted but are not members now (member = 0,
-//     admitted = 1), which the reading rules need [RM1].
-//   - log has a reason column (why an entry is held, refused or invalid)
-//     and keeps entries the membership machine found invalid (state
-//     invalid, bounded), so that a replay judges their dependants as
-//     before. Every stored entry has an arrival, a position in its room
-//     allocated once and never reused (from rooms.arrivals), which the
-//     join exchange pages by.
-//   - requests has action (exactly what a person approves), seconds (the
-//     entry by another admin a request would match), reason (why a
-//     confirmation failed) and admins (how many admins the room had when a
-//     request that makes an admin was raised: making an admin takes one
-//     admin's entry or two [M4], so a request raised under one count is
-//     not approved under another).
-//   - observed holds, per room, peer and author, the digest the peer last
-//     reported, its detail (PROTOCOL 4.3, as JSON) when known, and when
-//     this machine learned it. detail is NULL while unknown. The row with
-//     an empty author holds the peer's last log heads and held or refused
-//     entry ids as JSON, so a request carries only the entries the peer
-//     lacks. streams.known_from is the peer whose report set a stream's
-//     known position, so the same peer's later report can lower it.
-//   - forks holds fork evidence (at most MaxForksPerPosition refused
-//     records per position). reads.msg names the message an entry concerns,
-//     indexed, so a reader finds an agent's confirmations of one message.
-//   - joins is the joiner's durable record of every invite it previewed and
-//     a person here approved. It is written before the accept is sent and
-//     kept after the join ends, so an invite is used once. The admin keeps
-//     an invite's secret (room_invites.secret, hex) only while the invite
-//     can be opened or accepted (D78); bound_pub is the composite public
-//     key the bound joiner proved in its TLS handshake.
-//   - relays and relay_marks are the relay labels of D95, removed since:
-//     the tables stay in the baseline schema (a shipped table is never
-//     dropped, D114) but a2p2 no longer reads or writes them.
-//   - client_refs is a program's key for one send (D90), so a send
-//     repeated after a lost answer writes no second message.
-//   - allowances is a permission a person allowed in advance (D98), kept
-//     after it ended as the record of what it was used for; the allowance
-//     columns of room_invites, requests and joins name the permission one
-//     was made, decided or accepted under. room_files.ask is whether the
-//     person is asked before agents here send files (D102).
-//   - cursors.early is where an agent's time began for messages addressed
-//     to it (D73); NULL means start. agents.last_active_at is the last time
-//     a call named the agent (D77); 0 means not recorded.
-//   - file_copies.ident is the identity of the file a copy was published
-//     as, carried into file_trash.ident, so a deletion removes only that
-//     file. file_trash has kind, room, msg, sha256 (a SHA-384) and size, so
-//     the queue can tell whether a live row names its path again.
 const baseline = `
 CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
 CREATE TABLE rooms (
@@ -215,14 +155,6 @@ CREATE TABLE file_trash (
   msg TEXT NOT NULL DEFAULT '', sha256 TEXT NOT NULL DEFAULT '', size INTEGER NOT NULL DEFAULT 0, ident TEXT NOT NULL DEFAULT '', unlinked INTEGER NOT NULL DEFAULT 0);
 `
 
-// dropDeadStep is the step from version 24 to 25 (D110): what no code
-// reads or writes any more goes. The refusals table (nothing has written
-// it since D89; rows of a home of 0.5 or 0.6 go with it), rooms.joined_at,
-// registrations.at, the addrs and seen_at of room_members, and the three
-// columns of a file permission that was tried and dropped before any
-// release (D102). No index covers any of them, so none is dropped first.
-// It also takes the text out of file sends that ended while version 24
-// still kept it (draftDone).
 const dropDeadStep = `
 DROP TABLE refusals;
 ALTER TABLE rooms DROP COLUMN joined_at;

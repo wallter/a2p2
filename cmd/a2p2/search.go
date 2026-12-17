@@ -1,12 +1,7 @@
 package main
 
-// a2p2 search: the messages whose text holds a word, in one room or every room; nothing is marked seen.
-
 import "github.com/wallter/a2p2/internal/localapi"
 
-// search finds the messages whose text holds TEXT, a case-insensitive
-// substring: the newest limit of them, newest last as history prints. It
-// reads what this machine may read and marks nothing seen.
 func search(c *cmd, args []string) error {
 	roomName := c.scopeFlag("room", "room label or id (default: every room)")
 	n := c.fs.Int("n", 50, "how many messages")

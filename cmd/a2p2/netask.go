@@ -11,17 +11,13 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// netApplyWait bounds the wait for the daemon to apply a networking
-// decision; netApplyLook is the time between two looks at it.
 const (
 	netApplyWait = 20 * time.Second
 	netApplyLook = 200 * time.Millisecond
 )
 
-// netTerms prints what turning networking on at listen means, as a2p2 net
-// on, invite and join say it before they ask.
 func netTerms(c *cmd, listen string) error {
-	// config.json's advertise replaces the detected addresses
+
 	cfg, err := daemon.LoadConfig(c.home)
 	if err != nil {
 		return err
@@ -29,9 +25,7 @@ func netTerms(c *cmd, listen string) error {
 	fmt.Fprintln(os.Stderr, "This machine will listen on "+addressText(listen)+
 		". Anyone who can reach this address can connect. Only room members can fetch room messages.")
 	if len(cfg.Advertise) > 0 {
-		// The daemon gives these instead of the addresses it detects
-		// (less any the listener cannot serve, which status names), so
-		// the detected ones FamiliesText lists would be wrong here.
+
 		fmt.Fprintln(os.Stderr, "It advertises the addresses set in config.json instead of the ones it detects: "+escapeAll(cfg.Advertise, ", ")+".")
 	} else {
 		fmt.Fprintln(os.Stderr, daemon.FamiliesText(listen))
@@ -40,11 +34,6 @@ func netTerms(c *cmd, listen string) error {
 	return nil
 }
 
-// needNet makes sure a person has turned networking on before an invite or
-// a join: while it is off it shows the terms of a2p2 net on and asks for the
-// same yes, at a terminal only. Away from one it changes nothing, and the
-// daemon refuses what follows with the reason. Outbound-only is a person's
-// choice and is left alone.
 func needNet(c *cmd, cl *localapi.Client) error {
 	var st localapi.Status
 	if err := cl.Call(c.ctx, "status", localapi.StatusReq{}, &st); err != nil {
@@ -76,7 +65,6 @@ func needNet(c *cmd, cl *localapi.Client) error {
 	return nil
 }
 
-// netWait waits until the daemon has applied the decision res.
 func netWait(c *cmd, cl *localapi.Client, res localapi.NetResp) (localapi.Status, error) {
 	for deadline := time.Now().Add(netApplyWait); time.Now().Before(deadline); time.Sleep(netApplyLook) {
 		var st localapi.Status

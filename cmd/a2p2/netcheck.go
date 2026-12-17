@@ -1,14 +1,5 @@
 package main
 
-// a2p2 net check: observe, decide nothing. Without an argument the daemon
-// tries its members and asks them to dial back (local API net/check).
-// With HOST:PORT or --invite this process tries the addresses itself,
-// with no daemon: a TCP connection (after a DNS lookup if HOST is a
-// name) and a TLS handshake presenting a certificate of a fresh throwaway
-// key, then closed without an HTTP request. The other side sees this
-// machine's source address and that certificate; never the invite, which
-// stays unused, nor this machine's key.
-
 import (
 	"context"
 	"errors"
@@ -24,7 +15,6 @@ import (
 	"github.com/wallter/a2p2/internal/peer"
 )
 
-// addrCheckOut is the answer of the HOST:PORT and --invite forms.
 type addrCheckOut struct {
 	Invite bool             `json:"invite,omitempty"`
 	Addrs  []node.AddrCheck `json:"addrs"`
@@ -70,9 +60,7 @@ func netCheck(c *cmd, args []string) error {
 		if err != nil {
 			return err
 		}
-		// The address was asked for by name: when it did not answer as an
-		// a2p2 machine, that is a failed check, exit 1 (the lines above
-		// say what answered).
+
 		if len(out.Addrs) == 0 || out.Addrs[0].Result != node.ProbeReached {
 			return fmt.Errorf("%s did not answer as an a2p2 machine", node.EscapeDisplay(rest[0]))
 		}
@@ -84,7 +72,6 @@ func netCheck(c *cmd, args []string) error {
 	return c.call("net/check", nil, &nc, func(out io.Writer) { printNetCheck(out, nc) })
 }
 
-// addrCheck tries each address as a throwaway key.
 func addrCheck(c *cmd, addrs []string, want func(string) error, invite bool) (addrCheckOut, error) {
 	out := addrCheckOut{Invite: invite}
 	p, err := peer.NewThrowawayProber()
@@ -98,7 +85,7 @@ func addrCheck(c *cmd, addrs []string, want func(string) error, invite bool) (ad
 	}
 	out.Advice = addrAdvice(out)
 	if *c.json {
-		return out, writeJSON(os.Stdout, out) // < > & as they are, as every --json
+		return out, writeJSON(os.Stdout, out)
 	}
 	var reply replyOutput
 	for _, r := range out.Addrs {
@@ -107,14 +94,10 @@ func addrCheck(c *cmd, addrs []string, want func(string) error, invite bool) (ad
 			fmt.Fprintln(&reply, "    key", node.EscapeDisplay(node.Fingerprint(r.Node)))
 		}
 	}
-	fmt.Fprintln(&reply, out.Advice) // its address is escaped (addrAdvice)
+	fmt.Fprintln(&reply, out.Advice)
 	return out, reply.err
 }
 
-// addrLine is one address tried, in words. A member's address comes from
-// the address book, which holds what other machines sent, and a probe's
-// detail can quote it: both are escaped, as is a result the words do not
-// name.
 func addrLine(r node.AddrCheck) string {
 	what := map[string]string{
 		node.ProbeReached:     "an a2p2 machine answered",
@@ -139,9 +122,6 @@ func addrLine(r node.AddrCheck) string {
 	return s
 }
 
-// addrAdvice is the closing sentence of the HOST:PORT and --invite forms.
-// The address it names is escaped, as the issuer is (InterceptedAdvice):
-// it came from the argument or from an invite another person wrote.
 func addrAdvice(out addrCheckOut) string {
 	best := ""
 	addr := ""
@@ -187,11 +167,6 @@ func inAgo(s int64) string {
 	return fmt.Sprintf("%d min ago", s/60)
 }
 
-// printNetCheck prints the daemon's check in plain words. Much of it can
-// come from other machines: members' addresses and names, room labels,
-// what members say they saw, their dial-back errors and the router's
-// answers. Every string that is not this function's own words is escaped
-// as one line (node.EscapeDisplay); --json gives the data as it is.
 func printNetCheck(out io.Writer, nc node.NetCheck) {
 	esc := node.EscapeDisplay
 	switch {
@@ -251,7 +226,7 @@ func printNetCheck(out io.Writer, nc node.NetCheck) {
 	}
 	for _, n := range nc.Reach.NotChecked {
 		if len(nc.Reach.ConnectedIn) > 0 {
-			n = "dial-back " + n // the connection in answers the question; the dial-back did not run
+			n = "dial-back " + n
 		}
 		fmt.Fprintln(out, esc(n))
 	}
@@ -264,8 +239,6 @@ func printNetCheck(out io.Writer, nc node.NetCheck) {
 	if nc.Forward != "" {
 		fmt.Fprintln(out, "if the router forwards the port by hand, config.json needs:", esc(nc.Forward))
 	}
-	// The advice is one sentence that can quote room labels, addresses and
-	// members' errors: escaped as one line, so no line break in them
-	// starts a line of its own.
+
 	fmt.Fprintln(out, esc(nc.Advice))
 }

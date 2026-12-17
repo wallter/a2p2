@@ -1,8 +1,5 @@
 package node
 
-// JoinAccept: accepting the invite on the preview a person approved,
-// and the join that follows.
-
 import (
 	"context"
 	"errors"
@@ -12,24 +9,10 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// JoinAccept accepts the invite in token on the preview preview (its ID),
-// which JoinPreview showed to a person here who confirmed it; the local
-// surface calls it only after that confirmation. It fails with
-// ErrPreviewChanged unless that preview is the one stored here: the
-// latest preview, or the one an earlier accept recorded, which nothing
-// replaces. It first records the approved preview, then sends the accept
-// carrying its identifier; the admin machine then raises a request for
-// its person. An accept answered 429 or 503 is sent again after the
-// answer's Retry-After, up to acceptTries in all. JoinAccept polls for up to wait (PROTOCOL 5.3) and
-// returns how the join stands; a join still accepted keeps being followed
-// by Resume. If the accept's answer is lost, calling JoinAccept again is
-// safe.
 func (j *Joiner) JoinAccept(ctx context.Context, token, preview string, wait time.Duration) (JoinOutcome, error) {
 	return j.joinAccept(ctx, token, preview, wait, nil, nil)
 }
 
-// joinAccept is JoinAccept; with under, no person approved the preview: a
-// setup permission must cover it, judged as the join is recorded (D98).
 func (j *Joiner) joinAccept(ctx context.Context, token, preview string, wait time.Duration, under *store.Under, book *AddrBook) (JoinOutcome, error) {
 	tok, err := core.DecodeToken(token)
 	if err != nil {
@@ -45,8 +28,7 @@ func (j *Joiner) joinAccept(ctx context.Context, token, preview string, wait tim
 	pv := j.previews[h]
 	j.mu.Unlock()
 	if pv == nil {
-		// Accepted before (its answer lost, or a restart since): the
-		// record holds the terms approved.
+
 		rec, err := j.r.m.st.GetJoin(ctx, h)
 		switch {
 		case errors.Is(err, store.ErrNotFound):
@@ -85,8 +67,7 @@ func (j *Joiner) joinAccept(ctx context.Context, token, preview string, wait tim
 	case !sameTerms(rec, p):
 		return JoinOutcome{}, ErrTermsChanged
 	}
-	// The accept may have reached the admin even if its response was
-	// lost. Use the recorded addresses on every return after acceptance.
+
 	defer book.learnJoin(rec)
 	check := func(server string) error {
 		if server != rec.Admin {
@@ -99,13 +80,12 @@ func (j *Joiner) joinAccept(ctx context.Context, token, preview string, wait tim
 	for try := 1; ; try++ {
 		rp, a, err = j.call(ctx, joinAddrs(tok), check, JoinRequest{Op: JoinAccept, Invite: h, Proof: j.proof(tok), Terms: p.ID})
 		if err != nil {
-			return JoinOutcome{}, err // the record stays; JoinAccept again, or Resume, finds out
+			return JoinOutcome{}, err
 		}
 		if rp.Status != joinStatusTooManyRequests && rp.Status != joinStatusServiceUnavailable {
 			break
 		}
-		// Limited or busy: the accept was not taken. Wait as the admin
-		// machine says, and send it again.
+
 		if try == acceptTries {
 			return JoinOutcome{}, codedErr(ErrorRateLimited,
 				"the admin machine is limiting joins; accept again in %s", max(rp.RetryAfter, time.Second).Round(time.Second))
@@ -122,7 +102,7 @@ func (j *Joiner) joinAccept(ctx context.Context, token, preview string, wait tim
 	default:
 		return JoinOutcome{}, errors.New("join: unexpected answer from the admin machine")
 	}
-	j.forget(h) // the secret is not needed any more: polls name the invite by its hash
+	j.forget(h)
 	return j.follow(ctx, rec, wait, book)
 }
 

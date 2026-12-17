@@ -11,11 +11,8 @@ import (
 	"unicode/utf8"
 )
 
-// WireVersion is the protocol version of records and log entries (field v).
 const WireVersion = 3
 
-// Refusal codes, PROTOCOL sections 1 to 3. A refusal is counted per peer
-// and shown locally; nothing is sent back.
 const (
 	CodeBadWire           = "bad_wire"
 	CodeBadBase64         = "bad_base64"
@@ -29,14 +26,10 @@ const (
 	CodeAuthorNotAdmitted = "author_not_admitted"
 	CodeBadSignature      = "bad_signature"
 	CodeSecondCreate      = "second_create"
-	CodeUnknownKey        = "unknown_key"    // G1: no key known for the signer
-	CodeTooManyHeads      = "too_many_heads" // writer only
+	CodeUnknownKey        = "unknown_key"
+	CodeTooManyHeads      = "too_many_heads"
 )
 
-// Refusal is the error every parse, verify and construct function returns.
-// Check is the check that failed (S1 to S9, V1, G1 from PROTOCOL
-// sections 2 and 3; empty for a writer's refusal). Field is a known field
-// name or a fixed reason, never a string a peer chose or a value.
 type Refusal struct {
 	Code  string
 	Check string
@@ -54,7 +47,6 @@ func (r *Refusal) Error() string {
 	return s
 }
 
-// RefusalCode returns err's refusal code, or "" if err is not a Refusal.
 func RefusalCode(err error) string {
 	var r *Refusal
 	if errors.As(err, &r) {
@@ -69,8 +61,6 @@ var checkCode = map[string]string{
 	"V1": CodeBadVersion, "G1": CodeBadSignature,
 }
 
-// reasons are the only strings a Refusal's Field may hold besides known
-// field names.
 var reasons = map[string]bool{
 	"": true, "h": true, "s": true, "b": true, "json": true, "unknown key": true, "missing key": true,
 	"signature": true, "header": true, "header size": true, "body": true, "not empty": true,
@@ -82,12 +72,10 @@ func refuse(check, field string) *Refusal {
 	return &Refusal{Code: checkCode[check], Check: check, Field: fieldName(field)}
 }
 
-// refuseWrite is a writer's refusal of its own input (no receive check).
 func refuseWrite(code, field string) *Refusal {
 	return &Refusal{Code: code, Field: fieldName(field)}
 }
 
-// fieldName keeps refusal text free of anything a peer chose.
 func fieldName(k string) string {
 	switch k {
 	case "v", "room", "author", "epoch", "seq", "prev", "links", "version", "kind", "agent",
@@ -101,16 +89,13 @@ func fieldName(k string) string {
 	return "unknown field"
 }
 
-// Limits from PROTOCOL sections 1 and 3, recomputed for v3 (D75): ids are
-// 64 hex and hashes 96 hex, and a signature is 4,723 bytes.
-// MaxTo is the most addressees a message names.
 const MaxTo = 32
 
 const (
-	maxHeader      = 4608  // 4,096 of v2 and 512 for the longer ids and hashes
-	maxFirstHeader = 12288 // a record with seq 1: 100 links of 64-hex ids
+	maxHeader      = 4608
+	maxFirstHeader = 12288
 	maxBody        = 16384
-	maxEntry       = 81920 // the largest grant (81,371 bytes): 64 parents, from at 64 authors of 16 heads, the key (PROTOCOL 3)
+	maxEntry       = 81920
 	sigSize        = SignatureSize
 	maxTo          = MaxTo
 	maxLinks       = 100
@@ -128,19 +113,13 @@ const (
 	timeLayout   = "2006-01-02T15:04:05.000Z"
 )
 
-// emptyHash is the SHA-384 of zero bytes, the body field of handled and
-// withdraw records.
 const emptyHash = "38b060a751ac96384cd9327eb1b1e36a21fdb71114be07434c0cc7bf63f6e1da274edebfe76f65fbd51ad2f14898b95b"
 
-// HashHexLen is the length of a content hash (SHA-384) in hex; IDHexLen
-// that of a node, record or entry id.
 const (
 	HashHexLen = 96
 	IDHexLen   = 64
 )
 
-// RecordID and EntryID are the ids of section 0: the first 32 bytes of
-// SHA-384(domain, one zero byte, the signed bytes exactly as received).
 func RecordID(header []byte) string { return signedID(recordDomain, header) }
 func EntryID(header []byte) string  { return signedID(entryDomain, header) }
 
@@ -152,15 +131,11 @@ func signedID(domain string, signed []byte) string {
 	return hex.EncodeToString(h.Sum(nil)[:32])
 }
 
-// HashHex is the lowercase hex SHA-384 of b: a body, file or manifest hash.
 func HashHex(b []byte) string {
 	s := sha512.Sum384(b)
 	return hex.EncodeToString(s[:])
 }
 
-// verifySig is G1: the author's key is found by keys (or is pub, when the
-// signed object carries its own), must hash to the author's node id, and
-// both halves of the composite signature must hold under domain.
 func verifySig(domain, author string, pub *PublicKey, keys Keys, signed, sig []byte) error {
 	if pub == nil && keys != nil {
 		pub = keys(author)
@@ -174,12 +149,6 @@ func verifySig(domain, author string, pub *PublicKey, keys Keys, signed, sig []b
 	return nil
 }
 
-// wireParts is S1 to S3 shared by records and entries, over the wire object
-// {"h","s"[,"b"]}. The wire object's own size is bounded by the request it
-// arrived in, not here. Nothing is decoded until every part has passed S2
-// and the decoded sizes have passed S3, and the scan builds no tree, so
-// work and memory are linear in the input and the decoded parts are at most
-// the section 1 and 3 limits. maxH is the largest header that may follow.
 func wireParts(wire []byte, allowBody bool, maxH int) (h, s, b []byte, hasB bool, err *Refusal) {
 	hs, ss, bs, hasB, ok := scanWire(wire, allowBody)
 	if !ok {
@@ -210,9 +179,6 @@ func wireParts(wire []byte, allowBody bool, maxH int) (h, s, b []byte, hasB bool
 	return h, s, b, hasB, nil
 }
 
-// scanWire is S1: strict JSON, one object, keys h, s and (if allowed) b only,
-// each a string, h and s non-empty. A wire value that is not a string ends
-// the scan at once, so nesting never builds up.
 func scanWire(wire []byte, allowBody bool) (h, s, b []byte, hasB, ok bool) {
 	if !utf8.Valid(wire) {
 		return
@@ -255,9 +221,9 @@ func scanWire(wire []byte, allowBody bool) (h, s, b []byte, hasB, ok bool) {
 		case string(k) == "s" && !hasS:
 			s, hasS = v, true
 		case string(k) == "b" && allowBody && !hasB:
-			b, hasB = v, true // S8 allows an empty b
+			b, hasB = v, true
 		default:
-			return // unknown or duplicate key
+			return
 		}
 		p.ws()
 		if p.i < len(wire) && wire[p.i] == ',' {
@@ -274,15 +240,11 @@ func scanWire(wire []byte, allowBody bool) (h, s, b []byte, hasB, ok bool) {
 	return h, s, b, hasB, p.i == len(wire) && len(h) > 0 && len(s) > 0
 }
 
-// Most signed headers have 9 to 16 members. Larger objects grow normally.
-// The duplicate-key check also tells recordFields which fields were present.
 type headerBuffer struct {
 	members [16]jmember
 	keys    map[string]bool
 }
 
-// headerObject is S4 and S5: valid text, then one strict JSON object.
-// The returned object is valid until the next call on this buffer.
 func (buf *headerBuffer) headerObject(h []byte) (jvalue, *Refusal) {
 	if buf.keys == nil {
 		buf.keys = make(map[string]bool, len(buf.members))
@@ -311,8 +273,6 @@ func encodeWire(h, s, b []byte) []byte {
 	}
 	return append(out, `"}`...)
 }
-
-// Field formats, section 0.
 
 func isHex(s string, n int) bool {
 	if len(s) != n {
@@ -345,9 +305,6 @@ func parseTime(s string) (time.Time, bool) {
 	return t, true
 }
 
-// String-valued field readers used by both decoders. Each returns false if
-// the value has the wrong type or format.
-
 func strOf(v jvalue, ok func(string) bool) (string, bool) {
 	if v.kind != jString || !ok(v.str) {
 		return "", false
@@ -360,7 +317,6 @@ func posInt(v jvalue) (int64, bool) {
 	return n, ok && n >= 1
 }
 
-// strictlySorted reports whether ids are in increasing order, so unique.
 func strictlySorted(ids []string) bool {
 	for i := 1; i < len(ids); i++ {
 		if ids[i-1] >= ids[i] {
@@ -369,8 +325,6 @@ func strictlySorted(ids []string) bool {
 	}
 	return true
 }
-
-// Writer helpers: compact JSON, fields in a fixed order, zero values omitted.
 
 type jwriter struct{ b []byte }
 
@@ -436,8 +390,6 @@ func appendStrings(b []byte, vs []string) []byte {
 	return append(b, ']')
 }
 
-// appendJSONString writes s as a JSON string. Callers check UTF-8 first:
-// encoding/json would replace invalid bytes rather than fail.
 func appendJSONString(b []byte, s string) []byte {
 	var buf bytes.Buffer
 	_ = NewJSONEncoder(&buf).Encode(s)

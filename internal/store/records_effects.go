@@ -1,9 +1,5 @@
 package store
 
-// What becomes of a record's effects and its text: the reasons text is
-// gone, the effects of refs and parents, the lookups that resolve them,
-// expiry and the knowledge of peers.
-
 import (
 	"context"
 	"database/sql"
@@ -13,9 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// reasonFor is the model's textGone then setBody: withdrawn, then expired by
-// this machine's clock, then not admitted; otherwise live if the text is
-// here (or the kind has none) and missing if not.
 func reasonFor(rd *Reader, id, author string, f core.RecordFields, o PutOpts, hasBody bool) (string, error) {
 	target := ""
 	switch f.Kind {
@@ -33,7 +26,7 @@ func reasonFor(rd *Reader, id, author string, f core.RecordFields, o PutOpts, ha
 			return ReasonWithdrawn, nil
 		}
 	}
-	switch { // permission first: what is not this machine's to read is not_admitted, expired or not
+	switch {
 	case !o.MayRead:
 		return ReasonNotAdmitted, nil
 	case o.Undecided:
@@ -46,10 +39,6 @@ func reasonFor(rd *Reader, id, author string, f core.RecordFields, o PutOpts, ha
 	return ReasonMissing, nil
 }
 
-// effectOf resolves a record's ref or parent against what is held
-// (PROTOCOL section 2): a withdraw or replace needs a message by the
-// same author; a handled one its author's agent may report; a reply's
-// thread must be its parent's thread, or the parent's id if it has none.
 func effectOf(rd *Reader, author string, f core.RecordFields) (string, error) {
 	target := f.Ref
 	if f.Kind == core.KindMessage {
@@ -82,9 +71,6 @@ func effectOf(rd *Reader, author string, f core.RecordFields) (string, error) {
 	return EffectBadReference, nil
 }
 
-// CanHandle says whether agent on node may report handling msg: it is an
-// addressee, or msg is a room-wide post that asked and agent is not its
-// author (the model's canHandle).
 func CanHandle(f core.RecordFields, author, node, agent string) bool {
 	if f.Kind != core.KindMessage {
 		return false
@@ -100,23 +86,6 @@ func CanHandle(f core.RecordFields, author, node, agent string) bool {
 	return false
 }
 
-// The lookups by one key column: a record's dependants, the withdraws of
-// a message, what refers to a message, its replies and its thread. Each
-// seeks on the index of its key (records_ref, records_parent,
-// records_thread or the primary key), so it reads only the records that
-// match and not the room's history (D56). Two things would make the
-// planner, which has no statistics here, read the whole room instead:
-//
-//   - An ORDER BY author, epoch, seq: it prefers the unique (room, author,
-//     epoch, seq) index, which returns that order, over the key's. So these
-//     return their rows unordered and byPosition sorts them.
-//   - A term on kind: records_reading leads with (room, kind), which ties
-//     with (room, key). So kind is written +kind, which no index can use.
-//
-// An OR of two keys is two lookups, the second leaving out in SQL what the
-// first matched, so the rows decoded are exactly those the OR named, each
-// once, whatever the header says.
-// TestPerRecordLookupsSeekOnTheirKeyNotOnTheWholeRoom checks each plan.
 const (
 	whereDependantsByRef    = `WHERE room = ? AND ref = ? AND effect = ?`
 	whereDependantsByParent = `WHERE room = ? AND parent = ? AND effect = ? AND ref != ?`
@@ -124,25 +93,20 @@ const (
 	whereByRef              = `WHERE room = ? AND ref = ?`
 	whereByThread           = `WHERE room = ? AND thread = ? AND +kind = 'message'`
 	whereThreadRoot         = `WHERE room = ? AND id = ? AND +kind = 'message' AND thread != ?`
-	// A withdraw drops the text of its message and of the author's
-	// replacements of it, if the target is a message (or not held).
-	// Both return what they changed, for the summary cache (noted).
+
 	sqlWithdrawMessage = `UPDATE records SET body = NULL, reason = ? WHERE room = ? AND id = ? AND author = ? AND +kind = 'message'
 		` + returningNoted
 	sqlWithdrawReplaces = `UPDATE records SET body = NULL, reason = ? WHERE room = ? AND ref = ? AND author = ? AND +kind = 'replace'
 		AND NOT EXISTS (SELECT 1 FROM records t WHERE t.room = ? AND t.id = ? AND t.kind != 'message') ` + returningNoted
 )
 
-// resolveDependants re-resolves the records that were waiting for id,
-// whatever its kind: a reference to a record of the wrong kind or author
-// becomes bad_reference as soon as the target is learned.
 func resolveDependants(tx *sql.Tx, rd *Reader, room, id string) error {
 	deps, err := dependants(rd, room, id)
 	if err != nil {
 		return err
 	}
 	if len(deps) != 0 {
-		// A resolved reply or reference can affect other recipients.
+
 		stateOf(tx).inboxLabel = ""
 	}
 	for _, d := range deps {
@@ -158,8 +122,6 @@ func resolveDependants(tx *sql.Tx, rd *Reader, room, id string) error {
 	return nil
 }
 
-// dependants returns the unresolved records of room whose ref or parent is
-// id, each once (in no order that matters: each is re-resolved alone).
 func dependants(rd *Reader, room, id string) ([]Held, error) {
 	deps, err := rd.query(whereDependantsByRef, room, id, EffectUnresolved)
 	if err != nil {
@@ -179,10 +141,6 @@ func idAt(tx *sql.Tx, room, author, epoch string, seq int64) (string, error) {
 	return id, err
 }
 
-// SQLite matches the partial index records_expiry only when its full
-// predicate is present, even in queries selecting just one reason.
-// +room keeps DISTINCT from scanning the entire position index in room
-// order to avoid sorting the (usually few) expired pairs.
 const (
 	expiryCandidates = `reason IN ('live', 'missing')`
 	sqlExpireLive    = `UPDATE records SET body = NULL, reason = ? WHERE ` + expiryCandidates +
@@ -191,17 +149,6 @@ const (
 		` AND reason = 'missing' AND created <= ?`
 )
 
-// ExpireText is the pruning pass [R6]: every record whose text is held or
-// missing and whose created time is 30 days or more before now (this
-// machine's clock) is marked expired, and send keys (WriteRef) and decided
-// requests to send files as old are removed. Nothing turns an expired record back.
-// It returns how many records changed.
-// It leaves missing records alone whose room and author undecided returns
-// (nil: none), read in the same transaction: whether this machine may read
-// them is not decided yet. A missing record arrived before
-// its retention passed (one that arrives later is stored expired); if it
-// turns out to be text this machine may not read, it is not_admitted, which
-// expiry never overrides [R6].
 func (s *Store) ExpireText(ctx context.Context, now time.Time, undecided func(*Reader) (map[[2]string]bool, error)) (int64, error) {
 	var n int64
 	cutoff := ms(now.Add(-Retention))
@@ -225,12 +172,7 @@ func (s *Store) ExpireText(ctx context.Context, now time.Time, undecided func(*R
 			n = c
 			return err
 		}
-		// The pairs to keep are left out in Go, not as one SQL variable
-		// each: a room can have more undecided pairs than SQLite takes
-		// variables (F32). Live text expires in one statement. Missing
-		// text past retention is expired one (room, author) pair at a
-		// time, for the pairs not kept: one statement per such pair, on
-		// the (room, author) prefix of the records position index.
+
 		var err error
 		if n, err = queryNoted(tx, sqlExpireLive, ReasonExpired, cutoff); err != nil {
 			return err
@@ -267,9 +209,6 @@ func (s *Store) ExpireText(ctx context.Context, now time.Time, undecided func(*R
 	return n, err
 }
 
-// NoteKnown records that a peer reported holding stream (author, epoch) of
-// room up to position known, learned at at. A stream not held yet is
-// created with contig 0. Known only grows.
 func (s *Store) NoteKnown(ctx context.Context, room, author, epoch string, known int64, at time.Time) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		_, err := tx.Exec(`INSERT INTO streams (room, author, epoch, contig, known, known_at) VALUES (?,?,?,0,?,?)

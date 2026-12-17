@@ -1,7 +1,5 @@
 package main
 
-// a2p2 doctor: the daemon, its state directory and each harness connection, checked, with what to fix.
-
 import (
 	"bufio"
 	"fmt"
@@ -27,15 +25,11 @@ func doctor(c *cmd, args []string) error {
 	return runDoctor(c, os.Stdout, harness.Options{Binary: exe})
 }
 
-// noHarnessHint is the closing line of doctor when no harness is connected.
-// The harness list is the one install accepts.
 func noHarnessHint() string {
 	return "No harness is connected. Run: a2p2 install " + harness.Names[0] +
 		" (or " + strings.Join(harness.Names[1:], ", ") + "), then a2p2 doctor again."
 }
 
-// quarantineChecks is one failing doctor line per room set aside, with
-// what the person can do about it.
 func quarantineChecks(st localapi.Status) []harness.Check {
 	var out []harness.Check
 	for _, q := range st.Quarantined {
@@ -46,8 +40,6 @@ func quarantineChecks(st localapi.Status) []harness.Check {
 	return out
 }
 
-// Leave room for bursts of connections and transient file opens.
-// The count includes files and peer connections as well as watchers.
 func openFilesCheck(f localapi.OpenFiles) harness.Check {
 	ch := harness.Check{Name: "daemon open files", OK: true, Info: fmt.Sprintf("%d open, soft limit %d", f.Used, f.Limit)}
 	if f.Exhausted == "system" {
@@ -66,7 +58,6 @@ func openFilesCheck(f localapi.OpenFiles) harness.Check {
 	return ch
 }
 
-// runDoctor writes the checks to w. o says how to look for harnesses.
 func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 	checks := []harness.Check{}
 	add := func(name string, err error, info, fix string) {
@@ -78,14 +69,13 @@ func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 	}
 	homeErr := daemon.PrepareHome(c.home)
 	add("state directory", homeErr, c.home, "fix the permissions shown above")
-	// Warnings pass: the home works, and the person decides.
+
 	var warns []harness.Check
 	for _, w := range homeWarnings(c.home) {
 		warns = append(warns, harness.Check{Name: "state directory", OK: true, Info: "warning: " + node.EscapeDisplay(w)})
 	}
 	if homeErr != nil {
-		// The daemon cannot be reached through an unsafe directory, so its
-		// line says it was not looked at rather than pointing at a log.
+
 		checks = append(checks, harness.Check{Name: "daemon", Info: "not checked: fix the state directory first"})
 	} else {
 		cl, err := c.client()

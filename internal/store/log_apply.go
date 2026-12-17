@@ -1,8 +1,5 @@
 package store
 
-// Applying the log: creating rooms, inserting entries, applying
-// batches and access, and placing records under a plan.
-
 import (
 	"context"
 	"database/sql"
@@ -21,8 +18,6 @@ func roomGen(tx *sql.Tx, room string) (gen int64, left bool, err error) {
 	return gen, leftAt != 0, err
 }
 
-// checkGen fails unless room is held, not left, and (if want is not zero)
-// at generation want.
 func checkGen(tx *sql.Tx, room string, want int64) error {
 	gen, left, err := roomGen(tx, room)
 	switch {
@@ -36,13 +31,6 @@ func checkGen(tx *sql.Tx, room string, want int64) error {
 	return nil
 }
 
-// CreateLogRoom records a room this machine holds the log of, with its
-// pinned create entry, in one transaction: a new room (created here), or
-// one joined (its create from the join preview). A room never seen gets
-// generation 1; a room left before gets the next generation and loses its
-// tombstone. A room held now is an error. Every registered agent's reading
-// starts at the room's current end, which is empty. The create entry is
-// the log's first row; members is the member cache.
 func (s *Store) CreateLogRoom(ctx context.Context, id, label string, root LogRow, members []RoomMember, now time.Time) (int64, error) {
 	var gen int64
 	err := s.tx(ctx, func(tx *sql.Tx) (err error) {
@@ -80,7 +68,6 @@ func createLogRoom(tx *sql.Tx, id, label string, root LogRow, members []RoomMemb
 	return gen, replaceMembers(tx, id, members)
 }
 
-// insertLog stores r with the room's next arrival position, and returns it.
 func insertLog(tx *sql.Tx, room string, r LogRow) (int64, error) {
 	var arrival int64
 	if err := tx.QueryRow(`UPDATE rooms SET arrivals = arrivals + 1 WHERE id = ? RETURNING arrivals`, room).Scan(&arrival); err != nil {
@@ -91,7 +78,6 @@ func insertLog(tx *sql.Tx, room string, r LogRow) (int64, error) {
 	return arrival, err
 }
 
-// LogArrival is the arrival position of entry id in room.
 func (s *Store) LogArrival(ctx context.Context, room, id string) (int64, error) {
 	var a int64
 	err := s.db.QueryRowContext(ctx, `SELECT arrival FROM log WHERE room = ? AND id = ?`, room, id).Scan(&a)
@@ -101,9 +87,6 @@ func (s *Store) LogArrival(ctx context.Context, room, id string) (int64, error) 
 	return a, err
 }
 
-// ApplyLog stores one arrival batch with the dispositions the membership
-// machine returned, and everything that follows from it, in one
-// transaction (see LogBatch). It returns the batch number given.
 func (s *Store) ApplyLog(ctx context.Context, b LogBatch) (int64, error) {
 	var batch int64
 	err := s.tx(ctx, func(tx *sql.Tx) (err error) {
@@ -122,8 +105,7 @@ func applyLog(tx *sql.Tx, b LogBatch) (int64, error) {
 		if err := checkGen(tx, b.Room, b.Gen); err != nil {
 			return err
 		}
-		// The place of a permission first: its rule judges the room as it
-		// was before this batch writes the member it lets in.
+
 		if b.Complete != "" && b.Under != nil {
 			if err := b.Under.approve(tx, b.Complete); err != nil {
 				return err
@@ -142,7 +124,7 @@ func applyLog(tx *sql.Tx, b LogBatch) (int64, error) {
 			if err != nil {
 				return err
 			}
-			b.New[i].Arrival = a // seen by the caller once this commits
+			b.New[i].Arrival = a
 		}
 		if err := hook("log:new"); err != nil {
 			return err
@@ -185,8 +167,7 @@ func applyLog(tx *sql.Tx, b LogBatch) (int64, error) {
 			if n, _ := res.RowsAffected(); n != 1 {
 				return errors.New("request is not pending")
 			}
-			// A removal the person approved ends what they allowed for the
-			// room in advance (D98).
+
 			if err := endAllowances(tx, b.Now, EndedRemoval, `kind = 'room' AND room = ? AND EXISTS
 				(SELECT 1 FROM requests WHERE id = ? AND kind = ?)`, b.Room, b.Complete, string(core.EntryRemove)); err != nil {
 				return err
@@ -215,11 +196,9 @@ func applyLog(tx *sql.Tx, b LogBatch) (int64, error) {
 	return batch, err
 }
 
-// applyAccess re-decides text access and seeds cursors (see Access).
 func applyAccess(tx *sql.Tx, room string, a Access) error {
 	if a.Readable != nil {
-		// Expired too: text that becomes hidden reads as not this machine's
-		// (before its time), whatever its expiry mark says.
+
 		rows, err := tx.Query(`SELECT id, hdr, sig, reason FROM records WHERE room = ?
 			AND reason IN ('live', 'missing', 'not_admitted', 'expired')`, room)
 		if err != nil {
@@ -255,8 +234,7 @@ func applyAccess(tx *sql.Tx, room string, a Access) error {
 				acc != TextHidden && reason == ReasonNotAdmitted && hasText(r.Fields().Kind):
 				changes = append(changes, change{id, ReasonMissing, r.Fields(), r.Author()})
 			case acc != TextHidden && reason == ReasonNotAdmitted:
-				// a kind without text (handled, withdraw) has nothing to
-				// repair: it is live again, as the model's setBody says
+
 				changes = append(changes, change{id, ReasonLive, r.Fields(), r.Author()})
 			}
 		}
@@ -277,8 +255,7 @@ func applyAccess(tx *sql.Tx, room string, a Access) error {
 		if err != nil {
 			return err
 		}
-		// The frontier of each stream is worked out once, before seeding:
-		// seedCursors takes a plain function.
+
 		ss, err := (&Reader{tx: tx}).Streams(room)
 		if err != nil {
 			return err
@@ -319,27 +296,17 @@ func registered(tx *sql.Tx) ([]string, error) {
 	return out, rows.Err()
 }
 
-// RecordPlan is what the membership rules decide about one received
-// record, inside the transaction that places it.
 type RecordPlan struct {
-	// Refuse, if set, is returned and nothing is stored.
 	Refuse Outcome
 	Now    time.Time
-	// Text is whether this machine may hold the record's text; an
-	// undecided record is stored without it, as missing (see TextAccess).
+
 	Text TextAccess
-	// Access, if set, is applied after the record is stored.
+
 	Access *Access
 }
 
-// OutcomeAuthorNotAdmitted: the record's author was never admitted to the
-// room in this machine's view, so it is not stored [RM1].
 const OutcomeAuthorNotAdmitted Outcome = "author_not_admitted"
 
-// PutRecordPlanned places one verified record as PutRecord does, after
-// plan, run over the same transaction, has decided whether it may be
-// stored at all and whether this machine may hold its text; then applies
-// the plan's Access. gen, if not zero, must be the room's generation.
 func (s *Store) PutRecordPlanned(ctx context.Context, r *core.VerifiedRecord, gen int64, plan func(*Reader) (RecordPlan, error)) (Outcome, error) {
 	if r == nil || r.ID() == "" {
 		return "", ErrUnverified

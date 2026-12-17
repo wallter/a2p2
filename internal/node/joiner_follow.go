@@ -1,8 +1,5 @@
 package node
 
-// Resume and follow: the joins without an outcome yet, polled until the
-// admin machine answers or gives up.
-
 import (
 	"context"
 	"errors"
@@ -12,8 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Resume follows every recorded join that has no outcome yet, for up to
-// wait each (a restart calls it), and returns how each stands.
 func (j *Joiner) Resume(ctx context.Context, wait time.Duration) ([]JoinOutcome, error) {
 	return j.resume(ctx, wait, nil)
 }
@@ -28,7 +23,7 @@ func (j *Joiner) resume(ctx context.Context, wait time.Duration, book *AddrBook)
 	for _, jn := range js {
 		release, ok, _ := j.hold(ctx, jn.Invite, true)
 		if !ok {
-			continue // an accept is following it now
+			continue
 		}
 		o, err := j.follow(ctx, jn, wait, book)
 		release()
@@ -36,7 +31,7 @@ func (j *Joiner) resume(ctx context.Context, wait time.Duration, book *AddrBook)
 			return out, err
 		}
 		if o.State == JoinStateSigned {
-			// The scheduler may have dropped the admin before admission.
+
 			book.learnJoin(jn)
 		}
 		out = append(out, o)
@@ -44,8 +39,6 @@ func (j *Joiner) resume(ctx context.Context, wait time.Duration, book *AddrBook)
 	return out, nil
 }
 
-// prune drops the paging of joins that ended without follow seeing it
-// (the room was left), keeping those of js and those a caller follows.
 func (j *Joiner) prune(ctx context.Context, js []store.Join) {
 	j.mu.Lock()
 	var gone []string
@@ -75,8 +68,6 @@ func refusedOutcome(room, code string) JoinOutcome {
 	return JoinOutcome{State: JoinStateRefused, Room: room, Reason: code}
 }
 
-// end records outcome o of jn. A join ended meanwhile (the room was left
-// here) reports that instead.
 func (j *Joiner) end(ctx context.Context, jn store.Join, o JoinOutcome) (JoinOutcome, error) {
 	st := map[string]string{JoinStateSigned: store.JoinSigned, JoinStateExpired: store.JoinExpired,
 		JoinStateRemoved: store.JoinRemoved, JoinStateRefused: store.JoinRefused}[o.State]
@@ -90,11 +81,6 @@ func (j *Joiner) end(ctx context.Context, jn store.Join, o JoinOutcome) (JoinOut
 	return o, nil
 }
 
-// follow polls the admin machine for jn until an outcome, or until wait
-// has passed (then the join stays accepted). It polls every retry_ms,
-// doubling to JoinRetryMax. The caller holds jn's slot. The paging of the
-// join, its cursor and bounds, carries over to the next run while the
-// join stays accepted, and is dropped once it ends.
 func (j *Joiner) follow(ctx context.Context, jn store.Join, wait time.Duration, book *AddrBook) (JoinOutcome, error) {
 	j.mu.Lock()
 	pg := j.runs[jn.Invite]
@@ -105,8 +91,7 @@ func (j *Joiner) follow(ctx context.Context, jn store.Join, wait time.Duration, 
 	j.mu.Unlock()
 	o, err := j.run(ctx, jn, pg, wait, book)
 	pg.stop(j.r.m.now())
-	// A join answered previewed stays recorded as accepted, so its paging
-	// stays too: an answer cannot start the bounds again by saying so.
+
 	if err == nil && o.State != JoinStateAccepted && o.State != JoinStatePreviewed {
 		j.mu.Lock()
 		delete(j.runs, jn.Invite)
@@ -115,10 +100,8 @@ func (j *Joiner) follow(ctx context.Context, jn store.Join, wait time.Duration, 
 	return o, err
 }
 
-// run is one run of follow, with the join's paging pg.
 func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.Duration, book *AddrBook) (JoinOutcome, error) {
-	// A failed run leaves only a room its own pin made: between runs the
-	// room may have become this machine's another way (another join).
+
 	pg.pinned = false
 	deadline := j.r.m.now().Add(wait)
 	delay := JoinRetry
@@ -141,22 +124,18 @@ func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.D
 	left := JoinOutcome{State: JoinStateRefused, Room: jn.Room, Reason: ReasonJoinLeft}
 	fail := func(reason string) (JoinOutcome, error) {
 		o, err := j.end(ctx, jn, JoinOutcome{State: JoinStateRefused, Room: jn.Room, Reason: reason})
-		// What an earlier run pinned goes too if the log gave more than a
-		// permission covers (D98): that must not stay because of a restart.
+
 		mine := pg.pinned || reason == ReasonGaveMore && jn.PinnedGen != 0
-		if err != nil || !mine || o.Reason != reason { // ended meanwhile: the room is no longer this join's
+		if err != nil || !mine || o.Reason != reason {
 			return o, err
 		}
-		// Nothing stays installed by a join that failed.
+
 		if err := j.r.leaveAt(ctx, jn.Room, pg.gen); err != nil && !errors.Is(err, ErrNoRoom) {
 			return JoinOutcome{}, err
 		}
 		return o, nil
 	}
-	// gone is the outcome once the generation this join applies under is
-	// not here. Left or replaced, it never comes back, so the join ends;
-	// still the store's, only this run's memory lacks it (the pin was cut
-	// short), and the next start goes on.
+
 	gone := func() (JoinOutcome, error) {
 		gen, held, err := j.r.m.st.RoomGen(ctx, jn.Room)
 		if err != nil || held && gen == pg.gen {
@@ -177,14 +156,13 @@ func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.D
 		case ctx.Err() != nil:
 			return JoinOutcome{}, ctx.Err()
 		case err != nil:
-			pause = delay // unreachable or a bad answer: try again later
+			pause = delay
 		case rp.Status == joinStatusForbidden:
 			return j.end(ctx, jn, refusedOutcome(jn.Room, a.Error))
 		case rp.Status == joinStatusTooManyRequests, rp.Status == joinStatusServiceUnavailable:
 			pause = max(rp.RetryAfter, time.Second)
 		case rp.Status == joinStatusOK && a.State == JoinStatePreviewed:
-			// The accept never arrived (lost before it was sent, or its
-			// request was lost): the person must accept again.
+
 			p, err := answerPreview(rp, a, jn.Admin)
 			if err != nil || !sameTerms(jn, p) {
 				return j.end(ctx, jn, JoinOutcome{State: JoinStateRefused, Room: jn.Room, Reason: ErrTermsChanged.Msg})
@@ -196,10 +174,9 @@ func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.D
 			}
 			pause = delay
 		case rp.Status == joinStatusOK && a.State == JoinStateSigned:
-			// A page marked more is read at once, past wait: the answer
-			// has bounds of its own over all runs (ReasonJoinTooLong).
+
 			if pg.from.IsZero() {
-				pg.from = sent // the clock runs from this run's first page
+				pg.from = sent
 			}
 			if pg.pages == 0 {
 				pg.moved = pg.read(j.r.m.now())
@@ -223,7 +200,7 @@ func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.D
 				}
 				continue
 			}
-			if err := hookAt("join:verify"); err != nil { // tests: the daemon stops with the log applied
+			if err := hookAt("join:verify"); err != nil {
 				return JoinOutcome{}, err
 			}
 			o, reason := j.verify(jn, pg, a.Heads)
@@ -241,7 +218,7 @@ func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.D
 			pause = delay
 		}
 		if j.r.m.now().Add(pause).After(deadline) {
-			// A poll that came back after the room was left: ended, not pending.
+
 			if done, err := ended(); err != nil || done {
 				return left, err
 			}

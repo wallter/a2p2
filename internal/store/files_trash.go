@@ -1,9 +1,5 @@
 package store
 
-// The deletion queue: only what a2p2 installed is removed, by the
-// identity recorded when it was, and never a file that only has the same
-// name.
-
 import (
 	"context"
 	"database/sql"
@@ -18,8 +14,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// trash queues path for deletion after the commit; ident, for a copy, is
-// the identity of the file published there.
 func trash(tx *sql.Tx, rel, kind, room, msg, sha string, size int64, ident string, now time.Time) error {
 	_, err := tx.Exec(`INSERT INTO file_trash (path, at, kind, room, msg, sha256, size, ident) VALUES (?,?,?,?,?,?,?,?)
 		ON CONFLICT (path) DO UPDATE SET at = excluded.at, kind = excluded.kind, room = excluded.room, msg = excluded.msg,
@@ -27,18 +21,12 @@ func trash(tx *sql.Tx, rel, kind, room, msg, sha string, size int64, ident strin
 	return err
 }
 
-// partSize is the declared size of a download's part, the bytes it counts
-// against the budgets while it is held; 0 when there is no such part. A
-// part is queued with it, so it keeps counting while its file stays on disk.
 func partSize(tx *sql.Tx, room, msg, sha string) int64 {
 	var n int64
 	_ = tx.QueryRow(`SELECT size FROM file_parts WHERE room = ? AND msg = ? AND sha256 = ?`, room, msg, sha).Scan(&n)
 	return n
 }
 
-// stageSize is the room and the bytes a send's staged files hold (the
-// files it copied, not those kept in place), as stagedUsage counts them
-// while the send is pending; the request's row keeps its draft once decided.
 func stageSize(tx *sql.Tx, id string) (room string, size int64) {
 	var d string
 	if err := tx.QueryRow(`SELECT room, draft FROM requests WHERE id = ?`, id).Scan(&room, &d); err != nil {
@@ -54,9 +42,6 @@ func stageSize(tx *sql.Tx, id string) (room string, size int64) {
 	return room, size
 }
 
-// RunTrash deletes what the queue names, skipping any path a live row
-// names again; run after every change that queues, on the background
-// timer, and at every start.
 func (s *Store) RunTrash(ctx context.Context) {
 	s.fileMu.Lock()
 	defer s.fileMu.Unlock()
@@ -69,9 +54,6 @@ type trashRow struct {
 	unlinked                          bool
 }
 
-// runTrashLocked runs the queue. An entry whose removal was not durable
-// (unlinked: a directory that cannot be synced) is looked at again only at
-// a start.
 func (s *Store) runTrashLocked(ctx context.Context, atStart bool) {
 	var rows []trashRow
 	_ = s.View(ctx, func(rd *Reader) error {
@@ -91,10 +73,7 @@ func (s *Store) runTrashLocked(ctx context.Context, atStart bool) {
 		}
 		return q.Err()
 	})
-	// A queued blob is left out of the budgets only while its file is known
-	// to be absent (unlinked); whenever a run, a start's included, cannot
-	// show it absent or remove it, the mark is cleared, so the row is
-	// charged again and retried by every run like any pending removal.
+
 	charge := func(t trashRow) {
 		if t.unlinked {
 			_ = s.tx(ctx, func(tx *sql.Tx) error {
@@ -110,7 +89,7 @@ func (s *Store) runTrashLocked(ctx context.Context, atStart bool) {
 			return err
 		}); err != nil {
 			charge(t)
-			continue // fail closed: tried again later
+			continue
 		}
 		done, durable := true, true
 		if !live {
@@ -119,7 +98,7 @@ func (s *Store) runTrashLocked(ctx context.Context, atStart bool) {
 		switch {
 		case !done:
 			charge(t)
-			continue // kept: tried again at the next run and at every start
+			continue
 		case !durable:
 			_ = s.tx(ctx, func(tx *sql.Tx) error {
 				_, err := tx.Exec(`UPDATE file_trash SET unlinked = 1 WHERE path = ?`, t.path)
@@ -134,7 +113,6 @@ func (s *Store) runTrashLocked(ctx context.Context, atStart bool) {
 	}
 }
 
-// livePath says whether a live row names t's path again.
 func livePath(tx *sql.Tx, t trashRow) (bool, error) {
 	var n int
 	var err error
@@ -151,11 +129,6 @@ func livePath(tx *sql.Tx, t trashRow) (bool, error) {
 	return n > 0, err
 }
 
-// unlink removes one queued path through its directory, opened one
-// component at a time without following a link. done: the entry may leave
-// the queue (the path is gone, or what is there is provably not what a2p2
-// put there); durable: the removal is synced. Any lookup or removal error
-// is not done [B4].
 func (s *Store) unlink(t trashRow) (done, durable bool) {
 	parts := strings.Split(t.path, "/")
 	if len(parts) < 2 {
@@ -165,7 +138,7 @@ func (s *Store) unlink(t trashRow) (done, durable bool) {
 	switch t.kind {
 	case "blob", "part", "stage":
 		if dirs[0] != "blobs" {
-			return true, true // never a path a2p2 queues: nothing to remove
+			return true, true
 		}
 	case "copy":
 		if !validRoomID(t.room) || t.path != copyRel(t.room, name) {
@@ -175,7 +148,7 @@ func (s *Store) unlink(t trashRow) (done, durable bool) {
 	root, err := s.openDir(false, dirs...)
 	switch {
 	case errors.Is(err, fs.ErrNotExist), errors.Is(err, ErrBadPath):
-		return true, true // no directory of a2p2's there, so nothing of it below
+		return true, true
 	case err != nil:
 		return false, false
 	}
@@ -183,49 +156,39 @@ func (s *Store) unlink(t trashRow) (done, durable bool) {
 	dir := s.abs(strings.Join(dirs, "/"))
 	var absent bool
 	if t.kind == "stage" {
-		// only the files a2p2 generates there; the directory goes only if
-		// nothing else is left in it, and what is left a start counts [W2]
+
 		others, _, gone, err := removeStaging(root, name)
 		switch {
 		case err != nil:
 			return false, false
 		case others > 0:
-			return true, true // what is left is not a2p2's: never removed
+			return true, true
 		}
 		absent = gone
 	} else if keep, gone, err := s.removeQueued(root, t, name); err != nil {
 		return false, false
 	} else if keep {
-		return true, true // not a file a2p2 wrote, or not the one published: never removed
+		return true, true
 	} else {
 		absent = gone
 	}
-	// Removed now, or already absent (perhaps by an earlier run whose
-	// directory sync failed): either way the entry leaves the queue only
-	// once a sync succeeds [S5].
+
 	if syncDir(dir) != nil {
 		return false, false
 	}
 	if t.kind == "part" {
 		if up, err := s.openDir(false, dirs[:len(dirs)-1]...); err == nil {
-			_ = up.Remove(dirs[len(dirs)-1]) // the message's part directory, if now empty
+			_ = up.Remove(dirs[len(dirs)-1])
 			up.Close()
 		}
 	}
-	// A removal done where a directory cannot be synced (unlinked) is
-	// finished when a start finds the path gone: a crash that undid it
-	// would have put the file back [W6]. Without this the entry was marked
-	// unlinked again at every start and never left the queue.
+
 	if absent && t.unlinked {
 		return true, true
 	}
 	return true, dirSyncDurable
 }
 
-// removeQueued removes the regular file name in root for t, if it is
-// there. keep: what is there is not a file a2p2 wrote (a link, a
-// directory, or for a copy another file than the one published), and is
-// left; absent: nothing was there; err: a lookup or the removal failed.
 func (s *Store) removeQueued(root *os.Root, t trashRow, name string) (keep, absent bool, err error) {
 	st, err := root.Lstat(name)
 	switch {
@@ -253,9 +216,6 @@ func (s *Store) removeQueued(root *os.Root, t trashRow, name string) (keep, abse
 	return false, false, nil
 }
 
-// stagingName: exactly a name a2p2 gives a file inside a request's
-// staging directory (a file's number, or a temporary file's name as
-// tmpName makes it).
 func stagingName(n string) bool {
 	if isTmpName(n) {
 		return true
@@ -264,11 +224,6 @@ func stagingName(n string) bool {
 	return err == nil && i >= 0 && i < core.MaxFiles && strconv.Itoa(i) == n
 }
 
-// removeStaging removes the staging directory name in parent: each
-// regular file in it with a name a2p2 generates, then the directory if
-// nothing else is left [W2]. others counts what was left (anything at
-// name that is not a directory counts as one); absent: nothing was there.
-// otherBytes is the size of what was left.
 func removeStaging(parent *os.Root, name string) (others, otherBytes int64, absent bool, err error) {
 	st, err := parent.Lstat(name)
 	switch {
@@ -297,7 +252,7 @@ func removeStaging(parent *os.Root, name string) (others, otherBytes int64, abse
 	for _, e := range ents {
 		if !stagingName(e.Name()) || !e.Type().IsRegular() {
 			others++
-			if e.IsDir() { // what is inside it is the person's too
+			if e.IsDir() {
 				_ = fs.WalkDir(sub.FS(), e.Name(), func(_ string, w fs.DirEntry, werr error) error {
 					if werr != nil || !w.Type().IsRegular() {
 						return nil
@@ -317,7 +272,7 @@ func removeStaging(parent *os.Root, name string) (others, otherBytes int64, abse
 			return 0, 0, false, err
 		}
 	}
-	sub.Close() // before the directory's removal: Windows refuses an open one
+	sub.Close()
 	if others > 0 {
 		return others, otherBytes, false, nil
 	}

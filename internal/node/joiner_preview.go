@@ -1,8 +1,5 @@
 package node
 
-// JoinPreview: opening an invite, the addresses of its admin
-// machine, and the preview a person confirms.
-
 import (
 	"context"
 	"errors"
@@ -12,13 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// JoinPreview opens the invite in token: it checks the admin's key against
-// the token's fingerprint before sending anything (a mismatch stops with
-// ErrWrongKey), sends the invite id and a proof (never the secret), and returns the preview for a person to
-// confirm. The invite is now bound to this machine's key. An invite this
-// machine finished with is refused here (ErrInviteUsed); one it approved
-// and is still waiting on may be previewed again, but only on the terms
-// approved (ErrTermsChanged). A refusal is a *JoinRefused.
 func (j *Joiner) JoinPreview(ctx context.Context, token string) (Preview, error) {
 	tok, err := core.DecodeToken(token)
 	if err != nil {
@@ -68,12 +58,10 @@ func (j *Joiner) JoinPreview(ctx context.Context, token string) (Preview, error)
 	return p, nil
 }
 
-// joinAddrs are the addresses a join with tok dials.
 func joinAddrs(tok core.Token) []string { return tok.Addrs }
 
 func sameTerms(rec store.Join, p Preview) bool { return recordPreview(rec).ID == p.ID }
 
-// recordPreview is the preview a recorded join was approved on.
 func recordPreview(rec store.Join) Preview {
 	p := Preview{State: JoinStatePreviewed, Room: rec.Room, Label: rec.Label, Create: rec.CreateID, Role: rec.Role,
 		History: rec.History, Member: rec.Member, Admin: rec.Admin, Expires: rec.Expires}
@@ -82,7 +70,6 @@ func recordPreview(rec store.Join) Preview {
 	return p
 }
 
-// answerPreview reads an open's answer.
 func answerPreview(rp JoinReply, a JoinAnswer, server string) (Preview, error) {
 	switch {
 	case rp.Status == joinStatusTooManyRequests:
@@ -108,14 +95,6 @@ func answerPreview(rp JoinReply, a JoinAnswer, server string) (Preview, error) {
 	return p, nil
 }
 
-// checkPreview refuses a preview a person here must not be asked to
-// approve, and returns the room's generation here, read with the same
-// view of the rooms (a pin or a leave holds r.mu while it writes). For a
-// room held here, the admin machine must name the create entry and the
-// label this machine holds: a different label is shown as a change, not
-// as the room's name; a room held here whose label reads as local, which
-// an older version could store, is not offered again under that name.
-// For any other room, the label must pass remoteLabelProblem.
 func (r *Rooms) checkPreview(ctx context.Context, p Preview) (int64, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -138,10 +117,6 @@ func (r *Rooms) checkPreview(ctx context.Context, p Preview) (int64, error) {
 	return gen, err
 }
 
-// unheld is wires without the entries room holds here already and those
-// that do not parse, with the id of each: what a join must keep to give
-// again. It also counts the entries of wires held here, and all those the
-// room holds.
 func (r *Rooms) unheld(room string, wires [][]byte) (out [][]byte, ids []string, held, holds int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

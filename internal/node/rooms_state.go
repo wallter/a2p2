@@ -1,8 +1,5 @@
 package node
 
-// One room's membership state: loading and replaying it, the decisions
-// a start makes over it, and the frontiers and restores around it.
-
 import (
 	"context"
 	"maps"
@@ -23,8 +20,7 @@ func (r *Rooms) load(ctx context.Context, lr store.LogRoom) (*roomLog, error) {
 		ents: map[string]*core.VerifiedEntry{}, state: map[string]store.LogRow{}}
 	parsed := make([]*core.Entry, len(rows))
 	for i, row := range rows {
-		// Checked on receipt already: only its form and signature now, so
-		// that a stricter receipt rule does not reject a stored log.
+
 		e, err := core.StoredEntryFromParts(row.Header, row.Sig)
 		if err != nil {
 			return nil, faultf("stored entry %s does not parse: %s", short(row.ID), refusalCode(err))
@@ -46,16 +42,6 @@ func (r *Rooms) load(ctx context.Context, lr store.LogRoom) (*roomLog, error) {
 	return rl, nil
 }
 
-// replay rebuilds rl's machine from its kept entries in their arrival
-// batches, and the state derived from it. members.Machine is
-// deterministic, so the replay decides every kept entry as it was decided
-// before. Only the disposition is compared: a different disposition is
-// reported as an error (a loadFault) rather than adopted. A reason is an
-// explanation, and its wording may change between versions: the reason
-// the replay gives is kept in memory, and the stored text stays as it is
-// until the entry's disposition next changes, so that this never stops
-// an older version opening the database (a schema migration still does).
-// It uses nothing but memory: it cannot be cancelled.
 func (r *Rooms) replay(rl *roomLog) error {
 	mach, final, err := rl.decideKept(nil, nil)
 	if err != nil {
@@ -84,10 +70,6 @@ func (r *Rooms) replay(rl *roomLog) error {
 	return nil
 }
 
-// decideKept decides rl's kept entries again in a new machine, as a start
-// does: the stored rows in their batches and positions, leaving out the
-// ids in skip, then extra, the entries a batch being stored would keep, as
-// one more batch.
 func (rl *roomLog) decideKept(skip map[string]bool, extra []*core.VerifiedEntry) (*members.Machine, map[string]members.Result, error) {
 	ids := sortedIDs(rl.state)
 	sort.SliceStable(ids, func(i, j int) bool {
@@ -139,18 +121,6 @@ func (rl *roomLog) decideKept(skip map[string]bool, extra []*core.VerifiedEntry)
 	return mach, final, nil
 }
 
-// settleDrops makes a batch that drops entries decide what a start will
-// decide from the rows it leaves. The machine decided the others while
-// the dropped ones were there (a refused entry, released when its fork
-// settled, waits for a parent and is dropped over the held bound while
-// what depends on it stays refused), but a dropped entry leaves the log,
-// so a start would decide them without it and set the room aside. So the
-// room's kept entries and the batch's are decided again in a new machine
-// without the dropped ones, as many times as that drops more, and that
-// machine and its decisions replace the batch's. It returns the results
-// to store: final's ids, every id whose disposition the new machine
-// changes, and the dropped ones. It changes rl.mach; the caller restores
-// rl if the batch is not stored.
 func (r *Rooms) settleDrops(rl *roomLog, batch []*core.VerifiedEntry, final map[string]members.Result) (map[string]members.Result, error) {
 	skip := map[string]bool{}
 	dropped := map[string]members.Result{}
@@ -201,11 +171,6 @@ func (r *Rooms) settleDrops(rl *roomLog, batch []*core.VerifiedEntry, final map[
 	}
 }
 
-// setFrontier publishes rl's reading frontier for Machine.fronts.
-//
-// Removed, this machine keeps reading by the grants that admitted it
-// (removedPermission): what it held back waiting for a head stays held
-// back, and is decided when the head arrives, as for a member.
 func (r *Rooms) setFrontier(rl *roomLog) {
 	var f readFront
 	p, ok := rl.st.Permissions[r.m.ID]
@@ -224,9 +189,6 @@ func (r *Rooms) setFrontier(rl *roomLog) {
 	}
 }
 
-// removedPermission is the permission of this machine, no longer a
-// member, from every applied grant that targets it: the union of their
-// heads, the more restrictive (members.permissionOf for one period).
 func (r *Rooms) removedPermission(rl *roomLog) members.Permission {
 	var grants []string
 	for _, id := range sortedIDs(rl.ents) {
@@ -256,28 +218,22 @@ func (r *Rooms) removedPermission(rl *roomLog) members.Permission {
 	return p
 }
 
-// frontiers returns every room's reading frontier; the maps are replaced,
-// never changed, so the caller may keep them.
 func (r *Rooms) frontiers() map[string]readFront {
 	r.fmu.Lock()
 	defer r.fmu.Unlock()
 	return maps.Clone(r.fronts)
 }
 
-// restore puts rl's machine back to exactly what the store holds, after
-// a batch that was not committed changed it. The store, and rl's maps,
-// were not changed, so this is a replay from memory.
 func (r *Rooms) restore(rl *roomLog) {
 	if err := r.replay(rl); err != nil {
-		// Only a non-deterministic machine gets here. The room is set
-		// aside, as at a start, and not served.
+
 		delete(r.rooms, rl.id)
 		r.setState(rl.id, nil)
 		r.fmu.Lock()
 		delete(r.fronts, rl.id)
 		r.fmu.Unlock()
 		r.quarantine(rl.id, rl.label, err.Error())
-		// A waiting Inbox of the room looks again now: it is not read.
+
 		r.m.wakes.touch(rl.id)
 		return
 	}

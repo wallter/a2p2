@@ -9,28 +9,6 @@ import (
 	"unicode"
 )
 
-// Install writes the a2p2 binary's path into a harness's configuration,
-// which then runs that program as the person: the hook on every prompt,
-// the MCP server on every session. So the binary must stay where it is,
-// and nobody else may be able to put another program at that path.
-//
-// checkBinary refuses a path with a control character (it would end up
-// inside a skill's text or a config line), a binary in a temporary
-// directory or Go's build cache (it goes away, and on a shared /tmp
-// another user can then create one at the same path), and a binary that
-// it, or a directory above it, lets another user replace: writable by
-// everyone, or owned by a user other than this one or root, unless a
-// directory above it that other users may not enter keeps them out. A
-// directory writable by its group gives only a warning, since on some
-// systems that group is the administrators. Access control lists are not
-// read.
-//
-// The harness runs the path as it is written, and follows a symlink in it
-// only when it runs. So the path as written is checked, directory by
-// directory, and so is the file it leads to now: whoever can change either
-// can change what runs. A part of the path that does not exist yet is not
-// there to check, but the directories above it are. Install and doctor
-// refuse a Windows machine before they get here (D112, D114).
 func checkBinary(o Options) (warn string, err error) {
 	bin := o.Binary
 	if strings.ContainsFunc(bin, unicode.IsControl) {
@@ -56,7 +34,6 @@ func checkBinary(o Options) (warn string, err error) {
 	return warn, nil
 }
 
-// checkPath is checkBinary's test of one path to the binary bin.
 func checkPath(path, bin string) (warn string, err error) {
 	fix := "; copy a2p2 to a directory only you can change, such as ~/.local/bin, and run that copy's install"
 	for _, root := range tempRoots() {
@@ -70,9 +47,7 @@ func checkPath(path, bin string) (warn string, err error) {
 			return "", fmt.Errorf("%s is in Go's build cache (go run): it is deleted after the run%s", bin, fix)
 		}
 	}
-	// From the top down: below a directory of this user (or root) that
-	// others may not enter, nothing can be reached by them, whatever its
-	// modes; the same for its group when the group may not enter either.
+
 	var chain []string
 	for p := path; ; p = filepath.Dir(p) {
 		if stopAt != "" && !within(p, stopAt) {
@@ -84,19 +59,17 @@ func checkPath(path, bin string) (warn string, err error) {
 		}
 	}
 	uid := os.Getuid()
-	others, group := true, true // whether others, and the group, can still reach this far
+	others, group := true, true
 	for _, p := range chain {
 		fi, err := os.Lstat(p)
 		if errors.Is(err, os.ErrNotExist) {
-			continue // not there yet: the directory above decides who may create it
+			continue
 		}
 		if err != nil {
 			return "", err
 		}
 		if fi.Mode()&os.ModeSymlink != 0 {
-			// A link's own mode and owner do not decide who can change it:
-			// the directory it is in does, and what it leads to is checked
-			// on its own.
+
 			continue
 		}
 		perm := fi.Mode().Perm()
@@ -118,21 +91,16 @@ func checkPath(path, bin string) (warn string, err error) {
 	return warn, nil
 }
 
-// tempRoots are the temporary directories checkBinary refuses; stopAt, when
-// set, ends its walk up the directories (tests set both).
 var (
 	tempRoots = func() []string { return []string{os.TempDir(), "/tmp", "/var/tmp", "/dev/shm"} }
 	stopAt    = ""
 )
 
-// within reports whether p is dir or inside it.
 func within(p, dir string) bool {
 	rel, err := filepath.Rel(dir, p)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-// binaryCheck is doctor's line on the binary a harness runs, or false when
-// there is nothing to report.
 func binaryCheck(o Options) (Check, bool) {
 	warn, err := checkBinary(o)
 	switch {

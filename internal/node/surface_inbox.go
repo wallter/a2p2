@@ -1,7 +1,5 @@
 package node
 
-// Reading the inbox: waiting reads, their pages and receipts, and Seen confirming what was read.
-
 import (
 	"context"
 	"errors"
@@ -15,20 +13,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// ---- reading ----
-
-// Inbox shows agent what it has not confirmed, in room or in every
-// room, oldest first: at most o.Limit entries and, with o.MaxBytes, what
-// that budget holds (InboxOpts.page), waiting up to o.Wait for one. It
-// keeps a receipt of each entry it returns, which Seen requires
-// (Machine.Showed), and marks nothing seen: Seen confirms. What the page
-// leaves out gets no receipt and is counted in More; the next read offers
-// it again. With o.Level it first sets that level, once the page as it
-// will be at that level fits o.MaxBytes; a read refused for its budget
-// changes nothing. An empty answer for a label registered NewLabelWindow ago
-// or less that has not confirmed any message yet says, in Earlier, how many
-// messages the room held before, and, with every room, in EarlierRooms which
-// rooms hold them (F4, D109).
 func (s *Surface) Inbox(ctx context.Context, agent, room string, o InboxOpts) (InboxView, error) {
 	v, err := s.inboxRead(ctx, agent, room, o)
 	if err == nil && len(v.Entries) == 0 && v.More == 0 && o.Level == "" && o.After == "" && !o.Mark && len(o.From) == 0 && len(o.First) == 0 && o.Thread == "" {
@@ -37,25 +21,12 @@ func (s *Surface) Inbox(ctx context.Context, agent, room string, o InboxOpts) (I
 	return v, err
 }
 
-// NewLabelWindow is how long after its first registration an agent label
-// with an empty inbox is told that earlier messages exist (F4). No store
-// data says "this label's first inbox" (an empty read leaves no trace and a
-// new table is not worth it), so the registration time stands for it.
 const NewLabelWindow = 10 * time.Minute
 
-// MaxEarlier is the most earlier messages counted per room.
 const MaxEarlier = 50
 
-// maxEarlierRooms is the most rooms EarlierRooms names (D109).
 const maxEarlierRooms = 3
 
-// earlierMessages is how many messages (at most MaxEarlier per room) the
-// room, or every room, holds for an agent registered within NewLabelWindow
-// that has not confirmed any message yet (no reads row in any room); 0 for
-// any other agent or when none. A read of every room also says where they
-// are: the rooms holding them, most first, at most maxEarlierRooms, each
-// with its label as shown (InboxView.EarlierRooms). It marks nothing and
-// is best effort.
 func (s *Surface) earlierMessages(ctx context.Context, agent, room string) (int, []EarlierRoom) {
 	label, err := s.label(agent)
 	if err != nil {
@@ -66,7 +37,7 @@ func (s *Surface) earlierMessages(ctx context.Context, agent, room string) (int,
 		return 0, nil
 	}
 	if room != "" {
-		// A read scoped to a room: the caller knows the room.
+
 		id, err := s.ResolveRoom(ctx, room)
 		if err != nil {
 			return 0, nil
@@ -104,18 +75,14 @@ func (s *Surface) earlierMessages(ctx context.Context, agent, room string) (int,
 	return n, out
 }
 
-// earlierIn counts, up to MaxEarlier, the messages of room held before
-// first, read from first back, so messages written since cannot crowd them
-// out.
 func (s *Surface) earlierIn(ctx context.Context, room string, first time.Time) int {
-	// ReadHistory uses a strict boundary at millisecond precision.
+
 	at := store.Place{Created: first.Truncate(time.Millisecond).Add(time.Millisecond)}
 	var n int
 	err := s.m.viewWith(ctx, room, (*roomView).loadMembers, func(v *roomView) error {
-		// Plain messages need no body to count. Keep the last position
-		// even for hidden authors so a continuation never repeats it.
+
 		resume, err := v.rd.EarlierPlaces(room, at.Created, MaxEarlier, func(p store.Place) bool {
-			// History excludes expired originals even if edited later.
+
 			if store.TextExpired(p.Created, v.now) {
 				v.expiry.clockOnly = true
 				return false
@@ -139,8 +106,6 @@ func (s *Surface) earlierIn(ctx context.Context, room string, first time.Time) i
 	return n
 }
 
-// NewHereNote is the sentence for an empty inbox of a new label with
-// earlier messages in the room: history is the command that shows them.
 func NewHereNote(label string, earlier int, history string) string {
 	many := strconv.Itoa(earlier) + " earlier messages are"
 	switch {
@@ -192,8 +157,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		return InboxView{}, err
 	}
 	if wait > 0 {
-		// An open wait is what "listening" means (D117); every way out
-		// of this call, a cancelled one included, ends it.
+
 		var scope waitScope
 		if o.Mark {
 			scope = waitScope{room, waitUnfiltered}
@@ -214,8 +178,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		for i := range set {
 			set[i].Level = o.Level
 		}
-		// The look as it will be at the level, so that a page that does
-		// not fit is refused before anything is written.
+
 		v, err := s.inbox(ctx, label, room, o.Level, newInboxWindow(f, limit))
 		if err == nil {
 			v.LevelsSet = set
@@ -228,8 +191,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 			return InboxView{}, err
 		}
 		if len(v.Entries) > 0 || wait == 0 {
-			// The level kept none of these out (inboxAt), and their
-			// receipts now keep it from doing so.
+
 			return v, s.showed(ctx, label, withoutRequests(v.Entries), true)
 		}
 	}
@@ -254,8 +216,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		var x *inboxWaiter
 		var before int64
 		if wait > 0 {
-			// Register before reading so a concurrent commit wakes us.
-			// Only ordinary waits can reuse the scan on a fallback tick.
+
 			x = s.m.wakes.waitInbox(label, room, watch)
 			if watch == nil {
 				before = s.m.st.InboxVersion(label)
@@ -269,9 +230,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 			}
 		}
 		v, err := s.inbox(ctx, label, room, "", w)
-		// An overlapping wait can commit or evict the mark during a
-		// scan. Re-select the preview once against the updated set.
-		// Keep the same wake registration and the original deadline.
+
 		if err == nil && mk != "" && len(w.counted) > 0 {
 			if now := s.reported.current(mk); now != w.prior {
 				w = newInboxWindow(f, limit)
@@ -283,8 +242,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		var skip map[string]bool
 		var preloaded []Entry
 		if err == nil && watch != nil {
-			// One bounded look at the thread's record heads decides the
-			// wait; its own messages are not "other" mail.
+
 			watch.startOther(v.Entries)
 			if skip, err = s.inScope(ctx, watch, v.Entries); err == nil {
 				v.ThreadNew, err = s.moved(ctx, watch, label)
@@ -295,14 +253,13 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		}
 		var report waitReport
 		if err == nil && mk != "" {
-			report = w.report() // D118
+			report = w.report()
 			if report.count == 0 || o.SignalOnly {
 				v.Entries = nil
 			}
 		}
 		if err == nil && watch != nil {
-			// Other mail ends a thread wait only when it arrived after
-			// the wait began; what was waiting stays counted, not waited on.
+
 			v.OtherNew = watch.otherArrived(v.Entries)
 		}
 		ends := len(v.Entries) > 0 || report.count > 0
@@ -310,9 +267,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 			ends = v.OtherNew
 		}
 		if err == nil && v.ThreadNew && !ends {
-			// A candidate whose text has not arrived is not in the thread
-			// view: it must not end the wait, or the caller would ask at
-			// once again. Wait for the next change instead.
+
 			if preloaded, err = s.Thread(ctx, agent, watch.id, ""); err == nil && !s.viewMoved(preloaded, watch, label) {
 				v.ThreadNew, preloaded = false, nil
 			}
@@ -322,12 +277,9 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 				s.m.wakes.doneInbox(x)
 			}
 			if err == nil && mk != "" {
-				// D118: a count, optional preview and commit token. The
-				// CLI commits after printing or adapter acceptance.
+
 				if report.count > 0 {
-					// A complete, disjoint look can wake a reader immediately.
-					// Otherwise look again on confirmation or at the end of
-					// the original window, before preparing any mark.
+
 					if group && !report.disjoint(len(w.counted), len(v.Waiting) == 0) &&
 						(o.Group >= wait || time.Now().Before(groupUntil)) {
 						select {
@@ -352,8 +304,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 						}
 						v.Newest = &n[0]
 					} else {
-						// Include previously reported matches too. After a restart
-						// the daemon considers the entire visible set fresh.
+
 						v.Batch = report.batch(w.counted)
 						v.Overlap = len(w.counted) > report.count
 					}
@@ -373,8 +324,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 			}
 			return v, err
 		}
-		// Idle waits need only the inbox wake. Re-arm before the next
-		// scan if a confirmation could still shorten the pause.
+
 		if stop != nil {
 			stop()
 			stop, confirmed = nil, nil
@@ -383,8 +333,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		if s.waiting != nil {
 			s.waiting()
 		}
-		// Nothing matched. Filters are fixed for this call, but a
-		// notification mark can change or disappear without a write.
+
 		checkMark := mk != "" && len(w.counted) != 0
 		ok := waitUntil(ctx, x.ch, deadline, func() bool {
 			return watch == nil && len(v.Waiting) == 0 &&
@@ -397,9 +346,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 			if err := ctx.Err(); err != nil {
 				return v, err
 			}
-			// The wait ended with nothing: the view returned is sized
-			// too, since what it shows (streams still fetching, more)
-			// may have grown while it waited.
+
 			v, err := s.pageOf(ctx, o, v, limit, set != nil)
 			if err == nil && watch != nil {
 				err = s.threadView(ctx, agent, label, watch, &v, nil)
@@ -409,15 +356,13 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		if s.fallback != nil {
 			select {
 			case <-x.ch:
-			default: // the fallback look: no wake came by ended
+			default:
 				s.fallback(label, ended)
 			}
 		}
 	}
 }
 
-// inbox selects candidates before paying for parent previews and files.
-// A nil window leaves filtering to the caller, which needs the full set.
 func (s *Surface) inbox(ctx context.Context, label, room, level string, w *inboxWindow) (InboxView, error) {
 	rs, err := s.readRooms(ctx, room)
 	if err != nil {
@@ -440,8 +385,7 @@ func (s *Surface) inbox(ctx context.Context, label, room, level string, w *inbox
 	} else {
 		nodes = slices.Collect(maps.Keys(w.nodes))
 	}
-	// All-room reads already have the complete label snapshot. A scoped
-	// read has only an ID, and only the local label is fixed.
+
 	var labels map[string]string
 	switch room {
 	case "":
@@ -454,8 +398,6 @@ func (s *Surface) inbox(ctx context.Context, label, room, level string, w *inbox
 	return out, s.labelEntriesWith(ctx, labels, nodes, out.Entries, questions)
 }
 
-// rawInbox returns the sorted entries before adding room labels and
-// disambiguating machine IDs for each view.
 func (s *Surface) rawInbox(ctx context.Context, label string, rs []store.LogRoom, level string, w *inboxWindow) (InboxView, error) {
 	if s.scanned != nil {
 		defer s.scanned(len(rs), time.Now())
@@ -477,8 +419,6 @@ func (s *Surface) rawInbox(ctx context.Context, label string, rs []store.LogRoom
 	return out, nil
 }
 
-// pageOf is o.page of v, after marking the entries within limit whose
-// short ids would not resolve, so that the page is measured as shown.
 func (s *Surface) pageOf(ctx context.Context, o InboxOpts, v InboxView, limit int, levelSet bool) (InboxView, error) {
 	if err := s.markShortShared(ctx, v.Entries[:min(limit, len(v.Entries))]); err != nil {
 		return InboxView{}, err
@@ -486,7 +426,6 @@ func (s *Surface) pageOf(ctx context.Context, o InboxOpts, v InboxView, limit in
 	return o.page(v, limit, levelSet)
 }
 
-// withoutRequests leaves out request entries, which keep no receipt.
 func withoutRequests(es []Entry) []Entry {
 	out := make([]Entry, 0, len(es))
 	for _, e := range es {
@@ -497,9 +436,6 @@ func withoutRequests(es []Entry) []Entry {
 	return out
 }
 
-// Listed keeps a receipt for agent of entries a surface listed to it from
-// its inbox by other means than Inbox (the page's questions), so that Seen
-// accepts them.
 func (s *Surface) Listed(ctx context.Context, agent string, es []Entry) error {
 	label, err := s.label(agent)
 	if err != nil {
@@ -508,8 +444,6 @@ func (s *Surface) Listed(ctx context.Context, agent string, es []Entry) error {
 	return s.showed(ctx, label, es, true)
 }
 
-// showed records, room by room, what a read returned to agent label
-// (Machine.Showed): a full inbox listing, or another view.
 func (s *Surface) showed(ctx context.Context, label string, es []Entry, inbox bool) error {
 	byRoom := map[string][]Entry{}
 	var order []string
@@ -527,10 +461,6 @@ func (s *Surface) showed(ctx context.Context, label string, es []Entry, inbox bo
 	return nil
 }
 
-// Seen confirms what the inbox showed agent: each key with its version.
-// Resolve record keys together, then validate receipts inside each
-// room's write transaction. Results stay in the caller's order.
-// A key of a room set aside is left unconfirmed (SeenNotShown).
 func (s *Surface) Seen(ctx context.Context, agent string, reads []store.Read) ([]SeenResult, error) {
 	label, err := s.label(agent)
 	if err != nil {
@@ -543,9 +473,6 @@ func (s *Surface) Seen(ctx context.Context, agent string, reads []store.Read) ([
 	return res, err
 }
 
-// SeenNext confirms a page and performs the immediate follow-up read
-// requested by the local API. Keep grouping when that read already
-// returns mail. An error reading the next page cannot undo Seen (D133).
 func (s *Surface) SeenNext(ctx context.Context, agent string, reads []store.Read, room string, o InboxOpts) ([]SeenResult, InboxView, error) {
 	label, err := s.label(agent)
 	if err != nil {
@@ -597,8 +524,7 @@ func (s *Surface) seen(ctx context.Context, label string, reads []store.Read) ([
 	}
 	for _, room := range order {
 		if s.r != nil && s.r.isQuarantined(room) {
-			// Machine.Seen refuses a room set aside. Its keys keep
-			// SeenNotShown, so the other rooms are still confirmed.
+
 			continue
 		}
 		idx := byRoom[room]
@@ -619,8 +545,6 @@ func (s *Surface) seen(ctx context.Context, label string, reads []store.Read) ([
 	return out, nil
 }
 
-// plainRoomLabel reports whether l is letters, digits, '.', '_' and '-'
-// only, so a command line keeps it one word as written.
 func plainRoomLabel(l string) bool {
 	if l == "" {
 		return false
@@ -633,10 +557,6 @@ func plainRoomLabel(l string) bool {
 	return true
 }
 
-// threadView loads the watched thread as the thread view shows it, in the
-// same call that decided the wait, and settles ThreadNew by that view, so
-// what is printed and what is reported agree. ThreadHead is the baseline,
-// fixed when the first call began.
 func (s *Surface) threadView(ctx context.Context, agent, label string, w *threadWatch, v *InboxView, es []Entry) error {
 	if es == nil {
 		var err error

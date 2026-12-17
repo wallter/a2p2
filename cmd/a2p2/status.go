@@ -1,7 +1,5 @@
 package main
 
-// a2p2 status: this machine's rooms, agents, peers and network; --fingerprint prints its full node id alone.
-
 import (
 	"bufio"
 	"context"
@@ -19,8 +17,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// The read-only API takes a label. A pasted ID also constrains the reply
-// to the machine shown by whoami, including the full key on collisions.
 type mailboxTarget struct {
 	label string
 	id    string
@@ -53,9 +49,6 @@ func (m mailboxTarget) checkID(id string) error {
 	return nil
 }
 
-// statusCmd is a2p2 status; --fingerprint prints this machine's full node
-// id alone, in groups of four as confirm shows a joiner's, so a person can
-// send it to the other admin.
 func statusCmd(c *cmd, args []string) error {
 	var target mailboxTarget
 	c.fs.Func("agent", "inspect `AGENT` by local label or exact ID without starting a daemon", target.set)
@@ -87,19 +80,16 @@ func statusCmd(c *cmd, args []string) error {
 	if err != nil {
 		return err
 	}
-	if *c.json { // just the node and its fingerprint, never the rest of status
+	if *c.json {
 		return writeJSON(os.Stdout, map[string]string{"node": st.Node, "fingerprint": node.Fingerprint(st.Node)})
 	}
 	_, err = fmt.Fprintln(os.Stdout, node.Fingerprint(st.Node))
 	return err
 }
 
-// agentListening is a snapshot of the running daemon (D136). A normal
-// client connection would start a daemon and change what we observe.
 func agentListening(c *cmd, target mailboxTarget) error {
 	label := target.label
-	// Older API 2 daemons ignore local_agent. Decode only the fields
-	// needed to select one registration, even with a full status reply.
+
 	var st struct {
 		Node          string   `json:"node"`
 		IDShared      bool     `json:"id_shared"`
@@ -117,8 +107,7 @@ func agentListening(c *cmd, target mailboxTarget) error {
 	if err != nil {
 		return err
 	}
-	// Exact registration replies postdate listening. In full status,
-	// inbox_filters and listening were introduced together (D117).
+
 	supported := st.Agents != nil
 	if st.Node != "" {
 		supported = slices.Contains(st.Features, localapi.FeatureInboxFilters)
@@ -130,7 +119,7 @@ func agentListening(c *cmd, target mailboxTarget) error {
 		if a.Label != label {
 			continue
 		}
-		// Older full status lists stored short IDs even on a collision.
+
 		if st.IDShared && core.ValidNode(st.Node) && a.ID == core.AgentID(label, st.Node) {
 			a.ID = label + "@" + st.Node
 		}
@@ -161,7 +150,6 @@ func missingMailbox(label string) error {
 		Msg: fmt.Sprintf("agent %s is not registered on this machine. Check the label and machine with whoami in the receiving session", label)}
 }
 
-// agentStatus observes the mailbox without registering as the agent.
 func agentStatus(c *cmd, target mailboxTarget, out io.Writer) error {
 	label := target.label
 	cl, err := c.runningClient()
@@ -211,7 +199,6 @@ func agentStatus(c *cmd, target mailboxTarget, out io.Writer) error {
 	return w.Flush()
 }
 
-// Only errors from the identity call describe the state of the daemon.
 func agentStatusError(label string, err error) error {
 	var e *localapi.Error
 	if !errors.As(err, &e) {
@@ -220,8 +207,7 @@ func agentStatusError(label string, err error) error {
 	if e.Code == node.ErrorNotRegistered {
 		return missingMailbox(label)
 	}
-	// Earlier v2 daemons either lack identity or ignore Label and
-	// reject the empty agent ID. Preserve any other refusal.
+
 	if e.Unknown || (e.Code == node.ErrorInvalid && e.Msg == `"" is not an agent on this machine`) {
 		return &localapi.Error{User: true, Code: node.ErrorVersion, Msg: "status --agent needs a daemon that supports identity by label. Try --listening to check for an open wait, or a2p2 version --daemon to compare builds."}
 	}
@@ -262,8 +248,7 @@ func status(c *cmd) error {
 			fmt.Fprintln(out, "WARNING  "+node.EscapeDisplay(w))
 		}
 		fmt.Fprintln(out, "rooms")
-		// Labels come from the rooms' creators, perhaps on other
-		// machines: escaped, and compared as shown.
+
 		labels := make(map[string]int, len(st.Rooms))
 		for _, r := range st.Rooms {
 			labels[node.LabelKey(r.Label)]++
@@ -331,20 +316,16 @@ func status(c *cmd) error {
 				if p.LastHeard != "" {
 					heard = "last heard " + clock(p.LastHeard)
 				}
-				// A machine this machine has not heard from since it
-				// joined: it joined, and has not been heard from yet
-				// (D109).
+
 				if p.LastHeard == "" && p.Joined != "" {
 					heard = "joined " + clock(p.Joined) + ", not heard from yet"
 				}
 				if quietSince(p.LastHeard) {
-					// the plain net check tries members' addresses under
-					// the rules for them (D71)
+
 					heard = "not answering since " + clock(p.LastHeard) + "; a2p2 net check tries it now"
 				}
 				if p.WaitsConfirm {
-					// Its join waits for this machine's person: what
-					// they are to do, beside the machine.
+
 					heard = "waits for your a2p2 confirm"
 				}
 				fmt.Fprintf(out, "  %-16s %s  %s  %s\n", node.EscapeDisplay(p.Name), machineShown(p.Node, p.IDShared), escapeAll(p.Addrs, ","), heard)
@@ -356,13 +337,8 @@ func status(c *cmd) error {
 	})
 }
 
-// maxStatusAgents caps the local agents shown in the text form of status
-// so busy machines do not flood terminal or agent context; --json lists all.
 const maxStatusAgents = 15
 
-// quietSince says whether a machine last heard at lastHeard (RFC 3339) has
-// been quiet for longer than node.QuietAfter: an hour without a word from a
-// member that is up means asleep, offline or unreachable.
 func quietSince(lastHeard string) bool {
 	at, err := time.Parse(time.RFC3339, lastHeard)
 	return err == nil && time.Since(at) > node.QuietAfter

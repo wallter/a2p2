@@ -12,17 +12,11 @@ import (
 	"github.com/wallter/a2p2/internal/daemon"
 )
 
-// An install record is kept in a2p2's own state directory
-// ($A2P2_HOME/installs/<harness>.json, or Options.StateDir), never in the
-// harness's files. It says that a2p2 installed into that harness and what
-// entry named a2p2, if any, the first install replaced, so that uninstall
-// removes only what a2p2 added and puts that entry back. Without a record
-// uninstall removes nothing.
 type record struct {
 	Harness string `json:"harness"`
-	File    string `json:"file"`            // where the replaced entry lived
-	Had     bool   `json:"had"`             // an entry named a2p2 was there before the first install
-	Prior   string `json:"prior,omitempty"` // that entry: JSON for JSON files, the lines of its table or block otherwise
+	File    string `json:"file"`
+	Had     bool   `json:"had"`
+	Prior   string `json:"prior,omitempty"`
 }
 
 func (o Options) stateDir(checkHome bool) (string, error) {
@@ -52,7 +46,6 @@ func recordPath(name string, o Options, checkHome bool) (string, error) {
 	return filepath.Join(d, name+".json"), err
 }
 
-// loadRecord returns the harness's install record, or nil when there is none.
 func loadRecord(name string, o Options) (*record, error) {
 	p, err := recordPath(name, o, false)
 	if err != nil {
@@ -92,7 +85,7 @@ func dropRecord(name string, o Options) error {
 	if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	_ = os.Remove(filepath.Dir(p)) // only if empty
+	_ = os.Remove(filepath.Dir(p))
 	return nil
 }
 
@@ -102,11 +95,6 @@ func noRecord(name string, o Options) string {
 		" from this state directory, so it removed nothing. Remove an entry named a2p2 yourself if it is a2p2's"
 }
 
-// --- the entry named a2p2 in the files the harness CLIs own ---
-
-// cliEntry reads the a2p2 entry the harness CLI keeps (mcpFiles): the JSON
-// value of mcpServers.a2p2, or for Codex the text of the [mcp_servers.a2p2]
-// table and its sub-tables, without the line a2p2 adds.
 func cliEntry(name string, o Options) (path string, had bool, prior string, err error) {
 	path, err = configFile(o, mcpFiles[name])
 	if err != nil {
@@ -144,8 +132,6 @@ func isCodexA2P2Header(l string) bool {
 	return t == codexTable || strings.HasPrefix(t, "[mcp_servers.a2p2.")
 }
 
-// codexTables splits config.toml into the text without a2p2's tables and
-// those tables.
 func codexTables(s string) (rest, table string) {
 	var keep, ours []string
 	in := false
@@ -165,8 +151,6 @@ func codexTables(s string) (rest, table string) {
 	return strings.Join(keep, ""), strings.Join(ours, "")
 }
 
-// putBackCLIEntry writes the recorded entry back after the harness CLI
-// removed a2p2's own one, in a guarded write (see writeGuarded).
 func putBackCLIEntry(name string, r *record) error {
 	b, ok, err := readMaybe(r.File)
 	if err != nil {
@@ -174,7 +158,7 @@ func putBackCLIEntry(name string, r *record) error {
 	}
 	if name == "codex" {
 		s := string(b)
-		rest, _ := codexTables(s) // drop whatever the CLI left of a2p2's table
+		rest, _ := codexTables(s)
 		if rest = strings.TrimRight(rest, "\n"); rest != "" {
 			rest += "\n\n"
 		}
@@ -209,12 +193,6 @@ func putBackCLIEntry(name string, r *record) error {
 	return writeGuarded(r.File, encodeJSON(doc), b, ok)
 }
 
-// --- symlinks ---
-
-// A configuration path that is a symlink is followed: a2p2 writes the file
-// it points to and leaves the link in place, for every harness. A dangling
-// symlink is refused before anything is written, since writing would
-// replace the link with a file.
 func resolve(path string) (string, error) {
 	st, err := os.Lstat(path)
 	if err != nil || st.Mode()&os.ModeSymlink == 0 {

@@ -1,12 +1,5 @@
 package node
 
-// The pull exchange's wire types and its two-level summary (PROTOCOL
-// sections 4.1 to 4.3, rules [R3], [R5] of internal/model/delivery). A
-// summary is, per author, a digest of that author's detail; the detail of
-// an author is, per stream, its contiguous position, the positions held
-// without text and those whose text is wanted. Equal digests stand for
-// equal summaries.
-
 import (
 	"crypto/sha512"
 	"encoding/hex"
@@ -21,10 +14,8 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// PullVersion is the protocol version of a pull request and response.
 const PullVersion = 3
 
-// Limits of PROTOCOL 4.1, 4.2 and 4.6.
 const (
 	MaxPullAuthors    = 1024
 	MaxDetailAuthors  = 16
@@ -42,21 +33,15 @@ const (
 	maxErrorDetail    = 200
 	digestDomain      = "a2p2 digest v3"
 	sumDomain         = "a2p2 sum v3"
-	pullRoundsPerPull = 32 // a safety bound on rounds in one exchange
+	pullRoundsPerPull = 32
 )
 
-// The whole-message limits in force, and the extra a machine lists; tests
-// lower them.
 var (
 	maxRequestBytes  = MaxRequestBytes
 	maxResponseBytes = MaxResponseBytes
 	maxLogExtra      = MaxLogExtra
 )
 
-// PullRequest is the body of POST /p/v3/pull (PROTOCOL 4.1): the
-// opening request of a round carries sum (and seen), a continuing request
-// snap and detail. Fields whose value would be zero or empty are omitted,
-// as section 0 requires.
 type PullRequest struct {
 	V         int                             `json:"v"`
 	Room      string                          `json:"room"`
@@ -69,22 +54,17 @@ type PullRequest struct {
 	OfferMore bool                            `json:"offer_more,omitempty"`
 	Addrs     []string                        `json:"addrs,omitempty"`
 	WaitMS    int64                           `json:"wait_ms,omitempty"`
-	// Peers asks the server to list other members' addresses in its
-	// answer (opening requests only).
+
 	Peers bool `json:"peers,omitempty"`
 }
 
-// PullLog is the log part of a request or response.
 type PullLog struct {
 	Heads   []string          `json:"heads,omitempty"`
 	Extra   []string          `json:"extra,omitempty"`
 	Entries []json.RawMessage `json:"entries,omitempty"`
-	More    bool              `json:"more,omitempty"` // response only
+	More    bool              `json:"more,omitempty"`
 }
 
-// PullResponse is the 200 response (PROTOCOL 4.2): to an opening
-// request same, or the server's authors, digests and sum; to a continuing
-// one its detail and page.
 type PullResponse struct {
 	V       int                             `json:"v"`
 	Same    bool                            `json:"same,omitempty"`
@@ -96,24 +76,21 @@ type PullResponse struct {
 	Page    []json.RawMessage               `json:"page,omitempty"`
 	More    bool                            `json:"more,omitempty"`
 	Peers   []PullPeer                      `json:"peers,omitempty"`
-	// Want asks the puller, the author, to upload files (PROTOCOL 10.4).
+
 	Want []PullWant `json:"want,omitempty"`
 }
 
-// PullPeer is a member with addresses and when it was last heard from.
 type PullPeer struct {
 	Node  string   `json:"node"`
 	Addrs []string `json:"addrs,omitempty"`
 	Seen  string   `json:"seen,omitempty"`
 }
 
-// PullError is a pull refused with a status (PROTOCOL 4.5). Detail
-// never carries a body; not_member carries nothing else at all.
 type PullError struct {
 	Status int    `json:"-"`
 	Code   string `json:"error"`
 	Detail string `json:"detail,omitempty"`
-	// RetryAfter is the wait a 429 or 503 asks for (its Retry-After).
+
 	RetryAfter time.Duration `json:"-"`
 }
 
@@ -124,7 +101,6 @@ func (e *PullError) Error() string {
 	return fmt.Sprintf("pull refused: %d %s", e.Status, e.Code)
 }
 
-// Status codes of PROTOCOL 4.5.
 const (
 	CodeBadRequest  = "bad_request"
 	CodeNotMember   = "not_member"
@@ -143,13 +119,8 @@ func badRequest(format string, a ...any) *PullError {
 	return pullErr(400, CodeBadRequest, fmt.Sprintf(format, a...))
 }
 
-// notMember is the one not_member refusal: the same bytes for a room not
-// carried here, a peer never a member and one removed (4.4), so a
-// non-member learns nothing of the room or its log.
 func notMember() *PullError { return pullErr(403, CodeNotMember, "") }
 
-// digestOf is an author's digest: SHA-384 of the domain, a zero byte and
-// one line per stream, in epoch order (PROTOCOL 4.3).
 func digestOf(d []store.StreamDetail) string {
 	h := sha512.New384()
 	h.Write([]byte(digestDomain))
@@ -160,8 +131,6 @@ func digestOf(d []store.StreamDetail) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// sumOf is a summary's sum (and a round's snap) over the digests of the
-// authors held anything of (4.3).
 func sumOf(digests map[string]string) string {
 	h := sha512.New384()
 	h.Write([]byte(sumDomain))
@@ -180,9 +149,6 @@ func joinInts(xs []int64) string {
 	return strings.Join(parts, ",")
 }
 
-// differingAuthors returns the shared authors whose digests differ.
-// checkResponse has ruled out duplicates. Only the local summary is
-// sorted, so search it and accept peer authors in any order.
 func differingAuthors(own summary, resp *PullResponse) []string {
 	var out []string
 	for _, a := range resp.Authors {
@@ -196,9 +162,6 @@ func differingAuthors(own summary, resp *PullResponse) []string {
 	return out
 }
 
-// checkDetail checks one author's detail: streams sorted by epoch, each
-// position at least 1, 0 <= x <= c, nb strictly ascending within (x, c],
-// w a subset of nb.
 func checkDetail(d []store.StreamDetail) error {
 	prev := ""
 	for _, s := range d {
@@ -224,7 +187,7 @@ func checkDetail(d []store.StreamDetail) error {
 				return fmt.Errorf("detail w order")
 			}
 		}
-		// Both lists ascend: w is a subset of nb if a merge finds each.
+
 		j := 0
 		for _, n := range s.W {
 			for j < len(s.NB) && s.NB[j] < n {
@@ -261,9 +224,6 @@ func uniqueIDs(xs []string) bool {
 	return true
 }
 
-// validate is step 2 of PROTOCOL 4.4 for what survives decoding:
-// version and field limits. Strict JSON (duplicate keys, case of keys) is
-// the HTTP decoder's job (step 5b).
 func (q *PullRequest) validate() *PullError {
 	switch {
 	case q.V != PullVersion:
@@ -312,7 +272,6 @@ func (q *PullRequest) validate() *PullError {
 	return nil
 }
 
-// hash reports whether s is empty or a SHA-384 in lowercase hex.
 func hash(s string) bool { return s == "" || len(s) == core.HashHexLen && isLowerHex(s) }
 
 func isLowerHex(s string) bool {

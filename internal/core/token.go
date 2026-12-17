@@ -1,9 +1,5 @@
 package core
 
-// The pairing token of PROTOCOL section 5.1. It lives in core because
-// it is a pure format (no I/O) that the admin side, the joiner side and the
-// surfaces all read and write, like ids and records.
-
 import (
 	"crypto/hmac"
 	"crypto/sha512"
@@ -15,31 +11,24 @@ import (
 	"strings"
 )
 
-// TokenPrefix starts every token.
 const TokenPrefix = "a2p2:"
 
-// Token limits (PROTOCOL 5.1).
 const (
-	TokenSecretBytes = 16 // 128-bit secret
-	TokenFPBytes     = 32 // the admin's node id: 256 bits of SHA-384 of its key
+	TokenSecretBytes = 16
+	TokenFPBytes     = 32
 	TokenMaxAddrs    = 8
-	TokenMaxAddr     = 255 // bytes in one host:port
-	tokenFieldChars  = 26  // 128 bits and 2 zero pad bits in Crockford base32
-	tokenFPChars     = 52  // 256 bits and 4 zero pad bits
+	TokenMaxAddr     = 255
+	tokenFieldChars  = 26
+	tokenFPChars     = 52
 	tokenChars       = tokenFieldChars + tokenFPChars
 )
 
-// Token is a decoded invite token: the secret, the fingerprint of the
-// admin key that must answer, and where to reach it: host:port addresses
-// (pinned) in Addrs, 1 to TokenMaxAddrs of them. The secret is a
-// credential: never log it, put it in an error or store it.
 type Token struct {
 	Secret      [TokenSecretBytes]byte
 	Fingerprint [TokenFPBytes]byte
 	Addrs       []string
 }
 
-// Errors of DecodeToken. None of them carries any part of the token.
 var (
 	ErrTokenPrefix  = errors.New("token: does not start with the prefix a2p2")
 	ErrTokenChars   = errors.New("token: a character is not Crockford base32")
@@ -51,8 +40,6 @@ var (
 
 const crockford = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
-// crockValue maps a character to its value: case is ignored, I and L read
-// as 1, O as 0; -1 for anything else (U included).
 func crockValue(c byte) int {
 	if c >= 'a' && c <= 'z' {
 		c -= 'a' - 'A'
@@ -66,9 +53,6 @@ func crockValue(c byte) int {
 	return strings.IndexByte(crockford, c)
 }
 
-// KeyFingerprint is the key fingerprint of section 0: the node id's 32
-// bytes, which are already SHA-384 of the composite key with domain
-// separation. ok is false for a malformed node id.
 func KeyFingerprint(node string) (fp [TokenFPBytes]byte, ok bool) {
 	if !isNode(node) {
 		return fp, false
@@ -81,8 +65,6 @@ func KeyFingerprint(node string) (fp [TokenFPBytes]byte, ok bool) {
 	return fp, true
 }
 
-// encodeBits writes b as Crockford base32, big-endian, the last character
-// padded with zero bits.
 func encodeBits(b []byte) string {
 	out := make([]byte, 0, (len(b)*8+4)/5)
 	acc, n := uint32(0), 0
@@ -100,8 +82,6 @@ func encodeBits(b []byte) string {
 	return string(out)
 }
 
-// decodeBits reads base32 values back into len(out) bytes, refusing a
-// wrong count or non-zero pad bits.
 func decodeBits(v []int, out []byte) error {
 	if len(v) != (len(out)*8+4)/5 {
 		return ErrTokenLength
@@ -124,9 +104,6 @@ func decodeBits(v []int, out []byte) error {
 
 func encodeField(b [TokenSecretBytes]byte) string { return encodeBits(b[:]) }
 
-// EncodeToken writes t as PROTOCOL 5.1 shows it: the prefix, 78
-// upper-case characters in groups of four (the last of two), then @ and
-// the addresses: the host:port ones.
 func EncodeToken(t Token) (string, error) {
 	if err := checkAddrs(t.Addrs); err != nil {
 		return "", err
@@ -145,11 +122,6 @@ func EncodeToken(t Token) (string, error) {
 	return b.String(), nil
 }
 
-// DecodeToken reads a token. Surrounding white space is ignored (a pasted
-// token often has some); in the code, so are '-' and case, and I, L and O
-// read as 1, 1 and 0. It refuses non-zero pad bits, a code that is not 78
-// characters, and anything but 1 to 8 host:port addresses. An entry that
-// starts with https:// or http:// is no address at all and is refused.
 func DecodeToken(s string) (Token, error) {
 	s = strings.TrimSpace(s)
 	if len(s) < len(TokenPrefix) || !strings.EqualFold(s[:len(TokenPrefix)], TokenPrefix) {
@@ -193,8 +165,6 @@ func DecodeToken(s string) (Token, error) {
 	return t, nil
 }
 
-// SecretText is the secret as 26 base32 characters, as the token spells
-// it. No join request carries it (PROTOCOL 5.2): they carry JoinProof.
 func (t Token) SecretText() string { return encodeField(t.Secret) }
 
 func checkAddrs(addrs []string) error {
@@ -209,10 +179,6 @@ func checkAddrs(addrs []string) error {
 	return nil
 }
 
-// ValidAddr reports whether a is host:port as a token and a join request
-// carry it: at most 255 bytes; the host a DNS name, an IPv4 address or an
-// IPv6 address in brackets; the port 1 to 65535 in decimal without leading
-// zeros.
 func ValidAddr(a string) bool {
 	if a == "" || len(a) > TokenMaxAddr {
 		return false
@@ -248,19 +214,10 @@ func ValidAddr(a string) bool {
 	return true
 }
 
-// joinProofDomain separates the join proof from any other use of the
-// invite secret (PROTOCOL 5.2).
 const joinProofDomain = "a2p2 join proof v3"
 
-// JoinProofBytes is the size of a join proof: HMAC-SHA-384.
 const JoinProofBytes = sha512.Size384
 
-// JoinProof is what an open or accept carries instead of the invite
-// secret (PROTOCOL 5.2): HMAC-SHA-384 keyed by the 16 secret bytes over
-// "a2p2 join proof v3", one zero byte, then the joiner's node id and the
-// admin's node id, each as its 32 raw bytes (not hex). Someone who reads
-// the request learns a proof bound to that joiner's key, which opens the
-// invite for no other key. It fails if either id is not a node id.
 func JoinProof(secret [TokenSecretBytes]byte, joiner, admin string) ([JoinProofBytes]byte, error) {
 	var out [JoinProofBytes]byte
 	j, okj := KeyFingerprint(joiner)
@@ -277,8 +234,6 @@ func JoinProof(secret [TokenSecretBytes]byte, joiner, admin string) ([JoinProofB
 	return out, nil
 }
 
-// CheckJoinProof reports whether proof, 96 lowercase hex, is
-// JoinProof(secret, joiner, admin), comparing in constant time.
 func CheckJoinProof(secret [TokenSecretBytes]byte, joiner, admin, proof string) bool {
 	if !isHex(proof, 2*JoinProofBytes) {
 		return false

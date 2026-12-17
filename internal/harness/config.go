@@ -9,29 +9,18 @@ import (
 	"strings"
 )
 
-// The harnesses a2p2 connects by editing one configuration file itself,
-// because their own CLI cannot register a stdio server non-interactively
-// with these arguments (opencode mcp add prompts; hermes mcp add cannot
-// pass "--harness" as an argument and connects to the server to ask which
-// tools to enable) or because the harness has no MCP at all (Pi). None of
-// them has a hook a2p2 installs: the models are told to call inbox.
-//
-// Each edit touches only a2p2's own entry. As for hook files, the first
-// change to an existing file keeps the original beside it as <file>.a2p2.bak,
-// and a file a2p2 creates gets a <file>.a2p2.new marker listing the
-// directories it created, so that uninstall puts the home back (I2).
 type fileAdapter struct {
-	cli   string                                       // the harness's command, looked up on PATH
-	path  func(o Options) (string, error)              // the file a2p2 edits
-	what  string                                       // what the entry is, for the report
-	add   func(b []byte, o Options) ([]byte, error)    // b with exactly one current a2p2 entry
-	del   func(b []byte) ([]byte, bool, error)         // b without a2p2's entry; whether it had one
-	prior func(b []byte) (bool, string, error)         // the entry named a2p2 in b before install, if any
-	put   func(b []byte, prior string) ([]byte, error) // b with that entry put back
-	empty func(b []byte) bool                          // nothing but what the harness itself adds is left
-	same  func(a, b []byte) bool                       // a and b are the same configuration
+	cli   string
+	path  func(o Options) (string, error)
+	what  string
+	add   func(b []byte, o Options) ([]byte, error)
+	del   func(b []byte) ([]byte, bool, error)
+	prior func(b []byte) (bool, string, error)
+	put   func(b []byte, prior string) ([]byte, error)
+	empty func(b []byte) bool
+	same  func(a, b []byte) bool
 	find  func(o Options) (found bool, command string, err error)
-	notes []string // printed after a successful install
+	notes []string
 }
 
 var adapters = map[string]fileAdapter{
@@ -40,8 +29,6 @@ var adapters = map[string]fileAdapter{
 	"pi":       piAdapter,
 }
 
-// envOr returns the directory named by an environment variable, or the
-// default under the home directory. Tests set HomeDir and get the default.
 func envOr(o Options, env string, def ...string) (string, error) {
 	if o.HomeDir == "" {
 		if v := os.Getenv(env); v != "" {
@@ -139,7 +126,7 @@ func (a fileAdapter) uninstall(name string, o Options) (string, error) {
 		return "", err
 	}
 	var rep []string
-	disk, onDisk := cur, existed // what the file holds now, for the guarded writes
+	disk, onDisk := cur, existed
 	if existed {
 		b, had, err := a.del(cur)
 		if err != nil {
@@ -156,7 +143,7 @@ func (a fileAdapter) uninstall(name string, o Options) (string, error) {
 		}
 		switch {
 		case o.DryRun || bytes.Equal(b, cur):
-		case len(b) == 0: // nothing is left: no empty file stays behind
+		case len(b) == 0:
 			if err := removeGuarded(path, cur); err != nil {
 				return "", err
 			}
@@ -215,8 +202,6 @@ func (c *Check) checkLaunch(command, binary string, err error, success string) {
 	}
 }
 
-// writeExclusiveNoSymlink creates path with mode 0600, failing if anything
-// (including a regular file or dangling symlink) already exists there.
 func writeExclusiveNoSymlink(path string, b []byte) error {
 	if _, err := os.Lstat(path); err == nil {
 		return fmt.Errorf("%s already exists; refusing to overwrite", path)
@@ -240,7 +225,6 @@ func writeExclusiveNoSymlink(path string, b []byte) error {
 	return nil
 }
 
-// readRegularNoSymlink reads path only if it is a regular file (never a symlink).
 func readRegularNoSymlink(path string) ([]byte, error) {
 	st, err := os.Lstat(path)
 	if err != nil {
@@ -255,8 +239,6 @@ func readRegularNoSymlink(path string) ([]byte, error) {
 	return os.ReadFile(path)
 }
 
-// isStrictAncestorDir reports whether candidate is a strict parent directory
-// of filePath (and not the filesystem root).
 func isStrictAncestorDir(filePath, candidate string) bool {
 	if candidate == "" {
 		return false
@@ -275,11 +257,6 @@ func isStrictAncestorDir(filePath, candidate string) bool {
 	}
 }
 
-// saveRecorded writes b to path in a guarded write (see writeGuarded): only
-// if the file still holds orig, or is still missing when existed is false.
-// When record is set and a2p2 has not changed this file before, it first
-// keeps the original (bakSuffix) or notes that a2p2 created the file and
-// which directories (newSuffix); a failed write takes those back.
 func saveRecorded(path string, existed bool, orig, b []byte, record bool) error {
 	bakInfo, bakErr := os.Lstat(path + bakSuffix)
 	if bakErr != nil && !errors.Is(bakErr, os.ErrNotExist) {
@@ -296,7 +273,7 @@ func saveRecorded(path string, existed bool, orig, b []byte, record bool) error 
 		return fmt.Errorf("%s is a symlink; refusing to use it as a marker", path+newSuffix)
 	}
 	first := record && errors.Is(bakErr, os.ErrNotExist) && errors.Is(newErr, os.ErrNotExist)
-	var made []string // directories this write creates, deepest first
+	var made []string
 	cleanup := func() {
 		if !first {
 			return
@@ -305,7 +282,7 @@ func saveRecorded(path string, existed bool, orig, b []byte, record bool) error 
 		_ = os.Remove(path + newSuffix)
 		for _, d := range made {
 			if st, err := os.Lstat(d); err == nil && st.IsDir() {
-				_ = os.Remove(d) // only if empty
+				_ = os.Remove(d)
 			}
 		}
 	}
@@ -340,20 +317,13 @@ func saveRecorded(path string, existed bool, orig, b []byte, record bool) error 
 	return err
 }
 
-// restoreRecorded finishes an uninstall once a2p2's entries are gone from
-// path, whose content is now cur: it writes back the original bytes and
-// deletes the backup when nothing else changed, keeps the backup when the
-// file changed since in other ways, and deletes the file a2p2 created when
-// empty says nothing else is in it. disk is what the file holds, when
-// onDisk, for the guarded writes. It returns report lines.
 func restoreRecorded(path string, cur, disk []byte, onDisk, empty bool, eq func(a, b []byte) bool, dry bool) ([]string, error) {
 	var rep []string
 	orig, err := readRegularNoSymlink(path + bakSuffix)
 	switch {
 	case err == nil:
 		if !eq(orig, cur) {
-			// The file changed since install in ways a2p2 did not make; it
-			// keeps them, and the backup stays for the person to compare.
+
 			rep = append(rep, "kept "+path+bakSuffix+": the file has changed since a2p2 first edited it; compare the two and delete the backup yourself")
 			break
 		}
@@ -389,7 +359,7 @@ func restoreRecorded(path string, cur, disk []byte, onDisk, empty bool, eq func(
 				return nil, err
 			}
 			if empty {
-				// Deepest first; only strict empty ancestor directories of path are removed.
+
 				for _, d := range strings.Split(string(made), "\n") {
 					if !isStrictAncestorDir(path, d) {
 						continue

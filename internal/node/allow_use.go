@@ -1,11 +1,5 @@
 package node
 
-// What an agent does under a setup permission (D98), with no person
-// there. Each act names the permission to the store, which runs the rule
-// (allow_rules.go) in the transaction that does it. A caller reaches these
-// only through the local API's allow calls; the person's own calls (net,
-// room/invite, room/join, confirm) mean what they always did.
-
 import (
 	"context"
 	"encoding/hex"
@@ -18,13 +12,8 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// ErrNoPermission is all a refused agent is told: not the command that
-// would give it the permission (D98).
 var ErrNoPermission = &UserError{Msg: "a person must allow this on this computer", Code: ErrorNoPermission}
 
-// openAllowance is the newest open permission that the first of matches
-// takes, or else the next: one that covers the act exactly, then one that
-// will refuse it and has that in its record.
 func (s *Surface) openAllowance(ctx context.Context, matches ...func(store.Allowance) bool) (store.Allowance, error) {
 	if err := s.r.settleAllowances(ctx); err != nil {
 		return store.Allowance{}, err
@@ -47,7 +36,6 @@ func (r *Rooms) under(a store.Allowance, by string, check func(store.AllowanceFa
 	return store.Under{ID: a.ID, By: agentLabel(by), Clock: r.m.now, Check: check}
 }
 
-// agentLabel is the label an agent gave for itself. It proves nothing.
 func agentLabel(by string) string {
 	if l := core.CleanLabel(by); core.ValidLabel(l) {
 		return l
@@ -55,8 +43,6 @@ func agentLabel(by string) string {
 	return "agent"
 }
 
-// refused notes err in the record of permission id when the rules refused,
-// and returns it as the answer to the caller.
 func (r *Rooms) refused(ctx context.Context, id string, err error, again bool) error {
 	var no *AllowRefused
 	if !errors.As(err, &no) {
@@ -71,11 +57,6 @@ func (r *Rooms) refused(ctx context.Context, id string, err error, again bool) e
 	return codedErr(ErrorNotAllowed, "%s", no.Error())
 }
 
-// AllowedNet turns networking on under a permission, only as the person
-// was shown and only from off. want is what the caller asked for: its
-// State may be "" and its Listen too, for what the permission says. With
-// networking on already it changes nothing, and returns that if it is what
-// was asked for.
 func (s *Surface) AllowedNet(ctx context.Context, by string, want Network) (Network, error) {
 	state := func(a store.Allowance) bool { return a.Net == "" || want.State == "" || a.Net == want.State }
 	a, err := s.openAllowance(ctx, func(a store.Allowance) bool {
@@ -113,9 +94,6 @@ func (s *Surface) AllowedNet(ctx context.Context, by string, want Network) (Netw
 	return n, nil
 }
 
-// AllowedInvite makes an invite to room under its permission: for an
-// ordinary member, without history or link URL, for AllowInviteTTL,
-// whatever the agent wanted.
 func (s *Surface) AllowedInvite(ctx context.Context, by, room string) (Invitation, error) {
 	id, err := s.ResolveRoom(ctx, room)
 	if err != nil {
@@ -148,12 +126,8 @@ func (s *Surface) AllowedInvite(ctx context.Context, by, room string) (Invitatio
 	return Invitation{Token: token, Expires: inv.Expires, Room: id, Role: inv.Role}, nil
 }
 
-// openRefused is the code that answers the opening of an invite which the
-// rules of permission id refused with err, and notes it in the record. A
-// machine the permission does not name learns no more than one with a
-// wrong secret.
 func (r *Rooms) openRefused(ctx context.Context, id string, err error) string {
-	_ = r.refused(ctx, id, err, false) // the answer is the code
+	_ = r.refused(ctx, id, err, false)
 	if serr := r.settleAllowances(ctx); serr != nil {
 		slog.Warn("setup permissions", "err", serr)
 	}
@@ -163,10 +137,6 @@ func (r *Rooms) openRefused(ctx context.Context, id string, err error) string {
 	return CodeBadSecret
 }
 
-// approveAllowed approves, with no person there, the join request id that
-// inv raised, if the permission inv was made under covers it. Whatever
-// stands against it leaves the request waiting for the person, and the
-// place free. again: it was refused before. The caller holds r.mu.
 func (r *Rooms) approveAllowed(ctx context.Context, rl *roomLog, inv store.Invite, again bool) error {
 	if err := r.settleAllowances(ctx); err != nil {
 		return err
@@ -182,15 +152,14 @@ func (r *Rooms) approveAllowed(ctx context.Context, rl *roomLog, inv store.Invit
 	u := r.under(a, inv.AllowedBy, func(f store.AllowanceFacts) error {
 		return mayApprove(f, roomFacts{SoleAdmin: r.soleAdmin(rl), CaughtUp: r.maySign(rl), Known: r.known(rl, q.Node)})
 	})
-	// Asked first, so that nothing is signed for a join that is refused;
-	// asked again in the transaction that stores what was signed.
+
 	if err := r.m.st.CheckApproval(ctx, q.ID, u); err != nil {
 		return r.refused(ctx, a.ID, err, again)
 	}
 	if why := r.check(rl, q); why != "" {
 		return r.refused(ctx, a.ID, uncovered(why), again)
 	}
-	if err := hookAt("allow:sign"); err != nil { // tests: the permission ends, or the daemon, before the approval is stored
+	if err := hookAt("allow:sign"); err != nil {
 		return err
 	}
 	_, why, err := r.signApproved(ctx, rl, q, true, completion{under: &u})
@@ -207,9 +176,6 @@ func (r *Rooms) approveAllowed(ctx context.Context, rl *roomLog, inv store.Invit
 	return nil
 }
 
-// DecideAllowed decides again the joins that wait although their invites
-// were made under a permission: after a restart between the accept and
-// the approval, and once this machine has caught up with the room's log.
 func (r *Rooms) DecideAllowed(ctx context.Context) error {
 	if _, err := r.m.st.ExpireInvites(ctx, r.m.now()); err != nil {
 		return err
@@ -233,10 +199,6 @@ func (r *Rooms) DecideAllowed(ctx context.Context) error {
 	return nil
 }
 
-// joinEnded is the outcome of rec, a join from admin that a permission
-// covered and that has ended: an agent that asks again is told how, also
-// when the permission ended with it. A signed one is an ordinary member's
-// (joinedAs).
 func joinEnded(rec store.Join, admin string) (JoinOutcome, bool) {
 	if rec.Allowance == "" || rec.Admin != admin || rec.State == store.JoinAccepted {
 		return JoinOutcome{}, false
@@ -249,10 +211,6 @@ func joinEnded(rec store.Join, admin string) (JoinOutcome, bool) {
 	return o, true
 }
 
-// AllowedJoin joins the room of the invite in token under the permission
-// to accept one from its admin machine, and waits up to wait. Nothing is
-// dialled before the machine the invite names is the one the person named.
-// Asked again with the same invite, it follows the join it began.
 func (s *Surface) AllowedJoin(ctx context.Context, by, token string, wait time.Duration) (JoinOutcome, error) {
 	if s.j == nil {
 		return JoinOutcome{}, userErr("joining is not available")
@@ -271,8 +229,8 @@ func (s *Surface) AllowedJoin(ctx context.Context, by, token string, wait time.D
 	}
 	began := rec.Allowance != "" && rec.State == store.JoinAccepted
 	var u store.Under
-	if began { // it has its answer already; nothing is accepted anew
-		if rec.Admin != admin { // the same secret, another machine: not the invite accepted
+	if began {
+		if rec.Admin != admin {
 			return JoinOutcome{}, s.r.refused(ctx, rec.Allowance, uncovered(whyAdmin+admin), false)
 		}
 		u = s.r.under(store.Allowance{ID: rec.Allowance}, by, nil)
@@ -291,7 +249,7 @@ func (s *Surface) AllowedJoin(ctx context.Context, by, token string, wait time.D
 		return JoinOutcome{}, err
 	}
 	p, err := s.j.JoinPreview(ctx, token)
-	if errors.Is(err, ErrInviteUsed) { // the daemon's own polling finished it just now
+	if errors.Is(err, ErrInviteUsed) {
 		if rec, rerr := s.m.st.GetJoin(ctx, secretHash(tok.Secret)); rerr == nil {
 			if o, ok := joinEnded(rec, admin); ok {
 				return o, nil
@@ -302,10 +260,10 @@ func (s *Surface) AllowedJoin(ctx context.Context, by, token string, wait time.D
 		return JoinOutcome{}, err
 	}
 	u.Check = func(f store.AllowanceFacts) error { return mayJoin(f, p) }
-	if began && p.State == JoinStatePreviewed { // its accept never arrived: sent again only while it is allowed
+	if began && p.State == JoinStatePreviewed {
 		u.Check = func(f store.AllowanceFacts) error { return mayUse(f, store.AllowJoin) }
 	}
-	if !began || p.State == JoinStatePreviewed { // before the accept, so that an admin's invite is never accepted
+	if !began || p.State == JoinStatePreviewed {
 		if err := s.m.st.CheckAllowance(ctx, u); err != nil {
 			return JoinOutcome{}, s.r.refused(ctx, u.ID, err, false)
 		}

@@ -1,8 +1,5 @@
 package harness
 
-// The OpenCode adapter's config file: the JSON and JSONC machinery
-// it edits by, and every edit of the a2p2 key.
-
 import (
 	"bytes"
 	"encoding/json"
@@ -13,13 +10,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// --- OpenCode ---
-
-// OpenCode (seen with 1.18.30) merges ~/.config/opencode/opencode.json and
-// opencode.jsonc, the second of which it creates itself on first run.
-// a2p2 edits only opencode.json, which must be plain JSON, and sets the
-// one key mcp.a2p2. OpenCode adds a "$schema" key to a config file that
-// lacks one, so a file holding only that counts as empty.
 var opencodeAdapter = fileAdapter{
 	cli:   "opencode",
 	path:  func(o Options) (string, error) { return opencodeFile(o, "opencode.json") },
@@ -50,7 +40,6 @@ func withoutSchema(d map[string]json.RawMessage) map[string]json.RawMessage {
 	return out
 }
 
-// jsonDoc parses a JSON object; an empty file is an empty object.
 func jsonDoc(b []byte, path string) (map[string]json.RawMessage, error) {
 	d := map[string]json.RawMessage{}
 	if len(bytes.TrimSpace(b)) == 0 {
@@ -98,8 +87,6 @@ func opencodeAdd(b []byte, o Options) ([]byte, error) {
 	return opencodeWith(d, m, want)
 }
 
-// opencodeWith sets (or with nil, removes) mcp.a2p2 and checks the result
-// parses back with every other key and server unchanged.
 func opencodeWith(d, m map[string]json.RawMessage, entry json.RawMessage) ([]byte, error) {
 	if entry != nil {
 		m["a2p2"] = entry
@@ -180,8 +167,6 @@ func opencodeDel(b []byte) ([]byte, bool, error) {
 	return out, true, err
 }
 
-// opencodeFind looks in both files OpenCode reads; opencode.jsonc may hold
-// comments and trailing commas, which are removed before parsing.
 func opencodeFind(o Options) (bool, string, error) {
 	for _, f := range []string{"opencode.json", "opencode.jsonc"} {
 		path, err := opencodeFile(o, f)
@@ -223,8 +208,6 @@ func opencodeFind(o Options) (bool, string, error) {
 	return false, "", nil
 }
 
-// stripJSONC removes // and /* */ comments and trailing commas outside
-// strings, for reading only.
 func stripJSONC(b []byte) []byte {
 	var out []byte
 	for i := 0; i < len(b); i++ {

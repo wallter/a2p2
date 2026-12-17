@@ -1,10 +1,5 @@
 package node
 
-// The surfaces of reading levels (U1 to U4): an agent reads and sets its
-// own level per room, reads what its level kept out (Skipped), and the page
-// and status show every local agent's level. The person's own label is not
-// an agent with a level: what is addressed to the person is never filtered.
-
 import (
 	"context"
 	"errors"
@@ -12,15 +7,12 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// RoomLevel is one agent's level in one room.
 type RoomLevel struct {
 	Room  string
 	Label string
 	Level string
 }
 
-// checkSetLevel refuses a level that is not one, or a level for the
-// person.
 func checkSetLevel(label, level string) error {
 	switch {
 	case !store.ValidLevel(level):
@@ -38,10 +30,6 @@ func (s *Surface) notRegistered(label string, err error) error {
 	return err
 }
 
-// Levels returns agent's level in room, or in every room when room is "".
-// With level set, it first sets agent's level there (U2): messages held now
-// that the old level kept out and the new one lets in are marked skipped,
-// and nothing is marked seen.
 func (s *Surface) Levels(ctx context.Context, agent, room, level string) ([]RoomLevel, error) {
 	label, err := s.label(agent)
 	if err != nil {
@@ -72,13 +60,6 @@ func (s *Surface) Levels(ctx context.Context, agent, room, level string) ([]Room
 	return out, nil
 }
 
-// Skipped returns what agent's level kept out of its inbox and it has not
-// confirmed, in room or in every room, oldest first (U3): the newest limit
-// of them, before message before if given, so that pages reach everything
-// within retention. Pages run in the order of every view (sortEntries);
-// before may name a message confirmed since, whose header stays. It marks
-// nothing seen; the agent may then report a message whose text it showed
-// handled (Machine.Showed).
 func (s *Surface) Skipped(ctx context.Context, agent, room, before string, limit int) ([]Entry, error) {
 	label, err := s.label(agent)
 	if err != nil {
@@ -146,7 +127,7 @@ func (s *Surface) skipped(ctx context.Context, label string, o ViewOpts) ([]Entr
 			out = newestHistory(out, es, limit)
 		}
 	}
-	// The room labels already came from the selection snapshot.
+
 	out, err = s.marked(ctx, out)
 	if err == nil {
 		err = s.markShortShared(ctx, out)
@@ -154,8 +135,6 @@ func (s *Surface) skipped(ctx context.Context, label string, o ViewOpts) ([]Entr
 	return out, err
 }
 
-// AgentLevels lists every level that is not the default, with agent ids,
-// for status and the page; an agent and room not listed is at "all".
 func (s *Surface) AgentLevels(ctx context.Context) ([]store.AgentLevel, error) {
 	ls, err := s.m.st.Levels(ctx)
 	for i := range ls {

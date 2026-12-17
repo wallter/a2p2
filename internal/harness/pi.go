@@ -1,8 +1,5 @@
 package harness
 
-// The Pi adapter: the skill file a2p2 writes, its markers, and the
-// text PiSkill writes into it.
-
 import (
 	"bytes"
 	"crypto/rand"
@@ -13,19 +10,13 @@ import (
 	"strings"
 )
 
-// --- Pi ---
-
-// Pi (seen with 0.73.1) has no MCP by design; it runs command-line tools
-// through its bash tool and loads skills from ~/.pi/agent/skills (or
-// $PI_CODING_AGENT_DIR/skills). a2p2 writes one skill, a2p2/SKILL.md,
-// telling the model how to use the a2p2 CLI, and nothing else.
 var piAdapter = fileAdapter{
 	cli:   "pi",
 	path:  piPath,
 	what:  "skill",
 	add:   piAdd,
 	del:   piDel,
-	prior: func([]byte) (bool, string, error) { return false, "", nil }, // a skill a2p2 did not write is refused
+	prior: func([]byte) (bool, string, error) { return false, "", nil },
 	put:   func(b []byte, _ string) ([]byte, error) { return b, nil },
 	empty: func(b []byte) bool { return len(b) == 0 },
 	same:  func(a, b []byte) bool { return bytes.Equal(a, b) },
@@ -62,15 +53,10 @@ func piAdd(b []byte, o Options) ([]byte, error) {
 	return []byte(PiSkill(o.Binary, end)), nil
 }
 
-// piTextEnd begins the word that ends message text in the skill's
-// heredocs. Install adds eight random hex digits, kept on a reinstall, so
-// a peer who wants a line of its text to end the heredoc early cannot know
-// that line.
 const piTextEnd = "A2P2_TEXT_END"
 
 var piEndRE = regexp.MustCompile(`<<'(` + piTextEnd + `_[0-9a-f]{8,16})'`)
 
-// piEnd returns the end word of a skill that a2p2 wrote, or "" for none.
 func piEnd(b []byte) string {
 	if m := piEndRE.FindSubmatch(b); m != nil {
 		return string(m[1])
@@ -78,16 +64,6 @@ func piEnd(b []byte) string {
 	return ""
 }
 
-// PiSkill is the skill text for a2p2 at binary bin, with end as the word
-// that ends message text.
-//
-// Pi runs each command with bash, so two things in it are kept out of the
-// shell's reach. The label is written out in every command, as
-// "pi-$(basename "$PWD")": a variable set in one command may be gone in
-// the next, and an empty --as acts as the person. Message text, which may
-// quote what another machine's agent wrote, goes only on standard input
-// through a heredoc whose end word is quoted, so that bash expands nothing
-// in it; inside double quotes bash would run $(...) and backticks.
 func PiSkill(bin, end string) string {
 	a := quote(bin)
 	as := `--as "pi-$(basename -- "$PWD")"`
@@ -150,8 +126,7 @@ func piFind(o Options) (bool, string, error) {
 	if err != nil || !ok || !bytes.Contains(b, []byte(piMarker)) {
 		return false, "", err
 	}
-	// Check the path and template against the same file snapshot.
-	// A wording change alone can make a skill differ from this build.
+
 	if end := piEnd(b); end != "" && string(b) == PiSkill(o.Binary, end) {
 		return true, o.Binary, nil
 	}

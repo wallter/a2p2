@@ -1,8 +1,5 @@
 package store
 
-// Sends with files: the request a person decides, the write that stores
-// its record, and what approval and refusal do to its bytes.
-
 import (
 	"context"
 	"crypto/sha512"
@@ -18,10 +15,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// CreateSendRequest stores a request to send files, with its draft and
-// terms, after its files are staged: the staging is the row's, and a
-// start removes staging no pending request names. The budget is checked
-// in the same transaction.
 func (s *Store) CreateSendRequest(ctx context.Context, q Request, staged []StagedFile, pendingMax int) error {
 	if q.Kind != RequestSendFiles || !validReqID(q.ID) {
 		return ErrBadPath
@@ -39,7 +32,7 @@ func (s *Store) CreateSendRequest(ctx context.Context, q Request, staged []Stage
 		if err := checkOwnPending(tx, q.Room, pendingMax); err != nil {
 			return err
 		}
-		// this request's own staging reservation is replaced by its draft
+
 		s.resMu.Lock()
 		own := s.staging[q.ID].n
 		s.resMu.Unlock()
@@ -58,37 +51,21 @@ func (s *Store) CreateSendRequest(ctx context.Context, q Request, staged []Stage
 	return err
 }
 
-// ErrSendExpired: the send waited longer than StagingLife for a person.
 var ErrSendExpired = errors.New("files: the request expired before it was approved")
 
-// ErrTooManyPending: too many requests wait in the room.
 var ErrTooManyPending = errors.New("too many requests are waiting in this room")
 
-// SendFiles is what a send's approval stores with its record (PROTOCOL
-// 10.8): the manifest's bytes, and the staged or kept files.
 type SendFiles struct {
 	Request  string
 	Room     string
 	Manifest []byte
 	Files    []StagedFile
-	// Clock is read inside the transaction that publishes, for the
-	// request's expiry [B6]; nil uses the time WriteWithFiles was given.
+
 	Clock func() time.Time
-	// Alone is the label of the agent whose send goes out with nobody
-	// asked (D102), kept as the request's AllowedBy; "" when a person
-	// approved.
+
 	Alone string
 }
 
-// WriteWithFiles is Write for a send with files [F10]. Under fileMu, the
-// manifest and every staged file are put at the room's blob paths (linked
-// from staging, or copied), synced with their directory; then one
-// transaction builds and places the record, records the manifest and the
-// files as held for the message (sent), the manifest's list, and the
-// request approved with the record as its effect, and queues the staging
-// for deletion. If the record is not stored, the request still waits and
-// a start removes the blobs no row names. msgOf returns the message the
-// record is for (itself, or the message it replaces).
 func (s *Store) WriteWithFiles(ctx context.Context, now time.Time, sf SendFiles, m core.Manifest,
 	build func(*Reader) (*core.VerifiedRecord, error)) (*core.VerifiedRecord, error) {
 	if !validReqID(sf.Request) || !validRoomID(sf.Room) {
@@ -96,20 +73,16 @@ func (s *Store) WriteWithFiles(ctx context.Context, now time.Time, sf SendFiles,
 	}
 	s.fileMu.Lock()
 	defer s.fileMu.Unlock()
-	// A request that has expired copies nothing: its expiry is checked by
-	// the store's clock before a byte is put in place, and again in the
-	// transaction that publishes [F3].
+
 	if err := s.View(ctx, func(rd *Reader) error { return sendLive(rd.tx, sf, now) }); err != nil {
 		return nil, err
 	}
 	msha := core.SHA384Hex(sf.Manifest)
 	dir := s.abs("blobs/" + sf.Room)
-	if err := s.mkdirSynced(dir); err != nil { // each new directory synced into its parent [B5]
-		return nil, fileErr("write", err) // an operation and a code, never a path [S3]
+	if err := s.mkdirSynced(dir); err != nil {
+		return nil, fileErr("write", err)
 	}
-	// Every blob path this publication may write, and whether it held
-	// nothing before: if the publication fails they go in the same step
-	// (failed), counted against the budget until removed [L3].
+
 	var wrote []putPath
 	failed := func(err error) (*core.VerifiedRecord, error) {
 		s.unpublish(context.WithoutCancel(ctx), sf.Room, wrote, now)
@@ -123,9 +96,7 @@ func (s *Store) WriteWithFiles(ctx context.Context, now time.Time, sf SendFiles,
 		if f.Kept {
 			continue
 		}
-		// A fresh private copy, hashed as it is written, put in place only
-		// if its size and digest are the approved ones; staging is read
-		// once, here, and never linked [fix-files-b 3].
+
 		wrote = append(wrote, s.willPut(sf.Room, f.SHA384, f.Size))
 		if err := s.copyApproved(sf.Room, stageRel(sf.Request, f.N), f.SHA384, f.Size); err != nil {
 			return failed(err)
@@ -136,8 +107,7 @@ func (s *Store) WriteWithFiles(ctx context.Context, now time.Time, sf SendFiles,
 	}
 	var r *core.VerifiedRecord
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		// the request's expiry, by the clock read in the transaction that
-		// publishes, after the bytes were put in place [B6]
+
 		if err := sendLive(tx, sf, now); err != nil {
 			return err
 		}
@@ -188,9 +158,6 @@ func (s *Store) WriteWithFiles(ctx context.Context, now time.Time, sf SendFiles,
 	return r, nil
 }
 
-// sendLive says whether sf's request still waits and has not expired, by
-// sf.Clock read now (or now): ErrNotFound if it no longer waits,
-// ErrSendExpired if it is past its life.
 func sendLive(tx *sql.Tx, sf SendFiles, now time.Time) error {
 	at := now
 	if sf.Clock != nil {
@@ -210,7 +177,6 @@ func sendLive(tx *sql.Tx, sf SendFiles, now time.Time) error {
 	return nil
 }
 
-// putPath is a blob path a publication writes: fresh if nothing was there.
 type putPath struct {
 	sha   string
 	size  int64
@@ -222,13 +188,6 @@ func (s *Store) willPut(room, sha string, size int64) putPath {
 	return putPath{sha: sha, size: size, fresh: errors.Is(err, fs.ErrNotExist)}
 }
 
-// unpublish undoes the blobs a publication that failed put in place; the
-// caller holds fileMu, so no other writer of a blob runs meanwhile. They
-// are queued for deletion in one transaction with their sizes, which
-// count against the room's budget until they are removed (usageSQL), and
-// the queue is run: a path a live row names is kept, as always. If the
-// queue cannot be written, the paths that held nothing before are removed
-// at once: no row can name bytes this publication alone put there.
 func (s *Store) unpublish(ctx context.Context, room string, ps []putPath, now time.Time) {
 	if len(ps) == 0 {
 		return
@@ -253,15 +212,8 @@ func (s *Store) unpublish(ctx context.Context, room string, ps []putPath, now ti
 	s.runTrashLocked(ctx, false)
 }
 
-// putBlob writes a blob under a temporary name, syncs it and renames it
-// into place; the caller holds fileMu and syncs the directory.
-// ErrStagingChanged: a staged file no longer has the size and digest a
-// person approved; nothing is published.
 var ErrStagingChanged = &FileError{Op: "read", Code: "changed"}
 
-// copyApproved copies the staged file rel into a temporary file beside the
-// room's blob for sha, hashing while it copies, and renames it into place
-// only if exactly size bytes with digest sha were copied.
 func (s *Store) copyApproved(room, rel, sha string, size int64) error {
 	in, err := os.OpenFile(s.abs(rel), os.O_RDONLY|oNoFollow, 0)
 	if err != nil {
@@ -294,9 +246,6 @@ func (s *Store) copyApproved(room, rel, sha string, size int64) error {
 	return fileErr("write", err)
 }
 
-// putBlob writes bytes sha of room with write, unless the file at the
-// blob's path already hashes to sha: a file there that does not is
-// replaced, never adopted [K2]. Its errors name no path [S3].
 func (s *Store) putBlob(room, sha string, write func(io.Writer) error) error {
 	dst := s.blobPath(room, sha)
 	if blobVerified(dst, sha, -1) {
@@ -323,8 +272,6 @@ func (s *Store) putBlob(room, sha string, write func(io.Writer) error) error {
 	return fileErr("write", err)
 }
 
-// DecideSend records a pending send as declined or failed and queues its
-// staging for deletion [F6].
 func (s *Store) DecideSend(ctx context.Context, id, state, reason string, now time.Time) error {
 	if state != RequestDeclined && state != RequestFailed {
 		return errors.New("DecideSend records only declined or failed")

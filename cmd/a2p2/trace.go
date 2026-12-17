@@ -1,7 +1,5 @@
 package main
 
-// a2p2 trace: which machines reported a copy of a message and who handled it; --wait returns on the next new report.
-
 import (
 	"context"
 	"errors"
@@ -25,7 +23,6 @@ func traceCmd(c *cmd, args []string) error {
 	return trace(c, c.fs.Arg(0), time.Duration(*wait)*time.Second)
 }
 
-// trace prints the latest successful answer, including on a quiet timeout.
 func trace(c *cmd, id string, wait time.Duration) error {
 	cl, err := c.client()
 	if err != nil {
@@ -38,8 +35,6 @@ func trace(c *cmd, id string, wait time.Duration) error {
 	return c.writeReply(raw, func(out io.Writer) { printTrace(out, t) })
 }
 
-// readTrace pins the full ID and initial reporters. A prefix could become
-// ambiguous, and losing a reporter does not make its return news.
 func readTrace(parent context.Context, cl rawClient, id string, wait time.Duration) ([]byte, localapi.TraceResp, error) {
 	var t localapi.TraceResp
 	raw, err := cl.CallRaw(parent, "trace", localapi.IDReq{ID: id}, &t)
@@ -55,8 +50,7 @@ func readTrace(parent context.Context, cl rawClient, id string, wait time.Durati
 		known[cp.Node] = true
 	}
 	for {
-		// Leave the last call time to answer even for --wait 1. Once
-		// inside that margin, wait out the deadline without polling.
+
 		var poll <-chan time.Time
 		if left := time.Until(deadline) - 100*time.Millisecond; left > 0 {
 			poll = time.After(min(time.Second, left))
@@ -96,8 +90,6 @@ func traceChanged(known map[string]bool, now localapi.TraceResp) bool {
 	return false
 }
 
-// The words for a copy report and for the state of a message's text; the
-// page (app.js, openTrace) uses the same ones.
 const copyReportWords = "machines that reported holding the author's messages up to this one, as this machine observed"
 
 var textWords = map[string]string{
@@ -108,9 +100,6 @@ var textWords = map[string]string{
 	store.ReasonExpired:     "expired (text is kept 30 days)",
 }
 
-// recipientWords says what this machine knows of one addressee: for an
-// agent here, whether its label is registered and whether it read the
-// message; for another machine's agent only that its state is not here.
 func recipientWords(r localapi.Recipient) string {
 	if !r.FromThisMachine || r.Known == nil {
 		return "on another machine (this machine cannot tell whether it read it; see copy and handled reports)"

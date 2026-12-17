@@ -1,14 +1,5 @@
 package peer
 
-// POST /p/v3/join (PROTOCOL 5.2): the join exchange on the peer
-// listener, beside /p/v3/pull. It is reached by a key the server has not
-// pinned: the listener accepts any well-formed
-// node certificate, and the node decides. The body is strict JSON, checked
-// by internal/node; here only its size is bounded, before it is read, and
-// the requester's key (from TLS) and source address are passed on. The
-// node keeps the key only with an invite the request proved it may open
-// (D78): nothing here retains anything of a request.
-
 import (
 	"bytes"
 	"context"
@@ -31,50 +22,31 @@ import (
 
 const pathJoinV3 = "/p/v3/join"
 
-// Limits of the join exchange. Variables so tests can shorten them.
 var (
 	maxJoinV2Body int64 = node.MaxJoinRequestSize
-	maxJoinV3Resp int64 = 12 << 20 // an 8 MiB page of log entries, with framing
+	maxJoinV3Resp int64 = 12 << 20
 )
 
-// JoinHandler answers the join exchange (node.JoinServer) on /p/v3/join.
-// key is the composite key the requester's TLS handshake proved (PeerKey),
-// nil if none.
 type JoinHandler interface {
 	Handle(ctx context.Context, key *core.PublicKey, source string, body []byte) node.JoinReply
 }
 
-// sourceLimit counts join requests over the last minute per source
-// address, and per IPv6 /64 (node.SourceGroup; for IPv4 the address is
-// the group), in three budgets (PROTOCOL 5.3): bodies read, charged
-// before a body is read; opens and accepts, which make the admin machine
-// do work; and polls, which a joiner sends while it waits. One address
-// has its own copy of each budget; the addresses of one /64 together
-// have joinGroupShare times as much, since a host can use any address
-// of its /64. Each table forgets, while full, the key heard from
-// least recently, in constant time, so that many addresses cannot refuse
-// every other source; addresses and /64s have tables of their own, so
-// addresses cannot push a /64 out.
 type sourceLimit struct {
 	mu            sync.Mutex
 	now           func() time.Time
 	addrs, groups *node.Recent[sourceUse]
 }
 
-// sourceUse is one address's or group's requests in the last minute.
 type sourceUse struct {
 	read, admit, poll []time.Time
 }
 
-// A request's budgets.
 const (
 	joinRead = iota
 	joinAdmit
 	joinPoll
 )
 
-// Limits per source address, a minute; a /64 has joinGroupShare times
-// each. Variables so tests can change them.
 var (
 	maxJoinSources = 4096
 	joinAdmits     = node.OpensPerMinute
@@ -98,8 +70,6 @@ func (u *sourceUse) of(kind int) (*[]time.Time, int) {
 	return &u.poll, joinPolls
 }
 
-// take charges one request of kind from src, at its address and its /64,
-// or charges nothing and says when to try again.
 func (l *sourceLimit) take(src string, kind int) (bool, time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -135,8 +105,6 @@ func (l *sourceLimit) take(src string, kind int) (bool, time.Duration) {
 	return true, 0
 }
 
-// allow charges a request whose body was read: to its opens and accepts,
-// or to its polls.
 func (l *sourceLimit) allow(src string, poll bool) (bool, time.Duration) {
 	if poll {
 		return l.take(src, joinPoll)
@@ -144,9 +112,6 @@ func (l *sourceLimit) allow(src string, poll bool) (bool, time.Duration) {
 	return l.take(src, joinAdmit)
 }
 
-// joinOp reads only the op of a join request, to pick its budget; the
-// node checks the whole request strictly. Anything but a poll counts as
-// an open.
 func joinOp(body []byte) string {
 	var q struct {
 		Op string `json:"op"`
@@ -155,19 +120,10 @@ func joinOp(body []byte) string {
 	return q.Op
 }
 
-// joinV3Route serves /p/v3/join: each source address and /64 is limited
-// before its body is read (bodies read), and again once the bounded body
-// is read (opens and accepts, or polls). The per-key limit of the other
-// routes does not apply here (guard), so keys that never presented a
-// valid proof take no room in it; the join server limits keys that did.
 func joinV3Route(j JoinHandler) http.Handler {
 	return strangerRoute(j.Handle, maxJoinV2Body, func(body []byte) bool { return joinOp(body) == node.JoinPoll })
 }
 
-// strangerRoute serves a route a key the server has not pinned may call
-// (/p/v3/join): the source limits of the join exchange, a bounded body,
-// then handle with the key the session proof showed. poll
-// says whether a read body is charged as a poll rather than an open.
 func strangerRoute(handle func(ctx context.Context, key *core.PublicKey, source string, body []byte) node.JoinReply,
 	maxBody int64, poll func(body []byte) bool) http.Handler {
 	lim := newSourceLimit()
@@ -202,8 +158,7 @@ func strangerRoute(handle func(ctx context.Context, key *core.PublicKey, source 
 			limited(w, wait)
 			return
 		}
-		// The key this connection's session proof showed, never the
-		// certificate's word alone: nil without a finished proof.
+
 		rp := handle(r.Context(), requestKey(r), source, body)
 		w.Header().Set("Content-Type", "application/json")
 		if rp.RetryAfter > 0 {
@@ -214,33 +169,25 @@ func strangerRoute(handle func(ctx context.Context, key *core.PublicKey, source 
 	})
 }
 
-// JoinClient implements node.JoinTransport over TLS: the joiner's own
-// node certificate, and the server's key handed to the joiner's check
-// inside the handshake, before any request byte is written.
 type JoinClient struct {
 	id   *Identity
 	cert tls.Certificate
 	err  error
-	// Usable, if set, says whether an address is worth dialling from here
-	// (PullClient.Usable); set before use.
+
 	Usable func(addr string) bool
 }
 
 var _ node.JoinTransport = (*JoinClient)(nil)
 
-// NewJoinClient joins as id.
 func NewJoinClient(id *Identity) *JoinClient {
 	cert, err := id.linkCert()
 	return &JoinClient{id: id, cert: cert, err: err}
 }
 
-// Join tries addrs in order. A key check that fails stops it at once:
-// that address got a TLS handshake and nothing else.
 func (c *JoinClient) Join(ctx context.Context, addrs []string, check func(string) error, body []byte) (node.JoinReply, error) {
 	return c.post(ctx, pathJoinV3, addrs, check, body)
 }
 
-// post sends body to path at the first of addrs that answers, as Join.
 func (c *JoinClient) post(ctx context.Context, path string, addrs []string, check func(string) error, body []byte) (node.JoinReply, error) {
 	if c.err != nil {
 		return node.JoinReply{}, c.err
@@ -253,8 +200,7 @@ func (c *JoinClient) post(ctx context.Context, path string, addrs []string, chec
 			continue
 		}
 		var checkErr error
-		// No CA, so chain verification is replaced by the check of
-		// the key itself, inside the handshake (as in PullClient).
+
 		cfg := clientTLS(c.cert, func(raw [][]byte) error {
 			got, err := certNode(raw)
 			if err != nil {
@@ -268,8 +214,7 @@ func (c *JoinClient) post(ctx context.Context, path string, addrs []string, chec
 		})
 		dialer := &net.Dialer{Timeout: dialTimeout}
 		tr := &http.Transport{
-			// The handshake, then the session proof: the admin's machine
-			// proves its identity before the request is written.
+
 			DialTLSContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
 				raw, err := dialer.DialContext(ctx, network, addr)
 				if err != nil {

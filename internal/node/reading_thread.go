@@ -1,8 +1,5 @@
 package node
 
-// Thread and Branch: the messages above and below one message, in the
-// order a reader sees them.
-
 import (
 	"context"
 	"sort"
@@ -12,12 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Thread returns the messages of the thread started by root, root
-// included, oldest first: root, if held, must be a message, and a reply
-// counts unless its parent or thread is known not to check out (one whose
-// parent is not held yet is listed, gap G3). Withdrawn messages, messages
-// whose text is not here, and messages whose newest text is still on its
-// way (Inbox waits for it) are left out. It marks nothing.
 func (m *Machine) Thread(ctx context.Context, room, root string) ([]Entry, error) {
 	return m.readThread(ctx, room, root, wholeThread, "", ViewOpts{})
 }
@@ -32,7 +23,7 @@ const (
 
 func (v *roomView) fullThread(root string) ([]Entry, error) {
 	var out []Entry
-	// Cache the whole snapshot before resolving parent previews.
+
 	var messages []*rec
 	err := v.rd.ReadThread(v.room, root, func(h store.ReadRecord, referenced bool) {
 		messages = append(messages, v.cacheMessage(h, referenced))
@@ -55,16 +46,11 @@ func (v *roomView) fullThread(root string) ([]Entry, error) {
 	return out, nil
 }
 
-// Apply the same membership rule to the anchor and the displayed rows.
-// An unresolved parent still permits a reply in the root thread (G3).
 func inThread(h *rec, root string) bool {
 	return h != nil && h.f.Kind == core.KindMessage &&
 		(h.id == root || h.f.Thread == root && h.effect != store.EffectBadReference)
 }
 
-// readThread reads the visible suffix of a thread or branch. Check the anchor
-// against the same snapshot as its successors: a withdrawn message or one
-// whose current text is unavailable is not a valid continuation.
 func (m *Machine) readThread(ctx context.Context, room, root string, scope threadScope, after string, opts ViewOpts) ([]Entry, error) {
 	var out []Entry
 	var needsSort bool
@@ -73,9 +59,7 @@ func (m *Machine) readThread(ctx context.Context, room, root string, scope threa
 		if err != nil {
 			return err
 		}
-		// The surface requires a held ID. Machine.Thread and Branch
-		// also support missing roots. A hidden root still determines
-		// the scope, but only get's visible result may be rendered.
+
 		branch := scope == belowMessage
 		if scope == selectByRoot {
 			held := v.byID[root]
@@ -132,8 +116,7 @@ func (m *Machine) readThread(ctx context.Context, room, root string, scope threa
 		if !branch {
 			return v.rd.WalkThreadIDs(room, root, start, visit)
 		}
-		// The inclusive seek must start at the requested message. A
-		// sibling can have the same thread id without being reachable.
+
 		pending := after != ""
 		err = v.rd.WalkBranchIDs(room, root, v.self, r == nil, start, func(id string) (bool, error) {
 			if pending {
@@ -156,21 +139,10 @@ func (m *Machine) readThread(ctx context.Context, room, root string, scope threa
 	return out, err
 }
 
-// Branch returns the message under and the replies below it, to any depth,
-// following only replies whose parent and thread check out. When under is
-// not held, the replies naming it are still listed, its parent marked
-// missing (D10). A reply below a reply this machine does not hold is not
-// reached, and appears only in Thread (gap G3). It marks nothing.
 func (m *Machine) Branch(ctx context.Context, room, under string) ([]Entry, error) {
 	return m.readThread(ctx, room, under, belowMessage, "", ViewOpts{})
 }
 
-// sortEntries orders a view for a reader (the model's sortEntries): by
-// created time; entries of one time by author, so that an author's own are
-// in the order written (their position) and the order is the same on every
-// read and every machine; then by id, which only orders one author's
-// entries of one time at one position in two streams (after a restore).
-// Every field compared is signed. ReadHistory visits these places in reverse.
 func sortEntries(es []Entry) {
 	if len(es) < 2 {
 		return
@@ -180,8 +152,6 @@ func sortEntries(es []Entry) {
 
 func entryBefore(a, b Entry) bool { return a.position().before(b.position()) }
 
-// entryPosition is the signed ordering information needed even when
-// a wait discards the rest of the message.
 type entryPosition struct {
 	created time.Time
 	author  string

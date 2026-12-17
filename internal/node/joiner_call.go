@@ -1,9 +1,5 @@
 package node
 
-// The joiner's wire calls: holding a join's slot, sending to an admin
-// machine after its key is checked, and the proof and fingerprint
-// around them.
-
 import (
 	"context"
 	"encoding/hex"
@@ -13,8 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// hold takes invite h's slot, waiting until it is free or ctx ends; with
-// try it does not wait and reports false if the slot is taken.
 func (j *Joiner) hold(ctx context.Context, h string, try bool) (release func(), ok bool, err error) {
 	j.mu.Lock()
 	c := j.following[h]
@@ -40,8 +34,6 @@ func (j *Joiner) hold(ctx context.Context, h string, try bool) (release func(), 
 	}
 }
 
-// call sends q to one of addrs after check accepted the server's key, and
-// decodes the answer strictly. A wrong key stops everything.
 func (j *Joiner) call(ctx context.Context, addrs []string, check func(string) error, q JoinRequest) (JoinReply, JoinAnswer, error) {
 	q.V = JoinVersion
 	if q.Op != JoinPoll {
@@ -66,9 +58,6 @@ func (j *Joiner) call(ctx context.Context, addrs []string, check func(string) er
 	return rp, a, nil
 }
 
-// proof is what open and accept carry instead of the secret (PROTOCOL
-// 5.2): core.JoinProof for this machine and the admin the token names, in
-// hex. The transport sends nothing unless the server proves that key.
 func (j *Joiner) proof(tok core.Token) string {
 	p, err := core.JoinProof(tok.Secret, j.r.m.ID, hex.EncodeToString(tok.Fingerprint[:]))
 	if err != nil {
@@ -77,7 +66,6 @@ func (j *Joiner) proof(tok core.Token) string {
 	return hex.EncodeToString(p[:])
 }
 
-// fingerprintCheck accepts only the key the token names, and remembers it.
 func fingerprintCheck(tok core.Token, got *string) func(string) error {
 	return func(server string) error {
 		fp, ok := core.KeyFingerprint(server)

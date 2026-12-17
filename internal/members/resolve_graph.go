@@ -1,24 +1,11 @@
 package members
 
-// The graph of a room's entries: their causal order and the state of
-// each one's past, computed once, in that order.
-
 import (
 	"math/bits"
 	"sort"
 	"strconv"
 	"strings"
 )
-
-// How the resolver is built. Every rule judges an entry against the state
-// of its causal past, so the resolver needs the state of every entry's
-// past, and those states are resolutions too. Entries are numbered once in
-// causal order (by number of ancestors, then id); an entry's ancestors are
-// a bitset over that numbering, and the state of each past is computed
-// once, in that order, keeping only what later rules read from it. What an
-// entry's past says (was its author an admin, the threshold it saw, the
-// period of membership of its author and target) is computed once from
-// that state.
 
 type bitset []uint64
 
@@ -38,58 +25,49 @@ func (b bitset) count() (n int) {
 	return n
 }
 
-// pstate is what the rules read from the state of an entry's past.
 type pstate struct {
-	members, admins bitset // by name
+	members, admins bitset
 	nAdmins         int
-	removedBy       map[int]string // by name: the keys of its removals
-	applied         bitset         // by entry: had effect
+	removedBy       map[int]string
+	applied         bitset
 }
 
 type graph struct {
 	rules ruleSet
 	valid map[string]entry
-	e     []entry // in causal order
+	e     []entry
 	anc   []bitset
 	names []string
-	// by entry
+
 	author, target []int
-	dup            []bool // its author signed another entry at its position
+	dup            []bool
 	past           []*pstate
 	thr            []int
 	authed         []bool
-	why            []string // its reason in the resolution under way
-	aek, tek       []string // author or target, and its period in this past
+	why            []string
+	aek, tek       []string
 	forkAdmin      []bool
-	// by name
+
 	byAuthor     [][]int
-	adds, promos [][]int // authed entries
-	removes      []int   // authed removals
+	adds, promos [][]int
+	removes      []int
 	forks        map[string]map[int64][]forkEntry
-	bound        map[[2]int64]bool // restsOnFork, by removal and fork position
-	nested       int               // resolves restsOnFork ran, for the cost test
+	bound        map[[2]int64]bool
+	nested       int
 }
 
-// forkEntry is one entry at a position where its author signed more than
-// one entry, and whether its author was an admin in its past.
 type forkEntry struct {
 	i     int
 	admin bool
 }
 
-// removalEvent is one removal that took effect: a single entry for a
-// machine that is not an admin, or the matching votes that removed an
-// admin. An entry has seen the event once it has seen enough of its votes
-// to complete it, so a late extra vote changes nothing.
 type removalEvent struct {
-	key    string // stable: the same in every set that contains the event
+	key    string
 	target int
 	admin  bool
 	votes  []int
-	kept   map[int]bool // the target's entries that stand: those a voter had seen
-	// forkKey names the target and the period this removal ends: fork
-	// evidence by the target in that period counts as its own vote, from
-	// any entry whose past holds it.
+	kept   map[int]bool
+
 	forkKey string
 }
 
@@ -97,7 +75,7 @@ func newGraph(r ruleSet, valid map[string]entry) *graph {
 	g := &graph{rules: r, valid: valid, bound: map[[2]int64]bool{}}
 	ids := sortedKeys(valid)
 	n := len(ids)
-	// A first numbering in any causal order, to count ancestors.
+
 	tmp := map[string]int{}
 	var topo []string
 	var visit func(id string)
@@ -196,8 +174,6 @@ func newGraph(r ruleSet, valid map[string]entry) *graph {
 	return g
 }
 
-// judge applies step 1 to entry i: was its author an admin in what it had
-// seen, and did the change make sense there?
 func (g *graph) judge(i int) {
 	p, e, a, t := g.past[i], g.e[i], g.author[i], g.target[i]
 	g.thr[i] = 2
@@ -231,7 +207,6 @@ func (g *graph) judge(i int) {
 	}
 }
 
-// top resolves the whole set.
 func (g *graph) top() *State {
 	all := newBitset(len(g.e))
 	for i := range g.e {
@@ -241,7 +216,6 @@ func (g *graph) top() *State {
 	return st
 }
 
-// votesFor returns the authed votes in the set for a change.
 func (g *graph) votesFor(in bitset, kind entryKind, t int) []int {
 	all := g.promos[t]
 	if kind == kAdd {
@@ -261,14 +235,8 @@ func (g *graph) votesFor(in bitset, kind entryKind, t int) []int {
 	return all
 }
 
-// quorum reports whether votes come from enough distinct admins. Each vote
-// carries the threshold its author saw; the lowest one applies, so a vote
-// made while its author was the only admin stands alone.
 func (g *graph) quorum(votes []int) bool { return g.evQuorum(nil, votes, false) }
 
-// evQuorum is quorum for a removal's votes, counting the target's fork
-// evidence as its vote when withEvidence is set. At least one real vote is
-// needed: evidence alone never removes anyone.
 func (g *graph) evQuorum(ev *removalEvent, votes []int, withEvidence bool) bool {
 	if len(votes) == 0 {
 		return false
@@ -293,8 +261,6 @@ func (g *graph) evQuorum(ev *removalEvent, votes []int, withEvidence bool) bool 
 	return n >= need
 }
 
-// qualifies reports whether the picked entries of one position are fork
-// evidence: two or more, at least one signed by an admin.
 func qualifies(fs []forkEntry, pick func(int) bool) bool {
 	n, admin := 0, false
 	for _, f := range fs {
@@ -306,8 +272,6 @@ func qualifies(fs []forkEntry, pick func(int) bool) bool {
 	return n >= 2 && admin
 }
 
-// forkSeen reports whether the entries pick selects hold fork evidence for
-// key ek (author and period) at some position.
 func (g *graph) forkSeen(ek string, pick func(int) bool) bool {
 	for _, fs := range g.forks[ek] {
 		if qualifies(fs, pick) {
@@ -317,21 +281,14 @@ func (g *graph) forkSeen(ek string, pick func(int) bool) bool {
 	return false
 }
 
-// restsOnFork reports whether the author of removal i was an admin in
-// its past only through admin grants its target signed alone (as the only
-// admin) at or after position q, in the period the removal ends: without
-// those grants and everything that had seen them, the author would not be
-// an admin there. Only such a grant lets one key make admins on a branch
-// of its own; a role that also needed another admin's grant is not bound.
 func (g *graph) restsOnFork(i int, q int64) bool {
 	key := [2]int64{int64(i), q}
 	if b, ok := g.bound[key]; ok {
 		return b
 	}
-	// The grants in question are few: the target's own entries in i's past.
-	// Without one, nothing is dropped and the author's role stands.
+
 	t, k := g.target[i], g.tek[i]
-	var lone []int // ascending, as byAuthor is
+	var lone []int
 	for _, x := range g.byAuthor[t] {
 		if x >= i {
 			break
@@ -344,8 +301,7 @@ func (g *graph) restsOnFork(i int, q int64) bool {
 		g.bound[key] = false
 		return false
 	}
-	// Drop the lone grants and everything that had seen one. Entries are
-	// numbered in causal order, so none before the first grant had.
+
 	rest := append(bitset(nil), g.anc[i]...)
 	for y := lone[0]; y < i; y++ {
 		if !rest.has(y) {

@@ -1,9 +1,3 @@
-// Package harness knows how to plug a2p2 into each agent harness: registering
-// the MCP server, installing the unread-notice hook, and undoing both.
-//
-// MCP registration goes through each harness's own CLI (their config formats
-// are theirs to own). The hook JSON files are edited here, preserving every
-// key we do not own.
 package harness
 
 import (
@@ -21,45 +15,35 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// Names lists supported harnesses: first those registered through their own
-// CLI with an unread-notice hook (hookNames), then those whose one
-// configuration file a2p2 edits itself (adapters, in config.go).
 var Names = append(append([]string{}, hookNames...), "opencode", "hermes", "pi")
 
 var hookNames = []string{"claude", "codex", "agy"}
 
-// Options control install/uninstall. Paths default to the real config
-// locations; tests override HomeDir, Run and LookPath.
 type Options struct {
-	HomeDir  string                                  // user's home directory ("" = os.UserHomeDir)
-	Binary   string                                  // absolute path of the a2p2 binary to register
-	DryRun   bool                                    // describe changes without writing or running anything
-	Run      func(name string, args ...string) error // runs a harness CLI (nil = exec)
-	LookPath func(file string) (string, error)       // nil = exec.LookPath
-	StateDir string                                  // where install records live ("" = $A2P2_HOME/installs or ~/.a2p2/installs)
+	HomeDir  string
+	Binary   string
+	DryRun   bool
+	Run      func(name string, args ...string) error
+	LookPath func(file string) (string, error)
+	StateDir string
 }
 
-// goos is the system install, uninstall and doctor act for. A var so the
-// tests of the Windows refusals can set it; nothing else changes it.
 var goos = runtime.GOOS
 
-// errHarnessWindows is all a2p2 says about harnesses on Windows, where
-// none are set up, checked or removed (D112, D114): a2p2 itself runs
-// there, but no harness has ever been installed by it.
 var errHarnessWindows = errors.New("harnesses are not supported on Windows: a2p2 installs, uninstalls and checks none there")
 
 type spec struct {
 	cli     string
-	file    []string // path under home
-	wrapped bool     // events live under a top-level "hooks" key
-	nested  bool     // entry is {"hooks":[{command}]} rather than the command itself
-	first   string   // turn-start event
+	file    []string
+	wrapped bool
+	nested  bool
+	first   string
 }
 
 var specs = map[string]spec{
 	"claude": {"claude", []string{".claude", "settings.json"}, true, true, "UserPromptSubmit"},
 	"codex":  {"codex", []string{".codex", "hooks.json"}, true, true, "UserPromptSubmit"},
-	// agy: top-level event names. The PreInvocation event name is UNVERIFIED.
+
 	"agy": {"agy", []string{".gemini", "config", "hooks.json"}, false, false, "PreInvocation"},
 }
 
@@ -88,8 +72,6 @@ func (o Options) home() (string, error) {
 	return os.UserHomeDir()
 }
 
-// quote makes s safe as one shell word: bare if it only has safe characters,
-// otherwise single-quoted with embedded quotes written as '\”.
 func quote(s string) string {
 	safe := s != ""
 	for _, r := range s {
@@ -110,8 +92,6 @@ func hookCmd(name, event string, o Options) string {
 	return quote(o.Binary) + marker(name) + "--event " + event
 }
 
-// firstWord splits a leading shell word (bare, single-quoted, backslash
-// escaped, or the double-quoted form older installs wrote) from cmd.
 func firstWord(cmd string) (word, rest string, ok bool) {
 	var b strings.Builder
 	i := 0
@@ -138,7 +118,6 @@ func firstWord(cmd string) (word, rest string, ok bool) {
 	return b.String(), cmd[i:], i > 0
 }
 
-// commands lists the command strings inside one event entry.
 func commands(entry json.RawMessage) []string {
 	var e struct {
 		Command string `json:"command"`
@@ -159,8 +138,6 @@ func commands(entry json.RawMessage) []string {
 	return cs
 }
 
-// isOurs reports whether cmd is exactly "<path to a2p2> hook --harness <name>
-// --event <Event>" for some binary path; anything else is the user's.
 func isOurs(name, cmd string) bool {
 	path, rest, ok := firstWord(cmd)
 	if !ok || strings.TrimSuffix(filepath.Base(path), ".exe") != "a2p2" {
@@ -176,7 +153,6 @@ func isOurs(name, cmd string) bool {
 
 type events = map[string]json.RawMessage
 
-// hookFile is a parsed hook JSON file.
 type hookFile struct {
 	path    string
 	spec    spec
@@ -233,8 +209,6 @@ func (h *hookFile) array(event string) ([]json.RawMessage, error) {
 	return arr, nil
 }
 
-// set makes the event contain exactly one current a2p2 entry (want) or none.
-// It reports whether anything changed.
 func (h *hookFile) set(name, event string, want bool, o Options) (bool, error) {
 	arr, err := h.array(event)
 	if err != nil {
@@ -260,8 +234,8 @@ func (h *hookFile) set(name, event string, want bool, o Options) (bool, error) {
 			current = true
 			keep = append(keep, e)
 		case other == 0:
-			changed = true // stale or duplicate entry of ours: drop
-		default: // ours mixed with foreign commands in one entry: strip only ours
+			changed = true
+		default:
 			var m map[string]json.RawMessage
 			var inner []json.RawMessage
 			if json.Unmarshal(e, &m) != nil || json.Unmarshal(m["hooks"], &inner) != nil {
@@ -312,22 +286,11 @@ func (h *hookFile) encode() ([]byte, error) {
 	return core.MarshalJSONIndentNoEscape(h.doc)
 }
 
-// Before a2p2 first changes a hook file it records what was there, beside
-// the file, so that Uninstall can put the home back as it was (I2):
-//
-//   - <file>.a2p2.bak is the file as it was before a2p2 first touched it.
-//     Uninstall removes a2p2's entries, writes these exact bytes back when
-//     nothing else changed since, and deletes the backup.
-//   - <file>.a2p2.new says a2p2 created the file, and lists the directories
-//     it created for it. Uninstall deletes the file if nothing but a2p2's
-//     entries were in it, then those directories if they are empty, then
-//     the marker.
 const (
 	bakSuffix = ".a2p2.bak"
 	newSuffix = ".a2p2.new"
 )
 
-// realPath resolves a symlinked hook file so the link survives.
 func (h *hookFile) realPath() string {
 	if r, err := filepath.EvalSymlinks(h.path); err == nil {
 		return r
@@ -335,9 +298,6 @@ func (h *hookFile) realPath() string {
 	return h.path
 }
 
-// write saves atomically, recording the original first (see bakSuffix),
-// and only while the file still holds what loadHooks read (see
-// writeGuarded). Existing permission bits are kept.
 func (h *hookFile) write(record bool) error {
 	b, err := h.encode()
 	if err != nil {
@@ -350,10 +310,6 @@ func (h *hookFile) write(record bool) error {
 	return nil
 }
 
-// hookEvents lists the events a2p2 recognises as its own: the turn-start
-// one install writes, and Stop, which earlier versions wrote as an opt-in
-// end-of-turn hook (D112 removed it). isOurs still claims a Stop entry,
-// and uninstall still removes one an earlier install left.
 func hookEvents(sp spec) []string { return []string{sp.first, "Stop"} }
 
 func mcpAdd(name string, o Options) []string {
@@ -372,15 +328,11 @@ func prefix(o Options) string {
 	return ""
 }
 
-// Install registers a2p2 with a harness and returns a human-readable report.
-// The CLI runs first; the hook file is read and rewritten as late as
-// possible. On Windows it is not supported and says so before anything
-// else runs (D112, D114).
 func Install(name string, o Options) (string, error) {
 	if goos == "windows" {
 		return "", errHarnessWindows
 	}
-	warn, err := checkBinary(o) // binary.go
+	warn, err := checkBinary(o)
 	if err != nil {
 		return "", err
 	}
@@ -396,9 +348,8 @@ func Install(name string, o Options) (string, error) {
 	return rep, err
 }
 
-// installHooked installs into a harness registered through its own CLI.
 func installHooked(name string, o Options) (string, error) {
-	h, err := loadHooks(name, o) // validate early; re-read below
+	h, err := loadHooks(name, o)
 	if err != nil {
 		return "", err
 	}
@@ -416,7 +367,7 @@ func installHooked(name string, o Options) (string, error) {
 	}
 	p := prefix(o)
 	rep := []string{fmt.Sprintf("%sregister MCP server: %s mcp add a2p2 (%s)", p, cli, o.Binary)}
-	// The first install records what it replaces, before changing anything.
+
 	rec, err := loadRecord(name, o)
 	if err != nil {
 		return "", err
@@ -437,7 +388,7 @@ func installHooked(name string, o Options) (string, error) {
 		}
 	}
 	if !o.DryRun {
-		_ = o.run(cli, "mcp", "remove", "a2p2") // idempotent: ignore failure
+		_ = o.run(cli, "mcp", "remove", "a2p2")
 		if err := o.run(cli, mcpAdd(name, o)...); err != nil {
 			return strings.Join(rep, "\n"), fmt.Errorf("%s mcp add failed: %w", cli, err)
 		}
@@ -449,8 +400,7 @@ func installHooked(name string, o Options) (string, error) {
 	if h, err = loadHooks(name, o); err != nil {
 		return strings.Join(rep, "\n"), err
 	}
-	// Only the turn-start hook is installed (D112): a Stop hook an
-	// earlier version wrote is still removed by uninstall.
+
 	c, err := h.set(name, h.spec.first, true, o)
 	if err != nil {
 		return strings.Join(rep, "\n"), err
@@ -459,7 +409,7 @@ func installHooked(name string, o Options) (string, error) {
 	if c {
 		changed = append(changed, h.spec.first)
 	}
-	existed := h.existed // before write: only a file that was there is kept
+	existed := h.existed
 	if len(changed) == 0 {
 		rep = append(rep, fmt.Sprintf("hooks already up to date in %s", h.path))
 	} else {
@@ -480,10 +430,6 @@ func installHooked(name string, o Options) (string, error) {
 	return strings.Join(rep, "\n"), nil
 }
 
-// Uninstall removes exactly what Install added, and the records Install
-// kept to undo it, so the home is as it was (I2). On Windows it is not
-// supported and says so before anything else runs (D112, D114): no
-// harness has ever been installed by a2p2 there.
 func Uninstall(name string, o Options) (string, error) {
 	if goos == "windows" {
 		return "", errHarnessWindows
@@ -491,7 +437,7 @@ func Uninstall(name string, o Options) (string, error) {
 	if a, ok := adapters[name]; ok {
 		return a.uninstall(name, o)
 	}
-	h, err := loadHooks(name, o) // validate before touching anything
+	h, err := loadHooks(name, o)
 	if err != nil {
 		return "", err
 	}
@@ -505,7 +451,7 @@ func Uninstall(name string, o Options) (string, error) {
 	if _, err := resolve(h.path); err != nil {
 		return "", err
 	}
-	// The reverse of Install: the hook file first, then the registration.
+
 	p := prefix(o)
 	var changed []string
 	for _, ev := range hookEvents(h.spec) {
@@ -543,9 +489,7 @@ func Uninstall(name string, o Options) (string, error) {
 	if !o.DryRun {
 		if err := o.run(cli, "mcp", "remove", "a2p2"); err != nil {
 			mcp = append(mcp, "mcp remove reported: "+err.Error())
-			// The CLI also fails when nothing is registered. Unless the
-			// entry is seen to be gone, keep the record so uninstall can
-			// run again (I2), as when the CLI is not on PATH.
+
 			still, _, rerr := registered(name, o)
 			switch {
 			case still:
@@ -582,8 +526,6 @@ func Uninstall(name string, o Options) (string, error) {
 	return strings.Join(append(rep, mcp...), "\n"), nil
 }
 
-// restore finishes an uninstall of the hook file once a2p2's entries are
-// gone (see bakSuffix and restoreRecorded). It returns lines for the report.
 func (h *hookFile) restore(dry bool) ([]string, error) {
 	cur, err := h.encode()
 	if err != nil {
@@ -599,8 +541,6 @@ func prefixed(dry bool, s string) string {
 	return s
 }
 
-// same reports whether two hook files hold the same JSON value; an empty
-// file counts as an empty object.
 func same(a, b []byte) bool {
 	var x, y any
 	parse := func(b []byte, v *any) bool {
@@ -613,21 +553,15 @@ func same(a, b []byte) bool {
 	return parse(a, &x) && parse(b, &y) && reflect.DeepEqual(x, y)
 }
 
-// Check is one doctor finding.
 type Check struct {
 	Name string `json:"name"`
 	OK   bool   `json:"ok"`
 	Info string `json:"info"`
 	Fix  string `json:"fix,omitempty"`
 
-	// NotConnected marks a harness that is present but not set up by a2p2,
-	// which is a choice and not a fault. It is not part of the JSON output.
 	NotConnected bool `json:"-"`
 }
 
-// AnyConnected reports whether any of the checks belongs to a harness that
-// is connected, fully or partly. With no checks at all (no harness command
-// on the PATH) it is false.
 func AnyConnected(checks []Check) bool {
 	for _, c := range checks {
 		if !c.NotConnected {
@@ -637,9 +571,6 @@ func AnyConnected(checks []Check) bool {
 	return false
 }
 
-// missingCLI says of a harness whose program is not on PATH that a2p2
-// installed into it, so a person can tell it was skipped: one Check when
-// there is an install record, and nil otherwise.
 func missingCLI(name, cli string, o Options) *Check {
 	rec, err := loadRecord(name, o)
 	if rec != nil && err == nil {
@@ -648,12 +579,6 @@ func missingCLI(name, cli string, o Options) *Check {
 	return nil
 }
 
-// Doctor reports whether each installed harness is wired correctly: its
-// unread-notice hook and its MCP registration, each by name, so a half
-// install says which half is missing, and for Codex which a2p2 tools run
-// without a prompt. It never runs a model or a harness. On Windows there
-// is nothing to report: one line says harnesses are not supported there
-// and no harness check is listed (D112, D114).
 func Doctor(o Options) []Check {
 	if goos == "windows" {
 		return []Check{{Name: "harnesses", OK: true, Info: "harnesses are not supported on Windows: a2p2 installs, uninstalls and checks none there"}}
@@ -685,7 +610,7 @@ func Doctor(o Options) []Check {
 		}
 		isReg, command, regErr := registered(name, o)
 		if err == nil && regErr == nil && found == "" && !isReg {
-			// Not connecting a harness is a choice, not a fault.
+
 			hook.OK, hook.Info, hook.Fix, hook.NotConnected = true, "not connected (to connect: a2p2 install "+name+")", "", true
 			reg.OK, reg.Info, reg.Fix, reg.NotConnected = true, "not connected", "", true
 			out = append(out, hook, reg)
@@ -701,8 +626,7 @@ func Doctor(o Options) []Check {
 		default:
 			hook.OK, hook.Info, hook.Fix = true, "unread-notice hook installed in "+h.path, ""
 			if name == "codex" {
-				// Codex runs a new hook only after /hooks approval; nothing
-				// a2p2 can read says whether that happened.
+
 				hook.Info += "; approve it in /hooks (Codex runs it only then; doctor cannot check that)"
 			}
 		}

@@ -1,13 +1,3 @@
-// Package members decides a room's member list: who is a member, who is
-// an admin, what each entry did and why, and each member's history
-// permission, from the set of the room's log entries (docs/DESIGN.md
-// section 3). It began as an executable model (FINDINGS.md); the daemon
-// uses it through the adapter in adapter.go, which takes entries already
-// parsed and signature-checked by internal/core.
-//
-// The tests drive the same code with model entries: short string keys, an
-// abstract hash as id, authorship taken as authentic. Everything is plain
-// deterministic data and functions: no I/O, no clocks, no goroutines.
 package members
 
 import (
@@ -19,8 +9,6 @@ import (
 	"strings"
 )
 
-// entryKind is what an entry does. There are four and no more: creating the
-// room, adding a machine, removing a machine, and making a machine an admin.
 type entryKind string
 
 const (
@@ -30,13 +18,6 @@ const (
 	kAdmin  entryKind = "admin"
 )
 
-// entry is one signed change to a room's member list.
-//
-// One author's entries form a chain: Seq counts them from 1 and Prev is the
-// id of the author's previous entry, which must also be among Parents. So an
-// author cannot claim not to have seen its own earlier entries. Parents are
-// the ids of the room entries the author had seen. ID is a hash of all the
-// other fields.
 type entry struct {
 	ID      string
 	Author  string
@@ -45,19 +26,15 @@ type entry struct {
 	Parents []string
 	Kind    entryKind
 	Target  string
-	// History and From are a grant's history permission (PROTOCOL
-	// section 3): the grantee may read earlier history, or, without
-	// History, the signer's heads per author bound what it may read.
+
 	History bool
 	From    map[string][]string
-	// src is the verified core entry this was made from, nil in the model
-	// tests. Its id is the entry's id; nothing is hashed again.
+
 	src  *core.VerifiedEntry
-	room string // the signed room, empty in the model tests
-	size int    // the signed header's size, 0 in the model tests
+	room string
+	size int
 }
 
-// New returns e with its parents sorted and its ID filled in.
 func newEntry(e entry) entry {
 	e.Parents = append([]string(nil), e.Parents...)
 	sort.Strings(e.Parents)

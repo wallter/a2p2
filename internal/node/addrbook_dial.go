@@ -1,8 +1,5 @@
 package node
 
-// Dialling: Addrs and Dial, the results Worked and Failed note, and
-// the peers listed in a response.
-
 import (
 	"slices"
 	"time"
@@ -10,7 +7,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Addrs is node's addresses in the order they are tried.
 func (b *AddrBook) Addrs(node string) []string {
 	var out []string
 	for _, d := range b.Dial(node) {
@@ -19,8 +15,6 @@ func (b *AddrBook) Addrs(node string) []string {
 	return out
 }
 
-// Dial is node's addresses in the order they are tried, each with
-// whether it ever completed a pinned handshake.
 func (b *AddrBook) Dial(node string) []DialAddr {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -35,8 +29,6 @@ func (b *AddrBook) Dial(node string) []DialAddr {
 	return out
 }
 
-// Worked records that addr completed a pinned handshake with node: good,
-// no failures, first.
 func (b *AddrBook) Worked(node, addr string) {
 	b.mu.Lock()
 	e := b.m[node]
@@ -56,10 +48,6 @@ func (b *AddrBook) Worked(node, addr string) {
 	b.save(node)
 }
 
-// Failed records a failed attempt at addr (unreachable, a handshake
-// failure, or a timeout): it goes after the addresses that do not fail,
-// so the next attempt starts at the next one; after 24 hours of failing
-// and at least 5 attempts it is dropped.
 func (b *AddrBook) Failed(node, addr string, at time.Time) {
 	b.mu.Lock()
 	e := b.m[node]
@@ -87,7 +75,6 @@ func (b *AddrBook) Failed(node, addr string, at time.Time) {
 	b.save(node)
 }
 
-// trim forgets which addresses were given once they are no longer kept.
 func (e *bookEntry) trim() {
 	for a := range e.given {
 		if !slices.ContainsFunc(e.addrs, func(p store.PeerAddr) bool { return p.Addr == a }) {
@@ -96,9 +83,6 @@ func (e *bookEntry) trim() {
 	}
 }
 
-// peers lists, for a response, the nodes of members with addresses, most
-// recently heard from first, at most MaxPeersListed; of each, only the
-// addresses the asker would keep (Listed).
 func (b *AddrBook) peers(members []string) []PullPeer {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -111,7 +95,7 @@ func (b *AddrBook) peers(members []string) []PullPeer {
 		}
 		p := PullPeer{Node: n}
 		for _, a := range e.addrs {
-			if RemoteAddrOK(a.Addr) && len(p.Addrs) < MaxAddrs { // what the asker would keep (Listed)
+			if RemoteAddrOK(a.Addr) && len(p.Addrs) < MaxAddrs {
 				p.Addrs = append(p.Addrs, a.Addr)
 			}
 		}

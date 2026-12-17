@@ -1,8 +1,5 @@
 package node
 
-// The member cache: every machine ever seen in a room's history, and
-// the permission key of this machine's membership.
-
 import (
 	"fmt"
 	"slices"
@@ -12,9 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// memberCache is the member cache for state st: every machine ever
-// admitted, with whether it is a member and an admin now, and its name
-// from the newest effective grant that named it.
 func (r *Rooms) memberCache(st members.State, look func(string) *core.VerifiedEntry) map[string]store.RoomMember {
 	names := map[string]string{}
 	newest := map[string]int64{}
@@ -47,7 +41,6 @@ func cacheRows(c map[string]store.RoomMember) []store.RoomMember {
 	return out
 }
 
-// permKey identifies this machine's membership and history permission.
 func (r *Rooms) permKey(st members.State) string {
 	p, ok := st.Permissions[r.m.ID]
 	if !ok {

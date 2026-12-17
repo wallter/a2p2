@@ -1,15 +1,9 @@
 package delivery
 
-// Holding bytes for messages: what this machine may keep (F1),
-// serve (F2), store durably (F10), carry (F9) and what it drops.
-
 import (
 	"sort"
 )
 
-// winner is the version of message h whose text wins by header: the
-// message, or its author's replacement with the highest version, then the
-// highest id, text held or not. A withdrawn replacement does not count.
 func (m *Machine) winner(h *held) *held {
 	best := h
 	for _, id := range m.st.replaced[h.rec.ID] {
@@ -24,14 +18,10 @@ func (m *Machine) winner(h *held) *held {
 	return best
 }
 
-// keepable says whether the text of a held record is one this machine may
-// keep now, by its own evidence and clock.
 func (m *Machine) keepable(h *held, now Time) bool {
 	return (h.dropped == Live || h.dropped == Missing) && m.textGone(h.rec, now) == Live
 }
 
-// manifestOf is the file list of version v as this machine holds it:
-// known says whether the manifest is here.
 func (m *Machine) manifestOf(v *held) (files []FileRef, known bool) {
 	if v.rec.Manifest == "" {
 		return nil, true
@@ -43,11 +33,6 @@ func (m *Machine) manifestOf(v *held) (files []FileRef, known bool) {
 	return parseManifest(x.data)
 }
 
-// referenced is F1: whether this machine may keep hash (a manifest or a
-// file) for message msg, with the winning version and the reference. While
-// the winning version's list has not arrived, what the machine already has
-// for the message stays (unserved and unshown: listed says no) until the
-// list says whether it is still listed.
 func (m *Machine) referenced(msg RecordID, hash string, now Time) (*held, FileRef, bool) {
 	v, ref, ok := m.listed(msg, hash, now)
 	if ok || v == nil || !m.keepable(v, now) || v.rec.Manifest == "" {
@@ -72,9 +57,6 @@ func (m *Machine) referenced(msg RecordID, hash string, now Time) (*held, FileRe
 	return v, ref, false
 }
 
-// earlierLists says whether a version of msg other than v, whose text
-// this machine may still keep, lists hash in a manifest held here: the
-// bound on keeping bytes while a replacement's manifest is pending (S3).
 func (m *Machine) earlierLists(msg RecordID, v *held, hash string, now Time) bool {
 	h := m.get(msg)
 	vers := []*held{h}
@@ -88,7 +70,7 @@ func (m *Machine) earlierLists(msg RecordID, v *held, hash string, now Time) boo
 			continue
 		}
 		if e.rec.Manifest == hash {
-			return true // the earlier list itself, needed to tell what it lists
+			return true
 		}
 		files, _ := m.manifestOf(e)
 		for _, f := range files {
@@ -100,9 +82,6 @@ func (m *Machine) earlierLists(msg RecordID, v *held, hash string, now Time) boo
 	return false
 }
 
-// listed is whether the winning version of msg commits to hash as its
-// manifest or lists it in a manifest held here, and its text is one this
-// machine may keep: what serving, fetching and carrying require.
 func (m *Machine) listed(msg RecordID, hash string, now Time) (*held, FileRef, bool) {
 	h := m.get(msg)
 	if h == nil || h.rec.Kind != Message || h.dropped == Withdrawn {
@@ -113,7 +92,7 @@ func (m *Machine) listed(msg RecordID, hash string, now Time) (*held, FileRef, b
 		return v, FileRef{}, false
 	}
 	if hash == v.rec.Manifest {
-		return v, FileRef{Hash: hash}, true // a manifest: its size is bounded by MaxManifest
+		return v, FileRef{Hash: hash}, true
 	}
 	files, _ := m.manifestOf(v)
 	for _, f := range files {
@@ -124,8 +103,6 @@ func (m *Machine) listed(msg RecordID, hash string, now Time) (*held, FileRef, b
 	return v, FileRef{}, false
 }
 
-// filesOf is what an inbox entry shows for version id: its files, or that
-// it has files whose list has not arrived.
 func (m *Machine) filesOf(id RecordID) (files []FileRef, pending bool) {
 	h := m.get(id)
 	if h == nil || h.rec.Manifest == "" {
@@ -135,8 +112,6 @@ func (m *Machine) filesOf(id RecordID) (files []FileRef, pending bool) {
 	return append([]FileRef(nil), files...), !known && !m.st.files.invalid[h.rec.Manifest]
 }
 
-// dropFiles applies F1 and the staging expiry of F6, then deletes from
-// disk what it dropped (F10).
 func (m *Machine) dropFiles(now Time) {
 	f := m.st.files
 	if f.empty() {
@@ -171,8 +146,7 @@ func (m *Machine) dropFiles(now Time) {
 		v, _, ok := m.listed(k.msg, k.hash, now)
 		switch {
 		case !ok || v.rec.ID != j.ver:
-			// the version it was for is no longer the one to keep; after an
-			// edit no want is left to count its part or finish it
+
 			delete(f.want, k)
 			if f.partial[k] != nil {
 				delete(f.partial, k)
@@ -181,7 +155,7 @@ func (m *Machine) dropFiles(now Time) {
 		case m.clock(now) >= j.at+WantLife || j.tries >= WantTries:
 			delete(f.want, k)
 			f.lapsed[k] = m.clock(now)
-			if f.partial[k] != nil { // only the author could finish it, and no want is left
+			if f.partial[k] != nil {
 				delete(f.partial, k)
 				f.queue = append(f.queue, partPath(k))
 			}
@@ -211,9 +185,6 @@ func (m *Machine) dropFiles(now Time) {
 	f.flush()
 }
 
-// stillReplaceable is S3: the version a staged replacement was asked
-// against is still the winning one, readable here, and lists every file
-// it keeps, held here for the message.
 func (m *Machine) stillReplaceable(s *stagedSend, now Time) bool {
 	h := m.get(s.replace)
 	if h == nil || h.dropped == Withdrawn {
@@ -244,8 +215,6 @@ func (m *Machine) dropStaged(n int) {
 	}
 }
 
-// commitBlob stores verified bytes for msg: on disk first, then the row
-// (F10); a crash injected between leaves a file no row names.
 func (m *Machine) commitBlob(hash, data string, msg RecordID) bool {
 	if !m.writeBlob(hash) {
 		return false
@@ -254,8 +223,6 @@ func (m *Machine) commitBlob(hash, data string, msg RecordID) bool {
 	return true
 }
 
-// writeBlob puts bytes on disk, synced with their directory: the first
-// half of storing them. A crash injected here stops the machine.
 func (m *Machine) writeBlob(hash string) bool {
 	f := m.st.files
 	if f.crash {
@@ -270,7 +237,6 @@ func (m *Machine) writeBlob(hash string) bool {
 	return true
 }
 
-// rowBlob is the row that makes bytes on disk live for msg.
 func (m *Machine) rowBlob(hash, data string, msg RecordID) {
 	f := m.st.files
 	x := f.held[hash]
@@ -298,7 +264,6 @@ func (m *Machine) observeFile(k pkey, peer MachineID, a Answer, now Time) {
 	o[peer] = FileObs{Machine: peer, At: now, Answer: a}
 }
 
-// mayServe is F2 on sender s, for bytes of hash for msg to peer p.
 func (s *Machine) mayServe(p MachineID, msg RecordID, hash string, now Time) (string, bool) {
 	if !s.st.view.now[p] {
 		return "", false
@@ -314,10 +279,6 @@ func (s *Machine) mayServe(p MachineID, msg RecordID, hash string, now Time) (st
 	return x.data, true
 }
 
-// carry is F9 on server s for a permitted request from p that s cannot
-// serve: the answer, having started one carry job for what it needs (the
-// manifest first, if that is what it lacks). The job is a want for the
-// author's next pull, so it is answered only by the author.
 func (s *Machine) carry(p MachineID, msg RecordID, hash string, now Time) Answer {
 	f := s.st.files
 	if f.mode == FilesOff || !s.st.view.now[p] {
@@ -335,7 +296,7 @@ func (s *Machine) carry(p MachineID, msg RecordID, hash string, now Time) Answer
 		if f.invalid[v.rec.Manifest] {
 			return AnsNo
 		}
-		return AnsNotYet // the list comes on its own (F12); the file once a request names it again
+		return AnsNotYet
 	}
 	_, ref, ok := s.listed(msg, hash, now)
 	k := pkey{msg, hash}

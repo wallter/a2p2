@@ -1,15 +1,5 @@
 package node
 
-// What an inbox read counts (D117): messages after one message, from named
-// senders, opening with a status word, and a thread watched for a reply.
-//
-// Responsibility: decide which unread entries an InboxOpts lets through and
-// whether a watched thread has a message it did not hold at the start.
-// Interface: InboxOpts.After, From, First, Thread and ThreadAfter; InboxView.ThreadNew and ThreadHead.
-// Invariants: a filter only narrows what is shown and what ends a wait; it
-// never marks anything seen; an entry it rejects stays unread.
-// Knobs: MaxInboxFilters, MaxInboxFilterBytes, MaxThreadCandidates and MaxThreadDepth.
-
 import (
 	"context"
 	"slices"
@@ -19,40 +9,31 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Limits of the filters of one read.
 const (
-	// MaxInboxFilters is the most From and the most First values a read takes.
 	MaxInboxFilters = 16
-	// MaxInboxFilterBytes is the longest From or First value.
+
 	MaxInboxFilterBytes = 256
-	// MaxThreadCandidates is the most record heads of a watched thread one
-	// look reads, newer than the baseline, and MaxThreadDepth the most
-	// parents followed to place one in a branch.
+
 	MaxThreadCandidates = 64
 	MaxThreadDepth      = 256
-	// ThreadNone, as InboxOpts.ThreadAfter, says the watched thread held
-	// nothing at the start: every message another agent wrote counts.
+
 	ThreadNone = "none"
 )
 
-// inboxFilter is InboxOpts' After, From and First, ready to apply.
 type inboxFilter struct {
-	after      *Entry // only the fields entryBefore compares
+	after      *Entry
 	from       []fromSel
 	first      []string
 	signalOnly bool
-	mark       bool // a marked wait matches messages even without explicit filters
+	mark       bool
 }
 
-// fromSel is one --from name: a label, and with label@machine the machine's full id.
 type fromSel struct{ label, node string }
 
-// active: some filter is given, so only messages count and are listed.
 func (f inboxFilter) active() bool {
 	return f.mark || f.after != nil || len(f.from) > 0 || len(f.first) > 0
 }
 
-// checkFilters refuses filters out of bounds, and a level set with a thread watch.
 func (o InboxOpts) checkFilters() error {
 	if o.Level != "" && (o.Thread != "" || o.ThreadAfter != "" || o.OtherAfter != "") {
 		return userErr("level sets a level and reads: leave out thread")
@@ -69,8 +50,6 @@ func (o InboxOpts) checkFilters() error {
 	return CheckInboxFilters(o.From, o.First)
 }
 
-// CheckInboxFilters checks bounds and machine prefixes before a client
-// confirms a prior page. The daemon resolves machines against membership.
 func CheckInboxFilters(from, first []string) error {
 	if err := checkFilterList("from", from); err != nil {
 		return err
@@ -95,8 +74,6 @@ func checkFilterList(name string, values []string) error {
 	return nil
 }
 
-// filter resolves o.After, which must be a message held here, and the
-// machine part of each From name by the rules of --to.
 func (s *Surface) filter(ctx context.Context, o InboxOpts, room string) (inboxFilter, error) {
 	if err := o.checkFilters(); err != nil {
 		return inboxFilter{}, err
@@ -123,8 +100,7 @@ func (s *Surface) filter(ctx context.Context, o InboxOpts, room string) (inboxFi
 		case len(got) == 0:
 			return f, userErr("%q names no machine of your rooms; write label@ID with one of its machines", n)
 		}
-		// A bare label covers every machine. Resolve the prefix first so
-		// a redundant selector still reports mistakes and ambiguities.
+
 		if !slices.Contains(o.From, l) {
 			f.from = append(f.from, fromSel{label: l, node: got[0]})
 		}
@@ -141,7 +117,6 @@ func (s *Surface) filter(ctx context.Context, o InboxOpts, room string) (inboxFi
 	return f, err
 }
 
-// machinesOf is the members of room, or of every room when it is "".
 func (s *Surface) machinesOf(ctx context.Context, room string) ([]string, error) {
 	rs, err := s.readRooms(ctx, room)
 	if err != nil {
@@ -165,7 +140,6 @@ func (s *Surface) machinesOf(ctx context.Context, room string) ([]string, error)
 	return out, nil
 }
 
-// anchor is the position of message id in the order inbox lists in.
 func (s *Surface) anchor(ctx context.Context, id string) (*Entry, error) {
 	_, id = cutNotice(id)
 	room, err := s.roomOf(ctx, id)
@@ -188,7 +162,6 @@ func (s *Surface) anchor(ctx context.Context, id string) (*Entry, error) {
 	return a, err
 }
 
-// normalFirst drops one trailing colon from each word.
 func normalFirst(ws []string) []string {
 	out := make([]string, len(ws))
 	for i, w := range ws {
@@ -197,7 +170,6 @@ func normalFirst(ws []string) []string {
 	return out
 }
 
-// match reports whether e counts. With any filter only messages do.
 func (f inboxFilter) match(e Entry) bool {
 	if !f.active() {
 		return true
@@ -211,7 +183,6 @@ func (f inboxFilter) match(e Entry) bool {
 	return f.matchesMessage(e.From, e.FromNode, e.Text)
 }
 
-// matchesMessage applies sender and first-word filters before display formatting.
 func (f inboxFilter) matchesMessage(from, node, text string) bool {
 	if len(f.from) > 0 && !fromMatches(from, node, f.from) {
 		return false
@@ -229,10 +200,8 @@ func (f inboxFilter) matchesMessage(from, node, text string) bool {
 	return true
 }
 
-// fromMatches: the author's label is a name's, and with label@machine the
-// author's machine is that one.
 func fromMatches(from, node string, names []fromSel) bool {
-	label, _, _ := strings.Cut(from, "@") // raw label or display ID
+	label, _, _ := strings.Cut(from, "@")
 	for _, n := range names {
 		if n.label == label && (n.node == "" || n.node == node) {
 			return true
@@ -241,8 +210,6 @@ func fromMatches(from, node string, names []fromSel) bool {
 	return false
 }
 
-// narrow filters the owned inbox slice in place, also removing entries in
-// skip (the watched thread's own messages, which are not "other" mail).
 func (f inboxFilter) narrow(es []Entry, skip map[string]bool) []Entry {
 	if !f.active() && len(skip) == 0 {
 		return es
@@ -252,23 +219,18 @@ func (f inboxFilter) narrow(es []Entry, skip map[string]bool) []Entry {
 	})
 }
 
-// threadWatch is a thread (or the branch under a message) watched for a
-// message newer than anchor, which is fixed when the watch starts.
 type threadWatch struct {
 	id, room string
-	thread   string // the thread's root id
-	root     bool   // id is the root
-	anchor   *Entry // nil: the thread held nothing at the start
-	head     string // the anchor's id, or ThreadNone: what a caller asking again passes
-	// other is the start point of other mail: only mail after it ends the
-	// wait. nil with otherSet: none held, all counts. otherHead is its id or ThreadNone.
+	thread   string
+	root     bool
+	anchor   *Entry
+	head     string
+
 	other     *Entry
 	otherSet  bool
 	otherHead string
 }
 
-// startOther fixes the start point of other mail, once, at the newest
-// unread message of the first look, unless the caller passed one.
 func (w *threadWatch) startOther(es []Entry) {
 	if w.otherSet {
 		return
@@ -282,7 +244,6 @@ func (w *threadWatch) startOther(es []Entry) {
 	}
 }
 
-// otherArrived: some message of es (already filtered) is after the start point.
 func (w *threadWatch) otherArrived(es []Entry) bool {
 	for _, e := range es {
 		if e.Kind == EntryMessage && (w.other == nil || entryBefore(*w.other, e)) {
@@ -292,8 +253,6 @@ func (w *threadWatch) otherArrived(es []Entry) bool {
 	return false
 }
 
-// visible reports whether rd's room shows a message of author, as the thread
-// view does (roomView.hidden): an author that is no longer admitted is not.
 type visibility func(author string) bool
 
 func (s *Surface) visibility(rd *store.Reader, room string) (visibility, error) {
@@ -311,8 +270,6 @@ func (s *Surface) visibility(rd *store.Reader, room string) (visibility, error) 
 	return func(a string) bool { return a == s.m.ID || by[a].Admitted }, nil
 }
 
-// inBranch reports whether message id lies under w.id (or is it), by its
-// parents, at most MaxThreadDepth steps; memo keeps what is known.
 func inBranch(rd *store.Reader, w *threadWatch, id string, memo map[string]bool) (bool, error) {
 	var path []string
 	cur, ok := id, false
@@ -344,15 +301,10 @@ func inBranch(rd *store.Reader, w *threadWatch, id string, memo map[string]bool)
 	return memo[id], nil
 }
 
-// headEntry is the position of a record head, as inbox order compares.
 func headEntry(h store.Head) Entry {
 	return Entry{Created: h.Created, FromNode: h.Author, Seq: h.Seq, Record: h.ID, ID: h.ID}
 }
 
-// candidates returns, in order, up to MaxThreadCandidates messages of the
-// watched thread or branch that the thread view would show and that are
-// newer than after (nil: any), by an indexed, limited query of record
-// heads; notAuthor and notAgent leave out the asking agent's own.
 func (s *Surface) candidates(rd *store.Reader, w *threadWatch, after *Entry, label string, newestFirst bool) ([]Entry, error) {
 	vis, err := s.visibility(rd, w.room)
 	if err != nil {
@@ -392,8 +344,6 @@ func (s *Surface) candidates(rd *store.Reader, w *threadWatch, after *Entry, lab
 	return out, nil
 }
 
-// moved is whether the watched thread holds a message newer than the
-// watch's anchor that the asking agent did not write: one bounded look.
 func (s *Surface) moved(ctx context.Context, w *threadWatch, label string) (bool, error) {
 	var found bool
 	err := s.m.st.View(ctx, func(rd *store.Reader) error {
@@ -404,8 +354,6 @@ func (s *Surface) moved(ctx context.Context, w *threadWatch, label string) (bool
 	return found, err
 }
 
-// inScope is, of es, the ids of those that belong to the watched thread or
-// branch; it does not depend on how large the thread is.
 func (s *Surface) inScope(ctx context.Context, w *threadWatch, es []Entry) (map[string]bool, error) {
 	out := map[string]bool{}
 	if w == nil || len(es) == 0 {
@@ -436,9 +384,6 @@ func (s *Surface) inScope(ctx context.Context, w *threadWatch, es []Entry) (map[
 	return out, err
 }
 
-// watchThread starts the watch of o.Thread and fixes what "newer" is
-// measured from: o.After, else o.ThreadAfter (ThreadNone: nothing), else
-// the newest message of the thread the thread view shows now.
 func (s *Surface) watchThread(ctx context.Context, agent, label string, o InboxOpts, f inboxFilter) (*threadWatch, error) {
 	if o.Thread == "" {
 		return nil, nil
@@ -484,7 +429,7 @@ func (s *Surface) watchThread(ctx context.Context, agent, label string, o InboxO
 			return nil, err
 		}
 	default:
-		// The newest message the thread view shows, hidden authors left out.
+
 		err = s.m.st.View(ctx, func(rd *store.Reader) error {
 			es, err := s.candidates(rd, w, nil, label, true)
 			if len(es) > 0 {
@@ -519,8 +464,6 @@ func (s *Surface) watchThread(ctx context.Context, agent, label string, o InboxO
 	return w, nil
 }
 
-// viewMoved is whether the thread view es, as it will be shown, holds a
-// message label did not write that is newer than the watch's anchor.
 func (s *Surface) viewMoved(es []Entry, w *threadWatch, label string) bool {
 	for _, e := range es {
 		if e.FromNode == s.m.ID && strings.HasPrefix(e.From, label+"@") {

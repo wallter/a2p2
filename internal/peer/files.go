@@ -1,11 +1,5 @@
 package peer
 
-// The file route (PROTOCOL 10.3, 10.5): GET and PUT
-// /p/v3/file/<room>/<message>/<sha384> over the pinned mutual TLS of the
-// pull exchange. The requesting machine is the TLS peer key; every
-// decision is the node's (node.Files). Its limits are separate from the
-// pull route's so files never delay pulls.
-
 import (
 	"context"
 	"encoding/json"
@@ -24,21 +18,15 @@ import (
 
 const pathFileV3 = "/p/v3/file/"
 
-// FileHandler is what the file route needs from the node (node.Files).
 type FileHandler interface {
 	ServeGet(ctx context.Context, from string, q node.FileGet) (*node.FileServe, error)
 	ServePut(ctx context.Context, from string, q node.FilePut, body io.Reader) (int64, error)
 }
 
-// fileDeadline is the most one response or upload may take, plus a margin
-// for the headers (the node cuts slower transfers before it).
 var fileDeadline = core.FileResponseMax + 5*time.Second
 
-// fileRoute serves the file route with h.
 func isFileRoute(p string) bool { return strings.HasPrefix(p, pathFileV3) }
 
-// File requests are admitted by their own bucket per machine, so file
-// traffic never spends the pull exchange's (B7).
 func fileRoute(h FileHandler) http.Handler {
 	lims := newLimiters()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -81,7 +69,7 @@ func fileRoute(h FileHandler) http.Handler {
 			}
 			writeJSON(w, http.StatusOK, map[string]int64{"have": have})
 		default:
-			// HEAD is not served
+
 			w.Header().Set("Allow", "GET, PUT")
 			pullRefuse(w, &node.PullError{Status: http.StatusMethodNotAllowed, Code: node.CodeBadRequest})
 		}
@@ -107,20 +95,14 @@ func serveGet(w http.ResponseWriter, r *http.Request, h FileHandler, from string
 			core.FormatOffset(fs.Total))
 	}
 	w.WriteHeader(fs.Status)
-	// A revocation or an error mid-body ends the stream short: the
-	// requester sees fewer bytes than Content-Length and keeps none of them
-	// past what it verified. A reader slower than the minimum rate, one past
-	// the total time, or a response whose permission ended (fs.Done) is cut
-	// by moving the write deadline to now, which ends a write blocked on the
-	// peer.
+
 	limits := fs.Limits
 	if limits.Window <= 0 {
 		limits = node.TransferLimits()
 	}
 	rr := node.LimitRate(fs.Body, limits)
 	rc := http.NewResponseController(w)
-	// cut never touches the response once the handler is returning: a
-	// watcher that wakes late, with both of its channels closed, does nothing.
+
 	var mu sync.Mutex
 	finished := false
 	cut := func() {
@@ -156,7 +138,6 @@ func refuseFile(w http.ResponseWriter, err error) {
 	pullRefuse(w, &node.PullError{Status: http.StatusServiceUnavailable, Code: node.CodeUnavailable, RetryAfter: time.Second})
 }
 
-// filePath splits /p/v3/file/<room>/<msg>/<sha384>.
 func filePath(p string) (room, msg, sha string, ok bool) {
 	rest, found := strings.CutPrefix(p, pathFileV3)
 	if !found {
@@ -178,8 +159,6 @@ func isHex(s string) bool {
 	return true
 }
 
-// rangeStart reads an optional "bytes=<N>-": N digits only, at most 15,
-// parsed before any arithmetic.
 func rangeStart(h string) (int64, bool) {
 	if h == "" {
 		return 0, true
@@ -195,7 +174,6 @@ func rangeStart(h string) (int64, bool) {
 	return core.ParseOffset(s)
 }
 
-// contentRange reads "bytes N-M/<size>" with N ≤ M < size.
 func contentRange(h string) (n, m, total int64, ok bool) {
 	s, found := strings.CutPrefix(h, "bytes ")
 	if !found {
@@ -219,21 +197,14 @@ func contentRange(h string) (n, m, total int64, ok bool) {
 	return n, m, total, true
 }
 
-// ---- the requester ----
-
-// FileClient is the file route's requester, on the pull client's
-// connections (HTTP/2, pinned).
 type FileClient struct {
 	pc *PullClient
 }
 
 var _ node.FileTransport = (*FileClient)(nil)
 
-// NewFileClient reaches peers through pc's clients and address book.
 func NewFileClient(pc *PullClient) *FileClient { return &FileClient{pc: pc} }
 
-// CanDial: this machine holds an address for peer that it would dial
-// (the same rule as pulls: PullClient.usable and node.AddrBook.Rule).
 func (c *FileClient) CanDial(peer string) bool {
 	for _, a := range c.pc.book.Addrs(peer) {
 		if c.pc.usable(a) {
@@ -275,7 +246,7 @@ func (c *FileClient) do(ctx context.Context, peer, method, path string, hdr http
 		if err != nil {
 			lastErr = err
 			if ctx.Err() != nil || body != nil {
-				break // an upload's body is read once
+				break
 			}
 			continue
 		}
@@ -287,8 +258,6 @@ func (c *FileClient) do(ctx context.Context, peer, method, path string, hdr http
 
 func filePathOf(room, msg, sha string) string { return pathFileV3 + room + "/" + msg + "/" + sha }
 
-// GetFile asks peer for the bytes of q from q.Offset. A body returned is
-// the caller's to close; its length is checked by the node.
 func (c *FileClient) GetFile(ctx context.Context, peer string, q node.FileGet) (*node.FileReply, error) {
 	ctx, cancel := context.WithTimeout(ctx, fileDeadline)
 	hdr := http.Header{}
@@ -348,8 +317,6 @@ func retryAfter(resp *http.Response) time.Duration {
 	return 0
 }
 
-// PutFile uploads one chunk of q to peer and returns the status and the
-// bytes it now holds.
 func (c *FileClient) PutFile(ctx context.Context, peer string, q node.FilePut, body io.Reader) (int, int64, error) {
 	ctx, cancel := context.WithTimeout(ctx, fileDeadline)
 	defer cancel()

@@ -1,8 +1,5 @@
 package node
 
-// Inbox and Seen: what an agent has not confirmed, what a read showed,
-// and the peeks over the same inbox.
-
 import (
 	"context"
 	"errors"
@@ -10,16 +7,10 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Inbox shows agent what it has not confirmed in room, in each author's
-// order, and what the walk waits for. It marks nothing [R7].
 func (m *Machine) Inbox(ctx context.Context, room, agent string) (InboxView, error) {
 	return m.inboxAt(ctx, room, agent, "", nil, false, make(map[string]string))
 }
 
-// inboxAgent prepares a read-only walk. If all streams are exhausted,
-// CaughtUpLevel already checked author visibility. Skip the member list,
-// generation and stream heads. A level change still needs the original
-// positions to compute what would be skipped.
 func (v *roomView) inboxAgent(agent, level string, load func(*roomView) error) (*agentState, error) {
 	if level == "" {
 		if err := checkAgent(agent); err != nil {
@@ -47,11 +38,6 @@ func (v *roomView) inboxAgent(agent, level string, load func(*roomView) error) (
 	return v.loadAgent(agent, level != "")
 }
 
-// inboxAt is Inbox as it will be once agent's level in room is level, by
-// SetLevel's rule, with nothing written: a read that also sets a level
-// checks its budget against it before the level is set (D70). "" is the
-// level as it is. All rooms in a scan share one map of the levels read,
-// so the waiter can install the whole set after the last room.
 func (m *Machine) inboxAt(ctx context.Context, room, agent, level string, w *inboxWindow, withRequests bool, levels map[string]string) (InboxView, error) {
 	var out InboxView
 	err := m.readView(ctx, room, func(v *roomView) error {
@@ -72,8 +58,7 @@ func (m *Machine) inboxAt(ctx context.Context, room, agent, level string, w *inb
 			g.level, g.skip = level, skip
 		}
 		es, ws, err := v.listing(g, agent, w)
-		// Only the surface can confirm file decisions. A filtered page
-		// contains only messages, so it cannot include these notices.
+
 		if err == nil && withRequests && (w == nil || !w.filter.active()) {
 			err = v.requestEntries(agent, func(e Entry) { es = w.add(es, e) })
 			es = w.trim(es)
@@ -85,14 +70,6 @@ func (m *Machine) inboxAt(ctx context.Context, room, agent, level string, w *inb
 	return out, err
 }
 
-// Seen confirms entries for agent [R7]. A confirmation counts only if a
-// full inbox listing showed the agent that key at that version (a receipt,
-// Showed) and its key and version are exactly an entry Inbox would show
-// the agent now, worked out in the same transaction (a listed message is
-// never kept out by a level changed since); the others are refused one by one,
-// with a reason, and the rest applied. Then the agent's cursors move past
-// everything confirmed or not meant for it. Seen is the only thing that
-// marks anything seen.
 func (m *Machine) Seen(ctx context.Context, room, agent string, reads []store.Read) ([]SeenResult, error) {
 	if err := checkAgent(agent); err != nil {
 		return nil, err
@@ -183,9 +160,6 @@ func (m *Machine) Seen(ctx context.Context, room, agent string, reads []store.Re
 
 var errItemsFound = errors.New("all requested inbox items found")
 
-// confirmationItems checks only keys with a matching receipt. A key can
-// occur more than once in the request, with different versions. The caller
-// still checks each read separately and walks the cursors after confirming.
 func (v *roomView) confirmationItems(g *agentState, agent string, reads []store.Read) (map[string]inboxItem, error) {
 	byKey := make(map[string]inboxItem, min(len(reads), len(g.receipts)))
 	for _, r := range reads {
@@ -213,56 +187,38 @@ func (v *roomView) confirmationItems(g *agentState, agent string, reads []store.
 	return byKey, nil
 }
 
-// Showed records what a read returned to agent in room, in one
-// transaction (store/shown.go). For a full inbox listing (inbox true) it
-// keeps a receipt of every entry, key and version, which Seen requires.
-// For a thread, branch, recent or skipped view it marks the messages whose
-// text was shown and that the agent may report handled. Either lets the
-// agent report a message whose text it was shown handled. It moves no
-// cursor and marks nothing seen.
-//
-// Its transaction comes after the read's: rows are written only while
-// room is at the generation the read saw, so a read made before a leave
-// and a rejoin leaves no receipt in the room joined again (F70).
 func (m *Machine) Showed(ctx context.Context, room, agent string, es []Entry, inbox bool) error {
 	var rows []store.Shown
 	var gen int64
 	for _, e := range es {
 		if e.gen != 0 {
 			if gen != 0 && gen != e.gen {
-				return nil // read across a leave and a rejoin: no receipts
+				return nil
 			}
 			gen = e.gen
 		}
 		switch {
 		case inbox:
 			rows = append(rows, store.Shown{Key: e.Key, Version: e.Version, Msg: e.ID})
-		// A message with files is marked too, so that the agent may fetch
-		// what it was shown (Files.Fetch asks for the version); reporting
-		// it handled still needs mayHandle (Handled checks CanHandle first).
+
 		case e.Kind == EntryMessage && e.Version != "" && (mayHandle(e, m.ID, agent) || len(e.Files) > 0 || e.FilesPending):
 			rows = append(rows, store.Shown{Key: store.TextMarkKey(e.ID), Version: e.Version, Msg: e.ID})
 		}
 	}
 	changed, err := m.st.ShowAt(ctx, agent, room, gen, rows)
 	if changed {
-		// A receipt lets its message through the agent's level (keptOut):
-		// another session of agent waiting in room looks again now.
+
 		m.wakes.touchInbox(room, agent)
 	}
 	return err
 }
 
-// PageInboxView keeps the sidebar totals and selected room's page on
-// the same snapshot. Questions and replies are global and uncapped.
 type PageInboxView struct {
 	Entries, Questions []Entry
 	Counts             map[string]int
 	Waiting            int
 }
 
-// PageInbox reads all rooms once. An empty room selects the local room.
-// Only Listed, called for entries the page drew, keeps a receipt.
 func (s *Surface) PageInbox(ctx context.Context, room string) (PageInboxView, error) {
 	if room == "" {
 		room = s.local

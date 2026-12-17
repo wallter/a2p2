@@ -18,13 +18,9 @@ import (
 
 func init() {
 	version = resolveVersion(version, debug.ReadBuildInfo)
-	localapi.Program = version // named when a daemon of another API refuses (D91)
+	localapi.Program = version
 }
 
-// resolveVersion keeps a version given by -ldflags. Without one (a plain
-// `go install github.com/wallter/a2p2/cmd/a2p2@v1.2.3` or `go build`), it
-// is the module version the go command recorded in the binary: the tag
-// for an installed release, a pseudo-version for a commit.
 func resolveVersion(ldflags string, read func() (*debug.BuildInfo, bool)) string {
 	if ldflags != "dev" {
 		return ldflags
@@ -35,8 +31,6 @@ func resolveVersion(ldflags string, read func() (*debug.BuildInfo, bool)) string
 	return ldflags
 }
 
-// versionCmd never starts the daemon. This matters during an upgrade,
-// when the binary being inspected may be about to replace the old one.
 func versionCmd(c *cmd, args []string, w io.Writer) error {
 	schema := c.fs.Bool("schema", false, "check the existing home schema without starting or migrating it")
 	check := c.fs.Bool("check-schema", false, "exit 1 if an existing database schema is unreadable or unsupported")
@@ -76,7 +70,7 @@ func versionCmd(c *cmd, args []string, w io.Writer) error {
 		info, err := daemon.InspectSchema(c.home)
 		switch {
 		case *check && errors.Is(err, os.ErrNotExist):
-			// A fresh install has nothing to migrate. Never create a home here.
+
 		case err != nil:
 			return fmt.Errorf("cannot read home schema: %w", err)
 		case *check && (info.Version < info.Oldest || info.Version > info.Latest):
@@ -111,10 +105,6 @@ func versionCmd(c *cmd, args []string, w io.Writer) error {
 	return err
 }
 
-// daemonVersionNote compares the running daemon's version with this
-// binary's. line is empty when they are the same or the daemon did not
-// report one. cmp is -1 when the daemon is older, 1 when it is newer and 0
-// when they differ in a way that cannot be ordered (a development build).
 func daemonVersionNote(daemon, binary string) (cmp int, line string) {
 	if daemon == "" || daemon == binary {
 		return 0, ""
@@ -142,8 +132,6 @@ func daemonVersionNote(daemon, binary string) (cmp int, line string) {
 	return cmp, head + ": they differ. Check which build you want to run before restarting."
 }
 
-// versionCore reads the three numbers of vMAJOR.MINOR.PATCH, ignoring any
-// pre-release or build suffix.
 func versionCore(v string) (n [3]int, ok bool) {
 	v = strings.TrimPrefix(v, "v")
 	if i := strings.IndexAny(v, "-+"); i >= 0 {

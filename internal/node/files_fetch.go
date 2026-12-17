@@ -1,10 +1,5 @@
 package node
 
-// The requester's side of attachments: wants in pull answers and their
-// uploads (PROTOCOL 10.4, 10.5), downloads from holders (10.3), the
-// automatic manifest fetch with bounded retries [F12], carry jobs and the
-// keep setting [F9], and an agent's fetch (10.6).
-
 import (
 	"context"
 	"errors"
@@ -18,19 +13,14 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// PullWant is one entry of a pull answer's want (PROTOCOL 10.4).
 type PullWant struct {
 	M string `json:"m"`
 	V string `json:"v"`
 	H string `json:"h"`
 }
 
-// wantBytes bounds the wire size of one want entry.
 const wantBytes = 64 + 64 + 96 + 24
 
-// wantsFor is the want field of an answer to puller's pull of room: only
-// when this machine cannot dial puller, only wants of puller's messages
-// that are still for the winning version, within room bytes left [F9].
 func (f *Files) wantsFor(ctx context.Context, room, puller string, room0 int) []PullWant {
 	if f.t == nil || f.t.CanDial(puller) {
 		return nil
@@ -39,9 +29,9 @@ func (f *Files) wantsFor(ctx context.Context, room, puller string, room0 int) []
 	if max < 1 {
 		return nil
 	}
-	// the clock read inside the transaction that chooses the wants [W4]
+
 	clock := func() time.Time { return f.m.now() }
-	_ = hookAt("files:wants") // tests: time passes while the transaction is waited for
+	_ = hookAt("files:wants")
 	ws, err := f.m.st.WantsToSend(ctx, room, puller, clock, max, core.WantRepeat, f.wantFor(room, puller))
 	if err != nil {
 		return nil
@@ -61,9 +51,6 @@ func (f *Files) wantsFor(ctx context.Context, room, puller string, room0 int) []
 	return out
 }
 
-// wantFor is the check that a want may go out in an answer to puller: it
-// is still for the winning version of puller's message, which lists it,
-// and it is within its life.
 func (f *Files) wantFor(room, puller string) func(*store.Reader, store.FileWant, time.Time) (bool, error) {
 	return func(rd *store.Reader, w store.FileWant, now time.Time) (bool, error) {
 		mf, err := rd.MessageFiles(room, w.Msg, f.m.ID, now)
@@ -71,15 +58,11 @@ func (f *Files) wantFor(room, puller string) func(*store.Reader, store.FileWant,
 			return false, err
 		}
 		_, _, listed := mf.Listed(w.SHA384)
-		live := now.Before(w.At.Add(core.WantLife)) // past its life it is not advertised, swept or not [S6]
+		live := now.Before(w.At.Add(core.WantLife))
 		return live && listed && mf.Winner != nil && mf.Winner.ID == w.Version && mf.Author == puller, nil
 	}
 }
 
-// wantsDue reports whether an answer to puller's pull of room would carry
-// a want now (wantsFor, without recording anything). A pull of puller held
-// at this machine ends when one is due, so a want reaches an author that
-// only dials out at once, not when the hold times out.
 func (f *Files) wantsDue(ctx context.Context, room, puller string) bool {
 	if f.t == nil || f.t.CanDial(puller) {
 		return false
@@ -92,9 +75,6 @@ func (f *Files) wantsDue(ctx context.Context, room, puller string) bool {
 	return err == nil && due
 }
 
-// issueWant records w and, when it is new and its author cannot be
-// dialled, wakes the room, so that a pull of the author held here ends and
-// carries it (wantsDue).
 func (f *Files) issueWant(ctx context.Context, w store.FileWant) (bool, error) {
 	issued, err := f.m.st.IssueWant(ctx, w)
 	if err == nil && issued && (f.t == nil || !f.t.CanDial(w.Author)) {
@@ -103,9 +83,6 @@ func (f *Files) issueWant(ctx context.Context, w store.FileWant) (bool, error) {
 	return issued, err
 }
 
-// Soon asks Run to do room's file work now: the manifests of headers that
-// just arrived are fetched after the pull that brought them, not at the
-// next tick (PROTOCOL 10.2). It never blocks.
 func (f *Files) Soon(room string) {
 	select {
 	case f.soon <- room:
@@ -113,13 +90,10 @@ func (f *Files) Soon(room string) {
 	}
 }
 
-// soonAfter is Soon after d.
 func (f *Files) soonAfter(room string, d time.Duration) {
 	time.AfterFunc(d, func() { f.Soon(room) })
 }
 
-// soonBusy is soonAfter ListRetrySoon, at most one waiting per room
-// however many lists wait for the same busy machine.
 func (f *Files) soonBusy(room string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -135,7 +109,6 @@ func (f *Files) soonBusy(room string) {
 	})
 }
 
-// checkWants is the response check of a want field.
 func checkWants(ws []PullWant) bool {
 	if len(ws) > core.MaxWants {
 		return false
@@ -151,9 +124,6 @@ func checkWants(ws []PullWant) bool {
 	return true
 }
 
-// answerWants uploads, in the background, each entry this machine still
-// holds as the author of that message and version, to the peer whose
-// answer wanted it; the rest are skipped silently (PROTOCOL 10.4).
 func (f *Files) answerWants(room, peer string, ws []PullWant) {
 	if len(ws) == 0 {
 		return
@@ -167,8 +137,6 @@ func (f *Files) answerWants(room, peer string, ws []PullWant) {
 	})
 }
 
-// background runs fn in a goroutine that Close waits for; false, and fn
-// does not run, once Close was called.
 func (f *Files) background(fn func()) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -187,22 +155,15 @@ func (f *Files) backgroundLocked(fn func()) bool {
 	return true
 }
 
-// Close ends every upload and download started in the background and
-// waits for them. The daemon calls it when a run ends: the next run has
-// its own transport and membership, and reconciles the parts on disk.
 func (f *Files) Close() {
-	f.mu.Lock() // none starts between the end of base and the wait
+	f.mu.Lock()
 	f.stop()
 	f.mu.Unlock()
 	f.wg.Wait()
 }
 
-// Wait waits for the uploads and downloads started in the background.
 func (f *Files) Wait() { f.wg.Wait() }
 
-// upload sends w's bytes to peer in chunks from 0, each continuing from
-// the have of the last answer, under a lease on the decision that peer may
-// have them [F2, B2]: every read asks it, and its end stops the upload.
 func (f *Files) upload(ctx context.Context, room, peer string, w PullWant) error {
 	c, err := f.check(ctx, room, w.M, w.H, peer)
 	if err != nil {
@@ -225,7 +186,7 @@ func (f *Files) upload(ctx context.Context, room, peer string, w PullWant) error
 	for have < c.size {
 		n := min(c.size-have, f.chunk)
 		if c.isList {
-			n = c.size // a manifest is sent whole
+			n = c.size
 		}
 		b, err := f.m.st.OpenBlob(room, w.H)
 		if err != nil {
@@ -246,18 +207,6 @@ func (f *Files) upload(ctx context.Context, room, peer string, w PullWant) error
 	return nil
 }
 
-// ---- downloads ----
-
-// holders orders whom to ask for sha of msg (PROTOCOL 10.3): the author,
-// members whose last answer was that they hold or carry it, then other
-// current members; never this machine or a peer that cannot be dialled.
-//
-// K1: a request names the hash in its path, so it goes only to a machine
-// that may read the message. Each candidate other than the author must
-// pass the serving side's own rule from this machine's view (decide: a
-// member with a permission that reads the message and its winning
-// version), all decided under one consistent view; a peer this machine
-// cannot affirm is never asked.
 func (f *Files) holders(ctx context.Context, room, msg, sha, author string) ([]string, error) {
 	now := f.m.now()
 	dialable := func(p string) bool { return p != f.m.ID && f.t != nil && f.t.CanDial(p) }
@@ -302,26 +251,16 @@ func (f *Files) holders(ctx context.Context, room, msg, sha, author string) ([]s
 	return out, err
 }
 
-// askable is the rule a fetch's candidates are chosen by [K1]: peer is a
-// member with a permission and is the message's author, or may read the
-// message and its winning version.
 func askable(c fileCheck, peer, author string) bool {
 	return c.member && (peer == author || c.mayRead)
 }
 
-// fetchRule: this machine may ask peer for sha of msg now and keep what it
-// sends: keepRule, and peer passes askable [K1, L1]. A fetch holds a lease
-// on it and asks it again before each request, which names the hash.
 func (f *Files) fetchRule(msg, sha, peer string) rule {
 	return f.ruleOf(msg, sha, peer, func(c fileCheck) bool {
 		return c.listed && !c.heldForMsg() && c.mf != nil && askable(c, peer, c.mf.Author)
 	}, nil)
 }
 
-// download fetches sha for msg from the first of holders that serves it,
-// each asked at most once, each from byte 0. It returns who served it. If
-// none did, a busy slot here takes priority over a skipped holder.
-// Either takes priority over a remote failure.
 func (f *Files) download(ctx context.Context, room, msg, sha string, holders []string) (string, error) {
 	var last error = errNoHolder
 	for _, p := range holders {
@@ -333,7 +272,7 @@ func (f *Files) download(ctx context.Context, room, msg, sha string, holders []s
 			return "", ctx.Err()
 		}
 		if isLocal(err) {
-			return "", err // no other holder can help
+			return "", err
 		}
 		if err != nil && (busyHere(err) || !unasked(last)) {
 			last = err
@@ -344,19 +283,14 @@ func (f *Files) download(ctx context.Context, room, msg, sha string, holders []s
 
 var errNoHolder = errors.New("files: no holder served the file")
 
-// getFrom asks peer for sha of msg from 0, chunk by chunk, while it
-// serves; done when the whole is verified and held. One transfer holds the
-// writer of (room, msg, sha) and a lease on this machine's permission to
-// keep the file from start to end [B2]; one that fails starts again from
-// zero (no part outlives its transfer).
 func (f *Files) getFrom(ctx context.Context, room, msg, sha, peer string) (bool, error) {
-	_ = hookAt("files:take") // tests: the holder asks another attempt for a delay now
+	_ = hookAt("files:take")
 	release, err := f.tr.take(peer, dirIn)
 	if err != nil {
 		return false, err
 	}
 	defer release()
-	// Under the slot: the attempt that had it before may have been told.
+
 	if d := f.delayOf(peer); d > 0 {
 		return false, holderBusy{d, true}
 	}
@@ -382,26 +316,24 @@ func (f *Files) getFrom(ctx context.Context, room, msg, sha, peer string) (bool,
 		}
 	}
 	keep := f.keepRule(msg, sha)
-	// The lease is on asking this peer as well as on keeping the file: a
-	// peer removed, or no longer permitted, while an earlier candidate or
-	// chunk was being asked is not asked (L1).
+
 	l, err := f.grant(ctx, room, f.fetchRule(msg, sha, peer))
 	if err != nil {
 		if ok, _, _, _ := f.ask(ctx, room, f.m.now(), keep); !ok {
 			return false, ErrFileGone
 		}
-		return false, nil // this peer may not be asked; another may
+		return false, nil
 	}
 	defer l.end()
 	offset, total, done := int64(0), c.ref.Size, false
-	busyFor := 0 // busy answers to the part asked for now
+	busyFor := 0
 	defer func() {
 		if !done && offset > 0 {
 			_ = f.m.st.DropPart(context.WithoutCancel(ctx), room, msg, sha, f.m.now())
 		}
 	}()
 	for {
-		// the rule again immediately before each request that names the hash
+
 		if !l.valid() {
 			return false, nil
 		}
@@ -415,13 +347,11 @@ func (f *Files) getFrom(ctx context.Context, room, msg, sha, peer string) (bool,
 			busyFor = 0
 		case 429, 503:
 			after := f.delay(peer, rep.RetryAfter)
-			// Busy says nothing about the file. Part way, the same part is
-			// asked for again, so what is here is not thrown away.
+
 			if offset == 0 {
 				return false, holderBusy{after, false}
 			}
-			// A longer delay than BusyLong would hold this machine's slot
-			// and the part for nothing: another holder may serve it.
+
 			if busyFor++; busyFor >= core.BusyTries || after > core.BusyLong {
 				note(store.AnswerFailed)
 				return false, nil
@@ -451,7 +381,7 @@ func (f *Files) getFrom(ctx context.Context, room, msg, sha, peer string) (bool,
 			return false, nil
 		}
 		if c.isList && offset == 0 {
-			total = rep.Total // a manifest's size is known from its first answer
+			total = rep.Total
 		}
 		bad := rep.Total != total || total < 1 || c.isList && total > core.MaxManifestBytes ||
 			rep.Offset != offset || rep.Length < 1 || rep.Length > core.FileChunk || offset+rep.Length > total
@@ -464,14 +394,14 @@ func (f *Files) getFrom(ctx context.Context, room, msg, sha, peer string) (bool,
 		rep.Body.Close()
 		switch {
 		case errors.Is(err, store.ErrBadBytes):
-			offset = 0 // dropped by receive
+			offset = 0
 			return false, err
 		case err != nil:
 			offset = 0
 			switch {
 			case errors.Is(err, ErrSlow):
 				note(store.AnswerSlow)
-			case !isLocal(err): // a failed disk here is not the holder's answer
+			case !isLocal(err):
 				note(store.AnswerFailed)
 			}
 			return false, err
@@ -486,13 +416,6 @@ func (f *Files) getFrom(ctx context.Context, room, msg, sha, peer string) (bool,
 	}
 }
 
-// ---- the background work ----
-
-// Tick does one round of the background work in every room: missing
-// manifests fetched with bounded retries [F12], carry jobs fetched from an
-// author that can be dialled, and with the setting keep a want for every
-// file this machine may keep within its budget [F9]. Wants that may no
-// longer be kept go in the sweep.
 func (f *Files) Tick(ctx context.Context) {
 	f.r.mu.Lock()
 	rooms := make([]string, 0, len(f.r.rooms))
@@ -506,8 +429,7 @@ func (f *Files) Tick(ctx context.Context) {
 		f.sweepRoom(ctx, room)
 		f.tickRoom(ctx, room)
 	}
-	// The deletion queue on a timer too, not only after a change: an entry
-	// that failed (a file still open on Windows) is tried again [B4].
+
 	f.m.st.RunTrash(ctx)
 }
 
@@ -543,9 +465,6 @@ func (f *Files) tickRoom(ctx context.Context, room string) {
 	}
 }
 
-// fetchList fetches the manifest of fr if fr is its message's winning
-// version, its list is not invalid and a retry is due. An unavailable one is
-// retried too, every ListRetryMax: its author may only have been asleep.
 func (f *Files) fetchList(ctx context.Context, room string, fr store.FileRecord, now time.Time) {
 	c, err := f.check(ctx, room, fr.Msg, fr.Manifest, "")
 	if err != nil || !c.listed || !c.isList || c.mf.Winner.ID != fr.Record || c.how != "" {
@@ -562,14 +481,12 @@ func (f *Files) fetchList(ctx context.Context, room string, fr store.FileRecord,
 	if have && (l.State == store.ListInvalid || now.Before(l.Next)) {
 		return
 	}
-	// Bytes held for another message are not this message's list: it is
-	// obtained for this message, under its own permission, from its author
-	// or a holder that may serve it for this message [B1].
+
 	hs, err := f.holders(ctx, room, fr.Msg, fr.Manifest, c.mf.Author)
 	if err != nil {
 		return
 	}
-	want := func() bool { // an author that cannot be dialled is asked by a want
+	want := func() bool {
 		if c.mf.Author == f.m.ID || f.t != nil && f.t.CanDial(c.mf.Author) {
 			return false
 		}
@@ -580,24 +497,21 @@ func (f *Files) fetchList(ctx context.Context, room string, fr store.FileRecord,
 	if _, err := f.download(ctx, room, fr.Msg, fr.Manifest, hs); err == nil {
 		return
 	} else if busyHere(err) {
-		// A file is moving to this machine: not an answer about the list.
-		// The author's want does not wait for that.
+
 		if !c.wanting {
 			want()
 		}
 		f.soonBusy(room)
 		return
 	} else if isLocal(err) {
-		return // nothing was learned about the list; a later tick asks
+		return
 	} else if hb := (holderBusy{}); errors.As(err, &hb) && hb.skipped {
 		if !c.wanting {
 			want()
 		}
-		return // one that may have it was not asked; a later tick does
+		return
 	}
-	// The first ask after the header arrived is not a failed answer: a
-	// member that holds the list may be getting it at this moment (from an
-	// author only it can reach, by a want). It is asked again soon, once.
+
 	f.mu.Lock()
 	first := !f.tried[fr.Record]
 	f.tried[fr.Record] = true
@@ -606,7 +520,7 @@ func (f *Files) fetchList(ctx context.Context, room string, fr store.FileRecord,
 		f.soonAfter(room, core.ListRetrySoon)
 	}
 	if want() && !c.wanting {
-		return // the first answer to a want is not a failed answer
+		return
 	}
 	if first && !have {
 		return
@@ -614,8 +528,6 @@ func (f *Files) fetchList(ctx context.Context, room string, fr store.FileRecord,
 	_ = f.m.st.ListFailed(ctx, room, fr.Record, now)
 }
 
-// keep wants every file of every message this machine may keep, within
-// the budget (the setting keep).
 func (f *Files) keep(ctx context.Context, room string, recs []store.FileRecord) {
 	for _, fr := range recs {
 		if !fr.OK {
@@ -640,8 +552,6 @@ func (f *Files) keep(ctx context.Context, room string, recs []store.FileRecord) 
 	}
 }
 
-// Run does Tick every interval until ctx ends, and one room's work at
-// once when Soon asks for it.
 func (f *Files) Run(ctx context.Context, interval time.Duration) {
 	t := time.NewTicker(interval)
 	defer t.Stop()
@@ -659,9 +569,6 @@ func (f *Files) Run(ctx context.Context, interval time.Duration) {
 	}
 }
 
-// ---- an agent's fetch ----
-
-// States of an agent's fetch (PROTOCOL 10.6).
 const (
 	FetchHere        = "here"
 	FetchPartial     = "partial"
@@ -672,16 +579,13 @@ const (
 	FetchTooLarge    = "too_large"
 )
 
-// FetchHolder is one member's last answer about a file.
 type FetchHolder struct {
-	// Nil until the surface has checked this key against known machines.
 	IDShared *bool  `json:"id_shared,omitempty"`
 	Node     string `json:"node"`
 	At       string `json:"at"`
 	Answer   string `json:"answer"`
 }
 
-// FetchResult is the answer to an agent's fetch.
 type FetchResult struct {
 	FromShared *bool         `json:"from_shared,omitempty"`
 	State      string        `json:"state"`
@@ -696,17 +600,11 @@ type FetchResult struct {
 	Holders    []FetchHolder `json:"holders,omitempty"`
 }
 
-// FetchOpts name the file an agent asks for.
 type FetchOpts struct {
 	Agent, Room, SHA384, Message string
 	Wait                         time.Duration
 }
 
-// notShownFile refuses a fetch of a file no message shown to agent lists,
-// and says what to do: read the message first, or fetch as the agent that
-// sent it. A withdrawn or expired message lists no files. The CLI adds the
-// --as way of naming that agent (its flag); agent tools read this text as
-// it is.
 func notShownFile(agent string) error {
 	if agent == "" {
 		agent = "this agent"
@@ -714,18 +612,12 @@ func notShownFile(agent string) error {
 	return &UserError{Code: ErrorNotShown, Msg: "no message shown to " + agent + " lists that file: read it first; a withdrawn or expired message lists none"}
 }
 
-// fetchWait belongs to a single waiting caller. The background transfer
-// has its own lifetime and never holds this state.
 type fetchWait struct {
 	deadline time.Time
 	pending  FetchResult
 	wake     <-chan struct{}
 }
 
-// Fetch is an agent's request for the bytes of one file: of a message whose
-// winning version the agent was shown and lists the file [F4, F5]. The
-// bytes are verified, then copied under files/<room>/ for the agent; they
-// are never opened (PROTOCOL 10.6, 10.8).
 func (f *Files) Fetch(ctx context.Context, o FetchOpts) (FetchResult, error) {
 	return f.fetch(ctx, o, nil)
 }
@@ -779,8 +671,7 @@ func (f *Files) fetch(ctx context.Context, o FetchOpts, wait *fetchWait) (FetchR
 		}
 	}
 	if gone == nil && o.Message != "" {
-		// A list no longer retained is forgotten with its names (finding
-		// 8): a message named, shown and gone is reported gone.
+
 		for _, room := range rooms {
 			c, err := f.check(ctx, room, o.Message, o.SHA384, "")
 			if err != nil {
@@ -812,10 +703,6 @@ func goneResult(c fileCheck, room, msg string) *FetchResult {
 	return r
 }
 
-// shown: the agent was shown the winning version, or it is the agent that
-// wrote that version on this machine. Every other agent on the author's
-// machine, the message's first sender included when another agent wrote
-// the winner, must have been shown it [fix-files-b 6, S2].
 func (f *Files) shown(ctx context.Context, agent, room string, c fileCheck) (bool, error) {
 	var ok bool
 	err := f.m.st.View(ctx, func(rd *store.Reader) (err error) {
@@ -827,9 +714,7 @@ func (f *Files) shown(ctx context.Context, agent, room string, c fileCheck) (boo
 
 func shownTo(rd *store.Reader, agent, room string, c fileCheck) (bool, error) {
 	if c.selfAuth {
-		// only the agent that wrote the version fetched (the message
-		// itself when it was not replaced), not the original sender when
-		// another agent wrote the winner [S2]
+
 		h, ok, err := rd.Record(room, c.mf.Winner.ID)
 		if err != nil {
 			return false, err
@@ -841,17 +726,16 @@ func shownTo(rd *store.Reader, agent, room string, c fileCheck) (bool, error) {
 	return rd.ShownVersion(agent, room, c.mf.Msg, c.mf.Winner.ID)
 }
 
-// shownAny: the agent was shown some version of the message.
 func (f *Files) shownAny(ctx context.Context, agent, room string, c fileCheck) bool {
 	var ok bool
 	_ = f.m.st.View(ctx, func(rd *store.Reader) (err error) {
-		if c.selfAuth { // the agent that sent it, on this machine
+		if c.selfAuth {
 			if h, held, err := rd.Record(room, c.mf.Msg); err != nil || held && h.Record.Fields().Agent == agent {
 				ok = err == nil
 				return err
 			}
 		}
-		// a confirmed read replaced its receipt: it counts too
+
 		if _, ok, err = rd.Read(agent, room, c.mf.Msg); err != nil || ok {
 			return err
 		}
@@ -875,8 +759,7 @@ func (f *Files) fetchOne(ctx context.Context, o FetchOpts, room, msg string, c f
 			res.State = FetchTooLarge
 			return res, nil
 		}
-		// The first request always asks, even at zero wait. A retry
-		// can run out of time during room and message resolution.
+
 		deadline := time.Now().Add(min(max(o.Wait, time.Second), core.MaxFetchWaitMS*time.Millisecond))
 		if wait != nil && wait.pending.State != "" {
 			deadline = wait.deadline
@@ -898,13 +781,11 @@ func (f *Files) fetchOne(ctx context.Context, o FetchOpts, room, msg string, c f
 			}
 			from = p.from
 		}
-		// The download may have woken the room to request an upload.
-		// Subscribe after that write but before checking for the bytes,
-		// using the resolved room even when the caller omitted it.
+
 		if ended && wait != nil {
 			wait.wake = f.m.wakes.wait(room)
 		}
-		_ = hookAt("files:downloaded") // tests: the room left during the download [F1 of the fifth review]
+		_ = hookAt("files:downloaded")
 		if c, err = f.check(ctx, room, msg, o.SHA384, ""); err != nil {
 			return res, err
 		}
@@ -922,9 +803,7 @@ func (f *Files) fetchOne(ctx context.Context, o FetchOpts, room, msg string, c f
 			return f.notHere(ctx, res, room, msg, o.SHA384, o.Agent, c)
 		}
 	}
-	// A new copy every time, decided like the first [B3]: under a lease on
-	// the rule (the version shown still wins, lists the file and may be
-	// kept), asked again inside each transaction of the publication.
+
 	r := f.copyRule(msg, o.SHA384, o.Agent, c.mf.Winner.ID)
 	refused := func() (FetchResult, error) {
 		if c, cerr := f.check(ctx, room, msg, o.SHA384, ""); cerr == nil {
@@ -957,14 +836,11 @@ func (f *Files) fetchOne(ctx context.Context, o FetchOpts, room, msg string, c f
 	return res, nil
 }
 
-// notHere says why the bytes are not here yet, issuing a want to an
-// author nobody can dial [F9].
 func (f *Files) notHere(ctx context.Context, res FetchResult, room, msg, sha, agent string, c fileCheck) (FetchResult, error) {
 	if c.mf == nil || c.mf.Winner == nil {
-		return res, notShownFile(agent) // no list obtained: nothing to say about it
+		return res, notShownFile(agent)
 	}
-	// Only what current members answered, read in one transaction with
-	// the membership: a former holder's old "not yet" says nothing now [W5].
+
 	var obs []store.FileObs
 	_ = f.m.st.View(ctx, func(rd *store.Reader) error {
 		all, err := rd.FileObs(room, msg, sha)
@@ -998,7 +874,7 @@ func (f *Files) notHere(ctx context.Context, res FetchResult, room, msg, sha, ag
 		res.State, res.Reason = FetchUnavailable, "not_carried"
 	case c.hasPart:
 		res.State, res.Have = FetchPartial, c.part.Have
-	case c.wanting || notYet && f.t != nil: // without a transport no holder is asked again
+	case c.wanting || notYet && f.t != nil:
 		res.State = FetchComing
 	case !c.selfAuth && (f.t == nil || !f.t.CanDial(c.mf.Author)):
 		_, err := f.issueWant(ctx, store.FileWant{Room: room, Msg: msg, Version: c.mf.Winner.ID, SHA384: sha,

@@ -12,7 +12,6 @@ import (
 	"strings"
 )
 
-// IPv6 address flags of /proc/net/if_inet6 (linux/if_addr.h).
 const (
 	ifaFTemporary  = 0x01
 	ifaFDADFailed  = 0x08
@@ -20,7 +19,6 @@ const (
 	ifaFTentative  = 0x40
 )
 
-// addrFlags reads /proc/net/if_inet6 once.
 func addrFlags() func(iface string, ip netip.Addr) v6Flags {
 	f, err := os.Open("/proc/net/if_inet6")
 	if err != nil {
@@ -31,7 +29,6 @@ func addrFlags() func(iface string, ip netip.Addr) v6Flags {
 	return func(iface string, ip netip.Addr) v6Flags { return m[iface+" "+ip.String()] }
 }
 
-// parseIfInet6 reads lines of "addr ifindex prefixlen scope flags name".
 func parseIfInet6(r io.Reader) map[string]v6Flags {
 	m := map[string]v6Flags{}
 	sc := bufio.NewScanner(r)

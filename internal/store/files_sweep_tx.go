@@ -1,8 +1,5 @@
 package store
 
-// The sweep transaction: what sweepTx drops in one transaction, and
-// the reads it needs.
-
 import (
 	"database/sql"
 	"encoding/json"
@@ -65,7 +62,6 @@ func sweepTx(tx *sql.Tx, room, self string, now time.Time, aside bool) (int, err
 		return err
 	}
 
-	// Decide everything first, from the rows as they are, then drop.
 	type drop struct {
 		kind string
 		k    fkey
@@ -140,8 +136,7 @@ func sweepTx(tx *sql.Tx, room, self string, now time.Time, aside bool) (int, err
 			return 0, err
 		}
 		if n == 0 {
-			// queued with its size: its bytes count against the budgets
-			// until its file is removed (usageSQL)
+
 			var size int64
 			if err := tx.QueryRow(`SELECT size FROM files WHERE room = ? AND sha256 = ?`, room, sha).Scan(&size); err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return 0, err
@@ -155,14 +150,12 @@ func sweepTx(tx *sql.Tx, room, self string, now time.Time, aside bool) (int, err
 		}
 	}
 
-	// Wants and carry jobs: for the winning version they were issued for,
-	// lapsing after WantLife; a lapsed one is "gave up" for GaveUpLife.
 	ws, err := (&Reader{tx: tx}).allWants(room)
 	if err != nil {
 		return 0, err
 	}
 	if aside {
-		ws = nil // nothing is fetched for a room set aside
+		ws = nil
 	}
 	for _, w := range ws {
 		mf, err := info(w.Msg)
@@ -172,17 +165,14 @@ func sweepTx(tx *sql.Tx, room, self string, now time.Time, aside bool) (int, err
 		_, _, listed := mf.Listed(w.SHA384)
 		switch {
 		case !listed || mf.Winner.ID != w.Version:
-			// An edit: the want goes, and so does what an upload against it
-			// left, or the part would hold its size with no want left to
-			// count it or finish it (F10).
+
 			err = exec(`DELETE FROM file_wants WHERE room = ? AND msg = ? AND sha256 = ?`, room, w.Msg, w.SHA384)
 			if err == nil {
 				err = dropPartFrom(tx, room, w.Msg, w.SHA384, w.Lapsed, now)
 			}
 		case !w.Lapsed.IsZero() && !now.Before(w.Lapsed.Add(core.GaveUpLife)),
 			w.List && (!w.Lapsed.IsZero() || !now.Before(w.At.Add(core.WantLife)) || w.Tries >= core.WantTries):
-			// one for a missing list goes at once: the list's next retry
-			// makes a new one
+
 			err = exec(`DELETE FROM file_wants WHERE room = ? AND msg = ? AND sha256 = ?`, room, w.Msg, w.SHA384)
 			if err == nil {
 				err = dropPartFrom(tx, room, w.Msg, w.SHA384, w.Lapsed, now)
@@ -193,7 +183,7 @@ func sweepTx(tx *sql.Tx, room, self string, now time.Time, aside bool) (int, err
 				err = dropLapsedPart(tx, room, w.Msg, w.SHA384, now)
 			}
 		case !w.Lapsed.IsZero():
-			// lapsed, with a part an upload left still there (F10)
+
 			err = dropPartFrom(tx, room, w.Msg, w.SHA384, w.Lapsed, now)
 		}
 		if err != nil {
@@ -201,7 +191,6 @@ func sweepTx(tx *sql.Tx, room, self string, now time.Time, aside bool) (int, err
 		}
 	}
 
-	// List states of versions that are no longer the one to keep.
 	type lrow struct{ record, state, manifest string }
 	ls, err := queryAll(tx, `SELECT l.record, l.state, s.manifest FROM file_lists l JOIN file_sets s
 		ON s.room = l.room AND s.record = l.record WHERE l.room = ?`, func(rows *sql.Rows) (lrow, error) {
@@ -214,7 +203,7 @@ func sweepTx(tx *sql.Tx, room, self string, now time.Time, aside bool) (int, err
 	}
 	for _, l := range ls {
 		if l.state == ListInvalid {
-			continue // for good (F12)
+			continue
 		}
 		msg, err := msgOfRecord(tx, room, l.record)
 		if err != nil {
@@ -231,10 +220,6 @@ func sweepTx(tx *sql.Tx, room, self string, now time.Time, aside bool) (int, err
 		}
 	}
 
-	// Parsed lists of versions no longer retained (withdrawn, expired,
-	// outside this machine's permission, its author voided): their names,
-	// sizes and hashes go and the list is no longer verified, so they
-	// never seed another record's list (finding 8).
 	okRecs, err := queryStrings(tx, `SELECT record FROM file_sets WHERE room = ? AND ok = 1`, room)
 	if err != nil {
 		return 0, err
@@ -266,7 +251,6 @@ func sweepTx(tx *sql.Tx, room, self string, now time.Time, aside bool) (int, err
 		}
 	}
 
-	// Staged sends: expired, voided, or replacing what changed.
 	sends, err := pendingSends(tx, room)
 	if err != nil {
 		return 0, err
@@ -311,7 +295,7 @@ func sweepTx(tx *sql.Tx, room, self string, now time.Time, aside bool) (int, err
 		if err := trash(tx, stageDirRel(q.ID), "stage", stRoom, q.ID, "", stSize, "", now); err != nil {
 			return 0, err
 		}
-		dropped++ // a decided send: its writer's inbox lists it, and its stage is queued for deletion
+		dropped++
 	}
 	return dropped, nil
 }
@@ -333,7 +317,6 @@ func (rd *Reader) allWants(room string) ([]FileWant, error) {
 	return out, rows.Err()
 }
 
-// msgOfRecord is the message a version is of: itself, or its ref.
 func msgOfRecord(tx *sql.Tx, room, record string) (string, error) {
 	var kind, ref string
 	err := tx.QueryRow(`SELECT kind, ref FROM records WHERE room = ? AND id = ?`, room, record).Scan(&kind, &ref)

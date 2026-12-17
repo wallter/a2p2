@@ -1,29 +1,5 @@
 package node
 
-// Reading levels (U1 to U3): how closely one agent follows one room. The
-// rule is internal/model/delivery/levels.go, and the differential test
-// holds the two together. A level is local reading state, like cursors:
-// it changes nothing this machine stores or sends for others.
-//
-//   - all: every message for the agent, as before levels existed (the
-//     default).
-//   - addressed: messages naming the agent in to, and room-wide posts marked
-//     for everyone: their text begins with "@everyone" (core.MarkedForEveryone;
-//     D-reading, replacing D41's use of ask_handled, which now only asks for
-//     handled reports). While a room-wide post's text is missing here its
-//     mark is not known: it counts as let in, and the walk waits for the
-//     text. Text that is gone (expired, withdrawn, not admitted) marks
-//     nothing.
-//   - none: no message reaches the inbox until the agent asks (Skipped).
-//
-// Notices about messages the agent was shown are never filtered (D9), nor
-// is a message a full inbox listing showed (a receipt, store/shown.go): a
-// level change never takes back what the inbox listed. When the level
-// changes, every message held then that the old level kept out and the new
-// one lets in is marked skipped, so raising a level never floods the live
-// inbox with the past; Skipped lists them, and those whose text expired
-// before the agent was shown it as expired (D7).
-
 import (
 	"context"
 	"slices"
@@ -33,8 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// marked says whether message r is marked for everyone, and whether that
-// is known here: not while its text is missing.
 func marked(r *rec) (bool, bool) {
 	switch r.reason {
 	case store.ReasonLive:
@@ -42,12 +16,9 @@ func marked(r *rec) (bool, bool) {
 	case store.ReasonMissing:
 		return false, false
 	}
-	return false, true // the text is gone: nothing marks it
+	return false, true
 }
 
-// admits says whether level lets message r, already relevant to the agent,
-// into its inbox. A room-wide post whose mark is not known yet is let in
-// at addressed: the walk waits for its text.
 func admits(level string, r *rec) bool {
 	switch level {
 	case store.LevelAddressed:
@@ -62,23 +33,16 @@ func admits(level string, r *rec) bool {
 	return true
 }
 
-// listed says whether a full inbox listing showed the agent message r (its
-// entry or its expired notice) and it has not confirmed it since.
 func (g *agentState) listed(r *rec) bool {
 	_, a := g.receipts[r.id]
 	_, b := g.receipts["x:"+r.id]
 	return a || b
 }
 
-// keptOut says whether message r, relevant to the agent, is kept out of its
-// live inbox by its level, now or since the level last changed. A message
-// an inbox listing showed is never kept out.
 func (g *agentState) keptOut(r *rec) bool {
 	return !g.listed(r) && (!admits(g.level, r) || g.skip[r.id])
 }
 
-// unconfirmed says whether the agent has neither confirmed message r nor
-// reported it handled.
 func (v *roomView) unconfirmed(g *agentState, agent string, r *rec) (bool, error) {
 	for _, k := range []string{r.id, expiredMark + r.id} {
 		if seen, err := g.confirmed(k); err != nil || seen {
@@ -89,8 +53,6 @@ func (v *roomView) unconfirmed(g *agentState, agent string, r *rec) (bool, error
 	return !done, err
 }
 
-// forAgent visits relevant messages in the agent's time. Callers choose
-// when to check confirmation and handling against the same snapshot.
 func (v *roomView) forAgent(g *agentState, agent string, fn func(*rec) error) error {
 	for _, s := range v.streams {
 		k := streamKey{s.Author, s.Epoch}
@@ -119,8 +81,6 @@ func (v *roomView) forAgent(g *agentState, agent string, fn func(*rec) error) er
 	return nil
 }
 
-// newlyAdmitted keeps level previews and committed changes in sync.
-// Raising a level leaves previously excluded mail in skipped history.
 func (v *roomView) newlyAdmitted(g *agentState, agent, level string, skip func(string)) error {
 	return v.forAgent(g, agent, func(r *rec) error {
 		if g.listed(r) || admits(g.level, r) || !admits(level, r) {
@@ -134,8 +94,6 @@ func (v *roomView) newlyAdmitted(g *agentState, agent, level string, skip func(s
 	})
 }
 
-// skippedFor says whether message r is one Skipped lists for the agent:
-// relevant to it, in its time, kept out by its level and not confirmed.
 func (v *roomView) skippedFor(g *agentState, agent string, r *rec) (bool, error) {
 	k := r.stream()
 	if r.f.Kind != core.KindMessage || !relevant(r, v.self, agent) || !g.keptOut(r) || !g.inTime(r, v.self) {
@@ -147,7 +105,6 @@ func (v *roomView) skippedFor(g *agentState, agent string, r *rec) (bool, error)
 	return v.unconfirmed(g, agent, r)
 }
 
-// Level returns agent's level in room.
 func (m *Machine) Level(ctx context.Context, room, agent string) (string, error) {
 	var l string
 	err := m.st.View(ctx, func(rd *store.Reader) error {
@@ -161,9 +118,6 @@ func (m *Machine) Level(ctx context.Context, room, agent string) (string, error)
 	return l, err
 }
 
-// SetLevel sets agent's level in room. In the same transaction, every
-// message held now that the old level kept out and the new one lets in is
-// marked skipped. It marks nothing seen.
 func (m *Machine) SetLevel(ctx context.Context, room, agent, level string) error {
 	if !store.ValidLevel(level) {
 		return userErr("level is all, addressed or none")
@@ -199,24 +153,16 @@ func (m *Machine) SetLevel(ctx context.Context, room, agent, level string) error
 		m.pruneDue.Store(true)
 	}
 	if err == nil {
-		// A waiting inbox of agent here was woken by records for the
-		// level its look read (touchWrite): it looks again at the new one.
+
 		m.wakes.touchInbox(room, agent)
 	}
 	return err
 }
 
-// Skipped returns, oldest first, the messages for agent in room that its
-// level kept out of its inbox and it has not confirmed (U3): with their
-// text, or as expired when the text expired before the agent was shown it
-// (D7). It marks nothing.
 func (m *Machine) Skipped(ctx context.Context, room, agent string) ([]Entry, error) {
 	return m.skippedPage(ctx, room, agent, nil, 0, viewWindow{})
 }
 
-// Stream order can differ from display order. Sort pointers to records
-// already held by the room view, then check only as many as are needed
-// for the newest visible page. A zero limit requests the full list.
 func (m *Machine) skippedPage(ctx context.Context, room, agent string, before *entryPosition, limit int, window viewWindow) ([]Entry, error) {
 	var out []Entry
 	err := m.viewWith(ctx, room, (*roomView).loadForEntries, func(v *roomView) error {
@@ -265,8 +211,7 @@ func (m *Machine) skippedPage(ctx context.Context, room, agent string, before *e
 			if err != nil {
 				return err
 			}
-			// Preserve the whole count-limited page for cross-room merging
-			// and machine ID checks. Older entries cannot fit the byte budget.
+
 			if !full {
 				if err := v.details(&e); err != nil {
 					return err

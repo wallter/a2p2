@@ -1,10 +1,5 @@
 package store
 
-// What the pull exchange keeps (DESIGN section 4, PROTOCOL
-// sections 4 and 8): each peer's last observed summary, the only source of
-// copy reports [R5], and counts of what each peer sent that was refused.
-// This is migration 4; migrations 2 and 3 have shipped.
-
 import (
 	"context"
 	"database/sql"
@@ -17,11 +12,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// StreamDetail is one stream of an author's detail (PROTOCOL 4.3):
-// its epoch, contiguous position, the floor X (no position at or below it
-// is held with text or wanted), the positions above X held without text
-// (ascending) and the subset whose text is wanted. Text is held at p iff
-// X < p <= C and p is not in NB.
 type StreamDetail struct {
 	E  string  `json:"e"`
 	C  int64   `json:"c"`
@@ -30,35 +20,24 @@ type StreamDetail struct {
 	W  []int64 `json:"w,omitempty"`
 }
 
-// Observation is what a peer last reported for one author: its digest and,
-// when known, its detail (nil: unknown). The row for the room log has
-// Author "" and Log set instead.
 type Observation struct {
 	Author string
 	Digest string
-	Detail []StreamDetail // nil: unknown; empty: holds nothing
+	Detail []StreamDetail
 	Log    *PeerLog
 	At     time.Time
 }
 
-// PeerLog is a peer's last reported log heads and held or refused entries.
 type PeerLog struct {
 	Heads []string `json:"heads"`
 	Extra []string `json:"extra,omitempty"`
 }
 
-// Copy is a dated report that a peer held a record's text [R5].
 type Copy struct {
 	Peer string
 	At   time.Time
 }
 
-// StreamHeld is what this machine holds of one stream, for its summary:
-// every position in [1, Contig]; the positions held without text (by its
-// durable mark, or past retention by now), which are 1 to Floor and those
-// listed in NoBody (each above Floor); Missing, the subset whose text is
-// missing here. PastRetention says that some of them are live text past
-// retention that pruning has not marked expired yet.
 type StreamHeld struct {
 	Author        string
 	Epoch         string
@@ -67,12 +46,10 @@ type StreamHeld struct {
 	NoBody        []int64
 	PastRetention bool
 	Missing       []int64
-	// MissingIDs are the records at Missing, in the same order.
+
 	MissingIDs []string
 }
 
-// Observed returns what peer last reported in room, by author (the log row
-// first, with Author "").
 func (rd *Reader) Observed(room, peer string) ([]Observation, error) {
 	rows, err := rd.tx.Query(`SELECT author, digest, detail, at FROM observed WHERE room = ? AND peer = ?
 		ORDER BY author`, room, peer)
@@ -107,10 +84,6 @@ func (rd *Reader) Observed(room, peer string) ([]Observation, error) {
 	return out, rows.Err()
 }
 
-// LastHeard is when each peer last showed this machine what it holds, over
-// every room, for the peers named, or for all without names; a peer never
-// observed is absent. A waiting pull that ends with nothing new counts, so
-// a peer that is up and idle stays recent.
 func (rd *Reader) LastHeard(peers ...string) (map[string]time.Time, error) {
 	q, args := `SELECT peer, MAX(at) FROM observed`, make([]any, len(peers))
 	if len(peers) > 0 {
@@ -136,9 +109,6 @@ func (rd *Reader) LastHeard(peers ...string) (map[string]time.Time, error) {
 	return out, rows.Err()
 }
 
-// Copies returns the peers whose last observed summary said they held the
-// text of the record at (author, epoch, seq) of room, with when that was
-// learned, ordered by peer [R5]. Only observed summaries are used.
 func (rd *Reader) Copies(room, author, epoch string, seq int64) ([]Copy, error) {
 	rows, err := rd.tx.Query(`SELECT peer, detail, at FROM observed WHERE room = ? AND author = ?
 		AND detail IS NOT NULL ORDER BY peer`, room, author)
@@ -164,7 +134,6 @@ func (rd *Reader) Copies(room, author, epoch string, seq int64) ([]Copy, error) 
 	return out, rows.Err()
 }
 
-// HoldsText reports whether detail says the text at (epoch, seq) is held.
 func HoldsText(detail []StreamDetail, epoch string, seq int64) bool {
 	for _, s := range detail {
 		if s.E != epoch {
@@ -179,7 +148,6 @@ func HoldsText(detail []StreamDetail, epoch string, seq int64) bool {
 	return false
 }
 
-// Copies is Reader.Copies in its own read transaction.
 func (s *Store) Copies(ctx context.Context, room, author, epoch string, seq int64) (out []Copy, err error) {
 	err = s.View(ctx, func(rd *Reader) error {
 		out, err = rd.Copies(room, author, epoch, seq)
@@ -188,19 +156,11 @@ func (s *Store) Copies(ctx context.Context, room, author, epoch string, seq int6
 	return out, err
 }
 
-// Tx is one write transaction of the pull exchange: applying one request's
-// log entries, offer and observation, or one response's log entries, page
-// and observation, together (PROTOCOL 4.4).
 type Tx struct {
-	read  *sql.Tx // queries only. Writes go through write or execObserved.
+	read  *sql.Tx
 	state *txState
 }
 
-// Exchange runs fn inside one write transaction after checking that room
-// is held, not left, and (if gen is not zero) at generation gen. If fn
-// returns an error nothing is written. It returns Changes as it was after
-// this transaction was counted: a later read of the same value means
-// nothing was written since.
 func (s *Store) Exchange(ctx context.Context, room string, gen int64, fn func(*Tx) error) (int64, error) {
 	var ver int64
 	err := s.tx(ctx, func(tx *sql.Tx) error {
@@ -212,33 +172,26 @@ func (s *Store) Exchange(ctx context.Context, room string, gen int64, fn func(*T
 		if err := fn(t); err != nil {
 			return err
 		}
-		ver = s.changes.Load() + 1 // the raise s.tx makes before committing
+		ver = s.changes.Load() + 1
 		return nil
 	})
 	return ver, err
 }
 
-// write invalidates idle readers, including for a gap hint that
-// changes without the peer supplying any records.
 func (t *Tx) write() *sql.Tx {
 	t.state.inboxUnchanged = false
 	return t.read
 }
 
-// execObserved is solely for the observed table. Refreshing a peer
-// report never cancels the effect of a previous write in this exchange.
 func (t *Tx) execObserved(query string, args ...any) error {
 	_, err := t.read.Exec(query, args...)
 	return err
 }
 
-// Reader reads inside the transaction, seeing what it wrote so far.
 func (t *Tx) Reader() *Reader { return &Reader{tx: t.read} }
 
-// ApplyLog is Store.ApplyLog inside the transaction.
 func (t *Tx) ApplyLog(b LogBatch) (int64, error) { return applyLog(t.write(), b) }
 
-// PutRecordPlanned is Store.PutRecordPlanned inside the transaction.
 func (t *Tx) PutRecordPlanned(r *core.VerifiedRecord, gen int64, plan func(*Reader) (RecordPlan, error)) (Outcome, error) {
 	if r == nil || r.ID() == "" {
 		return "", ErrUnverified
@@ -246,22 +199,8 @@ func (t *Tx) PutRecordPlanned(r *core.VerifiedRecord, gen int64, plan func(*Read
 	return putPlanned(t.write(), r, gen, plan)
 }
 
-// MaxHintedStreams bounds the streams one peer's reports can make this
-// machine keep for one author of a room while none of them is held: a
-// report names any epoch it likes, unsigned (F9). A stream counts against
-// the peer whose report set its known position, also when that peer took
-// it over from another with a higher report.
 const MaxHintedStreams = 32
 
-// NoteKnown records peer's report, at at, of the positions it holds of
-// author's streams in room (epoch to contiguous position): a stream not
-// held yet is created with contig 0; a known position (and its date)
-// rises to a higher report from any peer, and the peer whose report set it
-// can lower it, also by no longer reporting the stream, which deletes a
-// stream nothing of is held. Known positions are hints. At most
-// MaxHintedStreams streams that hold nothing are kept per author on this
-// peer's word, lowest epochs first: past that, a report neither creates
-// one nor takes over one another peer's report set.
 func (t *Tx) NoteKnown(room, peer, author string, known map[string]int64, at time.Time) error {
 	type row struct {
 		contig, known int64
@@ -285,7 +224,7 @@ func (t *Tx) NoteKnown(room, peer, author string, known map[string]int64, at tim
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	hinted := 0 // streams that hold nothing, on this peer's word, that it still reports
+	hinted := 0
 	var gone []string
 	for e, r := range have {
 		if r.from != peer {
@@ -323,7 +262,7 @@ func (t *Tx) NoteKnown(room, peer, author string, known map[string]int64, at tim
 			hinted++
 			continue
 		case c > r.known && r.from != peer && r.contig == 0:
-			// Taking over a hint another peer set counts against this one.
+
 			if hinted >= MaxHintedStreams {
 				continue
 			}
@@ -346,16 +285,6 @@ func (t *Tx) NoteKnown(room, peer, author string, known map[string]int64, at tim
 	return nil
 }
 
-// lowerKnown lowers a stream's known position, which peer's report set,
-// to c on peer's word at at, or forgets it (gone: peer no longer names the
-// stream). If another peer's last observed detail reports the stream
-// higher than c, the known position becomes that report instead, with
-// that peer and the time it was observed: one peer's report never erases
-// another's (a peer could otherwise raise a hint another peer set and
-// then drop it). Such a stream counts against the peer whose report it
-// takes, and is not taken while that peer is at MaxHintedStreams. A
-// stream that holds nothing and is lowered to nothing goes. Only reports
-// that elig accepts are taken (anyReport: every one).
 func (t *Tx) lowerKnown(room, peer, author, epoch string, contig, c int64, at time.Time, gone bool, elig reportFilter) error {
 	k, from, kat, err := t.otherKnown(room, peer, author, epoch, elig)
 	if err != nil {
@@ -383,11 +312,6 @@ func (t *Tx) lowerKnown(room, peer, author, epoch string, contig, c int64, at ti
 	return err
 }
 
-// otherKnown is the highest position of stream (author, epoch) of room
-// that a peer other than peer reports in its last observed detail, the
-// latest such report on a tie, with that peer and when it was observed
-// (this machine's clock, in milliseconds); 0 when none reports it. Only
-// reports elig accepts count.
 func (t *Tx) otherKnown(room, peer, author, epoch string, elig reportFilter) (known int64, from string, at int64, err error) {
 	rows, err := t.read.Query(`SELECT peer, detail, at FROM observed WHERE room = ? AND author = ? AND peer <> ?
 		AND detail IS NOT NULL ORDER BY peer`, room, author, peer)
@@ -414,8 +338,6 @@ func (t *Tx) otherKnown(room, peer, author, epoch string, elig reportFilter) (kn
 	return known, from, at, rows.Err()
 }
 
-// dropKnown forgets a stream's known position: a stream that holds
-// nothing (contig 0) is deleted, any other keeps its row.
 func (t *Tx) dropKnown(room, author, epoch string, contig int64) error {
 	q := `UPDATE streams SET known = 0, known_from = '' WHERE room = ? AND author = ? AND epoch = ?`
 	if contig == 0 {
@@ -425,9 +347,6 @@ func (t *Tx) dropKnown(room, author, epoch string, contig int64) error {
 	return err
 }
 
-// dropHints forgets every known position peer's reports set in room for
-// an author not in keep: a whole observation that leaves an author out
-// says the peer reports none of its streams (F9).
 func (t *Tx) dropHints(room, peer string, keep map[string]bool) error {
 	rows, err := t.read.Query(`SELECT DISTINCT author FROM streams WHERE room = ? AND known_from = ?`, room, peer)
 	if err != nil {
@@ -456,8 +375,6 @@ func (t *Tx) dropHints(room, peer string, keep map[string]bool) error {
 	return nil
 }
 
-// reportFilter says which peers' observed reports may hold up a stream
-// hint: from members only (nil: any peer), observed at or after since.
 type reportFilter struct {
 	member map[string]bool
 	since  int64
@@ -469,16 +386,6 @@ func (f reportFilter) ok(peer string, at int64) bool {
 	return (f.member == nil || f.member[peer]) && at >= f.since
 }
 
-// DropReports forgets, in room, what peers not in members reported (their
-// observed rows), and every stream hint that no report observed since
-// before can still hold up: a hint is an unsigned claim (F9), and it lasts
-// while a member keeps making it, and no longer. A hint is held up by the
-// report of the author's row that set it, from a member, observed since
-// before; a fresh observation of a peer's log alone does not hold up its
-// day-old stream detail. One that is not is handed to the highest other
-// report that is held up in the same way, and otherwise forgotten, so two
-// silent members cannot pass a hint back and forth between them. Signed
-// records are not touched: a stream that holds records keeps its row.
 func (t *Tx) DropReports(room string, members []string, before time.Time) error {
 	f := reportFilter{member: map[string]bool{}, since: ms(before)}
 	for _, m := range members {
@@ -546,32 +453,20 @@ func (t *Tx) DropReports(room string, members []string, before time.Time) error 
 	return nil
 }
 
-// Observe replaces what peer reported in room with obs, an observation
-// dated at: every author row not in obs is deleted (the peer no longer
-// takes it), except the log row when obs has none. A detail is stored as
-// given (nil: unknown). The caller decides which of two observations is
-// the later: one made from a request built earlier never replaces one
-// made later (node.Exchange orders them by when they were made, not by
-// the clock, which can step back).
 func (t *Tx) Observe(room, peer string, at time.Time, obs []Observation) error {
 	return t.observe(room, peer, at, obs, true)
 }
 
-// ObservePart replaces only the rows of obs (authors whose detail a peer
-// sent, and its log), keeping the rest of what was observed of it.
 func (t *Tx) ObservePart(room, peer string, at time.Time, obs []Observation) error {
 	return t.observe(room, peer, at, obs, false)
 }
 
-// ObserveLog replaces only peer's log row.
 func (t *Tx) ObserveLog(room, peer string, at time.Time, log PeerLog) error {
 	return t.execObserved(`INSERT INTO observed (room, peer, author, digest, detail, at) VALUES (?,?,'','',?,?)
 		ON CONFLICT (room, peer, author) DO UPDATE SET detail = excluded.detail, at = excluded.at`,
 		room, peer, jsonText(log), ms(at))
 }
 
-// ForgetLog deletes what was observed of peer's log in room, so the next
-// request sends the accepted log from the start (PROTOCOL 4.4).
 func (t *Tx) ForgetLog(room, peer string) error {
 	return t.execObserved(`DELETE FROM observed WHERE room = ? AND peer = ? AND author = ''`, room, peer)
 }
@@ -623,9 +518,6 @@ func (t *Tx) observe(room, peer string, at time.Time, obs []Observation, whole b
 	return t.dropHints(room, peer, keep)
 }
 
-// ConfirmedJoins is, per machine, when this machine last approved a
-// request of one of actions for it (a join or rejoin its person
-// confirmed), decided within [from, to] by this machine's clock.
 func (rd *Reader) ConfirmedJoins(from, to time.Time, actions ...string) (map[string]time.Time, error) {
 	out := map[string]time.Time{}
 	if len(actions) == 0 {

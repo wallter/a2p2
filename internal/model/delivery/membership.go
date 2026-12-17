@@ -2,34 +2,26 @@ package delivery
 
 import "sort"
 
-// Membership changes. The truth is a log of changes; each machine applies
-// them one at a time, when told, so views differ until they catch up. How a
-// change travels is modelled in internal/members; here it is one step.
-
-// ChangeKind is what a membership change does.
 type ChangeKind uint8
 
 const (
-	Add    ChangeKind = iota + 1 // a grant: the machine is admitted, with a history permission
-	Remove                       // no longer a member; its past records still count
-	Void                         // its admission never counted: its records are dropped
+	Add ChangeKind = iota + 1
+	Remove
+	Void
 )
 
-// Change is one entry of the membership log.
 type Change struct {
 	N       int
 	Kind    ChangeKind
 	Machine MachineID
-	Adm     Admission // Add only
+	Adm     Admission
 }
 
-// view is one machine's idea of the membership. It is durable and goes back
-// in time with a restored backup.
 type view struct {
-	now     map[MachineID]bool       // members now
-	ever    map[MachineID]bool       // members now or before (not voided)
-	adm     map[MachineID]Admission  // each machine's history permission
-	out     map[MachineID]ChangeKind // removed or voided: a grant learned later does not undo it
+	now     map[MachineID]bool
+	ever    map[MachineID]bool
+	adm     map[MachineID]Admission
+	out     map[MachineID]ChangeKind
 	applied map[int]bool
 }
 
@@ -47,7 +39,7 @@ func (v view) clone() view {
 		c.ever[k] = true
 	}
 	for k, a := range v.adm {
-		c.adm[k] = a // admissions are never modified, only replaced
+		c.adm[k] = a
 	}
 	for k, x := range v.out {
 		c.out[k] = x
@@ -58,7 +50,6 @@ func (v view) clone() view {
 	return c
 }
 
-// restrict is the more restrictive of two grants for one machine.
 func restrict(a, b Admission) Admission {
 	switch {
 	case a.History:
@@ -75,7 +66,6 @@ func restrict(a, b Admission) Admission {
 	return Admission{Heads: h}
 }
 
-// apply makes one change part of this machine's view.
 func (m *Machine) apply(c Change, now Time) {
 	v := m.st.view
 	if v.applied[c.N] {
@@ -100,7 +90,7 @@ func (m *Machine) apply(c Change, now Time) {
 			for _, h := range m.st.recs {
 				m.setBody(h, h.body, h.dropped == Live, now)
 			}
-			m.dropFiles(now) // a narrower permission drops the files it hides
+			m.dropFiles(now)
 		}
 	case Remove:
 		delete(v.now, c.Machine)
@@ -113,9 +103,9 @@ func (m *Machine) apply(c Change, now Time) {
 		delete(v.ever, c.Machine)
 		if c.Machine != m.ID {
 			m.dropAuthor(c.Machine)
-			m.dropFiles(now) // with its records go the files they referred to
+			m.dropFiles(now)
 		} else {
-			for n := range m.st.files.staged { // F11: nothing staged here can be sent now
+			for n := range m.st.files.staged {
 				m.dropStaged(n)
 			}
 			m.st.files.flush()
@@ -123,8 +113,6 @@ func (m *Machine) apply(c Change, now Time) {
 	}
 }
 
-// dropAuthor removes every record by x, whose admission was voided. Agents
-// that were shown one of its messages are told.
 func (m *Machine) dropAuthor(x MachineID) {
 	st := m.st
 	gone := map[RecordID]bool{}
@@ -185,7 +173,6 @@ func (w *World) change(k ChangeKind, id MachineID, adm Admission) Change {
 	return c
 }
 
-// tellAll delivers a change to every machine at once.
 func (w *World) tellAll(c Change) {
 	for _, id := range w.order {
 		if m := w.machines[id]; !m.Gone {
@@ -194,9 +181,6 @@ func (w *World) tellAll(c Change) {
 	}
 }
 
-// Grant admits id, by member by, with or without history. Only by and the
-// new machine know of it until others are told (Learn). Granting a machine
-// already in the room records a second grant; the more restrictive applies.
 func (w *World) Grant(id, by MachineID, history bool, agents ...string) (*Machine, error) {
 	b, ok := w.machines[by]
 	if !ok || b.Gone || !w.members[by] || by == id {
@@ -207,12 +191,12 @@ func (w *World) Grant(id, by MachineID, history bool, agents ...string) (*Machin
 	switch {
 	case m == nil:
 		m = w.newMachine(id, agents, adm)
-		m.st.view = b.st.view.clone() // it learns the room from its admitter
+		m.st.view = b.st.view.clone()
 		w.admission[id] = adm
 	case w.members[id]:
 		w.admission[id] = restrict(w.admission[id], adm)
 	default:
-		return nil, ErrNotAllow // a removed machine comes back as a new one
+		return nil, ErrNotAllow
 	}
 	c := w.change(Add, id, adm)
 	b.apply(c, w.Now)
@@ -220,8 +204,6 @@ func (w *World) Grant(id, by MachineID, history bool, agents ...string) (*Machin
 	return m, nil
 }
 
-// Remove ends id's membership, decided on member by, which must know it as
-// a member. Its records stay.
 func (w *World) Remove(id, by MachineID) error {
 	if !w.members[id] || !w.members[by] || id == by || !w.machines[by].st.view.now[id] {
 		return ErrNotAllow
@@ -231,7 +213,6 @@ func (w *World) Remove(id, by MachineID) error {
 	return nil
 }
 
-// VoidAdmission records, on member by, that id's admission never counted.
 func (w *World) VoidAdmission(id, by MachineID) error {
 	if w.machines[id] == nil || w.voided(id) || !w.members[by] || id == by || !w.machines[by].st.view.ever[id] {
 		return ErrNotAllow
@@ -250,8 +231,6 @@ func (w *World) voided(id MachineID) bool {
 	return false
 }
 
-// Learn tells machine id the oldest change it has not applied. It reports
-// whether there was one.
 func (w *World) Learn(id MachineID) (bool, error) {
 	m, err := w.awake(id)
 	if err != nil {
@@ -266,7 +245,6 @@ func (w *World) Learn(id MachineID) (bool, error) {
 	return false, nil
 }
 
-// knows reports whether machine m has applied every change about id.
 func (w *World) knows(m MachineID, id MachineID) bool {
 	for _, c := range w.changes {
 		if c.Machine == id && !w.machines[m].st.view.applied[c.N] {

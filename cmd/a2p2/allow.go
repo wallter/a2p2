@@ -18,10 +18,6 @@ import (
 const allowUsage = "a2p2 allow setup --room ROOM [--machine ID]... [--machines N] [--for TIME] [--listen ADDR] | " +
 	"a2p2 allow setup --join --from ID [--for TIME] | a2p2 allow list | a2p2 allow stop [ID] | a2p2 allow dismiss [ID]"
 
-// allowCmd gives, lists, stops and dismisses setup permissions (D98): what
-// a person allows agents on this computer to do while nobody is there, to
-// connect two computers. All but the list are a person's acts: at a
-// terminal, never in an agent's shell, and with no --person way around it.
 func allowCmd(c *cmd, args []string) error {
 	var machines multi
 	room := c.fs.String("room", "", "setup: the room other computers may join; this computer is its only admin")
@@ -71,7 +67,6 @@ func allowCmd(c *cmd, args []string) error {
 	return allowSetup(c, req)
 }
 
-// allowSeconds reads a time as 90m, 12h or 3d; "" is the daemon's default.
 func allowSeconds(s string) (int64, error) {
 	if s == "" {
 		return 0, nil
@@ -79,7 +74,7 @@ func allowSeconds(s string) (int64, error) {
 	d, err := time.ParseDuration(s)
 	if days, ok := strings.CutSuffix(s, "d"); ok {
 		var n int
-		// The daemon checks the limit; here only that it cannot overflow.
+
 		if n, err = strconv.Atoi(days); err == nil && n > 365 {
 			err = strconv.ErrRange
 		}
@@ -91,9 +86,6 @@ func allowSeconds(s string) (int64, error) {
 	return int64(d / time.Second), nil
 }
 
-// allowSetup shows what the permission allows, asks, and gives it. This
-// computer's id comes first, also when the request is then refused, since
-// the command on the other computer needs it.
 func allowSetup(c *cmd, req localapi.AllowReq) error {
 	cl, err := c.client()
 	if err != nil {
@@ -112,7 +104,7 @@ func allowSetup(c *cmd, req localapi.AllowReq) error {
 	if err := cl.Call(c.ctx, "allow/offer", req, &o); err != nil {
 		return err
 	}
-	// Text is the daemon's, with names from other machines escaped in it.
+
 	fmt.Fprintln(os.Stderr, o.Text)
 	if !req.Join && len(req.Machines) == 0 {
 		fmt.Fprintln(os.Stderr, "Whoever holds such an invite can use it. Naming the computer with --machine prevents that.")
@@ -137,7 +129,6 @@ func allowStop(c *cmd, id string) error {
 	})
 }
 
-// allowDismiss shows the records and dismisses them as shown.
 func allowDismiss(c *cmd, id string) error {
 	cl, err := c.client()
 	if err != nil {
@@ -169,7 +160,6 @@ func allowDismiss(c *cmd, id string) error {
 	return out.err
 }
 
-// printPermissions shows records; the daemon escaped the names in them.
 func printPermissions(out io.Writer, ps []localapi.Permission) {
 	for _, p := range ps {
 		fmt.Fprintf(out, "%s  %s\n", p.ID, p.Title)
@@ -179,18 +169,11 @@ func printPermissions(out io.Writer, ps []localapi.Permission) {
 	}
 }
 
-// ---- an agent, under a permission ----
-
-// asAgent reports whether this is no person's terminal: an agent's shell,
-// or no terminal at all. Only then is a permission looked for; a person
-// decides for themselves, as before.
 func asAgent() bool {
 	_, env := agentShell()
 	return env != "" || !terminal()
 }
 
-// agentName is the label recorded with what an agent does under a
-// permission: the one its a2p2 tools use by default. It proves nothing.
 func (c *cmd) agentName() string {
 	h, _ := agentShell()
 	switch name := getenv("A2P2_NAME"); {
@@ -204,25 +187,15 @@ func (c *cmd) agentName() string {
 	return "script"
 }
 
-// notAllowed reports whether err says that no permission covers the act,
-// as a daemon from before permissions says of every one.
 func notAllowed(err error) bool {
 	var e *localapi.Error
 	return errors.As(err, &e) && (e.Code == node.ErrorNoPermission || e.Unknown) || localapi.IsVersion(err)
 }
 
-// personNeeded is a refusal away from a terminal: what is needed, and the
-// exact command line the person runs there, arguments and all (D98: it
-// never names a command that would let an agent decide it, nor suggests a
-// way around the terminal).
 func personNeeded(words ...string) error {
 	return errors.New("only a person can do this, at a terminal; ask yours to run: " + shellLine(words))
 }
 
-// shellLine is words as one line a person can paste into a POSIX shell
-// and get exactly those words: a word of anything but plain characters is
-// single-quoted, so an argument the caller chose cannot add shell syntax.
-// A word with a control character is not shown at all.
 func shellLine(words []string) string {
 	out := make([]string, 0, len(words))
 	for _, w := range words {
@@ -238,11 +211,8 @@ func shellLine(words []string) string {
 	return strings.Join(out, " ")
 }
 
-// plainShell are the characters a word may hold and need no quotes.
 const plainShell = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@%+=:,./_-"
 
-// allowedInvite prints an invite made under a permission for room. ok is
-// false when there is none, and nothing was done.
 func allowedInvite(c *cmd, room string) (ok bool, err error) {
 	var inv localapi.InviteResp
 	err = c.call("allow/invite", localapi.AllowInviteReq{By: c.agentName(), Room: room}, &inv, func(out io.Writer) {
@@ -253,14 +223,11 @@ func allowedInvite(c *cmd, room string) (ok bool, err error) {
 	})
 	var e *localapi.Error
 	if notAllowed(err) || errors.As(err, &e) && e.Code == node.ErrorNotFound {
-		return false, nil // a room not here yet has no permission, and the plain invite makes it
+		return false, nil
 	}
 	return true, err
 }
 
-// allowedJoin joins under a permission. ok is false when none is open, and
-// nothing was done. The invite is read from standard input only: an
-// argument shows in process lists and shell history.
 func allowedJoin(c *cmd, cl *localapi.Client, token string, noWait bool) (ok bool, err error) {
 	var ps localapi.PermissionsResp
 	if err := cl.Call(c.ctx, "allow/list", localapi.Empty{}, &ps); err != nil {

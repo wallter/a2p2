@@ -7,11 +7,6 @@ import (
 	"unicode/utf8"
 )
 
-// Strict JSON and Base64 as PROTOCOL section 0 defines them. The parser
-// keeps every member in received order with its key unescaped, keeps numbers
-// as their text, and refuses what encoding/json accepts silently: duplicate
-// keys, invalid UTF-8, lone surrogates and trailing data.
-
 type jkind uint8
 
 const (
@@ -26,7 +21,7 @@ const (
 
 type jvalue struct {
 	kind jkind
-	str  string // a string's value, or a number's text
+	str  string
 	arr  []jvalue
 	obj  []jmember
 }
@@ -41,8 +36,6 @@ var (
 	errJSONSyntax = errors.New("not strict json")
 )
 
-// parseStrict parses one JSON value that must fill b, apart from
-// insignificant whitespace.
 func parseStrict(b []byte) (jvalue, error) {
 	return (&jparser{b: b}).parse()
 }
@@ -63,9 +56,6 @@ func (p *jparser) parse() (jvalue, error) {
 	return v, nil
 }
 
-// validText is S4: valid UTF-8 and no \u escape that forms a lone surrogate.
-// It scans string escapes lexically, so it gives the same answer whatever
-// else is wrong with the JSON.
 func validText(b []byte) bool {
 	if !utf8.Valid(b) {
 		return false
@@ -130,15 +120,13 @@ func hex4(b []byte, i int) (rune, bool) {
 	return r, true
 }
 
-// maxDepth bounds nesting in signed JSON (headers, entries, bodies) so a
-// hostile header cannot drive deep recursion. Not in PROTOCOL yet.
 const maxDepth = 16
 
 type jparser struct {
 	b     []byte
 	i     int
 	depth int
-	root  *headerBuffer // optional scratch for the outer object only
+	root  *headerBuffer
 }
 
 func (p *jparser) ws() {
@@ -190,7 +178,7 @@ func (p *jparser) literal(s string) error {
 }
 
 func (p *jparser) object() (jvalue, error) {
-	p.i++ // {
+	p.i++
 	v := jvalue{kind: jObject}
 	p.ws()
 	if p.i < len(p.b) && p.b[p.i] == '}' {
@@ -214,7 +202,7 @@ func (p *jparser) object() (jvalue, error) {
 			return v, err
 		}
 		if seen[k] {
-			return v, errJSONSyntax // duplicate key, compared after unescaping
+			return v, errJSONSyntax
 		}
 		seen[k] = true
 		p.ws()
@@ -245,7 +233,7 @@ func (p *jparser) object() (jvalue, error) {
 }
 
 func (p *jparser) array() (jvalue, error) {
-	p.i++ // [
+	p.i++
 	v := jvalue{kind: jArray}
 	p.ws()
 	if p.i < len(p.b) && p.b[p.i] == ']' {
@@ -276,8 +264,8 @@ func (p *jparser) array() (jvalue, error) {
 }
 
 func (p *jparser) string() (string, error) {
-	p.i++ // opening quote
-	// Copy plain strings once. Only an escape needs a scratch buffer.
+	p.i++
+
 	start := p.i
 	var out []byte
 	for p.i < len(p.b) {
@@ -344,8 +332,6 @@ func (p *jparser) string() (string, error) {
 	return "", errJSONSyntax
 }
 
-// number accepts the RFC 8259 grammar; whether it is a valid Integer is a
-// field check (S6), not a syntax check.
 func (p *jparser) number() (jvalue, error) {
 	start := p.i
 	if p.b[p.i] == '-' {
@@ -386,10 +372,8 @@ func (p *jparser) digits() int {
 	return n
 }
 
-// maxInt is the largest Integer (section 0): 2^53 − 1.
 const maxInt = 1<<53 - 1
 
-// integer returns v as an Integer: matches 0|[1-9][0-9]*, at most 2^53−1.
 func (v jvalue) integer() (int64, bool) {
 	if v.kind != jNumber || v.str == "" || len(v.str) > 16 {
 		return 0, false
@@ -409,9 +393,6 @@ func (v jvalue) integer() (int64, bool) {
 	return n, true
 }
 
-// present reports whether v is a value a writer may emit in a known field:
-// not null, false, zero, an empty string, an empty array or an empty
-// object, and every number an Integer, at every depth inside the field.
 func (v jvalue) present() bool {
 	switch v.kind {
 	case jNull, jFalse:
@@ -443,8 +424,6 @@ func (v jvalue) present() bool {
 	return true
 }
 
-// noNull is the only rule for an unknown field's value (section 1): any
-// JSON value with no null at any depth.
 func (v jvalue) noNull() bool {
 	switch v.kind {
 	case jNull:
@@ -465,10 +444,6 @@ func (v jvalue) noNull() bool {
 	return true
 }
 
-// base64Len checks s against section 0 without allocating: the RFC 4648
-// section 4 alphabet only (encoding/base64 would skip CR and LF), length a
-// multiple of 4, padding only at the end, pad bits zero. It returns the
-// decoded length.
 func base64Len(s []byte) (int, bool) {
 	if len(s)%4 != 0 {
 		return 0, false
@@ -511,7 +486,6 @@ func b64Value(c byte) int {
 	return -1
 }
 
-// decodeBase64 decodes s, already accepted by base64Len.
 func decodeBase64(s []byte) ([]byte, bool) {
 	n, ok := base64Len(s)
 	if !ok {
@@ -522,8 +496,6 @@ func decodeBase64(s []byte) ([]byte, bool) {
 	return out[:m], err == nil && m == n
 }
 
-// rawString reads a JSON string at p.i and returns its value; when it has
-// no escapes the result aliases the input instead of copying it.
 func (p *jparser) rawString() ([]byte, error) {
 	for j := p.i + 1; j < len(p.b); j++ {
 		switch c := p.b[j]; {

@@ -1,7 +1,5 @@
 package node
 
-// Threads and history: one message's thread, and a room's earlier messages.
-
 import (
 	"context"
 	"maps"
@@ -12,13 +10,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Thread shows the thread of message id (the whole thread when id starts
-// one, else the branch under it). It marks nothing seen; the agent may then
-// report a message whose text it showed handled (Machine.Showed).
-//
-// With after set, it leaves out what was read before: only the entries
-// that follow message after in the thread's order, so re-reading a thread
-// does not repeat it.
 func (s *Surface) Thread(ctx context.Context, agent, id, after string) ([]Entry, error) {
 	label, err := s.label(agent)
 	if err != nil {
@@ -41,7 +32,7 @@ func (s *Surface) threadAfter(ctx context.Context, opts ViewOpts) ([]Entry, erro
 		return nil, err
 	}
 	_, after = cutNotice(after)
-	_, id = cutNotice(id) // a notice's key names its message
+	_, id = cutNotice(id)
 	room, err := s.roomOf(ctx, id)
 	if err != nil {
 		return nil, err
@@ -50,30 +41,14 @@ func (s *Surface) threadAfter(ctx context.Context, opts ViewOpts) ([]Entry, erro
 	return s.withLabels(ctx, es, err)
 }
 
-// History is the room's messages held here with their text, oldest first:
-// at most limit, before message before if given. Pages run by place
-// (created, author, seq, id; sortEntries) through an index; before may
-// name a message withdrawn or expired since, since its header stays. Text
-// this machine may not read is not held, so it is never shown. It marks
-// nothing seen. With agent, it marks the entries the agent's level kept
-// out of its inbox (Skipped), and the agent may then report a message
-// whose text it showed handled (Machine.Showed).
 func (s *Surface) History(ctx context.Context, agent, room, before string, limit int) ([]Entry, error) {
 	return s.history(ctx, agent, room, limit, histRead{before: before, mark: true})
 }
 
-// Search is History's read filtered to the messages whose text holds
-// match, a case-insensitive substring of the text shown (the newest
-// version's): the newest limit of them, oldest first as History prints.
-// In every room when room is empty, and then before pages one room only,
-// which is asked with --room. Nothing is marked seen.
 func (s *Surface) Search(ctx context.Context, agent, room, match, before string, limit int) ([]Entry, error) {
 	return s.history(ctx, agent, room, limit, histRead{before: before, match: match, all: room == "", mark: true})
 }
 
-// histRead selects a page and whether to mark it shown. Only unscoped
-// search spans rooms. History without a room reads the local room.
-// ViewPage defers marking until its byte budget selects the final entries.
 type histRead struct {
 	before string
 	match  string
@@ -89,8 +64,7 @@ func (s *Surface) history(ctx context.Context, agent, room string, limit int, r 
 	}
 	var rs []store.LogRoom
 	if !r.all {
-		// An empty selector would ask rooms for every room. Only
-		// unscoped search spans rooms. Plain history defaults to local.
+
 		if room == "" {
 			room = LocalLabel
 		}
@@ -110,7 +84,7 @@ func (s *Surface) history(ctx context.Context, agent, room string, limit int, r 
 		return nil, err
 	}
 	if r.all {
-		// A search without hits never needs display labels.
+
 		if rs, err = s.readRooms(ctx, ""); err != nil {
 			return nil, err
 		}
@@ -123,7 +97,7 @@ func (s *Surface) history(ctx context.Context, agent, room string, limit int, r 
 		if err != nil {
 			return nil, err
 		}
-		// A later room can only displace entries from the newest page.
+
 		out = newestHistory(out, es, limit)
 	}
 	if len(out) == 0 {
@@ -141,8 +115,7 @@ func (s *Surface) history(ctx context.Context, agent, room string, limit int, r 
 	if err := s.markShortShared(ctx, out); err != nil {
 		return nil, err
 	}
-	// Only mark the final page. A match in another room that the limit
-	// left out must not let the agent fetch its files.
+
 	if label != "" && r.mark {
 		if err := s.showed(ctx, label, out, false); err != nil {
 			return nil, err
@@ -151,8 +124,6 @@ func (s *Surface) history(ctx context.Context, agent, room string, limit int, r 
 	return out, nil
 }
 
-// newestHistory merges two oldest-first pages from the newest end.
-// Equal timestamps still follow author, sequence and record ID.
 func newestHistory(a, b []Entry, limit int) []Entry {
 	if len(a) == 0 {
 		return b[max(0, len(b)-limit):]
@@ -171,7 +142,6 @@ func newestHistory(a, b []Entry, limit int) []Entry {
 	return out
 }
 
-// roomHistory uses an already resolved room and agent.
 func (s *Surface) roomHistory(ctx context.Context, label, id string, limit int, r histRead, nodes map[string]bool) ([]Entry, error) {
 	var out []Entry
 	err := s.m.viewWith(ctx, id, (*roomView).loadForEntries, func(v *roomView) error {
@@ -199,8 +169,7 @@ func (s *Surface) roomHistory(ctx context.Context, label, id string, limit int, 
 			if err != nil {
 				return err
 			}
-			// Even an omitted correspondent can make a displayed ID
-			// ambiguous. Only candidates need file and parent lookups.
+
 			e.addNodes(nodes)
 			if full {
 				return nil
@@ -226,8 +195,6 @@ func (s *Surface) roomHistory(ctx context.Context, label, id string, limit int, 
 	return out, nil
 }
 
-// walkHistory visits visible messages newest first. A nil visit counts
-// the same messages without rendering them for the new-label hint.
 func (v *roomView) walkHistory(at store.Place, limit int, want string, visit func(inboxItem) error) (int, error) {
 	type candidate struct {
 		h          *rec
@@ -242,8 +209,7 @@ func (v *roomView) walkHistory(at store.Place, limit int, want string, visit fun
 		err := v.rd.ReadHistory(v.room, at, batch, func(h store.ReadRecord, referenced bool) {
 			scanned++
 			at = store.Place{Created: h.Fields.Created, Author: h.Author, Seq: h.Fields.Seq, ID: h.ID}
-			// Without a reference, no edit can turn a miss into a hit.
-			// Advance past it without keeping the record in the room view.
+
 			if v.hidden(h.Author) || !referenced && !matches(h.Fields.Text) {
 				return
 			}
@@ -252,7 +218,7 @@ func (v *roomView) walkHistory(at store.Place, limit int, want string, visit fun
 		if err != nil {
 			return 0, err
 		}
-		// Close the batch cursor before querying edits and parent previews.
+
 		for _, c := range page {
 			item, err := v.threadItem(c.h)
 			if err != nil {
@@ -274,15 +240,12 @@ func (v *roomView) walkHistory(at store.Place, limit int, want string, visit fun
 		if scanned < batch {
 			break
 		}
-		// Keep the first read small for a recent hit. A sparse search
-		// with limit one should not need one query per older message.
+
 		batch = max(batch, walkBatch)
 	}
 	return n, nil
 }
 
-// historyLimit checks a page size: 0 is DefaultHistory, and at most
-// MaxHistory.
 func historyLimit(limit int) (int, error) {
 	switch {
 	case limit < 0:
@@ -295,7 +258,6 @@ func historyLimit(limit int) (int, error) {
 	return limit, nil
 }
 
-// placeOf is the message a page's before names, held in room.
 func placeOf(v *roomView, room, before, what string) (store.Held, error) {
 	_, id := cutNotice(before)
 	h, ok, err := v.rd.Record(room, id)

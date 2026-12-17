@@ -1,7 +1,5 @@
 package main
 
-// a2p2 net on and off: the networking decision asked at a terminal, its result, and the network lines status and doctor show, of addresses and of held ones.
-
 import (
 	"errors"
 	"fmt"
@@ -15,9 +13,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// Label loopback addresses without implying that a public or LAN address
-// was tested from another machine. The address is escaped: an advertised
-// one can be the router's answer.
 func addressText(addr string) string {
 	host, _, err := net.SplitHostPort(addr)
 	if err == nil && (net.ParseIP(host).IsLoopback() || strings.EqualFold(host, "localhost")) {
@@ -26,8 +21,6 @@ func addressText(addr string) string {
 	return node.EscapeDisplay(addr)
 }
 
-// printNetwork prints the network lines of status; net on prints just
-// these after a decision.
 func printNetwork(w io.Writer, st localapi.Status) {
 	switch {
 	case st.Network.Reason == "being applied":
@@ -57,24 +50,19 @@ func printNetwork(w io.Writer, st localapi.Status) {
 			reach += ", checked " + clock(st.Reach.Checked)
 		}
 		if st.Reach.Why != "" {
-			// it can quote members' dial-back errors
+
 			reach += " (" + node.EscapeDisplay(st.Reach.Why) + ")"
 		}
 		fmt.Fprintln(w, "         "+reach+"; a2p2 net check explains")
 	}
 }
 
-// advertisedWarning is said before a2p2 net on: who learns the addresses
-// it advertises. a2p2 status lists them once it listens.
 const advertisedWarning = "Every member of your rooms and every holder of an invite gets the addresses it advertises, " +
 	"which can include VPN and office network addresses. a2p2 status lists them once it listens."
 
-// netCmd is a person's networking decision: shown exactly, asked at a
-// terminal, recorded by the daemon (a decided request of kind network),
-// and applied by the daemon at once.
 func netCmd(c *cmd, args []string) error {
 	if len(args) > 0 && args[0] == "check" {
-		return netCheck(c, args[1:]) // observes only: no decision, no terminal needed
+		return netCheck(c, args[1:])
 	}
 	outbound := c.fs.Bool("outbound-only", false, "connect out only; listen on nothing")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil {
@@ -150,7 +138,6 @@ func netCmd(c *cmd, args []string) error {
 	return netApplied(c, cl, res)
 }
 
-// netApplied waits until the daemon applies the decision res, and shows it.
 func netApplied(c *cmd, cl *localapi.Client, res localapi.NetResp) error {
 	fmt.Fprintf(os.Stderr, "recorded as decision %s\n", res.Request)
 	st, err := netWait(c, cl, res)
@@ -161,16 +148,13 @@ func netApplied(c *cmd, cl *localapi.Client, res localapi.NetResp) error {
 		return status(c)
 	}
 	var out replyOutput
-	printNetwork(&out, st) // the decision's result, not the whole status
+	printNetwork(&out, st)
 	if err := notApplied(st.Network); err != nil {
 		return err
 	}
 	return out.err
 }
 
-// notApplied is the error of a decision the daemon could not carry out,
-// such as listening on a port another program holds; nil when it runs as
-// decided or is still being applied.
 func notApplied(n localapi.Network) error {
 	if n.Applied == "" || n.Reason == "being applied" {
 		return nil
@@ -179,9 +163,6 @@ func notApplied(n localapi.Network) error {
 		n.Applied, node.EscapeDisplay(n.Reason))
 }
 
-// heldText says, for status and doctor, how many of a machine's addresses
-// are kept and not dialled, and why (D71); "" when none. Every string is
-// another machine's or the store's, so each is escaped for the terminal.
 func heldText(held []node.HeldAddr) string {
 	if len(held) == 0 {
 		return ""
@@ -198,7 +179,4 @@ func heldText(held []node.HeldAddr) string {
 		"; " + heldFix
 }
 
-// heldFix is what a person does about a held address they want dialled:
-// an invite this machine's person accepts is the only way an address the
-// rule refuses is dialled (D71), and a member may join again.
 const heldFix = "to have this machine dial one, ask that machine's person for an invite and run a2p2 join with it"

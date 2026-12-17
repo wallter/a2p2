@@ -1,10 +1,5 @@
 package node
 
-// The rules of setup permissions (D98), and nothing else: pure functions
-// over plain values, so that what an agent may do while no person is there
-// can be read, and tested, in one place. The store calls them inside the
-// transaction that does the act (store.Under); allow.go gathers the facts.
-
 import (
 	"net"
 	"slices"
@@ -15,28 +10,20 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Limits of a permission. They are fixed, not configured: a setting would
-// let a program change them without a person seeing it.
 const (
-	// AllowDefault is how long a permission lasts when no time is given.
 	AllowDefault = time.Hour
-	// AllowUnnamedMax is the longest one that does not name the machines
-	// that may join: whoever holds an invite gets in under it.
+
 	AllowUnnamedMax = time.Hour
-	// AllowMax is the longest permission.
+
 	AllowMax = 7 * 24 * time.Hour
-	// AllowMaxMachines is the most machines one permission lets in.
+
 	AllowMaxMachines = 5
-	// AllowInviteTTL is how long an invite made under one is valid: an
-	// agent uses it at once, and one that leaks is short-lived.
+
 	AllowInviteTTL = 10 * time.Minute
-	// AllowClockSlack is how far the clock may run behind the latest time
-	// seen before the permission ends: a time service corrects a clock by
-	// seconds, so more is a clock set back.
+
 	AllowClockSlack = 2 * time.Minute
 )
 
-// allowTerms are a permission as a person asks for it.
 type allowTerms struct {
 	Kind     string
 	Machines []string
@@ -44,8 +31,6 @@ type allowTerms struct {
 	Lasts    time.Duration
 }
 
-// checkAllowTerms refuses a permission no person may give. self is this
-// machine's id.
 func checkAllowTerms(t allowTerms, self string) error {
 	seen := map[string]bool{}
 	for _, m := range t.Machines {
@@ -83,7 +68,6 @@ func checkAllowTerms(t allowTerms, self string) error {
 	return nil
 }
 
-// allowanceOver says why a is over at now, "" while it is not.
 func allowanceOver(a store.Allowance, now time.Time) string {
 	switch {
 	case !a.Open():
@@ -98,14 +82,12 @@ func allowanceOver(a store.Allowance, now time.Time) string {
 	return ""
 }
 
-// AllowRefused is why an act is not covered by the permission it named.
 type AllowRefused struct{ Why string }
 
 func (e *AllowRefused) Error() string { return "not covered by the permission: " + e.Why }
 
 func uncovered(why string) error { return &AllowRefused{why} }
 
-// Why a permission does not cover an act.
 const (
 	whyKind         = "it is for something else"
 	whyOtherRoom    = "it is for another room"
@@ -127,11 +109,8 @@ const (
 	whyNotDescribed = "the request is not the one the invite raised"
 )
 
-// ReasonGaveMore is why a join under a permission ended although the admin
-// machine signed it.
 const ReasonGaveMore = "the admin machine gave this computer more than the permission covers, which is an ordinary member without earlier messages"
 
-// mayUse are the checks every act has in common.
 func mayUse(f store.AllowanceFacts, kind string) error {
 	if why := allowanceOver(f.Allowance, f.Now); why != "" {
 		return uncovered(why)
@@ -142,8 +121,6 @@ func mayUse(f store.AllowanceFacts, kind string) error {
 	return nil
 }
 
-// mayNetwork: networking may be turned on as q says, once, as shown, and
-// only while the decision in force is the one the person saw.
 func mayNetwork(f store.AllowanceFacts) error {
 	a, q := f.Allowance, f.Request
 	if err := mayUse(f, a.Kind); err != nil {
@@ -162,8 +139,6 @@ func mayNetwork(f store.AllowanceFacts) error {
 	return nil
 }
 
-// mayInvite: an invite for the room, for an ordinary member without
-// history, while a place is free for it.
 func mayInvite(f store.AllowanceFacts, soleAdmin bool) error {
 	a, inv := f.Allowance, f.Invite
 	if err := mayUse(f, store.AllowRoom); err != nil {
@@ -182,8 +157,6 @@ func mayInvite(f store.AllowanceFacts, soleAdmin bool) error {
 	return nil
 }
 
-// mayOpen: machine, the key the connection proved, may open an invite made
-// under a, before the invite is bound to it.
 func mayOpen(a store.Allowance, machine string, now time.Time) error {
 	if why := allowanceOver(a, now); why != "" {
 		return uncovered(why)
@@ -194,16 +167,12 @@ func mayOpen(a store.Allowance, machine string, now time.Time) error {
 	return nil
 }
 
-// roomFacts is the room as this machine holds it while it decides.
 type roomFacts struct {
-	SoleAdmin bool // this machine is the room's only admin
-	CaughtUp  bool // it may sign (Rooms.maySign)
-	Known     bool // an entry of the log names the machine already
+	SoleAdmin bool
+	CaughtUp  bool
+	Known     bool
 }
 
-// mayApprove: the join f.Request, raised by f.Invite, may be approved with
-// no person there. The invite's expiry is checked by the store itself, as
-// for a person (store.ErrInviteExpired).
 func mayApprove(f store.AllowanceFacts, room roomFacts) error {
 	a, q, inv := f.Allowance, f.Request, f.Invite
 	if err := mayUse(f, store.AllowRoom); err != nil {
@@ -232,8 +201,6 @@ func mayApprove(f store.AllowanceFacts, room roomFacts) error {
 	return nil
 }
 
-// mayDial: an invite from admin, the machine its token names, may be
-// opened: checked before anything is dialled.
 func mayDial(f store.AllowanceFacts, admin string) error {
 	if err := mayUse(f, store.AllowJoin); err != nil {
 		return err
@@ -247,18 +214,12 @@ func mayDial(f store.AllowanceFacts, admin string) error {
 	return nil
 }
 
-// netServes: networking as it is, now, does what want asks for; what want
-// leaves empty is anything. A machine that listens dials out as well.
 func netServes(now, want Network) bool {
 	return (want.State != NetworkOn || now.State == NetworkOn) && (want.Listen == "" || now.Listen == want.Listen)
 }
 
-// ordinary: the role and history permission of an ordinary member, the only
-// ones given or taken under a permission.
 func ordinary(role string, history bool) bool { return role == RoleMember && !history }
 
-// joinedAs judges what the room's log gives this machine once join jn is
-// signed, which may be more than the preview said. "" allows it.
 func joinedAs(jn store.Join, role string, history bool) string {
 	if jn.Allowance == "" || ordinary(role, history) {
 		return ""
@@ -266,7 +227,6 @@ func joinedAs(jn store.Join, role string, history bool) string {
 	return ReasonGaveMore
 }
 
-// mayJoin: the previewed room may be accepted.
 func mayJoin(f store.AllowanceFacts, p Preview) error {
 	if err := mayDial(f, p.Admin); err != nil {
 		return err
@@ -280,16 +240,12 @@ func mayJoin(f store.AllowanceFacts, p Preview) error {
 	return nil
 }
 
-// mayTakeBack: networking goes back to off, because the permission that
-// turned it on ended unused, nobody decided anything about networking
-// since, and nothing that began under it needs it.
 func mayTakeBack(x store.NetworkTaken, now time.Time) bool {
 	a := x.Allowance
 	return !a.Open() && a.Used == 0 && a.NetRequest != "" && a.NetOff == "" && a.NetRequest == x.Decision &&
 		!x.Needed && !now.Before(x.Until)
 }
 
-// checkListen says why listen is not an address to listen on.
 func checkListen(listen string) error {
 	host, port, err := net.SplitHostPort(listen)
 	if err != nil || port == "" || strings.ContainsAny(host, " /") {

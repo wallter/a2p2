@@ -1,7 +1,5 @@
 package node
 
-// A page of records for a request (PROTOCOL 4.4), and the room log it is drawn from.
-
 import (
 	"encoding/json"
 	"slices"
@@ -11,9 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// ---- pages ----
-
-// pageItem is one record of a page or an offer, with or without its text.
 type pageItem struct {
 	r    *rec
 	text bool
@@ -26,14 +21,6 @@ func (it pageItem) wire() []byte {
 	return it.r.wire.WithoutBody().Wire()
 }
 
-// buildPage is what this machine sends a peer whose detail is want, for
-// the given authors (the model's page [R3]): text the peer wants first,
-// then every record past the peer's position in each stream, predecessors
-// and links first, stopping a stream at anything not sent, with text only
-// where readable (the peer's permission as this machine sees it) says so.
-// Records marked true in skip count as held by the peer;
-// streams in blocked are left out. It returns at most limit records and
-// maxBytes of wire objects, and whether it cut.
 func (x *Exchange) buildPage(v *roomView, readable func(*rec) (bool, error), want map[string][]store.StreamDetail,
 	authors []string, skip map[string]bool, blocked map[streamKey]bool, limit, maxBytes int) ([]pageItem, bool, error) {
 	if err := v.ensure(); err != nil {
@@ -86,13 +73,7 @@ func (x *Exchange) buildPage(v *roomView, readable func(*rec) (bool, error), wan
 			}
 		}
 	}
-	// At most limit records of a stream can be in the page, so no more are
-	// read: the first limit+1 of each stream that are not in skip (one
-	// more, to tell that the page is cut) give the page and the cut the
-	// whole stream would, since a record past them could only follow them
-	// in the page. They are read limit+1 at a time, so a stream costs the
-	// page's limit plus the records of it skip holds, which were sent
-	// earlier in the exchange, never the rest of the stream.
+
 	per := map[streamKey][]pageItem{}
 	inPage := map[string]bool{}
 	for _, k := range streams {
@@ -116,9 +97,7 @@ func (x *Exchange) buildPage(v *roomView, readable func(*rec) (bool, error), wan
 			inPage[h.id] = true
 		}
 	}
-	// Within a stream by position; a stream's first record only after the
-	// records it links to when they are in the page too. One whose link the
-	// peer lacks and the page does not carry is left out.
+
 	idx := map[streamKey]int{}
 	emitted := map[string]bool{}
 	for id, held := range skip {
@@ -167,8 +146,6 @@ func compareStr(a, b string) int {
 	return 0
 }
 
-// readableBy says whether perm (a peer's permission as this machine sees
-// it) lets the peer have a record's text: undecided is no.
 func readableBy(v *roomView, perm members.Permission) func(*rec) (bool, error) {
 	return func(h *rec) (bool, error) {
 		a, err := textAccess(v, perm, h.author, h.f, h.id)
@@ -176,10 +153,6 @@ func readableBy(v *roomView, perm members.Permission) func(*rec) (bool, error) {
 	}
 }
 
-// ---- the room log ----
-
-// logHeads are rl's accepted entries no accepted entry names as parent,
-// and its held and refused entries (PROTOCOL 4.1).
 func (rl *roomLog) logHeads() (heads, extra []string) {
 	parent := map[string]bool{}
 	for id, row := range rl.state {
@@ -208,19 +181,11 @@ func (rl *roomLog) logHeads() (heads, extra []string) {
 	return heads, extra
 }
 
-// entriesFor returns, as rl passes them on (accepted in causal order, then
-// held and refused as evidence), the entries not at or before heads and
-// not in extra, at most MaxLogEntries and maxBytes of wire objects, and
-// whether more were left out. With known false (nothing is known of the
-// peer's log) every entry goes. Evidence goes only if evidence says so
-// (nil: all of it); unlisted says whether the peer could hold it without
-// listing it (its extra is full, or its log is not known), and the ids of
-// such evidence sent are returned, for the caller to send once.
 func (rl *roomLog) entriesFor(heads, extra []string, known bool, maxBytes int,
 	evidence func(id string, unlisted bool) bool) (out []json.RawMessage, more bool, unlisted []string) {
 	have := map[string]bool{}
 	full := !known || len(extra) >= maxLogExtra
-	var top string // the highest id the peer listed
+	var top string
 	if known {
 		todo := slices.Clone(heads)
 		for len(todo) > 0 {
@@ -261,7 +226,6 @@ func (rl *roomLog) entriesFor(heads, extra []string, known bool, maxBytes int,
 	return out, false, unlisted
 }
 
-// acceptedOnly is an evidence filter that sends none.
 func acceptedOnly(string, bool) bool { return false }
 
 func rawBytes(xs []json.RawMessage) [][]byte {

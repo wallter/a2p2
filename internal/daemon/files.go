@@ -7,7 +7,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// filesPeerHandler is peerHandler with the file route (PROTOCOL 10.3).
 type filesPeerHandler struct {
 	peerHandler
 	f *node.Files

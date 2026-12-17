@@ -1,27 +1,17 @@
 package store
 
-// What a watch on a thread reads: a few columns of a bounded number of
-// records, by index, never a body or a signature (D117).
-
 import (
 	"database/sql"
 	"errors"
 	"time"
 )
 
-// Head is the part of a message record a thread watch needs.
 type Head struct {
 	ID, Author, Agent, Parent, Effect string
 	Seq                               int64
 	Created                           time.Time
 }
 
-// ThreadHeads returns at most limit message records of the thread rooted at
-// root (and root itself), created at or after since (zero: any), leaving out
-// those written by notAuthor as notAgent when notAuthor is not "", ordered
-// as the inbox lists (created, author, position, id), newest first when
-// newestFirst. The limit and the filters are in the query, through the
-// (room, thread) index.
 func (rd *Reader) ThreadHeads(room, root string, since time.Time, notAuthor, notAgent string, newestFirst bool, limit int) ([]Head, error) {
 	dir := "ASC"
 	if newestFirst {
@@ -58,7 +48,7 @@ func (rd *Reader) ThreadHeads(room, root string, since time.Time, notAuthor, not
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	// The root is not named by its own thread.
+
 	var r Head
 	var created int64
 	err = rd.tx.QueryRow(`SELECT id, author, agent, parent, effect, seq, created FROM records
@@ -78,7 +68,7 @@ func (rd *Reader) ThreadHeads(room, root string, since time.Time, notAuthor, not
 			}
 			return a.ID < b.ID
 		}
-		for i := len(out) - 1; i > 0; i-- { // insertion of the last element
+		for i := len(out) - 1; i > 0; i-- {
 			if newestFirst && less(out[i-1], out[i]) || !newestFirst && less(out[i], out[i-1]) {
 				out[i-1], out[i] = out[i], out[i-1]
 			} else {
@@ -92,7 +82,6 @@ func (rd *Reader) ThreadHeads(room, root string, since time.Time, notAuthor, not
 	return out, nil
 }
 
-// ParentOf is the parent of message id in room, and whether it is held.
 func (rd *Reader) ParentOf(room, id string) (string, bool, error) {
 	var p string
 	err := rd.tx.QueryRow(`SELECT parent FROM records WHERE room = ? AND id = ?`, room, id).Scan(&p)

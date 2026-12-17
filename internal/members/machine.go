@@ -6,58 +6,26 @@ import (
 	"strconv"
 )
 
-// Machine is the small local layer that decides what one machine accepts
-// into its set of entries. Unlike the resolver it may depend on arrival
-// order:
-//
-//  1. An entry is checked for form, room and chain (its previous entry is
-//     its author's, one position back) before anything else; one that
-//     fails is invalid, reserves nothing and is not passed on.
-//  2. An entry is held until every entry it says it had seen is present.
-//     Of several entries waiting, the one that arrived first is decided
-//     first.
-//  3. A second, different entry by the same author at the same position is
-//     refused, and the two are kept as evidence that the key signed a fork.
-//     Everything that depends on a refused entry is refused too. So the
-//     first branch a machine sees is the one it keeps.
-//  4. A key's first entry (it has no previous entry) is invalid unless
-//     its author is the room's creator or it had seen an admin grant
-//     naming its author: such a key can sign nothing with effect, and
-//     every later entry it signs continues that first one.
-//  5. A fork by a key that was not an admin at either entry is settled at
-//     once: neither had effect. A fork by an admin is settled when it is
-//     removed as an admin (its fork counts as its own vote, rule 12): a
-//     removal of it took effect that neither fork entry had seen, so a
-//     re-admission arriving with the removal does not keep it open. The
-//     entries refused for it, and their dependants, then go through steps
-//     1 to 4 again, with both entries at the forked position allowed. An
-//     open fork by another key holds back only what depends on it.
-//
-// A machine passes on everything it accepted, held or refused, so the
-// evidence travels. Bounds: at most maxHeld entries and maxHeldBytes bytes
-// wait for missing parents, the oldest dropped first; at most maxBranches
-// entries are kept for one position.
 type Machine struct {
 	rules    ruleSet
 	root     entry
 	arrivals int
 	arrival  map[string]int
 	set      map[string]entry
-	pos      map[string]string   // author and position: the accepted entry
-	branches map[string][]string // author and position: every entry kept there
-	settled  map[string]bool     // positions of settled forks: both allowed
-	grants   map[string][]string // accepted admin grants, by target
+	pos      map[string]string
+	branches map[string][]string
+	settled  map[string]bool
+	grants   map[string][]string
 	held     map[string]entry
 	bytes    int
-	waiting  map[string][]string // an entry not yet accepted: what waits on it
+	waiting  map[string][]string
 	refused  map[string]entry
 	invalid  map[string]string
 	evidence [][2]string
-	open     [][2]string // evidence not yet settled
+	open     [][2]string
 	results  []Result
 	queue    arrivalQueue
-	// dirty: since the last settlement check, something was accepted or
-	// refused that can change whether an open fork is settled.
+
 	dirty bool
 }
 
@@ -67,26 +35,22 @@ const (
 	maxBranches  = 8
 )
 
-// Disposition is what a machine did with an entry.
 type Disposition string
 
 const (
 	Accepted Disposition = "accepted"
-	Held     Disposition = "held"    // waiting for an entry it had seen
-	Refused  Disposition = "refused" // fork evidence, or depends on it
-	Invalid  Disposition = "invalid" // form, room, signature or chain
-	Dropped  Disposition = "dropped" // over a bound; may be received again
+	Held     Disposition = "held"
+	Refused  Disposition = "refused"
+	Invalid  Disposition = "invalid"
+	Dropped  Disposition = "dropped"
 )
 
-// Result is one entry's disposition, with a reason unless accepted.
 type Result struct {
 	ID          string
 	Disposition Disposition
 	Reason      string
 }
 
-// newMachine returns a machine for the room whose create entry is root,
-// resolving with rules r.
 func newMachine(r ruleSet, root entry) *Machine {
 	m := &Machine{rules: r, root: root, arrival: map[string]int{}, set: map[string]entry{}, pos: map[string]string{},
 		branches: map[string][]string{}, settled: map[string]bool{}, grants: map[string][]string{},
@@ -98,9 +62,6 @@ func newMachine(r ruleSet, root entry) *Machine {
 
 func position(e entry) string { return e.Author + "\x00" + strconv.FormatInt(e.Seq, 10) }
 
-// receive offers entries to the machine and returns, in the order they
-// were decided, what happened to every entry it touched: those offered
-// and those released from waiting.
 func (m *Machine) receive(es ...entry) []Result {
 	m.results = nil
 	for _, e := range es {
@@ -143,7 +104,6 @@ func (m *Machine) reject(id, reason string) {
 	m.results = append(m.results, Result{id, Invalid, reason})
 }
 
-// drain decides queued entries, earliest arrival first.
 func (m *Machine) drain() {
 	for m.queue.Len() > 0 {
 		q := heap.Pop(&m.queue).(queued)
@@ -151,7 +111,6 @@ func (m *Machine) drain() {
 	}
 }
 
-// decide classifies an entry that is not accepted, refused or invalid.
 func (m *Machine) decide(e entry) {
 	id := e.ID
 	if _, ok := m.set[id]; ok {
@@ -218,7 +177,6 @@ func (m *Machine) decide(e entry) {
 	}
 }
 
-// known returns an entry the machine has accepted or refused.
 func (m *Machine) known(id string) (entry, bool) {
 	if e, ok := m.set[id]; ok {
 		return e, true
@@ -235,7 +193,6 @@ func (m *Machine) wait(e entry, on []string) {
 	}
 }
 
-// finish records a decision and wakes what waits on the entry.
 func (m *Machine) finish(e entry, wasHeld bool, d Disposition, reason string) {
 	if wasHeld {
 		delete(m.held, e.ID)
@@ -256,7 +213,7 @@ func (m *Machine) finish(e entry, wasHeld bool, d Disposition, reason string) {
 	}
 	m.results = append(m.results, Result{e.ID, d, reason})
 	if d == Refused {
-		return // dependants are refused already, or will be when they come
+		return
 	}
 	for _, w := range m.waiting[e.ID] {
 		if x, ok := m.held[w]; ok {
@@ -291,7 +248,6 @@ func (m *Machine) drop(e entry, wasHeld bool, reason string) {
 	m.results = append(m.results, Result{e.ID, Dropped, reason})
 }
 
-// bound drops the oldest waiting entries over the bounds.
 func (m *Machine) bound() {
 	if len(m.held) <= maxHeld && m.bytes <= maxHeldBytes {
 		return
@@ -306,8 +262,6 @@ func (m *Machine) bound() {
 	}
 }
 
-// sizeOf is an entry's size for the held bound: its signed header, or an
-// estimate for a model entry.
 func sizeOf(e entry) int {
 	if e.size > 0 {
 		return e.size
@@ -319,9 +273,6 @@ func sizeOf(e entry) int {
 	return n
 }
 
-// settle releases what was refused for every fork that has been settled:
-// its key was removed as an admin, or it was not an admin at either entry.
-// It reports whether anything was released.
 func (m *Machine) settle() bool {
 	if len(m.open) == 0 || !m.dirty {
 		return false
@@ -353,8 +304,6 @@ func (m *Machine) refusedOrSet(id string) entry {
 	return e
 }
 
-// candidateState resolves the accepted and refused entries together, with
-// held entries whose parents are all present.
 func (m *Machine) candidateState() State {
 	all := map[string]entry{}
 	for _, src := range []map[string]entry{m.set, m.refused, m.held} {
@@ -381,19 +330,10 @@ func (m *Machine) candidateState() State {
 	return m.rules.resolveRoom(m.root.ID, cand)
 }
 
-// notAdminFork reports whether neither entry of a fork had effect because
-// its author was not an admin: such a fork needs no settling.
 func notAdminFork(st State, pair [2]string) bool {
 	return st.Effects[pair[0]].Reason == ReasonNotAdmin && st.Effects[pair[1]].Reason == ReasonNotAdmin
 }
 
-// removedSince reports whether a removal of k that took effect ended the
-// admin period the fork pair was signed in: neither entry of the pair had
-// seen it complete (State.unseen, by the resolver's own quorum rule). So a
-// re-admission arriving with the removal does not keep the fork open, a
-// fork that supplies the removal's last vote is settled by it, and a fork
-// k signs after a removal it had seen waits for a later one, whatever
-// extra votes for the earlier one arrive.
 func removedSince(st State, k string, pair [2]string) bool {
 	for _, set := range st.unseen[k] {
 		if set[pair[0]] && set[pair[1]] {
@@ -403,13 +343,8 @@ func removedSince(st State, k string, pair [2]string) bool {
 	return false
 }
 
-// Evidence returns the fork evidence the machine holds: pairs of entries
-// one key signed at one position, the accepted one first.
 func (m *Machine) Evidence() [][2]string { return append([][2]string(nil), m.evidence...) }
 
-// entries returns the entries this machine has accepted, in causal order
-// (every entry after the entries it had seen; ties by id), so replaying
-// them into a fresh machine accepts each one as it arrives.
 func (m *Machine) entries() []entry {
 	depth := map[string]int{}
 	var d func(id string) int
@@ -435,9 +370,6 @@ func (m *Machine) entries() []entry {
 	return out
 }
 
-// offer returns everything the machine passes on: accepted entries in
-// causal order, then held and refused entries in arrival order, so a
-// machine replaying it decides competing entries as this one did.
 func (m *Machine) offer() []entry {
 	out := m.entries()
 	var rest []entry
@@ -450,7 +382,6 @@ func (m *Machine) offer() []entry {
 	return append(out, rest...)
 }
 
-// State resolves the machine's accepted set.
 func (m *Machine) State() State { return m.rules.resolveRoom(m.root.ID, m.entries()) }
 
 func contains(ids []string, id string) bool {

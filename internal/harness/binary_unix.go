@@ -7,7 +7,6 @@ import (
 	"syscall"
 )
 
-// fileOwner returns the user id that owns fi.
 func fileOwner(fi os.FileInfo) (int, bool) {
 	st, ok := fi.Sys().(*syscall.Stat_t)
 	if !ok {

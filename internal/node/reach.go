@@ -1,10 +1,5 @@
 package node
 
-// Whether other members can reach this machine (status, net check): the
-// asker's side of the dial-back (PROTOCOL 4.7). A machine cannot see from
-// inside whether its listener is reachable; a member that dials back to
-// it can.
-
 import (
 	"cmp"
 	"context"
@@ -18,101 +13,76 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// The answers to "can peers reach this machine?".
 const (
 	ReachYes     = "yes"
 	ReachNo      = "no"
 	ReachUnknown = "unknown"
 )
 
-// Reach is what this machine knows of whether its members can reach it.
 type Reach struct {
-	State string `json:"state"` // yes, no or unknown
-	// Checked is when a member last answered a dial-back (PROTOCOL 0
-	// time); empty if none has.
+	State string `json:"state"`
+
 	Checked string `json:"checked,omitempty"`
-	// Reached is the advertised addresses some member reached.
+
 	Reached []string `json:"reached,omitempty"`
-	// NotTried is the addresses no answering member would dial for this
-	// machine (DialBackResponse.NotTried).
+
 	NotTried []string `json:"not_tried,omitempty"`
-	// Saw is the IP addresses members said this machine's requests came
-	// from: shown, and never advertised (DESIGN 11).
+
 	Saw []string `json:"saw,omitempty"`
-	// NotChecked says, per address family advertised, why it was not
-	// checked ("not checked: no member reachable over IPv6").
+
 	NotChecked []string `json:"not_checked,omitempty"`
-	// ConnectedIn is the current members whose pinned connection to this
-	// machine's listener completed within InboundFor, most recent first.
-	// It proves that each reaches the local address it arrived on, and
-	// says nothing of the other advertised addresses.
+
 	ConnectedIn []ConnectIn `json:"connected_in,omitempty"`
 	Why         string      `json:"why,omitempty"`
 }
 
-// ConnectIn is a member's latest pinned connection in: its key as TLS
-// proved it, how long ago, and the local address it arrived on.
 type ConnectIn struct {
 	Node  string `json:"node"`
 	AgoS  int64  `json:"ago_s"`
 	Local string `json:"local,omitempty"`
 }
 
-// DialBackTransport asks peer to dial back to addrs (internal/peer).
 type DialBackTransport interface {
 	DialBack(ctx context.Context, peer string, addrs []string) (*DialBackResponse, error)
 }
 
-// Timing of the automatic check. Variables so tests can shorten them.
 var (
-	// ReachEvery is the automatic interval for a known result and the
-	// minimum between automatic requests to a peer per address family.
 	ReachEvery = time.Hour
-	// reachFirst is the wait after a run starts (so the first pulls have
-	// filled the address book), reachRetry the interval while the result
-	// remains unknown.
+
 	reachFirst = 20 * time.Second
 	reachRetry = 10 * time.Minute
-	// reachAsk is how many members one check asks.
+
 	reachAsk = 3
-	// InboundFor is how recent a member's connection in must be for
-	// "reachable by peers: yes" on that evidence alone.
+
 	InboundFor = 10 * time.Minute
 )
 
-// ReachOpts configure a Reacher.
 type ReachOpts struct {
-	// Self is this machine's node ID, used to spread checks across peers.
 	Self string
-	// Members lists each other machine in a room held here once.
+
 	Members func() []string
-	// Book orders them: members with an address that completed a pinned
-	// handshake first.
+
 	Book *AddrBook
-	// Addrs is what this machine advertises from its interfaces: what
-	// members are asked to dial.
+
 	Addrs func() []string
 	Now   func() time.Time
 }
 
-// Reacher keeps the answer up to date for a run with a listener.
 type Reacher struct {
 	t DialBackTransport
 	o ReachOpts
 
 	mu    sync.Mutex
-	asked map[string]time.Time // member and family: when last asked
+	asked map[string]time.Time
 	cur   Reach
 	in    map[string]inbound
 }
 
-// inbound records the last connection for one machine.
 type inbound struct {
 	at    time.Time
 	local string
 }
 
-// NewReacher asks through t.
 func NewReacher(t DialBackTransport, o ReachOpts) *Reacher {
 	if o.Now == nil {
 		o.Now = time.Now
@@ -121,7 +91,6 @@ func NewReacher(t DialBackTransport, o ReachOpts) *Reacher {
 		in: map[string]inbound{}, cur: Reach{State: ReachUnknown, Why: "not checked yet"}}
 }
 
-// Get is the latest answer.
 func (r *Reacher) Get() Reach {
 	var members []string
 	if r.o.Members != nil {
@@ -132,9 +101,7 @@ func (r *Reacher) Get() Reach {
 	c := r.cur
 	c.Reached, c.Saw = slices.Clone(c.Reached), slices.Clone(c.Saw)
 	c.NotTried, c.NotChecked = slices.Clone(c.NotTried), slices.Clone(c.NotChecked)
-	// A current member's connection in within InboundFor: a key that
-	// shares no room any more, or one that never did, counts
-	// for nothing.
+
 	for _, n := range members {
 		in, ok := r.in[n]
 		if !ok || now.Sub(in.at) >= InboundFor || in.at.After(now) {
@@ -175,16 +142,12 @@ func agoText(s int64) string {
 	return fmt.Sprintf("%d min ago", s/60)
 }
 
-// ConnectedIn records that node completed a pinned connection to this
-// machine's listener, arriving on local. Kept in memory only; whether node
-// is a member is decided when it is read (Get).
 func (r *Reacher) ConnectedIn(node, local string) {
 	now := r.o.Now()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if _, ok := r.in[node]; !ok && len(r.in) >= maxInbound {
-		// The clock can step back or return the same time for every key.
-		// Choose an existing entry even when none predates now.
+
 		var old string
 		var oldest time.Time
 		found := false
@@ -198,18 +161,13 @@ func (r *Reacher) ConnectedIn(node, local string) {
 	r.in[node] = inbound{at: now, local: local}
 }
 
-// maxInbound bounds the connections in remembered (one per key).
 const maxInbound = 1024
 
-// Address families, as a dial-back checks them: a member checks the IP
-// address the request came from, so each family is asked over itself.
 const (
 	FamilyIPv4 = "IPv4"
 	FamilyIPv6 = "IPv6"
 )
 
-// AddrFamily is the family of a literal ip:port, or "" for anything else
-// (a name is never sent in a dial-back).
 func AddrFamily(addr string) string {
 	ap, ok := literalAddr(addr)
 	switch {
@@ -221,18 +179,10 @@ func AddrFamily(addr string) string {
 	return FamilyIPv6
 }
 
-// Check asks, for each address family this machine advertises, up to
-// three of peers that have an address of that family in the book to dial
-// back (DESIGN 11). Unless force (a person asked),
-// a member asked about a family in the last ReachEvery is not asked again.
-// A check that no member answers changes nothing already known.
 func (r *Reacher) Check(ctx context.Context, peers []string, force bool) Reach {
 	return r.CheckFamilies(ctx, r.candidates(peers), force)
 }
 
-// candidates starts at the next node ID and wraps around. With equally
-// eligible members each receives at most three requests per family in a
-// round. Within a family prefer peers whose first address is verified.
 func (r *Reacher) candidates(peers []string) map[string][]string {
 	peers = slices.Clone(peers)
 	slices.Sort(peers)
@@ -269,8 +219,6 @@ func (r *Reacher) candidates(peers []string) map[string][]string {
 	return by
 }
 
-// CheckFamilies is Check with the members to ask given per family (net
-// check: the members it reached over that family).
 func (r *Reacher) CheckFamilies(ctx context.Context, by map[string][]string, force bool) Reach {
 	all := askList(r.o.Addrs())
 	if len(all) == 0 {
@@ -336,8 +284,6 @@ func (r *Reacher) CheckFamilies(ctx context.Context, by map[string][]string, for
 	return r.Get()
 }
 
-// askList is the advertised addresses, literal ones only, without
-// repeats, at most MaxAddrs.
 func askList(base []string) []string {
 	var out []string
 	for _, a := range base {
@@ -348,9 +294,6 @@ func askList(base []string) []string {
 	return out
 }
 
-// roundResult is what one round of dial-backs gave: who answered, the
-// addresses reached, tried (by at least one answering member) and not
-// tried (by any), the addresses seen and why others did not answer.
 type roundResult struct{ by, reached, tried, notTried, saw, failed []string }
 
 func (a *roundResult) merge(b roundResult) {
@@ -369,7 +312,6 @@ func (a *roundResult) merge(b roundResult) {
 	a.failed = append(a.failed, b.failed...)
 }
 
-// round asks each of peers at once to dial back to addrs.
 func (r *Reacher) round(ctx context.Context, peers, addrs []string) roundResult {
 	type answer struct {
 		peer string
@@ -419,8 +361,6 @@ func (r *Reacher) round(ctx context.Context, peers, addrs []string) roundResult 
 	return rd
 }
 
-// set replaces the answer; one that is not conclusive only replaces
-// another that is not.
 func (r *Reacher) set(x Reach, conclusive bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -429,7 +369,6 @@ func (r *Reacher) set(x Reach, conclusive bool) {
 	}
 }
 
-// dialBackErrText says why a member did not answer, in a few words.
 func dialBackErrText(err error) string {
 	var pe *PullError
 	if errors.As(err, &pe) {
@@ -446,8 +385,6 @@ func dialBackErrText(err error) string {
 	return "not reached"
 }
 
-// Run checks after the run starts, then every ReachEvery (sooner while
-// the result is unknown), until ctx ends.
 func (r *Reacher) Run(ctx context.Context) {
 	wait := reachFirst
 	for {

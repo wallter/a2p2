@@ -2,24 +2,16 @@ package node
 
 import "context"
 
-// ViewOpts selects one read-only view and measures its rendered output.
-// A thread pages forward from After. Both history views page backward
-// from Before. All three display the selected messages oldest first.
 type ViewOpts struct {
 	Room, Before, Thread, After string
 	Skipped                     bool
 	Limit, MaxBytes             int
-	// Fit returns the count to show from the selected end, or the bytes
-	// needed for the first message when none fits.
+
 	Fit func(entries []Entry, budget int) (n, need int)
-	// MinEntryBytes, if set, must never exceed this entry's contribution to
-	// the rendered page, even before labels are filled in.
+
 	MinEntryBytes func(Entry) int
 }
 
-// A view window keeps the first entry that proves the page cannot fit.
-// Exact sizing still chooses the final slice. An oversized first entry
-// needs one more visible entry to price the continuation hint correctly.
 type viewWindow struct {
 	left  int
 	floor func(Entry) int
@@ -40,8 +32,6 @@ func (w *viewWindow) more(e *Entry, count int) bool {
 	return w.left >= 0 || count == 1
 }
 
-// ViewPage records which texts were shown only after the complete result
-// fits. These marks allow handled reports but never advance unread cursors.
 func (s *Surface) ViewPage(ctx context.Context, agent string, o ViewOpts) ([]Entry, bool, error) {
 	if o.Fit == nil || o.MaxBytes < MinInboxBytes || o.MaxBytes > MaxInboxBytes {
 		return nil, false, userErr("view page requires a byte budget between %d and %d", MinInboxBytes, MaxInboxBytes)

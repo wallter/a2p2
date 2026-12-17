@@ -12,8 +12,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Sample the daemon itself. Its supervisor can set a different limit
-// from the one inherited by the terminal running doctor.
 func openFiles() *OpenFiles {
 	var lim unix.Rlimit
 	if err := unix.Getrlimit(unix.RLIMIT_NOFILE, &lim); err != nil || lim.Cur == unix.RLIM_INFINITY {
@@ -38,7 +36,7 @@ func countOpenFiles(limit uint64, open func(string) (*os.File, error)) *OpenFile
 		return nil
 	}
 	defer f.Close()
-	// Count in batches, without reading paths or counting the probe itself.
+
 	probe := strconv.FormatUint(uint64(f.Fd()), 10)
 	usage := &OpenFiles{Limit: limit}
 	for {

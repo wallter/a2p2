@@ -1,7 +1,5 @@
 package main
 
-// a2p2 room and a2p2 invite: the rooms and their members, and the words of what a room does with its files.
-
 import (
 	"errors"
 	"fmt"
@@ -13,15 +11,12 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// invite is a2p2 invite: an invite to a room.
 func invite(c *cmd, args []string) error {
 	return roomWith(c, append([]string{"invite"}, args...), true)
 }
 
 func room(c *cmd, args []string) error { return roomWith(c, args, false) }
 
-// roomWith is a2p2 room, or with invite a2p2 invite, whose arguments are
-// given after "invite".
 func roomWith(c *cmd, args []string, invite bool) error {
 	var history, member, admin *bool
 	if invite {
@@ -85,8 +80,7 @@ func roomWith(c *cmd, args []string, invite bool) error {
 				if r.MoreConflicts {
 					fmt.Fprintf(out, "  Showing the %d most recent record conflicts.\n", len(r.Conflicts))
 				}
-				// The limits of a shared room are for whoever asks about it by
-				// name; a room of this machine alone has none worth showing.
+
 				if req.Room != "" && len(r.Members) > 1 {
 					for _, l := range r.Limits {
 						fmt.Fprintf(out, "  limit: %s\n", l)
@@ -150,8 +144,7 @@ func roomWith(c *cmd, args []string, invite bool) error {
 	case rest[0] == "files" && (len(rest) == 2 || len(rest) == 3):
 		req := localapi.RoomFilesReq{Room: rest[1]}
 		if len(rest) == 3 {
-			// Changing it is a person's decision: asked at a terminal, as
-			// confirm and net are; reading it needs none.
+
 			if asAgent() {
 				return personNeeded("a2p2", "room", "files", rest[1], rest[2])
 			}
@@ -184,14 +177,11 @@ func roomWith(c *cmd, args []string, invite bool) error {
 		"files ROOM [off|carry|keep|send|ask] | leave ROOM | list [ROOM]")
 }
 
-// The words for whether the person is asked before agents on this computer
-// send files into a room (D102).
 const (
 	filesSendWord = "send"
 	filesAskWord  = "ask"
 )
 
-// filesModeWords says what each files setting of a room does.
 var filesModeWords = map[string]string{
 	store.FilesOff:   "this machine does not carry other members' files for the room",
 	store.FilesCarry: "this machine carries a file a member asks it for, within its budget",
@@ -200,9 +190,5 @@ var filesModeWords = map[string]string{
 	filesAskWord:     "you are asked before agents on this machine send files into the room",
 }
 
-// adminNote is said whenever a machine is made an admin (D113): removing an
-// admin takes two admins' votes (one, if the admin signed a fork: M12), so
-// two admins cannot remove each other, and a room whose admin keys are lost
-// cannot change its admins: a new room is the way out.
 const adminNote = "It makes an admin. Removing an admin takes two admins (one, if it signed a fork), " +
 	"so with two neither can remove the other; three let two remove a lost or stolen one."

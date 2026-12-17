@@ -1,8 +1,3 @@
-// Command a2p2 is the whole product: daemon, CLI, MCP shim and harness hook
-// in one binary. See docs/DESIGN.md. The commands are wiring over the local
-// API (PROTOCOL section 7); --json prints a response unchanged. This file
-// holds main, run's switch over the commands, and the flag and error
-// machinery they share; each command is in the file named for it.
 package main
 
 import (
@@ -27,7 +22,7 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-var version = "dev" // set by -ldflags at release
+var version = "dev"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -58,17 +53,12 @@ func main() {
 
 var errUsage = errors.New("usage")
 
-// errorText is an error as the last line of a command: escaped as one
-// line, since an error can quote what another machine sent (a refusal, an
-// address, a name) and no error of a2p2 spans lines.
 func errorText(err error) string { return node.EscapeDisplay(err.Error()) }
 
 func usagef(format string, a ...any) error {
 	return fmt.Errorf("%w: %s", errUsage, fmt.Sprintf(format, a...))
 }
 
-// waitSeconds checks a --wait given in seconds against what the daemon
-// allows, and says so in the flag's terms, not in the local API's field.
 func waitSeconds(sec int) (int64, error) {
 	if sec < 0 || sec > int(node.MaxWait/time.Second) {
 		return 0, &localapi.Error{User: true, Msg: fmt.Sprintf("--wait takes 0 to %d seconds, not %d", int(node.MaxWait/time.Second), sec)}
@@ -76,7 +66,6 @@ func waitSeconds(sec int) (int64, error) {
 	return int64(sec) * 1000, nil
 }
 
-// notNegative checks a count flag, so that the error names the flag typed.
 func notNegative(flagName string, n int) error {
 	if n < 0 {
 		return &localapi.Error{User: true, Msg: fmt.Sprintf("%s must not be negative, not %d", flagName, n)}
@@ -84,10 +73,9 @@ func notNegative(flagName string, n int) error {
 	return nil
 }
 
-// cmd bundles what most subcommands need.
 type cmd struct {
 	ctx         context.Context
-	registerFor time.Duration // when set, one register call is limited to it (a2p2 wait)
+	registerFor time.Duration
 	fs          *flag.FlagSet
 	json        *bool
 	as          *string
@@ -96,12 +84,10 @@ type cmd struct {
 	cl          *localapi.Client
 	flags       flagSink
 	helpText    strings.Builder
-	help        bool   // -h was asked for: the flags are printed and that is the answer
-	sub         string // the subcommand whose flags were being read, for its -h line
+	help        bool
+	sub         string
 }
 
-// flagSink keeps what the flag package says about a bad flag, so that the
-// command can answer in one line instead of Go's dump of every flag.
 type flagSink struct{ msg string }
 
 func (k *flagSink) Write(p []byte) (int, error) {
@@ -111,14 +97,11 @@ func (k *flagSink) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// flagError is a usage error that is its own one line.
 type flagError string
 
 func (e flagError) Error() string        { return string(e) }
 func (e flagError) Is(target error) bool { return target == errUsage }
 
-// flagLine is the one line for a flag error: the unknown flag or the bad
-// value, then where the flags are listed.
 func flagLine(name, msg string) string {
 	if f, ok := strings.CutPrefix(msg, "flag provided but not defined: "); ok {
 		msg = "unknown flag " + f
@@ -126,9 +109,6 @@ func flagLine(name, msg string) string {
 	return msg + "; a2p2 " + name + " -h lists its flags"
 }
 
-// helpName keeps the -h heading and the hint after a flag error in sync.
-// A subcommand such as "net check" shares its parent's FlagSet, so the
-// FlagSet name alone would point the reader to "net -h".
 func (c *cmd) helpName() string {
 	if c.sub != "" {
 		return c.sub
@@ -136,8 +116,6 @@ func (c *cmd) helpName() string {
 	return c.fs.Name()
 }
 
-// scopeFlag distinguishes an omitted selector from an empty shell variable.
-// Falling back to the default can read every room or turn a reply into a post.
 func (c *cmd) scopeFlag(name, usage string) *string {
 	var value string
 	c.selector(name, usage, func(s string) { value = s })
@@ -157,8 +135,7 @@ func (c *cmd) selector(name, usage string, set func(string)) {
 func newCmd(ctx context.Context, name string) *cmd {
 	c := &cmd{ctx: ctx, fs: flag.NewFlagSet(name, flag.ContinueOnError), home: daemon.Home()}
 	c.fs.SetOutput(&c.flags)
-	// flag calls Usage for both -h and parse errors. On error it first
-	// writes a diagnostic to c.flags, which run turns into a one-line hint.
+
 	c.fs.Usage = func() {
 		if c.flags.msg == "" {
 			c.help = true
@@ -167,7 +144,7 @@ func newCmd(ctx context.Context, name string) *cmd {
 			} else {
 				fmt.Fprintf(&c.helpText, "Usage of %s:\n", name)
 			}
-			c.fs.SetOutput(&c.helpText) // printed when the command is known
+			c.fs.SetOutput(&c.helpText)
 			c.fs.PrintDefaults()
 		}
 	}
@@ -184,12 +161,8 @@ func newCmd(ctx context.Context, name string) *cmd {
 	return c
 }
 
-// connectDaemon is daemon.Connect; tests replace it so that no test starts a
-// daemon.
 var connectDaemon = daemon.Connect
 
-// homeWarnings is daemon.HomeWarnings, printed by status and doctor; tests
-// replace it.
 var homeWarnings = daemon.HomeWarnings
 
 func (c *cmd) client() (*localapi.Client, error) {
@@ -201,8 +174,6 @@ func (c *cmd) client() (*localapi.Client, error) {
 	return cl, err
 }
 
-// runningClient selects the existing socket without creating a home,
-// starting a daemon or making a preliminary status request.
 func (c *cmd) runningClient() (*localapi.Client, error) {
 	if c.cl != nil {
 		return c.cl, nil
@@ -213,8 +184,6 @@ func (c *cmd) runningClient() (*localapi.Client, error) {
 	return daemon.Client(c.home), nil
 }
 
-// Only lightweight probes share the two-second deadline. Counting mail
-// across rooms can take longer.
 func (c *cmd) probeDaemon(probe func(context.Context, *localapi.Client) error) error {
 	cl, err := c.runningClient()
 	if err != nil {
@@ -232,9 +201,6 @@ func probeError(err error) error {
 	return err
 }
 
-// call makes one local API call; with --json it prints the response as
-// received. Otherwise human, if provided, writes to the supplied writer.
-// Both paths return stdout errors.
 func (c *cmd) call(name string, req, resp any, human func(io.Writer)) error {
 	cl, err := c.client()
 	if err != nil {
@@ -247,9 +213,6 @@ func (c *cmd) call(name string, req, resp any, human func(io.Writer)) error {
 	return c.writeReply(raw, human)
 }
 
-// Keep stdout in order with stderr diagnostics (notably send IDs and
-// invite tokens). Formatters can write several lines. A failed write
-// stops further output and reaches the command's exit status.
 type replyOutput struct {
 	err error
 }
@@ -281,7 +244,7 @@ func run(ctx context.Context, name string, args []string) (err error) {
 	defer func() {
 		if c.help && errors.Is(err, errUsage) {
 			fmt.Fprint(os.Stderr, c.helpText.String())
-			err = nil // -h printed the flags: no "usage" line after them, and success
+			err = nil
 		}
 		if errors.Is(err, errUsage) && c.flags.msg != "" {
 			err = flagError(flagLine(c.helpName(), c.flags.msg))
@@ -315,8 +278,7 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		}
 		cl, ok := daemon.Running(ctx, c.home)
 		if !ok {
-			// A daemon restarting its networking does not answer status
-			// but still holds the home's lock and takes a stop.
+
 			if _, err := os.Stat(c.home); err != nil || daemon.WaitStopped(c.home, 0) {
 				_, err := fmt.Println("not running")
 				return err
@@ -338,20 +300,18 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		if c.fs.NArg() > 0 {
 			return usagef("a2p2 mcp --harness NAME [--name LABEL] [--lead AGENT]: takes no other arguments")
 		}
-		// An unset variable in a launcher must not give a worker the tools
-		// of a full agent.
+
 		given := false
 		c.fs.Visit(func(f *flag.Flag) { given = given || f.Name == "lead" })
 		if given && *lead == "" {
 			return usagef("--lead is empty; name the agent this worker is for")
 		}
-		// stdout belongs to the MCP protocol: all logging goes to stderr.
+
 		slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, nil)))
 		var ready localapi.BriefStatus
 		cl, err := daemon.ConnectWithStatus(ctx, c.home, &ready)
 		if localapi.IsVersion(err) {
-			// Serve anyway: every tool answers the refusal, which the model
-			// can pass on, rather than a server the harness says failed.
+
 			cl, err = daemon.Client(c.home), nil
 		}
 		if err != nil {
@@ -368,19 +328,17 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		ev := c.fs.String("event", "", "hook event name")
 		if err := c.fs.Parse(args); err != nil {
 			if errors.Is(err, flag.ErrHelp) {
-				return errUsage // run prints the flags on stderr and exits successfully
+				return errUsage
 			}
-			fmt.Fprintln(os.Stderr, "a2p2 hook:", c.flags.msg) // stderr only: a hook must never break a turn
+			fmt.Fprintln(os.Stderr, "a2p2 hook:", c.flags.msg)
 			return nil
 		}
 		if c.fs.NArg() > 0 {
-			// Refused as the parse errors are: a hook must never break a turn.
+
 			fmt.Fprintln(os.Stderr, "a2p2 hook: a2p2 hook --harness NAME --event EVENT takes no other arguments")
 			return nil
 		}
-		// Never start a daemon or wait for stdin when the socket is
-		// absent. The unread call itself checks that the daemon answers,
-		// without computing status on every turn.
+
 		if daemon.CheckHome(c.home) != nil {
 			return nil
 		}
@@ -445,7 +403,6 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		return allowCmd(c, args)
 	}
 
-	// Everything below talks to the daemon.
 	switch name {
 	case "status":
 		return statusCmd(c, args)
@@ -455,8 +412,6 @@ func run(ctx context.Context, name string, args []string) (err error) {
 	return unknownCommand(name)
 }
 
-// The daemon's user errors are shared with the MCP tools. Point CLI callers
-// to commands they can run here, preserving the original error category.
 func cliError(err *localapi.Error) error {
 	switch {
 	case strings.HasPrefix(err.Msg, "no room ") && strings.HasSuffix(err.Msg, " here"):
@@ -479,24 +434,14 @@ func cliError(err *localapi.Error) error {
 	return err
 }
 
-// permute moves flags before positional arguments, so a flag works on
-// either side of them: "a2p2 install claude --dry-run" and "a2p2 trace ID
-// --json". It asks fs which flags take a value, so "--wait 5" stays
-// together wherever it appears. Everything after "--" is positional.
 func permute(fs *flag.FlagSet, args []string) []string {
 	return reorder(fs, args, false)
 }
 
-// knownFlagsFirst is permute for a command whose words are text (send):
-// only the flags fs defines move before the text, with their values, so
-// "send hello --to bob" is read as meant; any other word starting with a
-// dash stays text once the text has begun (before it, Parse refuses an
-// unknown flag). After "--" every word is text.
 func knownFlagsFirst(fs *flag.FlagSet, args []string) []string {
 	return reorder(fs, args, true)
 }
 
-// reorder moves flags before the other words; known: only those fs defines.
 func reorder(fs *flag.FlagSet, args []string, known bool) []string {
 	var flags, pos []string
 	for i := 0; i < len(args); i++ {
@@ -520,14 +465,13 @@ func reorder(fs *flag.FlagSet, args []string, known bool) []string {
 			continue
 		}
 		if f == nil {
-			continue // Parse reports it
+			continue
 		}
 		if b, ok := f.Value.(interface{ IsBoolFlag() bool }); ok && b.IsBoolFlag() {
 			continue
 		}
 		if i+1 == len(args) {
-			// Let Parse report the missing value. Our separator below
-			// would otherwise supply a literal "--" as its argument.
+
 			return flags
 		}
 		i++

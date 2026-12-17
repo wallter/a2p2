@@ -8,7 +8,6 @@ import (
 	"unicode/utf8"
 )
 
-// EntryKind is the kind of a room log entry (PROTOCOL section 3).
 type EntryKind string
 
 const (
@@ -18,7 +17,6 @@ const (
 	EntryAdmin  EntryKind = "admin"
 )
 
-// EntryFields are what a signer chooses. Zero values are omitted.
 type EntryFields struct {
 	Room    string
 	Seq     int64
@@ -26,15 +24,13 @@ type EntryFields struct {
 	Parents []string
 	Kind    EntryKind
 	Target  string
-	Label   string // create: the room label
-	Name    string // add, admin: the target's label
+	Label   string
+	Name    string
 	History bool
-	// From is the signer's heads per author: node id to record ids.
+
 	From    map[string][]string
 	Created time.Time
-	// TargetKey is the target's composite public key, which add and
-	// admin carry (PROTOCOL section 3); Target, if empty, is taken from
-	// it. The writer of a create carries its own key; this is ignored.
+
 	TargetKey *PublicKey
 }
 
@@ -50,14 +46,11 @@ func (f EntryFields) clone() EntryFields {
 	return f
 }
 
-// Entry is a parsed log entry. Its fields cannot be changed after the
-// checks: every accessor returns a copy. Header and signature are the bytes
-// exactly as received.
 type Entry struct {
 	f      EntryFields
 	v      int64
 	author string
-	key    *PublicKey // the key the entry carries: the author's on create, the target's on add and admin
+	key    *PublicKey
 	id     string
 	header []byte
 	sig    []byte
@@ -69,17 +62,10 @@ func (e *Entry) Author() string      { return e.author }
 func (e *Entry) Header() []byte      { return bytes.Clone(e.header) }
 func (e *Entry) Sig() []byte         { return bytes.Clone(e.sig) }
 
-// Key is the composite public key the entry carries, nil on remove: the
-// author's own on create, the target's on add and admin. It is checked to
-// hash to that node id on parse, so it may be used before the signature is.
 func (e *Entry) Key() *PublicKey { return e.key }
 
-// Wire returns the wire object {"h","s"}.
 func (e *Entry) Wire() []byte { return encodeWire(e.header, e.sig, nil) }
 
-// VerifySignature is G1: the composite signature by the author over the
-// header. A create entry is checked under the key it carries; any other
-// under the author's key as keys gives it (PROTOCOL section 3).
 func (e *Entry) VerifySignature(keys Keys) error {
 	var own *PublicKey
 	if e.f.Kind == EntryCreate {
@@ -88,11 +74,6 @@ func (e *Entry) VerifySignature(keys Keys) error {
 	return verifySig(entryDomain, e.author, own, keys, e.header, e.sig)
 }
 
-// NewEntry encodes f once, signs it with key and returns the entry as a
-// receiver would parse it. Parents and each From list are sorted for the
-// caller; nothing is dropped to fit. A count over its limit is refused with
-// CodeBadField naming the field, an entry over 81,920 bytes with
-// CodeTooLarge ("header size").
 func NewEntry(key *PrivateKey, f EntryFields) (*Entry, error) {
 	if key == nil {
 		return nil, refuseWrite(CodeBadField, "key")
@@ -165,11 +146,6 @@ func NewEntry(key *PrivateKey, f EntryFields) (*Entry, error) {
 	return EntryFromParts(header, sig)
 }
 
-// ParseEntry decodes a received wire object and runs S1 to S7 and V1 of
-// PROTOCOL section 3, in that order, returning the first failure as a
-// *Refusal. As for ParseRecord, the caller bounds the wire object. The
-// caller then checks the room (R1) and the pinned create id (C1, using ID)
-// before VerifySignature (G1), then the chain (C2).
 func ParseEntry(wire []byte) (*Entry, error) {
 	h, s, _, _, err := wireParts(wire, false, maxEntry)
 	if err != nil {
@@ -182,8 +158,6 @@ func ParseEntry(wire []byte) (*Entry, error) {
 	return e, nil
 }
 
-// EntryFromParts runs the same checks (from S3) on header and signature
-// bytes. It copies its inputs.
 func EntryFromParts(header, sig []byte) (*Entry, error) {
 	e, err := entryFromParts(bytes.Clone(header), bytes.Clone(sig), false)
 	if err != nil {
@@ -192,13 +166,6 @@ func EntryFromParts(header, sig []byte) (*Entry, error) {
 	return e, nil
 }
 
-// StoredEntryFromParts decodes an entry this machine stored after it
-// passed the checks on receipt. It runs the checks of form only: sizes,
-// field types, the fields each kind needs, and V1. The rules on what a
-// room label or a machine name may contain are not run, so that a rule
-// added to receipt later does not stop a log stored under the older rule
-// from loading (DESIGN section 5). A new content rule goes in the
-// receipt checks only, never here. It copies its inputs.
 func StoredEntryFromParts(header, sig []byte) (*Entry, error) {
 	e, err := entryFromParts(bytes.Clone(header), bytes.Clone(sig), true)
 	if err != nil {
@@ -207,8 +174,6 @@ func StoredEntryFromParts(header, sig []byte) (*Entry, error) {
 	return e, nil
 }
 
-// entryFromParts decodes h and s; stored skips the content rules
-// (StoredEntryFromParts).
 func entryFromParts(h, s []byte, stored bool) (*Entry, *Refusal) {
 	switch {
 	case len(s) != sigSize:
@@ -233,7 +198,7 @@ func entryFromParts(h, s []byte, stored bool) (*Entry, *Refusal) {
 }
 
 func entryFields(top jvalue, stored bool) (*Entry, *Refusal) {
-	// Content rules on text fields: receipt only (StoredEntryFromParts).
+
 	labelOK := func(s string) bool { return len(s) <= maxRoomLabel }
 	nameOK := ValidLabel
 	if stored {
@@ -287,7 +252,7 @@ func entryFields(top jvalue, stored bool) (*Entry, *Refusal) {
 		case "key":
 			e.key, ok = decodeKey(v)
 		default:
-			// Unknown top-level field: any value but null (section 1).
+
 			if !v.noNull() {
 				return nil, refuse("S6", k)
 			}
@@ -299,7 +264,6 @@ func entryFields(top jvalue, stored bool) (*Entry, *Refusal) {
 		has[k] = true
 	}
 
-	// S7.
 	for _, k := range []string{"v", "room", "author", "seq", "kind", "created"} {
 		if !has[k] {
 			return nil, refuse("S7", k)
@@ -331,8 +295,7 @@ func entryFields(top jvalue, stored bool) (*Entry, *Refusal) {
 	if has["prev"] && !slices.Contains(f.Parents, f.Prev) {
 		return nil, refuse("S7", "parents")
 	}
-	// The key must hash to the node it is for: the author on create, the
-	// target on add and admin.
+
 	if e.key != nil {
 		owner := f.Target
 		if f.Kind == EntryCreate {
@@ -349,7 +312,6 @@ func entryFields(top jvalue, stored bool) (*Entry, *Refusal) {
 	return e, nil
 }
 
-// idList is a sorted, unique array of 1 to limit record or entry ids.
 func idList(v jvalue, limit int) ([]string, bool) {
 	if v.kind != jArray || len(v.arr) > limit {
 		return nil, false
@@ -394,7 +356,6 @@ func mapKeys(m map[string][]string) []string {
 	return out
 }
 
-// decodeKey reads a key field: Base64 (section 0) of a composite public key.
 func decodeKey(v jvalue) (*PublicKey, bool) {
 	if v.kind != jString {
 		return nil, false

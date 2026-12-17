@@ -2,10 +2,6 @@ package store
 
 import "strings"
 
-// PlainUnread returns the candidate IDs with neither a read (message or
-// expiry notice) nor a referring record. A positive match saves three
-// separate lookups. Other candidates need the normal per-record checks.
-// The caller supplies one bounded batch of message IDs from this reader.
 func (rd *Reader) PlainUnread(agent, room, expiredPrefix string, ids []string) ([]string, error) {
 	if len(ids) == 0 {
 		return nil, nil
@@ -38,16 +34,10 @@ func plainUnreadSQL(n int) string {
 		AND NOT EXISTS (SELECT 1 FROM records WHERE room=? AND ref=c.id)`
 }
 
-// RecipientRead separates message-level evidence from a receipt for the
-// current edit. A first read uses the message key. A later replacement
-// notice uses the replacement key. Both name the version shown.
 type RecipientRead struct {
 	Read, EditRead bool
 }
 
-// RecipientReads returns a key for each registered local addressee.
-// Pass an empty edit when there is no live replacement to check.
-// The caller supplies at most one message's worth of local labels.
 func (rd *Reader) RecipientReads(room, msg, expiredKey, edit string, agents []string) (map[string]RecipientRead, error) {
 	if len(agents) == 0 {
 		return nil, nil

@@ -2,19 +2,11 @@
 
 package store
 
-// The directories walkSource walks where there is no openat (Windows):
-// os.Root, each entry looked at with Lstat and opened only if the handle
-// is still that entry (os.SameFile). os.Root follows a link that stays
-// inside its directory by itself, so a link swapped in after the look is
-// opened before the identity check refuses it. Unverified on Windows: the
-// open there is not checked before it happens, unlike on Unix (D63).
-
 import (
 	"io/fs"
 	"os"
 )
 
-// walkEntry is what a look at one entry found.
 type walkEntry struct {
 	mode fs.FileMode
 	fi   fs.FileInfo

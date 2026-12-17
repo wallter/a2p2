@@ -1,7 +1,5 @@
 package node
 
-// Whom a message is for: the room's members, the parents of a reply, and the names an addressee may be given by.
-
 import (
 	"cmp"
 	"context"
@@ -13,12 +11,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// participants is whom a reply to parent addresses by default from the
-// reply tool: the parent's author first, then every agent of a current
-// member that has posted in the parent's thread as held here, newest post
-// first, without the sender and without repeats, at most core.MaxTo; it
-// also returns how many the limit left out. An empty list (the sender
-// alone posted) leaves the record's own default, the parent's author.
 func (s *Surface) participants(ctx context.Context, room, sender, parent string) ([]core.Addressee, int, error) {
 	st, err := s.r.State(room)
 	if err != nil {
@@ -47,7 +39,7 @@ func (s *Surface) participants(ctx context.Context, room, sender, parent string)
 	err = s.m.st.View(ctx, func(rd *store.Reader) error {
 		p, ok, err := rd.Record(room, parent)
 		if err != nil || !ok {
-			return err // Send refuses an unknown parent.
+			return err
 		}
 		f := p.Record.Fields()
 		root := f.Thread
@@ -63,14 +55,8 @@ func (s *Surface) participants(ctx context.Context, room, sender, parent string)
 	return out, omitted, nil
 }
 
-// maxGivenTo bounds the names a send may give before any is looked up: an
-// agent may name one addressee in more than one way (a short name and its
-// full id), so twice the limit on the agents themselves (core.MaxTo).
 const maxGivenTo = 2 * core.MaxTo
 
-// addressees resolves agent ids (label@short node) against the room's
-// current members. The limit is on the agents named, each counted once
-// however it was written; the names given are bounded first (maxGivenTo).
 func (s *Surface) addressees(ctx context.Context, room string, to []string) ([]core.Addressee, error) {
 	st, err := s.r.State(room)
 	if err != nil {
@@ -83,13 +69,13 @@ func (s *Surface) addressees(ctx context.Context, room string, to []string) ([]c
 			continue
 		}
 		given[a] = true
-		if len(given) > maxGivenTo { // before anything is looked up for it
+		if len(given) > maxGivenTo {
 			return nil, userErr("a message's to gives at most %d names; write each agent once", maxGivenTo)
 		}
 		if a == Everyone {
 			return nil, userErr("everyone is the only addressee when given")
 		}
-		if a == HumanLabel { // the person at this machine, by its full key
+		if a == HumanLabel {
 			out = append(out, core.Addressee{Node: s.m.ID, Agent: HumanLabel})
 			continue
 		}
@@ -104,8 +90,7 @@ func (s *Surface) addressees(ctx context.Context, room string, to []string) ([]c
 		}
 		if !ok || !core.ValidLabel(l) || len(node) < minMachinePrefix {
 			if ok && core.ValidLabel(l) {
-				// a machine's name is chosen by that machine: it never
-				// routes a message; its id does
+
 				return nil, s.noMachine(ctx, st, room, a)
 			}
 			return nil, userErr("%q is not an agent id (label@machine, as peers and a2p2 status list them; or human, or everyone)", a)
@@ -128,18 +113,10 @@ func (s *Surface) addressees(ctx context.Context, room string, to []string) ([]c
 	return out, nil
 }
 
-// tooManyTo refuses a send that names more agents than a message may.
 func tooManyTo() error {
 	return userErr("a message names at most %d agents. Split the intended recipients into smaller groups", core.MaxTo)
 }
 
-// agentNamed is the one agent with this label that room knows: registered
-// on this machine, or seen writing there from a member's (D108). With two
-// the sender must say which. In the local room, which holds only this
-// machine's agents, a plain label can only mean one of them, registered or
-// not yet: the message is held until it registers (D73, D108). A label that
-// registers under another form (core.CleanLabel) and the person's keep the
-// resolution below.
 func (s *Surface) agentNamed(ctx context.Context, st members.State, room, label string) (core.Addressee, error) {
 	if room == s.local && !IsPerson(label) && core.CleanLabel(label) == label {
 		return core.Addressee{Node: s.m.ID, Agent: label}, nil
@@ -180,11 +157,6 @@ func (s *Surface) agentNamed(ctx context.Context, st members.State, room, label 
 	return core.Addressee{}, userErr("%q could be %s: say which", label, strings.Join(ids, " or "))
 }
 
-// noMachine refuses an addressee whose part after the @ is no machine id of
-// the room, listing the room's machines as their name and id, so the id
-// meant can be copied. Names are shown as room list and status show them
-// (named()), and only shown: a machine chooses its own name, so a name
-// never routes a message.
 func (s *Surface) noMachine(ctx context.Context, st members.State, room, given string) error {
 	names := map[string]string{}
 	for _, m := range s.r.memberNames(room) {
@@ -216,11 +188,8 @@ func (s *Surface) noMachine(ctx context.Context, st members.State, room, given s
 	return userErr("%q names no machine of this room; write label@ID with one of its machines: %s", given, strings.Join(shown, ", "))
 }
 
-// minMachinePrefix is the fewest characters of a machine id that name it in
-// label@machine, for --to and for --from alike.
 const minMachinePrefix = 8
 
-// machinesWithPrefix is the members whose id starts with prefix.
 func machinesWithPrefix(members []string, prefix string) []string {
 	var got []string
 	for _, m := range members {
@@ -231,7 +200,6 @@ func machinesWithPrefix(members []string, prefix string) []string {
 	return got
 }
 
-// ambiguousMachine refuses a label@machine whose machine part starts n > 1 ids.
 func ambiguousMachine(given string, n int) error {
 	return userErr("%q names %d machines in this room that share that short id: use the full id peers lists", given, n)
 }

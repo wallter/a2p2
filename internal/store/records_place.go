@@ -1,8 +1,5 @@
 package store
 
-// Placing records: PutRecord and Write decide what becomes of a verified
-// record, and what repairing, holding or keeping a fork does.
-
 import (
 	"context"
 	"database/sql"
@@ -12,17 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// PutRecord places one verified record under the gap-free rule [R4], in one
-// transaction: the path for records received from peers. Local writes use
-// Write, which places the same way.
-//
-// A record is stored only at the next position of its stream with matching
-// prev; a first record only when every link is held. A different record at
-// a held position is a fork: refused, and kept as evidence. The same record
-// again is a no-op, except that a body for a header held with its text
-// missing repairs it when this machine may read it. A stored withdraw drops
-// the text of its message and of the author's replacements of it [R7].
-// Text is kept only when no evidence here says it must go [R6].
 func (s *Store) PutRecord(ctx context.Context, r *core.VerifiedRecord, o PutOpts) (Outcome, error) {
 	if r == nil || r.ID() == "" {
 		return "", ErrUnverified
@@ -38,12 +24,6 @@ func (s *Store) PutRecord(ctx context.Context, r *core.VerifiedRecord, o PutOpts
 	return out, nil
 }
 
-// Write runs build inside one write transaction, with a Reader over it,
-// and stores the verified record build returns, under the same placement
-// as PutRecord with MayRead set. Whatever build decides (a version, the
-// heads to link, the next position) cannot be raced by another writer. If
-// the record is not stored, the error is a *NotPlaced and nothing is
-// written.
 func (s *Store) Write(ctx context.Context, now time.Time, build func(*Reader) (*core.VerifiedRecord, error)) (*core.VerifiedRecord, error) {
 	var r *core.VerifiedRecord
 	err := s.tx(ctx, func(tx *sql.Tx) error {
@@ -60,9 +40,6 @@ func (s *Store) Write(ctx context.Context, now time.Time, build func(*Reader) (*
 	return r, nil
 }
 
-// placeLocal is for one local write without file request changes. Only a
-// direct, standalone message has a single known inbox. Resolving older
-// records below can widen the scope again.
 func placeLocal(tx *sql.Tx, r *core.VerifiedRecord, now time.Time) (core.RecordFields, error) {
 	if r == nil || r.ID() == "" {
 		return core.RecordFields{}, ErrUnverified
@@ -88,12 +65,12 @@ func place(tx *sql.Tx, r *core.VerifiedRecord, o PutOpts) (Outcome, error) {
 	case err != nil:
 		return "", err
 	}
-	if f.Created.After(o.Now.Add(futureSlack)) { // P1
+	if f.Created.After(o.Now.Add(futureSlack)) {
 		return OutcomeFuture, nil
 	}
 	if h, ok, err := rd.Record(f.Room, r.ID()); err != nil {
 		return "", err
-	} else if ok { // P2, P3
+	} else if ok {
 		return repair(tx, rd, h, r, o)
 	}
 	var contig int64
@@ -104,12 +81,12 @@ func place(tx *sql.Tx, r *core.VerifiedRecord, o PutOpts) (Outcome, error) {
 		return "", err
 	}
 	switch {
-	case f.Seq <= contig: // P4: the id is not held, so the record there differs
+	case f.Seq <= contig:
 		return OutcomeFork, keepFork(tx, r, f, o.Now)
-	case f.Seq != contig+1: // P5
+	case f.Seq != contig+1:
 		return OutcomeNotNext, nil
 	}
-	if f.Seq > 1 { // P6
+	if f.Seq > 1 {
 		id, err := idAt(tx, f.Room, r.Author(), f.Epoch, f.Seq-1)
 		if err != nil {
 			return "", err
@@ -118,7 +95,7 @@ func place(tx *sql.Tx, r *core.VerifiedRecord, o PutOpts) (Outcome, error) {
 			return OutcomeFork, keepFork(tx, r, f, o.Now)
 		}
 	}
-	for _, l := range f.Links { // P7
+	for _, l := range f.Links {
 		id, err := idAt(tx, f.Room, r.Author(), l.Epoch, l.Seq)
 		if err != nil {
 			return "", err
@@ -128,7 +105,7 @@ func place(tx *sql.Tx, r *core.VerifiedRecord, o PutOpts) (Outcome, error) {
 		}
 	}
 
-	grown, err := headsGrow(tx, f, r.Author(), contig) // P7b
+	grown, err := headsGrow(tx, f, r.Author(), contig)
 	if err != nil {
 		return "", err
 	}
@@ -136,7 +113,6 @@ func place(tx *sql.Tx, r *core.VerifiedRecord, o PutOpts) (Outcome, error) {
 		return OutcomeTooManyHeads, nil
 	}
 
-	// P8.
 	reason, err := reasonFor(rd, r.ID(), r.Author(), f, o, r.Body() != nil)
 	if err != nil {
 		return "", err
@@ -155,7 +131,7 @@ func place(tx *sql.Tx, r *core.VerifiedRecord, o PutOpts) (Outcome, error) {
 		ms(f.Created), r.Header(), r.Sig(), body, reason, effect); err != nil {
 		return "", err
 	}
-	if reason != ReasonLive { // a new position with live text changes no cached summary
+	if reason != ReasonLive {
 		noteText(tx, textNote{f.Room, r.Author(), f.Epoch, r.ID(), reason, f.Seq, ms(f.Created)})
 	}
 	if err := hook("put:inserted"); err != nil {
@@ -178,10 +154,7 @@ func place(tx *sql.Tx, r *core.VerifiedRecord, o PutOpts) (Outcome, error) {
 		return "", err
 	}
 	if f.Kind == core.KindWithdraw {
-		// [R7]: the message and every replacement of it by the same author
-		// lose their text, whatever reason they had (withdrawn overrides
-		// expired, as in the model's setBody). A withdraw naming anything
-		// but a message does nothing.
+
 		if err := execNoted(tx, sqlWithdrawMessage, ReasonWithdrawn, f.Room, f.Ref, r.Author()); err != nil {
 			return "", err
 		}
@@ -198,8 +171,6 @@ func place(tx *sql.Tx, r *core.VerifiedRecord, o PutOpts) (Outcome, error) {
 	return OutcomeStored, nil
 }
 
-// keepFork keeps a refused record's verified header and signature as
-// evidence, at most MaxForksPerPosition per position.
 func keepFork(tx *sql.Tx, r *core.VerifiedRecord, f core.RecordFields, now time.Time) error {
 	var n int
 	if err := tx.QueryRow(`SELECT count(*) FROM forks WHERE room = ? AND author = ? AND epoch = ? AND seq = ?`,
@@ -214,7 +185,6 @@ func keepFork(tx *sql.Tx, r *core.VerifiedRecord, f core.RecordFields, now time.
 	return err
 }
 
-// repair is P2 and P3 for a record already held.
 func repair(tx *sql.Tx, rd *Reader, h Held, r *core.VerifiedRecord, o PutOpts) (Outcome, error) {
 	if h.Reason != ReasonMissing || r.Body() == nil || !o.MayRead {
 		return OutcomeHeld, nil

@@ -1,34 +1,24 @@
 package store
 
-// Peers' addresses (migration 8): where each node said it is, or was
-// said to be, with how dialling it went, kept so that a machine that does
-// not listen can still reach its peers after a restart. The node layer
-// decides which to keep (node.AddrBook); this is its durable copy. The
-// same migration records an approval given before the room's log was
-// caught up with (requests.not_caught_up).
-
 import (
 	"context"
 	"database/sql"
 	"time"
 )
 
-// Sources of an address.
 const (
-	AddrSelf = "self" // the node said so in its own authenticated request
-	AddrPeer = "peer" // a third party listed it
+	AddrSelf = "self"
+	AddrPeer = "peer"
 )
 
-// PeerAddr is one address of a node, in the order it is tried.
 type PeerAddr struct {
 	Node, Addr, Source string
 	Seen               time.Time
-	Failed             time.Time // the first failure since it last worked; zero: none
-	Fails              int       // failures since it last worked
-	Good               bool      // completed a pinned handshake
+	Failed             time.Time
+	Fails              int
+	Good               bool
 }
 
-// PeerAddrs lists every stored address, per node in the order stored.
 func (s *Store) PeerAddrs(ctx context.Context) ([]PeerAddr, error) {
 	return queryAllCtx(ctx, s.db, `SELECT node, addr, source, seen_at, failed_at, fails, good FROM peer_addrs
 		ORDER BY node, rowid`, func(rows *sql.Rows) (PeerAddr, error) {
@@ -45,8 +35,6 @@ func (s *Store) PeerAddrs(ctx context.Context) ([]PeerAddr, error) {
 	})
 }
 
-// SetPeerAddrs replaces node's stored addresses with addrs, in order, in
-// one transaction; none forgets the node.
 func (s *Store) SetPeerAddrs(ctx context.Context, node string, addrs []PeerAddr) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.Exec(`DELETE FROM peer_addrs WHERE node = ?`, node); err != nil {

@@ -1,7 +1,5 @@
 package main
 
-// a2p2 ack: a message read in inbox, reported handled by the agent that read it.
-
 import (
 	"fmt"
 	"io"
@@ -10,7 +8,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// ack reports a message handled, as the acting agent.
 func ack(c *cmd, args []string) error {
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil {
 		return errUsage
@@ -29,8 +26,6 @@ func ack(c *cmd, args []string) error {
 	return c.call("ack", localapi.AckReq{Agent: me, ID: c.fs.Arg(0)}, &r, func(out io.Writer) { fmt.Fprintln(out, ackText(r)) })
 }
 
-// ackText is what a2p2 ack prints: a repeated ack names the first report
-// rather than looking like a new one.
 func ackText(r localapi.AckResp) string {
 	if r.Already {
 		return "already reported handled, report " + node.ShortID(r.Handled)

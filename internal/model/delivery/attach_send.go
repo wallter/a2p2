@@ -1,15 +1,11 @@
 package delivery
 
-// Sending files: staging the bytes when an agent asks, the proposal
-// a person decides, and Decide writing the message with its manifest (F6, F8).
-
 import (
 	"fmt"
 	"sort"
 	"strings"
 )
 
-// PutLocalFile puts a file on machine id's disk, outside a2p2.
 func (w *World) PutLocalFile(id MachineID, path, data string) {
 	if w.localFiles == nil {
 		w.localFiles = map[MachineID]map[string]string{}
@@ -20,25 +16,19 @@ func (w *World) PutLocalFile(id MachineID, path, data string) {
 	w.localFiles[id][path] = data
 }
 
-// proposal is a send with files waiting for a person (F6).
 type proposal struct {
 	machine MachineID
 	agent   string
 	msg     Msg
 	replace RecordID
 	files   []FileRef
-	state   int // 0 waiting, 1 approved, 2 declined, 3 failed
+	state   int
 }
 
-// SendFiles asks to send msg with the local files at paths. The files are
-// copied into staging now; nothing is written until a person decides.
 func (w *World) SendFiles(id MachineID, agent string, msg Msg, paths ...string) (int, error) {
 	return w.propose(id, agent, msg, "", paths)
 }
 
-// ReplaceWithFiles asks to replace one of this machine's messages with new
-// text and files. A path "sha384:<hash>" names a file the version being
-// replaced lists, kept by listing it again (F8).
 func (w *World) ReplaceWithFiles(id MachineID, agent string, ref RecordID, text string, paths ...string) (int, error) {
 	return w.propose(id, agent, Msg{Body: text}, ref, paths)
 }
@@ -76,7 +66,7 @@ func (w *World) propose(id MachineID, agent string, msg Msg, ref RecordID, paths
 			data, name = x.data, fr.Name
 			st.kept = append(st.kept, h)
 		} else {
-			d, ok := w.localFiles[id][path] // opened once; these bytes are what is staged
+			d, ok := w.localFiles[id][path]
 			if !ok || d == "" {
 				return 0, ErrNotHeld
 			}
@@ -105,11 +95,6 @@ func (w *World) propose(id MachineID, agent string, msg Msg, ref RecordID, paths
 	return n, nil
 }
 
-// Decide is the person's decision on machine id about request n.
-// Approved, the staged bytes are checked against their digests again and
-// the message is written with its manifest; the machine holds the
-// manifest and the files for it. Declined, expired, voided or failed:
-// nothing is written and staging is deleted.
 func (w *World) Decide(id MachineID, n int, approve bool) (RecordID, error) {
 	if n < 0 || n >= len(w.proposals) || w.proposals[n].machine != id || w.proposals[n].state != 0 {
 		return "", ErrNoProposal
@@ -121,7 +106,7 @@ func (w *World) Decide(id MachineID, n int, approve bool) (RecordID, error) {
 	}
 	f := m.st.files
 	st := f.staged[n]
-	if st == nil { // expired, or the machine's admission was voided
+	if st == nil {
 		p.state = 2
 		return "", ErrNoProposal
 	}
@@ -140,19 +125,18 @@ func (w *World) Decide(id MachineID, n int, approve bool) (RecordID, error) {
 		}
 	}
 	if p.replace != "" && !m.stillReplaceable(st, w.Now) {
-		return fail(3, ErrNotHeld) // S3: the version it replaces changed, or a kept file went
+		return fail(3, ErrNotHeld)
 	}
 	w.nextSalt++
 	man := encodeManifest(fmt.Sprintf("salt-%d", w.nextSalt), p.files)
-	// F10: the bytes are on disk before the record that makes them live; a
-	// crash here publishes nothing, and the restart removes the files.
+
 	for _, h := range append([]string{hashBody(man)}, keysOf(st.data)...) {
 		if !m.writeBlob(h) {
 			return "", ErrStopped
 		}
 	}
 	var rid, msg RecordID
-	f.hold = true // the record and its rows are one transaction
+	f.hold = true
 	defer func() { f.hold = false; f.flush() }()
 	if p.replace != "" {
 		rid, err = w.amend(id, p.agent, p.replace, Replace, p.msg.Body, hashBody(man))
@@ -166,12 +150,12 @@ func (w *World) Decide(id MachineID, n int, approve bool) (RecordID, error) {
 	}
 	w.anyFiles = true
 	p.state = 1
-	m.rowBlob(hashBody(man), man, msg) // with the record, in one transaction
+	m.rowBlob(hashBody(man), man, msg)
 	for _, fr := range p.files {
 		m.rowBlob(fr.Hash, st.data[fr.Hash], msg)
 	}
 	m.dropStaged(n)
-	m.dropFiles(w.Now) // flushes; a replacement may have dropped an earlier file
+	m.dropFiles(w.Now)
 	return rid, nil
 }
 
@@ -184,13 +168,11 @@ func keysOf(m map[string]string) []string {
 	return out
 }
 
-// Waiting reports whether request n still waits for a person.
 func (w *World) Waiting(n int) bool {
 	return n >= 0 && n < len(w.proposals) && w.proposals[n].state == 0 &&
 		w.machines[w.proposals[n].machine].st.files.staged[n] != nil
 }
 
-// Staged reports whether machine id holds staged bytes, in rows or on disk.
 func (w *World) Staged(id MachineID) bool {
 	f := w.machines[id].st.files
 	if len(f.staged) > 0 {

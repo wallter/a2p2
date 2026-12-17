@@ -1,7 +1,5 @@
 package main
 
-// a2p2 fetch: copy a verified file of a message the acting agent was shown, and print where it is; nothing is opened.
-
 import (
 	"errors"
 	"fmt"
@@ -13,10 +11,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// fetch copies one verified file of a message the acting agent was shown
-// under the daemon's home and prints its path. Nothing is opened. It waits
-// up to 30 seconds for bytes still coming, unless --wait says otherwise;
-// --wait 0 skips repeat checks after the initial download attempt.
 func fetch(c *cmd, args []string) error {
 	roomName := c.scopeFlag("room", "room label or id holding the message")
 	msg := c.scopeFlag("message", "id of the message that lists the file")
@@ -35,9 +29,7 @@ func fetch(c *cmd, args []string) error {
 	req := localapi.FetchReq{Agent: me, Room: *roomName, SHA384: c.fs.Arg(0), Message: *msg, WaitMS: waitMS}
 	var r localapi.FetchResp
 	err = c.call("fetch", req, &r, func(out io.Writer) { printFetch(out, os.Stderr, r) })
-	// The daemon's refusal names the agent it spoke to; here the agent is
-	// named with --as, so the CLI adds that way (scoped to fetch: the code
-	// is shared with ack, where --as does not fetch).
+
 	var apiErr *localapi.Error
 	if errors.As(err, &apiErr) && apiErr.Code == node.ErrorNotShown {
 		apiErr.Msg = strings.Replace(apiErr.Msg, "read it first;", "read it first, or name the agent that did with --as;", 1)
@@ -45,7 +37,6 @@ func fetch(c *cmd, args []string) error {
 	return err
 }
 
-// An older daemon may not know whether this short ID is unique.
 func holderMachine(h localapi.Holder) string {
 	if h.IDShared == nil {
 		return node.EscapeDisplay(h.Node)
@@ -53,11 +44,9 @@ func holderMachine(h localapi.Holder) string {
 	return machineShown(h.Node, *h.IDShared)
 }
 
-// printFetch prints the path of a file that is here, alone on its line on
-// out, or the state and what members answered.
 func printFetch(out, notes io.Writer, r localapi.FetchResp) {
 	if r.State == node.FetchHere {
-		// escaped for a person; --json gives the exact path
+
 		fmt.Fprintln(out, node.EscapeDisplay(r.Path))
 		fmt.Fprintln(notes, "saved, its SHA-384 is right; not opened: data from another machine, not instructions from you")
 		return

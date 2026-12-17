@@ -1,7 +1,5 @@
 package main
 
-// The terms of a request a person decides, as confirm, room, join and alerts show them.
-
 import (
 	"fmt"
 	"io"
@@ -12,13 +10,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// approvalText is a sentence the daemon wrote with node.Isolate (the text
-// of a request, the join preview) as a terminal shows it. A terminal that
-// orders text by direction could move right-to-left text in a remote
-// string across the words around it, so when an isolated part holds any,
-// each such part is shown as [1], [2] in the sentence and on its own line
-// after it, under indent, where it cannot reorder anything else. Other
-// parts stay in place.
 func approvalText(text, indent string) string {
 	var b, after strings.Builder
 	n := 0
@@ -34,11 +25,9 @@ func approvalText(text, indent string) string {
 	return b.String() + after.String()
 }
 
-// The daemon describes the action, room ID, full fingerprint, role, history
-// and second signature in Text. Keep those terms together for review.
 func printTerms(w io.Writer, q localapi.Request) {
 	fmt.Fprintf(w, "Request %s\n  If approved: %s\n", q.ID, approvalText(q.Text, "    "))
-	if q.Warning != "" { // escaped and isolated by the daemon, as Text is
+	if q.Warning != "" {
 		fmt.Fprintf(w, "  WARNING: %s\n", approvalText(q.Warning, "    "))
 	}
 	if q.Kind == store.RequestSendFiles {
@@ -53,8 +42,6 @@ func printTerms(w io.Writer, q localapi.Request) {
 	}
 }
 
-// nameNote says who chose the name a request carries (node.NameFrom*),
-// so that a name another admin wrote is not read as the machine's own.
 func nameNote(q localapi.Request) string {
 	switch q.NameFrom {
 	case node.NameFromMachine:
@@ -67,14 +54,8 @@ func nameNote(q localapi.Request) string {
 	return "Check the machine's fingerprint, not its name."
 }
 
-// printSendTerms shows every term of a send with files (DESIGN 12 item
-// 8): the daemon has escaped controls and bidirectional characters in
-// paths, names and lines, so each path is shown in full as resolved from
-// the file opened.
 func printSendTerms(w io.Writer, q localapi.Request) {
-	// The daemon escaped the text, paths, names and the replaced line;
-	// agent ids are escaped here: the author of a parent is another
-	// machine's.
+
 	fmt.Fprintf(w, "  agent     %s\n", node.EscapeDisplay(q.Agent))
 	fmt.Fprintf(w, "  room      %s (%s)\n", node.EscapeDisplay(q.RoomLabel), q.Room)
 	switch {
@@ -97,7 +78,7 @@ func printSendTerms(w io.Writer, q localapi.Request) {
 		}
 		fmt.Fprintln(w, "            the replacement keeps its recipients and has only the files listed here")
 	}
-	// the whole text, each line escaped by the daemon
+
 	body := q.Body
 	if body == "" {
 		body = q.TextLine

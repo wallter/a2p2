@@ -1,10 +1,5 @@
 package store
 
-// Invites a machine issued (the admin side of PROTOCOL 5) and joins
-// this machine has made (the joiner side). This is migration 6; migrations
-// 2 to 4 have shipped. Used only by the new path in internal/node until the
-// surfaces switch over.
-
 import (
 	"context"
 	"database/sql"
@@ -13,21 +8,16 @@ import (
 	"time"
 )
 
-// Stored states of an invite (PROTOCOL 5.3). An invite starts issued
-// (no open yet); signed and refused by a person are read from its request.
 const (
 	InviteIssued    = "issued"
 	InvitePreviewed = "previewed"
 	InviteAccepted  = "accepted"
 	InviteExpired   = "expired"
-	InviteRevoked   = "revoked" // refused at accept: the request could not be raised
+	InviteRevoked   = "revoked"
 )
 
-// ReasonInviteExpired is the failure recorded on a request whose invite
-// expired before a person approved it.
 const ReasonInviteExpired = "the invite expired before it was approved"
 
-// Errors of the invite methods.
 var (
 	ErrInviteBound   = errors.New("invite is bound to another key")
 	ErrInviteState   = errors.New("invite is not in the state the change needs")
@@ -35,26 +25,20 @@ var (
 	ErrInviteTerms   = errors.New("the terms the preview showed no longer hold")
 )
 
-// Terms are what a preview shows the joiner: whether it is a member
-// already, and the role and history it will have.
 type Terms struct {
 	Member  bool
 	Role    string
 	History bool
 }
 
-// Invite is one invite issued here. RequestState and RequestReason are
-// those of its request, when it has one.
 type Invite struct {
-	SecretHash string // hex SHA-384 of the 16 secret bytes
-	// Secret is the hex of the 16 secret bytes while the invite can be
-	// opened or accepted; empty once it is accepted, revoked or expired.
+	SecretHash string
+
 	Secret string
-	// BoundPub is the composite public key of BoundKey, as its TLS
-	// handshake proved it (core.ParsePublicKey reads it); empty if none.
+
 	BoundPub      []byte
 	Room          string
-	Role          string // member or admin
+	Role          string
 	History       bool
 	Created       time.Time
 	Expires       time.Time
@@ -67,20 +51,16 @@ type Invite struct {
 	Shown         Terms
 	RequestState  string
 	RequestReason string
-	// Allowance is the permission the invite was made under (D98), empty
-	// for none, and AllowedBy the label of the agent that made it.
+
 	Allowance string
 	AllowedBy string
 }
 
-// Undecided reports whether no person has decided the invite's request
-// (there is none, or it is pending) and it is not expired or revoked.
 func (inv Invite) Undecided() bool {
 	return (inv.RequestState == "" || inv.RequestState == RequestPending) &&
 		(inv.State == InviteIssued || inv.State == InvitePreviewed || inv.State == InviteAccepted)
 }
 
-// CreateInvite stores a new invite in state issued. The room must be held.
 func (s *Store) CreateInvite(ctx context.Context, inv Invite) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		if err := checkGen(tx, inv.Room, 0); err != nil {
@@ -128,7 +108,6 @@ func getInvite(q queryRower, where string, arg string) (Invite, error) {
 		WHERE `+where, arg))
 }
 
-// dbCtx runs one read statement outside a write transaction.
 type dbCtx struct {
 	ctx context.Context
 	db  *sql.DB
@@ -138,12 +117,10 @@ func (d dbCtx) QueryRow(q string, args ...any) *sql.Row {
 	return d.db.QueryRowContext(d.ctx, q, args...)
 }
 
-// GetInvite returns the invite whose secret hashes to hash, or ErrNotFound.
 func (s *Store) GetInvite(ctx context.Context, hash string) (Invite, error) {
 	return getInvite(dbCtx{ctx, s.db}, `i.secret_hash = ?`, hash)
 }
 
-// InviteByRequest returns the invite whose request is id, or ErrNotFound.
 func (s *Store) InviteByRequest(ctx context.Context, id string) (Invite, error) {
 	if id == "" {
 		return Invite{}, ErrNotFound
@@ -151,8 +128,6 @@ func (s *Store) InviteByRequest(ctx context.Context, id string) (Invite, error) 
 	return getInvite(dbCtx{ctx, s.db}, `i.request = ?`, id)
 }
 
-// expireRow expires one undecided invite past its expiry and fails its
-// pending request, inside tx. It reports whether it did.
 func expireRow(tx *sql.Tx, inv Invite, now time.Time) (bool, error) {
 	if !inv.Undecided() || now.Before(inv.Expires) {
 		return false, nil
@@ -169,8 +144,6 @@ func expireRow(tx *sql.Tx, inv Invite, now time.Time) (bool, error) {
 	return true, nil
 }
 
-// ExpireInvite expires the one invite named by hash if it is undecided
-// and past its expiry, in one transaction, and returns it as it is after.
 func (s *Store) ExpireInvite(ctx context.Context, hash string, now time.Time) (inv Invite, err error) {
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		if inv, err = getInvite(tx, `i.secret_hash = ?`, hash); err != nil {
@@ -185,16 +158,6 @@ func (s *Store) ExpireInvite(ctx context.Context, hash string, now time.Time) (i
 	return inv, err
 }
 
-// OpenInvite is an open (PROTOCOL 5.2), in one transaction: an
-// issued invite is bound to key and moves to previewed; one bound to
-// another key is ErrInviteBound; one past its expiry and undecided is
-// expired (ErrInviteExpired). shown, computed by the caller from the
-// room's state, is recorded as what this preview showed, and pub, key's
-// composite public key, is kept with the binding, unless the invite is
-// accepted or decided already. Expiry is judged by clock, read inside
-// the transaction. It returns the invite after.
-// may judges an undecided invite made under a setup permission (D98),
-// before anything else is done with it; its error binds nothing.
 func (s *Store) OpenInvite(ctx context.Context, hash, key string, pub []byte, name string, addrs []string, shown Terms, clock func() time.Time, may func(Allowance, time.Time) error) (inv Invite, err error) {
 	expired := false
 	err = s.tx(ctx, func(tx *sql.Tx) error {
@@ -216,10 +179,10 @@ func (s *Store) OpenInvite(ctx context.Context, hash, key string, pub []byte, na
 		}
 		if done, err := expireRow(tx, inv, now); err != nil || done {
 			expired = done
-			return err // the expiry is kept
+			return err
 		}
 		if inv.State != InviteIssued && inv.State != InvitePreviewed {
-			return nil // accepted or decided: the caller answers its phase
+			return nil
 		}
 		if pub == nil {
 			pub = []byte{}
@@ -238,16 +201,6 @@ func (s *Store) OpenInvite(ctx context.Context, hash, key string, pub []byte, na
 	return inv, err
 }
 
-// AcceptInvite is an accept (PROTOCOL 5.2), in one transaction: a
-// previewed, unexpired invite bound to key, whose last preview showed
-// terms now, moves to accepted and the request q for a person is created;
-// pub, key's composite public key, is stored with it, so the grant can be
-// signed after a restart, and the secret is cleared: the bound key alone
-// is heard from now on.
-// ErrInviteState: it is not previewed (accepted or decided meanwhile);
-// ErrInviteTerms: the terms changed since the preview; ErrInviteExpired,
-// judged by clock, read inside the transaction.
-// The room must be held.
 func (s *Store) AcceptInvite(ctx context.Context, hash, key string, pub []byte, name string, addrs []string, now Terms, q Request, clock func() time.Time) error {
 	expired := false
 	err := s.tx(ctx, func(tx *sql.Tx) error {
@@ -257,7 +210,7 @@ func (s *Store) AcceptInvite(ctx context.Context, hash, key string, pub []byte, 
 		}
 		if done, err := expireRow(tx, inv, clock()); err != nil || done {
 			expired = done
-			return err // the expiry is kept
+			return err
 		}
 		switch {
 		case inv.BoundKey != key:
@@ -286,8 +239,6 @@ func (s *Store) AcceptInvite(ctx context.Context, hash, key string, pub []byte, 
 	return err
 }
 
-// RevokeInvite refuses an issued or previewed invite whose request could
-// not be raised (revalidation failed when it was accepted), with reason.
 func (s *Store) RevokeInvite(ctx context.Context, hash, reason string) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.Exec(`UPDATE room_invites SET state = ?, reason = ?, secret = '' WHERE secret_hash = ? AND state IN (?, ?)`,
@@ -302,13 +253,9 @@ func (s *Store) RevokeInvite(ctx context.Context, hash, reason string) error {
 	})
 }
 
-// ExpireInvites moves every undecided invite past its expiry to expired
-// and fails its pending request with ReasonInviteExpired, in one
-// transaction; a declined, failed or approved one is never touched. It
-// returns how many invites expired.
 func (s *Store) ExpireInvites(ctx context.Context, now time.Time) (int, error) {
 	var any int
-	// Most calls find nothing: look first, outside a write transaction.
+
 	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM (`+dueInvites+`)`, ms(now), InviteIssued, InvitePreviewed,
 		InviteAccepted, RequestPending).Scan(&any); err != nil || any == 0 {
 		return 0, err
@@ -321,11 +268,9 @@ func (s *Store) ExpireInvites(ctx context.Context, now time.Time) (int, error) {
 	return n, err
 }
 
-// dueInvites selects the undecided invites past their expiry.
 const dueInvites = `SELECT ` + inviteCols + ` FROM room_invites i LEFT JOIN requests q ON q.id = i.request
 	WHERE i.expires_at <= ? AND i.state IN (?, ?, ?) AND coalesce(q.state, '') IN ('', ?)`
 
-// expireDue is ExpireInvites inside tx.
 func expireDue(tx *sql.Tx, now time.Time) (int, error) {
 	rows, err := tx.Query(dueInvites, ms(now), InviteIssued, InvitePreviewed, InviteAccepted, RequestPending)
 	if err != nil {
@@ -357,11 +302,6 @@ func expireDue(tx *sql.Tx, now time.Time) (int, error) {
 	return n, nil
 }
 
-// SweepInviteSecrets, in one transaction, expires every undecided invite
-// past its expiry (failing its pending request, as ExpireInvites does)
-// and clears the secret of every invite that is no longer issued or
-// previewed, so a secret is never gone from an invite that could still
-// be opened or accepted. It returns how many secrets it cleared.
 func (s *Store) SweepInviteSecrets(ctx context.Context, now time.Time) (int, error) {
 	var before, after int
 	err := s.tx(ctx, func(tx *sql.Tx) error {
@@ -380,8 +320,6 @@ func (s *Store) SweepInviteSecrets(ctx context.Context, now time.Time) (int, err
 	return before - after, err
 }
 
-// inviteDeadline fails an approval (in applyLog) of a request whose invite
-// is past its expiry at the moment of the write: ErrInviteExpired.
 func inviteDeadline(tx *sql.Tx, request string, now time.Time) error {
 	var exp int64
 	err := tx.QueryRow(`SELECT expires_at FROM room_invites WHERE request = ?`, request).Scan(&exp)
@@ -396,52 +334,41 @@ func inviteDeadline(tx *sql.Tx, request string, now time.Time) error {
 	return nil
 }
 
-// ---- the joiner's side ----
-
-// States of a join on the joiner.
 const (
-	JoinAccepted = "accepted" // approved here; waiting for the admin machine
-	JoinSigned   = "signed"   // the room's log was received
-	JoinRefused  = "refused"  // declined, revoked, refused, or failed here; Reason says which
+	JoinAccepted = "accepted"
+	JoinSigned   = "signed"
+	JoinRefused  = "refused"
 	JoinExpired  = "expired"
 	JoinRemoved  = "removed"
-	JoinLeft     = "left" // the room was left here while the join was in progress
+	JoinLeft     = "left"
 )
 
-// Join is an invite this machine's person approved.
 type Join struct {
-	Invite   string // hex SHA-384 of the secret
+	Invite   string
 	Room     string
 	Label    string
 	CreateID string
 	Role     string
 	History  bool
-	Member   bool   // the preview said this machine is a member already
-	Admin    string // the admin's full node id, checked against the token
-	// AdminName is the admin machine's name as its preview gave it:
-	// display only, empty if it gave none or an invalid one.
+	Member   bool
+	Admin    string
+
 	AdminName string
 	Addrs     []string
-	Gen       int64 // the room's local generation when previewed; 0 if never held
-	// PinnedGen is the generation this join's own pin gave the room (0:
-	// not pinned by it).
+	Gen       int64
+
 	PinnedGen int64
 	Expires   time.Time
 	State     string
 	Reason    string
 	Created   time.Time
 	Updated   time.Time
-	// Allowance is the permission the join was accepted under (D98), empty
-	// when a person accepted it.
+
 	Allowance string
 }
 
-// Terms are the terms the join was approved on.
 func (j Join) Terms() Terms { return Terms{Member: j.Member, Role: j.Role, History: j.History} }
 
-// AddJoin records an approved join in state accepted, in one transaction.
-// A join with the same invite already recorded is returned unchanged and
-// nothing is written: an approved record is never overwritten.
 func (s *Store) AddJoin(ctx context.Context, j Join) (got Join, added bool, err error) {
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		if got, err = getJoin(tx, j.Invite); err == nil {
@@ -467,13 +394,10 @@ func insertJoin(tx *sql.Tx, j Join) error {
 	return err
 }
 
-// GetJoin returns the join recorded for invite, or ErrNotFound.
 func (s *Store) GetJoin(ctx context.Context, invite string) (Join, error) {
 	return getJoin(dbCtx{ctx, s.db}, invite)
 }
 
-// EndJoin records the outcome of a join that is still accepted, in one
-// transaction: ErrNotFound if it is not (it ended, or the room was left).
 func (s *Store) EndJoin(ctx context.Context, invite, state, reason string, now time.Time) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.Exec(`UPDATE joins SET state = ?, reason = ?, updated_at = ? WHERE invite = ? AND state = ?`,
@@ -515,12 +439,8 @@ func getJoin(q queryRower, invite string) (Join, error) {
 	return scanJoin(q.QueryRow(`SELECT `+joinCols+` FROM joins WHERE invite = ?`, invite))
 }
 
-// Joins lists joins, oldest first, in one state if state is set.
 func (s *Store) Joins(ctx context.Context, state string) ([]Join, error) {
-	// Cache only an empty result for the daemon's periodic poll.
-	// With the store's single connection, a query sees every write
-	// counted before it starts (Changes). Sample first so an overlapping
-	// write invalidates the result. Zero means no scan yet, -1 closed.
+
 	version := s.Changes() + 1
 	prior := s.noPendingJoins.Load()
 	if state == JoinAccepted && prior == version {
@@ -549,9 +469,6 @@ func (s *Store) Joins(ctx context.Context, state string) ([]Join, error) {
 	return out, nil
 }
 
-// AdminNames are the names admin machines gave in the previews of the
-// joins recorded here, by node id: of each admin, the latest non-empty
-// one. Display only (PROTOCOL 5.3).
 func (s *Store) AdminNames(ctx context.Context) (map[string]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT admin, admin_name FROM joins WHERE admin_name != ''
 		ORDER BY created_at, invite`)
@@ -570,13 +487,6 @@ func (s *Store) AdminNames(ctx context.Context) (map[string]string, error) {
 	return out, rows.Err()
 }
 
-// JoinLogRoom pins a room for the join recorded under invite, in one
-// transaction: the join must still be accepted and name the room, and the
-// room's generation must still be gen, the one recorded when the preview
-// was approved (0: never held; otherwise left at gen). It then does what
-// CreateLogRoom does, records the new generation on the join, and returns
-// it. ErrStaleGeneration: the join ended, or the room was held, left or
-// joined again since.
 func (s *Store) JoinLogRoom(ctx context.Context, invite string, gen int64, label string, root LogRow, members []RoomMember, now time.Time) (int64, error) {
 	var got int64
 	err := s.tx(ctx, func(tx *sql.Tx) error {
@@ -607,8 +517,6 @@ func (s *Store) JoinLogRoom(ctx context.Context, invite string, gen int64, label
 	return got, err
 }
 
-// RoomGen is a room's local generation (0 if never held here) and whether
-// it is held now.
 func (s *Store) RoomGen(ctx context.Context, room string) (gen int64, held bool, err error) {
 	var leftAt int64
 	var create string

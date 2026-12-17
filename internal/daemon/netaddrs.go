@@ -1,11 +1,5 @@
 package daemon
 
-// Which of this machine's addresses to advertise (DESIGN 11): IPv4 that is
-// not loopback or link-local, global IPv6 (a temporary one only where the
-// interface has no stable one), then unique-local IPv6. Whether an IPv6
-// address is temporary or deprecated is read from the system where it can
-// be (addrFlags, build-tagged).
-
 import (
 	"net"
 	"net/netip"
@@ -16,21 +10,17 @@ import (
 	"time"
 )
 
-// ifAddr is one address of an interface, as the system reports it.
 type ifAddr struct {
 	IP    netip.Addr
 	Iface string
-	// Temporary: an RFC 8981 privacy address; Unusable: deprecated,
-	// tentative or duplicated, so not to be given out.
+
 	Temporary, Unusable bool
 }
 
-// ula is fc00::/7, unique-local IPv6.
 var ula = netip.MustParsePrefix("fc00::/7")
 
-// chooseAdvertised orders the addresses to give peers for port.
 func chooseAdvertised(addrs []ifAddr, port int) []string {
-	stable := map[string]bool{} // interfaces with a stable global or unique-local IPv6 address
+	stable := map[string]bool{}
 	for _, a := range addrs {
 		if a.IP.Is6() && !a.IP.Is4In6() && a.IP.IsGlobalUnicast() && !a.Temporary && !a.Unusable {
 			stable[a.Iface] = true
@@ -55,7 +45,6 @@ func chooseAdvertised(addrs []ifAddr, port int) []string {
 	return append(append(v4, v6...), local...)
 }
 
-// localAddrs lists this machine's interface addresses.
 func localAddrs() []ifAddr {
 	ifaces, err := net.Interfaces()
 	if err != nil {
@@ -92,19 +81,13 @@ func localAddrs() []ifAddr {
 	return out
 }
 
-// v6Flags is what the system says of one IPv6 address.
 type v6Flags struct{ temporary, unusable bool }
 
-// sameSite48 reports whether two unique-local addresses share their /48
-// (the site prefix of RFC 4193).
 func sameSite48(a, b netip.Addr) bool {
 	p, err := a.Prefix(48)
 	return err == nil && p.Contains(b)
 }
 
-// FamiliesText says, for the person deciding a2p2 net on listen, which
-// address families the listener takes and the IPv6 addresses it would
-// advertise now (DESIGN 11).
 func FamiliesText(listen string) string {
 	host, port, err := net.SplitHostPort(listen)
 	ip, perr := netip.ParseAddr(host)
@@ -133,8 +116,6 @@ func FamiliesText(listen string) string {
 	return s + " For IPv4 only, set listen to one IPv4 address of this machine, for example 192.168.1.5:" + port + "."
 }
 
-// advertisable is chooseAdvertised, IPv4 only for a decision recorded
-// before IPv6 (Network.IPv4Only).
 func advertisable(addrs []ifAddr, port int, ipv4Only bool) []string {
 	out := chooseAdvertised(addrs, port)
 	if ipv4Only {
@@ -143,9 +124,6 @@ func advertisable(addrs []ifAddr, port int, ipv4Only bool) []string {
 	return out
 }
 
-// liveUsable is usableFrom over the interfaces as they are now, read
-// again at most every 30 seconds: for every dial path (pulls, dial-backs
-// asked, net check probes and joins).
 func liveUsable() func(addr string) bool {
 	var mu sync.Mutex
 	var at time.Time
@@ -161,9 +139,6 @@ func liveUsable() func(addr string) bool {
 	}
 }
 
-// usableFrom says whether a peer's address is worth dialling from here:
-// a unique-local IPv6 address only if this machine holds one in the same
-// /48 itself (otherwise it cannot be routed from here).
 func usableFrom(local []ifAddr) func(addr string) bool {
 	var sites []netip.Addr
 	for _, a := range local {

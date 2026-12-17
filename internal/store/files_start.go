@@ -1,8 +1,5 @@
 package store
 
-// What a start does [F10]: the queue finished, every part dropped,
-// copies and blobs reconciled, and files no row names removed.
-
 import (
 	"context"
 	"database/sql"
@@ -17,12 +14,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// ReconcileFiles is what a start does [F10]: finish the deletion queue
-// (removals not known durable included), drop every part (a transfer cut
-// by the restart starts again from zero), remove every copy still being
-// written with its row, drop rows whose files are gone (a held blob, a
-// written copy), and remove every temporary file, every file under blobs/
-// that no row names and staging that no pending request names.
 func (s *Store) ReconcileFiles(ctx context.Context) error {
 	s.fileMu.Lock()
 	defer s.fileMu.Unlock()
@@ -66,10 +57,6 @@ func (s *Store) ReconcileFiles(ctx context.Context) error {
 	return s.removeUnnamed(ctx)
 }
 
-// reconcileCopies removes what copies still being written left (their
-// temporary file, and the final name if it is that same file: a crash
-// between the link and the commit), with their rows, and drops the row of
-// a written copy whose file is gone or is no longer the one published.
 func (s *Store) reconcileCopies(ctx context.Context) error {
 	type row struct {
 		FileCopy
@@ -96,7 +83,7 @@ func (s *Store) reconcileCopies(ctx context.Context) error {
 	for _, c := range all {
 		root, err := s.openDir(false, "files", c.Room)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, ErrBadPath) {
-			continue // fail closed: looked at again at the next start
+			continue
 		}
 		name := path.Base(c.Path)
 		drop := root == nil
@@ -119,7 +106,7 @@ func (s *Store) reconcileCopies(ctx context.Context) error {
 				case errors.Is(err, fs.ErrNotExist), errors.Is(err, ErrBadPath):
 					drop = true
 				case err == nil && id != c.ident:
-					drop = true // not the file published: a2p2 no longer counts or removes it
+					drop = true
 				}
 			}
 			root.Close()
@@ -136,9 +123,6 @@ func (s *Store) reconcileCopies(ctx context.Context) error {
 	return nil
 }
 
-// reconcileBlobs drops the rows of held bytes whose blob is gone (a
-// publication a crash undid where a directory cannot be synced): they
-// are fetched again if asked.
 func (s *Store) reconcileBlobs(ctx context.Context) error {
 	type key struct{ room, sha string }
 	var ks []key
@@ -166,9 +150,7 @@ func (s *Store) reconcileBlobs(ctx context.Context) error {
 		}
 		root, err := s.openDir(false, "blobs", k.room)
 		gone := errors.Is(err, fs.ErrNotExist) || errors.Is(err, ErrBadPath)
-		// unknown: the file could not be examined (any error but its
-		// absence). It keeps its row, since the bytes may be the only
-		// copy, but is not served until OpenBlob has hashed it [W1].
+
 		unknown := err != nil && !gone
 		if err == nil {
 			st, lerr := root.Lstat(k.sha)
@@ -184,9 +166,7 @@ func (s *Store) reconcileBlobs(ctx context.Context) error {
 				case herr != nil:
 					unknown = true
 				case !ok:
-					// Not the bytes it is named for: this start verifies
-					// every held blob before anything serves it, and one
-					// that fails is removed and fetched again [K2].
+
 					_ = root.Remove(k.sha)
 					gone = true
 				}
@@ -214,13 +194,6 @@ func (s *Store) reconcileBlobs(ctx context.Context) error {
 	return nil
 }
 
-// removeUnnamed removes files under blobs/ no row names.
-//
-// K3: only a path that carries a name a2p2 generates is removed: a blob
-// (blobs/<room>/<sha256>), a part (blobs/<room>/part/<msg>/<sha256>), a
-// staging directory (blobs/.staging/<request>) or a temporary file (its
-// prefix, removed before this runs). Anything else under blobs/ is left
-// where it is and counted (UnknownFiles), so status can say so.
 func (s *Store) removeUnnamed(ctx context.Context) error {
 	base := s.abs("blobs")
 	var unknown, unknownBytes int64
@@ -242,8 +215,7 @@ func (s *Store) removeUnnamed(ctx context.Context) error {
 					return e
 				})
 				if !live {
-					// only what a2p2 generates in it; the rest stays and is
-					// counted, and so is the directory kept for it [W2, F4]
+
 					if root, err := s.openDir(false, "blobs", ".staging"); err == nil {
 						others, otherBytes, _, err := removeStaging(root, parts[2])
 						root.Close()
@@ -262,15 +234,15 @@ func (s *Store) removeUnnamed(ctx context.Context) error {
 		case len(parts) == 3 && validRoomID(parts[1]) && core.ValidSHA384(parts[2]):
 			t = trashRow{kind: "blob", room: parts[1], sha: parts[2]}
 		case len(parts) == 4 && parts[1] == ".staging" && validReqID(parts[2]):
-			return nil // within a live staging directory
+			return nil
 		case len(parts) == 5 && validRoomID(parts[1]) && parts[2] == "part" && validMsgID(parts[3]) && core.ValidSHA384(parts[4]):
 			if d.Type().IsRegular() {
-				// none outlives a start
+
 				return s.removeOrQueue(ctx, p, trashRow{kind: "part", room: parts[1], msg: parts[3], sha: parts[4]}, d)
 			}
 			return nil
 		default:
-			unknown++ // not a name a2p2 generates: left alone [K3]
+			unknown++
 			if fi, err := d.Info(); err == nil {
 				unknownBytes += fi.Size()
 			}
@@ -288,10 +260,6 @@ func (s *Store) removeUnnamed(ctx context.Context) error {
 	})
 }
 
-// removeOrQueue removes a file a start found that no row names. When the
-// removal fails the file is queued with its size and room, as any other
-// failed removal is (D87), so it counts against the budgets and the sweep
-// retries it; the file is never left neither counted nor retried.
 func (s *Store) removeOrQueue(ctx context.Context, p string, t trashRow, d fs.DirEntry) error {
 	err := os.Remove(p)
 	if err == nil || errors.Is(err, fs.ErrNotExist) {
@@ -307,9 +275,7 @@ func (s *Store) removeOrQueue(ctx context.Context, p string, t trashRow, d fs.Di
 	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		if t.kind == "part" {
-			// a queued part replaces its live want's reservation in the
-			// usage: charge at least what the want declared (a lapsed
-			// want reserves nothing)
+
 			var want int64
 			_ = tx.QueryRow(`SELECT size FROM file_wants WHERE room = ? AND msg = ? AND sha256 = ? AND lapsed_at = 0`, t.room, t.msg, t.sha).Scan(&want)
 			size = max(size, want)

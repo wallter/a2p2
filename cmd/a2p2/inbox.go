@@ -1,7 +1,5 @@
 package main
 
-// a2p2 inbox: the unread messages of an agent, confirmed only after they are written; --peek, --thread and --levels mark nothing.
-
 import (
 	"bytes"
 	"errors"
@@ -15,9 +13,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// historyCommand is the command the new-label note names: scoped to the
-// room the inbox read, or, with every room, to the room the note names as
-// holding earlier messages (D109).
 func historyCommand(room string) string {
 	if room == "" {
 		return "a2p2 history --room ROOM"
@@ -69,9 +64,7 @@ func inbox(c *cmd, args []string) error {
 	if threadView && (*roomName != "" || *limit > 0 || len(from) > 0 || len(first) > 0) {
 		return flagError("for a thread view use --thread ID [--after ID]. Leave out --room, --limit, --from and --first")
 	}
-	// Reading marks the entries seen, which takes a question from the
-	// person's list; --peek, --thread and --levels mark nothing. --level
-	// sets a level, which only an agent has, even with --peek.
+
 	marks := *level != "" || !*peek && *thread == "" && !*levels
 	registration, err := c.registerActor("inbox", marks, !threadView && (filtered || *thread != ""))
 	if err != nil {
@@ -103,16 +96,14 @@ func inbox(c *cmd, args []string) error {
 		q := localapi.InboxReq{Agent: me, Room: *roomName, Limit: *limit, After: *after, From: from, First: first, Thread: *thread}
 		return c.threadWait(cl, q, waitFor, as, registration.Features)
 	}
-	// With --level the daemon sets the level before it reads, as the
-	// MCP inbox does, so the page is the one the new level shows.
+
 	q := localapi.InboxReq{Agent: me, Room: *roomName, Limit: *limit, Level: *level, After: *after, From: from, First: first}
 	ride := waitRide{Any: *peek, Features: registration.Features, TextOnly: !*c.json}
 	raw, res, err := readInboxRide(c.ctx, cl, q, waitFor, ride)
 	if err != nil {
 		return err
 	}
-	// JSON can go straight to stdout. For text, reuse the response buffer
-	// now that the decoded page owns its strings.
+
 	if !*c.json {
 		buf := bytes.NewBuffer(raw[:0])
 		for _, l := range res.Levels {
@@ -124,15 +115,14 @@ func inbox(c *cmd, args []string) error {
 				none = "no matching unread messages"
 			}
 			if waitFor > 0 {
-				// The wait ended by its time with nothing unread.
+
 				fmt.Fprintf(buf, "%s (waited %d s)\n", none, int(waitFor.Seconds()))
 			} else {
 				buf.WriteString(none + "\n")
 			}
 			if res.Earlier > 0 {
 				n, cmd := res.Earlier, historyCommand(*roomName)
-				// With every room read, the note names a room that
-				// holds them, as a2p2 history --room shows it (D109).
+
 				if len(res.EarlierRooms) > 0 {
 					n, cmd = res.EarlierRooms[0].Count, historyCommand(res.EarlierRooms[0].Select)
 				}
@@ -150,13 +140,13 @@ func inbox(c *cmd, args []string) error {
 		}
 		raw = buf.Bytes()
 	}
-	// Confirm only after the whole page reaches stdout.
+
 	if _, err := os.Stdout.Write(raw); err != nil {
 		return err
 	}
 	if len(res.Entries) == 0 {
 		if waitFor > 0 {
-			return errWaitRanOut // the wait ran out with nothing that matched
+			return errWaitRanOut
 		}
 		return nil
 	}
@@ -167,12 +157,8 @@ func inbox(c *cmd, args []string) error {
 	return cl.Call(c.ctx, "seen", seen, nil)
 }
 
-// errWaitRanOut ends a command with exit status 3 and no message: --wait
-// was given and ran out with nothing that matched (D117).
 var errWaitRanOut = errors.New("the wait ran out")
 
-// exitCode is the exit status of a command that ended with err: 0, 3 when
-// a --wait ran out, 2 for a usage error or a refused request, else 1.
 func exitCode(err error) int {
 	var le *localapi.Error
 	switch {
@@ -186,21 +172,15 @@ func exitCode(err error) int {
 	return 1
 }
 
-// exitWaitRanOut is the exit status of a --wait that found nothing.
 const exitWaitRanOut = 3
 
-// threadWait is `inbox --thread ID --wait N`: it waits for a message new to
-// the thread or for other unread mail that passes the filters, then prints
-// the thread as the thread view does, and how many other messages are
-// unread. Nothing is marked seen. It ends with errWaitRanOut when neither came.
 func (c *cmd) threadWait(cl *localapi.Client, q localapi.InboxReq, wait time.Duration, as string, features []string) error {
-	// Nothing is marked seen, so a daemon that restarts is reconnected to
-	// like a peek wait, from the baseline the first call fixed.
+
 	raw, res, err := readInboxRide(c.ctx, cl, q, wait, waitRide{Any: true, Features: features})
 	if err != nil {
 		return err
 	}
-	// The thread printed is the one the answer was decided on.
+
 	other := len(res.Entries) + res.More
 	if *c.json {
 		entries := res.ThreadEntries
@@ -215,7 +195,7 @@ func (c *cmd) threadWait(cl *localapi.Client, q localapi.InboxReq, wait time.Dur
 			return err
 		}
 	} else {
-		// As in inbox, the decoded entries no longer depend on raw.
+
 		buf := bytes.NewBuffer(raw[:0])
 		for _, e := range res.ThreadEntries {
 			printEntry(buf, e, as)

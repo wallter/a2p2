@@ -1,22 +1,5 @@
 //go:build bench
 
-// Command a2p2-netload is the load driver of the network benchmark
-// (scripts/bench-net). It runs in a container of its own with no network,
-// and reaches each daemon through the daemon's local socket in that
-// daemon's home volume, mounted read-write at /homes/<node>. One process
-// therefore sees every machine with one clock: a message's latency is
-// from the start of its send call on one machine to the inbox call that
-// returned it on another, both timed here.
-//
-//	a2p2-netload setup  < spec   form one room of every node (net, invites, joins)
-//	a2p2-netload run    < spec   send and read one case; prints the result
-//	a2p2-netload file   < spec   send one file, approve it, fetch it on the other side
-//	a2p2-netload drain  < spec   read the inboxes until nothing new arrives
-//
-// Each spec is one JSON object on stdin and each answer one JSON object on
-// stdout. It uses only the local API (internal/localapi), as the CLI and
-// the MCP shim do; approving a join or a send with files is the API's
-// confirm call, which is what `a2p2 confirm` makes after a person says yes.
 package main
 
 import (
@@ -79,11 +62,10 @@ func readSpec(v any) error {
 
 var bg = context.Background()
 
-// Node is one machine as the driver reaches it.
 type Node struct {
 	Name   string `json:"name"`
-	Home   string `json:"home"`             // its home volume, here
-	Listen string `json:"listen,omitempty"` // empty: outbound only
+	Home   string `json:"home"`
+	Listen string `json:"listen,omitempty"`
 	ID     string `json:"node,omitempty"`
 	Agent  string `json:"agent,omitempty"`
 	c      *localapi.Client
@@ -96,7 +78,6 @@ func (n *Node) client() *localapi.Client {
 	return n.c
 }
 
-// fresh is a new client (its own connections), one per reader or sender.
 func (n *Node) fresh() *localapi.Client { return localapi.NewClient(daemon.SockPath(n.Home)) }
 
 func call[T any](c *localapi.Client, name string, req any) (T, error) {
@@ -125,11 +106,9 @@ func until(what string, wait time.Duration, cond func() (bool, error)) error {
 	}
 }
 
-// ---- setup: one room, every node a member ----
-
 type SetupSpec struct {
 	Room  string  `json:"room"`
-	Nodes []*Node `json:"nodes"` // the first listens and is the room's only admin
+	Nodes []*Node `json:"nodes"`
 }
 
 type SetupOut struct {
@@ -186,7 +165,7 @@ func setup() (any, error) {
 		}
 		out.Joins[j.Name] = time.Since(t0).Seconds()
 	}
-	// Every node sees every member, then each registers its agent.
+
 	for _, n := range sp.Nodes {
 		if err := until("every member on "+n.Name, 120*time.Second, func() (bool, error) {
 			rl, err := call[localapi.RoomsResp](n.client(), "room/list", localapi.RoomListReq{Room: room.ID})
@@ -203,8 +182,6 @@ func setup() (any, error) {
 	return out, nil
 }
 
-// join takes j into room through admin, as internal/bench's join helper
-// does: invite, preview, accept on j, then the admin's confirm.
 func join(admin, j *Node, room string) error {
 	tok, err := call[localapi.InviteResp](admin.client(), "room/invite", localapi.InviteReq{Room: room, Role: node.RoleMember})
 	if err != nil {
@@ -239,7 +216,7 @@ func join(admin, j *Node, room string) error {
 				continue
 			}
 			tries++
-			// As a person who waits, then accepts the risk (AGENTS.md).
+
 			cf, err := call[localapi.ConfirmResp](admin.client(), "confirm", localapi.ConfirmReq{ID: q.ID, Text: q.Text, Approve: true, NotCaughtUpOK: tries > 3})
 			if err != nil {
 				return false, err
@@ -253,9 +230,6 @@ func join(admin, j *Node, room string) error {
 	})
 }
 
-// ---- reading ----
-
-// arrival is one benchmark message seen in a receiver's inbox.
 type arrival struct {
 	tag, from string
 	seq       int
@@ -264,7 +238,6 @@ type arrival struct {
 	files     []localapi.EntryFile
 }
 
-// parse reads "nb <tag> <from> <seq> ..." from a message's text.
 func parse(text string) (tag, from string, seq int, ok bool) {
 	f := strings.SplitN(text, " ", 5)
 	if len(f) < 4 || f[0] != "nb" {
@@ -274,8 +247,6 @@ func parse(text string) (tag, from string, seq int, ok bool) {
 	return f[1], f[2], seq, err == nil
 }
 
-// reader reads one node's inbox in a loop, confirming what it was shown,
-// and hands every benchmark message to got.
 type reader struct {
 	n      *Node
 	c      *localapi.Client
@@ -285,7 +256,7 @@ type reader struct {
 	done   chan struct{}
 	errs   atomic.Int64
 	reads  atomic.Int64
-	others atomic.Int64 // entries that are not this case's messages
+	others atomic.Int64
 }
 
 func startReader(n *Node, room string, got func(arrival)) *reader {
@@ -333,20 +304,18 @@ func startReader(n *Node, room string, got func(arrival)) *reader {
 
 func (r *reader) close() { close(r.stop); <-r.done }
 
-// ---- run: one case ----
-
 type RunSpec struct {
 	Room      string           `json:"room"`
 	Tag       string           `json:"tag"`
 	Nodes     map[string]*Node `json:"nodes"`
 	Senders   []string         `json:"senders"`
 	Receivers []string         `json:"receivers"`
-	Mode      string           `json:"mode"` // serial, burst or rate
+	Mode      string           `json:"mode"`
 	Count     int              `json:"count"`
 	Rate      float64          `json:"rate"`
 	Duration  float64          `json:"duration"`
 	Size      int              `json:"size"`
-	Timeout   float64          `json:"timeout"` // serial, burst: the whole case; rate: draining after the sending
+	Timeout   float64          `json:"timeout"`
 	Timeline  bool             `json:"timeline"`
 }
 
@@ -373,30 +342,28 @@ func latOf(d []time.Duration) Lat {
 type Tick struct {
 	T         float64 `json:"t"`
 	Sent      int     `json:"sent"`
-	Delivered int     `json:"delivered"` // deliveries (message x receiver) so far
+	Delivered int     `json:"delivered"`
 }
 
 type RunOut struct {
 	Tag        string  `json:"tag"`
 	Mode       string  `json:"mode"`
-	Size       int     `json:"size"` // text bytes actually sent
+	Size       int     `json:"size"`
 	Sent       int     `json:"sent"`
 	SendErrors int     `json:"send_errors"`
 	SendSecs   float64 `json:"send_secs"`
 	SendCall   Lat     `json:"send_call"`
-	SendLagMax float64 `json:"send_lag_max_ms,omitempty"` // rate: how far the sender fell behind its schedule
-	Expected   int     `json:"expected"`                  // deliveries expected (message x receiver)
+	SendLagMax float64 `json:"send_lag_max_ms,omitempty"`
+	Expected   int     `json:"expected"`
 	Delivered  int     `json:"delivered"`
 	Complete   bool    `json:"complete"`
 	TimedOut   bool    `json:"timed_out"`
-	// Secs: from the first send's start to the last delivery (or to the
-	// end, when not complete).
+
 	Secs float64 `json:"secs"`
-	// Rate: deliveries a second per receiver over secs; for rate mode
-	// RateWindow is the same over the sending window only.
+
 	Rate       float64        `json:"msgs_per_s"`
 	RateWindow float64        `json:"msgs_per_s_window,omitempty"`
-	BacklogEnd int            `json:"backlog_at_send_end,omitempty"` // deliveries outstanding when the sending stopped
+	BacklogEnd int            `json:"backlog_at_send_end,omitempty"`
 	BacklogMax int            `json:"backlog_max,omitempty"`
 	Latency    Lat            `json:"latency"`
 	PerRecv    map[string]int `json:"per_receiver"`
@@ -404,7 +371,6 @@ type RunOut struct {
 	Timeline   []Tick         `json:"timeline,omitempty"`
 }
 
-// body is the message text: "nb tag from seq " padded to size bytes.
 func body(tag, from string, seq, size int) string {
 	s := fmt.Sprintf("nb %s %s %d ", tag, from, seq)
 	if len(s) >= size {
@@ -436,7 +402,7 @@ func runCase() (any, error) {
 		lastAt    time.Time
 		notify    = make(chan struct{}, 1)
 	)
-	expectFor := func(from string) int { // receivers of a sender's message
+	expectFor := func(from string) int {
 		n := 0
 		for _, r := range sp.Receivers {
 			if r != from {
@@ -484,15 +450,14 @@ func runCase() (any, error) {
 			r.close()
 		}
 	}()
-	time.Sleep(300 * time.Millisecond) // the readers are waiting
+	time.Sleep(300 * time.Millisecond)
 
 	size := sp.Size
 	var sendErrs atomic.Int64
 	var sendMu sync.Mutex
 	var sendLat []time.Duration
 	var lagMax time.Duration
-	// sendOne sends message seq from s, retrying a refusal that may pass
-	// later; a body over the limit is shortened once, for every sender.
+
 	sendOne := func(c *localapi.Client, s *Node, seq int) bool {
 		for try := 0; try < 50; try++ {
 			k := key{s.Name, seq}
@@ -664,8 +629,7 @@ func runCase() (any, error) {
 		end = finish
 	}
 	out.Secs = end.Sub(start).Seconds()
-	// Messages a second as one receiver sees them: deliveries divided by
-	// the receivers each message has.
+
 	perMsg := 1.0
 	if out.Sent > 0 && out.Expected > 0 {
 		perMsg = float64(out.Expected) / float64(out.Sent)
@@ -685,12 +649,10 @@ func runCase() (any, error) {
 	return out, nil
 }
 
-// ---- drain: read every inbox until quiet ----
-
 type DrainSpec struct {
 	Room  string           `json:"room"`
 	Nodes map[string]*Node `json:"nodes"`
-	Quiet float64          `json:"quiet"` // seconds with nothing new
+	Quiet float64          `json:"quiet"`
 	Max   float64          `json:"max"`
 }
 
@@ -717,27 +679,25 @@ func drain() (any, error) {
 		"quiet": time.Since(time.Unix(0, last.Load())).Seconds() >= sp.Quiet}, nil
 }
 
-// ---- file: one attachment from one node to another ----
-
 type FileSpec struct {
 	Room    string           `json:"room"`
 	Tag     string           `json:"tag"`
 	Nodes   map[string]*Node `json:"nodes"`
 	From    string           `json:"from"`
 	To      string           `json:"to"`
-	Path    string           `json:"path"` // in the sender's container
+	Path    string           `json:"path"`
 	Timeout float64          `json:"timeout"`
 }
 
 type FileOut struct {
 	Tag      string  `json:"tag"`
 	Size     int64   `json:"size"`
-	Staged   float64 `json:"send_call_secs"` // the send call: the file is copied and hashed
-	Confirm  float64 `json:"confirm_secs"`   // the approval: the message is signed
-	Visible  float64 `json:"visible_secs"`   // from the approval to the message in the receiver's inbox
-	Fetched  float64 `json:"fetched_secs"`   // from the approval to a verified copy on the receiver
-	Rate     float64 `json:"mb_per_s"`       // size / fetched, MB = 1e6 bytes
-	Verified bool    `json:"verified"`       // the copy's SHA-384 checked here as well
+	Staged   float64 `json:"send_call_secs"`
+	Confirm  float64 `json:"confirm_secs"`
+	Visible  float64 `json:"visible_secs"`
+	Fetched  float64 `json:"fetched_secs"`
+	Rate     float64 `json:"mb_per_s"`
+	Verified bool    `json:"verified"`
 	State    string  `json:"state"`
 	Fetches  int     `json:"fetch_calls"`
 	TimedOut bool    `json:"timed_out"`
@@ -814,7 +774,7 @@ func sendFile() (any, error) {
 		if fr.State == node.FetchHere {
 			out.Fetched = time.Since(tc).Seconds()
 			out.Rate = float64(out.Size) / 1e6 / out.Fetched
-			// The path is the receiver's, under its home (/a2p2).
+
 			local := filepath.Join(to.Home, strings.TrimPrefix(fr.Path, "/a2p2/"))
 			if f, err := os.Open(local); err == nil {
 				h := sha512.New384()

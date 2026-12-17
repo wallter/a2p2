@@ -9,9 +9,8 @@ import (
 	"unsafe"
 )
 
-// handlePath is the path the system reports for the open file f.
 func handlePath(f *os.File) (string, error) {
-	buf := make([]byte, 1024) // MAXPATHLEN
+	buf := make([]byte, 1024)
 	rc, err := f.SyscallConn()
 	if err != nil {
 		return "", err
@@ -31,11 +30,7 @@ func handlePath(f *os.File) (string, error) {
 	return string(buf), nil
 }
 
-// automountRoots are macOS's automount points (auto_master): a lookup
-// under them can make the machine connect to another host. /home is
-// auto_home here, not where people's files are (/Users).
 var automountRoots = []string{"/Network", "/home",
 	"/System/Volumes/Data/net", "/System/Volumes/Data/home", "/System/Volumes/Data/Network"}
 
-// atNoAutomount: no such flag here; the name rule is the guard.
 const atNoAutomount = 0

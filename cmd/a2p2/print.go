@@ -1,7 +1,5 @@
 package main
 
-// How the CLI shows entries, ids, times, sizes and addresses: escaped for a terminal, short unless another machine shares the id.
-
 import (
 	"encoding/json"
 	"fmt"
@@ -14,8 +12,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// clock is a time stamp as a person reads it; one that does not parse is
-// shown escaped, since a stamp can come from another machine.
 func clock(t string) string {
 	if tm, err := time.Parse(time.RFC3339, t); err == nil {
 		return tm.Local().Format("Jan 02 15:04:05")
@@ -23,17 +19,10 @@ func clock(t string) string {
 	return node.EscapeDisplay(t)
 }
 
-// authorMark says where a message's author is, from from_this_machine,
-// which the daemon sets by the full machine key (D65): any member machine
-// can post as human, so a human on another machine is marked as that
-// machine's person and never as this machine's.
 func authorMark(e localapi.Entry) string {
 	return marks(e.From, e.FromThisMachine, false)
 }
 
-// marks are the CLI's words after an author written as from: where it is
-// (node.AuthorMark, from the full key) and, with shared, that its short
-// id is another known machine's too, so the full key is written.
 func marks(from string, here, shared bool) string {
 	out := ""
 	if m := node.AuthorMark(from, here); m != "" {
@@ -45,12 +34,8 @@ func marks(from string, here, shared bool) string {
 	return out
 }
 
-// idSharedWords mark an id written with the full key because another
-// machine known here has the same short id (D65).
 const idSharedWords = "id written in full: short id shared"
 
-// machineShown is a machine key as the CLI writes it: the short id, or
-// the full key when another known machine shares the short id.
 func machineShown(n string, shared bool) string {
 	if shared {
 		return node.EscapeDisplay(n) + " [" + idSharedWords + "]"
@@ -58,20 +43,13 @@ func machineShown(n string, shared bool) string {
 	return short(n)
 }
 
-// printEntry shows one entry. Its text, choices, author and addressees
-// come from other machines, so each is escaped (node.EscapeDisplayText for
-// the text, node.EscapeDisplay for the rest): a terminal escape or a
-// character that hides or reorders text is shown as \u{...}. The marks
-// after the author and [edited] are the CLI's own words. as is the acting
-// agent's label (actingAgent), for the fetch command a file not fetched
-// yet names.
 func printEntry(w io.Writer, e localapi.Entry, as string) {
 	id := func(s string) string { return shownIDOf(e, s) }
 	head := node.EscapeDisplay(e.From) + authorMark(e)
 	if len(e.To) > 0 {
 		head += " → " + escapeAll(e.To, ", ")
 	}
-	if e.IDShared { // the author's or an addressee's id
+	if e.IDShared {
 		head += " [" + idSharedWords + "]"
 	}
 	if e.Kind != "message" {
@@ -124,9 +102,6 @@ func printEntry(w io.Writer, e localapi.Entry, as string) {
 	fmt.Fprintf(w, "    id %s\n", id(e.ID))
 }
 
-// fileWords say what this machine holds of a file of a message. The
-// not-fetched state has its own line with the exact fetch command
-// (printNotFetched), since its argument is what a first-time reader guesses.
 var fileWords = map[string]string{
 	node.FileStateHere:        "here: a2p2 fetch copies it out",
 	node.FileStatePartial:     "partly downloaded",
@@ -134,8 +109,6 @@ var fileWords = map[string]string{
 	node.FileStateUnavailable: "unavailable: no member served it",
 }
 
-// shownIDOf is id, one of e's ids, as the CLI shows it: short unless
-// another message here shares its short id.
 func shownIDOf(e localapi.Entry, id string) string {
 	if e.IDsFull {
 		return id
@@ -143,11 +116,8 @@ func shownIDOf(e localapi.Entry, id string) string {
 	return node.ShortID(id)
 }
 
-// entryID is e's message id as the CLI shows it.
 func entryID(e localapi.Entry) string { return shownIDOf(e, e.ID) }
 
-// printFiles lists the files of an entry; names come from other machines
-// and are escaped.
 func printFiles(w io.Writer, e localapi.Entry, as string) {
 	for _, f := range e.Files {
 		if f.State == node.FileStateNotFetched {
@@ -161,8 +131,7 @@ func printFiles(w io.Writer, e localapi.Entry, as string) {
 		fmt.Fprintf(w, "    file %s  %s  %s\n         sha384 %s\n", node.EscapeDisplay(f.Name), sizeText(f.Size), state, f.SHA384)
 	}
 	if e.FilesPending {
-		// The read already confirmed the message: say how to see the list
-		// once it comes (fresh-eyes F9).
+
 		fmt.Fprintf(w, "    files: has files; their list is not here yet. See it later with: a2p2 inbox --thread %s\n", entryID(e))
 	}
 	if e.FilesNote != "" {
@@ -170,11 +139,6 @@ func printFiles(w io.Writer, e localapi.Entry, as string) {
 	}
 }
 
-// printNotFetched prints a file not fetched yet as every file is printed,
-// its name and size, then its sha384 on its own line, and the exact command
-// that gets it: "a2p2 fetch <the sha384 below>", with " --as <label>" when
-// the reader is an agent (as), so the argument is never guessed (D109). The
-// sha384 is not repeated: it costs a reader 96 characters.
 func printNotFetched(w io.Writer, f localapi.EntryFile, as string) {
 	cmd := "a2p2 fetch <the sha384 below>"
 	if as != "" {
@@ -183,9 +147,6 @@ func printNotFetched(w io.Writer, f localapi.EntryFile, as string) {
 	fmt.Fprintf(w, "    file %s  %s  not fetched: %s\n         sha384 %s\n", node.EscapeDisplay(f.Name), sizeText(f.Size), cmd, f.SHA384)
 }
 
-// actingAgent is the label of the agent me (label@node, from the daemon's
-// register) acts as, or "" when me is the person: a fetch command says
-// --as for an agent only, the person's own id needs none.
 func actingAgent(me string) string {
 	l, _, _ := strings.Cut(me, "@")
 	if l == "" || node.IsPerson(l) {
@@ -194,8 +155,6 @@ func actingAgent(me string) string {
 	return l
 }
 
-// escapeAll is ss, each escaped for one line (node.EscapeDisplay), joined
-// by sep.
 func escapeAll(ss []string, sep string) string {
 	out := make([]string, len(ss))
 	for i, s := range ss {
@@ -204,9 +163,6 @@ func escapeAll(ss []string, sep string) string {
 	return strings.Join(out, sep)
 }
 
-// short is the first 8 bytes of a machine's key or an entry's id, as
-// shown: escaped, since a key or id named in an entry from another
-// machine is whatever that machine wrote.
 func short(s string) string {
 	if len(s) > 8 {
 		s = s[:8]
@@ -214,8 +170,6 @@ func short(s string) string {
 	return node.EscapeDisplay(s)
 }
 
-// sizeText is a size in bytes, with a rounded size in KiB, MiB or GiB
-// above 1 KiB.
 func sizeText(n int64) string {
 	units := []string{"KiB", "MiB", "GiB"}
 	if n < 1024 {
@@ -228,7 +182,6 @@ func sizeText(n int64) string {
 	return fmt.Sprintf("%.1f %s (%d bytes)", v, units[u], n)
 }
 
-// Match the local API's spelling of <, > and & in both CLI JSON formats.
 func newJSONEncoder(w io.Writer) *json.Encoder { return core.NewJSONEncoder(w) }
 
 func writeJSON(w io.Writer, v any) error {

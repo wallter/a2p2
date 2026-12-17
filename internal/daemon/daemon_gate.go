@@ -1,8 +1,5 @@
 package daemon
 
-// The request gate: the handlers of one run, the stopping answer, and
-// the gate that counts handlers in flight and waits for them.
-
 import (
 	"context"
 	"errors"
@@ -10,17 +7,14 @@ import (
 	"sync"
 )
 
-// handlers serve the page and the local API for one run.
 type handlers struct{ ui, api http.Handler }
 
 var stopping = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 	http.Error(w, "the a2p2 daemon is starting or stopping; try again", http.StatusServiceUnavailable)
 })
 
-// gate counts request handlers in flight. close waits for them and makes
-// every later one fail, so that none touches the store after it closes.
 type gate struct {
-	ctx    context.Context // the run's: a request in flight ends with it
+	ctx    context.Context
 	hook   func(path string, enter bool)
 	mu     sync.RWMutex
 	closed bool
@@ -64,5 +58,4 @@ func (g *gate) wrap(h http.Handler) http.Handler {
 	})
 }
 
-// errStopping answers a peer while the daemon stops.
 var errStopping = errors.New("the a2p2 daemon is stopping")

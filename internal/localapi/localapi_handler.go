@@ -1,7 +1,5 @@
 package localapi
 
-// Handler serves the local API over s: the mux, and one handle per call.
-
 import (
 	"context"
 	"errors"
@@ -17,8 +15,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// AfterConfirmation distinguishes a committed receipt from a refusal
-// reading what follows it, for both combined and separate daemon calls.
 func AfterConfirmation(n int, msg string) string {
 	if n <= 0 {
 		return msg
@@ -26,7 +22,6 @@ func AfterConfirmation(n int, msg string) string {
 	return fmt.Sprintf("%d confirmed from the previous page. %s", n, msg)
 }
 
-// Handler serves the local API over s.
 func Handler(s *node.Surface, info Info) http.Handler {
 	mux := &route{http.NewServeMux(), s.MarkActive}
 	if info.Uses == nil {
@@ -35,8 +30,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	handle(mux, "register", func(ctx context.Context, r RegisterReq) (RegisterResp, error) {
 		a, err := s.Register(ctx, r.Harness, r.Label, r.Cwd)
 		if err == nil && r.Unattended != "" && a.Label == node.HumanLabel {
-			// The record of a2p2 --person: the person's identity taken
-			// where no person was seen typing. Status counts it.
+
 			command := core.CleanLabel(r.Unattended)
 			info.Uses.add(command, time.Now())
 			slog.Warn("acting as the person with --person, away from a terminal or in an agent's shell", "command", command, "agent", a.ID)
@@ -73,27 +67,25 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		}
 		m, err := s.Send(ctx, in)
 		if err == nil && in.ReplyTo != "" && m.ReplyVersion != "" {
-			// the version the reply answered, read when it was written: a
-			// newer question arriving after it stays a question
+
 			s.Answered(ctx, in.Agent, in.ReplyTo, m.ReplyVersion)
 		}
 		out := SendResp{ID: m.ID, Message: m.Message, Room: m.Room, RoomLabel: m.Label, ToOmitted: m.ToOmitted,
 			OnlyMachine: m.OnlyMachine, Already: m.Already}
 		if out.Message == "" {
-			out.Message = out.ID // a new message's id is the message's
+			out.Message = out.ID
 		}
 		if err != nil || len(m.To) == 0 {
 			return out, err
 		}
-		out.To = s.AgentIDs(ctx, m.To) // a shared short id in full; never fails a committed send
+		out.To = s.AgentIDs(ctx, m.To)
 		if len(m.NotRegistered) > 0 {
 			out.NotRegistered = s.AgentIDs(ctx, m.NotRegistered)
 		}
 		out.Quiet = quietMachinesOf(m.To, out.To, m.Quiet)
 		return out, nil
 	})
-	// fetch is an agent's request for one file's bytes, copied for it
-	// under the daemon's home and never opened (PROTOCOL 10.6).
+
 	handle(mux, "fetch", func(ctx context.Context, r FetchReq) (FetchResp, error) {
 		if r.WaitMS < 0 || r.WaitMS > core.MaxFetchWaitMS {
 			return FetchResp{}, userErr("wait_ms is 0 to 120000")
@@ -101,8 +93,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		res, err := s.Fetch(ctx, r.Agent, r.Room, r.SHA384, r.Message, time.Duration(r.WaitMS)*time.Millisecond)
 		return FetchOf(res), err
 	})
-	// room/files is a person's setting for a room's files: off, carry or
-	// keep. Like net, no agent tool or hook calls it.
+
 	handle(mux, "room/files", func(ctx context.Context, r RoomFilesReq) (RoomFiles, error) {
 		if r.Ask != nil {
 			if r.Mode != "" {
@@ -142,8 +133,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		v, err := s.Inbox(ctx, r.Agent, r.Room, o)
 		return respOf(v), err
 	}
-	// Standalone filtered reads use inbox_wait so pre-D117 daemons
-	// refuse them with 404. Those daemons ignore seen.next entirely.
+
 	handle(mux, "inbox", func(ctx context.Context, r InboxReq) (InboxResp, error) {
 		if r.WaitMark || r.SignalOnly || r.GroupMS != 0 {
 			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "wait_mark, signal_only and group_ms require inbox_mark"}
@@ -159,8 +149,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		}
 		return inbox(ctx, r)
 	})
-	// A marked wait (D118) has a route of its own, so that a daemon that
-	// predates it refuses with 404 and never ignores the mark.
+
 	handle(mux, "inbox_mark", func(ctx context.Context, r InboxReq) (MarkResp, error) {
 		if r.GroupMS < 0 || r.GroupMS > 8000 || r.GroupMS != 0 && !r.SignalOnly {
 			return MarkResp{}, userErr("group_ms requires signal_only and must be 0 to 8000")
@@ -220,7 +209,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 				}
 			}
 			if err != nil {
-				// Seen already committed, even if the next room or page was refused.
+
 				var refusal *node.UserError
 				if out.Confirmed > 0 && errors.As(err, &refusal) {
 					failure := *refusal
@@ -445,18 +434,12 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		}
 		return out, err
 	})
-	// net records a person's networking decision, with the authority of
-	// confirm: the CLI asks for it at a terminal and no agent tool or hook
-	// calls it. That keeps it out of the agents' tools and recorded; it
-	// does not prove that a person made it, since any program running as
-	// this user can call this socket.
+
 	handle(mux, "net", func(ctx context.Context, r NetReq) (NetResp, error) {
 		n, err := s.SetNetwork(ctx, node.Network{State: r.State, Listen: r.Listen})
 		return NetResp{Network: NetworkOf(n)}, err
 	})
-	// net/check tries every member's addresses now and asks those reached
-	// to dial back (a2p2 net check); it dials nothing while networking is
-	// off and decides nothing.
+
 	handle(mux, "net/check", func(ctx context.Context, _ Empty) (node.NetCheck, error) {
 		return s.NetCheck(ctx)
 	})
@@ -480,8 +463,6 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	return mux.ServeMux
 }
 
-// quietMachinesOf converts node.QuietMachine entries into API QuietMachine
-// entries using the machine IDs as rendered in toIDs.
 func quietMachinesOf(to []core.Addressee, toIDs []string, quiet []node.QuietMachine) []QuietMachine {
 	var out []QuietMachine
 	for _, q := range quiet {

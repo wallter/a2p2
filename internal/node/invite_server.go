@@ -1,8 +1,5 @@
 package node
 
-// The join server: JoinServer, its rate limits, Handle, and the
-// open and preview phases of the exchange.
-
 import (
 	"context"
 	"encoding/hex"
@@ -16,28 +13,21 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// ---- the server ----
-
-// JoinServer answers POST /p/v3/join for a machine's rooms.
 type JoinServer struct {
 	r       *Rooms
-	name    string // this machine's name, given in previews (SetName)
+	name    string
 	mu      sync.Mutex
-	opens   map[string][]time.Time // per key that presented a valid proof, its requests in the last minute
-	unknown *Recent[[]time.Time]   // per source group, polls by hash charged in the last minute
-	// getInvite looks an invite up by its hash; a field only so that a
-	// test can hold lookups in flight.
+	opens   map[string][]time.Time
+	unknown *Recent[[]time.Time]
+
 	getInvite func(context.Context, string) (store.Invite, error)
 }
 
-// NewJoinServer serves the join exchange for r's rooms.
 func NewJoinServer(r *Rooms) *JoinServer {
 	return &JoinServer{r: r, opens: map[string][]time.Time{}, unknown: NewRecent[[]time.Time](maxOpenSources),
 		getInvite: r.m.st.GetInvite}
 }
 
-// SetName sets the name previews give for this machine (display only);
-// one that is not a valid label is not given.
 func (s *JoinServer) SetName(name string) {
 	if !core.ValidLabel(name) {
 		name = ""
@@ -51,10 +41,6 @@ func lastMinute(ts []time.Time, now time.Time) []time.Time {
 	return slices.DeleteFunc(ts, func(t time.Time) bool { return !now.Before(t.Add(time.Minute)) })
 }
 
-// allow counts a request from key, which presented a valid proof; at
-// OpensPerMinute in the last minute it refuses and says when the oldest
-// leaves the window. While the table is full, a key not in it is refused,
-// so new keys never push out live ones.
 func (s *JoinServer) allow(source string, now time.Time) (bool, time.Duration) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -78,13 +64,6 @@ func (s *JoinServer) allow(source string, now time.Time) (bool, time.Duration) {
 	return true, 0
 }
 
-// takeUnknown charges one poll by hash from group (SourceGroup) that
-// named an invite not held here. It reports false, charging nothing,
-// when the group's budget of the last minute is spent. Only polls whose
-// invite was not found are charged, after the lookup, so a poll for an
-// invite held here is never refused by it. Each group has its own budget,
-// so one cannot refuse another; while the table is full, the group
-// charged least recently is forgotten, in constant time.
 func (s *JoinServer) takeUnknown(group string, now time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -97,25 +76,6 @@ func (s *JoinServer) takeUnknown(group string, now time.Time) bool {
 	return true
 }
 
-// Handle answers one join request. key is the requester's composite key
-// as the transport authenticated it in the TLS handshake (never a field of
-// the request); its node id is the requester. source is its network
-// address (the peer layer limits requests by its group, SourceGroup).
-// Neither the secret nor the proof appears in what is logged or answered.
-//
-// Every request names the invite by its id. Open and accept carry a proof
-// (core.JoinProof) that is checked, in constant time, against the secret
-// held for the invite; once the invite is accepted, revoked or expired,
-// the secret is gone and only the key the invite is bound to is heard.
-// Poll carries no proof and is accepted only from the bound key; polls
-// naming an unknown invite from one source group share one budget,
-// charged after the lookup, and once it is spent they are answered 429
-// instead of bad_secret. A key that presented a valid proof is limited to
-// 10 requests a minute. Accept needs a preview: it carries terms, the
-// preview's identifier.
-//
-// The requester's key is kept only with an invite it opened or accepted
-// with a valid proof, bound to it (D78): refused requests retain nothing.
 func (s *JoinServer) Handle(ctx context.Context, key *core.PublicKey, source string, body []byte) JoinReply {
 	q, bad := decodeJoinRequest(body)
 	if bad != "" {
@@ -132,11 +92,6 @@ func (s *JoinServer) Handle(ctx context.Context, key *core.PublicKey, source str
 	return rp
 }
 
-// proved reports whether proof is the join proof of inv's secret for the
-// joiner from and this machine. With the secret gone, no proof is
-// computed or compared: an invite past accept (accepted, decided, revoked
-// or expired) hears its bound key alone, which needs no proof, and one
-// still issued or previewed refuses outright.
 func (s *JoinServer) proved(inv store.Invite, from, proof string) bool {
 	if inv.Secret == "" {
 		return inv.State != store.InviteIssued && inv.State != store.InvitePreviewed &&
@@ -160,11 +115,7 @@ func limited(status int, code string, wait time.Duration) JoinReply {
 func (s *JoinServer) serve(ctx context.Context, key *core.PublicKey, group string, q JoinRequest, now time.Time) (JoinReply, error) {
 	st := s.r.m.st
 	from, h := key.NodeID(), q.Invite
-	// The credential first: nothing is written for one not held here.
-	// A poll is looked up before its group's budget for unknown
-	// invites is charged, so a joiner resuming a held invite is never
-	// refused by what others in its group spent (the peer layer bounds
-	// the lookups of each source).
+
 	inv, err := s.getInvite(ctx, h)
 	switch {
 	case errors.Is(err, store.ErrNotFound) && q.Op == JoinPoll && !s.takeUnknown(group, now):
@@ -178,15 +129,13 @@ func (s *JoinServer) serve(ctx context.Context, key *core.PublicKey, group strin
 	}
 	if q.Op != JoinPoll {
 		if !s.proved(inv, from, q.Proof) {
-			// An unbound invite whose secret is gone has expired (or
-			// been swept at expiry): say so, as to its holder before.
+
 			if inv.Secret == "" && inv.BoundKey == "" && (inv.State == store.InviteExpired || !now.Before(inv.Expires)) {
 				return joinRefusal(CodeExpired), nil
 			}
 			return joinRefusal(CodeBadSecret), nil
 		}
-		// The key presented a valid proof: only such keys enter this
-		// table (the peer layer limits every request by source address).
+
 		if ok, wait := s.allow(from, now); !ok {
 			return limited(joinStatusTooManyRequests, CodeRateLimited, wait), nil
 		}
@@ -217,8 +166,6 @@ func (s *JoinServer) serve(ctx context.Context, key *core.PublicKey, group strin
 	return s.phase(inv, from, q.After), nil
 }
 
-// phase answers an invite that is accepted or decided: 202, signed,
-// or the refusal code.
 func (s *JoinServer) phase(inv store.Invite, from string, after int64) JoinReply {
 	switch p := invitePhase(inv); p {
 	case JoinStateSigned:
@@ -231,8 +178,6 @@ func (s *JoinServer) phase(inv store.Invite, from string, after int64) JoinReply
 	return joinRefusal(CodeRevoked)
 }
 
-// invitePhase is the state of PROTOCOL 5.3 an invite is in, or the
-// refusal code once refused or expired.
 func invitePhase(inv store.Invite) string {
 	switch {
 	case inv.RequestState == store.RequestApproved:
@@ -251,9 +196,6 @@ func invitePhase(inv store.Invite) string {
 	return inv.State
 }
 
-// effectiveTerms are what an invite gives key in state st: for a machine
-// that is a member now, the role and history permission it has (nothing
-// is signed for it); otherwise the invite's.
 func effectiveTerms(st members.State, role string, history bool, key string) store.Terms {
 	if !slices.Contains(st.Members, key) {
 		return store.Terms{Role: role, History: history}
@@ -265,8 +207,6 @@ func effectiveTerms(st members.State, role string, history bool, key string) sto
 	return t
 }
 
-// open binds and previews, recording the terms shown and the key; the
-// store reads the clock inside its transaction.
 func (s *JoinServer) open(ctx context.Context, inv store.Invite, key *core.PublicKey, q JoinRequest) (JoinReply, error) {
 	r, from := s.r, key.NodeID()
 	r.mu.Lock()
@@ -279,7 +219,7 @@ func (s *JoinServer) open(ctx context.Context, inv store.Invite, key *core.Publi
 	if rl == nil {
 		return joinRefusal(CodeRevoked), nil
 	}
-	if err := hookAt("join:open"); err != nil { // tests: a permission ends while the open is under way
+	if err := hookAt("join:open"); err != nil {
 		return JoinReply{}, err
 	}
 	may := func(a store.Allowance, now time.Time) error { return mayOpen(a, from, now) }

@@ -1,13 +1,5 @@
 package store
 
-// The reference rule [F1] over the rows, the staging expiry and failure of
-// [F6] and [F8], and self-void [F11]: SweepFiles decides, in one
-// transaction, which bytes, parts, copies, wants, list states and answers
-// a room may keep, drops the rest and queues their paths. This file
-// holds the reference rule over the rows and the sweep's entry points;
-// the transaction is in files_sweep_tx.go, the send's draft in
-// files_staging.go and the Reader's file records in files_read.go.
-
 import (
 	"context"
 	"database/sql"
@@ -22,20 +14,15 @@ func isLetter(r rune) bool { return unicode.IsLetter(r) }
 
 func lastRune(s string) (rune, int) { return utf8.DecodeLastRuneInString(s) }
 
-// FileVersion is one version of a message as the file rules see it.
 type FileVersion struct {
 	ID       string
 	Version  int64
-	Manifest string // the header's files, or ""
-	Keep     bool   // its text is one this machine may keep: not withdrawn, not expired by this clock, permitted
-	ListOK   bool   // its manifest is here and valid
+	Manifest string
+	Keep     bool
+	ListOK   bool
 	Items    []core.FileRef
 }
 
-// MessageFiles is what the file rules need of one message: its author,
-// whether it is gone (not held, not a message, withdrawn, or its author's
-// admission voided), the winning version by header, and the other
-// versions that count.
 type MessageFiles struct {
 	Msg      string
 	Author   string
@@ -44,7 +31,6 @@ type MessageFiles struct {
 	Versions []*FileVersion
 }
 
-// newerVersion: the higher version wins, then the higher id.
 func newerVersion(a, b *FileVersion) bool {
 	if a.Version != b.Version {
 		return a.Version > b.Version
@@ -52,14 +38,10 @@ func newerVersion(a, b *FileVersion) bool {
 	return a.ID > b.ID
 }
 
-// MessageFiles reads what the file rules need of message msg of room, as
-// this machine (self) holds it at now.
 func (rd *Reader) MessageFiles(room, msg, self string, now time.Time) (*MessageFiles, error) {
 	return messageFiles(rd.tx, room, msg, self, now, false)
 }
 
-// messageFiles is MessageFiles; aside leaves out the member cache (a room
-// set aside: its membership is not known), so only the records decide.
 func messageFiles(tx *sql.Tx, room, msg, self string, now time.Time, aside bool) (*MessageFiles, error) {
 	rd := &Reader{tx: tx}
 	mf := &MessageFiles{Msg: msg}
@@ -71,8 +53,7 @@ func messageFiles(tx *sql.Tx, room, msg, self string, now time.Time, aside bool)
 		mf.Gone = true
 		return mf, nil
 	}
-	// A withdrawn message is gone, and keeps its author: the agent that
-	// sent it is answered gone, not not_shown (files_fetch.go, shownAny).
+
 	mf.Author = h.Record.Author()
 	if h.Reason == ReasonWithdrawn {
 		mf.Gone = true
@@ -123,9 +104,6 @@ func messageFiles(tx *sql.Tx, room, msg, self string, now time.Time, aside bool)
 	return mf, nil
 }
 
-// authorHidden is the reading rule's hidden author (node roomView.hidden):
-// the room has a member cache and author, not this machine, is not in its
-// Admitted set (a voided admission).
 func authorHidden(tx *sql.Tx, room, author, self string) (bool, error) {
 	if author == self {
 		return false, nil
@@ -136,7 +114,6 @@ func authorHidden(tx *sql.Tx, room, author, self string) (bool, error) {
 	return all > 0 && adm == 0, err
 }
 
-// selfVoided: this machine is in the member cache of room as not admitted.
 func selfVoided(tx *sql.Tx, room, self string) (bool, error) {
 	var all, adm int
 	err := tx.QueryRow(`SELECT count(*), coalesce(sum(CASE WHEN node = ? AND admitted THEN 1 ELSE 0 END), 0)
@@ -144,10 +121,6 @@ func selfVoided(tx *sql.Tx, room, self string) (bool, error) {
 	return all > 0 && adm == 0, err
 }
 
-// Listed is whether the winning version commits to sha as its manifest or
-// lists it in a verified manifest, and its text is one to keep: what
-// serving, fetching and carrying require. It returns the file (a
-// manifest's Size is 0) and whether sha is the manifest.
 func (mf *MessageFiles) Listed(sha string) (core.FileRef, bool, bool) {
 	v := mf.Winner
 	if mf.Gone || v == nil || !v.Keep || v.Manifest == "" {
@@ -164,9 +137,6 @@ func (mf *MessageFiles) Listed(sha string) (core.FileRef, bool, bool) {
 	return core.FileRef{}, false, false
 }
 
-// earlierLists: a version other than the winner, whose text may still be
-// kept, commits to sha as its manifest or lists it (the bound on keeping
-// bytes while the winner's manifest is pending).
 func (mf *MessageFiles) earlierLists(sha string) bool {
 	for _, e := range mf.Versions {
 		if e == mf.Winner || !e.Keep || e.Manifest == "" {
@@ -184,11 +154,6 @@ func (mf *MessageFiles) earlierLists(sha string) bool {
 	return false
 }
 
-// Referenced is F1: whether this machine may keep sha for the message.
-// While the winning version's list is not here, what is held for the
-// message stays, unserved (Listed says no), as long as an earlier version
-// that lists it may be kept. heldAny says whether something is held,
-// partial or copied for the message and sha.
 func (mf *MessageFiles) Referenced(sha string, heldAny bool) bool {
 	if _, _, ok := mf.Listed(sha); ok {
 		return true
@@ -200,7 +165,6 @@ func (mf *MessageFiles) Referenced(sha string, heldAny bool) bool {
 	return heldAny && mf.earlierLists(sha)
 }
 
-// Reasons a staged send ended without a person approving it.
 const (
 	ReasonSendExpired  = "expired: nobody confirmed it within a day"
 	ReasonSendVoided   = "this machine's admission to the room was voided"
@@ -209,20 +173,10 @@ const (
 	ReasonSendHomeFile = "a staged file is one of a2p2's own files"
 )
 
-// SweepFiles applies [F1], the staging rules of [F6] and [F8], and [F11]
-// to room in one transaction, as this machine (self) at now, then runs the
-// deletion queue. It reports how many rows it dropped, a staged send it
-// decided (expired, voided or replaced) counting as one.
 func (s *Store) SweepFiles(ctx context.Context, room, self string, now time.Time) (int, error) {
 	return s.sweepFiles(ctx, room, self, now, false)
 }
 
-// SweepRetained is SweepFiles for a room set aside, whose membership and
-// reading frontier are not known: it drops only what retention requires.
-// Files go when their message's text is not kept here (withdrawn, or past
-// retention by this clock), and a staged send goes when its staging life
-// is over. The member cache, wants, and a staged send's other checks
-// (voided, replaced) are left alone.
 func (s *Store) SweepRetained(ctx context.Context, room, self string, now time.Time) (int, error) {
 	return s.sweepFiles(ctx, room, self, now, true)
 }

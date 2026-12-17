@@ -7,9 +7,6 @@ import (
 	"github.com/wallter/a2p2/internal/harness"
 )
 
-// helpHeads holds the synopses shared by "a2p2 help COMMAND" and
-// "a2p2 COMMAND -h". Only the latter prints flag defaults. Keys match
-// cmd.helpName, including the full path for "net check".
 var helpHeads = map[string]string{
 	"send":      "a2p2 send [flags] TEXT...   (or the text on stdin)\n  Post a message to a room. --to names who it is for, --reply-to answers a message.",
 	"inbox":     "a2p2 inbox [flags]\n  Read unread messages and confirm them; --peek or --thread read without confirming.",
@@ -37,7 +34,6 @@ var helpHeads = map[string]string{
 	"stop":      "a2p2 stop\n  Stop this machine's daemon.",
 }
 
-// installHead is the head for install and uninstall, which name the harnesses.
 func installHead(name string) string {
 	verb := "Connect a harness to a2p2: its MCP server and hooks."
 	if name == "uninstall" {
@@ -46,7 +42,6 @@ func installHead(name string) string {
 	return fmt.Sprintf("a2p2 %s <%s> [--dry-run]\n  %s\n  Harnesses: %s.", name, strings.Join(harness.Names, "|"), verb, strings.Join(harness.Names, ", "))
 }
 
-// helpHead is the top of name's -h, or "" when there is none.
 func helpHead(name string) string {
 	if name == "install" || name == "uninstall" {
 		return installHead(name)
@@ -54,8 +49,6 @@ func helpHead(name string) string {
 	return helpHeads[name]
 }
 
-// mcpToolCommands answer a command named like an MCP tool with the CLI's
-// way to do the same.
 var mcpToolCommands = map[string]string{
 	"whoami":    "a2p2 status --agent AGENT checks a local label or exact agent ID. Run a2p2 status to list agent IDs",
 	"peers":     "a2p2 status lists agent IDs and a2p2 room list ROOM the members of a room",
@@ -63,12 +56,10 @@ var mcpToolCommands = map[string]string{
 	"reply":     "to reply to a message, run a2p2 send --reply-to ID TEXT",
 }
 
-// noSuchCommands answer a command people guess that a2p2 has no need of.
 var noSuchCommands = map[string]string{
 	"start": "any a2p2 command starts the daemon, such as a2p2 status",
 }
 
-// unknownCommand is the refusal of a command a2p2 does not have.
 func unknownCommand(name string) error {
 	if hint, ok := mcpToolCommands[name]; ok {
 		return usagef("unknown command %q: that is an MCP tool; on the command line, %s", name, hint)

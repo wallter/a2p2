@@ -1,13 +1,5 @@
 package members
 
-// sawAdminGrant reports whether entry e had seen an admin grant naming its
-// author: some accepted admin entry targeting the author among e's
-// ancestors (every one of which is accepted when e is decided). Whether
-// the grant had effect does not matter here. A key that has seen no such
-// grant, and is not the room's creator, is not an admin in anything it
-// could claim to have seen, so its first entry, and so its whole chain,
-// can have no effect (Machine rule 4). The check is made once per author
-// chain and walks e's past only when a grant naming the author exists.
 func (m *Machine) sawAdminGrant(e entry) bool {
 	gs := m.grants[e.Author]
 	if len(gs) == 0 {

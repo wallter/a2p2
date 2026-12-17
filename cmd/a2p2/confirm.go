@@ -1,7 +1,5 @@
 package main
 
-// a2p2 confirm: the pending requests, or one decided at a terminal; decide sends the decision, repeating an approval the daemon refused for want of a caught-up log.
-
 import (
 	"errors"
 	"fmt"
@@ -12,8 +10,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// confirm lists requests, or decides one. Deciding is asked at a terminal
-// and recorded; no agent tool reaches it.
 func confirm(c *cmd, args []string) error {
 	decline := c.fs.Bool("decline", false, "decline instead of approving")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil || c.fs.NArg() > 1 {
@@ -22,7 +18,7 @@ func confirm(c *cmd, args []string) error {
 	var qs localapi.RequestsResp
 	id := c.fs.Arg(0)
 	if id == "" && !asAgent() && !*c.json {
-		// One request waits and a person is here: ask about it right away.
+
 		if err := c.call("requests", localapi.Empty{}, &qs, nil); err != nil {
 			return err
 		}
@@ -80,9 +76,7 @@ func confirm(c *cmd, args []string) error {
 		raw, err := cl.CallRaw(c.ctx, "confirm", q, &r)
 		return r, raw, err
 	}
-	// the text and terms digest shown go with the decision; the daemon
-	// refuses a decision on a request whose text changed since, and an
-	// approval whose terms are not the request's current ones
+
 	r, raw, err := decide(send, askYes, os.Stderr, localapi.ConfirmReq{ID: id, Approve: !*decline, Terms: q.Terms, Text: q.Text})
 	var ue *localapi.Error
 	if errors.As(err, &ue) && ue.Msg == node.RequestChangedText {
@@ -103,10 +97,6 @@ func confirm(c *cmd, args []string) error {
 	})
 }
 
-// decide sends a decision. If an approval answers not_caught_up (this
-// machine has not checked the room's log with another member since it
-// started), it shows the risk on warn and asks again; only a second
-// "yes" repeats the approval with not_caught_up_ok, which is recorded.
 func decide(send func(localapi.ConfirmReq) (localapi.ConfirmResp, []byte, error), askYes func(string) bool, warn io.Writer,
 	q localapi.ConfirmReq) (localapi.ConfirmResp, []byte, error) {
 	r, raw, err := send(q)

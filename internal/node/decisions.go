@@ -9,42 +9,31 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// RequestView is a request as a person is shown it before deciding: each
-// term as its own field, the machine by its full fingerprint, and Text,
-// the sentence that says exactly what approving does.
 type RequestView struct {
 	ID          string
-	Kind        string // add, remove, admin or network
-	Action      string // admit, admit_admin, promote, remove, rejoin; or off, outbound, on
-	Room        string // empty for networking
+	Kind        string
+	Action      string
+	Room        string
 	RoomLabel   string
-	Machine     string // the target's node id, in full
-	Fingerprint string // Machine grouped for reading
-	Name        string // the target's name; for networking, the address listened on
-	// NameFrom says who chose Name: NameFromMachine (the machine asking
-	// to join), NameFromAdmin (the admin whose entry this request
-	// seconds) or NameFromHere; empty without a name.
+	Machine     string
+	Fingerprint string
+	Name        string
+
 	NameFrom string
-	// RecordedName is the name the room records for the target, when it
-	// is a member: compare it with Name.
+
 	RecordedName string
 	Role         string
 	History      bool
-	Seconding    bool // matches an entry another admin already signed
+	Seconding    bool
 	Created      time.Time
-	Deadline     time.Time // the invite's expiry, for a request an invite raised
+	Deadline     time.Time
 	Text         string
-	// Warning, when set, is said beside Text before the person decides:
-	// a removal of the one member this machine has reached lately
-	// (OnlyReachedWarning). It is not part of what is approved, and is
-	// not compared when a decision names the text shown.
+
 	Warning string
-	// Send is a send with files (kind store.RequestSendFiles), every term
-	// as the person approves it.
+
 	Send *SendView
 }
 
-// Describe renders q for a person.
 func (s *Surface) Describe(ctx context.Context, q store.Request) (RequestView, error) {
 	label := ""
 	var members []MemberInfo
@@ -53,14 +42,12 @@ func (s *Surface) Describe(ctx context.Context, q store.Request) (RequestView, e
 		if err != nil {
 			return RequestView{}, err
 		}
-		label = shownLabel(ctx, s.m.st, s.m.ID, q.Room, lr.Label) // as Alerts shows it, and Confirm compares it
+		label = shownLabel(ctx, s.m.st, s.m.ID, q.Room, lr.Label)
 		if s.r != nil && q.Kind != store.RequestSendFiles {
 			members = s.r.memberNames(q.Room)
 		}
 	}
-	// Name is kept as stored, for programs, and RoomLabel as this machine
-	// shows it (ShownLabel); Text, which a person approves, escapes them
-	// (requestText).
+
 	v := RequestView{ID: q.ID, Kind: q.Kind, Action: q.Action, Room: q.Room, RoomLabel: label, Machine: q.Node,
 		Fingerprint: Fingerprint(q.Node), Name: q.Name, NameFrom: nameFrom(q), RecordedName: recordedName(members, q.Node),
 		Role: q.Role, History: q.History, Seconding: q.Seconds != "",
@@ -78,13 +65,6 @@ func (s *Surface) Describe(ctx context.Context, q store.Request) (RequestView, e
 	return v, nil
 }
 
-// OnlyReachedWarning is what a person is told before removing node, the
-// one member of the room this machine has exchanged with within
-// ReachedFor (F21). name is the room's record of node's name, from
-// another machine, so it is escaped for one line and isolated here, once,
-// as in a request's text (requestText); the CLI (approvalText) and the
-// page (isolated) show the warning as they show that text, without
-// escaping it again.
 func OnlyReachedWarning(node, name string) string {
 	m := "machine " + Fingerprint(node)
 	if name != "" {
@@ -95,7 +75,6 @@ func OnlyReachedWarning(node, name string) string {
 		"removal from this machine until one is reached."
 }
 
-// Waiting lists the requests waiting for this machine's person, rendered.
 func (s *Surface) Waiting(ctx context.Context) ([]RequestView, error) {
 	qs, err := s.r.Requests(ctx)
 	if err != nil {
@@ -116,12 +95,6 @@ func (s *Surface) requestViews(ctx context.Context, qs []store.Request) ([]Reque
 	return out, nil
 }
 
-// Questions lists what agents asked this machine's person and the person
-// has not yet confirmed: unread messages addressed to the human by name, or
-// carrying choices; a replacement of one is a question too, with its new
-// text. Unlike the inbox it is not capped by older mail, so a
-// new question is never buried; the page confirms one only after it is
-// answered or dismissed.
 func (s *Surface) Questions(ctx context.Context) ([]Entry, error) {
 	rs, err := s.readRooms(ctx, "")
 	if err != nil {
@@ -143,22 +116,16 @@ func (s *Surface) Questions(ctx context.Context) ([]Entry, error) {
 	return s.marked(ctx, out)
 }
 
-// forPerson selects both questions and replies for the dedicated lists.
 func (s *Surface) forPerson(e Entry) bool {
 	if e.Kind != EntryMessage && e.Kind != EntryReplaced {
 		return false
 	}
-	if e.FromNode == s.m.ID && fromLabel(e) == HumanLabel { // by the full key
+	if e.FromNode == s.m.ID && fromLabel(e) == HumanLabel {
 		return false
 	}
 	return len(e.Choices) > 0 || slices.Contains(e.To, core.Addressee{Node: s.m.ID, Agent: HumanLabel})
 }
 
-// Answered closes the question id when agent, who has just answered it, is
-// the person: it is read (D109). The page does so itself, with the text it
-// had drawn. Only version, the text the answer answered, is closed: newer
-// text stays a question. It never fails the committed answer: the question
-// then stays listed.
 func (s *Surface) Answered(ctx context.Context, agent, id, version string) {
 	if label, err := s.label(agent); err != nil || label != HumanLabel {
 		return
@@ -181,9 +148,4 @@ func (s *Surface) Answered(ctx context.Context, agent, id, version string) {
 	}
 }
 
-// Asks reports whether e asks this machine's person something: it carries
-// choices, or it is not a reply (its Parent is empty). Questions lists
-// both; the page draws the asks as questions and a message that is not an
-// ask — a reply with no choices — for the person to read and clear under
-// "For you" (D101).
 func Asks(e Entry) bool { return len(e.Choices) > 0 || e.Parent == "" }

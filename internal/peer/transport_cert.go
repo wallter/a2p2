@@ -1,8 +1,5 @@
 package peer
 
-// The node's own certificate: a fresh self-signed key for it, and the
-// checks that accept only that one.
-
 import (
 	"crypto/mldsa"
 	"crypto/rand"
@@ -21,16 +18,6 @@ import (
 	"github.com/wallter/a2p2/internal/display"
 )
 
-// ---- certificates ----
-
-// selfSigned makes an in-memory certificate for the node: a new ML-DSA-87
-// TLS key, which signs the certificate and the handshake, and the binding
-// extension, the identity's composite signature of that key. There is no
-// CA: the certificate is only a container that lets TLS carry the binding,
-// and the identity is the key. Subject CN is the node id, for a person
-// reading a capture. Validity dates are not checked by either side; they
-// are set wide so ordinary TLS stacks do not choke on them. Callers use
-// Identity.linkCert, which makes one per process.
 func selfSigned(id *Identity) (tls.Certificate, error) {
 	tlsKey, err := mldsa.GenerateKey(mldsa.MLDSA87())
 	if err != nil {
@@ -65,14 +52,7 @@ func selfSigned(id *Identity) (tls.Certificate, error) {
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: tlsKey}, nil
 }
 
-// Intercepted is the certificate check's refusal when the far end is not
-// a machine's own one-key certificate but something that re-signed it, as a
-// TLS-inspecting proxy does: more than one certificate, or a leaf issued by
-// a CA or not signed by its own key, with a machine's key as the subject
-// (a server that is not an a2p2 machine at all keeps the plain refusal).
 type Intercepted struct {
-	// Issuer is the leaf's issuer name, from an untrusted certificate:
-	// bounded and escaped (node.EscapeDisplay), so it is safe to show.
 	Issuer string
 }
 
@@ -85,13 +65,8 @@ func (e *Intercepted) Error() string {
 		"not tell the other machine from whatever answers"
 }
 
-// maxIssuerRunes bounds the issuer name shown.
 const maxIssuerRunes = 64
 
-// issuerText is the name of c's issuer for display: its common name, else
-// its first organisation; cut to maxIssuerRunes, then only letters, digits,
-// a space and .-_,()&'/@:+ kept, every other character a "?", so no quote,
-// line break or control can change what a person reads around it.
 func issuerText(c *x509.Certificate) string {
 	s := c.Issuer.CommonName
 	if s == "" && len(c.Issuer.Organization) > 0 {
@@ -114,14 +89,6 @@ func issuerText(c *x509.Certificate) string {
 	return display.EscapeDisplay(s)
 }
 
-// certNode checks that the peer presented exactly one self-signed
-// ML-DSA-87 certificate whose key its binding extension's identity signed,
-// whose CN is that identity's node id, and returns that node id. crypto/tls
-// checks, separately, that the peer holds the TLS key (CertificateVerify);
-// the session proof after the handshake shows it holds the identity. What
-// is accepted is ownCert's rule alone; a refusal is
-// then named *Intercepted when it looks re-signed, which changes only what
-// the person is told.
 func certNode(rawCerts [][]byte) (string, error) {
 	id, err := ownCert(rawCerts)
 	if err != nil {
@@ -133,7 +100,6 @@ func certNode(rawCerts [][]byte) (string, error) {
 	return id, nil
 }
 
-// ownCert is the acceptance rule.
 func ownCert(rawCerts [][]byte) (string, error) {
 	if len(rawCerts) != 1 {
 		return "", errors.New("peer: want exactly one certificate")
@@ -162,16 +128,6 @@ func ownCert(rawCerts [][]byte) (string, error) {
 	return id, nil
 }
 
-// certRefusal names the reason for a refused certificate, or returns nil
-// when there is nothing better to say than the plain refusal. It changes
-// only what the person is told.
-//
-// Intercepted: it looks like a machine's certificate re-signed on the way,
-// as a TLS-inspecting proxy does: the leaf still names a machine's key as
-// its CN, but it comes with a chain, holds another kind of key, or is not
-// signed by its own key. A single certificate signed by its own ML-DSA key
-// is not that, whatever its CN; nor is a server whose leaf names no
-// machine key.
 func certRefusal(rawCerts [][]byte) error {
 	if len(rawCerts) == 0 {
 		return nil

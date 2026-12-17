@@ -1,8 +1,5 @@
 package daemon
 
-// serve: the machine runs inside the daemon process until a stop or a
-// networking decision ends it.
-
 import (
 	"context"
 	"log/slog"
@@ -19,11 +16,9 @@ import (
 	"github.com/wallter/a2p2/internal/web"
 )
 
-// serve runs the machine until the daemon stops (false) or a networking
-// decision is recorded (true: run again to apply it).
 func (r *run) serve(parent context.Context, ready func()) (again bool, err error) {
 	st, o := r.st, r.o
-	// Records, the room log, pull and join (DESIGN sections 2 to 4 and 7).
+
 	m := node.NewMachine(st, r.id.Key, node.MachineOpts{})
 	rooms, err := node.OpenRooms(parent, m)
 	if err != nil {
@@ -32,16 +27,11 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	if err := m.Prune(parent); err != nil {
 		return false, err
 	}
-	// An expired invite secret does not outlive a crash by the minute
-	// before the first tick.
+
 	if err := startupScrub(m.Scrub(parent)); err != nil {
 		return false, err
 	}
-	// Networking is what a person last decided (a2p2 net, recorded in
-	// requests); with no decision it is off. An address that
-	// cannot be bound leaves the machine running, connecting out, and
-	// saying why it does not listen. What a setup permission turned on and
-	// nobody used is off first, if the permission ended meanwhile (D98).
+
 	if _, err := rooms.SettleNetwork(parent); err != nil {
 		return false, err
 	}
@@ -51,8 +41,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	}
 	var peerLn net.Listener
 	if netw.State == node.NetworkOn {
-		// "tcp": an unspecified host gives one socket for IPv4 and IPv6; a
-		// decision from before IPv6 keeps its IPv4 scope ("tcp4").
+
 		family := "tcp"
 		if netw.IPv4Only {
 			family = "tcp4"
@@ -79,27 +68,23 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	if len(addrs) > node.MaxAddrs {
 		addrs = addrs[:node.MaxAddrs]
 	}
-	// Peers' addresses as last stored (peer_addrs): a machine that does
-	// not listen can reach its peers again after a restart. What joins,
-	// invites and pulls teach the book it saves itself.
+
 	book, err := node.LoadAddrBook(parent, st)
 	if err != nil {
 		return false, err
 	}
-	usable := liveUsable() // unique-local IPv6 only within its own site, on every dial path
+	usable := liveUsable()
 	pulls := peer.NewPullClient(r.id, book)
 	pulls.Usable = usable
 	defer pulls.Close()
 	var reach *node.Reacher
 	jc := peer.NewJoinClient(r.id)
 	jc.Usable = usable
-	// Reachability (PROTOCOL 4.7): the prober tries members' addresses for
-	// a2p2 net check and dials back for members that ask; a run that
-	// listens asks members to dial back to it.
+
 	prober := peer.NewProber(r.id)
 	prober.Usable = usable
 	x := node.NewExchange(rooms, pulls, node.ExchangeOpts{Book: book, Addrs: addrs})
-	var fileTransport node.FileTransport // none with networking off: nothing is dialled, a fetch queues a want
+	var fileTransport node.FileTransport
 	if netw.State != node.NetworkOff {
 		fileTransport = peer.NewFileClient(pulls)
 	}
@@ -131,9 +116,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 
 	ctx, stop := context.WithCancel(parent)
 	defer stop()
-	// gate lets every request handler of this run finish before the run
-	// ends (and the store closes after the last), and refuses the ones
-	// that start after; a handler's request ends when the run does.
+
 	g := &gate{ctx: ctx, hook: o.Handler}
 	var wg sync.WaitGroup
 	start := func(fn func()) {
@@ -144,23 +127,22 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		}()
 	}
 	defer func() {
-		// Held (waiting) pulls end at once: peer.Serve cancels every
-		// request in progress when ctx ends, before its grace period.
+
 		stop()
 		r.cur.Store(r.between)
 		g.close()
 		wg.Wait()
-		files.Close() // before the transports and the store close
+		files.Close()
 	}()
 	var h filesPeerHandler
 	if peerLn != nil {
 		js := node.NewJoinServer(rooms)
-		js.SetName(r.cfg.Name) // previews give it, display only (PROTOCOL 5.3)
+		js.SetName(r.cfg.Name)
 		h = filesPeerHandler{peerHandler{JoinServer: js, rooms: rooms, x: x, g: g, db: node.NewDialBackServer(rooms, prober), reach: reach}, files}
 	}
 	if peerLn != nil {
 		ln := peerLn
-		peerLn = nil // Serve owns it now
+		peerLn = nil
 		start(func() {
 			if err := peer.Serve(ctx, ln, r.id, h); err != nil && ctx.Err() == nil {
 				r.setFault("not listening: the listener stopped: " + err.Error())
@@ -168,7 +150,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 			}
 		})
 	}
-	if netw.State != node.NetworkOff { // off: no scheduler, no join polling, nothing dialled
+	if netw.State != node.NetworkOff {
 		start(func() { node.NewScheduler(x, node.SchedOpts{}).Run(ctx) })
 		start(func() { resumeJoins(ctx, surf) })
 		start(func() { files.Run(ctx, time.Minute) })

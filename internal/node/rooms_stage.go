@@ -1,8 +1,5 @@
 package node
 
-// What a decided batch writes: the bounds a room keeps to, the entries
-// it stores, and the refusals it raises.
-
 import (
 	"context"
 	"errors"
@@ -13,18 +10,12 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// raiseIfDue retries raiseWaiting for a room whose last attempt failed.
-// The caller holds mu; a failure is left for the next try.
 func (r *Rooms) raiseIfDue(ctx context.Context, rl *roomLog) {
 	if rl.raiseDue {
 		_ = r.raiseWaiting(ctx, rl)
 	}
 }
 
-// overBounds returns the entries, latest first, that would take the room
-// over MaxRefusedDependants or MaxInvalidKept: of batch, and of the rows
-// kept before that final moves into one of those classes (held entries
-// the batch releases as invalid, say), which came before the batch.
 func (r *Rooms) overBounds(rl *roomLog, batch []*core.VerifiedEntry, final map[string]members.Result) []string {
 	const (
 		other = iota
@@ -41,7 +32,7 @@ func (r *Rooms) overBounds(rl *roomLog, batch []*core.VerifiedEntry, final map[s
 		return other
 	}
 	n := map[int]int{}
-	var moved []string // rows final moves into a bounded class
+	var moved []string
 	for id, row := range rl.state {
 		x, ok := final[id]
 		if !ok {
@@ -80,20 +71,16 @@ func (r *Rooms) overBounds(rl *roomLog, batch []*core.VerifiedEntry, final map[s
 	return over
 }
 
-// keptDisposition says whether an entry so decided is stored in the log.
 func keptDisposition(d members.Disposition) bool {
 	return d == members.Accepted || d == members.Held || d == members.Refused || d == members.Invalid
 }
 
-// stage works out what a decided batch writes, and returns the batch and
-// the function that publishes it to rl once committed; a nil batch means
-// nothing kept changed.
 func (r *Rooms) stage(ctx context.Context, rl *roomLog, gen int64, batch []*core.VerifiedEntry,
 	final map[string]members.Result, done *completion) (*store.LogBatch, func(int64), error) {
 	kept := keptDisposition
 	b := &store.LogBatch{Room: rl.id, Gen: gen, Now: r.m.now()}
 	byID := map[string]*core.VerifiedEntry{}
-	fresh := map[string]int{} // position in this batch, for raise's order
+	fresh := map[string]int{}
 	for _, v := range batch {
 		byID[v.ID()] = v
 		if x, ok := final[v.ID()]; ok && kept(x.Disposition) {
@@ -165,7 +152,7 @@ func (r *Rooms) stage(ctx context.Context, rl *roomLog, gen int64, batch []*core
 			delete(rl.state, id)
 		}
 		rl.st, rl.perm, rl.cache = st, perm, cache
-		rl.raiseDue = false // raise ran for this state, in the same commit
+		rl.raiseDue = false
 		r.setState(rl.id, &rl.st)
 		r.setFrontier(rl)
 	}

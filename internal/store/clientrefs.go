@@ -9,27 +9,17 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// ClientRef is a send's key: Agent's label, the program's Ref and the
-// Digest of the request it came with.
 type ClientRef struct {
 	Agent, Ref, Digest string
 }
 
-// ErrClientRefOther is a key already used by the same agent for a
-// different request.
 var ErrClientRefOther = errors.New("client_ref already used for a different message")
 
-// Prior is the send a repeated key names: its record, room and creation
-// time, as the first answer gave them.
 type Prior struct {
 	ID, Room string
 	Created  time.Time
 }
 
-// WriteRef is Write for a send with a key, in one transaction: a key
-// already held with the same digest returns its Prior and writes nothing;
-// with another digest it returns ErrClientRefOther; otherwise the record
-// is written and the key stored beside it.
 func (s *Store) WriteRef(ctx context.Context, now time.Time, ref ClientRef,
 	build func(*Reader) (*core.VerifiedRecord, error)) (*core.VerifiedRecord, *Prior, error) {
 	var r *core.VerifiedRecord
@@ -44,8 +34,7 @@ func (s *Store) WriteRef(ctx context.Context, now time.Time, ref ClientRef,
 			if digest != ref.Digest {
 				return ErrClientRefOther
 			}
-			// The first answer only while its room is still held here:
-			// a room left since refuses as a new send to it would.
+
 			var x int
 			switch err := tx.QueryRow(`SELECT 1 FROM rooms WHERE id = ? AND left_at = 0`, p.Room).Scan(&x); {
 			case errors.Is(err, sql.ErrNoRows):
@@ -78,7 +67,6 @@ func (s *Store) WriteRef(ctx context.Context, now time.Time, ref ClientRef,
 	return r, prior, nil
 }
 
-// pruneClientRefs removes the keys stored Retention or more before now.
 func pruneClientRefs(tx *sql.Tx, now time.Time) error {
 	_, err := tx.Exec(`DELETE FROM client_refs WHERE at <= ?`, ms(now.Add(-Retention)))
 	return err

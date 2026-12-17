@@ -1,12 +1,5 @@
 package store
 
-// Setup permissions (D98): what a person allowed in advance, at a
-// terminal, so that an agent can connect two computers while the person is
-// away. One table, allowances, local only: no row is ever sent. What may
-// happen under a permission is decided by one pure function per act in
-// internal/node (allow_rules.go), which this package calls inside the
-// transaction that does the act (allowance_use.go).
-
 import (
 	"context"
 	"database/sql"
@@ -15,14 +8,11 @@ import (
 	"time"
 )
 
-// Kinds of a permission: on the computer with the room, or on the one
-// that joins.
 const (
 	AllowRoom = "room"
 	AllowJoin = "join"
 )
 
-// Why a permission ended (Allowance.Why).
 const (
 	EndedTime     = "its time was over"
 	EndedUsed     = "it was used up"
@@ -34,58 +24,45 @@ const (
 	EndedLeft     = "the room was left"
 )
 
-// AllowedUse is one use of a permission's places: on the computer with the
-// room, the machine let in; on the one that joins, the admin machine and
-// the room joined.
 type AllowedUse struct {
 	Node string `json:"node"`
 	Name string `json:"name,omitempty"`
 	Room string `json:"room"`
-	By   string `json:"by,omitempty"` // the agent label that acted, which proves nothing; "" for a person
+	By   string `json:"by,omitempty"`
 	AtMS int64  `json:"ms"`
 }
 
-// At is when the place was taken.
 func (u AllowedUse) At() time.Time { return fromMS(u.AtMS) }
 
-// Allowance is one permission and the record of its use.
 type Allowance struct {
 	ID   string
-	Kind string // AllowRoom or AllowJoin
-	Room string // the room's id; empty for a join
-	// Machines are the full node ids it is limited to: the machines that
-	// may join, or, for a join, the one admin machine. Empty: not named.
+	Kind string
+	Room string
+
 	Machines []string
 	Places   int
 	Used     int
-	// Net is the networking state it may turn on, "" for none, and Listen
-	// the address with it. NetBase is the networking decision in force
-	// when it was given: after any other, it may change nothing.
+
 	Net, Listen, NetBase string
-	// NetRequest is the decision made under it, and NetOff the one that
-	// took that back when it ended unused.
+
 	NetRequest, NetOff string
 	Created, Expires   time.Time
-	// Seen is the latest time of day noticed while it was open.
+
 	Seen  time.Time
-	Ended time.Time // zero while open
-	Why   string    // why it ended
+	Ended time.Time
+	Why   string
 
 	Invites  int
 	Refusals int
-	Refusal  string // the latest refusal, in words
+	Refusal  string
 	LetIn    []AllowedUse
-	Label    string // the agent label that used it last
-	// Rev grows with each thing a person should see; Dismissed is the one
-	// the person dismissed last. The record is shown while Rev is larger.
+	Label    string
+
 	Rev, Dismissed int64
 }
 
-// Open reports whether the permission has not ended, as recorded: whether
-// its time is over now is for the rules (node.allowanceState).
 func (a Allowance) Open() bool { return a.Ended.IsZero() }
 
-// Shown reports whether a person has something of it left to dismiss.
 func (a Allowance) Shown() bool { return a.Rev > a.Dismissed }
 
 const allowanceCols = `id, kind, room, machines, places, used, net, listen, net_base, net_request, net_off,
@@ -103,7 +80,7 @@ func scanAllowance(sc interface{ Scan(...any) error }) (Allowance, error) {
 	if err != nil {
 		return Allowance{}, err
 	}
-	// A row that does not parse must not read as one that names nobody.
+
 	if err := json.Unmarshal([]byte(machines), &a.Machines); err != nil {
 		return Allowance{}, err
 	}
@@ -121,12 +98,10 @@ func getAllowance(q queryRower, id string) (Allowance, error) {
 	return scanAllowance(q.QueryRow(`SELECT `+allowanceCols+` FROM allowances WHERE id = ?`, id))
 }
 
-// GetAllowance returns one permission, or ErrNotFound.
 func (s *Store) GetAllowance(ctx context.Context, id string) (Allowance, error) {
 	return getAllowance(dbCtx{ctx, s.db}, id)
 }
 
-// Allowances lists every permission, the newest first.
 func (s *Store) Allowances(ctx context.Context) (out []Allowance, err error) {
 	err = s.View(ctx, func(rd *Reader) error {
 		out, err = allowances(rd.tx, `ORDER BY rowid DESC`)
@@ -152,18 +127,12 @@ func allowances(tx *sql.Tx, where string, args ...any) ([]Allowance, error) {
 	return out, rows.Err()
 }
 
-// HasOpenAllowance reports whether any permission is open, as recorded.
 func (s *Store) HasOpenAllowance(ctx context.Context) (bool, error) {
 	var n int
 	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM allowances WHERE ended = 0`).Scan(&n)
 	return n > 0, err
 }
 
-// AddAllowance stores a new permission, in one transaction, and ends an
-// open one for the same room, or for a join from the same admin machine:
-// a second permission replaces the first and never adds to it. The room
-// must be held, and the networking decision in force must still be
-// a.NetBase (ErrNetChanged), so that what is given is what was shown.
 func (s *Store) AddAllowance(ctx context.Context, a Allowance) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		if a.Kind == AllowRoom {
@@ -191,12 +160,8 @@ func (s *Store) AddAllowance(ctx context.Context, a Allowance) error {
 	})
 }
 
-// ErrNetChanged: networking was decided again since the permission was
-// shown to the person; nothing is stored.
 var ErrNetChanged = errors.New("the networking decision changed")
 
-// latestNetwork is the id of the networking decision in force, "" for none
-// (LatestDecision, inside tx).
 func latestNetwork(tx *sql.Tx) (string, error) {
 	var id string
 	err := tx.QueryRow(`SELECT id FROM requests WHERE kind = ? AND state = ? ORDER BY rowid DESC LIMIT 1`,
@@ -207,15 +172,12 @@ func latestNetwork(tx *sql.Tx) (string, error) {
 	return id, err
 }
 
-// endAllowances ends the open permissions that where selects, inside tx.
 func endAllowances(tx *sql.Tx, now time.Time, why, where string, args ...any) error {
 	_, err := tx.Exec(`UPDATE allowances SET ended = ?, why = ?, rev = rev + 1 WHERE ended = 0 AND `+where,
 		append([]any{ms(now), why}, args...)...)
 	return err
 }
 
-// StopAllowances ends the permission id, or every open one when id is
-// empty, and returns those it ended.
 func (s *Store) StopAllowances(ctx context.Context, id string, now time.Time) (out []Allowance, err error) {
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		open, err := allowances(tx, `WHERE ended = 0 AND (? = '' OR id = ?) ORDER BY rowid`, id, id)
@@ -237,9 +199,6 @@ func (s *Store) StopAllowances(ctx context.Context, id string, now time.Time) (o
 	return out, err
 }
 
-// DismissAllowance records that a person saw the record of permission id
-// up to rev, as it was shown to them: something that happened since stays
-// shown. ErrNotFound for an unknown id.
 func (s *Store) DismissAllowance(ctx context.Context, id string, rev int64) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.Exec(`UPDATE allowances SET dismissed = max(dismissed, min(?, rev)) WHERE id = ?`, rev, id)
@@ -253,11 +212,6 @@ func (s *Store) DismissAllowance(ctx context.Context, id string, rev int64) erro
 	})
 }
 
-// SettleAllowances looks at every open permission at the time now, in one
-// transaction: why, the rule (node.allowanceOver), says why one is over,
-// "" while it is not. One that is over is ended; another has now noted as
-// the latest time seen, at most once every allowanceSeenEvery. It returns
-// those it ended.
 func (s *Store) SettleAllowances(ctx context.Context, clock func() time.Time, why func(Allowance, time.Time) string) (ended []Allowance, err error) {
 	if open, err := s.HasOpenAllowance(ctx); err != nil || !open {
 		return nil, err
@@ -289,7 +243,4 @@ func (s *Store) SettleAllowances(ctx context.Context, clock func() time.Time, wh
 	return ended, err
 }
 
-// allowanceSeenEvery is how stale the noted time may get before it is
-// written again: well under the slack of the rule that judges a clock set
-// back (node.AllowClockSlack), and no write every few seconds.
 const allowanceSeenEvery = 30 * time.Second

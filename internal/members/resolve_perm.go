@@ -1,8 +1,5 @@
 package members
 
-// The room's permissions and room: the grants merged into one
-// permission, the signed room, and the removal group a key names.
-
 import (
 	"crypto/sha512"
 	"encoding/hex"
@@ -18,8 +15,6 @@ func sortedKeys[V any](m map[string]V) []string {
 	return out
 }
 
-// permissionOf merges the grants' history permissions: the more
-// restrictive applies.
 func permissionOf(es map[string]entry, grants []string) Permission {
 	sort.Strings(grants)
 	p := Permission{Grants: grants, All: len(grants) > 0, Closed: len(grants) == 0}
@@ -47,7 +42,6 @@ func permissionOf(es map[string]entry, grants []string) Permission {
 	return p
 }
 
-// roomOf is the signed room of the entry with id root in es.
 func roomOf(es []entry, root string) string {
 	for _, e := range es {
 		if e.ID == root {
@@ -57,10 +51,6 @@ func roomOf(es []entry, root string) string {
 	return ""
 }
 
-// removalKey names the removal group k (a fork key: the target and the
-// period the removal ends) in byKey, apart from entry ids by its "r":
-// "r" and the first 32 bytes of SHA-384(k), as wide as an id (D75), so
-// two groups never share a name (D78; it was 8 bytes).
 func removalKey(k string) string {
 	sum := sha512.Sum384([]byte(k))
 	return "r" + hex.EncodeToString(sum[:32])

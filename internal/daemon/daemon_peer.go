@@ -1,8 +1,5 @@
 package daemon
 
-// peerHandler: the peer routes /p/v3/join and /p/v3/pull, and the link
-// server's lookups and connections around them.
-
 import (
 	"context"
 	"net/http"
@@ -12,8 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// peerHandler serves the peer routes, /p/v3/join and /p/v3/pull, each
-// call inside the gate.
 type peerHandler struct {
 	*node.JoinServer
 	rooms *node.Rooms
@@ -23,12 +18,8 @@ type peerHandler struct {
 	reach *node.Reacher
 }
 
-// SharesRoom tells the listener which keys are members, so that keys that
-// share no room here get only their own small share of its connection
-// slots (peer.MemberHandler).
 func (h peerHandler) SharesRoom(n string) bool { return h.rooms.SharesRoom(n) }
 
-// Inbound records a connection in for "reachable by peers" (DESIGN 11).
 func (h peerHandler) Inbound(from, local string) {
 	if h.reach != nil {
 		h.reach.ConnectedIn(from, local)

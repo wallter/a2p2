@@ -1,8 +1,5 @@
 package node
 
-// One room's records inside one read-only transaction: the streams, the
-// records held in them, and the lookups over both.
-
 import (
 	"context"
 	"slices"
@@ -14,14 +11,10 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// ---- the room as one transaction sees it ----
-
 type streamKey struct{ author, epoch string }
 
-// rec is one held record with its fields decoded once and its reason as
-// read now: the durable mark, or expired if this machine's clock says so.
 type rec struct {
-	wire   *core.Record // only at guarantees the original bytes for a peer page
+	wire   *core.Record
 	effect string
 	f      core.RecordFields
 	id     string
@@ -31,8 +24,6 @@ type rec struct {
 
 func (r *rec) stream() streamKey { return streamKey{r.author, r.f.Epoch} }
 
-// roomView reads one room inside one store transaction, at one time,
-// caching what it reads.
 type roomView struct {
 	routes  *inboxRoutes
 	rd      *store.Reader
@@ -47,25 +38,19 @@ type roomView struct {
 	byPos   map[streamKey]map[int64]*rec
 	byRef   map[string][]*rec
 	expiry  inboxExpiry
-	// Only parents need an excerpt. A cached empty line suppresses a
-	// repeated lookup for edited parents in this snapshot (D62).
+
 	parentLines map[*rec]string
-	// members is the room's member cache, nil for a room without a log
-	// (step 3a's rooms), where every author counts.
+
 	members map[string]store.RoomMember
-	// hiddenAuthors: some held stream's author is hidden (see hidden).
+
 	hiddenAuthors bool
-	// front is this machine's reading frontier (Machine.fronts), and
-	// undecided caches, per author, whether a head of it is not held.
+
 	front     readFront
 	undecided map[string]bool
-	// gen is the room's generation when the view was loaded (0: not held).
+
 	gen int64
 }
 
-// undecidedAuthor reports whether a head of author's reading frontier is
-// not held: until it is, missing text of author is not shown as expired
-// (it may be text this machine may not read: not_admitted).
 func (v *roomView) undecidedAuthor(author string) bool {
 	if v.front.Unknown {
 		return true
@@ -78,7 +63,7 @@ func (v *roomView) undecidedAuthor(author string) bool {
 	}
 	u, err := headsMissing(v.rd, v.room, author, v.front.From[author])
 	if err != nil {
-		u = true // fail closed: the read that follows reports the error
+		u = true
 	}
 	if v.undecided == nil {
 		v.undecided = map[string]bool{}
@@ -87,12 +72,6 @@ func (v *roomView) undecidedAuthor(author string) bool {
 	return u
 }
 
-// unseeded reports whether the agent has no cursor in stream k while a
-// head of its author's reading frontier is not held: its cursor will be
-// seeded at that head when it arrives (Access.Frontier), so until then
-// nothing of the stream is shown and nothing waits in it, as an agent
-// admitted then starts at the admitter's positions (U3), with or without
-// history.
 func (v *roomView) unseeded(g *agentState, k streamKey) (bool, error) {
 	if _, ok := g.cursor[k]; ok {
 		return false, nil
@@ -112,16 +91,10 @@ func (v *roomView) unseeded(g *agentState, k streamKey) (bool, error) {
 	return false, nil
 }
 
-// hidden reports whether author's records are hidden here: it is not this
-// machine and is not in the room's Admitted set, which can shrink [M13];
-// its records are kept, and shown again if it is admitted again.
 func (v *roomView) hidden(author string) bool {
 	return v.members != nil && author != v.self && !v.members[author].Admitted
 }
 
-// removed reports whether author is not a member now [RM1]. This machine
-// included: a removed machine may still write locally, and its own reader
-// marks those records too.
 func (v *roomView) removed(author string) bool {
 	return v.members != nil && !v.members[author].Member
 }
@@ -136,7 +109,6 @@ func (m *Machine) newView(rd *store.Reader, room string, now time.Time) *roomVie
 		byPos: map[streamKey]map[int64]*rec{}, byRef: map[string][]*rec{}}
 }
 
-// view runs fn over room in one read-only transaction.
 func (m *Machine) view(ctx context.Context, room string, fn func(*roomView) error) error {
 	return m.viewWith(ctx, room, (*roomView).load, fn)
 }
@@ -150,7 +122,6 @@ func (m *Machine) viewWith(ctx context.Context, room string, load, fn func(*room
 	})
 }
 
-// readView lets the inbox check cursors before loading room metadata.
 func (m *Machine) readView(ctx context.Context, room string, fn func(*roomView) error) error {
 	now := m.now()
 	return m.st.View(ctx, func(rd *store.Reader) error {
@@ -179,8 +150,6 @@ func requireRegistered(rd *store.Reader, agent string) error {
 	return err
 }
 
-// Prefix and trace lookups need the same author visibility as a full room
-// view, but they never walk streams.
 func (v *roomView) loadMembers() error {
 	ms, err := v.rd.RoomMembers(v.room)
 	if err != nil {
@@ -195,9 +164,6 @@ func (v *roomView) loadMembers() error {
 	return nil
 }
 
-// Indexed reads need the same author visibility and room generation
-// as an inbox walk. Showed checks that generation before recording
-// receipts, even if the room was left and rejoined between calls.
 func (v *roomView) loadForEntries() error {
 	gen, err := v.rd.RoomGen(v.room)
 	if err != nil {
@@ -214,10 +180,6 @@ func (v *roomView) load() error {
 	return v.loadStreams()
 }
 
-// loadStreams reads the room's streams, ordered as the model's streams(): by
-// author, then by when each began, so that streams the history does not
-// order come out oldest first. Streams only known of (nothing held) come
-// last and hold nothing to walk.
 func (v *roomView) loadStreams() error {
 	ss, err := v.rd.Streams(v.room)
 	if err != nil {
@@ -254,15 +216,12 @@ func (v *roomView) loadStreams() error {
 	return nil
 }
 
-// keepHook, set by a test, is called for every record a view is given,
-// each decoded by the store: the cost of a read.
 var keepHook func()
 
 func (v *roomView) keep(h store.Held) *rec {
 	return v.cache(store.ReadRecord{ID: h.Record.ID(), Author: h.Record.Author(), Fields: h.Record.Fields(), Reason: h.Reason, Effect: h.Effect}, h.Record)
 }
 
-// A thread, trace or history query can rule out references in this snapshot.
 func (v *roomView) cacheMessage(h store.ReadRecord, referenced bool) *rec {
 	x := v.cache(h, nil)
 	if !referenced {
@@ -320,12 +279,8 @@ func (v *roomView) get(id string) (*rec, error) {
 	return nil, nil
 }
 
-// Read short runs for sequential walks. A missing text or an unmet
-// link may stop the walk long before the end of the stream.
 const walkBatch = 32
 
-// readAt is the sequential walk for inboxes and levels. These reads
-// never need the original wire bytes.
 func (v *roomView) readAt(k streamKey, n int64) (*rec, error) {
 	if n < 1 || n > v.contig[k] {
 		return nil, nil
@@ -345,9 +300,6 @@ func (v *roomView) readAt(k streamKey, n int64) (*rec, error) {
 	return v.byPos[k][n], nil
 }
 
-// at returns position n with its wire bytes, upgrading a readAt hit.
-// The view belongs to a single transaction. Entries already read by ID,
-// by reference or for a peer page are available through byPos too.
 func (v *roomView) at(k streamKey, n int64, batch int) (*rec, error) {
 	if n < 1 || n > v.contig[k] {
 		return nil, nil
@@ -365,7 +317,6 @@ func (v *roomView) at(k streamKey, n int64, batch int) (*rec, error) {
 	return v.byPos[k][n], nil
 }
 
-// refs returns the records whose ref is id, whatever their effect.
 func (v *roomView) refs(id string) ([]*rec, error) {
 	if rs, ok := v.byRef[id]; ok {
 		return rs, nil
@@ -384,8 +335,6 @@ func (v *roomView) refs(id string) ([]*rec, error) {
 	return rs, nil
 }
 
-// counted returns the records of kind k whose ref is id and whose
-// reference checks out: only those count [R7].
 func (v *roomView) counted(id string, k core.Kind) ([]*rec, error) {
 	rs, err := v.refs(id)
 	if err != nil {
@@ -400,8 +349,6 @@ func (v *roomView) counted(id string, k core.Kind) ([]*rec, error) {
 	return out, nil
 }
 
-// descends reports whether a comes after b in their author's history: b is
-// earlier in a's stream, or in a stream a's stream links back to.
 func (v *roomView) descends(a, b *rec) bool {
 	if a.author != b.author || a.id == b.id {
 		return false
@@ -413,8 +360,7 @@ func (v *roomView) descends(a, b *rec) bool {
 	if first == nil || len(first.f.Links) == 0 {
 		return false
 	}
-	// Consecutive streams usually link the preceding head directly.
-	// A shorter link cannot rule out another path through a branch.
+
 	for _, link := range first.f.Links {
 		if link.Epoch == b.f.Epoch && link.Seq >= b.f.Seq {
 			return true
@@ -425,9 +371,6 @@ func (v *roomView) descends(a, b *rec) bool {
 	return b.f.Seq <= positions[b.f.Epoch]
 }
 
-// includeHistory extends one author's positions with h and everything
-// it follows. All positions in a stream share the same first record,
-// so reaching a later position only raises the bound for that stream.
 func (v *roomView) includeHistory(positions map[string]int64, h *rec) {
 	if positions[h.f.Epoch] > 0 {
 		positions[h.f.Epoch] = max(positions[h.f.Epoch], h.f.Seq)
@@ -451,10 +394,6 @@ func (v *roomView) includeHistory(positions map[string]int64, h *rec) {
 	}
 }
 
-// ownHeads returns the author's held records that no later record
-// follows [R2]. Only a stream's tip can qualify. Any path back to that
-// tip must end with a direct link to it from another stream's first
-// record. Placement requires every such link to be held [R4, P7].
 func (v *roomView) ownHeads(author string) ([]core.Link, error) {
 	covered := make(map[string]bool)
 	for k, first := range v.first {
@@ -462,7 +401,7 @@ func (v *roomView) ownHeads(author string) ([]core.Link, error) {
 			continue
 		}
 		for _, link := range first.f.Links {
-			// A recovered tail can extend past the linked position.
+
 			if link.Seq == v.contig[streamKey{author, link.Epoch}] {
 				covered[link.Epoch] = true
 			}

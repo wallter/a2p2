@@ -6,9 +6,6 @@ import (
 	"strings"
 )
 
-// RecordRooms finds the held room for each exact record ID in a
-// single snapshot. As in LogRooms, the first room in ID order wins.
-// This lookup only routes a key. Visibility is decided in the room.
 func (s *Store) RecordRooms(ctx context.Context, ids []string) (map[string]string, error) {
 	if len(ids) == 0 {
 		return nil, nil
@@ -46,8 +43,6 @@ func (s *Store) RecordRooms(ctx context.Context, ids []string) (map[string]strin
 	return found, nil
 }
 
-// Keep rooms on the outside of the join so SQLite can seek both
-// columns of the (room, id) index without reading any signed bodies.
 const heldRecords = `FROM rooms h CROSS JOIN records r
 		WHERE h.create_id <> '' AND h.left_at = 0 AND r.room = h.id`
 

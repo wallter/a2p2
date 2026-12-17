@@ -1,8 +1,5 @@
 package node
 
-// Setup permissions (D98) in words: what a person is shown before giving
-// one, and the record they read when they come back.
-
 import (
 	"context"
 	"errors"
@@ -14,10 +11,8 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// alertTime is how network alerts write a time.
 func alertTime(t time.Time) string { return t.UTC().Format("2006-01-02 15:04 UTC") }
 
-// offerText says what a would allow. net is the networking decided now.
 func offerText(a store.Allowance, label string, net Network) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Until %s, any agent on this computer may do this without asking you:\n", alertTime(a.Expires))
@@ -56,13 +51,10 @@ func computers(n int) string {
 	return "computers"
 }
 
-// AllowanceView is a permission for the surfaces, with its record in
-// words.
 type AllowanceView struct {
 	store.Allowance
-	RoomLabel string // the room's label as shown here; "" for a join
-	// Title says what the permission is and how it stands; Lines what
-	// happened under it. Names from other machines in them are escaped.
+	RoomLabel string
+
 	Title string
 	Lines []string
 }
@@ -80,8 +72,6 @@ func (s *Surface) allowanceView(ctx context.Context, a store.Allowance) (Allowan
 	return v, nil
 }
 
-// allowanceText is the record of a in words: rule 5 of D98, everything a
-// person who was away needs.
 func allowanceText(a store.Allowance, label string) (title string, lines []string) {
 	what := "permission to accept one invite"
 	if a.Kind == store.AllowRoom {
@@ -136,8 +126,6 @@ func allowanceText(a store.Allowance, label string) (title string, lines []strin
 	return title, lines
 }
 
-// allowedBy says how something was approved: by a permission given at
-// given, used by the agent label by, or by the person.
 func allowedBy(given time.Time, by string) string {
 	if by == "" {
 		return "confirmed by you"
@@ -145,8 +133,6 @@ func allowedBy(given time.Time, by string) string {
 	return "by your permission of " + given.UTC().Format("15:04 UTC") + ", used by " + core.CleanLabel(by)
 }
 
-// allowanceAlerts are the permissions with something new for a person: one
-// just given, a computer let in, networking turned on, a refusal, an end.
 func allowanceAlerts(vs []AllowanceView) []Alert {
 	var out []Alert
 	for _, v := range vs {

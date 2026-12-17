@@ -1,7 +1,5 @@
 package main
 
-// a2p2 alerts: the alerts of this machine, or one that arrives, each shown with the command that deals with it.
-
 import (
 	"fmt"
 	"io"
@@ -34,12 +32,6 @@ func alerts(c *cmd, args []string) error {
 	})
 }
 
-// printAlert shows one alert with the command that deals with it. The
-// daemon has escaped what other machines wrote in its text; a request's
-// text is shown as confirm shows it (approvalText), and the lines of a
-// question's body after its first are indented deeper than the asker's
-// line, so a body cannot draw a line that reads as another asker with a
-// mark (D65).
 func printAlert(w io.Writer, a localapi.Alert) {
 	switch a.Kind {
 	case node.AlertRequest:
@@ -48,7 +40,7 @@ func printAlert(w io.Writer, a localapi.Alert) {
 		fmt.Fprintf(w, "Question %s in room %s\n  %s\n  Answer with a2p2 send --room %s --reply-to %s TEXT\n",
 			a.ID, a.Room, strings.ReplaceAll(a.Text, "\n", "\n    "), a.Room, a.ID)
 	case node.AlertNetwork:
-		// The text can quote peers' names and errors: escaped as one line.
+
 		switch {
 		case a.Node != "":
 			fmt.Fprintf(w, "Networking\n  %s\n  a2p2 status shows each machine's transport; a2p2 net check tries them now\n", node.EscapeDisplay(a.Text))

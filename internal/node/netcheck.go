@@ -1,9 +1,5 @@
 package node
 
-// a2p2 net check: can this machine talk to the members of its rooms, can
-// they reach it, and what to do if not. The probes themselves (TCP, then
-// the pinned TLS handshake) are internal/peer's, behind Prober.
-
 import (
 	"cmp"
 	"context"
@@ -19,49 +15,39 @@ import (
 	"time"
 )
 
-// The outcome of trying one address.
 const (
-	ProbeReached     = "reached"     // TCP connected and the expected key completed the handshake
-	ProbeRefused     = "refused"     // nothing listens there (connection refused)
-	ProbeTimeout     = "timed_out"   // no answer within the dial or handshake timeout
-	ProbeWrongKey    = "wrong_key"   // the certificate offered names another key than expected (not proof that key is held)
-	ProbeNotA2P2     = "not_a2p2"    // something answered TCP, but not an a2p2 machine's TLS
-	ProbeIntercepted = "intercepted" // a TLS-inspecting proxy answered: re-signed certificate (Issuer says by whom)
-	ProbeUnreachable = "unreachable" // no route, network down, or another dial error
-	ProbeNotTried    = "not_tried"   // over the limit of one check, or not routable from here (Detail says)
+	ProbeReached     = "reached"
+	ProbeRefused     = "refused"
+	ProbeTimeout     = "timed_out"
+	ProbeWrongKey    = "wrong_key"
+	ProbeNotA2P2     = "not_a2p2"
+	ProbeIntercepted = "intercepted"
+	ProbeUnreachable = "unreachable"
+	ProbeNotTried    = "not_tried"
 )
 
-// maxProbes bounds the addresses one check tries; probeParallel how many
-// at once.
 const (
 	maxProbes     = 64
 	probeParallel = 8
 )
 
-// AddrCheck is one address tried, with the time taken in milliseconds.
 type AddrCheck struct {
 	Addr   string `json:"addr"`
 	Result string `json:"result"`
 	MS     int64  `json:"ms"`
-	// Node is the key that answered, when an a2p2 machine did.
+
 	Node   string `json:"node,omitempty"`
 	Detail string `json:"detail,omitempty"`
-	// Issuer is the name of the CA that issued the certificate of an
-	// intercepted connection: bounded and escaped, from an untrusted
-	// certificate.
+
 	Issuer string `json:"issuer,omitempty"`
-	// OnLink: unreachable with "no route to host" at an address inside a
-	// network this machine is attached to (local-network access is blocked
-	// here, often by a VPN or firewall).
+
 	OnLink bool `json:"on_link,omitempty"`
 }
 
-// Prober tries one address of node now (internal/peer).
 type Prober interface {
 	Probe(ctx context.Context, node, addr string) AddrCheck
 }
 
-// MemberCheck is one member of one room and its addresses as tried.
 type MemberCheck struct {
 	Room      string      `json:"room"`
 	RoomLabel string      `json:"room_label"`
@@ -69,35 +55,27 @@ type MemberCheck struct {
 	Name      string      `json:"name,omitempty"`
 	Reached   bool        `json:"reached"`
 	Addrs     []AddrCheck `json:"addrs"`
-	// ConnectsIn is its latest pinned connection to this machine's
-	// listener, when within InboundFor (Reach.ConnectedIn).
+
 	ConnectsIn *ConnectIn `json:"connects_in,omitempty"`
 }
 
-// NetCheck is the whole answer of a2p2 net check.
 type NetCheck struct {
-	State      string        `json:"state"` // what runs: off, outbound or on
+	State      string        `json:"state"`
 	Listening  bool          `json:"listening"`
 	Listen     string        `json:"listen,omitempty"`
 	Fault      string        `json:"fault,omitempty"`
 	Advertised []string      `json:"advertised"`
 	Members    []MemberCheck `json:"members"`
 	Reach      Reach         `json:"reach"`
-	// IPv4Only: the decision was recorded before a2p2 listened on IPv6
-	// (Network.IPv4Only).
+
 	IPv4Only bool `json:"ipv4_only,omitempty"`
-	// NotAdvertised is the configured "advertise" entries the listener
-	// cannot serve, each with why.
+
 	NotAdvertised []string `json:"not_advertised,omitempty"`
-	// Forward, when members see this machine at a public address it does
-	// not advertise, is the config line that
-	// advertises it, for a person who forwarded the port by hand.
+
 	Forward string `json:"forward,omitempty"`
 	Advice  string `json:"advice"`
 }
 
-// ReachNow is what status shows: the latest answer for a run that
-// listens, otherwise no and why.
 func (s *Surface) ReachNow() Reach {
 	switch {
 	case s.net.State == NetworkOff:
@@ -112,9 +90,6 @@ func (s *Surface) ReachNow() Reach {
 	return s.reach.Get()
 }
 
-// NetCheck tries every known address of every other member of every room
-// now and, if one was reached and this machine listens, asks the members
-// reached to dial back. With networking off it dials nothing.
 func (s *Surface) NetCheck(ctx context.Context) (NetCheck, error) {
 	nc := NetCheck{State: s.net.State, Listen: s.net.Listen, Fault: s.fault(), Advertised: s.Addrs(),
 		Members: []MemberCheck{}, IPv4Only: s.net.State == NetworkOn && s.net.IPv4Only,
@@ -132,7 +107,7 @@ func (s *Surface) NetCheck(ctx context.Context) (NetCheck, error) {
 	if err != nil {
 		return NetCheck{}, err
 	}
-	// Labels as shown: two rooms with one label are told apart (team#tag).
+
 	shown, err := s.roomLabels(ctx)
 	if err != nil {
 		return NetCheck{}, err
@@ -148,7 +123,7 @@ func (s *Surface) NetCheck(ctx context.Context) (NetCheck, error) {
 			}
 		}
 	}
-	// One probe per node and address, whatever the number of rooms.
+
 	type key struct{ node, addr string }
 	results := map[key]AddrCheck{}
 	var todo []key
@@ -162,7 +137,7 @@ func (s *Surface) NetCheck(ctx context.Context) (NetCheck, error) {
 				continue
 			}
 			if _, why := s.book.Rule(m.Node, a); why != "" {
-				// What the pulls would not dial is not probed either.
+
 				results[k] = AddrCheck{Addr: a, Result: ProbeNotTried, Detail: NotDialledDetail(why)}
 				continue
 			}
@@ -189,7 +164,7 @@ func (s *Surface) NetCheck(ctx context.Context) (NetCheck, error) {
 	}
 	wg.Wait()
 	var reached []string
-	byFamily := map[string][]string{} // members reached over each family: asked over it
+	byFamily := map[string][]string{}
 	for i := range nc.Members {
 		m := &nc.Members[i]
 		if s.book != nil {
@@ -225,17 +200,10 @@ func (s *Surface) NetCheck(ctx context.Context) (NetCheck, error) {
 	return nc, nil
 }
 
-// NotDialledDetail is what net check, status and doctor say of an
-// address held for a member and not dialled, why being AddrRefusal's.
 func NotDialledDetail(why string) string {
 	return "not dialled: " + why + ", on another machine's word (only an invite's address is dialled as given)"
 }
 
-// probeMember tries addr of node as the pulls would dial it (AddrBook.Rule,
-// DialTargets): an address dialled as given at itself, a literal one at
-// itself, and a name looked up once, at each address it gives that the
-// rule allows, until node's key answers at one. So "reached" means the
-// pulls would reach node there.
 func (s *Surface) probeMember(ctx context.Context, node, addr string) AddrCheck {
 	given, why := s.book.Rule(node, addr)
 	if why != "" {
@@ -263,11 +231,6 @@ func (s *Surface) probeMember(ctx context.Context, node, addr string) AddrCheck 
 	return got
 }
 
-// forwardLine is the config line for a port forwarded by hand: when
-// members could not connect, and they see this
-// machine at a public address it does not advertise. What members say
-// they see is never advertised by itself (DESIGN 11); a person who knows
-// the router forwards the port says so in config.json.
 func forwardLine(nc NetCheck) string {
 	_, port, err := net.SplitHostPort(nc.Listen)
 	if err != nil || nc.Reach.State == ReachYes || !nc.Listening {
@@ -297,12 +260,9 @@ func forwardLine(nc NetCheck) string {
 
 var (
 	ula   = netip.MustParsePrefix("fc00::/7")
-	cgnat = netip.MustParsePrefix("100.64.0.0/10") // shared address space (RFC 6598)
+	cgnat = netip.MustParsePrefix("100.64.0.0/10")
 )
 
-// InterceptedDetail is the address line's reason for an intercepted
-// result. issuer is the name the certificate claims, already bounded and
-// escaped (it is untrusted; nothing here verifies it).
 func InterceptedDetail(issuer string) string {
 	if issuer == "" {
 		return "the certificate there is not the other machine's own"
@@ -310,9 +270,6 @@ func InterceptedDetail(issuer string) string {
 	return "the certificate there claims the issuer \"" + issuer + "\"; it is not the other machine's own"
 }
 
-// InterceptedAdvice is the closing advice for an intercepted address, in
-// the CLI's HOST:PORT check and the daemon's member check alike. short
-// leaves out the options.
 func InterceptedAdvice(addr, issuer string, short bool) string {
 	s := "The certificate presented at " + addr + " is not the other machine's own"
 	if issuer != "" {
@@ -327,8 +284,6 @@ func InterceptedAdvice(addr, issuer string, short bool) string {
 		"this destination can be exempt from inspection; or connect from another network."
 }
 
-// OnLinkAdvice is the closing advice for an unreachable address on a
-// network this machine is attached to (AddrCheck.OnLink).
 const OnLinkAdvice = "The address is on a network this machine is attached to, yet cannot be reached: a VPN or " +
 	"firewall on this machine is probably blocking local-network access. Reach the other machine another way, " +
 	"for example its public address with a forwarded port, or a member both machines can reach."
@@ -341,10 +296,9 @@ func OnLinkAdviceFor(goos string) string {
 	return OnLinkAdvice
 }
 
-// Advice is the one sentence that ends a check: what to do.
 func Advice(nc NetCheck) string {
 	nodes, reached, in := map[string]bool{}, map[string]bool{}, map[string]bool{}
-	known := false // some member has an address to try
+	known := false
 	for _, m := range nc.Members {
 		nodes[m.Node] = true
 		if m.Reached {
@@ -355,8 +309,7 @@ func Advice(nc NetCheck) string {
 		}
 		known = known || len(m.Addrs) > 0
 	}
-	// Rooms in which no member was reached, by id: two rooms can share a
-	// label. Each is named by its label, once.
+
 	var cut []string
 	roomReached, label := map[string]bool{}, map[string]string{}
 	for _, m := range nc.Members {
@@ -435,8 +388,6 @@ func Advice(nc NetCheck) string {
 	return "This machine reaches every member and they can reach it; nothing to do."
 }
 
-// firstAddr is the first member address tried with result (and, with
-// onLink, found on a network this machine is attached to), or nil.
 func firstAddr(nc NetCheck, result string, onLink bool) *AddrCheck {
 	for _, m := range nc.Members {
 		for i := range m.Addrs {
