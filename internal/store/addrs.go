@@ -30,26 +30,19 @@ type PeerAddr struct {
 
 // PeerAddrs lists every stored address, per node in the order stored.
 func (s *Store) PeerAddrs(ctx context.Context) ([]PeerAddr, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT node, addr, source, seen_at, failed_at, fails, good FROM peer_addrs
-		ORDER BY node, rowid`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []PeerAddr
-	for rows.Next() {
+	return queryAllCtx(ctx, s.db, `SELECT node, addr, source, seen_at, failed_at, fails, good FROM peer_addrs
+		ORDER BY node, rowid`, func(rows *sql.Rows) (PeerAddr, error) {
 		var a PeerAddr
 		var seen, failed int64
 		if err := rows.Scan(&a.Node, &a.Addr, &a.Source, &seen, &failed, &a.Fails, &a.Good); err != nil {
-			return nil, err
+			return PeerAddr{}, err
 		}
 		a.Seen = fromMS(seen)
 		if failed != 0 {
 			a.Failed = fromMS(failed)
 		}
-		out = append(out, a)
-	}
-	return out, rows.Err()
+		return a, nil
+	})
 }
 
 // SetPeerAddrs replaces node's stored addresses with addrs, in order, in

@@ -153,21 +153,14 @@ func (s *Store) PublishCopy(ctx context.Context, q CopyReq, gate func() Gate, li
 			return ErrCopyRefused
 		}
 		// the agent's earlier copies of this file are not handed out again
-		rows, err := tx.Query(`SELECT path, size, ident FROM file_copies WHERE room = ? AND msg = ? AND sha256 = ? AND agent = ?
-			AND state = 'done' AND path != ?`, c.Room, c.Msg, c.SHA384, c.Agent, c.Path)
+		olds, err := queryAll(tx, `SELECT path, size, ident FROM file_copies WHERE room = ? AND msg = ? AND sha256 = ? AND agent = ?
+			AND state = 'done' AND path != ?`, func(rows *sql.Rows) (trashRow, error) {
+			var t trashRow
+			return t, rows.Scan(&t.path, &t.size, &t.ident)
+		}, c.Room, c.Msg, c.SHA384, c.Agent, c.Path)
 		if err != nil {
 			return err
 		}
-		var olds []trashRow
-		for rows.Next() {
-			var t trashRow
-			if err := rows.Scan(&t.path, &t.size, &t.ident); err != nil {
-				rows.Close()
-				return err
-			}
-			olds = append(olds, t)
-		}
-		rows.Close()
 		for _, t := range olds {
 			if err := trash(tx, t.path, "copy", c.Room, c.Msg, c.SHA384, t.size, t.ident, time.Now()); err != nil {
 				return err

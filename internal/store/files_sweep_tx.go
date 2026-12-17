@@ -108,24 +108,17 @@ func sweepTx(tx *sql.Tx, room, self string, now time.Time, aside bool) (int, err
 				return 0, err
 			}
 		case "copy":
-			rows, err := tx.Query(`SELECT path, size, ident FROM file_copies WHERE room = ? AND msg = ? AND sha256 = ?`, room, d.k.msg, d.k.sha)
-			if err != nil {
-				return 0, err
-			}
 			type cp struct {
 				path, ident string
 				size        int64
 			}
-			var cps []cp
-			for rows.Next() {
+			cps, err := queryAll(tx, `SELECT path, size, ident FROM file_copies WHERE room = ? AND msg = ? AND sha256 = ?`, func(rows *sql.Rows) (cp, error) {
 				var c cp
-				if err := rows.Scan(&c.path, &c.size, &c.ident); err != nil {
-					rows.Close()
-					return 0, err
-				}
-				cps = append(cps, c)
+				return c, rows.Scan(&c.path, &c.size, &c.ident)
+			}, room, d.k.msg, d.k.sha)
+			if err != nil {
+				return 0, err
 			}
-			rows.Close()
 			for _, c := range cps {
 				if err := trash(tx, c.path, "copy", room, d.k.msg, d.k.sha, c.size, c.ident, now); err != nil {
 					return 0, err
@@ -208,22 +201,15 @@ func sweepTx(tx *sql.Tx, room, self string, now time.Time, aside bool) (int, err
 	}
 
 	// List states of versions that are no longer the one to keep.
-	rows, err := tx.Query(`SELECT l.record, l.state, s.manifest FROM file_lists l JOIN file_sets s
-		ON s.room = l.room AND s.record = l.record WHERE l.room = ?`, room)
+	type lrow struct{ record, state, manifest string }
+	ls, err := queryAll(tx, `SELECT l.record, l.state, s.manifest FROM file_lists l JOIN file_sets s
+		ON s.room = l.room AND s.record = l.record WHERE l.room = ?`, func(rows *sql.Rows) (lrow, error) {
+		var l lrow
+		return l, rows.Scan(&l.record, &l.state, &l.manifest)
+	}, room)
 	if err != nil {
 		return 0, err
 	}
-	type lrow struct{ record, state, manifest string }
-	var ls []lrow
-	for rows.Next() {
-		var l lrow
-		if err := rows.Scan(&l.record, &l.state, &l.manifest); err != nil {
-			rows.Close()
-			return 0, err
-		}
-		ls = append(ls, l)
-	}
-	rows.Close()
 	for _, l := range ls {
 		if l.state == ListInvalid {
 			continue // for good (F12)
@@ -247,20 +233,10 @@ func sweepTx(tx *sql.Tx, room, self string, now time.Time, aside bool) (int, err
 	// outside this machine's permission, its author voided): their names,
 	// sizes and hashes go and the list is no longer verified, so they
 	// never seed another record's list (finding 8).
-	srows, err := tx.Query(`SELECT record FROM file_sets WHERE room = ? AND ok = 1`, room)
+	okRecs, err := queryStrings(tx, `SELECT record FROM file_sets WHERE room = ? AND ok = 1`, room)
 	if err != nil {
 		return 0, err
 	}
-	var okRecs []string
-	for srows.Next() {
-		var r string
-		if err := srows.Scan(&r); err != nil {
-			srows.Close()
-			return 0, err
-		}
-		okRecs = append(okRecs, r)
-	}
-	srows.Close()
 	for _, rec := range okRecs {
 		msg, err := msgOfRecord(tx, room, rec)
 		if err != nil {

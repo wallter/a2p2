@@ -640,18 +640,15 @@ func (s *Store) MarkActive(ctx context.Context, id string, now time.Time, every 
 
 // Agents lists local agents, most recently seen first.
 func (s *Store) Agents(ctx context.Context) ([]Agent, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+agentColumns+` FROM agents ORDER BY last_seen_at DESC, id`)
+	out, err := queryAllCtx(ctx, s.db, `SELECT `+agentColumns+` FROM agents ORDER BY last_seen_at DESC, id`, func(rows *sql.Rows) (Agent, error) {
+		a, _, err := scanAgent(rows)
+		return a, err
+	})
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := []Agent{}
-	for rows.Next() {
-		a, _, err := scanAgent(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, a)
+	if out == nil {
+		return []Agent{}, nil
 	}
-	return out, rows.Err()
+	return out, nil
 }

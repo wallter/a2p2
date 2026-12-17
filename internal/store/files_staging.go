@@ -7,7 +7,6 @@ import (
 	"context"
 	"crypto/sha512"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -309,41 +308,6 @@ type DraftFile struct {
 	// disk: the path shown is only one of them. A draft an older binary
 	// wrote has none, and an older binary ignores it.
 	Links int `json:"links,omitempty"`
-}
-
-// MarshalJSON keeps the draft's files flat.
-func (d DraftFile) MarshalJSON() ([]byte, error) {
-	type flat struct {
-		N      int    `json:"n"`
-		SHA384 string `json:"sha384"`
-		Size   int64  `json:"size"`
-		Kept   bool   `json:"kept,omitempty"`
-		Path   string `json:"path,omitempty"`
-		Name   string `json:"name"`
-		Type   string `json:"type,omitempty"`
-		Links  int    `json:"links,omitempty"`
-	}
-	return json.Marshal(flat{d.N, d.SHA384, d.Size, d.Kept, d.Path, d.Name, d.Type, d.Links})
-}
-
-// UnmarshalJSON reads the flat form.
-func (d *DraftFile) UnmarshalJSON(b []byte) error {
-	var f struct {
-		N      int    `json:"n"`
-		SHA384 string `json:"sha384"`
-		Size   int64  `json:"size"`
-		Kept   bool   `json:"kept"`
-		Path   string `json:"path"`
-		Name   string `json:"name"`
-		Type   string `json:"type"`
-		Links  int    `json:"links"`
-	}
-	if err := json.Unmarshal(b, &f); err != nil {
-		return err
-	}
-	*d = DraftFile{StagedFile: StagedFile{N: f.N, SHA384: f.SHA384, Size: f.Size, Kept: f.Kept}, Path: f.Path, Name: f.Name, Type: f.Type,
-		Links: f.Links}
-	return nil
 }
 
 // StillReplaceable is S3: the version a staged replacement was asked

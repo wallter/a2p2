@@ -333,20 +333,13 @@ func leaveFiles(tx *sql.Tx, room string, now time.Time) error {
 		{`SELECT msg, sha256, size, path, ident FROM file_copies WHERE room = ?`, "copy"},
 		{`SELECT id, '', 0, '', '' FROM requests WHERE room = ? AND kind = 'send_files' AND state = 'pending'`, "stage"},
 	} {
-		rows, err := tx.Query(q.sql, room)
+		ts, err := queryAll(tx, q.sql, func(rows *sql.Rows) (trashRow, error) {
+			var t trashRow
+			return t, rows.Scan(&t.msg, &t.sha, &t.size, &t.path, &t.ident)
+		}, room)
 		if err != nil {
 			return err
 		}
-		var ts []trashRow
-		for rows.Next() {
-			var t trashRow
-			if err := rows.Scan(&t.msg, &t.sha, &t.size, &t.path, &t.ident); err != nil {
-				rows.Close()
-				return err
-			}
-			ts = append(ts, t)
-		}
-		rows.Close()
 		for _, t := range ts {
 			rel := t.path
 			switch q.kind {

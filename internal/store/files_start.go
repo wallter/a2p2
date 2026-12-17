@@ -27,20 +27,13 @@ func (s *Store) ReconcileFiles(ctx context.Context) error {
 	s.fileMu.Lock()
 	defer s.fileMu.Unlock()
 	if err := s.tx(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT room, msg, sha256 FROM file_parts`)
+		ps, err := queryAll(tx, `SELECT room, msg, sha256 FROM file_parts`, func(rows *sql.Rows) (FilePart, error) {
+			var p FilePart
+			return p, rows.Scan(&p.Room, &p.Msg, &p.SHA384)
+		})
 		if err != nil {
 			return err
 		}
-		var ps []FilePart
-		for rows.Next() {
-			var p FilePart
-			if err := rows.Scan(&p.Room, &p.Msg, &p.SHA384); err != nil {
-				rows.Close()
-				return err
-			}
-			ps = append(ps, p)
-		}
-		rows.Close()
 		for _, p := range ps {
 			size := partSize(tx, p.Room, p.Msg, p.SHA384)
 			if _, err := tx.Exec(`DELETE FROM file_parts WHERE room = ? AND msg = ? AND sha256 = ?`, p.Room, p.Msg, p.SHA384); err != nil {
