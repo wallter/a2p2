@@ -23,7 +23,8 @@ import (
 type placed struct {
 	stored, repaired int
 	blocked          map[streamKey]bool
-	tooManyHeads     bool // a record was refused for the bound of heads
+	tooManyHeads     bool            // a record was refused for the bound of heads
+	authors          map[string]bool // authors of the records stored
 }
 
 // place checks and places each received record wire (PROTOCOL
@@ -64,7 +65,7 @@ func (r *Rooms) place(tx *store.Tx, rl *roomLog, st members.State, look func(str
 		if !deferred {
 			break
 		}
-		over, err := tx.OverHeads(rl.id)
+		over, err := tx.OverHeads(rl.id, sortedIDs(p.authors))
 		if err != nil || !over {
 			return p, errors.Join(err, sp.Release())
 		}
@@ -74,7 +75,7 @@ func (r *Rooms) place(tx *store.Tx, rl *roomLog, st members.State, look func(str
 
 func (r *Rooms) placeEach(tx *store.Tx, rl *roomLog, st members.State, look func(string) *core.VerifiedEntry,
 	keys core.Keys, wires []json.RawMessage, refused *int, now time.Time) (placed, error) {
-	p := placed{blocked: map[streamKey]bool{}}
+	p := placed{blocked: map[streamKey]bool{}, authors: map[string]bool{}}
 	for _, w := range wires {
 		rec, err := core.ParseRecord(w)
 		if err != nil {
@@ -104,6 +105,7 @@ func (r *Rooms) placeEach(tx *store.Tx, rl *roomLog, st members.State, look func
 		switch out {
 		case store.OutcomeStored:
 			p.stored++
+			p.authors[a] = true
 		case store.OutcomeRepaired:
 			p.repaired++
 		case store.OutcomeHeld:

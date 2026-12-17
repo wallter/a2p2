@@ -49,3 +49,8 @@ another local user on a shared host can hold all 64 slots and stall the web
 page while they hold them, without affecting the Unix socket API or peer
 networking (D154).
 
+A receiver that holds 16 heads of an author stores a branch only with the
+merge that links it in one page or offer (D155). If the branch is longer
+than one page (512 records), it is cut before its merge and stays missing.
+Honest writers link what they hold, so this takes about 16 unmerged
+restores of one machine. A later fix would stage records across pages.

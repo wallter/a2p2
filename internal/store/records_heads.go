@@ -6,7 +6,6 @@ package store
 
 import (
 	"database/sql"
-	"errors"
 	"maps"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -100,19 +99,28 @@ UPDATE streams SET linked = l.seq FROM l
 // transaction commits and rolls back to a Savepoint when it is true.
 func (t *Tx) DeferHeads(on bool) { t.state.deferHeads = on }
 
-// OverHeads reports whether any author holds more than MaxHeadsPerAuthor
-// heads in room.
-func (t *Tx) OverHeads(room string) (bool, error) {
-	var x int
-	err := t.read.QueryRow(`SELECT 1 FROM streams WHERE room = ? AND contig > 0 AND linked <> contig
-		GROUP BY author HAVING count(*) > ? LIMIT 1`, room, MaxHeadsPerAuthor).Scan(&x)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+// OverHeads reports whether any of authors holds more than
+// MaxHeadsPerAuthor heads in room. Only the authors a pass placed records
+// of are asked, so an author that was over the bound before (a home from
+// before it) does not decide for the others.
+func (t *Tx) OverHeads(room string, authors []string) (bool, error) {
+	for _, a := range authors {
+		var n int
+		if err := t.read.QueryRow(`SELECT count(*) FROM streams WHERE room = ? AND author = ? AND contig > 0 AND linked <> contig`,
+			room, a).Scan(&n); err != nil {
+			return false, err
+		}
+		if n > MaxHeadsPerAuthor {
+			return true, nil
+		}
 	}
-	return err == nil, err
+	return false, nil
 }
 
 // Savepoint is a point inside the exchange's transaction to go back to.
+// Rolling back restores the transaction's text notes and drop list; the
+// inbox flags the undone writes set may stay set, which at worst causes
+// one extra wake.
 type Savepoint struct {
 	t     *Tx
 	notes int

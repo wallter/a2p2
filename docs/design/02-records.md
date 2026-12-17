@@ -10,7 +10,9 @@ are `message`, `handled`, `withdraw` and `replace` (delivery FINDINGS,
   hold every link by room, author, epoch, sequence and id [R4]. A record that would
   leave its author with more than 16 heads in the room is not stored
   (`too_many_heads`, PROTOCOL P7b): an admission can always name every head
-  (`streams.linked` keeps the count cheap, D155). The receiver
+  (`streams.linked` keeps the count cheap, D155). The exception is one
+  page or offer: it may store a 17th head together with the merge that
+  links it, when no author it placed records of is over 16 afterwards. The receiver
   refuses a second record at a held position as a fork. It repairs text
   for a held header only when the machine still wants and may read it.
 - After a restart, the first write in each room starts a stream linking

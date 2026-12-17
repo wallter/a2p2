@@ -2982,6 +2982,19 @@ bound once all of it is placed; otherwise it is placed record by record as
 before. A page the sender cuts between a branch and its merge converges
 on the next round, whose page begins from what is now held.
 
+Only the authors whose records the second pass placed are checked, so an
+author that a home from before the bound already holds over it does not
+veto another author's merge. The savepoint restores the transaction's
+notes and drop list; the inbox flags may stay set, which at worst causes
+one extra wake. The same holds for an offer, which the server places the
+same way.
+
+Residual: a missing branch longer than one page (512 records), of an
+author that already holds 16 heads, is cut before its merge and stays
+missing. Honest writers link what they hold, so this takes about 16
+unmerged restores of one machine. A later fix would stage records across
+pages.
+
 Declined: leaving removed authors out of `from` (a removed author's
 earlier records would become readable by a machine admitted without
 history, and a member would still block admissions until removed), and

@@ -47,6 +47,76 @@ func placeUnbounded(t *testing.T, n *lnode, recs ...*core.VerifiedRecord) {
 	}
 }
 
+// mergeScene is a writer's 17 branches that link nothing, and a merge that
+// links all of them, with two later messages of the merged stream.
+type mergeScene struct {
+	k        *core.PrivateKey
+	branches []*core.VerifiedRecord
+	merge    *core.VerifiedRecord
+	later    []string
+}
+
+// newMergeScene admits a writer on a (seeded by name), gives src the whole
+// scene (the 17th branch as it held it before the bound) and dst the first
+// dstHolds branches.
+func newMergeScene(t *testing.T, a, src, dst *pnode, room, name string, dstHolds int) mergeScene {
+	t.Helper()
+	seed := sha256.Sum256([]byte(name))
+	sc := mergeScene{k: derive(seed[:])}
+	a.change(room, Change{Kind: core.EntryAdd, Target: sc.k.NodeID(), Name: name[:3], History: true})
+	src.pull(room, a.lnode)
+	dst.pull(room, a.lnode)
+	var links []core.Link
+	for i := 0; i <= store.MaxHeadsPerAuthor; i++ { // 17 branches that link nothing
+		v := signedBy(t, sc.k, core.RecordFields{Room: room, Epoch: fmt.Sprintf("%016x", 0x100+i), Seq: 1, Created: *a.clock})
+		sc.branches = append(sc.branches, v)
+		links = append(links, core.Link{Epoch: v.Fields().Epoch, Seq: 1, ID: v.ID()})
+	}
+	for _, v := range sc.branches[:store.MaxHeadsPerAuthor] {
+		if out := src.take(v); out != store.OutcomeStored {
+			t.Fatalf("take: %s", out)
+		}
+	}
+	for _, v := range sc.branches[:dstHolds] {
+		if out := dst.take(v); out != store.OutcomeStored {
+			t.Fatalf("take: %s", out)
+		}
+	}
+	placeUnbounded(t, src.lnode, sc.branches[store.MaxHeadsPerAuthor])
+	sc.merge = signedBy(t, sc.k, core.RecordFields{Room: room, Epoch: fmt.Sprintf("%016x", 0x200), Seq: 1, Links: links, Created: *a.clock})
+	if out := src.take(sc.merge); out != store.OutcomeStored {
+		t.Fatalf("take merge: %s", out)
+	}
+	prev := sc.merge.ID()
+	for i := int64(2); i <= 3; i++ {
+		v := signedBy(t, sc.k, core.RecordFields{Room: room, Epoch: sc.merge.Fields().Epoch, Seq: i, Prev: prev, Created: *a.clock})
+		if out := src.take(v); out != store.OutcomeStored {
+			t.Fatalf("take: %s", out)
+		}
+		prev = v.ID()
+		sc.later = append(sc.later, prev)
+	}
+	return sc
+}
+
+// wantScene fails unless n holds the 17th branch, the merge and what
+// followed, and no author of the scene is over the bound.
+func (sc mergeScene) wantScene(t *testing.T, n *pnode, room string) {
+	t.Helper()
+	for _, id := range append([]string{sc.merge.ID(), sc.branches[store.MaxHeadsPerAuthor].ID()}, sc.later...) {
+		if _, ok := n.held(room, id); !ok {
+			t.Fatalf("%s is not held", id[:8])
+		}
+	}
+	var over bool
+	if _, err := n.st.Exchange(context.Background(), room, 0, func(tx *store.Tx) (err error) {
+		over, err = tx.OverHeads(room, []string{sc.k.NodeID()})
+		return err
+	}); err != nil || over {
+		t.Fatalf("over the bound after the merge: %v %v", over, err)
+	}
+}
+
 // A receiver that holds 16 heads of a writer refuses a 17th branch, but a
 // merge that links the branch comes in the same page: the page is kept as
 // a whole, the receiver ends with one head, and what the merged stream
@@ -54,65 +124,54 @@ func placeUnbounded(t *testing.T, n *lnode, recs ...*core.VerifiedRecord) {
 // between branches and merge; a round that begins again puts them together.
 func TestAMergeThatLinksARefusedBranchIsPlacedWithItInOnePage(t *testing.T) {
 	a, b, _, room := pairWithHistory(t)
-	seed := sha256.Sum256([]byte("merge of refused branch"))
-	k := derive(seed[:])
-	a.change(room, Change{Kind: core.EntryAdd, Target: k.NodeID(), Name: "wr", History: true})
-	b.pull(room, a.lnode)
-
-	var links []core.Link
-	var branches []*core.VerifiedRecord
-	for i := 0; i <= store.MaxHeadsPerAuthor; i++ { // 17 branches that link nothing
-		v := signedBy(t, k, core.RecordFields{Room: room, Epoch: fmt.Sprintf("%016x", 0x100+i), Seq: 1, Created: *a.clock})
-		branches = append(branches, v)
-		links = append(links, core.Link{Epoch: v.Fields().Epoch, Seq: 1, ID: v.ID()})
-	}
-	for _, v := range branches[:store.MaxHeadsPerAuthor] {
-		if out := a.take(v); out != store.OutcomeStored {
-			t.Fatalf("take: %s", out)
-		}
-	}
-	for _, v := range branches[:8] { // b holds half of them
-		if out := b.take(v); out != store.OutcomeStored {
-			t.Fatalf("take: %s", out)
-		}
-	}
-	placeUnbounded(t, a.lnode, branches[store.MaxHeadsPerAuthor]) // a holds the 17th as it held it before the bound
-	merge := signedBy(t, k, core.RecordFields{Room: room, Epoch: fmt.Sprintf("%016x", 0x200), Seq: 1, Links: links, Created: *a.clock})
-	if out := a.take(merge); out != store.OutcomeStored {
-		t.Fatalf("take merge: %s", out)
-	}
-	var later []string
-	prev := merge.ID()
-	for i := int64(2); i <= 3; i++ {
-		v := signedBy(t, k, core.RecordFields{Room: room, Epoch: merge.Fields().Epoch, Seq: i, Prev: prev, Created: *a.clock})
-		if out := a.take(v); out != store.OutcomeStored {
-			t.Fatalf("take: %s", out)
-		}
-		prev = v.ID()
-		later = append(later, prev)
-	}
-
+	sc := newMergeScene(t, a, a, b, room, "merge of refused branch", 8)
 	a.x.pageLimit = 2
 	for round := 0; round < 4; round++ {
-		if _, ok := b.held(room, later[len(later)-1]); ok {
+		if _, ok := b.held(room, sc.later[len(sc.later)-1]); ok {
 			break
 		}
 		if _, err := b.pullFrom(room, a, PullOpts{}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, id := range append([]string{merge.ID(), branches[store.MaxHeadsPerAuthor].ID()}, later...) {
-		if _, ok := b.held(room, id); !ok {
-			t.Fatalf("%s is not held by the receiver", id[:8])
+	sc.wantScene(t, b, room)
+}
+
+// The same in an offer: the server applies the branch and its merge from
+// the offer of the machine that pulls from it.
+func TestAMergeThatLinksARefusedBranchIsPlacedWithItInAnOffer(t *testing.T) {
+	a, b, _, room := pairWithHistory(t)
+	sc := newMergeScene(t, a, b, a, room, "merge of refused branch in an offer", store.MaxHeadsPerAuthor)
+	for round := 0; round < 4; round++ {
+		if _, ok := a.held(room, sc.later[len(sc.later)-1]); ok {
+			break
+		}
+		if _, err := b.pullFrom(room, a, PullOpts{Offer: true}); err != nil {
+			t.Fatal(err)
 		}
 	}
-	var over bool
-	if _, err := b.st.Exchange(context.Background(), room, 0, func(tx *store.Tx) (err error) {
-		over, err = tx.OverHeads(room)
-		return err
-	}); err != nil || over {
-		t.Fatalf("over the bound after the merge: %v %v", over, err)
+	sc.wantScene(t, a, room)
+}
+
+// An author that a home from before the bound already holds over it does
+// not decide for the others: another author's branch and merge in one page
+// are kept.
+func TestAnAuthorOverTheBoundBeforeDoesNotBlockAnotherAuthorsMerge(t *testing.T) {
+	a, b, _, room := pairWithHistory(t)
+	sc := newMergeScene(t, a, a, b, room, "merge beside a legacy author", store.MaxHeadsPerAuthor)
+	seed := sha256.Sum256([]byte("legacy author"))
+	old := derive(seed[:])
+	a.change(room, Change{Kind: core.EntryAdd, Target: old.NodeID(), Name: "old", History: true})
+	b.pull(room, a.lnode)
+	var legacy []*core.VerifiedRecord
+	for i := 0; i <= store.MaxHeadsPerAuthor+1; i++ {
+		legacy = append(legacy, signedBy(t, old, core.RecordFields{Room: room, Epoch: fmt.Sprintf("%016x", 0x400+i), Seq: 1, Created: *a.clock}))
 	}
+	placeUnbounded(t, b.lnode, legacy...)
+	if _, err := b.pullFrom(room, a, PullOpts{}); err != nil {
+		t.Fatal(err)
+	}
+	sc.wantScene(t, b, room)
 }
 
 // With no merge in the page, the 17th branch is still refused when the
