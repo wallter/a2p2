@@ -30,6 +30,7 @@ const (
 	ReasonRefusedParent   = "an entry it had seen was refused as a fork"
 	ReasonDroppedHeld     = "too many entries were waiting for entries they had seen; the oldest was dropped"
 	ReasonTooManyBranches = "its author signed more entries at this position than a machine keeps"
+	ReasonNoAdminGrant    = "it is its author's first entry, and it had seen no grant making its author an admin"
 	ReasonInvalidParent   = "an entry it had seen is itself invalid"
 	ReasonNoRoot          = "the set does not contain exactly one create entry"
 	ReasonNotAdmin        = "its author was not an admin in what it had seen"

@@ -6,7 +6,7 @@ import (
 )
 
 // Hunt: a fork is settled when its key is removed as an admin — machine
-// rule 4, FINDINGS rule 11: "Once the forking key has been removed as an
+// rule 5, FINDINGS rule 11: "Once the forking key has been removed as an
 // admin, a machine accepts both branches and rule 9 decides." The machine
 // only settles while the key is not an admin in the candidate state, so a
 // re-admission and re-promotion of the key that arrives in the same batch

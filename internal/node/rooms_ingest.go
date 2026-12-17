@@ -162,6 +162,10 @@ func (r *Rooms) ingestWith(ctx context.Context, rl *roomLog, gen int64, wires []
 	}
 
 	excluded := map[string]bool{}
+	// evicted are rows kept before that the batch would move over a bound
+	// (overBounds): held entries it releases as invalid, say. They leave
+	// the log in the batch's commit, as a dropped entry does.
+	evicted := map[string]bool{}
 	// deferred are entries whose author's key the log the batch leaves
 	// would not carry (unkeyed): not kept, so a start never meets an entry
 	// it cannot verify. One of the batch may be received again once its
@@ -183,6 +187,9 @@ func (r *Rooms) ingestWith(ctx context.Context, rl *roomLog, gen int64, wires []
 		for id := range deferred {
 			final[id] = unkeyedResult(id)
 		}
+		for id := range evicted {
+			final[id] = members.Result{ID: id, Disposition: members.Dropped, Reason: ReasonOverLimit}
+		}
 		settled, err := r.settleDrops(rl, batch, final)
 		if err != nil {
 			r.restore(rl)
@@ -201,8 +208,16 @@ func (r *Rooms) ingestWith(ctx context.Context, rl *roomLog, gen int64, wires []
 			if r.rooms[rl.id] != rl {
 				return nil, errors.New("room could not be restored")
 			}
+			inBatch := map[string]bool{}
+			for _, v := range batch {
+				inBatch[v.ID()] = true
+			}
 			for _, id := range over {
-				excluded[id] = true
+				if inBatch[id] {
+					excluded[id] = true
+				} else {
+					evicted[id] = true
+				}
 			}
 			continue
 		}

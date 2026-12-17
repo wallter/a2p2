@@ -325,6 +325,13 @@ there is no server.
 - **A copy report can be out of date.** It says a machine had the message at
   a stated time, and only machines the sender has been in touch with are
   listed.
+- **A member that is not an admin cannot change who is in a room.** If it
+  was never made an admin, every membership change it signs is refused,
+  and a room keeps at most 256 refused entries. A member one admin has
+  voted to make an admin (still waiting for a second), or an admin that
+  was removed, can still sign changes that have no effect, and many of
+  them can stop the admins from signing further changes; remove such a
+  member before it does, or start a new room.
 - **Removal is not instant.** A member that has not yet heard of a removal
   may still serve the removed machine. Nothing already copied can be
   recalled.

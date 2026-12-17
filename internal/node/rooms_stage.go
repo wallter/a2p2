@@ -21,8 +21,10 @@ func (r *Rooms) raiseIfDue(ctx context.Context, rl *roomLog) {
 	}
 }
 
-// overBounds returns the entries of batch, latest first, that would take
-// the room over MaxRefusedDependants or MaxInvalidKept.
+// overBounds returns the entries, latest first, that would take the room
+// over MaxRefusedDependants or MaxInvalidKept: of batch, and of the rows
+// kept before that final moves into one of those classes (held entries
+// the batch releases as invalid, say), which came before the batch.
 func (r *Rooms) overBounds(rl *roomLog, batch []*core.VerifiedEntry, final map[string]members.Result) []string {
 	const (
 		other = iota
@@ -39,28 +41,40 @@ func (r *Rooms) overBounds(rl *roomLog, batch []*core.VerifiedEntry, final map[s
 		return other
 	}
 	n := map[int]int{}
+	var moved []string // rows final moves into a bounded class
 	for id, row := range rl.state {
-		if x, ok := final[id]; ok {
-			n[class(string(x.Disposition), x.Reason)]++
-		} else {
+		x, ok := final[id]
+		if !ok {
 			n[class(row.State, row.Reason)]++
+			continue
+		}
+		c := class(string(x.Disposition), x.Reason)
+		n[c]++
+		if c != other && c != class(row.State, row.Reason) {
+			moved = append(moved, id)
 		}
 	}
+	sort.Slice(moved, func(i, j int) bool {
+		a, b := rl.state[moved[i]], rl.state[moved[j]]
+		if a.Batch != b.Batch {
+			return a.Batch < b.Batch
+		}
+		return a.Pos < b.Pos
+	})
+	cand := moved
 	for _, v := range batch {
 		if x, ok := final[v.ID()]; ok {
 			n[class(string(x.Disposition), x.Reason)]++
+			cand = append(cand, v.ID())
 		}
 	}
 	limit := map[int]int{invalid: MaxInvalidKept, refusedDep: MaxRefusedDependants}
 	var over []string
-	for i := len(batch) - 1; i >= 0; i-- {
-		x, ok := final[batch[i].ID()]
-		if !ok {
-			continue
-		}
+	for i := len(cand) - 1; i >= 0; i-- {
+		x := final[cand[i]]
 		if c := class(string(x.Disposition), x.Reason); c != other && n[c] > limit[c] {
 			n[c]--
-			over = append(over, batch[i].ID())
+			over = append(over, cand[i])
 		}
 	}
 	return over

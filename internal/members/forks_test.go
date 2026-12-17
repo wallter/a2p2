@@ -239,15 +239,18 @@ func TestForkEvidenceNeedsTwoEntriesByOneKeyAtOnePosition(t *testing.T) {
 	wantList(t, "admins", st.Admins, "A", "B")
 }
 
-// Rule 12 counts only forks by an admin. A member that is not an admin
-// signs no entry with effect, so its fork changes nothing: both of its
-// entries are in every machine's set and nobody needs to be removed.
+// Rule 12 counts only forks by an admin. M is a member that one admin
+// voted to make an admin, a vote still waiting for a second admin, so M
+// is not an admin anywhere but has seen a grant naming it. Its fork
+// changes nothing: both entries are taken at once (machine rule 5) and
+// an admin's entry that had seen one of them applies on every machine.
 //
 // Requirements: T9, D6
 func TestForkByMemberWhoIsNotAnAdminChangesNothing(t *testing.T) {
 	r := newRoom(t, "A")
 	r.admin("A", "B")
 	r.add("A", "M", r.all()...)
+	r.admin("A", "M", r.all()...)
 	h0 := r.all()
 	m1 := r.add("M", "X", h0...)
 	m2 := r.put(entry{Author: "M", Seq: 1, Kind: kAdd, Target: "Y", Parents: h0})
@@ -260,6 +263,82 @@ func TestForkByMemberWhoIsNotAnAdminChangesNothing(t *testing.T) {
 		t.Fatalf("a member's fork split the machines: %v vs %v", s1.Members, s2.Members)
 	}
 	wantList(t, "admins", s1.Admins, "A", "B")
+	wantReason(t, s1, m1, ReasonNotAdmin)
+}
+
+// Machine rule 4 asks what the first entry had seen, not what the machine
+// holds: the machine holds a grant naming K, still waiting for a second
+// admin, but K's first entry names parents that do not lead to it, so it
+// is invalid.
+//
+// Requirements: T9, A4
+func TestAFirstEntryThatHadNotSeenTheGrantNamingItsKeyIsInvalid(t *testing.T) {
+	r := newRoom(t, "A")
+	r.admin("A", "B")
+	r.add("A", "K", r.all()...)
+	h0 := r.all()
+	g := r.admin("A", "K", h0...)
+	k1 := r.put(entry{Author: "K", Seq: 1, Kind: kAdd, Target: "Y", Parents: h0})
+	m := machineWith(r.entries(g))
+	m.receive(r.byID[k1])
+	if m.invalid[k1] != ReasonNoAdminGrant {
+		t.Fatalf("K's first entry: invalid %q, want %q", m.invalid[k1], ReasonNoAdminGrant)
+	}
+	wantReason(t, m.State(), g, ReasonNeedsSecond)
+}
+
+// The grant need not be a direct parent: K's first entry names only
+// another admin's entry that had seen the grant, and it is accepted
+// while the promotion still waits for a second admin. It has no effect.
+//
+// Requirements: T9, A4
+func TestAFirstEntryThatSawTheGrantThroughAnAncestorIsAccepted(t *testing.T) {
+	r := newRoom(t, "A")
+	r.admin("A", "B")
+	r.add("A", "K", r.all()...)
+	g := r.admin("A", "K", r.all()...)
+	x := r.add("B", "Z", g)
+	k1 := r.put(entry{Author: "K", Seq: 1, Kind: kAdd, Target: "Y", Parents: []string{x}})
+	m := machineWith(r.entries(x))
+	m.receive(r.byID[k1])
+	if _, ok := m.set[k1]; !ok {
+		t.Fatalf("K's first entry was not accepted: invalid %q", m.invalid[k1])
+	}
+	st := m.State()
+	wantReason(t, st, g, ReasonNeedsSecond)
+	wantReason(t, st, k1, ReasonNotAdmin)
+}
+
+// A key never named in an admin grant, and not the room's creator, can
+// sign nothing with effect: its first entry is invalid (machine rule 4),
+// and so is every entry continuing or depending on it, on every machine
+// whatever the order. The room still works.
+//
+// Requirements: T9, A4
+func TestEntriesOfAKeyNeverMadeAnAdminAreInvalid(t *testing.T) {
+	r := newRoom(t, "A")
+	r.admin("A", "B")
+	r.add("A", "M", r.all()...)
+	h0 := r.all()
+	m1 := r.add("M", "X", h0...)
+	m2 := r.put(entry{Author: "M", Seq: 1, Kind: kAdd, Target: "Y", Parents: h0})
+	m3 := r.add("M", "W", m1)
+	ab := r.add("A", "Z", h0...)
+	p1, p2 := machineWith(r.entries(h0...)), machineWith(r.entries(h0...))
+	p1.receive(r.byID[m1], r.byID[m2], r.byID[m3], r.byID[ab])
+	p2.receive(r.byID[ab], r.byID[m3], r.byID[m2], r.byID[m1])
+	for _, p := range []*Machine{p1, p2} {
+		if p.invalid[m1] != ReasonNoAdminGrant || p.invalid[m2] != ReasonNoAdminGrant || p.invalid[m3] != ReasonInvalidParent {
+			t.Fatalf("got %q %q %q", p.invalid[m1], p.invalid[m2], p.invalid[m3])
+		}
+		if len(p.Evidence()) != 0 {
+			t.Fatal("an invalid entry made fork evidence")
+		}
+	}
+	s1, s2 := p1.State(), p2.State()
+	if !sameState(s1, s2) || !s1.members["Z"] {
+		t.Fatalf("machines disagree or the add did not apply: %v vs %v", s1.Members, s2.Members)
+	}
 }
 
 // A fork is settled for good by the removal of its author: once the

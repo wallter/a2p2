@@ -63,7 +63,22 @@ project's working notes, not in this repository).
     (`TestAForkSignedAfterReadmissionWaitsForANewRemoval`).
     A settled fork stays settled: what that key signs after being re-admitted
     counts normally. A fork by a key that was not an admin at either entry
-    had no effect, and machines accept both branches at once. Each fork
+    had no effect, and machines accept both branches at once. A key's
+    first entry (it has no previous entry) is invalid unless its author
+    is the room's creator or the entry had seen an admin grant naming its
+    author, whether or not that grant had effect: such a key is not an
+    admin in any past it can name, and each later entry it signs continues
+    the first, so it is invalid too (`ReasonNoAdminGrant`,
+    `TestEntriesOfAKeyNeverMadeAnAdminAreInvalid`). The check depends only
+    on the entry's past, so every machine decides it alike, and it walks
+    that past only for a key's first entry and only when a grant naming
+    the key exists; the grant may be any ancestor, not only a parent
+    (`TestAFirstEntryThatHadNotSeenTheGrantNamingItsKeyIsInvalid`,
+    `TestAFirstEntryThatSawTheGrantThroughAnAncestorIsAccepted`). An
+    honest machine signs only as an admin, so no correct room has such an
+    entry. Such an invalid entry is no fork evidence (rule 12) against an
+    entry its key signs at the same position once promoted; only that key
+    can create the pair, so nobody else loses a way to remove it. Each fork
     settles on its own: an open fork by another key holds back only the
     entries that depend on its refused branch
     (`TestOneOpenForkDoesNotHoldBackSettlingAnother`). An admin signs a
@@ -309,6 +324,37 @@ detector.
 5. **A removed key can still remove members it could see**, once per target,
    because its own chain blocks a repeat. It needs a current member willing
    to pass its entries on.
+6. **A key that has seen an admin grant naming it can still sign entries
+   without effect**: a member whose promotion waits for a second admin,
+   or a removed admin (through a member that passes its entries on). It
+   can sign one per position of its chain, and any number at a position
+   once its fork there is settled, since neither entry had effect (rule
+   11). Every machine keeps them all, so machines agree, but the log
+   grows, and an admin's next entry names every accepted head: enough of
+   them push it over the limit of 64 parents, and then no admin can sign
+   a change, a removal of that key included. Refusing them would mean
+   resolving each entry's past on arrival, and whether some of them have
+   effect (rule 9) depends on removals the entry had not seen. The
+   first-entry check has a cost here too (rule 11, machine rule 4): each
+   first entry such a key signs, and it can sign any number at its first
+   position, walks that entry's past under the daemon-wide `Rooms.mu`; a
+   later fix caches the answer by parent. A key that never saw
+   such a grant can sign nothing that is kept (rule 11). Open until a
+   design judges the parents a signer names together with fork evidence
+   and paging. Two approaches were tried and rejected:
+   - *Keeping at most 8 entries at such a position.* Machines that saw
+     different first 8 keep different ones, and a removal signed on one,
+     naming one of its 8 as a parent, waits forever on the other, which
+     keeps serving the removed member.
+   - *Having signers name no entry whose author was not an admin there*
+     (to make the cap safe and the parents few). Such an entry can still
+     be fork evidence: a key that signs one branch while its promotion
+     waits and another at the same position once promoted is removed by
+     one admin's vote with that evidence, but the readmission, leaving the
+     first branch out of its past, sees one vote only and is refused as
+     `ReasonAlreadyMember`. And listing the entries left out in a pull's
+     `log.extra` did not keep them off its pages: continuations resent
+     them, and a later removal never made it onto a page.
 
 ## Limits a user must be told
 

@@ -65,8 +65,9 @@ removal of an admin passes it once per target), and requests raised to
 second another admin's entry wait at most 32 in all, 4 per signing admin
 unless the place is spare, the first removal of an admin per signer and
 target outside both (DESIGN section 7). 256 refused dependants and 256
-invalid entries are kept. A `log` row's `reason` is explanation only: a
-replay compares `state`, and a room whose stored log does not replay to the
+invalid entries are kept, counting stored rows a batch moves into either
+class (held entries that turn invalid when their parent arrives). A
+`log` row's `reason` is explanation only: a replay compares `state`, and a room whose stored log does not replay to the
 same states is set aside, not opened (DESIGN section 5).
 
 `gen` increases on leave and on join. `batch` and `batch_pos` record

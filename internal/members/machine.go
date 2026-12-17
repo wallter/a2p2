@@ -20,13 +20,17 @@ import (
 //     refused, and the two are kept as evidence that the key signed a fork.
 //     Everything that depends on a refused entry is refused too. So the
 //     first branch a machine sees is the one it keeps.
-//  4. A fork by a key that was not an admin at either entry is settled at
+//  4. A key's first entry (it has no previous entry) is invalid unless
+//     its author is the room's creator or it had seen an admin grant
+//     naming its author: such a key can sign nothing with effect, and
+//     every later entry it signs continues that first one.
+//  5. A fork by a key that was not an admin at either entry is settled at
 //     once: neither had effect. A fork by an admin is settled when it is
 //     removed as an admin (its fork counts as its own vote, rule 12): a
 //     removal of it took effect that neither fork entry had seen, so a
 //     re-admission arriving with the removal does not keep it open. The
 //     entries refused for it, and their dependants, then go through steps
-//     1 to 3 again, with both entries at the forked position allowed. An
+//     1 to 4 again, with both entries at the forked position allowed. An
 //     open fork by another key holds back only what depends on it.
 //
 // A machine passes on everything it accepted, held or refused, so the
@@ -42,6 +46,7 @@ type Machine struct {
 	pos      map[string]string   // author and position: the accepted entry
 	branches map[string][]string // author and position: every entry kept there
 	settled  map[string]bool     // positions of settled forks: both allowed
+	grants   map[string][]string // accepted admin grants, by target
 	held     map[string]entry
 	bytes    int
 	waiting  map[string][]string // an entry not yet accepted: what waits on it
@@ -84,7 +89,8 @@ type Result struct {
 // resolving with rules r.
 func newMachine(r ruleSet, root entry) *Machine {
 	m := &Machine{rules: r, root: root, arrival: map[string]int{}, set: map[string]entry{}, pos: map[string]string{},
-		branches: map[string][]string{}, settled: map[string]bool{}, held: map[string]entry{}, waiting: map[string][]string{},
+		branches: map[string][]string{}, settled: map[string]bool{}, grants: map[string][]string{},
+		held: map[string]entry{}, waiting: map[string][]string{},
 		refused: map[string]entry{}, invalid: map[string]string{}}
 	m.receive(root)
 	return m
@@ -187,6 +193,10 @@ func (m *Machine) decide(e entry) {
 		m.wait(e, missing)
 		return
 	}
+	if e.Prev == "" && e.Author != m.root.Author && !m.sawAdminGrant(e) {
+		m.finish(e, wasHeld, Invalid, ReasonNoAdminGrant)
+		return
+	}
 	k := position(e)
 	switch cur := m.pos[k]; {
 	case cur == "" || m.settled[k]:
@@ -234,6 +244,9 @@ func (m *Machine) finish(e entry, wasHeld bool, d Disposition, reason string) {
 	switch d {
 	case Accepted:
 		m.set[e.ID] = e
+		if e.Kind == kAdmin {
+			m.grants[e.Target] = append(m.grants[e.Target], e.ID)
+		}
 		m.dirty = m.dirty || e.Kind == kRemove || e.Kind == kAdmin
 	case Refused:
 		m.refused[e.ID] = e

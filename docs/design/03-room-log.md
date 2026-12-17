@@ -17,7 +17,13 @@ index allows both branches of a fork.
 - Entries go through `members.Machine` [M11]: held until their parents are
   present; a second entry by one key at one position is refused with its
   dependants and kept as evidence. A fork by a key that was not an admin at
-  either entry changes nothing (`TestForkByMemberWhoIsNotAnAdminChangesNothing`).
+  either entry changes nothing
+  (`TestForkByMemberWhoIsNotAnAdminChangesNothing`). A key's first
+  entry is invalid unless it is the room's creator or had seen an admin
+  grant naming it, so a key never named in one signs nothing that is
+  kept beyond the room's bound on invalid entries
+  (`TestEntriesOfAKeyNeverMadeAnAdminAreInvalid`,
+  `TestEntriesOfAMemberNeverMadeAnAdminAreRefusedAndBounded`).
 - `members.Resolve` gives members, admins and a reason for every entry
   without effect (A4) by [M2]–[M10] and [M12], with no timers [M14, T10].
   `admin` also grants membership; removing an admin removes the machine;

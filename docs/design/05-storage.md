@@ -62,7 +62,10 @@ it and join it again (not the local room, which cannot be left). The
 other rooms open as usual. A batch that drops entries (over the held or
 branch bound) is decided again without them, as a start would decide the
 rows it leaves, so no input a peer delivers makes a room fail its own
-replay. It prunes hourly and before every read, page
+replay. The bounds on invalid entries and refused dependants count the
+rows a batch moves into them too (held entries its parent releases as
+invalid): the latest of those leave the log in the batch's commit
+(`TestHeldEntriesReleasedAsInvalidKeepToTheBound`). It prunes hourly and before every read, page
 and offer. Text past expiry becomes `expired` permanently. The daemon
 deletes withdrawn text when it stores the withdraw [R6].
 

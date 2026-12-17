@@ -16,7 +16,7 @@ user-facing limits.
 | `TestStolenKeyCanSecondAVoidedPromotionVoteAndThenJoinTheRemoval`, `TestStolenKeyCanSecondAForkingKeysVoidedRemovalAndThenJoinTheRemoval` (members gap 4) | Accept; no rule can refuse it |
 
 Members gap 1 is closed by [M12]; gaps 2, 3 and 5 are passing tests of
-stated limits.
+stated limits; gap 6 is open (below).
 
 What remains partly resolved, as REQUIREMENTS section 6 limits:
 
@@ -25,6 +25,8 @@ What remains partly resolved, as REQUIREMENTS section 6 limits:
 | Removed machine's posts relayed by a stale member, marked; offers before a removal is known | "Removal is not instant" |
 | Restored admin pulls from a stale peer and reuses a position | "An admin machine restored from backup must catch up…" |
 | A sole admin's fork never settles, nor does a fork at a position where the key was the only admin when the other admins' roles rest on its grants from there (members rule 12) | "While a room has had only one admin, that key is the room" |
+| A database holding a kept entry by a key never named in an admin grant (an earlier version accepted one; no honest machine signs one) replays it as invalid, and `Rooms.replay` sets the room aside. During a rolling upgrade an older peer still accepts such entries, passes them on, advertises them as log heads and names them as parents: a newer machine refuses them, so an entry the older peer signs naming one is invalid here, and the older peer's heads do not let this machine catch up from it (pull before signing) | The room must be rejoined; no migration rewrites the stored dispositions. Upgrade every machine of a room before relying on the rule |
+| A member that has seen an admin grant naming it (one waiting for a second admin's vote, or a removed admin) can sign entries without effect along its chain, any number at a settled position of its own fork, and so enough accepted heads that an admin's next entry would name more than 64 parents and cannot be signed (members gap 6) | Open. Keeping at most 8 at such a position, and signers leaving such entries out of their parents, were both rejected (machines diverge; a readmission is refused; pull pages stall). Every batch is also decided under the daemon-wide `Rooms.mu`, so per-room locks are the follow-up that limits its cost to that room |
 | A database where an earlier version settled such a fork replays it differently: `Rooms.replay` finds a disposition other than the stored one and sets the room aside (quarantine) | No migration rewrites the stored dispositions. The room's messages can still be read here, and the version that stored it (same schema) opens it as before. Otherwise leave it and join again with a new invite: `room leave` deletes the room's data on this machine, including messages held nowhere else ([storage](05-storage.md), [leaving](07-trust-changes.md)) |
 | Repeated restores leave too many branches | [Section 6](../REQUIREMENTS.md#6-limits-in-plain-words) gives the write and admission limits. The delivery model has no link limit. |
 | A machine restored to a copy in which the peer asking it is not yet a member refuses that peer until it has caught up by its own pulls; if it knows no current member, it cannot | It joins again with a token (`TestARestoredServerPagesTheLogFromAMemberThenServesANewPeer`). See section 6 |
