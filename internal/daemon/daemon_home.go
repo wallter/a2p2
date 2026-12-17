@@ -10,28 +10,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
-
-	"github.com/wallter/a2p2/internal/node"
 )
 
 type Config struct {
 	Name      string   `json:"name,omitempty"`
 	Advertise []string `json:"advertise,omitempty"`
 	UI        string   `json:"ui,omitempty"`
-
-	StatusStale string `json:"status_stale,omitempty"`
-}
-
-func (c Config) StatusStaleAfter() (time.Duration, error) {
-	if c.StatusStale == "" {
-		return node.DefaultStatusStale, nil
-	}
-	d, err := time.ParseDuration(c.StatusStale)
-	if err != nil || d <= 0 {
-		return 0, fmt.Errorf("config.json: status_stale %q is not a positive duration such as \"10m\"", c.StatusStale)
-	}
-	return d, nil
 }
 
 const (
@@ -99,15 +83,6 @@ func loadConfig(home string) (Config, []string, error) {
 	}
 	var keys map[string]json.RawMessage
 	_ = json.Unmarshal(b, &keys)
-	for k := range keys {
-
-		if strings.EqualFold(k, "status_stale") && c.StatusStale == "" {
-			return c, nil, fmt.Errorf("config.json: status_stale is empty or null; give a duration such as \"10m\" or leave the key out")
-		}
-	}
-	if _, err := c.StatusStaleAfter(); err != nil {
-		return c, nil, err
-	}
 
 	known := map[string]bool{}
 	for _, f := range reflect.VisibleFields(reflect.TypeFor[Config]()) {

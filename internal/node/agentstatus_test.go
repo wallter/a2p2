@@ -3,12 +3,11 @@ package node
 import (
 	"context"
 	"testing"
-	"time"
 )
 
 func TestWaitBoardSurvivesANewSurface(t *testing.T) {
 	e := newSurf(t)
-	b := NewAgentBoard(time.Minute)
+	b := NewAgentBoard()
 	done := b.openWait("alice", waitScope{kind: waitUnfiltered})
 	defer done()
 	s2, err := OpenSurface(context.Background(), e.s.m, e.s.r, SurfaceOpts{Name: "solo", AgentStatus: b})

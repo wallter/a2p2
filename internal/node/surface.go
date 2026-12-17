@@ -50,8 +50,6 @@ type SurfaceOpts struct {
 	NotAdvertised []string
 
 	AgentStatus *AgentBoard
-
-	StatusStale time.Duration
 }
 
 const MaybeRemovedAfter = 10 * time.Minute
@@ -95,7 +93,7 @@ func OpenSurface(ctx context.Context, m *Machine, r *Rooms, o SurfaceOpts) (*Sur
 		probe: o.Probe, reach: o.Reach, resolve: o.Resolve, notAdv: o.NotAdvertised,
 		board: o.AgentStatus}
 	if s.board == nil {
-		s.board = NewAgentBoard(o.StatusStale)
+		s.board = NewAgentBoard()
 	}
 	if s.fault == nil {
 		s.fault = func() string { return "" }

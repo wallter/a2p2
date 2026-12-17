@@ -1,18 +1,13 @@
 package node
 
-import (
-	"sync"
-	"time"
-)
-
-const DefaultStatusStale = 10 * time.Minute
+import "sync"
 
 type AgentBoard struct {
 	mu     sync.Mutex
 	listen map[string]map[waitScope]int
 }
 
-func NewAgentBoard(_ time.Duration) *AgentBoard {
+func NewAgentBoard() *AgentBoard {
 	return &AgentBoard{listen: make(map[string]map[waitScope]int)}
 }
 

@@ -7,9 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
-
-	"github.com/wallter/a2p2/internal/node"
 )
 
 func SaveConfig(home string, c Config) error {
@@ -40,28 +37,15 @@ func TestAnUnknownConfigKeyIsWarnedAbout(t *testing.T) {
 	}
 }
 
-func TestStatusStaleIsADurationWithADefaultAndIsChecked(t *testing.T) {
+func TestRemovedStatusStaleKeyWarnsWithoutFailingStartup(t *testing.T) {
 	home := t.TempDir()
-	c, err := LoadConfig(home)
-	if d, e := c.StatusStaleAfter(); err != nil || e != nil || d != node.DefaultStatusStale {
-		t.Fatalf("default: %v %v %v", d, e, err)
-	}
 	if err := os.WriteFile(filepath.Join(home, "config.json"), []byte(`{"status_stale":"90s"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	c, err = LoadConfig(home)
-	if d, _ := c.StatusStaleAfter(); err != nil || d != 90*time.Second {
-		t.Fatalf("90s: %v %v", d, err)
+	if _, err := LoadConfig(home); err != nil {
+		t.Fatalf("removed status_stale key should not fail LoadConfig: %v", err)
 	}
-	if w := ConfigWarnings(home); len(w) != 0 {
-		t.Fatalf("a key a2p2 reads is warned about: %q", w)
-	}
-	for _, bad := range []string{`""`, `null`, `"soon"`, `"0s"`, `"-5m"`, `"10"`} {
-		if err := os.WriteFile(filepath.Join(home, "config.json"), []byte(`{"status_stale":`+bad+`}`), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := LoadConfig(home); err == nil || !strings.Contains(err.Error(), "status_stale") {
-			t.Fatalf("%s accepted: %v", bad, err)
-		}
+	if w := ConfigWarnings(home); len(w) != 1 || !strings.Contains(w[0], "status_stale") {
+		t.Fatalf("expected warning for removed status_stale key, got %q", w)
 	}
 }

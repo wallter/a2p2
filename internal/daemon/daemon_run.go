@@ -137,8 +137,7 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 	}
 
 	sessions := web.NewSessions()
-	stale, _ := cfg.StatusStaleAfter()
-	board := node.NewAgentBoard(stale)
+	board := node.NewAgentBoard()
 	uses := &localapi.PersonUses{}
 	uiListen := func(addr string) (net.Listener, error) { return net.Listen("tcp", addr) }
 	if o.UIListen != nil {
