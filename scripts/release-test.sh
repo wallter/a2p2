@@ -505,6 +505,10 @@ rc=0
 (cd "$pcrepo" && A2P2_PRIVATE_PATTERNS="$work/absent.txt" "$repo/scripts/public-check.sh" origin/main..HEAD) > "$work/out" 2>&1 || rc=$?
 [ "$rc" -eq 0 ] && grep -q '^gate: skip:' "$work/out"; ok "public-check skips cleanly when patterns file is absent" $?
 
+rc=0
+(cd "$pcrepo" && A2P2_PRIVATE_PATTERNS="$work/absent.txt" A2P2_REQUIRE_PRIVATE_PATTERNS=1 "$repo/scripts/public-check.sh" origin/main..HEAD) > "$work/out" 2>&1 || rc=$?
+[ "$rc" -ne 0 ] && grep -q 'required private patterns file missing' "$work/out"; ok "public-check fails closed when A2P2_REQUIRE_PRIVATE_PATTERNS=1 and file is absent" $?
+
 # Clean commit passes
 (
   cd "$pcrepo"

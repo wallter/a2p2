@@ -47,13 +47,14 @@ const (
 // other session's holder learns it, so a user who traded a code of their
 // own, or the person's code first, cannot answer as the person's session.
 type Sessions struct {
-	mu       sync.Mutex
-	now      func() time.Time
-	codes    map[string]time.Time // untraded codes by hash: when each expires
-	codeAge  []string             // untraded code hashes, oldest first
-	traded   map[string]string    // traded code hash: the hash of the session it gave
-	sessions map[string]session   // by session token hash
-	sessAge  []string             // session token hashes, oldest first
+	mu           sync.Mutex
+	now          func() time.Time
+	codes        map[string]time.Time // untraded codes by hash: when each expires
+	codeAge      []string             // untraded code hashes, oldest first
+	traded       map[string]string    // traded code hash: the hash of the session it gave
+	sessions     map[string]session   // by session token hash
+	sessAge      []string             // session token hashes, oldest first
+	lastPeerWarn time.Time            // rate-limits foreign-UID refusal warnings
 }
 
 // session is what the server keeps of one: the hash of the code that gave
@@ -212,7 +213,9 @@ func (sv *server) session(w http.ResponseWriter, r *http.Request) {
 	// refused: it can read the home anyway. Where the user is not known,
 	// the code alone decides (peeruid.go).
 	if uid, ok := peerOf(r); ok && uid != os.Getuid() && uid != 0 {
-		slog.Warn("another user of this computer tried to open the page with a link; refused", "uid", uid)
+		if sv.ss.allowPeerWarn() {
+			slog.Warn("another user of this computer tried to open the page with a link; refused", "uid", uid)
+		}
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "this link was opened by another user of this computer; " +
 			"only the user that runs this a2p2 daemon can open its page"})
 		return
@@ -229,4 +232,17 @@ func (sv *server) session(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]string{"session": tok, "run": run})
+}
+
+const peerWarnInterval = 10 * time.Second
+
+func (ss *Sessions) allowPeerWarn() bool {
+	ss.mu.Lock()
+	defer ss.mu.Unlock()
+	now := ss.now()
+	if !ss.lastPeerWarn.IsZero() && now.Sub(ss.lastPeerWarn) < peerWarnInterval {
+		return false
+	}
+	ss.lastPeerWarn = now
+	return true
 }

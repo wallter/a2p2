@@ -20,6 +20,11 @@ on:
       - 'internal/**/testdata/**'
       # The page's HTML, script and style are not Go files.
       - 'internal/web/static/**'
+      - 'install.sh'
+      - 'install.ps1'
+      - 'THIRD_PARTY_NOTICES.md'
+      - 'glama.json'
+      - '.gitleaksignore'
       - '.gitattributes'
   workflow_dispatch:
     inputs:

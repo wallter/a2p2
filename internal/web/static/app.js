@@ -1624,8 +1624,14 @@ function renderPermissions() {
   $("permissions").hidden = !ps.length && !sent.length;
   if (sig === S.sigs.p) return;
   S.sigs.p = sig;
-  const files = sent.map((x) => el("div", "", ...isolated(x.agent), " sent ", ...isolated(x.files.map((f) => f.name + " (" + sizeText(f.size) + ")").join(", ")),
-    " to ", ...roomNode(x.room), " ", el("span", "sub", fmt(x.at))));
+  const files = sent.map((x) => {
+    const parts = [];
+    for (let i = 0; i < x.files.length; i++) {
+      if (i > 0) parts.push(", ");
+      parts.push(iso(escapeDisplay(x.files[i].name)), " (" + sizeText(x.files[i].size) + ")");
+    }
+    return el("div", "", iso(escapeDisplay(x.agent)), " sent ", ...parts, " to ", ...roomNode(x.room), " ", el("span", "sub", fmt(x.at)));
+  });
   const card = files.length ? [el("div", "qcard", ...files)] : [];
   if (files.length) card[0].append(el("div", "row", btn("I have seen this", "", () => seenSent(sent, card[0]))));
   $("permission-list").replaceChildren(...card, ...ps.map((p) => {

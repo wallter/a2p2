@@ -257,7 +257,7 @@ func TestStaticAssetsAndHeaders(t *testing.T) {
 		if resp.StatusCode != 200 || len(b) == 0 || strings.Contains(string(b), tok) {
 			t.Fatalf("%s: status %d len %d", p, resp.StatusCode, len(b))
 		}
-		for k, v := range map[string]string{"Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'",
+		for k, v := range map[string]string{"Content-Security-Policy": "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
 			"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"} {
 			if resp.Header.Get(k) != v {
 				t.Errorf("%s %s = %q", p, k, resp.Header.Get(k))

@@ -25,8 +25,12 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// maxBody bounds a request body.
+// maxBody bounds a request body. localReadTimeout bounds how long reading and
+// decoding a local API JSON request body may take; cleared immediately after
+// decode so long-running waits (inbox --wait, wait) are unaffected.
 const maxBody = 256 << 10
+
+var localReadTimeout = 15 * time.Second
 
 // Time renders a time as PROTOCOL section 0 does; zero is empty.
 func Time(t time.Time) string {
@@ -116,11 +120,16 @@ func agentOf(req any) string {
 func handle[Req, Resp any](mux *route, name string, fn func(context.Context, Req) (Resp, error)) {
 	mux.HandleFunc("POST "+Prefix+name, func(w http.ResponseWriter, r *http.Request) {
 		var req Req
+		rc := http.NewResponseController(w)
+		_ = rc.SetReadDeadline(time.Now().Add(localReadTimeout))
 		body := http.MaxBytesReader(w, r.Body, maxBody)
-		if err := json.NewDecoder(body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		err := json.NewDecoder(body).Decode(&req)
+		if err != nil && !errors.Is(err, io.EOF) {
+			w.Header().Set("Connection", "close")
 			writeJSON(w, http.StatusBadRequest, refusal("bad request: "+err.Error(), node.ErrorInvalid))
 			return
 		}
+		_ = rc.SetReadDeadline(time.Time{})
 		if who := agentOf(req); who != "" && mux.active != nil {
 			mux.active(who)
 		}

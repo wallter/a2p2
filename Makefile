@@ -78,7 +78,7 @@ install-test:     ## install.sh against a fake release in a temporary directory,
 release-test:     ## the workflows pin every action by commit; verify-release.sh against a fake release, offline (a few seconds)
 	scripts/release-test.sh
 
-public-check:     ## scan every commit's patch, paths and message in origin/main..HEAD against $A2P2_PRIVATE_PATTERNS (skips if absent)
+public-check:     ## scan every commit's patch, paths and message in origin/main..HEAD against $A2P2_PRIVATE_PATTERNS (skips if absent unless A2P2_REQUIRE_PRIVATE_PATTERNS=1)
 	scripts/public-check.sh
 
 .PHONY: pipeline-test

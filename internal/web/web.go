@@ -88,7 +88,7 @@ func (sv *server) static(file string) http.HandlerFunc {
 func (sv *server) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'")
+		h.Set("Content-Security-Policy", "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Cache-Control", "no-store")
@@ -502,6 +502,9 @@ func (sv *server) roomFiles(r *http.Request) (any, error) {
 	if (in.Mode != "" || in.Ask != nil) && r.Header.Get("Origin") != "http://"+r.Host {
 		return nil, &node.UserError{Msg: "a files setting must come from the page itself (its exact Origin)"}
 	}
+	if in.Mode != "" && in.Ask != nil {
+		return nil, &node.UserError{Code: node.ErrorInvalid, Msg: "set mode or ask, not both at once"}
+	}
 	if in.Ask != nil {
 		v, err := sv.s.AskBeforeFiles(r.Context(), in.Room, *in.Ask)
 		return localapi.RoomFilesOf(v), err
@@ -511,8 +514,12 @@ func (sv *server) roomFiles(r *http.Request) (any, error) {
 }
 
 // fileWait bounds the fetch that file asks for: the bytes of a file not
-// here are asked for, and the page is told the state.
-const fileWait = 10 * time.Second
+// here are asked for, and the page is told the state. fileWriteTimeout is the
+// upper bound on streaming a verified snapshot over loopback.
+const (
+	fileWait         = 10 * time.Second
+	fileWriteTimeout = 5 * time.Minute
+)
 
 // file hands the person one file of a message, fetched as the human agent
 // (node.Surface.Fetch, which checks that the human was shown the version
@@ -558,7 +565,12 @@ func (sv *server) file(w http.ResponseWriter, r *http.Request) error {
 	hd.Set("X-Content-Type-Options", "nosniff")
 	hd.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	w.WriteHeader(http.StatusOK)
+	rc := http.NewResponseController(w)
+	_ = rc.SetWriteDeadline(time.Now().Add(fileWriteTimeout))
+	stop := context.AfterFunc(r.Context(), func() { _ = rc.SetWriteDeadline(time.Now()) })
+	defer stop()
 	_, _ = io.Copy(w, snap) // the status is sent; a cut copy is the browser's to discard
+	_ = rc.SetWriteDeadline(time.Time{})
 	return nil
 }
 

@@ -15,7 +15,10 @@ network requirements.
    On macOS use a launchd agent. If a CLI command already started a daemon,
    run `a2p2 stop` to let the waiting service take over.
 3. A person runs `a2p2 net on` at a terminal and types `yes`. It listens on
-   `0.0.0.0:7423`; open it in the firewalls.
+   `0.0.0.0:7423`; open it in the firewalls directly (do not put a
+   TLS-terminating or source-IP-rewriting NAT proxy in front of it, since
+   mutual TLS requires end-to-end connections and collapsing client IPs merges
+   per-source rate limits).
 
 ## Rooms, invites and approvals happen on the hub
 

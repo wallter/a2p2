@@ -21,13 +21,19 @@
 # path before the download and again before it copies the file.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+$tls = [Net.SecurityProtocolType]::Tls12
+if ([Enum]::GetNames([Net.SecurityProtocolType]) -contains 'Tls13') { $tls = $tls -bor [Net.SecurityProtocolType]::Tls13 }
+[Net.ServicePointManager]::SecurityProtocol = $tls
 
 function Get-Https($uri, $out) {
+  if (([uri]$uri).Scheme -ne 'https') { throw "refusing a non-https download: $uri" }
   $r = Invoke-WebRequest -UseBasicParsing -Uri $uri -OutFile $out -PassThru
   # The final address after any redirect (5.1 and 7 keep it in different places).
   $final = if ($r.BaseResponse.ResponseUri) { $r.BaseResponse.ResponseUri } else { $r.BaseResponse.RequestMessage.RequestUri }
-  if ($final.Scheme -ne 'https') { throw "refusing a download that ended on $($final.Scheme): $uri" }
+  if ($final.Scheme -ne 'https') {
+    Remove-Item -LiteralPath $out -Force -ErrorAction SilentlyContinue
+    throw "refusing a download that ended on $($final.Scheme): $uri"
+  }
 }
 
 $Me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
@@ -169,6 +175,7 @@ function Main {
   $dir = if ($env:A2P2_INSTALL_DIR) { $env:A2P2_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'a2p2\bin' }
   # A full path, relative to this session's location, not the process's.
   $dir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($dir)
+  if ($dir -match '^\\\\') { throw "refusing a network (UNC) install directory '$dir'; use a local path" }
   $attest = $env:A2P2_VERIFY_ATTESTATION
   if ($attest -and $attest -ne '0' -and $attest -ne '1') { throw "A2P2_VERIFY_ATTESTATION must be 1 or 0, got '$attest'" }
   $attest = ($attest -eq '1')
@@ -192,7 +199,7 @@ function Main {
   $missing = Assert-Path $dir
 
   $tmp = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
-  New-Item -ItemType Directory -Path $tmp | Out-Null
+  New-PrivateDir $tmp
   $stage = $null
   try {
     Write-Host "downloading $asset"
@@ -221,6 +228,9 @@ function Main {
     # success even though the requested executable was never installed.
     if (Test-Path -LiteralPath $target -PathType Container) {
       throw "$target is a directory; nothing was installed"
+    }
+    if ($null -ne (Get-Attributes $target)) {
+      Assert-NotReparse $target
     }
     $stage = Join-Path $dir (".a2p2.$([guid]::NewGuid()).new.exe")
     Copy-Item -LiteralPath (Join-Path $tmp $asset) -Destination $stage

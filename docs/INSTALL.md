@@ -232,6 +232,9 @@ ExecStart=%h/.local/bin/a2p2 daemon --wait
 Restart=always
 RestartSec=3
 RestartPreventExitStatus=4 5
+UMask=0077
+LimitNOFILE=4096
+LimitCORE=0
 
 [Install]
 WantedBy=default.target
@@ -303,6 +306,19 @@ hub stores and can read every message of its rooms, so does the person who
 runs it, and it can leave messages out without any sign. Use a machine you
 control. Steps are in
 [An always-on member](../recipes/always-on-member.md) for the steps on the hub.
+
+- **Do not terminate TLS at a reverse proxy.** Peer traffic uses mutual TLS
+  with per-machine self-signed certificates and a post-quantum session proof;
+  terminating TLS in front of `a2p2` breaks peer authentication.
+- **Avoid source-IP-collapsing proxies and container userland NAT.** If an L4
+  proxy or Docker bridge NAT rewrites every remote client's source IP to the
+  proxy's own address, all strangers and peers share a single per-source
+  connection and rate-limit bucket (one abusive caller can starve every other
+  client). Expose port `7423` directly, over a private overlay (Tailscale /
+  WireGuard), or with host networking.
+- **Encrypt offline backups.** Stop the daemon before copying `~/.a2p2` (or
+  `A2P2_HOME`) so SQLite and its WAL stay consistent, and encrypt backups at
+  rest: `identity.key` is stored unencrypted on disk.
 
 ## Going back to an older version
 

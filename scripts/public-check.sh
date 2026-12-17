@@ -2,6 +2,7 @@
 # Scan every commit's patch, changed file paths, and commit message in a range
 # against a local untracked patterns file (default ~/.config/a2p2/private-patterns.txt,
 # overridden by $A2P2_PRIVATE_PATTERNS). Never prints matched text or patterns.
+# Set A2P2_REQUIRE_PRIVATE_PATTERNS=1 to fail closed when the file is missing or empty.
 #
 # Usage: scripts/public-check.sh [RANGE]     (default: origin/main..HEAD)
 set -euo pipefail
@@ -13,6 +14,10 @@ range=${1:-origin/main..HEAD}
 patterns=${A2P2_PRIVATE_PATTERNS:-${XDG_CONFIG_HOME:-$HOME/.config}/a2p2/private-patterns.txt}
 
 if [ ! -f "$patterns" ]; then
+  if [ "${A2P2_REQUIRE_PRIVATE_PATTERNS:-0}" = "1" ]; then
+    echo "public-check: FAILED: required private patterns file missing at $patterns" >&2
+    exit 1
+  fi
   echo "gate: skip: no private patterns file at $patterns"
   exit 0
 fi
@@ -22,6 +27,10 @@ trap 'rm -f "$clean"' EXIT
 grep -vE '^[[:space:]]*(#|$)' "$patterns" > "$clean" || true
 
 if [ ! -s "$clean" ]; then
+  if [ "${A2P2_REQUIRE_PRIVATE_PATTERNS:-0}" = "1" ]; then
+    echo "public-check: FAILED: $patterns has no active patterns" >&2
+    exit 1
+  fi
   echo "gate: skip: $patterns has no active patterns"
   exit 0
 fi

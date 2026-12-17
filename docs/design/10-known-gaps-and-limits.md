@@ -44,3 +44,8 @@ Whoever can edit the home is the user: editing the recorded networking
 decision by hand can widen the listener, and no check here is meant to
 stop that.
 
+The loopback web page caps concurrent TCP connections (`uiMaxConns`, 64):
+another local user on a shared host can hold all 64 slots and stall the web
+page while they hold them, without affecting the Unix socket API or peer
+networking (D154).
+

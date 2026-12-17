@@ -16,6 +16,9 @@ import (
 
 // ---- server ----
 
+// peerMaxConcurrentStreams bounds concurrent HTTP/2 streams per peer link.
+const peerMaxConcurrentStreams = 64
+
 // Serve accepts peer connections on ln until ctx ends: /p/v3/join and
 // /p/v3/pull, both answered by h.
 func Serve(ctx context.Context, ln net.Listener, id *Identity, h Handler) error {
@@ -52,6 +55,7 @@ func Serve(ctx context.Context, ln net.Listener, id *Identity, h Handler) error 
 	srv := &http.Server{
 		Handler:           guard(newLimiters(), mux, in),
 		Protocols:         protos,
+		HTTP2:             &http.HTTP2Config{MaxConcurrentStreams: peerMaxConcurrentStreams},
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -134,6 +138,7 @@ func clientTLS(cert tls.Certificate, check func(raw [][]byte) error) *tls.Config
 	cfg := linkTLS()
 	cfg.Certificates = []tls.Certificate{cert}
 	cfg.InsecureSkipVerify = true
+	cfg.SessionTicketsDisabled = true
 	cfg.VerifyPeerCertificate = func(raw [][]byte, _ [][]*x509.Certificate) error { return check(raw) }
 	return cfg
 }

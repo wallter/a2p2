@@ -167,6 +167,7 @@ archive.
 | D151 | Count shared parent previews once for readers that support it | 2026-12-16 | current | [here](#d151) |
 | D152 | Give unread messages the full requested budget up to the cap | 2026-12-16 | current | [here](#d152) |
 | D153 | Let an MCP caller retry a text send across sessions | 2026-12-16 | current | [here](#d153) |
+| D154 | Harden local listener bounds, full-file secret screening, and fail-closed public-check | 2026-12-16 | current | [here](#d154) |
 
 ## Entries in full
 
@@ -2924,3 +2925,29 @@ each invocation without one so identical messages can be intentional.
 Never derive keys from message text. Keep files out until a key can
 also recover the pending approval request. Revisit the other writing
 tools if their callers need cross-session retries.
+
+<a id="d154"></a>
+## D154. Harden local listener bounds, full-file secret screening, and fail-closed public-check (2026-12-16)
+
+Refine D102's automatic file-send guard and add explicit resource bounds on
+local listeners and peer HTTP/2 links without changing the wire protocol or
+schema:
+
+- **Full-file streaming secret screening and hard-link refusal:** Screen
+  staged files end-to-end in 64 KiB overlapping chunks (128-byte overlap)
+  rather than stopping at the first 4 KiB, expand credential/dotenv/tfstate
+  path and token checks, record every flagged filename, and refuse automatic
+  sending when a newly staged file has `Links > 1` (a hard link whose other
+  path could not be checked).
+- **Local and peer HTTP bounds:** Cap concurrent loopback UI TCP connections
+  at `uiMaxConns` (64, forwarding `CloseWrite` for lingering close), set
+  `localIdleTimeout` (60 s) and `localMaxHeaderBytes` (16 KiB) on both local
+  servers, bound local API JSON request body reads at `localReadTimeout`
+  (15 s, cleared after decode so long waits are unaffected, with `Connection:
+  close` on decode error), bound `/api/file` streaming writes at
+  `fileWriteTimeout` (5 min) with context cancellation, and cap peer HTTP/2
+  streams at `peerMaxConcurrentStreams` (64) with client TLS session tickets
+  disabled.
+- **Fail-closed release history check:** Add `A2P2_REQUIRE_PRIVATE_PATTERNS=1`
+  to `scripts/public-check.sh` so a maintainer or release pipeline can require
+  an active private-patterns file instead of skipping when absent.

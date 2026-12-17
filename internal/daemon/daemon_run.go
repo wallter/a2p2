@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -128,7 +129,13 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 		return fmt.Errorf("local socket: %w", err)
 	}
 	defer os.Remove(sock)
-	apiSrv := &http.Server{ReadHeaderTimeout: 5 * time.Second, BaseContext: base, Handler: api}
+	apiSrv := &http.Server{
+		ReadHeaderTimeout: localReadHeaderTimeout,
+		IdleTimeout:       localIdleTimeout,
+		MaxHeaderBytes:    localMaxHeaderBytes,
+		BaseContext:       base,
+		Handler:           api,
+	}
 	servers = append(servers, apiSrv)
 	go apiSrv.Serve(apiLn)
 
@@ -175,10 +182,16 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 	var uiLink func() string
 	if uiLn != nil {
 		uiLink = func() string { return sessions.Link(uiLn.Addr().String()) }
-		uiSrv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { cur.Load().ui.ServeHTTP(w, r) }),
-			ReadHeaderTimeout: 5 * time.Second, ReadTimeout: uiReadTimeout, BaseContext: base}
+		uiSrv := &http.Server{
+			Handler:           http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { cur.Load().ui.ServeHTTP(w, r) }),
+			ReadHeaderTimeout: localReadHeaderTimeout,
+			ReadTimeout:       uiReadTimeout,
+			IdleTimeout:       localIdleTimeout,
+			MaxHeaderBytes:    localMaxHeaderBytes,
+			BaseContext:       base,
+		}
 		servers = append(servers, uiSrv)
-		go uiSrv.Serve(uiLn)
+		go uiSrv.Serve(newConnLimitListener(uiLn, uiMaxConns))
 	}
 
 	ready := o.Ready
@@ -212,3 +225,64 @@ func InspectSchema(home string) (store.SchemaReport, error) {
 }
 
 func databasePath(home string) string { return filepath.Join(home, "a2p2.db") }
+
+// Local HTTP listener bounds for the Unix socket API and loopback web UI.
+// uiMaxConns bounds concurrent TCP connections on the loopback UI listener so
+// another local user cannot exhaust file descriptors or goroutines.
+const (
+	uiMaxConns             = 64
+	localReadHeaderTimeout = 5 * time.Second
+	localIdleTimeout       = 60 * time.Second
+	localMaxHeaderBytes    = 16 << 10
+)
+
+type connLimitListener struct {
+	net.Listener
+	sem    chan struct{}
+	closed chan struct{}
+	once   sync.Once
+}
+
+func newConnLimitListener(ln net.Listener, limit int) net.Listener {
+	return &connLimitListener{Listener: ln, sem: make(chan struct{}, limit), closed: make(chan struct{})}
+}
+
+func (l *connLimitListener) Close() error {
+	l.once.Do(func() { close(l.closed) })
+	return l.Listener.Close()
+}
+
+func (l *connLimitListener) Accept() (net.Conn, error) {
+	select {
+	case l.sem <- struct{}{}:
+	case <-l.closed:
+		return nil, net.ErrClosed
+	}
+	c, err := l.Listener.Accept()
+	if err != nil {
+		<-l.sem
+		return nil, err
+	}
+	return &connLimitConn{Conn: c, sem: l.sem}, nil
+}
+
+type connLimitConn struct {
+	net.Conn
+	sem  chan struct{}
+	once sync.Once
+}
+
+func (c *connLimitConn) Close() error {
+	err := c.Conn.Close()
+	c.once.Do(func() { <-c.sem })
+	return err
+}
+
+// CloseWrite forwards half-close to *net.TCPConn so net/http's lingering close
+// sends FIN instead of RST after an early 4xx response.
+func (c *connLimitConn) CloseWrite() error {
+	if cw, ok := c.Conn.(interface{ CloseWrite() error }); ok {
+		return cw.CloseWrite()
+	}
+	return nil
+}
