@@ -14,7 +14,7 @@ missing=$(comm -23 <(printf '%s\n' "$req") <(printf '%s\n' "$rows" | sort -u))
 [ -z "$missing" ] || { echo "trace: requirement without a row: $missing" | tr '\n' ' '; echo; fail=1; }
 extra=$(comm -13 <(printf '%s\n' "$req") <(printf '%s\n' "$rows" | sort -u))
 [ -z "$extra" ] || { echo "trace: row without a requirement: $extra" | tr '\n' ' '; echo; fail=1; }
-tests=$(grep -rhoE '^func (Test|Fuzz)[A-Za-z0-9_]+' --include='*_test.go' cmd internal scripts | awk '{print $2}' | sort -u)
+tests=$(grep -rhoE '^func (Test|Fuzz|Benchmark)[A-Za-z0-9_]+' --include='*_test.go' cmd internal scripts | awk '{print $2}' | sort -u)
 # Tests in internal/model show a rule is sound, not that the daemon follows it.
 built=$(grep -rhoE '^func (Test|Fuzz)[A-Za-z0-9_]+' --include='*_test.go' --exclude-dir=model cmd internal | awk '{print $2}' | sort -u)
 while IFS= read -r line; do
@@ -31,6 +31,10 @@ while IFS= read -r line; do
   fi
   case "$status" in met|partly|untested|"not yet") ;; *) echo "trace: $id has unknown status '$status'"; fail=1 ;; esac
 done < <(grep -E '^\| [A-Z][0-9]+ \|' docs/TRACE.md)
+while IFS=: read -r lineno tok; do
+  t=${tok//\`/}
+  grep -qx -- "$t" <<< "$tests" || { echo "trace: docs/TESTING.md:$lineno names $t, which does not exist"; fail=1; }
+done < <(grep -noE '`(Test|Fuzz|Benchmark)[A-Z][A-Za-z0-9_]+`' docs/TESTING.md || true)
 [ "$fail" = 0 ] || exit 1
 total=$(printf '%s\n' "$rows" | wc -l | tr -d ' ')
 printf 'trace: %s requirements;' "$total"
